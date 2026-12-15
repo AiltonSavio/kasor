@@ -91,6 +91,42 @@ export function leftTheWallet(read: {
   return read.owner !== read.wallet && read.loanPlayer !== read.wallet;
 }
 
+/** What the chain's two reads of a delivered Card say so far: its record and the Loan on it, if any. */
+export type DeliveredRead =
+  | { owner: string | undefined; loanPlayer: string | undefined; at: number }
+  | "reading"
+  | "failed";
+
+/** The read of a delivered Card from its two queries: answered only when both are, failed when either gave up. */
+export function deliveredRead(
+  info: { data: { owner: string | undefined } | undefined; isError: boolean; dataUpdatedAt: number },
+  loan: { data: { player: string } | null | undefined; isError: boolean },
+): DeliveredRead {
+  if (info.data && loan.data !== undefined)
+    return { owner: info.data.owner, loanPlayer: loan.data?.player, at: info.dataUpdatedAt };
+  return info.isError || loan.isError ? "failed" : "reading";
+}
+
+/**
+ * Whether Your Cards lists a delivered Card as from its Pack. While the reads that say whose it is are out it is not
+ * listed, or a Card that left days ago would show for the moment they take. A Card delivered in the minute before the
+ * screen opened is listed at once: no read could say it left yet (and the choice is made once, from when the screen
+ * opened, so the Card never goes and comes back). A read that failed lists it: only the chain takes a Card off the list.
+ */
+export function deliveredCard(d: {
+  wallet: string;
+  deliveredAt: number;
+  openedAt: number;
+  read: DeliveredRead;
+}): "reading" | "left" | "here" {
+  if (d.read === "failed") return "here";
+  if (d.read === "reading") return d.openedAt - d.deliveredAt < SETTLED_MS ? "here" : "reading";
+  const { owner, loanPlayer, at } = d.read;
+  return leftTheWallet({ wallet: d.wallet, owner, loanPlayer, deliveredAgoMs: at - d.deliveredAt })
+    ? "left"
+    : "here";
+}
+
 export function cardFinal(purchases: readonly PurchaseView[] | undefined, card: string): boolean {
   return (purchases ?? []).some((p) => p.card?.address === card && p.card.final);
 }

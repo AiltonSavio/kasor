@@ -136,6 +136,14 @@ describe("a skeleton is drawn in the loaded screen's own boxes, so nothing moves
     }
   });
 
+  it("Your Cards: a chip per shelf when the last visit had several, and no token line for one shelf", () => {
+    const chips = (html: string) => html.split('class="yours-token"').length - 1;
+    expect(chips(renderToStaticMarkup(<YoursSkeleton shape={[1, 2, 4]} />))).toBe(3);
+    const one = renderToStaticMarkup(<YoursSkeleton shape={[3]} />);
+    expect(one).not.toContain("yours-tokens");
+    expect(renderToStaticMarkup(<YoursSkeleton />)).not.toContain("yours-tokens");
+  });
+
   it("Your Cards: the worth and a token line, then a shelf per saved count of Cards, with no lending tiles", () => {
     const html = renderToStaticMarkup(<YoursSkeleton shape={[1, 2]} />);
     const c = classes(html);

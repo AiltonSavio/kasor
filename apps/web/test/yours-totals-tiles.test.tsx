@@ -26,7 +26,18 @@ describe("Your Cards' totals", () => {
     expect(html).not.toContain("Positions");
   });
 
-  it("gives one line per token: its mark, its name, how many Cards came from it and what they are worth", () => {
+  it("names a lone token once: with one shelf there is no line per token, the shelf's heading names it", () => {
+    const html = renderToStaticMarkup(
+      <YoursTotals
+        totals={{ value: 12_230_000n, byToken: [{ token: PUNCH, cards: 1, value: 12_230_000n }] }}
+        tokens={tokens}
+      />,
+    );
+    expect(html).not.toContain("Punch");
+    expect(html).not.toContain("By token");
+  });
+
+  it("gives a chip per token with several: its mark, name, Cards and worth, linking to its shelf", () => {
     const html = renderToStaticMarkup(
       <YoursTotals
         totals={{
@@ -43,6 +54,9 @@ describe("Your Cards' totals", () => {
     expect(t).toMatch(/Punch 3 Cards \$12\.23/);
     expect(t).toMatch(/USDC 1 Card \$300\.00/);
     expect(html).toContain('src="https://img.example/punch.png"');
+    expect(html).toMatch(/<nav[^>]*aria-label="By token"/);
+    const links = [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]);
+    expect(links).toEqual([`#shelf-${PUNCH}`, "#shelf-usdc"]);
   });
 
   it("keeps Ben's You owe and Positions tiles when he has a Loan and a position", () => {

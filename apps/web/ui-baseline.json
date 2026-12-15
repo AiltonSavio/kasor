@@ -248,6 +248,11 @@
       "waitFor": ".yours-banner"
     },
     {
+      "name": "yours-load",
+      "path": "/dev/screens/yours-load",
+      "waitFor": "html[data-yours-load] [data-yours-card]"
+    },
+    {
       "name": "yours-token-one",
       "path": "/dev/screens/yours-token-one",
       "waitFor": ".shelf .slab-wrap:not(:has(.slab-empty))"

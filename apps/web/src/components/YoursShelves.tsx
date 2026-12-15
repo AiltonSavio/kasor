@@ -7,7 +7,7 @@ import { formatCents, USDC_DECIMALS } from "@/lib/money";
 import { preloadCard } from "@/lib/preload";
 import { cardPath } from "@/lib/routes";
 import type { OwnedRow } from "@/lib/yoursSections";
-import { type Shelf, type ShelfTokens, shelfKey, shelfName } from "@/lib/yoursShelves";
+import { type Shelf, type ShelfTokens, shelfId, shelfName } from "@/lib/yoursShelves";
 import { GlowSlab } from "./GlowSlab";
 import { Num } from "./Num";
 import { TokenAmount } from "./TokenAmount";
@@ -94,7 +94,7 @@ export function YoursShelves({
   return (
     <>
       {shelves.map((shelf) => {
-        const id = `shelf-${shelfKey(shelf.token)}`;
+        const id = shelfId(shelf.token);
         return (
           <section key={id} className="shelf" aria-labelledby={id}>
             <h2 id={id} className="shelf-head">

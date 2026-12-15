@@ -478,6 +478,15 @@ Card, which carries no Loan. Your Cards groups an open Loan with the Cards its m
 `src/lib/yoursRuns.ts`). On devnet, `node scripts/check-rip-again.mjs` runs it at phone size from a reveal to the second
 Card and repays the first.
 
+Your Cards lists a Card a Pack delivered as "From your packs" until the wallet's own list shows it. A delivered Card
+that has since left the wallet is taken off by the chain's reads of its record and its Loan; while those reads are out
+the Card is not listed (`deliveredCard` in `src/lib/purchaseWords.ts`), so a Card sold days ago never shows for the
+moment they take. With several tokens the totals carry a chip per token that jumps to its shelf; a lone token is named
+once, by its shelf. `BASE_URL=<server> [PAGE=/cards DEMO_KEY_FILE=<throwaway demo wallet>] [SHOT_DIR=<folder>] node
+scripts/check-yours-load.mjs` loads the screen twice at 390x844 and 1440x900 and fails when the first Card moves, a
+layout shift is recorded or a Card is listed and then taken away after the first Card is drawn; without `PAGE` it runs
+on the fixture `/dev/screens/yours-load` (the real screen, the reads arriving late) and also checks the chips.
+
 ## Pack checkout for other apps
 
 Other apps open Kasor's window to let their players deposit with a Pack ([ADR 0015](../../docs/adr/0015-pack-checkout-ends-on-a-sale-read-from-the-chain.md), the package in [`packages/checkout`](../../packages/checkout)). The server runs it only with `CHECKOUT_DB_FILE` (the sessions) and `CHECKOUT_APPS_FILE` (the registry), beside `PURCHASE_DB_FILE`. Register an app with `pnpm exec tsx scripts/checkout-app.ts <registry> <entry.json> > <key file>`; the key prints once.
