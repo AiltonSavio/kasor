@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { AnyTokenLine, type Purpose, TokenPaySheet } from "../src/components/TokenPaySheet";
 import { showsNeverShown } from "../src/lib/playerWords";
 import { type SheetState, SWAP_FAILED, SWAP_UNKNOWN } from "../src/lib/tokenPay";
-import { ATTRIBUTION } from "../src/server/tokenVerdicts";
 import { SEAT_STATES, STATES } from "./fixtures/token-pay";
 
 const render = (state: SheetState, purpose: Purpose = "pack", payable = true, swaps = true) =>
@@ -37,9 +36,7 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
     expect(t).toContain("Thin market");
     expect(t).toContain("Can't pay");
     expect(t).toContain("$12.20 to cover $25.00 pack · $12.80 in USDC");
-    expect(html).toContain(`href="${ATTRIBUTION.url.replace(/&/g, "&amp;")}"`);
-    expect(t).toContain("Data powered by");
-    expect(html).toContain('<img src="/coingecko-api.svg" alt="CoinGecko API"');
+    expect(html).not.toContain("coingecko-api.svg");
   });
 
   it("lets the Player pick a token that can pay or whose market is thin, never one that can't pay", () => {
@@ -76,7 +73,6 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
     expect(t).toContain("Most it can slip 1%");
     expect(t).toContain("Pack $25.00");
     expect(t).toContain("Swap SOL and rip");
-    expect(t).toContain("Data powered by");
   });
 
   it("for an exact-in sale, says the least USDC it pays, that the rest stays in the wallet, and how far it moves the price", () => {
