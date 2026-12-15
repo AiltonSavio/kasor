@@ -168,6 +168,34 @@ describe("CreatorEntryView", () => {
     expect(page.indexOf("Bonk")).toBeLessThan(page.indexOf("Design page"));
   });
 
+  it("writes one dollar sign before a ticker that already starts with one", () => {
+    const WIF = "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm";
+    const found = text({ state: "found", mint: WIF, token: { name: "dogwifhat", symbol: "$wif" } });
+    expect(found).toContain("$WIF");
+    expect(found).not.toContain("$$");
+    const listed = renderToStaticMarkup(
+      <CreatorEntryView
+        ready
+        text=""
+        onText={() => {}}
+        lookup={{ state: "none" }}
+        invalid={false}
+        onPreview={() => {}}
+        tokens={[{ mint: WIF, name: "dogwifhat", symbol: "$WIF" }]}
+      />,
+    );
+    expect(listed).toContain("$WIF");
+    expect(listed).not.toContain("$$");
+  });
+
+  it("says the wallet has created no token only while the field holds no mint", () => {
+    const none = "created a token";
+    expect(text({ state: "none" })).toContain(none);
+    expect(text({ state: "found", mint: BONK, token: { name: "Bonk", symbol: "BONK" } })).not.toContain(none);
+    for (const state of ["looking", "unknown", "unavailable"] as const)
+      expect(text({ state, mint: BONK })).not.toContain(none);
+  });
+
   it("says when it is still looking, and when no token is found at the address", () => {
     expect(text({ state: "looking", mint: BONK })).toContain("Looking up this mint");
     expect(text({ state: "unknown", mint: BONK })).toContain(
