@@ -253,6 +253,12 @@ it("covers the three-token entry, a denied paste, loaded page stats and open she
 });
 it("uses fixture token identities and real-shaped totals", async () => {
   const { PagesFixture, EntryFixture } = await import("@/app/dev/creator-fixtures");
+  const empty = renderToStaticMarkup(<PagesFixture empty />);
+  expect(empty).toContain('<h1 class="screen-title">Your tokens</h1>');
+  expect(empty).toMatch(
+    /class="tokens-empty-stage" aria-hidden="true"><\/div><h2>You haven&#x27;t set up a token yet<\/h2><a [^>]*href="\/token-pack\/preview"[^>]*>Set up a token<\/a>/,
+  );
+  expect(empty.match(/Set up a token/g)).toHaveLength(1);
   const html = renderToStaticMarkup(<PagesFixture empty={false} />);
   expect(html).toContain("Your tokens");
   expect(html).toContain("Set up a token");

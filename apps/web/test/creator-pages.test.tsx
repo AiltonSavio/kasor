@@ -18,7 +18,7 @@ it("shows the published link, edit for both and publish only for a draft", () =>
   client.setQueryData(pageListKey("ben"), { pages: [] });
   expect(show()).not.toMatch(/Load my tokens|Refresh saved pages|Sign to load/);
   expect(show()).toContain("Set up a token");
-  expect(show()).toContain("No tokens set up with this wallet");
+  expect(show()).toContain("<h2>You haven&#x27;t set up a token yet</h2>");
   expect(show()).toMatch(/class="tokens-empty".*class="[^"]*primary[^"]*".*Set up a token/);
   expect(show().match(/Set up a token/g)).toHaveLength(1);
   client.setQueryData(pageListKey("ben"), {
