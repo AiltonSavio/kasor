@@ -197,7 +197,7 @@ describe("GET /api/tokens/<mint>/packs", () => {
     expect(body.packs).toEqual([
       { code: "pokemon_25", name: "Pokémon Pack", price: 25, franchise: { id: "pokemon", label: "Pokémon" } },
     ]);
-    expect(body).not.toHaveProperty("noSwap");
+    expect(body).not.toHaveProperty("creatorCan");
   });
 
   it("answers 404 UNKNOWN_TOKEN for an unknown mint", async () => {

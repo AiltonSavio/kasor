@@ -29,6 +29,7 @@ import { shortSwapNotice } from "./ShortSwapNotice";
 
 export const SWAPS = swapsOn(NETWORK);
 const SWAP_DECLINED = "You declined in your wallet. Your USDC is still in it.";
+const SALE_DECLINED = "You declined in your wallet. You still hold the Card.";
 const USDC_STAYS = "Your USDC is still in your wallet.";
 export const SWAP_NOT_LANDED = `The swap did not go through. ${USDC_STAYS} Get a fresh quote to try again.`;
 export const QUOTE_EXPIRED = `The quote expired. ${USDC_STAYS} Get a fresh quote to swap.`;
@@ -103,6 +104,10 @@ export function useCheckoutChoices({
   const quoted = useRef(false);
   /** Keep USDC was sent for this tap on Sell for USDC. */
   const keptAsked = useRef(false);
+  /** This Card's sale into the token takes two approvals: known once Kasor could not build it as one. */
+  const [twoApprovals, setTwoApprovals] = useState(false);
+  /** The Card whose one-approval sale was shown to pay short: the next tap takes it. */
+  const toldShortSale = useRef<string>(undefined);
   const [approved, setApproved] = useState<number>();
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
@@ -219,8 +224,7 @@ export function useCheckoutChoices({
     destination != null &&
     priced !== undefined &&
     token !== undefined &&
-    tokenRead?.swapsLive === true &&
-    !tokenRead.noSwap;
+    tokenRead?.swapsLive === true;
   const route = useQuery({ ...saleRouteRead(destination ?? undefined, priced), enabled: routeAsked });
   const tokenSale = session
     ? tokenSaleOffer({
@@ -327,6 +331,46 @@ export function useCheckoutChoices({
     setNotice(undefined);
     let saved = false;
     const address = session.card.address;
+    /** The sale and its swap as one approval; "two" when they do not share a transaction. */
+    const inOne = async (): Promise<"sent" | "stopped" | "two"> => {
+      let issued: Awaited<ReturnType<typeof tokenCheckoutApi.sellQuote>>;
+      try {
+        issued = await tokenCheckoutApi.sellQuote(sessionId, secret);
+      } catch (error) {
+        if (error instanceof CheckoutRefused && error.code === "SALE_SWAP_UNFIT") return "two";
+        throw error;
+      }
+      const offered = shown.current;
+      const pays = issued.quote.outAmount;
+      const wasShown = offered ? (offered.amount * issued.quote.inAmount) / offered.usdc : pays;
+      // A sale that pays over 5% under what the button showed waits for her to read it: the next tap takes it.
+      if (pays * 100n < wasShown * 95n && toldShortSale.current !== address && offered) {
+        toldShortSale.current = address;
+        setNotice(
+          shortSwapNotice({
+            pays,
+            shown: wasShown,
+            decimals: offered.decimals,
+            token: token && { symbol: token.symbol, image: token.image },
+          }),
+        );
+        return "stopped";
+      }
+      let signed: Uint8Array;
+      try {
+        signed = await checkedWallet.signTransaction(issued.transaction);
+      } catch (error) {
+        if (!walletDeclined(error)) throw error;
+        setNotice(SALE_DECLINED);
+        return "stopped";
+      }
+      const sent = await tokenCheckoutApi.sendSale(sessionId, secret, signed);
+      await data.cancelQueries({ queryKey: tokenCheckoutRead(sessionId).queryKey });
+      put(sent);
+      if (sent.salePending) checkoutSaleAttempts.keep(sessionId, sent.salePending);
+      saved = true;
+      return "sent";
+    };
     const submit = async () => {
       const [fresh, info] = await Promise.all([
         data.fetchQuery({ ...tokenCheckoutRead(sessionId), staleTime: 0 }),
@@ -339,6 +383,12 @@ export function useCheckoutChoices({
         info.owner !== checkedWallet.address
       )
         return;
+      if (wants === "token" && swapsOn(NETWORK) && fresh.destination !== null && !twoApprovals) {
+        const went = await inOne();
+        if (went !== "two") return;
+        // Only a sale that takes two approvals says so, from the moment it is known.
+        setTwoApprovals(true);
+      }
       await sellCard(checkedWallet, address, buyback, async (signature) => {
         // The first read after a restart must find this signature even if the send never answers.
         const answer = await tokenCheckoutApi.sold(sessionId, signature, secret, wants);
@@ -512,9 +562,11 @@ export function useCheckoutChoices({
     read,
     session,
     journey,
+    /** This Card's sale into the token was found to take two approvals: the sale, then the swap. */
+    twoApprovals,
     token,
     /** Why a sale is never swapped into the checkout's token, when its mint says so. */
-    noSwap: token ? tokenRead?.noSwap : undefined,
+    creatorCan: token ? tokenRead?.creatorCan : undefined,
     tokenSale,
     tokenSaleSettled,
     /** Which Sell she pressed on this visit; undefined after a reload. */

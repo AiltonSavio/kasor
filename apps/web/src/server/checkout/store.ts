@@ -4,12 +4,13 @@ import type { RehearsedSwap } from "@/lib/checkout/session";
 import { rehearsedSwap, rehearses } from "@/lib/checkout/swapMode";
 import type { Network } from "@/lib/config";
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 export type Ending = "sold" | "kept" | "abandoned";
 
 /** A checkout a sale may still end: one not ended, or a Player's own token checkout that ended kept (`sellable`). */
-const SELLABLE = "ended IS NULL OR (ended = 'kept' AND kind = 'public' AND deposit_token IS NOT NULL)";
+const SELLABLE =
+  "(ended IS NULL OR (ended = 'kept' AND kind = 'public' AND deposit_token IS NOT NULL)) AND swap_unverified IS NULL";
 
 /** Who opened a public session, as the opener said: a label for the creator's report, never a permission. */
 export type PublicSource = "direct" | "page" | "button";
@@ -33,6 +34,11 @@ export type IssuedSwap = {
   /** The least of the destination token the quote promises, in its base units. */
   minOut: bigint;
   issuedAt: number;
+  /**
+   * Set when the issued transaction also sells the Card (`saleSwapBytes`): the sale and its swap are one signature.
+   * `quoteExpiresAt` is when Collector Crypt's Quote inside it runs out, in Unix seconds.
+   */
+  sale?: { quoteExpiresAt: number };
 };
 
 /** A swap that landed but whose proof failed: kept as evidence, and no new swap is offered while it stands. */
@@ -191,6 +197,18 @@ WHEN NEW.swap_signature IS NOT NULL AND NEW.swap_signature IS NOT OLD.swap_signa
 BEGIN INSERT INTO chain_signatures (signature, session, role) VALUES (NEW.swap_signature, NEW.id, 'swap'); END;
 `;
 
+/**
+ * Version 4: one transaction may be both a session's sale and its swap (a sale built with its swap behind it). The
+ * sale's row of `chain_signatures` already keeps every other session from using it, so the swap adds none.
+ */
+const TO_V4 = `
+DROP TRIGGER swap_signature_once;
+CREATE TRIGGER swap_signature_once AFTER UPDATE OF swap_signature ON sessions
+WHEN NEW.swap_signature IS NOT NULL AND NEW.swap_signature IS NOT OLD.swap_signature
+  AND NEW.swap_signature IS NOT NEW.sale_signature
+BEGIN INSERT INTO chain_signatures (signature, session, role) VALUES (NEW.swap_signature, NEW.id, 'swap'); END;
+`;
+
 const V2_COLUMNS =
   "id, network, app, reference, return_url, packs, always_sell, created_at, updated_at, purchase_id, ended, ended_at, " +
   "sale_signature, sale_amount, pending_sale, continued_in, claimed_at, deposit_token, pack_fee_bps, swap_signature, " +
@@ -231,6 +249,9 @@ const issuedOf = (raw: Record<string, unknown>): IssuedSwap => ({
   inAmount: BigInt(String(raw.inAmount)),
   minOut: BigInt(String(raw.minOut)),
   issuedAt: Number(raw.issuedAt),
+  ...(raw.sale
+    ? { sale: { quoteExpiresAt: Number((raw.sale as { quoteExpiresAt: unknown }).quoteExpiresAt) } }
+    : {}),
 });
 const issuedJson = (i: IssuedSwap) =>
   JSON.stringify({
@@ -333,7 +354,17 @@ function migrateToV3(db: DatabaseSync, file: string): void {
     );
   const backup = `${file}.v2.bak`;
   if (!existsSync(backup)) db.prepare("VACUUM INTO ?").run(backup);
-  db.exec(`PRAGMA foreign_keys = OFF; BEGIN; ${TO_V3} PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`);
+  db.exec(`PRAGMA foreign_keys = OFF; BEGIN; ${TO_V3} PRAGMA user_version = 3; COMMIT;`);
+}
+
+/**
+ * Moves a version-3 file to version 4 in one transaction, after a copy. The copy is a way back only until the first
+ * write: after it, a signed sale it lacks may still land, so a fault is fixed forward (ADR 0016).
+ */
+function migrateToV4(db: DatabaseSync, file: string): void {
+  const backup = `${file}.v3.bak`;
+  if (!existsSync(backup)) db.prepare("VACUUM INTO ?").run(backup);
+  db.exec(`BEGIN; ${TO_V4} PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`);
 }
 
 export type CheckoutStore = ReturnType<typeof openCheckoutStore>;
@@ -342,6 +373,12 @@ export type CheckoutStore = ReturnType<typeof openCheckoutStore>;
 const SWAP_OPEN =
   "ended = 'sold' AND swap_signature IS NULL AND pending_swap IS NULL AND swap_unverified IS NULL";
 
+/**
+ * A sale with its swap in one transaction may be issued or sent only while the Card can still be sold through the
+ * session and nothing of it is in flight: no reported sale, no swap sent, none held as unverified.
+ */
+const SALE_SWAP_OPEN = `(${SELLABLE}) AND pending_sale IS NULL AND swap_signature IS NULL AND pending_swap IS NULL`;
+
 export function openCheckoutStore(options: { file: string; network: Network }) {
   const { network } = options;
   const db = new DatabaseSync(options.file, { readBigInts: true });
@@ -349,13 +386,16 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
   const version = Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
   try {
     if (version === 0)
-      db.exec(`BEGIN; ${V3_TABLE("sessions")} ${V3_REST} PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`);
-    else if (version === 1) {
-      db.exec(`BEGIN; ${TO_V2} PRAGMA user_version = 2; COMMIT;`);
-      migrateToV3(db, options.file);
-    } else if (version === 2) migrateToV3(db, options.file);
-    else if (version !== SCHEMA_VERSION)
+      db.exec(
+        `BEGIN; ${V3_TABLE("sessions")} ${V3_REST} ${TO_V4} PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`,
+      );
+    else if (version > SCHEMA_VERSION)
       throw new Error(`checkout file has schema ${version}, not ${SCHEMA_VERSION}`);
+    else {
+      if (version === 1) db.exec(`BEGIN; ${TO_V2} PRAGMA user_version = 2; COMMIT;`);
+      if (version <= 2) migrateToV3(db, options.file);
+      if (version <= 3) migrateToV4(db, options.file);
+    }
   } catch (error) {
     if (db.isTransaction) db.exec("ROLLBACK");
     db.close();
@@ -530,7 +570,8 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
       return change(
         s,
         "ended = ?, ended_at = ?, sale_signature = ?, sale_amount = ?, sale_slot = ?, pending_sale = NULL, " +
-          "pending_sale_valid_until = NULL, swap_mint = ?, swap_amount = NULL, swap_decimals = NULL, updated_at = ?",
+          "pending_sale_valid_until = NULL, swap_mint = ?, swap_amount = NULL, swap_decimals = NULL, swap_issued = NULL, " +
+          "updated_at = ?",
         [
           ending,
           now,
@@ -540,7 +581,8 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
           sale?.forToken && rehearses(s.network) ? s.depositToken : null,
           now,
         ],
-        ending === "sold" ? SELLABLE : "ended IS NULL",
+        // An issued sale-with-swap dies with the choice it was issued under; one already sent holds every ending off.
+        `(${ending === "sold" ? SELLABLE : "ended IS NULL AND swap_unverified IS NULL"}) AND pending_swap IS NULL`,
       );
     },
     /** The token checkout a Purchase was paid through, whatever became of it: where its Card's token page is read. */
@@ -605,6 +647,49 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
         "pending_swap = ?, pending_swap_valid_until = ?, pending_swap_bytes = ?, updated_at = ?",
         [attempt.signature, attempt.validUntil, attempt.bytes, now],
         `${SWAP_OPEN} AND swap_issued IS NOT NULL`,
+      );
+    },
+    /** Keeps the sale-with-swap the server just built; replaces an earlier one nobody signed. */
+    issueSaleSwap(s: StoredSession, issued: IssuedSwap & { sale: { quoteExpiresAt: number } }, now: number) {
+      return change(s, "swap_issued = ?, updated_at = ?", [issuedJson(issued), now], SALE_SWAP_OPEN);
+    },
+    /** Keeps the wallet's signed sale-with-swap before it is sent. */
+    saleSwapSent(
+      s: StoredSession,
+      attempt: Pending & { bytes: string; validUntil: bigint },
+      now: number,
+    ): boolean {
+      return change(
+        s,
+        "pending_swap = ?, pending_swap_valid_until = ?, pending_swap_bytes = ?, updated_at = ?",
+        [attempt.signature, attempt.validUntil, attempt.bytes, now],
+        `${SALE_SWAP_OPEN} AND json_extract(swap_issued, '$.sale') IS NOT NULL`,
+      );
+    },
+    /** The sale-with-swap is finalized and proven: the session ends sold and swapped by the one signature. */
+    soldAndSwapped(
+      s: StoredSession,
+      sale: { amount: bigint; slot: bigint | null },
+      swap: Swap,
+      now: number,
+    ): boolean {
+      return change(
+        s,
+        "ended = 'sold', ended_at = ?, sale_signature = ?, sale_amount = ?, sale_slot = ?, swap_signature = ?, " +
+          "swap_mint = ?, swap_amount = ?, swap_decimals = ?, swap_issued = NULL, pending_swap = NULL, " +
+          "pending_swap_valid_until = NULL, pending_swap_bytes = NULL, updated_at = ?",
+        [
+          now,
+          swap.signature,
+          sale.amount,
+          sale.slot,
+          swap.signature,
+          swap.mint,
+          swap.amount.toString(),
+          swap.decimals,
+          now,
+        ],
+        `(${SELLABLE}) AND swap_signature IS NULL AND pending_swap IS NOT NULL AND json_extract(swap_issued, '$.sale') IS NOT NULL`,
       );
     },
     /** Forgets a pending swap the chain refused or let expire, and the swap it was issued as: a fresh quote comes next. */

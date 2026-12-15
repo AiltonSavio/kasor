@@ -14,7 +14,7 @@ import type {
   TokenPacksReport,
 } from "@/lib/tokenPack/token";
 import { swapsOn } from "@/lib/tokenSwap";
-import { authorityProblem, WSOL_MINT } from "@/lib/tokenVerdict";
+import { creatorPowers, WSOL_MINT } from "@/lib/tokenVerdict";
 import type { Catalogue } from "../catalogueStore";
 import { type CoinGecko, CoinGeckoUnavailable, type Listing } from "../coingecko";
 
@@ -128,20 +128,20 @@ export async function findTokens(query: string, deps: Pick<TokenPackDeps, "coing
   return report(tokens, tokens.length === 0 ? `CoinGecko finds no token named "${words}".` : undefined);
 }
 
-/** Why a sale is not swapped into the token, by `authorityProblem`; a failed read of its checks refuses nothing. */
-export async function tokenRefusal(
+/** What the token's creator can still do to it (`creatorPowers`); a failed read of its checks says nothing. */
+async function creatorNotice(
   mint: string,
   symbol: string,
   coingecko: CoinGecko,
 ): Promise<string | undefined> {
   if (mint === USDC_MINT) return undefined;
   const safety = await coingecko.safety(mint).catch(() => undefined);
-  return authorityProblem(mint, symbol, safety);
+  return creatorPowers(mint, symbol, safety);
 }
 
 /**
  * The token CoinGecko lists at the mint, its price and the Packs on sale; undefined when it lists no market there.
- * The Packs are the same for every token. `noSwap` concerns only a Card's sale.
+ * The Packs are the same for every token. `creatorCan` is said beside a Card's sale and stops nothing.
  */
 export async function readTokenPacks(
   mint: string,
@@ -149,12 +149,12 @@ export async function readTokenPacks(
 ): Promise<TokenPacksReport | undefined> {
   const [facts, list] = await Promise.all([readFacts(mint, deps), deps.catalogue()]);
   if (!facts) return undefined;
-  const noSwap = await tokenRefusal(mint, facts.identity.symbol, deps.coingecko);
+  const creatorCan = await creatorNotice(mint, facts.identity.symbol, deps.coingecko);
   return {
     token: facts.identity,
     priceUsd: facts.market.priceUsd,
     checkedAt: facts.readAt,
-    ...(noSwap ? { noSwap } : {}),
+    ...(creatorCan ? { creatorCan } : {}),
     swapsLive: swapsOn(deps.network),
     packs: (list?.packs ?? []).map((pack) => ({
       code: pack.code,

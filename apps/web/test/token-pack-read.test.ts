@@ -3,7 +3,7 @@ import type { Pack } from "@/lib/packs";
 import { CATEGORIES } from "@/lib/packs";
 import type { Safety } from "@/lib/tokenVerdict";
 import { createCoinGecko } from "@/server/coingecko";
-import { findTokens, readIdentity, readTokenPacks, tokenRefusal } from "@/server/tokenPack/read";
+import { findTokens, readIdentity, readTokenPacks } from "@/server/tokenPack/read";
 import { coinGeckoFake, MINTS } from "./support/coingeckoFake";
 
 // Ana pastes mihao's mint (ticket 110's recordings: $0.00495, a $307,000 market, safe by CoinGecko's checks) and looks
@@ -158,13 +158,13 @@ describe("the Packs on sale for mihao", () => {
       },
     ]);
     expect(report).toMatchObject({ checkedAt: RECORDED_AT, swapsLive: false, priceUsd: 0.004950286033 });
-    expect(report).not.toHaveProperty("noSwap");
+    expect(report).not.toHaveProperty("creatorCan");
     expect(report?.attribution.text).toBe("Powered by CoinGecko API");
   });
 
   it("are the same for XORA, whose market opened 27 hours ago: a new token is sold like any other", async () => {
     const report = await readTokenPacks(MINTS.xora, deps().deps);
-    expect(report).not.toHaveProperty("noSwap");
+    expect(report).not.toHaveProperty("creatorCan");
     expect(report?.packs.map((p) => p.code)).toEqual(["pokemon_25", "onepiece_50"]);
   });
 
@@ -190,7 +190,7 @@ describe("the Packs on sale for mihao", () => {
   it("are none while the Pack list can't be read, with nothing said against the token", async () => {
     const report = await readTokenPacks(MINTS.mihao, deps(null).deps);
     expect(report?.packs).toEqual([]);
-    expect(report).not.toHaveProperty("noSwap");
+    expect(report).not.toHaveProperty("creatorCan");
   });
 
   it("is nothing for a mint CoinGecko does not know", async () => {
@@ -203,39 +203,41 @@ describe("a token whose creator still holds an authority over it", () => {
     [
       "can mint more",
       { mintAuthority: true, freezeAuthority: false },
-      "mihao's creator can still mint more of it, so Kasor does not swap a sale into it.",
+      "mihao's creator can still mint more of it.",
     ],
     [
       "can freeze it",
       { mintAuthority: false, freezeAuthority: true },
-      "mihao's creator can freeze it in your wallet, so Kasor does not swap a sale into it.",
+      "mihao's creator can freeze it in your wallet.",
+    ],
+    [
+      "can do both",
+      { mintAuthority: true, freezeAuthority: true },
+      "mihao's creator can still mint more of it. mihao's creator can freeze it in your wallet.",
     ],
   ])(
-    "%s: every Pack stays on sale, and the report says a sale is not swapped into it",
-    async (_, safety, noSwap) => {
+    "%s: every Pack stays on sale, and the report says what the creator can do",
+    async (_, safety, creatorCan) => {
       const d = withSafety(deps(), safety);
       const report = await readTokenPacks(MINTS.mihao, d);
-      expect(report).toMatchObject({ noSwap });
+      expect(report).toMatchObject({ creatorCan });
       expect(report?.packs.map((p) => p.code)).toEqual(["pokemon_25", "onepiece_50"]);
-      expect(await tokenRefusal(MINTS.mihao, "mihao", d.coingecko)).toBe(noSwap);
     },
   );
 
-  it("is swapped into when CoinGecko scores it trusted: a bridged token keeps an authority", async () => {
+  it("says nothing when CoinGecko scores it trusted: a bridged token keeps an authority", async () => {
     const d = withSafety(deps(), { mintAuthority: true, freezeAuthority: true, trustScore: 70 });
-    expect(await readTokenPacks(MINTS.mihao, d)).not.toHaveProperty("noSwap");
+    expect(await readTokenPacks(MINTS.mihao, d)).not.toHaveProperty("creatorCan");
   });
 
-  it("is swapped into when its checks can't be read: a failed read refuses nothing", async () => {
+  it("says nothing when its checks can't be read", async () => {
     const d = withSafety(deps(), new Error("CoinGecko is down"));
-    expect(await readTokenPacks(MINTS.mihao, d)).not.toHaveProperty("noSwap");
-    expect(await tokenRefusal(MINTS.mihao, "mihao", d.coingecko)).toBeUndefined();
+    expect(await readTokenPacks(MINTS.mihao, d)).not.toHaveProperty("creatorCan");
   });
 
-  it("never refuses USDC, which keeps both authorities", async () => {
+  it("says nothing of USDC, which keeps both authorities", async () => {
     const d = withSafety(deps(), { mintAuthority: true, freezeAuthority: true });
-    expect(await readTokenPacks(MINTS.usdc, d)).not.toHaveProperty("noSwap");
-    expect(await tokenRefusal(MINTS.usdc, "USDC", d.coingecko)).toBeUndefined();
+    expect(await readTokenPacks(MINTS.usdc, d)).not.toHaveProperty("creatorCan");
   });
 });
 

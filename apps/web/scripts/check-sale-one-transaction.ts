@@ -77,6 +77,7 @@ async function findCard(): Promise<{ card: Address; holder: Address }> {
 const saleTable = process.env.SALE_TABLE ? address(process.env.SALE_TABLE) : undefined;
 const deps: SaleSwapDeps = {
   network: "mainnet",
+  swapNetwork: "mainnet",
   now,
   saleQuote: async (card, seller) => {
     const answer = await http(`${CC}/api/buyback`, {

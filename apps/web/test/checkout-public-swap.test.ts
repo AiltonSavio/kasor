@@ -61,7 +61,6 @@ type World = {
   sales: Map<string, SaleRead>;
   swaps: Map<string, SwapRead | "invalid">;
   /** Kasor sells no Pack for the token: its creator can still mint or freeze it. */
-  refused?: boolean;
   time: number;
   height: bigint;
   attempts: Map<string, SwapAttempt>;
@@ -113,7 +112,6 @@ const routesWith = (options: { swaps?: CheckoutSwaps; file?: string; network?: "
     depositQuote: () => undefined,
     buybackPayers: [CC_PAYER],
     packsOnSale: async () => w.offered,
-    tokenRefused: async () => w.refused === true,
     swaps: options.swaps,
     chain: {
       attempt: async (signature) => w.attempts.get(signature) ?? "unknown",
@@ -257,19 +255,6 @@ describe("Kasor issues the swap of Ana's whole sale into FROG", () => {
       secret: there.secret,
     });
     expect(reply).toMatchObject({ status: 409, body: { code: "SWAPS_OFF" } });
-    expect(w.issued).toEqual([]);
-  });
-
-  it("quotes no swap into a token Kasor sells no Pack for: the sale's USDC stays in the wallet", async () => {
-    const { id, secret } = await sold();
-    w.refused = true;
-    expect(await quote(id, secret)).toMatchObject({
-      status: 409,
-      body: {
-        code: "TOKEN_NOT_SOLD_INTO",
-        error: "Kasor does not swap into this token: the sale's USDC stays in the wallet.",
-      },
-    });
     expect(w.issued).toEqual([]);
   });
 
@@ -444,26 +429,18 @@ it("limits the swap quote to a minute even with a later block expiry", async () 
   expect((await quote(id, secret)).body.quote?.validForSecs).toBe(60);
 });
 
-it.each(["funds", "refusal"])(
-  "rechecks %s after wallet approval before sending a conversion",
-  async (change) => {
-    let balance = SALE_USDC;
-    routes = routesWith({ swaps: { ...swaps(), balance: async () => balance } });
-    const { id, secret } = await sold();
-    const signed = await signedQuote(id, secret);
-    if (change === "funds") balance -= 1n;
-    else w.refused = true;
-    expect(await send(id, secret, signed)).toMatchObject({
-      status: 409,
-      body: { code: change === "funds" ? "SALE_FUNDS_SHORT" : "TOKEN_NOT_SOLD_INTO" },
-    });
-    expect(w.sent).toEqual([]);
-    expect(await read(id)).toMatchObject({ state: "sold" });
-    balance = SALE_USDC;
-    w.refused = false;
-    expect((await quote(id, secret)).status).toBe(200);
-  },
-);
+it("rechecks funds after wallet approval before sending a conversion", async () => {
+  let balance = SALE_USDC;
+  routes = routesWith({ swaps: { ...swaps(), balance: async () => balance } });
+  const { id, secret } = await sold();
+  const signed = await signedQuote(id, secret);
+  balance -= 1n;
+  expect(await send(id, secret, signed)).toMatchObject({ status: 409, body: { code: "SALE_FUNDS_SHORT" } });
+  expect(w.sent).toEqual([]);
+  expect(await read(id)).toMatchObject({ state: "sold" });
+  balance = SALE_USDC;
+  expect((await quote(id, secret)).status).toBe(200);
+});
 
 it("never renews an expired quote by spending a minute building the transaction", async () => {
   const live = swaps();
@@ -519,7 +496,7 @@ it("stops retries when a landed swap has contradictory finalized token balances"
   expect(w.sent).toHaveLength(1);
 });
 
-it("rechecks proceeds and destination at submission and retries only the conversion", async () => {
+it("rechecks proceeds at submission and retries only the conversion", async () => {
   let balance = SALE_USDC;
   routes = routesWith({ swaps: { ...swaps(), balance: async () => balance } });
   const { id, secret } = await sold();
@@ -527,12 +504,9 @@ it("rechecks proceeds and destination at submission and retries only the convers
   const signed = await signAs(ana, first.body.transaction as string);
   balance--;
   expect((await send(id, secret, signed)).body.code).toBe("SALE_FUNDS_SHORT");
-  balance = SALE_USDC;
-  w.refused = true;
-  expect((await send(id, secret, signed)).body.code).toBe("TOKEN_NOT_SOLD_INTO");
   expect(w.sent).toEqual([]);
   expect((await read(id)).state).toBe("sold");
-  w.refused = false;
+  balance = SALE_USDC;
   const retry = await quote(id, secret);
   expect((await send(id, secret, signed)).body.code).toBe("SWAP_NOT_ISSUED");
   const replacement = await signAs(ana, retry.body.transaction as string);
