@@ -11,7 +11,6 @@ export const CREATOR_SMALL_ART_TO = 899;
 const VAULT_ART = {
   floor: ["/vault/small/ground.webp", "/vault/ground.webp"],
   beam: ["/vault/small/spot.webp", "/vault/spot.webp"],
-  case: ["/vault/small/case.webp", "/vault/case.webp"],
 } as const;
 export type VaultPart = keyof typeof VAULT_ART | "door";
 

@@ -1168,7 +1168,6 @@ a.btn {
 }
 
 .carousel-item {
-  --near: 0;
   position: absolute;
   left: 50%;
   top: calc(var(--carousel-h) - 34px - var(--case-w) / 0.69);
@@ -1196,14 +1195,6 @@ a.btn {
   aspect-ratio: 800 / 1159;
 }
 
-.packs-case .vault-case::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: url("/vault/case.webp") center / 100% 100% no-repeat;
-  opacity: calc(0.36 + 0.64 * var(--near));
-}
-
 @media (max-width: 600px) {
   .stage-floor {
     background-image: url("/vault/small/ground.webp");
@@ -1211,23 +1202,6 @@ a.btn {
   .vault-beam {
     background-image: url("/vault/small/spot.webp");
   }
-  .packs-case .vault-case::before {
-    background-image: url("/vault/small/case.webp");
-  }
-}
-
-.packs-case .vault-case::after {
-  content: "";
-  position: absolute;
-  inset: 4% 14% 12%;
-  background: radial-gradient(
-    ellipse 70% 62% at 50% 0%,
-    rgb(232 241 250 / 0.3),
-    rgb(232 241 250 / 0.07) 55%,
-    transparent 78%
-  );
-  opacity: calc(var(--near) * var(--beam));
-  pointer-events: none;
 }
 
 .vault-pack {
@@ -1335,10 +1309,6 @@ a.btn {
   opacity: 0.9;
   mask-image: radial-gradient(closest-side, #000 55%, transparent);
   pointer-events: none;
-}
-
-.packs-case .stage-door {
-  display: none;
 }
 
 .packs-free .stage-light,
