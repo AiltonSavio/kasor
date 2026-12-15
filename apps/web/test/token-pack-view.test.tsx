@@ -29,32 +29,18 @@ const REPORT: TokenPacksReport = {
       name: "Pokémon Pack",
       franchise: pokemon,
       price: 25,
-      eligibility: {
-        state: "available",
-        reason: "Every pull's sale, up to $510, can be swapped into FROG now.",
-      },
     },
     {
       code: "pokemon_50",
       name: "Pokémon Pack",
       franchise: pokemon,
       price: 50,
-      eligibility: {
-        state: "limited",
-        reason:
-          "A pull that sells for over $170 can't be swapped into FROG now (up to 0.5% of pulls): you would keep that Card, or sell it for USDC.",
-        unquotable: { aboveUsdc: "170000000", chance: 0.005 },
-      },
     },
     {
       code: "onepiece_50",
       name: "One Piece Pack",
       franchise: onepiece,
       price: 50,
-      eligibility: {
-        state: "unavailable",
-        reason: "One of this Pack's tiers is empty, so it can't be opened now.",
-      },
     },
   ],
   attribution: ATTRIBUTION,
@@ -100,24 +86,19 @@ describe("the filters", () => {
 });
 
 describe("the Packs for FROG", () => {
-  it("opens the first eligible Pack in a carousel and keeps unavailable Packs inspectable", () => {
+  it("opens the first Pack in a carousel, in the order the Packs come: nothing ranks one under another", () => {
     const report = { ...REPORT, packs: [...REPORT.packs].reverse() };
     const html = packs(report);
     expect(html).toContain('role="slider"');
     expect(html).toContain('aria-valuemax="3"');
-    expect(html).toContain('aria-valuetext="Pokémon Pack, $25"');
-    expect(packs(report, { franchise: "onepiece" })).toContain('aria-valuetext="One Piece Pack, $50"');
+    expect(html).toContain('aria-valuetext="One Piece Pack, $50"');
+    expect(packs(report, { franchise: "pokemon" })).toContain('aria-valuetext="Pokémon Pack, $50"');
     expect(text(packs(report, { franchise: "onepiece", price: 25 }))).toContain("No Pack matches");
   });
 
-  it("keeps the chosen Pack and its own sale limit after a quote refresh reorders the options", () => {
+  it("keeps the chosen Pack when the list comes back in another order", () => {
     const html = packs({ ...REPORT, packs: [...REPORT.packs].reverse() }, {}, "pokemon_50");
     expect(html).toContain('aria-valuetext="Pokémon Pack, $50"');
-    expect(text(html)).toContain("up to 0.5% of pulls");
-    expect(text(html)).not.toContain("Every pull's sale");
-    expect(text(packs(REPORT, { franchise: "onepiece" }, "pokemon_50"))).toContain(
-      "One Piece Pack $50 Unavailable",
-    );
   });
 
   it("names the token by its network and full mint, and the link to share keeps the mint", () => {
@@ -137,53 +118,31 @@ describe("the Packs for FROG", () => {
     expect(t).toContain("Pay in USDC or a token you hold");
   });
 
-  it("names the destination without promising conversion on restricted Packs", () => {
-    for (const code of ["pokemon_50", "onepiece_50"]) {
+  it("says nothing of a swap, a route or a verdict on any Pack: only its name, price and Buy", () => {
+    for (const code of ["pokemon_25", "pokemon_50", "onepiece_50"]) {
       const t = text(packs(REPORT, {}, code));
-      expect(t).toContain("Sale destination Frog");
-      expect(t).not.toContain("Sell your Card for Frog");
+      expect(t).toContain("Sell your Card for Frog");
+      expect(t).not.toMatch(
+        /Available|Limited|Unavailable|can't be swapped|disagree|quoted|route|try again/i,
+      );
     }
   });
 
-  it("shows each Pack's state and its reason", () => {
-    const t = text(packs());
-    expect(t).toMatch(/Pokémon Pack \$25 Available Every pull's sale, up to \$510/);
-    expect(text(packs(REPORT, { price: 50 }))).toMatch(
-      /Pokémon Pack \$50 Limited A pull that sells for over \$170/,
-    );
-    expect(text(packs(REPORT, { franchise: "onepiece" }))).toMatch(
-      /One Piece Pack \$50 Unavailable One of this Pack's tiers is empty/,
-    );
-  });
-
-  it("lets Ana buy a Pack that is Available or Limited, and offers no way into an Unavailable one", () => {
+  it("lets Ana buy every Pack", () => {
     const buy = (code: string) => `href="${mintPath(FROG, code).replace("&", "&amp;")}"`;
-    const available = packs();
-    expect(available).toContain(buy("pokemon_25"));
-    expect(available).not.toContain(buy("pokemon_50"));
-    expect(available).not.toContain(buy("onepiece_50"));
-    const limited = packs(REPORT, {}, "pokemon_50");
-    expect(limited).toContain(buy("pokemon_50"));
-    expect(limited).not.toContain(buy("pokemon_25"));
-    expect(packs(REPORT, {}, "onepiece_50")).not.toContain(buy("onepiece_50"));
+    for (const code of ["pokemon_25", "pokemon_50", "onepiece_50"])
+      expect(packs(REPORT, {}, code)).toContain(buy(code));
   });
 
   it("lists only the chosen franchise's Packs", () => {
     const t = text(packs(REPORT, { franchise: "onepiece" }));
     expect(t).toContain("One Piece Pack");
-    expect(t).not.toContain("Every pull's sale");
+    expect(t).not.toContain("Pokémon Pack");
   });
 
   it("uses the same Packs copy on both networks", () => {
     expect(text(packs())).not.toContain("No swaps on devnet");
     expect(text(packs({ ...REPORT, swapsLive: true }))).not.toContain("No swaps on devnet");
-  });
-
-  it("puts the token's own problem above the Packs", () => {
-    const t = text(
-      packs({ ...REPORT, problem: "Its market opened 27 hours ago: too new to trust its price." }),
-    );
-    expect(t.indexOf("too new to trust")).toBeLessThan(t.indexOf("Pokémon Pack"));
   });
 
   it("credits CoinGecko with its link", () => {

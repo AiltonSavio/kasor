@@ -36,8 +36,7 @@ const wallet = {
 let mint: string;
 let symbol: string;
 let connected: boolean;
-let limited: boolean;
-let swapsLive: boolean;
+const net = vi.hoisted(() => ({ swapsLive: true }));
 let balance: bigint;
 let balanceReads: number;
 let reportReads: number;
@@ -87,7 +86,7 @@ vi.mock("@/lib/rpcRetry", async (original) => ({
 }));
 vi.mock("@/lib/tokenSwap", async (original) => ({
   ...(await original<typeof import("@/lib/tokenSwap")>()),
-  swapsOn: () => true,
+  swapsOn: () => net.swapsLive,
   quoteSwap: async ({ inputMint }: { inputMint: string }) => {
     quote(inputMint);
     return {
@@ -122,14 +121,11 @@ const soldOut = () => [{ ...pack, tiers: pack.tiers.map((t, i) => (i === 0 ? { .
 const ownReport = () => ({
   token: { mint, symbol },
   checkedAt: Date.now(),
-  swapsLive,
+  swapsLive: net.swapsLive,
   packs: [
     {
       ...pack,
       franchise: pack.category.label,
-      eligibility: limited
-        ? { state: "limited", reason: "Large sales cannot swap" }
-        : { state: "available", reason: "" },
     },
   ],
 });
@@ -147,8 +143,6 @@ const click = async (words: string) => {
   await wait(() => !!button(words));
   await act(async () => button(words)?.click());
 };
-/** Under fake timers: lets the page's reads and renders run for `ms`. */
-const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 let host: HTMLElement;
 let root: Root | undefined;
@@ -165,8 +159,7 @@ beforeEach(() => {
   symbol = "SOL";
   window.history.replaceState(null, "", `/?token=${mint}&pack=${code}`);
   connected = true;
-  limited = false;
-  swapsLive = true;
+  net.swapsLive = true;
   balance = 12_800_000n;
   balanceReads = 0;
   reportReads = 0;
@@ -264,25 +257,21 @@ it("refreshes USDC when the saved swap resolves after returning", async () => {
   expect(opens).toEqual([]);
 });
 
-it.each(["wallet", "eligibility"])(
-  "stops before signing if the %s changes during reservation",
-  async (change) => {
-    balance = 25_000_000n;
-    reserve = () => {
-      if (change === "wallet") connected = false;
-      else limited = true;
-    };
-    await mount();
-    await click("Rip · $");
-    await wait(() => begin.mock.calls.length === 1);
-    if (change === "wallet") await wait(() => host.textContent.includes("Reconnect the original wallet"));
-    else {
-      await wait(() => host.textContent.includes(CHANGED));
-      await wait(() => host.textContent.includes("Large sales cannot swap"));
-    }
-    expect(sign).not.toHaveBeenCalled();
-  },
-);
+it.each(["wallet", "price"])("stops before signing if the %s changes during reservation", async (change) => {
+  balance = 25_000_000n;
+  reserve = () => {
+    if (change === "wallet") connected = false;
+    else listed = [{ ...pack, price: pack.price + 1 }];
+  };
+  await mount();
+  await click("Rip · $");
+  await wait(() => begin.mock.calls.length === 1);
+  if (change === "wallet") await wait(() => host.textContent.includes("Reconnect the original wallet"));
+  else {
+    await wait(() => host.textContent.includes(CHANGED));
+  }
+  expect(sign).not.toHaveBeenCalled();
+});
 
 function Choice() {
   const pay = useTokenPay({
@@ -313,45 +302,19 @@ it("keeps the USDC gap when a community payment preference isn't held", async ()
   fetch.mockRestore();
 });
 
-it.each([429, 503])(
-  "rips again after a %i interrupted the Pack check and the next check passed",
+it.each([429, 503, 404])(
+  "rips while the token's own report answers %i: a Rip reads the Pack and the wallet, nothing about the token",
   async (status) => {
-    let offline = false;
-    report = () =>
-      offline ? Response.json({ code: "BUSY", error: "Try again later." }, { status }) : ownReport();
-    vi.useFakeTimers();
+    report = () => Response.json({ code: "BUSY", error: "Try again later." }, { status });
+    balance = 25_000_000n;
     await mount();
-    await pass(200);
-    offline = true;
-    await pass(65_000);
-    await act(async () => button("Rip · $")?.click());
-    // Rip asks again, through the read's own retries, before it answers.
-    await pass(15_000);
-    expect(host.textContent).toContain("We’ll check again in a minute");
-    expect(opens).toEqual([]);
-    offline = false;
-    await pass(61_000);
-    await act(async () => button("Rip · $")?.click());
-    await pass(200);
+    await click("Rip · $");
+    await wait(() => begin.mock.calls.length === 1);
     expect(opens).toHaveLength(1);
-    expect(sign).not.toHaveBeenCalled();
+    expect(reportReads).toBe(0);
+    expect(host.textContent).not.toMatch(/check again|try again|can't be bought/i);
   },
 );
-
-it("does not keep polling for an unknown destination mint", async () => {
-  report = () => Response.json({ code: "UNKNOWN_TOKEN", error: "Unknown mint." }, { status: 404 });
-  vi.useFakeTimers();
-  await mount();
-  await pass(125_000);
-  expect(reportReads).toBe(1);
-  vi.useRealTimers();
-  await click("Rip · $");
-  await wait(() => host.textContent.includes("can't be bought for this token"));
-  // Rip asks once more before it answers, and no further.
-  expect(reportReads).toBe(2);
-  expect(opens).toEqual([]);
-  expect(sign).not.toHaveBeenCalled();
-});
 
 it("limits a SOL Pack to SOL and USDC even when Ben holds other tokens", async () => {
   await mount();
@@ -385,31 +348,6 @@ it("says a sold-out Pack is sold out on Rip and opens nothing", async () => {
   await mount();
   await click("Rip · $");
   await wait(() => host.textContent.includes("This Pack is sold out."));
-  expect(opens).toEqual([]);
-  expect(sign).not.toHaveBeenCalled();
-});
-
-it("explains a missing catalogue on Rip without recommending another Pack", async () => {
-  report = () => ({
-    token: { mint, symbol },
-    packs: [],
-    problem: "The Pack catalogue could not be read.",
-    checkedAt: Date.now(),
-  });
-  await mount();
-  await click("Rip · $");
-  await wait(() => host.textContent.includes("The Pack catalogue could not be read."));
-  expect(host.textContent).not.toContain("Pick another");
-  expect(opens).toEqual([]);
-  expect(sign).not.toHaveBeenCalled();
-});
-
-it("does not use a different mint's checkout terms even for a matching Pack", async () => {
-  report = () => ({ ...ownReport(), token: { mint: "other-mint", symbol: "OTHER" } });
-  await mount();
-  await click("Rip · $");
-  await wait(() => host.textContent.includes("do not match this mint"));
-  expect(host.textContent).not.toContain("OTHER");
   expect(opens).toEqual([]);
   expect(sign).not.toHaveBeenCalled();
 });

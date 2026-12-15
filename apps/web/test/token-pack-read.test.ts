@@ -1,25 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { Pack } from "@/lib/packs";
 import { CATEGORIES } from "@/lib/packs";
+import type { Safety } from "@/lib/tokenVerdict";
 import { createCoinGecko } from "@/server/coingecko";
-import type { StockValues } from "@/server/packSplit/pricing";
-import { createTokenPackApi } from "@/server/tokenPack/api";
-import {
-  anyOpen,
-  findTokens,
-  judgeTokenPack,
-  openPackCodes,
-  readIdentity,
-  readTokenPacks,
-} from "@/server/tokenPack/read";
-import { createRouteReader } from "@/server/tokenPack/routes";
+import { findTokens, readIdentity, readTokenPacks, tokenRefusal } from "@/server/tokenPack/read";
 import { coinGeckoFake, MINTS } from "./support/coingeckoFake";
 
 // Ana pastes mihao's mint (ticket 110's recordings: $0.00495, a $307,000 market, safe by CoinGecko's checks) and looks
-// at two Packs: the $25 Pokémon Pack and a $50 One Piece Pack whose rare tier is empty. Jupiter's routes into mihao
-// are deep: every sale moves its price under 1%.
+// at two Packs: the $25 Pokémon Pack and a $50 One Piece Pack. Nothing here asks a swap route: a sale's swap is judged
+// when a Card is sold.
 const RECORDED_AT = Date.parse("2026-12-02T02:44:35Z");
-const USDC_USD = 0.999575;
 
 const category = (id: string) => CATEGORIES.find((c) => c.id === id) as Pack["category"];
 const PACKS: Pack[] = [
@@ -52,68 +42,33 @@ const PACKS: Pack[] = [
     ev: 0.8 * 30 + 0.2 * 100,
   },
 ];
-const STOCK: Record<string, StockValues> = {
-  pokemon_25: {
-    date: "2026-12-02",
-    tiers: [
-      { n: 500, from: 10, meanCents: 1500 },
-      { n: 120, from: 20, meanCents: 3000 },
-      { n: 30, from: 50, meanCents: 10000 },
-      { n: 4, from: 200, meanCents: 30000 },
-    ],
-  },
-};
-
-function deepRoutes(priceUsd: number) {
-  const asked: string[] = [];
-  const get = async (url: string) => {
-    const q = new URL(url).searchParams;
-    asked.push(q.get("outputMint") ?? "");
-    const usd = (Number(q.get("amount")) / 1e6) * USDC_USD;
-    const impact = usd / 1_000_000;
-    const out = BigInt(Math.floor((usd / priceUsd) * (1 - impact) * 1e6));
-    return {
-      status: 200,
-      body: {
-        inputMint: q.get("inputMint"),
-        outputMint: q.get("outputMint"),
-        swapMode: "ExactIn",
-        routePlan: [
-          { swapInfo: { inputMint: q.get("inputMint"), outputMint: q.get("outputMint") }, percent: 100 },
-        ],
-        inAmount: q.get("amount"),
-        outAmount: String(out),
-        otherAmountThreshold: String(out),
-        priceImpactPct: String(impact),
-      },
-    };
-  };
-  return { get, asked };
-}
-
-function deps(routes = deepRoutes(0.004950286033), packs: Pack[] = PACKS) {
+function deps(packs: Pack[] | null = PACKS) {
   const fake = coinGeckoFake();
   const clock = { at: RECORDED_AT };
   const now = () => clock.at;
   const coingecko = createCoinGecko({ keys: { pro: "pro-key-111" }, fetch: fake.fetch, now });
-  const reread: string[] = [];
   return {
     fake,
-    routes,
     clock,
-    reread,
+    coingecko,
     deps: {
       coingecko,
-      routes: createRouteReader({ get: routes.get, now }),
-      catalogue: async () => ({ at: now(), packs }),
-      stock: async () => ({
-        stock: (code: string) => STOCK[code],
-        stale: (code: string) => void reread.push(code),
-      }),
+      catalogue: async () => (packs ? { at: now() - 3600_000, packs } : undefined),
       network: "devnet" as const,
-      now,
     },
   };
+}
+
+/** The same token with CoinGecko's checks saying what `safety` says. */
+function withSafety(d: ReturnType<typeof deps>, safety: Partial<Safety> | Error) {
+  const coingecko = {
+    ...d.coingecko,
+    safety: async () => {
+      if (safety instanceof Error) throw safety;
+      return safety as Safety;
+    },
+  };
+  return { ...d.deps, coingecko };
 }
 
 describe("a token named by its mint", () => {
@@ -189,65 +144,53 @@ describe("finding a token", () => {
   });
 });
 
-describe("the Packs Ana could open for mihao", () => {
-  it("judges each Pack: the Pokémon Pack Available, the One Piece Pack Unavailable as one tier is empty", async () => {
+describe("the Packs on sale for mihao", () => {
+  it("are every Pack on sale, with no verdict and no reason: an empty tier or an hour-old list hides none", async () => {
     const report = await readTokenPacks(MINTS.mihao, deps().deps);
     expect(report?.token.symbol).toBe("mihao");
-    expect(report?.packs.map((p) => [p.code, p.franchise.label, p.price, p.eligibility.state])).toEqual([
-      ["pokemon_25", "Pokémon", 25, "available"],
-      ["onepiece_50", "One Piece", 50, "unavailable"],
+    expect(report?.packs).toEqual([
+      { code: "pokemon_25", name: "Pokémon Pack", franchise: { id: "pokemon", label: "Pokémon" }, price: 25 },
+      {
+        code: "onepiece_50",
+        name: "One Piece Pack",
+        franchise: { id: "onepiece", label: "One Piece" },
+        price: 50,
+      },
     ]);
-    expect(report?.packs[1]?.eligibility.reason).toBe(
-      "One of this Pack's tiers is empty, so it can't be opened now.",
-    );
     expect(report).toMatchObject({ checkedAt: RECORDED_AT, swapsLive: false, priceUsd: 0.004950286033 });
+    expect(report).not.toHaveProperty("noSwap");
     expect(report?.attribution.text).toBe("Powered by CoinGecko API");
   });
 
-  it("refuses every Pack for XORA, whose market is too new, without asking Jupiter", async () => {
-    const d = deps();
-    const report = await readTokenPacks(MINTS.xora, d.deps);
-    expect(report?.problem).toBe("Its market opened 27 hours ago: too new to trust its price.");
-    expect(report?.packs.every((p) => p.eligibility.state === "unavailable")).toBe(true);
-    expect(d.routes.asked).toEqual([]);
+  it("are the same for XORA, whose market opened 27 hours ago: a new token is sold like any other", async () => {
+    const report = await readTokenPacks(MINTS.xora, deps().deps);
+    expect(report).not.toHaveProperty("noSwap");
+    expect(report?.packs.map((p) => p.code)).toEqual(["pokemon_25", "onepiece_50"]);
   });
 
-  it("needs no route for USDC: a sale already pays it", async () => {
+  it("asks CoinGecko for the token and its checks only: no price of USDC and no swap route", async () => {
     const d = deps();
-    const report = await readTokenPacks(MINTS.usdc, d.deps);
-    expect(report?.packs[0]?.eligibility.state).toBe("available");
-    expect(d.routes.asked).toEqual([]);
+    await readTokenPacks(MINTS.mihao, d.deps);
+    expect(d.fake.asked.filter((a) => a.includes("simple/price"))).toEqual([]);
+    expect(d.fake.asked.every((a) => a.includes("coingecko.com"))).toBe(true);
   });
 
-  it("is dated when CoinGecko and Jupiter were asked: a price kept 59 s is judged and shown as that old", async () => {
+  it("is dated when CoinGecko was asked: a price kept 59 s is shown as that old", async () => {
     const d = deps();
     await readTokenPacks(MINTS.mihao, d.deps);
     d.clock.at = RECORDED_AT + 59_999;
-    const kept = await readTokenPacks(MINTS.mihao, d.deps);
-    expect(kept).toMatchObject({ checkedAt: RECORDED_AT });
-    expect(kept?.packs[0]?.eligibility.state).toBe("available");
+    expect(await readTokenPacks(MINTS.mihao, d.deps)).toMatchObject({ checkedAt: RECORDED_AT });
     expect(d.fake.asked.filter((a) => a.includes("/tokens/multi/"))).toHaveLength(1);
 
     d.clock.at = RECORDED_AT + 60_000;
-    const asked = await readTokenPacks(MINTS.mihao, d.deps);
-    expect(asked).toMatchObject({ checkedAt: RECORDED_AT + 60_000 });
+    expect(await readTokenPacks(MINTS.mihao, d.deps)).toMatchObject({ checkedAt: RECORDED_AT + 60_000 });
     expect(d.fake.asked.filter((a) => a.includes("/tokens/multi/"))).toHaveLength(2);
   });
 
-  it("asks for a Pack to be read again when its reading no longer describes it", async () => {
-    const moved = PACKS.map((p) =>
-      p.code === "pokemon_25"
-        ? { ...p, tiers: p.tiers.map((t) => (t.key === "epic" ? { ...t, stock: 5 } : t)) }
-        : p,
-    );
-    const d = deps(deepRoutes(0.004950286033), moved);
-    const report = await readTokenPacks(MINTS.mihao, d.deps);
-    expect(report?.packs[0]?.eligibility).toEqual({
-      state: "unavailable",
-      reason:
-        "What this Pack holds changed since Kasor last read it, so its sales can't be judged until it is read again.",
-    });
-    expect(d.reread).toEqual(["pokemon_25", "onepiece_50"]);
+  it("are none while the Pack list can't be read, with nothing said against the token", async () => {
+    const report = await readTokenPacks(MINTS.mihao, deps(null).deps);
+    expect(report?.packs).toEqual([]);
+    expect(report).not.toHaveProperty("noSwap");
   });
 
   it("is nothing for a mint CoinGecko does not know", async () => {
@@ -255,43 +198,44 @@ describe("the Packs Ana could open for mihao", () => {
   });
 });
 
-describe("the Packs a checkout may offer", () => {
-  it("are the Available and Limited ones, from one report: one CoinGecko market read", async () => {
-    const d = deps();
-    expect(await openPackCodes(MINTS.mihao, d.deps)).toEqual(["pokemon_25"]);
-    expect(d.fake.asked.filter((a) => a.includes("/tokens/multi/"))).toHaveLength(1);
+describe("a token whose creator still holds an authority over it", () => {
+  it.each([
+    [
+      "can mint more",
+      { mintAuthority: true, freezeAuthority: false },
+      "mihao's creator can still mint more of it, so Kasor does not swap a sale into it.",
+    ],
+    [
+      "can freeze it",
+      { mintAuthority: false, freezeAuthority: true },
+      "mihao's creator can freeze it in your wallet, so Kasor does not swap a sale into it.",
+    ],
+  ])(
+    "%s: every Pack stays on sale, and the report says a sale is not swapped into it",
+    async (_, safety, noSwap) => {
+      const d = withSafety(deps(), safety);
+      const report = await readTokenPacks(MINTS.mihao, d);
+      expect(report).toMatchObject({ noSwap });
+      expect(report?.packs.map((p) => p.code)).toEqual(["pokemon_25", "onepiece_50"]);
+      expect(await tokenRefusal(MINTS.mihao, "mihao", d.coingecko)).toBe(noSwap);
+    },
+  );
+
+  it("is swapped into when CoinGecko scores it trusted: a bridged token keeps an authority", async () => {
+    const d = withSafety(deps(), { mintAuthority: true, freezeAuthority: true, trustScore: 70 });
+    expect(await readTokenPacks(MINTS.mihao, d)).not.toHaveProperty("noSwap");
   });
 
-  it("are none for XORA, refused, or for a mint CoinGecko does not know", async () => {
-    expect(await openPackCodes(MINTS.xora, deps().deps)).toEqual([]);
-    expect(await openPackCodes(MINTS.unknown, deps().deps)).toEqual([]);
-  });
-});
-
-describe("one Pack judged for a purchase", () => {
-  it("gives the Pack's verdict by its code", async () => {
-    expect(await judgeTokenPack(MINTS.mihao, "pokemon_25", deps().deps)).toMatchObject({
-      state: "available",
-    });
-    expect(await judgeTokenPack(MINTS.mihao, "onepiece_50", deps().deps)).toMatchObject({
-      state: "unavailable",
-    });
+  it("is swapped into when its checks can't be read: a failed read refuses nothing", async () => {
+    const d = withSafety(deps(), new Error("CoinGecko is down"));
+    expect(await readTokenPacks(MINTS.mihao, d)).not.toHaveProperty("noSwap");
+    expect(await tokenRefusal(MINTS.mihao, "mihao", d.coingecko)).toBeUndefined();
   });
 
-  it("refuses a Pack it does not list and a mint CoinGecko does not know", async () => {
-    expect(await judgeTokenPack(MINTS.mihao, "lorcana_25", deps().deps)).toEqual({
-      state: "unavailable",
-      reason: "This Pack is not on sale now.",
-    });
-    expect(await judgeTokenPack(MINTS.unknown, "pokemon_25", deps().deps)).toEqual({
-      state: "unavailable",
-      reason: "CoinGecko lists no Solana token at this address.",
-    });
-  });
-
-  it("says whether any Pack can be opened for a token", async () => {
-    expect(await anyOpen(MINTS.mihao, deps().deps)).toBe(true);
-    expect(await anyOpen(MINTS.xora, deps().deps)).toBe(false);
+  it("never refuses USDC, which keeps both authorities", async () => {
+    const d = withSafety(deps(), { mintAuthority: true, freezeAuthority: true });
+    expect(await readTokenPacks(MINTS.usdc, d)).not.toHaveProperty("noSwap");
+    expect(await tokenRefusal(MINTS.usdc, "USDC", d.coingecko)).toBeUndefined();
   });
 });
 
@@ -300,92 +244,4 @@ describe("a pasted mint's listing", () => {
     expect((await findTokens(MINTS.mihao, deps().deps)).tokens[0]?.listed).toBe(true);
     expect((await findTokens(MINTS.xora, deps().deps)).tokens[0]?.listed).toBe(false);
   });
-});
-
-it("a current price cannot reopen a Pack on a minute-old catalogue, even for USDC", async () => {
-  const d = deps();
-  const current = { ...d.deps, catalogue: async () => ({ at: RECORDED_AT, packs: PACKS }) };
-  d.clock.at += 59_999;
-  expect(await openPackCodes(MINTS.usdc, current)).toEqual(["pokemon_25"]);
-  d.clock.at += 1;
-  expect(await openPackCodes(MINTS.usdc, current)).toEqual([]);
-  expect((await judgeTokenPack(MINTS.mihao, "pokemon_25", current)).reason).toMatch(/stock/i);
-  expect(d.routes.asked).toEqual([]);
-});
-
-it("checks the $25 Pack price itself even when smaller and larger buys work", async () => {
-  const routes = deepRoutes(0.004950286033);
-  const get = routes.get;
-  routes.get = async (url) => {
-    const answer = await get(url);
-    if (new URL(url).searchParams.get("amount") === "25000000") answer.body.priceImpactPct = "0.06";
-    return answer;
-  };
-  expect(await openPackCodes(MINTS.mihao, deps(routes).deps)).toEqual([]);
-});
-
-it("refuses a $25 route that disagrees with CoinGecko even when the smallest quote agrees", async () => {
-  const routes = deepRoutes(0.004950286033);
-  const get = routes.get;
-  routes.get = async (url) => {
-    const answer = await get(url);
-    if (new URL(url).searchParams.get("amount") === "25000000") {
-      answer.body.outAmount = "1000000000";
-      answer.body.otherAmountThreshold = "990000000";
-    }
-    return answer;
-  };
-  expect(await openPackCodes(MINTS.mihao, deps(routes).deps)).toEqual([]);
-});
-
-it("includes the age of the shared USDC price when a different mint is opened", async () => {
-  const d = deps();
-  await d.deps.coingecko.usdcPrice("usd");
-  d.clock.at += 59_999;
-  expect((await readTokenPacks(MINTS.mihao, d.deps))?.checkedAt).toBe(RECORDED_AT);
-  d.clock.at++;
-  expect((await readTokenPacks(MINTS.mihao, d.deps))?.checkedAt).toBe(RECORDED_AT + 59_999);
-});
-
-it("prices the selected Pack against the same catalogue and stock used to judge it", async () => {
-  const { deps: source } = deps();
-  const reading = STOCK.pokemon_25;
-  const stock = {
-    ...reading,
-    tiers: reading.tiers.map((t) => ({ ...t, values: Array(t.n).fill(t.meanCents) })),
-  };
-  let catalogues = 0;
-  let stocks = 0;
-  const api = createTokenPackApi({
-    ...source,
-    coingecko: () => source.coingecko,
-    limiter: { hit: async () => ({ ok: true as const }) },
-    catalogue: async () => {
-      catalogues++;
-      return source.catalogue();
-    },
-    stock: async () => {
-      stocks++;
-      return { stock: (code) => (code === "pokemon_25" ? stock : undefined), stale: () => undefined };
-    },
-  });
-  const response = await api.packs(new Request("http://localhost/packs?compare=pokemon_25"), MINTS.usdc);
-  expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({
-    prices: { direct: { units: "25000000" }, typical: { units: "12750000" } },
-  });
-  expect({ catalogues, stocks }).toEqual({ catalogues: 1, stocks: 1 });
-});
-
-it("checks the sale itself against the current route limit even when a cheaper Pack remains available", async () => {
-  const routes = deepRoutes(0.004950286033);
-  const get = routes.get;
-  routes.get = async (url) => {
-    const answer = await get(url);
-    if (BigInt(answer.body.inAmount ?? "0") > 25000000n) answer.body.priceImpactPct = "0.50";
-    return answer;
-  };
-  const d = deps(routes).deps;
-  expect(await openPackCodes(MINTS.mihao, d, 25000000n)).toEqual(["pokemon_25"]);
-  expect(await openPackCodes(MINTS.mihao, d, 25000001n)).toEqual([]);
 });

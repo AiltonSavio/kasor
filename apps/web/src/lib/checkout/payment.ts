@@ -4,7 +4,7 @@ import type { TokenPackRow } from "../tokenPack/token";
 import type { SwapQuote } from "../tokenSwap";
 import type { PublicSessionView } from "./session";
 
-type Offer = Pick<TokenPackRow, "code" | "price" | "eligibility">;
+type Offer = Pick<TokenPackRow, "code" | "price">;
 type Terms = { wallet?: string; mint: string; swaps: boolean };
 type Order = Terms & {
   session: PublicSessionView;
@@ -45,10 +45,7 @@ export function checkPayment(
     fresh.terms.price !== cost ||
     fresh.offer?.code !== offer.code ||
     fresh.offer.price !== offer.price ||
-    BigInt(Math.round(fresh.offer.price * 1_000_000)) !== cost ||
-    fresh.offer.eligibility.state === "unavailable" ||
-    fresh.offer.eligibility.state !== offer.eligibility.state ||
-    fresh.offer.eligibility.reason !== offer.eligibility.reason
+    BigInt(Math.round(fresh.offer.price * 1_000_000)) !== cost
   )
     throw new Error(CHANGED);
   if (fresh.balance !== undefined && fresh.balance < cost)

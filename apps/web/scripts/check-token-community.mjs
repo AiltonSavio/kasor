@@ -11,7 +11,7 @@ const base = process.env.BASE_URL ?? "http://127.0.0.1:3196";
 assert.match(base, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
 const mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const buy = process.env.BUY_DEVNET === "1";
-const usable = (p) => p.eligibility.state === "available" && p.price <= 50;
+const usable = (p) => p.price <= 50;
 async function catalogue() {
   const url = base + "/api/tokens/" + mint + "/packs";
   const deadline = Date.now() + 30000;
@@ -153,12 +153,10 @@ try {
     await send("Page.navigate", { url: base + "/token-pack/pages" });
     await openDraft(tab, click);
   };
-  const reason = "This Pack has sold out since you saved the draft.";
+  // The Pack left the sale since the draft was saved: the token's Packs no longer list it.
   const unavailable = {
     ...catalogueResponse,
-    packs: catalogueResponse.packs.map((p) =>
-      p.code === pack.code ? { ...p, eligibility: { state: "unavailable", reason } } : p,
-    ),
+    packs: catalogueResponse.packs.filter((p) => p.code !== pack.code),
   };
   tab.on(({ method, params }) => {
     if (method === "Fetch.requestPaused")
@@ -171,12 +169,12 @@ try {
   });
   await send("Fetch.enable", { patterns: [{ urlPattern: base + "/api/tokens/" + mint + "/packs" }] });
   await reopen();
-  await expectPage(tab, `[...document.querySelectorAll(".studio-packs input:disabled")].some(input=>input.getAttribute("aria-description")===${JSON.stringify(reason)}) && !document.body.innerText.includes(${JSON.stringify(reason)}) && document.body.innerText.includes("Some Packs can't be offered right now.")`);
+  await expectPage(tab, `document.querySelector(${JSON.stringify(`.studio-packs input[data-code="${pack.code}"]`)})?.disabled === true`);
   assert(
     await js('[...document.querySelectorAll("button")].some(b=>b.textContent==="Publish" && b.disabled)'),
   );
   await send("Fetch.disable");
-  console.log("PASS unavailable Pack explained and publication blocked");
+  console.log("PASS a Pack that left the sale is off and publication blocked");
   await reopen();
   member = await startChromium({ name: "community", args: [WITH_MOUSE] });
   const sizes = [

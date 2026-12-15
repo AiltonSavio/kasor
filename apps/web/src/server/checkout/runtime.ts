@@ -10,8 +10,7 @@ import { jsonRpc } from "@/server/purchases/clients";
 import { PACK_TEMPLATES, purchaseStore } from "@/server/purchases/runtime";
 import { effectiveHold, type PurchaseStore } from "@/server/purchases/store";
 import { openCommunity } from "@/server/tokenPack/community";
-import { USDC_MINT } from "@/server/tokenPack/eligibility";
-import { tokenPackEligibility } from "@/server/tokenPack/runtime";
+import { packsOnSale, tokenRefused } from "@/server/tokenPack/runtime";
 import { type CheckoutApp, readAppsFile } from "./apps";
 import { createDemoRoutes } from "./demo";
 import { recordReply } from "./record";
@@ -179,7 +178,7 @@ export function checkoutRoutes(
           file: `${env.CHECKOUT_DB_FILE}.pages`,
           now: Date.now,
           store,
-          eligible: tokenPackEligibility.openPacks,
+          onSale: packsOnSale,
           blocked: () => env.TOKEN_PACK_DISABLED?.split(",").map((v) => v.trim()) ?? [],
           delivered: (id) => {
             const p = purchaseStore()?.get(id);
@@ -218,9 +217,8 @@ export function checkoutRoutes(
       buybackPayers: BUYBACK_PAYERS[NETWORK],
       swaps: swapsOn(NETWORK) ? jupiterSwaps(rpc) : undefined,
       chain: chainAttempts(rpc),
-      // Eligibility is judged on mainnet's markets on every network; a USDC checkout is judged as mainnet USDC.
-      tokenPacks: (destination, saleUsdc) =>
-        tokenPackEligibility.openPacks(destination ?? USDC_MINT, saleUsdc),
+      packsOnSale,
+      tokenRefused,
     });
     slot[KEY] = { routes, community };
     return { routes };

@@ -64,19 +64,7 @@ export function Connected({
         swapsLive: false,
         attribution: ATTRIBUTION,
         token: { mint: BONK, name: "Bonk", symbol: "BONK", network: "devnet", decimals: 5 },
-        packs: home.packs.map((p, i) => ({
-          code: p.code,
-          name: p.name,
-          price: p.price,
-          franchise: p.category,
-          eligibility:
-            i % 3
-              ? {
-                  state: "unavailable" as const,
-                  reason: "Some sale sizes still need a quote. Check again in a moment.",
-                }
-              : { state: "available" as const, reason: "" },
-        })),
+        packs: home.packs.map((p) => ({ code: p.code, name: p.name, price: p.price, franchise: p.category })),
       });
     if (listed) {
       cache.setQueryData(packListRead().queryKey, home.packs as Pack[]);

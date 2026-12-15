@@ -27,7 +27,6 @@ const report = (): TokenPacksReport => ({
       name: "Pokémon Meadow",
       franchise: { id: "pokemon", label: "Pokémon" },
       price: 25,
-      eligibility: { state: "available", reason: "Every pull's sale can be swapped into FROG now." },
     },
   ],
   attribution: { text: "Powered by CoinGecko API", url: "https://www.coingecko.com/en/api" },

@@ -3,7 +3,7 @@ import { checkInputQuote, checkPayment } from "@/lib/checkout/payment";
 import type { SwapQuote } from "@/lib/tokenSwap";
 import { BEN_REPORT } from "./fixtures/token-pay";
 
-const offer = { code: "pokemon_25", price: 25, eligibility: { state: "available", reason: "" } } as const;
+const offer = { code: "pokemon_25", price: 25 } as const;
 const order = {
   offer,
   cost: 25_000_000n,
@@ -29,12 +29,12 @@ const fresh = {
   swaps: true,
 };
 
-it("stops an old approval after a price, stock, fallback, wallet, network or USDC change", () => {
+it("stops an old approval after a price, stock, wallet, network or USDC change", () => {
   expect(() => checkPayment(order, fresh)).not.toThrow();
   for (const change of [
     { terms: { ...fresh.terms, price: 26_000_000n } },
     { terms: { ...fresh.terms, inStock: false } },
-    { offer: { ...offer, eligibility: { state: "limited", reason: "Large sales cannot swap" } } },
+    { offer: { ...offer, price: 26 } },
     { offer: undefined },
     { mint: "OTHER" },
     { swaps: false },

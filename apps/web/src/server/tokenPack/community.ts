@@ -19,7 +19,8 @@ type Deps = {
   network: Network;
   lending?: boolean;
   now: () => number;
-  eligible: (mint: string) => Promise<string[]>;
+  /** The codes of the Packs on sale. */
+  onSale: () => Promise<string[]>;
   blocked?: () => string[];
   store: CheckoutStore;
   delivered: Delivery;
@@ -349,9 +350,9 @@ export function openCommunity(deps: Deps) {
       const next = (old?.revision ?? 0) + 1;
       let live = old?.live ?? null;
       if (action === "publish") {
-        const allowed: string[] = await deps.eligible(draft.mint).catch(() => []);
+        const allowed: string[] = await deps.onSale().catch(() => []);
         if (!draft.packs.length || draft.packs.some((code) => !allowed.includes(code)))
-          return reply({ error: "Choose available Packs before publishing." }, 409);
+          return reply({ error: "Choose Packs that are on sale before publishing." }, 409);
       }
       const error = await check();
       if (error) return error;

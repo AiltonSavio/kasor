@@ -29,9 +29,10 @@ const ben = {
 let wallet: typeof ben | undefined;
 let balance: bigint;
 let balanceRead: Promise<void>;
-let eligibility: { state: "available" | "limited" | "unavailable"; reason: string };
+/** Why a sale is not swapped into the token, when its creator can still mint or freeze it. */
+let noSwap: string | undefined;
 /** What the server says about swaps: devnet has none, so a short wallet gets no token sheet. */
-let swapsLive: boolean;
+const net = vi.hoisted(() => ({ swapsLive: true }));
 /** How many times the token's Pack report was read. */
 let reportReads: number;
 let stored: PublicSessionView | undefined;
@@ -79,7 +80,7 @@ vi.mock("@/lib/rpcRetry", async (original) => ({
 }));
 vi.mock("@/lib/tokenSwap", async (original) => ({
   ...(await original<typeof import("@/lib/tokenSwap")>()),
-  swapsOn: () => true,
+  swapsOn: () => net.swapsLive,
 }));
 vi.mock("@/lib/flow", async (original) => ({
   ...(await original<typeof import("@/lib/flow")>()),
@@ -127,8 +128,8 @@ beforeEach(() => {
   wallet = ben;
   balance = 40_000_000n;
   balanceRead = Promise.resolve();
-  eligibility = { state: "available", reason: "" };
-  swapsLive = true;
+  noSwap = undefined;
+  net.swapsLive = true;
   reportReads = 0;
   stored = undefined;
   opens = [];
@@ -151,8 +152,9 @@ beforeEach(() => {
       return Response.json({
         token: { mint, symbol: "BONK", name: "Bonk" },
         checkedAt: Date.now(),
-        swapsLive,
-        packs: [{ ...pack, franchise: pack.category.label, eligibility }],
+        swapsLive: net.swapsLive,
+        ...(noSwap ? { noSwap } : {}),
+        packs: [{ ...pack, franchise: pack.category.label }],
       });
     }
     if (url.startsWith("/api/tokens/verdicts?")) return Response.json(BEN_REPORT);
@@ -233,16 +235,6 @@ it("opens the token sheet limited to this token when short of USDC with swaps li
   expect(opens).toHaveLength(1);
   expect(sign).not.toHaveBeenCalled();
   expect(begin).not.toHaveBeenCalled();
-});
-
-it("says why an unavailable Pack can't be ripped, before asking for a wallet", async () => {
-  wallet = undefined;
-  eligibility = { state: "unavailable", reason: "Swap quote expired." };
-  await mount();
-  await click("Rip · $");
-  await wait(() => host.textContent.includes("Swap quote expired."));
-  expect(openConnect).not.toHaveBeenCalled();
-  expect(opens).toEqual([]);
 });
 
 it("lands on the Card's screen with the checkout once the Card is delivered and leaves the shelf's address plain", async () => {
@@ -361,25 +353,6 @@ it.each([
   },
 );
 
-it("holds a Rip tapped while the token's Pack check loads, then runs it once the check is in", async () => {
-  const original = fetch;
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
-    if (url === `/api/tokens/${mint}/packs`) await held;
-    return original(url, init);
-  });
-  await mount();
-  await click("Rip · $");
-  await wait(() => host.querySelector("button.rip")?.getAttribute("aria-busy") === "true");
-  expect(opens).toEqual([]);
-  release();
-  await wait(() => opens.length === 1);
-  await wait(() => sign.mock.calls.length === 1);
-});
-
 it("stays on the shelf with the refusal while a declined payment's reservation is still being cancelled", async () => {
   ripped = async () => {
     stored = { ...opened(), confirming: { code } };
@@ -432,14 +405,18 @@ it("waits for the USDC balance before choosing between the token sheet and payin
   expect(sign).not.toHaveBeenCalled();
 });
 
-it("says beside Rip when a large pull can't be swapped into the token", async () => {
-  eligibility = { state: "limited", reason: "A pull that sells for over $500 can't be swapped into BONK." };
+it("reads nothing about the token for a Rip and says nothing of swaps, routes or prices under it", async () => {
+  // Even a token a sale is never swapped into: that is the Card screen's matter.
+  noSwap = "BONK's creator can still mint more of it, so Kasor does not swap a sale into it.";
   await mount();
-  await wait(() => host.textContent.includes("can't be swapped into BONK"));
+  await click("Rip · $");
+  await wait(() => opens.length === 1);
+  expect(reportReads).toBe(0);
+  expect(host.textContent).not.toMatch(/swap|route|CoinGecko|disagree|try again|unavailable|creator/i);
 });
 
 it("reads the shortfall on Rip when short of USDC with no swaps, and starts nothing", async () => {
-  swapsLive = false;
+  net.swapsLive = false;
   balance = 10_000_000n;
   await mount();
   const short = () =>
@@ -452,26 +429,6 @@ it("reads the shortfall on Rip when short of USDC with no swaps, and starts noth
   expect(opens).toEqual([]);
   expect(begin).not.toHaveBeenCalled();
   expect(tokenSheet).not.toHaveBeenCalled();
-});
-
-it("asks the server again when Rip meets a refusal, and rips once the refusal has cleared", async () => {
-  eligibility = { state: "unavailable", reason: "Kasor can't read the Packs' stock right now." };
-  await mount();
-  await wait(() => reportReads === 1);
-  eligibility = { state: "available", reason: "" };
-  await click("Rip · $");
-  await wait(() => opens.length === 1);
-  expect(host.textContent).not.toContain("can't read the Packs' stock");
-});
-
-it("shows a refusal that remains after asking again, without asking a third time", async () => {
-  eligibility = { state: "unavailable", reason: "Kasor can't read the Packs' stock right now." };
-  await mount();
-  await wait(() => reportReads === 1);
-  await click("Rip · $");
-  await wait(() => host.textContent.includes("can't read the Packs' stock"));
-  expect(reportReads).toBe(2);
-  expect(opens).toEqual([]);
 });
 
 it("reads an unread balance again on Rip, says so while it stays unread, and opens nothing until it is read", async () => {

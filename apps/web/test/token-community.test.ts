@@ -209,7 +209,7 @@ it("credits the UTC reservation day even when binding occurs after midnight", as
   }
 });
 
-it("allows all devnet signers and checks every mainnet change after eligibility", async () => {
+it("allows all devnet signers and checks every mainnet change after the Packs are read", async () => {
   const dev = fixture();
   expect((await dev.act({ action: "publish", draft }, ana)).status).toBe(200);
   let owner = address(ben);

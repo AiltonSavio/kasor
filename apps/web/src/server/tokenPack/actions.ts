@@ -13,14 +13,15 @@ type Dependencies = {
   ) =>
     | { id: string; revision: number; draft: { mint: string; packs: string[]; actions?: CreatorActions } }
     | undefined;
-  eligible: (mint: string) => Promise<string[]>;
+  /** The codes of the Packs on sale. */
+  onSale: () => Promise<string[]>;
   lane: () => Promise<OpenSplitDeps> | undefined;
   balance: (wallet: Address) => Promise<bigint>;
 };
 const denied = {
   ok: false,
   reason: "token-required",
-  message: "Open a current token page offering Pack Split and choose an available Pack.",
+  message: "Open a current token page offering Pack Split and choose one of its Packs.",
 } as const;
 
 export async function tokenSplit(body: Record<string, unknown>, deps: Dependencies) {
@@ -60,8 +61,7 @@ export async function tokenSplit(body: Record<string, unknown>, deps: Dependenci
   };
   if (!current()) return denied;
   const lane = await deps.lane();
-  if (!lane || player === lane.server.address || !(await deps.eligible(context.mint)).includes(machine))
-    return denied;
+  if (!lane || player === lane.server.address || !(await deps.onSale()).includes(machine)) return denied;
   const balance = typeof player === "string" ? await deps.balance(player as Address) : undefined;
   if (preview) {
     const questions = await offeredQuestions(machine, lane);

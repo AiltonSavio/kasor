@@ -5,7 +5,7 @@ import { formatPrice, type Pack } from "@/lib/packs";
 import { tokenSeal } from "@/lib/tokenMedallion";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenPackRow, TokenPacksReport } from "@/lib/tokenPack/token";
-import { filterRows, type PackFilter, packFilters, STATE_WORDS } from "@/lib/tokenPack/view";
+import { filterRows, type PackFilter, packFilters } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
 import { Dialog } from "../Dialog";
 import { PackCarousel } from "../PackCarousel";
@@ -124,7 +124,7 @@ function TokenStrip({
   );
 }
 
-/** The Packs a Player could open for one token, each Available, Limited or Unavailable with its reason. */
+/** The Packs on sale for one token. */
 export function TokenPacksView({
   report,
   catalogue,
@@ -150,12 +150,7 @@ export function TokenPacksView({
   refreshing?: boolean;
 }) {
   const { franchises, prices } = packFilters(report.packs);
-  const rows = useMemo(() => {
-    const rank = { available: 0, limited: 1, unavailable: 2 };
-    return filterRows(report.packs, filter).sort(
-      (a, b) => rank[a.eligibility.state] - rank[b.eligibility.state],
-    );
-  }, [report.packs, filter]);
+  const rows = useMemo(() => filterRows(report.packs, filter), [report.packs, filter]);
   const faces = useMemo(
     () => rows.map(({ code, name, price, franchise }) => ({ code, name, price, category: franchise })),
     [rows],
@@ -169,12 +164,7 @@ export function TokenPacksView({
 
   return (
     <>
-      <TokenStrip available={row?.eligibility.state === "available"} report={report} shareUrl={shareUrl} />
-      {report.problem ? (
-        <p className="tk-problem" role="status">
-          {report.problem}
-        </p>
-      ) : null}
+      <TokenStrip available={row !== undefined} report={report} shareUrl={shareUrl} />
       {report.packs.length ? (
         <div className="tk-filters">
           <PackChips
@@ -201,7 +191,7 @@ export function TokenPacksView({
             onOpen={() => onOpen(row.code)}
             leaving={false}
           />
-          <section className="tk-pack pack-info still" data-state={row.eligibility.state} aria-live="polite">
+          <section className="tk-pack pack-info still" aria-live="polite">
             <h2 className="pack-title">
               {row.name}
               <Button
@@ -216,29 +206,20 @@ export function TokenPacksView({
                 </svg>
               </Button>
             </h2>
-            <div className="tk-verdict">
-              <span className="tk-pack-price">{formatPrice(row.price)}</span>
-              <span className="tk-state">{STATE_WORDS[row.eligibility.state]}</span>
-            </div>
-            <span className="tk-reason">{row.eligibility.reason}</span>
+            <span className="tk-pack-price">{formatPrice(row.price)}</span>
             {pack ? <PackFacts pack={pack} /> : null}
-            {row.eligibility.state !== "unavailable" && (
-              <Button variant="primary" href={mintPath(report.token.mint, row.code)}>
-                Buy · {formatPrice(row.price)}
-              </Button>
-            )}
+            <Button variant="primary" href={mintPath(report.token.mint, row.code)}>
+              Buy · {formatPrice(row.price)}
+            </Button>
           </section>
         </>
       ) : report.packs.length ? (
         <p className="tk-empty">No Pack matches these filters.</p>
-      ) : report.problem ? null : (
+      ) : (
         <p className="tk-empty">No Packs are on sale right now.</p>
       )}
       <p className="tk-checked">
-        <span>
-          Checked at {timeOf(report.checkedAt)} UTC. Prices and routes change: each Pack is checked again
-          before you pay.
-        </span>
+        <span>Price read at {timeOf(report.checkedAt)} UTC.</span>
         <Button
           size="small"
           variant="quiet"
@@ -275,7 +256,6 @@ export function TokenPackDetails({
       ) : (
         <p>Pack odds are unavailable right now. Try again in a moment.</p>
       )}
-      <p>{row?.eligibility.reason}</p>
     </Dialog>
   );
 }

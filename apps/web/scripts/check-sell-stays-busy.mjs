@@ -9,7 +9,7 @@ import { attachTab, STORIES_SEEN, sleep, startChromium, TOKEN_SALE, USDC_SALE_WO
 const origin = new URL(process.env.BASE_URL).origin;
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const mint = process.env.MINT ?? USDC;
-// A Pack's swap sizes are quoted in the background: none may be eligible for a few minutes after a deploy.
+// The Pack list is built after a deploy's first read: none may be listed for a few minutes.
 let report;
 let pack;
 for (let n = 0; n < 30 && !pack; n++) {
@@ -17,10 +17,10 @@ for (let n = 0; n < 30 && !pack; n++) {
   report = await (await fetch(`${origin}/api/tokens/${mint}/packs`)).json();
   assert.equal(report.swapsLive, false);
   pack = report.packs
-    .filter((p) => p.eligibility.state === "available" && p.price <= 50)
+    .filter((p) => p.price <= 50)
     .sort((a, b) => a.price - b.price)[0];
 }
-assert(pack, "No eligible devnet Pack up to $50 within five minutes");
+assert(pack, "No devnet Pack up to $50 on sale within five minutes");
 const chromium = await startChromium({ name: "sell-stays-busy" });
 try {
   const tab = await attachTab(chromium.cdpUrl, "about:blank");

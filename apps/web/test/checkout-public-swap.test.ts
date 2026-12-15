@@ -60,14 +60,15 @@ type World = {
   purchases: Map<string, CheckoutPurchase>;
   sales: Map<string, SaleRead>;
   swaps: Map<string, SwapRead | "invalid">;
-  limit?: bigint;
+  /** Kasor sells no Pack for the token: its creator can still mint or freeze it. */
+  refused?: boolean;
   time: number;
   height: bigint;
   attempts: Map<string, SwapAttempt>;
   sent: string[];
   issued: { wallet: string; mint: string; usdc: bigint }[];
   ids: number;
-  /** The Packs FROG's checkout offers now: none once FROG stops being eligible. */
+  /** The Packs on sale for FROG now. */
   offered: string[];
 };
 
@@ -111,8 +112,8 @@ const routesWith = (options: { swaps?: CheckoutSwaps; file?: string; network?: "
     readSwap: async (signature) => w.swaps.get(signature),
     depositQuote: () => undefined,
     buybackPayers: [CC_PAYER],
-    tokenPacks: async (_, amount) =>
-      amount !== undefined && w.limit !== undefined && amount > w.limit ? [] : w.offered,
+    packsOnSale: async () => w.offered,
+    tokenRefused: async () => w.refused === true,
     swaps: options.swaps,
     chain: {
       attempt: async (signature) => w.attempts.get(signature) ?? "unknown",
@@ -259,11 +260,24 @@ describe("Kasor issues the swap of Ana's whole sale into FROG", () => {
     expect(w.issued).toEqual([]);
   });
 
-  it("quotes no swap into a token that is no longer eligible: the sale's USDC stays in the wallet", async () => {
+  it("quotes no swap into a token Kasor sells no Pack for: the sale's USDC stays in the wallet", async () => {
+    const { id, secret } = await sold();
+    w.refused = true;
+    expect(await quote(id, secret)).toMatchObject({
+      status: 409,
+      body: {
+        code: "TOKEN_NOT_SOLD_INTO",
+        error: "Kasor does not swap into this token: the sale's USDC stays in the wallet.",
+      },
+    });
+    expect(w.issued).toEqual([]);
+  });
+
+  it("asks only the route whether the sale can be swapped: no Pack on sale for the token changes nothing", async () => {
     const { id, secret } = await sold();
     w.offered = [];
-    expect(await quote(id, secret)).toMatchObject({ status: 409, body: { code: "TOKEN_NOT_ELIGIBLE" } });
-    expect(w.issued).toEqual([]);
+    expect((await quote(id, secret)).status).toBe(200);
+    expect(w.issued).toEqual([{ wallet: ana.address, mint: FROG, usdc: SALE_USDC }]);
   });
 
   it("sends only the issued transaction, signed by Ana, and keeps it before sending it", async () => {
@@ -430,7 +444,7 @@ it("limits the swap quote to a minute even with a later block expiry", async () 
   expect((await quote(id, secret)).body.quote?.validForSecs).toBe(60);
 });
 
-it.each(["funds", "eligibility", "limit"])(
+it.each(["funds", "refusal"])(
   "rechecks %s after wallet approval before sending a conversion",
   async (change) => {
     let balance = SALE_USDC;
@@ -438,17 +452,15 @@ it.each(["funds", "eligibility", "limit"])(
     const { id, secret } = await sold();
     const signed = await signedQuote(id, secret);
     if (change === "funds") balance -= 1n;
-    else if (change === "limit") w.limit = 25000000n;
-    else w.offered = [];
+    else w.refused = true;
     expect(await send(id, secret, signed)).toMatchObject({
       status: 409,
-      body: { code: change === "funds" ? "SALE_FUNDS_SHORT" : "TOKEN_NOT_ELIGIBLE" },
+      body: { code: change === "funds" ? "SALE_FUNDS_SHORT" : "TOKEN_NOT_SOLD_INTO" },
     });
     expect(w.sent).toEqual([]);
     expect(await read(id)).toMatchObject({ state: "sold" });
     balance = SALE_USDC;
-    w.limit = SALE_USDC;
-    w.offered = ["pokemon_25"];
+    w.refused = false;
     expect((await quote(id, secret)).status).toBe(200);
   },
 );
@@ -516,11 +528,11 @@ it("rechecks proceeds and destination at submission and retries only the convers
   balance--;
   expect((await send(id, secret, signed)).body.code).toBe("SALE_FUNDS_SHORT");
   balance = SALE_USDC;
-  w.limit = SALE_USDC - 1n;
-  expect((await send(id, secret, signed)).body.code).toBe("TOKEN_NOT_ELIGIBLE");
+  w.refused = true;
+  expect((await send(id, secret, signed)).body.code).toBe("TOKEN_NOT_SOLD_INTO");
   expect(w.sent).toEqual([]);
   expect((await read(id)).state).toBe("sold");
-  w.limit = SALE_USDC;
+  w.refused = false;
   const retry = await quote(id, secret);
   expect((await send(id, secret, signed)).body.code).toBe("SWAP_NOT_ISSUED");
   const replacement = await signAs(ana, retry.body.transaction as string);

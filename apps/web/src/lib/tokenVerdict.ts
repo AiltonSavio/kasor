@@ -99,12 +99,26 @@ export function needsSafetyRead(input: VerdictInput): boolean {
   );
 }
 
-/** `use`: whether the Player pays with the token or receives it, which only the trust score's sentence names. */
-export function safetyProblem(
+/**
+ * Why a sale is not swapped into a token, when that is a fact of its mint: its creator can still mint more of it or
+ * freeze it, and CoinGecko does not score it as trusted (a bridged token keeps an authority). It never stops a Rip:
+ * the Card sells for USDC instead. A token whose checks can't be read is not refused.
+ */
+export function authorityProblem(
+  mint: string,
+  symbol: string,
   safety: SafetyCheck | undefined,
-  now: number,
-  use: "pay" | "receive" = "pay",
 ): string | undefined {
+  if (isEstablished(mint) || typeof safety !== "object") return undefined;
+  if (safety.trustScore !== undefined && safety.trustScore >= THRESHOLDS.trustedScore) return undefined;
+  if (safety.mintAuthority)
+    return `${symbol}'s creator can still mint more of it, so Kasor does not swap a sale into it.`;
+  if (safety.freezeAuthority)
+    return `${symbol}'s creator can freeze it in your wallet, so Kasor does not swap a sale into it.`;
+  return undefined;
+}
+
+export function safetyProblem(safety: SafetyCheck | undefined, now: number): string | undefined {
   if (safety === undefined || safety === "unread")
     return "Its safety checks could not be read. Try again shortly.";
   if (safety === "skipped")
@@ -122,7 +136,7 @@ export function safetyProblem(
   if (safety.freezeAuthority && !trusted)
     return "Its creator can freeze it, so it could be stuck in your wallet.";
   if (safety.trustScore !== undefined && safety.trustScore < THRESHOLDS.minTrustScore)
-    return `CoinGecko scores its trust ${Math.round(safety.trustScore)} of 100: too low to ${use === "pay" ? "pay with" : "swap into"}.`;
+    return `CoinGecko scores its trust ${Math.round(safety.trustScore)} of 100: too low to pay with.`;
   if (safety.holders !== undefined && safety.holders < THRESHOLDS.minHolders)
     return `Only ${safety.holders.toLocaleString("en-US")} wallets hold it: too few for a fair price.`;
   return undefined;

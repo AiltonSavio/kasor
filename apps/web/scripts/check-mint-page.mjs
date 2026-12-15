@@ -77,10 +77,7 @@ async function visit(mint, width, height) {
       body = {
         token: url.pathname.includes(second) ? { ...identity, mint: second, name: "Forest", image: undefined } : identity,
         checkedAt: Date.now() - 120000,
-        packs: packs.map((p) => ({
-          ...p,
-          eligibility: { state: "unavailable", reason: "Swap quote expired." },
-        })),
+        packs,
       };
     else unexpected.push(request.url);
     if (request.method !== "GET") unexpected.push(request.method);
@@ -340,7 +337,7 @@ async function ripInPlace() {
   const sessions = new Map();
   const opened = [];
   const identity = { mint: third, network: "mainnet", symbol: "TEST", name: "Third", decimals: 6 };
-  const STALE = "Kasor can't read the Packs' stock right now, so none can be opened.";
+  const STALE = "This Pack is not on sale.";
   const answer = (send, requestId, body, status = 200) =>
     send("Fetch.fulfillRequest", {
       requestId,
@@ -354,7 +351,7 @@ async function ripInPlace() {
     }).catch(() => undefined);
   /**
    * A phone-sized tab with the demo wallet. `usdc` is what its USDC account holds; `staleFirst` makes the first read of
-   * the token's Packs refuse every Pack as beta did after a quiet minute, and the reads after it clear.
+   * the token's Packs list none (the Pack list not built yet), and the reads after it list them.
    */
   const tabWithWallet = async (url, { usdc = 0n, staleFirst = false } = {}) => {
     const tab = await openTab(browser.cdpUrl, "about:blank");
@@ -400,12 +397,7 @@ async function ripInPlace() {
           token: identity,
           checkedAt: Date.now(),
           swapsLive: false,
-          ...(stale ? { problem: STALE } : {}),
-          packs: packs.map((p) => ({
-            ...p,
-            franchise: "Pokémon",
-            eligibility: stale ? { state: "unavailable", reason: STALE } : { state: "available", reason: "" },
-          })),
+          packs: stale ? [] : packs.map((p) => ({ ...p, franchise: "Pokémon" })),
         });
       }
       // The reservation is refused, so no payment is ever built or signed.
@@ -491,8 +483,7 @@ async function ripInPlace() {
   await c.close();
   console.log("PASS a duplicated tab lets go of the checkout and opens its own");
 
-  // Beta after a quiet minute: the page's first read refused every Pack. A Rip asks again and rips; the stale refusal
-  // never reaches the Player.
+  // The token's own report lists no Pack: a Rip reads the Pack list and the wallet, never that report, and rips.
   const d = await tabWithWallet(shelf, { ...funded, staleFirst: true });
   await expectPage(d, ready);
   await d.js(`window.sawStale = false;
@@ -504,7 +495,7 @@ async function ripInPlace() {
   assert.equal(opened.length, 4);
   assert.equal(await d.js("window.sawStale"), false, "the stale refusal was shown to the Player");
   await d.close();
-  console.log("PASS a refusal read before a Rip is asked again and does not stop the Rip once cleared");
+  console.log("PASS a Rip opens its checkout whatever the token's report says");
 
   const paid = sessions.get(opened[0]);
   sessions.set(opened[0], { ...paid, state: "paid", pack: { code: "pokemon_25", price: "25000000", signature: null } });

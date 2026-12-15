@@ -14,8 +14,8 @@ const get = async (path) => {
 const mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const report = await get(`/api/tokens/${mint}/packs`);
 assert.equal(report.swapsLive, false);
-const pack = report.packs.find((p) => p.eligibility.state === "available" && p.price <= 50);
-assert(pack, "Need an eligible devnet Pack up to $50");
+const pack = report.packs.find((p) => p.price <= 50);
+assert(pack, "Need a devnet Pack up to $50 on sale");
 const shelf = `/?token=${mint}&pack=${pack.code}`;
 const chrome = await startChromium({ name: "token-keep" });
 try {

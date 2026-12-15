@@ -11,12 +11,12 @@ import { checkoutSecrets } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
 import { openingStep, type ShelfStep, shelfStep } from "@/lib/checkout/shelfStep";
 import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
-import { NETWORKS } from "@/lib/config";
+import { NETWORK, NETWORKS } from "@/lib/config";
 import { buybackRead } from "@/lib/data/cards";
 import { checkoutInputRead, tokenCheckoutRead } from "@/lib/data/checkout";
 import { walletChanged } from "@/lib/data/client";
 import { packListRead, usePackList } from "@/lib/data/packs";
-import { canRetryTokenRead, tokenPacksRead } from "@/lib/data/tokenPacks";
+import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { usdcRead, useUsdcBalance } from "@/lib/data/wallet";
 import { PackStillOpening, ripPack, STILL_OPENING } from "@/lib/flow";
 import { keepRipped } from "@/lib/keepRipped";
@@ -24,19 +24,19 @@ import type { Pack } from "@/lib/packs";
 import { ripAction, shortHint } from "@/lib/ripAction";
 import { packTerms } from "@/lib/ripAgain";
 import type { Published, Source } from "@/lib/tokenPack/community";
+import { swapsOn } from "@/lib/tokenSwap";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
 import { type RipController, useRip } from "../RipProvider";
 import { useTokenPay } from "../TokenPaySheet";
 import { useWallet } from "../WalletContext";
-import { NO_SECRET, SWAPS, useCheckoutChoices } from "./useCheckoutChoices";
+import { NO_SECRET, useCheckoutChoices } from "./useCheckoutChoices";
 
 const soldOutPack = (pack: Pack) =>
   pack.tiers.some((tier) => tier.odds > 0 && tier.stock !== undefined && tier.stock <= 0);
 const CHECKING_SWAP = "Checking your last swap. No new payment is needed yet.";
 const BALANCE_UNREAD =
   "Kasor can't read your USDC balance right now. Check your connection, then tap Rip again.";
-const NOT_OFFERED =
-  "This Pack can't be bought for this token right now. Pick another from the token's Packs.";
+const NOT_OFFERED = "This Pack is not on sale. Pick another from the token's Packs.";
 
 const neverChanges = () => () => {};
 const OPENING = "Your Pack is paid for and opening. Your Card shows here once it lands.";
@@ -85,12 +85,12 @@ export function useTokenCheckout({
   );
   const [id, setId] = useState(initialId);
   const [stillOpening, setStillOpening] = useState(false);
-  /** A Rip tapped before the token's Pack check came in: it runs once the check is in. */
+  /** A Rip tapped before the Pack list or the balance came in: it runs once they are in. */
   const [queued, setQueued] = useState(false);
   /** A Rip met a refusal or an unread balance, and is reading it again before it answers. */
   const [rechecking, setRechecking] = useState(false);
   /** What the last Rip read again: a second Rip on the same answer shows it instead of reading a third time. */
-  const askedAgain = useRef<"report" | "balance">(undefined);
+  const askedAgain = useRef<"balance">(undefined);
   /** A rip runs on this page: its own landing moves on, not the resume of a settling checkout. */
   const ripping = useRef(false);
   /** A Rip was tried on this page, whatever came of it. */
@@ -105,28 +105,24 @@ export function useTokenCheckout({
     pollOpened: stillOpening,
     // This page reads the token's Packs itself, below.
     readToken: false,
+    offersSale: false,
   });
   const { read, session, secret, busy, setBusy, notice, setNotice, put, fail } = after;
   const { requireWallet, checkedWallet } = after;
   const mint = session ? (session.destination ?? NETWORKS.mainnet.usdcMint) : requestedMint;
   const code = session?.pack?.code ?? session?.confirming?.code ?? requestedCode;
-  const options = tokenPacksRead(mint);
-  const token = useQuery({
-    ...options,
-    // The comparison refreshes as routes change. Refresh the limit that governs it while choosing payment.
-    refetchInterval: !session || session.state === "opened" ? options.refetchInterval : false,
-  });
+  // A Rip pays USDC for a Pack: it reads the Pack and the wallet, and nothing about the token. The token's name is
+  // only what the page already drew, for the token sheet's words.
+  const identity = useQuery({ ...mintIdentityRead(mint), enabled: false }).data;
   const pack = packList.packs?.find((p) => p.code === code);
-  const mismatched = !!token.data && token.data.token?.mint !== mint;
-  const identity = mismatched ? undefined : token.data?.token;
-  const offer = mismatched ? undefined : token.data?.packs?.find((p) => p.code === code);
-  const swapsLive = SWAPS && token.data?.swapsLive === true;
+  const offer = pack && { code: pack.code, price: pack.price };
+  const swapsLive = swapsOn(NETWORK);
   const input = useQuery({
     ...checkoutInputRead(id),
-    enabled: SWAPS && !!id && session?.state === "opened",
+    enabled: swapsLive && !!id && session?.state === "opened",
   });
   const inputPending =
-    SWAPS && !!id && (input.data === undefined || input.data === "pending" || input.isError);
+    swapsLive && !!id && (input.data === undefined || input.data === "pending" || input.isError);
   // A signature recovered after a reload never went through this page's sendAndConfirm.
   useEffect(() => {
     if (input.data === "swapped" && session?.state === "opened") void walletChanged(data, session.wallet);
@@ -173,8 +169,7 @@ export function useTokenCheckout({
     requireWallet();
     if (!wallet || !offer || routeMismatch) throw new Error(NOT_OFFERED);
     const liveTerms = async () => {
-      const [report, catalogue, funds] = await Promise.all([
-        data.fetchQuery({ ...tokenPacksRead(mint), staleTime: 0 }),
+      const [catalogue, funds] = await Promise.all([
         data.fetchQuery({ ...packListRead(), staleTime: 0 }),
         data.fetchQuery({ ...usdcRead(wallet.address), staleTime: 0 }),
       ]);
@@ -184,15 +179,15 @@ export function useTokenCheckout({
         terms: listed && !soldOutPack(listed) ? packTerms(listed) : undefined,
         wallet: wallet.address,
         balance: funds,
-        mint: report.token.mint,
-        swaps: report.swapsLive,
-        offer: report.packs.find((p) => p.code === code),
+        mint,
+        swaps: swapsLive,
+        offer: listed && { code: listed.code, price: listed.price },
       };
     };
     const [s, fresh] = await Promise.all([opened(wallet.address), liveTerms()]);
     if (!checkoutSecrets.of(s.id) || s.kind !== "public" || s.destination !== destinationOf(mint))
       throw new Error(NO_SECRET);
-    if (SWAPS) {
+    if (swapsLive) {
       const state = await data.fetchQuery(checkoutInputRead(s.id));
       if (state === "pending" || (step === "input" && state === "swapped"))
         throw new Error("Check your previous swap before paying.");
@@ -205,7 +200,7 @@ export function useTokenCheckout({
       session: s,
       whole: fresh.balance >= cost,
       balance: fresh.balance,
-      // Reservation can take longer than a price or a route stays valid.
+      // Reservation can take longer than a price stays valid.
       beforeSigning: async () => checkPayment(order, await liveTerms()),
     };
   };
@@ -276,7 +271,7 @@ export function useTokenCheckout({
   const tokenPay = useTokenPay({
     purpose: "pack",
     wallet: checkedWallet,
-    swaps: SWAPS,
+    swaps: swapsLive,
     rip: ripNow,
     checkout: {
       onlyMint: mint,
@@ -392,13 +387,7 @@ export function useTokenCheckout({
 
   const { wrongWallet } = after;
   const soldOut = pack && soldOutPack(pack);
-  const unavailable =
-    mint === WSOL_MINT ||
-    soldOut ||
-    token.isError ||
-    packList.failed ||
-    (packList.packs && !pack) ||
-    (token.data && (!offer || offer.eligibility.state === "unavailable"));
+  const unavailable = mint === WSOL_MINT || soldOut || packList.failed || (packList.packs && !pack);
   // Before she pays there is no session: the pay step is drawn from the Pack alone. Everything here is this device's
   // (its wallet, its saved lists, its secret), so the server's HTML and the first client frame draw the loading step.
   const step: JourneyScreen = !hydrated ? { kind: "loading" } : id ? after.journey : { kind: "pay" };
@@ -411,17 +400,11 @@ export function useTokenCheckout({
             kind: "failed",
             message: soldOut
               ? "This Pack is sold out."
-              : mismatched
-                ? "The checkout details do not match this mint. Reopen the Pack to try again."
-                : token.isError && canRetryTokenRead(token.error)
-                  ? "We couldn’t check this Pack. We’ll check again in a minute."
-                  : offer?.eligibility.state === "unavailable"
-                    ? offer.eligibility.reason
-                    : mint === WSOL_MINT
-                      ? "SOL is not offered as a sale destination yet. This checkout is unavailable."
-                      : (token.data?.problem ?? NOT_OFFERED),
+              : mint === WSOL_MINT
+                ? "SOL is not offered as a sale destination yet."
+                : NOT_OFFERED,
           }
-        : !offer || !pack || (id && read.isFetching && !read.isFetchedAfterMount)
+        : !pack || (id && read.isFetching && !read.isFetchedAfterMount)
           ? { kind: "loading" }
           : step;
 
@@ -433,18 +416,15 @@ export function useTokenCheckout({
     balance,
     leaving: false,
     starterOnItsWay,
-    // Until the token's report says otherwise, a mainnet Rip may still offer the sheet: it says Rip meanwhile.
-    swaps: SWAPS && token.data?.swapsLive !== false && destinationOf(mint) !== null,
+    swaps: swapsLive && destinationOf(mint) !== null,
   });
   // Whether she is short of USDC decides what a Rip does: it waits for her balance (a failed read is retried by the
-  // payment's own check) and for the token's Pack check.
+  // payment's own check) and for the Pack list.
   const notReady =
     screen.kind === "loading" || rechecking || (!!wallet && balance === undefined && !balanceFailed);
-  // A refusal from the token's Pack check may have cleared since it was read: a Rip asks again before showing it.
-  const mayClear = step.kind === "pay" && !soldOut && !mismatched && mint !== WSOL_MINT;
 
   /** Reads `what` again and runs the Rip once it is back; false when this Rip already did, so it answers instead. */
-  const askAgain = (what: "report" | "balance", read: () => Promise<unknown>) => {
+  const askAgain = (what: "balance", read: () => Promise<unknown>) => {
     if (askedAgain.current === what) {
       askedAgain.current = undefined;
       return false;
@@ -461,11 +441,7 @@ export function useTokenCheckout({
   /** The token page's Rip: Connect without a wallet, the token sheet when short of USDC with swaps live, else pay. */
   const rip = () => {
     if (busy || rechecking || !pack) return;
-    if (screen.kind === "failed") {
-      if (mayClear && askAgain("report", () => token.refetch())) return;
-      askedAgain.current = undefined;
-      return setNotice(screen.message);
-    }
+    if (screen.kind === "failed") return setNotice(screen.message);
     if (!wallet) return openConnect();
     if (inputPending) return setNotice(CHECKING_SWAP);
     if (notReady) return setQueued(true);
@@ -524,8 +500,6 @@ export function useTokenCheckout({
       }),
     waitHere,
     forget,
-    /** The Pack is offered for this token with a limit, and why. */
-    limited: offer?.eligibility.state === "limited" ? offer.eligibility : undefined,
     tokenPaySheet: !wrongWallet && screen.kind === "pay" ? tokenPay.sheet : null,
   };
 }

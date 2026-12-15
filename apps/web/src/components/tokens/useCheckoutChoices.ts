@@ -6,18 +6,17 @@ import { shortAddress } from "@/lib/accountMenu";
 import { CheckoutRefused, type IssuedSwap, tokenCheckoutApi } from "@/lib/checkout/api";
 import { checkoutError } from "@/lib/checkout/offer";
 import { checkoutSaleAttempts, checkoutSecrets, checkoutSellFor } from "@/lib/checkout/secrets";
-import {
-  afterSale,
-  type SellFor,
-  swapRouteLive,
-  type TokenUnits,
-  tokenSaleOffer,
-} from "@/lib/checkout/sellFor";
+import { afterSale, type SellFor, type TokenUnits, tokenSaleOffer } from "@/lib/checkout/sellFor";
 import type { CheckoutCard, PublicSessionView } from "@/lib/checkout/session";
 import { type JourneyScreen, journeyScreen } from "@/lib/checkout/tokenJourney";
 import { NETWORK } from "@/lib/config";
 import { buybackRead, cardInfoRead } from "@/lib/data/cards";
-import { checkoutDepositRead, tokenCheckoutRead, tokenCheckoutSettling } from "@/lib/data/checkout";
+import {
+  checkoutDepositRead,
+  saleRouteRead,
+  tokenCheckoutRead,
+  tokenCheckoutSettling,
+} from "@/lib/data/checkout";
 import { SHOWN_FOR, walletChanged } from "@/lib/data/client";
 import { signedAction } from "@/lib/data/community";
 import { tokenPacksRead } from "@/lib/data/tokenPacks";
@@ -58,6 +57,7 @@ export function useCheckoutChoices({
   expected,
   pollOpened = false,
   readToken = true,
+  offersSale = true,
 }: {
   id: string | undefined;
   /** The destination this surface was opened for; an opened checkout for another is refused. Undefined: any. */
@@ -66,6 +66,8 @@ export function useCheckoutChoices({
   pollOpened?: boolean;
   /** Read the checkout's token here; false where the surface already reads it. */
   readToken?: boolean;
+  /** The surface draws the Sell row; false where it only waits for the Card, so no swap route is asked. */
+  offersSale?: boolean;
 }) {
   const data = useQueryClient();
   const { wallet } = useWallet();
@@ -210,11 +212,21 @@ export function useCheckoutChoices({
   /** The checkout's token, once read for the token it was opened for. */
   const token = destination != null && tokenRead?.token?.mint === destination ? tokenRead.token : undefined;
   const symbol = token?.symbol;
+  // The swap is judged here, at the sale's own size: a token Kasor sells no Pack for is never asked.
+  const routeAsked =
+    offersSale &&
+    SWAPS &&
+    destination != null &&
+    priced !== undefined &&
+    token !== undefined &&
+    tokenRead?.swapsLive === true &&
+    !tokenRead.noSwap;
+  const route = useQuery({ ...saleRouteRead(destination ?? undefined, priced), enabled: routeAsked });
   const tokenSale = session
     ? tokenSaleOffer({
         destination: session.destination,
         swapsHere: swapsOn(NETWORK),
-        routeLive: token !== undefined && swapRouteLive(tokenRead, priced),
+        route: token !== undefined && route.data ? BigInt(route.data) : undefined,
         symbol,
         image: token?.image,
         worth: worthHere,
@@ -225,7 +237,9 @@ export function useCheckoutChoices({
   const tokenSaleSettled =
     session !== undefined &&
     (session.destination === null ||
-      (answered(tokenQuery) && answered(price) && (priced === undefined || answered(worth))));
+      (answered(tokenQuery) &&
+        answered(price) &&
+        (priced === undefined || (answered(worth) && (!routeAsked || answered(route))))));
   /** What she chose on this device, kept for the receipt after a reload. */
   const kept = id ? checkoutSellFor.of(id) : undefined;
   const chosen = pressed ?? (kept === "token" || kept === "usdc" ? kept : undefined);
@@ -499,6 +513,8 @@ export function useCheckoutChoices({
     session,
     journey,
     token,
+    /** Why a sale is never swapped into the checkout's token, when its mint says so. */
+    noSwap: token ? tokenRead?.noSwap : undefined,
     tokenSale,
     tokenSaleSettled,
     /** Which Sell she pressed on this visit; undefined after a reload. */

@@ -7,7 +7,7 @@
 // shows, or when a heading, button or picture that was drawn leaves the page (a figure inside it may change).
 //
 // It needs one demo wallet that holds a Card and the token checkout that ripped it. The first run makes them (one starter
-// drip and the cheapest eligible Pack, about $25 of devnet USDC) and, with STATE, keeps the wallet and the checkout's
+// drip and the cheapest Pack, about $25 of devnet USDC) and, with STATE, keeps the wallet and the checkout's
 // secret in that file (a throwaway devnet key: keep it out of the repository), so a later run comes back to the same ones.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -189,7 +189,7 @@ try {
       if (tries > 0) await sleep(20_000);
       const report = await (await fetch(`${origin}/api/tokens/${mint}/packs`)).json();
       const offered = report.packs
-        .filter((p) => p.eligibility.state === "available" && p.price <= 50)
+        .filter((p) => p.price <= 50)
         .sort((a, b) => a.price - b.price);
       const pack = offered[tries % Math.max(offered.length, 1)];
       if (!pack) continue;

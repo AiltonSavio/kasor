@@ -4,7 +4,7 @@ import { currentTokenPage } from "@/server/checkout/runtime";
 import { createLimiter, limitMessage } from "@/server/limiter";
 import { openSplitDeps } from "@/server/packSplit/runtime";
 import { tokenSplit } from "@/server/tokenPack/actions";
-import { tokenPackEligibility } from "@/server/tokenPack/runtime";
+import { packsOnSale } from "@/server/tokenPack/runtime";
 import { visitorAddress } from "@/server/visitor";
 
 const perIp = createLimiter({ windowMs: 60000, max: 20 });
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
       network: NETWORK,
       current: currentTokenPage,
       lane: openSplitDeps,
-      eligible: tokenPackEligibility.openPacks,
+      onSale: packsOnSale,
       balance: usdcBalance,
     });
     return reply(result.ok ? 200 : 403, result);

@@ -13,16 +13,6 @@ export type TokenIdentity = {
 /** What a token is called and looks like: all its page shows of it when it has no price. */
 export type TokenNames = Pick<TokenIdentity, "mint" | "name" | "symbol" | "image">;
 
-/** Whether a Pack can be opened for a destination token, as `packEligibility` on the server judges it. */
-export type Eligibility = "available" | "limited" | "unavailable";
-
-export type PackEligibility = {
-  state: Eligibility;
-  reason: string;
-  /** Limited only: the sales a swap can't take now, from just above this many USDC base units, and their chance. */
-  unquotable?: { aboveUsdc: string; chance: number };
-};
-
 /** A token a search found: on Solana, or on another network and not supported. */
 export type FoundToken = {
   /** The network's name ("Solana", "Ethereum"). */
@@ -48,21 +38,18 @@ export type TokenPackRow = {
   name: string;
   franchise: { id: string; label: string };
   price: number;
-  eligibility: PackEligibility;
 };
 
 export type TokenPacksReport = {
   token: TokenIdentity;
   /** CoinGecko's price for it, in dollars. */
   priceUsd?: number;
-  /** When the prices and routes the verdicts stand on were read. */
+  /** When CoinGecko was asked for the price. */
   checkedAt: number;
-  /** Why no Pack can be opened for this token at all, when that is the token's doing. */
-  problem?: string;
+  /** Why a sale is not swapped into this token: a fact of its mint (`authorityProblem`). It never stops a Rip. */
+  noSwap?: string;
   /** Only a live swap may request a Jupiter transaction. */
   swapsLive: boolean;
-  /** A bounded set of quotes is still being collected for this catalogue. */
-  checkingRoutes?: boolean;
   packs: TokenPackRow[];
   attribution: Attribution;
 };

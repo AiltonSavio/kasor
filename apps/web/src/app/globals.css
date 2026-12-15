@@ -13275,12 +13275,6 @@ html[data-hide~="predictions"] .home-markets {
   inset: 0;
 }
 
-.tk-verdict {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
 .tk-found {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -13293,26 +13287,6 @@ html[data-hide~="predictions"] .home-markets {
 .tk-pack-price {
   font-variant-numeric: tabular-nums;
   font-weight: 700;
-}
-
-.tk-state {
-  grid-column: 1 / -1;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.tk-pack[data-state="available"] .tk-state {
-  color: var(--profit);
-}
-
-.tk-pack[data-state="limited"] .tk-state {
-  color: var(--brass-pale);
-}
-
-.tk-pack[data-state="unavailable"] .tk-state {
-  color: var(--oxblood-ink);
 }
 
 .tk-reason {

@@ -29,11 +29,11 @@ assert(ticker.priceUsd > 0, `${mint} has no price to print`);
 let pack;
 for (let n = 0; !pack && n < 60; n++) {
   pack = (await get(`/api/tokens/${mint}/packs`)).packs
-    .filter((p) => p.eligibility.state === "available" && p.price <= 50)
+    .filter((p) => p.price <= 50)
     .sort((a, b) => a.price - b.price)[0];
   if (!pack) await sleep(5000);
 }
-assert(pack, "Need an eligible devnet Pack up to $50");
+assert(pack, "Need a devnet Pack up to $50 on sale");
 const shelf = `/?token=${mint}&pack=${pack.code}`;
 
 const chrome = await startChromium({ name: "ribbon-after-rip" });
@@ -61,19 +61,19 @@ try {
   const rip = 'document.querySelector("main button.rip")';
   const ring = 'document.querySelector(".card-page .ring")';
 
-  /** The server rereads Pack stock now and then, and a token's price goes stale; until then the Pack is not offered. */
-  const eligible = async () => {
+  /** The Pack list is rebuilt now and then; until the Pack is listed it is not offered. */
+  const onSale = async () => {
     for (let n = 0; n < 60; n++) {
       const { packs } = await get(`/api/tokens/${mint}/packs`);
-      if (packs.some((p) => p.code === pack.code && p.eligibility.state === "available")) return;
+      if (packs.some((p) => p.code === pack.code)) return;
       await sleep(5000);
     }
-    assert.fail(`${pack.code} stayed unavailable`);
+    assert.fail(`${pack.code} is not on sale`);
   };
   /** Rips from the shelf until the scene opens; starter funds still arriving or a stock reread are waited out. */
   const openScene = async () => {
     for (let n = 0; ; n++) {
-      await eligible();
+      await onSale();
       await tab.send("Page.navigate", { url: origin + shelf });
       await wait(`${rip}?.innerText.includes("Rip · $${pack.price}")`);
       await tab.js(`${rip}.click()`);

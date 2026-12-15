@@ -1,12 +1,6 @@
-import type { Eligibility, TokenPackRow } from "./token";
+import type { TokenPackRow } from "./token";
 
 export type PackFilter = { franchise?: string; price?: number };
-
-export const STATE_WORDS: Record<Eligibility, string> = {
-  available: "Available",
-  limited: "Limited",
-  unavailable: "Unavailable",
-};
 
 export function packPrices(rows: readonly { price: number }[]) {
   return [...new Set(rows.map((r) => r.price))].sort((a, b) => a - b);

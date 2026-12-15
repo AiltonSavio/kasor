@@ -12,7 +12,7 @@ import { StudioPage } from "@/components/tokens/MintStore";
 import type { TokenAppearance } from "@/lib/data/appearance";
 
 import { usePackList } from "@/lib/data/packs";
-import { logoAccentRead, mintIdentityRead, tokenPacksRead } from "@/lib/data/tokenPacks";
+import { logoAccentRead, mintIdentityRead } from "@/lib/data/tokenPacks";
 import { formatPrice, type Pack } from "@/lib/packs";
 import { tokenSeal } from "@/lib/tokenMedallion";
 import { type Owned, studioDraft } from "@/lib/tokenPack/community";
@@ -99,12 +99,6 @@ export function Editor({
   const color = accent ?? suggested;
   const social = editorLinks(links);
   const invalid = social === undefined;
-  const read = useQuery({ ...tokenPacksRead(mint), enabled: !fixture });
-  const verdicts = new Map(read.data?.packs.map((p) => [p.code, p.eligibility]));
-  const allowed = (code: string) => {
-    const verdict = verdicts.get(code);
-    return verdict ? verdict.state !== "unavailable" : fixture && !read.data;
-  };
   const groups = new Map<string, Pack[]>();
   for (const pack of packs) {
     const group = groups.get(pack.category.id);
@@ -112,7 +106,7 @@ export function Editor({
     else groups.set(pack.category.id, [pack]);
   }
   const [selection, select] = useState(previous?.packs);
-  const first = packs.find((p) => allowed(p.code));
+  const first = packs[0];
   const codes = selection ?? (first ? [first.code] : []);
   const shown = packs.filter((p) => codes.includes(p.code));
   const draft = studioDraft(
@@ -172,7 +166,7 @@ export function Editor({
             approved={approved}
             invalid={invalid}
             fixture={fixture}
-            canPublish={codes.length > 0 && codes.every(allowed) && shown.length === codes.length}
+            canPublish={codes.length > 0 && shown.length === codes.length}
           >
             <div className="studio-colours">
               Colour
@@ -217,11 +211,7 @@ export function Editor({
               <span role="alert">Use HTTPS links without credentials, up to 600 characters total.</span>
             )}
             <h2>Packs offered</h2>
-            {read.error && <p role="alert">{read.error.message}</p>}
             <div className="studio-packs">
-              {read.data && packs.some((p) => !allowed(p.code)) && (
-                <small>Some Packs can't be offered right now.</small>
-              )}
               {[...groups].map(([id, items]) => (
                 <fieldset aria-label={items[0].category.label} key={id}>
                   {items.map((p) => (
@@ -229,12 +219,8 @@ export function Editor({
                       <input
                         data-code={p.code}
                         aria-label={`${p.name} ${formatPrice(p.price)}`}
-                        aria-description={
-                          !allowed(p.code) ? verdicts.get(p.code)?.reason || read.data?.problem : undefined
-                        }
                         type="checkbox"
                         checked={codes.includes(p.code)}
-                        disabled={!allowed(p.code)}
                         onChange={(e) =>
                           select(e.target.checked ? [...codes, p.code] : codes.filter((c) => c !== p.code))
                         }
@@ -247,10 +233,10 @@ export function Editor({
                 </fieldset>
               ))}
               {codes
-                .filter((c) => !packs.some((p) => p.code === c) || (!!read.data && !allowed(c)))
+                .filter((c) => !packs.some((p) => p.code === c))
                 .map((c) => (
                   <Button key={c} size="small" onClick={() => select(codes.filter((v) => v !== c))}>
-                    Remove unavailable {packs.find((p) => p.code === c)?.name ?? c}
+                    Remove {c}, no longer on sale
                   </Button>
                 ))}
             </div>
