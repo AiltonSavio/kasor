@@ -109,8 +109,6 @@ export type CheckoutDeps = {
    */
   /** The codes of the Packs on sale: what a Player's own checkout may offer, whatever its token. */
   packsOnSale?: () => Promise<string[]>;
-  /** A sale is not swapped into the token (a live mint or freeze authority). */
-  tokenRefused?: (mint: string) => Promise<boolean>;
   pagesUnavailable?: boolean;
   customized?: (mint: string) => boolean;
   published?: (id: string) => { mint: string; revision: number; packs: string[] } | undefined;
@@ -840,15 +838,6 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
           "Your wallet no longer holds the full sale amount. No swap was made.",
         ),
       );
-    // Whether a route can take the sale is the quote's own answer. Only a token its creator still controls is turned away.
-    if (await deps.tokenRefused?.(s.depositToken).catch(() => false))
-      return refuse(
-        refusal(
-          409,
-          "TOKEN_NOT_SOLD_INTO",
-          "Kasor does not swap into this token: the sale's USDC stays in the wallet.",
-        ),
-      );
     return undefined;
   }
 
@@ -965,14 +954,6 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       const newest = await deps.purchaseWithCard(purchase.card.address);
       if (newest !== undefined && newest !== s.purchaseId) return refuse(ENDED);
     }
-    if (await deps.tokenRefused?.(s.depositToken).catch(() => false))
-      return refuse(
-        refusal(
-          409,
-          "TOKEN_NOT_SOLD_INTO",
-          "Kasor does not swap into this token: sell the Card for USDC instead.",
-        ),
-      );
     const { depositToken } = s;
     return {
       ...found,

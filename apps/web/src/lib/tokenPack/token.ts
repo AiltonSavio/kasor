@@ -46,8 +46,8 @@ export type TokenPacksReport = {
   priceUsd?: number;
   /** When CoinGecko was asked for the price. */
   checkedAt: number;
-  /** Why a sale is not swapped into this token: a fact of its mint (`authorityProblem`). It never stops a Rip. */
-  noSwap?: string;
+  /** What the token's creator can still do to it (`creatorPowers`): said beside a sale into it, stopping nothing. */
+  creatorCan?: string;
   /** Only a live swap may request a Jupiter transaction. */
   swapsLive: boolean;
   packs: TokenPackRow[];

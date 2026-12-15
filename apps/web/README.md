@@ -255,8 +255,8 @@ Older `/tokens/<mint>` and published `/token-pack/<id>` links resolve to the sam
   cache; `404 UNKNOWN_TOKEN` when CoinGecko lists no market at that address, `400 INVALID_MINT` for words that are no
   address.
 - `GET /api/tokens/<mint>/packs`: the token, its price for display and every Pack on sale (`readTokenPacks` in
-  `src/server/tokenPack/read.ts`). The Packs are the same for every token. `noSwap` is set when a sale is never
-  swapped into the token (below); it concerns a Card's sale only.
+  `src/server/tokenPack/read.ts`). The Packs are the same for every token. `creatorCan` says what the
+  token's creator can still do to it (below); it is shown beside a Card's sale and stops nothing.
 
 All three return `503 PRICES_UNAVAILABLE` when CoinGecko cannot be read, the server has no key, or a known mint
 lacks decimals, and `503 NO_PRICE` when CoinGecko lists the mint with no price (nothing has traded it lately); the
@@ -310,11 +310,11 @@ ready before its art (every phase must play), and reduced motion (no 3D scene, O
 **The swap is judged at the sale.** On the Card's screen the Sell row asks Jupiter for a route at the sale's own
 size (`saleRouteRead` in `src/lib/data/checkout.ts`) and names the amount it gives; the wallet approves a floor. With
 no route, or one that moves the price past `SWAP_RULES.maxImpact`, the Card offers "Sell for $X USDC" as its main
-action with one quiet line. CoinGecko's price is for display only. One token-level refusal remains, and only for the
-sale: a token whose creator can still mint more of it or freeze it, unless it is SOL or USDT or CoinGecko scores it
-70 or more (`authorityProblem` in `src/lib/tokenVerdict.ts`). The server refuses that swap with `TOKEN_NOT_SOLD_INTO`
-and the sale's USDC stays in the wallet. The check reads CoinGecko's token info, kept five minutes; a failed read
-refuses nothing.
+action with one quiet line. CoinGecko's price is for display only. No token is refused at the sale: where a
+token's creator can still mint more of it or freeze it, the Sell row says so on one quiet line ("BONK's creator can
+still mint more of it."), unless it is SOL or USDT or CoinGecko scores it 70 or more (`creatorPowers` in
+`src/lib/tokenVerdict.ts`). Selling into it is the Player's choice. The check reads CoinGecko's token info, kept five
+minutes; a failed read says nothing.
 
 The server asks Jupiter for ExactIn quotes from USDC to the selected mint. A usable answer must match both mints
 and the input amount, carry a route, have a positive minimum no greater than the output and report a finite impact.

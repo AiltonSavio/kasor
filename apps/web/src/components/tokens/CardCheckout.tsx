@@ -136,7 +136,9 @@ export function useCardCheckout({
           keepOffered: !finding && s?.state !== "kept",
           intent: after.chosen,
           note:
-            selling && !sale ? undefined : saleNote(s?.destination, sale, after.twoApprovals, after.noSwap),
+            selling && !sale
+              ? undefined
+              : saleNote(s?.destination, sale, after.twoApprovals, after.creatorCan),
           notice:
             after.wrongWalletNotice ??
             after.notice ??

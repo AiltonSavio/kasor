@@ -224,8 +224,7 @@ export function useCheckoutChoices({
     destination != null &&
     priced !== undefined &&
     token !== undefined &&
-    tokenRead?.swapsLive === true &&
-    !tokenRead.noSwap;
+    tokenRead?.swapsLive === true;
   const route = useQuery({ ...saleRouteRead(destination ?? undefined, priced), enabled: routeAsked });
   const tokenSale = session
     ? tokenSaleOffer({
@@ -567,7 +566,7 @@ export function useCheckoutChoices({
     twoApprovals,
     token,
     /** Why a sale is never swapped into the checkout's token, when its mint says so. */
-    noSwap: token ? tokenRead?.noSwap : undefined,
+    creatorCan: token ? tokenRead?.creatorCan : undefined,
     tokenSale,
     tokenSaleSettled,
     /** Which Sell she pressed on this visit; undefined after a reload. */

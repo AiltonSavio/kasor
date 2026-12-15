@@ -62,7 +62,6 @@ type World = {
   sales: Map<string, SaleRead>;
   swaps: Map<string, SwapRead | "invalid">;
   attempts: Map<string, SwapAttempt>;
-  refused?: boolean;
   /** What building the sale-with-swap throws, when it does. */
   unbuildable?: Error;
   /** The newest Purchase that delivered the Card. */
@@ -127,7 +126,6 @@ const routesWith = (options: { swaps?: CheckoutSwaps; file?: string } = { swaps:
     depositQuote: () => undefined,
     buybackPayers: [CC_PAYER],
     packsOnSale: async () => ["pokemon_25"],
-    tokenRefused: async () => w.refused === true,
     swaps: options.swaps,
     chain: {
       attempt: async (signature) => w.attempts.get(signature) ?? "unknown",
@@ -291,13 +289,6 @@ describe("Kasor builds the sale and its swap as one transaction", () => {
       status: 503,
       body: { code: "NO_SWAP", error: "No route can take this sale right now." },
     });
-  });
-
-  it("builds none into a token its creator still controls", async () => {
-    const { id, secret } = await revealed();
-    w.refused = true;
-    expect((await sellQuote(id, secret)).body.code).toBe("TOKEN_NOT_SOLD_INTO");
-    expect(w.built).toEqual([]);
   });
 
   it("builds none for a kept Card that was sold and pulled again in a newer checkout", async () => {

@@ -52,7 +52,7 @@ let routesAsked: string[];
 let noPacks: boolean;
 /** Whether Kasor can build this sale and its swap as one transaction; when not it answers SALE_SWAP_UNFIT. */
 let oneApproval: boolean;
-let noSwap: string | undefined;
+let creatorCan: string | undefined;
 /** Sales are swapped on this network: mainnet. Devnet simulates the delivery. */
 const net = vi.hoisted(() => ({ swapsHere: true }));
 /** The real sale's signing and sending, for the tests about a lost answer; the others sign nothing for the sale. */
@@ -203,7 +203,7 @@ beforeEach(() => {
   routesAsked = [];
   noPacks = false;
   oneApproval = false;
-  noSwap = undefined;
+  creatorCan = undefined;
   net.swapsHere = true;
   // 1,634,000 BONK for 31 USDC, the same as the route quotes.
   worthAmount = "163400000000";
@@ -245,7 +245,7 @@ beforeEach(() => {
       return Response.json({
         token: { mint: BONK, symbol: "BONK", name: "Bonk", decimals: 5 },
         packs: noPacks ? [] : [{ code: "pokemon_25" }],
-        ...(noSwap ? { noSwap } : {}),
+        ...(creatorCan ? { creatorCan } : {}),
         swapsLive,
         checkedAt: Date.now(),
       });
@@ -431,13 +431,13 @@ it("makes the USDC sale the gold action, with one quiet line, when no route take
   expect(text()).not.toMatch(/try again/i);
 });
 
-it("says why on one quiet line when the token's creator can still mint it, and asks no route", async () => {
-  noSwap = "BONK's creator can still mint more of it, so Kasor does not swap a sale into it.";
+it("sells into a token its creator can still mint, and says so on one quiet line", async () => {
+  creatorCan = "BONK's creator can still mint more of it.";
   await mount();
-  expect(routesAsked).toEqual([]);
-  expect(button("Sell for BONK")).toBeUndefined();
-  expect(gold()).toBe(button("Sell for $31"));
-  expect(text()).toContain(`${noSwap} You keep the USDC.`);
+  expect(routesAsked).toEqual(["31000000"]);
+  expect(gold()).toBe(button("Sell for BONK"));
+  expect(text()).toContain(creatorCan);
+  expect(text()).not.toContain("You keep the USDC.");
   expect(host.querySelector('[role="alert"]')).toBeNull();
 });
 

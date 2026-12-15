@@ -10,7 +10,7 @@ import { jsonRpc } from "@/server/purchases/clients";
 import { PACK_TEMPLATES, purchaseStore } from "@/server/purchases/runtime";
 import { effectiveHold, type PurchaseStore } from "@/server/purchases/store";
 import { openCommunity } from "@/server/tokenPack/community";
-import { packsOnSale, tokenRefused } from "@/server/tokenPack/runtime";
+import { packsOnSale } from "@/server/tokenPack/runtime";
 import { type CheckoutApp, readAppsFile } from "./apps";
 import { createDemoRoutes } from "./demo";
 import { recordReply } from "./record";
@@ -236,7 +236,6 @@ export function checkoutRoutes(
       swaps: swapsOn(NETWORK) ? jupiterSwaps(rpc, env) : undefined,
       chain: chainAttempts(rpc),
       packsOnSale,
-      tokenRefused,
     });
     slot[KEY] = { routes, community };
     return { routes };
