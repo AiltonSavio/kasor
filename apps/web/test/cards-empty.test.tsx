@@ -4,13 +4,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { CardsScreen } from "@/components/CardsScreen";
 import { buybacksRead, loansRead, ownedCardsRead } from "@/lib/data/cards";
-import { tokenCheckoutsOfRead } from "@/lib/data/checkout";
+import { cardOriginsRead, tokenCheckoutsOfRead } from "@/lib/data/checkout";
 import { newDataClient } from "@/lib/data/client";
 import { purchasesRead } from "@/lib/data/purchases";
+import { tokenTickerRead } from "@/lib/data/tokenTicker";
 import { fixtureStandsFor } from "@/lib/devScreens";
 import { recordSold } from "@/lib/history";
-import { CARDS, HOME } from "@/lib/routes";
-import { SOLD_FOX } from "./fixtures/yours-token";
+import { CARDS, HOME, tokenPath } from "@/lib/routes";
+import { PUNCH, SOLD_FOX } from "./fixtures/yours-token";
 import { withData } from "./helpers/dataRoot";
 
 const wallet = "CarlaWallet1111111111111111111111111111111";
@@ -18,7 +19,10 @@ vi.mock("@/components/WalletContext", () => ({ useWallet: () => ({ wallet: { add
 vi.mock("@/components/SiteHeader", () => ({ SiteHeader: () => <header /> }));
 afterEach(() => localStorage.clear());
 
-function screen(pending?: "purchase" | "checkout" | "loading" | "held" | "loan") {
+function screen(
+  pending?: "purchase" | "checkout" | "loading" | "held" | "loan",
+  seed?: (client: ReturnType<typeof newDataClient>) => void,
+) {
   const client = newDataClient();
   const card = "HeronCard111111111111111111111111111111111";
   client.setQueryData(
@@ -53,42 +57,69 @@ function screen(pending?: "purchase" | "checkout" | "loading" | "held" | "loan")
         ? [{ id: "s", state: "paid", destination: "Punch", pack: { code: "pokemon_25" } }]
         : [],
     );
+  seed?.(client);
   const host = document.createElement("div");
   host.innerHTML = renderToStaticMarkup(withData(<CardsScreen />, client));
   client.clear();
   return host;
 }
 
-it.each([false, true])("offers one Pack action above any Sold history (sold %s)", (sold) => {
+it.each([false, true])("stands the clear slab over one Pack action (sold %s)", (sold) => {
   if (sold) recordSold(localStorage, wallet, SOLD_FOX);
   const host = screen();
-  const empty = host.querySelector(".filter-empty");
-  expect(empty?.querySelector("h2")?.textContent).toBe("No Cards yet.");
-  expect(empty?.querySelector(".pack-face img")).toBeTruthy();
+  const empty = host.querySelector(".vault-empty");
+  expect(empty?.querySelector(".vault-empty-stage")).toBeTruthy();
+  expect(empty?.querySelector("h2")?.textContent).toBe(
+    sold ? "No Cards in the vault" : "Your first Card goes here",
+  );
   expect(empty?.querySelectorAll("a,button")).toHaveLength(1);
   expect(empty?.querySelector("a.primary")?.getAttribute("href")).toBe(HOME);
   expect(empty?.querySelector("a.primary")?.textContent).toBe("Open a Pack");
-  expect(host.querySelectorAll(".yours-history")).toHaveLength(sold ? 1 : 0);
-  if (sold)
-    expect(host.querySelector(".filter-empty ~ .yours-history")?.textContent).toContain("Sold history");
+  const chip = host.querySelector(".cards-head h1 ~ button[aria-haspopup=dialog]");
+  expect(chip?.textContent ?? "").toBe(sold ? "Sold history (1)" : "");
+  expect(host.querySelector('dialog[aria-label="Sold history"]')?.textContent ?? "").toContain(
+    sold ? SOLD_FOX.name : "",
+  );
+  expect(host.querySelectorAll("dialog")).toHaveLength(sold ? 1 : 0);
+});
+it("leads back to the token she last ripped", () => {
+  const host = screen(undefined, (client) => {
+    client.setQueryData(
+      [...cardOriginsRead(wallet).queryKey],
+      [{ card: SOLD_FOX.card, session: "s", token: PUNCH, page: null }],
+    );
+    client.setQueryData([...tokenTickerRead(PUNCH).queryKey], {
+      mint: PUNCH,
+      name: "Punch",
+      symbol: "PUNCH",
+    });
+  });
+  const action = host.querySelector(".vault-empty a.primary");
+  expect(action?.getAttribute("href")).toBe(tokenPath(PUNCH));
+  const mark = action?.querySelector(".token-mark");
+  expect(mark).toBeTruthy();
+  mark?.remove();
+  expect(action?.textContent).toBe("Packs for Punch");
 });
 it.each(["purchase", "checkout", "loading"] as const)("holds the invitation back for %s", (pending) => {
   recordSold(localStorage, wallet, SOLD_FOX);
   const host = screen(pending);
-  expect(host.textContent).not.toContain("No Cards yet.");
+  expect(host.querySelector(".vault-empty")).toBeNull();
+  expect(host.querySelector(".cards-head button")).toBeNull();
   expect(host.textContent).toContain("Sold history");
   if (pending === "checkout") expect(host.textContent).toContain("Your Pack is paid for and opening.");
 });
 it.each(["held", "loan"] as const)("keeps the collection for a Card (%s)", (state) => {
   const host = screen(state);
-  expect(host.querySelector(".filter-empty")).toBeNull();
+  expect(host.querySelector(".vault-empty")).toBeNull();
+  expect(host.querySelector(".cards-head button")).toBeNull();
   expect(host.querySelector('a[href^="/cards/HeronCard"]')).toBeTruthy();
 });
 
-it("covers both connected empty fixtures at both sizes", () => {
+it("covers the connected empty fixtures at both sizes", () => {
   const config = JSON.parse(readFileSync("ui-baseline.json", "utf8"));
   expect(config.viewports).toEqual(expect.arrayContaining(["390x844", "360x640"]));
-  for (const name of ["owned-empty", "owned-empty-sold"]) {
+  for (const name of ["owned-empty", "owned-empty-sold", "owned-empty-token"]) {
     const path = `/dev/screens/${name}`;
     expect(config.screens).toContainEqual(expect.objectContaining({ name, path }));
     expect(fixtureStandsFor(path)).toBe(CARDS);

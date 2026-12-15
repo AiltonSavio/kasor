@@ -31,12 +31,17 @@
     {
       "name": "owned-empty",
       "path": "/dev/screens/owned-empty",
-      "waitFor": ".filter-empty .empty-cta"
+      "waitFor": ".vault-empty .btn.primary"
     },
     {
       "name": "owned-empty-sold",
       "path": "/dev/screens/owned-empty-sold",
-      "waitFor": ".filter-empty ~ .yours-history"
+      "waitFor": ".cards-head .sold-chip"
+    },
+    {
+      "name": "owned-empty-token",
+      "path": "/dev/screens/owned-empty-token",
+      "waitFor": ".vault-empty .btn.primary .token-mark"
     },
     {
       "name": "owned",
@@ -212,7 +217,7 @@
     {
       "name": "yours-token-none",
       "path": "/dev/screens/yours-token-none",
-      "waitFor": ".empty-cta"
+      "waitFor": ".vault-empty .btn.primary"
     },
     {
       "name": "terms",

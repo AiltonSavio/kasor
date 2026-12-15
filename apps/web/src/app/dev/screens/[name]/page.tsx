@@ -16,6 +16,7 @@ import { borrowWords, type WaitingState } from "@/components/borrowWords";
 import { CardData } from "@/components/CardData";
 import { NoCards } from "@/components/CardsScreen";
 import { CardWait } from "@/components/CardWait";
+import { EmptyCards, SoldHistoryChip } from "@/components/EmptyCards";
 import { HeldCard } from "@/components/HeldCard";
 import { MarketPanel } from "@/components/MarketPanel";
 import { MarketView } from "@/components/MarketScreen";
@@ -66,6 +67,7 @@ import { cardDataRead } from "@/lib/data/cards";
 import { newDataClient } from "@/lib/data/client";
 import { loanLimitsRead } from "@/lib/data/limits";
 import { usePackList } from "@/lib/data/packs";
+import { emptyCardsInvite } from "@/lib/emptyCards";
 import { COLLECTOR_TROUBLE } from "@/lib/errorWords";
 import type { Reveal } from "@/lib/flow";
 import { refusalMessage } from "@/lib/flow";
@@ -1389,13 +1391,35 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       />
     );
   }
-  if (name === "yours-token-none" || name === "owned-empty" || name === "owned-empty-sold") {
+  if (
+    name === "yours-token-none" ||
+    name === "owned-empty" ||
+    name === "owned-empty-sold" ||
+    name === "owned-empty-token"
+  ) {
+    // Ana holds no Card: never bought, three sold, and three sold after ripping Punch Packs.
+    const sold =
+      name === "owned-empty-sold" || name === "owned-empty-token"
+        ? ["Fox", "Whale", "Heron"].map((n, i) => ({
+            ...SOLD_FOX,
+            card: `Sold${n}${"1".repeat(36)}`.slice(0, 43),
+            at: i,
+          }))
+        : [];
+    const origins =
+      name === "owned-empty-token" ? [{ card: SOLD_FOX.card, session: "s", token: PUNCH, page: null }] : [];
     return (
       <div className="page">
         <SiteHeader />
         <main className="cards-screen">
-          <h1 className="terms-title">Your Cards</h1>
-          <NoCards sold={name === "owned-empty-sold" ? [SOLD_FOX] : []} />
+          <div className="cards-head">
+            <h1 className="terms-title">Your Cards</h1>
+            <SoldHistoryChip sold={sold} />
+          </div>
+          <EmptyCards
+            invite={emptyCardsInvite({ sold: sold.length, origins, tokens: TOKENS })}
+            tokens={TOKENS}
+          />
         </main>
       </div>
     );
