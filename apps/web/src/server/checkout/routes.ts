@@ -1302,6 +1302,8 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       const purchase = await deps.purchaseOf(purchaseId);
       if (purchase?.payment !== "paid" || !purchase.delivered || purchase.price === null) continue;
       if (!fee || !s.page || s.source === "direct") continue;
+      // Also a pack reserved before the rule was recorded with its owner: an owner's own pack owes nothing.
+      if (fee.owner === purchase.wallet) continue;
       const sold = s.ended === "sold" && !!s.saleSignature && s.purchaseId === purchaseId;
       const owed = feeOf(purchase.price, fee.packFeeBps, PAGE_OWNER_SHARE_BPS);
       rows.push({

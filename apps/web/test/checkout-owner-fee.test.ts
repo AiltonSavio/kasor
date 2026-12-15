@@ -7,6 +7,7 @@ import { feeOf, owedOf, PACK_FEE_BPS, PAGE_OWNER_SHARE_BPS } from "@/server/chec
 import { recordReply } from "@/server/checkout/record";
 import { type CheckoutPurchase, createCheckoutRoutes, type OwnerRipRecord } from "@/server/checkout/routes";
 import { openCheckoutStore } from "@/server/checkout/store";
+import { report } from "@/server/tokenPack/report";
 import { V4 } from "./helpers/checkoutV4";
 
 // Ben published a page for FROG. Ana opens it and rips a $25 Pack: Ben is owed $0.125 for the rip and another
@@ -416,5 +417,28 @@ describe("an owner buying from their own page", () => {
     const anas = await open({ page: PAGE, source: "page", revision: 3 });
     await rip(anas, "anas", ANA);
     expect((await routes.ownerRecord(BEN)).map((r) => [r.wallet, r.share])).toEqual([[ANA, "125000"]]);
+  });
+});
+
+describe("an owner's own pack recorded before the rule", () => {
+  it("owes nothing in the record or on the owner's own report, as a pack reserved today", async () => {
+    const { store, routes, open } = world();
+    const own = await open({ wallet: BEN, page: PAGE, source: "page", revision: 3 });
+    const s = store.get(own);
+    if (!s) throw new Error("no session");
+    purchases.set("old-own", paid({ wallet: BEN }));
+    expect(store.bind(s, "old-own", { packFeeBps: PACK_FEE_BPS, owner: BEN }, T0)).toBe(true);
+    expect(store.ownerFees(BEN)).toHaveLength(1);
+    expect(await routes.ownerRecord(BEN)).toEqual([]);
+    const totals = report(
+      store,
+      PAGE,
+      BEN,
+      0,
+      Number.MAX_SAFE_INTEGER,
+      () => ({ price: 25_000_000n, createdAt: T0 }),
+      () => 0,
+    )[0];
+    expect([totals.packs, totals.earned]).toEqual([1, "0"]);
   });
 });

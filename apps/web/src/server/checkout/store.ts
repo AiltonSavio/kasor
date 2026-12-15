@@ -437,8 +437,8 @@ function toSession(r: Row): StoredSession {
 }
 
 /** A whole copy or none: written beside its name and renamed, so a copy cut short is never taken for the way back. */
-function backUp(db: DatabaseSync, backup: string): void {
-  if (existsSync(backup)) return;
+function backUp(db: DatabaseSync, backup: string, fresh = false): void {
+  if (existsSync(backup) && !fresh) return;
   const partial = `${backup}.partial`;
   rmSync(partial, { force: true });
   db.prepare("VACUUM INTO ?").run(partial);
@@ -485,7 +485,8 @@ function migrateToV5(db: DatabaseSync, file: string): void {
 
 /** Version 6 only adds tables, so it needs no copy of the rows; the copy is the way back for a server of version 5. */
 function migrateToV6(db: DatabaseSync, file: string): void {
-  backUp(db, `${file}.v5.bak`);
+  // A copy left by an attempt that failed is older than the file by now: this attempt takes its own.
+  backUp(db, `${file}.v5.bak`, true);
   db.exec(`BEGIN; ${TO_V6} PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`);
 }
 

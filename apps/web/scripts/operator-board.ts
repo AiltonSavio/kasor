@@ -7,13 +7,12 @@
 // BOARD_MIN_PAYOUT_USDC (default 1) is the least a wallet is paid in one round. BOARD_STATE_DIR (default
 // ~/.local/state/kasor/operator-board/<network>) keeps the payouts sent, so one sent but not yet recorded is never
 // paid again, and the rows already checked.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveAttempt, rpcAttemptChain, waitForAttempt } from "@kasor/sdk";
-import { createSolanaRpc, getBase58Decoder, getBase64Encoder } from "@solana/kit";
+import { getBase58Decoder, getBase64Encoder } from "@solana/kit";
 import { NETWORK, NETWORKS } from "../src/lib/config";
 import { USDC_DECIMALS } from "../src/lib/money";
 import { PACK_FEE_BPS } from "../src/server/checkout/fees";
@@ -24,6 +23,7 @@ import { READ_TX, saleFromTransaction } from "../src/server/checkout/sale";
 import { analyse, type Tally } from "../src/server/operator/analytics";
 import { buildPayout, signedPayout, usdcAccountOf } from "../src/server/operator/payoutTx";
 import { inRounds, type Line, type Partner, payoutPlan } from "../src/server/operator/plan";
+import { type ChainStatus, payoutFate } from "../src/server/operator/settle";
 import { checkRow, repeated } from "../src/server/operator/verify";
 import { jsonRpc } from "../src/server/purchases/clients";
 
@@ -49,7 +49,36 @@ const DEAD = join(STATE, "not-landed.json");
 const CHECKED = join(STATE, "checked.json");
 
 const rpc = jsonRpc(RPC_URL);
-const chain = rpcAttemptChain(createSolanaRpc(RPC_URL), "history");
+const chain = {
+  status: async (signature: string) =>
+    (await rpc<{ value: ChainStatus[] }>("getSignatureStatuses", [[signature], { searchTransactionHistory: true }])).value[0],
+  finalizedHeight: async () => BigInt(await rpc<number>("getBlockHeight", [{ commitment: "finalized" }])),
+};
+
+// One board for one state folder: two would each plan from a journal the other is writing.
+const LOCK = join(STATE, "board.pid");
+const holder = existsSync(LOCK) ? Number(readFileSync(LOCK, "utf8")) : 0;
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+if (holder && holder !== process.pid && alive(holder)) {
+  console.error(`Another operator board (process ${holder}) is using ${STATE}.`);
+  process.exit(1);
+}
+writeFileSync(LOCK, String(process.pid));
+
+/** Planning, building and sending run one at a time, so no round is built from a record another round is changing. */
+let turn: Promise<unknown> = Promise.resolve();
+const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+  const next = turn.then(work, work);
+  turn = next.catch(() => undefined);
+  return next;
+};
 const readJson = <T>(file: string, empty: T): T => (existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as T) : empty);
 
 type Sent = { signature: string; payer: string; lines: { wallet: string; amount: string }[]; lastValidBlockHeight: string; at: number };
@@ -119,26 +148,30 @@ async function faultsOf(rows: OwnerRipRecord[]): Promise<Map<string, string>> {
   return faults;
 }
 
-/** Payouts sent from this board the server has not recorded: each is reported again once landed, and dropped once it cannot land. */
-async function unsettled(recorded: Set<string>): Promise<Sent[]> {
+/**
+ * Payouts sent from this board the server has not recorded. One finalized is reported again; one that can never pay is
+ * dropped; anything else stays open, and its wallets are not paid again. `reported` says the server's record changed.
+ */
+async function unsettled(recorded: Set<string>): Promise<{ open: Sent[]; reported: boolean }> {
   const open: Sent[] = [];
+  let reported = false;
   for (const s of sent()) {
     if (recorded.has(s.signature) || dead.has(s.signature)) continue;
-    const outcome = await resolveAttempt(
+    const fate = await payoutFate(
       { signature: s.signature, lastValidBlockHeight: BigInt(s.lastValidBlockHeight) },
       chain,
     );
-    if (outcome.outcome === "not-landed") {
+    if (fate === "never") {
       markDead(s.signature);
       continue;
     }
-    if (outcome.outcome === "landed") {
-      const reported = await kasor("/api/internal/checkout-payouts", { signature: s.signature });
-      if (reported.status === 200) continue;
+    if (fate === "paid" && (await kasor("/api/internal/checkout-payouts", { signature: s.signature })).status === 200) {
+      reported = true;
+      continue;
     }
     open.push(s);
   }
-  return open;
+  return { open, reported };
 }
 
 const sum = (values: bigint[]) => values.reduce((a, b) => a + b, 0n);
@@ -146,16 +179,25 @@ const tallies = (group: Record<string, Tally>) =>
   Object.entries(group).map(([key, t]) => ({ key, packs: t.packs, volume: String(t.volume), sold: t.sold, soldFor: String(t.soldFor) }));
 
 async function board(payer?: string) {
-  const [record, feed] = await Promise.all([
-    kasor<Record_>("/api/internal/checkout-rips"),
-    kasor<Feed>("/api/internal/operator"),
-  ]);
-  if (record.status !== 200 || feed.status !== 200)
-    throw new Error(`Kasor's server answered ${record.status} and ${feed.status}: is the key this server's?`);
-  const { ownerRips, payouts, paid, owed: owedApps } = record.body;
-  const { sales, pages, blocked } = feed.body;
+  const read = async () => {
+    const [record, feed] = await Promise.all([
+      kasor<Record_>("/api/internal/checkout-rips"),
+      kasor<Feed>("/api/internal/operator"),
+    ]);
+    if (record.status !== 200 || feed.status !== 200)
+      throw new Error(`Kasor's server answered ${record.status} and ${feed.status}: is the key this server's?`);
+    return { ...record.body, ...feed.body };
+  };
+  let now = await read();
+  let settling = await unsettled(new Set(now.payouts.map((p) => p.signature)));
+  // A payout just reported changed what the server has recorded as paid: plan from the record as it now stands.
+  if (settling.reported) {
+    now = await read();
+    settling = await unsettled(new Set(now.payouts.map((p) => p.signature)));
+  }
+  const { ownerRips, payouts, paid, owed: owedApps, sales, pages, blocked } = now;
+  const inFlight = settling.open;
   const faults = await faultsOf(ownerRips);
-  const inFlight = await unsettled(new Set(payouts.map((p) => p.signature)));
   const off = new Set(blocked.map((b) => b.target));
   const titles = new Map(pages.map((p) => [p.id, p]));
   /** A page is named by its title, or by its token's mint when its owner gave it none. */
@@ -265,6 +307,12 @@ async function send(id: string, signedBase64: string) {
   if (!signatureBytes) return { error: "The wallet did not sign the round as it was built. Nothing was sent." };
   built.delete(id);
   const signature = getBase58Decoder().decode(signatureBytes);
+  // The round is sent only if the record, read again now, still owes every wallet in it exactly this: a page switched
+  // off, a payout recorded or another round sent since it was built stops it here.
+  const { plan } = await board(round.payer);
+  const still = new Map(plan.pay.map((l) => [l.wallet, l.amount]));
+  if (round.lines.some((l) => still.get(l.wallet) !== l.amount))
+    return { error: "What is owed changed since this round was built. Nothing was sent; build it again." };
   const entry: Sent = {
     signature,
     payer: round.payer,
@@ -272,33 +320,36 @@ async function send(id: string, signedBase64: string) {
     lastValidBlockHeight: String(round.lastValidBlockHeight),
     at: Date.now(),
   };
-  // Written before it is sent: a round whose answer is lost is still known, and is not paid again.
-  appendFileSync(SENT, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
+  // Written and flushed to the disk before it is sent: a round whose answer is lost, or sent just before the machine
+  // stops, is still known and is not paid again.
+  const journal = openSync(SENT, "a", 0o600);
+  writeSync(journal, `${JSON.stringify(entry)}\n`);
+  fsyncSync(journal);
+  closeSync(journal);
+  const folder = openSync(STATE, "r");
+  fsyncSync(folder);
+  closeSync(folder);
   try {
     await rpc("sendTransaction", [signedBase64, { encoding: "base64", preflightCommitment: "confirmed" }]);
   } catch (error) {
-    const refused = (error as { rpcCode?: number }).rpcCode === -32002;
-    if (refused) markDead(signature);
-    return { signature, error: `${refused ? "The chain refused it before sending" : "The send's answer was lost; the board will find out"}: ${error instanceof Error ? error.message : error}` };
+    return {
+      signature,
+      error: `The send was refused or its answer lost (${error instanceof Error ? error.message : error}). These wallets stay spoken for until the chain shows it can no longer land, about two minutes; then build the round again.`,
+    };
   }
-  const outcome = await waitForAttempt(
-    { signature, lastValidBlockHeight: round.lastValidBlockHeight },
-    chain,
-    { more: (looks) => looks < 90, failedLooks: { most: 5, everyMs: 2000 } },
-  );
-  if (outcome.outcome === "not-landed") {
-    markDead(signature);
-    return { signature, error: `It did not land (${outcome.why}). Nothing was paid; build the round again.` };
-  }
-  if (outcome.outcome === "unknown") return { signature, state: "sent, not confirmed yet: the board keeps looking" };
-  // The server records a payout only once finalized, a little after it is confirmed.
-  for (let i = 0; i < 20; i++) {
-    const reported = await kasor<{ code?: string }>("/api/internal/checkout-payouts", { signature });
-    if (reported.status === 200) return { signature, state: "paid and recorded" };
-    if (reported.body.code !== "NOT_FINAL") break;
+  for (let look = 0; look < 60; look++) {
+    const fate = await payoutFate({ signature, lastValidBlockHeight: round.lastValidBlockHeight }, chain).catch(() => "open" as const);
+    if (fate === "never") {
+      markDead(signature);
+      return { signature, error: "It did not land and no longer can. Nothing was paid; build the round again." };
+    }
+    if (fate === "paid") {
+      const reported = await kasor("/api/internal/checkout-payouts", { signature });
+      if (reported.status === 200) return { signature, state: "paid and recorded" };
+    }
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
-  return { signature, state: "paid; the server records it once finalized (reload the board)" };
+  return { signature, state: "sent; the board records it once it is finalized (refresh)" };
 }
 
 const page = join(dirname(fileURLToPath(import.meta.url)), "operator-board.html");
@@ -337,16 +388,19 @@ createServer(async (request, response) => {
       response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
       return response.end(readFileSync(page));
     }
-    if (request.method === "GET" && url.pathname === "/api/board") return answer(response, 200, (await board()).view);
+    if (request.method === "GET" && url.pathname === "/api/board")
+      return answer(response, 200, (await inTurn(() => board())).view);
     if (request.method !== "POST" || request.headers["content-type"] !== "application/json")
       return answer(response, 404, { error: "Not found." });
     const asked = await body(request);
     if (url.pathname === "/api/payout/build" && typeof asked.payer === "string")
-      return answer(response, 200, await build(asked.payer));
+      return answer(response, 200, await inTurn(() => build(asked.payer as string)));
     if (url.pathname === "/api/payout/send" && typeof asked.id === "string" && typeof asked.signed === "string")
-      return answer(response, 200, await send(asked.id, asked.signed));
+      return answer(response, 200, await inTurn(() => send(asked.id as string, asked.signed as string)));
     if (url.pathname === "/api/switch" && typeof asked.target === "string" && typeof asked.blocked === "boolean") {
-      const switched = await kasor("/api/internal/operator", { target: asked.target, blocked: asked.blocked });
+      const switched = await inTurn(() =>
+        kasor("/api/internal/operator", { target: asked.target, blocked: asked.blocked }),
+      );
       return answer(response, switched.status, switched.status === 200 ? { ok: true } : switched.body);
     }
     return answer(response, 404, { error: "Not found." });

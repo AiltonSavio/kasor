@@ -11,6 +11,7 @@ import type { SaleRead } from "@/server/checkout/routes";
 import { analyse } from "@/server/operator/analytics";
 import { buildPayout, signedPayout } from "@/server/operator/payoutTx";
 import { inRounds, type Partner, payoutPlan, TRANSFERS_PER_TRANSACTION } from "@/server/operator/plan";
+import { type ChainStatus, payoutFate } from "@/server/operator/settle";
 import { checkRow, repeated } from "@/server/operator/verify";
 
 // The record owes Ben $0.75 and Carla $0.25. Before paying, the operator board checks every row against the chain
@@ -257,5 +258,45 @@ describe("sales at a glance", () => {
     });
     expect(a.byPage).toEqual({ frog: { packs: 1, volume: 25_000_000n, sold: 1, soldFor: 21_000_000n } });
     expect(Object.keys(a.byApp)).toEqual(["ben-perps"]);
+  });
+});
+
+describe("what became of a payout that was sent", () => {
+  const sent = { signature: "sig", lastValidBlockHeight: 100n };
+  const chain = (statuses: ChainStatus[], height: bigint) => {
+    let read = 0;
+    return {
+      status: async () => statuses[Math.min(read++, statuses.length - 1)],
+      finalizedHeight: async () => height,
+    };
+  };
+
+  it("is paid or dead only on finalized history", async () => {
+    expect(await payoutFate(sent, chain([{ confirmationStatus: "finalized", err: null }], 50n))).toBe("paid");
+    expect(await payoutFate(sent, chain([{ confirmationStatus: "finalized", err: "x" }], 50n))).toBe("never");
+  });
+
+  it("stays open on a confirmed success or failure, which a dropped fork can still undo", async () => {
+    expect(await payoutFate(sent, chain([{ confirmationStatus: "confirmed", err: null }], 500n))).toBe(
+      "open",
+    );
+    expect(await payoutFate(sent, chain([{ confirmationStatus: "confirmed", err: "x" }], 500n))).toBe("open");
+    expect(await payoutFate(sent, chain([{ confirmationStatus: "processed", err: null }], 500n))).toBe(
+      "open",
+    );
+  });
+
+  it("stays open while unseen until the finalized height has passed its last valid block", async () => {
+    expect(await payoutFate(sent, chain([null], 100n))).toBe("open");
+    expect(await payoutFate(sent, chain([null], 101n))).toBe("never");
+  });
+
+  it("is not called dead when it shows up on the read after its blockhash expired", async () => {
+    expect(await payoutFate(sent, chain([null, { confirmationStatus: "finalized", err: null }], 101n))).toBe(
+      "paid",
+    );
+    expect(await payoutFate(sent, chain([null, { confirmationStatus: "confirmed", err: null }], 101n))).toBe(
+      "open",
+    );
   });
 });

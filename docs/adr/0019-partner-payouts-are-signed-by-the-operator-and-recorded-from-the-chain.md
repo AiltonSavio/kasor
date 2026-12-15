@@ -27,10 +27,16 @@ owes it less everything recorded as paid to it.
 **The board checks before it pays.** Each row it would pay is checked against the chain through the board's own RPC:
 the buyer signed a payment of exactly the Pack's price, and a row that claims a sale names one the buyback paid. A
 wallet with a row that fails is left out of the round and shown as a fault. So are a wallet under the minimum, one with
-no USDC account (the round opens none), one switched off, and one with a payout sent but not yet recorded: the board
-writes each payout down before sending it, so a round whose answer was lost is not paid again.
+no USDC account (the round opens none), one switched off, and one with a payout sent but not yet recorded.
 
-**An owner is owed nothing for a Pack they bought from their own page.** This stops only the plainest self-dealing: a
+**A debt is never paid twice.** The board writes each payout to its disk before sending it. A payout it sent stays
+spoken for until finalized history decides it: paid once finalized, dead only when it failed in a finalized block or
+the finalized height has passed its last valid block and the whole history still does not show it. A confirmed answer
+decides nothing, as its fork can be dropped. Just before a round is sent the record is read again, and the round goes
+only if every wallet in it is still owed exactly what it pays. The board plans, builds and sends one at a time, and one
+board runs for a state folder.
+
+**An owner is owed nothing for a Pack they bought from their own page**, one recorded before this rule included. This stops only the plainest self-dealing: a
 second wallet gets around it, and which page a buyer came from is never on chain. The operator's switch
 (`POST /api/internal/operator { target, blocked }`: a page, an owner's wallet or a token's mint) closes a page and
 leaves its owner out of payouts.
