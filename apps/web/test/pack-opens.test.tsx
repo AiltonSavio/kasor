@@ -12,7 +12,9 @@ import { packPath } from "../src/lib/routes";
 
 vi.mock("../src/components/SiteHeader", () => ({ SiteHeader: () => null }));
 vi.mock("../src/components/WhatsInside", () => ({ WhatsInside: () => null }));
-vi.mock("../src/components/HomeMarkets", () => ({ HomeMarkets: () => null }));
+vi.mock("../src/components/HomeMarkets", () => ({
+  HomeMarkets: () => <a href="/predictions">Predictions</a>,
+}));
 vi.mock("../src/components/PackFacts", () => ({ PackFacts: () => null }));
 vi.mock("../src/components/PackBorrow", () => ({ PackBorrow: () => null }));
 vi.mock("../src/components/SplitCard", () => ({ SplitCard: () => null }));
@@ -145,4 +147,40 @@ describe("the pack's title", () => {
     expect(css).toMatch(/\.pack-title-link::after \{[^}]*inset: 0;/);
     expect(css).toMatch(/\.pack-info \.pack-title \{[^}]*position: relative;/);
   });
+});
+
+it.each([
+  { gesture: "vertical pan", x: 120, y: 120, expected: [] },
+  { gesture: "canceled swipe", x: 10, y: 220, expected: [[1], [0]] },
+])("$gesture leaves the original Pack selected and never opens it", ({ x, y, expected }) => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const select = vi.fn();
+  const open = vi.fn();
+  act(() =>
+    root.render(<PackCarousel packs={packs} index={0} onIndex={select} onOpen={open} leaving={false} />),
+  );
+  const slider = host.querySelector<HTMLElement>("[role=slider]");
+  if (!slider) throw new Error("Missing carousel");
+  slider.setPointerCapture = vi.fn();
+  for (const [type, clientX, clientY] of [
+    ["pointerdown", 150, 220],
+    ["pointermove", x, y],
+    ["pointercancel", 120, 120],
+  ] as const) {
+    act(() => {
+      slider.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, pointerType: "touch", pointerId: 1, clientX, clientY }),
+      );
+    });
+  }
+  act(() => root.unmount());
+  host.remove();
+  expect(select.mock.calls).toEqual(expected);
+  expect(open).not.toHaveBeenCalled();
+});
+
+it("does not promote prediction markets below the packs", () => {
+  expect(screen(0).querySelector('a[href^="/predictions"]')).toBeNull();
 });

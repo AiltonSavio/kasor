@@ -1,78 +1,99 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
 import { Button } from "@/components/Button";
 import { GuideLinks } from "@/components/GuideLinks";
 import { SiteHeader } from "@/components/SiteHeader";
-import type { LoanTerms } from "@/lib/borrow";
 import { NETWORK } from "@/lib/config";
 import { readLoanTerms } from "@/lib/loanTerms";
 import { TERMS_AVAILABLE_NOW, TERMS_NAMES } from "@/lib/operator";
-import { RISKS } from "@/lib/risks";
 import { HOME, TERMS_RISKS_ID } from "@/lib/routes";
-import { MAINNET_RISKS, mainnetTerms, termsAvailable } from "@/lib/termsText";
+import { offeredOn } from "@/lib/siteOffers";
+import { mainnetTerms, riskGroups, type TermsSection, termsAvailable } from "@/lib/termsText";
 
-export const metadata: Metadata = { title: `Terms · ${TERMS_NAMES.product}` };
+/** Devnet states no Terms, so its page is the Risks alone. */
+const STATES_TERMS = NETWORK === "mainnet";
+
+export const metadata: Metadata = { title: `${STATES_TERMS ? "Terms" : "Risks"} · ${TERMS_NAMES.product}` };
 
 export const revalidate = 300;
 
-export default async function Page() {
-  if (!termsAvailable(TERMS_AVAILABLE_NOW)) notFound();
-  if (NETWORK === "mainnet") return <MainnetPage limits={await readLoanTerms()} />;
+type Row = { title: string; words: ReactNode };
+
+/** One numbered list of definitions: the title beside its words on a wide screen, above them on a phone. */
+function Definitions({ rows, level }: { rows: Row[]; level: "h2" | "h3" }) {
+  const Title = level;
   return (
-    <div className="page">
-      <SiteHeader />
-      <main className="terms">
-        <h1 className="terms-title">Terms</h1>
-        <h2 id={TERMS_RISKS_ID} className="terms-sub">
-          Risks
-        </h2>
-        <ol className="terms-list">
-          {RISKS.map((risk) => (
-            <li key={risk}>{risk}</li>
-          ))}
-        </ol>
-        <GuideLinks />
-        <p>
-          <Button variant="quiet" size="text" href={HOME}>
-            Back to the packs
-          </Button>
-        </p>
-      </main>
-    </div>
+    <ol className="defs">
+      {rows.map((row, i) => (
+        <li key={row.title} className="def">
+          <span className="def-num" aria-hidden="true">
+            {String(i + 1).padStart(2, "0")}
+          </span>
+          <Title className="def-title">{row.title}</Title>
+          <div className="def-text">{row.words}</div>
+        </li>
+      ))}
+    </ol>
   );
 }
 
-function MainnetPage({ limits }: { limits: LoanTerms }) {
-  const sections = mainnetTerms(TERMS_NAMES, undefined, limits);
+export default async function Page() {
+  if (!termsAvailable(TERMS_AVAILABLE_NOW)) notFound();
+  const offered = offeredOn(NETWORK);
+  const sections: TermsSection[] = STATES_TERMS
+    ? mainnetTerms(TERMS_NAMES, { offered, limits: offered.lending ? await readLoanTerms() : undefined })
+    : [];
+  const groups = riskGroups(TERMS_NAMES, offered);
+  const risks = groups.map((group) => (
+    <section key={group.id} aria-label={group.heading}>
+      {groups.length > 1 ? <h3 className="defs-group">{group.heading}</h3> : null}
+      <Definitions
+        level={STATES_TERMS ? "h3" : "h2"}
+        rows={group.risks.map((risk) => ({ title: risk.title, words: <p>{risk.text}</p> }))}
+      />
+    </section>
+  ));
   return (
     <div className="page">
       <SiteHeader />
-      <main className="terms">
-        <h1 className="terms-title">Terms</h1>
-        {sections.map((section) => (
-          <section key={section.heading}>
-            <h2 className="terms-sub">{section.heading}</h2>
-            {section.paragraphs.map((paragraph) => (
-              <p key={paragraph}>{paragraph}</p>
-            ))}
-          </section>
-        ))}
-        <section>
-          <h2 id={TERMS_RISKS_ID} className="terms-sub">
-            Risks
-          </h2>
-          <ol className="terms-list">
-            {MAINNET_RISKS(TERMS_NAMES).map((risk) => (
-              <li key={risk}>{risk}</li>
-            ))}
-          </ol>
-        </section>
-        <GuideLinks />
-        <p>
+      <main className="defs-page">
+        {STATES_TERMS ? (
+          <>
+            <header className="defs-head">
+              <h1 className="defs-heading">Terms</h1>
+              <a className="defs-jump" href={`#${TERMS_RISKS_ID}`}>
+                Jump to Risks ↓
+              </a>
+            </header>
+            <Definitions
+              level="h2"
+              rows={sections.map((section) => ({
+                title: section.heading,
+                words: section.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>),
+              }))}
+            />
+            <section aria-labelledby={TERMS_RISKS_ID}>
+              <h2 id={TERMS_RISKS_ID} className="defs-heading">
+                Risks
+              </h2>
+              {risks}
+            </section>
+          </>
+        ) : (
+          <>
+            <h1 id={TERMS_RISKS_ID} className="defs-heading">
+              Risks
+            </h1>
+            {risks}
+          </>
+        )}
+        <nav className="defs-foot" aria-label="More">
           <Button variant="quiet" size="text" href={HOME}>
-            Back to the packs
+            Back to the packs →
           </Button>
-        </p>
+          <GuideLinks />
+        </nav>
       </main>
     </div>
   );

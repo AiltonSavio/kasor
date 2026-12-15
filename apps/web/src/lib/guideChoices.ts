@@ -1,19 +1,31 @@
 import type { StoryId } from "./guideState";
+import { tornPackArt } from "./guideSteps";
 import { storySteps } from "./guideStories";
 import type { Hidden } from "./hidden";
 import { borrowUseWords } from "./offers";
+import { SAMPLE_CARD } from "./sampleCard";
+import { actionsOff, type CreatorActions } from "./tokenPack/community";
 
 export type GuideChoice = { story: StoryId; title: string; line: string; art: string[] };
 
-const SLAB = "/slab-glimmer-otter.webp";
+/** What the page on screen offers beside Rip, in a creator's own switches; with none said, it offers only Rip. */
+export type GuideOffers = CreatorActions;
+export const ONLY_RIP: GuideOffers = actionsOff;
 
-/** How it works' overview, in its order: each story's row title and the art drawn beside it. */
-const ROWS: [StoryId, { title: string; art: string[] }][] = [
-  ["rip", { title: "Rip a pack, get a graded Card", art: ["/guide/pack-torn.webp", SLAB] }],
-  ["split", { title: "Split a pack with others", art: ["/guide/stories/split-1.webp"] }],
-  ["borrow", { title: "Borrow against a Card", art: [SLAB, "/guide/seal.webp"] }],
-  ["rip-again", { title: "Rip again with a Card", art: [SLAB, "/guide/pack-torn.webp"] }],
-  ["predictions", { title: "Bet on predictions", art: ["/guide/stories/predictions-1.webp"] }],
+const SLAB = SAMPLE_CARD.imageUrl;
+
+/** How it works' overview, in its order: each story's row title, the art drawn beside it, and what must be offered. */
+const ROWS: { story: StoryId; title: string; art: string[]; needs?: keyof GuideOffers }[] = [
+  { story: "token", title: "Packs for your token", art: ["/guide/stories/token-1.webp"] },
+  { story: "rip", title: "Rip a pack, get a graded Card", art: [tornPackArt(50), SLAB] },
+  { story: "split", title: "Split a pack with others", art: ["/guide/stories/split-1.webp"], needs: "split" },
+  { story: "borrow", title: "Borrow against a Card", art: [SLAB, "/guide/seal.webp"], needs: "borrow" },
+  {
+    story: "rip-again",
+    title: "Rip again with a Card",
+    art: [SLAB, tornPackArt(25)],
+    needs: "ripAgain",
+  },
 ];
 
 function firstCaption(story: StoryId): string {
@@ -21,15 +33,12 @@ function firstCaption(story: StoryId): string {
   return figure && "caption" in figure ? figure.caption : "";
 }
 
-/**
- * One row per story the Player can see. Borrow's row names what the Card's own Borrow is for there: the kinds left to
- * trade, and Rip again, which keeps Borrow open where no trade is.
- */
-export function guideChoices(hidden: Hidden[] = []): GuideChoice[] {
-  const uses = borrowUseWords(hidden);
-  return ROWS.filter(([story]) => !hidden.some((h) => h === story)).map(([story, row]) => {
+/** The stories for what the page offers: the token story and Rip always, the rest only where the page has them on. */
+export function guideChoices(hidden: Hidden[] = [], offers: GuideOffers = ONLY_RIP): GuideChoice[] {
+  const uses = borrowUseWords([...hidden, "predictions"]);
+  return ROWS.filter(({ needs }) => !needs || offers[needs]).map(({ story, title, art }) => {
     const line =
       story === "borrow" ? `${uses.charAt(0).toUpperCase()}${uses.slice(1)} with it` : firstCaption(story);
-    return { story, ...row, line };
+    return { story, title, art, line };
   });
 }

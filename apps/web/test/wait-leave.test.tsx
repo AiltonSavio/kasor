@@ -40,6 +40,10 @@ const mount = (
 describe("Back while the wallet does not answer", () => {
   it("a single action: no Back at first, a quiet Back after 20 s of waiting for the wallet, and it leaves", () => {
     const leave = mount({ state: { run: "sell", phase: "running", step: 0, approving: true } });
+    expect(document.querySelector(".card-wait [role=status]")?.textContent).toContain(
+      "Approve in your wallet",
+    );
+    expect(document.querySelectorAll('[aria-current="step"]')).toHaveLength(1);
     expect(buttons()).toEqual([]);
     act(() => vi.advanceTimersByTime(19_000));
     expect(buttons()).toEqual([]);

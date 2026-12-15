@@ -12,6 +12,7 @@ vi.mock("../src/lib/chain", () => ({ readLimits: () => new Promise(() => {}) }))
 
 const { guideChoices } = await import("../src/lib/guideChoices");
 const { GuideProvider, useGuide } = await import("../src/components/GuideProvider");
+const { PageOffersProvider, useOffersOnScreen } = await import("../src/components/PageOffers");
 
 let host: HTMLElement;
 let root: Root;
@@ -33,28 +34,50 @@ afterEach(() => {
   host.remove();
 });
 
+const NONE = { split: false, borrow: false, ripAgain: false };
+const EVERY = { split: true, borrow: true, ripAgain: true };
+const rows = (choices: ReturnType<typeof guideChoices>) =>
+  choices.map(({ story, title, line }) => ({ story, title, line }));
+
 describe("the stories How it works offers", () => {
-  it("on devnet: Rip, Pack Split, Borrow, Rip again and Predictions, in that order, each with its first figure's words", () => {
-    expect(guideChoices().map(({ story, title, line }) => ({ story, title, line }))).toEqual([
+  it("on a page that offers only Rip: the token story first, then Rip, and nothing about borrowing", () => {
+    expect(rows(guideChoices([], NONE))).toEqual([
+      { story: "token", title: "Packs for your token", line: "Name, ticker or Solana mint" },
       { story: "rip", title: "Rip a pack, get a graded Card", line: "$50 pack → 1 graded Card" },
+    ]);
+    expect(JSON.stringify(guideChoices([], NONE))).not.toMatch(/borrow|loan/i);
+  });
+
+  it("Pack Split, Borrow and Rip again each appear only where the page offers them", () => {
+    expect(guideChoices([], { ...NONE, split: true }).map((c) => c.story)).toEqual(["token", "rip", "split"]);
+    expect(guideChoices([], { ...NONE, borrow: true }).map((c) => c.story)).toEqual([
+      "token",
+      "rip",
+      "borrow",
+    ]);
+    expect(guideChoices([], { ...NONE, ripAgain: true }).map((c) => c.story)).toEqual([
+      "token",
+      "rip",
+      "rip-again",
+    ]);
+    expect(rows(guideChoices([], EVERY)).slice(2)).toEqual([
       { story: "split", title: "Split a pack with others", line: "$25 pack → 4 seats" },
-      { story: "borrow", title: "Borrow against a Card", line: "Trade, bet or rip again with it" },
+      { story: "borrow", title: "Borrow against a Card", line: "Trade or rip again with it" },
       { story: "rip-again", title: "Rip again with a Card", line: "Your Card pays for a $25 pack" },
-      { story: "predictions", title: "Bet on predictions", line: "Yes pays $1 · No pays $0" },
     ]);
   });
 
-  it("where prediction markets are hidden (mainnet), no Predictions story and Borrow says trade or rip again", () => {
-    const choices = guideChoices(["predictions"]);
-    expect(choices.map((c) => c.story)).toEqual(["rip", "split", "borrow", "rip-again"]);
-    expect(choices.find((c) => c.story === "borrow")?.line).toBe("Trade or rip again with it");
+  it("with no page saying what it offers, only the token story and Rip", () => {
+    expect(guideChoices().map((c) => c.story)).toEqual(["token", "rip"]);
   });
 
-  it("where no kind of trade is left (Canada and the UK on mainnet), Borrow stays, as the Card still offers Rip again", () => {
-    const choices = guideChoices(["predictions", "perps"]);
-    expect(choices.map((c) => c.story)).toEqual(["rip", "split", "borrow", "rip-again"]);
-    expect(choices.find((c) => c.story === "borrow")?.line).toBe("Rip again with it");
-    expect(guideChoices(["perps"]).find((c) => c.story === "borrow")?.line).toBe("Bet or rip again with it");
+  it("where no kind of trade is left (Canada and the UK on mainnet), Borrow says Rip again", () => {
+    expect(guideChoices(["predictions", "perps"], EVERY).find((c) => c.story === "borrow")?.line).toBe(
+      "Rip again with it",
+    );
+    expect(guideChoices(["predictions"], EVERY).find((c) => c.story === "borrow")?.line).toBe(
+      "Trade or rip again with it",
+    );
   });
 });
 
@@ -81,6 +104,10 @@ const settle = async () => {
 };
 
 let opened: Promise<GuideEnd> | undefined;
+function Offers({ split }: { split: boolean }) {
+  useOffersOnScreen({ split, borrow: false, ripAgain: false });
+  return null;
+}
 function Opener({ story }: { story?: "split" }) {
   const { openGuide } = useGuide();
   return (
@@ -90,12 +117,15 @@ function Opener({ story }: { story?: "split" }) {
   );
 }
 
-const open = async (story?: "split") => {
+const open = async (story?: "split", page: { split: boolean } | null = { split: true }) => {
   await act(async () =>
     root.render(
-      <GuideProvider>
-        <Opener story={story} />
-      </GuideProvider>,
+      <PageOffersProvider>
+        <GuideProvider>
+          {page ? <Offers split={page.split} /> : null}
+          <Opener story={story} />
+        </GuideProvider>
+      </PageOffersProvider>,
     ),
   );
   await act(async () => host.querySelector<HTMLButtonElement>("#open")?.click());
@@ -107,7 +137,7 @@ describe("How it works opens on one overview (F2b)", () => {
     await open();
     expect(body()).toContain("How Kasor works");
     expect(body()).toContain("Pick one to see how it works");
-    expect(body()).toContain("Bet on predictions");
+    expect(body()).not.toMatch(/predictions|bet/i);
 
     await click("Split a pack with others");
     expect(body()).toContain("Split a pack, one Card");
@@ -118,11 +148,23 @@ describe("How it works opens on one overview (F2b)", () => {
     expect(body()).not.toContain("Split a pack, one Card");
   });
 
-  it("drawn where prediction markets are hidden, offers no Predictions story", async () => {
-    hidden = ["predictions"];
+  it("follows what the page on screen offers: Pack Split while it is mounted, and no Borrow anywhere", async () => {
     await open();
-    expect(body()).toContain("Borrow against a Card");
-    expect(body()).not.toMatch(/predictions|bet/i);
+    expect(body()).toContain("Packs for your token");
+    expect(body()).toContain("Split a pack with others");
+    expect(body()).not.toMatch(/borrow|predictions|bet/i);
+    await click("Close");
+
+    await open(undefined, null);
+    expect(body()).toContain("Packs for your token");
+    expect(body()).not.toContain("Split a pack with others");
+  });
+
+  it("the token story walks from finding a token to selling for it or keeping the Card", async () => {
+    await open();
+    await click("Packs for your token");
+    expect(body()).toContain("Find your token");
+    expect(body()).not.toContain("How Kasor works");
   });
 
   it("closing it ends the guide without marking any story seen", async () => {

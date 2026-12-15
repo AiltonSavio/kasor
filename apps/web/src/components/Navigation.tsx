@@ -1,18 +1,30 @@
 "use client";
 
-import type { MouseEvent, ReactNode } from "react";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { type MouseEvent, type ReactNode, useContext, useEffect } from "react";
 import { NAV_ICON } from "@/lib/navIcons";
-import { type NavItem, tapOn } from "@/lib/navigation";
+import { type NavItem, navState, tapOn } from "@/lib/navigation";
 import { scrollToTop } from "@/lib/scrollTop";
 import { IconSvg } from "./CategoryGlyph";
 import { IntentLink } from "./IntentLink";
-import { useBarHidden, useNavItems } from "./useNav";
+import { useBarHidden, useNavItems, useScreenPath } from "./useNav";
+import { useWallet } from "./WalletContext";
 
 function NavLink({ item, className, children }: { item: NavItem; className: string; children: ReactNode }) {
+  const { wallet, restoring, openConnect } = useWallet();
+  const router = useContext(AppRouterContext);
+  const path = useScreenPath();
+  const connected = wallet !== undefined;
+  useEffect(() => {
+    if (connected && item.needsWallet && navState.takeWanted(item.href, path)) router?.push(item.href);
+  }, [connected, item.needsWallet, item.href, path, router]);
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
-    if (tapOn(item) !== "top" || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const tap = tapOn(item, { connected: connected || restoring });
+    if (tap === "go" || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    scrollToTop();
+    if (tap === "top") return scrollToTop();
+    navState.wantAfterConnect(item.href, path);
+    openConnect();
   };
   return (
     <IntentLink href={item.href} className={className} aria-current={item.current} onClick={onClick}>

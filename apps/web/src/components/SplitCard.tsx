@@ -3,13 +3,13 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { hexToRgb, type Rgb } from "@/lib/carousel";
+import { hexToRgb } from "@/lib/carousel";
 import { packPagesRead } from "@/lib/data/packPages";
 import type { QuestionPrices } from "@/lib/packSplit/types";
 import { SPLIT_CARD_ART, splitCardArt, splitCardLine } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
 import { splitPackPath } from "@/lib/routes";
-import { SplitCardSkeleton } from "./PackSkeletons";
+import { Skeleton, SkLine } from "./Skeletons";
 
 const PICTURE_WAIT_MS = 4_000;
 
@@ -41,7 +41,7 @@ function useSplitCardArt(code: string, wanted: boolean): string[] | undefined {
   });
   const firstHeld = enough ? [] : held.isError ? [] : held.data?.pages[0]?.items;
   const urls = firstPulls && firstHeld ? splitCardArt(firstPulls, firstHeld) : undefined;
-  const wantedKey = urls && JSON.stringify(urls);
+  const wantedKey = wanted && urls ? JSON.stringify(urls) : undefined;
   const [read, setRead] = useState<{ key: string; art: string[] }>();
   useEffect(() => {
     if (wantedKey === undefined) return;
@@ -58,49 +58,59 @@ function useSplitCardArt(code: string, wanted: boolean): string[] | undefined {
 }
 
 export function SplitCard({ pack, questions }: { pack: Pack; questions: QuestionPrices[] | undefined }) {
-  const canSplit = (questions?.length ?? 0) > 0;
-  const art = useSplitCardArt(pack.code, canSplit);
-  if (questions?.length === 0) return null;
-  if (!questions || !art) return <SplitCardSkeleton />;
-  return (
-    <SplitCardView
-      code={pack.code}
-      accent={hexToRgb(accentFor(pack.price))}
-      line={splitCardLine(questions)}
-      art={art}
-    />
-  );
+  const unavailable = questions?.length === 0;
+  const art = useSplitCardArt(pack.code, !unavailable);
+  if (unavailable) return null;
+  return <SplitCardView pack={pack} line={questions && splitCardLine(questions)} art={art} />;
 }
 
-export function SplitCardView({
-  code,
-  accent,
-  line,
-  art,
-}: {
-  code: string;
-  accent: Rgb;
-  line: string;
-  art: readonly string[];
-}) {
-  return (
-    <Link
-      href={splitPackPath(code)}
-      className="split-card"
-      style={{ "--split-accent": accent.join(" ") } as React.CSSProperties}
-    >
+export function SplitCardView({ pack, line, art }: { pack?: Pack; line?: string; art?: readonly string[] }) {
+  const style = pack
+    ? ({ "--split-accent": hexToRgb(accentFor(pack.price)).join(" ") } as React.CSSProperties)
+    : undefined;
+  const content = (
+    <>
       <span className="split-card-light" aria-hidden="true" />
       <span className="split-card-text">
         <span className="split-card-title">Split this pack</span>
-        <span className="split-card-line">{line}</span>
+        <span className="split-card-line">
+          {line ?? (
+            <>
+              Seats from <SkLine width="2.8em" />
+            </>
+          )}
+        </span>
       </span>
       <span className="split-card-art" aria-hidden="true">
-        {art.map((url, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: up to three pictures in a fixed order
-          // biome-ignore lint/performance/noImgElement: Collector Crypt's own card image
-          <img key={i} className="split-card-slab" src={url} alt="" />
-        ))}
+        {art === undefined ? (
+          <>
+            <Skeleton className="split-card-slab" />
+            <Skeleton className="split-card-slab" />
+            <Skeleton className="split-card-slab" />
+          </>
+        ) : (
+          art.map((url, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: up to three pictures in a fixed order
+            // biome-ignore lint/performance/noImgElement: Collector Crypt's own card image
+            <img key={i} className="split-card-slab" src={url} alt="" />
+          ))
+        )}
       </span>
+    </>
+  );
+  return pack && line ? (
+    <Link href={splitPackPath(pack.code)} className="split-card" style={style}>
+      {content}
     </Link>
+  ) : (
+    <div
+      className="split-card"
+      style={style}
+      role="status"
+      aria-label="Loading split options"
+      aria-busy="true"
+    >
+      {content}
+    </div>
   );
 }

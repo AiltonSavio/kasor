@@ -8,13 +8,12 @@ import { DevnetStrip } from "./DevnetStrip";
 import { useGuide } from "./GuideProvider";
 import { IntentLink } from "./IntentLink";
 import { Seal } from "./Seal";
-import { useHidden } from "./useHidden";
+import { CoinGeckoWords } from "./tokens/CoinGeckoLink";
 import { useShownNetwork } from "./useNav";
 
 export function SiteFooter() {
   const network = useShownNetwork();
-  const hidden = useHidden();
-  const groups = footerGroups({ terms: termsAvailable({ ...TERMS_AVAILABLE_NOW, network }), hidden });
+  const groups = footerGroups({ terms: termsAvailable({ ...TERMS_AVAILABLE_NOW, network }) });
   return (
     <footer className="site-foot">
       <div className="foot-about">
@@ -40,7 +39,10 @@ export function SiteFooter() {
         </section>
       ))}
       <div className="foot-base">
-        <p>{FOOTER_INDEPENDENT}</p>
+        <div className="foot-notes">
+          <p>{FOOTER_INDEPENDENT}</p>
+          <CoinGeckoWords className="foot-credit" />
+        </div>
         <a className="foot-x" href={X_URL} target="_blank" rel="noopener noreferrer">
           <span className="visually-hidden">X</span>
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

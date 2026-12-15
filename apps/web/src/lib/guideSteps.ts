@@ -21,6 +21,9 @@ export type GuideFigure =
 
 export type GuideStep = { title: string; line?: string; detail?: string; figure: GuideFigure };
 
+/** The torn Pack of a figure: the $25 Pouch's green or the $50 Pouch's gold, the two prices the guide rips. */
+export const tornPackArt = (price: number) => `/guide/pack-torn-${price === 25 ? 25 : 50}.webp`;
+
 const PACK_PRICE = 50;
 const BUYBACK = 51_000_000n;
 const BORROWED = 30_000_000n;
@@ -77,8 +80,20 @@ export function guideSteps(
       title: "If it can't be sold back",
       line: "If you have not repaid by then, you receive nothing more.",
       detail:
-        "If Collector Crypt does not buy the Card back and you do not repay, then seven days after its buyback window ends (and at least ten days after you borrowed) the Card becomes ours and you receive nothing more.",
+        "If the vault does not buy the Card back and you do not repay, then seven days after its buyback window ends (and at least ten days after you borrowed) the Card becomes ours and you receive nothing more.",
       figure: { kind: "timeline", points: ["Window ends", "+7 days", "The Card is ours"] },
+    },
+  ];
+}
+
+/** Rip on its own: the pack, then what the Card can do without a Loan. */
+export function ripSteps(): GuideStep[] {
+  const [rip] = guideSteps();
+  return [
+    ...(rip ? [rip] : []),
+    {
+      title: "Keep it or sell it back",
+      figure: { kind: "choices", options: ["Keep", `Sell for ${formatUsdc(BUYBACK)}`] },
     },
   ];
 }

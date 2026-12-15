@@ -111,3 +111,47 @@ describe("the demo app's server, on Kasor's site", () => {
     expect(kasor.seen).toEqual([]);
   });
 });
+it("names the token deposit from a successful claim beside the dollar credit", async () => {
+  const deposit = { mint: "sol", amount: "428100000", decimals: 9 };
+  for (const extra of [
+    { swap: { ...deposit, signature: "sig" } },
+    { rehearsedSwap: { ...deposit, rehearsed: true } },
+  ]) {
+    const kasor = checkout({
+      "/api/checkout/sessions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/claim": {
+        status: 200,
+        body: { receipt: { state: "sold", sale: { amount: "31000000" }, ...extra } },
+      },
+    });
+    const demo = createDemoRoutes({ checkout: kasor, app: "kasor-demo", key: KEY });
+    expect(await (await demo.handle(post("credit", { session: "a".repeat(32) }))).json()).toEqual({
+      state: "sold",
+      credited: "31000000",
+      deposit,
+    });
+  }
+});
+it("the standalone SOL demo credits the sale once and shows the token from the receipt", async () => {
+  const { createDemoServer } = await import("../../checkout-demo/src/server");
+  const deposit = { mint: "So11111111111111111111111111111111111111112", amount: "428100000", decimals: 9 };
+  const demo = createDemoServer({
+    app: "demo",
+    kasorUrl: "https://kasor.test",
+    key: KEY,
+    returnUrl: "https://app.test",
+    fetch: async () =>
+      Response.json({
+        receipt: {
+          network: "devnet",
+          state: "sold",
+          sale: { amount: "31000000" },
+          deposit,
+          rehearsedSwap: { ...deposit, rehearsed: true },
+        },
+      }),
+  });
+  const result = await demo.handle(
+    new Request("https://app.test/api/credit", { method: "POST", body: JSON.stringify({ session: "s1" }) }),
+  );
+  expect(await result?.json()).toMatchObject({ credited: "31000000", balance: "1031000000", deposit });
+});

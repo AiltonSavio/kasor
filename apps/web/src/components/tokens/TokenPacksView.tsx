@@ -1,0 +1,261 @@
+import { useMemo, useState } from "react";
+import { tokenPacksName } from "@/lib/brand";
+import { ALL } from "@/lib/packFilter";
+import { formatPrice, type Pack } from "@/lib/packs";
+import { tokenSeal } from "@/lib/tokenMedallion";
+import { mintPath } from "@/lib/tokenPack/mintPath";
+import type { TokenPackRow, TokenPacksReport } from "@/lib/tokenPack/token";
+import { filterRows, type PackFilter, packFilters } from "@/lib/tokenPack/view";
+import { Button } from "../Button";
+import { Dialog } from "../Dialog";
+import { PackCarousel } from "../PackCarousel";
+import { PackChips } from "../PackChips";
+import { PackDetails } from "../PackDetails";
+import { PackFacts } from "../PackFacts";
+import { PriceFilter } from "../PriceFilter";
+import { TokenIcon } from "../TokenAmount";
+import { useBriefly } from "../useBriefly";
+import { CoinGeckoLink } from "./CoinGeckoLink";
+
+const timeOf = (at: number) =>
+  new Date(at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+
+function Icon({ path }: { path: string }) {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={path} />
+    </svg>
+  );
+}
+
+export function ShareToken({ url }: { url: string }) {
+  const [copied, setCopied] = useBriefly();
+  const [manual, setManual] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setManual(false);
+    } catch {
+      setManual(true);
+    }
+  }
+  return (
+    <div className="tk-share">
+      <Button size="chip" onClick={copy} aria-live="polite" onBlur={() => setCopied(false)}>
+        {copied ? (
+          <Icon path="m4 12 5 5L20 6" />
+        ) : (
+          <Icon path="M9 15l6-6M7 11l-2 2a4.3 4.3 0 0 0 6 6l2-2M11 7l2-2a4.3 4.3 0 0 1 6 6l-2 2" />
+        )}
+        <span>{copied ? "Copied" : "Copy link"}</span>
+      </Button>
+      <input
+        hidden={!manual}
+        aria-label="Copy this link manually"
+        readOnly
+        value={url}
+        onFocus={(e) => e.currentTarget.select()}
+      />
+    </div>
+  );
+}
+
+function TokenStrip({
+  report,
+  shareUrl,
+  available,
+}: {
+  report: TokenPacksReport;
+  shareUrl: string;
+  available: boolean;
+}) {
+  const { token } = report;
+  return (
+    <section className="tk-token" aria-label="The token">
+      <div className="tk-identity">
+        <div className="tk-token-head">
+          {token.image ? (
+            // biome-ignore lint/performance/noImgElement: a CoinGecko picture from an allowed host, shown small
+            <img className="tk-logo" src={token.image} alt="" width={56} height={56} />
+          ) : null}
+          <div>
+            <h1 className="tk-name">{tokenPacksName(token)}</h1>
+            <p className="tk-meta">
+              {token.symbol} · Solana
+              {report.priceUsd === undefined ? null : ` · $${Number(report.priceUsd.toPrecision(4))}`}
+            </p>
+          </div>
+        </div>
+        <p className="tk-mint">
+          <span className="visually-hidden">Mint</span>
+          <code>{token.mint}</code>
+        </p>
+      </div>
+      <div className="tk-sides">
+        <p>
+          <Icon path="M3 6h17v14H3zM3 6l14-3v3m3 5h-6v4h6" />
+          <span>
+            Pay in <strong>USDC or a token you hold</strong>
+          </span>
+        </p>
+        <p>
+          <Icon path="M5 3h14v18H5zm0 4h14M5 17h14" />
+          <span>
+            {available ? "Sell your Card for" : "Sale destination"}{" "}
+            <strong>
+              {token.image ? <TokenIcon token={token} /> : null} {token.name}
+            </strong>
+          </span>
+        </p>
+      </div>
+      <ShareToken key={shareUrl} url={shareUrl} />
+    </section>
+  );
+}
+
+/** The Packs on sale for one token. */
+export function TokenPacksView({
+  report,
+  catalogue,
+  chosen,
+  onChoose,
+  onOpen,
+  filter,
+  onFilter,
+  onRefresh,
+  shareUrl,
+  refreshing = false,
+}: {
+  report: TokenPacksReport;
+  catalogue?: Pack[];
+  chosen?: string;
+  onChoose: (code: string) => void;
+  onOpen: (code: string) => void;
+  filter: PackFilter;
+  /** Changes one filter, keeping the other. */
+  onFilter: (change: PackFilter) => void;
+  onRefresh: () => void;
+  shareUrl: string;
+  refreshing?: boolean;
+}) {
+  const { franchises, prices } = packFilters(report.packs);
+  const rows = useMemo(() => filterRows(report.packs, filter), [report.packs, filter]);
+  const faces = useMemo(
+    () => rows.map(({ code, name, price, franchise }) => ({ code, name, price, category: franchise })),
+    [rows],
+  );
+  const index = Math.max(
+    0,
+    rows.findIndex((row) => row.code === chosen),
+  );
+  const row = rows[index];
+  const pack = matchingPack(row, catalogue);
+
+  return (
+    <>
+      <TokenStrip available={row !== undefined} report={report} shareUrl={shareUrl} />
+      {report.packs.length ? (
+        <div className="tk-filters">
+          <PackChips
+            chips={[ALL, ...franchises]}
+            chosen={filter.franchise ?? ALL.id}
+            onChoose={(id) => onFilter({ franchise: id === ALL.id ? undefined : id })}
+          />
+          <PriceFilter
+            prices={prices}
+            value={filter.price}
+            packs={filterRows(report.packs, { franchise: filter.franchise })}
+            onChange={(price) => onFilter({ price })}
+          />
+        </div>
+      ) : null}
+      {row ? (
+        <>
+          <PackCarousel
+            {...tokenSeal(report.token.image, report.token.symbol)}
+            key={rows.map((r) => r.code).join(",")}
+            packs={faces}
+            index={index}
+            onIndex={(i) => rows[i] && onChoose(rows[i].code)}
+            onOpen={() => onOpen(row.code)}
+            leaving={false}
+          />
+          <section className="tk-pack pack-info still" aria-live="polite">
+            <h2 className="pack-title">
+              {row.name}
+              <Button
+                size="text"
+                variant="quiet"
+                className="pack-title-link"
+                aria-label="See what's inside"
+                onClick={() => onOpen(row.code)}
+              >
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+                </svg>
+              </Button>
+            </h2>
+            <span className="tk-pack-price">{formatPrice(row.price)}</span>
+            {pack ? <PackFacts pack={pack} /> : null}
+            <Button variant="primary" href={mintPath(report.token.mint, row.code)}>
+              Buy · {formatPrice(row.price)}
+            </Button>
+          </section>
+        </>
+      ) : report.packs.length ? (
+        <p className="tk-empty">No Pack matches these filters.</p>
+      ) : (
+        <p className="tk-empty">No Packs are on sale right now.</p>
+      )}
+      <p className="tk-checked">
+        <span>Price read at {timeOf(report.checkedAt)} UTC.</span>
+        <Button
+          size="small"
+          variant="quiet"
+          onClick={onRefresh}
+          pending={refreshing}
+          pendingLabel="Checking…"
+        >
+          Check again
+        </Button>
+      </p>
+      <CoinGeckoLink attribution={report.attribution} />
+    </>
+  );
+}
+
+function matchingPack(row: TokenPackRow | undefined, catalogue: Pack[] | undefined) {
+  return row && catalogue?.find((p) => p.code === row.code && p.price === row.price && p.name === row.name);
+}
+
+export function TokenPackDetails({
+  row,
+  catalogue,
+  onClose,
+}: {
+  row?: TokenPackRow;
+  catalogue?: Pack[];
+  onClose: () => void;
+}) {
+  const pack = matchingPack(row, catalogue);
+  return (
+    <Dialog open={!!row} title={row?.name ?? "Pack details"} onClose={onClose}>
+      {pack ? (
+        <PackDetails pack={pack} />
+      ) : (
+        <p>Pack odds are unavailable right now. Try again in a moment.</p>
+      )}
+    </Dialog>
+  );
+}

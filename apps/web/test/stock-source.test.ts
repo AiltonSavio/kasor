@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkedInStock } from "@/server/packSplit/packStock";
 import type { StockValues } from "@/server/packSplit/pricing";
@@ -47,6 +50,21 @@ describe("the Node server that reads stock serves its keeper's readings", () => 
   afterEach(() => {
     delete (globalThis as Record<symbol, unknown>)[KEY];
     vi.resetModules();
+  });
+
+  it("refreshes stock independently on a devnet origin with no Split signer", async () => {
+    const { openSplitDeps, startSplitRunner } = await import("@/server/packSplit/runtime");
+    const dir = mkdtempSync(join(tmpdir(), "stock-origin-"));
+    try {
+      const file = join(dir, "stock.json");
+      writeFileSync(file, JSON.stringify({ pokemon_25: newer }));
+      const env = { PACK_STOCK_FILE: file, NODE_ENV: "production" } as const;
+      await startSplitRunner(env);
+      expect(openSplitDeps(env)).toBeUndefined();
+      expect((await stockSource()).stock("pokemon_25")).toEqual(newer);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("to the routes, which Next loads apart from the startup code that starts the keeper, and to the Worker", async () => {

@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
   useCallback,
@@ -10,7 +9,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import {
   beamLevel,
@@ -27,20 +25,9 @@ import {
 } from "@/lib/carousel";
 import { dotWindow } from "@/lib/dots";
 import { floatMotionIn } from "@/lib/floatMotion";
-import { accentFor, formatPrice, type Pack } from "@/lib/packs";
-import { packsVariant } from "@/lib/packsVariant";
-import { PackArt } from "./PackArt";
+import { accentFor, formatPrice } from "@/lib/packs";
+import { PackArt, type PackArtwork } from "./PackArt";
 import { VaultStage } from "./VaultStage";
-
-const subscribeNothing = () => () => {};
-
-function usePacksVariant() {
-  return useSyncExternalStore(
-    subscribeNothing,
-    () => packsVariant(window.location.search),
-    () => packsVariant(""),
-  );
-}
 
 function usePrefersReducedMotion() {
   const [reduce, setReduce] = useState(false);
@@ -61,18 +48,26 @@ export function PackCarousel({
   index,
   onIndex,
   onOpen,
+  sealPath,
+  sealImage,
+  sealName,
   onIntent,
   leaving,
+  sizes = "min(41.44vw, clamp(99px, calc((100svh - 480px) * 0.3864), 246px), 246px)",
 }: {
-  packs: Pack[];
+  packs: readonly PackArtwork[];
   index: number;
   onIndex: (next: number) => void;
   onOpen: (index: number) => void;
+  sealPath?: string;
+  sealImage?: string;
+  sealName?: string;
   onIntent?: (index: number) => void;
   leaving: boolean;
+  /** How wide the Pack's picture is drawn, for the browser to pick a file: a screen that sizes the Pack its own way says so. */
+  sizes?: string;
 }) {
   const reduce = usePrefersReducedMotion();
-  const variant = usePacksVariant();
   const viewport = useRef<HTMLDivElement>(null);
   const items = useRef<(HTMLDivElement | null)[]>([]);
   const light = useRef<HTMLDivElement>(null);
@@ -86,10 +81,12 @@ export function PackCarousel({
     y: number;
     t: number;
     start: number;
+    selected: number;
     lastX: number;
     lastT: number;
     vel: number;
     moved: boolean;
+    vertical: boolean;
   } | null>(null);
   const step = useRef(200);
   const stepProbe = useRef<HTMLDivElement>(null);
@@ -107,7 +104,6 @@ export function PackCarousel({
       el.style.zIndex = String(s.zIndex);
       el.style.visibility = s.visibility;
       el.classList.toggle("off-stage", s.opacity === 0);
-      el.style.setProperty("--near", s.near);
     });
     if (light.current) {
       light.current.style.background = stageGlow(lightAt(pos, accents));
@@ -127,14 +123,15 @@ export function PackCarousel({
         frame.current = null;
         return;
       }
-      spring.current = springStep(spring.current, target.current, dt);
-      applyNow.current();
-      if (isSettled(spring.current, target.current)) {
+      const paused = document.hidden || document.documentElement.classList.contains("dialog-open");
+      if (!paused) spring.current = springStep(spring.current, target.current, dt);
+      if (paused || isSettled(spring.current, target.current)) {
         spring.current = { pos: target.current, vel: 0 };
         applyNow.current();
         frame.current = null;
         return;
       }
+      applyNow.current();
       frame.current = requestAnimationFrame(tick);
     };
     frame.current = requestAnimationFrame(tick);
@@ -186,8 +183,33 @@ export function PackCarousel({
     [],
   );
 
+  const clearFoil = () => {
+    viewport.current?.style.removeProperty("--foil-x");
+  };
+
+  const lightWrapper = (e: PointerEvent<HTMLDivElement>) => {
+    if (reduce || leaving || drag.current) return;
+    const wrapper = (e.target as Element).closest(".selected .vault-pack");
+    if (!wrapper) return clearFoil();
+    const { left, width } = wrapper.getBoundingClientRect();
+    if (width)
+      e.currentTarget.style.setProperty("--foil-x", `${Math.round((100 * (e.clientX - left)) / width)}%`);
+  };
+
+  useEffect(() => {
+    const el = viewport.current;
+    const reset = () => {
+      el?.style.removeProperty("--foil-x");
+      el?.classList.toggle("page-hidden", document.hidden);
+    };
+    reset();
+    document.addEventListener("visibilitychange", reset);
+    return () => document.removeEventListener("visibilitychange", reset);
+  }, []);
+
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (drag.current || leaving || (e.pointerType === "mouse" && e.button !== 0)) return;
+    lightWrapper(e);
     const under = (e.target as Element).closest<HTMLElement>("[data-pack]");
     if (under && onIntent) onIntent(Number(under.dataset.pack));
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -198,18 +220,30 @@ export function PackCarousel({
       y: e.clientY,
       t: performance.now(),
       start: spring.current.pos,
+      selected: index,
       lastX: e.clientX,
       lastT: performance.now(),
       vel: 0,
       moved: false,
+      vertical: false,
     };
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
+    if (!d) return lightWrapper(e);
+    if (d.id !== e.pointerId || d.vertical) return;
     const dx = e.clientX - d.x;
-    if (!d.moved && Math.abs(dx) < 6) return;
+    if (!d.moved) {
+      const dy = Math.abs(e.clientY - d.y);
+      if (dy >= 6 && dy > Math.abs(dx)) {
+        d.vertical = true;
+        clearFoil();
+        return;
+      }
+      if (Math.abs(dx) < 6) return;
+      clearFoil();
+    }
     d.moved = true;
     const now = performance.now();
     const dt = Math.max(now - d.lastT, 1) / 1000;
@@ -229,6 +263,17 @@ export function PackCarousel({
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     drag.current = null;
+    clearFoil();
+    if (d.vertical || e.type === "pointercancel") {
+      spring.current = { pos: d.selected, vel: 0 };
+      target.current = d.selected;
+      if (shown.current !== d.selected) {
+        shown.current = d.selected;
+        onIndex(d.selected);
+      }
+      apply();
+      return;
+    }
     if (d.moved) {
       const next = settleTarget(spring.current.pos, d.vel, packs.length);
       target.current = next;
@@ -250,6 +295,7 @@ export function PackCarousel({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    clearFoil();
     if (e.key === "ArrowRight") onIndex(Math.min(index + 1, packs.length - 1));
     else if (e.key === "ArrowLeft") onIndex(Math.max(index - 1, 0));
     else if (e.key === "Home") onIndex(0);
@@ -261,7 +307,7 @@ export function PackCarousel({
 
   return (
     <VaultStage
-      className={`carousel packs-${variant}${leaving ? " leaving" : ""}`}
+      className={leaving ? "carousel packs-free leaving" : "carousel packs-free"}
       lightRef={light}
       glow={lightAt(index, accents)}
     >
@@ -279,6 +325,7 @@ export function PackCarousel({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onPointerLeave={clearFoil}
         onKeyDown={onKeyDown}
       >
         <div className="carousel-step" ref={stepProbe} aria-hidden="true" />
@@ -289,15 +336,12 @@ export function PackCarousel({
             <div
               key={pack.code}
               className={slot.opacity === 0 ? "carousel-item off-stage" : "carousel-item"}
-              style={
-                {
-                  transform: slot.transform,
-                  opacity: slot.opacity,
-                  zIndex: slot.zIndex,
-                  visibility: slot.visibility,
-                  "--near": slot.near,
-                } as CSSProperties
-              }
+              style={{
+                transform: slot.transform,
+                opacity: slot.opacity,
+                zIndex: slot.zIndex,
+                visibility: slot.visibility,
+              }}
               data-pack={i}
               ref={(el) => {
                 items.current[i] = el;
@@ -310,8 +354,11 @@ export function PackCarousel({
                     <div className="pack-float">
                       <PackArt
                         pack={pack}
+                        sealPath={sealPath}
+                        sealImage={sealImage}
+                        sealName={sealName}
                         priority={i === index ? "high" : "low"}
-                        sizes="min(41.44vw, clamp(99px, calc((100svh - 480px) * 0.3864), 246px), 246px)"
+                        sizes={sizes}
                         accent={accents[i] ?? "#fdb52a"}
                       />
                     </div>

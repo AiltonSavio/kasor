@@ -1,6 +1,13 @@
 export type Market = {
+  name?: string;
   symbol: string;
   priceUsd: number;
+  /** Money traded in it across its pools in the last 24 hours. */
+  volume24hUsd?: number;
+  /** Its price's change over 24 hours, in percent, from its deepest pool that prices it (not one that only quotes it). */
+  change24h?: number;
+  /** CoinGecko lists it as a coin (`coingecko_coin_id`), not only as a token in a pool. */
+  listed?: boolean;
   reserveUsd: number;
   image?: string;
   /** The mint's decimals, as CoinGecko lists them. */
@@ -90,6 +97,25 @@ export function needsSafetyRead(input: VerdictInput): boolean {
     valueUsdOf(input) >= needUsdOf(input.gapUsd) &&
     !isEstablished(input.mint)
   );
+}
+
+/**
+ * What a token's creator can still do to it, said beside a sale into it: mint more, or freeze it in a wallet, when
+ * CoinGecko does not score it as trusted (a bridged token keeps an authority). It stops nothing: selling into the
+ * token is the Player's choice. A token whose checks can't be read says nothing.
+ */
+export function creatorPowers(
+  mint: string,
+  symbol: string,
+  safety: SafetyCheck | undefined,
+): string | undefined {
+  if (isEstablished(mint) || typeof safety !== "object") return undefined;
+  if (safety.trustScore !== undefined && safety.trustScore >= THRESHOLDS.trustedScore) return undefined;
+  const powers = [
+    safety.mintAuthority && `${symbol}'s creator can still mint more of it.`,
+    safety.freezeAuthority && `${symbol}'s creator can freeze it in your wallet.`,
+  ].filter((said) => typeof said === "string");
+  return powers.length ? powers.join(" ") : undefined;
 }
 
 export function safetyProblem(safety: SafetyCheck | undefined, now: number): string | undefined {

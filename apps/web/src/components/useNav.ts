@@ -11,16 +11,15 @@ import {
   showsDevnetFunds,
   showsSiteChrome,
 } from "@/lib/navigation";
-import { useHidden } from "./useHidden";
 
-function useScreenPath(): string {
+export function useScreenPath(): string {
   const path = usePathname() ?? "/";
   const standIn = useSyncExternalStore(navState.subscribe, navState.standIn, () => undefined);
   return standIn ?? path;
 }
 
 export function useNavItems(): NavItem[] {
-  return navItems(useScreenPath(), useHidden());
+  return navItems(useScreenPath());
 }
 
 export function useShowsDevnetFunds(): boolean {

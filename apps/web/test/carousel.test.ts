@@ -6,7 +6,6 @@ import {
   hexToRgb,
   isSettled,
   lightAt,
-  nearness,
   settleTarget,
   slotCss,
   slotFor,
@@ -115,13 +114,6 @@ describe("tap versus drag", () => {
 });
 
 describe("the spotlight", () => {
-  it("lights a pack fully under it and not at all a pack away", () => {
-    expect(nearness(0)).toBe(1);
-    expect(nearness(-0.25)).toBe(0.75);
-    expect(nearness(1)).toBe(0);
-    expect(nearness(2.5)).toBe(0);
-  });
-
   it("is full on a pack and dips between two", () => {
     expect(beamLevel(0)).toBe(1);
     expect(beamLevel(3)).toBe(1);
@@ -137,14 +129,12 @@ describe("slotCss", () => {
       opacity: 1,
       zIndex: 100,
       visibility: "visible",
-      near: "1.000",
     });
     expect(slotCss(1)).toEqual({
       transform: "translate3d(calc(var(--step) * 1), 0, 0) scale(0.76) rotateY(-34deg)",
       opacity: 0.7,
       zIndex: 90,
       visibility: "visible",
-      near: "0.000",
     });
     expect(slotCss(-1).transform).toBe(
       "translate3d(calc(var(--step) * -1), 0, 0) scale(0.76) rotateY(34deg)",

@@ -1,0 +1,315 @@
+.mint-store .tk-token {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-block: 12px;
+}
+.mint-store .tk-token-head {
+  gap: 18px;
+  min-width: 0;
+}
+.mint-store .tk-logo {
+  box-sizing: border-box;
+  padding: 3px;
+  border: 1px solid var(--brass);
+}
+.mint-store .tk-token .tk-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+.mint-chain {
+  flex: none;
+  width: 74px;
+  height: 11px;
+  background: currentColor;
+  mask: url("/solana-logo.svg") center / contain no-repeat;
+}
+.mint-store .tk-meta bdi {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mint-side {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  flex: none;
+}
+.mint-store .mint-address {
+  gap: 8px;
+  min-height: 30px;
+  color: #bec9d3;
+}
+.mint-address code {
+  font-size: 12px;
+  color: #bec9d3;
+}
+.mint-store .tk-share .btn {
+  --btn-fill: transparent;
+  min-height: 30px;
+  padding-inline: 0;
+  border: 0;
+}
+.mint-pack .pack-page-mark {
+  display: none;
+}
+@media (min-width: 801px) {
+  .mint-store .tk-share span {
+    position: static;
+    clip-path: none;
+    width: auto;
+    height: auto;
+  }
+}
+.mint-store .pack-info {
+  gap: 6px;
+}
+.mint-store .inside {
+  max-width: 840px;
+}
+.sk-token-logo {
+  display: block;
+  width: 56px;
+  height: 56px;
+}
+.mint-pack {
+  width: 100%;
+}
+.mint-pack .pack-page-bar {
+  display: flex;
+}
+.mint-pack .pack-title {
+  margin: 0;
+}
+/* A phone: the token bar is one row (small logo, the name, the network's mark, then copy address and copy link as
+   icons), and the height it gives up goes to the Pack. A Pack's own screen puts the bar away: the token's logo stands
+   beside the back arrow. */
+@media (max-width: 800px) {
+  .mint-store .tk-token {
+    flex-wrap: wrap;
+    gap: 0 8px;
+    min-height: 56px;
+    padding-block: 5px;
+  }
+  .mint-store .tk-token-head {
+    flex: 1;
+    gap: 10px;
+  }
+  .mint-store .tk-token-head .tk-logo {
+    width: 36px;
+    height: 36px;
+    padding: 2px;
+  }
+  .mint-store .tk-token-head > div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  /* The heading's parts join the row: the ticker, which gives way first, then the network's mark, then a creator's
+     link icons, as drawn. */
+  .mint-store .tk-name {
+    display: contents;
+    font-size: clamp(22px, 6.5vw, 28px);
+    white-space: nowrap;
+  }
+  .mint-store .tk-name > bdi {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mint-store .tk-token .tk-meta {
+    flex: none;
+  }
+  .mint-store .tk-name .token-links {
+    flex: none;
+    order: 1;
+    margin-inline-start: 0;
+  }
+  /* The token's full name stays for a screen reader; the row shows its ticker and the network's mark. */
+  .mint-store .tk-meta > bdi {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+  }
+  .mint-store .tk-meta > [aria-hidden] {
+    display: none;
+  }
+  /* The wordmark's first glyph alone: Solana's mark. */
+  .mint-chain {
+    width: 17px;
+    height: 14px;
+    mask-position: left center;
+    mask-size: auto 100%;
+  }
+  .mint-store .mint-side {
+    display: flex;
+    align-items: center;
+    gap: 0;
+  }
+  /* The address and "Address copied" stay for a screen reader to hear; the icon alone is drawn. */
+  .mint-store .mint-address code {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  /* Each icon stands at the right of its 44px target, so the last one meets the page's edge. */
+  .mint-store .mint-address,
+  .mint-store .tk-share .btn {
+    justify-content: flex-end;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    --btn-ink: #bec9d3;
+  }
+  .mint-store .mint-side svg {
+    width: 20px;
+    height: 20px;
+  }
+  .mint-store .tk-share {
+    grid-area: auto;
+  }
+  .sk-token-logo {
+    width: 36px;
+    height: 36px;
+  }
+  .sk-token-packs .tk-token-head > div > .sk-text:last-child {
+    display: none;
+  }
+  .sk-token-packs .mint-side .sk-line {
+    max-width: 78px;
+  }
+  /* A browser that refuses the copy gets the link to copy by hand, on a row of its own. */
+  .mint-store .mint-side:has(input:not([hidden])) {
+    flex-basis: 100%;
+  }
+  .mint-store .mint-side .tk-share:has(input:not([hidden])) {
+    flex: 1;
+  }
+  /* A Pack's own screen draws no token bar; its heading stays as the page's one `h1`, its buttons go. */
+  .mint-store:has(.mint-pack) .tk-token {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+  }
+  .mint-store:has(.mint-pack) .mint-side {
+    display: none;
+  }
+  .mint-pack .pack-page-bar {
+    align-items: center;
+    gap: 2px;
+  }
+  .mint-pack .pack-page-mark {
+    display: flex;
+  }
+  .mint-store .tk-filters {
+    margin-top: 4px;
+    padding-right: 12px;
+    box-sizing: border-box;
+  }
+  .mint-store .tk-stage .carousel {
+    /* A tall phone keeps "Odds and value" in sight under Rip; a short one (a browser's bars showing) gives that
+       room to the Pack; the shortest still shows the whole Rip button. */
+    --carousel-h: clamp(
+      250px,
+      max(calc(var(--screen-h) - 383px), min(calc(var(--screen-h) - 332px), 300px)),
+      470px
+    );
+  }
+  /* A Pack's own screen: the Pack takes the room down to the Rip bar, wider than on a shelf-less desktop column. */
+  .mint-pack .pack-stage {
+    /* Until the page measures it, the stage starts where it does under a one-line name with no token bar. */
+    --art-room: calc(
+      100svh -
+      var(--stage-top, 197px) -
+      var(--action-h, 168px) -
+      var(--art-gap) -
+      var(--art-peek, 0px)
+    );
+    --art-w: clamp(var(--art-min-w, 110px), min(64vw, 300px, var(--art-room) * 0.6), 300px);
+    --art-h: calc(var(--art-w) / 0.6);
+    --stage-h: calc(min(max(var(--art-h), var(--art-room)), var(--art-h) + 24px) + 64px);
+  }
+  .mint-store .packs-free .vault-pack {
+    left: 15%;
+    width: 70%;
+  }
+}
+.mint-unavailable {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  width: min(100%, 420px);
+  margin: 0 auto;
+  padding: clamp(28px, 7svh, 72px) 0 40px;
+  text-align: center;
+}
+.mint-unavailable-mark {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  margin-bottom: 8px;
+  border: 1px solid var(--tile-line);
+  border-radius: 50%;
+  color: var(--steel);
+  box-shadow: 0 0 80px 40px rgb(110 140 180 / 0.08);
+}
+.mint-unavailable-icon {
+  width: 36px;
+  height: 36px;
+}
+.mint-unavailable h2 {
+  margin: 0;
+  font: 400 clamp(30px, 8vw, 40px) / 1.08 var(--font-display);
+  color: var(--ivory);
+  text-wrap: balance;
+}
+.mint-unavailable p {
+  margin: 0 0 8px;
+  max-width: 34ch;
+  color: var(--steel);
+  text-wrap: pretty;
+}
+.mint-unavailable > .btn-primary,
+.mint-unavailable > a.btn {
+  width: 100%;
+}
+/* The token's own colour (its logo's, or its creator's) stands in for Kasor's gold on the token's content: the main
+   button, the active chip, Copy link, links and the logo's ring. The site header, the tab bar and the vault behind
+   the Packs keep their own colours. Gold as words or lines on the ground becomes `--token-text`, the accent lightened
+   to read 4.5:1 there; the fills take the accent itself with `--token-ink` on it. Every shade of a fill moves toward
+   `--token-glint`, away from its ink, so the ink reads at least as well on the pressed state and the sweep. */
+.mint-store[data-accent="token"] .tk-stage {
+  --brass-pale: var(--token-text);
+  --brass: var(--token-text);
+  --amber: var(--token-text);
+}
+/* Only these fills take the token's ink: `--on-accent` is also the words on the pale tier tags, which keep theirs. */
+.mint-store[data-accent="token"] .tk-stage :is(.btn.primary, .btn.chip.on) {
+  --on-accent: var(--token-ink);
+  --brass-pale: var(--token-accent);
+  --brass: color-mix(in srgb, var(--token-accent) 80%, var(--token-glint));
+}
+.mint-store[data-accent="token"] .tk-stage .btn.primary.sweep {
+  --sweep-pale: color-mix(in srgb, var(--token-accent) 65%, var(--token-glint));
+  --sweep-cool: color-mix(in srgb, var(--token-accent) 80%, var(--token-glint));
+  --sweep-deep: color-mix(in srgb, var(--token-accent) 90%, var(--token-glint));
+}
+
+/* CoinGecko's credit for the token's name and logo, under the Packs. */
+.mint-store .tk-stage > .tk-credit {
+  margin: 8px auto 0;
+}

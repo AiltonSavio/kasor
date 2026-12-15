@@ -12,6 +12,11 @@ export const PROOF_AFTER_MS = 150_000;
 const SCHEMA_VERSION = 1;
 
 export type Hold = "reserving" | "live" | "used" | "cancelled" | "lapsed" | "superseded" | "void";
+/** The payment window closes even if no later reservation has swept lapsed holds yet. */
+export function effectiveHold(p: Pick<Purchase, "hold" | "handedAt">, now: number): Hold {
+  return p.hold === "live" && (p.handedAt ?? 0) <= now - HOLD_MS ? "lapsed" : p.hold;
+}
+
 export type Payment = "unsigned" | "accepted" | "paid" | "failed" | "expired";
 export type CardState = "none" | "candidate" | "delivered";
 export type Seen = "none" | "processed" | "confirmed" | "finalized";
@@ -426,6 +431,10 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     db.exec(
       "CREATE TABLE IF NOT EXISTS funded_by (purchase_id TEXT PRIMARY KEY, card TEXT NOT NULL, loan_number TEXT NOT NULL, created_at INTEGER NOT NULL)",
     );
+    // The Card a Purchase delivered, for its Card's token page (`latestWithCard`).
+    db.exec(
+      "CREATE INDEX IF NOT EXISTS delivered_cards ON purchases (network, card_address, created_at) WHERE card = 'delivered'",
+    );
     db.exec("COMMIT");
     const other = db.prepare("SELECT network FROM purchases WHERE network <> ? LIMIT 1").get(network) as
       | { network: string }
@@ -649,7 +658,7 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       if (!row) return undefined;
       const p = toPurchase(row);
       if (p.payment !== "unsigned") return undefined;
-      if (p.hold !== "live" || (p.handedAt ?? 0) <= now - HOLD_MS) return "HOLD_OVER";
+      if (effectiveHold(p, now) !== "live") return "HOLD_OVER";
       const lock = one(
         "SELECT id FROM purchases WHERE network = ? AND wallet = ? AND holds_lock = 1",
         network,
@@ -831,6 +840,16 @@ export function openPurchaseStore(options: { file: string; network: Network; now
           now,
         ),
       );
+    },
+
+    /** The newest Purchase that delivered this Card: a Card sold back and pulled again belongs to the later one. */
+    latestWithCard(card: string): string | undefined {
+      const row = one(
+        "SELECT id FROM purchases WHERE network = ? AND card_address = ? AND card = 'delivered' ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        network,
+        card,
+      );
+      return row ? String(row.id) : undefined;
     },
 
     deliver(id: string, slot: number, now: number, signature: string): boolean {

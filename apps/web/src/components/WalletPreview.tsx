@@ -3,7 +3,7 @@
 import { isAddress } from "@solana/kit";
 import { useEffect, useRef, useState } from "react";
 import { parseUsdc } from "@/lib/money";
-import { typedUsdc } from "@/lib/walletPreview";
+import { MAX_PREVIEW_DUE, typedUsdc } from "@/lib/walletPreview";
 import type { VerdictsReport } from "@/server/tokenVerdicts";
 import { Button } from "./Button";
 import { CurrencyPicker } from "./CurrencyPicker";
@@ -58,23 +58,11 @@ export function WalletPreview({
     reset();
     setWallet(address);
   };
+  const validAddress = isAddress(wallet.trim());
+  const due = validPackPrice(price === "custom" ? custom.replaceAll(",", "") : price);
   const check = async () => {
+    if (!validAddress || !due || state.kind === "loading") return;
     reset();
-    if (!isAddress(wallet.trim())) {
-      setState({ kind: "error", message: "Enter a valid Solana wallet address." });
-      return;
-    }
-    let due: bigint;
-    try {
-      due = parseUsdc(price === "custom" ? custom.replaceAll(",", "") : price);
-      if (due <= 0n || due > 100_000_000_000n) throw new Error();
-    } catch {
-      setState({
-        kind: "error",
-        message: "Enter an amount above zero, up to 100,000 USDC, with at most six decimal places.",
-      });
-      return;
-    }
     const controller = new AbortController();
     request.current = controller;
     setState({ kind: "loading" });
@@ -179,7 +167,18 @@ export function WalletPreview({
                 }}
               />
             </div>
-            <Button type="submit" variant="primary" pending={state.kind === "loading"}>
+            {wallet.trim() && !validAddress ? <p role="alert">Enter a valid Solana wallet address.</p> : null}
+            {custom && !due ? (
+              <p role="alert">
+                Enter an amount above zero, up to 100,000 USDC, with at most six decimal places.
+              </p>
+            ) : null}
+            <Button
+              type="submit"
+              disabled={!validAddress || !due}
+              variant="primary"
+              pending={state.kind === "loading"}
+            >
               {state.kind === "loading" ? "Checking wallet" : "Check wallet"}
             </Button>
             {state.kind === "error" && <p role="alert">{state.message}</p>}
@@ -196,4 +195,13 @@ export function WalletPreview({
       </main>
     </div>
   );
+}
+
+function validPackPrice(amount: string) {
+  try {
+    const due = parseUsdc(amount);
+    return due > 0n && due <= MAX_PREVIEW_DUE ? due : undefined;
+  } catch {
+    return undefined;
+  }
 }

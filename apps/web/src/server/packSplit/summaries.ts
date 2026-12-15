@@ -12,6 +12,7 @@ export function toSummary(view: SplitView): SplitSummary {
     id: view.id.toString(),
     state: view.state,
     machine: view.machine,
+    ...(view.context && { context: view.context }),
     question: view.question,
     title: text?.title ?? "Pack Split",
     answers: view.answers.map((a, i) => ({
@@ -49,6 +50,7 @@ export function splitOutcomes(file: string) {
           card: confirmation.card.address,
           answer: confirmation.answer,
           standard: confirmation.card.standard,
+          rarity: confirmation.rarity,
           ...(confirmation.evidence ? { population: confirmation.evidence.population } : {}),
         },
       };

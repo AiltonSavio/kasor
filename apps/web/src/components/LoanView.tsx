@@ -129,7 +129,7 @@ export function LoanView({ card, opened }: { card: string; opened?: { then?: Exi
   if (screen.kind === "deposited")
     return (
       <main className="screen">
-        <Stage back badge={<Badge label="Buyback Price" amount={formatUsdc(screen.floor)} />}>
+        <Stage back card={card} badge={<Badge label="Buyback Price" amount={formatUsdc(screen.floor)} />}>
           <CardImage card={card} url={info.imageUrl} name={info.name} />
         </Stage>
         <div className="below center">
@@ -137,7 +137,7 @@ export function LoanView({ card, opened }: { card: string; opened?: { then?: Exi
           <p className="subtitle">
             {nameOf(card, info.name)}.{" "}
             {screen.isPlayer
-              ? `${HELD_LINE} Collector Crypt's buyback offer for it is not available right now, so it cannot be borrowed against.`
+              ? `${HELD_LINE} The vault's buyback offer for it is not available right now, so it cannot be borrowed against.`
               : "Nothing is borrowed against it."}
           </p>
         </div>
@@ -300,7 +300,7 @@ export function LoanUnread({
             </Button>
           </>
         ) : null}
-        <Button size="compact" onClick={onRetry}>
+        <Button size="compact" disabled={pending !== undefined} onClick={onRetry}>
           Try again
         </Button>
       </div>

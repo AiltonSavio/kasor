@@ -28,6 +28,7 @@ const page = (busy = false, message?: string) =>
 describe("a Card held by the program with nothing borrowed", () => {
   it("says what happened in the Player's words", () => {
     const screen = page();
+    expect(screen.querySelector(".treasury .has-ring")).toBeTruthy();
     expect(screen.querySelector("h1")?.textContent).toBe("Your Card is held");
     expect(screen.querySelector(".subtitle")?.textContent).toBe(
       "Nothing is borrowed yet, so you owe nothing. Borrow against it now, or take it back to your wallet.",
@@ -45,4 +46,21 @@ describe("a Card held by the program with nothing borrowed", () => {
     expect([...screen.querySelectorAll("button")].map((b) => b.textContent)).toContain("Taking it back");
     expect(screen.querySelector('[role="alert"]')?.textContent).toBe("Borrowing is not available right now.");
   });
+});
+
+it("names a held Card without artwork and preserves Take back when its offer has expired", () => {
+  const markup = renderToStaticMarkup(
+    <HeldCard
+      reveal={{ ...reveal, buybackEndsAt: new Date(0) }}
+      busy={false}
+      onBorrow={() => {}}
+      onTakeBack={() => {}}
+    />,
+  );
+  const view = new DOMParser().parseFromString(markup, "text/html");
+  expect(view.body.textContent).toContain("Litwick");
+  expect(view.body.textContent).toContain("Window closed");
+  expect([...view.querySelectorAll("button:not(:disabled)")].map((b) => b.textContent)).toEqual([
+    "Take it back",
+  ]);
 });

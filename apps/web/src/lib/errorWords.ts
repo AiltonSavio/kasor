@@ -28,7 +28,7 @@ function foreignError(error: unknown): boolean {
 
 export const TOO_MANY = "Too many requests right now. Wait a moment and try again.";
 
-export const COLLECTOR_TROUBLE = "Collector Crypt did not answer properly. Try again in a moment.";
+export const COLLECTOR_TROUBLE = "The vault did not answer properly. Try again in a moment.";
 
 const CC_DEVELOPER_STRING =
   /^(unexpected\b|(generatePack|submitTransaction|openPack|buyback)[\w/]*\s+(failed|returned no|response))/i;
@@ -65,7 +65,7 @@ export function describeFundsError(error: unknown): string {
 export class SalePriceChanged extends Error {
   constructor(readonly offered: bigint) {
     super(
-      "Collector Crypt's price for this Card has changed. Nothing was sold. Check the new price and try again.",
+      "The vault's price for this Card has changed. Nothing was sold. Check the new price and try again.",
     );
     this.name = "SalePriceChanged";
   }

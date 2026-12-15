@@ -4,12 +4,24 @@ import { TIERS, tierStyle } from "@/lib/rarity";
 import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
 
-export function WhatsInside({ pack }: { pack: Pack }) {
+export function WhatsInside({ pack, detail }: { pack: Pack; detail?: boolean }) {
+  const others = otherFranchises(pack);
   return (
     <div className="inside">
       <p className="muted inside-line">
         <InfoTail text="Odds and value">
-          <Info label="odds and value">One card per pack, worth its insured value at Collector Crypt.</Info>
+          <Info label="odds and value">
+            {detail ? (
+              <>
+                One card per pack. The ranges show insured value.{" "}
+                {pack.buybackPct > 0
+                  ? `The vault’s Buyback Price is ${pack.buybackPct}% of its insured value.`
+                  : "Buyback Price unavailable."}
+              </>
+            ) : (
+              "One card per pack, worth its insured value at the vault."
+            )}
+          </Info>
         </InfoTail>
       </p>
       <ul className="odds-tiles">
@@ -21,11 +33,13 @@ export function WhatsInside({ pack }: { pack: Pack }) {
           </li>
         ))}
       </ul>
-      {otherFranchises(pack).map((line) => (
-        <p key={line} className="muted inside-line">
-          {line}.
+      {others.length > 0 ? (
+        <p className="muted inside-line pack-mix">
+          {others.map((line) => (
+            <span key={line}>{line}.</span>
+          ))}
         </p>
-      ))}
+      ) : null}
     </div>
   );
 }

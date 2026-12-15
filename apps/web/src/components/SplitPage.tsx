@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { formatDeadline } from "@/lib/borrow";
 import type { CardInfo } from "@/lib/cardInfo";
@@ -22,15 +22,18 @@ import {
   splitScreen,
 } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
-import { cardPath, splitPackPath } from "@/lib/routes";
+import { cardRarity, tierStyle } from "@/lib/rarity";
+import { cardPath, HOME } from "@/lib/routes";
 import { splitRipSeen } from "@/lib/splitRipSeen";
+import { preloadTreasury } from "@/lib/stageArt";
+import { splitReturn } from "@/lib/tokenPack/mintPath";
 import type { AppWallet } from "@/lib/wallet/types";
 import { AnswerLabel } from "./AnswerLabel";
 import { Button } from "./Button";
 import { GlowSlab } from "./GlowSlab";
 import { PackArt } from "./PackArt";
 import { SplitPageSkeleton } from "./PackSkeletons";
-import { SeatOrbit } from "./SeatOrbit";
+import { useOffersOnScreen } from "./PageOffers";
 import { SiteHeader } from "./SiteHeader";
 import { SplitIcon } from "./SplitIcon";
 import { SplitRip } from "./SplitRip";
@@ -47,13 +50,15 @@ const STEPS: { stage: SplitStage; label: string }[] = [
 const MONEY_BACK: Partial<Record<SplitStage, string>> = {
   refunding: "It didn't go ahead. Everyone's money is on its way back.",
   refunded: "It didn't go ahead. Everyone's money is back.",
-  reimbursing: "No Card came out. Everyone is being paid back.",
-  reimbursed: "No Card came out. Everyone was paid back.",
+  reimbursing: "No Card confirmed. Reimbursement pending.",
+  reimbursed: "No Card confirmed. Everyone was reimbursed.",
 };
 
 export function SplitPage({ split: address }: { split: string }) {
+  useOffersOnScreen({ split: true, borrow: false, ripAgain: false });
+  const client = useQueryClient();
   const { wallet, openConnect } = useWallet();
-  const [busy, setBusy] = useState<number>();
+  const [pending, setPending] = useState<{ answer: number; owner: string }>();
   const [error, setError] = useState<string>();
   const [copied, setCopied] = useState(false);
   const { split, now, refresh } = useSplit(address, {
@@ -90,15 +95,16 @@ export function SplitPage({ split: address }: { split: string }) {
 
   async function take(answer: number) {
     if (!wallet || !split) return;
-    setBusy(answer);
+    setPending({ answer, owner: wallet.address });
     setError(undefined);
     try {
-      await joinSplitWithWallet(wallet, split, answer);
+      if (split.context) await joinSplitWithWallet(wallet, split, answer, { client });
+      else await joinSplitWithWallet(wallet, split, answer);
       await refresh();
     } catch (e) {
+      setPending(undefined);
       setError(e instanceof Error ? e.message : "The seat could not be taken.");
     }
-    setBusy(undefined);
   }
 
   async function invite() {
@@ -112,11 +118,14 @@ export function SplitPage({ split: address }: { split: string }) {
     } catch {}
   }
 
+  const back = split.context ? splitReturn(split.context, machine) : undefined;
   if (screen.card !== undefined && screen.winner !== undefined) {
     return (
       <SplitResult
+        context={split.context}
         split={address}
         machine={machine}
+        rarity={split.outcome?.rarity}
         screen={{ ...screen, card: screen.card, winner: screen.winner }}
         pack={pack}
         card={card}
@@ -130,23 +139,33 @@ export function SplitPage({ split: address }: { split: string }) {
     );
   }
   const running = {
+    back,
     screen,
     pack,
     error,
     copied,
-    taking: busy,
+    taking:
+      pending &&
+      pending.owner === wallet?.address &&
+      !screen.seats[pending.answer]?.holder &&
+      screen.stage === "filling"
+        ? pending.answer
+        : undefined,
     hasWallet: wallet !== undefined,
     onInvite: () => void invite(),
     onConnect: openConnect,
   };
-  if (wallet && screen.stage === "filling" && screen.mine === undefined) {
+  if (wallet && !split.context) {
     return (
       <SplitRunningWithToken
         {...running}
         wallet={wallet}
         split={split}
         onTake={(i) => void take(i)}
-        onTaken={() => void refresh()}
+        onTaken={(answer) => {
+          setPending({ answer, owner: wallet.address });
+          void refresh();
+        }}
       />
     );
   }
@@ -166,7 +185,7 @@ export function SplitRunningWithToken({
 }: Omit<Parameters<typeof SplitRunning>[0], "token"> & {
   wallet: AppWallet;
   split: SplitSummary;
-  onTaken: () => void;
+  onTaken: (answer: number) => void;
 }) {
   const [choosing, setChoosing] = useState(false);
   const [answer, setAnswer] = useState(0);
@@ -176,8 +195,10 @@ export function SplitRunningWithToken({
     payable: NETWORK === "mainnet",
     split,
     answer,
-    onTaken,
+    onTaken: () => onTaken(answer),
   });
+  if (running.screen.stage !== "filling" || running.screen.mine !== undefined)
+    return <SplitRunning {...running} onTake={onTake} />;
   const token = choosing ? (
     <p className="split-token-choose">
       Tap the seat you want to pay with a token.{" "}
@@ -216,6 +237,7 @@ export function SplitRunningWithToken({
 }
 
 export function SplitRunning({
+  back,
   screen,
   pack,
   error,
@@ -227,6 +249,7 @@ export function SplitRunning({
   onInvite,
   onConnect,
 }: {
+  back?: string | undefined;
   screen: SplitScreen;
   pack: Pack | undefined;
   error: string | undefined;
@@ -241,8 +264,8 @@ export function SplitRunning({
 }) {
   const press = { take: onTake, invite: onInvite, connect: onConnect };
   const stepAt = STEPS.findIndex((s) => s.stage === screen.stage);
-  const steps = (className: string) => (
-    <ol className={className}>
+  const steps = (
+    <ol className="split-steps">
       {STEPS.map((s, i) => (
         <li
           key={s.stage}
@@ -253,41 +276,37 @@ export function SplitRunning({
       ))}
     </ol>
   );
-  const full = screen.stage === "buying" || screen.stage === "opening";
   const moneyBack = MONEY_BACK[screen.stage];
   return (
-    <SplitShell kind="running" full={full}>
+    <SplitShell kind="running">
       <div className="split-head">
+        {back && (
+          <Button size="compact" href={back}>
+            Back to Packs
+          </Button>
+        )}
         {pack ? <p className="split-pack-name">{pack.name}</p> : null}
         <h1 className="split-title">{screen.title}</h1>
-        <p className="split-status">
-          {screen.taken} of {screen.of}
-          <span className="visually-hidden"> taken</span>
-        </p>
+        <div className="split-status" aria-live="polite">
+          <span>
+            {screen.taken} of {screen.of} taken
+          </span>
+          <progress aria-label="Seats taken" max={screen.of} value={screen.taken} />
+          {screen.fillsIn !== undefined ? (
+            <span className="split-countdown">{formatWait(screen.fillsIn)} left</span>
+          ) : null}
+        </div>
       </div>
       <div className="split-stage-block">
-        <SeatOrbit
-          pack={
-            <VaultStage
-              className="split-stage"
-              spotlight={false}
-              glow={hexToRgb(accentFor(pack?.price ?? 25))}
-            >
-              <div className="split-pack-hold">
-                <div className="split-pack-art">
-                  {pack ? <PackArt pack={pack} accent={accentFor(pack.price)} /> : null}
-                </div>
-                {screen.fillsIn !== undefined ? (
-                  <p className="split-countdown">
-                    <span className="visually-hidden">Fills in </span>
-                    {formatWait(screen.fillsIn)}
-                  </p>
-                ) : null}
-              </div>
-            </VaultStage>
-          }
-          backdrop={full}
-          seats={screen.seats.map((s, i) => {
+        <VaultStage className="split-stage" spotlight={false} glow={hexToRgb(accentFor(pack?.price ?? 25))}>
+          <div className="split-pack-art">
+            {pack ? <PackArt pack={pack} accent={accentFor(pack.price)} /> : null}
+          </div>
+        </VaultStage>
+      </div>
+      <div className="split-side">
+        <div className="split-ledger">
+          {screen.seats.map((s, i) => {
             const action = seatAction(screen, i, hasWallet);
             return (
               <SeatTile
@@ -301,10 +320,7 @@ export function SplitRunning({
               />
             );
           })}
-        />
-        {full ? steps("split-steps split-steps-over") : null}
-      </div>
-      <div className="split-side">
+        </div>
         {error ? (
           <p className="error" role="alert">
             {error}
@@ -322,7 +338,7 @@ export function SplitRunning({
           </Button>
         ) : null}
         {token}
-        {moneyBack || screen.stage === "filling" ? null : steps("split-steps split-steps-side")}
+        {moneyBack || screen.stage === "filling" ? null : steps}
         {screen.stage === "filling" ? (
           <p className="split-page-rule">
             <SplitIcon name="refund" />
@@ -341,7 +357,9 @@ export function SplitRunning({
 }
 
 export function SplitResult({
+  context,
   split,
+  rarity,
   machine,
   screen,
   pack,
@@ -351,7 +369,9 @@ export function SplitResult({
   onRipDone,
 }: {
   split: string;
+  rarity?: string;
   machine: string | undefined;
+  context?: SplitSummary["context"];
   screen: SplitScreen & { card: string; winner: number };
   pack: Pack | undefined;
   card: CardInfo | undefined;
@@ -359,7 +379,13 @@ export function SplitResult({
   onHandOver: () => void;
   onRipDone: () => void;
 }) {
+  const back = context ? splitReturn(context, machine) : undefined;
+  const ripping = rip === "on" && pack !== undefined;
+  const wonRarity = cardRarity({ rarity }, undefined);
+  const tier = wonRarity?.tier;
+  preloadTreasury();
   const truth = screen.seats[screen.winner];
+  const mine = screen.mine === undefined ? undefined : screen.seats[screen.mine];
   const verdict =
     screen.stage === "won"
       ? "Yours"
@@ -368,40 +394,52 @@ export function SplitResult({
         : `${truth?.holder ?? "Its holder"}'s`;
   return (
     <SplitShell kind="result">
-      {rip === "on" && pack ? (
+      {ripping ? (
         <SplitRip
           split={split}
           pack={pack}
           card={screen.card}
           info={card}
+          rarity={wonRarity}
           onHandOver={onHandOver}
           onDone={onRipDone}
         />
       ) : null}
-      <VaultStage className="split-reveal" glow={hexToRgb(accentFor(pack?.price ?? 25))}>
+      <div className="split-reveal" style={tier ? tierStyle(tier) : undefined}>
         <div className="split-reveal-card">
-          <GlowSlab card={screen.card} url={card?.imageUrl} name={card?.name ?? "The Card"} ring />
+          <GlowSlab
+            card={screen.card}
+            url={card?.imageUrl}
+            name={card?.name ?? "The Card"}
+            ribbonFrom={{ card: screen.card }}
+          />
         </div>
-      </VaultStage>
-      <div className={`split-result${rip === "on" ? " waiting" : rip === "handed" ? " arriving" : ""}`}>
+      </div>
+      <div className={`split-result${ripping ? " waiting" : rip === "handed" ? " arriving" : ""}`}>
         <p className="split-truth">
           <SplitIcon name="check" size={18} />
-          <span className="visually-hidden">True answer: </span>
+          {screen.stage === "won" ? "Your answer · " : "Winning answer · "}
           {truth?.label}
         </p>
+        {mine && screen.stage === "lost" ? (
+          <p className="split-card-name">Your answer · {mine.label}</p>
+        ) : null}
         <h1 className="split-verdict">{verdict}</h1>
-        {card && card.name.length < 32 ? <p className="split-card-name">{card.name}</p> : null}
+        {card ? <p className="split-card-name">{card.name}</p> : null}
         <div className="split-actions">
+          {back && <Button href={back}>Back to Packs</Button>}
           {screen.stage === "won" ? (
             <>
-              <Button variant="primary" href={`${cardPath(screen.card)}/trade`}>
-                Borrow against it
-              </Button>
+              {!context && (
+                <Button variant="primary" href={`${cardPath(screen.card)}/trade`}>
+                  Borrow against it
+                </Button>
+              )}
               <Button href={cardPath(screen.card)}>See your Card</Button>
             </>
-          ) : machine ? (
-            <Button variant="primary" href={splitPackPath(machine)}>
-              Split another pack
+          ) : machine && !back ? (
+            <Button variant="primary" href={HOME}>
+              Find a token
             </Button>
           ) : null}
         </div>
@@ -438,29 +476,41 @@ function SeatTile({
       {seat.holder ? (
         <span className="split-seat-holder">
           <SplitIcon name="check" size={16} />
-          {seat.holder}
+          {mine ? (
+            "Your answer"
+          ) : (
+            <span title={seat.holder}>
+              Taken<span className="visually-hidden"> by {seat.holder}</span>
+            </span>
+          )}
         </span>
       ) : (
         <span className="split-seat-price">
           {action ? <SplitIcon name={action === "invite" ? "invite" : "add"} size={18} /> : null}
-          {taking ? "Taking…" : price}
+          {taking ? "Pending" : action === "take" ? "Take" : null}
         </span>
       )}
+      <span className="split-seat-price">{price}</span>
     </>
   );
   const className = `split-seat${mine ? " mine" : ""}${seat.holder ? "" : " free"}`;
-  if (!action || !onPress) return <div className={className}>{body}</div>;
   return (
-    <button
-      type="button"
-      className={className}
-      aria-label={SEAT_WORDS[action](seat.label, price)}
-      aria-busy={taking || undefined}
-      disabled={disabled}
-      onClick={onPress}
-    >
-      {body}
-    </button>
+    <div className={seat.holder ? "split-entry filled" : "split-entry"}>
+      {!action || !onPress ? (
+        <div className={className}>{body}</div>
+      ) : (
+        <button
+          type="button"
+          className={className}
+          aria-label={taking ? `Pending · ${seat.label} · ${price}` : SEAT_WORDS[action](seat.label, price)}
+          aria-busy={taking || undefined}
+          disabled={disabled}
+          onClick={onPress}
+        >
+          {body}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -468,20 +518,15 @@ function SplitShell({
   children,
   busy,
   kind,
-  full = false,
 }: {
   children?: React.ReactNode;
   busy?: boolean;
   kind?: "running" | "result";
-  full?: boolean;
 }) {
   return (
     <div className="page split-page-root">
       <SiteHeader />
-      <main
-        className={`split-page${kind ? ` split-page-${kind}` : ""}${full ? " full" : ""}`}
-        aria-busy={busy || undefined}
-      >
+      <main className={`split-page${kind ? ` split-page-${kind}` : ""}`} aria-busy={busy || undefined}>
         {children}
       </main>
     </div>

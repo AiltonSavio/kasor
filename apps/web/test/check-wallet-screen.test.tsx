@@ -95,9 +95,12 @@ it.each([false, true])(
     };
     try {
       await act(async () => root.render(<WalletPreview />));
+      const check = host.querySelector<HTMLButtonElement>("button[type=submit]");
+      expect(check?.disabled).toBe(true);
       expect(host.querySelector(".preview-receipt"), "no results panel before Check wallet").toBeNull();
       await press("Connect wallet");
       await press("Judge wallet");
+      expect(check?.disabled).toBe(false);
       await press("Check wallet");
       expect(host.querySelector(".preview-receipt .preview-results")).not.toBeNull();
       expect(host.textContent).toContain("Can pay");

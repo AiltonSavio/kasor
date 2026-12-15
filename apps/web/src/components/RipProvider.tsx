@@ -14,15 +14,25 @@ import {
   useState,
 } from "react";
 import type { Reveal, RipStage } from "@/lib/flow";
+import { isPaymentStage } from "@/lib/packPayment";
 import type { Pack } from "@/lib/packs";
 import { coverPage } from "@/lib/pageTransition";
 import type { Rect } from "@/lib/rip3d/handover";
 import type { PurchaseStage } from "@/lib/rip3d/words";
 import { fetchRipFacts } from "@/lib/ripDetails";
 import { ripMark } from "@/lib/ripTiming";
+import { PackPaymentModal } from "./PackPaymentModal";
+import { preloadScene } from "./ripPreload";
 
 /** The rip's layer: its scene, words and price ticker load when a rip starts, so other visits carry none of it. */
 const RipOverlay = lazy(() => import("./RipOverlay").then((m) => ({ default: m.RipOverlay })));
+
+/** Where the pressed pack stands now; a pack the page has since replaced gives no starting place. */
+const measured = (el: HTMLElement | undefined): Active["from"] => {
+  if (!el?.isConnected) return undefined;
+  const r = el.getBoundingClientRect();
+  return { el, rect: { left: r.left, top: r.top, width: r.width, height: r.height } };
+};
 
 /** Holds the page and hides the pressed pack from the first frame of a rip, before its layer has loaded. */
 function PageHeld({ pressed }: { pressed: HTMLElement | undefined }) {
@@ -38,11 +48,16 @@ function PageHeld({ pressed }: { pressed: HTMLElement | undefined }) {
   return null;
 }
 
+/** What the tear needs of a delivered Card. */
+export type Delivered = Pick<Reveal, "card">;
+
 export type RipController = {
   setStage: (stage: RipStage) => void;
   expect: (card: { address: string; imageUrl?: string }) => void;
-  deliver: (reveal: Reveal, open: () => void) => void;
-  fail: () => void;
+  /** The Card is delivered: the tear plays with it, and `open` goes to its screen. */
+  deliver: (reveal: Delivered, open: () => void) => void;
+  /** Ends the rip. A message shows in the payment dialog when the payment itself failed; the scene just closes. */
+  fail: (message?: string) => void;
 };
 
 type BeginOptions = {
@@ -51,6 +66,13 @@ type BeginOptions = {
   stage?: PurchaseStage;
   /** The Card lands on this page's own slab (another app's checkout window), never on Kasor's Card screen. */
   stayOnPage?: boolean;
+  /** The token checkout the Pack was paid through: it rides in the Card's address. */
+  session?: string;
+  /** The Destination token the Pack is ripped for: the ribbon carries its price. None prints Kasor's wordmark. */
+  destination?: string;
+  sealPath?: string;
+  sealImage?: string;
+  sealName?: string;
 };
 type Ctx = { begin: (pack: Pack, options?: BeginOptions) => RipController };
 const RipContext = createContext<Ctx | undefined>(undefined);
@@ -66,12 +88,21 @@ export type Active = {
   pack: Pack;
   stage: PurchaseStage;
   walletName?: string;
+  /** The pressed pack, measured once the scene opens: it stays on the page while the payment is taken. */
+  pressed?: HTMLElement;
   from?: { el: HTMLElement; rect: Rect };
-  reveal?: Reveal;
+  /** Why the payment failed, shown in its dialog until the Player closes it. */
+  failed?: string;
+  reveal?: Delivered;
   image?: string;
   facts?: { label: string; value: string }[];
   handedOver?: boolean;
   stayOnPage?: boolean;
+  session?: string;
+  destination?: string;
+  sealPath?: string;
+  sealImage?: string;
+  sealName?: string;
 };
 
 export function RipProvider({ children }: { children: ReactNode }) {
@@ -82,20 +113,27 @@ export function RipProvider({ children }: { children: ReactNode }) {
   const begin = useCallback((pack: Pack, options: BeginOptions = {}): RipController => {
     const id = ++ids.current;
     reduced.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const r = options.from?.getBoundingClientRect();
-    const from =
-      options.from && r
-        ? { el: options.from, rect: { left: r.left, top: r.top, width: r.width, height: r.height } }
-        : undefined;
+    const stage = options.stage ?? "reserving";
+    const paying = isPaymentStage(stage);
+    if (paying) void preloadScene(pack, options, reduced.current);
     setActive({
       id,
       pack,
-      stage: options.stage ?? "reserving",
+      stage,
       walletName: options.walletName,
-      from,
+      pressed: options.from,
+      from: paying ? undefined : measured(options.from),
       stayOnPage: options.stayOnPage,
+      session: options.session,
+      destination: options.destination,
+      sealPath: options.sealPath,
+      sealImage: options.sealImage,
+      sealName: options.sealName,
     });
     const mine = (fn: (a: Active) => Active) => setActive((a) => (a?.id === id ? fn(a) : a));
+    /** Moves the rip on; the first stage past payment opens the scene from where the pack stands now. */
+    const to = (a: Active, stage: PurchaseStage): Active =>
+      isPaymentStage(stage) ? { ...a, stage } : { ...a, stage, from: a.from ?? measured(a.pressed) };
     let asked: string | undefined;
     const askFacts = (card: string) => {
       if (asked === card) return;
@@ -106,29 +144,50 @@ export function RipProvider({ children }: { children: ReactNode }) {
       });
     };
     return {
-      setStage: (stage) => mine((a) => ({ ...a, stage })),
+      setStage: (stage) => mine((a) => to(a, stage)),
       expect: (card) => {
         mine((a) => ({ ...a, image: card.imageUrl }));
         askFacts(card.address);
       },
       deliver: (reveal, open) => {
-        mine((a) => ({ ...a, reveal, stage: "delivered" }));
+        mine((a) => ({ ...to(a, "delivered"), reveal }));
         askFacts(reveal.card.address);
         open();
       },
-      fail: () => setActive((a) => (a?.id === id ? undefined : a)),
+      fail: (message) =>
+        setActive((a) =>
+          a?.id !== id ? a : message && isPaymentStage(a.stage) ? { ...a, failed: message } : undefined,
+        ),
     };
   }, []);
 
   const value = useMemo(() => ({ begin }), [begin]);
-  const handOver = useCallback(() => setActive((a) => (a ? { ...a, handedOver: true } : a)), []);
-  const inert = Boolean(active && !active.handedOver);
+  const page = useRef<HTMLDivElement>(null);
+  const focusOnLanding = useRef(false);
+  const close = useCallback(() => setActive((a) => (a?.failed ? undefined : a)), []);
+  const handOver = useCallback(() => {
+    focusOnLanding.current = true;
+    setActive((a) => (a ? { ...a, handedOver: true } : a));
+  }, []);
+  // The payment is taken behind its dialog, over the page where Rip was pressed; the scene opens once it is confirmed.
+  const paying = active && isPaymentStage(active.stage) ? active.stage : undefined;
+  const inert = Boolean(active && !paying && !active.handedOver);
+  useLayoutEffect(() => {
+    if (inert || !focusOnLanding.current) return;
+    focusOnLanding.current = false;
+    page.current?.querySelector<HTMLElement>(".inspection h1")?.focus({ preventScroll: true });
+  }, [inert]);
   return (
     <RipContext.Provider value={value}>
-      <div className="rip-page" inert={inert}>
+      <div ref={page} className="rip-page" inert={inert}>
         {children}
       </div>
-      {active ? (
+      <PackPaymentModal
+        payment={paying ? { stage: paying, failed: active?.failed } : undefined}
+        walletName={active?.walletName ?? ""}
+        onClose={close}
+      />
+      {active && !paying ? (
         <Fragment key={active.id}>
           <PageHeld pressed={active.from?.el} />
           <Suspense fallback={null}>

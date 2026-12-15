@@ -98,6 +98,7 @@ export function TradeTicket({
   busy,
   error,
   cannotBorrow: refused,
+  ripAgain = true,
   onBorrow,
   onBack,
   preview,
@@ -113,6 +114,8 @@ export function TradeTicket({
   busy: boolean;
   error: string | undefined;
   cannotBorrow?: string;
+  /** Rip again is offered beside the trades: off where the Card's page leaves it out (`lendingOn`). */
+  ripAgain?: boolean;
   onBorrow: (choice: TicketChoice) => void;
   onBack: () => void;
   pmFixture?: { markets: Market[]; now: bigint; network?: Network; history?: MarketHistory };
@@ -384,7 +387,7 @@ export function TradeTicket({
               receiveAfter: summary ? formatOwed(summary.owed) : "the debt",
               becomesOurs: becomesOursAt(windowEnd, now),
             })
-          : `At the Deadline the Card is sold back to Collector Crypt for ${formatUsdc(reveal.buyback)} and you receive what is left after ${summary ? formatOwed(summary.owed) : "the debt"}.`}
+          : `At the Deadline the Card is sold back to the vault for ${formatUsdc(reveal.buyback)} and you receive what is left after ${summary ? formatOwed(summary.owed) : "the debt"}.`}
       </span>
       {NETWORK !== "mainnet" || termsAvailable(TERMS_AVAILABLE_NOW) ? (
         <Link href="/terms" target="_blank">
@@ -591,12 +594,17 @@ export function TradeTicket({
               disabled={busy}
               options={[
                 ...kinds.map((kind) => ({ value: kind, label: KIND_LABEL[kind] })),
-                { value: "rip" as const, label: "Rip again" },
+                ...(ripAgain ? [{ value: "rip" as const, label: "Rip again" }] : []),
               ]}
             />
           ) : null}
 
-          {tab === "rip" ? (
+          {tab === "rip" && !ripFixture ? (
+            <div className="rip-none">
+              <p>Choose a token first. Borrowing for a new Pack is unavailable.</p>
+              <Button href="/">Find a token</Button>
+            </div>
+          ) : tab === "rip" ? (
             <RipAgainPanel
               buyback={reveal.buyback}
               limits={limits}

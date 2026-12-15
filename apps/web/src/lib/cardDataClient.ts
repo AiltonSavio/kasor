@@ -10,14 +10,12 @@ export function fetchCardData(
   timeoutMs = CARD_DATA_TIMEOUT_MS,
 ): Promise<CardDetails | undefined> {
   return shareInFlight(reading, card, async () => {
-    try {
-      const res = await doFetch(`/api/cards/${encodeURIComponent(card)}/data`, {
-        cache: "no-cache",
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      return res.ok ? ((await res.json()) as CardDetails) : undefined;
-    } catch {
-      return undefined;
-    }
+    const res = await doFetch(`/api/cards/${encodeURIComponent(card)}/data`, {
+      cache: "no-cache",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (res.status === 404) return undefined;
+    if (!res.ok) throw new Error(`The Card's facts were not read: ${res.status}`);
+    return (await res.json()) as CardDetails;
   });
 }

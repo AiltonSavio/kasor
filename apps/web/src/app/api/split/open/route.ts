@@ -1,47 +1,42 @@
-import { isAddress } from "@solana/kit";
+import { usdcBalance } from "@/lib/chain";
+import { NETWORK } from "@/lib/config";
+import { currentTokenPage } from "@/server/checkout/runtime";
 import { createLimiter, limitMessage } from "@/server/limiter";
-import { type OpenSplitInput, openSplit } from "@/server/packSplit/open";
 import { openSplitDeps } from "@/server/packSplit/runtime";
+import { tokenSplit } from "@/server/tokenPack/actions";
+import { packsOnSale } from "@/server/tokenPack/runtime";
 import { visitorAddress } from "@/server/visitor";
 
-export const dynamic = "force-dynamic";
-
-const perIp = createLimiter({ windowMs: 60_000, max: 20 });
-const perPlayer = createLimiter({ windowMs: 10 * 60_000, max: 10 });
-
-const answer = (status: number, body: unknown, headers?: Record<string, string>) =>
-  Response.json(body, { status, headers });
-const limited = (retryAfterSecs: number) =>
-  answer(
-    429,
-    { ok: false, reason: "rate-limited", message: limitMessage(retryAfterSecs) },
-    { "retry-after": String(retryAfterSecs) },
-  );
-
+const perIp = createLimiter({ windowMs: 60000, max: 20 });
+const previews = createLimiter({ windowMs: 60000, max: 60 });
+const perPlayer = createLimiter({ windowMs: 600000, max: 10 });
+const reply = (status: number, body: unknown) =>
+  Response.json(body, { status, headers: { "cache-control": "no-store" } });
+const limited = (seconds: number) =>
+  reply(429, { ok: false, reason: "rate-limited", message: limitMessage(seconds) });
 export async function POST(request: Request) {
-  const byIp = perIp.hit(visitorAddress(request));
-  if (!byIp.ok) return limited(byIp.retryAfterSecs);
-
-  const input = (await request.json().catch(() => undefined)) as Partial<OpenSplitInput> | undefined;
-  if (
-    typeof input?.player !== "string" ||
-    !isAddress(input.player) ||
-    typeof input.machine !== "string" ||
-    typeof input.question !== "string" ||
-    typeof input.answer !== "number"
-  ) {
-    return answer(400, {
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object") return reply(400, { ok: false, reason: "bad-request" });
+  const ip = (body.preview === true ? previews : perIp).hit(visitorAddress(request));
+  if (!ip.ok) return limited(ip.retryAfterSecs);
+  if (body.preview !== true && typeof body.player === "string") {
+    const player = perPlayer.hit(body.player);
+    if (!player.ok) return limited(player.retryAfterSecs);
+  }
+  try {
+    const result = await tokenSplit(body, {
+      network: NETWORK,
+      current: currentTokenPage,
+      lane: openSplitDeps,
+      onSale: packsOnSale,
+      balance: usdcBalance,
+    });
+    return reply(result.ok ? 200 : 403, result);
+  } catch {
+    return reply(503, {
       ok: false,
-      reason: "bad-request",
-      message: "player, machine, question and answer are required",
+      reason: "unavailable",
+      message: "Pack Split is unavailable. Try again later.",
     });
   }
-  const byPlayer = perPlayer.hit(input.player);
-  if (!byPlayer.ok) return limited(byPlayer.retryAfterSecs);
-
-  const deps = openSplitDeps();
-  if (!deps)
-    return answer(503, { ok: false, reason: "not-configured", message: "Pack Splits are not available." });
-  const reply = await openSplit(input as OpenSplitInput, await deps);
-  return answer(reply.ok ? 200 : 422, reply);
 }

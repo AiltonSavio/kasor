@@ -8,6 +8,8 @@ import {
   packPath,
   parseRoute,
   splitPackPath,
+  TOKENS,
+  tokenPath,
 } from "../src/lib/routes";
 
 describe("the app's addresses", () => {
@@ -38,6 +40,22 @@ describe("the app's addresses", () => {
     );
   });
 
+  it("gives a token's Packs a screen named by its full mint, under the Packs tab, so a copied link opens the same token", () => {
+    const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+    expect(tokenPath(mint)).toBe(`/tokens/${mint}`);
+    expect(parseRoute(`${tokenPath(mint)}?q=x`)).toEqual({ name: "token", mint });
+    expect(parseRoute(TOKENS)).toEqual({ name: "tokens" });
+    expect(tabOf(tokenPath(mint))).toBe("packs");
+    expect(tabOf(TOKENS)).toBe("packs");
+  });
+
+  it("still reads the old checkout page's address, which sends an old link on to the token page", () => {
+    const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+    const old = `/tokens/${mint}/buy/onepiece_25`;
+    expect(parseRoute(`${old}?session=abc`)).toEqual({ name: "token-buy", mint, code: "onepiece_25" });
+    expect(tabOf(old)).toBe("packs");
+  });
+
   it("gives each market its own screen under Predictions, so a reload or a shared link opens it (ticket 99)", () => {
     const market = "63o6Jd6w2jLgHk97hx2Ly5F8WxpKVt1WfAEEXqv5W3Yp";
     expect(marketPath(market)).toBe(`/predictions/${market}`);
@@ -50,7 +68,7 @@ describe("the app's addresses", () => {
     expect(POSITIONS).toBe("/predictions/positions");
     expect(parseRoute(POSITIONS)).toEqual({ name: "positions" });
     expect(parseRoute(`${POSITIONS}/`)).toEqual({ name: "positions" });
-    expect(tabOf(POSITIONS)).toBe("predictions");
+    expect(tabOf(POSITIONS)).toBeUndefined();
   });
 
   it("round-trips a path built from a pack code or a Card address", () => {

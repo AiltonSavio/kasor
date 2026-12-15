@@ -49,7 +49,7 @@ export function saleConfirmWords(split: SaleSplit): {
       : `Exactly ${formatExact(split.repaid)} repays the Loan and ${formatExact(split.received)} reaches your wallet.`,
     note:
       split.received > 0n
-        ? "Collector Crypt buys the Card at this price. It cannot be undone."
+        ? "The vault buys the Card at this price. It cannot be undone."
         : "The sale only covers the Loan, so nothing is left for you. It cannot be undone.",
   };
 }

@@ -42,7 +42,7 @@ export function PackTabs({ pack }: { pack: Pack }) {
       <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {tab === "inside" ? (
           <>
-            <WhatsInside pack={pack} />
+            <WhatsInside pack={pack} detail />
             <CardGrid code={pack.code} view="cards" />
           </>
         ) : (

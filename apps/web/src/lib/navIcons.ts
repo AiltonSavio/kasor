@@ -11,14 +11,14 @@ const packIcon = (): IconShape[] => [
   { d: "M62 76H178", kind: "line" },
 ];
 
-const chartIcon = (): IconShape[] => [
-  { d: "M34 30V206H212", kind: "line" },
-  { d: "M70 164L112 118L144 142L186 78", kind: "line" },
-  { d: circle(186, 78, 20), kind: "accent", colour: BRASS },
+/** A coin in the Pack icon's hand: the outline, with the brass disc the Pack carries as its seal. */
+const coinIcon = (): IconShape[] => [
+  { d: circle(120, 120, 40), kind: "accent", colour: BRASS },
+  { d: circle(120, 120, 92), kind: "line" },
+  { d: circle(120, 120, 40), kind: "line" },
 ];
-
 export const NAV_ICON: Record<Tab, { id: string; shapes: () => IconShape[] }> = {
   packs: { id: "pack", shapes: packIcon },
-  predictions: { id: "chart", shapes: chartIcon },
   cards: { id: "slab", shapes: cardsIcon },
+  tokens: { id: "coin", shapes: coinIcon },
 };

@@ -238,6 +238,101 @@ Demo plan, a new token) is judged without: its rule passes. The exact slip comes
 that show these numbers carry "Powered by CoinGecko API", linked to https://www.coingecko.com/en/api with
 `?utm_source=kasor&utm_medium=referral` (the report's `attribution`).
 
+## A token's Packs
+
+Search and paste open `/?token=<mint>` for the exact Solana mint. The automatic page reads CoinGecko identity
+and the ordinary Pack catalogue independently. It works without a wallet or creator. Rip opens checkout for
+the selected mint and Pack. A route expiring does not change the Pack price or remove it from the carousel.
+Checkout explains restrictions before payment and offers USDC and, where supported, the selected token.
+Older `/tokens/<mint>` and published `/token-pack/<id>` links resolve to the same mint URL.
+
+- `GET /api/tokens/find?q=<words or mint>`: CoinGecko's pool search (`/onchain/search/pools`, first page, kept a minute),
+  every token whose name or ticker holds the words, on any network. Solana's come first and only they link to their
+  Packs; a token of the same name on another network says where it is. Tokens CoinGecko lists as a coin
+  (`coingecko_coin_id`) come before those it does not, then the money in the pools found: a copycat's pool can claim
+  hundreds of millions. A pasted mint is looked up directly.
+- `GET /api/tokens/<mint>`: the token's identity (`TokenIdentity` in `src/lib/tokenPack/token.ts`), kept a minute by any
+  cache; `404 UNKNOWN_TOKEN` when CoinGecko lists no market at that address, `400 INVALID_MINT` for words that are no
+  address.
+- `GET /api/tokens/<mint>/packs`: the token, its price for display and every Pack on sale (`readTokenPacks` in
+  `src/server/tokenPack/read.ts`). The Packs are the same for every token. `creatorCan` says what the
+  token's creator can still do to it (below); it is shown beside a Card's sale and stops nothing.
+
+All three return `503 PRICES_UNAVAILABLE` when CoinGecko cannot be read, the server has no key, or a known mint
+lacks decimals, and `503 NO_PRICE` when CoinGecko lists the mint with no price (nothing has traded it lately); the
+identity's `NO_PRICE` carries the token's name, ticker and logo as `token`. The three share one limit of 30 requests per minute from one address across
+instances through `sharedLimiter`. The browser preserves the exact case of pasted mints and retries a cold catalogue.
+
+**A Rip reads nothing about the token.** A Pack is paid in USDC, so the token page's Rip and the checkout server
+(`openPublic`, `checkOffer` in `src/server/checkout/routes.ts`) read the Pack list and the wallet only: no token price,
+no swap route and no token check, and none of them can hide, disable or annotate a Pack. A Rip is refused only when
+the Pack is sold out or no longer listed, the wallet is short of USDC, or the destination is SOL.
+
+**When the page opens no Pack.** A token without a price, an unknown address or a failed read keeps the token's
+header (mark, name, mint; "Unknown token" under a plain mark when CoinGecko lists none), with the reason and Find
+another token under it. A chip and price that match no Pack say what is missing and offer the nearest filters that
+show one (`nearestChoices` in `src/lib/packFilter.ts`: the chip at its closest price, the price in the first other
+franchise that has it) and See all Packs. Fixtures: `/dev/token-page/<no-price|unknown|empty-filter>`
+(`ui-baseline --only '^token-page-'` for phones; `BASE_URL=<server> [SHOT_DIR=<folder>] node
+scripts/check-token-unavailable.mjs` also holds 1440x900 and presses each choice).
+
+**The token page on a phone.** Up to 800 px wide the token bar is one row: a small logo, the ticker, Solana's mark,
+then copy address and copy link as 44 px icons that show a check for two seconds (the full name and the address
+stay for a screen reader). The height it gives up goes to the Pack. A Pack's own screen draws no bar: the token's
+logo stands beside the back arrow and the Pack is larger still. The sizes are in `src/components/tokens/mint-store.css`.
+With a dev server up, `BASE_URL=<server> [SHOT_DIR=<folder>] node scripts/check-token-phone.mjs` checks the bar, the
+Pack's least height, Rip above the tab bar and both copies at 390x844, 390x683 and 360x640, that the wait keeps every
+part's place, and that 1440x900 keeps the full bar. Fixtures: `/dev/token-page/logo-orange` and `token-pack-screen`
+in `ui-baseline.json`.
+
+**Stage art in the first frame.** The treasury behind a Card is one picture (`public/vault/treasury-stage.webp`),
+tinted by the Card's tier in CSS: the tint is multiplied into the picture over the page's dark, so nothing is painted
+there before the picture is in. A vault stage (`VaultStage`) and the treasury (`Treasury`) ask for their pictures with
+the page, in the size the window gets (`src/lib/stageArt.ts`; the server sends them as a `Link` header). With a dev
+server up, `BASE_URL=<server> [SHOT_DIR=<folder>] node scripts/check-stage-first-paint.mjs` holds the treasury's
+picture back on a cold cache and checks the stage is dark until it is in, and that the home, Pack and token stages ask
+ahead for exactly the pictures they draw, at 390x844 and 1440x900.
+
+**The ribbon after a rip.** The Card's screen gives its ribbon the Destination token it found (`useCardOrigin`'s
+`destination`: the checkout in the address when it is this Card's, else the Card's record), so a rip from a token's
+page lands with the token on the ribbon even before the record counts the Card (it does once the delivery is
+finalized). A screen that knows no checkout reads the record itself (`useRibbon({ card })`). On a token page rip the
+Card's back carries the token's logo in its circle, cut round as the Pack's medallion draws it (`drawLogoDisc`); a
+Pack bought for USDC keeps the empty circle. In a real browser: `BASE_URL=<devnet server with the checkout, or beta>
+[MINT=<a priced token>] [VIEWPORT=390x844|1440x900] [SHOT_DIR=<folder>] node scripts/check-ribbon-after-rip.mjs` rips
+twice (Skip, then the full reveal) and answers the Card's record `{ origin: null }`, as the server does before
+finalization (`HOLD_RECORD=0` lets the real answer through); it spends two Packs from the starter drip, and fails
+when the second rip hands over without its burst and flip.
+
+**The rip always plays, with the token's logo.** Two of the three hosts a token's logo comes from send no CORS
+headers, so a canvas cannot read the picture a page may show. Whatever draws a logo on a canvas (the 3D Pack's face,
+the Card's back, the ribbon's mark) asks for it through `readableLogo`, which reads a remote logo from the app's own
+image route (`/api/card-image`, whose host list holds `TOKEN_LOGO_HOSTS`). A torn Pack holds at the frame before the
+burst until the Card's art and facts are in the scene; the Card's screen takes over without the burst only when they
+stay away `ART_WAIT_MS` after that screen is ready, or the art cannot be drawn at all. With a dev server up,
+`BASE_URL=http://localhost:<port> [CHROMIUM=<a GPU browser>] [SHOT_DIR=<folder>] node scripts/check-rip-plays.mjs`
+rips three times on the dev rip screen: a Pack with a logo from a host that refuses its pixels (the logo must be in
+the Pack's own texture and on the Card's back, compared pixel by pixel), a Pack torn before the Card whose screen is
+ready before its art (every phase must play), and reduced motion (no 3D scene, Open, then the Card).
+
+**The swap is judged at the sale.** On the Card's screen the Sell row asks Jupiter for a route at the sale's own
+size (`saleRouteRead` in `src/lib/data/checkout.ts`) and names the amount it gives; the wallet approves a floor. With
+no route, or one that moves the price past `SWAP_RULES.maxImpact`, the Card offers "Sell for $X USDC" as its main
+action with one quiet line. CoinGecko's price is for display only. No token is refused at the sale: where a
+token's creator can still mint more of it or freeze it, the Sell row says so on one quiet line ("BONK's creator can
+still mint more of it."), unless it is SOL or USDT or CoinGecko scores it 70 or more (`creatorPowers` in
+`src/lib/tokenVerdict.ts`). Selling into it is the Player's choice. The check reads CoinGecko's token info, kept five
+minutes; a failed read says nothing.
+
+The server asks Jupiter for ExactIn quotes from USDC to the selected mint. A usable answer must match both mints
+and the input amount, carry a route, have a positive minimum no greater than the output and report a finite impact.
+The server shares concurrent checks and caches public quotes for a minute. Busy or incomplete responses are retried
+on the next check. These requests contain no wallet or private quote.
+
+**Devnet** has no swap market: the routes and prices are mainnet's, judged against devnet's Packs, and the report says
+`swapsLive: false` ("Prices and swap routes are read from Solana mainnet. On devnet no sale is swapped."). The screens
+carry CoinGecko's lockup, as below.
+
 ## Pack or Pump (ticket 178)
 
 What $25 did in a pack beside what $25 did in new Solana coins, on its own screen (`/packs/<code>/pack-or-pump`, opened by
@@ -291,7 +386,8 @@ as below.
 
 A Player whose USDC is short of a Pack's price still sees **Rip · $25** (Ailton, 2026-12-02: the button always says Rip), with
 "$12.80 USDC · any token you hold pays the rest" under it; Rip then opens the sheet (the gap as one figure, the tokens as picker rows with CoinGecko's picture of each, then the quote as a receipt). On devnet the button says
-"Need $X more" as before: devnet USDC has no market. The sheet (`components/TokenPaySheet.tsx`) reads the verdicts above in
+"Need $X more" as before: devnet USDC has no market. The token page's Rip follows the same rule (`ripAction`), and also says
+"Need $X more" on mainnet for a USDC destination, where there is no token to pay with. A short Rip opens no checkout. The sheet (`components/TokenPaySheet.tsx`) reads the verdicts above in
 the browser language's currency (`playerCurrency`), lists the tokens with "can pay" first and quotes a pick through Jupiter's
 free Swap API (`lite-api.jup.ag/swap/v1`, no key, called from the browser; `src/lib/tokenSwap.ts`):
 
@@ -383,13 +479,24 @@ Card, which carries no Loan. Your Cards groups an open Loan with the Cards its m
 `src/lib/yoursRuns.ts`). On devnet, `node scripts/check-rip-again.mjs` runs it at phone size from a reveal to the second
 Card and repays the first.
 
+Your Cards lists a Card a Pack delivered as "From your packs" until the wallet's own list shows it. A delivered Card
+that has since left the wallet is taken off by the chain's reads of its record and its Loan; while those reads are out
+the Card is not listed (`deliveredCard` in `src/lib/purchaseWords.ts`), so a Card sold days ago never shows for the
+moment they take. With several tokens the totals carry a chip per token that jumps to its shelf; a lone token is named
+once, by its shelf. `BASE_URL=<server> [PAGE=/cards DEMO_KEY_FILE=<throwaway demo wallet>] [SHOT_DIR=<folder>] node
+scripts/check-yours-load.mjs` loads the screen twice at 390x844 and 1440x900 and fails when the first Card moves, a
+layout shift is recorded or a Card is listed and then taken away after the first Card is drawn; without `PAGE` it runs
+on the fixture `/dev/screens/yours-load` (the real screen, the reads arriving late) and also checks the chips.
+
 ## Pack checkout for other apps
 
 Other apps open Kasor's window to let their players deposit with a Pack ([ADR 0015](../../docs/adr/0015-pack-checkout-ends-on-a-sale-read-from-the-chain.md), the package in [`packages/checkout`](../../packages/checkout)). The server runs it only with `CHECKOUT_DB_FILE` (the sessions) and `CHECKOUT_APPS_FILE` (the registry), beside `PURCHASE_DB_FILE`. Register an app with `pnpm exec tsx scripts/checkout-app.ts <registry> <entry.json> > <key file>`; the key prints once.
 
 - `/developers/checkout` is the guide, `/developers/checkout.md` its Markdown for coding agents and `/llms.txt` the index; each names the host it is read from. The package's source is served at `/developers/checkout/package/<file>` from `src/lib/developers/packageSource.ts`: after changing `packages/checkout/src`, rerun `pnpm exec tsx scripts/checkout-package-source.ts` (a test fails until then).
 - `/developers/checkout/demo` is a pretend app on Kasor's own site. Register `scripts/checkout-demo-app.json` and give the server its key as `CHECKOUT_DEMO_KEY` (its id as `CHECKOUT_DEMO_APP` if not `kasor-demo`); its server half is `src/server/checkout/demo.ts`.
-- The App share: `KASOR_URL=<the running server> CHECKOUT_RECORD_KEY=<key> pnpm exec tsx scripts/checkout-fees.ts [--app <id>] [--from <date>] [--to <date>]` lists the paid rips and what each app is owed. The server answers it only when started with the same `CHECKOUT_RECORD_KEY`.
+- The App share: `KASOR_URL=<the running server> CHECKOUT_RECORD_KEY=<key> pnpm exec tsx scripts/checkout-fees.ts [--app <id>] [--from <date>] [--to <date>]` lists the paid rips and what each app is owed, then every paid, delivered pack reserved from a published token page and what each page's owner is owed, by owner and page. Either share is half the Pack Fee in two parts: half of it for the rip, half once the Card is sold through the checkout (`--owner <wallet>` for one). The server answers it only when started with the same `CHECKOUT_RECORD_KEY`. An owner sees the same sum as "Earned" on Your tokens (ADR 0018).
+- A public checkout session (ADR 0016) has no App: `POST /api/checkout/sessions` with `{ destination, wallet }` opens one for the Packs on sale now and answers its secret once; Keep, `/sold`, `/sell-quote`, `/sell`, `/swap-quote` and `/swap` need that secret. Where swaps run, `/sell-quote` builds the Card's sale and its swap as one transaction for the wallet alone to sign and `/sell` takes it signed ([ADR 0017](../../docs/adr/0017-a-sale-and-its-swap-are-one-transaction-the-player-signs.md)); `SALE_SWAP_UNFIT` means the sale takes two approvals. The server reads Kasor's sale lookup table from `SALE_LOOKUP_TABLE` (made with `pnpm create-sale-lookup-table` in `apps/service`, its addresses from `scripts/sale-table-entries.ts`); without it only one-pool routes fit. Checks: `scripts/check-sale-one-transaction-devnet.ts` (devnet, through the routes) and `scripts/check-sale-one-transaction.ts` (mainnet, simulated, nothing sent). `GET /api/checkout/sessions?wallet=` lists a wallet's paid, unfinished public sessions; `GET /api/checkout/cards?wallet=` names, for each of the wallet's delivered Cards, the session, token and creator's page it was bought through (a Card it does not name came from Kasor's own Packs). The Card's screen and Your Cards decide Borrow and Rip again from it with `lendingOn` (`src/lib/lendingOn.ts`). It runs only when the server is given the Packs on sale (`packsOnSale`); without it a public open answers `CHECKOUT_OFF`. The swap is issued by the server, signed by the wallet, sent by the server and settled from finalized answers only; swaps run on mainnet only, and SOL is not offered as a destination.
+- An unfinished public checkout resumes where its Purchase stands (`checkoutReturnPath` in `src/lib/checkout/tokenJourney.ts`): once its Card is known, on the Card's screen with `?session=`, where it offers the checkout's choices or shows the receipt; before that, on the token page with the Pack chosen and `&session=`, where `shelfStep` (`src/lib/checkout/shelfStep.ts`) puts the rip's wait over the page until the Pack opens and then lands on the Card. The old address `/tokens/<mint>/buy/<pack>` only redirects to the token page.
 - A deposit token's price and checks use the CoinGecko keys above. The swap into it runs on mainnet only: `SIM_WALLET=<a mainnet wallet holding USDC> [OUTPUT_MINT=<mint>] [USDC=<base units>] pnpm exec tsx scripts/check-deposit-swap.ts` quotes, builds and simulates it without signing.
 
 ## Hosting on Cloudflare
@@ -482,3 +589,57 @@ CLOUDFLARE_ACCOUNT_ID=<account> HOURS=1 node scripts/check-worker-outcomes.mjs k
 
 It prints the Worker's requests by outcome with their CPU time and fails when any was stopped for going over a limit
 (`exceededResources`) or ended in an exception.
+
+### Buy with a Pack and Create a Token Pack
+
+At `/tokens`, choose a Solana mint and Pack. The direct comparison uses the Pack price and each
+Card’s insured cents times the machine’s buyback rate in basis points. A tier’s published odds
+are divided among its listed Cards. The first amount reaching half the weight is the median.
+The stock keeper retains the individual values on its next reading. Older snapshots trigger a
+shared listing read capped at 32 pages. Failed stock validation hides the comparison. Up to twelve
+distinct amounts get exact-in quotes per comparison. With more amounts we quote the budget, low,
+median and high only. The better, equal and worse probabilities require every quote. USDC needs
+no swap. Quotes include route impact, exclude network costs and expire after a minute.
+
+On the Node purchase server set `CHECKOUT_DB_FILE` and configure CoinGecko as above. The registered
+App registry is optional for personal checkouts. Mainnet checkouts remain off until an authorized
+buyback payer is known. Devnet sales end in USDC. No lending pool is needed.
+
+At `/token-pack/preview`, enter the mint, open Edit page, then choose Packs and publish.
+Use a wallet that can sign messages to save, publish, unpublish or reopen Your tokens to see
+visits, buyers, Packs and volume. Choose Colour, Links and Packs offered and review the phone and laptop previews.
+Only one publication per mint is live. Reset restores automatic defaults and preserves the draft and reports. Copy link opens
+`/?token=<mint>`. Copy button gives a normal link that also attempts a desktop popup.
+No creator has App credentials or authority over a buyer’s wallet.
+
+Keep the checkout file, its adjacent `.pages` database and the purchase file together across
+backups and restores. One Node origin owns writes and short-lived challenges. Set
+`TOKEN_PACK_ORIGIN` to the public site origin to enable creator pages and signed recovery.
+Each wallet can manage up to 16 pages. Reports span up to 92 days. The pages file is limited
+to 131,072 SQLite pages (512 MiB at the default page size). Set
+`TOKEN_PACK_DISABLED` to comma-separated page IDs, owner addresses or mints and restart to
+stop new visits and reservations. Existing paid checkouts resume from Your Cards.
+Results use UTC reservation dates and unique delivered Purchases. A later delivery updates
+the day of reservation. Visits are unverified page loads. The source label is descriptive.
+App fee and referral records remain separate.
+
+Monitor the pages file separately from payments. If abusive uploads consume its capacity, disable
+the offending owners first. Stop the origin, back up the databases together and verify the backup.
+For disabled pages only, archive their original rows, clear the live copy, remove the three images
+from the draft and increment its revision. Keep page IDs, owners, mints, visits and all checkout
+records intact. SQLite can reuse the released space. Verify the disabled links and paid recovery
+after restarting.
+
+From apps/web run `pnpm exec vitest run test/token-community.test.ts test/token-comparison.test.ts
+test/checkout-public-session.test.ts test/checkout-public-swap.test.ts`. On an isolated local devnet
+server, `BASE_URL=http://127.0.0.1:3196 node scripts/check-token-community.mjs` publishes a test
+page, opens it in a clean browser and unpublishes it. Add `BUY_DEVNET=1` to buy one devnet Pack through the button, unpublish, reload and Keep.
+For a connected Android device, forward a local port to the test browser’s DevTools socket and
+reverse-forward the dev server port and a spare local port for the static button host over USB.
+Set `PHONE_CDP` to the local DevTools URL and `SITE_PORT` to that spare port. The check signs
+with a throwaway demo owner on both devices and taps the embedded link on the phone. Paid
+mode uses a separate desktop demo buyer. The script checks all six visits on the private report
+before any purchase. Allow the one-minute request window to clear between runs on a shared IP.
+
+### Who may manage a mint
+Devnet accepts any signing wallet. Mainnet checks the metadata update authority or the pump.fun bonding curve creator on every signed write. Only the entry list caches ownership, for one minute.

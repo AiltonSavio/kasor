@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fitSwap, SWAP_ROUTE_CAPS } from "../src/lib/swapFit";
-import { type SwapQuote, SwapRefused } from "../src/lib/tokenSwap";
+import { fitSwap, SWAP_ROUTE_CAPS, SwapTooLarge } from "../src/lib/swapFit";
+import { SwapBusy, type SwapQuote, SwapRefused } from "../src/lib/tokenSwap";
 import { TransactionTooLarge } from "../src/lib/txs";
 
 describe("fitSwap: a route small enough to send with the Repay in one transaction", () => {
@@ -31,7 +31,7 @@ describe("fitSwap: a route small enough to send with the Repay in one transactio
       throw new TransactionTooLarge();
     });
     await expect(fitSwap("the Repay", { quote: async (c) => quoteAt(c), build })).rejects.toThrow(
-      new SwapRefused("Its swap is too large to send with the Repay. Pick another token."),
+      new SwapTooLarge("Its swap is too large to send with the Repay. Pick another token."),
     );
   });
 
@@ -55,6 +55,19 @@ describe("fitSwap: a route small enough to send with the Repay in one transactio
     await expect(fitSwap("the Repay", { quote, build })).rejects.toThrow(
       "Its swap is too large to send with the Repay.",
     );
+  });
+
+  it("after a route too large, passes on a busy Jupiter instead of calling the swap too large", async () => {
+    const quote = vi.fn(async (cap: number) => {
+      if (cap < 40) throw new SwapBusy("Swaps are busy right now. Try again in a moment.");
+      return quoteAt(cap);
+    });
+    const build = async () => {
+      throw new TransactionTooLarge();
+    };
+    const error = await fitSwap("the Repay", { quote, build }).catch((e) => e);
+    expect(error).toBeInstanceOf(SwapBusy);
+    expect(error).not.toBeInstanceOf(SwapTooLarge);
   });
 
   it("says why our lookup table could not be loaded when no route fits without it", async () => {

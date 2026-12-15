@@ -1,3 +1,4 @@
+import type { Deposit } from "@kasor/checkout";
 import type { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import type { VerdictKind } from "@/lib/tokenVerdict";
 /** A checkout session as Kasor's window sees it: the server builds it, the window draws it. */
@@ -5,6 +6,10 @@ import type { VerdictKind } from "@/lib/tokenVerdict";
 export type CheckoutTheme = { accent: string; background: string; text: string };
 export type CheckoutCard = { address: string; name: string; imageUrl: string | null };
 export type SessionState = "opened" | "paid" | "revealed" | "sold" | "kept" | "abandoned";
+
+export type { Deposit };
+export type RehearsedSwap = Deposit & { rehearsed: true };
+export type SwapProof = { signature: string; rehearsed?: never } | { rehearsed: true; signature?: never };
 
 export type WindowSession = {
   id: string;
@@ -19,12 +24,46 @@ export type WindowSession = {
   sale?: { signature: string; amount: string };
   salePending?: string;
   /** The sale's USDC swapped into the app's deposit token, as read from the chain. */
-  swap?: { signature: string; mint: string; amount: string; decimals: number };
+  swap?: Deposit & { signature: string };
+  rehearsalPending?: true;
+  rehearsedSwap?: RehearsedSwap;
   continuedIn?: string;
+};
+
+/** A Player's own checkout for a token, with no App (ADR 0016): what her screen and the recovery list show. */
+export type PublicSessionView = {
+  id: string;
+  kind: "public";
+  state: SessionState;
+  /** The token the sale is swapped into; null for USDC. */
+  destination: string | null;
+  wallet: string;
+  source: "direct" | "page" | "button";
+  packs: string[];
+  pack?: { code: string; price?: string; signature: string | null };
+  /** This Pack still has a live reservation or an accepted payment: no screen offers to pay again. */
+  confirming?: { code: string };
+  card?: CheckoutCard;
+  sale?: { signature: string; amount: string };
+  salePending?: string;
+  swap?: Deposit & { signature: string };
+  rehearsalPending?: true;
+  rehearsedSwap?: RehearsedSwap;
+  swapPending?: string;
+  /** A swap landed that could not be proven: no new swap is offered until Kasor has looked. */
+  swapUnverified?: true;
+  /** The Player kept the sale's USDC; a swap can still be asked for. */
+  usdcKept?: true;
 };
 
 /** An earlier session of the same app whose pack this wallet paid for and has not finished. */
 export type Waiting = { id: string; state: "paid" | "revealed"; card?: CheckoutCard };
+
+/**
+ * Where one of a wallet's Cards was bought: its checkout, the token it was bought for (null for USDC), and the creator's
+ * page when there was one. A Card with no entry was bought on Kasor's own Packs.
+ */
+export type CardOrigin = { card: string; session: string; token: string | null; page: string | null };
 
 /** What a sale or a buyback is worth in an app's deposit token, at CoinGecko's price, and whether a swap into it may run. */
 export type DepositQuote = {

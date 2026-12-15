@@ -8,6 +8,8 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { FLIP } from "../src/lib/rip3d/flip.ts";
+import { HOLD_AT_MS } from "../src/lib/rip3d/timeline.ts";
 import { openTab, sleep, startChromium } from "./cdp.mjs";
 
 const CDP = process.env.CDP_URL ?? (await startChromium({ name: "rip-frames", command: process.env.CHROMIUM })).cdpUrl;
@@ -48,11 +50,22 @@ const RECORDER = `(() => {
     if (overlay && p.marks.overlay === undefined) p.marks.overlay = now;
     if (sceneUp && p.marks.scene === undefined) p.marks.scene = now;
     if (!overlay && p.marks.overlay !== undefined && p.marks.gone === undefined) p.marks.gone = now;
+    const scene = window.__rip3d?.scene;
+    const phase = overlay?.dataset.phase ?? "idle";
+    if (phase === "torn" && p.marks.tear === undefined) p.marks.tear = now;
+    // The scene caps long frames. Measure the rendered turn on its clock, including on older builds.
+    if (phase === "flip" && p.marks.identity === undefined) {
+      const flip = scene.phases.find((mark) => mark.phase === "flip").startMs;
+      const done = scene.phases.find((mark) => mark.phase === "done").startMs;
+      if (scene.elapsedAfterTear >= flip + (done - flip) * ${FLIP.turnUntil}) p.marks.identity = now;
+    }
+    if (overlay?.classList.contains("handover") && p.marks.actions === undefined) p.marks.actions = now;
     const fact = [...(document.querySelector(".rip3d-details")?.children ?? [])].find((n) => !n.hidden);
     p.frames.push({
       at: now,
       ms: now - last,
-      played: window.__rip3d?.scene?.elapsedAfterTear ?? 0,
+      played: scene?.elapsedAfterTear ?? 0,
+      phase: phase === "wind" && !scene?.hasCard && scene?.elapsedAfterTear === ${HOLD_AT_MS} ? "wait" : phase,
       ...(fact ? { fact: fact.textContent.replace(/\s+/g, " ").trim(), opacity: Number(fact.style.opacity) } : {}),
     });
     last = now;
@@ -64,7 +77,7 @@ const RECORDER = `(() => {
 const summary = (frames) => {
   const ms = frames.map((f) => f.ms).sort((a, b) => a - b);
   const q = (p) => (ms.length ? Math.round(ms[Math.min(ms.length - 1, Math.floor(p * ms.length))] * 10) / 10 : null);
-  return { frames: ms.length, p95: q(0.95), max: q(1), over50: ms.filter((m) => m > 50).length };
+  return { frames: ms.length, p95: q(0.95), max: q(1), over33: ms.filter((m) => m > 33).length, over50: ms.filter((m) => m > 50).length };
 };
 
 // How long each fact before the reveal (Year, Condition, Rarity) is on screen, and how long at full strength.
@@ -135,7 +148,20 @@ for (let run = 1; run <= RUNS; run++) {
   }
   const { frames, marks } = await js(`window.__frames`);
   const part = (from, to) => frames.filter((f) => f.at > from && f.at <= to);
+  const byPhase = (...names) => frames.filter((f) => names.includes(f.phase) && f.at >= marks.tear && f.at < marks.gone);
+  if (!marks.tear || !marks.identity || !marks.actions) throw new Error("missing tear, face or handover marker");
   runs.push({
+    msToIdentity: Math.round(marks.identity - marks.tear),
+    msToActions: Math.round(marks.actions - marks.tear),
+    deliveryWaitMs: Math.round(byPhase("wait").reduce((sum, f) => sum + f.ms, 0)),
+    phases: {
+      idle: summary(part(marks.scene, marks.finger)),
+      tear: summary(byPhase("torn", "wind")),
+      waiting: summary(byPhase("wait")),
+      release: summary(byPhase("burst", "rise")),
+      details: summary(byPhase("details")),
+      landing: summary(byPhase("flip", "done")),
+    },
     run,
     msToScene: Math.round(marks.scene - marks.overlay),
     msFingerToGone: Math.round(marks.gone - marks.finger),

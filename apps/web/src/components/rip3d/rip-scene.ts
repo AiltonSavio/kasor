@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { drawLogoDisc } from "@/lib/packFace";
 import { burstAt } from "@/lib/rip3d/burst";
 import { flipMotion } from "@/lib/rip3d/flip";
 import { CAMERA, type Rect, slabTarget } from "@/lib/rip3d/handover";
@@ -12,12 +13,12 @@ import {
   pouchVertex,
   recoilAt,
   restState,
-  type Side,
   stripFall,
   stripPositions,
   TEAR_Y,
   writeSheet,
 } from "@/lib/rip3d/pouch";
+import type { TapeContent } from "@/lib/rip3d/ring";
 import { PACK_REST } from "@/lib/rip3d/stage";
 import {
   beginDrag,
@@ -46,6 +47,7 @@ import {
   NEAREST_MS,
   type Phase,
   phaseAt,
+  SETTLE_MS,
   scheduleFor,
 } from "@/lib/rip3d/timeline";
 import { windingAt } from "@/lib/rip3d/winding";
@@ -58,14 +60,29 @@ export interface RipTextures {
   packBack: THREE.Texture;
 }
 
+type Entrance = { x: number; y: number; z: number; pitch: number; yaw: number; roll: number; width: number };
+export type OpeningStudy = (parts: {
+  fragments: FoilBurst;
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  pack: THREE.Group;
+  front: THREE.Mesh;
+  back: THREE.Mesh;
+  accent: THREE.Color;
+}) => (ms: number, drag: number, side: number, seconds: number) => { card: Entrance; effects: number };
+
 export interface RipSceneOptions {
+  study?: OpeningStudy;
   renderer: THREE.WebGLRenderer;
   width: number;
   height: number;
   textures: RipTextures;
   accent: string;
+  /** The token's logo for the circle on the Card's back (a token page rip); without it the circle stays empty. */
+  backLogo?: HTMLImageElement;
   getSlabRect?: () => Rect | undefined;
-  getTickerText?: () => string;
+  /** The ribbon to print across the slab, read each frame it shows: undefined prints a plain band. */
+  getRibbon?: () => TapeContent | undefined;
   font?: string;
   onPhase?: (phase: Phase) => void;
   onTearLine?: (state: TearLineState) => void;
@@ -81,9 +98,8 @@ const PACK_SCALE = PACK_REST.scale;
 const PACK_Y = PACK_REST.y;
 const MAX_FRAME_S = 0.25;
 const MOTES = 26;
-const COLS = 28;
+const COLS = POUCH.cols;
 const ROWS = 44;
-const STRIP_COLS = 56;
 const STRIP_ROWS = 4;
 const LINE_V = POUCH.tearV - 0.03 / POUCH.height;
 const LINE_HALF_V = 0.028 / POUCH.height;
@@ -154,10 +170,12 @@ export class RipScene {
   private readonly onPhase: (phase: Phase) => void;
   private readonly getSlabRect: () => Rect | undefined;
   private readonly ribbon: RibbonMesh;
-  private readonly getTickerText: () => string;
+  private readonly getRibbon: () => TapeContent | undefined;
   private readonly fragments: FoilBurst;
+  private readonly study?: ReturnType<OpeningStudy>;
   private readonly impactGlow: THREE.Sprite;
   private readonly accent: THREE.Color;
+  private readonly backLogo: HTMLImageElement | undefined;
 
   private readonly backdrop: THREE.ShaderMaterial;
   private readonly backdropMesh: THREE.Mesh;
@@ -180,7 +198,7 @@ export class RipScene {
   private lineState: TearLineState = "dimmed";
   private lineOpacity = 0;
   private readonly glint = { at: { value: -1 }, strength: { value: 0 } };
-  private foilMaps: THREE.Texture[] = [];
+  private readonly emboss = embossTexture();
 
   private readonly cardGlow: THREE.Sprite;
   private sheen?: THREE.ShaderMaterial;
@@ -233,8 +251,7 @@ export class RipScene {
   private fingerPress = 0;
   private tilt = { x: 0, y: 0, targetX: 0, targetY: 0 };
   private tearable = true;
-  private queued: "tap" | undefined;
-  private heldSwipe: Side | undefined;
+  private pendingTear: TearControl | undefined;
   private awake = 0;
   private awakening = false;
   private calm = 0;
@@ -246,6 +263,7 @@ export class RipScene {
     this.getSlabRect = options.getSlabRect ?? (() => undefined);
     const accent = new THREE.Color(options.accent);
     this.accent = accent;
+    this.backLogo = options.backLogo;
     const { textures } = options;
     for (const texture of Object.values(textures)) texture.colorSpace = THREE.SRGBColorSpace;
 
@@ -302,23 +320,12 @@ export class RipScene {
     this.back = sheetMesh(this.backGrid, backMaterial);
     this.stripMaterial = foilMaterial(textures.packFront, true);
     this.stripMaterial.side = THREE.DoubleSide;
-    this.strip = sheetMesh(buildGrid(STRIP_COLS, STRIP_ROWS, POUCH.tearV, 1, false), this.stripMaterial);
+    this.strip = sheetMesh(buildGrid(COLS, STRIP_ROWS, POUCH.tearV, 1, false), this.stripMaterial);
     this.pack.add(this.front.mesh, this.back.mesh, this.strip.mesh);
 
-    const surface = foilSurfaceMap(
-      textures.packFront.image as CanvasImageSource & { width: number; height: number },
-    );
-    const emboss = embossTexture();
-    this.foilMaps = [surface, emboss];
     for (const m of [...this.packMaterials, this.stripMaterial]) {
       m.envMap = this.environment;
-      m.envMapIntensity = 0.3;
-      m.metalness = 1;
-      m.roughness = 1;
-      m.metalnessMap = surface;
-      m.roughnessMap = surface;
-      m.bumpMap = emboss;
-      m.bumpScale = 0.3;
+      m.bumpMap = this.emboss;
       m.onBeforeCompile = (shader) => {
         shader.uniforms.glintAt = this.glint.at;
         shader.uniforms.glintStrength = this.glint.strength;
@@ -395,12 +402,22 @@ export class RipScene {
     this.scene.add(this.motes);
 
     this.ribbon = new RibbonMesh(options.font ?? "system-ui, sans-serif");
-    this.getTickerText = options.getTickerText ?? (() => "");
+    this.getRibbon = options.getRibbon ?? (() => undefined);
     this.scene.add(this.ribbon.group);
     this.fragments = new FoilBurst(frontMaterial, this.environment);
     this.impactGlow = sprite(0, 1, accent.clone().lerp(new THREE.Color(0xfff4dc), 0.42).getHex());
     this.impactGlow.position.z = -0.25;
     this.pack.add(this.fragments.group, this.impactGlow);
+    if (process.env.NODE_ENV === "development")
+      this.study = options.study?.({
+        fragments: this.fragments,
+        scene: this.scene,
+        camera: this.camera,
+        pack: this.pack,
+        front: this.front.mesh,
+        back: this.back.mesh,
+        accent,
+      });
 
     this.glass = new THREE.MeshStandardMaterial({
       color: new THREE.Color(0xdcecf0).lerp(accent, 0.12),
@@ -536,7 +553,7 @@ export class RipScene {
       new THREE.MeshBasicMaterial({ map: texture, alphaTest: 0.5, alphaToCoverage: true }),
     );
     front.position.z = ART_Z;
-    const backTexture = plainBackTexture(this.cardAspect, `#${this.accent.getHexString()}`);
+    const backTexture = plainBackTexture(this.cardAspect, `#${this.accent.getHexString()}`, this.backLogo);
     const back = new THREE.Mesh(
       face(true),
       new THREE.MeshBasicMaterial({ map: backTexture, transparent: true, depthWrite: false }),
@@ -602,7 +619,7 @@ export class RipScene {
   private pouchAt(x: number, y: number): { u: number; v: number } | undefined {
     this.pack.updateMatrixWorld(true);
     this.raycaster.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), this.camera);
-    const hit = this.raycaster.intersectObject(this.front.mesh, false)[0];
+    const hit = this.raycaster.intersectObjects([this.front.mesh, this.strip.mesh], false)[0];
     return hit?.uv ? { u: hit.uv.x, v: hit.uv.y } : undefined;
   }
 
@@ -610,12 +627,8 @@ export class RipScene {
     const opened = on && !this.tearable;
     this.tearable = on;
     if (!opened) return;
-    const held = this.heldSwipe;
-    const queued = this.queued;
-    this.heldSwipe = undefined;
-    this.queued = undefined;
-    if (held) this.tear = beginDrag(held);
-    else if (queued) this.ripForPlayer();
+    if (this.pendingTear) this.tear = this.pendingTear;
+    this.pendingTear = undefined;
   }
 
   wake(): void {
@@ -643,37 +656,42 @@ export class RipScene {
     this.tilt.targetY = 0;
   }
 
-  swipeBegin(dx: number): void {
-    if (!this.tearable && this.rippedAtMs === null) {
-      this.heldSwipe = sideOfSwipe(dx);
+  private sealFraction(x: number): number {
+    const line = this.tearLineOnScreen();
+    return (x - line.left) / (line.right - line.left);
+  }
+
+  private startTear(tear: TearControl): void {
+    if (!this.tearable) {
+      if (this.rippedAtMs === null && this.pendingTear?.mode !== "finish") this.pendingTear = tear;
       return;
     }
-    if (!canStartTear(this.tearable, this.tear, this.rippedAtMs !== null)) return;
-    this.tear = beginDrag(sideOfSwipe(dx));
+    if (canStartTear(this.tearable, this.tear, this.rippedAtMs !== null)) this.tear = tear;
+  }
+
+  swipeBegin(dx: number, startX: number): void {
+    this.startTear(beginDrag(sideOfSwipe(dx), this.sealFraction(startX)));
   }
 
   swipeMove(x: number): void {
-    if (this.tear.mode !== "drag") return;
-    const line = this.tearLineOnScreen();
-    this.tear = dragTo(this.tear, (x - line.left) / (line.right - line.left));
+    if (this.pendingTear?.mode === "drag") this.pendingTear = dragTo(this.pendingTear, this.sealFraction(x));
+    else if (this.tear.mode === "drag") this.tear = dragTo(this.tear, this.sealFraction(x));
+  }
+
+  cancelSwipe(): void {
+    if (this.pendingTear?.mode === "drag") this.pendingTear = undefined;
+    if (this.tear.mode === "drag") this.tear = { ...this.tear, mode: "mend" };
   }
 
   swipeEnd(): void {
-    if (this.heldSwipe) {
-      this.heldSwipe = undefined;
-      this.queued = "tap";
-      return;
-    }
-    if (this.tear.mode === "drag") this.tear = letGo(this.tear);
+    if (this.pendingTear?.mode === "drag") {
+      const released = letGo(this.pendingTear);
+      this.pendingTear = released.mode === "finish" ? released : undefined;
+    } else if (this.tear.mode === "drag") this.tear = letGo(this.tear);
   }
 
   ripForPlayer(): void {
-    if (!this.tearable && this.rippedAtMs === null) {
-      this.queued = "tap";
-      return;
-    }
-    if (!canStartTear(this.tearable, this.tear, this.rippedAtMs !== null)) return;
-    this.tear = tap();
+    this.startTear(tap());
   }
 
   skip(): void {
@@ -729,7 +747,17 @@ export class RipScene {
     const e = this.playedMs;
     this.drawPouch(clock.phase, e, dt, since ?? 0);
     this.drawStage(e);
-    this.drawCard(clock.phase, clock.t);
+    const study = this.study?.(
+      e,
+      since === null ? this.tear.front : 1,
+      this.tear.side === "left" ? 1 : -1,
+      this.seconds,
+    );
+    if (study) {
+      this.impactGlow.visible = false;
+      this.moteMaterial.uniforms.uAlpha!.value *= 1 - study.effects;
+    }
+    this.drawCard(clock.phase, clock.t, study?.card);
     this.drawRibbon();
 
     for (const m of [...this.packMaterials, this.stripMaterial]) {
@@ -788,25 +816,27 @@ export class RipScene {
     this.tilt.y = lerp(this.tilt.y, this.tilt.targetY, 1 - Math.exp(-dt * 7));
     const burst = burstAt(e);
     pack.visible = burst.progress < 1;
-    this.fragments.update(burst);
+    if (!this.study) this.fragments.update(burst);
     if (!pack.visible) return;
 
     const state = this.pouchState(e, torn);
-    this.front.mesh.visible = this.back.mesh.visible = !burst.started;
-    if (!burst.started) this.writePouch(state);
+    this.front.mesh.visible = this.back.mesh.visible = !burst.started || !!this.study;
+    if (this.front.mesh.visible) this.writePouch(state);
     this.drawTearLine(state, torn, dt);
 
     const fallMs = torn ? sinceMs : 0;
     stripPositions(
-      STRIP_COLS,
+      COLS,
       STRIP_ROWS,
       this.tear.side,
       torn ? 1 : this.tear.front,
       torn ? clamp01(fallMs / 400) : 0,
       this.strip.positions,
+      state.finger,
     );
     (this.strip.mesh.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
     this.strip.mesh.geometry.computeVertexNormals();
+    this.strip.mesh.geometry.computeBoundingSphere();
     const drop = stripFall(torn ? fallMs - 250 : 0);
     this.strip.mesh.position.set(drop.x, drop.y, drop.z);
     this.strip.mesh.rotation.z = (this.tear.side === "left" ? -1 : 1) * drop.spin;
@@ -886,7 +916,7 @@ export class RipScene {
     setUniform(this.moteMaterial, "uAlpha", 0.22 + 0.2 * building);
   }
 
-  private drawCard(phase: Phase, t: number): void {
+  private drawCard(phase: Phase, t: number, entrance?: Entrance): void {
     const { card } = this;
     const s = this.seconds;
     const e = this.playedMs;
@@ -922,14 +952,19 @@ export class RipScene {
     if (phase === "burst") {
       const k = clamp01((e - BURST_MS) / (NEAREST_MS - BURST_MS));
       const out = 1 - (1 - k) ** 3;
-      card.position.lerpVectors(start.position, nearest, out);
-      card.rotation.set(
-        0.42 * Math.sin(Math.PI * k),
-        Math.PI - 1.15 * (1 - out) ** 1.5,
-        0.9 * (1 - out) ** 1.2,
-      );
-      const w = lerp(0.78 * start.scale, 0.88, out);
-      card.scale.set(w, w, w);
+      if (entrance) {
+        card.position.set(entrance.x, entrance.y, entrance.z);
+        card.rotation.set(entrance.pitch, Math.PI + entrance.yaw, entrance.roll);
+        card.scale.setScalar(entrance.width);
+      } else {
+        card.position.lerpVectors(start.position, nearest, out);
+        card.rotation.set(
+          0.42 * Math.sin(Math.PI * k),
+          Math.PI - 1.15 * (1 - out) ** 1.5,
+          0.9 * (1 - out) ** 1.2,
+        );
+        card.scale.setScalar(lerp(0.78 * start.scale, 0.88, out));
+      }
       edge = 1;
     } else if (phase === "rise") {
       const k = easeInOut(t);
@@ -994,7 +1029,8 @@ export class RipScene {
       card.position.y + Math.sin(sweep) * slabWidth * 0.9,
       card.position.z + 0.5,
     );
-    this.edgeLight.intensity = 6 * edge;
+    // Keep the slab light off the printed foil as the Card comes out.
+    this.edgeLight.intensity = 6 * edge * (entrance ? smooth(BURST_MS, SETTLE_MS, e) : 1);
   }
 
   private drawRibbon() {
@@ -1005,7 +1041,7 @@ export class RipScene {
     if (!ribbon.group.visible) return;
     const { position, scale } = this.card;
     ribbon.group.position.set(position.x, position.y, position.z + ART_Z * scale.x * winding.release);
-    ribbon.setText(this.getTickerText());
+    ribbon.setContent(this.getRibbon());
     ribbon.update(
       winding,
       scale.x,
@@ -1027,12 +1063,15 @@ export class RipScene {
       }
     });
     this.environment.dispose();
-    for (const t of this.foilMaps) t.dispose();
+    this.emboss.dispose();
     this.glass.dispose();
   }
 }
 
-function plainBackTexture(aspect: number, accent: string): THREE.CanvasTexture {
+/** The radius of the accent circle in the middle of the Card's back, in the back texture's 384-pixel width. */
+const BACK_CIRCLE = 82;
+
+function plainBackTexture(aspect: number, accent: string, logo?: HTMLImageElement): THREE.CanvasTexture {
   const w = 384;
   const h = Math.round(w / aspect);
   const canvas = document.createElement("canvas");
@@ -1072,12 +1111,14 @@ function plainBackTexture(aspect: number, accent: string): THREE.CanvasTexture {
     g.strokeRect(px + 10, py + 10, pw - 20, ph - 20);
     const cx = w / 2;
     const cy = py + ph / 2;
+    // The logo fills the circle; the circle's stroke covers its edge.
+    if (logo) drawLogoDisc(g, logo, { cx, cy, r: BACK_CIRCLE });
     g.strokeStyle = accent;
     g.shadowColor = accent;
     g.shadowBlur = 22;
     g.lineWidth = 8;
     g.beginPath();
-    g.arc(cx, cy, 82, 0, Math.PI * 2);
+    g.arc(cx, cy, BACK_CIRCLE, 0, Math.PI * 2);
     g.stroke();
     g.shadowBlur = 0;
   }
@@ -1085,35 +1126,6 @@ function plainBackTexture(aspect: number, accent: string): THREE.CanvasTexture {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
-}
-
-function foilSurfaceMap(image: CanvasImageSource & { width: number; height: number }): THREE.CanvasTexture {
-  const w = 300;
-  const h = Math.round((w * image.height) / image.width);
-  const source = document.createElement("canvas");
-  source.width = w;
-  source.height = h;
-  const sg = source.getContext("2d", { willReadFrequently: true });
-  const out = document.createElement("canvas");
-  out.width = w;
-  out.height = h;
-  const og = out.getContext("2d");
-  if (sg && og) {
-    sg.drawImage(image, 0, 0, w, h);
-    const px = sg.getImageData(0, 0, w, h);
-    const d = px.data;
-    for (let i = 0; i < d.length; i += 4) {
-      const hi = Math.max(d[i] ?? 0, d[i + 1] ?? 0, d[i + 2] ?? 0);
-      const lo = Math.min(d[i] ?? 0, d[i + 1] ?? 0, d[i + 2] ?? 0);
-      const band = hi > 110 && (hi - lo) / hi > 0.5;
-      d[i] = 0;
-      d[i + 1] = band ? 55 : 140; // roughness 0.22 on the band, 0.5 elsewhere
-      d[i + 2] = band ? 230 : 28; // metalness 0.9 on the band, 0.16 elsewhere
-      d[i + 3] = 255;
-    }
-    og.putImageData(px, 0, 0);
-  }
-  return new THREE.CanvasTexture(out);
 }
 
 function embossTexture(): THREE.CanvasTexture {

@@ -1,11 +1,10 @@
 import { isAddress } from "@solana/kit";
 import { fiatCode } from "@/lib/localMoney";
+import { MAX_PREVIEW_DUE } from "@/lib/walletPreview";
 import { type CoinGecko, CoinGeckoUnavailable } from "./coingecko";
 import { createLimiter, limitMessage } from "./limiter";
-import { type Rpc, readVerdicts } from "./tokenVerdicts";
+import { type Rpc, readCreatorHoldings, readVerdicts } from "./tokenVerdicts";
 import { visitorAddress } from "./visitor";
-
-const MAX_DUE = 100_000_000_000n;
 
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
@@ -29,10 +28,11 @@ export function createVerdictsRoute(deps: {
   return async (request: Request): Promise<Response> => {
     const q = new URL(request.url).searchParams;
     const wallet = q.get("wallet") ?? "";
-    const dueText = q.get("due") ?? "";
+    const creator = q.get("view") === "holdings";
+    const dueText = creator ? "0" : (q.get("due") ?? "");
     const currency = q.get("currency") ? fiatCode(q.get("currency")) : "usd";
     if (!isAddress(wallet)) return reply(400, { error: "That is not a Solana wallet address." });
-    if (!/^\d{1,12}$/.test(dueText) || BigInt(dueText) > MAX_DUE)
+    if (!/^\d{1,12}$/.test(dueText) || BigInt(dueText) > MAX_PREVIEW_DUE)
       return reply(400, { error: "The amount due must be whole USDC base units, at most 100,000 USDC." });
     if (!currency) return reply(400, { error: "That currency is not one CoinGecko prices." });
 
@@ -47,6 +47,14 @@ export function createVerdictsRoute(deps: {
     if (!deps.rpc) return reply(503, { error: "This server can't read wallet tokens." });
     coingecko ??= deps.coingecko();
     try {
+      if (creator)
+        return reply(
+          200,
+          await readCreatorHoldings(
+            { wallet, currency, locale: usableLocale(q.get("locale")) },
+            { coingecko, rpc: deps.rpc },
+          ),
+        );
       const report = await readVerdicts(
         {
           wallet,

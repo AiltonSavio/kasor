@@ -117,8 +117,8 @@ describe("the marks of a bet follow the latest read", () => {
 describe("the totals tiles use one money format (QA P15)", () => {
   it("shows Cards value, You owe and Positions in dollars and cents", async () => {
     const { readFileSync } = await import("node:fs");
-    const src = readFileSync(new URL("../src/components/CardsScreen.tsx", import.meta.url), "utf8");
-    expect(src).toContain("formatCents(totals.cards)");
+    const src = readFileSync(new URL("../src/components/YoursTotals.tsx", import.meta.url), "utf8");
+    expect(src).toContain("formatCents(totals.value)");
     expect(src).toContain("formatOwedCents(totals.owed)");
     expect(src).toContain("cents(positions < 0n ? -positions : positions)");
   });

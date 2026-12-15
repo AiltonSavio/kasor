@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Info } from "../src/components/Info";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 // QA P6: the popover opens with a scale(0.96) entrance. Its bounding box is measured while it is that small, so a 300 px
 // popover measured as 288 px and its right edge landed on the screen's edge instead of 12 px inside it. Its layout size
@@ -24,6 +24,31 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   vi.restoreAllMocks();
+});
+
+it("keeps the Deadline explanation clear of inline Loan actions", async () => {
+  await act(async () =>
+    root.render(
+      <main>
+        <Info label="the Deadline">Loan terms</Info>
+        <div className="action-bar">
+          <button type="button">Repay</button>
+        </div>
+      </main>,
+    ),
+  );
+  const trigger = host.querySelector<HTMLButtonElement>(".info-btn");
+  const actions = host.querySelector<HTMLElement>(".action-bar");
+  if (!trigger || !actions) throw new Error("Missing Loan controls");
+  trigger.getBoundingClientRect = () => new DOMRect(300, 300, 24, 24);
+  actions.getBoundingClientRect = () => new DOMRect(12, 360, 366, 90);
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(300);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(120);
+  await act(async () => trigger.click());
+  const panel = host.querySelector<HTMLElement>(".info-pop");
+  if (!panel) throw new Error("Missing Deadline popover");
+  const bottom = Number.parseFloat(panel.style.top) + panel.offsetHeight;
+  expect(bottom).toBeLessThanOrEqual(actions.getBoundingClientRect().top);
 });
 
 describe("the info popover at the screen's right edge", () => {

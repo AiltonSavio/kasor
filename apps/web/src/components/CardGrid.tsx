@@ -1,9 +1,11 @@
 "use client";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { displayName } from "@/lib/cardName";
 import { type PackCardItem as Item, type PackView, packPagesRead } from "@/lib/data/packPages";
 import { mergeByKey } from "@/lib/mergePages";
+import { formatPrice } from "@/lib/packs";
 import { TIERS, tierOf, tierStyle } from "@/lib/rarity";
 import { timeAgo } from "@/lib/timeAgo";
 import { Button } from "./Button";
@@ -11,11 +13,26 @@ import { GridSkeleton } from "./Skeletons";
 
 const pullKey = (i: Item) => `${i.address}|${i.at ?? ""}`;
 const VIEWS = {
-  pulls: { key: pullKey, empty: "No pulls yet. Be the first to rip this pack.", showsTime: true },
-  cards: { key: (i: Item) => i.address, empty: "Nothing to show yet.", showsTime: false },
+  pulls: {
+    heading: "Latest pulls",
+    key: pullKey,
+    empty: "No pulls yet. Be the first to rip this pack.",
+    showsTime: true,
+  },
+  cards: {
+    heading: "Possible pulls",
+    key: (i: Item) => i.address,
+    empty: "No cards to preview right now.",
+    showsTime: false,
+  },
 };
-const money = (v: number | undefined) =>
-  v === undefined ? "" : `$${v.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+
+function CardImage({ image }: { image: string | undefined }) {
+  const [failed, setFailed] = useState(false);
+  if (!image || failed) return <span className="muted">Image unavailable</span>;
+  // biome-ignore lint/performance/noImgElement: Collector Crypt's own card image
+  return <img src={image} alt="" loading="lazy" onError={() => setFailed(true)} />;
+}
 
 export function CardGrid({ code, view }: { code: string; view: PackView }) {
   const read = useInfiniteQuery(packPagesRead(code, view));
@@ -38,19 +55,17 @@ export function CardGrid({ code, view }: { code: string; view: PackView }) {
   const now = new Date();
   return (
     <>
+      <p className="muted inside-line">{VIEWS[view].heading} · Insured value</p>
       <ul className="card-grid content-in">
         {items.map((item) => (
           <li key={VIEWS[view].key(item)} className="grid-card" data-address={item.address}>
             <div className="grid-slab">
-              {item.image ? (
-                // biome-ignore lint/performance/noImgElement: Collector Crypt's own card image
-                <img src={item.image} alt="" loading="lazy" />
-              ) : null}
+              <CardImage key={item.image} image={item.image} />
               {item.tier ? <TierTag tier={item.tier} /> : null}
             </div>
             <span className="grid-name">{displayName(item.name, item.fullName)}</span>
             <span className="grid-value">
-              {money(item.insuredValue)}
+              {item.insuredValue == null ? "Value unknown" : formatPrice(item.insuredValue)}
               {VIEWS[view].showsTime && item.at ? (
                 <span className="muted grid-time">{timeAgo(item.at, now)}</span>
               ) : null}

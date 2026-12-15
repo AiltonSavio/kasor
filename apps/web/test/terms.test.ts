@@ -1,19 +1,21 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { EMAIL_ON } from "../src/lib/emailOn";
-import { MAINNET_RISKS, mainnetTerms, type TermsNames, termsAvailable } from "../src/lib/termsText";
+import { mainnetTerms, riskGroups, type TermsNames, termsAvailable } from "../src/lib/termsText";
 
 const names: TermsNames = {
   product: "Kasor",
   operator: "Ana Example Silva",
   email: "ana@example.com",
-  vault: "Collector Crypt",
   venue: "Phoenix",
 };
-const text = (n: TermsNames = names) =>
-  mainnetTerms(n)
+const LENT = { lending: true, perps: true };
+const text = (n: TermsNames = names, offered = LENT) =>
+  mainnetTerms(n, { offered })
     .flatMap((s) => [s.heading, ...s.paragraphs])
     .join("\n");
+const riskTexts = (offered = LENT) =>
+  riskGroups(names, offered).flatMap((g) => g.risks.map((r) => `${r.title}. ${r.text}`));
 
 describe("the mainnet Terms page exists only with an operator named and the text approved", () => {
   const ok = {
@@ -57,7 +59,7 @@ describe("the mainnet Terms page exists only with an operator named and the text
   });
 });
 
-describe("the mainnet Terms say what the ticket lists", () => {
+describe("the mainnet Terms with lending on say what the ticket lists", () => {
   const all = text();
   it("names the operator, as an individual, with the contact email, and says the app is independent", () => {
     expect(all).toContain("Ana Example Silva");
@@ -88,13 +90,12 @@ describe("the mainnet Terms say what the ticket lists", () => {
   it("states the last-hour rule", () => {
     expect(all).toMatch(/last hour/i);
   });
-  it("says who may not use it: the United States, and South Korea for prediction markets", () => {
+  it("says who may not use it: the United States", () => {
     expect(all).toContain("United States");
-    expect(all).toContain("South Korea");
   });
   it("says the venues' own terms apply, and that Loans are capped", () => {
     expect(all).toMatch(/Phoenix/);
-    expect(all).toMatch(/Collector Crypt's own terms/);
+    expect(all).toMatch(/The vault's own terms/);
     expect(all).toMatch(/\$500/);
     expect(all).toMatch(/\$1,000/);
   });
@@ -107,29 +108,57 @@ describe("the mainnet Terms say what the ticket lists", () => {
   it("has none of the devnet lines", () => {
     expect(all).not.toMatch(/15-minute|simulated|sandbox|devnet|mainnet/i);
   });
-  it("names the product and the vault company only through the names it is given, so one edit changes them", () => {
-    const renamed = text({ ...names, product: "Pledge", vault: "The Vault Co" });
+  it("names the product only through the name it is given, and the vault only by its role", () => {
+    const renamed = text({ ...names, product: "Pledge" });
     expect(renamed).toContain("Pledge");
-    expect(renamed).toContain("The Vault Co");
-    expect(renamed).not.toContain("Collector Crypt");
     expect(renamed).not.toContain("Kasor");
+    expect(renamed).toContain("the vault that holds the Cards");
   });
 });
 
-describe("the mainnet Risks keep every statement of the spec's list", () => {
-  const all = MAINNET_RISKS(names).join("\n");
+describe("the mainnet Terms while Kasor is token-first: no Loan, no trade", () => {
+  const sections = mainnetTerms(names, { offered: { lending: false, perps: false } });
+  const all = sections.flatMap((s) => [s.heading, ...s.paragraphs]).join("\n");
+
+  it("has the token Pack sections and none of the Loan sections", () => {
+    expect(sections.map((s) => s.heading)).toEqual([
+      "Who runs this",
+      "What a token Pack is",
+      "What it costs",
+      "Who may not use it",
+      "Other terms that apply",
+      "Privacy",
+    ]);
+  });
+  it("says nothing about borrowing, a Deadline, a pool or the Venue", () => {
+    expect(all).not.toMatch(/\b(borrow|loan|deadline|pool|forfeit)\w*/i);
+    expect(all).not.toContain("Phoenix");
+  });
+  it("describes the vault by its role, and keeps the Pack Fee", () => {
+    expect(all).toContain("A Pack is bought from the vault that holds the Cards and pays their buyback.");
+    expect(all).toContain("$0.50 when you buy it, and another $0.50 if the Card is sold back");
+    expect(all).toContain(
+      "not endorsed, audited or guaranteed by the vault that holds the Cards or by any token's team.",
+    );
+  });
+  it("is what the Terms say by default, as the site lends nothing", () => {
+    expect(mainnetTerms(names)).toEqual(sections);
+  });
+});
+
+describe("the Risks with lending and the trade on keep every statement of the spec's list", () => {
+  const all = riskTexts().join("\n");
   const phrases: [string, string][] = [
-    ["buyback is a promise", "Collector Crypt's buyback is a promise"],
+    ["buyback is a promise", "the vault's buyback is a promise"],
     ["move, burn or freeze", "move, burn or freeze any Card"],
     ["United States", "Phoenix's terms prohibit people in the United States"],
     ["becomes the operator's", "forfeiture: the Card becomes the operator's"],
     ["last hour", "the last hour: the Pool comes first"],
     ["custody account", "USDC sent to a Custody's receipt account is not a repayment"],
     ["freeze an account", "the USDC issuer can freeze an account"],
-    ["only Collector Crypt's signature", "only Collector Crypt's signature ties a Card to Collector Crypt"],
+    ["only the vault's signature", "only the vault's signature ties a Card to the vault"],
     ["raise the Loan caps", "the admin can raise the caps"],
     ["trust our own service", "the Attestor is trusted for the end of the window"],
-    ["no partnership", "no partnership with Collector Crypt"],
     ["lose the whole amount", "a trade can lose the whole amount drawn"],
   ];
   for (const [needle, why] of phrases) {
@@ -141,16 +170,16 @@ describe("the mainnet Risks keep every statement of the spec's list", () => {
     expect(all).not.toMatch(/15-minute|simulated|sandbox|devnet|mainnet/i);
   });
 
-  it("carries the transfer-rule sentence the owner approved, with the vault company's name from the settings", () => {
-    expect(MAINNET_RISKS(names)).toContain(
-      "Some Cards can only be moved under a transfer rule that Collector Crypt, or the company that publishes the rule, can change at any time. If a change stopped our program from moving your Card, you could not take it back, repay to get it back or give it up until the change was undone, and the dates of your Loan would not wait: once it is undone, a Card whose grace period has ended can become ours at once.",
+  it("carries the transfer-rule sentence the owner approved, the vault named by its role", () => {
+    expect(riskTexts().join("\n")).toContain(
+      "Some Cards can only be moved under a transfer rule that the vault, or the company that publishes the rule, can change at any time. If a change stopped our program from moving your Card, you could not take it back, repay to get it back or give it up until the change was undone, and the dates of your Loan would not wait: once it is undone, a Card whose grace period has ended can become ours at once.",
     );
   });
 
   it("does not say the program pins no collection without saying it does for Cards held under a transfer rule", () => {
-    const line = MAINNET_RISKS(names).find((r) => r.includes("signature ties a Card")) ?? "";
+    const line = riskTexts().find((r) => r.includes("signature ties a Card")) ?? "";
     expect(line).toContain("held under a transfer rule");
-    expect(line).toContain("Collector Crypt's verified collection");
+    expect(line).toContain("the vault's verified collection");
     expect(line).not.toMatch(/The program pins no card collection:/);
   });
 });
@@ -169,7 +198,9 @@ describe("the operator in the config file", () => {
 
 describe("the Privacy section follows the email switch", () => {
   const privacy = (emailOn: boolean) =>
-    (mainnetTerms(names, emailOn).find((s) => s.heading === "Privacy")?.paragraphs ?? []).join("\n");
+    (
+      mainnetTerms(names, { offered: LENT, emailOn }).find((s) => s.heading === "Privacy")?.paragraphs ?? []
+    ).join("\n");
 
   it("with the email off: the first sentence and the contact line, nothing about an email address", () => {
     const text = privacy(false);
@@ -197,6 +228,17 @@ describe("the Privacy section follows the email switch", () => {
   });
 
   it("the Terms page text uses the switch by default", () => {
-    expect(mainnetTerms(names)).toEqual(mainnetTerms(names, EMAIL_ON));
+    expect(mainnetTerms(names, { offered: LENT })).toEqual(
+      mainnetTerms(names, { offered: LENT, emailOn: EMAIL_ON }),
+    );
+  });
+
+  it("says nothing about an email while nothing is lent, whatever the switch", () => {
+    const off = (
+      mainnetTerms(names, { offered: { lending: false, perps: false }, emailOn: true }).find(
+        (s) => s.heading === "Privacy",
+      )?.paragraphs ?? []
+    ).join("\n");
+    expect(off.replace(names.email, "")).not.toMatch(/e-?mail/i);
   });
 });

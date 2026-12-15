@@ -76,6 +76,7 @@ beforeEach(() => {
     now: () => w.now,
     newId: () => (++w.ids).toString(16).padStart(32, "0"),
     purchaseOf: async (id) => w.purchases.get(id),
+    purchaseWithCard: async () => undefined,
     readSale: async (signature) => w.sales.get(signature),
     readSwap: async (signature) => w.swaps.get(signature),
     depositQuote: () =>
@@ -200,6 +201,7 @@ describe("refusals at opening", () => {
       now: () => w.now,
       newId: () => "f".repeat(32),
       purchaseOf: async () => undefined,
+      purchaseWithCard: async () => undefined,
       readSale: async () => undefined,
       readSwap: async () => undefined,
       depositQuote: () => undefined,
@@ -255,10 +257,10 @@ const delivered = { address: CARD, name: "Pikachu PSA 9", imageUrl: "https://img
 
 /** What the pack route does around Kasor's own reservation when the rip comes from a checkout window. */
 const reserve = async (session: string, packType: string, purchaseId: string, purchase = paidPurchase()) => {
-  const refused = await routes.beforeReserve(session, packType);
+  const refused = await routes.beforeReserve(session, packType, purchase.wallet);
   if (refused) return refused;
   w.purchases.set(purchaseId, { ...purchase, payment: "unsigned", packType });
-  return routes.bindPurchase(session, purchaseId);
+  return routes.bindPurchase(session, purchaseId, true, packType);
 };
 
 describe("paying for the pack", () => {
@@ -302,7 +304,9 @@ describe("paying for the pack", () => {
   });
 
   it("refuses an unknown session", async () => {
-    expect(await routes.beforeReserve("f".repeat(32), "pokemon_25")).toMatchObject({ code: "NOT_FOUND" });
+    expect(await routes.beforeReserve("f".repeat(32), "pokemon_25", ANA)).toMatchObject({
+      code: "NOT_FOUND",
+    });
   });
 });
 
@@ -359,6 +363,8 @@ describe("selling the Card", () => {
         "SALE_NOT_FROM_BUYBACK",
       ],
       ["before the session", sale({ blockTime: T0 / 1000 - 3600 }), "SALE_BEFORE_SESSION"],
+      ["without a time on chain", sale({ blockTime: null }), "SALE_UNDATED"],
+      ["paid by the buyback but not signed by it", sale({ signers: [ANA] }), "SALE_NOT_FROM_BUYBACK"],
     ];
     const id = await revealedSession();
     for (const [what, read, code] of cases) {
@@ -391,6 +397,14 @@ describe("selling the Card", () => {
       state: "sold",
       sale: { signature: SALE_1, amount: "31000000" },
     });
+  });
+
+  it("forgets a reported sale the chain refused, so the Player may keep the Card", async () => {
+    const id = await revealedSession();
+    await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1 });
+    w.sales.set(SALE_1, sale({ failed: true }));
+    expect((await call("GET", `/api/checkout/sessions/${id}`)).body.session.salePending).toBeUndefined();
+    expect((await call("POST", `/api/checkout/sessions/${id}/keep`, {})).body.session.state).toBe("kept");
   });
 
   it("counts one sale for one session only", async () => {
@@ -626,7 +640,7 @@ describe("the fee record", () => {
   };
   const rips = (key = KEY, app = "ben-perps") => call("GET", `/api/checkout/rips?app=${app}`, undefined, key);
 
-  it("records each paid rip with its app and half of Kasor's 2% Pack Fee: $0.25 on a $25 pack, $0.50 on $50", async () => {
+  it("records each paid rip with its app and the rip's part of its share: $0.125 on a $25 pack, $0.25 on $50", async () => {
     const first = await paidRip("ben-perps", "p1");
     w.now += MINUTE;
     const second = await paidRip("ben-perps", "p2", "pokemon_50", 50_000_000n);
@@ -646,7 +660,7 @@ describe("the fee record", () => {
           paymentSignature: "Pay-p2",
           packFeeBps: 200,
           packFee: "1000000",
-          share: "500000",
+          share: "250000",
           state: "paid",
         },
         {
@@ -660,11 +674,11 @@ describe("the fee record", () => {
           paymentSignature: "Pay-p1",
           packFeeBps: 200,
           packFee: "500000",
-          share: "250000",
+          share: "125000",
           state: "paid",
         },
       ],
-      share: "750000",
+      share: "375000",
       decimals: 6,
     });
   });
@@ -681,7 +695,7 @@ describe("the fee record", () => {
     const paid = await paidRip("ben-perps", "p1");
     const later = await open();
     await call("POST", `/api/checkout/sessions/${later}/continue`, { into: paid });
-    expect((await rips()).body).toMatchObject({ rips: [{ session: paid }], share: "250000" });
+    expect((await rips()).body).toMatchObject({ rips: [{ session: paid }], share: "125000" });
   });
 
   it("gives each app its own rips only, with its own key", async () => {
@@ -690,7 +704,7 @@ describe("the fee record", () => {
     expect((await rips(OTHER_KEY, "carla-casino")).body).toMatchObject({
       app: "carla-casino",
       rips: [{ pack: "pokemon_25" }],
-      share: "250000",
+      share: "125000",
     });
     expect(await rips(OTHER_KEY, "ben-perps")).toMatchObject({ status: 401, body: { code: "WRONG_KEY" } });
     expect(await rips("")).toMatchObject({ status: 401, body: { code: "WRONG_KEY" } });
@@ -702,8 +716,8 @@ describe("the fee record", () => {
     await paidRip("carla-casino", "p2", "pokemon_25", 25_000_000n);
     const record = await routes.record();
     expect(record.map((r) => [r.app, r.share])).toEqual([
-      ["carla-casino", "250000"],
-      ["ben-perps", "250000"],
+      ["carla-casino", "125000"],
+      ["ben-perps", "125000"],
     ]);
   });
 });
@@ -819,6 +833,25 @@ describe("swapping the sale into the deposit token", () => {
     expect((await call("GET", `/api/checkout/sessions/${id}`)).body.session.swap).toBeUndefined();
   });
 
+  it("places a swap after the sale by slot when the sale's slot is known", async () => {
+    const id = await revealedSession();
+    w.sales.set(SALE_1, sale({ slot: 500n }));
+    await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1 });
+    w.swaps.set(SWAP_1, swap({ slot: 500n }));
+    expect(await report(id)).toMatchObject({ status: 400, body: { code: "SWAP_BEFORE_SALE" } });
+    w.swaps.set(SWAP_1, swap({ slot: 501n }));
+    expect(await report(id)).toMatchObject({ status: 200 });
+  });
+
+  it("refuses as a swap a transaction that is another checkout's sale", async () => {
+    const id = await soldSession();
+    const other = await revealedSession("ben-perps", "p2");
+    w.sales.set(SALE_2, sale());
+    await call("POST", `/api/checkout/sessions/${other}/sold`, { signature: SALE_2 });
+    w.swaps.set(SALE_2, swap());
+    expect(await report(id, SALE_2)).toMatchObject({ status: 409, body: { code: "SWAP_USED" } });
+  });
+
   it("keeps an amount above the largest signed 64-bit integer, as a token's base units can be", async () => {
     const id = await soldSession();
     const huge = 2n ** 64n - 1n;
@@ -889,6 +922,7 @@ describe("a checkout file from before the deposit token and the fee record", () 
       newId: () => "",
       purchaseOf: async () =>
         paidPurchase({ packType: "pokemon_25", price: 25_000_000n, signature: "Pay-old" }),
+      purchaseWithCard: async () => undefined,
       readSale: async () => undefined,
       readSwap: async () => undefined,
       depositQuote: () => undefined,
@@ -897,5 +931,48 @@ describe("a checkout file from before the deposit token and the fee record", () 
     // The share is recorded from the fee record on: a rip bound before it carries no Pack Fee rate and owes nothing.
     expect(await older.record("ben-perps")).toEqual([]);
     store.close();
+  });
+});
+it("keeps the real USDC and a separate sale-time deposit on the claimed receipt", async () => {
+  registry = [{ ...perps, depositToken: SOL }, casino];
+  const id = await revealedSession();
+  w.sales.set(SALE_1, sale());
+  const result = await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1 });
+  const rehearsedSwap = { rehearsed: true, mint: SOL, amount: "430555555", decimals: 9 };
+  expect(result.body.session.rehearsedSwap).toEqual(rehearsedSwap);
+  w.prices = false;
+  expect((await call("POST", `/api/checkout/sessions/${id}/claim`, {}, KEY)).body.receipt).toMatchObject({
+    sale: { amount: "31000000" },
+    swap: null,
+    rehearsedSwap,
+    deposit: { mint: SOL, amount: "430555555", decimals: 9 },
+  });
+});
+
+it("holds the App claim until the sale has a token amount, including after a pending sale", async () => {
+  registry = [{ ...perps, depositToken: SOL }, casino];
+  const id = await revealedSession();
+  const path = `/api/checkout/sessions/${id}`;
+  await call("POST", `${path}/sold`, { signature: SALE_1 });
+  w.prices = false;
+  w.sales.set(SALE_1, sale());
+  const pending = (await call("GET", path)).body.session;
+  expect(pending).toMatchObject({
+    state: "sold",
+    sale: { amount: "31000000", signature: SALE_1 },
+    rehearsalPending: true,
+  });
+  expect(await call("POST", `${path}/claim`, {}, KEY)).toMatchObject({
+    status: 409,
+    body: { code: "SWAP_PENDING" },
+  });
+  w.prices = true;
+  const priced = (await call("GET", path)).body.session;
+  expect(priced.rehearsalPending).toBeUndefined();
+  expect(priced.rehearsedSwap).toMatchObject({ mint: SOL, amount: "430555555", rehearsed: true });
+  w.prices = false;
+  expect(await call("POST", `${path}/claim`, {}, KEY)).toMatchObject({
+    status: 200,
+    body: { receipt: { deposit: { mint: SOL, amount: "430555555" }, swap: null } },
   });
 });

@@ -4,15 +4,19 @@ One term per thing.
 
 | Term | Meaning |
 |---|---|
+| Vault | Collector Crypt, as a Player reads it: the company that sells the Packs, holds the Cards' records and pays the buyback. Every screen, the Terms and the Risks name it by this role and never by its name until it agrees in writing; the checkout window still calls it the pack seller. |
 | Card | A Collector Crypt asset (Metaplex Core) that its gacha sent out. |
 | Pack | One pull from a Collector Crypt gacha machine, bought at a fixed price. It yields one Card. |
-| Pouch | The engraved foil art a Pack wears, one per price: its colour stands for the price, and a scene category's oval is printed in it. |
+| Pouch | The foil art a Pack wears. Its picture shows the Pack type and its colour shows the price. The disc holds a logo or seal, with the name above and the Pack type and price below. |
 | Pack Fee | Our share of a Pack's price on a machine we adopted from Collector Crypt. It comes out of the Pack's expected card value. |
 | Reveal | The screen right after a pack is opened, where the Player chooses what to do with the Card. |
 | App | Another site registered by hand to offer Packs at its deposit: an id, a name, its return addresses, its colours, its Packs and the hash of its server key. Its deposit is the App's own, not Kasor's Deposit: the window's "Sell and deposit" button names it, and the code says `credit` for what an App adds to its account. |
-| Deposit token | The token an App takes deposits in, when not USDC: one mint named at registration. The window shows the sale's worth in it at CoinGecko's price and, on mainnet, offers a swap into it after the sale. |
-| App share | Half of Kasor's Pack Fee on a Pack paid through an App's checkout, recorded with the rip and paid to the App by hand. Recorded at 2% of the price for every paid rip, also on a Pack that carries no Pack Fee yet. |
-| Checkout session | One Player's Pack bought in Kasor's window for one App: opened, paid, revealed, then sold, kept or abandoned. It ends sold only on a sale the server read from the chain, and the App reads it with its key. |
+| Deposit token | The token an App takes deposits in, when not USDC: one mint named at registration. Sell and deposit returns the token amount to the App. Devnet rehearses this swap at CoinGecko's price. |
+| Destination token | The Solana token a Player wants to end up with when they open a Pack for it, named by its mint, never its ticker. An automatic mint page offers USDC and the Destination token where supported. Payment never changes the destination, and nothing about the token stops a Rip: a Pack is paid in USDC. Whether a Card's sale can be swapped into it is asked at that sale, for that sale's size. |
+| App share | Half of Kasor's Pack Fee on a Pack paid through an App's checkout, owed in two parts as Kasor is paid: half of it for the rip, half once the Card is sold. Recorded with the rip, also on a Pack that carries no Pack Fee yet, and paid to the App by hand. |
+| Owner share | The same share, owed to the owner of the published token page a Pack was opened from: the page's owner when the Pack was reserved. |
+| Checkout session | One Player's Pack bought through Kasor's checkout: opened, paid, revealed, then sold, kept or abandoned. It ends sold only on a sale the server read from the chain; a public session that ended kept still ends sold when its Card is sold later. An App's session is opened and read with the App's key; a public session has no App: the Player opens it for her own wallet and destination, and holds its secret. |
+| Destination | The token a public checkout session swaps the sale's USDC into, fixed at opening; none means the Player keeps USDC. The swap is issued by Kasor, signed by her wallet and sent by the server, and counts only once the finalized chain shows it. |
 | Buyback Window | The time after the gacha sent a Card during which Collector Crypt buys it back: 72 hours on mainnet, 30 days on devnet. Collector Crypt reports its end as `buybackExpiresAt`. |
 | Buyback Price | The USDC Collector Crypt pays for a Card, a set share of its insured value. |
 | Quote | Collector Crypt's signed offer to buy one Card from one named seller at one price. It lives 600 seconds. |
@@ -25,6 +29,7 @@ One term per thing.
 | Draw plan | What a Draw settles on before any money moves: its fee and its Deadline, or the reason it is refused. |
 | Borrow session | One Player's run from the Deposit, through the Quote, the Attestor and the Draw, to the Position it funds. It can be left and continued. |
 | Reclaim | Pay back what is owed, if anything, and get the Card back. On screen, and in everything a Player reads, it is called Repay; the program, the SDK and the code keep `reclaim` as the instruction's name. |
+| Sell for the token | The gold action on a Card bought from a token's Packs: one tap sells the Card through its checkout, then Kasor quotes the swap of the whole sale into the Destination and the wallet is asked to approve it. It is offered only where the token has a price and a live route; a quote that pays more than 5% under the amount the button showed waits for her to read it. A refused or expired swap leaves the USDC. On devnet the sale pays USDC and the checkout records a rehearsed swap at CoinGecko's price. The sold screen and Sold history show the same token receipt as on mainnet. |
 | Settle | Sell the Card to Collector Crypt, repay the Pool and pay the Player the rest: to the Player's wallet when the Player settles, to the Player's Claim account when anyone else does. |
 | Claim account | A USDC account the program holds for one Player, at one fixed address. A Settle by someone else pays the Player's share into it. |
 | Collect | The Player moves the balance of their Claim account to their wallet. |

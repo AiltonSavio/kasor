@@ -5,12 +5,11 @@ export type PurchaseList = { network: string; wallet: string; seq: number; purch
 export const LAST_STILL_OPENING = "Your last pack is still opening.";
 
 const CONFIRMING =
-  "Your last pack is still being confirmed. If the payment went through, it will appear here as soon as Collector Crypt opens it.";
-const CONFIRMED =
-  "Your last payment is confirmed. The pack will appear here as soon as Collector Crypt opens it.";
+  "Your last pack is still being confirmed. If the payment went through, it will appear here as soon as the vault opens it.";
+const CONFIRMED = "Your last payment is confirmed. The pack will appear here as soon as the vault opens it.";
 const NOT_OPENED =
-  "Collector Crypt did not open this pack in time. We are checking with them. Keep your payment's link:";
-const REFUNDED = "Collector Crypt refunded this pack.";
+  "The vault did not open this pack in time. We are checking with it. Keep your payment's link:";
+const REFUNDED = "The vault refunded this pack.";
 const SHOW_PAYMENT_AFTER_MS = 10 * 60_000;
 
 export function purchaseNotice(
@@ -90,6 +89,42 @@ export function leftTheWallet(read: {
 }): boolean {
   if (read.deliveredAgoMs < SETTLED_MS || read.owner === undefined) return false;
   return read.owner !== read.wallet && read.loanPlayer !== read.wallet;
+}
+
+/** What the chain's two reads of a delivered Card say so far: its record and the Loan on it, if any. */
+export type DeliveredRead =
+  | { owner: string | undefined; loanPlayer: string | undefined; at: number }
+  | "reading"
+  | "failed";
+
+/** The read of a delivered Card from its two queries: answered only when both are, failed when either gave up. */
+export function deliveredRead(
+  info: { data: { owner: string | undefined } | undefined; isError: boolean; dataUpdatedAt: number },
+  loan: { data: { player: string } | null | undefined; isError: boolean },
+): DeliveredRead {
+  if (info.data && loan.data !== undefined)
+    return { owner: info.data.owner, loanPlayer: loan.data?.player, at: info.dataUpdatedAt };
+  return info.isError || loan.isError ? "failed" : "reading";
+}
+
+/**
+ * Whether Your Cards lists a delivered Card as from its Pack. While the reads that say whose it is are out it is not
+ * listed, or a Card that left days ago would show for the moment they take. A Card delivered in the minute before the
+ * screen opened is listed at once: no read could say it left yet (and the choice is made once, from when the screen
+ * opened, so the Card never goes and comes back). A read that failed lists it: only the chain takes a Card off the list.
+ */
+export function deliveredCard(d: {
+  wallet: string;
+  deliveredAt: number;
+  openedAt: number;
+  read: DeliveredRead;
+}): "reading" | "left" | "here" {
+  if (d.read === "failed") return "here";
+  if (d.read === "reading") return d.openedAt - d.deliveredAt < SETTLED_MS ? "here" : "reading";
+  const { owner, loanPlayer, at } = d.read;
+  return leftTheWallet({ wallet: d.wallet, owner, loanPlayer, deliveredAgoMs: at - d.deliveredAt })
+    ? "left"
+    : "here";
 }
 
 export function cardFinal(purchases: readonly PurchaseView[] | undefined, card: string): boolean {

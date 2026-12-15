@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { drawTape, RING_COLOURS, TAPE_ASPECT } from "@/lib/rip3d/ring";
+import { drawTape, RING_COLOURS, TAPE_ASPECT, type TapeContent } from "@/lib/rip3d/ring";
 import { ribbonVerts, type Winding } from "@/lib/rip3d/winding";
 
 export class RibbonMesh {
@@ -10,10 +10,10 @@ export class RibbonMesh {
   private readonly uvs = new THREE.BufferAttribute(new Float32Array((this.segments + 1) * 4), 2);
   private readonly canvas = document.createElement("canvas");
   private readonly texture: THREE.CanvasTexture;
-  private text = "";
+  private printed: string | undefined;
 
   constructor(private readonly font: string) {
-    drawTape("", font, this.canvas);
+    drawTape(undefined, font, this.canvas);
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.anisotropy = 4;
@@ -37,10 +37,11 @@ export class RibbonMesh {
     this.group.visible = false;
   }
 
-  setText(text: string) {
-    if (this.text === text) return;
-    this.text = text;
-    drawTape(text, this.font, this.canvas);
+  /** Prints the tape again only when its words or mark changed: a plain band until the ribbon is known. */
+  setContent(content: TapeContent | undefined) {
+    if (this.printed === content?.key) return;
+    this.printed = content?.key;
+    drawTape(content, this.font, this.canvas);
     this.texture.needsUpdate = true;
   }
 

@@ -170,7 +170,7 @@ describe("no failure after Secure your Card falls to the generic text", () => {
           throw foreign();
         };
       },
-      "We could not get Collector Crypt's price for your Card.",
+      "We could not get the vault's price for your Card.",
     ],
     [
       "the Attestor's answer cannot be read",

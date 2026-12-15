@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import type { RibbonFrom } from "@/lib/data/ribbon";
 import { glowClass, type PositionState } from "@/lib/position";
 import { CardImage } from "./CardImage";
 
@@ -11,7 +12,7 @@ export function GlowSlab({
   name,
   state,
   className = "",
-  ring = false,
+  ribbonFrom,
   hero = false,
 }: {
   card: string;
@@ -19,18 +20,19 @@ export function GlowSlab({
   name: string;
   state?: PositionState;
   className?: string;
-  ring?: boolean;
+  /** The ribbon round the Card, and where it learns its token; no ribbon without it. */
+  ribbonFrom?: RibbonFrom;
   hero?: boolean;
 }) {
   return (
     <div
-      className={`glow-slab ${glowClass(state)} ${ring ? "has-ring" : ""} ${className}`.trim()}
+      className={`glow-slab ${glowClass(state)} ${ribbonFrom ? "has-ring" : ""} ${className}`.trim()}
       data-vt-hero={hero ? "" : undefined}
     >
       <CardImage card={card} url={url} name={name} />
-      {ring ? (
+      {ribbonFrom ? (
         <Suspense fallback={null}>
-          <TickerRing />
+          <TickerRing from={ribbonFrom} />
         </Suspense>
       ) : null}
     </div>

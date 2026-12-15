@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { pressOnArrival } from "@/lib/arrivalPress";
@@ -20,6 +20,7 @@ import { answerParts, FILL_MINUTES, formatPrice, formatWait } from "@/lib/packSp
 import type { Pack } from "@/lib/packs";
 import { splitPath } from "@/lib/routes";
 import { ticketPath } from "@/lib/ticketAddress";
+import { swapsOn } from "@/lib/tokenSwap";
 import type { AppWallet } from "@/lib/wallet/types";
 import { AnswerLabel } from "./AnswerLabel";
 import { Button } from "./Button";
@@ -37,6 +38,7 @@ export function SplitPanel({
   filling,
   now,
   payFixture,
+  context,
 }: {
   pack: Pack;
   questions: QuestionPrices[];
@@ -44,18 +46,28 @@ export function SplitPanel({
   now: number;
   /** A fixture screen's wallet balance, limits and Cards, in place of reading them. */
   payFixture?: SplitPayFixture;
+  context?: import("@/lib/tokenPack/community").SplitContext | undefined;
 }) {
+  const client = useQueryClient();
   const { wallet, openConnect } = useWallet();
   const router = useRouter();
   const [chosen, setChosen] = useState<SplitQuestionId>();
   const [answer, setAnswer] = useState<number>();
-  const [busy, setBusy] = useState(false);
+  const [submitted, setSubmitted] = useState<{
+    question: QuestionPrices;
+    offer: ReturnType<typeof splitOffer>;
+    picked: number;
+  }>();
+  const busy = submitted !== undefined;
   const [payPick, setPayPick] = useState<PaySource | undefined>(payFixture?.picked);
-  const liveYours = useYours(payFixture ? undefined : wallet?.address);
+  const liveYours = useYours(context || payFixture ? undefined : wallet?.address);
   const yoursRead = payFixture
     ? { ...liveYours, yours: payFixture.held ? { held: payFixture.held } : undefined }
     : liveYours;
-  const limitsRead = useQuery({ ...loanLimitsRead(), enabled: !payFixture && wallet !== undefined });
+  const limitsRead = useQuery({
+    ...loanLimitsRead(),
+    enabled: !context && !payFixture && wallet !== undefined,
+  });
   const limits: Limits | undefined = payFixture?.limits ?? limitsRead.data?.limits;
   const limitsFailed = limitsRead.isError;
   const loadLimits = () => void limitsRead.refetch();
@@ -64,7 +76,7 @@ export function SplitPanel({
   const liveBalance = useUsdcBalance(wallet?.address, !payFixture).balance;
   const balance = payFixture ? payFixture.balance : liveBalance;
 
-  const question = questions.find((q) => q.id === chosen) ?? questions[0];
+  const question = submitted?.question ?? questions.find((q) => q.id === chosen) ?? questions[0];
   if (!question) {
     return (
       <div className="split-panel">
@@ -72,22 +84,36 @@ export function SplitPanel({
       </div>
     );
   }
-  const offer = splitOffer({ prices: question, open: filling, me: wallet?.address, now });
-  const firstFree = offer.answers.findIndex((a) => !a.taken);
-  const picked = answer !== undefined && !offer.answers[answer]?.taken ? answer : firstFree;
+  const offer =
+    submitted?.offer ??
+    splitOffer({
+      walletOnly: context ? balance : undefined,
+      prices: question,
+      open: filling,
+      me: wallet?.address,
+      now,
+    });
+  const affordable = offer.answers.findIndex(
+    (a) => !a.taken && context && balance !== undefined && BigInt(a.price) <= balance,
+  );
+  const firstFree = affordable >= 0 ? affordable : offer.answers.findIndex((a) => !a.taken);
+  const picked =
+    submitted?.picked ??
+    (answer !== undefined && offer.answers[answer] && !offer.answers[answer].taken ? answer : firstFree);
   const pick = offer.answers[picked];
   const price = pick ? BigInt(pick.price) : 0n;
   const short = balance !== undefined && balance < price ? price - balance : undefined;
-  const pay = limits
-    ? payOptions({
-        balance,
-        price,
-        cards: yoursRead.yours?.held ?? [],
-        limits,
-        picked: payPick,
-        now: BigInt(now),
-      })
-    : undefined;
+  const pay =
+    !context && limits
+      ? payOptions({
+          balance,
+          price,
+          cards: yoursRead.yours?.held ?? [],
+          limits,
+          picked: payPick,
+          now: BigInt(now),
+        })
+      : undefined;
   const chosenCard = pay?.chosen.kind === "card" ? pay.chosen.card : undefined;
   const borrowWith = pay?.cards.find((c) => c.reveal.card.address === chosenCard);
   const seat =
@@ -97,13 +123,20 @@ export function SplitPanel({
 
   async function take() {
     if (!wallet || !pick) return;
-    setBusy(true);
+    setSubmitted({ question, offer, picked });
     setError(undefined);
     try {
       let split = offer.kind === "join" ? offer.split.address : undefined;
-      if (offer.kind === "join") await joinSplitWithWallet(wallet, offer.split, picked);
+      if (offer.kind === "join")
+        await joinSplitWithWallet(
+          wallet,
+          offer.split,
+          picked,
+          context ? { client, storefront: context } : undefined,
+        );
       else
         split = await openSplitWithWallet(wallet, {
+          ...(context && { context, price: pick.price }),
           machine: pack.code,
           question: question.id,
           answer: picked,
@@ -112,38 +145,34 @@ export function SplitPanel({
       if (split) router.push(splitPath(split));
     } catch (e) {
       setError(e instanceof Error ? e.message : "The split could not be joined.");
-      setBusy(false);
+      setSubmitted(undefined);
     }
   }
 
   return (
     <div className="split-panel">
-      <fieldset className="split-questions" aria-label="Question">
-        {questions.map((q) => (
-          <Button
-            key={q.id}
-            size="chip"
-            aria-pressed={q.id === question.id}
-            selected={q.id === question.id}
-            className="split-question"
-            disabled={busy}
-            onClick={() => {
-              setChosen(q.id);
-              setAnswer(undefined);
-            }}
-          >
-            <SplitIcon name={q.id} size={22} />
-            <span className="split-question-words">{q.title.replace(/ (?=\d)/g, "\u00a0")}</span>
-          </Button>
-        ))}
-      </fieldset>
-      {offer.kind === "join" ? (
-        <p className="split-joining">
-          <SplitIcon name="clock" size={18} />
-          {offer.split.answers.filter((a) => a.holder).length} of {offer.answers.length} taken ·{" "}
-          {formatWait(offer.fillsIn)} left
-        </p>
-      ) : null}
+      <label className="split-question">
+        <SplitIcon name={question.id} size={22} />
+        <select
+          aria-label="Question"
+          value={question.id}
+          disabled={busy}
+          onChange={(event) => {
+            setChosen(event.target.value as SplitQuestionId);
+            setAnswer(undefined);
+          }}
+        >
+          {questions.map((q) => (
+            <option key={q.id} value={q.id}>
+              {q.title}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className={offer.kind === "join" ? "split-joining" : "split-count"}>
+        {offer.answers.filter((a) => a.taken).length} of {offer.answers.length} seats taken
+        {offer.kind === "join" ? ` · ${formatWait(offer.fillsIn)} left` : null}
+      </p>
       <fieldset className="split-answers" aria-label="Answer">
         {offer.answers.map((a, i) => (
           <button
@@ -155,34 +184,21 @@ export function SplitPanel({
             onClick={() => setAnswer(i)}
           >
             {i === picked ? (
-              <svg
-                className="split-check"
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                aria-hidden="true"
-              >
-                <path
-                  d="M5 12.5l4.5 4.5L19 7.5"
-                  stroke="currentColor"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                />
-              </svg>
-            ) : (
-              <span className="split-check" aria-hidden="true" />
-            )}
+              <span className="split-check">
+                <SplitIcon name="check" size={18} />
+                <span className="visually-hidden">Selected</span>
+              </span>
+            ) : null}
             <AnswerLabel className="split-answer-label" label={a.label} />
-            <span className="split-answer-price">{a.taken ? "Taken" : formatPrice(BigInt(a.price))}</span>
-            <span className="split-answer-odds">{a.odds}%</span>
-            <span className="split-answer-bar" aria-hidden="true">
-              <span className="split-answer-fill" style={{ width: `${a.odds}%` }} />
+            <span className="split-answer-price">
+              {a.taken ? "Taken · " : null}
+              {formatPrice(BigInt(a.price))}
             </span>
+            <span className="split-answer-odds">{a.odds}% chance</span>
           </button>
         ))}
       </fieldset>
-      {wallet ? (
+      {wallet && !context ? (
         <PayWith
           pay={pay}
           balance={balance}
@@ -208,7 +224,7 @@ export function SplitPanel({
           {error}
         </p>
       ) : null}
-      {wallet && pick && !borrowWith ? (
+      {!context && wallet && pick && !borrowWith ? (
         <PayWithToken
           wallet={wallet}
           offer={offer}
@@ -258,7 +274,7 @@ export function SplitPanel({
         <Button
           variant="primary"
           className="split-take"
-          disabled={!pick || busy}
+          disabled={!pick || busy || (!!context && balance === undefined)}
           pending={busy}
           onClick={() => void take()}
         >
@@ -282,7 +298,6 @@ export function SplitPanel({
 /**
  * T4: a text link above the confirm button that pays the seat's own USDC price with a token the Player holds. A member's seat
  * is one approval (the swap, then `join_split`); the opener's is two (the swap, then the server's co-signed `open_split`).
- * Devnet has no swap market: it shows the tokens, their live price and verdicts, and marks the payment mainnet only.
  */
 const SWAP_USDC_KEPT = "Your USDC from the swap is in your wallet.";
 const OPEN_UNCONFIRMED =
@@ -308,7 +323,7 @@ function PayWithToken({
   onTaken: (split: string) => void;
 }) {
   const [failed, setFailed] = useState<string>();
-  const payable = NETWORK === "mainnet";
+  const payable = swapsOn(NETWORK);
   const tokenPay = useTokenPay(
     offer.kind === "join"
       ? {

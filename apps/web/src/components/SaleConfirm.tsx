@@ -25,6 +25,7 @@ export function SaleConfirm({
   onBack: () => void;
 }) {
   const words = ask?.phase === "ready" ? saleConfirmWords(ask.offer.split) : undefined;
+  const expiry = ask?.phase === "ready" ? new Date(ask.offer.expiresAt * 1000) : undefined;
   return (
     <Dialog open={ask !== undefined} title="Sell this Card?" onClose={selling ? () => {} : onBack}>
       <div className="sale-confirm">
@@ -52,10 +53,19 @@ export function SaleConfirm({
               </div>
             </dl>
             {words?.exact ? <p className="confirm-exact">{words.exact}</p> : null}
+            {expiry ? (
+              <p className="confirm-exact">
+                Offer expires at{" "}
+                <time dateTime={expiry.toISOString()}>
+                  {expiry.toLocaleTimeString(undefined, { timeZoneName: "short" })}
+                </time>
+                . We check the price again if needed.
+              </p>
+            ) : null}
             <p className="muted confirm-note" role="status">
               {words
                 ? `${ask?.phase === "ready" && ask.changed ? "The price changed while you were reading. These are the figures now. " : ""}${words.note}`
-                : "Asking Collector Crypt what it pays for this Card now."}
+                : "Asking the vault what it pays for this Card now."}
             </p>
           </>
         )}

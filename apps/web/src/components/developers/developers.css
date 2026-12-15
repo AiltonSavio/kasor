@@ -1,27 +1,33 @@
-/* The page for developers: Kasor's ground, a wide hero, the agent line, three short columns and two code cards. */
+/* The page for developers: the words and the checkout window side by side, three numbered steps with their code, the fit tiles. */
 .dev {
   display: grid;
-  gap: 28px;
+  gap: 56px;
   padding: 28px 0 56px;
 }
 
-.dev p a {
+.dev-note a {
   color: var(--brass-pale);
+}
+
+.dev-hero {
+  display: grid;
+  gap: 32px;
+  align-items: center;
 }
 
 .dev-title {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: clamp(44px, 10vw, 88px);
+  font-size: clamp(44px, 5.6vw, 76px);
   line-height: 1;
 }
 
 .dev-lead {
-  max-width: 34em;
-  margin: 14px 0 0;
-  font-size: clamp(17px, 2.4vw, 22px);
-  line-height: 1.4;
+  max-width: 30em;
+  margin: 16px 0 0;
+  font-size: clamp(17px, 2.2vw, 20px);
+  line-height: 1.45;
 }
 
 .dev-actions {
@@ -29,107 +35,323 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  margin-top: 22px;
+  margin-top: 24px;
 }
 
 .dev-note {
-  margin: 8px 0 0;
+  margin: 10px 0 0;
   color: var(--muted);
   font-size: 14px;
   line-height: 1.45;
 }
 
-.dev-agent {
-  padding: 18px;
-  border: 1px solid var(--tile-line);
-  border-radius: var(--radius-tile);
-  background: var(--tile);
+/* The checkout window, drawn by the window's own component; on a phone it stands in a phone's frame. */
+.dev-show {
+  margin: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.dev-show-stage {
+  position: relative;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.dev-app {
+  display: none;
+}
+
+.dev-window {
+  width: min(100%, 340px);
+  overflow: hidden;
+  border: 8px solid #1a1f27;
+  border-radius: 36px;
+  box-shadow:
+    0 0 0 1px #2c3440,
+    0 30px 80px rgb(124 92 255 / 0.14);
+}
+
+/* The three steps: a numbered title, the code under it. */
+.dev-steps {
+  display: grid;
+  gap: 44px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.dev-steps > li {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  counter-increment: step;
 }
 
 .dev-h2 {
+  display: flex;
+  align-items: center;
+  gap: 14px;
   margin: 0;
   font-family: var(--font-display);
   font-weight: 400;
   font-size: clamp(26px, 5vw, 36px);
+  line-height: 1.1;
 }
 
-.dev-h3 {
-  margin: 0 0 6px;
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: 24px;
-}
-
-.dev-prompt {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 12px;
-  padding: 10px 10px 10px 14px;
-  border-radius: 10px;
-  background: var(--ground);
-  border: 1px solid var(--hairline);
-}
-
-.dev-prompt code {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font:
-    14px / 1.45 ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    monospace;
-}
-
-.dev-fit {
+.dev-steps .dev-h2::before {
+  content: counter(step);
+  flex: none;
   display: grid;
-  gap: 20px;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 600;
 }
 
-.dev-fit p {
-  margin: 0;
-  line-height: 1.45;
+.dev-steps .dev-note {
+  margin: -4px 0 0;
 }
 
-.dev-code {
-  display: grid;
-  gap: 16px;
+/* A block of code: coloured, wrapped under each line's own indent, its Copy at the top right. */
+.dev-block {
+  position: relative;
   min-width: 0;
-}
-
-.dev-code figure {
-  min-width: 0;
-  margin: 0;
   border: 1px solid var(--tile-line);
   border-radius: 12px;
   background: var(--tile);
   overflow: hidden;
 }
 
-.dev-code figcaption {
-  padding: 10px 14px;
-  font-weight: 600;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.dev-code pre {
+.dev-block pre {
   margin: 0;
-  padding: 14px;
-  overflow-x: auto;
+  padding: 18px 92px 18px 18px;
   font:
-    13px / 1.5 ui-monospace,
+    14px / 1.6 ui-monospace,
     SFMono-Regular,
     Menlo,
     monospace;
+  font-variant-ligatures: none;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  color: var(--ice);
+}
+
+.dev-line {
+  display: block;
+  padding-left: calc((var(--indent) + 2) * 1ch);
+  text-indent: calc((var(--indent) + 2) * -1ch);
+}
+
+.dev-line[hidden] {
+  display: none;
+}
+
+/* The indent never wraps: a long string moves to the next line whole, not after a blank one. */
+.dev-indent {
+  white-space: pre;
+}
+
+.dev-block-plain pre {
+  padding-block: 16px;
+}
+
+/* On a phone the code takes the block's whole width, under its Copy. */
+@media (max-width: 599px) {
+  .dev-block pre {
+    padding: 54px 14px 16px;
+    font-size: 13px;
+  }
+}
+
+.dev-block-copy {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+
+.dev-block-foot {
+  display: flex;
+  justify-content: center;
+  padding: 6px;
+  border-top: 1px solid var(--hairline);
+}
+
+.tk-keyword {
+  color: #9fb0ff;
+}
+
+.tk-string {
+  color: #a6d4a9;
+}
+
+.tk-call {
+  color: #8cc4ee;
+}
+
+.tk-comment {
+  color: #7b8796;
+  font-style: italic;
+}
+
+/* Who it suits, who it does not, and the share, each a tile with its own worked figure. */
+.dev-fit {
+  display: grid;
+  gap: 16px;
+}
+
+.dev-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  border: 1px solid var(--tile-line);
+  border-radius: var(--radius-tile);
+  background: var(--tile);
+}
+
+.dev-tile p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.dev-h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.1;
+}
+
+.dev-tile .dev-sum {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: end;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 1;
+}
+
+.dev-sum small {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 13px;
+}
+
+.dev-sum > span[aria-hidden] {
+  padding-bottom: 2px;
+  color: var(--muted);
+  font-size: 22px;
+}
+
+.dev-share {
+  font-size: 17px;
+}
+
+.dev-share-amount {
+  font-family: var(--font-display);
+  font-size: 56px;
+  line-height: 1;
+  color: var(--ivory);
 }
 
 @media (min-width: 900px) {
-  .dev-fit {
-    grid-template-columns: repeat(3, 1fr);
+  .dev-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
   }
 
-  .dev-code {
-    grid-template-columns: 1fr 1fr;
+  .dev-show-stage {
+    justify-content: flex-end;
+    align-items: center;
+  }
+
+  .dev-app {
+    position: absolute;
+    left: -16px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: block;
+    width: calc(100% + 16px);
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--app-text) 14%, transparent);
+    border-radius: 14px;
+    background: var(--app-bg);
+    color: var(--app-text);
+    font-family: system-ui, sans-serif;
+  }
+
+  .dev-app-bar {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    position: relative;
+    padding: 9px 9px 9px 64px;
+    border-bottom: 1px solid color-mix(in srgb, var(--app-text) 14%, transparent);
+    color: color-mix(in srgb, var(--app-text) 65%, transparent);
+    font-size: 12px;
+  }
+
+  .dev-app-dots,
+  .dev-app-dots::before,
+  .dev-app-dots::after {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--app-text) 22%, transparent);
+  }
+
+  .dev-app-dots {
+    position: absolute;
+    left: 26px;
+  }
+
+  .dev-app-dots::before,
+  .dev-app-dots::after {
+    content: "";
+    position: absolute;
+    left: -12px;
+  }
+
+  .dev-app-dots::after {
+    left: 12px;
+  }
+
+  .dev-app img {
+    display: block;
+    width: 100%;
+    height: auto;
+    filter: brightness(0.8);
+  }
+
+  .dev-window {
+    position: relative;
+    z-index: 1;
+    zoom: 0.72;
+    width: 360px;
+    border: 1px solid #2c2c3c;
+    border-radius: 16px;
+    box-shadow: 0 30px 80px rgb(0 0 0 / 0.6);
+  }
+
+  .dev-fit {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1150px) {
+  .dev-window {
+    zoom: 0.84;
   }
 }

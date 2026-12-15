@@ -45,3 +45,12 @@ describe("a Draw from a country where prediction markets are hidden", () => {
     expect((await POST(draw({ swap: { market: "M" } }))).status).toBe(200);
   });
 });
+
+it("refuses a direct attempt to finance a Split seat while lending on token pages is off", async () => {
+  const { POST } = await import("@/app/api/attest/route");
+  const response = await POST(
+    draw({ split: { split: "So11111111111111111111111111111111111111112", answer: 0 } }),
+  );
+  expect(response.status).toBe(422);
+  expect(attested.calls).toBe(0);
+});

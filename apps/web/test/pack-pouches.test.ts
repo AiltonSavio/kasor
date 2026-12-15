@@ -1,7 +1,10 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { packArtFor, packInkFor } from "../src/lib/packArt";
+import { pouchFace } from "../src/lib/pouchFace";
+
+const plateInk = (price: number) => pouchFace({ price }).plate.ink;
+
 import { accentFor, listableMachines } from "../src/lib/packs";
 import { checkedInStock } from "../src/server/packSplit/packStock";
 import devnet from "./fixtures/machines-devnet-2026-11-30.json";
@@ -35,14 +38,14 @@ describe("the pouch a price wears (ticket 72)", () => {
   it("is the price's own for every listed price", () => {
     expect(LISTED_PRICES).toEqual([25, 50, 75, 100, 250, 500, 1000, 2500, 5000]);
     for (const price of LISTED_PRICES) {
-      const src = packArtFor({ price });
-      expect(src).toBe(`/packs/pack-${price}.webp`);
+      const src = pouchFace({ price }).art;
+      expect(src).toBe(`/packs/token/mixed-${price}.webp`);
       expect(existsSync(join(__dirname, "..", "public", src)), src).toBe(true);
     }
   });
 
-  it("gives no two listed prices the same lettering ink or accent", () => {
-    const inks = LISTED_PRICES.map((price) => packInkFor(price).ink.toLowerCase());
+  it("gives no two listed prices the same plate ink or accent", () => {
+    const inks = LISTED_PRICES.map((price) => plateInk(price).toLowerCase());
     const accents = LISTED_PRICES.map((price) => accentFor(price).toLowerCase());
     expect(new Set(inks).size, inks.join(" ")).toBe(LISTED_PRICES.length);
     expect(new Set(accents).size, accents.join(" ")).toBe(LISTED_PRICES.length);
@@ -57,10 +60,10 @@ describe("the pouch a price wears (ticket 72)", () => {
   });
 
   it("falls back to the nearest pouch below for a price no pouch covers, ink and accent included", () => {
-    expect(packArtFor({ price: 750 })).toBe(packArtFor({ price: 500 }));
-    expect(packInkFor(750)).toEqual(packInkFor(500));
+    expect(pouchFace({ price: 750 }).art).toBe(pouchFace({ price: 500 }).art);
+    expect(plateInk(750)).toEqual(plateInk(500));
     expect(accentFor(750)).toBe(accentFor(500));
-    expect(packArtFor({ price: 10 })).toBe(packArtFor({ price: 25 }));
+    expect(pouchFace({ price: 10 }).art).toBe(pouchFace({ price: 25 }).art);
     expect(accentFor(10)).toBe(accentFor(25));
   });
 });

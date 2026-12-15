@@ -1,10 +1,10 @@
-import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { ATTRIBUTION } from "@/lib/coingeckoCredit";
+import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import { formatExact } from "@/lib/money";
 import { type PreviewQuote, previewQuote } from "@/lib/walletPreview";
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
 import { Button } from "./Button";
+import { TokenAmount } from "./TokenAmount";
 
 export type QuoteState =
   | { kind: "loading"; mint: string }
@@ -12,22 +12,6 @@ export type QuoteState =
   | { kind: "ready"; mint: string; at: string; quote: PreviewQuote };
 
 const labels = { "can-pay": "Can pay", "thin-market": "Thin market", "cant-pay": "Can’t pay" };
-
-function tokenUnits(amount: string, decimals: number) {
-  const padded = amount.padStart(decimals + 1, "0");
-  if (!decimals) return padded;
-  const fraction = padded.slice(-decimals).replace(/0+$/, "");
-  return padded.slice(0, -decimals) + (fraction ? `.${fraction}` : "");
-}
-
-function Credit() {
-  return (
-    <a className="preview-credit" href={ATTRIBUTION.url}>
-      <Image unoptimized src="/brand/coingecko.svg" width="20" height="20" alt="" />
-      {ATTRIBUTION.text}
-    </a>
-  );
-}
 
 export function PreviewWaiting() {
   return (
@@ -109,6 +93,7 @@ export function PreviewVerdicts({
                 size="small"
                 variant="secondary"
                 pending={choice?.kind === "loading"}
+                disabled={selected?.kind === "loading" && !choice}
                 onClick={() => void getQuote(t)}
               >
                 {choice?.kind === "loading"
@@ -145,7 +130,12 @@ export function PreviewVerdicts({
                       <div>
                         <dt>You’d spend</dt>
                         <dd>
-                          {tokenUnits(choice.quote.spend, t.decimals)} {t.symbol}
+                          <TokenAmount
+                            amount={BigInt(choice.quote.spend)}
+                            decimals={t.decimals}
+                            token={t}
+                            how="exact"
+                          />
                           {t.previewCost && <small>About {t.previewCost}</small>}
                         </dd>
                       </div>
@@ -178,7 +168,7 @@ export function PreviewVerdicts({
             : `${report.notListed} more tokens weren’t priced.`}
         </p>
       )}
-      <Credit />
+      <CoinGeckoLink attribution={report.attribution} />
     </section>
   );
 }

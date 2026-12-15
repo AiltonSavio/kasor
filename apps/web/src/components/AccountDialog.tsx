@@ -55,12 +55,12 @@ export function AccountDialog() {
             blocked={menu.blocked}
             onCopy={copy}
           />
-          <div className={`stat-tile wide account-balance${lastVisit !== undefined ? " refreshing" : ""}`}>
+          <div className={`account-balance${lastVisit !== undefined ? " refreshing" : ""}`}>
             <span className="stat-label">
               USDC balance
               {lastVisit !== undefined ? <span className="stat-refreshing"> · Refreshing</span> : null}
             </span>
-            <span className="stat-value">
+            <span className="stat-value account-value">
               {balance !== undefined ? (
                 <Num value={formatUsdc(balance)} />
               ) : lastVisit !== undefined ? (
@@ -75,7 +75,7 @@ export function AccountDialog() {
               {busy ? "Getting starter funds" : "Get starter funds"}
             </Button>
           ) : fundingAction === "faucet" ? (
-            <Button variant="primary" onClick={faucet} disabled={busy}>
+            <Button variant="primary" onClick={faucet} pending={busy}>
               Get {faucetAmount.toString()} devnet USDC
             </Button>
           ) : null}
@@ -84,7 +84,7 @@ export function AccountDialog() {
               {error}
             </p>
           ) : null}
-          <Button variant="quiet" size="text" className="account-out" onClick={disconnect}>
+          <Button variant="quiet" size="text" className="account-out" disabled={busy} onClick={disconnect}>
             Disconnect
           </Button>
         </div>

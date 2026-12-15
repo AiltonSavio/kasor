@@ -14,6 +14,63 @@
   "clock": "2026-11-27T12:00:00Z",
   "screens": [
     {
+      "name": "your-pages",
+      "path": "/dev/screens/your-pages",
+      "waitFor": ".token-card:nth-child(2) .pack-face"
+    },
+    {
+      "name": "your-pages-one",
+      "path": "/dev/screens/your-pages-one",
+      "waitFor": ".token-card:only-child .pack-face"
+    },
+    {
+      "name": "your-pages-declined",
+      "path": "/dev/screens/your-pages-declined",
+      "waitFor": ".draft-signin button"
+    },
+    { "name": "your-pages-empty", "path": "/dev/screens/your-pages-empty", "waitFor": ".tokens-empty .btn" },
+
+    {
+      "name": "creator-tokens",
+      "path": "/dev/screens/creator-tokens",
+      "waitFor": ".creator-list button:nth-child(3)"
+    },
+    {
+      "name": "creator-denied",
+      "path": "/dev/screens/creator-denied",
+      "waitFor": ".mint-line button[type=submit]:disabled"
+    },
+    { "name": "creator-loading", "path": "/dev/screens/creator-loading", "waitFor": ".creator-holdings" },
+    { "name": "creator-empty", "path": "/dev/screens/creator-empty", "waitFor": ".creator-holdings" },
+    {
+      "name": "creator-no-wallet",
+      "path": "/dev/screens/creator-no-wallet",
+      "waitFor": ".creator-entry .creator-side button.primary"
+    },
+    { "name": "creator-failed", "path": "/dev/screens/creator-failed", "waitFor": ".creator-holdings" },
+
+    {
+      "name": "studio-catalogue",
+      "path": "/dev/screens/studio-catalogue",
+      "waitFor": ".studio-drawer[data-expanded=\"true\"] .studio-packs fieldset:nth-of-type(7) input:enabled"
+    },
+    {
+      "name": "studio-phone",
+      "path": "/dev/screens/studio-phone",
+      "waitFor": ".studio-device[data-ready] iframe"
+    },
+    {
+      "name": "studio-laptop",
+      "path": "/dev/screens/studio-laptop",
+      "waitFor": ".studio-device[data-ready] iframe"
+    },
+    {
+      "name": "studio-sheet",
+      "path": "/dev/screens/studio-sheet",
+      "waitFor": ".studio-drawer[data-expanded=\"true\"] + .studio-display .studio-device[data-ready] iframe"
+    },
+
+    {
       "name": "check-wallet-connect",
       "path": "/dev/wallet-preview/connect",
       "waitFor": "html[data-preview-ready] dialog.dialog[open]"
@@ -29,12 +86,131 @@
       "waitFor": ".pack-info .rip"
     },
     {
+      "name": "owned-empty",
+      "path": "/dev/screens/owned-empty",
+      "waitFor": ".vault-empty .btn.primary"
+    },
+    {
+      "name": "owned-empty-sold",
+      "path": "/dev/screens/owned-empty-sold",
+      "waitFor": ".cards-head .sold-chip"
+    },
+    {
       "name": "owned",
       "path": "/dev/screens/owned"
     },
     {
+      "name": "owned-rarity",
+      "path": "/dev/screens/owned-rarity"
+    },
+    {
       "name": "held",
       "path": "/dev/screens/held"
+    },
+    {
+      "name": "ribbon-token-long",
+      "path": "/dev/screens/ribbon-token-long",
+      "waitFor": ".ring-orbit"
+    },
+    {
+      "name": "ribbon-none",
+      "path": "/dev/screens/ribbon-none",
+      "waitFor": ".ring-orbit"
+    },
+    {
+      "name": "card-checkout-choose",
+      "path": "/dev/screens/card-checkout-choose",
+      "waitFor": ".owned-sale .btn"
+    },
+    {
+      "name": "card-checkout-choose-two-approvals",
+      "path": "/dev/screens/card-checkout-choose-two-approvals",
+      "waitFor": ".owned-sale .btn"
+    },
+    {
+      "name": "card-checkout-choose-usdc",
+      "path": "/dev/screens/card-checkout-choose-usdc",
+      "waitFor": ".owned-sale .btn"
+    },
+    {
+      "name": "card-checkout-choose-devnet",
+      "path": "/dev/screens/card-checkout-choose-devnet",
+      "waitFor": ".owned-sale .btn"
+    },
+    {
+      "name": "card-checkout-choose-no-route",
+      "path": "/dev/screens/card-checkout-choose-no-route",
+      "waitFor": ".owned-sale .btn"
+    },
+    {
+      "name": "card-checkout-selling",
+      "path": "/dev/screens/card-checkout-selling",
+      "waitFor": ".owned-sale .btn"
+    },
+    {
+      "name": "busy-buttons",
+      "path": "/dev/screens/busy-buttons",
+      "waitFor": ".busy-preview .btn-ring"
+    },
+    {
+      "name": "card-checkout-sold-quote",
+      "path": "/dev/screens/card-checkout-sold-quote",
+      "waitFor": ".sold-swap"
+    },
+    {
+      "name": "card-checkout-sold-no-quote",
+      "path": "/dev/screens/card-checkout-sold-no-quote",
+      "waitFor": ".sold-swap"
+    },
+    {
+      "name": "card-checkout-sold-short",
+      "path": "/dev/screens/card-checkout-sold-short",
+      "waitFor": ".sold-swap"
+    },
+    {
+      "name": "card-checkout-sold-not-landed",
+      "path": "/dev/screens/card-checkout-sold-not-landed",
+      "waitFor": ".sold-swap"
+    },
+    {
+      "name": "card-checkout-sold-devnet",
+      "path": "/dev/screens/card-checkout-sold-devnet",
+      "waitFor": ".sold-sale"
+    },
+    {
+      "name": "card-checkout-sold-usdc",
+      "path": "/dev/screens/card-checkout-sold-usdc",
+      "waitFor": ".sold-sale"
+    },
+    {
+      "name": "card-checkout-sold-swapping",
+      "path": "/dev/screens/card-checkout-sold-swapping",
+      "waitFor": ".sold-sale"
+    },
+    {
+      "name": "card-checkout-sold-usdc-left",
+      "path": "/dev/screens/card-checkout-sold-usdc-left",
+      "waitFor": ".sold-sale"
+    },
+    {
+      "name": "card-checkout-kept",
+      "path": "/dev/screens/card-checkout-kept",
+      "waitFor": ".owned-sale .btn"
+    },
+    {
+      "name": "card-checkout-kept-token",
+      "path": "/dev/screens/card-checkout-kept-token",
+      "waitFor": ".owned-sale .btn"
+    },
+    {
+      "name": "card-checkout-kept-token-devnet",
+      "path": "/dev/screens/card-checkout-kept-token-devnet",
+      "waitFor": ".owned-sale .btn"
+    },
+    {
+      "name": "card-checkout-done",
+      "path": "/dev/screens/card-checkout-done",
+      "waitFor": ".sold-sale"
     },
     {
       "name": "pm-markets",
@@ -72,7 +248,43 @@
     },
     {
       "name": "yours",
-      "path": "/dev/screens/yours"
+      "path": "/dev/screens/yours",
+      "waitFor": ".shelf .slab-wrap:not(:has(.slab-empty))"
+    },
+    {
+      "name": "yours-long",
+      "path": "/dev/screens/yours-long",
+      "waitFor": ".shelf .slab-wrap:not(:has(.slab-empty))"
+    },
+    {
+      "name": "yours-pending",
+      "path": "/dev/screens/yours-pending",
+      "waitFor": ".yours-banner"
+    },
+    {
+      "name": "yours-load",
+      "path": "/dev/screens/yours-load",
+      "waitFor": "html[data-yours-load] [data-yours-card]"
+    },
+    {
+      "name": "yours-token-one",
+      "path": "/dev/screens/yours-token-one",
+      "waitFor": ".shelf .slab-wrap:not(:has(.slab-empty))"
+    },
+    {
+      "name": "yours-token-twelve",
+      "path": "/dev/screens/yours-token-twelve",
+      "waitFor": ".shelf .slab-wrap:not(:has(.slab-empty))"
+    },
+    {
+      "name": "yours-token-opening",
+      "path": "/dev/screens/yours-token-opening",
+      "waitFor": ".yours-banner"
+    },
+    {
+      "name": "yours-token-none",
+      "path": "/dev/screens/yours-token-none",
+      "waitFor": ".vault-empty .btn.primary"
     },
     {
       "name": "terms",
@@ -113,7 +325,7 @@
     {
       "name": "split-choose",
       "path": "/dev/screens/split-choose",
-      "waitFor": ".split-answer-bar"
+      "waitFor": ".split-answer-odds"
     },
     {
       "name": "split-filling",
@@ -121,9 +333,104 @@
       "waitFor": ".split-countdown"
     },
     {
+      "name": "developers",
+      "path": "/dev/developers",
+      "waitFor": ".dev-show img.slab"
+    },
+    {
       "name": "checkout-window-packs",
       "path": "/dev/checkout/packs",
       "waitFor": ".checkout-body"
+    },
+    {
+      "name": "token-seal",
+      "path": "/dev/token-seal",
+      "waitFor": "[data-logo='transparent'] svg image"
+    },
+    {
+      "name": "creator-entry-empty",
+      "path": "/dev/creator-entry/empty",
+      "waitFor": ".creator-stage[data-ready]"
+    },
+    {
+      "name": "creator-entry-looking",
+      "path": "/dev/creator-entry/looking",
+      "waitFor": ".creator-stage[data-ready]"
+    },
+    {
+      "name": "creator-entry-found",
+      "path": "/dev/creator-entry/found",
+      "waitFor": ".creator-stage[data-ready]"
+    },
+    {
+      "name": "creator-entry-found-no-logo",
+      "path": "/dev/creator-entry/found-no-logo",
+      "waitFor": ".creator-stage[data-ready]"
+    },
+    {
+      "name": "creator-entry-unknown",
+      "path": "/dev/creator-entry/unknown",
+      "waitFor": ".creator-stage[data-ready]"
+    },
+    {
+      "name": "creator-entry-unavailable",
+      "path": "/dev/creator-entry/unavailable",
+      "waitFor": ".creator-stage[data-ready]"
+    },
+    {
+      "name": "creator-entry-invalid",
+      "path": "/dev/creator-entry/invalid",
+      "waitFor": ".creator-stage[data-ready]"
+    },
+    {
+      "name": "creator-entry-wallet",
+      "path": "/dev/creator-entry/wallet",
+      "waitFor": ".creator-stage[data-ready]"
+    },
+    {
+      "name": "creator-entry-saved",
+      "path": "/dev/creator-entry/saved",
+      "waitFor": ".creator-stage[data-ready]"
+    },
+    {
+      "name": "token-page-no-price",
+      "path": "/dev/token-page/no-price",
+      "waitFor": ".mint-unavailable"
+    },
+    {
+      "name": "token-page-unknown",
+      "path": "/dev/token-page/unknown",
+      "waitFor": ".mint-unavailable"
+    },
+    {
+      "name": "token-page-empty-filter",
+      "path": "/dev/token-page/empty-filter",
+      "waitFor": ".filter-empty-choice"
+    },
+    {
+      "name": "token-page-logo-orange",
+      "path": "/dev/token-page/logo-orange",
+      "waitFor": "h1.tk-name"
+    },
+    {
+      "name": "token-pack-screen",
+      "path": "/dev/token-page/logo-orange?pack=onepiece_50&details=1",
+      "waitFor": ".mint-pack .pack-page-art img"
+    },
+    {
+      "name": "token-page-logo-blue",
+      "path": "/dev/token-page/logo-blue",
+      "waitFor": "h1.tk-name"
+    },
+    {
+      "name": "token-page-logo-black",
+      "path": "/dev/token-page/logo-black",
+      "waitFor": "h1.tk-name"
+    },
+    {
+      "name": "token-page-logo-white",
+      "path": "/dev/token-page/logo-white",
+      "waitFor": "h1.tk-name"
     }
   ]
 }

@@ -1,0 +1,18 @@
+.tk-token-head .token-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  vertical-align: middle;
+  margin-inline-start: 8px;
+}
+.token-links a {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  width: 30px;
+  height: 32px;
+}
+.token-links a:hover,
+.token-links a:focus-visible {
+  color: var(--brass-pale);
+}

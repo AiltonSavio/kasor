@@ -36,6 +36,20 @@ export const packPagesRead = (code: string, view: PackView) =>
     staleTime: SHOWN_FOR.packPage,
   });
 
+/** The photos of a pack's first page of Cards, for the finder's decoration: a miss draws nothing. */
+export const packPhotosRead = (code: string) =>
+  queryOptions({
+    queryKey: ["pack", code, "photos"],
+    queryFn: async (): Promise<string[]> => {
+      const res = await fetch(`/api/packs/${encodeURIComponent(code)}?view=cards`, { cache: "no-cache" });
+      if (!res.ok) throw new Error(`pack page answered ${res.status}`);
+      const page = (await res.json()) as PackCardPage;
+      return page.items.flatMap((item) => item.image ?? []);
+    },
+    staleTime: SHOWN_FOR.packPage,
+    retry: false,
+  });
+
 /** A pack's Pack Split questions with their prices. */
 export const splitPricesRead = (code: string | undefined) =>
   queryOptions({

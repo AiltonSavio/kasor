@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { newDataClient } from "../src/lib/data/client";
 import { ANSWERS_CHANGED, prepareOpenSplit } from "../src/lib/packSplit/client";
 
 const wallet = { name: "Demo", address: "11111111111111111111111111111111" } as never;
@@ -46,4 +47,48 @@ describe("opening a split the Player chose from the price list", () => {
     const input = { machine: "eipokemon_50", question: "rarity", answer: 1, label: RARITY[1] } as const;
     await expect(prepareOpenSplit(wallet, input)).rejects.toThrow(ANSWERS_CHANGED);
   });
+});
+
+it("sends the exact page revision and stops before signing a repriced seat", async () => {
+  serverSigns(RARITY);
+  const context = {
+    mint: "11111111111111111111111111111111",
+    page: "a".repeat(32),
+    network: "devnet",
+    revision: 4,
+    source: "page",
+  } as const;
+  await expect(
+    prepareOpenSplit(wallet, {
+      context,
+      price: "10000000",
+      machine: "eipokemon_50",
+      question: "rarity",
+      answer: 1,
+    }),
+  ).rejects.toThrow("price");
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0]?.[1]?.body)).context).toEqual(context);
+});
+
+it("a shared token seat taken during review is never sent to the wallet", async () => {
+  const { gradeSplit } = await import("./fixtures/pack-split");
+  const { joinSplitWithWallet } = await import("../src/lib/packSplit/client");
+  const context = {
+    mint: "11111111111111111111111111111111",
+    page: "a".repeat(32),
+    network: "devnet",
+    revision: 4,
+    source: "page",
+  } as const;
+  const split = gradeSplit({ context, joinDeadline: Math.floor(Date.now() / 1000) + 300 });
+  const signTransaction = vi.fn();
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ split: { ...split, answers: split.answers.map((a) => ({ ...a, holder: "Ben" })) } }),
+  );
+  await expect(
+    joinSplitWithWallet({ address: context.mint, signTransaction } as never, split, 2, {
+      client: newDataClient(),
+    }),
+  ).rejects.toThrow("seat changed");
+  expect(signTransaction).not.toHaveBeenCalled();
 });

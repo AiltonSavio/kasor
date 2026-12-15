@@ -3,7 +3,7 @@ import { limitSentence } from "./waitWords";
 
 const POOL_FULL = "The pool is close to its limit right now. Try a smaller amount, or come back later.";
 const ALLOWANCE =
-  "Collector Crypt cannot buy this Card back through our route right now, so we cannot lend against it.";
+  "The vault cannot buy this Card back through our route right now, so we cannot lend against it.";
 const TEST_LIST = "Borrowing is open to a small test group right now and this wallet is not in it yet.";
 
 const CANNOT_BORROW = new Set([
@@ -51,7 +51,7 @@ export const PLAIN: Record<string, string> = {
   "buyback-allowance-unavailable": ALLOWANCE,
   "player-not-allowed": TEST_LIST,
   "treasury-not-set": "Borrowing is not open yet.",
-  "collector-crypt-busy": "Collector Crypt is busy right now. Try again in a minute.",
+  "collector-crypt-busy": "The vault is busy right now. Try again in a minute.",
   "deadline-below-min":
     "The Deadline would be earlier than the one you were shown, so nothing was borrowed. Press Continue to see the new one before you borrow.",
   "fee-above-max":
@@ -64,7 +64,7 @@ export const PLAIN: Record<string, string> = {
     "We could not keep your email just now. Leave it out and borrow again, or try in a minute.",
   "rate-limited": limitSentence(undefined),
   "bad-request": "Something in the request was not right. Go back and try again.",
-  "collector-crypt-unreachable": "We could not reach Collector Crypt. Try again in a moment.",
+  "collector-crypt-unreachable": "We could not reach the vault. Try again in a moment.",
   "chain-unreachable": "We could not reach the Solana network. Try again in a moment.",
   "attestor-unreachable": "We could not prepare your loan just now.",
   "loan-not-found": "We could not find the deposit for this Card. Reload the page and try again.",
@@ -73,13 +73,12 @@ export const PLAIN: Record<string, string> = {
   paused: "New borrowing is paused right now. Try again later.",
   "card-not-in-custody": "The Card is not in its Custody yet. Wait a moment and try again, or reload.",
   "player-usdc-account-missing": "Your wallet has no USDC account yet. Get some USDC first, then try again.",
-  "no-buyback": "Collector Crypt no longer offers a buyback for this Card, so it cannot be borrowed against.",
-  "quote-expired": "Collector Crypt's price offer ran out. Press Continue to get a fresh one.",
+  "no-buyback": "The vault no longer offers a buyback for this Card, so it cannot be borrowed against.",
+  "quote-expired": "The vault's price offer ran out. Press Continue to get a fresh one.",
   "quote-does-not-match":
-    "Collector Crypt's offer did not match this Card, so nothing was borrowed. Press Continue in about 10 minutes for a new offer: until then Collector Crypt gives the same one.",
+    "The vault's offer did not match this Card, so nothing was borrowed. Press Continue in about 10 minutes for a new offer: until then the vault gives the same one.",
   "window-ended": "The buyback window for this Card has ended, so it cannot be borrowed against.",
-  "window-too-far":
-    "Collector Crypt's buyback window for this Card looks wrong, so we will not lend against it.",
+  "window-too-far": "The vault's buyback window for this Card looks wrong, so we will not lend against it.",
   "too-little-time-left": "Too little time is left on this Card's buyback to borrow against it safely.",
   "unsupported-standard": "This kind of Card cannot be borrowed against yet.",
   "pnft-not-enabled": "Borrowing against this kind of Card is not open yet.",
@@ -92,8 +91,7 @@ export const PLAIN: Record<string, string> = {
     "This Card is locked, or someone else has a permission on it, so we cannot lend against it.",
   "card-not-held":
     "This Card is not in your wallet's main account for it, so it cannot be deposited from here.",
-  "quote-memo-too-long":
-    "Collector Crypt's offer for this Card cannot be used right now. Try again in a moment.",
+  "quote-memo-too-long": "The vault's offer for this Card cannot be used right now. Try again in a moment.",
   "rule-set-not-allowed": "This Card's transfer rules are not ones we accept, so we cannot lend against it.",
   "rule-set-revision-unreviewed":
     "The rules for this kind of Card changed and we have not checked them yet, so we cannot lend against it right now.",

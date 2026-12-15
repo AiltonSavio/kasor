@@ -1,12 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fetchStats } from "./marketStats";
-import { MARKET_KEYS } from "./markets";
-import type { Quotes } from "./ticker";
+import { fetchStats, type Stats } from "./marketStats";
+import { MARKET_KEYS, type MarketKey } from "./markets";
 import { fetchMarketPrice } from "./trade";
 
 const EVERY_MS = 15_000;
+
+/** The perps markets' last prices and 24-hour stats, for the trade ticket. */
+export type Quotes = {
+  prices: Partial<Record<MarketKey, bigint>>;
+  stats: Partial<Record<MarketKey, Stats>>;
+};
 
 export function useMarketPrices(): Quotes {
   const [prices, setPrices] = useState<Quotes["prices"]>({});

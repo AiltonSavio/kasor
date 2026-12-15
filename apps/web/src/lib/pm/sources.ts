@@ -3,6 +3,9 @@ import type { Network } from "./market";
 import networks from "./networks.json";
 import { closesAt, MIN_PACK_USDC, type Template, TREASURY } from "./rules";
 
+/** A pack purchase's memo ends ":open", or since December 2026 on devnet ":open:v22142:cd6d…" (a version and a hash). */
+const PACK_OPEN = /:open(?::v\d+:[0-9a-f]+)?$/;
+
 export type Rpc = (method: string, params: unknown[]) => Promise<unknown>;
 export type Deps = { rpc: Rpc };
 export type Resolution = { answer: "yes" | "no"; lines: string[] };
@@ -30,7 +33,7 @@ async function openedBetween(rpc: Rpc, account: string, from: number, to: number
     for (const s of page) {
       if (s.blockTime === null) throw new Error(`Transaction ${s.signature} has no block time.`);
       if (s.blockTime >= to || s.blockTime < from || s.err) continue;
-      if ((s.memo ?? "").split("; ").some((m) => m.endsWith(":open")))
+      if ((s.memo ?? "").split("; ").some((m) => PACK_OPEN.test(m)))
         found.push({ signature: s.signature, blockTime: s.blockTime });
     }
     if (oldest.blockTime === null || oldest.blockTime < from) return found;
@@ -80,7 +83,7 @@ export async function resolveTemplate(t: Template, network: Network, deps: Deps)
   const account = TREASURY[network];
   const mint = networks[network].loanMint;
   const paid = await purchasesBetween(deps.rpc, account, mint, from, to);
-  const query = `getSignaturesForAddress ${account} (finalized), memo ending ":open", no error, block time ${from} <= t < ${to} (${t.day} UTC), USDC mint ${mint}, each adding at least ${formatExact(MIN_PACK_USDC)} to the account (getTransaction, finalized)`;
+  const query = `getSignaturesForAddress ${account} (finalized), memo ending ":open" or ":open:v<version>:<hash>", no error, block time ${from} <= t < ${to} (${t.day} UTC), USDC mint ${mint}, each adding at least ${formatExact(MIN_PACK_USDC)} to the account (getTransaction, finalized)`;
   if (t.kind === "count")
     return {
       answer: paid.length > t.threshold ? "yes" : "no",

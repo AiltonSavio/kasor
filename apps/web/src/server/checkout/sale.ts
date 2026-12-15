@@ -1,4 +1,6 @@
+import { BUBBLEGUM_PROGRAM_ADDRESS } from "@kasor/sdk";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
+import { compressedCardOf } from "../purchases/delivery";
 import type { SaleRead, SwapRead } from "./routes";
 
 type Json = Record<string, unknown>;
@@ -14,7 +16,9 @@ function readTransaction(result: unknown) {
   const meta = obj(tx?.meta);
   const message = obj(obj(tx?.transaction)?.message);
   const header = obj(message?.header);
-  if (!tx || !meta || !message || !header) return undefined;
+  if (!tx || !meta || !message || !header || meta.err === undefined) return undefined;
+  if (meta.err === null && (!Array.isArray(meta.preTokenBalances) || !Array.isArray(meta.postTokenBalances)))
+    return undefined;
   const loaded = obj(meta.loadedAddresses);
   const keys = [...strings(message.accountKeys), ...strings(loaded?.writable), ...strings(loaded?.readonly)];
   /** Each owner's change of one mint across the transaction, in base units, and the mint's decimals where listed. */
@@ -23,13 +27,25 @@ function readTransaction(result: unknown) {
     let decimals: number | undefined;
     const add = (list: unknown, sign: 1n | -1n) => {
       for (const b of (Array.isArray(list) ? list : []) as TokenBalance[]) {
-        if (b.mint !== mint || !b.owner) continue;
-        change[b.owner] = (change[b.owner] ?? 0n) + sign * BigInt(b.uiTokenAmount?.amount ?? "0");
-        if (typeof b.uiTokenAmount?.decimals === "number") decimals = b.uiTokenAmount.decimals;
+        if (!b || typeof b.mint !== "string") return false;
+        if (b.mint !== mint) continue;
+        const { amount, decimals: places } = b.uiTokenAmount ?? {};
+        if (!b.owner || typeof amount !== "string" || !/^\d+$/.test(amount)) return false;
+        if (places !== undefined) {
+          if (
+            !Number.isInteger(places) ||
+            places < 0 ||
+            places > 255 ||
+            (decimals !== undefined && places !== decimals)
+          )
+            return false;
+          decimals = places;
+        }
+        change[b.owner] = (change[b.owner] ?? 0n) + sign * BigInt(amount);
       }
+      return true;
     };
-    add(meta.postTokenBalances, 1n);
-    add(meta.preTokenBalances, -1n);
+    if (!add(meta.postTokenBalances, 1n) || !add(meta.preTokenBalances, -1n)) return undefined;
     return { change, decimals };
   };
   return {
@@ -38,8 +54,9 @@ function readTransaction(result: unknown) {
     message,
     meta,
     tokenChange,
-    failed: meta.err !== null && meta.err !== undefined,
+    failed: meta.err !== null,
     blockTime: typeof tx.blockTime === "number" ? tx.blockTime : null,
+    slot: typeof tx.slot === "number" ? BigInt(tx.slot) : null,
   };
 }
 
@@ -47,12 +64,16 @@ function readTransaction(result: unknown) {
 export function saleFromTransaction(result: unknown, usdcMint: string): SaleRead | undefined {
   const tx = readTransaction(result);
   if (!tx) return undefined;
+  const usdc = tx.tokenChange(usdcMint);
+  if (!usdc) return undefined;
   const instructions = (Array.isArray(tx.message.instructions) ? tx.message.instructions : []).flatMap(
     (raw) => {
       const ix = obj(raw);
       const program = tx.keys[Number(ix?.programIdIndex)];
       if (!ix || !program) return [];
       const accounts = (Array.isArray(ix.accounts) ? ix.accounts : []).map((i) => tx.keys[Number(i)] ?? "");
+      if (program === BUBBLEGUM_PROGRAM_ADDRESS)
+        return [{ program, accounts, compressedCard: compressedCardOf(accounts, ix.data) }];
       return [{ program, accounts }];
     },
   );
@@ -60,8 +81,9 @@ export function saleFromTransaction(result: unknown, usdcMint: string): SaleRead
     failed: tx.failed,
     signers: tx.signers,
     instructions,
-    usdcChange: tx.tokenChange(usdcMint).change,
+    usdcChange: usdc.change,
     blockTime: tx.blockTime,
+    slot: tx.slot,
   };
 }
 
@@ -74,10 +96,14 @@ const SOL_DECIMALS = 9;
 export function swapFromTransaction(
   result: unknown,
   of: { wallet: string; mint: string; usdcMint: string },
-): SwapRead | undefined {
+): SwapRead | "invalid" | undefined {
+  if (result == null) return undefined;
   const tx = readTransaction(result);
-  if (!tx) return undefined;
+  if (!tx) return "invalid";
   const token = tx.tokenChange(of.mint);
+  const usdc = tx.tokenChange(of.usdcMint);
+  if (!token || !usdc) return "invalid";
+  if (token.change[of.wallet] && token.decimals === undefined) return "invalid";
   let received = token.change[of.wallet] ?? 0n;
   if (of.mint === WSOL_MINT) {
     const at = tx.keys.indexOf(of.wallet);
@@ -91,9 +117,10 @@ export function swapFromTransaction(
   return {
     failed: tx.failed,
     signers: tx.signers,
-    usdcChange: tx.tokenChange(of.usdcMint).change[of.wallet] ?? 0n,
+    usdcChange: usdc.change[of.wallet] ?? 0n,
     received,
     decimals: token.decimals ?? (of.mint === WSOL_MINT ? SOL_DECIMALS : 0),
     blockTime: tx.blockTime,
+    slot: tx.slot,
   };
 }

@@ -50,9 +50,18 @@ describe("the connect sheet with no wallet installed (QA P1)", () => {
     const rows = walletRows({ detected: [], devAvailable: false, demo: true });
     expect(connectSheet(rows)).toEqual({ noWalletFound: true, tall: false });
   });
-  it("lists wallets in the tall sheet when there are some", async () => {
+  it("keeps a single detected wallet in a short sheet even with the demo option", async () => {
     const { connectSheet } = await import("../src/lib/wallet/rows");
     const rows = walletRows({ detected: [{ name: "Phantom" }], devAvailable: false, demo: true });
+    expect(connectSheet(rows)).toEqual({ noWalletFound: false, tall: false });
+  });
+  it("keeps the tall list for multiple detected wallets", async () => {
+    const { connectSheet } = await import("../src/lib/wallet/rows");
+    const rows = walletRows({
+      detected: [{ name: "Phantom" }, { name: "Solflare" }],
+      devAvailable: false,
+      demo: false,
+    });
     expect(connectSheet(rows)).toEqual({ noWalletFound: false, tall: true });
   });
   it("says it too when there is no row at all", async () => {

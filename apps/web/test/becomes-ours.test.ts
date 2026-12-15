@@ -33,7 +33,7 @@ describe("when the Card becomes ours", () => {
       receiveAfter: "$30.30",
       becomesOurs: 1_800_000_000n + 10n * DAY,
     });
-    expect(text).toMatch(/At the Deadline the Card is sold back to Collector Crypt for \$51/);
+    expect(text).toMatch(/At the Deadline the Card is sold back to the vault for \$51/);
     expect(text).toMatch(/receive what is left after \$30\.30/);
     expect(text).toMatch(/the Card becomes ours on [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}\./);
     expect(text).not.toMatch(/forfeit|draw|reclaim/i);

@@ -2,7 +2,7 @@
 
 import { isAddress } from "@solana/kit";
 import { type FormEvent, type MouseEvent, type ReactNode, useState } from "react";
-import { ATTRIBUTION } from "@/lib/coingeckoCredit";
+import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import {
   BAND_ROWS,
   BAND_WORDS,
@@ -29,6 +29,7 @@ import {
 } from "@/lib/packOrPump";
 import { accentFor, type Pack } from "@/lib/packs";
 import { packOrPumpPath, packPath } from "@/lib/routes";
+import { cashtag } from "@/lib/tokenTicker";
 import { Button } from "./Button";
 import { IntentLink } from "./IntentLink";
 import { PackArt } from "./PackArt";
@@ -221,7 +222,7 @@ function CoinPicker({ code, choice }: { code: string; choice: CoinChoice }) {
         {coin && !listed ? (
           <CompareLink code={code} coin={coin} choice={choice} className="pop-chip" current>
             {chosen ? <CoinMark coin={chosen} /> : null}
-            {chosen ? `$${chosen.symbol}` : shortAddress(coin)}
+            {chosen ? cashtag(chosen.symbol) : shortAddress(coin)}
           </CompareLink>
         ) : null}
         {trending === undefined ? (
@@ -238,7 +239,8 @@ function CoinPicker({ code, choice }: { code: string; choice: CoinChoice }) {
               className="pop-chip"
               current={c.mint === coin}
             >
-              <CoinMark coin={c} />${c.symbol}
+              <CoinMark coin={c} />
+              {cashtag(c.symbol)}
             </CompareLink>
           ))
         )}
@@ -417,7 +419,8 @@ function CoinTable({
                       className="pop-table-coin"
                       current={c.mint === coin}
                     >
-                      <CoinMark coin={c} />${c.symbol}
+                      <CoinMark coin={c} />
+                      {cashtag(c.symbol)}
                     </CompareLink>
                   </th>
                   {FIGURES.map((key) => (
@@ -468,7 +471,7 @@ function RangeLedger({
   const top = Math.max(
     ...[...Object.values(packRatios), ...Object.values(coinRatios ?? {})].map((r) => (r ?? 0) * price),
   );
-  const symbol = range && "coin" in range ? `$${range.coin.symbol}` : "this coin";
+  const symbol = range && "coin" in range ? cashtag(range.coin.symbol) : "this coin";
 
   return (
     <>
@@ -528,11 +531,7 @@ function RangeLedger({
         </div>
       </section>
       <p className="pop-credit">
-        <a href={ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">
-          <span>Data powered by</span>
-          {/* biome-ignore lint/performance/noImgElement: CoinGecko's own SVG lockup, shown at its size and never optimised */}
-          <img src="/coingecko-api.svg" alt="CoinGecko API" width={110} height={20} />
-        </a>
+        <CoinGeckoLink />
       </p>
     </>
   );
@@ -634,11 +633,7 @@ function Ledger({
             {loaded.source === "recorder" ? ", from Kasor's recording of new pools" : ""}
           </span>
         ) : null}
-        <a href={ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">
-          <span>Data powered by</span>
-          {/* biome-ignore lint/performance/noImgElement: CoinGecko's own SVG lockup, shown at its size and never optimised */}
-          <img src="/coingecko-api.svg" alt="CoinGecko API" width={110} height={20} />
-        </a>
+        <CoinGeckoLink />
       </p>
     </>
   );
@@ -653,7 +648,7 @@ function Examples({ band, examples }: { band: Band; examples: Example[] }) {
       </li>
       {examples.map((e) => (
         <li key={e.pool} className="pop-coin">
-          <strong className="pop-coin-symbol">${e.symbol}</strong>
+          <strong className="pop-coin-symbol">{cashtag(e.symbol)}</strong>
           <Spark path={e.path} />
           <span className={e.ratio >= 1 ? "pop-coin-result up" : "pop-coin-result"}>{coinResult(e)}</span>
         </li>

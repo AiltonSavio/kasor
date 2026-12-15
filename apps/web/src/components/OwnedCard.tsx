@@ -4,13 +4,14 @@ import { address } from "@solana/kit";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { BORROWING_UNAVAILABLE } from "@/lib/borrowSession/run";
 import { packOf } from "@/lib/cardData";
 import type { LimitsRead } from "@/lib/chain";
 import { readWalletPayout } from "@/lib/claimRead";
 import { NETWORK } from "@/lib/config";
 import { cardLoanRead } from "@/lib/data/cards";
-import { walletChanged } from "@/lib/data/client";
-import { loanLimitsRead } from "@/lib/data/limits";
+import { SHOWN_FOR, walletChanged } from "@/lib/data/client";
+import { borrowingAvailableRead, loanLimitsRead } from "@/lib/data/limits";
 import { usePackList } from "@/lib/data/packs";
 import { askOtherTabsToReadPurchases, usePurchases } from "@/lib/data/purchases";
 import { describeError, SalePriceChanged } from "@/lib/errorWords";
@@ -18,6 +19,8 @@ import type { Reveal } from "@/lib/flow";
 import { browserStore, recordSalePayout, recordSold } from "@/lib/history";
 import { justRippedPurchase, takeJustRipped } from "@/lib/justRipped";
 import { keepRipped } from "@/lib/keepRipped";
+import { withKeptPull } from "@/lib/keptPull";
+import type { Lending } from "@/lib/lendingOn";
 import { refOf } from "@/lib/loanRef";
 import { formatUsdc } from "@/lib/money";
 import { borrowUses, offeredSelection } from "@/lib/offers";
@@ -38,8 +41,10 @@ import { HeldCard } from "./HeldCard";
 import { CardWait } from "./LazyCardWait";
 import { OwnedScreen } from "./OwnedScreen";
 import { ScreenUnderWait } from "./ScreenUnderWait";
-import { CardScreenSkeleton, SoldSkeleton } from "./Skeletons";
+import { CardScreenSkeleton } from "./Skeletons";
 import { TicketSkeleton } from "./TicketSkeleton";
+import type { CheckoutBar } from "./tokens/CardCheckout";
+import type { CardOriginView } from "./tokens/useCardOrigin";
 import { RunStopped, useActionRun, watchApproval, withConfirmedPayout } from "./useActionRun";
 import { useBorrowSession } from "./useBorrowSession";
 import { useHidden } from "./useHidden";
@@ -51,7 +56,7 @@ import { useWallet } from "./WalletContext";
 const TradeTicket = lazy(() => import("./TradeTicket").then((m) => ({ default: m.TradeTicket })));
 const SeatTicket = lazy(() => import("./SeatTicket").then((m) => ({ default: m.SeatTicket })));
 const BetConfirm = lazy(() => import("./BetConfirm").then((m) => ({ default: m.BetConfirm })));
-const SoldView = lazy(() => import("./SoldView").then((m) => ({ default: m.SoldView })));
+const SoldCard = lazy(() => import("./SoldCard").then((m) => ({ default: m.SoldCard })));
 
 export function OwnedCard({
   reveal,
@@ -65,6 +70,9 @@ export function OwnedCard({
   onLoanOpen,
   onWaiting,
   bets,
+  checkout,
+  lending,
+  origin,
 }: {
   reveal: Reveal;
   selection?: TicketSelection;
@@ -78,6 +86,12 @@ export function OwnedCard({
   onChanged: () => void | Promise<void>;
   onLoanOpen: (then?: "repay" | "giveup") => void;
   onWaiting?: (waiting: boolean) => void;
+  /** The token checkout the Card was bought through, while it waits for her choice. */
+  checkout?: CheckoutBar;
+  /** Whether Borrow and Rip again are on this Card's screen, as `lendingOn` decided for it. */
+  lending: Lending;
+  /** Where the Card was bought: the token page it links back to and its worth there. */
+  origin: Pick<CardOriginView, "token" | "worth" | "destination">;
 }) {
   const { wallet, openConnect } = useWallet();
   const { purchases } = usePurchases(wallet?.address);
@@ -154,6 +168,12 @@ export function OwnedCard({
 
   const [readingTerms, setReadingTerms] = useState(false);
   const hidden = useHidden();
+  const borrowingOff =
+    useQuery({
+      ...borrowingAvailableRead(),
+      staleTime: SHOWN_FOR.yours,
+      refetchInterval: SHOWN_FOR.yoursInBackground,
+    }).data === false;
   const openTicket = async (choice?: TicketSelection, replace = false) => {
     if (!wallet) return openConnect();
     if (readingTerms) return;
@@ -355,13 +375,13 @@ export function OwnedCard({
 
   if (screen === "sold") {
     return (
-      <Suspense fallback={<SoldSkeleton lines={sold === undefined ? 1 : 3} />}>
-        <SoldView
+      <Suspense fallback={<CardScreenSkeleton label="Opening your Card" />}>
+        <SoldCard
           card={reveal.card.address}
           name={reveal.card.name}
           imageUrl={reveal.card.imageUrl}
           received={sold}
-          receipt={soldReceipt}
+          signature={soldReceipt?.signature}
         />
       </Suspense>
     );
@@ -385,6 +405,7 @@ export function OwnedCard({
         />
       ) : (
         <TradeTicket
+          ripAgain={lending.ripAgain}
           reveal={reveal}
           limits={terms.limits}
           busy={ticketBusy}
@@ -458,19 +479,24 @@ export function OwnedCard({
       <HeldCard
         reveal={reveal}
         busy={busy}
-        message={error ?? cannotBorrow}
-        onBorrow={() => void openTicket()}
+        message={
+          error ??
+          cannotBorrow ??
+          (borrowingOff ? "Borrowing is unavailable. You can take your Card back." : undefined)
+        }
+        onBorrow={borrowingOff ? undefined : () => void openTicket()}
         onTakeBack={giveBack}
       />
     );
 
   const borrowRefusal =
     cannotBorrow ??
+    (borrowingOff ? BORROWING_UNAVAILABLE : undefined) ??
     (borrowable ? undefined : "This Card cannot be borrowed against. You can still sell it back.");
   return (
     <ActionWait action={action} card={reveal.card}>
       <OwnedScreen
-        reveal={reveal}
+        reveal={withKeptPull(reveal, purchases)}
         receipt={purchase}
         pack={pack}
         selling={busy || action.wait !== undefined}
@@ -479,10 +505,21 @@ export function OwnedCard({
         onSell={sell}
         onKeep={() => router.push(CARDS)}
         justRipped={justRipped}
-        onBorrow={borrowRefusal === undefined ? () => void openTicket() : undefined}
+        lending={lending}
+        origin={origin}
+        onBorrow={
+          borrowRefusal === undefined
+            ? // Borrowing keeps the Card: the checkout is told first, so it no longer waits on a choice.
+              () =>
+                void (checkout ? checkout.keepFirst() : Promise.resolve(true)).then((go) => {
+                  if (go) void openTicket();
+                })
+            : undefined
+        }
         borrowRefusal={borrowRefusal}
-        borrowFor={borrowUses(hidden)}
+        borrowFor={borrowUses(hidden, lending.ripAgain)}
         bets={bets}
+        checkout={checkout}
       />
     </ActionWait>
   );

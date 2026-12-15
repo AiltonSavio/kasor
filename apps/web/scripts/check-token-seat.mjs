@@ -44,7 +44,6 @@ try {
   const sheet = await tab.js("document.querySelector('dialog[open]').innerText");
   assert.match(sheet, /Pay your seat with a token/);
   assert.match(sheet, /USDC seat · its price stays in USDC/);
-  assert.match(sheet, /Data powered by/);
   console.log("PASS: the sheet lists the wallet's tokens with CoinGecko's verdicts");
   await shot("2-list");
 

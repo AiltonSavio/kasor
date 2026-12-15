@@ -1,0 +1,110 @@
+/* A token checkout's rows on the Card's screen: the sale's offer, its receipt and the swap's sheet. */
+.tc {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: var(--page);
+  margin: 0 auto;
+  padding: 4px var(--gutter) calc(var(--floor) + 32px);
+}
+
+.tc-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 16px;
+}
+.tc-amount {
+  overflow-wrap: anywhere;
+  margin: 8px 0 0;
+  font-size: 34px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-box {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--tile-line);
+  border-radius: var(--radius-tile);
+  background: var(--glass);
+}
+.tc-box-title {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 400;
+}
+.tc-rows {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+.tc-rows > div {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.tc-rows dt {
+  flex: 1;
+  color: var(--muted);
+}
+.tc-rows dd {
+  overflow-wrap: anywhere;
+  max-width: 70%;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.tc-rows > div[data-strong] {
+  padding-top: 10px;
+  border-top: 1px solid var(--tile-line);
+  font-size: 18px;
+}
+.tc-rows > div[data-strong] dt {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* A 44 px tap area that keeps the row's height. */
+.tc-view {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 44px;
+  min-height: 44px;
+  margin-block: -13px;
+  color: var(--brass-pale);
+  font-size: 14px;
+  text-align: right;
+  text-decoration: none;
+}
+.tc-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+.tc-notice {
+  margin: 0;
+  color: var(--error);
+}
+
+.tc-note,
+.tc-box {
+  overflow-wrap: anywhere;
+}
+/* The swap over the Card's screen: the dialog already pads it, so its two answers fit a 360x640 phone. */
+.tc.tc-sheet {
+  gap: 10px;
+  padding: 0;
+}
+.tc-sheet .tc-box {
+  padding: 12px 14px;
+}
+.tc-sheet .tc-rows {
+  gap: 6px;
+}

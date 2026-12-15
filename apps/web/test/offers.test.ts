@@ -27,21 +27,13 @@ describe("where prediction markets are hidden", () => {
   const hidden = ["predictions"] as const;
 
   it("the navigation has no Predictions destination", () => {
-    expect(navItems("/", [...hidden]).map((i) => i.label)).toEqual(["Packs", "Your Cards"]);
-    expect(navItems("/").map((i) => i.label)).toEqual(["Packs", "Predictions", "Your Cards"]);
+    expect(navItems("/").map((i) => i.label)).toEqual(["Packs", "Your Cards", "Your tokens"]);
   });
 
   it("the footer links neither the screen nor its story", () => {
-    const labels = footerGroups({ terms: true, hidden: [...hidden] }).flatMap((g) =>
-      g.items.map((i) => i.label),
-    );
+    const labels = footerGroups({ terms: true }).flatMap((g) => g.items.map((i) => i.label));
     expect(labels.filter((l) => /predict/i.test(l))).toEqual([]);
     expect(labels).toContain("Packs");
-    expect(
-      footerGroups({ terms: true })
-        .flatMap((g) => g.items.map((i) => i.label))
-        .filter((l) => /predict/i.test(l)),
-    ).not.toEqual([]);
   });
 
   it("the Borrow sheet offers Perps only, whatever the address asked for", () => {
@@ -56,9 +48,9 @@ describe("where prediction markets are hidden", () => {
 describe("where perps trades are hidden", () => {
   const hidden = ["perps"] as const;
 
-  it("the navigation and the footer keep every screen", () => {
-    expect(navItems("/", [...hidden]).map((i) => i.label)).toEqual(["Packs", "Predictions", "Your Cards"]);
-    expect(footerGroups({ terms: true, hidden: [...hidden] })).toEqual(footerGroups({ terms: true }));
+  it("the footer and navigation agree on both destinations", () => {
+    const product = footerGroups({ terms: true }).find((g) => g.id === "product");
+    expect(product?.items.map((item) => item.label)).toEqual(navItems("/").map((item) => item.label));
   });
 
   it("the Borrow sheet offers Predictions only, whatever the address asked for", () => {

@@ -1,3 +1,5 @@
+export const CREATOR_PAGES = "/token-pack/pages";
+export const CREATOR_STUDIO = "/token-pack/preview";
 export const HOME = "/";
 export const CARDS = "/cards";
 export const CHECK_WALLET = "/check-wallet";
@@ -15,7 +17,13 @@ export const PREDICTIONS = "/predictions";
 export const POSITIONS = `${PREDICTIONS}/positions`;
 export const marketPath = (market: string) => `${PREDICTIONS}/${encodeURIComponent(market)}`;
 export const packPath = (code: string) => `/packs/${encodeURIComponent(code)}`;
+export const TOKENS = "/tokens";
+/** A token's own address: its full mint, so a copied link names the same token whatever its ticker. */
+export const tokenPath = (mint: string) => `${TOKENS}/${encodeURIComponent(mint)}`;
 export const cardPath = (card: string) => `/cards/${encodeURIComponent(card)}`;
+/** The Card's screen with the token checkout it was bought through, whose choices it offers. */
+export const cardCheckoutPath = (card: string, session: string) =>
+  `${cardPath(card)}?session=${encodeURIComponent(session)}`;
 export const splitPackPath = (code: string) => `/packs/${encodeURIComponent(code)}/split`;
 /** Pack or Pump on a pack, against this week's launches or, with `coin`, one coin. */
 export const packOrPumpPath = (code: string, coin?: string) =>
@@ -31,6 +39,8 @@ export type Route =
   | { name: "card"; card: string }
   | { name: "ticket"; card: string }
   | { name: "bet"; card: string; loanNumber: bigint }
+  | { name: "creator-pages" }
+  | { name: "creator-studio" }
   | { name: "check-wallet" }
   | { name: "checkout" }
   | { name: "terms" }
@@ -42,6 +52,10 @@ export type Route =
   | { name: "predictions" }
   | { name: "positions" }
   | { name: "market"; market: string }
+  | { name: "tokens" }
+  | { name: "token"; mint: string }
+  /** The old checkout page's address: it only sends an old link on to the token page. */
+  | { name: "token-buy"; mint: string; code: string }
   | { name: "unknown" };
 
 export function parseRoute(path: string): Route {
@@ -49,6 +63,8 @@ export function parseRoute(path: string): Route {
   const parts = clean.split("/").filter(Boolean).map(decodeURIComponent);
   const [first, second, third] = parts;
   if (parts.length === 0) return { name: "home" };
+  if (clean === CREATOR_PAGES) return { name: "creator-pages" };
+  if (clean === CREATOR_STUDIO) return { name: "creator-studio" };
   if (clean === CHECK_WALLET) return { name: "check-wallet" };
   if (clean === CHECKOUT) return { name: "checkout" };
   if (first === "terms" && parts.length === 1) return { name: "terms" };
@@ -66,6 +82,10 @@ export function parseRoute(path: string): Route {
     return { name: "split-pack", code: second };
   if (first === "packs" && second && third === "pack-or-pump" && parts.length === 3)
     return { name: "pack-or-pump", code: second };
+  if (first === "tokens" && parts.length === 1) return { name: "tokens" };
+  if (first === "tokens" && second && parts.length === 2) return { name: "token", mint: second };
+  if (first === "tokens" && second && third === "buy" && parts[3] && parts.length === 4)
+    return { name: "token-buy", mint: second, code: parts[3] };
   if (first === "splits" && second && parts.length === 2) return { name: "split", split: second };
   if (first === "bets" && second && third && parts.length === 3 && /^\d{1,20}$/.test(third))
     return { name: "bet", card: second, loanNumber: BigInt(third) };

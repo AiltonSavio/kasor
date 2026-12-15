@@ -3,15 +3,15 @@ import { describe, expect, it } from "vitest";
 import { AnyTokenLine, type Purpose, TokenPaySheet } from "../src/components/TokenPaySheet";
 import { showsNeverShown } from "../src/lib/playerWords";
 import { type SheetState, SWAP_FAILED, SWAP_UNKNOWN } from "../src/lib/tokenPay";
-import { ATTRIBUTION } from "../src/server/tokenVerdicts";
 import { SEAT_STATES, STATES } from "./fixtures/token-pay";
 
-const render = (state: SheetState, purpose: Purpose = "pack", payable = true) =>
+const render = (state: SheetState, purpose: Purpose = "pack", payable = true, swaps = true) =>
   renderToStaticMarkup(
     <TokenPaySheet
       open
       purpose={purpose}
       payable={payable}
+      swaps={swaps}
       state={state}
       onPick={() => undefined}
       onBack={() => undefined}
@@ -36,9 +36,8 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
     expect(t).toContain("Thin market");
     expect(t).toContain("Can't pay");
     expect(t).toContain("$12.20 to cover $25.00 pack · $12.80 in USDC");
-    expect(html).toContain(`href="${ATTRIBUTION.url.replace(/&/g, "&amp;")}"`);
-    expect(t).toContain("Data powered by");
-    expect(html).toContain('<img src="/coingecko-api.svg" alt="CoinGecko API"');
+    expect(html).not.toContain("coingecko-api.svg");
+    expect(html).toContain(">Price data by CoinGecko</a>");
   });
 
   it("lets the Player pick a token that can pay or whose market is thin, never one that can't pay", () => {
@@ -53,8 +52,8 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
       '<img class="tp-icon" src="https://coin-images.coingecko.com/coins/images/21629/large/solana.jpg?1696520989" alt=""',
     );
     expect(t).toContain("SOL Can pay 0.5541 $40.00");
-    expect(t).toContain("TROLL Thin market 640.00 $40.00");
-    expect(t).toContain("XORA Can't pay 9,950.00 $40.00 Its market opened 20 hours ago");
+    expect(t).toContain("TROLL Thin market 640 $40.00");
+    expect(t).toContain("XORA Can't pay 9,950 $40.00 Its market opened 20 hours ago");
     expect(t).not.toContain("Selling $12.40");
   });
 
@@ -70,17 +69,17 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
 
   it("quotes what is spent at most, what USDC comes in, the most it can slip and the pack's price", () => {
     const t = text(render(STATES.quote));
-    expect(t).toContain("You spend 0.1706 SOL At most · ≈ $12.20");
+    expect(t).toContain("You spend 0.170569 At most · ≈ $12.20");
     expect(t).toContain("You get 12.20 USDC");
     expect(t).toContain("Most it can slip 1%");
     expect(t).toContain("Pack $25.00");
     expect(t).toContain("Swap SOL and rip");
-    expect(t).toContain("Data powered by");
+    expect(t).toContain("Price data by CoinGecko");
   });
 
   it("for an exact-in sale, says the least USDC it pays, that the rest stays in the wallet, and how far it moves the price", () => {
     const t = text(render(STATES.thin));
-    expect(t).toContain("You spend 2,550.76 TROLL ≈ $12.20");
+    expect(t).toContain("You spend 2,551 ≈ $12.20");
     expect(t).toContain("You get At least 12.38 USDC");
     expect(t).toContain("Anything above the gap stays in your wallet as USDC.");
     expect(t).toContain("This sale moves its price 2.7%.");
@@ -159,7 +158,7 @@ describe("the same sheet paying a Pack Split seat (T4, Ailton's pick)", () => {
 
   it("asks one approval of a member: the swap and the seat go together", () => {
     const t = text(render(SEAT_STATES.quote as SheetState, "seat"));
-    expect(t).toContain("You spend 0.0881 SOL");
+    expect(t).toContain("You spend 0.0881");
     expect(t).toContain("Your seat $6.36");
     expect(t).toContain("One approval: the swap and the seat go together. If either fails, neither happens.");
     expect(t).toContain("Swap SOL and take seat");
@@ -172,12 +171,17 @@ describe("the same sheet paying a Pack Split seat (T4, Ailton's pick)", () => {
     );
   });
 
-  it("on devnet shows the token, its live price and verdict, and marks the payment mainnet only", () => {
+  it("shows price and verdict but never promises an unavailable payment", () => {
     const html = render(SEAT_STATES.quote as SheetState, "seat", false);
     const t = text(html);
-    expect(t).toContain("You spend 0.0881 SOL");
-    expect(t).toContain("Paying with a token works on mainnet only. On devnet, take your seat in USDC.");
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[^<]*(<[^>]+>)*\s*Mainnet only/);
+    expect(t).toContain("You spend 0.0881");
+    expect(t).toContain("Pay for this seat in USDC.");
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[^<]*(<[^>]+>)*\s*Unavailable/);
     expect(t).not.toContain("Swap SOL and take seat");
   });
+});
+it("keeps network names out of unavailable payment choices", () => {
+  const words = text(render(STATES.list as SheetState, "pack", true, false));
+  expect(words).not.toMatch(/mainnet|devnet/i);
+  expect(words).toContain("Pay for this Pack in USDC.");
 });

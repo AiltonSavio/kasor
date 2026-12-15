@@ -211,6 +211,7 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
       id: s.splitId,
       state: SplitState[s.state] as SplitStateName,
       machine: record?.machine,
+      ...(record?.context && { context: record.context }),
       question: record?.questionId as QuestionId | undefined,
       bounds: s.questionKind === 1 ? s.bounds.slice(0, count) : [],
       cuts: record?.cuts,

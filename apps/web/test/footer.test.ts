@@ -12,8 +12,8 @@ describe("the footer's link groups", () => {
     expect(groups.map((g) => g.id)).toEqual(["product", "learn", "network"]);
     expect(groups[0]?.items).toEqual([
       { kind: "screen", label: "Packs", href: "/" },
-      { kind: "screen", label: "Predictions", href: "/predictions" },
       { kind: "screen", label: "Your Cards", href: "/cards" },
+      { kind: "screen", label: "Your tokens", href: "/token-pack/pages" },
     ]);
     expect(groups[1]?.items).toEqual([
       { kind: "guide", label: "How it works" },
@@ -49,6 +49,6 @@ describe("the footer's link groups", () => {
       /forfeit|pNFT|\bCore\b|Metaplex|\bDraw\b|Reclaim|simulated|Collector Crypt|Jupiter|Phoenix/i,
     );
     expect(FOOTER_INDEPENDENT).toBe("Kasor is an independent app.");
-    expect(PRODUCT_LINE).toBe("The financial layer for trading card packs.");
+    expect(PRODUCT_LINE).toBe("Trading card Packs for token communities.");
   });
 });

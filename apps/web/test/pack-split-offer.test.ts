@@ -90,3 +90,9 @@ describe("the split screen's offer for a question", () => {
     expect(offer.kind === "join" && offer.split.address).toBe(s.address);
   });
 });
+
+it("opens at current prices if only a new Split has a seat the wallet can pay for", () => {
+  const ask = { prices: gen1, open: [filling()], me: ME, now: NOW };
+  expect(splitOffer({ ...ask, walletOnly: 10_000_000n }).kind).toBe("open");
+  expect(splitOffer({ ...ask, walletOnly: 15_600_000n }).kind).toBe("join");
+});

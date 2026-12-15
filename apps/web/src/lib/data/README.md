@@ -7,7 +7,8 @@ does, and names the read to use.
 ## Where a read is defined
 
 One file per subject in this folder (`packs.ts`, `packPages.ts`, `markets.ts`, `splits.ts`, `positions.ts`,
-`cards.ts`, `limits.ts`, `wallet.ts`, `purchases.ts`, `packOrPump.ts`, `coinRange.ts`). Each read is a `queryOptions` (or `infiniteQueryOptions`)
+`cards.ts`, `limits.ts`, `wallet.ts`, `purchases.ts`, `packOrPump.ts`, `coinRange.ts`, `tokenPacks.ts`,
+`tokenTicker.ts`, `ribbon.ts`). Each read is a `queryOptions` (or `infiniteQueryOptions`)
 factory named `<thing>Read`, holding its key, its fetch and its lifetime. A hook beside it (`use<Thing>`) gives
 screens the shape they draw; a screen with other needs calls `useQuery(<thing>Read(...))` itself. The fetch function
 stays a plain async function so the server and tests can call it too.
@@ -17,13 +18,21 @@ stays a plain async function so the server and tests can call it too.
 - A read every visitor shares: its subject, then what picks it out. `["packs"]`, `["pack", code, "cards"]`,
   `["split-prices", code]`, `["splits", code, "filling"]`, `["split", address]`, `["markets"]`, `["market", address]`
   and its `["market", address, "history"]` (so invalidating a market refreshes its history), `["world-markets"]`,
-  `["world-results", ...ids]`, `["loan-limits"]`, `["pack-or-pump"]`, `["coins", "trending"]` and one coin's
-  `["coin", mint, "range"]`.
-- A Card's own reads: `["card", address, "info" | "picture" | "data" | "loan" | "buyback"]`; several Cards' offers in
-  one request are `["buybacks", ...addresses]`, which also fills each Card's `"buyback"`.
+  `["world-results", ...ids]`, `["loan-limits"]`, `["pack-or-pump"]`, `["coins", "trending"]`, one coin's
+  `["coin", mint, "range"]`, a token's Packs `["token", mint, "packs"]`, a token's price line
+  `["token", mint, "ticker"]` and the tokens found by name `["token-find", words]` (case preserved for pasted mints),
+  one token checkout `["token-checkout", id]` and the colour a token's page takes from its logo
+  `["token-logo-accent", image]` (keyed by the logo's address, not the mint: it is read from the picture, in the
+  browser only).
+- A Card's own reads: `["card", address, "info" | "picture" | "data" | "loan" | "buyback" | "origin"]` (`"origin"`:
+  the checkout it was bought through, for any viewer: the Card's screen, which decides Borrow by `lendingOn`, and the
+  ribbon of a screen that knows no checkout; the Card's screen hands its ribbon the Destination token it found,
+  from `["token-checkout", id]` when the address names this Card's checkout, as the record counts a Card only once
+  its delivery is finalized; an answer of none is never fresh and is asked again every 10 s for a minute); several Cards' offers in one request are
+  `["buybacks", ...addresses]`, which also fills each Card's `"buyback"`.
 - A read of one wallet's state starts with `walletKey(address)`: `walletRead(address, "usdc")` is `["wallet", address,
-  "usdc"]`; likewise `"sol"`, `"claim"`, `"purchases"`, `"loans"`, `"owned"`, `"yours"`, `"sales"`, `"pm-holdings"`
-  and `"pm-position", market, side`.
+  "usdc"]`; likewise `"sol"`, `"claim"`, `"purchases"`, `"loans"`, `"owned"`, `"yours"`, `"sales"`, `"pm-holdings"`,
+  `"pm-position", market, side` and `"token-checkouts"` (the unfinished token checkouts Your Cards lists).
 
 ## How stale a screen accepts a thing
 
@@ -32,6 +41,23 @@ the table does not name. A read takes its `staleTime` (and its `refetchInterval`
 screen that needs fresher than the table passes its own `staleTime` beside the read: `useQuery({ ...packListRead(),
 staleTime: 0 })`. A held answer is shown at once and refreshed behind it once it is older than that; a failed refresh
 keeps the held answer. Polling is always a `refetchInterval`, never a timer of the screen's own.
+
+## Coming back to the tab
+
+What a screen drew stays drawn while its reads are asked again; only what changed is drawn again. A tab return (and a
+window's focus, `DataProvider`) asks again every read on screen older than its lifetime.
+
+- The cache keeps the last answer while a read is asked again, and also the last refusal of a read that has no answer
+  (`keepRefusalsWhileAskedAgain` in `client.ts`; TanStack Query alone puts such a read back to pending). A read is
+  pending only until its first answer or refusal.
+- So a screen draws its skeleton or "Reading…" only while a read `isPending`, never because it `isFetching` or
+  `isStale`. An answer older than its lifetime stays drawn until the new one lands.
+- A read that could not be answered (no network, a time limit, a 5xx) throws; it never answers "nothing". An empty
+  answer replaces what is drawn, a failure does not. Only a real "there is none" (a 404) answers `null`.
+- That is safe because no action decides from what is drawn: what it signs or quotes it reads fresh (below).
+- `scripts/check-tab-return.mjs` holds the rule in a browser: every screen in `scripts/tab-return-screens.mjs` comes back
+  three times with slow reads and fails if a skeleton shows or something drawn leaves. A new page goes in that list, or
+  in its `NOT_RETURNED_TO` with the reason; `test/tab-return-screens.test.ts` fails until it does.
 
 ## How an action marks what it changed
 

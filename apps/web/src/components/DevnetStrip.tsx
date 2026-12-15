@@ -30,7 +30,7 @@ function DevnetLine() {
           {busy ? "Getting starter funds" : "Get starter funds"}
         </Button>
       ) : fundingAction === "faucet" ? (
-        <Button size="small" onClick={faucet} disabled={busy}>
+        <Button size="small" onClick={faucet} pending={busy}>
           Get {faucetAmount.toString()} devnet USDC
         </Button>
       ) : null}
@@ -42,7 +42,7 @@ function DevnetLine() {
       {wallet.name === DEMO_WALLET_NAME ? (
         <p className="muted demo-note">
           Demo wallet: a throwaway devnet wallet kept in this browser, with no real value.{" "}
-          <button type="button" className="link" onClick={forget}>
+          <button type="button" className="link" disabled={busy} onClick={forget}>
             Forget it
           </button>
         </p>

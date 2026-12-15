@@ -5,6 +5,7 @@ import { address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { buyTriesFile } from "../src/server/packSplit/records";
 import { createSplitRunner, type SplitRunnerDeps, type SplitView } from "../src/server/packSplit/runner";
+import { splitOutcomes } from "../src/server/packSplit/summaries";
 import type { CcAnswer } from "../src/server/purchases/service";
 import compressedDelivery from "./fixtures/cnft-delivery-devnet.json";
 import delivery from "./fixtures/pack-split-delivery.json";
@@ -227,6 +228,26 @@ describe("confirming the Card", () => {
     await runner.tick();
     expect(asked).toEqual([ANSWER_MEMO]); // openPack takes the memo without ":open"
     expect(actions).toEqual([["confirm", s, { answer: 1, card: HELD, deliverySignature: DELIVERY }]]);
+  });
+
+  it("keeps the delivered rarity for the Split result independently of the winning answer", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "split-result-"));
+    try {
+      const outcomes = splitOutcomes(join(dir, "outcomes.jsonl"));
+      const s = paid();
+      const open = opened("Paldean Wooper");
+      const { deps } = harness([s], {
+        openPack: async () => ({ ...open, body: { ...(open.body as object), rarity: "Rare" } }),
+      });
+      deps.chain.confirm = async (view, confirmation) => {
+        outcomes.put(view, confirmation);
+        return "confirmed";
+      };
+      await createSplitRunner(deps).tick();
+      expect(outcomes.byAddress(s.address)?.outcome).toMatchObject({ card: CARD, answer: 1, rarity: "Rare" });
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
   });
 
   it("waits while the delivery transaction is not finalized", async () => {
@@ -760,4 +781,26 @@ describe("deciding rarity and type", () => {
     await runner.tick();
     expect(actions).toEqual([["confirm", s, { answer: 0, card: HELD, deliverySignature: DELIVERY }]]);
   });
+});
+
+it("refunds an existing token Split when its creator resets before the fill deadline", async () => {
+  const { publishedForReset } = await import("./helpers/tokenCreator");
+  const page = await publishedForReset();
+  const active = split({
+    machine: "pokemon_25",
+    context: page.context,
+    state: "Open",
+    joinDeadline: NOW + 30,
+    answers: [
+      { price: 10n * USDC, holder: ANA, refunded: false },
+      { price: 15n * USDC, refunded: false },
+    ],
+  });
+  const { runner, actions, deps } = harness([active]);
+  await runner.tick();
+  expect(actions).toEqual([]);
+  await page.reset();
+  deps.now = () => (NOW + 31) * 1000;
+  await runner.tick();
+  expect(actions).toEqual([["refund", active, 0]]);
 });

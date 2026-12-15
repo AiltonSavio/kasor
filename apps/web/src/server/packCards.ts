@@ -30,6 +30,7 @@ const TIER_BY_PRIZE: Record<number, string> = { 1: "epic", 2: "rare", 3: "uncomm
 
 const str = (v: unknown) => (typeof v === "string" && v.length > 0 ? v : undefined);
 const num = (v: unknown) => {
+  if (typeof v === "string" && !v.trim()) return undefined;
   const n = typeof v === "string" ? Number(v) : v;
   return typeof n === "number" && Number.isFinite(n) ? n : undefined;
 };

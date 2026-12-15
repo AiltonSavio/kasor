@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import { useSplitQuestions } from "@/lib/data/packPages";
+import { restorePackScroll } from "@/lib/homeReturn";
 import { ALL, type Chip, chipLabel } from "@/lib/packFilter";
 import { type EntranceState, nextEntrance } from "@/lib/packInfoEntrance";
 import type { Pack } from "@/lib/packs";
 import { packPath } from "@/lib/routes";
 import { Button } from "./Button";
-import { HomeMarkets } from "./HomeMarkets";
 import { PackBorrow } from "./PackBorrow";
 import { PackCarousel } from "./PackCarousel";
 import { PackChips } from "./PackChips";
@@ -47,6 +47,10 @@ export type PackScreenProps = {
 
 export function PackScreen(p: PackScreenProps) {
   const pack = p.packs?.[p.index];
+  const code = pack?.code;
+  useLayoutEffect(() => {
+    if (code) restorePackScroll(code);
+  }, [code]);
   const questions = useSplitQuestions(pack?.code);
   const [entrance, setEntrance] = useState<EntranceState>({});
   const animate = pack ? nextEntrance(entrance, pack.code) : undefined;
@@ -131,7 +135,6 @@ export function PackScreen(p: PackScreenProps) {
             <WhatsInside pack={pack} key={`odds-${pack.code}`} />
           </>
         ) : null}
-        <HomeMarkets />
       </main>
     </div>
   );

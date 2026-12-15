@@ -90,10 +90,11 @@ describe("lists and changed figures", () => {
     );
   });
 
-  it("the lists that stagger are Your Cards, its Sold rows and the prediction events", () => {
+  it("the lists that stagger are Your Cards, its shelves, its Sold rows and the prediction events", () => {
     const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
     expect(read("../src/components/YoursList.tsx")).toContain("yours-card stagger");
-    expect(read("../src/components/CardsScreen.tsx")).toContain("yours-card stagger");
+    expect(read("../src/components/YoursShelves.tsx")).toContain("shelf-cards stagger");
+    expect(read("../src/components/YoursHistory.tsx")).toContain("yours-card stagger");
     expect(read("../src/components/PredictionPanel.tsx")).toContain("predict-rows stagger");
   });
 
@@ -104,8 +105,9 @@ describe("lists and changed figures", () => {
 });
 
 describe("pending, success and error", () => {
-  it("a pending button keeps its size and turns a ring over 800 ms, with no dots left; the check draws in 200 ms", () => {
-    expect(css).toMatch(/\.btn-spinner \{[^}]*animation: btn-spin 800ms linear infinite/);
+  it("a pending button keeps its size and turns a ring over 800 ms, still under reduced motion, with no dots left; the check draws in 200 ms", () => {
+    expect(css).toMatch(/\.btn-ring \{[^}]*animation: btn-spin 800ms linear infinite/);
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.btn-ring \{\s*animation: none/);
     expect(css).not.toMatch(/pending-dot|pending-pulse/);
     expect(css).toMatch(/\.check-path \{[^}]*animation: check-draw var\(--dur-quick\)/);
   });

@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import type { CardInfo } from "@/lib/cardInfo";
 import { accentFor, type Pack } from "@/lib/packs";
+import type { CardRarity } from "@/lib/rarity";
+import { KASOR_RIBBON } from "@/lib/ribbon";
 import { type Fact, fetchRipFacts, ripDetails } from "@/lib/ripDetails";
 import { markSplitRipSeen } from "@/lib/splitRipSeen";
-import { tickerLine } from "@/lib/ticker";
-import { useMarketPrices } from "@/lib/useMarketPrices";
 import { Rip3D } from "./rip3d/Rip3D";
 
 export function SplitRip({
@@ -14,6 +14,7 @@ export function SplitRip({
   pack,
   card,
   info,
+  rarity,
   onHandOver,
   onDone,
 }: {
@@ -21,6 +22,7 @@ export function SplitRip({
   pack: Pack;
   card: string;
   info: CardInfo | undefined;
+  rarity?: CardRarity;
   onHandOver: () => void;
   onDone: () => void;
 }) {
@@ -40,7 +42,6 @@ export function SplitRip({
       live = false;
     };
   }, [url]);
-  const line = tickerLine(useMarketPrices());
   useEffect(() => {
     let live = true;
     void fetchRipFacts(card).then((f) => live && setFacts(f));
@@ -53,19 +54,20 @@ export function SplitRip({
       ? {
           name: info.name,
           imageUrl: info.imageUrl,
-          details: ripDetails(facts, facts.find((f) => f.label === "Rarity")?.value),
+          details: ripDetails(facts, rarity),
         }
       : undefined;
   return (
     <Rip3D
       price={pack.price}
-      name={pack.name}
       category={pack.category.label}
       accent={accentFor(pack.price)}
       card={ripCard}
+      landingReady={Boolean(info)}
       expectImage={info?.imageUrl}
       getSlabRect={() => document.querySelector(".split-reveal-card")?.getBoundingClientRect()}
-      getTickerText={() => line}
+      // A Pack Split's Pack is bought with no token page: the ribbon is Kasor's.
+      getRibbon={() => KASOR_RIBBON}
       onHandOver={() => {
         markSplitRipSeen(split);
         onHandOver();

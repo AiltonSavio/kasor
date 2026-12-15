@@ -1,14 +1,12 @@
 import { AccountRole, type Address, address, getTransactionDecoder, type Instruction } from "@solana/kit";
 import { fromBase64 } from "./chain";
-import { NETWORKS, type Network } from "./config";
+import { NETWORKS } from "./config";
 import { THRESHOLDS } from "./tokenVerdict";
 
 export const JUPITER_SWAP = "https://lite-api.jup.ag/swap/v1";
 const USDC = NETWORKS.mainnet.usdcMint;
 
-/** Swaps run on mainnet only: Jupiter has no devnet, so devnet shows the verdicts and marks the swap mainnet only. */
-export const swapsOn = (network: Network) => network === "mainnet";
-
+export { swapsOn } from "./checkout/swapMode";
 export const SWAP_RULES = {
   slippageBps: 100,
   headroomPct: 3n,
@@ -38,7 +36,12 @@ export type SwapQuote = {
   raw: unknown;
 };
 
-type RawQuote = { inAmount: string; outAmount: string; otherAmountThreshold: string; priceImpactPct: string };
+type RawQuote = Record<string, unknown> & {
+  inAmount: string;
+  outAmount: string;
+  otherAmountThreshold: string;
+  priceImpactPct: string;
+};
 const isQuote = (b: unknown): b is RawQuote => {
   const q = b as Partial<RawQuote> | undefined;
   return (
@@ -49,11 +52,49 @@ const isQuote = (b: unknown): b is RawQuote => {
   );
 };
 
+/** Jupiter turned the request away: nothing was learned about a route, so try again later. */
+export class SwapBusy extends SwapRefused {}
+
 const NOT_ENOUGH = "You don't hold enough of it to cover the gap.";
 const NO_ROUTE = "No swap route can sell it for USDC right now.";
 const BUSY = "The swap service is busy. Try again in a moment.";
 /** Jupiter turned the request away (its rate limit, or down): that says nothing about a route. */
 const turnedAway = (status: number) => status === 429 || status >= 500;
+
+/** Check the actual limits as well as the route's declared slippage, allowing whole-unit rounding. */
+function checkedQuote(
+  body: unknown,
+  inputMint: string,
+  outputMint: string,
+  mode: SwapQuote["mode"],
+  amount: bigint,
+) {
+  const invalid = new SwapBusy(
+    inputMint === USDC ? "Invalid sale quote" : "Invalid payment quote. Get a fresh quote before approving.",
+  );
+  if (
+    !isQuote(body) ||
+    body.inputMint !== inputMint ||
+    body.outputMint !== outputMint ||
+    body.swapMode !== mode ||
+    (body.slippageBps !== undefined && body.slippageBps !== SWAP_RULES.slippageBps) ||
+    !Array.isArray(body.routePlan) ||
+    !body.routePlan.length ||
+    ![body.inAmount, body.outAmount, body.otherAmountThreshold].every((units) => /^[1-9]\d*$/.test(units)) ||
+    !body.priceImpactPct.trim() ||
+    !Number.isFinite(Number(body.priceImpactPct)) ||
+    Number(body.priceImpactPct) < 0
+  )
+    throw invalid;
+  const exactOut = mode === "ExactOut";
+  const fixed = BigInt(exactOut ? body.outAmount : body.inAmount);
+  const estimate = BigInt(exactOut ? body.inAmount : body.outAmount);
+  const threshold = BigInt(body.otherAmountThreshold);
+  const slip = exactOut ? threshold - estimate : estimate - threshold;
+  if (fixed !== amount || slip < 0n || slip > (estimate * BigInt(SWAP_RULES.slippageBps) + 9999n) / 10000n)
+    throw invalid;
+  return body;
+}
 
 export async function quoteSwap(
   input: {
@@ -86,44 +127,53 @@ export async function quoteSwap(
   };
 
   const exact = await ask("ExactOut", input.short);
-  if (exact.status === 200 && isQuote(exact.body)) return accept("ExactOut", exact.body);
-  if (turnedAway(exact.status)) throw new SwapRefused(BUSY);
+  if (exact.status === 200) {
+    return accept("ExactOut", checkedQuote(exact.body, input.inputMint, USDC, "ExactOut", input.short));
+  }
+  if (turnedAway(exact.status)) throw new SwapBusy(BUSY);
   if (input.estimate <= 0n) throw new SwapRefused(NO_ROUTE);
 
   let amount = (input.estimate * (100n + SWAP_RULES.headroomPct)) / 100n;
   for (let i = 0; i < SWAP_RULES.exactInTries; i++) {
     if (amount > input.spendable) throw new SwapRefused(NOT_ENOUGH);
     const answer = await ask("ExactIn", amount);
-    if (turnedAway(answer.status)) throw new SwapRefused(BUSY);
-    if (answer.status !== 200 || !isQuote(answer.body)) throw new SwapRefused(NO_ROUTE);
-    const least = BigInt(answer.body.otherAmountThreshold);
-    if (least >= input.short) return accept("ExactIn", answer.body);
-    amount = (amount * input.short * 1005n) / ((least > 0n ? least : 1n) * 1000n);
+    if (turnedAway(answer.status)) throw new SwapBusy(BUSY);
+    if (answer.status !== 200) throw new SwapRefused(NO_ROUTE);
+    const q = checkedQuote(answer.body, input.inputMint, USDC, "ExactIn", amount);
+    const least = BigInt(q.otherAmountThreshold);
+    if (least >= input.short) return accept("ExactIn", q);
+    amount = (amount * input.short * 1005n) / (least * 1000n);
   }
   throw new SwapRefused(NO_ROUTE);
 }
 
 /** A swap of exactly `usdc` into a token: the sale's USDC into the app's deposit token. */
 export async function quoteBuy(
-  input: { outputMint: string; usdc: bigint },
+  input: { outputMint: string; usdc: bigint; maxAccounts?: number },
   get: JupiterGet = jupiterGet,
-): Promise<SwapQuote> {
+): Promise<SwapQuote & { outAmount: bigint }> {
   const answer = await get(
     `${JUPITER_SWAP}/quote?inputMint=${USDC}&outputMint=${input.outputMint}&amount=${input.usdc}` +
-      `&swapMode=ExactIn&slippageBps=${SWAP_RULES.slippageBps}`,
+      `&swapMode=ExactIn&slippageBps=${SWAP_RULES.slippageBps}` +
+      (input.maxAccounts ? `&maxAccounts=${input.maxAccounts}` : ""),
   );
-  if (turnedAway(answer.status)) throw new SwapRefused(BUSY);
-  if (answer.status !== 200 || !isQuote(answer.body))
-    throw new SwapRefused("No swap route can buy it with USDC right now.");
-  const impact = Number(answer.body.priceImpactPct);
+  if (turnedAway(answer.status)) throw new SwapBusy(BUSY);
+  if (answer.status !== 200) throw new SwapRefused("No swap route can buy it with USDC right now.");
+  // A malformed success is retryable. Never cache it as a refusal or build a swap from it.
+  const q = checkedQuote(answer.body, USDC, input.outputMint, "ExactIn", input.usdc);
+  const impact = Number(q.priceImpactPct);
+  const spendMax = input.usdc;
+  const receiveMin = BigInt(q.otherAmountThreshold);
+  const outAmount = BigInt(q.outAmount);
   if (impact > SWAP_RULES.maxImpact)
     throw new SwapRefused(
       `Buying this much would move its price ${(impact * 100).toFixed(1)}%: too much to swap into.`,
     );
   return {
     mode: "ExactIn",
-    spendMax: BigInt(answer.body.inAmount),
-    receiveMin: BigInt(answer.body.otherAmountThreshold),
+    spendMax,
+    receiveMin,
+    outAmount,
     impact,
     raw: answer.body,
   };
@@ -142,7 +192,7 @@ export const jupiterPost: JupiterPost = async (url, body) => {
 
 const NOT_BUILT = "The swap could not be built. Pick the token again for a fresh quote.";
 
-const MAX_PRIORITY_LAMPORTS = 1_000_000;
+export const MAX_PRIORITY_LAMPORTS = 1_000_000;
 
 export async function swapTransaction(
   quote: SwapQuote,
@@ -177,6 +227,16 @@ export async function swapTransaction(
 }
 
 export const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
+
+/** A compute budget instruction: tag 2 sets the unit limit, tag 3 the price of a unit in micro-lamports. */
+export function computeBudgetInstruction(tag: 2 | 3, value: bigint): Instruction {
+  const data = new Uint8Array(tag === 2 ? 5 : 9);
+  const view = new DataView(data.buffer);
+  data[0] = tag;
+  if (tag === 2) view.setUint32(1, Number(value), true);
+  else view.setBigUint64(1, value, true);
+  return { programAddress: address(COMPUTE_BUDGET), data };
+}
 
 export type SwapInstructions = {
   instructions: Instruction[];
@@ -218,12 +278,14 @@ export async function swapInstructions(
   quote: SwapQuote,
   player: Address,
   post: JupiterPost = jupiterPost,
+  /** False where the swap spends what an earlier instruction pays in: Jupiter cannot simulate it alone. */
+  measured = true,
 ): Promise<SwapInstructions> {
   const answer = await post(`${JUPITER_SWAP}/swap-instructions`, {
     quoteResponse: quote.raw,
     userPublicKey: player,
     wrapAndUnwrapSol: true,
-    dynamicComputeUnitLimit: true,
+    dynamicComputeUnitLimit: measured,
     prioritizationFeeLamports: {
       priorityLevelWithMaxLamports: { maxLamports: MAX_PRIORITY_LAMPORTS, priorityLevel: "high" },
     },

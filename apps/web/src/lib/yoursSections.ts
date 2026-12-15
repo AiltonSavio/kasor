@@ -42,6 +42,8 @@ export type LooseBetRow = Base & {
 export type OwnedRow = Base & {
   kind: "owned";
   grade?: string;
+  borrowable?: boolean;
+  unpriced?: boolean;
   windowEndsAt?: Date;
   status?: string;
   /** A drawn Loan with no trade or bet on it, such as one that paid for another pack: what it asks back, and by when. */

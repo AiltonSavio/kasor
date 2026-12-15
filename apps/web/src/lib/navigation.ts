@@ -1,15 +1,15 @@
 import type { Network } from "./config";
-import type { Hidden } from "./hidden";
-import { CARDS, HOME, PREDICTIONS, parseRoute, type Route } from "./routes";
+import { CARDS, CREATOR_PAGES, HOME, parseRoute, type Route } from "./routes";
 
-export type Tab = "packs" | "predictions" | "cards";
+export type Tab = "packs" | "cards" | "tokens";
 
-export type Destination = { tab: Tab; label: string; href: string };
+/** `needsWallet`: a screen that is a wallet's own. A tap with none connected asks for one first, then goes on. */
+export type Destination = { tab: Tab; label: string; href: string; needsWallet?: true };
 
 export const DESTINATIONS: readonly Destination[] = [
   { tab: "packs", label: "Packs", href: HOME },
-  { tab: "predictions", label: "Predictions", href: PREDICTIONS },
   { tab: "cards", label: "Your Cards", href: CARDS },
+  { tab: "tokens", label: "Your tokens", href: CREATOR_PAGES, needsWallet: true },
 ];
 
 const TAB_OF: Record<Route["name"], Tab | undefined> = {
@@ -18,13 +18,18 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
   "split-pack": "packs",
   "pack-or-pump": "packs",
   split: "packs",
-  predictions: "predictions",
-  positions: "predictions",
-  market: "predictions",
+  tokens: "packs",
+  token: "packs",
+  "token-buy": "packs",
+  predictions: undefined,
+  positions: undefined,
+  market: undefined,
   cards: "cards",
   card: "cards",
   ticket: "cards",
   bet: "cards",
+  "creator-pages": "tokens",
+  "creator-studio": "tokens",
   "check-wallet": undefined,
   checkout: undefined,
   "checkout-demo": undefined,
@@ -33,7 +38,7 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
   unknown: undefined,
 };
 
-const ROOT_OF: Record<Tab, Route["name"]> = { packs: "home", predictions: "predictions", cards: "cards" };
+const ROOT_OF: Record<Tab, Route["name"]> = { packs: "home", cards: "cards", tokens: "creator-pages" };
 
 export function tabOf(path: string): Tab | undefined {
   return TAB_OF[parseRoute(path).name];
@@ -50,25 +55,32 @@ export function showsSiteChrome(path: string): boolean {
 
 export function showsDevnetFunds(path: string): boolean {
   const route = parseRoute(path).name;
-  return showsSiteChrome(path) && route !== "check-wallet" && TAB_OF[route] !== "predictions";
+  return (
+    showsSiteChrome(path) &&
+    route !== "check-wallet" &&
+    route !== "predictions" &&
+    route !== "positions" &&
+    route !== "market"
+  );
 }
 
 export type NavItem = Destination & { current: "page" | "true" | undefined };
 
-export function destinations(hidden: Hidden[] = []): Destination[] {
-  return DESTINATIONS.filter((d) => !hidden.some((h) => h === d.tab));
-}
-
-export function navItems(path: string, hidden: Hidden[] = []): NavItem[] {
+export function navItems(path: string): NavItem[] {
   const route = parseRoute(path).name;
   const tab = TAB_OF[route];
-  return destinations(hidden).map((d) => ({
+  return DESTINATIONS.map((d) => ({
     ...d,
     current: d.tab !== tab ? undefined : ROOT_OF[d.tab] === route ? "page" : "true",
   }));
 }
 
-export function tapOn(item: NavItem): "top" | "go" {
+/** `connected` is false only once it is known that no wallet is connected: a wallet still being restored counts. */
+export function tapOn(
+  item: NavItem,
+  { connected = true }: { connected?: boolean } = {},
+): "top" | "go" | "connect" {
+  if (item.needsWallet && !connected) return "connect";
   return item.current === "page" ? "top" : "go";
 }
 
@@ -78,6 +90,7 @@ export type Flow = (typeof FULL_SCREEN_FLOWS)[number];
 export function createNavState() {
   const flows = new Set<symbol>();
   let standIn: { path: string; network: Network | undefined } | undefined;
+  let wanted: { href: string; from: string } | undefined;
   const listeners = new Set<() => void>();
   const changed = () => {
     for (const fn of listeners) fn();
@@ -101,6 +114,17 @@ export function createNavState() {
         standIn = undefined;
         changed();
       };
+    },
+    /** A tap that asked for a wallet first: where it was going, and the screen it was tapped on. */
+    wantAfterConnect(href: string, from: string): void {
+      wanted = { href, from };
+    },
+    /** Once a wallet is connected: true, one time, for the tap's own destination while she is still on that screen. */
+    takeWanted(href: string, at: string): boolean {
+      if (wanted?.href !== href) return false;
+      const still = wanted.from === at;
+      wanted = undefined;
+      return still;
     },
     standIn: (): string | undefined => standIn?.path,
     standInNetwork: (): Network | undefined => standIn?.network,

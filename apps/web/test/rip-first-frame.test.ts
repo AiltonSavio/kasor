@@ -28,10 +28,16 @@ describe("what the rip shows before its 3D scene is up", () => {
 });
 
 describe("the pack's texture is drawn once per pack face", () => {
-  it("is keyed by its art, price and name, so the main page's warm-up serves the rip", () => {
-    expect(faceKey("/packs/pack-25.webp", 25, "Pokémon")).toBe(faceKey("/packs/pack-25.webp", 25, "Pokémon"));
-    expect(faceKey("/packs/pack-25.webp", 25, "Pokémon")).not.toBe(
-      faceKey("/packs/pack-25.webp", 25, "One Piece"),
-    );
+  it("keys the warm-up by every input to the face", () => {
+    const pack = { price: 25, category: "Pokémon", sealPath: "path", sealImage: "logo", sealName: "Bonk" };
+    expect(faceKey(pack)).toBe(faceKey({ ...pack }));
+    for (const field of [
+      { price: 50 },
+      { category: "Mixed" },
+      { sealPath: "other" },
+      { sealImage: "other" },
+      { sealName: "other" },
+    ])
+      expect(faceKey({ ...pack, ...field })).not.toBe(faceKey(pack));
   });
 });

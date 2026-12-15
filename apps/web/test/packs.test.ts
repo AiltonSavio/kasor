@@ -160,3 +160,18 @@ describe("the rule for each network lives in one place", () => {
     expect(list.map((p) => p.code)).not.toContain("eibaseball_25");
   });
 });
+
+it("keeps the ordinary catalogue intact and flags unsupported Token Pack distributions", () => {
+  const ordinary = machines.machines.find((m) => m.code === "onepiece_50");
+  if (!ordinary) throw new Error("missing machine fixture");
+  const list = parseMachines({
+    machines: [
+      ordinary,
+      { ...ordinary, code: "double_50", contains: 2 },
+      { ...ordinary, code: "extra_50", odds: { ...ordinary.odds, bonus: 0.01 } },
+      { ...ordinary, code: "normal_50", odds: { ...ordinary.odds, bonus: 0 } },
+    ],
+  });
+  expect(list.map((p) => p.code)).toEqual(["onepiece_50", "double_50", "extra_50", "normal_50"]);
+  expect(list.filter((p) => p.unsupportedDistribution).map((p) => p.code)).toEqual(["double_50", "extra_50"]);
+});

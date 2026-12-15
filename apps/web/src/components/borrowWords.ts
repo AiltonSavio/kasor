@@ -223,7 +223,7 @@ export function borrowWords(s: WaitingState, ctx: { walletName: string; now: num
       if (s.freshPriceAt !== undefined) {
         return {
           ...failed,
-          hint: `Collector Crypt's price offer ran out. A fresh one is ready in ${secondsUntil(s.freshPriceAt, ctx.now)} s, and we will try again then. ${HELD_FACTS} ${HELD_PRESS.takeBack}`,
+          hint: `The vault's price offer ran out. A fresh one is ready in ${secondsUntil(s.freshPriceAt, ctx.now)} s, and we will try again then. ${HELD_FACTS} ${HELD_PRESS.takeBack}`,
           freshPriceAt: s.freshPriceAt,
           buttons,
         };

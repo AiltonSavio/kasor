@@ -68,7 +68,15 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) => Response.json(url === "/api/packs" ? { packs: [] } : { facts: [] })),
+    vi.fn(async (url: string) =>
+      Response.json(
+        url === "/api/attest/capabilities"
+          ? { borrowing: true }
+          : url === "/api/packs"
+            ? { packs: [] }
+            : { facts: [] },
+      ),
+    ),
   );
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -95,4 +103,41 @@ it("where neither is offered, an address that asks for a trade opens the Borrow 
   navigate("/cards/Shanks/trade?tab=predictions");
   await show();
   expect(document.body.textContent).toContain("the Borrow sheet");
+});
+
+it("keeps Sell available when the Attestor has switched Borrow off", async () => {
+  vi.stubGlobal("fetch", async (url: string) =>
+    Response.json(
+      url === "/api/attest/capabilities"
+        ? { borrowing: false }
+        : url === "/api/packs"
+          ? { packs: [] }
+          : { facts: [] },
+    ),
+  );
+  navigate("/");
+  await show();
+  const button = (name: string) =>
+    [...host.querySelectorAll("button")].find((b) => b.textContent?.startsWith(name));
+  await vi.waitFor(() => expect(button("Borrow")?.disabled).toBe(true));
+  expect(button("Sell")?.disabled).toBe(false);
+});
+
+it("retains the last refusal if the next availability check fails", async () => {
+  let down = false;
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url === "/api/attest/capabilities")
+      return down ? new Response(null, { status: 503 }) : Response.json({ borrowing: false });
+    return Response.json(url === "/api/packs" ? { packs: [] } : { facts: [] });
+  });
+  navigate("/");
+  await show();
+  const borrow = () => [...host.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Borrow"));
+  await vi.waitFor(() => expect(borrow()?.disabled).toBe(true));
+  down = true;
+  await act(async () => {
+    await root.client.refetchQueries({ type: "active" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(borrow()?.disabled).toBe(true);
 });

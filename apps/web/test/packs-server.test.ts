@@ -746,7 +746,10 @@ describe("a pack's name follows its whole stock", () => {
     const meanCents = Math.round(volcano.ev * 100);
     const uncounted: StockValues = {
       date: "2026-12-05",
-      tiers: volcano.tiers.map((t) => ({ n: t.stock, from: t.from, meanCents })),
+      tiers: volcano.tiers.map((t) => {
+        if (t.stock === undefined) throw new Error("fixture");
+        return { n: t.stock, from: t.from, meanCents };
+      }),
     };
     const counted: StockValues = {
       ...uncounted,

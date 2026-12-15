@@ -47,6 +47,6 @@ export async function depositInstructions(input: {
 
 /** Only Collector Crypt's tree is deposited, so its known shape stands in for reading its account. */
 export async function collectorCryptTreeShape(tree: Address) {
-  if (tree !== COLLECTOR_CRYPT_TREE) throw new Error(`the tree ${tree} is not Collector Crypt's`);
+  if (tree !== COLLECTOR_CRYPT_TREE) throw new Error(`the tree ${tree} is not the vault's`);
   return COLLECTOR_CRYPT_TREE_SHAPE;
 }

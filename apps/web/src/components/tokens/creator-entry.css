@@ -1,0 +1,237 @@
+.creator-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "title" "intro" "stage" "side";
+}
+.token-studio .creator-entry h1 {
+  grid-area: title;
+  margin: 8px 0 0;
+  text-align: center;
+}
+.creator-intro {
+  grid-area: intro;
+  color: var(--muted);
+  line-height: 1.45;
+  text-align: center;
+  margin: 10px auto 8px;
+  max-width: 52ch;
+}
+/* The vault lit from above: the door behind, the floor's glow under the pouch. */
+.creator-stage {
+  grid-area: stage;
+  position: relative;
+  overflow: hidden;
+  height: clamp(150px, calc(var(--screen-h) - 470px), 300px);
+  margin: 0 calc(-1 * var(--page-pad));
+  isolation: isolate;
+  background: url("/vault/small/spot.webp") 50% 0 / auto 100% no-repeat;
+}
+.creator-stage::before,
+.creator-stage::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+.creator-stage::before {
+  inset: 4% 0 0;
+  background: url("/vault/door.webp") center / cover no-repeat;
+  filter: brightness(1.7);
+  opacity: 0.8;
+  mask-image: radial-gradient(closest-side, #000 55%, transparent);
+}
+.creator-stage::after {
+  left: 50%;
+  bottom: 0;
+  width: min(760px, 140%);
+  height: 34%;
+  transform: translateX(-50%);
+  background: url("/vault/small/ground.webp") center / 100% 100% no-repeat;
+  mask-image: linear-gradient(to bottom, transparent, #000 45%);
+}
+.creator-stage .pack-face {
+  position: absolute;
+  top: 10%;
+  left: 50%;
+  height: 80%;
+  width: auto;
+  max-width: none;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 18px 24px rgb(0 0 0 / 0.55));
+}
+.creator-side {
+  grid-area: side;
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.creator-entry .mint-line {
+  display: grid;
+  gap: 12px;
+}
+.mint-field {
+  position: relative;
+}
+.token-studio .mint-field input:not([type]) {
+  height: 50px;
+  padding: 0 80px 0 14px;
+  font-size: 16px;
+  border-radius: 12px;
+}
+.mint-field .btn {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+}
+.mint-found {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.45;
+}
+.mint-found strong {
+  margin-right: 4px;
+  color: var(--ivory);
+  font: 400 24px / 1 var(--font-display);
+}
+.mint-found:where(:has(strong)) span {
+  font-weight: 600;
+}
+.mint-found img,
+.mint-found i,
+.creator-list img,
+.creator-list i {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.mint-found i,
+.creator-list i,
+.token-card-head i {
+  display: grid;
+  place-items: center;
+  background: var(--charcoal);
+  color: var(--ivory);
+  font-style: normal;
+}
+.mint-found code {
+  margin-left: auto;
+  font-size: 14px;
+}
+@media (min-width: 900px) {
+  .creator-entry {
+    grid-template-columns: minmax(0, 520px) minmax(0, 1fr);
+    grid-template-rows: 1fr auto auto auto 1fr;
+    grid-template-areas: ". stage" "title stage" "intro stage" "side stage" ". stage";
+    column-gap: 48px;
+    min-height: min(760px, calc(100svh - 90px));
+  }
+  .token-studio .creator-entry h1 {
+    margin: 0;
+    text-align: left;
+  }
+  .creator-intro {
+    text-align: left;
+    margin: 12px 0 24px;
+  }
+  .creator-stage {
+    height: auto;
+    min-height: 600px;
+    margin: 0;
+    overflow: visible;
+    background-image: url("/vault/spot.webp");
+    background-size: auto 70%;
+  }
+  .creator-stage::before {
+    inset: 12% -10% 8%;
+  }
+  .creator-stage::after {
+    background-image: url("/vault/ground.webp");
+  }
+  .creator-stage .pack-face {
+    top: auto;
+    bottom: 16%;
+    height: min(440px, 66%);
+  }
+}
+.creator-holdings,
+.creator-list {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.creator-list {
+  position: relative;
+  max-height: 232px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.creator-list .btn {
+  border: 1px solid transparent;
+  gap: 12px;
+  padding: 10px 14px;
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 60px;
+  height: auto;
+  white-space: normal;
+}
+.creator-list span {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.creator-list strong {
+  color: var(--ivory);
+  font-size: 16px;
+}
+
+.creator-holdings .tk-credit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  justify-content: flex-start;
+  margin: 4px 0 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.creator-list .btn[aria-pressed="true"] {
+  border-color: var(--brass-pale);
+  background: rgb(230 201 138 / 7%);
+}
+.creator-list .btn b {
+  color: var(--ivory);
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.creator-list small {
+  display: block;
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--ivory);
+}
+.creator-list .btn span {
+  font-weight: 500;
+}
+.creator-list .btn strong {
+  font-weight: 650;
+}
+.creator-side > p {
+  margin: 0;
+  line-height: 1.45;
+}
+.creator-connect {
+  min-height: 60svh;
+  display: grid;
+  place-items: center;
+}

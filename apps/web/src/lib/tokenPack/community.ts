@@ -1,0 +1,57 @@
+type Finish = "Foil" | "Poster" | "Classic";
+export const layouts = ["Default", "Gallery", "Compare", "Showcase"] as const;
+export type Layout = (typeof layouts)[number];
+export type CreatorActions = { split: boolean; borrow: boolean; ripAgain: boolean };
+export const actionsOff: CreatorActions = { split: false, borrow: false, ripAgain: false };
+export type Draft = {
+  actions?: CreatorActions;
+  layout?: Layout;
+  mint: string;
+  title: string;
+  intro: string;
+  social: string;
+  logo: string;
+  wrapper: string;
+  background: string;
+  color: string;
+  ground: string;
+  finish: Finish;
+  packs: string[];
+  prefer: string;
+};
+export type Published = { id: string; revision: number; draft: Draft };
+export type Owned = Published & { live: boolean };
+export type Source = "page" | "button";
+export type Totals = {
+  source: Source | "all";
+  visits: number;
+  buyers: number;
+  packs: number;
+  keeps: number;
+  converted: number;
+  volume: string;
+  sales: string;
+  /** The owner's share of the Pack Fee on packs from the page: part for each pack, part for each Card sold. */
+  earned: string;
+  spent: string;
+  units: string;
+  decimals: number;
+};
+export const communityPath = (id: string) => `/token-pack/${id}`;
+export const pageApi = "/api/checkout/pages";
+
+export const suggestedPayment = (prefer: string) => (prefer ? "Community token where supported" : "USDC");
+export const supportsTokenSplit = (network: import("../config").Network) => network === "devnet";
+export type SplitContext = {
+  network: import("../config").Network;
+  mint: string;
+  page: string;
+  revision: number;
+  source: Source;
+};
+
+export function studioDraft(input: Draft, stored?: Draft): Draft {
+  if (!stored) return input;
+  const { color, social, packs } = input;
+  return { ...stored, color, social, packs };
+}

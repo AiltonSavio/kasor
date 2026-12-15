@@ -55,11 +55,11 @@ export async function loadMachines(): Promise<Machine[]> {
 async function signAndSubmit(
   wallet: AppWallet,
   transactionBase64: string,
-  onSigned: (signed: Uint8Array) => void = () => undefined,
+  onSigned: (signed: Uint8Array) => void | Promise<void> = () => undefined,
 ): Promise<string> {
   const signed = await wallet.signTransaction(fromBase64(transactionBase64));
   ripMark("signed");
-  onSigned(signed);
+  await onSigned(signed);
   try {
     const { status, body } = await ccPost("submitTransaction", {
       signedTransaction: toBase64(signed),
@@ -171,8 +171,8 @@ export async function ripPack(
     fundedBy?: LoanRef;
     onCard?: (card: Card) => void;
     onPurchase?: (purchaseId: string) => void;
-    /** The session of another app's checkout window this pack is bought for. */
-    checkout?: string;
+    /** Registered Apps use their own attribution. A public checkout keeps the referral of an ordinary Rip. */
+    checkout?: { id: string; kind: "public" | "app" };
   } = {},
 ): Promise<Ripped> {
   onStage("reserving");
@@ -184,7 +184,8 @@ export async function ripPack(
       price: String(Math.round(pack.price * 1_000_000)),
       network: NETWORK,
       attempt: crypto.randomUUID(),
-      ...(checkout ? { checkout } : { ref: currentReferral() }),
+      checkout: checkout?.id,
+      ref: checkout?.kind === "app" ? undefined : currentReferral(),
       ...(fundedBy ? { fundedBy: { card: fundedBy.card, loanNumber: String(fundedBy.loanNumber) } } : {}),
     },
   };
@@ -333,7 +334,7 @@ export async function ripPackDirect(
     if (result.opened) card = result.card;
     else await sleep(1500);
   }
-  if (!card) throw new CcError("Collector Crypt did not open the pack in time", 504);
+  if (!card) throw new CcError("The vault did not open the pack in time", 504);
   ripMark("opened");
   warmCardImage(card.imageUrl);
   onCard?.(card);
@@ -356,7 +357,7 @@ export async function sellCard(
   cardAddress: string,
   atLeast?: bigint,
   /** Told the sale's signature once it is signed, before it is sent: a checkout window reports it then. */
-  onSigned?: (signature: string) => void,
+  onSigned?: (signature: string) => void | Promise<void>,
 ): Promise<{ signature: string; refund: bigint }> {
   const { status, body } = await ccPost("buyback", {
     playerAddress: wallet.address,

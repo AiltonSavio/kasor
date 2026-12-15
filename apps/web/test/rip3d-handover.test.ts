@@ -52,3 +52,26 @@ describe("how the rip's texture reaches WebGL", () => {
     expect(isAllowedCardImage("not a url")).toBe(false);
   });
 });
+
+it("keeps the image's intrinsic aspect and centre on the resized inspection screen", () => {
+  for (const [view, image] of [
+    [
+      { width: 360, height: 640 },
+      { left: 109.6, top: 12.8, width: 140.8, height: 204.8 },
+    ],
+    [
+      { width: 390, height: 844 },
+      { left: 92.97, top: 25.32, width: 204.06, height: 296.81 },
+    ],
+    [
+      { width: 1440, height: 900 },
+      { left: 248.25, top: 126, width: 351, height: 510.54 },
+    ],
+  ] as const) {
+    const target = slabTarget(image, view);
+    const centre = project({ x: target.x, y: target.y, z: 0 }, view);
+    expect(centre.x).toBeCloseTo(image.left + image.width / 2, 3);
+    expect(centre.y).toBeCloseTo(image.top + image.height / 2, 3);
+    expect(target.width / target.height).toBeCloseTo(0.6875, 4);
+  }
+});

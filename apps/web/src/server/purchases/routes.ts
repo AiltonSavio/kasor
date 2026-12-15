@@ -23,8 +23,14 @@ export type PackRouteDeps = {
 };
 
 export type CheckoutGate = {
-  beforeReserve(session: unknown, packType: unknown): Promise<Refusal | undefined>;
-  bindPurchase(session: string, purchaseId: string): Promise<Refusal | undefined>;
+  beforeReserve(session: unknown, packType: unknown, wallet: unknown): Promise<Refusal | undefined>;
+  /** `created` is false for a replayed attempt, whose purchase an earlier request reserved. */
+  bindPurchase(
+    session: string,
+    purchaseId: string,
+    created: boolean,
+    packType: unknown,
+  ): Promise<Refusal | undefined>;
 };
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -160,13 +166,15 @@ export function createPackRoutes(deps: PackRouteDeps) {
         if (!body) return json(400, { error: "The request is not JSON.", code: "BAD_REQUEST" });
         const holder = request.headers.get("x-kasor-holder");
         const session = body.checkout;
-        const checkout = session === undefined ? undefined : deps.checkout?.();
-        if (session !== undefined) {
-          if (!checkout)
-            return json(CHECKOUT_OFF.status, { error: CHECKOUT_OFF.error, code: CHECKOUT_OFF.code });
-          const refused = await checkout.beforeReserve(session, body.packType);
-          if (refused) return json(refused.status, { error: refused.error, code: refused.code });
-        }
+        if (typeof session !== "string" || !session)
+          return json(400, { code: "TOKEN_REQUIRED", error: "Choose a token before opening a Pack." });
+        if ("fundedBy" in body)
+          return json(403, { code: "BORROW_UNAVAILABLE", error: "Borrowing for a new Pack is unavailable." });
+        const checkout = deps.checkout?.();
+        if (!checkout)
+          return json(CHECKOUT_OFF.status, { error: CHECKOUT_OFF.error, code: CHECKOUT_OFF.code });
+        const refused = await checkout.beforeReserve(session, body.packType, body.playerAddress);
+        if (refused) return json(refused.status, { error: refused.error, code: refused.code });
         const reply = await p.service.reserve({
           playerAddress: body.playerAddress,
           packType: body.packType,
@@ -174,17 +182,19 @@ export function createPackRoutes(deps: PackRouteDeps) {
           network: body.network,
           attempt: body.attempt,
           holder,
-          fundedBy: body.fundedBy,
         });
         const purchase = (reply.body as { purchase?: { id?: unknown } } | undefined)?.purchase;
-        if (checkout && reply.status === 200 && typeof purchase?.id === "string") {
-          const unbound = await checkout.bindPurchase(session as string, purchase.id);
+        if (reply.status === 200 && typeof purchase?.id === "string") {
+          const created = !reply.replayed;
+          const unbound = await checkout.bindPurchase(session, purchase.id, created, body.packType);
           if (unbound) {
-            p.service.cancel({ id: purchase.id, network: deps.network, holder });
+            // A replayed reservation is someone's earlier one: only a reservation this request made is taken back.
+            if (created) p.service.cancel({ id: purchase.id, network: deps.network, holder });
             return json(unbound.status, { error: unbound.error, code: unbound.code });
           }
         }
         if (
+          !reply.replayed &&
           reply.status === 200 &&
           typeof purchase?.id === "string" &&
           typeof body.playerAddress === "string"

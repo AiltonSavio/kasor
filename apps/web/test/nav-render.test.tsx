@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   wallet: undefined as { address: string } | undefined,
   restoring: false,
 }));
+
 vi.mock("next/navigation", () => ({ usePathname: () => state.path }));
 vi.mock("../src/components/SiteFooter", () => ({ SiteFooter: () => <footer>site footer</footer> }));
 vi.mock("../src/components/WalletContext", () => ({
@@ -41,13 +42,13 @@ beforeEach(() => {
 });
 
 describe("the phone's tab bar", () => {
-  it("is a navigation of Packs, Predictions and Your Cards, each an icon with a label", () => {
+  it("is a navigation of Packs, Your Cards and Your tokens, each an icon with a label", () => {
     const html = renderToStaticMarkup(<TabBar />);
     expect(html).toMatch(/^<nav class="tabbar" aria-label="Main">/);
     expect(links(html)).toEqual([
       { label: "Packs", href: "/", current: "page", icon: true },
-      { label: "Predictions", href: "/predictions", current: undefined, icon: true },
       { label: "Your Cards", href: "/cards", current: undefined, icon: true },
+      { label: "Your tokens", href: "/token-pack/pages", current: undefined, icon: true },
     ]);
   });
 
@@ -55,10 +56,16 @@ describe("the phone's tab bar", () => {
     state.path = "/predictions";
     expect(links(renderToStaticMarkup(<TabBar />)).map((l) => l.current)).toEqual([
       undefined,
-      "page",
+      undefined,
       undefined,
     ]);
     state.path = "/cards/abc";
+    expect(links(renderToStaticMarkup(<TabBar />)).map((l) => l.current)).toEqual([
+      undefined,
+      "true",
+      undefined,
+    ]);
+    state.path = "/token-pack/preview";
     expect(links(renderToStaticMarkup(<TabBar />)).map((l) => l.current)).toEqual([
       undefined,
       undefined,
@@ -66,12 +73,26 @@ describe("the phone's tab bar", () => {
     ]);
   });
 
+  it("the header's links and the bar's tabs are the same destinations, with or without a wallet", () => {
+    for (const wallet of [undefined, { address: ADDRESS }]) {
+      state.wallet = wallet;
+      state.path = "/token-pack/pages";
+      const expected = [
+        ["Packs", "/", undefined],
+        ["Your Cards", "/cards", undefined],
+        ["Your tokens", "/token-pack/pages", "page"],
+      ];
+      for (const nav of [<HeaderLinks key="h" />, <TabBar key="t" />])
+        expect(links(renderToStaticMarkup(nav)).map((l) => [l.label, l.href, l.current])).toEqual(expected);
+    }
+  });
+
   it("works the same with no wallet connected", () => {
     state.path = "/cards";
     expect(links(renderToStaticMarkup(<TabBar />)).map((l) => l.href)).toEqual([
       "/",
-      "/predictions",
       "/cards",
+      "/token-pack/pages",
     ]);
   });
 
@@ -135,8 +156,8 @@ describe("the wide screen's header links", () => {
     expect(html).toMatch(/^<nav class="links header-nav" aria-label="Main">/);
     expect(links(html).map((l) => [l.label, l.href, l.current])).toEqual([
       ["Packs", "/", undefined],
-      ["Predictions", "/predictions", "page"],
       ["Your Cards", "/cards", undefined],
+      ["Your tokens", "/token-pack/pages", undefined],
     ]);
   });
 
@@ -152,15 +173,35 @@ describe("the wide screen's header links", () => {
   it("are real links from the first paint, while the wallet button is still held", () => {
     state.restoring = true;
     const html = renderToStaticMarkup(<SiteHeader />);
-    expect(links(html).map((l) => l.label)).toEqual(["Kasor", "Packs", "Predictions", "Your Cards"]);
+    expect(links(html).map((l) => l.label)).toEqual(["Kasor", "Packs", "Your Cards", "Your tokens"]);
     expect(html).toContain('<span class="btn secondary chip header-hold" aria-hidden="true"></span>');
   });
 });
 
 describe("the account menu", () => {
-  it("no longer holds Predictions: the navigation does", () => {
+  it("offers Your Cards, with no Predictions or positions entry", () => {
     const html = renderToStaticMarkup(<AccountMenu address={ADDRESS} defaultOpen />);
-    const items = [...html.matchAll(/role="menuitem"[^>]*>([^<]*)</g)].map((m) => m[1]);
-    expect(items).toEqual(["Your Cards", "Copy address", "Balance and funds", "Disconnect"]);
+    expect(links(html).map((link) => link.href)).toEqual(["/cards", "/token-pack/pages"]);
   });
+});
+it("shows Your tokens in the wallet menu, the header and the tab bar", () => {
+  state.path = "/token-pack/pages";
+  state.wallet = { address: ADDRESS };
+  expect(links(renderToStaticMarkup(<HeaderLinks />))).toHaveLength(3);
+  expect(links(renderToStaticMarkup(<HeaderLinks />)).at(-1)).toMatchObject({
+    label: "Your tokens",
+    href: state.path,
+    current: "page",
+  });
+  expect(renderToStaticMarkup(<AccountMenu address={ADDRESS} defaultOpen />)).toContain("Your tokens");
+  expect(renderToStaticMarkup(<TabBar />)).toContain("Your tokens");
+});
+it("keeps the entry footer before connection and gates Your tokens", () => {
+  for (state.path of ["/token-pack/preview", "/dev/screens/creator-no-wallet", "/token-pack/pages"]) {
+    state.wallet = undefined;
+    if (state.path === "/token-pack/pages") expect(renderToStaticMarkup(<SiteChrome />)).toBe("");
+    else expect(renderToStaticMarkup(<SiteChrome />)).toContain("site footer");
+    state.wallet = { address: ADDRESS };
+    expect(renderToStaticMarkup(<SiteChrome />)).toContain("site footer");
+  }
 });

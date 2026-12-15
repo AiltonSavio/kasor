@@ -75,7 +75,8 @@ export const cardPictureRead = (card: Pick<OwnedCard, "address" | "uri">) =>
     staleTime: SHOWN_FOR.cardRecord,
   });
 
-/** A Card's record from Collector Crypt: its full name, grade and facts. None when it cannot be read. */
+/** A Card's record from Collector Crypt: its full name, grade and facts. None when Collector Crypt has no record of it;
+ * a record that could not be read fails, so the facts already on screen stay. */
 export const cardDataRead = (card: string) =>
   queryOptions({
     queryKey: ["card", card, "data"],
@@ -188,16 +189,20 @@ async function readYours(client: QueryClient, owner: string): Promise<Yours> {
  * Your Cards as it is read: drawn once the Cards are found and priced, each Loan's record and each held Card's picture
  * filled in as it arrives. A refresh keeps what is shown until the new answer lands.
  */
-export function useYours(player: string | undefined) {
+export function useYours(player: string | undefined, includeUnpriced = false) {
   const loans = useQuery(loansRead(player));
   const owned = useQuery(ownedCardsRead(player));
   const cards = loans.data && owned.data ? offeredCards(loans.data, owned.data) : [];
   const offers = useQuery({ ...buybacksRead(cards), placeholderData: keepPreviousData });
-  const shownOwned = listedInWallet(loans.data ?? [], owned.data ?? [], offers.data ?? new Map()).map(
-    (h) => h.asset,
-  );
+  const loanCards = new Set<string>(loans.data?.map((l) => l.card));
+  const shownOwned = includeUnpriced
+    ? (owned.data ?? []).filter((c) => !loanCards.has(c.address))
+    : listedInWallet(loans.data ?? [], owned.data ?? [], offers.data ?? new Map()).map((h) => h.asset);
   const infos = useQueries({ queries: (loans.data ?? []).map((l) => cardInfoRead(l.card, player)) });
   const pictures = useQueries({ queries: shownOwned.map((c) => cardPictureRead(c)) });
+  const picturesByCard = new Map<string, string | undefined>(
+    shownOwned.map((c, i) => [c.address, pictures[i]?.data ?? undefined]),
+  );
   const priced = cards.length === 0 || offers.data !== undefined;
   const yours =
     player && loans.data && owned.data && priced
@@ -206,7 +211,7 @@ export function useYours(player: string | undefined) {
           owned: owned.data,
           offers: offers.data ?? new Map(),
           info: (card) => infos[loans.data.findIndex((l) => l.card === card)]?.data,
-          picture: (card) => pictures[shownOwned.findIndex((c) => c.address === card)]?.data ?? undefined,
+          picture: (card) => picturesByCard.get(card),
         })
       : undefined;
   const failed =
@@ -214,6 +219,13 @@ export function useYours(player: string | undefined) {
   const client = useQueryClient();
   return {
     yours,
+    collection: includeUnpriced
+      ? shownOwned.map((asset) => ({
+          asset,
+          imageUrl: picturesByCard.get(asset.address),
+          offer: offers.data?.get(asset.address),
+        }))
+      : [],
     /** Drawn from the copy of the last visit saved on the device, while this visit's read runs. */
     fromLastVisit:
       player !== undefined && (readShowsSavedCopy(client, loans) || readShowsSavedCopy(client, owned)),

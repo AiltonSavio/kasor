@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { windowLeft } from "../src/lib/cardData";
-import { readSold, recordSalePayout, recordSold, type SoldRecord, soldRecord } from "../src/lib/history";
+import type { SoldSale } from "../src/lib/checkout/soldSale";
+import {
+  readSold,
+  recordSaleFacts,
+  recordSalePayout,
+  recordSold,
+  type SoldRecord,
+  saleOfRecord,
+  soldRecord,
+} from "../src/lib/history";
 
 const memory = () => {
   const data = new Map<string, string>();
@@ -63,5 +72,42 @@ describe("time left in the Buyback Window", () => {
   it("says Passed once it ends and nothing when the end is unknown", () => {
     expect(windowLeft(new Date("2026-11-23T11:59:00Z"), now)).toBe("Passed");
     expect(windowLeft(undefined, now)).toBeUndefined();
+  });
+});
+
+describe("a sale's words kept with its record, so Sold history says what the sold screen said", () => {
+  const token = { mint: "Pengu11111111111111111111111111111111111111", symbol: "PENGUIN" };
+  const base = { usdc: 11_900_000n, saleSignature: "s", token };
+  it.each<[string, SoldSale]>([
+    [
+      "a swapped sale",
+      { ...base, got: { kind: "token", amount: 7_812_000_000n, decimals: 6, signature: "w" } },
+    ],
+    [
+      "devnet's rehearsed sale",
+      { ...base, got: { kind: "token", rehearsed: true, amount: 7_855_000_000n, decimals: 6 } },
+    ],
+    ["a USDC sale", { ...base, got: { kind: "usdc" } }],
+    ["the USDC kept", { ...base, got: { kind: "usdc-left" } }],
+  ])("keeps %s through the browser's storage", (_, sale) => {
+    const store = memory();
+    recordSold(store, "ana", { card: "c", name: "Zoroark", at: 1, signature: "s", refund: "11900000" });
+    recordSaleFacts(store, "ana", "c", sale);
+    expect(saleOfRecord(soldRecord(store, "ana", "c"))).toEqual(sale);
+  });
+  it("keeps no unfinished sale: a swap still waiting or on its way is not its last word", () => {
+    const store = memory();
+    recordSold(store, "ana", { card: "c", name: "Zoroark", at: 1, signature: "s", refund: "11900000" });
+    recordSaleFacts(store, "ana", "c", { ...base, got: { kind: "swapping" } });
+    expect(soldRecord(store, "ana", "c")?.sale).toBeUndefined();
+  });
+  it("keeps a sale's words only on the record of that sale", () => {
+    const store = memory();
+    recordSold(store, "ana", { card: "c", name: "Zoroark", at: 1, signature: "other", refund: "1" });
+    recordSaleFacts(store, "ana", "c", { ...base, got: { kind: "usdc" } });
+    expect(soldRecord(store, "ana", "c")?.sale).toBeUndefined();
+  });
+  it("reads a record from before as no sale's words", () => {
+    expect(saleOfRecord({ card: "c", name: "Zoroark", at: 1 })).toBeUndefined();
   });
 });

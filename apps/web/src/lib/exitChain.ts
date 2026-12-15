@@ -34,10 +34,10 @@ export const DETAILS_UNREADABLE =
   "We could not read this Card's details from the Solana network. Try again in a moment.";
 
 export const POLICY_UNREADABLE =
-  "We could not read what we need from Collector Crypt to give up this Card. Try again in a moment.";
+  "We could not read what we need from the vault to give up this Card. Try again in a moment.";
 
 export const MEMO_TOO_LONG =
-  "Collector Crypt's price offer for this Card cannot be used, so it cannot be given up right now. Nothing was signed. Try again later.";
+  "The vault's price offer for this Card cannot be used, so it cannot be given up right now. Nothing was signed. Try again later.";
 
 export const LOAN_CHANGED =
   "This Card's Loan changed since this screen read it, so nothing was signed. Go back and open it again.";

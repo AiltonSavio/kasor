@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
+
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AccountMenu } from "../src/components/AccountMenu";
+import { pmPositionRead, walletHoldingsRead } from "../src/lib/data/positions";
 import { createRoot, type Root } from "./helpers/dataRoot";
 
 vi.mock("next/navigation", async (load) => ({
@@ -8,8 +11,12 @@ vi.mock("next/navigation", async (load) => ({
   usePathname: () => window.location.pathname,
 }));
 let wallet: { address: string } | undefined;
-vi.mock("../src/lib/data/positions", () => ({
-  useWalletHoldings: () => ({ held: [] }),
+const venue = vi.hoisted(() => ({ builder: undefined as string | undefined }));
+vi.mock("../src/lib/pm/settings", async (load) => ({
+  ...(await load<typeof import("../src/lib/pm/settings")>()),
+  get builder() {
+    return venue.builder;
+  },
 }));
 vi.mock("../src/components/WalletContext", () => ({
   useWallet: () => ({ wallet, restoring: false, openConnect: vi.fn() }),
@@ -26,6 +33,8 @@ let node: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   wallet = undefined;
+  venue.builder = undefined;
+  vi.stubGlobal("fetch", async () => Response.json({ markets: [] }));
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   window.history.replaceState(null, "", "/predictions");
   node = document.createElement("div");
@@ -33,6 +42,7 @@ beforeEach(() => {
   root = createRoot(node);
 });
 afterEach(() => {
+  document.documentElement.removeAttribute("data-hide");
   act(() => root.unmount());
   node.remove();
   vi.unstubAllGlobals();
@@ -66,6 +76,7 @@ describe("Predictions' Markets and Your positions", () => {
     await renderScreen();
     await press("Positions");
     expect(window.location.pathname).toBe("/predictions/positions");
+    expect(node.textContent).toContain("No positions yet.");
     const link = node.querySelector<HTMLAnchorElement>(".mk-empty a");
     expect(link?.textContent).toBe("See the markets");
     expect(link?.getAttribute("href")).toBe("/predictions");
@@ -81,3 +92,37 @@ describe("Predictions' Markets and Your positions", () => {
     expect(node.textContent).toContain("Connect a wallet to see your positions.");
   });
 });
+
+it.each(["", "predictions"])(
+  "keeps a wallet win reachable from its bookmark, not the account menu, with data-hide=%s",
+  async (hidden) => {
+    document.documentElement.setAttribute("data-hide", hidden);
+    const owner = "Ana";
+    venue.builder = "creator";
+    wallet = { address: owner };
+    const position = { market: "market-1", title: "Will it rain?", side: "yes" as const, winner: 1 };
+    root.client.setQueryData(walletHoldingsRead(owner).queryKey, {
+      owner,
+      held: [position],
+      unlinked: [position],
+      closed: {},
+    });
+    root.client.setQueryData(pmPositionRead({ ...position, owner }).queryKey, {
+      title: position.title,
+      amount: 24_390_000,
+      worth: 24_390_000,
+      winner: 1,
+      end: 1,
+    });
+    await act(async () => root.render(<AccountMenu address={owner} defaultOpen />));
+    expect(node.textContent).not.toContain("Your positions");
+    await act(async () => root.render(null));
+    for (const path of ["/predictions/positions"]) {
+      window.history.pushState(null, "", path);
+      await renderScreen();
+      expect(node.querySelector(".pos-card button")?.textContent).toBe("Claim $24.39");
+      expect(node.querySelector(".pos-card a")?.getAttribute("href")).toBe("/predictions/market-1");
+      await act(async () => root.render(null));
+    }
+  },
+);

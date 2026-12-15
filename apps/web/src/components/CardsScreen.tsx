@@ -3,44 +3,47 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { withBetMark } from "@/lib/betMarks";
+import { unfinishedCheckout } from "@/lib/checkout/tokenJourney";
 import { cardInfoRead, cardLoanRead, salesRead, useYours } from "@/lib/data/cards";
+import { cardOriginsRead, tokenCheckoutsOfRead } from "@/lib/data/checkout";
 import { useWalletHoldings } from "@/lib/data/positions";
 import { usePurchases } from "@/lib/data/purchases";
+import { tokenTickerRead } from "@/lib/data/tokenTicker";
 import { useClaimBalance } from "@/lib/data/wallet";
+import { emptyCardsInvite } from "@/lib/emptyCards";
 import { showsNoCards } from "@/lib/giveUp";
 import { browserStore, readSold, recordSold, soldRecord } from "@/lib/history";
 import { refOf } from "@/lib/loanRef";
 import { looseBets, showsLooseBet } from "@/lib/looseBets";
 import type { MarketKey } from "@/lib/markets";
-import { formatCents, formatOwedCents } from "@/lib/money";
 import { remembered } from "@/lib/pm/position";
-import { cents, positionState } from "@/lib/position";
 import { type BetRead, readBetState } from "@/lib/predict/betRead";
 import { LIVE_READ_GAP_MS } from "@/lib/predict/livePrices";
 import { betOutcome, outcomeTone } from "@/lib/predict/outcome";
 import { betIsOver } from "@/lib/predict/state";
 import { betSummary, listBets, loadBet, type PlacedBet } from "@/lib/predict/store";
 import { betStatusWord } from "@/lib/predict/words";
-import { leftTheWallet, unfinishedPurchase } from "@/lib/purchaseWords";
+import { deliveredCard, deliveredRead, unfinishedPurchase } from "@/lib/purchaseWords";
 import { tradeResult } from "@/lib/receiptText";
 import { HOME } from "@/lib/routes";
 import { readSalePayout } from "@/lib/salePayout";
 import { fetchMarketPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
+import { coveredByCheckout } from "@/lib/yoursBanners";
 import { runsOf } from "@/lib/yoursRuns";
-import { buildSections, type YoursRow } from "@/lib/yoursSections";
+import type { YoursRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
+import { collectionLayout, type ShelfTokens } from "@/lib/yoursShelves";
 import { Button } from "./Button";
 import { CollectWhenDue } from "./CollectWhenDue";
-import { Num } from "./Num";
+import { EmptyCards, SoldHistoryChip } from "./EmptyCards";
 import { PackFace } from "./PackArt";
 import { SiteHeader } from "./SiteHeader";
-import { SoldRow } from "./SoldRow";
 import { SplitSeats } from "./SplitSeats";
-import { Tile } from "./Tile";
+import { UnfinishedCheckouts } from "./tokens/UnfinishedCheckouts";
 import { useViewer } from "./useViewer";
 import { useWallet } from "./WalletContext";
-import { YoursList } from "./YoursList";
+import { YoursCollection } from "./YoursCollection";
 
 /** Loaded only while the wallet has a pack purchase to show: most visits have none. */
 const PendingPacks = lazy(() => import("./PendingPacks").then((m) => ({ default: m.PendingPacks })));
@@ -49,31 +52,34 @@ import { SkeletonFromLastVisit, useListSizes } from "./YoursSizes";
 
 const GRADE = /\b(PSA|BGS|CGC|SGC)\s*\d+(?:\.\d)?\b/i;
 
-export function NoCards({ connect }: { connect?: () => void }) {
+/** Your Cards with no wallet connected. */
+export function NoCards({ connect }: { connect: () => void }) {
   return (
     <div className="cards-empty">
       <div className="empty-packs" aria-hidden="true">
-        {[25, 50, 100].map((price) => (
+        {[
+          { place: "left", price: 25, category: "Pokémon" },
+          { place: "centre", price: 5000, category: "One Piece" },
+          { place: "right", price: 100, category: "Basketball" },
+        ].map(({ place, price, category }) => (
           <PackFace
-            key={price}
-            className={`empty-pack empty-pack-${price}`}
-            src={`/packs/pack-${price}.webp`}
+            key={place}
+            className={`empty-pack empty-pack-${place}`}
+            category={category}
             price={price}
           />
         ))}
       </div>
-      <p className="empty-line">No Cards yet. Rip a pack to get your first.</p>
+      <p className="empty-line">No Cards yet.</p>
       <Button variant="primary" className="empty-cta" href={HOME}>
-        Rip a pack
+        Find a token
       </Button>
-      {connect ? (
-        <p className="empty-connect">
-          Already have Cards?{" "}
-          <Button variant="quiet" size="text" onClick={connect} aria-haspopup="dialog">
-            Connect wallet
-          </Button>
-        </p>
-      ) : null}
+      <p className="empty-connect">
+        Already have Cards?{" "}
+        <Button variant="quiet" size="text" onClick={connect} aria-haspopup="dialog">
+          Connect wallet
+        </Button>
+      </p>
     </div>
   );
 }
@@ -83,7 +89,7 @@ export function CardsScreen() {
   const client = useQueryClient();
   // Read from the remembered address while the wallet comes back: the Cards are there when it does.
   const viewer = useViewer();
-  const { yours, error, fromLastVisit } = useYours(viewer);
+  const { yours, collection, error, fromLastVisit } = useYours(viewer, true);
   const { purchases } = usePurchases(wallet?.address);
   const deliveredCards = (purchases ?? []).flatMap((p) =>
     p.card?.final ? [{ card: p.card.address, at: Number(p.updatedAt) }] : [],
@@ -94,23 +100,26 @@ export function CardsScreen() {
   const deliveredLoans = useQueries({
     queries: deliveredCards.map((d) => ({ ...cardLoanRead(d.card), enabled: viewer !== undefined })),
   });
-  const gone = viewer
+  const [now, setNow] = useState(() => new Date());
+  const [openedAt] = useState(() => Date.now());
+  const delivered = viewer
     ? deliveredCards.flatMap((d, i) => {
-        const info = deliveredInfo[i]?.data;
+        const info = deliveredInfo[i];
         const loan = deliveredLoans[i];
-        if (!info || loan?.data === undefined) return [];
-        const left = leftTheWallet({
+        if (!info || !loan) return [];
+        const state = deliveredCard({
           wallet: viewer,
-          owner: info.owner,
-          loanPlayer: loan.data?.player,
-          // How long after the delivery the record was read: a read before it settled is not believed.
-          deliveredAgoMs: (deliveredInfo[i]?.dataUpdatedAt ?? 0) - d.at,
+          deliveredAt: d.at,
+          openedAt,
+          read: deliveredRead(info, loan),
         });
-        return left ? [d.card] : [];
+        return [{ card: d.card, state }];
       })
     : [];
+  const gone = delivered.flatMap((d) => (d.state === "left" ? [d.card] : []));
+  /** Delivered Cards whose owner is still being read: listed nowhere until the chain says whose they are. */
+  const unread = delivered.flatMap((d) => (d.state === "reading" ? [d.card] : []));
   const [prices, setPrices] = useState<Partial<Record<MarketKey, bigint>>>({});
-  const [now, setNow] = useState(() => new Date());
   const [betPnl, setBetPnl] = useState<Record<string, bigint>>({});
   /** The Cards whose bet has been read at least once: a read may find no figure, and then nothing is shown. */
   const [betsRead, setBetsRead] = useState<Record<string, true>>({});
@@ -300,6 +309,7 @@ export function CardsScreen() {
         out.push({
           ...base,
           kind: "owned",
+          borrowable: held && item.buyback?.available && item.card.borrowable,
           status: held ? "Held, nothing borrowed" : "On loan",
           ...(held ? {} : { owed: item.loan.principal + item.loan.fee, deadline: item.loan.deadline }),
           grade: GRADE.exec(item.card.name)?.[0],
@@ -307,15 +317,17 @@ export function CardsScreen() {
         });
       }
     }
-    for (const reveal of yours.held) {
+    for (const { asset, imageUrl, offer } of collection) {
       out.push({
         kind: "owned",
-        card: reveal.card.address,
-        name: reveal.card.name,
-        imageUrl: reveal.card.imageUrl,
-        value: reveal.buyback,
-        grade: GRADE.exec(reveal.card.name)?.[0],
-        windowEndsAt: reveal.buybackEndsAt,
+        card: asset.address,
+        name: asset.name,
+        imageUrl,
+        value: offer?.available ? offer.price : 0n,
+        unpriced: !offer?.available,
+        borrowable: asset.borrowable && offer?.available,
+        grade: GRADE.exec(asset.name)?.[0],
+        windowEndsAt: offer?.available ? offer.expiresAt : undefined,
       });
     }
     const sales = owner ? readSold(browserStore(), owner) : [];
@@ -340,7 +352,7 @@ export function CardsScreen() {
       });
     }
     return out;
-  }, [yours, prices, betPnl, betsRead, practiceDone, loose, looseReads, owner, holdings]);
+  }, [yours, collection, prices, betPnl, betsRead, practiceDone, loose, looseReads, owner, holdings]);
 
   const [, setSoldTick] = useState(0);
   useEffect(() => {
@@ -356,7 +368,8 @@ export function CardsScreen() {
       cancelled = true;
     };
   }, [wallet]);
-  const sales = useQuery(salesRead(viewer)).data;
+  const salesQuery = useQuery(salesRead(viewer));
+  const sales = salesQuery.data;
   useEffect(() => {
     if (!wallet || !sales) return;
     let cancelled = false;
@@ -398,102 +411,128 @@ export function CardsScreen() {
   );
   const nameOf = useCardNames(rows);
   const named = rows.map((r) => ({ ...r, name: nameOf(r.card, r.name) }));
-  const { sections, totals } = buildSections(rows);
+  const originsQuery = useQuery(cardOriginsRead(viewer));
+  const originList = originsQuery.data;
+  const origins = useMemo(
+    () => originList && new Map(originList.flatMap((o) => (o.token ? [[o.card, o.token] as const] : []))),
+    [originList],
+  );
+  const mints = [...new Set(origins?.values())].sort();
+  const tickers = useQueries({ queries: mints.map((mint) => tokenTickerRead(mint)) });
+  const tokens: ShelfTokens = Object.fromEntries(
+    mints.flatMap((mint, i) => {
+      const t = tickers[i]?.data;
+      return t ? [[mint, { name: t.name, symbol: t.symbol, image: t.image, priceUsd: t.priceUsd }]] : [];
+    }),
+  );
+  const { data: checkouts, isPending: readingCheckouts } = useQuery(tokenCheckoutsOfRead(wallet?.address));
   const sold = wallet
     ? readSold(browserStore(), wallet.address).filter(
         (r) => !rows.some((row) => row.kind !== "loose-bet" && row.card === r.card),
       )
     : [];
   const nowSeconds = BigInt(Math.floor(now.getTime() / 1000));
-  const shape = yours ? [...sections.map((sec) => sec.rows.length), sold.length].join() : undefined;
+  const shape = yours
+    ? collectionLayout(named, origins, runs, nowSeconds)
+        .shelves.map((shelf) => shelf.cards.length)
+        .join()
+    : undefined;
   useEffect(() => {
     if (wallet && shape !== undefined)
-      saveShape(browserStore(), wallet.address, shape.split(",").map(Number));
+      saveShape(browserStore(), wallet.address, shape === "" ? [] : shape.split(",").map(Number));
   }, [wallet, shape]);
   const main = useRef<HTMLElement>(null);
   useListSizes(main, yours !== undefined ? wallet?.address : undefined);
-  const positions = totals.positions;
   const shownCards = new Set<string>([
     ...rows.flatMap((r) => (r.kind === "loose-bet" ? [] : [r.card as string])),
     ...sold.map((r) => r.card),
     ...gone,
+    ...unread,
   ]);
   const fromPacks =
     wallet && purchases?.length ? (
       <Suspense fallback={null}>
-        <PendingPacks purchases={purchases} shown={shownCards} now={now.getTime()} />
+        <PendingPacks
+          purchases={purchases}
+          shown={shownCards}
+          now={now.getTime()}
+          covered={(p) => coveredByCheckout(checkouts ?? [], p)}
+        />
       </Suspense>
     ) : null;
-  const packsKnown = purchases !== undefined;
-  const packsPending = (purchases ?? []).some(
-    (p) => unfinishedPurchase(p) || (p.card && !shownCards.has(p.card.address)),
-  );
-  const positionsState = positionState(positions);
+  const packsKnown = purchases !== undefined && !readingCheckouts && unread.length === 0;
+  const nothingElseToShow = showsNoCards({ cards: rows.length, sold: sold.length, claimable });
+  const banners = wallet ? <UnfinishedCheckouts wallet={wallet.address} /> : null;
+  const packsPending =
+    checkouts?.some(unfinishedCheckout) ||
+    (purchases ?? []).some((p) => unfinishedPurchase(p) || (p.card && !shownCards.has(p.card.address)));
 
+  const showEmpty = rows.length === 0 && packsKnown && !packsPending;
+  // The invitation names what she sold and the token she last ripped: it waits for both, so its words never change.
+  const emptyReading =
+    rows.length === 0 && (salesQuery.isLoading || originsQuery.isLoading || tickers.some((t) => t.isLoading));
+  const emptyShown = viewer !== undefined && yours !== undefined && showEmpty && !emptyReading;
+  const collectionShown = viewer !== undefined && yours !== undefined && !nothingElseToShow && !showEmpty;
   return (
     <div className="page">
       <SiteHeader />
       <main className="cards-screen" ref={main}>
-        <h1 className="terms-title">Your Cards</h1>
+        <div className="cards-head">
+          <h1 className="screen-title">Your Cards</h1>
+          {viewer !== undefined && <SoldHistoryChip key={viewer} sold={sold} shown={emptyShown} />}
+        </div>
         {owner && <SplitSeats owner={owner} />}
+        {!collectionShown && yours !== undefined && banners}
         {wallet && (
           <CollectWhenDue key={wallet.address} wallet={wallet} balance={claimable} refresh={claim.refresh} />
         )}
         {!viewer && restoring ? (
-          <SkeletonFromLastVisit wallet={undefined} />
+          <SkeletonFromLastVisit wallet={undefined} banners={banners} />
         ) : !viewer ? (
           <NoCards connect={openConnect} />
         ) : !yours ? (
           error ? (
             <>
+              {banners}
               {fromPacks}
               <p className="muted" aria-live="polite">
                 {error}
               </p>
             </>
           ) : (
-            <SkeletonFromLastVisit wallet={viewer} />
+            <SkeletonFromLastVisit wallet={viewer} banners={banners} />
           )
-        ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) && packsPending ? (
+        ) : nothingElseToShow && packsPending ? (
           fromPacks
-        ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) && !packsKnown ? (
+        ) : nothingElseToShow && !packsKnown ? (
           <SkeletonFromLastVisit wallet={viewer} />
-        ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) ? (
-          <NoCards />
+        ) : showEmpty && emptyReading ? (
+          <SkeletonFromLastVisit wallet={viewer} />
+        ) : showEmpty ? (
+          <EmptyCards
+            invite={emptyCardsInvite({
+              heldBefore: Math.max(sold.length, sales?.length ?? 0) + gone.length,
+              origins: originList,
+              tokens,
+            })}
+          />
         ) : (
-          <>
-            <div className="stat-row totals3">
-              <Tile label="Cards value" value={<Num value={formatCents(totals.cards)} />} />
-              <Tile label="You owe" value={<Num value={formatOwedCents(totals.owed)} />} />
-              <Tile
-                label="Positions"
-                tone={positionsState === "flat" ? undefined : positionsState}
-                value={
-                  rows.some(
-                    (r) => (r.kind === "bet" || r.kind === "loose-bet") && r.pnl === undefined && !r.over,
-                  )
-                    ? "—"
-                    : `${positionsState === "profit" ? "+" : positionsState === "loss" ? "\u2212" : ""}${cents(positions < 0n ? -positions : positions)}`
-                }
-              />
-            </div>
-            {fromPacks}
-            <div className="content-in" data-last-visit={fromLastVisit || undefined}>
-              <YoursList rows={named} now={nowSeconds} runs={runs} />
-            </div>
-            {sold.length > 0 ? (
-              <section className="yours-section" aria-labelledby="sec-sold">
-                <h2 id="sec-sold" className="yours-heading">
-                  Sold<span className="yours-count">{sold.length}</span>
-                </h2>
-                <ul className="yours-card stagger">
-                  {sold.map((r) => (
-                    <SoldRow key={r.card} row={r} />
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-          </>
+          <YoursCollection
+            rows={named}
+            origins={origins}
+            tokens={tokens}
+            now={nowSeconds}
+            runs={runs}
+            sold={sold}
+            wallet={viewer}
+            fromLastVisit={fromLastVisit}
+            banners={
+              <>
+                {banners}
+                {fromPacks}
+              </>
+            }
+          />
         )}
       </main>
     </div>

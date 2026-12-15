@@ -9,7 +9,9 @@ import { type PositionState, pnlText, positionState, positionWord } from "@/lib/
 import { betSummary } from "@/lib/predict/store";
 import { claimLabel } from "@/lib/predict/words";
 import type { Receipt } from "@/lib/receipts";
+import { SIMULATED_TAG } from "@/lib/simulated";
 import { useCardNames } from "@/lib/useCardNames";
+import { BackToCards } from "./BackToCards";
 import { BetPanel, isSimulated, MarketClosesTile } from "./BetPanel";
 import { BigNumber } from "./BigNumber";
 import { Button } from "./Button";
@@ -29,7 +31,8 @@ import { PmWalletPositions } from "./PmWalletPositions";
 import { PriceChart } from "./PriceChart";
 import { Tile } from "./Tile";
 import { AnyTokenLine } from "./TokenPaySheet";
-import { TradeStatus, tradeVenue } from "./TradeStatus";
+import { TradeStatusLine } from "./TradeStatus";
+import { Treasury } from "./Treasury";
 import type { ExitBusy } from "./useLoanExits";
 
 /** What the Loan screens can start. The Exits hook provides it; a fixture passes one that does nothing. */
@@ -96,7 +99,10 @@ type VenueParts = {
   /** Above the Loan's tiles: the Position's headline, figures and chart. */
   head: ReactNode;
   /** Trades put the debt first; a bet leads with its own tile and puts the debt last, wide. */
-  tiles: { arrangement: "trade" } | { arrangement: "bet"; lead?: ReactNode };
+  tiles:
+    | { arrangement: "position"; venue: View<"practice"> | View<"phoenix"> }
+    | { arrangement: "trade" }
+    | { arrangement: "bet"; lead?: ReactNode };
   /** Below the overdue section: the Venue's own controls. */
   panel?: ReactNode;
   /** The words of a Claim winnings button, when the Venue offers one. */
@@ -119,10 +125,10 @@ function TradeHead({ venue }: { venue: View<"practice" | "phoenix"> }) {
       )}
       <div className="perp-tags">
         <MarketLogo market={trade.market} size={28} />
+        <strong>{trade.market}</strong>
         <Pill tone={trade.side === "long" ? "profit" : "loss"}>
           {positionWord(trade.side, trade.leverage)}
         </Pill>
-        <span className="muted">{trade.market}</span>
       </div>
       {mark && trade.status === "closed" ? (
         <div className="stat-row">
@@ -157,9 +163,9 @@ function TradeHead({ venue }: { venue: View<"practice" | "phoenix"> }) {
 
 function tradeParts({ venue }: { venue: View<"practice"> | View<"phoenix"> }): VenueParts {
   return {
-    glow: venue.mark ? pnlText(venue.mark.pnl).state : undefined,
+    glow: venue.mark ? positionState(venue.mark.pnl) : undefined,
     head: <TradeHead venue={venue} />,
-    tiles: { arrangement: "trade" },
+    tiles: { arrangement: "position", venue },
   };
 }
 
@@ -258,7 +264,7 @@ export function OpenLoan({
   const isPlayer = screen.viewer === "player";
   const oursAt = becomesOursAt(loan.windowEnd, loan.drawnAt);
   const parts = venueParts({ venue: screen.venue, screen, actions });
-  const trade = tradeVenue(screen.venue);
+
   const offer = (exit: ExitKind) => screen.exits.find((o) => o.exit === exit);
   const shut = (exit: ExitKind) => !offer(exit)?.open || actions.busy !== undefined;
   const claim = offer("claim-winnings");
@@ -287,14 +293,118 @@ export function OpenLoan({
     />
   );
 
+  const ExitBar = parts.tiles.arrangement === "position" ? "div" : PinnedBar;
+  const exits = (
+    <ExitBar className="action-bar">
+      {claimWords ? (
+        <Button
+          variant="primary"
+          disabled={shut("claim-winnings")}
+          onClick={actions.claimWinnings}
+          pending={actions.busy === "claim"}
+        >
+          {actions.busy === "claim" ? "Claiming" : claimWords}
+        </Button>
+      ) : null}
+      <Button
+        variant={claimWords ? "secondary" : "primary"}
+        disabled={shut("repay")}
+        onClick={actions.repay}
+        pending={actions.busy === "reclaim"}
+      >
+        {actions.busy === "reclaim" ? "Repaying" : `Repay (${formatOwed(owed)})`}
+      </Button>
+      {screen.repay.plan === "token" && screen.repay.held !== undefined && isPlayer ? (
+        <AnyTokenLine held={screen.repay.held} />
+      ) : null}
+      <Button
+        variant="destructive"
+        disabled={shut("giveup")}
+        onClick={actions.openSale}
+        pending={actions.busy === "settle"}
+      >
+        {actions.busy === "settle" ? "Selling your Card" : "Sell Card to repay"}
+      </Button>
+    </ExitBar>
+  );
+  const overdue = screen.overdue ? (
+    <section className="overdue" aria-labelledby="overdue-title">
+      <h2 id="overdue-title" className="overdue-title">
+        The automatic sale has not gone through
+      </h2>
+      <p className="overdue-text">
+        You owe {formatOwed(owed)}. Repay to keep the Card, or sell it for what the vault offers. If neither
+        happens, the Card becomes ours on {formatDay(oursAt)}.
+      </p>
+    </section>
+  ) : null;
+  const loanFactsAndWalletNotice = (
+    <>
+      {facts}
+      {!isPlayer ? (
+        <p className="muted">Connect the wallet that borrowed to repay or sell this Card.</p>
+      ) : null}
+    </>
+  );
+  const slab = (
+    <CardZoom inspect card={loan.card} url={imageUrl} name={name}>
+      <GlowSlab card={loan.card} url={imageUrl} name={name} state={parts.glow} />
+    </CardZoom>
+  );
+  const debt = (
+    <div className="stat-row">
+      {parts.tiles.arrangement !== "bet" ? (
+        <>
+          {owedTile(false)}
+          {deadlineTile}
+        </>
+      ) : (
+        <>
+          {parts.tiles.lead}
+          {deadlineTile}
+          {owedTile(true)}
+        </>
+      )}
+    </div>
+  );
+  if (parts.tiles.arrangement === "position") {
+    const trade = parts.tiles.venue;
+    const phoenix = trade.key === "phoenix";
+    return (
+      <main className="trade-inspection">
+        <section className="loan-summary" aria-labelledby="loan-heading">
+          <header>
+            <BackToCards />
+            <h1 id="loan-heading">{phoenix ? "Card Loan" : "Outstanding Loan"}</h1>
+            {!phoenix && <span className="sim-tag">{SIMULATED_TAG}</span>}
+          </header>
+          <div className="loan-collateral">
+            <Treasury>{slab}</Treasury>
+            <div className="loan-terms">
+              <p className="trade-card-name">{name}</p>
+              {debt}
+            </div>
+          </div>
+          {overdue}
+          {exits}
+        </section>
+        <section className="trade-summary" aria-labelledby="position-heading">
+          <header>
+            <h2 id="position-heading">{phoenix ? "Phoenix Position" : "Practice Position"}</h2>
+            <TradeStatusLine trade={trade.trade} />
+          </header>
+          <div className="trade-figures">{parts.head}</div>
+          {parts.panel}
+        </section>
+        {loanFactsAndWalletNotice}
+      </main>
+    );
+  }
+
   return (
     <div className="card-page">
       <div className="card-page-grid">
-        <CardStage>
-          <CardZoom card={loan.card} url={imageUrl} name={name}>
-            <GlowSlab card={loan.card} url={imageUrl} name={name} state={parts.glow} />
-          </CardZoom>
-        </CardStage>
+        <CardStage>{slab}</CardStage>
 
         <div className="card-page-body perp-body">
           <h1 className={`card-title perp-name title-${titleSize(name)}`} title={name}>
@@ -303,69 +413,11 @@ export function OpenLoan({
 
           {parts.head}
 
-          <div className="stat-row">
-            {parts.tiles.arrangement === "trade" ? (
-              <>
-                {owedTile(false)}
-                {deadlineTile}
-              </>
-            ) : (
-              <>
-                {parts.tiles.lead}
-                {deadlineTile}
-                {owedTile(true)}
-              </>
-            )}
-          </div>
-
-          {screen.overdue ? (
-            <section className="overdue" aria-labelledby="overdue-title">
-              <h2 id="overdue-title" className="overdue-title">
-                The automatic sale has not gone through
-              </h2>
-              <p className="overdue-text">
-                You owe {formatOwed(owed)}. Repay to keep the Card, or sell it for what Collector Crypt
-                offers. If neither happens, the Card becomes ours on {formatDay(oursAt)}.
-              </p>
-            </section>
-          ) : null}
-          {trade ? <TradeStatus trade={trade.trade} practice={trade.key === "practice"} /> : null}
+          {debt}
+          {overdue}
           {parts.panel}
-          {facts}
-          {!isPlayer ? (
-            <p className="muted">Connect the wallet that borrowed to repay or sell this Card.</p>
-          ) : null}
-          <PinnedBar className="action-bar">
-            {claimWords ? (
-              <Button
-                variant="primary"
-                disabled={shut("claim-winnings")}
-                onClick={actions.claimWinnings}
-                pending={actions.busy === "claim"}
-              >
-                {actions.busy === "claim" ? "Claiming" : claimWords}
-              </Button>
-            ) : null}
-            <Button
-              variant={claimWords ? "secondary" : "primary"}
-              disabled={shut("repay")}
-              onClick={actions.repay}
-              pending={actions.busy === "reclaim"}
-            >
-              {actions.busy === "reclaim" ? "Repaying" : `Repay (${formatOwed(owed)})`}
-            </Button>
-            {screen.repay.plan === "token" && screen.repay.held !== undefined && isPlayer ? (
-              <AnyTokenLine held={screen.repay.held} />
-            ) : null}
-            <Button
-              variant="destructive"
-              disabled={shut("giveup")}
-              onClick={actions.openSale}
-              pending={actions.busy === "settle"}
-            >
-              {actions.busy === "settle" ? "Selling your Card" : "Sell Card to repay"}
-            </Button>
-          </PinnedBar>
+          {loanFactsAndWalletNotice}
+          {exits}
         </div>
       </div>
     </div>

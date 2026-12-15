@@ -14,15 +14,6 @@ const state = vi.hoisted(() => ({
   cookie: undefined as string | undefined,
 }));
 
-vi.mock("../src/server/packCatalogue", () => ({
-  packsForFirstPaint: async () => state.packs && { packs: state.packs, at: Date.now() },
-}));
-vi.mock("next/headers", () => ({
-  cookies: async () => ({
-    get: (name: string) =>
-      name === LAST_PACK_COOKIE && state.cookie !== undefined ? { name, value: state.cookie } : undefined,
-  }),
-}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => undefined, push: () => undefined, prefetch: () => undefined }),
   useSearchParams: () => new URLSearchParams(window.location.search),
@@ -51,8 +42,8 @@ const other = all.find((p) => p.category.chip !== "pokemon") as Pack;
 async function firstHtml(search: Record<string, string> = {}) {
   const query = new URLSearchParams(search).toString();
   window.history.replaceState(null, "", query ? `/?${query}` : "/");
-  const { default: Page } = await import("../src/app/page");
-  const element = await Page();
+  const { App } = await import("../src/components/App");
+  const element = <App initialPacks={state.packs} catalogueAge={state.packs && 0} lastPack={state.cookie} />;
   return { element, html: renderToString(withData(element)) };
 }
 
@@ -102,12 +93,33 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("the main page's first HTML", () => {
+it.each(["/", "/?c=pokemon&pack=pokemon_25", "/?q=Bonk"])(
+  "renders token discovery on %s despite a remembered Pack",
+  async (url) => {
+    rememberPack(other.code);
+    window.history.replaceState(null, "", url);
+    const { default: Page } = await import("../src/app/page");
+    const element = await Page();
+    host = parse(renderToString(withData(element)));
+    expect(host.textContent).toContain("Find a token");
+    expect(host.querySelector("input")?.value).toBe(
+      new URL(url, window.location.origin).searchParams.get("q") ?? "",
+    );
+    expect(host.querySelector(".carousel-item, .rip")).toBeNull();
+    expect(host.querySelector('a[href="/token-pack/preview"]')).toBeTruthy();
+  },
+);
+
+describe("the standalone carousel fixture's first HTML", () => {
   it("has the first pack's title and its carousel with that pack in the middle, the others beside it", async () => {
     const { html } = await firstHtml();
     host = parse(html);
     expect(title(host)).toBe(all[0]?.name);
     expect(host.querySelector(".sk-packs")).toBeNull();
+    expect(host.querySelector(".selected .pack-face > img")?.getAttribute("src")).toMatch(
+      /^\/packs\/token\//,
+    );
+    expect(host.querySelector(".selected .pack-face text")?.textContent).toBe("KASOR");
     const s = slots(host);
     const chosen = s.filter((x) => x.selected);
     expect(chosen).toEqual([{ at: 0, scale: 1, z: 100, shown: true, selected: true }]);
@@ -180,7 +192,7 @@ describe("the Player's own choice is in the first HTML, and nothing changes afte
 
 // Spec review, 2026-11-30: Next's router hands back the page as first drawn on Back, with its first pack list and the cookie
 // another tab may have moved since. A later mount is not a first paint: it keeps the supplied list and opens on this tab's pack.
-describe("Back to the main page", () => {
+describe("Back to the carousel fixture", () => {
   it("opens on the pack this tab last looked at, and uses the list the page already has", async () => {
     state.cookie = all[0]?.code;
     const { element, html } = await firstHtml();
@@ -223,4 +235,107 @@ it("does not ask for the pack list on arrival when the phone's clock is five min
   } finally {
     clock.mockRestore();
   }
+});
+
+it("keeps Rip available without repeating the tier odds while lending is unconfirmed", async () => {
+  const { html } = await firstHtml();
+  host = parse(html);
+  expect(host.querySelector(".pack-info")?.textContent).not.toContain("Borrow up to");
+  expect(host.querySelector(".pack-info")?.textContent).not.toContain("Common odds");
+  expect(host.querySelector(".pack-info .rip")).toBeTruthy();
+});
+
+it("keeps the last confirmed Borrow answer through a failed refresh and honors an explicit off", async () => {
+  const { newDataClient } = await import("../src/lib/data/client");
+  const { borrowingAvailableRead } = await import("../src/lib/data/limits");
+  const client = newDataClient();
+  const read = { ...borrowingAvailableRead(), staleTime: 0 };
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ borrowing: true }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ borrowing: false })),
+  );
+  expect(await client.fetchQuery(read)).toBe(true);
+  await client.prefetchQuery(read);
+  expect(client.getQueryData(read.queryKey)).toBe(true);
+  expect(await client.fetchQuery(read)).toBe(false);
+  client.clear();
+});
+
+it("keeps the last Solana trends visible when refreshing them fails", async () => {
+  const { default: Page } = await import("../src/app/page");
+  const element = await Page();
+  const coin = { mint: "So11111111111111111111111111111111111111112", name: "Solana", symbol: "SOL" };
+  const fetchTrends = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ coins: [{ ...coin, range: { state: "measured", coin } }] }))
+    .mockResolvedValue(new Response(null, { status: 503 }));
+  vi.stubGlobal("fetch", (url: string) =>
+    url === "/api/coins/trending" ? fetchTrends() : Promise.resolve(Response.json({ mostOpened: [] })),
+  );
+  const node = parse("");
+  host = node;
+  const view = createRoot(node);
+  root = view;
+  await act(async () => view.render(element));
+  const shown = () => node.querySelector(`nav a[href="/?token=${coin.mint}"]`);
+  await vi.waitFor(() => expect(shown()).toBeTruthy());
+  await act(async () => {
+    await view.client.refetchQueries({ type: "active" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(fetchTrends).toHaveBeenCalledTimes(2);
+  expect(shown()).toBeTruthy();
+  expect(node.textContent).toContain("Last saved trends");
+});
+
+it("holds the finder back until its trends have arrived, then shows it whole", async () => {
+  const { default: Page } = await import("../src/app/page");
+  const element = await Page();
+  let answerTrends: (r: Response) => void = () => undefined;
+  const trends = new Promise<Response>((resolve) => {
+    answerTrends = resolve;
+  });
+  vi.stubGlobal("fetch", (url: string) =>
+    url === "/api/coins/trending" ? trends : Promise.resolve(Response.json({ packs: [] })),
+  );
+  const node = parse("");
+  host = node;
+  const view = createRoot(node);
+  root = view;
+  await act(async () => view.render(element));
+  const home = () => node.querySelector(".tk-home");
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
+  expect(home()?.getAttribute("data-ready")).toBe("false");
+  expect(home()?.querySelector("#tk-q")).toBeTruthy();
+  const coin = { mint: "So11111111111111111111111111111111111111112", name: "Solana", symbol: "SOL" };
+  await act(async () => {
+    answerTrends(
+      Response.json({ coins: [{ ...coin, change24h: 2.44, range: { state: "measured", coin } }] }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+  await vi.waitFor(() => expect(home()?.getAttribute("data-ready")).toBe("true"));
+  expect(home()?.querySelector(".tk-strip")?.textContent).toContain("+2.4%");
+});
+
+it("ranks no token by Kasor openings on the home", async () => {
+  const { default: Page } = await import("../src/app/page");
+  const element = await Page();
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    asked.push(url);
+    return Response.json({ coins: [] });
+  });
+  const node = parse("");
+  host = node;
+  const view = createRoot(node);
+  root = view;
+  await act(async () => view.render(element));
+  await vi.waitFor(() => expect(asked).toContain("/api/coins/trending"));
+  expect(node.textContent).not.toMatch(/most opened/i);
+  expect(asked).not.toContain("/api/checkout/discovery");
 });

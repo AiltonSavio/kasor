@@ -201,7 +201,7 @@ describe("each screen shows the link with the right signature and network", () =
       buybackEndsAt: undefined,
       packType: "",
     };
-    const props = { reveal, canAct: true, onSell: noop };
+    const props = { reveal, canAct: true, lending: { borrow: true, ripAgain: true }, onSell: noop };
     const out = renderToStaticMarkup(
       withData(<OwnedScreen {...props} receipt={{ signature: SIG, network: "mainnet" }} />),
     );

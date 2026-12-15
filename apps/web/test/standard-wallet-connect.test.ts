@@ -166,3 +166,14 @@ describe("a wallet connected before a reload", () => {
     expect(await reconnectStandardWallet(wallet.name, limits)).toBe("unanswered");
   });
 });
+
+it("can pause a checkout if the connected account or its chain changes", async () => {
+  const adapter = phoneWallet(true);
+  const wallet = await connectStandardWallet(adapter);
+  expect(wallet.isCurrent?.()).toBe(true);
+  let accounts = [{ ...ACCOUNT, chains: ["solana:mainnet"] }];
+  Object.defineProperty(adapter, "accounts", { get: () => accounts });
+  expect(wallet.isCurrent?.()).toBe(false);
+  accounts = [{ ...ACCOUNT, address: "other", chains: ["solana:devnet"] }];
+  expect(wallet.isCurrent?.()).toBe(false);
+});

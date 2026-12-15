@@ -1,0 +1,417 @@
+.inspect-slab .card-zoom-hit {
+  touch-action: pan-y pinch-zoom;
+}
+.inspect-slab.card-zoom:has(> .card-zoom-hit) .slab-wrap {
+  transform: none;
+  transition: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .inspect-slab[data-tilted].card-zoom:has(> .card-zoom-hit) .slab-wrap {
+    transform-style: preserve-3d;
+    transform: perspective(850px) rotateY(var(--turn)) rotateX(var(--pitch));
+  }
+  .inspect-slab[data-tilted] .slab-wrap::before,
+  .inspect-slab[data-tilted] .slab-wrap::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 6% / 4%;
+    pointer-events: none;
+  }
+  .inspect-slab[data-tilted] .slab-wrap::before {
+    transform: translateZ(-8px);
+    border: 2px solid #a9bfd1;
+    box-shadow:
+      inset 0 0 0 2px #506379,
+      0 0 2px #fbfcff;
+  }
+  .inspect-slab[data-tilted] .slab-wrap::after {
+    transform: translateZ(1px);
+    background: linear-gradient(
+      108deg,
+      transparent calc(var(--shine) - 18%),
+      #fff2 var(--shine),
+      transparent calc(var(--shine) + 12%)
+    );
+    mask-image: linear-gradient(transparent 18%, black 35%);
+    box-shadow: inset 0 0 3px #fff9;
+  }
+}
+
+.card-page .treasury {
+  padding: 3svh 0;
+  isolation: isolate;
+}
+.treasury::before {
+  content: "";
+  position: absolute;
+  inset: 0 -16px;
+  mask-image: linear-gradient(black 84%, transparent);
+  z-index: -1;
+}
+.treasury.card-page-slab > :is(.inspect-slab, .sold-stage) {
+  width: min(57%, 25svh, 260px);
+}
+@media (max-width: 899px) {
+  .card-page .treasury:has(.has-ring) {
+    padding-top: 7svh;
+  }
+}
+.treasury.card-page-slab .back-arrow {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  background: #080c11cc;
+  border-radius: 50%;
+}
+.held-inspection .card-page-body,
+.inspection .owned-body {
+  padding-top: 0;
+  gap: 10px;
+}
+.inspection .owned-head .card-title {
+  font: italic 36px / 1.08 var(--font-display);
+  overflow-wrap: anywhere;
+  display: block;
+  /* An italic's last letter leans past its box: room so "Otter" keeps its r. */
+  padding-inline: 0.12em;
+}
+.inspection .owned-head .title-medium {
+  font-size: 28px;
+}
+.inspection .owned-head .title-small {
+  font-size: 23px;
+}
+
+.inspection-offer {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  border-block: 1px solid var(--hairline);
+  padding-block: 14px;
+  text-align: center;
+  align-items: center;
+}
+.inspection-offer .stat-tile,
+.owned-values .stat-tile,
+.trade-inspection .stat-tile {
+  background: none;
+  border: 0;
+  padding: 0;
+  gap: 4px;
+  align-content: start;
+}
+.inspection-offer .countdown {
+  border-left: 1px solid var(--hairline);
+}
+.inspection-offer .cd-figure {
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 4px;
+}
+.inspection-offer .cd-label,
+.inspection-offer .stat-label,
+.owned-values .stat-label {
+  line-height: 24px;
+}
+.inspection-offer .cd-label::first-letter {
+  text-transform: uppercase;
+}
+.inspection-offer .stat-value,
+.inspection-offer .cd-time {
+  font-size: 24px;
+  line-height: 1.15;
+}
+.inspection-offer .stat-value {
+  color: var(--brass-pale);
+}
+.inspection-offer .cd-ended .cd-time {
+  white-space: normal;
+  font-size: 16px;
+}
+.inspection .owned-grade,
+.inspection .card-set {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  margin: 0;
+}
+.stat-row.owned-values {
+  gap: 0;
+  text-align: center;
+  padding-bottom: 10px;
+}
+.owned-values .stat-value {
+  font-size: 18px;
+}
+.inspection-offer .stat-label,
+.inspection .stat-label,
+.trade-inspection .stat-label {
+  color: var(--muted);
+}
+.inspection .action-bar:not(.with-keep) {
+  grid-template-columns: 1fr 1fr;
+}
+.inspection .action-bar .error {
+  grid-column: 1 / -1;
+}
+.inspection .action-bar:not(.with-keep) .two-line {
+  padding-inline: 8px;
+  height: auto;
+}
+.inspection .action-bar:not(.with-keep) .sub {
+  white-space: normal;
+  line-height: 1.15;
+}
+
+.held-inspection {
+  min-height: calc(100svh - var(--bar-h, 150px));
+}
+.held-intro {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.held-intro h1 {
+  font: 36px / 1.1 var(--font-display);
+  margin: 0;
+}
+.held-intro strong {
+  color: var(--brass-pale);
+}
+.held-intro .subtitle {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--muted);
+  max-width: 38ch;
+  text-wrap: pretty;
+}
+@media (max-height: 710px) {
+  .card-page .treasury {
+    padding-block: 2svh;
+  }
+  .treasury.card-page-slab > .inspect-slab {
+    width: min(52%, 22svh);
+  }
+}
+
+/* Standalone fixtures have no page gutters. */
+:is(.inspection, .held-inspection, .trade-inspection):not(.page *) {
+  padding-inline: 16px;
+}
+.trade-inspection {
+  max-width: 580px;
+  margin: auto;
+  display: grid;
+  gap: 24px;
+  overflow-wrap: anywhere;
+  padding-bottom: 32px;
+}
+.loan-summary,
+.trade-summary {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  align-content: start;
+}
+.loan-summary header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.trade-inspection h1,
+.trade-inspection h2 {
+  font: 30px / 1.15 var(--font-display);
+  margin: 0;
+}
+.trade-inspection .loan-summary .back-arrow {
+  margin-left: -10px;
+}
+.loan-summary .sim-tag {
+  margin-left: auto;
+}
+.loan-collateral {
+  display: grid;
+  grid-template-columns: minmax(0, 43fr) minmax(0, 57fr);
+  align-items: center;
+  gap: 12px;
+}
+.loan-collateral .treasury {
+  isolation: isolate;
+  position: relative;
+  padding: 14px 8%;
+}
+.loan-collateral .treasury::before {
+  inset: -16px -12px;
+  mask-image: radial-gradient(ellipse closest-side, black 58%, transparent 110%);
+  opacity: 0.75;
+}
+.loan-terms {
+  display: grid;
+  gap: 12px;
+}
+.trade-card-name {
+  color: var(--ivory);
+  font-size: 16px;
+  line-height: 1.35;
+  font-weight: 600;
+  margin: 0;
+}
+.loan-terms .stat-row {
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+.loan-terms .stat-value {
+  font-size: 18px;
+}
+.loan-terms .cd-figure {
+  flex-direction: row;
+}
+.trade-inspection .action-bar {
+  position: static;
+  transform: none;
+  width: 100%;
+  background: none;
+  padding: 0;
+  border: none;
+}
+.trade-summary {
+  padding-top: 22px;
+  border-top: 1px solid var(--hairline);
+}
+.trade-figures {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 16px 6px;
+}
+.trade-figures .big-number {
+  grid-area: 1 / 2;
+  justify-items: end;
+}
+.trade-figures .big-label {
+  font-size: 13px;
+}
+.trade-figures .big-value {
+  font-size: 26px;
+  height: auto;
+  white-space: normal;
+}
+.trade-figures .perp-tags {
+  justify-content: start;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.trade-figures .stat-row,
+.trade-figures .chart {
+  grid-column: 1 / -1;
+}
+.trade-figures .stat-row {
+  grid-template-columns: repeat(auto-fit, minmax(70px, 1fr));
+  gap: 8px;
+}
+.trade-figures .stat-value {
+  font-size: 16px;
+}
+.loan-terms .stat-tile:first-child .stat-value {
+  font-size: 30px;
+  line-height: 1;
+}
+.trade-figures .chart-plot {
+  background: none;
+  border: none;
+  border-radius: 0;
+}
+.trade-figures .chart-label {
+  right: 0;
+  padding: 0;
+  background: var(--ground);
+}
+.trade-figures .chart-svg {
+  width: calc(100% - 106px);
+}
+.trade-summary .trade-status {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+@media (max-width: 380px) {
+  .trade-inspection h1,
+  .trade-inspection h2 {
+    font-size: 25px;
+  }
+  .loan-summary header {
+    gap: 6px;
+  }
+}
+.trade-summary header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (min-width: 900px) {
+  .treasury.card-page-slab > .inspect-slab {
+    width: min(74%, 39svh);
+  }
+  .inspection .owned-body {
+    padding-top: 30px;
+  }
+  .held-inspection {
+    min-height: 0;
+  }
+  .held-inspection .card-page-grid {
+    align-items: center;
+    grid-template-columns: minmax(0, 440px) minmax(0, 460px);
+  }
+  .held-inspection .card-page-body {
+    gap: 26px;
+  }
+  .held-intro {
+    text-align: left;
+    justify-items: start;
+    gap: 10px;
+  }
+  .held-intro h1 {
+    font-size: 46px;
+  }
+  .trade-inspection {
+    max-width: 1120px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    gap: 32px 0;
+    padding-block: 40px;
+    align-items: start;
+  }
+  .loan-summary,
+  .trade-summary {
+    gap: 24px;
+    padding-inline: clamp(20px, 3vw, 48px);
+  }
+  .trade-summary {
+    border-top: none;
+    border-left: 1px solid var(--hairline);
+    padding-top: 5px;
+  }
+  .trade-inspection h1,
+  .trade-inspection h2 {
+    font-size: 36px;
+  }
+  .loan-collateral {
+    gap: 24px;
+  }
+  .loan-terms,
+  .loan-terms .stat-row {
+    gap: 18px;
+  }
+  .trade-card-name {
+    font-size: 19px;
+  }
+  .trade-figures .big-value,
+  .loan-terms .stat-tile:first-child .stat-value {
+    font-size: 34px;
+  }
+}

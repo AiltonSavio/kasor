@@ -1,24 +1,31 @@
 "use client";
 
 import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type RibbonFrom, useRibbon } from "@/lib/data/ribbon";
+import type { Ribbon } from "@/lib/ribbon";
 import { bandHeight, drawTape, RING, RING_COLOURS, RING_PERIOD_S } from "@/lib/rip3d/ring";
-import { tickerLine } from "@/lib/ticker";
-import { useMarketPrices } from "@/lib/useMarketPrices";
+import { useRibbonTape } from "@/lib/useRibbonTape";
 
 type Tape = { url: string; aspect: number };
 
-export function TickerRing() {
+/**
+ * The yellow ribbon round a slab: the Destination token the Card was bought for (`from`), else Kasor's wordmark. A
+ * fixture passes fixed words as `ribbon`: only a ring whose words come from a live price carries `data-ticker`, which
+ * the screenshot checks hide.
+ */
+export function TickerRing({ from, ribbon }: { from: RibbonFrom; ribbon?: Ribbon }) {
   const host = useRef<HTMLDivElement>(null);
   const [tape, setTape] = useState<Tape>();
   const [width, setWidth] = useState(0);
   const [delay, setDelay] = useState(0);
 
-  const quotes = useMarketPrices();
-  const text = tickerLine(quotes);
+  const read = useRibbon(ribbon ? { destination: null } : from);
+  const content = useRibbonTape(ribbon ?? read);
+  // Until the words are read the band turns plain, so a slab never waits bare and never keeps another Card's words.
   useEffect(() => {
-    const t = drawTape(text, getComputedStyle(document.body).fontFamily);
+    const t = drawTape(content, getComputedStyle(document.body).fontFamily);
     setTape({ url: t.canvas.toDataURL("image/png"), aspect: t.aspect });
-  }, [text]);
+  }, [content]);
 
   useEffect(() => {
     setDelay(
@@ -80,7 +87,14 @@ export function TickerRing() {
   } as CSSProperties;
 
   return (
-    <div ref={host} className="ring" data-ticker={text} style={style} aria-hidden="true">
+    <div
+      ref={host}
+      className="ring"
+      data-ticker={ribbon ? undefined : (content?.text ?? "")}
+      data-ribbon={content ? (content.mark === "kasor" ? "kasor" : "token") : "pending"}
+      style={style}
+      aria-hidden="true"
+    >
       {tape && width > 0 ? (
         <div className="ring-orbit">
           <div className="ring-spin">

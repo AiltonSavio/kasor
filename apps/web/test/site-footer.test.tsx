@@ -24,6 +24,7 @@ vi.mock("../src/components/GuideProvider", () => ({
 
 const { SiteFooter } = await import("../src/components/SiteFooter");
 const { navState } = await import("../src/lib/navigation");
+const { PRICE_CREDIT } = await import("../src/lib/coingeckoCredit");
 
 let leave: (() => void) | undefined;
 afterEach(() => {
@@ -45,6 +46,15 @@ const link = (host: HTMLElement, words: string) =>
   [...host.querySelectorAll<HTMLElement>("a, button")].find((el) => el.textContent === words);
 
 describe("the footer", () => {
+  it("credits CoinGecko for token prices in plain words, linked to its API page, with no logo", () => {
+    const host = footer();
+    const credit = link(host, "Price data by CoinGecko");
+    expect(credit?.getAttribute("href")).toBe(PRICE_CREDIT.url);
+    expect(credit?.getAttribute("target")).toBe("_blank");
+    expect(credit?.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(host.querySelector('img[src*="coingecko"]')).toBeNull();
+  });
+
   it("links the Terms on devnet, whatever the operator has approved", () => {
     const host = footer();
     expect(link(host, "Terms")?.getAttribute("href")).toBe("/terms");
@@ -61,7 +71,7 @@ describe("the footer", () => {
 
   it("says what Kasor is and that it is independent", () => {
     const words = footerWords();
-    expect(words).toContain("The financial layer for trading card packs.");
+    expect(words).toContain("Trading card Packs for token communities.");
     expect(words).toContain("Kasor is an independent app.");
   });
 
@@ -76,10 +86,10 @@ describe("the footer", () => {
     }
   });
 
-  it("links the three destinations", () => {
+  it("links the two destinations", () => {
     const host = footer();
     expect(link(host, "Packs")?.getAttribute("href")).toBe("/");
-    expect(link(host, "Predictions")?.getAttribute("href")).toBe("/predictions");
+    expect(link(host, "Predictions")).toBeUndefined();
     expect(link(host, "Your Cards")?.getAttribute("href")).toBe("/cards");
   });
 

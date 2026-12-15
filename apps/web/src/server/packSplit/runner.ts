@@ -1,5 +1,6 @@
 import type { SplitCard } from "@kasor/sdk";
 import { CcError, type CustodyQuote, parseCustodyQuote } from "@/lib/cc";
+import type { SplitContext } from "@/lib/tokenPack/community";
 import { checkDelivery } from "../purchases/delivery";
 import type { CcAnswer, PurchaseDeps } from "../purchases/service";
 import { readOpenAnswer } from "../purchases/service";
@@ -10,6 +11,7 @@ import { answerOf, decidableFrom, stockQuestion } from "./questions";
 export type SplitStateName = "Open" | "Full" | "Paid" | "Done" | "Refunding" | "Reimbursed" | "Cancelled";
 
 export type SplitView = {
+  context?: SplitContext;
   address: string;
   id: bigint;
   state: SplitStateName;
@@ -29,6 +31,8 @@ export type SplitView = {
 };
 
 export type Confirmation = {
+  /** Display metadata from the pull. It never decides the winning seat. */
+  rarity?: string;
   answer: number;
   card: SplitCard;
   deliverySignature: string;
@@ -136,6 +140,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
     }
     return {
       card: read.card.address,
+      rarity: read.card.rarity,
       deliverySignature: read.card.openSignature,
       facts: factsOf(obj(obj(obj(answer.body)?.nftWon)?.content)?.metadata),
     };
@@ -175,6 +180,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
     if (!(await proven(split, address, deliverySignature))) return;
     const held = await movable(split, address);
     if (!held) return;
+    const delivery = { card: held, deliverySignature, rarity: card.rarity };
     const stocked = stockQuestion(split.question);
     if (stocked) {
       if (stocked.answers.kind === "cut" && !split.cuts) {
@@ -197,8 +203,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
       const answer = answerOf(stocked, card.facts, population, split.cuts);
       await chain.confirm(split, {
         answer,
-        card: held,
-        deliverySignature,
+        ...delivery,
         ...(stocked.fact === "population" ? { evidence: { population } } : {}),
       });
       return;
@@ -209,7 +214,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
         return;
       }
       const answer = ATTESTED_ANSWER[split.question](card.facts);
-      await chain.confirm(split, { answer, card: held, deliverySignature });
+      await chain.confirm(split, { answer, ...delivery });
       return;
     }
     const reply = await cc.quote(split.address, address);
@@ -222,7 +227,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
       return;
     }
     const answer = quotedAnswer(BigInt(quote.price), split.buybackBps, split.bounds);
-    await chain.confirm(split, { answer, card: held, deliverySignature, quote });
+    await chain.confirm(split, { answer, ...delivery, quote });
   }
 
   async function step(split: SplitView, now: number) {

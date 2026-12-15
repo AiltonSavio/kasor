@@ -1,3 +1,4 @@
+import { TOKEN_LOGO_HOSTS } from "@/lib/rip3d/cardImage";
 import type { Market, Safety } from "@/lib/tokenVerdict";
 import { definiteCache } from "./definiteCache";
 
@@ -12,6 +13,16 @@ export function coinGeckoKeys(env: Record<string, string | undefined>): CoinGeck
 export class CoinGeckoUnavailable extends Error {
   constructor() {
     super("CoinGecko could not be read");
+  }
+}
+
+/** What CoinGecko says a token is called and looks like, with or without a price. */
+export type Listing = { symbol: string; name?: string; image?: string };
+
+/** CoinGecko lists the token but states no price for it: nothing has traded it lately. A later read may find one. */
+export class CoinGeckoNoPrice extends CoinGeckoUnavailable {
+  constructor(readonly listing?: Listing) {
+    super();
   }
 }
 
@@ -34,11 +45,7 @@ const num = (v: unknown): number | undefined => {
   return Number.isFinite(n) ? n : undefined;
 };
 
-const IMAGE_HOSTS = new Set([
-  "coin-images.coingecko.com",
-  "assets.coingecko.com",
-  "assets.geckoterminal.com",
-]);
+const IMAGE_HOSTS = new Set(TOKEN_LOGO_HOSTS);
 
 export function tokenImage(url: unknown): string | undefined {
   if (typeof url !== "string") return undefined;
@@ -52,15 +59,47 @@ export function tokenImage(url: unknown): string | undefined {
   }
 }
 
-function parseMarket(token: Raw): Market | undefined {
+/** CoinGecko lists it as a coin (`coingecko_coin_id`), which a copycat token sharing its ticker is not. */
+const listedCoin = (a: Raw): boolean =>
+  typeof a.coingecko_coin_id === "string" && a.coingecko_coin_id.length > 0;
+
+/** The day's change of the first top pool whose base token is `address`: a pool that only quotes it moves with the other token. */
+function ownChange(token: Raw, address: string, pools: Map<string, Raw>): number | undefined {
+  const listed = obj(obj(token.relationships)?.top_pools)?.data;
+  for (const ref of Array.isArray(listed) ? listed : []) {
+    const pool = pools.get(String(obj(ref)?.id));
+    if (obj(obj(obj(pool?.relationships)?.base_token)?.data)?.id !== `solana_${address}`) continue;
+    return num(obj(obj(pool?.attributes)?.price_change_percentage)?.h24);
+  }
+  return undefined;
+}
+
+function parseListing(token: Raw): Listing | undefined {
+  const a = obj(token.attributes);
+  if (!a) return undefined;
+  const image = tokenImage(a.image_url);
+  return {
+    symbol: String(a.symbol ?? ""),
+    ...(typeof a.name === "string" && a.name ? { name: a.name } : {}),
+    ...(image ? { image } : {}),
+  };
+}
+
+function parseMarket(token: Raw, pools: Map<string, Raw>): Market | undefined {
   const a = obj(token.attributes);
   const priceUsd = num(a?.price_usd);
   if (!a || priceUsd === undefined || priceUsd <= 0) return undefined;
   const image = tokenImage(a.image_url);
   const decimals = num(a.decimals);
+  const volume24hUsd = num(obj(a.volume_usd)?.h24);
+  const change24h = typeof a.address === "string" ? ownChange(token, a.address, pools) : undefined;
   return {
     symbol: String(a.symbol ?? ""),
+    ...(typeof a.name === "string" && a.name ? { name: a.name } : {}),
     priceUsd,
+    ...(volume24hUsd === undefined ? {} : { volume24hUsd }),
+    ...(change24h === undefined ? {} : { change24h }),
+    listed: listedCoin(a),
     reserveUsd: num(a.total_reserve_in_usd) ?? 0,
     ...(image ? { image } : {}),
     ...(decimals !== undefined && Number.isInteger(decimals) && decimals >= 0 && decimals <= 18
@@ -93,6 +132,61 @@ function parseSafety(info: unknown, pools: unknown): Safety {
   };
 }
 
+/** A token CoinGecko's pool search found, on any network: `network` is CoinGecko's own id ("solana", "eth", "bsc"). */
+export type FoundToken = {
+  network: string;
+  address: string;
+  name: string;
+  symbol: string;
+  decimals?: number;
+  image?: string;
+  /** The money in the pools the search found it in, as each pool states it: a pool can claim a false amount. */
+  liquidityUsd: number;
+  /** CoinGecko lists it as a coin (`coingecko_coin_id`), which a copycat token sharing its ticker is not. */
+  listed: boolean;
+};
+
+/** The tokens of one page of pool search results whose name or symbol holds the words, deepest first. */
+function parseFound(body: unknown, words: string): FoundToken[] {
+  const tokens = new Map<string, FoundToken>();
+  const included = obj(body)?.included;
+  for (const t of Array.isArray(included) ? included : []) {
+    const token = obj(t);
+    const a = obj(token?.attributes);
+    const id = token?.type === "token" && typeof token.id === "string" ? token.id : undefined;
+    const address = typeof a?.address === "string" ? a.address : undefined;
+    const network =
+      id && address && id.endsWith(`_${address}`) ? id.slice(0, -address.length - 1) : undefined;
+    if (!a || !id || !address || !network) continue;
+    const name = String(a.name ?? "");
+    const symbol = String(a.symbol ?? "");
+    if (!`${name}\n${symbol}`.toLowerCase().includes(words)) continue;
+    const image = tokenImage(a.image_url);
+    const decimals = num(a.decimals);
+    tokens.set(id, {
+      network,
+      address,
+      name: name || symbol,
+      symbol,
+      ...(decimals !== undefined && Number.isInteger(decimals) ? { decimals } : {}),
+      ...(image ? { image } : {}),
+      liquidityUsd: 0,
+      listed: listedCoin(a),
+    });
+  }
+  const pools = obj(body)?.data;
+  for (const p of Array.isArray(pools) ? pools : []) {
+    const pool = obj(p);
+    const reserve = num(obj(pool?.attributes)?.reserve_in_usd) ?? 0;
+    const rel = obj(pool?.relationships);
+    for (const side of ["base_token", "quote_token"]) {
+      const found = tokens.get(String(obj(obj(rel?.[side])?.data)?.id ?? ""));
+      if (found) found.liquidityUsd += reserve;
+    }
+  }
+  return [...tokens.values()].sort((a, b) => b.liquidityUsd - a.liquidityUsd);
+}
+
 export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetch; now?: () => number }) {
   const fetchFn = deps.fetch ?? fetch;
   const now = deps.now ?? Date.now;
@@ -112,42 +206,78 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
     throw new CoinGeckoUnavailable();
   }
 
-  const markets = new Map<string, { at: number; market: Market | undefined }>();
+  // A mint omitted from the response is unknown. A returned mint with no usable price (null) can be retried.
+  const markets = new Map<string, { at: number; market: Market | null | undefined; listing?: Listing }>();
   const safeties = definiteCache<Safety | undefined>(SAFETY_TTL_MS, now);
-  const prices = definiteCache<{ usd: number; local: number }>(MARKET_TTL_MS, now);
+  const prices = definiteCache<{ usd: number; local: number; readAt: number }>(MARKET_TTL_MS, now);
+  const searches = definiteCache<FoundToken[]>(MARKET_TTL_MS, now);
+
+  async function readMarkets(mints: string[]): Promise<Map<string, Market>> {
+    const fresh = (m: string) => {
+      const hit = markets.get(m);
+      return hit && now() - hit.at < MARKET_TTL_MS ? hit : undefined;
+    };
+    const missing = [...new Set(mints)].filter((m) => !fresh(m));
+    for (let i = 0; i < missing.length; i += MULTI_MAX) {
+      const chunk = missing.slice(i, i + MULTI_MAX);
+      const at = now();
+      const { body, found: ok } = await ask(
+        `/onchain/networks/solana/tokens/multi/${chunk.join(",")}?include=top_pools`,
+      );
+      const found = new Map<string, { market: Market | null; listing?: Listing }>();
+      const data = obj(body)?.data;
+      const included = obj(body)?.included;
+      const pools = new Map<string, Raw>();
+      for (const p of Array.isArray(included) ? included : []) {
+        const pool = obj(p);
+        if (pool?.type === "pool" && typeof pool.id === "string") pools.set(pool.id, pool);
+      }
+      if (ok && !Array.isArray(data)) throw new CoinGeckoUnavailable();
+      for (const t of Array.isArray(data) ? data : []) {
+        const token = obj(t);
+        const address = obj(token?.attributes)?.address;
+        const market = token && parseMarket(token, pools);
+        if (typeof address === "string")
+          found.set(address, market ? { market } : { market: null, listing: token && parseListing(token) });
+      }
+      if (markets.size >= MARKETS_PRUNE_AT)
+        for (const [m, hit] of markets) if (at - hit.at >= MARKET_TTL_MS) markets.delete(m);
+      for (const m of chunk) markets.set(m, { at, market: undefined, ...found.get(m) });
+    }
+    const out = new Map<string, Market>();
+    for (const m of mints) {
+      const market = fresh(m)?.market;
+      if (market) out.set(m, market);
+    }
+    return out;
+  }
+
+  function readUsdc(currency: string) {
+    return prices.get(currency, async () => {
+      const readAt = now();
+      const vs = currency === "usd" ? "usd" : `usd,${currency}`;
+      const { body } = await ask(`/simple/price?ids=usd-coin&vs_currencies=${vs}`);
+      const usdc = obj(obj(body)?.["usd-coin"]);
+      const usd = num(usdc?.usd);
+      const local = num(usdc?.[currency]);
+      if (!usd || !local || usd < 0 || local < 0) throw new CoinGeckoUnavailable();
+      return { usd, local, readAt };
+    });
+  }
 
   return {
     /** One read: its body, or `found: false` for CoinGecko's 404. Throws `CoinGeckoUnavailable` when no key is answered. */
     read: ask,
 
-    async markets(mints: string[]): Promise<Map<string, Market>> {
-      const fresh = (m: string) => {
-        const hit = markets.get(m);
-        return hit && now() - hit.at < MARKET_TTL_MS ? hit : undefined;
-      };
-      const missing = [...new Set(mints)].filter((m) => !fresh(m));
-      for (let i = 0; i < missing.length; i += MULTI_MAX) {
-        const chunk = missing.slice(i, i + MULTI_MAX);
-        const { body } = await ask(`/onchain/networks/solana/tokens/multi/${chunk.join(",")}`);
-        const found = new Map<string, Market>();
-        const data = obj(body)?.data;
-        for (const t of Array.isArray(data) ? data : []) {
-          const token = obj(t);
-          const address = obj(token?.attributes)?.address;
-          const market = token && parseMarket(token);
-          if (typeof address === "string" && market) found.set(address, market);
-        }
-        const at = now();
-        if (markets.size >= MARKETS_PRUNE_AT)
-          for (const [m, hit] of markets) if (at - hit.at >= MARKET_TTL_MS) markets.delete(m);
-        for (const m of chunk) markets.set(m, { at, market: found.get(m) });
-      }
-      const out = new Map<string, Market>();
-      for (const m of mints) {
-        const market = fresh(m)?.market;
-        if (market) out.set(m, market);
-      }
-      return out;
+    markets: readMarkets,
+
+    /** One token's market and when CoinGecko was asked for it: a kept answer is up to `MARKET_TTL_MS` old. */
+    async market(mint: string): Promise<{ market: Market; readAt: number } | undefined> {
+      await readMarkets([mint]);
+      const hit = markets.get(mint);
+      if (!hit || now() - hit.at >= MARKET_TTL_MS) throw new CoinGeckoUnavailable();
+      if (hit.market === null) throw new CoinGeckoNoPrice(hit.listing);
+      return hit.market && { market: hit.market, readAt: hit.at };
     },
 
     safety(mint: string): Promise<Safety | undefined> {
@@ -158,16 +288,20 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
       });
     },
 
-    usdcPrice(currency: string): Promise<{ usd: number; local: number }> {
-      return prices.get(currency, async () => {
-        const vs = currency === "usd" ? "usd" : `usd,${currency}`;
-        const { body } = await ask(`/simple/price?ids=usd-coin&vs_currencies=${vs}`);
-        const usdc = obj(obj(body)?.["usd-coin"]);
-        const usd = num(usdc?.usd);
-        const local = num(usdc?.[currency]);
-        if (!usd || !local) throw new CoinGeckoUnavailable();
-        return { usd, local };
+    /** Tokens on any network whose name or ticker holds the words, from the first page of CoinGecko's pool search. */
+    search(query: string): Promise<FoundToken[]> {
+      const words = query.trim().toLowerCase();
+      return searches.get(words, async () => {
+        const q = new URLSearchParams({ query: words, include: "base_token,quote_token", page: "1" });
+        const { body } = await ask(`/onchain/search/pools?${q}`);
+        return parseFound(body, words);
       });
+    },
+
+    usdcMarket: () => readUsdc("usd"),
+    async usdcPrice(currency: string) {
+      const { usd, local } = await readUsdc(currency);
+      return { usd, local };
     },
   };
 }

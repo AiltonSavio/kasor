@@ -5,7 +5,8 @@ import { gradeSplit, NOW } from "./fixtures/pack-split";
 import { createRoot } from "./helpers/dataRoot";
 
 const CARLA = "Ca11a111111111111111111111111111111111111111";
-const split = gradeSplit();
+let split = gradeSplit();
+let root: ReturnType<typeof createRoot>;
 const join = vi.fn(async () => "sig");
 
 vi.mock("../src/components/WalletContext", () => ({
@@ -31,6 +32,7 @@ const button = (name: string) =>
 
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  split = gradeSplit();
   asked.length = 0;
   join.mockClear();
   vi.stubGlobal("fetch", async (url: string) => {
@@ -38,9 +40,13 @@ beforeEach(async () => {
     return Response.json({ error: "Not read in this test." }, { status: 503 });
   });
   node = document.createElement("div");
-  await act(async () => createRoot(node).render(<SplitPage split={split.address} />));
+  root = createRoot(node);
+  await act(async () => root.render(<SplitPage split={split.address} />));
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  act(() => root.unmount());
+  vi.unstubAllGlobals();
+});
 
 describe("a shared split's page pays a seat with a token", () => {
   it("asks for the seat after Pay with another token, then opens the token sheet for that seat's whole price", async () => {
@@ -62,4 +68,73 @@ describe("a shared split's page pays a seat with a token", () => {
     expect(join).toHaveBeenCalledWith(expect.objectContaining({ address: CARLA }), split, 3);
     expect(asked.some((u) => u.startsWith("/api/tokens/verdicts"))).toBe(false);
   });
+});
+
+it("keeps a submitted seat pending until its holder is confirmed by the Split", async () => {
+  await act(async () => button("Take Not PSA for $5.78")?.click());
+  expect(node.textContent).not.toContain("One winner");
+  expect(node.textContent).toContain("Pending");
+  expect(node.textContent).not.toContain("Your answer");
+  expect(button("Take PSA 8 or lower for $2.83")?.disabled).toBe(true);
+  split = gradeSplit({ answers: split.answers.map((a, i) => (i === 3 ? { ...a, holder: CARLA } : a)) });
+  await act(async () => root.render(<SplitPage split={split.address} />));
+  expect(node.textContent).not.toContain("Pending");
+  expect(node.querySelector(".mine")?.textContent).toContain("Not PSAYour answer");
+});
+
+it("shows the actual result with no pack available to rip", async () => {
+  split = gradeSplit({
+    state: "Closed",
+    answers: split.answers.map((a, i) => (i === 1 ? { ...a, holder: CARLA } : a)),
+    outcome: { answer: 1, rarity: "Epic", card: "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V" },
+  });
+  await act(async () => root.render(<SplitPage split={split.address} />));
+  expect(node.querySelector(".split-result:not(.waiting)")?.textContent).toContain("Your answer · PSA 9");
+  expect(node.querySelector(".split-reveal .has-ring")).toBeTruthy();
+  expect(node.querySelector<HTMLElement>(".split-reveal")?.style.getPropertyValue("--tier")).toBe("#c39af5");
+  expect(node.querySelector(".split-verdict")?.textContent).toBe("Yours");
+});
+
+it("returns a losing Player to discovery without offering another standalone Split", async () => {
+  split = gradeSplit({
+    state: "Closed",
+    outcome: { card: "So11111111111111111111111111111111111111112", answer: 0 },
+    answers: split.answers.map((seat, i) => (i === 1 ? { ...seat, holder: CARLA } : seat)),
+  });
+  await act(async () => root.render(<SplitPage split={split.address} />));
+  expect(node.textContent).toContain("Not this time");
+  expect(node.querySelector('a[href="/"]')?.textContent).toContain("Find a token");
+});
+
+it("keeps the original token return on refund and closed receipts without offering a new Loan", async () => {
+  const context = {
+    network: "devnet",
+    page: "c".repeat(32),
+    mint: CARLA,
+    revision: 2,
+    source: "button",
+  } as const;
+  for (const state of ["Refunding", "Closed"] as const) {
+    split = gradeSplit({
+      context,
+      state,
+      machine: "pokemon_25",
+      answers: split.answers.map((a, i) => (i === 1 ? { ...a, holder: CARLA } : a)),
+      ...(state === "Closed" ? { outcome: { answer: 1, card: CARLA } } : {}),
+    });
+    await act(async () => root.render(<SplitPage split={split.address} />));
+    expect(node.textContent).not.toContain("Borrow");
+    expect(
+      node.querySelector(`a[href="/?token=${CARLA}&pack=pokemon_25&source=button"]`)?.textContent,
+    ).toContain("Back to Packs");
+  }
+});
+
+it("a token Split invite keeps USDC seats without advertising an unavailable swap", async () => {
+  split = gradeSplit({
+    context: { network: "devnet", page: "a".repeat(32), mint: CARLA, source: "page", revision: 1 },
+  });
+  await act(async () => root.render(<SplitPage split={split.address} />));
+  expect(button("Pay with another token ›")).toBeUndefined();
+  expect(button("Take Not PSA for $5.78")).toBeDefined();
 });

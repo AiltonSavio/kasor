@@ -1,4 +1,4 @@
-import { QueryClient, type QueryKey } from "@tanstack/react-query";
+import { type Query, QueryCache, QueryClient, type QueryKey } from "@tanstack/react-query";
 
 /**
  * How long a screen may show a held answer before it asks again, and how often a polled read is asked. `packs`,
@@ -10,6 +10,8 @@ export const SHOWN_FOR = {
   packs: 60_000,
   /** Pack or Pump's chips: the server keeps CoinGecko's trending pools ten minutes. */
   coinTrending: 10 * 60_000,
+  /** Public Pack totals have a one-minute cache at checkout. */
+  mostOpened: 60_000,
   /** One coin's three-day holds over 30 days: the server keeps it an hour, and it moves by the hour. */
   coinRange: 60 * 60_000,
   /** Whether the wallet's compared coin can pay a pack: a verdict, which reads prices held a minute. */
@@ -53,15 +55,55 @@ export const SHOWN_FOR = {
   checkoutSettling: 3000,
   /** A deposit token's price for an amount: CoinGecko's on-chain prices are a minute old at most on its side. */
   checkoutDeposit: 60_000,
+  /** A sale's swap route: asked again before the wallet approves, so this only keeps the button honest. */
+  saleRoute: 30_000,
+  /** Appearance uses the same one-minute CoinGecko market read. */
+  tokenAppearance: 60_000,
   /** A just-delivered Card whose seller names no Buyback Price yet: asked every 2 s, as the rip asks. */
   buybackWaiting: 2000,
   /** Pack or Pump's board: its job rewrites it every few minutes. */
   packOrPump: 5 * 60_000,
+  /** A token's price and Packs: the server keeps CoinGecko's price a minute. */
+  tokenPacks: 60_000,
+  /** Creator approval or publication may change between visits. */
+  publicPage: 0,
+  /** Only the in-memory wallet session holds private designs. */
+  creatorPages: Infinity,
+  /** A cold catalogue builds after the first response. */
+  tokenPackRetry: 5000,
+  /** The ribbon's token price: CoinGecko's on-chain market, which the server keeps a minute. */
+  tokenTicker: 60_000,
+  /** The token page a Card was bought through: fixed for that Purchase, so asked again only after a long while. */
+  cardOrigin: 10 * 60_000,
+  /** A logo's colour: read from its pixels, which never change at one address, so once a visit. */
+  logoAccent: Number.POSITIVE_INFINITY,
+  /** Tokens found by name: CoinGecko's search, which the server keeps a minute. */
+  tokenFind: 60_000,
 } as const;
+
+/**
+ * A read asked again draws from its last answer. TanStack Query keeps an answer while it asks again, but a read that was
+ * refused with nothing to show goes back to "pending" (no error, no data) for as long as it is asked, and a screen draws
+ * pending as its skeleton: on every tab return, retry or poll. The cache keeps the refusal on such a read until the next
+ * answer or refusal replaces it.
+ */
+function keepRefusalsWhileAskedAgain(cache: QueryCache) {
+  const refusals = new WeakMap<Query, unknown>();
+  cache.subscribe((event) => {
+    if (event.type !== "updated") return;
+    const { query, action } = event;
+    if (action.type === "error") refusals.set(query, action.error);
+    else if (action.type === "setState" && query.state.status !== "error") refusals.delete(query);
+    else if (action.type === "fetch" && query.state.status === "pending" && refusals.has(query))
+      query.setState({ status: "error", error: refusals.get(query) });
+  });
+  return cache;
+}
 
 /** One client per page in the browser, one per request on the server. */
 export function newDataClient() {
   return new QueryClient({
+    queryCache: keepRefusalsWhileAskedAgain(new QueryCache()),
     defaultOptions: {
       queries: {
         // A read that should retry does so in its own function; a failed refresh keeps the held answer.

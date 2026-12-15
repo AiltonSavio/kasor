@@ -1,10 +1,12 @@
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
-import { Badge } from "./Badge";
 import { Button } from "./Button";
-import { CardImage } from "./CardImage";
+import { BuybackTerms } from "./BuybackTerms";
+import { CardZoom } from "./CardZoom";
+import { GlowSlab } from "./GlowSlab";
 import { PinnedBar } from "./PinnedBar";
-import { Stage } from "./Stage";
+import { Treasury } from "./Treasury";
+import { useBuybackExpiry } from "./useBuybackExpiry";
 
 export const HELD_TITLE = "Your Card is held";
 export const HELD_LINE = "Nothing is borrowed yet, so you owe nothing.";
@@ -26,35 +28,45 @@ export function HeldCard({
   onBorrow?: () => void;
   onTakeBack: () => void;
 }) {
+  const { end, expired } = useBuybackExpiry(reveal.buybackEndsAt);
+  const picture = { card: reveal.card.address, url: reveal.card.imageUrl, name: reveal.card.name };
   return (
-    <main className="screen">
-      <Stage badge={<Badge label="Buyback Price" amount={formatUsdc(reveal.buyback)} />}>
-        <CardImage card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name} />
-      </Stage>
-      <div className="below">
-        <h1 className="title">{HELD_TITLE}</h1>
-        <p className="subtitle">
-          {HELD_LINE}{" "}
-          {onBorrow
-            ? "Borrow against it now, or take it back to your wallet."
-            : "Take it back to your wallet."}
-        </p>
+    <main className="card-page held-inspection">
+      <div className="card-page-grid">
+        <Treasury className="card-page-slab">
+          <CardZoom inspect {...picture}>
+            <GlowSlab {...picture} ribbonFrom={{ card: picture.card }} />
+          </CardZoom>
+        </Treasury>
+        <div className="card-page-body">
+          <div className="held-intro">
+            <h1>{HELD_TITLE}</h1>
+            <strong>{picture.name}</strong>
+            <p className="subtitle">
+              {HELD_LINE}{" "}
+              {onBorrow && !expired
+                ? "Borrow against it now, or take it back to your wallet."
+                : "Take it back to your wallet."}
+            </p>
+          </div>
+          <BuybackTerms price={formatUsdc(reveal.buyback)} end={end} />
+          <PinnedBar className="action-bar">
+            {message ? (
+              <p className="error" role="alert">
+                {message}
+              </p>
+            ) : null}
+            {onBorrow && !expired ? (
+              <Button variant="primary" disabled={busy} onClick={onBorrow}>
+                Borrow against it
+              </Button>
+            ) : null}
+            <Button pending={busy} pendingLabel="Taking it back" onClick={onTakeBack}>
+              Take it back
+            </Button>
+          </PinnedBar>
+        </div>
       </div>
-      <PinnedBar className="action-bar">
-        {message ? (
-          <p className="error" role="alert">
-            {message}
-          </p>
-        ) : null}
-        {onBorrow ? (
-          <Button variant="primary" disabled={busy} onClick={onBorrow}>
-            Borrow against it
-          </Button>
-        ) : null}
-        <Button disabled={busy} onClick={onTakeBack}>
-          {busy ? "Taking it back" : "Take it back"}
-        </Button>
-      </PinnedBar>
     </main>
   );
 }

@@ -1,7 +1,10 @@
+import { rpcAttemptChain } from "@kasor/sdk";
 import { queryOptions, skipToken } from "@tanstack/react-query";
-import { CheckoutRefused, checkoutApi } from "../checkout/api";
-import type { WindowSession } from "../checkout/session";
-import { SHOWN_FOR } from "./client";
+import { CheckoutRefused, checkoutApi, tokenCheckoutApi } from "../checkout/api";
+import { inputPayment } from "../checkout/inputPayment";
+import type { PublicSessionView, WindowSession } from "../checkout/session";
+import { quoteBuy, SwapBusy, SwapRefused } from "../tokenSwap";
+import { SHOWN_FOR, walletRead } from "./client";
 
 /** A refusal (4xx) is final; a busy server (5xx) or a lost request is asked again, three times at most. */
 const notRefused = (failures: number, error: unknown) =>
@@ -34,7 +37,84 @@ export const checkoutDepositRead = (id: string, amount: bigint | undefined) =>
     retry: notRefused,
   });
 
+/**
+ * What one sale's USDC buys of a token by the swap route quoted now, in the token's base units: null when no route
+ * takes that size within the impact cap. Asked at the sale's own size, where the swap is judged; a busy swap service
+ * is an error, asked again, never a refusal.
+ */
+export const saleRouteRead = (mint: string | undefined, usdc: bigint | undefined) =>
+  queryOptions({
+    queryKey: ["sale-route", mint ?? "", usdc?.toString() ?? ""],
+    queryFn:
+      mint === undefined || usdc === undefined
+        ? skipToken
+        : () =>
+            quoteBuy({ outputMint: mint, usdc }).then(
+              (quote) => quote.outAmount.toString(),
+              (error: unknown) => {
+                if (error instanceof SwapRefused && !(error instanceof SwapBusy)) return null;
+                throw error;
+              },
+            ),
+    staleTime: SHOWN_FOR.saleRoute,
+    retry: 1,
+  });
+
 /** A session that moves on its own: its pack paid and opening, a pack still opening after the rip, or a sale confirming. */
 export const sessionSettling = (s: WindowSession | undefined, stillOpening: boolean): boolean =>
   s !== undefined &&
-  (s.state === "paid" || (s.state === "opened" && stillOpening) || s.salePending !== undefined);
+  (s.rehearsalPending === true ||
+    s.state === "paid" ||
+    (s.state === "opened" && stillOpening) ||
+    s.salePending !== undefined);
+
+/** A Player's own token checkout (ADR 0016). Each read also settles a sale or a swap on its way. */
+export const tokenCheckoutRead = (id: string | undefined) =>
+  queryOptions({
+    queryKey: ["token-checkout", id ?? ""],
+    queryFn: id ? () => tokenCheckoutApi.read(id) : skipToken,
+    staleTime: SHOWN_FOR.checkoutSession,
+    retry: notRefused,
+  });
+
+/** A token checkout that moves on its own: its payment confirming, its Pack opening, its sale or its swap confirming. */
+export const tokenCheckoutSettling = (s: PublicSessionView | undefined): boolean =>
+  s !== undefined &&
+  (s.rehearsalPending === true ||
+    s.state === "paid" ||
+    s.confirming !== undefined ||
+    s.salePending !== undefined ||
+    s.swapPending !== undefined);
+
+/** The checkouts a wallet paid a Pack in and has not finished: the way back to one from another visit. */
+export const tokenCheckoutsOfRead = (wallet: string | undefined) =>
+  queryOptions({
+    queryKey: walletRead(wallet ?? "", "token-checkouts"),
+    queryFn: wallet ? () => tokenCheckoutApi.ofWallet(wallet) : skipToken,
+    staleTime: SHOWN_FOR.checkoutSession,
+    retry: notRefused,
+  });
+
+/** Where each of a wallet's Cards was bought: the token, its checkout and the creator's page. Each rip adds one. */
+export const cardOriginsRead = (wallet: string | undefined) =>
+  queryOptions({
+    queryKey: walletRead(wallet ?? "", "card-origins"),
+    queryFn: wallet ? () => tokenCheckoutApi.cards(wallet) : skipToken,
+    staleTime: SHOWN_FOR.yours,
+    retry: notRefused,
+  });
+
+/** A reload between the input swap and the Pack payment resumes at the recorded signature. */
+export const checkoutInputRead = (id: string | undefined) =>
+  queryOptions({
+    queryKey: ["token-checkout", id ?? "", "input"],
+    queryFn: id
+      ? async () => {
+          const { rpc } = await import("../chain");
+          return inputPayment(id).read(rpcAttemptChain(rpc, "history"));
+        }
+      : skipToken,
+    staleTime: SHOWN_FOR.checkoutSession,
+    refetchInterval: (q) =>
+      q.state.data === "pending" || q.state.error ? SHOWN_FOR.checkoutSettling : false,
+  });

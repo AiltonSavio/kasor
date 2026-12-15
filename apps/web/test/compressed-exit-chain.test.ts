@@ -49,6 +49,6 @@ describe("the browser's Exits of a compressed Card", () => {
   });
 
   it("take only Collector Crypt's tree, whose shape is known", async () => {
-    await expect(collectorCryptTreeShape(CUSTODY)).rejects.toThrow(/not Collector Crypt's/);
+    await expect(collectorCryptTreeShape(CUSTODY)).rejects.toThrow(/not the vault's/);
   });
 });

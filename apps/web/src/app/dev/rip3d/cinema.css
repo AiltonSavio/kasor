@@ -1,0 +1,16 @@
+[data-cinema] .opening-options {
+  width: min(340px, calc(100vw - 94px));
+}
+[data-cinema] .opening-options .btn.chip {
+  font-size: clamp(12px, 3.45vw, 14px);
+  padding: 0 3px;
+  min-width: 0;
+}
+[data-cinema]:has(.rip3d[data-phase="flip"]) .opening-options {
+  opacity: 0;
+  pointer-events: none;
+}
+[data-cinema] .opening-options:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}

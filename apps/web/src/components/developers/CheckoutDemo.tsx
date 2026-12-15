@@ -1,9 +1,10 @@
 "use client";
 
-import { type CheckoutResult, openPackCheckout, readCheckoutReturn } from "@kasor/checkout";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { formatUsdc } from "@/lib/money";
+import { type CheckoutResult, type Deposit, openPackCheckout, readCheckoutReturn } from "@kasor/checkout";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { formatUsdc, soldUsdc } from "@/lib/money";
 import { CHECKOUT_DEMO, DEVELOPERS_CHECKOUT } from "@/lib/routes";
+import { SOL, TokenAmount } from "../TokenAmount";
 import "./demo.css";
 
 const BALANCE_KEY = "kasor:checkout-demo-balance";
@@ -15,7 +16,16 @@ const post = async (path: string, body: unknown) => {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  return { ok: res.ok, body: (await res.json().catch(() => ({}))) as Record<string, string | undefined> };
+  return {
+    ok: res.ok,
+    body: (await res.json().catch(() => ({}))) as {
+      session?: string;
+      error?: string;
+      credited?: string;
+      state?: string;
+      deposit?: Deposit;
+    },
+  };
 };
 
 /**
@@ -24,7 +34,7 @@ const post = async (path: string, body: unknown) => {
  */
 export function CheckoutDemo() {
   const [balance, setBalance] = useState<bigint>();
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState<ReactNode>("");
   const [busy, setBusy] = useState(false);
   const held = useRef(START);
 
@@ -50,13 +60,23 @@ export function CheckoutDemo() {
         return;
       }
       const credited = BigInt(answer.body.credited);
+      const deposit = answer.body.deposit;
       if (credited > 0n) keep(held.current + credited);
       setNote(
-        credited > 0n
-          ? `Deposited ${formatUsdc(credited)}, the amount Kasor verified on chain.`
-          : answer.body.state === "kept"
-            ? "You kept the Card. Nothing was deposited."
-            : "Nothing was deposited.",
+        credited > 0n ? (
+          deposit ? (
+            <>
+              Deposited{" "}
+              <TokenAmount amount={BigInt(deposit.amount)} decimals={deposit.decimals} token={SOL} />.
+            </>
+          ) : (
+            `Deposited ${soldUsdc(credited)}.`
+          )
+        ) : answer.body.state === "kept" ? (
+          "You kept the Card. Nothing was deposited."
+        ) : (
+          "Nothing was deposited."
+        ),
       );
     },
     [keep],
@@ -88,7 +108,7 @@ export function CheckoutDemo() {
     <main className="demo">
       <header>
         <h1>Demo Perps</h1>
-        <p className="demo-tag">A pretend trading app, on devnet test money</p>
+        <p className="demo-tag">Practice trading account</p>
       </header>
       <section className="demo-card">
         <p className="demo-label">Account balance</p>
@@ -99,7 +119,7 @@ export function CheckoutDemo() {
       </section>
       <section className="demo-card">
         <h2>Deposit</h2>
-        <p>Open a trading card pack, sell the Card, and the USDC it sells for is deposited here.</p>
+        <p>Open a trading card pack, sell the Card, and deposit the proceeds here.</p>
         <button type="button" className="demo-button" onClick={deposit} disabled={busy}>
           Deposit with a pack
         </button>

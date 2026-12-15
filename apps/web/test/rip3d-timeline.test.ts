@@ -110,3 +110,12 @@ it("plays the burst from the held frame when a late card arrives unless the play
   expect(advanceAfterTear(stalled, 16, false, true)).toBe(stalled);
   expect(advanceAfterTear(stalled, 16, true, true)).toBe(RIP_DURATION_MS);
 });
+
+it("keeps the full three-detail sequence on the next opening and lets Skip go straight to the delivered Card", () => {
+  const repeat = scheduleFor(3);
+  expect(repeat).toEqual(PHASES);
+  expect(phaseAt(3900, repeat).phase).toBe("details");
+  expect(phaseAt(11100, repeat).phase).toBe("flip");
+  expect(advanceAfterTear(400, 16, false, true, repeat)).toBe(HOLD_AT_MS);
+  expect(advanceAfterTear(HOLD_AT_MS, 16, true, true, repeat)).toBe(RIP_DURATION_MS);
+});

@@ -3,7 +3,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import type { Pack } from "../src/lib/packs";
-import { NOW } from "./fixtures/pack-split";
+import { gradeSplit, NOW } from "./fixtures/pack-split";
 import { createRoot } from "./helpers/dataRoot";
 
 const CARLA = "Ca11a111111111111111111111111111111111111111";
@@ -17,6 +17,8 @@ vi.mock("../src/components/WalletContext", () => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
+const join = vi.fn<() => Promise<string>>();
+vi.mock("../src/lib/packSplit/client", () => ({ joinSplitWithWallet: join }));
 const { SplitPanel } = await import("../src/components/SplitPanel");
 
 const PACK = { code: "pokemon_25", name: "Pokémon $25", price: 25, tiers: [] } as unknown as Pack;
@@ -83,4 +85,55 @@ describe("Pay with another token on the pack page's seat", () => {
     expect(button("Need $2.16 more")).toBeDefined();
     expect(tokenLink()).toBeDefined();
   });
+});
+
+it("shows the seat cost and chance without a second explanation of the winner", async () => {
+  await render(20_000_000n);
+  expect(node.textContent).not.toContain("One winner");
+  expect(node.textContent).toContain("0 of 2");
+  await act(async () => button("Rare")?.click());
+  expect(button("Rare")?.getAttribute("aria-pressed")).toBe("true");
+  expect(button("Rare")?.textContent).toContain("$6.33");
+  expect(button("Rare")?.textContent).toContain("50% chance");
+});
+
+it("keeps the submitted choice and total while the wallet is open across a refresh", async () => {
+  const approval = Promise.withResolvers<string>();
+  join.mockReturnValueOnce(approval.promise);
+  node = document.createElement("div");
+  const root = createRoot(node);
+  const show = (taken: boolean) =>
+    act(async () =>
+      root.render(
+        <SplitPanel
+          pack={PACK}
+          questions={QUESTIONS}
+          filling={[
+            gradeSplit({
+              question: "rarity",
+              answers: [
+                {
+                  label: "Common",
+                  price: "5990000",
+                  refunded: false,
+                  ...(taken ? { holder: "another" } : {}),
+                },
+                { label: "Rare", price: "6330000", refunded: false, holder: "opener" },
+              ],
+            }),
+          ]}
+          now={NOW}
+          payFixture={{ balance: 20000000n, limits: SPEC_LIMITS, held: [] }}
+        />,
+      ),
+    );
+  await show(false);
+  await act(async () => button("Take Common")?.click());
+  expect(join).toHaveBeenCalledOnce();
+  await show(true);
+  expect(button("Take Common · $5.99")?.disabled).toBe(true);
+  expect(node.textContent).toContain("1 of 2 seats taken");
+  await act(async () => approval.reject(new Error("Cancelled")));
+  expect(node.textContent).toContain("0 of 2 seats taken");
+  act(() => root.unmount());
 });

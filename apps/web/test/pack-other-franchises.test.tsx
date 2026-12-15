@@ -37,6 +37,20 @@ describe("what else a pack gives", () => {
     expect(words(highSeas)).not.toMatch(/pull in/);
   });
 
+  it("pairs the two extra franchises in one row on both Pack screens", () => {
+    const pack = withMix([
+      { id: "onepiece", label: "One Piece", share: 0.9 },
+      { id: "pokemon", label: "Pokémon", share: 0.08 },
+      { id: "lorcana", label: "Lorcana", share: 0.02 },
+    ]);
+    for (const detail of [true, false]) {
+      const html = renderToStaticMarkup(<WhatsInside pack={pack} detail={detail} />);
+      expect(html).toMatch(
+        /pack-mix"><span>About 1 pull in 13 is a Pokémon Card\.<\/span><span>About 1 pull in 50 is a Lorcana Card\.<\/span>/,
+      );
+    }
+  });
+
   it("names each other franchise that gives at least 1 pull in 200", () => {
     const text = words(
       withMix([

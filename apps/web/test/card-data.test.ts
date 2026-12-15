@@ -32,11 +32,11 @@ describe("what a mainnet Card says, from Collector Crypt's real record", () => {
   it("names the card, set, year, grader and grade, each with its source", () => {
     expect(byLabel(facts, "Set")).toMatchObject({
       value: "Pokemon Japanese Diamond & Pearl Dawn Dash",
-      source: "Collector Crypt",
+      source: "The vault",
     });
     expect(byLabel(facts, "Year")?.value).toBe("2007");
     expect(byLabel(facts, "Parallel")?.value).toBe("1st Edition");
-    expect(byLabel(facts, "Grade")).toMatchObject({ value: "PSA GEM-MT 10", source: "Collector Crypt" });
+    expect(byLabel(facts, "Grade")).toMatchObject({ value: "PSA GEM-MT 10", source: "The vault" });
   });
   it("links a PSA card's cert number to PSA's cert page", () => {
     expect(byLabel(facts, "Cert number")).toMatchObject({
@@ -45,12 +45,12 @@ describe("what a mainnet Card says, from Collector Crypt's real record", () => {
     });
   });
   it("gives the insured value as Collector Crypt's own, not a market value", () => {
-    expect(byLabel(facts, "Insured value")).toMatchObject({ value: "$4,000", source: "Collector Crypt" });
+    expect(byLabel(facts, "Insured value")).toMatchObject({ value: "$4,000", source: "The vault" });
   });
   it("gives the PSA population with the date it was last updated", () => {
     expect(byLabel(facts, "PSA population")).toMatchObject({
       value: "314 of 837 graded PSA 10",
-      source: "Gemrate through Collector Crypt, updated 30 Oct 2026",
+      source: "Gemrate, updated 30 Oct 2026",
     });
   });
   it("shows no asking price for a card that is not listed", () => {
@@ -67,7 +67,7 @@ describe("a listed Card", () => {
     const facts = factsFromRecords(listedCard, listedMarket, "mainnet");
     expect(byLabel(facts, "Asking price")).toMatchObject({
       value: "$32.60",
-      source: "Collector Crypt marketplace",
+      source: "The vault's marketplace",
     });
   });
 });
@@ -202,7 +202,7 @@ describe("the Parallel belongs to the catalogue entry, so it is checked against 
     const facts = factsFromRecords(ticket, undefined, "mainnet");
     expect(byLabel(facts, "Parallel")).toMatchObject({
       value: "Byron Buxton MLB Debut",
-      source: "Collector Crypt",
+      source: "The vault",
     });
     expect(byLabel(facts, "Set")?.value).toBe("Texas Rangers-Full");
     expect(byLabel(facts, "Year")?.value).toBe("2015");
@@ -281,7 +281,7 @@ describe("the picture Collector Crypt's record names for a Card", () => {
 });
 
 describe("reading a Card's record when Collector Crypt does not answer", () => {
-  it("gives up after its time limit and says there are no facts, instead of holding the request open", async () => {
+  it("gives up after its time limit and says it could not read them, instead of holding the request open", async () => {
     const hangs = ((_url: RequestInfo | URL, init?: RequestInit) =>
       new Promise((_resolve, reject) => {
         init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
@@ -292,7 +292,8 @@ describe("reading a Card's record when Collector Crypt does not answer", () => {
       network: "devnet",
       timeoutMs: 30,
     });
-    expect(details).toEqual({ facts: [] });
+    // Not "no facts": a screen keeps the facts it already shows when asking again fails.
+    expect(details).toBeUndefined();
     expect(Date.now() - started).toBeLessThan(2000);
   });
 });
@@ -365,6 +366,7 @@ describe("the picture address alone", () => {
     const at = (now: number) => ({ fetchFn: down, now: () => now, network: "devnet" as const });
     expect(await cardPicture(MINT, at(5))).toBeUndefined();
     expect(await cardPicture(MINT, at(5 + RECORD_UNREAD_TTL_MS - 1))).toBeUndefined();
+    expect(await cardDetails(MINT, at(5 + RECORD_UNREAD_TTL_MS - 1))).toBeUndefined();
     expect(calls).toHaveLength(1);
     expect(RECORD_UNREAD_TTL_MS).toBe(10_000);
     const again: string[] = [];

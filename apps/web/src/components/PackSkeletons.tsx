@@ -1,6 +1,8 @@
 import { buttonClass } from "./Button";
+import { PackScreenShell } from "./PackScreenShell";
 import { PinnedBar } from "./PinnedBar";
 import { Busy, GridCards, Skeleton, SkInfo, SkLine } from "./Skeletons";
+import { SplitCardView } from "./SplitCard";
 import { VaultStage } from "./VaultStage";
 
 function PackSlot({ neighbour }: { neighbour?: boolean }) {
@@ -43,26 +45,6 @@ function OddsSkeleton() {
   );
 }
 
-export function SplitCardSkeleton() {
-  return (
-    <div className="split-card" role="status" aria-label="Loading split options" aria-busy="true">
-      <span className="split-card-text">
-        <span className="split-card-title">
-          <SkLine width="8em" />
-        </span>
-        <span className="split-card-line">
-          <SkLine width="12em" />
-        </span>
-      </span>
-      <span className="split-card-art" aria-hidden="true">
-        <Skeleton className="split-card-slab" />
-        <Skeleton className="split-card-slab" />
-        <Skeleton className="split-card-slab" />
-      </span>
-    </div>
-  );
-}
-
 function PackTabsSkeleton() {
   return (
     <section className="pack-tabs">
@@ -93,7 +75,7 @@ function PackInfoSkeleton() {
         <SkLine width="17em" />
       </p>
       <RipButtonSkeleton />
-      <SplitCardSkeleton />
+      <SplitCardView />
     </div>
   );
 }
@@ -125,6 +107,91 @@ export function PacksSkeleton({ onRetry }: { onRetry?: () => void } = {}) {
   );
 }
 
+/** A token's Packs while its identity or the Pack list is read: the same stage, title and Rip as the loaded page. */
+/** The wait for a token's page: its shelf of Packs, or with `pack` one Pack's own screen. */
+export function TokenPacksSkeleton({
+  label,
+  header,
+  pack,
+}: {
+  label: string;
+  header?: boolean;
+  pack?: boolean;
+}) {
+  return (
+    <Busy label={label} className="sk-packs sk-token-packs">
+      {header ? (
+        <div className="tk-token" aria-hidden="true">
+          <div className="tk-token-head">
+            <Skeleton className="tk-logo sk-token-logo" />
+            <div>
+              <div className="tk-name">
+                <SkLine width="4em" />
+              </div>
+              <SkLine width="7em" />
+            </div>
+          </div>
+          <div className="mint-side">
+            <SkLine width="14em" />
+          </div>
+        </div>
+      ) : null}
+      {pack ? (
+        <PackScreenShell>
+          <h2 className="pack-title">
+            <SkLine width="5em" />
+          </h2>
+          <p className="pack-facts">
+            <SkLine width="18.5em" />
+          </p>
+          <VaultStage className="pack-stage" spotlight={false}>
+            <div className="pack-page-art">
+              <Skeleton className="sk-pack" />
+            </div>
+          </VaultStage>
+          <PackTabsSkeleton />
+          <PinnedBar className="rip-bar">
+            <RipButtonSkeleton />
+          </PinnedBar>
+        </PackScreenShell>
+      ) : (
+        <>
+          <div className="tk-filters" aria-hidden="true">
+            <div className="chips-row">
+              <div className="chips">
+                {[46, 104, 112, 100, 108].map((w) => (
+                  <Skeleton key={w} className="sk-chip" style={{ width: w }} />
+                ))}
+              </div>
+            </div>
+          </div>
+          <VaultStage className="carousel packs-free sk-carousel">
+            <div className="carousel-viewport" aria-hidden="true">
+              <PackSlot />
+              <PackSlot neighbour />
+            </div>
+            <div className="dots" aria-hidden="true">
+              {[0, 1, 2, 3].map((i) => (
+                <span key={i} className={i === 0 ? "dot on" : "dot"} />
+              ))}
+            </div>
+          </VaultStage>
+          <div className="tk-pack pack-info">
+            <h2 className="pack-title">
+              <SkLine width="5em" />
+            </h2>
+            <p className="pack-facts">
+              <SkLine width="18.5em" />
+            </p>
+            <RipButtonSkeleton />
+          </div>
+          <OddsSkeleton />
+        </>
+      )}
+    </Busy>
+  );
+}
+
 function RipButtonSkeleton() {
   return (
     <span className={buttonClass({ variant: "primary", className: "rip sk-btn" })} aria-hidden="true">
@@ -150,7 +217,7 @@ export function PackPageSkeleton({ showSplit = true }: { showSplit?: boolean } =
           <Skeleton className="sk-pack" />
         </div>
       </VaultStage>
-      {showSplit && <SplitCardSkeleton />}
+      {showSplit && <SplitCardView />}
       <PackTabsSkeleton />
       <PinnedBar className="rip-bar">
         <RipButtonSkeleton />
@@ -162,11 +229,8 @@ export function PackPageSkeleton({ showSplit = true }: { showSplit?: boolean } =
 export function SplitPanelSkeleton() {
   return (
     <Busy label="Loading split options" className="split-panel">
-      <div className="split-questions" aria-hidden="true">
-        {[0, 1, 2].map((slot) => (
-          <Skeleton key={slot} className="split-question" />
-        ))}
-      </div>
+      <Skeleton className="split-question" />
+
       <div className="split-answers" aria-hidden="true">
         <Skeleton className="split-answer" />
         <Skeleton className="split-answer" />
@@ -199,19 +263,19 @@ export function SplitPageSkeleton() {
         </p>
       </div>
       <div className="split-stage-block">
-        <div className="seat-orbit">
-          <div className="seat-orbit-pack">
-            <VaultStage className="split-stage" spotlight={false}>
-              <div className="split-pack-art">
-                <Skeleton className="sk-pack" />
-              </div>
-            </VaultStage>
+        <VaultStage className="split-stage" spotlight={false}>
+          <div className="split-pack-art">
+            <Skeleton className="sk-pack" />
           </div>
-          <Skeleton className="sk-orbit-seat top" />
-          <Skeleton className="sk-orbit-seat bottom" />
-        </div>
+        </VaultStage>
       </div>
+
       <div className="split-side">
+        <div className="split-ledger">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="split-seat" />
+          ))}
+        </div>
         <span
           className={buttonClass({ variant: "primary", className: "split-invite sk-btn" })}
           aria-hidden="true"

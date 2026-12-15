@@ -129,3 +129,31 @@ describe("reduced motion: a still pack and a plain Open button", () => {
     expect(onHandOver).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each([
+  ["Epic", "epic"],
+  ["Other", undefined],
+] as const)("keeps the vault behind %s until the Card screen takes over", (value, tier) => {
+  reduce(true);
+  const onHandOver = vi.fn();
+  render(props({ card: { ...CARD, details: [{ label: "Rarity", value, tier }] }, onHandOver }));
+  expect(host.querySelector(".rip3d-backdrop.blurred")).toBeNull();
+  act(() => openButton()?.click());
+  expect(host.querySelector(".rip3d-backdrop.blurred.at-once .rip3d-door-frame.blurred img")).not.toBeNull();
+  expect(host.querySelector(".rip3d-interior, .treasury")).toBeNull();
+  expect(host.querySelector<HTMLElement>(".rip3d")?.style.getPropertyValue("--tier")).toBe("");
+  expect(onHandOver).not.toHaveBeenCalled();
+  wait(200);
+  expect(onHandOver).toHaveBeenCalledOnce();
+});
+
+it("holds the vault through a static landing while the artwork is still loading", () => {
+  reduce(false);
+  const onHandOver = vi.fn();
+  render(props({ stage: "delivered", landingReady: true, forceNoWebgl: true, onHandOver }));
+  expect(host.querySelector(".rip3d-backdrop.blurred .rip3d-door-frame.blurred")).not.toBeNull();
+  expect(host.querySelector(".rip3d-interior, .treasury")).toBeNull();
+  expect(onHandOver).not.toHaveBeenCalled();
+  wait(250);
+  expect(onHandOver).toHaveBeenCalledOnce();
+});

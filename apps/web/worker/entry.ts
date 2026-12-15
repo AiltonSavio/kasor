@@ -36,8 +36,20 @@ function refusal(pathname: string, sentence: string): Response {
   });
 }
 
+// The addresses that serve the token pages.
+const TOKEN_HOSTS = new Set(["kasor.app", "beta.kasor.app"]);
+
 export async function serve(request: Request, front: Front): Promise<Response> {
   const url = new URL(request.url);
+  if (url.hostname === "www.kasor.app") {
+    url.hostname = "kasor.app";
+    url.protocol = "https:";
+    return Response.redirect(url, 308);
+  }
+  if (url.protocol === "http:" && TOKEN_HOSTS.has(url.hostname)) {
+    url.protocol = "https:";
+    return Response.redirect(url, 308);
+  }
   // Routes one of our servers calls on the other; a visitor has no business there.
   if (url.pathname.startsWith("/api/internal/")) return new Response(null, { status: 404 });
   const verdict = countryVerdict({ network: front.network, country: front.country, pathname: url.pathname });
@@ -52,7 +64,9 @@ export async function serve(request: Request, front: Front): Promise<Response> {
   const forwarded = new Request(request, { headers });
 
   const read = async () => {
-    if (front.origin && ownedByOrigin(url.pathname)) {
+    // The Pack offer and the purchase must see the same stock refresh and incremental swap quotes.
+    const betaOffer = TOKEN_HOSTS.has(url.hostname) && /^\/api\/tokens\/[^/]+\/packs$/.test(url.pathname);
+    if (front.origin && (ownedByOrigin(url.pathname) || betaOffer)) {
       try {
         return await front.origin(forwarded);
       } catch {

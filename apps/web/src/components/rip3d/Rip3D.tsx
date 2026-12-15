@@ -9,12 +9,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { packArtFor } from "@/lib/packArt";
-import { packFaceUrl } from "@/lib/packFace";
+import { packFaceUrl, tokenLogoImage } from "@/lib/packFace";
 import type { TierKey } from "@/lib/packs";
-import { TIERS, tierStyle } from "@/lib/rarity";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
 import type { Rect } from "@/lib/rip3d/handover";
+import type { TapeContent } from "@/lib/rip3d/ring";
 import {
   arrivalFrom,
   packPlace,
@@ -27,7 +26,7 @@ import {
   stillPlace,
 } from "@/lib/rip3d/stage";
 import { gestureOf } from "@/lib/rip3d/swipe";
-import { BURST_MS, detailAt } from "@/lib/rip3d/timeline";
+import { ART_WAIT_MS, BURST_MS, detailAt, HOLD_AT_MS } from "@/lib/rip3d/timeline";
 import { LATE_CARD_MS, type PurchaseStage, ripWords, tearableStage } from "@/lib/rip3d/words";
 import { ripMark, ripSceneStep } from "@/lib/ripTiming";
 import { Button, buttonClass } from "../Button";
@@ -70,24 +69,29 @@ export type FrameSample = {
 export type FrameStats = { frameMs: number[]; sceneMs: number[]; samples?: FrameSample[] };
 
 export type Rip3DProps = {
+  sealPath?: string;
+  sealImage?: string;
+  sealName?: string;
   price: number;
-  name?: string;
   category?: string;
   accent: string;
   card: RipCard | undefined;
+  /** The delivered Card's screen is up. A torn Pack still waits `ART_WAIT_MS` for the Card before the screen takes over. */
+  landingReady?: boolean;
   expectImage?: string;
   getSlabRect: () => Rect | undefined;
   cardHref?: string;
   stage?: PurchaseStage;
   walletName?: string;
   from?: Rect;
-  getTickerText?: () => string;
+  getRibbon?: () => TapeContent | undefined;
   onHandOver: () => void;
   onDone: () => void;
   reducedMotion?: boolean;
   forceNoWebgl?: boolean;
   stats?: FrameStats;
   manual?: boolean;
+  study?: "current" | import("./rip-scene").OpeningStudy;
 };
 
 type Mode = "3d" | "fade";
@@ -123,9 +127,9 @@ export function Rip3D(p: Rip3DProps) {
   const [tornForMs, setTornForMs] = useState<number | null>(null);
   const opened = tornForMs !== null;
   const shown = useRef(false);
-  const skip = useRef<() => void>(() => {});
-  const art = packArtFor(p);
-  const cardReady = Boolean(p.card);
+  const [skipped, setSkipped] = useState(false);
+  const { price, category, sealImage, sealName, sealPath } = p;
+  const cardReady = Boolean(p.card || p.landingReady);
   const paying = !tearableStage(p.stage);
   const waitingForCard = opened || (mode === "fade" && !still && !paying);
   useEffect(() => {
@@ -133,14 +137,28 @@ export function Rip3D(p: Rip3DProps) {
     const timer = setTimeout(() => setTornForMs(LATE_CARD_MS), LATE_CARD_MS);
     return () => clearTimeout(timer);
   }, [waitingForCard, cardReady]);
+  const missingArt = Boolean(p.card && !p.card.imageUrl);
+  useEffect(() => {
+    if (mode !== "3d" || !cardReady || paying) return;
+    if (missingArt) return setMode("fade");
+    if (sceneReady) return;
+    // A stalled scene cannot accept a tear. Once ready, the release frame governs the fallback.
+    const timer = setTimeout(() => {
+      if (!sceneRef.current) setMode("fade");
+    }, BURST_MS);
+    return () => clearTimeout(timer);
+  }, [mode, cardReady, missingArt, paying, sceneReady]);
   const finished = useRef(false);
   const [vw, setVw] = useState(() => (typeof window === "undefined" ? 390 : window.innerWidth));
   const [vh, setVh] = useState(() => (typeof window === "undefined" ? 844 : window.innerHeight));
 
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const done = useCallback(() => {
+    if (closeTimer.current !== undefined) return;
     setClosing(true);
-    setTimeout(() => latest.current.onDone(), CANVAS_FADE_MS + 40);
+    closeTimer.current = setTimeout(() => latest.current.onDone(), CANVAS_FADE_MS + 40);
   }, []);
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
   const blurStage = useCallback((atOnce: boolean) => {
     ground.current?.classList.add("blurred");
     if (atOnce) ground.current?.classList.add("at-once");
@@ -149,11 +167,22 @@ export function Rip3D(p: Rip3DProps) {
     if (finished.current) return;
     finished.current = true;
     root.current?.classList.add("handover");
+    root.current?.setAttribute("inert", "");
     latest.current.onHandOver();
   }, []);
 
+  const skip = useCallback(() => {
+    if (!tearableStage(latest.current.stage) || finished.current) return;
+    setSkipped(true);
+    setMode("fade");
+  }, []);
+  useLayoutEffect(() => {
+    if (!skipped || !cardReady || paying || finished.current) return;
+    handOver();
+    latest.current.onDone();
+  }, [skipped, cardReady, paying, handOver]);
   useEffect(() => {
-    if (mode !== "fade" || !cardReady || (still && !opened)) return;
+    if (mode !== "fade" || skipped || paying || !cardReady || (still && !opened) || finished.current) return;
     blurStage(true);
     const t = setTimeout(
       () => {
@@ -163,7 +192,7 @@ export function Rip3D(p: Rip3DProps) {
       still ? 120 : 200,
     );
     return () => clearTimeout(t);
-  }, [mode, cardReady, handOver, done, blurStage, still, opened]);
+  }, [mode, skipped, paying, cardReady, handOver, done, blurStage, still, opened]);
 
   useEffect(() => {
     for (const art of Object.keys(STAGE_ARTS) as StageArtKey[]) preloadStageArt(art);
@@ -190,7 +219,9 @@ export function Rip3D(p: Rip3DProps) {
     let cleanup = () => {};
     let handPending = false;
     const fallBack = () => {
-      if (!cancelled) setMode("fade");
+      if (cancelled) return;
+      if (finished.current) done();
+      else setMode("fade");
     };
 
     (async () => {
@@ -205,7 +236,10 @@ export function Rip3D(p: Rip3DProps) {
         mod = await preloadRip3D();
         if (cancelled) return;
         step("code");
-        const face = await packFaceUrl(art, latest.current.price, latest.current.category);
+        const [face, backLogo] = await Promise.all([
+          packFaceUrl({ price, category, sealPath, sealImage, sealName }),
+          sealImage ? tokenLogoImage(sealImage) : undefined,
+        ]);
         if (cancelled) return;
         step("pack face");
         const pack = await mod.loadTexture(face);
@@ -219,12 +253,14 @@ export function Rip3D(p: Rip3DProps) {
         const size = () => ({ width: window.innerWidth, height: window.innerHeight });
         scene = new mod.RipScene({
           deferWarm: true,
+          study: latest.current.study === "current" ? undefined : latest.current.study,
           renderer,
           ...size(),
           textures: { packFront: pack.texture, packBack: pack.texture },
           accent: latest.current.accent,
+          backLogo,
           getSlabRect: () => latest.current.getSlabRect(),
-          getTickerText: () => latest.current.getTickerText?.() ?? "",
+          getRibbon: () => latest.current.getRibbon?.(),
           font: getComputedStyle(document.body).fontFamily,
           onPhase: (phase) => {
             if (phase === "torn" || phase === "burst" || phase === "done") ripMark(phase);
@@ -274,40 +310,50 @@ export function Rip3D(p: Rip3DProps) {
       };
       el.addEventListener("webglcontextlost", lost);
 
-      type Down = { x: number; y: number; swiping: boolean };
+      type Down = { id: number; x: number; y: number; swiping: boolean; moved: boolean };
       let down: Down | undefined;
-      let lastX = 0;
-      let lastY = 0;
-      const frac = (x: number, y: number) => [x / window.innerWidth, y / window.innerHeight] as const;
+      const press = (e: PointerEvent) =>
+        sc.press(e.clientX / window.innerWidth, e.clientY / window.innerHeight);
       const onDown = (e: PointerEvent) => {
-        if ((e.target as HTMLElement).closest("button")) return;
+        if (down || e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
         rootEl.setPointerCapture?.(e.pointerId);
-        down = { x: e.clientX, y: e.clientY, swiping: false };
-        lastX = e.clientX;
-        lastY = e.clientY;
-        sc.press(...frac(e.clientX, e.clientY));
+        down = { id: e.pointerId, x: e.clientX, y: e.clientY, swiping: false, moved: false };
+        press(e);
+      };
+      const track = (d: Down, e: PointerEvent) => {
+        const gesture = gestureOf(d, { x: e.clientX, y: e.clientY });
+        if (gesture !== "tap") d.moved = true;
+        if (!d.swiping && gesture === "swipe") {
+          d.swiping = true;
+          sc.swipeBegin(e.clientX - d.x, d.x / window.innerWidth);
+        }
+        if (d.swiping) sc.swipeMove(e.clientX / window.innerWidth);
       };
       const onMove = (e: PointerEvent) => {
-        lastX = e.clientX;
-        lastY = e.clientY;
-        if (!down) return;
-        if (!down.swiping && gestureOf(down, { x: e.clientX, y: e.clientY }) === "swipe") {
-          down.swiping = true;
-          sc.swipeBegin(e.clientX - down.x);
-        }
-        sc.press(...frac(e.clientX, e.clientY));
-        if (down.swiping) sc.swipeMove(e.clientX / window.innerWidth);
+        if (!down || down.id !== e.pointerId) return;
+        track(down, e);
+        press(e);
       };
-      const onUp = () => {
+      const onUp = (e: PointerEvent) => {
+        if (!down || down.id !== e.pointerId) return;
         const d = down;
         down = undefined;
+        track(d, e);
         sc.liftFinger();
-        if (!d) return;
-        if (d.swiping) return sc.swipeEnd();
-        if (gestureOf(d, { x: lastX, y: lastY }) === "tap") sc.ripForPlayer();
+        if (d.swiping) sc.swipeEnd();
+        else if (!d.moved) sc.ripForPlayer();
+      };
+      const interrupt = () => {
+        if (!down) return;
+        down = undefined;
+        sc.liftFinger();
+        sc.cancelSwipe();
+      };
+      const onCancel = (e: PointerEvent) => {
+        if (down?.id === e.pointerId) interrupt();
       };
       const onKey = (e: KeyboardEvent) => {
-        if (e.key === "Escape") sc.skip();
+        if (e.key === "Escape") skip();
         if ((e.key === "Enter" || e.key === " ") && (e.target as HTMLElement) === rootEl) {
           e.preventDefault();
           sc.ripForPlayer();
@@ -316,16 +362,21 @@ export function Rip3D(p: Rip3DProps) {
       rootEl.addEventListener("pointerdown", onDown);
       rootEl.addEventListener("pointermove", onMove);
       rootEl.addEventListener("pointerup", onUp);
-      rootEl.addEventListener("pointercancel", onUp);
+      rootEl.addEventListener("pointercancel", onCancel);
+      rootEl.addEventListener("lostpointercapture", onCancel);
+      window.addEventListener("resize", interrupt);
+      window.addEventListener("blur", interrupt);
       window.addEventListener("keydown", onKey);
-      skip.current = () => sc.skip();
       cleanup = () => {
         window.removeEventListener("resize", fitView);
         el.removeEventListener("webglcontextlost", lost);
         rootEl.removeEventListener("pointerdown", onDown);
         rootEl.removeEventListener("pointermove", onMove);
         rootEl.removeEventListener("pointerup", onUp);
-        rootEl.removeEventListener("pointercancel", onUp);
+        rootEl.removeEventListener("pointercancel", onCancel);
+        rootEl.removeEventListener("lostpointercapture", onCancel);
+        window.removeEventListener("resize", interrupt);
+        window.removeEventListener("blur", interrupt);
         window.removeEventListener("keydown", onKey);
       };
 
@@ -335,10 +386,15 @@ export function Rip3D(p: Rip3DProps) {
       let cardLoading: { url: string; texture: ReturnType<Entry["loadTexture"]> } | undefined;
       let cardSet: string | undefined;
       let cardFailed = false;
+      let heldSince: number | undefined;
       let last = performance.now();
       let closed = false;
       const tick = (now: number) => {
         if (cancelled) return;
+        if (document.hidden && !latest.current.manual) {
+          frameHandle = requestAnimationFrame(tick);
+          return;
+        }
         const cur = latest.current;
         const frameMs = now - last;
         last = now;
@@ -367,6 +423,12 @@ export function Rip3D(p: Rip3DProps) {
         // The canvas stays visible from the start, as hiding and showing a WebGL canvas costs a long frame on a phone.
         if (shown.current) sc.update(now);
         const elapsed = sc.elapsedAfterTear;
+        // A torn Pack holds for the Card's art and facts, so the burst plays; the Card's screen takes over only
+        // when they stay away.
+        if (elapsed === HOLD_AT_MS && !sc.hasCard && (cur.landingReady || cur.card)) {
+          heldSince ??= now;
+          if (now - heldSince >= ART_WAIT_MS) fallBack();
+        } else heldSince = undefined;
         if (elapsed >= BURST_MS && blurredAt === undefined) {
           blurredAt = now;
           const atOnce = elapsed >= BURST_MS + STAGE_BLUR.fadeMs;
@@ -380,7 +442,7 @@ export function Rip3D(p: Rip3DProps) {
         }
         const nodes = details.current?.children;
         if (nodes?.length) {
-          const cue = detailAt(elapsed, nodes.length);
+          const cue = sc.profile.phase === "details" ? detailAt(elapsed, nodes.length) : null;
           for (let i = 0; i < nodes.length; i++) {
             const node = nodes[i] as HTMLElement;
             const active = cue?.index === i;
@@ -457,7 +519,7 @@ export function Rip3D(p: Rip3DProps) {
       renderer?.dispose();
       renderer?.forceContextLoss();
     };
-  }, [mode, art, handOver, done, blurStage]);
+  }, [mode, price, category, sealImage, sealName, sealPath, handOver, done, blurStage, skip]);
 
   const view = { width: vw, height: vh };
   const place = still ? stillPlace(view) : packPlace(view);
@@ -505,7 +567,7 @@ export function Rip3D(p: Rip3DProps) {
     walletName: p.walletName,
     action: stage.hint ? "tear" : mode === "3d" && stage.flatPack ? "preparing" : "none",
     cardReady,
-    tornForMs,
+    tornForMs: skipped ? LATE_CARD_MS : tornForMs,
     moveLost: p.cardHref !== undefined,
   });
   const door = stageArt(view);
@@ -548,18 +610,24 @@ export function Rip3D(p: Rip3DProps) {
             />
           </div>
         ))}
-        {arrived ? (
+        {arrived && !skipped && !opened ? (
           <div
             ref={reflection}
             className={hinting ? "rip3d-reflection" : "rip3d-reflection gone"}
             style={{ left: place.left, top: floorY + 2, width: place.width }}
             aria-hidden="true"
           >
-            <PackFace src={art} price={p.price} category={p.category} />
+            <PackFace
+              sealPath={p.sealPath}
+              sealImage={p.sealImage}
+              sealName={p.sealName}
+              price={p.price}
+              category={p.category}
+            />
           </div>
         ) : null}
       </div>
-      {stage.flatPack ? (
+      {stage.flatPack && !skipped && (!opened || still) ? (
         <div
           ref={flat}
           className="rip3d-flat-move"
@@ -567,7 +635,9 @@ export function Rip3D(p: Rip3DProps) {
         >
           <PackFace
             className={cardReady && mode === "fade" && (!still || opened) ? "rip3d-flat out" : "rip3d-flat"}
-            src={art}
+            sealPath={p.sealPath}
+            sealImage={p.sealImage}
+            sealName={p.sealName}
             price={p.price}
             category={p.category}
           />
@@ -577,18 +647,10 @@ export function Rip3D(p: Rip3DProps) {
         <>
           <canvas ref={canvas} />
           <div className="rip3d-details" ref={details}>
-            {p.card?.details.map(({ label, value, tier }) => (
-              <div
-                key={label}
-                hidden
-                className={tier ? `rip3d-detail fx-${TIERS[tier].effect}` : "rip3d-detail"}
-                style={tier ? tierStyle(tier) : undefined}
-              >
+            {p.card?.details.map(({ label, value }) => (
+              <div key={label} hidden className="rip3d-detail">
                 <span className="rip3d-detail-label">{label}</span>
-                <strong className="rip3d-detail-value">
-                  {value}
-                  {tier ? <RarityEffect effect={TIERS[tier].effect} text={value} /> : null}
-                </strong>
+                <strong className="rip3d-detail-value">{value}</strong>
               </div>
             ))}
           </div>
@@ -630,18 +692,7 @@ export function Rip3D(p: Rip3DProps) {
             Open
           </Button>
         ) : (
-          <Button
-            size="small"
-            className="rip3d-skip"
-            disabled={paying}
-            onClick={() => {
-              skip.current();
-              if (mode === "fade" && cardReady) {
-                handOver();
-                done();
-              }
-            }}
-          >
+          <Button size="small" className="rip3d-skip" disabled={paying || skipped} onClick={skip}>
             Skip
           </Button>
         )}

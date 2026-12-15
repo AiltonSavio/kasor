@@ -15,7 +15,7 @@ function admit(times: number[], at: number, limit: Limit): { ok: true; times: nu
 }
 
 export function createLimiter(options: Limit & { now?: () => number }) {
-  const now = options.now ?? Date.now;
+  const now = options.now ?? (() => Date.now());
   const hits = new Map<string, number[]>();
 
   const prune = (at: number) => {

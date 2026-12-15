@@ -108,7 +108,10 @@ export function ripAgainPacks(packs: readonly Pack[], from: Pack | undefined): P
 
 /** A listed pack's price in micro USDC and whether any of its tiers has stock: what Rip again borrows for. */
 export function packTerms(pack: Pack): { price: bigint; inStock: boolean } {
-  return { price: BigInt(Math.round(pack.price * 1_000_000)), inStock: pack.tiers.some((t) => t.stock > 0) };
+  return {
+    price: BigInt(Math.round(pack.price * 1_000_000)),
+    inStock: pack.tiers.some((t) => (t.stock ?? 0) > 0),
+  };
 }
 
 export type RipAgainRow = { pack: Pack; price: bigint; offer: RipAgainOffer | NoRipAgain };

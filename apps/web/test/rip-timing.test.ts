@@ -23,7 +23,7 @@ describe("the waits between Rip and the Card on its own screen are told apart", 
     expect(ripStages(marks)).toEqual([
       { stage: "purchase built", ms: 2_400 },
       { stage: "wallet signature", ms: 10 },
-      { stage: "sent by Collector Crypt", ms: 2_490 },
+      { stage: "sent by the vault", ms: 2_490 },
       { stage: "transaction confirmation", ms: 100 },
       { stage: "pack opened (Card data)", ms: 2_500 },
       { stage: "Buyback Price", ms: 200 },

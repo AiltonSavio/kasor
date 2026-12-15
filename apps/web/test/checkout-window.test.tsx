@@ -108,9 +108,9 @@ describe("the checkout window", () => {
     expect(render("always-sell").buttons.map((b) => b.text)).toEqual(["×", "Sell and deposit $31"]);
   });
 
-  it("ends with what was deposited, or that nothing was", () => {
-    expect(render("sold").text).toContain("$31 USDC is in your wallet");
-    expect(render("kept").text).toContain("Nothing was deposited");
+  it("leaves the deposit to the app and confirms a kept Card", () => {
+    expect(render("sold").text).toContain("Back to Ben's Perps to finish your deposit.");
+    expect(render("kept").text).toContain("The Card is in your wallet");
   });
 
   it("on mainnet, short of the price, Rip still says the price and opens the token sheet", () => {
@@ -128,11 +128,17 @@ describe("the checkout window", () => {
     expect(pressed).toEqual(["payWithToken pokemon_25"]);
   });
 
-  it("shows the sale in the app's token at CoinGecko's price, and credits CoinGecko", () => {
+  it("shows the sale in the app's token at CoinGecko's price, in words linked to CoinGecko, with no logo", () => {
     const { text } = render("reveal-deposit");
-    expect(text).toContain("About 0.4292 SOL at CoinGecko's price, the token Ben's Perps takes.");
-    expect(host?.querySelector(".checkout-credit a")?.textContent).toBe("Powered by CoinGecko API");
-    expect(render("reveal").text).not.toContain("CoinGecko");
+    expect(text).toContain("About 0.429242 SOL at CoinGecko's price, the token Ben's Perps takes.");
+    expect(host?.querySelector('img[alt="CoinGecko API"]')).toBeNull();
+    const credit = host?.querySelector<HTMLAnchorElement>(".checkout-deposit a");
+    expect(credit?.textContent).toBe("CoinGecko's price");
+    expect(credit?.getAttribute("href")).toBe(
+      "https://www.coingecko.com/?utm_source=kasor&utm_medium=referral",
+    );
+    const plain = render("reveal");
+    expect(plain.text).not.toContain("CoinGecko");
   });
 
   it("on mainnet, after the sale, offers the swap into the app's token or the USDC as it is", () => {
@@ -150,10 +156,10 @@ describe("the checkout window", () => {
     expect(buttons.map((b) => b.text)).toEqual(["×", "Deposit in Ben's Perps"]);
   });
 
-  it("on devnet, marks the swap into the app's token as mainnet only", () => {
+  it("hands the sale back to the app without another tap", () => {
     const { text, buttons } = render("sold-deposit-devnet");
-    expect(text).toContain("Swapping into SOL works on mainnet only.");
-    expect(buttons.map((b) => b.text)).toEqual(["×", "Deposit in Ben's Perps"]);
+    expect(text).toContain("Swapped into 0.429242 SOL");
+    expect(buttons.map((b) => b.text)).toEqual(["×"]);
   });
 
   it("after the swap, says what the wallet received in the app's token", () => {
@@ -178,3 +184,16 @@ describe("the checkout window", () => {
     expect(text).not.toContain("USDC is in your wallet");
   });
 });
+it("never shows a second deposit button during automatic swap approval", () => {
+  const { text, buttons } = render("sold-deposit-swapping");
+  expect(text).toContain("Approve the swap in your wallet.");
+  expect(buttons.map((b) => b.text)).toEqual(["×"]);
+});
+it.each(["sold", "sold-swapped", "sold-deposit-devnet", "kept"])(
+  "never claims a completed deposit on %s",
+  (name) => {
+    const { text } = render(name);
+    expect(text).not.toMatch(/deposited/i);
+    if (name !== "kept") expect(text).toContain("Back to Ben's Perps to finish your deposit.");
+  },
+);

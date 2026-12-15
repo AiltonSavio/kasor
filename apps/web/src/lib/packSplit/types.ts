@@ -1,5 +1,6 @@
 import type { SplitStandard } from "@kasor/sdk";
 import type { Pack } from "@/lib/packs";
+import type { SplitContext } from "@/lib/tokenPack/community";
 
 export const SPLIT_QUESTION_IDS = [
   "rarity",
@@ -33,6 +34,7 @@ export type SplitStateName = "Open" | "Full" | "Paid" | "Done" | "Refunding" | "
 export type SeatedSplit = { split: SplitSummary; pack?: Pack | undefined };
 
 export type SplitSummary = {
+  context?: SplitContext;
   address: string;
   id: string;
   state: SplitStateName | "Closed";
@@ -46,6 +48,7 @@ export type SplitSummary = {
   /** The decided Card and the answer it made true; `standard` is recorded since pNFT and Legacy Cards can be handed over. */
   outcome?: {
     card: string;
+    rarity?: string;
     answer: number;
     standard?: SplitStandard;
     /** "How rare is it?": the graded copies the Card was decided by, null when it had no count. */

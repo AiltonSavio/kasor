@@ -40,7 +40,7 @@ export function Info({ label, children, id }: { label: string; children: ReactNo
     const panel = pop.current;
     if (!open || !trigger || !panel) return;
     const scope = trigger.closest("dialog, main") ?? document;
-    const bar = scope.querySelector(".pinned-bar");
+    const bar = scope.querySelector(".pinned-bar, .action-bar");
     const position = () => {
       setPlace(
         popoverPlacement(

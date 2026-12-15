@@ -1,4 +1,4 @@
-import { type CheckoutResult, openPackCheckout, readCheckoutReturn } from "@kasor/checkout";
+import { type CheckoutResult, type Deposit, openPackCheckout, readCheckoutReturn } from "@kasor/checkout";
 
 const balanceEl = document.getElementById("balance") as HTMLElement;
 const noteEl = document.getElementById("note") as HTMLElement;
@@ -6,6 +6,13 @@ const button = document.getElementById("pack") as HTMLButtonElement;
 
 const usd = (baseUnits: string) =>
   `$${(Number(BigInt(baseUnits)) / 1_000_000).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+function depositAmount({ amount, decimals }: Deposit) {
+  const units = BigInt(amount);
+  const one = 10n ** BigInt(decimals);
+  const fraction = (units % one).toString().padStart(decimals, "0").replace(/0+$/, "");
+  return (units / one).toLocaleString("en-US") + (fraction ? `.${fraction}` : "");
+}
 
 const config = (await (await fetch("/api/config")).json()) as {
   kasorUrl: string;
@@ -32,6 +39,7 @@ async function credit(result: CheckoutResult) {
   const answer = (await res.json()) as {
     state?: string;
     credited?: string;
+    deposit?: Deposit;
     balance?: string;
     error?: string;
   };
@@ -42,7 +50,9 @@ async function credit(result: CheckoutResult) {
   balanceEl.textContent = usd(answer.balance);
   noteEl.textContent =
     answer.credited && answer.credited !== "0"
-      ? `Deposited ${usd(answer.credited)}, the amount Kasor verified on chain.`
+      ? answer.deposit
+        ? `Deposited ${depositAmount(answer.deposit)} SOL.`
+        : `Deposited ${usd(answer.credited)}.`
       : answer.state === "kept"
         ? "You kept the Card. Nothing was deposited."
         : "Nothing was deposited.";

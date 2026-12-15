@@ -3,16 +3,16 @@
 import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import type { OfferedPack } from "@/lib/checkout/offer";
 import type { CheckoutCard, CheckoutTheme, DepositQuote } from "@/lib/checkout/session";
-import { ATTRIBUTION } from "@/lib/coingeckoCredit";
-import { formatUsdc } from "@/lib/money";
+import { PRICE_CREDIT } from "@/lib/coingeckoCredit";
+import { formatUsdc, soldDollars, soldUsdc } from "@/lib/money";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { formatPrice } from "@/lib/packs";
 import { cardPath } from "@/lib/routes";
-import { formatTokenAmount } from "@/lib/tokenPay";
 import { swapsOn } from "@/lib/tokenSwap";
 import { Button } from "../Button";
 import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
+import { TokenAmount } from "../TokenAmount";
 import { AnyTokenLine } from "../TokenPaySheet";
 import "./checkout.css";
 
@@ -77,7 +77,7 @@ const KASOR_THEME: CheckoutTheme = { accent: "#e8c56a", background: "#07090c", t
 
 function Slab({ card }: { card: CheckoutCard }) {
   return (
-    <div className="card-page-slab checkout-slab">
+    <div className="card-page-slab checkout-slab" data-card={card.address}>
       {card.imageUrl ? (
         // biome-ignore lint/performance/noImgElement: the Player's own Card, which the rip lands on
         <img className="slab" src={card.imageUrl} alt={card.name} draggable={false} />
@@ -89,20 +89,6 @@ function Slab({ card }: { card: CheckoutCard }) {
 }
 
 type ChoiceWallet = Extract<CheckoutScreen, { kind: "packs" }>["wallet"];
-
-/** CoinGecko's credit, wherever its prices show: its words and its link. */
-function CoinGeckoCredit() {
-  return (
-    <p className="checkout-credit">
-      <a href={ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">
-        {ATTRIBUTION.text}
-      </a>
-    </p>
-  );
-}
-
-const tokenAmount = (q: DepositQuote) =>
-  `${formatTokenAmount(BigInt(q.amount), q.decimals, "down")} ${q.symbol}`;
 
 /** The sale's worth in the app's deposit token, under its price in USDC. */
 function DepositLine({ deposit, appName }: { deposit: DepositShown | undefined; appName: string }) {
@@ -116,46 +102,64 @@ function DepositLine({ deposit, appName }: { deposit: DepositShown | undefined; 
   if (deposit.amount === "0") return null;
   return (
     <p className="checkout-note checkout-deposit" aria-live="polite">
-      About <strong>{tokenAmount(deposit)}</strong> at CoinGecko's price, the token {appName} takes.
+      About{" "}
+      <strong>
+        <TokenAmount amount={BigInt(deposit.amount)} decimals={deposit.decimals} token={deposit} />
+      </strong>{" "}
+      at{" "}
+      <a href={PRICE_CREDIT.url} target="_blank" rel="noopener noreferrer">
+        CoinGecko's price
+      </a>
+      , the token {appName} takes.
     </p>
   );
 }
 
-/** After the sale, on an app that takes a token: the swap into it on mainnet, or why there is none. */
 function SoldInToken({
   screen,
   appName,
-  network,
   on,
 }: {
   screen: Extract<CheckoutScreen, { kind: "sold" }>;
   appName: string;
-  network: "devnet" | "mainnet";
   on: CheckoutMoves;
 }) {
   const { deposit, swap } = screen;
-  const usdc = formatUsdc(screen.amount);
+  const usdc = soldUsdc(screen.amount);
   const depositUsdc = (
     <Button variant="primary" onClick={on.done}>
       Deposit in {appName}
     </Button>
   );
   if (swap?.done) {
-    // From the swap the server read off the chain: the price read can be late or down, the swap stays done.
-    const symbol = deposit && deposit !== "reading" ? deposit.symbol : `of the token ${appName} takes`;
-    const got = `${formatTokenAmount(swap.done.amount, swap.done.decimals, "down")} ${symbol}`;
-    return (
+    const token = deposit && deposit !== "reading" ? deposit : undefined;
+    const got = (
       <>
-        <p className="checkout-lead">
-          Swapped into {got}. It is in your wallet, and {appName} will ask you to deposit it.
-        </p>
-        {depositUsdc}
+        <TokenAmount amount={swap.done.amount} decimals={swap.done.decimals} token={token} />
+        {token ? null : ` of the token ${appName} takes`}
       </>
     );
+    return (
+      <p className="checkout-lead" role="status">
+        Swapped into {got}. Back to {appName} to finish your deposit.
+      </p>
+    );
   }
+  if (swap?.busy)
+    return (
+      <p className="checkout-note" role="status">
+        {swap.busy}
+      </p>
+    );
+  if (!deposit && !swap)
+    return (
+      <p className="checkout-lead" role="status">
+        Back to {appName} to finish your deposit.
+      </p>
+    );
   const lead = (
     <p className="checkout-lead">
-      {usdc} USDC is in your wallet. {appName} will ask you to deposit it.
+      {usdc} is in your wallet. {appName} will ask you to deposit it.
     </p>
   );
   if (!deposit || deposit === "reading" || (deposit.amount === "0" && deposit.verdict !== "cant-pay"))
@@ -169,9 +173,7 @@ function SoldInToken({
   const why =
     deposit.verdict === "cant-pay"
       ? `${appName} takes ${deposit.symbol}, but this checkout can't swap into it: ${deposit.reason}`
-      : !swapsOn(network)
-        ? `Swapping into ${deposit.symbol} works on mainnet only. Deposit the USDC on devnet.`
-        : undefined;
+      : undefined;
   return (
     <>
       {lead}
@@ -183,24 +185,18 @@ function SoldInToken({
           {swap.error}
         </p>
       ) : null}
-      {swap?.busy ? (
-        <p className="checkout-note" role="status">
-          {swap.busy}
-        </p>
-      ) : null}
       {why ? (
         depositUsdc
       ) : (
         <>
-          <Button variant="primary" onClick={on.swap} pending={swap?.busy !== undefined}>
-            {swap?.busy ? "Swapping…" : `Swap into ${deposit.symbol} and deposit`}
+          <Button variant="primary" onClick={on.swap}>
+            Swap into {deposit.symbol} and deposit
           </Button>
-          <Button variant="quiet" disabled={swap?.busy !== undefined} onClick={on.done}>
+          <Button variant="quiet" onClick={on.done}>
             Deposit the USDC instead
           </Button>
         </>
       )}
-      <CoinGeckoCredit />
     </>
   );
 }
@@ -377,8 +373,8 @@ function Body({
           <h2 className="checkout-title">{screen.card.name}</h2>
           <Slab card={screen.card} />
           <p className="checkout-lead">
-            {price ? `It sells for ${price} right now.` : "Reading what it sells for…"} Sell it and the USDC
-            lands in your wallet, ready to deposit in {appName}.
+            {price ? `It sells for ${price} right now.` : "Reading what it sells for…"} Sell it to deposit in{" "}
+            {appName}.
           </p>
           <DepositLine deposit={screen.deposit} appName={appName} />
           {screen.error ? (
@@ -408,18 +404,15 @@ function Body({
               {screen.busy === "keeping" ? "Keeping…" : "Keep the Card"}
             </Button>
           )}
-          {screen.deposit && screen.deposit !== "reading" && screen.deposit.amount !== "0" ? (
-            <CoinGeckoCredit />
-          ) : null}
         </>
       );
     }
     case "sold":
       return (
         <>
-          <h2 className="checkout-title">Sold for {formatUsdc(screen.amount)}</h2>
+          <h2 className="checkout-title">Sold for {soldDollars(screen.amount)}</h2>
           <Slab card={screen.card} />
-          <SoldInToken screen={screen} appName={appName} network={network} on={on} />
+          <SoldInToken screen={screen} appName={appName} on={on} />
         </>
       );
     case "kept":
@@ -428,8 +421,7 @@ function Body({
           <h2 className="checkout-title">{screen.card.name} is yours</h2>
           <Slab card={screen.card} />
           <p className="checkout-lead">
-            Nothing was deposited. The Card is in your wallet; you can sell it or borrow against it on Kasor
-            later.
+            The Card is in your wallet. You can sell it or borrow against it on Kasor later.
           </p>
           <a className="checkout-link" href={cardPath(screen.card.address)} target="_blank" rel="noopener">
             See it on Kasor
@@ -448,11 +440,14 @@ export function CheckoutView({
   screen,
   network,
   on = NO_MOVES,
+  asPicture = false,
 }: {
   app: { name: string; theme: CheckoutTheme } | undefined;
   screen: CheckoutScreen;
   network: "devnet" | "mainnet";
   on?: CheckoutMoves;
+  /** Drawn as a picture inside another page (the Developers page): not the page's main, not a whole screen tall. */
+  asPicture?: boolean;
 }) {
   const theme = app?.theme ?? KASOR_THEME;
   const appName = app?.name ?? "the app";
@@ -461,8 +456,9 @@ export function CheckoutView({
     "--co-bg": theme.background,
     "--co-text": theme.text,
   } as CSSProperties;
+  const Root = asPicture ? "div" : "main";
   return (
-    <main className="checkout" style={style}>
+    <Root className={asPicture ? "checkout checkout-picture" : "checkout"} style={style}>
       <header className="checkout-head">
         <p className="checkout-app">{app?.name ?? "Pack checkout"}</p>
         <button type="button" className="checkout-close" onClick={on.back} aria-label={`Back to ${appName}`}>
@@ -476,6 +472,6 @@ export function CheckoutView({
         <p>Packs are sold by Kasor{network === "devnet" ? " · devnet test money" : ""}</p>
         <p className="checkout-powered">Powered by Kasor</p>
       </footer>
-    </main>
+    </Root>
   );
 }

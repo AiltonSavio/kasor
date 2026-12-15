@@ -227,6 +227,25 @@ describe("acceptance and the Wallet lock", () => {
     expect(store.get(laptop.id)?.payment).toBe("unsigned");
   });
 
+  it("finds the newest Purchase that delivered a Card, never one still holding it as a candidate", () => {
+    const ana = live(ANA, PHONE);
+    store.accept(ana.messageHash, "signed-ana", true, T0 + 1000);
+    finalized(ana.id, T0 + 2000);
+    store.candidate(ana.id, CARD, T0 + 3000);
+    expect(store.latestWithCard(CARD.address)).toBeUndefined();
+    store.deliver(ana.id, 1995, T0 + 4000, CARD.openSignature);
+    expect(store.latestWithCard(CARD.address)).toBe(ana.id);
+
+    // Sold back to the vault, the same Card is pulled by Ben later: his Purchase is the Card's now.
+    const ben = live(BEN, LAPTOP, T0 + 10_000);
+    store.accept(ben.messageHash, "signed-ben", true, T0 + 11_000);
+    finalized(ben.id, T0 + 12_000);
+    store.candidate(ben.id, { ...CARD, openSignature: "open-ben" }, T0 + 13_000);
+    store.deliver(ben.id, 1996, T0 + 14_000, "open-ben");
+    expect(store.latestWithCard(CARD.address)).toBe(ben.id);
+    expect(store.latestWithCard("Other1111111111111111111111111111")).toBeUndefined();
+  });
+
   it("does not let another wallet's acceptance end Ana's Hold", () => {
     const ana = live(ANA, PHONE);
     accepted(BEN, LAPTOP);
@@ -677,4 +696,12 @@ describe("operator commands", () => {
     expect(store.get(h.id)?.seen).toBe("none");
     expect(store.command("cmd-2", T0, () => "ok")).toEqual({ result: "ok", replay: false });
   });
+});
+
+it("reports a live hold as lapsed at the same instant acceptance closes, even before cleanup", async () => {
+  const { effectiveHold } = await import("@/server/purchases/store");
+  const held = { hold: "live", handedAt: T0 } as const;
+  expect(effectiveHold(held, T0 + HOLD_MS - 1)).toBe("live");
+  expect(effectiveHold(held, T0 + HOLD_MS)).toBe("lapsed");
+  expect(effectiveHold({ ...held, hold: "used" }, T0 + HOLD_MS)).toBe("used");
 });

@@ -1,0 +1,15 @@
+{
+  "name": "kasor-studio",
+  "baseUrl": "http://localhost:3111",
+  "viewports": [
+    "1440x900",
+    "390x844"
+  ],
+  "screens": [
+    {
+      "name": "studio-catalogue",
+      "path": "/dev/screens/studio-catalogue",
+      "waitFor": ".studio-drawer[data-expanded=\"true\"] .studio-packs fieldset:nth-of-type(7) input:enabled"
+    }
+  ]
+}

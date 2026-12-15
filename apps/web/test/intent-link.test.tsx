@@ -69,13 +69,13 @@ it("fetches a tab's screen when a pointer comes over it, a finger goes down on i
   const node = await render(<TabBar />);
   const cards = node.querySelector<HTMLAnchorElement>('a[href="/cards"]');
   const packs = node.querySelector<HTMLAnchorElement>('a[href="/"]');
-  const predictions = node.querySelector<HTMLAnchorElement>('a[href="/predictions"]');
+  expect(node.querySelector('a[href="/predictions"]')).toBeNull();
   act(() => {
     cards?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
     packs?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-    predictions?.focus();
+    cards?.focus();
   });
-  expect(router.prefetch.mock.calls.map(([href]) => href).sort()).toEqual(["/", "/cards", "/predictions"]);
+  expect(router.prefetch.mock.calls.map(([href]) => href)).toEqual(["/cards", "/", "/cards"]);
 });
 
 it("still draws its link where no router is mounted", async () => {

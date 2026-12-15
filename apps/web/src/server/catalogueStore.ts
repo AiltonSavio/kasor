@@ -74,6 +74,20 @@ export function catalogueKeeper(storage: Store): CatalogueKeeper {
   };
 }
 
+/** The build a visitor was handed: the new list, dated from when its build started, or undefined when it failed. */
+async function rebuildNow(keeper: CatalogueKeeper, build: () => Promise<Pack[]>) {
+  const at = Date.now();
+  try {
+    const list = { packs: await build(), at };
+    await keeper.built(list);
+    return list;
+  } catch (error) {
+    console.warn("Pack catalogue refresh failed", String(error));
+    await keeper.failed();
+    return undefined;
+  }
+}
+
 /** A visitor's read: the stored list at once and, when handed the rebuild, the build after the answer is sent. */
 export async function readCatalogue(
   keeper: CatalogueKeeper,
@@ -81,17 +95,7 @@ export async function readCatalogue(
   later: Later,
 ): Promise<Catalogue | undefined> {
   const { list, rebuild } = await keeper.read();
-  if (rebuild) {
-    later(async () => {
-      const at = Date.now();
-      try {
-        await keeper.built({ packs: await build(), at });
-      } catch (error) {
-        console.warn("Pack catalogue refresh failed", String(error));
-        await keeper.failed();
-      }
-    });
-  }
+  if (rebuild) later(() => rebuildNow(keeper, build));
   return list;
 }
 
@@ -112,7 +116,7 @@ export async function answerPackList(read: () => Promise<Catalogue | undefined>)
     console.warn("Pack catalogue could not be read", String(error));
   }
   return Response.json(
-    { packs: [], error: "Collector Crypt's pack list could not be read." },
+    { packs: [], error: "The vault's pack list could not be read." },
     { status: 503, headers: { "cache-control": "no-store", "retry-after": "2" } },
   );
 }
