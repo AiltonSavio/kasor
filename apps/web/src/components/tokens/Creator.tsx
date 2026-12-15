@@ -158,11 +158,9 @@ export function MyPages({
       )}
       {list.held && !pages.length && (
         <div className="tokens-empty">
-          <p className="visually-hidden">No tokens set up with this wallet yet.</p>
-          <div className="empty-vault" aria-hidden="true">
-            <div className="empty-ring" />
-          </div>
-          <Button variant="primary" href="/token-pack/preview">
+          <div className="tokens-empty-stage" aria-hidden="true" />
+          <h2>You haven't set up a token yet</h2>
+          <Button variant="primary" size="compact" href="/token-pack/preview" className="tokens-empty-action">
             Set up a token
           </Button>
         </div>
