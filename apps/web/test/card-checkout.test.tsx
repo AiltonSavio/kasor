@@ -288,6 +288,16 @@ it("names the amount of the token on the gold Sell, the dollars beside it, the U
   expect(text()).not.toContain("Selling is final");
 });
 
+it("draws Keep as the same kind of button as the USDC line, so hover, focus and press look the same on both", async () => {
+  await mount();
+  const kind = (b: HTMLButtonElement | undefined, own: string) =>
+    [...(b?.classList ?? [])].filter((c) => c !== own).sort();
+  const [usdc, keep] = [USDC_LINK, "Keep"].map(button);
+  expect(keep?.classList.contains("owned-keep")).toBe(true);
+  expect(kind(keep, "owned-keep")).toEqual(kind(usdc, "owned-sell-usdc"));
+  expect(kind(keep, "owned-keep")).toEqual(["btn", "quiet", "text"]);
+});
+
 it("says nothing about a failed swap on devnet, where one approval sells, and says two approvals where the sale takes two", async () => {
   net.swapsHere = false;
   await mount();

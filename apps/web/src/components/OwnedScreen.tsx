@@ -207,7 +207,13 @@ export function OwnedScreen({
                 />
                 {about ? <p className="owned-worth">Worth {about}</p> : null}
                 {keepOffered ? (
-                  <Button variant="quiet" className="owned-keep" disabled={selling || kept} onClick={keep}>
+                  <Button
+                    variant="quiet"
+                    size="text"
+                    className="owned-keep"
+                    disabled={selling || kept}
+                    onClick={keep}
+                  >
                     {kept ? "Kept" : "Keep"}
                   </Button>
                 ) : null}
@@ -436,6 +442,7 @@ function CheckoutChoices({
       {checkout.keepOffered ? (
         <Button
           variant="quiet"
+          size="text"
           className="owned-keep"
           disabled={off}
           pending={busy === "keeping"}

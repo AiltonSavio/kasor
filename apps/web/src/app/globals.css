@@ -14104,16 +14104,20 @@ a.tk-found-row:focus-visible,
   font-size: 18px;
 }
 
-.btn.text.owned-sell-usdc {
+/* The USDC line and Keep are one kind of button, so the pointer's tint hugs the words on both. */
+.btn.text:is(.owned-sell-usdc, .owned-keep) {
   justify-self: center;
   min-height: 44px;
+}
+
+.btn.text.owned-sell-usdc {
   color: var(--muted);
   font-size: 15px;
 }
 
-.btn.quiet.owned-keep {
+.btn.text.owned-keep {
   --btn-ink: var(--ivory);
-  min-height: 44px;
+  font-size: 17px;
 }
 
 .owned-worth {
