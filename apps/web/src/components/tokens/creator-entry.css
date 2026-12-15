@@ -79,7 +79,7 @@
 .mint-field {
   position: relative;
 }
-.token-studio .mint-field input {
+.token-studio .mint-field input:not([type]) {
   height: 50px;
   padding: 0 80px 0 14px;
   font-size: 16px;

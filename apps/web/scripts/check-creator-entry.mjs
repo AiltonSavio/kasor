@@ -61,6 +61,7 @@ try {
         state,
       );
       assert(await tab.js('document.querySelector(".creator-entry h1 + .creator-intro")?.innerText==="Give your community its own Pack page. Holders rip trading card Packs and can sell their Cards for your token."'));
+      assert(await tab.js('document.querySelector("[name=mint]").getBoundingClientRect().height>=44'), state);
       if (state === "creator-denied") {
         assert(
           await tab.js(
@@ -120,6 +121,12 @@ try {
           'document.querySelector(".my-pages h1").textContent==="Your tokens"&&document.querySelector(".my-pages a[href*=preview]").textContent.endsWith("Set up a token")&&!/Load my tokens|\\bpages?\\b/i.test(document.querySelector(".my-pages").innerText)',
         ),
       );
+      if (width < 500) {
+        assert(await tab.js(`[...document.querySelectorAll(".page-options,.page-actions button,.token-card-head a")].every(el=>{
+          const box=el.getBoundingClientRect();
+          return box.width>=44 && box.height>=44;
+        })`), state);
+      }
       if (state === "your-pages-declined") {
         assert(await tab.js(`document.querySelector(".draft-signin")?.innerText.includes("Sign in your wallet to see drafts.") &&
           document.querySelector(".draft-signin button.text")?.textContent==="Try again" &&

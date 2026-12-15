@@ -339,7 +339,7 @@
     font-size: clamp(30px, 10vw, 46px);
   }
   .my-pages .page-options {
-    min-height: 34px;
+    min-height: 44px;
     font-size: clamp(13px, 3.85vw, 17px);
     padding: 4px 10px;
     gap: 4px;
@@ -372,6 +372,10 @@
     font-size: 4.15cqw;
   }
   .token-card-head a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: calc((1lh - 44px) / 2);
     text-align: left;
     font-size: 3.72cqw;
     padding: 0;
@@ -400,7 +404,7 @@
     margin: 6cqw 3.4cqw 4.4cqw;
   }
   .my-pages .page-actions .btn {
-    min-height: 41px;
+    min-height: 44px;
     font-size: 16px;
   }
 }
