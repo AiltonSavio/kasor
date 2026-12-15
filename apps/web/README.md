@@ -285,6 +285,14 @@ Pack's least height, Rip above the tab bar and both copies at 390x844, 390x683 a
 part's place, and that 1440x900 keeps the full bar. Fixtures: `/dev/token-page/logo-orange` and `token-pack-screen`
 in `ui-baseline.json`.
 
+**Stage art in the first frame.** The treasury behind a Card is one picture (`public/vault/treasury-stage.webp`),
+tinted by the Card's tier in CSS: the tint is multiplied into the picture over the page's dark, so nothing is painted
+there before the picture is in. A vault stage (`VaultStage`) and the treasury (`Treasury`) ask for their pictures with
+the page, in the size the window gets (`src/lib/stageArt.ts`; the server sends them as a `Link` header). With a dev
+server up, `BASE_URL=<server> [SHOT_DIR=<folder>] node scripts/check-stage-first-paint.mjs` holds the treasury's
+picture back on a cold cache and checks the stage is dark until it is in, and that the home, Pack and token stages ask
+ahead for exactly the pictures they draw, at 390x844 and 1440x900.
+
 **The ribbon after a rip.** The Card's screen gives its ribbon the Destination token it found (`useCardOrigin`'s
 `destination`: the checkout in the address when it is this Card's, else the Card's record), so a rip from a token's
 page lands with the token on the ribbon even before the record counts the Card (it does once the delivery is

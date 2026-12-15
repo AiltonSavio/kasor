@@ -7,6 +7,7 @@ import type { TokenAppearance } from "@/lib/data/appearance";
 import { usePublicPage } from "@/lib/data/community";
 import { usePackList } from "@/lib/data/packs";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
+import { CREATOR_SMALL_ART_TO, preloadVault } from "@/lib/stageArt";
 import { tokenSeal } from "@/lib/tokenMedallion";
 import { mintFromText } from "@/lib/tokenPack/mintFromText";
 import { Button } from "../Button";
@@ -233,6 +234,7 @@ export function CreatorEntryView({
 }
 
 function EntryLayout({ mint, pouch, children }: { mint?: string; pouch?: ReactNode; children: ReactNode }) {
+  preloadVault(["door", "floor", "beam"], CREATOR_SMALL_ART_TO);
   return (
     <div className="creator-entry">
       <h1 className="screen-title">Design your token’s page</h1>

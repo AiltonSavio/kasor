@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from "react";
 import { type Rgb, stageGlow } from "@/lib/carousel";
+import { preloadVault } from "@/lib/stageArt";
 
 export function VaultStage({
   className,
@@ -14,6 +15,7 @@ export function VaultStage({
   lightRef?: Ref<HTMLDivElement>;
   children: ReactNode;
 }) {
+  preloadVault(spotlight ? ["door", "floor", "beam"] : ["door", "floor"]);
   return (
     <div className={className ? `vault-stage ${className}` : "vault-stage"}>
       <div className="stage-door" aria-hidden="true" />

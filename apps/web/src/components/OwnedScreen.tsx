@@ -26,6 +26,7 @@ import { Info } from "./Info";
 import { Pill } from "./Pill";
 import { SkLine } from "./Skeletons";
 import { TokenAmount } from "./TokenAmount";
+import { Treasury } from "./Treasury";
 import type { CheckoutBar } from "./tokens/CardCheckout";
 import type { CardOriginView } from "./tokens/useCardOrigin";
 import { useBuybackExpiry } from "./useBuybackExpiry";
@@ -120,8 +121,8 @@ export function OwnedScreen({
     <main className="card-page inspection owned-page">
       <div className="card-page-grid">
         <div className="owned-side">
-          <div
-            className="card-page-slab treasury"
+          <Treasury
+            className="card-page-slab"
             data-card={reveal.card.address}
             style={tier ? tierStyle(tier) : undefined}
           >
@@ -134,7 +135,7 @@ export function OwnedScreen({
                 ribbonFrom={{ destination: origin ? origin.destination : null }}
               />
             </CardZoom>
-          </div>
+          </Treasury>
           <div className="owned-head">
             <h1 tabIndex={-1} className={`card-title title-${titleSize(name)}`} title={name}>
               {name}

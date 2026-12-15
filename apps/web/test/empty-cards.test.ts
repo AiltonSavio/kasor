@@ -20,16 +20,16 @@ it("says the vault is empty once she has sold", () => {
   );
 });
 
-it("points back to the token she last ripped, newest origin first", () => {
+it("leads back to the token she last ripped, newest origin first, and never names it", () => {
   const invite = emptyCardsInvite({
     heldBefore: 3,
     origins: [origin("usdc", null), origin("new", BONK), origin("old", WIF)],
     tokens,
   });
-  expect(invite.action).toEqual({ label: "Packs for Bonk", href: tokenPath(BONK), token: BONK });
+  expect(invite.action).toEqual({ label: "Open a Pack", href: tokenPath(BONK) });
 });
 
-it("keeps the plain action until the token's name is read", () => {
+it("leads home until the token is known", () => {
   expect(emptyCardsInvite({ heldBefore: 1, origins: [origin("new", WIF)], tokens }).action).toEqual({
     label: "Open a Pack",
     href: HOME,

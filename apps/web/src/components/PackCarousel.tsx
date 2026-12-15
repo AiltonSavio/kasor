@@ -29,6 +29,7 @@ import { dotWindow } from "@/lib/dots";
 import { floatMotionIn } from "@/lib/floatMotion";
 import { accentFor, formatPrice } from "@/lib/packs";
 import { packsVariant } from "@/lib/packsVariant";
+import { preloadVault } from "@/lib/stageArt";
 import { PackArt, type PackArtwork } from "./PackArt";
 import { VaultStage } from "./VaultStage";
 
@@ -320,6 +321,7 @@ export function PackCarousel({
     e.preventDefault();
   };
 
+  if (variant === "case") preloadVault(["case"]);
   return (
     <VaultStage
       className={`carousel packs-${variant}${leaving ? " leaving" : ""}`}

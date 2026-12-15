@@ -479,7 +479,7 @@ export function CardsScreen() {
       <main className="cards-screen" ref={main}>
         <div className="cards-head">
           <h1 className="screen-title">Your Cards</h1>
-          {emptyShown && <SoldHistoryChip sold={sold} />}
+          {viewer !== undefined && <SoldHistoryChip key={viewer} sold={sold} shown={emptyShown} />}
         </div>
         {owner && <SplitSeats owner={owner} />}
         {!collectionShown && yours !== undefined && banners}
@@ -515,7 +515,6 @@ export function CardsScreen() {
               origins: originList,
               tokens,
             })}
-            tokens={tokens}
           />
         ) : (
           <YoursCollection
