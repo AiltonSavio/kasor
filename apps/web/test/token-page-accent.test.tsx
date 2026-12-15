@@ -67,7 +67,7 @@ it("keeps a creator's saved colour on the creator's page, without waiting on the
     mint,
     title: "Bonk Packs",
     intro: "",
-    social: "",
+    social: "https://example.com https://x.com/bonk https://t.me/bonk",
     logo: "",
     wrapper: "",
     background: "",
@@ -82,9 +82,13 @@ it("keeps a creator's saved colour on the creator's page, without waiting on the
   try {
     await act(async () => root.render(<MintStore mint={mint} />));
     expect(store()?.style.getPropertyValue("--token-accent")).toBe("#2563eb");
+    expect(host.querySelectorAll(".tk-token .token-links a")).toHaveLength(3);
+    expect(host.textContent).not.toContain("Bonk Packs");
     expect(store()?.style.getPropertyValue("--token-ink")).toBe("#ffffff");
     // The blue as Copy link's words is lighter, to read on the page.
     expect(store()?.style.getPropertyValue("--token-text")).not.toBe("#2563eb");
+    expect(host.querySelectorAll(".tk-token .token-links a")).toHaveLength(3);
+    expect(host.textContent).not.toContain("Bonk Packs");
   } finally {
     vi.restoreAllMocks();
   }

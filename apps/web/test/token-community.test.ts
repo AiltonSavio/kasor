@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
+import { chain } from "./helpers/chainOwnership";
 import { address, ana, ben, draft, fixture } from "./helpers/tokenCreator";
 
 it("keeps drafts private, checks the exact signed action once, and expires old challenges", async () => {
@@ -21,7 +22,9 @@ it("publishes one canonical page, pins the mint, preserves the live revision unt
   const { act, service, stop } = fixture();
   const publish = { action: "publish", draft };
   const first = await (await act(publish)).json();
-  expect((await act(publish)).status).toBe(409);
+  const duplicate = await act(publish);
+  expect(duplicate.status).toBe(409);
+  expect((await duplicate.json()).error).toContain("Your tokens");
   const read = () => service.handle(new Request(`https://kasor.test/api/checkout/pages?mint=${draft.mint}`));
   expect(await (await read()).json()).toEqual({ id: first.id, revision: 1, draft });
   const update = { ...publish, id: first.id, revision: 1 };
@@ -68,6 +71,9 @@ it("counts each delivered Purchase by its reservation date and its verified conv
   const query = { action: "report", id, from: "2026-12-12", to: "2026-12-12" };
   for (let i = 0; i < 2; i++) {
     const result = await (await act(query)).json();
+    expect((await (await act({ action: "list", includeDrafts: true })).json()).pages[0].stats).toEqual(
+      result.rows[0],
+    );
     expect(result.rows[0]).toMatchObject({
       source: "all",
       buyers: 1,
@@ -203,73 +209,44 @@ it("credits the UTC reservation day even when binding occurs after midnight", as
   }
 });
 
-it("requires independent approval for the exact mint even with a valid signature", async () => {
-  const { act } = fixture();
-  expect((await act({ action: "publish", draft }, ana)).status).toBe(403);
-  expect((await act({ action: "save", draft: { ...draft, mint: address(ben) } })).status).toBe(403);
-  expect((await act({ action: "verify", mint: draft.mint })).status).toBe(200);
-});
-
-it("suspends live revisions, refuses conflicting reviews and never transfers private results", async () => {
-  const { act, review, grant, service, post, signed } = fixture();
+it("allows all devnet signers and checks every mainnet change after eligibility", async () => {
+  const dev = fixture();
+  expect((await dev.act({ action: "publish", draft }, ana)).status).toBe(200);
+  let owner = address(ben);
+  const { act, service } = fixture(
+    undefined,
+    false,
+    chain(() => owner),
+  );
+  expect((await act({ action: "verify", mint: draft.mint }, ana)).status).toBe(403);
   const { id } = await (await act({ action: "publish", draft })).json();
-  const stale = await signed({ action: "unpublish", id, revision: 1 });
-  const beforeTransfer = await signed({ action: "unpublish", id, revision: 1 });
-  const next = { ...grant, wallet: address(ana), decision: crypto.randomUUID() };
-  review(grant, next);
-  expect(service.published(id)).toBeUndefined();
-  for (const who of [ana, ben])
-    expect((await act({ action: "verify", mint: draft.mint }, who)).status).toBe(403);
-  review(next);
-  expect((await post(stale)).status).toBe(403);
-  for (const action of ["save", "publish", "unpublish"]) {
-    for (const who of [ana, ben])
-      expect((await act({ action, id, revision: 1, draft }, who)).status).toBe(403);
-  }
-  const query = { action: "report", id, from: "2026-12-12", to: "2026-12-12" };
-  expect((await act(query, ana)).status).toBe(403);
-  expect((await act(query)).status).toBe(200);
-  expect((await act({ action: "verify", mint: draft.mint }, ana)).status).toBe(200);
-  review({ ...grant, decision: crypto.randomUUID() });
-  expect((await post(beforeTransfer)).status).toBe(403);
-  expect(service.published(id)).toBeUndefined();
+  owner = address(ana);
+  for (const action of ["save", "publish", "unpublish"])
+    expect((await act({ action, id, revision: 1, draft })).status).toBe(403);
+  expect(service.current(draft.mint)?.id).toBe(id);
+  expect((await act({ action: "publish", id, revision: 1, draft }, ana)).status).toBe(200);
+  owner = address(ben);
+  const moved = fixture(
+    () => {
+      owner = address(ana);
+    },
+    false,
+    chain(() => owner),
+  );
+  expect((await moved.act({ action: "publish", draft })).status).toBe(403);
 });
-
-it("checks authority again after waiting for Pack availability", async () => {
-  const { review, act } = fixture(() => review());
-  expect((await act({ action: "publish", draft })).status).toBe(403);
-});
-
-it("rejects stale, suspended, wrong-site and wrong-network evidence and two simultaneous claimants", async () => {
-  const { review, grant, act, post, signed } = fixture();
-  for (const change of [
-    { status: "suspended" },
-    { network: "mainnet" },
-    { origin: "https://elsewhere.test" },
-    { issued: grant.issued + 1 },
-    { expires: grant.issued },
-    { expires: grant.issued + 86400001 },
-    { decision: "-".repeat(36) },
-  ]) {
-    review({ ...grant, ...change });
-    expect((await act({ action: "verify", mint: draft.mint })).status).toBe(403);
-  }
-  review(grant);
-  const claim = { action: "verify", mint: draft.mint };
-  const request = await signed(claim);
+it("binds the mint and origin and consumes even concurrent challenges once", async () => {
+  const { signed, post } = fixture();
+  const request = await signed({ action: "verify", mint: draft.mint });
   expect(request.message.split("\n").slice(1, 6)).toEqual([
-    grant.origin,
+    "https://kasor.test",
     "devnet",
-    grant.wallet,
+    address(ben),
     "verify",
     "new",
   ]);
   expect(request.message.split("\n")).toContain(draft.mint);
-  const results = await Promise.all([post(request), post(request), act(claim, ana)]);
-  expect(results.map((r) => r.status).sort()).toEqual([200, 403, 403]);
-  const stale = await signed(claim);
-  review({ ...grant, issued: grant.issued - 1 });
-  expect((await post(stale)).status).toBe(403);
+  expect((await Promise.all([post(request), post(request)])).map((r) => r.status).sort()).toEqual([200, 403]);
 });
 
 it("resolves two independent links without importing a design, purchase or report into the mint", async () => {
@@ -388,7 +365,7 @@ it("keeps an approved selection across a failed refresh, then drops it on a conf
   }
 });
 
-it("only explicit creator switches survive publication, and reset clears them", async () => {
+it("legacy choices stay stored through reset", async () => {
   const { act, service } = fixture();
   const actions = { split: true, borrow: false, ripAgain: true };
   expect(
@@ -397,7 +374,7 @@ it("only explicit creator switches survive publication, and reset clears them", 
   const { id, revision } = await (await act({ action: "publish", draft: { ...draft, actions } })).json();
   expect(service.current(draft.mint)?.draft.actions).toEqual(actions);
   const reset = await (await act({ action: "unpublish", id, revision })).json();
-  expect(reset.draft.actions).toBeUndefined();
+  expect(reset.draft.actions).toEqual(actions);
   expect(service.current(draft.mint)).toBeUndefined();
 });
 
@@ -406,11 +383,11 @@ it("keeps dormant financing choices private while lending is disabled", async ()
   const actions = { split: true, borrow: true, ripAgain: true };
   const { id } = await (await act({ action: "publish", draft: { ...draft, actions } })).json();
   const page = await service.handle(new Request(`https://kasor.test/api/checkout/pages?mint=${draft.mint}`));
-  expect((await page.json()).draft.actions).toEqual({ split: true, borrow: false, ripAgain: false });
+  expect((await page.json()).draft.actions).toEqual({ split: false, borrow: false, ripAgain: false });
   expect((await (await act({ action: "read", id })).json()).draft.actions).toEqual(actions);
 });
 
-it("publishes every signed combination with and without platform lending", async () => {
+it("ignores every stored combination with and without platform lending", async () => {
   for (const lending of [true, false])
     for (const split of [true, false])
       for (const borrow of [true, false])
@@ -423,9 +400,9 @@ it("publishes every signed combination with and without platform lending", async
             new Request(`https://kasor.test/api/checkout/pages?mint=${draft.mint}`),
           );
           expect((await page.json()).draft.actions).toEqual({
-            split,
-            borrow: lending && borrow,
-            ripAgain: lending && borrow && ripAgain,
+            split: false,
+            borrow: false,
+            ripAgain: false,
           });
         }
 });
@@ -442,6 +419,79 @@ it("lists a wallet's pages newest first with the mint each names and whether it 
   expect((await (await act({ action: "list" }, ana)).json()).pages).toEqual([]);
 });
 
+it("preserves saved legacy art and settings through publication and a colour edit", async () => {
+  const { studioDraft } = await import("@/lib/tokenPack/community");
+  const sharp = (await import("sharp")).default;
+  const bytes = await sharp(Buffer.from(Array.from({ length: 3072 }, (_, i) => i % 251)), {
+    raw: { width: 32, height: 32, channels: 3 },
+  })
+    .webp()
+    .toBuffer();
+  const art = `data:image/webp;base64,${bytes.toString("base64")}`;
+  const { act } = fixture();
+  const saved = await (
+    await act({
+      action: "save",
+      draft: { ...draft, finish: "Poster", layout: "Gallery", wrapper: art, logo: art, background: art },
+    })
+  ).json();
+  expect(saved.draft.logo).toBeTruthy();
+  const design = studioDraft(saved.draft);
+  expect(design).toEqual(saved.draft);
+  const live = await (
+    await act({ action: "publish", id: saved.id, revision: saved.revision, draft: design })
+  ).json();
+  expect(live.draft).toEqual(saved.draft);
+  const edit = studioDraft({ ...live.draft, title: "New", color: "#112233", ground: "#aaaaaa" }, live.draft);
+  expect(edit).toEqual({ ...saved.draft, color: "#112233" });
+  expect(
+    (await (await act({ action: "save", id: live.id, revision: live.revision, draft: edit })).json()).draft,
+  ).toEqual(edit);
+});
+
+it("allows a new page without title or intro and resolves its current revision for another devnet signer", async () => {
+  const { act } = fixture();
+  const result = await act({ action: "publish", draft: { ...draft, title: "", intro: "" } });
+  expect(result.status).toBe(200);
+  const page = await result.json();
+  expect(await (await act({ action: "verify", mint: draft.mint }, ana)).json()).toMatchObject({
+    verified: true,
+    design: page,
+  });
+});
+it("lets a devnet signer design the SOL mint shown in its entry", async () => {
+  const { act } = fixture();
+  expect(
+    (
+      await act({
+        action: "publish",
+        draft: { ...draft, mint: "So11111111111111111111111111111111111111112" },
+      })
+    ).status,
+  ).toBe(200);
+});
+it("rechecks access without another signature and never exposes a staged change", async () => {
+  let owner = address(ben);
+  const { service, act } = fixture(
+    undefined,
+    false,
+    chain(() => owner),
+  );
+  const live = await (await act({ action: "publish", draft })).json();
+  await act({ action: "save", id: live.id, revision: 1, draft: { ...draft, color: "#aabb77" } });
+  const get = async () =>
+    (
+      await service.handle(
+        new Request(`https://kasor.test/api/checkout/pages?wallet=${address(ana)}&mint=${draft.mint}`),
+      )
+    ).json();
+  expect(await get()).toEqual({ verified: false });
+  owner = address(ana);
+  expect(await get()).toMatchObject({
+    verified: true,
+    design: { revision: 2, draft: { color: draft.color } },
+  });
+});
 it("keeps saved artwork through editing and publishing, including the social preview", async () => {
   const { act, service } = fixture();
   const image = `data:image/webp;base64,${readFileSync("public/packs/small/token/mixed-25.webp", "base64")}`;

@@ -514,7 +514,8 @@ it.each(["/dev/token-logos/round.png", ""])(
       return original(url, init);
     });
     await mount();
-    await wait(() => !!host.querySelector(".community-head"));
+    await wait(() => !!host.querySelector(".selected .pack-face text"));
+    expect(host.querySelector(".community-head")).toBeNull();
     expect(host.querySelector(".selected .pack-face svg image")?.getAttribute("href")).toBe(logo);
     expect(host.querySelector(".selected .pack-face text")?.textContent).toBe("BONK CLUB");
     await click("Rip · $");

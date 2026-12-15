@@ -17,7 +17,6 @@ export const resolveLink = cache(async (id: string) => {
 export const canonicalPage = cache(async (mint: string) => {
   if (isAddress(mint)) return read<Published>(`mint=${mint}`);
 });
-export const publishedPage = cache(async (id: string, social = false) => {
-  if (/^[a-f0-9]{32}$/.test(id))
-    return read<Published & { socialArt?: string }>(`id=${id}${social ? "&social=1" : ""}`);
+export const publishedPage = cache(async (id: string) => {
+  if (/^[a-f0-9]{32}$/.test(id)) return read<Published>(`id=${id}`);
 });

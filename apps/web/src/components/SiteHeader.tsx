@@ -2,6 +2,7 @@
 
 import { pillAction } from "@/lib/accountMenu";
 import { PRODUCT_NAME } from "@/lib/brand";
+import { useHasPages } from "@/lib/data/creatorPages";
 import { HOME } from "@/lib/routes";
 import { AccountMenu } from "./AccountMenu";
 import { Button, buttonClass } from "./Button";
@@ -12,6 +13,7 @@ import { useWallet } from "./WalletContext";
 
 export function SiteHeader({ hideWallet = false }: { hideWallet?: boolean } = {}) {
   const { wallet, restoring, openConnect } = useWallet();
+  const hasPages = useHasPages(hideWallet ? undefined : wallet?.address);
   const holding = restoring && !wallet;
   return (
     <header className="topbar site-header">
@@ -19,7 +21,7 @@ export function SiteHeader({ hideWallet = false }: { hideWallet?: boolean } = {}
         <Seal className="wordmark-seal" />
         {PRODUCT_NAME}
       </IntentLink>
-      <HeaderLinks />
+      <HeaderLinks hasPages={hasPages} />
       {hideWallet ? null : holding ? (
         <span className={buttonClass({ size: "chip", className: "header-hold" })} aria-hidden="true" />
       ) : pillAction(wallet) === "account" && wallet ? (

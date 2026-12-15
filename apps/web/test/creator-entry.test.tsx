@@ -57,6 +57,10 @@ describe("CreatorEntryView", () => {
     );
     expect(markup).toMatch(/<h1[^>]*>Design your token’s page<\/h1>/);
     expect(markup).toMatch(/<button[^>]*type="submit"[^>]*>Design page<\/button>/);
+    const intro =
+      "Give your community its own Pack page. Holders rip trading card Packs and can sell their Cards for your token.";
+    expect(markup).toContain(`</h1><p class="creator-intro">${intro}</p>`);
+    expect(markup.split(intro)).toHaveLength(2);
     expect(markup).not.toContain("Preview Pack");
   });
 
@@ -77,12 +81,62 @@ describe("CreatorEntryView", () => {
     ).toMatch(/class="creator-stage"[\s\S]*<img[^>]*src="\/packs\/token\/mixed-5000\.webp"[\s\S]*>KASOR</);
   });
 
-  it("keeps the proof rule in plain words, after the one main action", () => {
-    const page = text({ state: "none" });
-    expect(page).toContain(
-      "To publish, post a statement naming your wallet in your site’s DNS and project repository. Kasor approves your project once. Sign each change with that wallet.",
-    );
-    expect(page.indexOf("Design page")).toBeLessThan(page.indexOf("To publish"));
+  it("keeps liquidity order and switches from Kasor to the picked token", () => {
+    const tokens = [
+      { mint: BONK, name: "Bonk", symbol: "bonk", valueUsd: 10, value: "$10", image: "/bonk.png" },
+      { mint: "mint2", name: "Frog", symbol: "frog", valueUsd: 55, value: "$55", image: "/frog.png" },
+    ];
+    const show = (mint?: string) =>
+      renderToStaticMarkup(
+        <CreatorEntryView
+          ready
+          text={mint ?? ""}
+          lookup={mint ? { state: "found", mint, token: tokens[0] } : { state: "none" }}
+          onText={() => {}}
+          onPreview={() => {}}
+          invalid={false}
+          tokens={tokens}
+          access={mint ? "You can publish" : undefined}
+        />,
+      );
+    const first = show();
+    expect(first).toContain("mixed-5000.webp");
+    expect(first).toContain(">KASOR<");
+    expect(first.indexOf("$10")).toBeLessThan(first.indexOf("$55"));
+    expect(first).toContain("CoinGecko API");
+    expect(first).toContain("Search or paste a mint or link");
+    expect(first.match(/<input /g)).toHaveLength(1);
+    expect(first).not.toContain('aria-pressed="true"');
+    expect(show(BONK).indexOf('aria-pressed="true"')).toBeLessThan(show(BONK).indexOf("$55"));
+    expect(first.indexOf('name="mint"')).toBeLessThan(first.indexOf("creator-list"));
+    expect(first).not.toContain("wallet signature");
+    expect(show(BONK)).toContain("✓");
+    expect(show(BONK)).toContain(`data-mint="${BONK}"`);
+    expect(show(BONK)).toContain("You can publish");
+    expect(first).not.toMatch(/DNS|Verify access|sample-mark|My Token Packs|Show my pages/);
+  });
+  it("distinguishes empty, loading and failed wallets without hiding paste", () => {
+    for (const [status, copy] of [
+      ["loading", "Loading tokens"],
+      ["failed", "Couldn’t load tokens"],
+      ["ready", "This wallet hasn&#x27;t created a token"],
+    ] as const) {
+      const page = renderToStaticMarkup(
+        <CreatorEntryView
+          ready
+          text=""
+          lookup={{ state: "none" }}
+          onText={() => {}}
+          onPreview={() => {}}
+          invalid={false}
+          status={status}
+        />,
+      );
+      expect(page).toContain(copy);
+      expect(page).toContain("Search or paste a mint or link");
+      expect(page).toContain("mixed-5000.webp");
+      expect(page).toContain(">KASOR<");
+    }
   });
 
   it("names the field for what it takes", () => {
@@ -96,9 +150,10 @@ describe("CreatorEntryView", () => {
         onPreview={() => {}}
       />,
     );
-    expect(markup).toMatch(/<label[^>]*>Token mint or link/);
+    expect(markup).not.toContain("Token mint or link");
+    expect(markup).toContain('aria-label="Search or paste a mint or link"');
     expect(markup).toContain('name="mint"');
-    expect(markup).toContain('placeholder="Paste mint address or link"');
+    expect(markup).toContain('placeholder="Search or paste a mint or link"');
   });
 
   it("shows the token it found before Design page", () => {
@@ -143,4 +198,48 @@ describe("mintLookup", () => {
     expect(mintLookup(BONK, { data: undefined, isError: false }).state).toBe("looking");
     expect(mintLookup(undefined, { data: undefined, isError: false }).state).toBe("none");
   });
+});
+it("waits for the entry's stage in every legacy entry fixture, including a known creator", async () => {
+  const { screens } = await import("../ui-baseline.json");
+  const entries = screens.filter((s) => s.path.startsWith("/dev/creator-entry/"));
+  expect(entries.some((s) => s.name === "creator-entry-saved")).toBe(true);
+  expect(entries.filter((s) => s.waitFor !== ".creator-stage[data-ready]")).toEqual([]);
+});
+it("covers the three-token entry, a denied paste, loaded page stats and open sheet in the baseline", async () => {
+  const { screens } = await import("../ui-baseline.json");
+  for (const [name, waitFor] of Object.entries({
+    "creator-tokens": ".creator-list button:nth-child(3)",
+    "creator-denied": ".mint-line button[type=submit]:disabled",
+    "your-pages": ".token-card:nth-child(2) .pack-face",
+    "your-pages-one": ".token-card:only-child .pack-face",
+    "your-pages-empty": ".tokens-empty .btn",
+    "studio-sheet":
+      '.studio-drawer[data-expanded="true"] + .studio-display .studio-device[data-ready] iframe',
+  })) {
+    expect(screens.find((s) => s.name === name)).toMatchObject({ path: `/dev/screens/${name}`, waitFor });
+  }
+});
+it("uses fixture token identities and real-shaped totals", async () => {
+  const { PagesFixture, EntryFixture } = await import("@/app/dev/creator-fixtures");
+  const html = renderToStaticMarkup(<PagesFixture empty={false} />);
+  expect(html).toContain("Your tokens");
+  expect(html).toContain("Set up a token");
+  expect(html).toContain("Bonk");
+  expect(html).toMatch(/Visits.*128<.*Buyers.*9<.*Packs sold.*14<.*Volume.*\$350.00</);
+  expect(html).toMatch(/pokemon-50.webp.*>BONK<.*pokemon-25.webp.*>FROG</);
+  expect(html).toContain("Not published yet");
+  const one = renderToStaticMarkup(<PagesFixture empty={false} one />);
+  expect(one.match(/class="token-card"/g)).toHaveLength(1);
+  expect(one).toContain("pokemon-50.webp");
+  expect(one).not.toContain("Moonfrog");
+  const entry = renderToStaticMarkup(<EntryFixture name="creator-tokens" />);
+  expect(
+    entry
+      .split('class="creator-list"')
+      .at(-1)
+      ?.match(/aria-pressed=/g),
+  ).toHaveLength(3);
+  const denied = renderToStaticMarkup(<EntryFixture name="creator-denied" />);
+  expect(denied).toContain("doesn&#x27;t own");
+  expect(denied).not.toContain("Preview only");
 });

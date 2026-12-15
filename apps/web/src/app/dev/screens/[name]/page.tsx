@@ -7,6 +7,7 @@ import { address } from "@solana/kit";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { notFound, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, use, useEffect, useRef, useState } from "react";
+import { Editor } from "@/app/token-pack/preview/Editor";
 import { App } from "@/components/App";
 import { BetConfirm } from "@/components/BetConfirm";
 import { BetPositionView } from "@/components/BetScreen";
@@ -111,6 +112,7 @@ import homePacks from "../../../../../test/fixtures/home/packs.json";
 import { STATES as TOKEN_PAY } from "../../../../../test/fixtures/token-pay";
 import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
 import { HERON, PUNCH, SOLD_FOX, TOKEN_NOW, TOKENS, TWELVE } from "../../../../../test/fixtures/yours-token";
+import { Connected, EntryFixture, PagesFixture, studioDesign } from "../../creator-fixtures";
 import { CARD_CHECKOUT_FIXTURES, CardCheckoutFixture } from "./card-checkout-fixtures";
 import { PACK_OR_PUMP_FIXTURES, PackOrPumpFixture } from "./pack-or-pump-fixtures";
 import { isRibbonFixture, RibbonFixture } from "./ribbon-fixtures";
@@ -667,6 +669,36 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (!mounted) return null;
   if (isSplitFixture(name)) return <SplitFixture name={name} />;
   if (isRibbonFixture(name)) return <RibbonFixture name={name} />;
+  if (["your-pages", "your-pages-one", "your-pages-empty"].includes(name))
+    return <PagesFixture one={name === "your-pages-one"} empty={name === "your-pages-empty"} />;
+  if (name.startsWith("creator-")) return <EntryFixture name={name} />;
+  if (["studio-phone", "studio-laptop", "studio-sheet"].includes(name))
+    return (
+      <Connected listed>
+        <main className="token-studio">
+          <SiteHeader />
+          <Editor
+            initial={name === "studio-phone" ? undefined : studioDesign}
+            fixture
+            mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
+            metadata={{ name: "Bonk", symbol: "BONK", image: "/dev/token-logos/round.png" }}
+            approved
+            packs={[
+              {
+                ...pack,
+                code: "pokemon_25",
+                price: 25,
+                category: categoryOf("pokemon_25"),
+                name: "Pokémon Meadow",
+              },
+              pack,
+            ]}
+            sheet={name === "studio-sheet"}
+            device={name === "studio-laptop" ? "Laptop" : "Phone"}
+          />
+        </main>
+      </Connected>
+    );
   if (name === "pouches") {
     return (
       <main style={{ display: "flex", flexDirection: "column", gap: 24, padding: 16 }}>
