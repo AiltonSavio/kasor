@@ -2,7 +2,7 @@
 import { largestDraw } from "@kasor/sdk";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import { borrowInfo, buybackInfo, shareFigures } from "@/lib/buybackShare";
 import { displayName, titleSize } from "@/lib/cardName";
@@ -16,7 +16,6 @@ import { formatRange, type Pack } from "@/lib/packs";
 import { cardRarity, TIERS, tierStyle } from "@/lib/rarity";
 import type { Receipt } from "@/lib/receipts";
 import { tokenPath } from "@/lib/routes";
-import { tokenAmount } from "@/lib/tokenAmount";
 import { BackToCards } from "./BackToCards";
 import { Button } from "./Button";
 import { CardZoom } from "./CardZoom";
@@ -26,6 +25,7 @@ import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
 import { Pill } from "./Pill";
 import { SkLine } from "./Skeletons";
+import { TokenAmount } from "./TokenAmount";
 import type { CheckoutBar } from "./tokens/CardCheckout";
 import type { CardOriginView } from "./tokens/useCardOrigin";
 import { useBuybackExpiry } from "./useBuybackExpiry";
@@ -105,9 +105,16 @@ export function OwnedScreen({
   const figures = shareFigures({ buyback: reveal.buyback, insured });
   const price = figures.buyback;
   const priceInfo = buybackInfo({ buyback: reveal.buyback, insured, packPct: pack?.buybackPct });
-  const about = worth
-    ? `about ${tokenAmount(BigInt(worth.amount), worth.decimals, worth.symbol)}`
-    : undefined;
+  const about = worth ? (
+    <>
+      about{" "}
+      <TokenAmount
+        amount={BigInt(worth.amount)}
+        decimals={worth.decimals}
+        token={{ symbol: worth.symbol, image: worth.image ?? token?.image }}
+      />
+    </>
+  ) : undefined;
 
   return (
     <main className="card-page inspection owned-page">
@@ -145,7 +152,7 @@ export function OwnedScreen({
               ) : (
                 <span className="owned-origin-mark" aria-hidden="true" />
               )}
-              <span className="owned-origin-name">Packs for {token.symbol}</span>
+              <span className="owned-origin-name">{token.name ?? token.symbol} Packs</span>
               <span className="owned-origin-go" aria-hidden="true">
                 {"\u203a"}
               </span>
@@ -343,8 +350,8 @@ function CheckoutChoices({
   checkout: CheckoutBar;
   price: string;
   expired: boolean;
-  /** The Buyback Price's worth in the token, as "about 3,714 Punch". */
-  about: string | undefined;
+  /** The Buyback Price's worth in the token: "about 3,714" and the token's icon. */
+  about: ReactNode;
   /** Borrow stands above as the gold action. */
   borrowShown: boolean;
 }) {

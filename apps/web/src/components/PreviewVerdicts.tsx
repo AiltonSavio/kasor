@@ -4,6 +4,7 @@ import { formatExact } from "@/lib/money";
 import { type PreviewQuote, previewQuote } from "@/lib/walletPreview";
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
 import { Button } from "./Button";
+import { TokenAmount } from "./TokenAmount";
 
 export type QuoteState =
   | { kind: "loading"; mint: string }
@@ -11,13 +12,6 @@ export type QuoteState =
   | { kind: "ready"; mint: string; at: string; quote: PreviewQuote };
 
 const labels = { "can-pay": "Can pay", "thin-market": "Thin market", "cant-pay": "Can’t pay" };
-
-function tokenUnits(amount: string, decimals: number) {
-  const padded = amount.padStart(decimals + 1, "0");
-  if (!decimals) return padded;
-  const fraction = padded.slice(-decimals).replace(/0+$/, "");
-  return padded.slice(0, -decimals) + (fraction ? `.${fraction}` : "");
-}
 
 export function PreviewWaiting() {
   return (
@@ -135,7 +129,12 @@ export function PreviewVerdicts({
                       <div>
                         <dt>You’d spend</dt>
                         <dd>
-                          {tokenUnits(choice.quote.spend, t.decimals)} {t.symbol}
+                          <TokenAmount
+                            amount={BigInt(choice.quote.spend)}
+                            decimals={t.decimals}
+                            token={t}
+                            how="exact"
+                          />
                           {t.previewCost && <small>About {t.previewCost}</small>}
                         </dd>
                       </div>

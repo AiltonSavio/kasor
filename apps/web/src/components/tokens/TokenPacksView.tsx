@@ -92,9 +92,9 @@ function TokenStrip({
             <img className="tk-logo" src={token.image} alt="" width={56} height={56} />
           ) : null}
           <div>
-            <h1 className="tk-name">Packs for {token.symbol}</h1>
+            <h1 className="tk-name">{token.name} Packs</h1>
             <p className="tk-meta">
-              {token.name} · Solana
+              {token.symbol} · Solana
               {report.priceUsd === undefined ? null : ` · $${Number(report.priceUsd.toPrecision(4))}`}
             </p>
           </div>

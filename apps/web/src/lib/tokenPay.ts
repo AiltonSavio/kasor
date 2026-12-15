@@ -187,20 +187,3 @@ export function sheetReduce(state: SheetState, event: SheetEvent): SheetState {
     }
   }
 }
-
-export function formatTokenAmount(units: bigint, decimals: number, round: "up" | "down"): string {
-  const one = 10n ** BigInt(decimals);
-  const digits = units.toString().padStart(decimals, "0");
-  const kept = units >= one ? 2 : digits.search(/[1-9]/) - (digits.length - decimals) + 4;
-  const drop = decimals - kept;
-  let scaled = units;
-  if (drop > 0) {
-    const unit = 10n ** BigInt(drop);
-    scaled = units / unit + (round === "up" && units % unit !== 0n ? 1n : 0n);
-  }
-  const places = Math.min(kept, decimals);
-  return (Number(scaled) / 10 ** places).toLocaleString("en-US", {
-    minimumFractionDigits: units >= one ? places : 0,
-    maximumFractionDigits: places,
-  });
-}

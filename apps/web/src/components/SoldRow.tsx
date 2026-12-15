@@ -4,14 +4,20 @@ import { NETWORK } from "@/lib/config";
 import { type SoldRecord, saleOfRecord } from "@/lib/history";
 import { soldDollars } from "@/lib/money";
 import { cardPath } from "@/lib/routes";
+import type { ShelfToken, ShelfTokens } from "@/lib/yoursShelves";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Pill } from "./Pill";
+import { ReceivedAmount } from "./ReceivedAmount";
 
-export function SoldRow({ row: r }: { row: SoldRecord }) {
+const pick = (read: ShelfToken | undefined) => (read?.image ? { image: read.image } : {});
+
+export function SoldRow({ row: r, tokens = {} }: { row: SoldRecord; tokens?: ShelfTokens }) {
   const received = r.refund === undefined ? undefined : soldDollars(BigInt(r.refund));
   const sale = saleOfRecord(r);
   const words = sale && soldWords(sale);
+  // The logo as Your Cards reads it now, else as the sale kept it.
+  const token = sale?.token && { ...sale.token, ...pick(tokens[sale.token.mint]) };
   return (
     <li className="yours-row yours-sold">
       <GlowSlab card={r.card} url={r.imageUrl} name={r.name} className="yours-thumb" />
@@ -21,7 +27,9 @@ export function SoldRow({ row: r }: { row: SoldRecord }) {
         </Link>
         {words ? (
           <>
-            <span className="yours-sub yours-got">Received {words.headline}</span>
+            <span className="yours-sub yours-got">
+              Received <ReceivedAmount received={words.headline} token={token} />
+            </span>
             {words.under ? <span className="muted yours-sub">{words.under}</span> : null}
           </>
         ) : (

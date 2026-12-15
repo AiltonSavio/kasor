@@ -556,7 +556,7 @@ it("remembers the token page when the Card is opened later without its checkout 
   expect(button("Sell for BONK")).toBeDefined();
   expect(text()).toContain("Data powered by");
   expect(document.querySelector<HTMLAnchorElement>(`a[href="/tokens/${BONK}"]`)?.textContent).toContain(
-    "BONK",
+    "Bonk Packs",
   );
   expect(borrowButton()).toBeDefined();
 });
@@ -565,7 +565,7 @@ it("treats a Card no checkout names as one from Kasor's own Packs, with no Borro
   origins = [];
   await mount(null);
   expect(borrowButton()).toBeUndefined();
-  expect(text()).not.toContain("Packs for");
+  expect(text()).not.toContain(" Packs›");
   expect(text()).not.toContain("Data powered by");
 });
 
@@ -938,10 +938,11 @@ it("shows a swapped sale as the token received from its USDC, with the sale's an
   await mount();
   expect(document.querySelector("dialog[open]")).toBeNull();
   const screen = document.querySelector(".sold-sale")?.textContent ?? "";
-  expect(screen).toContain("1,633,987.65432 BONK");
+  // Rounded for reading; the exact figure is on the swap's Explorer link.
+  expect(document.querySelector(".sold-got")?.textContent).toBe("1,633,987 BONK");
   expect(screen).toContain("From 31.00 USDC");
   const links = [...document.querySelectorAll<HTMLAnchorElement>(".sold-links a")].map((a) => a.href);
   expect(links.some((h) => h.includes(SALE))).toBe(true);
   expect(links.some((h) => h.includes(SWAPPED))).toBe(true);
-  expect(document.querySelector(".sold-next")?.textContent).toBe("Rip another BONK Pack");
+  expect(document.querySelector(".sold-next")?.textContent).toBe("Rip another Pack");
 });

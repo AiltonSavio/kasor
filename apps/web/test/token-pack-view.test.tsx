@@ -122,7 +122,7 @@ describe("the Packs for FROG", () => {
 
   it("names the token by its network and full mint, and the link to share keeps the mint", () => {
     const t = text(packs());
-    expect(t).toContain("Packs for FROG");
+    expect(t).toContain("Frog Packs FROG · Solana");
     expect(t).toContain("Copy link");
     expect(t).toContain("Frog");
     expect(t).toContain("FROG");

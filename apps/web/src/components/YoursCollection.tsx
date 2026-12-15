@@ -62,7 +62,7 @@ export function YoursCollection({
           <YoursShelves shelves={shelves} tokens={tokens} now={now} />
         </YoursReturn>
       </div>
-      <YoursHistory sold={sold} />
+      <YoursHistory sold={sold} tokens={tokens} />
     </>
   );
 }
