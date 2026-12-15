@@ -26,6 +26,11 @@ describe("the Card image route refuses what it should", () => {
     expect(r).toMatchObject({ ok: true, type: "image/webp" });
   });
 
+  it("allows every host a token's logo comes from: two of the three refuse a canvas their pixels", () => {
+    for (const host of ["coin-images.coingecko.com", "assets.coingecko.com", "assets.geckoterminal.com"])
+      expect(isAllowedCardImage(`https://${host}/c0b9v4orkkxk9qwoc628cgk4b8cj`)).toBe(true);
+  });
+
   it("refuses another host", async () => {
     const c = calls();
     const r = await fetchCardImage("https://evil.example/x.png", { fetch: c.to(() => image()) });

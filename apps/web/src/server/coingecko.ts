@@ -1,3 +1,4 @@
+import { TOKEN_LOGO_HOSTS } from "@/lib/rip3d/cardImage";
 import type { Market, Safety } from "@/lib/tokenVerdict";
 import { definiteCache } from "./definiteCache";
 
@@ -44,11 +45,7 @@ const num = (v: unknown): number | undefined => {
   return Number.isFinite(n) ? n : undefined;
 };
 
-const IMAGE_HOSTS = new Set([
-  "coin-images.coingecko.com",
-  "assets.coingecko.com",
-  "assets.geckoterminal.com",
-]);
+const IMAGE_HOSTS = new Set(TOKEN_LOGO_HOSTS);
 
 export function tokenImage(url: unknown): string | undefined {
   if (typeof url !== "string") return undefined;

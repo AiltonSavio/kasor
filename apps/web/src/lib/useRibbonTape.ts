@@ -4,15 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { imageAt } from "@/app/token-pack/preview/theme";
 import { useRibbon } from "./data/ribbon";
 import type { Ribbon } from "./ribbon";
+import { readableLogo } from "./rip3d/cardImage";
 import type { TapeContent } from "./rip3d/ring";
-
-/** The picture's address the Pack's seal reads too: a copy fetched without permission to read its pixels is not reused. */
-function readableImage(image: string) {
-  if (!image.startsWith("https://")) return image;
-  const url = new URL(image);
-  url.search += `${url.search ? "&" : "?"}kasor-seal=1`;
-  return url.href;
-}
 
 /**
  * The ribbon ready to print: a token's picture loaded before its tape is drawn, so the mark never pops in. Undefined
@@ -24,7 +17,7 @@ export function useRibbonTape(ribbon: Ribbon | undefined): TapeContent | undefin
   useEffect(() => {
     if (!src) return;
     let live = true;
-    imageAt(readableImage(src)).then(
+    imageAt(readableLogo(src)).then(
       (image) => live && setLoaded({ src, image }),
       () => live && setLoaded({ src }),
     );

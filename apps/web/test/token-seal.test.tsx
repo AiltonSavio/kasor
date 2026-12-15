@@ -2,8 +2,8 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PackArt, PackFace } from "@/components/PackArt";
-import { readableLogo } from "@/lib/packFace";
 import { pouchArtUrl, TOKEN_DISC, TOKEN_RIM } from "@/lib/pouchFace";
+import { readableLogo } from "@/lib/rip3d/cardImage";
 import { SEAL_COLOURS, SEAL_EDGE, SEAL_K } from "@/lib/seal";
 import { NEUTRAL_SEAL, tokenSeal } from "@/lib/tokenMedallion";
 import { createRoot, type Root } from "./helpers/dataRoot";
@@ -98,11 +98,11 @@ describe("a token's Pack", () => {
     expect(host.querySelectorAll(".pack-face svg circle")).toHaveLength(0);
   });
 
-  it("asks the opening scene's logo apart from the header's, so a cached header image cannot block its pixels", () => {
-    const logo = "https://coin-images.coingecko.com/coins/images/1/large/frog.png?123";
-    expect(readableLogo(logo)).toBe(`${logo}&kasor-seal=1`);
-    expect(readableLogo("https://example.com/logo.png")).toBe("https://example.com/logo.png?kasor-seal=1");
+  it("reads a remote logo through the app's own image route, as its host may refuse a canvas its pixels", () => {
+    const logo = "https://assets.geckoterminal.com/c0b9v4orkkxk9qwoc628cgk4b8cj";
+    expect(readableLogo(logo)).toBe(`/api/card-image?url=${encodeURIComponent(logo)}`);
     expect(readableLogo("/dev/token-logos/round.png")).toBe("/dev/token-logos/round.png");
+    expect(readableLogo("data:image/webp;base64,AAAA")).toBe("data:image/webp;base64,AAAA");
   });
 
   it("prints the neutral seal for a token with no logo", async () => {

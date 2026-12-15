@@ -10,6 +10,7 @@ import {
   TOKEN_DISC,
   TOKEN_RIM,
 } from "./pouchFace";
+import { readableLogo } from "./rip3d/cardImage";
 import { MEDALLION } from "./tokenMedallion";
 
 export const faceKey = ({ price, category, sealImage, sealPath, sealName }: FaceOptions) =>
@@ -44,14 +45,6 @@ const decodedImage = async (src: string) => {
   await image.decode();
   return image;
 };
-
-/** A token image the page already showed may sit in the cache without permission to read its pixels: ask afresh. */
-export function readableLogo(image: string) {
-  if (!image.startsWith("https://")) return image;
-  const url = new URL(image);
-  url.search += `${url.search ? "&" : "?"}kasor-seal=1`;
-  return url.href;
-}
 
 /** A token's logo ready to draw on a canvas, or undefined if it cannot load or be read. */
 export async function tokenLogoImage(logo: string): Promise<HTMLImageElement | undefined> {

@@ -191,3 +191,23 @@ it("lands on a slab the page draws itself and stays ready for a tear past the la
   await act(async () => vi.advanceTimersByTime(LANDING_WAIT_MS));
   expect(seen.at(-1)?.card?.imageUrl).toBe(card.imageUrl);
 });
+
+it("gives the scene the Card as soon as its art is known, while the slab on the Card's screen still loads", async () => {
+  const card = { ...REVEAL.card, imageUrl: "/slab-glimmer-otter.webp" };
+  await act(async () =>
+    root.render(
+      <RipProvider>
+        <Grab />
+        <div className="card-page-slab" data-card={card.address}>
+          {/* biome-ignore lint/performance/noImgElement: the Card screen's slab, still loading */}
+          <img className="slab" src={card.imageUrl} alt={card.name} />
+        </div>
+      </RipProvider>,
+    ),
+  );
+  await act(async () => rips.begin(PACK, { stage: "opening" }).deliver({ ...REVEAL, card }, () => undefined));
+  await act(async () => vi.advanceTimersByTime(200));
+  expect(seen.at(-1)?.landingReady).toBe(true);
+  expect(seen.at(-1)?.card?.imageUrl).toBe(card.imageUrl);
+  expect(seen.at(-1)?.getSlabRect()).toBeUndefined();
+});
