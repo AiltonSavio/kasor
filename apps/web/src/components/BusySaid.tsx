@@ -3,31 +3,26 @@
 import { useEffect, useRef } from "react";
 import { BUSY_STATUS_ID } from "@/lib/busyStatus";
 
-function statusLine(): HTMLElement {
-  const there = document.getElementById(BUSY_STATUS_ID);
-  if (there) return there;
-  const line = document.createElement("div");
-  line.id = BUSY_STATUS_ID;
-  line.className = "visually-hidden";
-  line.setAttribute("role", "status");
-  document.body.appendChild(line);
-  return line;
-}
-
 /**
- * Inside a busy Button: writes the button's words ("Selling your Card") to the page's status line. A button's own
- * `aria-busy` is not read out, and a disabled button drops out of the reading order.
+ * Inside a busy Button: writes the button's words ("Selling your Card") to the page's status line, once per wording. A
+ * button's own `aria-busy` is not read out, and a disabled button drops out of the reading order.
  */
 export function BusySaid() {
   const mark = useRef<HTMLSpanElement>(null);
+  const said = useRef<string>(undefined);
   useEffect(() => {
     const words = mark.current?.parentElement?.querySelector(".btn-busy")?.textContent?.trim();
-    if (!words) return;
-    const line = statusLine();
+    const line = document.getElementById(BUSY_STATUS_ID);
+    if (!line || !words || words === said.current) return;
+    said.current = words;
     line.textContent = words;
-    return () => {
-      if (line.textContent === words) line.textContent = "";
-    };
   });
+  useEffect(
+    () => () => {
+      const line = document.getElementById(BUSY_STATUS_ID);
+      if (line && line.textContent === said.current) line.textContent = "";
+    },
+    [],
+  );
   return <span ref={mark} data-busy-said="" hidden />;
 }

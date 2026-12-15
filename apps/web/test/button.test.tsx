@@ -64,7 +64,7 @@ describe("the Button", () => {
         </Button>,
       ),
     ).toBe(
-      '<button type="button" class="btn primary split"><span class="btn-label">Sell for 9,078</span><span class="btn-detail">about $25.11</span></button>',
+      '<button type="button" class="btn primary with-detail"><span class="btn-label">Sell for 9,078</span><span class="btn-detail">about $25.11</span></button>',
     );
     const busy = renderToStaticMarkup(
       <Button variant="primary" detail="about $25.11" pending pendingLabel="Selling your Card">

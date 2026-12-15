@@ -238,8 +238,14 @@ export function TokenPacksView({
           Checked at {timeOf(report.checkedAt)} UTC. Prices and routes change: each Pack is checked again
           before you pay.
         </span>
-        <Button size="small" variant="quiet" onClick={onRefresh} disabled={refreshing}>
-          {refreshing ? "Checking…" : "Check again"}
+        <Button
+          size="small"
+          variant="quiet"
+          onClick={onRefresh}
+          pending={refreshing}
+          pendingLabel="Checking…"
+        >
+          Check again
         </Button>
       </p>
       <CoinGeckoLink attribution={report.attribution} />

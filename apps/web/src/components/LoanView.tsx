@@ -300,7 +300,7 @@ export function LoanUnread({
             </Button>
           </>
         ) : null}
-        <Button size="compact" onClick={onRetry}>
+        <Button size="compact" disabled={pending !== undefined} onClick={onRetry}>
           Try again
         </Button>
       </div>

@@ -259,7 +259,7 @@ ul {
   cursor: default;
 }
 
-.btn.split {
+.btn.with-detail {
   justify-content: space-between;
 }
 
@@ -274,7 +274,7 @@ ul {
   font-size: 14px;
 }
 
-.btn.split:not(.primary) .btn-detail {
+.btn.with-detail:not(.primary) .btn-detail {
   color: var(--muted);
 }
 
