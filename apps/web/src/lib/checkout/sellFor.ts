@@ -44,18 +44,18 @@ export const TWO_APPROVALS =
 
 /**
  * What stands under a token Purchase's choices. A sale that is one approval needs no words: it sells and swaps, or
- * nothing happened. Only a sale that takes two says so.
+ * nothing happened. Only a sale that takes two says so, and a token its creator still controls says what they can do.
  */
 export function saleNote(
   destination: string | null | undefined,
   sale: TokenSaleOffer | undefined,
   twoApprovals: boolean,
-  /** Why a sale is never swapped into this token, when its mint says so (`authorityProblem`). */
-  noSwap?: string,
+  /** What the token's creator can still do to it (`creatorPowers`). */
+  creatorCan?: string,
 ): string | undefined {
   if (destination == null) return undefined;
-  if (sale) return twoApprovals ? TWO_APPROVALS : undefined;
-  if (noSwap) return `${noSwap} You keep the USDC.`;
+  if (sale)
+    return [twoApprovals ? TWO_APPROVALS : undefined, creatorCan].filter(Boolean).join(" ") || undefined;
   return "No swap into this token is available right now. You keep the USDC.";
 }
 

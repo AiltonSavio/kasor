@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { afterSale, type SwapTermsSeen, saleNote, tokenSaleOffer } from "@/lib/checkout/sellFor";
+import {
+  afterSale,
+  type SwapTermsSeen,
+  saleNote,
+  TWO_APPROVALS,
+  tokenSaleOffer,
+} from "@/lib/checkout/sellFor";
 import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
 
 const PUNCH = "PunchWQ1111111111111111111111111111111111111";
@@ -101,10 +107,14 @@ describe("the gold Sell for the token", () => {
     );
     expect(saleNote(null, undefined, true)).toBeUndefined();
   });
-  it("says why when the token's creator can still mint or freeze it: one sentence, the USDC kept", () => {
-    const noSwap = "PUNCH's creator can freeze it in your wallet, so Kasor does not swap a sale into it.";
-    expect(saleNote(PUNCH, undefined, true, noSwap)).toBe(`${noSwap} You keep the USDC.`);
-    expect(saleNote(null, undefined, true, noSwap)).toBeUndefined();
+  it("says what the token's creator can still do beside a sale into it, after the two approvals", () => {
+    const can = "PUNCH's creator can freeze it in your wallet.";
+    expect(saleNote(PUNCH, { symbol: "PUNCH", about }, false, can)).toBe(can);
+    expect(saleNote(PUNCH, { symbol: "PUNCH", about }, true, can)).toBe(`${TWO_APPROVALS} ${can}`);
+    expect(saleNote(PUNCH, undefined, false, can)).toBe(
+      "No swap into this token is available right now. You keep the USDC.",
+    );
+    expect(saleNote(null, undefined, true, can)).toBeUndefined();
   });
 });
 

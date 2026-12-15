@@ -17,7 +17,6 @@ export type SlotCss = {
   opacity: number;
   zIndex: number;
   visibility: "hidden" | "visible";
-  near: string;
 };
 
 const fourPlaces = (n: number) => String(Math.round(n * 10_000) / 10_000 || 0);
@@ -29,7 +28,6 @@ export function slotCss(d: number): SlotCss {
     opacity: Number(fourPlaces(s.opacity)),
     zIndex: s.z,
     visibility: s.opacity === 0 ? "hidden" : "visible",
-    near: nearness(d).toFixed(3),
   };
 }
 
@@ -61,8 +59,6 @@ export function springStep(
 
 export const isSettled = (s: SpringState, target: number) =>
   Math.abs(s.pos - target) < 0.0008 && Math.abs(s.vel) < 0.004;
-
-export const nearness = (d: number): number => Math.max(0, 1 - Math.abs(d));
 
 export const beamLevel = (pos: number): number => 1 - 0.9 * Math.abs(pos - Math.round(pos));
 

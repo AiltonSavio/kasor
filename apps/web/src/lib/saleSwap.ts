@@ -221,6 +221,8 @@ export class SaleSwapUnfit extends SwapRefused {
 
 export type SaleSwapDeps = {
   network: Network;
+  /** The network whose USDC `quoteBuy` spends: Jupiter's is mainnet's, so only there do the two halves meet. */
+  swapNetwork: Network;
   /** Unix seconds. */
   now: () => number;
   /** Collector Crypt's Quote for `seller` selling `card` itself. */
@@ -263,8 +265,8 @@ export async function saleSwapBytes(
   deps: SaleSwapDeps,
 ): Promise<SaleSwap> {
   const quote = await deps.saleQuote(input.card, input.seller);
-  // Jupiter quotes mainnet's USDC alone: elsewhere the two halves would not be of one network.
-  if (deps.network !== "mainnet" || quote.standard !== "core") throw new SaleSwapUnfit();
+  // The swap must spend the USDC the sale pays: a swap of another network's USDC shares no transaction with it.
+  if (deps.swapNetwork !== deps.network || quote.standard !== "core") throw new SaleSwapUnfit();
   const sale = await saleInstructions(
     input.card,
     input.seller,

@@ -3,6 +3,10 @@
 //   CC_RENT_VAULT=<its rent vault> [USDC_MINT=<mint>] pnpm create-pnft-lookup-table [--send]
 //   ... DESTINATIONS=<address>,<address> pnpm create-compressed-lookup-table [--send]
 // DESTINATIONS are the owners Collector Crypt's compressed Quotes send a Card to (a Bubblegum transfer's new owner).
+// The table of a Core Card's sale built by the web server (SALE_LOOKUP_TABLE), whose addresses the web app prints:
+//   RPC_URL=<cluster> AUTHORITY_KEY=authority.json \
+//   ADDRESSES=$(cd ../web && NEXT_PUBLIC_NETWORK=<network> pnpm exec tsx scripts/sale-table-entries.ts) \
+//   pnpm create-sale-lookup-table [--send]
 import { buildSignedTransaction, decodeConfig, findConfigPda } from "@kasor/sdk";
 import { type Address, address, fetchEncodedAccount } from "@solana/kit";
 import { decodeAddressLookupTable, fetchAddressLookupTable } from "@solana-program/address-lookup-table";
@@ -15,8 +19,8 @@ import {
 import { RPC, rpc, signerFrom } from "./devnet";
 
 const kind = process.argv[2];
-if (kind !== "pnft" && kind !== "compressed")
-  throw new Error("usage: create-lookup-table.ts pnft|compressed [--send]");
+if (kind !== "pnft" && kind !== "compressed" && kind !== "sale")
+  throw new Error("usage: create-lookup-table.ts pnft|compressed|sale [--send]");
 const send = process.argv.includes("--send");
 const need = (name: string) => {
   const value = process.env[name];
@@ -25,35 +29,56 @@ const need = (name: string) => {
 };
 
 const authority = await signerFrom(need("AUTHORITY_KEY"));
-const ccTable = address(need("CC_LOOKUP_TABLE"));
-const rentVault = address(need("CC_RENT_VAULT"));
-const collectorCryptEntries = [
-  ...(await fetchAddressLookupTable(rpc, ccTable, { commitment: "confirmed" })).data.addresses,
-];
-let usdcMint: Address;
-if (process.env.USDC_MINT) usdcMint = address(process.env.USDC_MINT);
-else {
-  const [config] = await findConfigPda();
-  const account = await fetchEncodedAccount(rpc, config, { commitment: "confirmed" });
-  if (!account.exists) throw new Error(`the Config ${config} does not exist on ${new URL(RPC).host}`);
-  usdcMint = decodeConfig(account).data.usdcMint;
+/** The addresses of a Card's own table: Collector Crypt's, then ours. */
+async function cardTable(kind: "pnft" | "compressed"): Promise<Address[]> {
+  const ccTable = address(need("CC_LOOKUP_TABLE"));
+  const rentVault = address(need("CC_RENT_VAULT"));
+  const collectorCryptEntries = [
+    ...(await fetchAddressLookupTable(rpc, ccTable, { commitment: "confirmed" })).data.addresses,
+  ];
+  let usdcMint: Address;
+  if (process.env.USDC_MINT) usdcMint = address(process.env.USDC_MINT);
+  else {
+    const [config] = await findConfigPda();
+    const account = await fetchEncodedAccount(rpc, config, { commitment: "confirmed" });
+    if (!account.exists) throw new Error(`the Config ${config} does not exist on ${new URL(RPC).host}`);
+    usdcMint = decodeConfig(account).data.usdcMint;
+  }
+
+  const plan =
+    kind === "pnft"
+      ? await planPnftTable({ collectorCryptEntries, usdcMint, rentVault })
+      : await planCompressedTable({
+          collectorCryptEntries,
+          usdcMint,
+          rentVault,
+          destinations: need("DESTINATIONS")
+            .split(",")
+            .map((a) => address(a.trim())),
+        });
+  console.log(
+    `${plan.length} addresses (${collectorCryptEntries.length} from Collector Crypt's table ${ccTable}, then ours) on ${new URL(RPC).host}, authority ${authority.address}`,
+  );
+  return plan;
 }
 
-const plan =
+/** The sale's fixed accounts, as the web app lists them for this network. */
+function saleTable(): Address[] {
+  const addresses = need("ADDRESSES")
+    .split(",")
+    .map((a) => address(a.trim()));
+  if (new Set(addresses).size !== addresses.length) throw new Error("ADDRESSES names an address twice");
+  console.log(`${addresses.length} addresses on ${new URL(RPC).host}, authority ${authority.address}`);
+  return addresses;
+}
+
+const plan = kind === "sale" ? saleTable() : await cardTable(kind);
+const variable =
   kind === "pnft"
-    ? await planPnftTable({ collectorCryptEntries, usdcMint, rentVault })
-    : await planCompressedTable({
-        collectorCryptEntries,
-        usdcMint,
-        rentVault,
-        destinations: need("DESTINATIONS")
-          .split(",")
-          .map((a) => address(a.trim())),
-      });
-const variable = kind === "pnft" ? "PNFT_LOOKUP_TABLE" : "COMPRESSED_LOOKUP_TABLE";
-console.log(
-  `${plan.length} addresses (${collectorCryptEntries.length} from Collector Crypt's table ${ccTable}, then ours) on ${new URL(RPC).host}, authority ${authority.address}`,
-);
+    ? "PNFT_LOOKUP_TABLE"
+    : kind === "compressed"
+      ? "COMPRESSED_LOOKUP_TABLE"
+      : "SALE_LOOKUP_TABLE";
 if (!send) {
   console.log("Not sent: add --send to create the table, fill it and freeze it.");
   process.exit(0);
@@ -107,4 +132,6 @@ const cluster: TableCluster = {
 };
 
 const { table } = await createFrozenLookupTable({ cluster, authority, addresses: plan });
-console.log(`Frozen table: ${table}\nSet ${variable}=${table} for the Attestor, the Bot and the web server.`);
+console.log(
+  `Frozen table: ${table}\nSet ${variable}=${table} ${kind === "sale" ? "for the web server" : "for the Attestor, the Bot and the web server"}.`,
+);

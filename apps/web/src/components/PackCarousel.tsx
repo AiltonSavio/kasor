@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
   useCallback,
@@ -10,7 +9,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import {
   beamLevel,
@@ -28,20 +26,8 @@ import {
 import { dotWindow } from "@/lib/dots";
 import { floatMotionIn } from "@/lib/floatMotion";
 import { accentFor, formatPrice } from "@/lib/packs";
-import { packsVariant } from "@/lib/packsVariant";
-import { preloadVault } from "@/lib/stageArt";
 import { PackArt, type PackArtwork } from "./PackArt";
 import { VaultStage } from "./VaultStage";
-
-const subscribeNothing = () => () => {};
-
-function usePacksVariant() {
-  return useSyncExternalStore(
-    subscribeNothing,
-    () => packsVariant(window.location.search),
-    () => packsVariant(""),
-  );
-}
 
 function usePrefersReducedMotion() {
   const [reduce, setReduce] = useState(false);
@@ -82,7 +68,6 @@ export function PackCarousel({
   sizes?: string;
 }) {
   const reduce = usePrefersReducedMotion();
-  const variant = usePacksVariant();
   const viewport = useRef<HTMLDivElement>(null);
   const items = useRef<(HTMLDivElement | null)[]>([]);
   const light = useRef<HTMLDivElement>(null);
@@ -119,7 +104,6 @@ export function PackCarousel({
       el.style.zIndex = String(s.zIndex);
       el.style.visibility = s.visibility;
       el.classList.toggle("off-stage", s.opacity === 0);
-      el.style.setProperty("--near", s.near);
     });
     if (light.current) {
       light.current.style.background = stageGlow(lightAt(pos, accents));
@@ -321,10 +305,9 @@ export function PackCarousel({
     e.preventDefault();
   };
 
-  if (variant === "case") preloadVault(["case"]);
   return (
     <VaultStage
-      className={`carousel packs-${variant}${leaving ? " leaving" : ""}`}
+      className={leaving ? "carousel packs-free leaving" : "carousel packs-free"}
       lightRef={light}
       glow={lightAt(index, accents)}
     >
@@ -353,15 +336,12 @@ export function PackCarousel({
             <div
               key={pack.code}
               className={slot.opacity === 0 ? "carousel-item off-stage" : "carousel-item"}
-              style={
-                {
-                  transform: slot.transform,
-                  opacity: slot.opacity,
-                  zIndex: slot.zIndex,
-                  visibility: slot.visibility,
-                  "--near": slot.near,
-                } as CSSProperties
-              }
+              style={{
+                transform: slot.transform,
+                opacity: slot.opacity,
+                zIndex: slot.zIndex,
+                visibility: slot.visibility,
+              }}
               data-pack={i}
               ref={(el) => {
                 items.current[i] = el;
