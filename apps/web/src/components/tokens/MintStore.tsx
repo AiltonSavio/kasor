@@ -36,6 +36,7 @@ import { PinnedBar } from "../PinnedBar";
 import { PriceFilter } from "../PriceFilter";
 import { pressedPack } from "../pressedPack";
 import { SiteHeader } from "../SiteHeader";
+import { useBriefly } from "../useBriefly";
 import { useViewer } from "../useViewer";
 import { VaultStage } from "../VaultStage";
 import { WhatsInside } from "../WhatsInside";
@@ -119,6 +120,7 @@ export function MintStore({ mint }: { mint: string }) {
                 key={`${page?.id}.${page?.revision}`}
                 page={page}
                 seal={tokenSeal(read.data?.image, read.data?.symbol, page?.draft)}
+                logo={read.data.image}
                 packs={packs}
                 mint={mint}
               />
@@ -132,12 +134,12 @@ export function MintStore({ mint }: { mint: string }) {
   );
 }
 
-function MintLogo({ image }: { image?: string }) {
+function MintLogo({ image, size = 56 }: { image?: string; size?: number }) {
   // Match the seal request first. A plain image cached first can block canvas access in Chromium.
   const [mode, setMode] = useState<"anonymous" | "plain" | "failed">("anonymous");
   if (!image || mode === "failed")
     return (
-      <svg className="tk-logo" width="56" height="56" viewBox="0 0 64 64" aria-hidden="true">
+      <svg className="tk-logo" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
         <path fill="#e5c783" d="M32 12L48 32 32 52 16 32Z" />
       </svg>
     );
@@ -146,8 +148,8 @@ function MintLogo({ image }: { image?: string }) {
     <img
       key={mode}
       className="tk-logo"
-      width="56"
-      height="56"
+      width={size}
+      height={size}
       crossOrigin={mode === "anonymous" ? "anonymous" : undefined}
       src={image}
       alt=""
@@ -158,7 +160,7 @@ function MintLogo({ image }: { image?: string }) {
 
 function MintHeader({ token }: { token: TokenNames }) {
   const { mint, name, symbol, image } = token;
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useBriefly();
   return (
     <section className="tk-token" aria-label="Token">
       <div className="tk-token-head">
@@ -195,13 +197,20 @@ function MintHeader({ token }: { token: TokenNames }) {
           }
           onBlur={() => setCopied(false)}
         >
-          <code className="mint-full">{copied ? "Address copied" : mint}</code>
-          <code className="mint-short">{copied ? "Copied" : shortAddress(mint)}</code>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <code>{copied ? "Address copied" : mint}</code>
+          <svg
+            data-icon={copied ? "copied" : "copy"}
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
             <path
-              d="M9 9h11v11H9zM5 15H4V4h11v1"
+              d={copied ? "m4 12 5 5L20 6" : "M9 9h11v11H9zM5 15H4V4h11v1"}
               stroke="currentColor"
               strokeWidth="1.7"
+              strokeLinecap="round"
               strokeLinejoin="round"
             />
           </svg>
@@ -290,12 +299,15 @@ function Shelf({
   mint,
   packs,
   seal,
+  logo,
   page,
 }: {
   page?: Published;
   mint: string;
   packs: Pack[];
   seal: ReturnType<typeof tokenSeal>;
+  /** The token's own logo, for the back row of a Pack's screen on a phone, where the token bar is put away. */
+  logo?: string;
 }) {
   const params = useSearchParams();
   const router = useRouter();
@@ -398,6 +410,7 @@ function Shelf({
       <PackScreen
         pack={pack}
         back={path(pack.code)}
+        mark={<MintLogo key={logo} image={logo} size={28} />}
         rip={rip}
         sheet={checkout.tokenPaySheet}
         art={
@@ -516,6 +529,7 @@ function Shelf({
 function PackScreen({
   pack,
   back,
+  mark,
   rip,
   sheet,
   art,
@@ -523,6 +537,8 @@ function PackScreen({
 }: {
   pack: Pack;
   back: string;
+  /** The token's small logo beside the back arrow. */
+  mark: ReactNode;
   /** The Rip button with whatever it has to say under it. */
   rip: ReactNode;
   /** The token payment sheet, when the Rip opened it. */
@@ -531,7 +547,7 @@ function PackScreen({
   children?: ReactNode;
 }) {
   return (
-    <PackScreenShell back={back}>
+    <PackScreenShell back={back} mark={mark}>
       <h2 className="pack-title">{pack.name}</h2>
       <PackFacts pack={pack} />
       {art}

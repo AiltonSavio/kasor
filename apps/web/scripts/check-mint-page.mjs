@@ -178,7 +178,8 @@ try {
       await t.js(
         '[...document.querySelectorAll(".mint-address code")].filter((c) => c.offsetParent).length',
       ),
-      1,
+      // A phone's bar is one row: the address is its copy icon alone.
+      width > 800 ? 1 : 0,
     );
     const contrast = await t.js(`(()=>{
       const luminance = ([r,g,b]) => [r,g,b].reduce((sum,value,i)=>{
@@ -186,7 +187,7 @@ try {
         return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
       },0);
       const ground=luminance([7,9,12]);
-      return Math.min(...[".tk-name",".mint-address code"].map(selector=>
+      return Math.min(...[".tk-name",innerWidth>800?".mint-address code":".mint-address"].map(selector=>
       (luminance(getComputedStyle(document.querySelector(selector)).color.match(/\\d+/g).map(Number))+.05)/(ground+.05)));
     })()`);
     assert(contrast >= 4.5, "Header contrast " + contrast);

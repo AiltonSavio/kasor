@@ -373,7 +373,7 @@ export function PackCarousel({
                         sealImage={sealImage}
                         sealName={sealName}
                         priority={i === index ? "high" : "low"}
-                        sizes="min(41.44vw, clamp(99px, calc((100svh - 480px) * 0.3864), 246px), 246px)"
+                        sizes="(max-width: 800px) min(52vw, max(99px, calc((100svh - 485px) * 0.483))), min(41.44vw, clamp(99px, calc((100svh - 480px) * 0.3864), 246px), 246px)"
                         accent={accents[i] ?? "#fdb52a"}
                       />
                     </div>

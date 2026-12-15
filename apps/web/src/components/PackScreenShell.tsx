@@ -9,7 +9,16 @@ import { useStageRoom } from "./useStageRoom";
  * to the room above the pinned Rip bar. Its skeleton uses the same frame with no `back`, so nothing moves when the
  * Pack arrives.
  */
-export function PackScreenShell({ back, children }: { back?: string; children: ReactNode }) {
+export function PackScreenShell({
+  back,
+  mark,
+  children,
+}: {
+  back?: string;
+  /** Whose Pack this is, beside the back arrow: shown on a phone, where the token bar is put away. */
+  mark?: ReactNode;
+  children: ReactNode;
+}) {
   const [screen, setScreen] = useState<HTMLDivElement | null>(null);
   useStageRoom(screen, "pack");
   return (
@@ -24,6 +33,7 @@ export function PackScreenShell({ back, children }: { back?: string; children: R
         ) : (
           <span className="back-arrow" aria-hidden="true" />
         )}
+        {mark ? <span className="pack-page-mark">{mark}</span> : null}
       </div>
       <div className="pack-page-main">{children}</div>
     </div>
