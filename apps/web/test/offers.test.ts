@@ -27,7 +27,7 @@ describe("where prediction markets are hidden", () => {
   const hidden = ["predictions"] as const;
 
   it("the navigation has no Predictions destination", () => {
-    expect(navItems("/").map((i) => i.label)).toEqual(["Packs", "Your Cards"]);
+    expect(navItems("/").map((i) => i.label)).toEqual(["Packs", "Your Cards", "Your tokens"]);
   });
 
   it("the footer links neither the screen nor its story", () => {

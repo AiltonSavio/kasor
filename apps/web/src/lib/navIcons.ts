@@ -11,7 +11,14 @@ const packIcon = (): IconShape[] => [
   { d: "M62 76H178", kind: "line" },
 ];
 
+/** A coin in the Pack icon's hand: the outline, with the brass disc the Pack carries as its seal. */
+const coinIcon = (): IconShape[] => [
+  { d: circle(120, 120, 40), kind: "accent", colour: BRASS },
+  { d: circle(120, 120, 92), kind: "line" },
+  { d: circle(120, 120, 40), kind: "line" },
+];
 export const NAV_ICON: Record<Tab, { id: string; shapes: () => IconShape[] }> = {
   packs: { id: "pack", shapes: packIcon },
   cards: { id: "slab", shapes: cardsIcon },
+  tokens: { id: "coin", shapes: coinIcon },
 };

@@ -41,11 +41,11 @@ describe("the navigation on a page the Worker marked", () => {
     document.documentElement.setAttribute("data-hide", "predictions");
     const { server, shown } = await labels();
     expect(server).not.toContain("Predictions");
-    expect(shown).toEqual(["Packs", "Your Cards"]);
+    expect(shown).toEqual(["Packs", "Your Cards", "Your tokens"]);
   });
 
   it("omits Predictions on a page with no mark", async () => {
-    expect((await labels()).shown).toEqual(["Packs", "Your Cards"]);
+    expect((await labels()).shown).toEqual(["Packs", "Your Cards", "Your tokens"]);
   });
 });
 
