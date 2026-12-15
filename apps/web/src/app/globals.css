@@ -12165,11 +12165,6 @@ button.tp-row:is(:active, [aria-busy="true"])::after {
   padding-top: 4px;
 }
 
-.tp-attribution {
-  margin: 0;
-  font-size: 13px;
-}
-
 .packs-main > .inside,
 .sk-packs > .inside,
 .home-markets {

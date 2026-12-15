@@ -215,18 +215,6 @@
   font-weight: 700;
 }
 
-/* CoinGecko's credit, wherever the window shows a price or a verdict it read from them. */
-.checkout-credit {
-  margin: 0;
-  font-size: 12px;
-}
-
-.checkout-credit .tk-credit {
-  background: var(--ground);
-  padding: 0 10px;
-  border-radius: 8px;
-}
-
 /* On devnet, short of a pack: the token choice below a Rip that cannot pay. */
 .checkout-token {
   justify-self: center;
