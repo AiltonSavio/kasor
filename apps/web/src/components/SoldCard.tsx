@@ -13,6 +13,7 @@ import { BackToCards } from "./BackToCards";
 import { Button } from "./Button";
 import { GlowSlab } from "./GlowSlab";
 import { ReceivedAmount } from "./ReceivedAmount";
+import { Treasury } from "./Treasury";
 import { SwapPanel, type SwapStep } from "./tokens/CardCheckout";
 
 /**
@@ -62,7 +63,7 @@ export function SoldCard({
     <main className="card-page inspection owned-page sold-page">
       <div className="card-page-grid">
         <div className="owned-side">
-          <div className="card-page-slab treasury" data-card={card}>
+          <Treasury className="card-page-slab" data-card={card}>
             <BackToCards />
             <div className="sold-stage">
               <GlowSlab
@@ -79,7 +80,7 @@ export function SoldCard({
                 <span className="sold-seal-word">Sold</span>
               </span>
             </div>
-          </div>
+          </Treasury>
           <div className="owned-head">
             <h1 tabIndex={-1} className={`card-title title-${titleSize(title)}`} title={title}>
               {title}
