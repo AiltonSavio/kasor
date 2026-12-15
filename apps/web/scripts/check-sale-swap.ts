@@ -1,83 +1,167 @@
-// Mainnet, read-only: the swap a token checkout issues after a sale (Sell for the token), built as the server builds it
-// (`jupiterSwaps.issue` in src/server/checkout/runtime.ts: `quoteBuy`, then `swapTransaction`) and simulated without a
-// signature. Nothing is signed or sent. PASS when the wallet spends exactly the sale's USDC and receives at least the
-// quote's least of the token.
-//   SIM_WALLET=<a mainnet wallet holding at least SALE USDC and some SOL> MINT=<the token>
-//   [SALE=<USDC base units, default 12230000>] [MAINNET_RPC_URL=<rpc>] pnpm exec tsx scripts/check-sale-swap.ts
-import { address } from "@solana/kit";
-import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
-import { toBase64 } from "../src/lib/chain";
-import { NETWORKS } from "../src/lib/config";
-import { quoteBuy, swapTransaction } from "../src/lib/tokenSwap";
+// A Card's sale and the swap of its USDC in one transaction (`saleSwapBytes`), against live mainnet: a real Card its
+// winner still holds, Collector Crypt's Quote for it, Jupiter's routes. Read-only: the transaction is simulated without
+// signatures; nothing is signed or sent.
+//   MAINNET_RPC_URL=<a mainnet RPC with the DAS API> [SALE_TABLE=<Kasor's sale lookup table>] [ONLY=bonk,two]
+//     NEXT_PUBLIC_NETWORK=mainnet pnpm exec tsx scripts/check-sale-swap.ts
+// PASS: every token marked `one` sells and swaps in one transaction. A token marked `two` may not fit without the sale
+// table (it then keeps two approvals), or may have no swap at this sale's size: both are only reported.
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
+import { type Address, address, getAddressDecoder } from "@solana/kit";
+import { parseLookupTable } from "../src/lib/lookupTable";
+import { parseSaleQuote, type SaleSwapDeps, SaleSwapUnfit, saleSwapBytes } from "../src/lib/saleSwap";
+import { quoteBuy, SwapRefused, swapInstructions } from "../src/lib/tokenSwap";
 
-const RPC = process.env.MAINNET_RPC_URL ?? "https://api.mainnet-beta.solana.com";
-const wallet = process.env.SIM_WALLET;
-const mint = process.env.MINT;
-if (!wallet || !mint) throw new Error("SIM_WALLET=<mainnet wallet with USDC> and MINT=<token> are required");
-const owner = address(wallet);
-const sale = BigInt(process.env.SALE ?? "12230000");
+const RPC = process.env.MAINNET_RPC_URL;
+if (!RPC) throw new Error("MAINNET_RPC_URL (with the DAS API) is required");
+const CC = "https://gacha.collectorcrypt.com";
+const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const SOL = "So11111111111111111111111111111111111111112";
 
-async function rpcCall(method: string, params: unknown[]): Promise<unknown> {
-  const res = await fetch(RPC, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-  });
-  const body = (await res.json()) as { result?: unknown; error?: unknown };
+const TOKENS: [name: string, mint: string, expected: "one" | "two"][] = [
+  ["Bonk", "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "one"],
+  ["TWO (pump.fun, migrated)", "7jHGjfwer6d7eMjvPuHJdxpRxsQk7TDZ7BxVyHEFpump", "two"],
+  ["PYUSD (Token-2022)", "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo", "one"],
+  ["SOL", SOL, "one"],
+  ["MIHAO (Token-2022, pump.fun)", "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump", "two"],
+  ["DUO (pump.fun, on its curve)", "2hDtyfxPKrZgg9LwnM4GjNz5RNCSP2AhUJesDE9Qpump", "two"],
+  ["TWO copy (thin market)", "42oBezPPxYGpzyMUSwyQXw5tTzCwnSdbvV9Wm5N2pump", "two"],
+];
+const only = process.env.ONLY?.toLowerCase().split(",");
+
+// biome-ignore lint/suspicious/noExplicitAny: loose JSON from three services
+type Json = Record<string, any>;
+async function http(url: string, body?: unknown): Promise<{ status: number; body: Json }> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, {
+      method: body ? "POST" : "GET",
+      headers: { "content-type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (res.status === 429 && attempt < 6) {
+      await new Promise((r) => setTimeout(r, 2500 * (attempt + 1)));
+      continue;
+    }
+    return { status: res.status, body: (await res.json().catch(() => ({}))) as Json };
+  }
+}
+async function rpc(method: string, params: unknown) {
+  const { body } = await http(RPC as string, { jsonrpc: "2.0", id: 1, method, params });
   if (body.error) throw new Error(`${method}: ${JSON.stringify(body.error)}`);
   return body.result;
 }
+const now = () => Math.floor(Date.now() / 1000);
 
-type Parsed = { data: { parsed: { info: { tokenAmount: { amount: string } } } } } | null;
-const amountOf = (account: Parsed | undefined) => BigInt(account?.data.parsed.info.tokenAmount.amount ?? "0");
+/** A Core Card its winner still holds, whose holder can pay the fee and a token account's rent. */
+async function findCard(): Promise<{ card: Address; holder: Address }> {
+  const listed = (await http(`${CC}/api/machines`)).body;
+  const machines = (Array.isArray(listed) ? listed : (listed.data ?? listed.machines ?? [])) as { code: string }[];
+  for (const { code } of machines) {
+    const winners = await http(`${CC}/api/getAllWinners?packType=${code}&count=40`);
+    for (const w of winners.body.data ?? []) {
+      const asset = await rpc("getAsset", { id: w.nft_address }).catch(() => undefined);
+      const holder = asset?.ownership?.owner as string | undefined;
+      if (!holder || asset.interface !== "MplCoreAsset") continue;
+      if (((await rpc("getBalance", [holder])).value as number) < 20_000_000) continue;
+      const answer = await http(`${CC}/api/buyback`, {
+        playerAddress: holder,
+        nftAddress: w.nft_address,
+        sellerProgram: "kasor",
+      });
+      if (answer.status === 200 && answer.body.quote?.standard === "core")
+        return { card: address(w.nft_address), holder: address(holder) };
+    }
+  }
+  throw new Error("no Core Card found that its winner still holds and Collector Crypt quotes");
+}
 
-const mintAccount = (await rpcCall("getAccountInfo", [mint, { encoding: "base64" }])) as {
-  value: { owner: string } | null;
-};
-if (!mintAccount.value) throw new Error(`${mint} is not a mint on mainnet`);
-const ata = async (m: string, tokenProgram: string) =>
-  (await findAssociatedTokenPda({ owner, mint: address(m), tokenProgram: address(tokenProgram) }))[0];
-const usdcAccount = await ata(NETWORKS.mainnet.usdcMint, TOKEN_PROGRAM_ADDRESS);
-const tokenAccount = await ata(mint, mintAccount.value.owner);
-
-const before = (await rpcCall("getMultipleAccounts", [
-  [usdcAccount, tokenAccount],
-  { encoding: "jsonParsed" },
-])) as { value: Parsed[] };
-const usdcBefore = amountOf(before.value[0]);
-if (usdcBefore < sale) throw new Error(`SIM_WALLET holds ${usdcBefore} USDC units, less than the sale's ${sale}`);
-
-const quote = await quoteBuy({ outputMint: mint, usdc: sale });
-console.log(
-  `quote: ${sale} USDC units into about ${quote.outAmount}, at least ${quote.receiveMin} of ${mint}, impact ${(quote.impact * 100).toFixed(3)}%`,
-);
-const built = await swapTransaction(quote, owner);
-console.log(`transaction: ${built.transaction.length} bytes, the wallet alone signs it and pays its fee`);
-
-const { value } = (await rpcCall("simulateTransaction", [
-  toBase64(built.transaction),
-  {
-    encoding: "base64",
-    sigVerify: false,
-    replaceRecentBlockhash: true,
-    accounts: { encoding: "jsonParsed", addresses: [usdcAccount, tokenAccount] },
+const saleTable = process.env.SALE_TABLE ? address(process.env.SALE_TABLE) : undefined;
+const deps: SaleSwapDeps = {
+  network: "mainnet",
+  now,
+  saleQuote: async (card, seller) => {
+    const answer = await http(`${CC}/api/buyback`, {
+      playerAddress: seller,
+      nftAddress: card,
+      sellerProgram: "kasor",
+    });
+    return parseSaleQuote(answer.status, answer.body, { network: "mainnet", now: now() });
   },
-])) as { value: { err: unknown; unitsConsumed?: number; accounts?: Parsed[] } };
-if (value.err) {
-  console.log(`FAIL: the swap failed in simulation: ${JSON.stringify(value.err)}`);
-  process.exit(1);
-}
-const spent = usdcBefore - amountOf(value.accounts?.[0]);
-const received = amountOf(value.accounts?.[1]) - amountOf(before.value[1]);
-console.log(`simulated: ${value.unitsConsumed} units, USDC spent ${spent}, token received ${received}`);
+  quoteBuy: (input) => quoteBuy(input),
+  swapInstructions: (quote, player) => swapInstructions(quote, player, undefined, false),
+  tables: async (tables) => {
+    if (!tables.length) return {};
+    const { value } = await rpc("getMultipleAccounts", [tables, { encoding: "base64" }]);
+    return Object.fromEntries(
+      tables.map((t, i) => [t, parseLookupTable(Uint8Array.from(Buffer.from(value[i].data[0], "base64")))]),
+    );
+  },
+  saleTable,
+  blockhash: async () => {
+    const { value } = await rpc("getLatestBlockhash", [{ commitment: "confirmed" }]);
+    return { blockhash: value.blockhash, lastValidBlockHeight: BigInt(value.lastValidBlockHeight) };
+  },
+};
+
+const { card, holder } = await findCard();
+console.log(`Card ${card}, held by ${holder}${saleTable ? `, sale table ${saleTable}` : ", no sale table"}`);
+const [usdc] = await findAssociatedTokenPda({ owner: holder, tokenProgram: TOKEN_PROGRAM_ADDRESS, mint: address(USDC) });
+const amount = (a: { data?: [string, string] } | null | undefined) => {
+  const data = Buffer.from(a?.data?.[0] ?? "", "base64");
+  return data.length >= 72 ? data.readBigUInt64LE(64) : 0n;
+};
+
 let failed = false;
-if (spent !== sale) {
-  console.log(`FAIL: the swap spent ${spent} USDC units, not exactly the sale's ${sale}`);
-  failed = true;
+for (const [name, mint, expected] of TOKENS) {
+  if (only && !only.some((o) => name.toLowerCase().includes(o))) continue;
+  let built: Awaited<ReturnType<typeof saleSwapBytes>>;
+  try {
+    built = await saleSwapBytes({ card, seller: holder, mint }, deps);
+  } catch (error) {
+    const unfit = error instanceof SaleSwapUnfit;
+    const refused = error instanceof SwapRefused;
+    if (!refused || expected === "one") failed = true;
+    const said = expected === "one" || !refused ? "FAIL" : unfit ? "two approvals" : "no swap offered";
+    console.log(`${said}  ${name}: ${(error as Error).message}`);
+    continue;
+  }
+  const program = (await rpc("getAccountInfo", [mint, { encoding: "base64" }])).value.owner as string;
+  const [out] = await findAssociatedTokenPda({ owner: holder, tokenProgram: address(program), mint: address(mint) });
+  const before = (await rpc("getMultipleAccounts", [[usdc, out], { encoding: "base64" }])).value;
+  const lamportsBefore = (await rpc("getBalance", [holder])).value as number;
+  const sim = (
+    await rpc("simulateTransaction", [
+      Buffer.from(built.bytes).toString("base64"),
+      {
+        encoding: "base64",
+        sigVerify: false,
+        replaceRecentBlockhash: true,
+        commitment: "confirmed",
+        accounts: { encoding: "base64", addresses: [usdc, out, card, holder] },
+      },
+    ])
+  ).value as { err: unknown; unitsConsumed?: number; logs?: string[]; accounts?: Json[] };
+  const received =
+    mint === SOL
+      ? BigInt((sim.accounts?.[3]?.lamports ?? 0) - lamportsBefore)
+      : amount(sim.accounts?.[1] as never) - amount(before[1]);
+  const cardOwner = sim.accounts?.[2]
+    ? getAddressDecoder().decode(Buffer.from(sim.accounts[2].data[0], "base64").subarray(1, 33))
+    : undefined;
+  const checks = {
+    "no error": sim.err === null,
+    "the Card left the wallet": cardOwner !== undefined && cardOwner !== holder,
+    "all of the sale's USDC was swapped": amount(sim.accounts?.[0] as never) === amount(before[0]),
+    // SOL's figure is net of the fee and any rent, so it is only reported
+    "the token arrived, at least the quote's least": mint === SOL ? received > 0n : received >= built.minOut,
+    "under a transaction's size": built.bytes.length <= 1232,
+  };
+  const ok = Object.values(checks).every(Boolean);
+  if (!ok) failed = true;
+  console.log(
+    `${ok ? "one approval" : "FAIL"}  ${name}: sale ${built.sale}, ${built.bytes.length} bytes, ${sim.unitsConsumed} units, ` +
+      `quoted ${built.outAmount}, least ${built.minOut}, received ${received}`,
+  );
+  if (!ok) console.log(JSON.stringify({ checks, err: sim.err, logTail: (sim.logs ?? []).slice(-6) }, null, 1));
 }
-if (received < quote.receiveMin) {
-  console.log(`FAIL: received ${received}, less than the quote's least ${quote.receiveMin}`);
-  failed = true;
-}
-if (failed) process.exit(1);
-console.log("PASS");
+console.log(failed ? "FAIL" : "PASS");
+process.exit(failed ? 1 : 0);

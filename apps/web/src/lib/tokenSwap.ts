@@ -149,12 +149,13 @@ export async function quoteSwap(
 
 /** A swap of exactly `usdc` into a token: the sale's USDC into the app's deposit token. */
 export async function quoteBuy(
-  input: { outputMint: string; usdc: bigint },
+  input: { outputMint: string; usdc: bigint; maxAccounts?: number },
   get: JupiterGet = jupiterGet,
 ): Promise<SwapQuote & { outAmount: bigint }> {
   const answer = await get(
     `${JUPITER_SWAP}/quote?inputMint=${USDC}&outputMint=${input.outputMint}&amount=${input.usdc}` +
-      `&swapMode=ExactIn&slippageBps=${SWAP_RULES.slippageBps}`,
+      `&swapMode=ExactIn&slippageBps=${SWAP_RULES.slippageBps}` +
+      (input.maxAccounts ? `&maxAccounts=${input.maxAccounts}` : ""),
   );
   if (turnedAway(answer.status)) throw new SwapBusy(BUSY);
   if (answer.status !== 200) throw new SwapRefused("No swap route can buy it with USDC right now.");
@@ -267,12 +268,14 @@ export async function swapInstructions(
   quote: SwapQuote,
   player: Address,
   post: JupiterPost = jupiterPost,
+  /** False where the swap spends what an earlier instruction pays in: Jupiter cannot simulate it alone. */
+  measured = true,
 ): Promise<SwapInstructions> {
   const answer = await post(`${JUPITER_SWAP}/swap-instructions`, {
     quoteResponse: quote.raw,
     userPublicKey: player,
     wrapAndUnwrapSol: true,
-    dynamicComputeUnitLimit: true,
+    dynamicComputeUnitLimit: measured,
     prioritizationFeeLamports: {
       priorityLevelWithMaxLamports: { maxLamports: MAX_PRIORITY_LAMPORTS, priorityLevel: "high" },
     },
