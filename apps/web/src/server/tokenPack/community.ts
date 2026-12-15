@@ -101,7 +101,7 @@ export function openCommunity(deps: Deps) {
             },
           ];
         });
-        return reply({ pages });
+        return reply({ pages, paid: String(deps.store.paidTo(publisher)) });
       }
       const viewer = url.searchParams.get("wallet");
       if (viewer !== null) {
@@ -404,5 +404,13 @@ export function openCommunity(deps: Deps) {
     const row = find(id);
     return row && published(id) ? row.owner : undefined;
   };
-  return { handle, published, current, ownerOf };
+  /** Every page of this network, for the operator: a page switched off is listed as it stands, not as live. */
+  const pages = () =>
+    (db.prepare("SELECT * FROM pages WHERE network=? ORDER BY rowid DESC").all(network) as Page[]).map(
+      (row) => {
+        const draft = (livePage(row)?.draft ?? JSON.parse(row.draft)) as Draft;
+        return { id: row.id, owner: row.owner, mint: row.mint, title: draft.title, live: !!livePage(row) };
+      },
+    );
+  return { handle, published, current, ownerOf, pages };
 }

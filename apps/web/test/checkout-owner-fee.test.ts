@@ -379,7 +379,7 @@ describe("a version 4 checkout file opened by version 5", () => {
     expect((await routes.ownerRecord()).map((r) => [r.owner, r.share])).toEqual([[BEN, "250000"]]);
     store.close();
     const after = new DatabaseSync(file);
-    expect(after.prepare("PRAGMA user_version").get()).toEqual({ user_version: 5 });
+    expect(after.prepare("PRAGMA user_version").get()).toEqual({ user_version: 6 });
     expect(
       after.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name").all(),
     ).toEqual(
@@ -403,5 +403,18 @@ describe("a version 4 checkout file opened by version 5", () => {
       "keeps what it was opened with",
     );
     after.close();
+  });
+});
+
+describe("an owner buying from their own page", () => {
+  it("is owed nothing for their own pack, and is still owed for the next buyer's", async () => {
+    const { routes, open, rip, sell } = world();
+    const own = await open({ wallet: BEN, page: PAGE, source: "page", revision: 3 });
+    await rip(own, "bens-own", BEN);
+    sell(own);
+    expect(await routes.ownerRecord(BEN)).toEqual([]);
+    const anas = await open({ page: PAGE, source: "page", revision: 3 });
+    await rip(anas, "anas", ANA);
+    expect((await routes.ownerRecord(BEN)).map((r) => [r.wallet, r.share])).toEqual([[ANA, "125000"]]);
   });
 });

@@ -13,6 +13,8 @@ import { openCommunity } from "@/server/tokenPack/community";
 import { packsOnSale } from "@/server/tokenPack/runtime";
 import { type CheckoutApp, readAppsFile } from "./apps";
 import { createDemoRoutes } from "./demo";
+import { operatorReply } from "./operator";
+import { payoutFromTransaction, payoutReply } from "./payouts";
 import { recordReply } from "./record";
 import { CHECKOUT_OFF } from "./refusal";
 import {
@@ -22,9 +24,9 @@ import {
   type CheckoutSwaps,
   createCheckoutRoutes,
 } from "./routes";
-import { saleFromTransaction, swapFromTransaction } from "./sale";
+import { READ_TX, saleFromTransaction, swapFromTransaction } from "./sale";
 import { saleIssuer } from "./saleIssue";
-import { openCheckoutStore } from "./store";
+import { type CheckoutStore, openCheckoutStore } from "./store";
 import { settleAttempt } from "./swapAttempt";
 
 /**
@@ -38,16 +40,15 @@ export const BUYBACK_PAYERS: Record<Network, readonly string[]> = {
 };
 
 const APPS_CHECK_MS = 5000;
-/** Version 1 transactions are on mainnet (seen 2026-12-10); asking for them also returns legacy and version 0 ones. */
-export const READ_TX = {
-  encoding: "json",
-  commitment: "finalized",
-  maxSupportedTransactionVersion: 1,
-} as const;
+
+export { READ_TX };
+
 const KEY = Symbol.for("kasor.checkout");
 type Running = {
   community?: ReturnType<typeof openCommunity>;
   routes?: ReturnType<typeof createCheckoutRoutes>;
+  store?: CheckoutStore;
+  readTransaction?: (signature: string) => Promise<unknown>;
   off?: string;
 };
 const slot = globalThis as unknown as { [KEY]?: Running };
@@ -168,6 +169,11 @@ function checkoutPurchase(store: PurchaseStore | undefined, id: string): Checkou
   };
 }
 
+const blockedBySetting = (env: NodeJS.ProcessEnv) =>
+  env.TOKEN_PACK_DISABLED?.split(",")
+    .map((v) => v.trim())
+    .filter(Boolean) ?? [];
+
 /** The checkout's routes on the Node server, beside the purchase record; undefined with the reason when it is off. */
 export function checkoutRoutes(
   env: NodeJS.ProcessEnv = process.env,
@@ -198,7 +204,7 @@ export function checkoutRoutes(
           file: `${env.CHECKOUT_DB_FILE}.pages`,
           now: Date.now,
           store,
-          blocked: () => env.TOKEN_PACK_DISABLED?.split(",").map((v) => v.trim()) ?? [],
+          blocked: () => [...blockedBySetting(env), ...store.blocked()],
           delivered: (id) => {
             const p = purchaseStore()?.get(id);
             return p?.card === "delivered" && p.payment === "paid" && !p.resolution && p.price !== null
@@ -240,7 +246,12 @@ export function checkoutRoutes(
       chain: chainAttempts(rpc),
       packsOnSale,
     });
-    slot[KEY] = { routes, community };
+    slot[KEY] = {
+      routes,
+      community,
+      store,
+      readTransaction: (signature) => rpc("getTransaction", [signature, READ_TX]),
+    };
     return { routes };
   } catch (error) {
     return off(error instanceof Error ? error.message : "the checkout file could not be opened");
@@ -255,6 +266,47 @@ export async function handleCheckoutRecord(request: Request): Promise<Response> 
     key: process.env.CHECKOUT_RECORD_KEY,
     record: running.routes.record,
     ownerRecord: running.routes.ownerRecord,
+    payouts: slot[KEY]?.store?.payouts,
+  });
+}
+
+/** Records a payout the operator sent, read from the chain by this server. */
+export async function handleCheckoutPayout(request: Request): Promise<Response> {
+  const running = checkoutRoutes();
+  const { store, readTransaction } = slot[KEY] ?? {};
+  if ("off" in running || !store || !readTransaction)
+    return Response.json({ error: "Not found." }, { status: 404 });
+  return payoutReply(request, {
+    key: process.env.CHECKOUT_RECORD_KEY,
+    store,
+    readPayout: async (signature) =>
+      payoutFromTransaction(await readTransaction(signature), NETWORKS[NETWORK].usdcMint),
+    now: Date.now,
+  });
+}
+
+/** The operator's view of sales and pages, and the switch that turns a page, an owner or a token off. */
+export async function handleOperator(request: Request): Promise<Response> {
+  const running = checkoutRoutes();
+  const { store, community } = slot[KEY] ?? {};
+  if ("off" in running || !store) return Response.json({ error: "Not found." }, { status: 404 });
+  return operatorReply(request, {
+    key: process.env.CHECKOUT_RECORD_KEY,
+    store,
+    paid: () =>
+      (purchaseStore()?.paid() ?? []).map((p) => ({
+        id: p.id,
+        createdAt: p.createdAt,
+        wallet: p.wallet,
+        packType: p.packType,
+        price: p.price,
+        signature: p.signature,
+        delivered: p.card === "delivered" && !p.resolution,
+        resolved: !!p.resolution,
+      })),
+    pages: () => community?.pages() ?? [],
+    blockedBySetting: () => blockedBySetting(process.env),
+    now: Date.now,
   });
 }
 

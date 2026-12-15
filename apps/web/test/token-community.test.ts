@@ -585,7 +585,7 @@ it("lists only live snapshots and the five public totals by wallet without signi
   const read = (owner: string) =>
     service.handle(new Request(`https://kasor.test/api/checkout/pages?publishedBy=${owner}`));
   expect((await read("bad")).status).toBe(400);
-  expect(await (await read(address(ana))).json()).toEqual({ pages: [] });
+  expect(await (await read(address(ana))).json()).toEqual({ pages: [], paid: "0" });
   const result = await (await read(address(ben))).json();
   expect(result.pages).toHaveLength(1);
   expect(result.pages[0]).toMatchObject({
@@ -597,5 +597,5 @@ it("lists only live snapshots and the five public totals by wallet without signi
   expect(result.pages[0].stats).toEqual({ visits: 1, packs: 0, buyers: 0, volume: "0", earned: "0" });
   expect(JSON.stringify(result)).not.toMatch(/Secret edit|Private draft|owned/);
   await act({ action: "unpublish", id, revision: edit.revision });
-  expect(await (await read(address(ben))).json()).toEqual({ pages: [] });
+  expect(await (await read(address(ben))).json()).toEqual({ pages: [], paid: "0" });
 });

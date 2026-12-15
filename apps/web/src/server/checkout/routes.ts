@@ -1435,8 +1435,13 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     if (!stillPublished(s)) return pageChanged;
     // The owner is the page's at this reservation: a page unpublished or taken over later changes nothing recorded.
     const owner = s.kind === "public" && s.page ? deps.published?.(s.page.id)?.owner : undefined;
+    // An owner buying from their own page is owed nothing: the share is for the buyers a page brings.
     const fee =
-      s.kind === "app" ? { packFeeBps: PACK_FEE_BPS } : owner ? { packFeeBps: PACK_FEE_BPS, owner } : null;
+      s.kind === "app"
+        ? { packFeeBps: PACK_FEE_BPS }
+        : owner && owner !== purchase.wallet
+          ? { packFeeBps: PACK_FEE_BPS, owner }
+          : null;
     if (store.bind(s, purchaseId, fee, now())) return undefined;
     const current = store.get(id);
     if (current && current.revision !== s.revision && current.purchaseId !== purchaseId)

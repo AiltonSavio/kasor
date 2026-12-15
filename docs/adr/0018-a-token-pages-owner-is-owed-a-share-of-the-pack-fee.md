@@ -40,8 +40,9 @@ chain (ADR 0015). A Card kept and sold back elsewhere later is not seen by the c
 own report counts by the same rules and both date a pack by its reservation, so the "Earned" figure an owner sees is
 the sum of the operator's record for that owner and page.
 
-**Paid by hand**, as an App's share is, from the operator's record (`scripts/checkout-fees.ts`), which lists each
-pack and totals by owner and page.
+**Paid by the operator**, from the operator's record (`scripts/checkout-fees.ts`), which lists each pack and totals by
+owner and page: [ADR 0019](0019-partner-payouts-are-signed-by-the-operator-and-recorded-from-the-chain.md) says how a
+payout is sent and recorded, and that an owner is owed nothing for a Pack bought from their own page.
 
 ## Schema version 5
 

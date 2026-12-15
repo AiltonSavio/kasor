@@ -127,6 +127,7 @@ export function MyPages({
           </Button>
         )}
       </div>
+      {list.paid > 0n && <p className="paid-so-far">Kasor has paid you {formatCents(list.paid)} so far.</p>}
       {list.publicError && <p role="status">Couldn't load published tokens.</p>}
       {list.failed && (
         <p className="draft-signin">

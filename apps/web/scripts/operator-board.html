@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kasor operator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+:root {
+  --bg: #0f1011; --pane: #141516; --hover: #1c1d1f; --sel: #232427; --line: #222326;
+  --text: #e2e3e5; --muted: #8b8d93; --faint: #5d5f65;
+  --you: #f2994a; --run: #6c8cff; --done: #4cb782; --bad: #e5484d;
+  --font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f7f7f8; --pane: #ffffff; --hover: #f1f1f2; --sel: #e9e9eb; --line: #e6e6e8;
+    --text: #1b1b1d; --muted: #6b6e75; --faint: #a0a3a9;
+    --you: #d9730d; --run: #3d63dd; --done: #2f9e6a; --bad: #ce2c31;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 13px/1.5 var(--font); font-feature-settings: "cv11", "tnum"; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+a { color: inherit; text-decoration: none; }
+:focus-visible { outline: 2px solid var(--run); outline-offset: -2px; }
+.app { display: grid; grid-template-columns: 220px 1fr; height: 100%; }
+nav { padding: 12px 8px; display: flex; flex-direction: column; gap: 1px; }
+nav h2 { font-size: 11px; font-weight: 500; color: var(--faint); margin: 8px 8px 4px; letter-spacing: .02em; }
+.item { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 8px; border-radius: 6px; color: var(--muted); }
+.item:hover { background: var(--hover); color: var(--text); }
+.item[aria-current="page"] { background: var(--sel); color: var(--text); }
+.item .name { flex: 1; }
+.item .n { font-size: 12px; color: var(--faint); }
+.item .n.you { color: var(--you); }
+.spacer { flex: 1; }
+.net { color: var(--faint); font-size: 12px; padding: 8px; overflow-wrap: anywhere; }
+main { display: flex; flex-direction: column; min-width: 0; height: 100%; background: var(--pane); border-left: 1px solid var(--line); }
+header { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 20px; border-bottom: 1px solid var(--line); flex: none; }
+header h1 { font-size: 13px; font-weight: 500; margin: 0; flex: 1; }
+.act { padding: 5px 10px; border-radius: 6px; color: var(--muted); border: 1px solid var(--line); }
+.act:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.act.go { color: var(--text); border-color: var(--run); }
+.act:disabled { opacity: .5; cursor: default; }
+.list { overflow: auto; flex: 1; padding-bottom: 40px; }
+.group { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 20px; background: var(--bg); color: var(--muted); font-weight: 500;
+  border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 1; }
+.group .n { color: var(--faint); font-weight: 400; }
+.row { display: flex; align-items: center; gap: 14px; min-height: 40px; padding: 6px 20px; border-bottom: 1px solid var(--line); }
+.row:hover { background: var(--hover); }
+.row .title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .sub { color: var(--muted); font-size: 12px; }
+.row .num { width: 96px; text-align: right; flex: none; }
+.row .num small { display: block; color: var(--faint); font-size: 11px; }
+.row .why { color: var(--you); font-size: 12px; width: 170px; flex: none; text-align: right; }
+.row .ok { color: var(--done); }
+.row .bad, .bad { color: var(--bad); }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.empty, .note { color: var(--muted); padding: 16px 20px; margin: 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border-bottom: 1px solid var(--line); }
+.tile { padding: 16px 20px; border-right: 1px solid var(--line); }
+.tile dt { color: var(--muted); font-size: 12px; }
+.tile dd { margin: 2px 0 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.tile small { color: var(--faint); font-size: 12px; font-weight: 400; display: block; }
+.chart { padding: 20px 20px 8px; border-bottom: 1px solid var(--line); }
+.chart h3 { font-size: 12px; font-weight: 500; color: var(--muted); margin: 0 0 12px; }
+.bars { display: flex; align-items: flex-end; gap: 2px; height: 140px; border-bottom: 1px solid var(--line); }
+.plot { display: inline-flex; flex-direction: column; max-width: 100%; min-width: 160px; }
+.bars .bar { flex: 0 1 24px; min-width: 3px; background: var(--run); border-radius: 4px 4px 0 0; position: relative; }
+.bars .bar:hover { filter: brightness(1.2); }
+.bars .bar:hover::after { content: attr(data-tip); position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, -6px);
+  background: var(--sel); color: var(--text); padding: 4px 8px; border-radius: 6px; white-space: nowrap; font-size: 12px; z-index: 2; }
+.axis { display: flex; justify-content: space-between; color: var(--faint); font-size: 11px; padding-top: 4px; }
+#status { color: var(--muted); font-size: 12px; max-width: 46ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 720px) { .app { grid-template-columns: 1fr; } nav { flex-direction: row; overflow: auto; } nav h2, .spacer, .net { display: none; } .row .why { display: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav id="nav"></nav>
+  <main>
+    <header><h1 id="heading"></h1><span id="status"></span><span id="actions"></span></header>
+    <div class="list" id="list"></div>
+  </main>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const short = (a) => (a.length > 12 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a);
+// A page whose owner gave it no title is named by its token's mint, shortened.
+const named = (t) => (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(t) ? short(t) : t);
+let data, wallet, account, busy = false;
+// Whole cents as dollars and cents; an amount with a part of a cent in full, so $0.125 is never shown as $0.12.
+const usd = (units) => {
+  const n = BigInt(units), scale = 10n ** BigInt(data.decimals);
+  const part = String(n % scale).padStart(data.decimals, "0");
+  return `$${(n / scale).toLocaleString("en-US")}.${part.slice(0, 2)}${part.slice(2).replace(/0+$/, "")}`;
+};
+const exact = (units) => `${(Number(units) / 10 ** data.decimals).toFixed(data.decimals).replace(/0+$/, "").replace(/\.$/, "")} USDC`;
+const WHY = {
+  "below-minimum": "under the minimum", "no-usdc-account": "no USDC account yet", "switched-off": "switched off",
+  "unverified-rows": "rows the chain did not confirm", "payout-in-flight": "a payout is on its way", "is-the-payer": "this is the paying wallet",
+};
+const explorer = (sig) => `https://explorer.solana.com/tx/${sig}${data.network === "devnet" ? "?cluster=devnet" : ""}`;
+const say = (text, bad) => { $("status").textContent = text; $("status").className = bad ? "bad" : ""; $("status").title = text; };
+
+const VIEWS = {
+  overview: { name: "Overview", count: () => "" },
+  payouts: { name: "Payouts", count: () => data.partners.filter((p) => BigInt(p.toPay) > 0n).length || "" },
+  sales: { name: "Sales", count: () => data.sales.total.packs },
+  pages: { name: "Pages", count: () => data.pages.length },
+};
+const view = () => (VIEWS[location.hash.slice(2)] ? location.hash.slice(2) : "overview");
+
+const tile = (title, value, small = "") => `<div class="tile"><dt>${esc(title)}</dt><dd>${esc(value)}<small>${esc(small)}</small></dd></div>`;
+const tallyRows = (title, rows, label = (r) => r.key) =>
+  rows.length === 0 ? "" :
+  `<div class="group">${esc(title)} <span class="n">${rows.length}</span></div>` +
+  [...rows].sort((a, b) => Number(BigInt(b.volume) - BigInt(a.volume))).map((r) =>
+    `<div class="row"><span class="title">${esc(label(r))}</span><span class="num">${r.packs}<small>packs</small></span>` +
+    `<span class="num">${usd(r.volume)}<small>volume</small></span><span class="num">${r.sold}<small>Cards sold</small></span>` +
+    `<span class="num">${usd(r.soldFor)}<small>sold for</small></span></div>`).join("");
+
+function chart() {
+  const days = [...data.sales.byDay].sort((a, b) => (a.key < b.key ? -1 : 1));
+  if (days.length === 0) return "";
+  const first = new Date(`${days[0].key}T00:00:00Z`), last = new Date(`${days.at(-1).key}T00:00:00Z`);
+  const by = new Map(days.map((d) => [d.key, d]));
+  const all = [];
+  for (let t = first; t <= last; t = new Date(t.getTime() + 864e5)) all.push(t.toISOString().slice(0, 10));
+  const top = Math.max(...days.map((d) => Number(d.volume)));
+  return `<div class="chart"><h3>Pack volume by day (UTC), most ${usd(top)}</h3><div class="plot"><div class="bars" role="img" aria-label="Pack volume by day">` +
+    all.map((day) => { const d = by.get(day); const h = d ? Math.max(2, (Number(d.volume) / top) * 100) : 0;
+      return `<div class="bar" style="height:${h}%" data-tip="${day}: ${d ? `${usd(d.volume)}, ${d.packs} packs` : "no sales"}"></div>`; }).join("") +
+    `</div><div class="axis"><span>${all[0]}</span><span>${all.at(-1)}</span></div></div></div>`;
+}
+
+const RENDER = {
+  overview() {
+    const s = data.sales, owedLeft = BigInt(data.totals.owed) - BigInt(data.totals.paid);
+    return `<dl class="tiles">${tile("Packs sold", s.total.packs, `${s.buyers} buyers`)}${tile("Volume", usd(s.total.volume))}` +
+      `${tile("Cards sold back", s.total.sold, `for ${usd(s.total.soldFor)} through the checkout`)}` +
+      `${tile("Pack Fee by the record", usd(s.packFee), "what Collector Crypt owes Kasor")}` +
+      `${tile("Owed to page owners", usd(owedLeft < 0n ? 0n : owedLeft), `${usd(data.totals.paid)} paid so far`)}</dl>` +
+      chart() + tallyRows("By door", s.byChannel, (r) => ({ kasor: "Kasor's own screens", page: "Token pages", button: "Page buttons on other sites", app: "Apps" })[r.key] ?? r.key) +
+      (data.faults.length ? `<div class="group bad">Rows the chain did not confirm <span class="n">${data.faults.length}</span></div>` +
+        data.faults.map((f) => `<div class="row"><span class="title">${esc(f.fault)} <span class="sub mono">purchase ${esc(short(f.purchase))} · owner ${esc(short(f.owner))}</span></span><span class="num">${usd(f.share)}</span></div>`).join("") : "");
+  },
+  payouts() {
+    const rows = [...data.partners].sort((a, b) => Number(BigInt(b.toPay) - BigInt(a.toPay)) || Number(BigInt(b.owed) - BigInt(a.owed)));
+    return `<p class="note">A round pays every wallet still owed at least ${exact(data.minimum)}, from the wallet you connect. Each row was checked against the chain from this machine. You sign; this board holds no key.</p>` +
+      `<div class="group">Page owners <span class="n">${rows.length}</span></div>` +
+      (rows.length ? rows.map((p) => `<div class="row"><span class="title"><span class="mono" title="${esc(p.wallet)}">${esc(short(p.wallet))}</span> ` +
+        `<span class="sub">${p.pages.map((g) => `${esc(named(g.title))} (${g.rips})`).join(", ")}</span></span>` +
+        `<span class="num">${usd(p.owed)}<small>earned</small></span><span class="num">${usd(p.paid)}<small>paid</small></span>` +
+        `<span class="num ${BigInt(p.toPay) > 0n ? "ok" : ""}">${usd(p.toPay)}<small>this round</small></span>` +
+        `<span class="why">${esc(WHY[p.skipped] ?? "")}</span></div>`).join("") : `<p class="empty">Nobody is owed anything yet.</p>`) +
+      (data.apps.length ? `<div class="group">Apps <span class="n">${data.apps.length}</span></div>` + data.apps.map((a) =>
+        `<div class="row"><span class="title">${esc(a.app)} <span class="sub">${a.rips} rips</span></span><span class="num">${usd(a.share)}<small>earned</small></span><span class="why">no payout wallet on file</span></div>`).join("") : "") +
+      (data.inFlight.length ? `<div class="group">On their way <span class="n">${data.inFlight.length}</span></div>` + data.inFlight.map((s) =>
+        `<div class="row"><a class="title mono" href="${explorer(s.signature)}" target="_blank" rel="noreferrer">${esc(short(s.signature))}</a><span class="num">${s.lines.length}<small>wallets</small></span></div>`).join("") : "") +
+      `<div class="group">Paid <span class="n">${data.payouts.length}</span></div>` +
+      (data.payouts.length ? data.payouts.map((p) => `<div class="row"><span class="title"><span class="mono">${esc(short(p.payee))}</span> <span class="sub">${new Date(p.recordedAt).toISOString().slice(0, 16).replace("T", " ")} UTC</span></span>` +
+        `<a class="sub mono" href="${explorer(p.signature)}" target="_blank" rel="noreferrer">${esc(short(p.signature))}</a><span class="num">${exact(p.amount)}</span></div>`).join("") : `<p class="empty">No payout recorded yet.</p>`);
+  },
+  sales() {
+    const s = data.sales;
+    return chart() + tallyRows("By pack", s.byPack) + tallyRows("By page", s.byPage, (r) => named(r.title)) + tallyRows("By app", s.byApp) +
+      tallyRows("By day", [...s.byDay].reverse().map((d) => ({ ...d, volume: d.volume }))) || `<p class="empty">No pack sold yet.</p>`;
+  },
+  pages() {
+    return data.pages.length ? `<div class="group">Token pages <span class="n">${data.pages.length}</span></div>` + data.pages.map((p) => {
+      const bySetting = p.off.some((o) => o.by === "setting"), off = p.off.length > 0;
+      return `<div class="row"><span class="title">${esc(named(p.title))} <span class="sub mono">owner ${esc(short(p.owner))} · ${esc(short(p.mint))}</span></span>` +
+        `<span class="sub ${off ? "bad" : p.live ? "ok" : ""}">${off ? (bySetting ? "off by the server's setting" : "switched off") : p.live ? "live" : "draft"}</span>` +
+        (bySetting ? "" : `<button class="act" data-switch="${esc(p.id)}" data-to="${off ? "on" : "off"}">${off ? "Switch on" : "Switch off"}</button>`) + `</div>`;
+    }).join("") : `<p class="empty">No token page yet.</p>`;
+  },
+};
+
+function draw() {
+  const v = view();
+  $("nav").innerHTML = `<h2>Kasor operator</h2>` + Object.entries(VIEWS).map(([id, x]) =>
+    `<a class="item" href="#/${id}" ${id === v ? 'aria-current="page"' : ""}><span class="name">${x.name}</span><span class="n ${id === "payouts" ? "you" : ""}">${data ? x.count() : ""}</span></a>`).join("") +
+    `<div class="spacer"></div><div class="net">${data ? `${esc(data.network)} · ${esc(data.server)}` : ""}</div>`;
+  $("heading").textContent = VIEWS[v].name;
+  if (!data) return;
+  $("list").innerHTML = RENDER[v]();
+  const payable = BigInt(data.totals.toPay) > 0n;
+  $("actions").innerHTML = v === "payouts"
+    ? `<button class="act" id="connect">${account ? esc(short(account.address)) : "Connect wallet"}</button> ` +
+      `<button class="act go" id="pay" ${account && payable && !busy ? "" : "disabled"}>Pay ${usd(data.totals.toPay)}</button>`
+    : `<button class="act" id="reload">Refresh</button>`;
+}
+
+async function load() {
+  say("Checking the record against the chain…");
+  const response = await fetch("/api/board");
+  const body = await response.json();
+  if (!response.ok) return say(body.error ?? "The board could not load.", true);
+  data = body;
+  say(`Checked ${new Date(data.at).toLocaleTimeString()}`);
+  draw();
+}
+const post = async (path, body) => (await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+
+// Wallet Standard: every wallet in this browser announces itself; the first that can sign a Solana transaction is used.
+const wallets = [];
+const api = Object.freeze({ register: (...found) => { wallets.push(...found); } });
+window.addEventListener("wallet-standard:register-wallet", (event) => event.detail(api));
+window.dispatchEvent(new CustomEvent("wallet-standard:app-ready", { detail: api }));
+const b64 = { to: (bytes) => btoa(String.fromCharCode(...bytes)), from: (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0)) };
+
+async function connect() {
+  wallet = wallets.find((w) => w.features["solana:signTransaction"] && w.features["standard:connect"]);
+  if (!wallet) return say("No Solana wallet found in this browser.", true);
+  const { accounts } = await wallet.features["standard:connect"].connect();
+  account = accounts[0];
+  draw();
+}
+async function pay() {
+  busy = true; draw();
+  try {
+    say("Building the round…");
+    const built = await post("/api/payout/build", { payer: account.address });
+    if (built.error) return say(built.error, true);
+    if (built.rounds.length === 0) return say("Nothing to pay from this wallet this round.");
+    say(`Sign ${built.rounds.length} transaction${built.rounds.length === 1 ? "" : "s"} in your wallet…`);
+    const signed = await wallet.features["solana:signTransaction"].signTransaction(
+      ...built.rounds.map((r) => ({ account, transaction: b64.from(r.wire), chain: `solana:${data.network}` })));
+    for (const [i, round] of built.rounds.entries()) {
+      say(`Sending ${i + 1} of ${built.rounds.length}…`);
+      const result = await post("/api/payout/send", { id: round.id, signed: b64.to(signed[i].signedTransaction) });
+      if (result.error) return say(result.error, true);
+      say(`${i + 1} of ${built.rounds.length}: ${result.state}`);
+    }
+    await load();
+  } catch (error) { say(String(error?.message ?? error), true); }
+  finally { busy = false; draw(); }
+}
+
+document.addEventListener("click", async (event) => {
+  const el = event.target.closest("button");
+  if (!el) return;
+  if (el.id === "reload") load();
+  if (el.id === "connect") connect().catch((e) => say(String(e?.message ?? e), true));
+  if (el.id === "pay") pay();
+  if (el.dataset.switch) {
+    const off = el.dataset.to === "off";
+    if (off && !confirm("Switch this page off? It stops opening for visitors and its owner is left out of payouts.")) return;
+    const result = await post("/api/switch", { target: el.dataset.switch, blocked: off });
+    if (result.error) return say(result.error, true);
+    load();
+  }
+});
+window.addEventListener("hashchange", draw);
+draw();
+load();
+</script>
+</body>
+</html>

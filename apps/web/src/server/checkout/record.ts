@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { USDC_DECIMALS } from "@/lib/money";
 import type { OwnerRipRecord, RipRecord } from "./routes";
+import type { Payout } from "./store";
 
 const hash = (text: string) => createHash("sha256").update(text).digest();
 const json = (status: number, body: unknown) =>
@@ -8,10 +9,17 @@ const json = (status: number, body: unknown) =>
 
 type Owed = { rips: number; share: string };
 
+/** Undefined for the operator's own key; else the refusal: 404 on a server given no key, 401 for any other caller. */
+export function operatorKeyOk(request: Request, key: string | undefined): Response | undefined {
+  if (!key) return json(404, { error: "Not found." });
+  const given = request.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
+  if (!given || !timingSafeEqual(hash(given), hash(key))) return json(401, { error: "Wrong key." });
+}
+
 /**
  * The fee record for Kasor's operator: every paid checkout rip between two dates, and what each app and each token
  * page's owner is owed (a share of the Pack Fee, paid by hand), an owner's by page and by the date the pack was
- * reserved, as the owner's own report dates it. Only the running server can read it, as it alone holds the purchase records. Off without
+ * reserved, as the owner's own report dates it; then every payout recorded and each wallet's total paid. Only the running server can read it, as it alone holds the purchase records. Off without
  * `CHECKOUT_RECORD_KEY`; the Worker also refuses every `/api/internal/` route to a visitor.
  */
 export async function recordReply(
@@ -20,11 +28,12 @@ export async function recordReply(
     key: string | undefined;
     record: (app?: string) => Promise<RipRecord[]>;
     ownerRecord?: (owner?: string) => Promise<OwnerRipRecord[]>;
+    /** Every payout recorded, whatever the dates asked: what is still owed is all that was owed less all that was paid. */
+    payouts?: (payee?: string) => Payout[];
   },
 ): Promise<Response> {
-  if (!deps.key) return json(404, { error: "Not found." });
-  const given = request.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
-  if (!given || !timingSafeEqual(hash(given), hash(deps.key))) return json(401, { error: "Wrong key." });
+  const refused = operatorKeyOk(request, deps.key);
+  if (refused) return refused;
   const query = new URL(request.url).searchParams;
   const from = query.get("from") ? Date.parse(query.get("from") as string) : 0;
   const to = query.get("to") ? Date.parse(query.get("to") as string) : Number.POSITIVE_INFINITY;
@@ -50,5 +59,13 @@ export async function recordReply(
     pages[r.page] = add(pages[r.page], r.share);
     owedOwners[r.owner] = { ...add(owedOwners[r.owner], r.share), pages };
   }
-  return json(200, { rips, owed, ownerRips, owedOwners, decimals: USDC_DECIMALS });
+  const payouts = (deps.payouts?.(owner) ?? []).map((p) => ({
+    signature: p.signature,
+    payee: p.payee,
+    amount: p.amount.toString(),
+    recordedAt: p.recordedAt,
+  }));
+  const paid: Record<string, string> = {};
+  for (const p of payouts) paid[p.payee] = (BigInt(paid[p.payee] ?? 0) + BigInt(p.amount)).toString();
+  return json(200, { rips, owed, ownerRips, owedOwners, payouts, paid, decimals: USDC_DECIMALS });
 }

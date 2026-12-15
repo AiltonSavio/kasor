@@ -1046,6 +1046,11 @@ export function openPurchaseStore(options: { file: string; network: Network; now
 
     count: () => Number(one("SELECT count(*) AS c FROM purchases")?.c ?? 0),
 
+    /** Every pack paid for, oldest first: the operator's sales. */
+    paid(): Purchase[] {
+      return all("SELECT * FROM purchases WHERE payment = 'paid' ORDER BY created_at, rowid").map(toPurchase);
+    },
+
     startedSince(since: number): number {
       return Number(one("SELECT count(*) AS c FROM purchases WHERE created_at >= ?", since)?.c ?? 0);
     },

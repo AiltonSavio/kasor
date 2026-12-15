@@ -3,6 +3,13 @@ import { WSOL_MINT } from "@/lib/tokenVerdict";
 import { compressedCardOf } from "../purchases/delivery";
 import type { SaleRead, SwapRead } from "./routes";
 
+/** Version 1 transactions are on mainnet (seen 2026-12-10); asking for them also returns legacy and version 0 ones. */
+export const READ_TX = {
+  encoding: "json",
+  commitment: "finalized",
+  maxSupportedTransactionVersion: 1,
+} as const;
+
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json | undefined =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Json) : undefined;
@@ -10,8 +17,8 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => ty
 
 type TokenBalance = { owner?: string; mint?: string; uiTokenAmount?: { amount?: string; decimals?: number } };
 
-/** The parts of `getTransaction`'s `json` answer both checks read; undefined for an empty or malformed answer. */
-function readTransaction(result: unknown) {
+/** The parts of `getTransaction`'s `json` answer every check reads; undefined for an empty or malformed answer. */
+export function readTransaction(result: unknown) {
   const tx = obj(result);
   const meta = obj(tx?.meta);
   const message = obj(obj(tx?.transaction)?.message);

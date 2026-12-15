@@ -4,7 +4,7 @@ import type { RehearsedSwap } from "@/lib/checkout/session";
 import { rehearsedSwap, rehearses } from "@/lib/checkout/swapMode";
 import type { Network } from "@/lib/config";
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 export type Ending = "sold" | "kept" | "abandoned";
 
@@ -103,6 +103,8 @@ export type StoredSession = AppSession | PublicSession;
 
 /** The Pack Fee in basis points when a pack was reserved from a published page, and the page's owner then. */
 export type OwnerFee = { packFeeBps: number; owner: string };
+/** What one payout transaction paid one wallet, in USDC base units. */
+export type Payout = { signature: string; payee: string; amount: bigint; slot: bigint; recordedAt: number };
 /** One purchase a public session reserved, with the share recorded for it, if any. */
 export type BoundPurchase = {
   session: PublicSession;
@@ -280,6 +282,29 @@ ${V4_SWAP_ONCE}
 ${V5_PURCHASES}
 `;
 
+/**
+ * Version 6 adds two tables and changes none: what Kasor has paid each partner, one row for each wallet a payout
+ * transaction paid, and the pages, owners and tokens the operator has switched off.
+ */
+const TO_V6 = `
+CREATE TABLE payouts (
+  network TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  payee TEXT NOT NULL,
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  slot INTEGER NOT NULL,
+  recorded_at INTEGER NOT NULL,
+  PRIMARY KEY (network, signature, payee)
+);
+CREATE INDEX payouts_by_payee ON payouts (network, payee);
+CREATE TABLE blocked (
+  network TEXT NOT NULL,
+  target TEXT NOT NULL,
+  blocked_at INTEGER NOT NULL,
+  PRIMARY KEY (network, target)
+);
+`;
+
 const V2_COLUMNS =
   "id, network, app, reference, return_url, packs, always_sell, created_at, updated_at, purchase_id, ended, ended_at, " +
   "sale_signature, sale_amount, pending_sale, continued_in, claimed_at, deposit_token, pack_fee_bps, swap_signature, " +
@@ -455,7 +480,13 @@ function migrateToV5(db: DatabaseSync, file: string): void {
   const before = count();
   db.exec(`BEGIN; ${TO_V5}`);
   if (count() !== before) throw new Error("checkout file: version 5 did not keep every session");
-  db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`);
+  db.exec("PRAGMA user_version = 5; COMMIT;");
+}
+
+/** Version 6 only adds tables, so it needs no copy of the rows; the copy is the way back for a server of version 5. */
+function migrateToV6(db: DatabaseSync, file: string): void {
+  backUp(db, `${file}.v5.bak`);
+  db.exec(`BEGIN; ${TO_V6} PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`);
 }
 
 export type CheckoutStore = ReturnType<typeof openCheckoutStore>;
@@ -479,7 +510,7 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
     if (version === 0)
       db.exec(
         `BEGIN; ${SESSIONS_TABLE("sessions", V5_FEE)} ${V3_REST} ${TO_V4}
-         ${V5_PURCHASES}
+         ${V5_PURCHASES} ${TO_V6}
          PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`,
       );
     else if (version > SCHEMA_VERSION)
@@ -489,6 +520,7 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
       if (version <= 2) migrateToV3(db, options.file);
       if (version <= 3) migrateToV4(db, options.file);
       if (version <= 4) migrateToV5(db, options.file);
+      if (version <= 5) migrateToV6(db, options.file);
     }
   } catch (error) {
     if (db.isTransaction) db.exec("ROLLBACK");
@@ -845,6 +877,70 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
     },
     claim(s: AppSession, now: number): boolean {
       return change(s, "claimed_at = ?, updated_at = ?", [now, now], "claimed_at IS NULL AND kind = 'app'");
+    },
+    /** Every purchase a session reserved, with the session it was reserved in. */
+    reserved(): { session: StoredSession; purchase: string }[] {
+      return db
+        .prepare(
+          `SELECT s.*, p.purchase_id AS bound_purchase FROM sessions s JOIN session_purchases p ON s.id = p.session
+           WHERE s.network = ? ORDER BY p.bound_at, p.rowid`,
+        )
+        .all(network)
+        .map((row) => ({ session: toSession(row as Row), purchase: String(row.bound_purchase) }));
+    },
+    /**
+     * Records what one payout transaction paid each wallet, all of it or none. A transaction already recorded changes
+     * nothing: it pays once however often it is reported.
+     */
+    recordPayout(signature: string, paid: { payee: string; amount: bigint }[], slot: bigint, now: number) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const add = db.prepare(
+          `INSERT OR IGNORE INTO payouts (network, signature, payee, amount, slot, recorded_at) VALUES (?, ?, ?, ?, ?, ?)`,
+        );
+        for (const { payee, amount } of paid) add.run(network, signature, payee, amount, slot, now);
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    /** Every payout recorded, newest first; one wallet's when named. */
+    payouts(payee?: string): Payout[] {
+      return db
+        .prepare(
+          `SELECT * FROM payouts WHERE network = ? ${payee ? "AND payee = ?" : ""} ORDER BY recorded_at DESC, rowid DESC`,
+        )
+        .all(network, ...(payee ? [payee] : []))
+        .map((r) => ({
+          signature: String(r.signature),
+          payee: String(r.payee),
+          amount: BigInt(r.amount as bigint),
+          slot: BigInt(r.slot as bigint),
+          recordedAt: Number(r.recorded_at),
+        }));
+    },
+    paidTo(payee: string): bigint {
+      const row = db
+        .prepare("SELECT coalesce(sum(amount), 0) AS paid FROM payouts WHERE network = ? AND payee = ?")
+        .get(network, payee) as { paid: bigint };
+      return BigInt(row.paid);
+    },
+    /** Switches a page, an owner's wallet or a token's mint off, or back on. */
+    setBlocked(target: string, blocked: boolean, now: number) {
+      if (blocked)
+        db.prepare("INSERT OR IGNORE INTO blocked (network, target, blocked_at) VALUES (?, ?, ?)").run(
+          network,
+          target,
+          now,
+        );
+      else db.prepare("DELETE FROM blocked WHERE network = ? AND target = ?").run(network, target);
+    },
+    blocked(): string[] {
+      return db
+        .prepare("SELECT target FROM blocked WHERE network = ? ORDER BY blocked_at, rowid")
+        .all(network)
+        .map((r) => String(r.target));
     },
     close() {
       db.close();
