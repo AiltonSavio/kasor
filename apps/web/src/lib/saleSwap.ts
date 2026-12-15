@@ -15,15 +15,23 @@ import {
   createTransactionMessage,
   getTransactionEncoder,
   type Instruction,
+  isSolanaError,
   pipe,
+  SOLANA_ERROR__TRANSACTION__TOO_MANY_ACCOUNT_ADDRESSES,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
 import { CcError, parseCustodyQuote } from "./cc";
 import { COLLECTION, NETWORKS, type Network } from "./config";
 import { fitSwap, SwapTooLarge } from "./swapFit";
-import { COMPUTE_BUDGET, type SwapInstructions, type SwapQuote, SwapRefused } from "./tokenSwap";
-import { MAX_TRANSACTION_BYTES } from "./txs";
+import {
+  COMPUTE_BUDGET,
+  computeBudgetInstruction,
+  type SwapInstructions,
+  type SwapQuote,
+  SwapRefused,
+} from "./tokenSwap";
+import { assertFits, TransactionTooLarge } from "./txs";
 
 const CC_BUYBACK_PROGRAM = "CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF";
 const CC_POLICY = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
@@ -33,11 +41,15 @@ const INSTRUCTIONS_SYSVAR = address("Sysvar1nstructions1111111111111111111111111
 const MEMO_PROGRAM = address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
 /** `authorize_and_pay`'s Anchor discriminator. */
 const AUTHORIZE_AND_PAY = [196, 1, 233, 204, 98, 232, 22, 54];
-/** The whole transaction's compute limit: the sale ran at about 73,000 units and a swap at up to 110,000 on mainnet. */
-const SALE_SWAP_UNITS = 1_400_000;
+/**
+ * The whole transaction's compute limit: the sale ran at about 73,000 units and a swap at up to 110,000 on mainnet.
+ * The priority fee is Jupiter's unit price times this, so it is no larger than the runs need twice over.
+ */
+const SALE_SWAP_UNITS = 400_000;
 /** A Quote must outlive the wallet's approval and the send. */
 const QUOTE_MARGIN_SECS = 60;
-/** Jupiter's route caps tried, widest first; none is Jupiter's best route. */
+const U64_MAX = 0xffff_ffff_ffff_ffffn;
+/** Jupiter's route caps tried, widest first: no cap (its best route), then narrower ones. */
 const ROUTE_CAPS = [undefined, 40, 30, 24, 20] as const;
 
 /** Collector Crypt's Quote for a sale its holder builds: every account `authorize_and_pay` is handed. */
@@ -76,6 +88,8 @@ export function parseSaleQuote(
   if (q.tokenProgram !== TOKEN_PROGRAM_ADDRESS) throw bad("names another token program");
   if (q.ed25519Instruction.programId !== ED25519_PROGRAM) throw bad("is checked by another program");
   if (!/^[1-9]\d*$/.test(q.price) || !/^\d+$/.test(q.quoteId)) throw bad("has no price");
+  if (BigInt(q.price) > U64_MAX || BigInt(q.quoteId) > U64_MAX) throw bad("has a figure out of range");
+  if (!Number.isSafeInteger(q.expiresAt)) throw bad("has no end");
   if (q.expiresAt < at.now + QUOTE_MARGIN_SECS) throw bad("has run out");
   return {
     price: BigInt(q.price),
@@ -197,20 +211,6 @@ async function saleInstructions(
   ];
 }
 
-function computeBudget(units: number, unitPrice: bigint): Instruction[] {
-  const limit = new Uint8Array(5);
-  limit[0] = 2;
-  new DataView(limit.buffer).setUint32(1, units, true);
-  const price = new Uint8Array(9);
-  price[0] = 3;
-  new DataView(price.buffer).setBigUint64(1, unitPrice, true);
-  const program = address(COMPUTE_BUDGET);
-  return [
-    { programAddress: program, data: limit },
-    { programAddress: program, data: price },
-  ];
-}
-
 /** The sale cannot share a transaction with the swap: its route is too large, or the Card is not a Core Card. */
 export class SaleSwapUnfit extends SwapRefused {
   constructor(message = "This sale and its swap do not fit one transaction.") {
@@ -243,6 +243,8 @@ export type SaleSwap = {
   /** The transaction for the seller to sign: nothing else signs it. */
   bytes: Uint8Array;
   lastValidBlockHeight: bigint;
+  /** When Collector Crypt's Quote inside it runs out, in Unix seconds: it must land before then. */
+  quoteExpiresAt: number;
   /** What the sale pays, in USDC base units: all of it is swapped. */
   sale: bigint;
   /** What the swap is quoted to pay, and the least it may pay, in the token's base units. */
@@ -261,9 +263,8 @@ export async function saleSwapBytes(
   deps: SaleSwapDeps,
 ): Promise<SaleSwap> {
   const quote = await deps.saleQuote(input.card, input.seller);
-  if (quote.standard !== "core") throw new SaleSwapUnfit();
-  if (quote.expiresAt < deps.now() + QUOTE_MARGIN_SECS)
-    throw new SwapRefused("The buyback quote has run out. Try again.");
+  // Jupiter quotes mainnet's USDC alone: elsewhere the two halves would not be of one network.
+  if (deps.network !== "mainnet" || quote.standard !== "core") throw new SaleSwapUnfit();
   const sale = await saleInstructions(
     input.card,
     input.seller,
@@ -300,28 +301,37 @@ export async function saleSwapBytes(
             (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
             (m) =>
               appendTransactionMessageInstructions(
-                [...computeBudget(SALE_SWAP_UNITS, swap.unitPrice), ...sale, ...swap.instructions],
+                [
+                  computeBudgetInstruction(2, BigInt(SALE_SWAP_UNITS)),
+                  computeBudgetInstruction(3, swap.unitPrice),
+                  ...sale,
+                  ...swap.instructions,
+                ],
                 m,
               ),
             (m) => compressTransactionMessageUsingAddressLookupTables(m, tables),
           );
-          let bytes: Uint8Array;
+          let compiled: ReturnType<typeof compileTransaction>;
           try {
-            bytes = new Uint8Array(getTransactionEncoder().encode(compileTransaction(message)));
-          } catch {
-            // more accounts than a transaction can name
-            throw new SwapTooLarge();
+            compiled = compileTransaction(message);
+          } catch (error) {
+            if (isSolanaError(error, SOLANA_ERROR__TRANSACTION__TOO_MANY_ACCOUNT_ADDRESSES))
+              throw new TransactionTooLarge();
+            throw error;
           }
-          if (bytes.length > MAX_TRANSACTION_BYTES) throw new SwapTooLarge();
+          const bytes = assertFits(new Uint8Array(getTransactionEncoder().encode(compiled)));
           return bytes;
         },
       },
       ROUTE_CAPS,
     );
     const swapQuote = fitted.quote as SwapQuote & { outAmount: bigint };
+    if (quote.expiresAt < deps.now() + QUOTE_MARGIN_SECS)
+      throw new SwapRefused("The buyback quote has run out. Try again.");
     return {
       bytes: fitted.bytes,
       lastValidBlockHeight,
+      quoteExpiresAt: quote.expiresAt,
       sale: quote.price,
       outAmount: swapQuote.outAmount,
       minOut: swapQuote.receiveMin,

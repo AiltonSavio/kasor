@@ -8,7 +8,6 @@ import {
   createNoopSigner,
   createTransactionMessage,
   getTransactionEncoder,
-  type Instruction,
   pipe,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
@@ -17,7 +16,7 @@ import { rpc } from "@/lib/chain";
 import { USDC_MINT } from "@/lib/config";
 import { loadLookupTables, TABLE_UNREADABLE } from "@/lib/lookupTable";
 import { fitSwap } from "@/lib/swapFit";
-import { COMPUTE_BUDGET, type SwapQuote, SwapRefused, swapInstructions } from "@/lib/tokenSwap";
+import { computeBudgetInstruction, type SwapQuote, SwapRefused, swapInstructions } from "@/lib/tokenSwap";
 import { assertFits } from "@/lib/txs";
 import type { SplitSummary } from "./types";
 
@@ -25,15 +24,6 @@ import type { SplitSummary } from "./types";
 export const JOIN_SPLIT_UNITS = 60_000;
 
 type Lifetime = Parameters<typeof setTransactionMessageLifetimeUsingBlockhash>[0];
-
-function budget(tag: 2 | 3, value: bigint): Instruction {
-  const data = new Uint8Array(tag === 2 ? 5 : 9);
-  const view = new DataView(data.buffer);
-  data[0] = tag;
-  if (tag === 2) view.setUint32(1, Number(value), true);
-  else view.setBigUint64(1, value, true);
-  return { programAddress: address(COMPUTE_BUDGET), data };
-}
 
 const latest = async (): Promise<Lifetime> =>
   (await rpc.getLatestBlockhash({ commitment: "confirmed" }).send()).value;
@@ -81,7 +71,12 @@ export async function swapSeatBytes(
     (m) => setTransactionMessageLifetimeUsingBlockhash(lifetime, m),
     (m) =>
       appendTransactionMessageInstructions(
-        [budget(2, BigInt(units)), budget(3, microLamports), ...swap.instructions, join],
+        [
+          computeBudgetInstruction(2, BigInt(units)),
+          computeBudgetInstruction(3, microLamports),
+          ...swap.instructions,
+          join,
+        ],
         m,
       ),
     (m) => compressTransactionMessageUsingAddressLookupTables(m, tables),

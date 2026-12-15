@@ -1,4 +1,4 @@
-import { type SwapQuote, SwapRefused } from "./tokenSwap";
+import { SwapBusy, type SwapQuote, SwapRefused } from "./tokenSwap";
 import { TransactionTooLarge } from "./txs";
 
 /** The route caps (Jupiter's `maxAccounts`) tried, widest first, for a swap that shares one transaction with a Kasor step. */
@@ -17,7 +17,7 @@ export async function fitSwap<C extends number | undefined = number>(
   beside: string,
   deps: {
     quote: (maxAccounts: C) => Promise<SwapQuote>;
-    /** Throws `TransactionTooLarge` or `SwapTooLarge` when the route does not fit. */
+    /** Throws `TransactionTooLarge` when the route does not fit. */
     build: (quote: SwapQuote) => Promise<Uint8Array>;
   },
   caps: readonly C[] = SWAP_ROUTE_CAPS as unknown as readonly C[],
@@ -30,15 +30,17 @@ export async function fitSwap<C extends number | undefined = number>(
     try {
       quote = await deps.quote(cap);
     } catch (error) {
-      if (tooLarge) throw new SwapTooLarge(withoutTable?.message ?? TOO_LARGE);
+      // A narrower cap with no route means no route fits; a busy or failed read says nothing about fit.
+      if (tooLarge && error instanceof SwapRefused && !(error instanceof SwapBusy))
+        throw new SwapTooLarge(withoutTable?.message ?? TOO_LARGE);
       throw error;
     }
     try {
       return { quote, bytes: await deps.build(quote) };
     } catch (error) {
-      if (!(error instanceof TransactionTooLarge) && !(error instanceof SwapTooLarge)) throw error;
+      if (!(error instanceof TransactionTooLarge)) throw error;
       tooLarge = true;
-      if (error instanceof TransactionTooLarge) withoutTable = error.withoutTable;
+      withoutTable = error.withoutTable;
     }
   }
   throw new SwapTooLarge(withoutTable?.message ?? TOO_LARGE);

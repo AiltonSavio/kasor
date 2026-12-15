@@ -288,7 +288,7 @@ it("names the amount of the token on the gold Sell, the dollars beside it, the U
   expect(text()).not.toContain("Selling is final");
 });
 
-it("says nothing about a failed swap where the sale is one approval, and says two approvals where it takes two", async () => {
+it("says nothing about a failed swap on devnet, where one approval sells, and says two approvals where the sale takes two", async () => {
   net.swapsHere = false;
   await mount();
   expect(gold()?.querySelector(".btn-label")?.textContent).toBe("Sell for 1,634,000 BONK");
@@ -313,7 +313,7 @@ it("makes the USDC sale the gold action when no sale for the token can be offere
 it("leaves out the token sale when the token lost its market on mainnet", async () => {
   packState = "unavailable";
   await mount();
-  expect(text()).not.toContain("BONK Sell");
+  expect(button("Sell for BONK")).toBeUndefined();
   expect(gold()).toBe(button("Sell for $31"));
   expect(text()).toContain("No swap into this token is available right now. You keep the USDC.");
 });
@@ -481,7 +481,7 @@ it("offers no token sale on devnet for a token with no price", async () => {
   net.swapsHere = false;
   worthAmount = "0";
   await mount();
-  expect(text()).not.toContain("Sell for BONK");
+  expect(button("Sell for BONK")).toBeUndefined();
   // with no sale for the token, the USDC sale is the main action
   expect(gold()).toBe(button("Sell for $31"));
 });

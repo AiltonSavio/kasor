@@ -18,7 +18,7 @@ import {
   SaleSwapUnfit,
   saleSwapBytes,
 } from "@/lib/saleSwap";
-import { SwapRefused } from "@/lib/tokenSwap";
+import { SwapBusy, SwapRefused } from "@/lib/tokenSwap";
 
 const USDC = NETWORKS.mainnet.usdcMint;
 const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
@@ -224,7 +224,76 @@ describe("a Card's sale and the swap of its USDC, one transaction", () => {
         ],
       }),
     });
-    await expect(saleSwapBytes({ card: CARD, seller, mint: BONK }, deps)).rejects.toBeInstanceOf(SwapRefused);
+    await expect(saleSwapBytes({ card: CARD, seller, mint: BONK }, deps)).rejects.toThrow(
+      new SwapRefused("The swap could not be built. Try again."),
+    );
+  });
+});
+
+describe("what stops one transaction", () => {
+  it("is unfit past 64 accounts even when lookup tables keep it under the byte limit", async () => {
+    const swap = await swapOf(60);
+    const table = address("7Np41oeYqPefeNQEHSv1UDhYrehxin3NStELsSKCT4K2");
+    const { seller, deps } = await world({
+      swapInstructions: async () => ({ ...swap, tables: [table] }),
+      tables: async () => ({
+        [table]: (swap.instructions[0].accounts ?? []).map((a) => a.address),
+      }),
+    });
+    await expect(saleSwapBytes({ card: CARD, seller, mint: BONK }, deps)).rejects.toBeInstanceOf(
+      SaleSwapUnfit,
+    );
+  });
+
+  it("passes on a busy Jupiter after a route too large: that says nothing about fit", async () => {
+    const big = await swapOf(30);
+    const { seller, deps } = await world({
+      quoteBuy: async ({ usdc, maxAccounts }) => {
+        if (maxAccounts !== undefined) throw new SwapBusy("Swaps are busy right now. Try again in a moment.");
+        return {
+          mode: "ExactIn",
+          spendMax: usdc,
+          receiveMin: 990n,
+          outAmount: 1_000n,
+          impact: 0.001,
+          raw: {},
+        };
+      },
+      swapInstructions: async () => big,
+    });
+    const error = await saleSwapBytes({ card: CARD, seller, mint: BONK }, deps).catch((e) => e);
+    expect(error).toBeInstanceOf(SwapBusy);
+    expect(error).not.toBeInstanceOf(SaleSwapUnfit);
+  });
+
+  it("refuses a Quote that ran out while the route was fitted, and says when the built one ends", async () => {
+    let at = NOW;
+    const slow = await world({
+      now: () => at,
+      swapInstructions: async () => {
+        at = NOW + 560;
+        return swapOf(4);
+      },
+    });
+    await expect(saleSwapBytes({ card: CARD, seller: slow.seller, mint: BONK }, slow.deps)).rejects.toThrow(
+      "The buyback quote has run out. Try again.",
+    );
+    const { seller, deps } = await world();
+    expect((await saleSwapBytes({ card: CARD, seller, mint: BONK }, deps)).quoteExpiresAt).toBe(NOW + 600);
+  });
+
+  it("asks for 400,000 units, so Jupiter's unit price buys no more than that", async () => {
+    const { seller, deps } = await world();
+    const tx = read((await saleSwapBytes({ card: CARD, seller, mint: BONK }, deps)).bytes);
+    const limit = new DataView(new Uint8Array(tx.instructions[0].data ?? []).buffer);
+    expect([limit.getUint8(0), limit.getUint32(1, true)]).toEqual([2, 400_000]);
+  });
+
+  it("builds nothing off mainnet, where Jupiter quotes another USDC", async () => {
+    const { seller, deps } = await world({ network: "devnet" });
+    await expect(saleSwapBytes({ card: CARD, seller, mint: BONK }, deps)).rejects.toBeInstanceOf(
+      SaleSwapUnfit,
+    );
   });
 });
 
@@ -233,14 +302,25 @@ describe("a Quote for a sale Kasor builds", () => {
     parseSaleQuote(200, quoteBody(over), { network: "mainnet", now: NOW });
 
   it.each([
-    ["pays in another mint", { paymentMint: BONK }],
-    ["names another program", { ccProgram: JUPITER }],
-    ["names another token program", { tokenProgram: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" }],
-    ["is checked by another program", { ed25519Instruction: { programId: JUPITER, data: "AA==" } }],
-    ["pays nothing", { price: "0" }],
-    ["runs out within the minute", { expiresAt: NOW + 30 }],
-    ["lacks its treasury", { treasury: undefined }],
-  ])("is refused when it %s", (_, over) => {
-    expect(() => parse(over)).toThrow();
+    ["pays in another mint", { paymentMint: BONK }, "pays in another token"],
+    ["names another program", { ccProgram: JUPITER }, "names another program"],
+    [
+      "names another token program",
+      { tokenProgram: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" },
+      "names another token program",
+    ],
+    [
+      "is checked by another program",
+      { ed25519Instruction: { programId: JUPITER, data: "AA==" } },
+      "is checked by another program",
+    ],
+    ["pays nothing", { price: "0" }, "has no price"],
+    ["names a price past 64 bits", { price: "18446744073709551616" }, "has a figure out of range"],
+    ["names a quote id past 64 bits", { quoteId: "18446744073709551616" }, "has a figure out of range"],
+    ["ends at a fraction of a second", { expiresAt: NOW + 600.5 }, "has no end"],
+    ["runs out within the minute", { expiresAt: NOW + 30 }, "has run out"],
+    ["lacks its treasury", { treasury: undefined }, "is missing treasury"],
+  ])("is refused when it %s", (_, over, why) => {
+    expect(() => parse(over)).toThrow(`The buyback quote ${why}`);
   });
 });

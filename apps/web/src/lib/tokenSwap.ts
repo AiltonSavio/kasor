@@ -228,6 +228,16 @@ export async function swapTransaction(
 
 export const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
 
+/** A compute budget instruction: tag 2 sets the unit limit, tag 3 the price of a unit in micro-lamports. */
+export function computeBudgetInstruction(tag: 2 | 3, value: bigint): Instruction {
+  const data = new Uint8Array(tag === 2 ? 5 : 9);
+  const view = new DataView(data.buffer);
+  data[0] = tag;
+  if (tag === 2) view.setUint32(1, Number(value), true);
+  else view.setBigUint64(1, value, true);
+  return { programAddress: address(COMPUTE_BUDGET), data };
+}
+
 export type SwapInstructions = {
   instructions: Instruction[];
   /** The compute units Jupiter measured the swap at. */
