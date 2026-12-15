@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadTexture } from "../src/components/rip3d/entry";
 import { Rip3D, type Rip3DProps } from "../src/components/rip3d/Rip3D";
-import { BURST_MS, HOLD_AT_MS } from "../src/lib/rip3d/timeline";
+import { ART_WAIT_MS, BURST_MS, HOLD_AT_MS } from "../src/lib/rip3d/timeline";
 
 const endSwipe = vi.fn();
 const openPack = vi.fn();
@@ -258,13 +258,33 @@ it("does not strand a delivered Card behind a stalled Pack scene", async () => {
   }
 });
 
-it("releases a ready screen at the delivery hold without starting another texture wait", async () => {
-  const onHandOver = vi.fn();
-  await render(props({ stage: "opening", onHandOver }));
+type Manual = { advance: (ms: number) => void; scene: { elapsedAfterTear: number; hasCard?: boolean } };
+const heldAtTheHold = async (onHandOver: () => void) => {
+  await render(props({ stage: "opening", manual: true, onHandOver }));
   await vi.waitFor(() => expect(calls.tearable.at(-1)).toBe(true));
-  const scene = (window as unknown as { __rip3d: { scene: { elapsedAfterTear: number } } }).__rip3d.scene;
-  scene.elapsedAfterTear = HOLD_AT_MS;
-  await render(props({ stage: "delivered", landingReady: true, onHandOver }));
+  const rip = (window as unknown as { __rip3d: Manual }).__rip3d;
+  rip.scene.elapsedAfterTear = HOLD_AT_MS;
+  await render(props({ stage: "delivered", manual: true, landingReady: true, onHandOver }));
+  return rip;
+};
+
+it("holds a torn Pack for the Card's art when the Card's screen is ready first, so the burst still plays", async () => {
+  const onHandOver = vi.fn();
+  const rip = await heldAtTheHold(onHandOver);
+  act(() => rip.advance(16));
+  act(() => rip.advance(ART_WAIT_MS - 100));
+  expect(host.querySelector("canvas")).not.toBeNull();
+  rip.scene.hasCard = true;
+  act(() => rip.advance(ART_WAIT_MS));
+  expect(host.querySelector("canvas")).not.toBeNull();
+  expect(onHandOver).not.toHaveBeenCalled();
+});
+
+it("lets the Card's screen take over when the art stays away past the wait at the hold", async () => {
+  const onHandOver = vi.fn();
+  const rip = await heldAtTheHold(onHandOver);
+  act(() => rip.advance(16));
+  act(() => rip.advance(ART_WAIT_MS));
   await vi.waitFor(() => expect(host.querySelector("canvas")).toBeNull(), { timeout: 500 });
   await vi.waitFor(() => expect(onHandOver).toHaveBeenCalledOnce());
 });
