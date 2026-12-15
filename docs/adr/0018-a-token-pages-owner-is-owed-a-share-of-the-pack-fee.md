@@ -4,15 +4,21 @@ Date: 2026-12-15
 
 ## Context
 
-An App is owed half of Kasor's Pack Fee on every pack ripped through its checkout (ADR 0015). A token's owner who
+An App was owed half of Kasor's Pack Fee on every pack ripped through its checkout (ADR 0015). A token's owner who
 publishes a page for it had no such share, so nothing but goodwill made them send people to it.
 
-Kasor is paid its 2% Pack Fee in two halves: one when a pack is bought, one only if its Card is sold back. Kasor
-keeps the first and owes the page's owner the second.
+Kasor is paid its 2% Pack Fee in two halves: one when a pack is bought, one only if its Card is sold back. Owing a
+partner the whole 1% on every rip leaves Kasor nothing on a Card that is kept; owing it only on a sale leaves the
+partner nothing on one.
 
-Ben publishes a page for FROG. Ana opens it, rips a $25 Pack and sells the Card for FROG. Kasor is paid $0.25 for the
-purchase and $0.25 for the sale; Ben is owed the second $0.25. Had Ana kept the Card, Kasor would be paid $0.25 and
-Ben owed nothing.
+## The split
+
+Each half Kasor is paid is split down the middle with the partner the pack came through: the App whose checkout it
+was ripped in, or the owner of the published token page it was opened from. This replaces the App's earlier rule.
+
+Ben publishes a page for FROG. Ana opens it and rips a $25 Pack: Kasor is paid $0.25 and owes Ben $0.125. Ana sells
+the Card for FROG: Kasor is paid another $0.25 and owes Ben another $0.125. Sold, each has $0.25; kept, each has
+$0.125. Neither is ever owed a share of a half Kasor was not paid.
 
 ## Decision
 
@@ -25,15 +31,14 @@ the App's.
 or a new owner taking it over changes nothing already recorded. An owner who rips from their own page is owed their
 share like anyone's rip: it is part of Kasor's fee, never more than it.
 
-**Per reserved pack, not per session.** A session whose pack expired may reserve another. The fee is kept on each
-row of `session_purchases`, so the pack whose Card is sold owes the owner it was reserved under, whatever the session
-reserved before it.
+**Per reserved pack, not per session.** A session whose pack expired may reserve another, and the first may still be
+paid late. The fee is kept on each row of `session_purchases`, so each pack owes the owner it was reserved under.
 
-**Owed only when the Card is sold through the checkout.** The pack must be paid and delivered, and its session must
-have ended sold, which the checkout reads from the chain (ADR 0015). A Card kept, a payment not yet proven or a pack
-refunded owes nothing, so Kasor never owes a share it was not paid. A Card kept and sold back elsewhere later is not
-seen by the checkout and owes nothing. The owner's own report counts by the same rule and both date a pack by its
-reservation, so the "Earned" figure an owner sees is the sum of the operator's record for that owner and page.
+**When each part is owed.** The rip's part once the pack is paid and delivered; a payment not yet proven or a pack
+refunded owes nothing. The sale's part once the pack's session has ended sold, which the checkout reads from the
+chain (ADR 0015). A Card kept and sold back elsewhere later is not seen by the checkout and adds nothing. The owner's
+own report counts by the same rules and both date a pack by its reservation, so the "Earned" figure an owner sees is
+the sum of the operator's record for that owner and page.
 
 **Paid by hand**, as an App's share is, from the operator's record (`scripts/checkout-fees.ts`), which lists each
 pack and totals by owner and page.

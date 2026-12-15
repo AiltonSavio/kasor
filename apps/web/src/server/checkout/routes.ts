@@ -22,7 +22,7 @@ import { createLimiter, limitMessage } from "@/server/limiter";
 import type { Hold } from "@/server/purchases/store";
 import { visitorAddress } from "@/server/visitor";
 import { type CheckoutApp, keyMatches, returnAllowed } from "./apps";
-import { feeOf, PACK_FEE_BPS, PAGE_OWNER_SHARE_BPS } from "./fees";
+import { feeOf, owedOf, PACK_FEE_BPS, PAGE_OWNER_SHARE_BPS } from "./fees";
 import { CHECKOUT_OFF, type Refusal, refusal } from "./refusal";
 import { messageHashOf, signedByWallet } from "./signed";
 import type { AppSession, CheckoutStore, Pending, PublicSession, StoredSession } from "./store";
@@ -71,7 +71,10 @@ export type SwapRead = {
   slot?: bigint | null;
 };
 
-/** One paid rip through an app's checkout, as the fee record lists it. Amounts are USDC base units. */
+/**
+ * One paid rip through an app's checkout, as the fee record lists it. Amounts are USDC base units; `share` is what the
+ * app is owed now: the rip's part, and the sale's once `state` is sold.
+ */
 export type RipRecord = {
   app: string;
   session: string;
@@ -88,8 +91,9 @@ export type RipRecord = {
 };
 
 /**
- * One pack reserved from a published token page whose Card was sold through the checkout, as the fee record lists it
- * for the page's owner: the same packs, by the same date, as the owner's own report counts.
+ * One pack reserved from a published token page, paid for and delivered, as the fee record lists it for the page's
+ * owner: the same packs, by the same date, as the owner's own report counts. `saleSignature` is set once the Card is
+ * sold through the checkout, which adds the sale's part to `share`.
  */
 export type OwnerRipRecord = Omit<RipRecord, "app" | "reference"> & {
   owner: string;
@@ -97,7 +101,7 @@ export type OwnerRipRecord = Omit<RipRecord, "app" | "reference"> & {
   source: "page" | "button";
   purchase: string;
   reservedAt: number;
-  saleSignature: string;
+  saleSignature: string | null;
 };
 
 export type CheckoutDeps = {
@@ -1268,7 +1272,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       // A rip bound before the fee record carries no rate: it owes nothing.
       const packFeeBps = s.packFeeBps;
       if (packFeeBps === null) continue;
-      const { packFee, share } = feeOf(purchase.price, packFeeBps);
+      const fee = feeOf(purchase.price, packFeeBps);
       rows.push({
         app: s.app,
         session: s.id,
@@ -1279,8 +1283,8 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         price: purchase.price.toString(),
         paymentSignature: purchase.signature,
         packFeeBps,
-        packFee: packFee.toString(),
-        share: share.toString(),
+        packFee: fee.packFee.toString(),
+        share: owedOf(fee, s.ended === "sold").toString(),
         state: stateOf(s, purchase),
       });
     }
@@ -1288,18 +1292,18 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   }
 
   /**
-   * The packs reserved from published token pages whose Card was sold through the checkout, newest first: each with
-   * the share its page's owner is owed. Kasor is paid the second half of its Pack Fee only when a Card is sold back,
-   * and that half is the owner's: a Card kept, a payment still unproven or a pack refunded owes nothing.
+   * The packs reserved from published token pages, paid for and delivered, newest first: each with the share its
+   * page's owner is owed, the rip's part and, once the Card is sold through the checkout, the sale's. A payment still
+   * unproven or a pack refunded owes nothing.
    */
   async function ownerRecord(owner?: string): Promise<OwnerRipRecord[]> {
     const rows: OwnerRipRecord[] = [];
     for (const { session: s, purchase: purchaseId, boundAt, fee } of store.ownerFees(owner)) {
       const purchase = await deps.purchaseOf(purchaseId);
       if (purchase?.payment !== "paid" || !purchase.delivered || purchase.price === null) continue;
-      if (s.ended !== "sold" || !s.saleSignature || s.purchaseId !== purchaseId) continue;
       if (!fee || !s.page || s.source === "direct") continue;
-      const { packFee, share } = feeOf(purchase.price, fee.packFeeBps, PAGE_OWNER_SHARE_BPS);
+      const sold = s.ended === "sold" && !!s.saleSignature && s.purchaseId === purchaseId;
+      const owed = feeOf(purchase.price, fee.packFeeBps, PAGE_OWNER_SHARE_BPS);
       rows.push({
         owner: fee.owner,
         page: s.page.id,
@@ -1312,10 +1316,10 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         pack: purchase.packType,
         price: purchase.price.toString(),
         paymentSignature: purchase.signature,
-        saleSignature: s.saleSignature,
+        saleSignature: sold ? s.saleSignature : null,
         packFeeBps: fee.packFeeBps,
-        packFee: packFee.toString(),
-        share: share.toString(),
+        packFee: owed.packFee.toString(),
+        share: owedOf(owed, sold).toString(),
         state: stateOf(s, purchase),
       });
     }

@@ -27,12 +27,12 @@ const SITE = "https://devnet.kasor.app";
 describe("the developer page's Markdown, for people and coding agents", () => {
   const md = checkoutGuideMarkdown(SITE);
 
-  it("opens with the page's title and lead, and says who it suits and who it does not, and the share: half of the Pack Fee, $0.25 on a $25 Pack", () => {
+  it("opens with the page's title and lead, and says who it suits and who it does not, and the share: half of the Pack Fee in two halves, $0.25 on a $25 Pack whose Card is sold", () => {
     expect(md.startsWith(`# ${GUIDE.title}\n\n${GUIDE.lead}\n`)).toBe(true);
     expect(md).toContain("**Who it suits:** Apps that earn on what players do after they deposit");
     expect(md).toContain("**Who it does not:** Apps that sell a fixed-price item.");
     expect(md).toContain(
-      "1% of the Pack price. That's half of Kasor's Pack Fee on every Pack ripped through your button, or $0.25 on a $25 Pack.",
+      "1% of the Pack price, in two halves. That's half of Kasor's Pack Fee on every Pack ripped through your button: half of it for the rip and half when its Card is sold, or $0.25 on a $25 Pack whose Card is sold.",
     );
   });
 

@@ -3,14 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { feeOf, PACK_FEE_BPS, PAGE_OWNER_SHARE_BPS } from "@/server/checkout/fees";
+import { feeOf, owedOf, PACK_FEE_BPS, PAGE_OWNER_SHARE_BPS } from "@/server/checkout/fees";
 import { recordReply } from "@/server/checkout/record";
 import { type CheckoutPurchase, createCheckoutRoutes, type OwnerRipRecord } from "@/server/checkout/routes";
 import { openCheckoutStore } from "@/server/checkout/store";
 import { V4 } from "./helpers/checkoutV4";
 
-// Ben published a page for FROG. Ana opens it and rips a $25 Pack: Ben is owed half the Pack Fee, $0.25, recorded
-// with the session at the reservation and paid by hand from the operator's record.
+// Ben published a page for FROG. Ana opens it and rips a $25 Pack: Ben is owed $0.125 for the rip and another
+// $0.125 once Ana sells the Card, half of each half of the Pack Fee Kasor is paid, recorded with the reservation and
+// paid by hand from the operator's record.
 const T0 = 1_800_000_000_000;
 const ANA = "8xAnA1111111111111111111111111111111111111";
 const BEN = "9xBen2222222222222222222222222222222222222";
@@ -100,16 +101,24 @@ function world() {
 }
 
 describe("the share of the Pack Fee", () => {
-  it("is half the 2% fee for a page's owner: exactly $0.25 on a $25 Pack, in whole base units", () => {
-    expect(feeOf(25_000_000n, PACK_FEE_BPS, PAGE_OWNER_SHARE_BPS)).toEqual({
-      packFee: 500_000n,
-      share: 250_000n,
-    });
+  it("is half the 2% fee, owed in two exact parts: $0.125 for the rip and $0.125 for the sale of a $25 Pack", () => {
+    const fee = feeOf(25_000_000n, PACK_FEE_BPS, PAGE_OWNER_SHARE_BPS);
+    expect(fee).toEqual({ packFee: 500_000n, share: 250_000n, atRip: 125_000n, atSale: 125_000n });
+    expect(owedOf(fee, false)).toBe(125_000n);
+    expect(owedOf(fee, true)).toBe(250_000n);
     expect(feeOf(99_990_000n, PACK_FEE_BPS, PAGE_OWNER_SHARE_BPS)).toEqual({
       packFee: 1_999_800n,
       share: 999_900n,
+      atRip: 499_950n,
+      atSale: 499_950n,
     });
-    expect(feeOf(1n, PACK_FEE_BPS, PAGE_OWNER_SHARE_BPS)).toEqual({ packFee: 0n, share: 0n });
+  });
+
+  it("never owes more than the whole share: an odd base unit goes to the sale's part", () => {
+    const fee = feeOf(100n, PACK_FEE_BPS, PAGE_OWNER_SHARE_BPS);
+    expect(fee).toEqual({ packFee: 2n, share: 1n, atRip: 0n, atSale: 1n });
+    expect(owedOf(fee, true)).toBe(fee.share);
+    expect(feeOf(1n, PACK_FEE_BPS, PAGE_OWNER_SHARE_BPS)).toMatchObject({ packFee: 0n, share: 0n });
   });
 });
 
@@ -138,19 +147,48 @@ describe("a paid rip opened from a published token page", () => {
     expect(await routes.record()).toEqual([]);
   });
 
-  it("owes nothing while the Card is held, or when it is kept: only a sale pays Kasor the owner's half", async () => {
+  it("owes $0.125 for the rip while the Card is held or kept, and the other $0.125 once it is sold", async () => {
     const { store, routes, rip, sell, fromPage } = world();
     const held = await fromPage();
     await rip(held, "p1");
-    expect(await routes.ownerRecord()).toEqual([]);
+    expect(await routes.ownerRecord()).toMatchObject([
+      { purchase: "p1", share: "125000", saleSignature: null },
+    ]);
     const kept = await fromPage();
     await rip(kept, "p2");
     const s = store.get(kept);
     if (!s) throw new Error("no session");
     expect(store.end(s, "kept", T0)).toBe(true);
-    expect(await routes.ownerRecord()).toEqual([]);
-    sell(held);
-    expect((await routes.ownerRecord()).map((r) => r.purchase)).toEqual(["p1"]);
+    const sale = sell(held);
+    expect((await routes.ownerRecord()).map((r) => [r.purchase, r.share, r.saleSignature]).sort()).toEqual([
+      ["p1", "250000", sale],
+      ["p2", "125000", null],
+    ]);
+  });
+
+  it("owes an app the same two parts for a rip through its checkout", async () => {
+    const { store, routes } = world();
+    const app = store.open(
+      {
+        id: "a".repeat(32),
+        app: "ben-perps",
+        reference: null,
+        returnUrl: "https://perps.example/deposit",
+        packs: ["pokemon_25"],
+        alwaysSell: false,
+        depositToken: null,
+      },
+      T0,
+    );
+    expect(store.bind(app, "app-rip", { packFeeBps: 200 }, T0)).toBe(true);
+    purchases.set("app-rip", paid());
+    expect((await routes.record()).map((r) => [r.app, r.share])).toEqual([["ben-perps", "125000"]]);
+    const bound = store.get(app.id);
+    if (!bound) throw new Error("no session");
+    expect(
+      store.end(bound, "sold", T0, { signature: `${"7".repeat(87)}1`, amount: 21_000_000n, slot: 700n }),
+    ).toBe(true);
+    expect((await routes.record()).map((r) => [r.app, r.share])).toEqual([["ben-perps", "250000"]]);
   });
 
   it("owes nothing until the payment is proven and the Card delivered, and nothing for a refunded pack", async () => {
@@ -175,7 +213,7 @@ describe("a paid rip opened from a published token page", () => {
     expect(await routes.ownerRecord()).toHaveLength(1);
   });
 
-  it("owes the owner at the sold pack's reservation, and nothing for a replaced pack paid late", async () => {
+  it("owes each pack's owner at its reservation: a replaced pack paid late its rip, the sold pack both parts", async () => {
     const { routes, sell, fromPage } = world();
     const id = await fromPage();
     expect(await routes.beforeReserve(id, "pokemon_25", ANA)).toBeUndefined();
@@ -189,7 +227,8 @@ describe("a paid rip opened from a published token page", () => {
     purchases.set("p1", paid());
     purchases.set("p2", paid());
     sell(id);
-    expect((await routes.ownerRecord()).map((r) => [r.purchase, r.owner, r.share])).toEqual([
+    expect((await routes.ownerRecord()).map((r) => [r.purchase, r.owner, r.share]).sort()).toEqual([
+      ["p1", BEN, "125000"],
       ["p2", CARLA, "250000"],
     ]);
   });
@@ -335,7 +374,7 @@ describe("a version 4 checkout file opened by version 5", () => {
     expect(store.get(SESSION)).toMatchObject({ kind: "public", purchaseId: "old" });
     expect(store.pagePurchases(PAGE, 0)).toMatchObject([{ purchase: "old", boundAt: T0 + 1, fee: null }]);
     expect(await routes.ownerRecord()).toEqual([]);
-    expect((await routes.record()).map((r) => [r.app, r.share])).toEqual([["ben-perps", "250000"]]);
+    expect((await routes.record()).map((r) => [r.app, r.share])).toEqual([["ben-perps", "125000"]]);
     await ripAndSell(await fromPage(), "new");
     expect((await routes.ownerRecord()).map((r) => [r.owner, r.share])).toEqual([[BEN, "250000"]]);
     store.close();

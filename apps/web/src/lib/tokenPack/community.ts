@@ -31,7 +31,7 @@ export type Totals = {
   converted: number;
   volume: string;
   sales: string;
-  /** The owner's share of the Pack Fee on packs from the page whose Card was sold, in USDC base units. */
+  /** The owner's share of the Pack Fee on packs from the page: part for each pack, part for each Card sold. */
   earned: string;
   spent: string;
   units: string;

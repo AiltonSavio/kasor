@@ -97,7 +97,7 @@ it("counts each delivered Purchase by its reservation date and its verified conv
     0,
   );
 });
-it("shows the owner what the page earned: their share on Cards sold, not on Cards kept or owed to an earlier owner", async () => {
+it("shows the owner what the page earned: their share of each pack and each Card sold, not one owed to an earlier owner", async () => {
   const { service, act, store, now, delivered } = fixture();
   const { id } = await (await act({ action: "publish", draft })).json();
   expect(service.ownerOf(id)).toBe(address(ben));
@@ -132,7 +132,8 @@ it("shows the owner what the page earned: their share on Cards sold, not on Card
     store.end(session(purchase), "sold", now, { signature: `sale-${purchase}`, amount: 21000000n, slot: 5n });
   store.end(session("kept"), "kept", now);
   const { rows } = await (await act({ action: "report", id, from: "2026-12-12", to: "2026-12-12" })).json();
-  expect(rows.map((r: { earned: string }) => r.earned)).toEqual(["250000", "250000", "0"]);
+  // Ben is owed both parts for the Card sold, and the rip's part for the Card kept and the Card held.
+  expect(rows.map((r: { earned: string }) => r.earned)).toEqual(["500000", "500000", "0"]);
   expect(rows[0]).toMatchObject({ packs: 4, volume: "100000000" });
   const open = await (
     await service.handle(new Request(`https://kasor.test/api/checkout/pages?publishedBy=${address(ben)}`))
@@ -142,7 +143,7 @@ it("shows the owner what the page earned: their share on Cards sold, not on Card
     packs: 4,
     buyers: 1,
     volume: "100000000",
-    earned: "250000",
+    earned: "500000",
   });
   expect((await act({ action: "report", id, from: "2026-12-12", to: "2026-12-12" }, ana)).status).toBe(403);
   await act({ action: "unpublish", id, revision: 1 });
