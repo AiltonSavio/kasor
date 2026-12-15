@@ -15,7 +15,7 @@ import "./yoursCollection.css";
 export function EmptyCards({ invite, tokens }: { invite: EmptyCardsInvite; tokens: ShelfTokens }) {
   const { heading, action } = invite;
   return (
-    <section className="vault-empty" aria-live="polite">
+    <section className="vault-empty">
       <div className="vault-empty-stage" aria-hidden="true" />
       <h2>{heading}</h2>
       <Button variant="primary" href={action.href}>

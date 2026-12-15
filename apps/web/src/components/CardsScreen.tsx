@@ -365,7 +365,8 @@ export function CardsScreen() {
       cancelled = true;
     };
   }, [wallet]);
-  const sales = useQuery(salesRead(viewer)).data;
+  const salesQuery = useQuery(salesRead(viewer));
+  const sales = salesQuery.data;
   useEffect(() => {
     if (!wallet || !sales) return;
     let cancelled = false;
@@ -407,7 +408,8 @@ export function CardsScreen() {
   );
   const nameOf = useCardNames(rows);
   const named = rows.map((r) => ({ ...r, name: nameOf(r.card, r.name) }));
-  const originList = useQuery(cardOriginsRead(viewer)).data;
+  const originsQuery = useQuery(cardOriginsRead(viewer));
+  const originList = originsQuery.data;
   const origins = useMemo(
     () => originList && new Map(originList.flatMap((o) => (o.token ? [[o.card, o.token] as const] : []))),
     [originList],
@@ -462,7 +464,10 @@ export function CardsScreen() {
     (purchases ?? []).some((p) => unfinishedPurchase(p) || (p.card && !shownCards.has(p.card.address)));
 
   const showEmpty = rows.length === 0 && packsKnown && !packsPending;
-  const emptyShown = viewer !== undefined && yours !== undefined && showEmpty;
+  // The invitation names what she sold and the token she last ripped: it waits for both, so its words never change.
+  const emptyReading =
+    rows.length === 0 && (salesQuery.isLoading || originsQuery.isLoading || tickers.some((t) => t.isLoading));
+  const emptyShown = viewer !== undefined && yours !== undefined && showEmpty && !emptyReading;
   const collectionShown = viewer !== undefined && yours !== undefined && !nothingElseToShow && !showEmpty;
   return (
     <div className="page">
@@ -497,9 +502,15 @@ export function CardsScreen() {
           fromPacks
         ) : nothingElseToShow && !packsKnown ? (
           <SkeletonFromLastVisit wallet={viewer} />
+        ) : showEmpty && emptyReading ? (
+          <SkeletonFromLastVisit wallet={viewer} />
         ) : showEmpty ? (
           <EmptyCards
-            invite={emptyCardsInvite({ sold: sold.length, origins: originList, tokens })}
+            invite={emptyCardsInvite({
+              heldBefore: Math.max(sold.length, sales?.length ?? 0) + gone.length,
+              origins: originList,
+              tokens,
+            })}
             tokens={tokens}
           />
         ) : (

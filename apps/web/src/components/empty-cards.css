@@ -3,7 +3,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 44px;
 }
 .cards-head h1 {
   white-space: nowrap;

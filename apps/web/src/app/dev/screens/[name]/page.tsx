@@ -1417,7 +1417,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
             <SoldHistoryChip sold={sold} />
           </div>
           <EmptyCards
-            invite={emptyCardsInvite({ sold: sold.length, origins, tokens: TOKENS })}
+            invite={emptyCardsInvite({ heldBefore: sold.length, origins, tokens: TOKENS })}
             tokens={TOKENS}
           />
         </main>

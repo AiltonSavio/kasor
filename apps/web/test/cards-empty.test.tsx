@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { CardsScreen } from "@/components/CardsScreen";
-import { buybacksRead, loansRead, ownedCardsRead } from "@/lib/data/cards";
+import { buybacksRead, loansRead, ownedCardsRead, salesRead } from "@/lib/data/cards";
 import { cardOriginsRead, tokenCheckoutsOfRead } from "@/lib/data/checkout";
 import { newDataClient } from "@/lib/data/client";
 import { purchasesRead } from "@/lib/data/purchases";
@@ -20,7 +20,7 @@ vi.mock("@/components/SiteHeader", () => ({ SiteHeader: () => <header /> }));
 afterEach(() => localStorage.clear());
 
 function screen(
-  pending?: "purchase" | "checkout" | "loading" | "held" | "loan",
+  pending?: "purchase" | "checkout" | "loading" | "held" | "loan" | "reading",
   seed?: (client: ReturnType<typeof newDataClient>) => void,
 ) {
   const client = newDataClient();
@@ -57,6 +57,10 @@ function screen(
         ? [{ id: "s", state: "paid", destination: "Punch", pack: { code: "pokemon_25" } }]
         : [],
     );
+  if (pending !== "reading") {
+    client.setQueryData([...salesRead(wallet).queryKey], []);
+    client.setQueryData([...cardOriginsRead(wallet).queryKey], []);
+  }
   seed?.(client);
   const host = document.createElement("div");
   host.innerHTML = renderToStaticMarkup(withData(<CardsScreen />, client));
@@ -81,6 +85,11 @@ it.each([false, true])("stands the clear slab over one Pack action (sold %s)", (
     sold ? SOLD_FOX.name : "",
   );
   expect(host.querySelectorAll("dialog")).toHaveLength(sold ? 1 : 0);
+});
+it("holds its words until her sales and her last token are read", () => {
+  const host = screen("reading");
+  expect(host.querySelector(".vault-empty")).toBeNull();
+  expect(host.textContent).not.toContain("first Card");
 });
 it("leads back to the token she last ripped", () => {
   const host = screen(undefined, (client) => {
