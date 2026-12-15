@@ -1,0 +1,56 @@
+.cards-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cards-head h1 {
+  white-space: nowrap;
+}
+.sold-chip {
+  flex: none;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 15px;
+}
+.sold-chip svg:last-child {
+  color: var(--steel);
+}
+.sold-chip-list {
+  margin: 0;
+}
+
+.vault-empty {
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+  padding-bottom: 24px;
+  text-align: center;
+}
+/* The art is its own dark room: the mask lets it fade into the page instead of ending at an edge. */
+.vault-empty-stage {
+  width: min(100%, 520px);
+  height: clamp(210px, calc(var(--screen-h) - 372px), 470px);
+  margin-bottom: -8px;
+  background: url("/vault/empty-slab.webp") center / cover no-repeat;
+  mask-image: radial-gradient(ellipse 56% 54% at 50% 50%, #000 42%, transparent 100%);
+}
+.vault-empty h2 {
+  margin: 0;
+  font: 400 clamp(28px, 7.6vw, 44px) / 1.08 var(--font-display);
+  color: var(--ivory);
+  text-wrap: balance;
+}
+.vault-empty > .btn {
+  width: min(100%, 300px);
+  gap: 12px;
+}
+@media (max-width: 380px) {
+  .sold-chip {
+    padding: 0 10px;
+    font-size: 14px;
+  }
+  .sold-chip svg:first-child {
+    display: none;
+  }
+}
