@@ -5,6 +5,7 @@ import { BuybackTerms } from "./BuybackTerms";
 import { CardZoom } from "./CardZoom";
 import { GlowSlab } from "./GlowSlab";
 import { PinnedBar } from "./PinnedBar";
+import { Treasury } from "./Treasury";
 import { useBuybackExpiry } from "./useBuybackExpiry";
 
 export const HELD_TITLE = "Your Card is held";
@@ -32,11 +33,11 @@ export function HeldCard({
   return (
     <main className="card-page held-inspection">
       <div className="card-page-grid">
-        <div className="card-page-slab treasury">
+        <Treasury className="card-page-slab">
           <CardZoom inspect {...picture}>
             <GlowSlab {...picture} ribbonFrom={{ card: picture.card }} />
           </CardZoom>
-        </div>
+        </Treasury>
         <div className="card-page-body">
           <div className="held-intro">
             <h1>{HELD_TITLE}</h1>

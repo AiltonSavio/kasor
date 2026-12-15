@@ -1196,7 +1196,7 @@ a.btn {
   aspect-ratio: 800 / 1159;
 }
 
-.vault-case::before {
+.packs-case .vault-case::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -1211,12 +1211,12 @@ a.btn {
   .vault-beam {
     background-image: url("/vault/small/spot.webp");
   }
-  .vault-case::before {
+  .packs-case .vault-case::before {
     background-image: url("/vault/small/case.webp");
   }
 }
 
-.vault-case::after {
+.packs-case .vault-case::after {
   content: "";
   position: absolute;
   inset: 4% 14% 12%;
@@ -1345,11 +1345,6 @@ a.btn {
 .pack-stage .stage-light {
   --glow-y: 56%;
   opacity: 0.95;
-}
-
-.packs-free .vault-case::before,
-.packs-free .vault-case::after {
-  content: none;
 }
 
 .packs-free .vault-pack {
@@ -5130,8 +5125,12 @@ body:has(.pinned-bar) {
 
 .split-reveal::before,
 .treasury::before {
-  background: var(--tier, #e1e3e6) url("/rip/stages.png") right center / 200% 100% no-repeat;
-  background-blend-mode: multiply;
+  /* The tier's tint is multiplied into the picture and into nothing else: until the picture is in, the stage is the page's own dark. */
+  background:
+    linear-gradient(var(--tier, #e1e3e6) 0 0),
+    url("/vault/treasury-stage.webp") center / 100% 100% no-repeat,
+    var(--ground);
+  background-blend-mode: multiply, normal;
 }
 
 .rip3d-door-frame.blurred {

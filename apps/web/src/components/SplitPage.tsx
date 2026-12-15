@@ -25,6 +25,7 @@ import { accentFor, type Pack } from "@/lib/packs";
 import { cardRarity, tierStyle } from "@/lib/rarity";
 import { cardPath, HOME } from "@/lib/routes";
 import { splitRipSeen } from "@/lib/splitRipSeen";
+import { preloadTreasury } from "@/lib/stageArt";
 import { splitReturn } from "@/lib/tokenPack/mintPath";
 import type { AppWallet } from "@/lib/wallet/types";
 import { AnswerLabel } from "./AnswerLabel";
@@ -382,6 +383,7 @@ export function SplitResult({
   const ripping = rip === "on" && pack !== undefined;
   const wonRarity = cardRarity({ rarity }, undefined);
   const tier = wonRarity?.tier;
+  preloadTreasury();
   const truth = screen.seats[screen.winner];
   const mine = screen.mine === undefined ? undefined : screen.seats[screen.mine];
   const verdict =

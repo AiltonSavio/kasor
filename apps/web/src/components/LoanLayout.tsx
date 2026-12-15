@@ -32,6 +32,7 @@ import { PriceChart } from "./PriceChart";
 import { Tile } from "./Tile";
 import { AnyTokenLine } from "./TokenPaySheet";
 import { TradeStatusLine } from "./TradeStatus";
+import { Treasury } from "./Treasury";
 import type { ExitBusy } from "./useLoanExits";
 
 /** What the Loan screens can start. The Exits hook provides it; a fixture passes one that does nothing. */
@@ -378,7 +379,7 @@ export function OpenLoan({
             {!phoenix && <span className="sim-tag">{SIMULATED_TAG}</span>}
           </header>
           <div className="loan-collateral">
-            <div className="treasury">{slab}</div>
+            <Treasury>{slab}</Treasury>
             <div className="loan-terms">
               <p className="trade-card-name">{name}</p>
               {debt}
