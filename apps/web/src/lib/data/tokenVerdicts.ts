@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { VerdictsReport } from "@/server/tokenVerdicts";
+import type { CreatorHoldings, VerdictsReport } from "@/server/tokenVerdicts";
 import { playerCurrency } from "../localMoney";
 import { SwapRefused } from "../tokenSwap";
 import { SHOWN_FOR, walletRead } from "./client";
@@ -25,4 +25,18 @@ export const tokenVerdictsRead = (wallet: string, due: bigint, locale: string, w
       return body;
     },
     staleTime: SHOWN_FOR.balance,
+  });
+
+export const creatorHoldingsRead = (wallet: string, locale: string) =>
+  queryOptions({
+    queryKey: walletRead(wallet, "creator-holdings", locale),
+    retry: false,
+    staleTime: SHOWN_FOR.balance,
+    queryFn: async ({ signal }) => {
+      const q = new URLSearchParams({ wallet, locale, currency: playerCurrency(locale), view: "holdings" });
+      const res = await fetch(`/api/tokens/verdicts?${q}`, { cache: "no-store", signal });
+      const body: CreatorHoldings = await res.json();
+      if (!res.ok || body.wallet !== wallet || !Array.isArray(body.tokens)) throw new Error(UNREADABLE);
+      return body;
+    },
   });

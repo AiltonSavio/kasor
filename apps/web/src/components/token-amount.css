@@ -1,0 +1,21 @@
+/* An amount of a token: the figure and the token's icon stay on one line. */
+.token-amount {
+  white-space: nowrap;
+}
+
+/* As tall as the capitals beside it and standing on their baseline, so it is never taller than the line it is in. */
+.token-icon {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  border-radius: 50%;
+  object-fit: cover;
+  vertical-align: baseline;
+}
+
+@supports (width: 1cap) {
+  .token-icon {
+    width: 1cap;
+    height: 1cap;
+  }
+}

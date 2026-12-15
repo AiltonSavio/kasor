@@ -8,7 +8,7 @@ import {
   menuFocusTarget,
   shortAddress,
 } from "@/lib/accountMenu";
-import { CARDS } from "@/lib/routes";
+import { CARDS, CREATOR_PAGES } from "@/lib/routes";
 import { usePresence } from "@/lib/usePresence";
 import { Button } from "./Button";
 import { IntentLink } from "./IntentLink";
@@ -19,7 +19,14 @@ const menuItems = (root: HTMLElement | null) => [
   ...(root?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
 ];
 
-export function AccountMenu({ address, defaultOpen = false }: { address: string; defaultOpen?: boolean }) {
+export function AccountMenu({
+  address,
+  defaultOpen = false,
+}: {
+  address: string;
+
+  defaultOpen?: boolean;
+}) {
   const { chooseWallet, openAccount } = useWallet();
   const toast = useToast();
   const [menu, dispatch] = useReducer(
@@ -87,6 +94,10 @@ export function AccountMenu({ address, defaultOpen = false }: { address: string;
         <div className={closing ? "menu closing" : "menu"} role="menu" id={id} aria-label="Account">
           <IntentLink href={CARDS} role="menuitem" className="menu-item" onClick={() => close(false)}>
             Your Cards
+          </IntentLink>
+
+          <IntentLink href={CREATOR_PAGES} role="menuitem" className="menu-item" onClick={() => close(false)}>
+            Your tokens
           </IntentLink>
           <button type="button" role="menuitem" className="menu-item" onClick={copy}>
             Copy address

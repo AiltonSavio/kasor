@@ -103,34 +103,36 @@ describe("soldWords: what the sold screen says she got", () => {
     [
       "the token, from the USDC",
       { kind: "token", amount: 7_812_000_000n, decimals: 6, signature: SWAP },
-      { headline: "7,812 PENGUIN", under: "From 11.90 USDC" },
+      { headline: { amount: 7_812_000_000n, decimals: 6 }, under: "From 11.90 USDC" },
     ],
     [
       "devnet: the same receipt",
       { kind: "token", ...about, rehearsed: true },
-      { headline: "7,855 PENGUIN", under: "From 11.90 USDC" },
+      { headline: { amount: about.amount, decimals: about.decimals }, under: "From 11.90 USDC" },
     ],
-    ["devnet with no price: the USDC alone", { kind: "usdc" }, { headline: "11.90 USDC" }],
-    ["USDC", { kind: "usdc" }, { headline: "11.90 USDC" }],
+    ["devnet with no price: the USDC alone", { kind: "usdc" }, { headline: { usdc: "11.90 USDC" } }],
+    ["USDC", { kind: "usdc" }, { headline: { usdc: "11.90 USDC" } }],
     [
       "the USDC kept after Sell for the token",
       { kind: "usdc-left" },
-      { headline: "11.90 USDC", under: "You kept the USDC. No swap into PENGUIN was made." },
+      { headline: { usdc: "11.90 USDC" }, under: "You kept the USDC. No swap into PENGUIN was made." },
     ],
     [
       "a swap that waits",
       { kind: "swap-offered" },
-      { headline: "11.90 USDC", under: "The swap into PENGUIN waits for you." },
+      { headline: { usdc: "11.90 USDC" }, under: "The swap into PENGUIN waits for you." },
     ],
     [
       "a swap on its way",
       { kind: "swapping" },
-      { headline: "11.90 USDC", under: "On its way into PENGUIN." },
+      { headline: { usdc: "11.90 USDC" }, under: "On its way into PENGUIN." },
     ],
   ])("%s", (_, got, expected) => {
     expect(words(got)).toEqual(expected);
   });
 });
 it("rounds a sold amount to cents without changing the sale", () => {
-  expect(soldWords({ ...sold, usdc: 11747000n, got: { kind: "usdc" } })).toEqual({ headline: "11.75 USDC" });
+  expect(soldWords({ ...sold, usdc: 11747000n, got: { kind: "usdc" } })).toEqual({
+    headline: { usdc: "11.75 USDC" },
+  });
 });

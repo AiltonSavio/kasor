@@ -30,7 +30,7 @@ describe("the Button", () => {
     expect(html).toContain('aria-pressed="true"');
   });
 
-  it("pending keeps the label, adds the ring, ignores taps and says it is busy", () => {
+  it("busy draws the ring right before the label as one centred group, ignores taps and says it is busy (ticket 255)", () => {
     const html = renderToStaticMarkup(
       <Button variant="primary" pending>
         Rip · $100
@@ -38,7 +38,51 @@ describe("the Button", () => {
     );
     expect(html).toContain("disabled");
     expect(html).toContain('aria-busy="true"');
-    expect(html).toMatch(/<svg class="btn-spinner"[^>]*aria-hidden="true"[\s\S]*<\/svg>Rip · \$100/);
+    expect(html).toMatch(
+      /<span class="btn-busy"><svg class="btn-ring"[^>]*aria-hidden="true"[\s\S]*<\/svg>Rip · \$100<\/span>/,
+    );
+  });
+
+  it("busy shows the action's own words when given them", () => {
+    const html = renderToStaticMarkup(
+      <Button pending pendingLabel="Saving">
+        Edit
+      </Button>,
+    );
+    expect(html).toMatch(/<\/svg>Saving<\/span>/);
+    expect(html).not.toContain("Edit");
+    expect(renderToStaticMarkup(<Button pendingLabel="Saving">Edit</Button>)).toBe(
+      '<button type="button" class="btn secondary">Edit</button>',
+    );
+  });
+
+  it("a right-hand amount stands at the far side at rest and is left out while busy", () => {
+    expect(
+      renderToStaticMarkup(
+        <Button variant="primary" detail="about $25.11">
+          Sell for 9,078
+        </Button>,
+      ),
+    ).toBe(
+      '<button type="button" class="btn primary with-detail"><span class="btn-label">Sell for 9,078</span><span class="btn-detail">about $25.11</span></button>',
+    );
+    const busy = renderToStaticMarkup(
+      <Button variant="primary" detail="about $25.11" pending pendingLabel="Selling your Card">
+        Sell for 9,078
+      </Button>,
+    );
+    expect(busy).not.toContain("about $25.11");
+    expect(busy).not.toContain("btn-detail");
+    expect(busy).toContain("Selling your Card");
+  });
+
+  it("a busy button is announced: its words go to the page's status line", () => {
+    const html = renderToStaticMarkup(
+      <Button pending pendingLabel="Saving">
+        Edit
+      </Button>,
+    );
+    expect(html).toContain('data-busy-said=""');
   });
 
   it("the main action of a screen takes the light sweep; no other variant does (ticket 101)", () => {

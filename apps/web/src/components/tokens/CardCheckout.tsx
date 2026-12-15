@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { type CardChoices, cardChoices } from "@/lib/checkout/cardChoices";
 import { type SellFor, saleAbout, saleNote } from "@/lib/checkout/sellFor";
 import { soldSale } from "@/lib/checkout/soldSale";
@@ -38,7 +38,7 @@ export type CheckoutBar = {
   keepOffered: boolean;
   /** What a sale into the token means, under the choices; none on a USDC Purchase. */
   note?: string;
-  notice?: string;
+  notice?: ReactNode;
   /** Resume the checkout on this device by signing a message with its wallet. */
   recover?: () => void;
   onKeep: () => void;
@@ -121,23 +121,20 @@ export function useCardCheckout({
   };
 
   const canDecide = choices.kind === "choose" && choices.canDecide && !after.wrongWallet;
+  // A sale underway no longer reads what the token sale offers: its absence then says nothing about the token.
+  const selling = choices.kind === "selling" || choices.kind === "sold" || after.busy === "selling";
   // Sold, the bar stays (nothing pressable) until the screen has read the Card again and shows the sale.
   const bar: CheckoutBar | undefined =
     choices.kind !== "own"
       ? {
           canDecide: canDecide && !after.busy,
-          busy:
-            choices.kind === "selling" || choices.kind === "sold" || after.busy === "selling"
-              ? "selling"
-              : after.busy === "keeping"
-                ? "keeping"
-                : undefined,
+          busy: selling ? "selling" : after.busy === "keeping" ? "keeping" : undefined,
           tokenSale: sale && { symbol: sale.symbol, about: saleAbout(sale) },
           forToken: s?.destination != null,
-          noTokenSale: !finding && !sale && after.tokenSaleSettled,
+          noTokenSale: !finding && !sale && !selling && after.tokenSaleSettled,
           keepOffered: !finding && s?.state !== "kept",
           intent: after.chosen,
-          note: saleNote(s?.destination, sale),
+          note: selling && !sale ? undefined : saleNote(s?.destination, sale),
           notice:
             after.wrongWalletNotice ??
             after.notice ??
@@ -167,7 +164,14 @@ export function useCardCheckout({
           journey,
           chosen: after.chosen,
           token:
-            after.token && s?.destination ? { mint: s.destination, symbol: after.token.symbol } : undefined,
+            after.token && s?.destination
+              ? {
+                  mint: s.destination,
+                  symbol: after.token.symbol,
+                  name: after.token.name,
+                  ...(after.token.image ? { image: after.token.image } : {}),
+                }
+              : undefined,
         })
       : undefined;
 
@@ -181,6 +185,7 @@ export function useCardCheckout({
     soldFacts?.got.kind === "swap-offered"
       ? {
           symbol: after.token?.symbol ?? "the token",
+          image: after.token?.image,
           decimals: after.token?.decimals,
           quote: after.quote,
           busy: after.busy,
@@ -201,17 +206,18 @@ export function useCardCheckout({
 /** The swap of a sold Card's USDC into its token, still to approve, as the sold screen draws it. */
 export type SwapStep = {
   symbol: string;
+  image?: string;
   decimals: number | undefined;
   quote: SwapTerms | undefined;
   busy: string | undefined;
-  notice: string | undefined;
+  notice: ReactNode;
   paused: boolean;
   on: { quote: () => void; swap: () => void; keepUsdc: () => void };
 };
 
 /** The swap on the sold screen, still to approve: its terms with Swap and Keep USDC. */
 export function SwapPanel({ step }: { step: SwapStep }) {
-  const { symbol, decimals, quote, busy, notice, paused, on } = step;
+  const { symbol, image, decimals, quote, busy, notice, paused, on } = step;
   return (
     <section className="sold-swap" aria-label={`Swap into ${symbol}`}>
       <h2 className="sold-swap-title">Swap into {symbol}</h2>
@@ -221,7 +227,7 @@ export function SwapPanel({ step }: { step: SwapStep }) {
         </p>
       ) : null}
       {quote && decimals !== undefined ? (
-        <SwapQuote quote={quote} symbol={symbol} decimals={decimals} untitled />
+        <SwapQuote quote={quote} token={{ symbol, image }} decimals={decimals} untitled />
       ) : null}
       {quote ? (
         <Button

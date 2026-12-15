@@ -2,8 +2,9 @@
 import { largestDraw } from "@kasor/sdk";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
+import { tokenPacksName } from "@/lib/brand";
 import { borrowInfo, buybackInfo, shareFigures } from "@/lib/buybackShare";
 import { displayName, titleSize } from "@/lib/cardName";
 import { cardDataRead } from "@/lib/data/cards";
@@ -16,7 +17,6 @@ import { formatRange, type Pack } from "@/lib/packs";
 import { cardRarity, TIERS, tierStyle } from "@/lib/rarity";
 import type { Receipt } from "@/lib/receipts";
 import { tokenPath } from "@/lib/routes";
-import { tokenAmount } from "@/lib/tokenAmount";
 import { BackToCards } from "./BackToCards";
 import { Button } from "./Button";
 import { CardZoom } from "./CardZoom";
@@ -26,6 +26,7 @@ import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
 import { Pill } from "./Pill";
 import { SkLine } from "./Skeletons";
+import { TokenAmount } from "./TokenAmount";
 import type { CheckoutBar } from "./tokens/CardCheckout";
 import type { CardOriginView } from "./tokens/useCardOrigin";
 import { useBuybackExpiry } from "./useBuybackExpiry";
@@ -105,9 +106,16 @@ export function OwnedScreen({
   const figures = shareFigures({ buyback: reveal.buyback, insured });
   const price = figures.buyback;
   const priceInfo = buybackInfo({ buyback: reveal.buyback, insured, packPct: pack?.buybackPct });
-  const about = worth
-    ? `about ${tokenAmount(BigInt(worth.amount), worth.decimals, worth.symbol)}`
-    : undefined;
+  const about = worth ? (
+    <>
+      about{" "}
+      <TokenAmount
+        amount={BigInt(worth.amount)}
+        decimals={worth.decimals}
+        token={{ symbol: worth.symbol, image: worth.image ?? token?.image }}
+      />
+    </>
+  ) : undefined;
 
   return (
     <main className="card-page inspection owned-page">
@@ -145,7 +153,7 @@ export function OwnedScreen({
               ) : (
                 <span className="owned-origin-mark" aria-hidden="true" />
               )}
-              <span className="owned-origin-name">Packs for {token.symbol}</span>
+              <span className="owned-origin-name">{tokenPacksName(token)}</span>
               <span className="owned-origin-go" aria-hidden="true">
                 {"\u203a"}
               </span>
@@ -191,7 +199,7 @@ export function OwnedScreen({
               <>
                 <SaleRow
                   gold={!token && !lending.borrow}
-                  label={selling ? "Selling your Card" : `Sell for ${price}`}
+                  label={`Sell for ${price}`}
                   detail="USDC"
                   disabled={disabled}
                   pending={selling}
@@ -322,9 +330,16 @@ function SaleRow({
 }) {
   const look = gold ? ({ variant: "primary", sweep: true } as const) : ({ variant: "secondary" } as const);
   return (
-    <Button {...look} className="sale-row" disabled={disabled} pending={pending} onClick={onClick}>
-      <span className="sale-row-label">{label}</span>
-      {detail ? <span className="sale-row-detail">{detail}</span> : null}
+    <Button
+      {...look}
+      className="sale-row"
+      detail={detail}
+      disabled={disabled}
+      pending={pending}
+      pendingLabel="Selling your Card"
+      onClick={onClick}
+    >
+      {label}
     </Button>
   );
 }
@@ -343,14 +358,16 @@ function CheckoutChoices({
   checkout: CheckoutBar;
   price: string;
   expired: boolean;
-  /** The Buyback Price's worth in the token, as "about 3,714 Punch". */
-  about: string | undefined;
+  /** The Buyback Price's worth in the token: "about 3,714" and the token's icon. */
+  about: ReactNode;
   /** Borrow stands above as the gold action. */
   borrowShown: boolean;
 }) {
   const { busy, intent, tokenSale, forToken } = checkout;
   const off = !checkout.canDecide || busy !== undefined;
   const selling = busy === "selling";
+  // Her sale for the token keeps its gold row until the sold screen draws, also once its amount is no longer read.
+  const sellingForToken = selling && intent === "token";
   return (
     <>
       {checkout.notice ? (
@@ -363,22 +380,22 @@ function CheckoutChoices({
           Resume with wallet
         </Button>
       ) : null}
-      {tokenSale ? (
+      {tokenSale || sellingForToken ? (
         <SaleRow
           gold
-          label={selling && intent === "token" ? "Selling your Card" : `Sell for ${tokenSale.symbol}`}
-          detail={tokenSale.about}
+          label={`Sell for ${tokenSale?.symbol ?? "the token"}`}
+          detail={tokenSale?.about}
           disabled={off || expired}
-          pending={selling && intent === "token"}
+          pending={sellingForToken}
           onClick={checkout.onSellForToken}
         />
       ) : null}
       <SaleRow
         gold={!forToken && !borrowShown}
-        label={selling && intent !== "token" ? "Selling your Card" : `Sell for ${price}`}
+        label={`Sell for ${price}`}
         detail="USDC"
         disabled={off || expired}
-        pending={selling && intent !== "token"}
+        pending={selling && !sellingForToken}
         onClick={checkout.onSell}
       />
       {checkout.noTokenSale && about ? <p className="owned-worth">Worth {about}</p> : null}
@@ -388,9 +405,10 @@ function CheckoutChoices({
           className="owned-keep"
           disabled={off}
           pending={busy === "keeping"}
+          pendingLabel={"Keeping\u2026"}
           onClick={checkout.onKeep}
         >
-          {busy === "keeping" ? "Keeping\u2026" : "Keep"}
+          Keep
         </Button>
       ) : null}
       {checkout.note ? <p className="owned-checkout-note">{checkout.note}</p> : null}

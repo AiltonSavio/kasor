@@ -146,6 +146,26 @@ describe("the wide screen's header links", () => {
 describe("the account menu", () => {
   it("offers Your Cards, with no Predictions or positions entry", () => {
     const html = renderToStaticMarkup(<AccountMenu address={ADDRESS} defaultOpen />);
-    expect(links(html).map((link) => link.href)).toEqual(["/cards"]);
+    expect(links(html).map((link) => link.href)).toEqual(["/cards", "/token-pack/pages"]);
   });
+});
+it("shows Your tokens in the wallet menu and beside Your Cards for known creators", () => {
+  state.path = "/token-pack/pages";
+  state.wallet = { address: ADDRESS };
+  expect(links(renderToStaticMarkup(<HeaderLinks />))).toHaveLength(2);
+  expect(links(renderToStaticMarkup(<HeaderLinks hasPages />)).at(-1)).toMatchObject({
+    label: "Your tokens",
+    href: state.path,
+    current: "page",
+  });
+  expect(renderToStaticMarkup(<AccountMenu address={ADDRESS} defaultOpen />)).toContain("Your tokens");
+  expect(renderToStaticMarkup(<TabBar />)).not.toContain("Your tokens");
+});
+it("leaves only the connect prompt at both creator addresses before connection", () => {
+  for (state.path of ["/token-pack/preview", "/token-pack/pages"]) {
+    state.wallet = undefined;
+    expect(renderToStaticMarkup(<SiteChrome />)).toBe("");
+    state.wallet = { address: ADDRESS };
+    expect(renderToStaticMarkup(<SiteChrome />)).toContain("site footer");
+  }
 });

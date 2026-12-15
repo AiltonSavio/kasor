@@ -1,35 +1,21 @@
 import assert from "node:assert/strict";
-import { openTab, startChromium } from "./cdp.mjs";
+import { openTab, STORIES_SEEN, startChromium } from "./cdp.mjs";
 
-const mint = "So11111111111111111111111111111111111111112";
-const pack = {
-  code: "pokemon_25",
-  name: "Pokémon Meadow",
-  category: { id: "pokemon", label: "Pokémon" },
-  price: 25,
-  isPublic: true,
-  tiers: [
-    { key: "common", odds: 0.75, stock: 10 },
-    { key: "rare", odds: 0.25, stock: 5 },
-  ],
-};
 const browser = await startChromium({ name: "token-preview", args: ["--enable-unsafe-swiftshader"] });
 try {
   for (const [width, height] of [
     [1440, 900],
     [390, 844],
   ]) {
-    const { send, on, waitFor, js, close, read, button } = await openTab(browser.cdpUrl, "about:blank");
-    const unexpected = [];
-    const logo = await js(`(()=>{
-      const canvas=document.createElement("canvas");
-      const ctx=canvas.getContext("2d");
-      ctx.fillStyle="#00ff00";
-      ctx.fillRect(0,0,300,150);
-      ctx.fillStyle="#ffffff";
-      ctx.fillRect(110,35,80,80);
-      return canvas.toDataURL();
-    })()`);
+    const { send, on, waitFor, js, close, button } = await openTab(browser.cdpUrl, "about:blank");
+    const errors = [];
+    on(({ method, params }) => {
+      if (method === "Runtime.exceptionThrown") errors.push(params.exceptionDetails.text);
+      if (method === "Network.requestWillBeSent" && params.request.url.includes("/api/"))
+        errors.push(params.request.url);
+    });
+    await send("Network.enable");
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
     await send("Emulation.setDeviceMetricsOverride", {
       width,
       height,
@@ -40,203 +26,98 @@ try {
       await send("Emulation.setEmulatedMedia", {
         features: [{ name: "prefers-reduced-motion", value: "reduce" }],
       });
-    const cancelled = new Set();
-    const replies = [];
-    await send("Network.enable");
-    await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/*" }] });
-    on(({ method, params }) => {
-      if (method === "Runtime.exceptionThrown") unexpected.push(params.exceptionDetails.text);
-      if (method === "Network.loadingFailed" && params.canceled) cancelled.add(params.requestId);
-      if (method !== "Fetch.requestPaused") return;
-      const { requestId, request } = params;
-      const url = new URL(request.url);
-      let body;
-      if (request.method === "GET" && url.pathname === "/api/packs") body = { packs: [pack] };
-      else if (
-        request.method === "GET" &&
-        url.pathname === "/api/tokens/appearance" &&
-        url.searchParams.get("mint") === mint
-      )
-        body = { name: "Moon Club", symbol: "MOON", image: width < 500 ? "/missing-logo.png" : logo };
-      else if (
-        request.method === "GET" &&
-        url.pathname === "/api/tokens/appearance" &&
-        url.searchParams.get("mint") === "11111111111111111111111111111111"
-      )
-        body = {};
-      else unexpected.push(request.method + " " + url.pathname);
-      replies.push(
-        send("Fetch.fulfillRequest", {
-          requestId,
-          responseCode: body ? 200 : 403,
-          body: Buffer.from(JSON.stringify(body ?? {})).toString("base64"),
-        }).catch((error) => ({ error, networkId: params.networkId })),
-      );
-    });
     await send("Page.navigate", {
-      url: (process.env.BASE_URL ?? "http://localhost:3111") + "/token-pack/preview",
+      url: (process.env.BASE_URL ?? "http://localhost:3111") + "/dev/screens/studio-phone",
     });
-    async function expectPage(expression) {
-      if (!(await waitFor(expression, 45000)))
-        assert.fail(expression + " " + JSON.stringify(await read()).slice(0, 1500));
+    const check = async (expr) => assert.ok(await waitFor(expr, 45000), expr);
+    const click = async (label) => {
+      await check(`!!(${button(label)})`);
+      await js(`(${button(label)}).click()`);
+    };
+    const doc = 'document.querySelector(".studio-screen iframe")?.contentDocument';
+    await check(`!!${doc}?.querySelector(".mint-store .tk-pack")`);
+    await check(
+      'document.querySelectorAll(".studio-screen iframe").length===1&&document.querySelector(".studio-screen iframe").contentWindow.innerWidth===390&&document.querySelector(".studio-screen iframe").contentWindow.innerHeight===844',
+    );
+    assert.ok(
+      await js(
+        '!!document.querySelector(".site-header")&&!!document.querySelector(".site-foot")&&!document.querySelector("input[type=file]")&&!/Change mint|nothing is paid|Poster|Foil|Classic/.test(document.body.innerText)',
+      ),
+    );
+    if (width > 500) {
+      const centered = async () =>
+        check(
+          '(()=>{const box=document.querySelector(".studio-display").getBoundingClientRect(),d=document.querySelector(".studio-device"),r=d.getBoundingClientRect(),base=parseFloat(getComputedStyle(d,"::after").height)||0;return Math.abs(r.top+r.bottom+base-box.top-box.bottom)<5&&document.querySelector(".site-foot").getBoundingClientRect().top>=box.bottom-1})()',
+        );
+      await centered();
+      await click("Laptop");
+      await centered();
+      await check(
+        '(()=>{const s=document.querySelector(".studio-screen"),r=s.getBoundingClientRect(),f=s.querySelector("iframe"),b=parseFloat(getComputedStyle(s.parentElement,"::after").height);return f.contentWindow.innerWidth===1440&&f.contentWindow.innerHeight===900&&Math.abs(r.width/r.height/1.6-1)<.02&&b/r.height>.03&&b/r.height<.05&&document.querySelectorAll(".studio-device").length===1})()',
+      );
+      await click("Phone");
+    } else {
+      await click("Edit page");
+      await check(
+        '(()=>{const row=document.querySelector(".studio-heading"),y=Array.from(row.children,c=>c.getBoundingClientRect()).map(b=>b.top+b.height/2);return Math.max(...y)-Math.min(...y)<3&&row.scrollWidth<=row.clientWidth&&!!document.querySelector(".studio-drawer .studio-switch")})()',
+      );
     }
-    await expectPage('!!document.querySelector("input[name=mint]:enabled")');
-    const fill = async (name, text) => {
-      await js(`document.querySelector('[name="${name}"]').select()`);
+    await check(
+      '!document.querySelector("[name=community],[name=intro],input[type=file]")&&!!document.querySelector("[name=Site]")&&!/Save draft|Preview only|DNS/.test(document.body.innerText)',
+    );
+    await check(
+      `!${doc}.querySelector(".community-head,.community-choices")&&!/Unofficial community Pack|Pack Split|Borrow|Rip again/i.test(${doc}.body.innerText)`,
+    );
+    await check(
+      '(()=>{const color=document.querySelector("[name=accent]").value;return /^#f[0-5]8[0-9a-f]2[0-9a-f]$/i.test(color)})()',
+    );
+    const enterSite = async (text) => {
+      await js('document.querySelector("[name=Site]").select()');
       await send("Input.insertText", { text });
     };
-    const enter = async () => {
-      for (const type of ["keyDown", "keyUp"])
-        await send("Input.dispatchKeyEvent", {
-          type,
-          key: "Enter",
-          code: "Enter",
-          windowsVirtualKeyCode: 13,
-          text: type === "keyDown" ? "\r" : "",
-        });
-    };
-    const entry = await read();
-    for (const words of ["Design your token’s page", "Token mint or link", "Design page", "To publish, post a statement naming your wallet"])
-      assert.ok(entry.text.includes(words), words);
-    assert.ok(entry.text.indexOf("Design page") < entry.text.indexOf("To publish"));
-    await fill("mint", "invalid");
-    await enter();
-    await expectPage('document.body.innerText.includes("Paste one Solana token mint address")');
-    // Ben pastes an explorer link: the field keeps the mint alone and names the token before Preview.
-    await js(`(()=>{const input=document.querySelector("[name=mint]");input.focus();input.select();
-      const data=new DataTransfer();data.setData("text","https://solscan.io/token/${mint}");
-      input.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}))})()`);
-    await expectPage(
-      `document.querySelector("[name=mint]").value==="${mint}" && /Moon Club \\$MOON/.test(document.querySelector(".mint-found")?.innerText) && !document.querySelector(".studio-bar")`,
+    await enterSite("http://example.com");
+    await check('document.querySelector("#studio-inputs [role=alert]")?.textContent.includes("HTTPS")');
+    await enterSite("https://example.com");
+    await check(
+      `${doc}.querySelector(".tk-name .token-links a")?.href==="https://example.com/"&&!document.querySelector("#studio-inputs [role=alert]")`,
     );
-    assert.ok(await js("document.documentElement.scrollWidth <= innerWidth"), "entry fits the window");
-    await enter();
-    await expectPage('document.body.innerText.includes("Moon Club") && !!document.querySelector(".studio-bar")');
-    for (const word of [
-      "Kasor",
-      "Unofficial",
-      "Preview",
-      "Pokémon",
-      "$25",
-      "75%",
-      "25%",
-      "Sold by Kasor",
-      "$MOON",
-    ])
-      assert.ok((await read()).text.includes(word), word);
-    assert.equal(await js('document.querySelector("article code").title'),mint);
-    assert.ok(await js('!![...document.querySelectorAll("article button:disabled")].find(b=>b.textContent.includes("Rip · $25"))'));
-    if (width > 500) {
-      await expectPage('document.querySelector("[name=accent]").value==="#00ff00"');
-      await expectPage(`(async()=>{
-        const image=document.querySelector('article img[width="600"]');
-        if(!image?.src.startsWith("data:"))return false;
-        await image.decode();
-        const ctx=document.createElement("canvas").getContext("2d");
-        ctx.drawImage(image,-300,-506,600,1000);
-        return ctx.getImageData(0,0,1,1).data[0]>240 && ctx.getImageData(65,0,1,1).data[0]<20;
-      })()`);
+    for (const [name, text] of [
+      ["X", "@nightmarket"],
+      ["Telegram", "nightmarket"],
+    ]) {
+      await js(`document.querySelector("[name=${name}]").select()`);
+      await send("Input.insertText", { text });
     }
-    if (width > 500) {
-      for (const choice of ["Laptop", "Phone"]) {
-        await js(`(${button(choice)}).click()`);
-        await expectPage(`(${button(choice)}).getAttribute("aria-pressed")==="true"`);
-      }
-    } else {
-      await expectPage(`!!(${button("Try Reveal")})`);
-      assert.ok(
-        await js(
-          `(${button("Try Reveal")}).getBoundingClientRect().bottom <= document.querySelector("aside").getBoundingClientRect().top`,
-        ),
-        "drawer clears Reveal",
-      );
-    }
-    const edit = button("Edit page");
-    assert.ok(await js(`!!(${edit})`), "Edit page drawer");
-    await js(`(${edit}).focus()`);
-    await enter();
-    await expectPage('document.querySelector("[name=community]").offsetWidth>0');
-    for (const style of ["Poster", "Classic", "Foil"]) {
-      await js(`(${button(style)}).click()`);
-      await expectPage(`(${button(style)}).getAttribute("aria-pressed")==="true"`);
-    }
-    await fill("community", "Night Market");
-    await fill("intro", "<script>alert(1)</script>");
-    await fill("social", "javascript:alert(1)");
-    await expectPage(
-      'document.body.innerText.includes("HTTPS") && document.body.innerText.includes("plain text")',
+    await check(`${doc}.querySelectorAll(".tk-name .token-links a svg").length===3`);
+    await js('document.querySelectorAll(".studio-colours input[type=radio]")[1].click()');
+    await check(
+      `${doc}.querySelector(".mint-store").style.getPropertyValue("--token-accent").toLowerCase()==="#efaad1"`,
     );
-    assert.equal(await js('!!document.querySelector("main a[href^=javascript]")'), false);
-    await fill("intro", "Moonlight club");
-    await fill("social", "https://example.org/club");
-    await expectPage('!!document.querySelector(`main a[href="https://example.org/club"]`)');
-    await js(
-      '(()=>{const f=document.querySelector("input[type=file]"); const dt=new DataTransfer();dt.items.add(new File(["<svg onload=alert(1)>"],"fake.png",{type:"image/png"}));f.files=dt.files;f.dispatchEvent(new Event("change",{bubbles:true}))})()',
-    );
-    await expectPage('document.body.innerText.includes("Choose a PNG")');
+    if (width < 500) await click("Done");
     assert.ok(await js("document.documentElement.scrollWidth<=innerWidth"));
-    const tone = width < 500 ? "#ffffff" : "#000000";
-    await js(`(async()=>{
- const canvas=document.createElement("canvas");
- canvas.width=canvas.height=100;
- const ctx=canvas.getContext("2d");
- ctx.fillStyle="red";ctx.fillRect(0,0,100,100);
- const blob=await new Promise(resolve=>canvas.toBlob(resolve));
- for(const f of document.querySelectorAll('input[type=file]')){
- const dt=new DataTransfer();dt.items.add(new File([blob],"logo.png",{type:"image/png"}));f.files=dt.files;f.dispatchEvent(new Event("change",{bubbles:true}));
- }
- })()`);
-    await expectPage('!!document.querySelector("main header img")');
-    await expectPage(`(async()=>{
- const image=document.querySelector('article img[width="600"]');
- if(!image||image.width<150)return false;
- await image.decode();
- const ctx=document.createElement("canvas").getContext("2d");
- ctx.drawImage(image,-300,-506,600,1000);
- const [r,g,b]=ctx.getImageData(0,0,1,1).data;
- return r>230&&g<20&&b<20;
- })()`);
-    await js(
-      `for(const input of document.querySelectorAll('input[type=color]')){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"${tone}");input.dispatchEvent(new Event("input",{bubbles:true}))}`,
-    );
-    await expectPage(
-      `getComputedStyle(document.querySelector('article h2')).color==='${width < 500 ? "rgb(0, 0, 0)" : "rgb(255, 255, 255)"}'`,
-    );
-    await js(`(${button("Done editing")}).click()`);
-    await expectPage(`document.activeElement===(${edit})&&document.body.innerText.includes("Night Market")`);
-    await expectPage(`!!(${button("Try Reveal")})`);
-    await js(`(${button("Try Reveal")}).focus()`);
-    await enter();
-    await expectPage(
+    await check(`!!(${button("Try the rip")})`);
+    await js(`(${button("Try the rip")}).focus()`);
+    await click("Try the rip");
+    await check(
       width < 500
         ? '!!document.querySelector("[data-motion=reduce]")'
         : 'document.body.innerText.includes("Swipe across")',
     );
-    for (const term of [mint, "75%", "Unofficial", "$25"])
-      assert.ok(await js(`document.querySelector("dialog[open]").innerText.includes("${term}")`), term);
+    assert.ok(
+      await js(
+        '!/Destination mint|Unofficial community page|Sold by Kasor|%/.test(document.querySelector("dialog[open]").innerText)',
+      ),
+    );
     if (width < 500) await js(`(${button("Open")}).focus()`);
-    await enter();
-    await expectPage(
-      'document.body.innerText.includes("Charizard Holo Shadowless") && document.body.innerText.includes("Try again")',
+    for (const type of ["keyDown", "keyUp"])
+      await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await check(
+      'document.body.innerText.includes("Charizard Holo Shadowless")&&document.body.innerText.includes("Try again")',
     );
-    await js(`(${button("Try again")}).focus()`);
-    await enter();
-    await expectPage(`!!(${button("Try Reveal")})`);
-    await js(`(${button("Change mint")}).click()`);
-    await fill("mint", "11111111111111111111111111111111");
-    await expectPage('document.querySelector(".mint-found")?.innerText.includes("No token details found")');
-    await enter();
-    await expectPage(
-      'document.body.innerText.includes("Community Pack") && !document.body.innerText.includes("Night Market")',
-    );
-    // A read cancelled by the page can lose its interception ID before Chromium gets our reply.
-    for (const result of await Promise.all(replies)) {
-      if (!result.error) continue;
-      if (!cancelled.has(result.networkId) || !result.error.message.includes("Invalid InterceptionId"))
-        throw result.error;
-    }
-    assert.deepEqual(unexpected, []);
-    console.log(width, "PASS identity, odds, uploads, keyboard Reveal and no transactional API requests");
+    await click("Done");
+    await check(`document.activeElement===(${button("Try the rip")})`);
+    assert.deepEqual(errors, []);
+    console.log(width, "PASS device, live edit, unobstructed rip and no transactional requests");
     await close();
   }
 } finally {

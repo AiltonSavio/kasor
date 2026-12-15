@@ -75,7 +75,7 @@ export function AccountDialog() {
               {busy ? "Getting starter funds" : "Get starter funds"}
             </Button>
           ) : fundingAction === "faucet" ? (
-            <Button variant="primary" onClick={faucet} disabled={busy}>
+            <Button variant="primary" onClick={faucet} pending={busy}>
               Get {faucetAmount.toString()} devnet USDC
             </Button>
           ) : null}
@@ -84,7 +84,7 @@ export function AccountDialog() {
               {error}
             </p>
           ) : null}
-          <Button variant="quiet" size="text" className="account-out" onClick={disconnect}>
+          <Button variant="quiet" size="text" className="account-out" disabled={busy} onClick={disconnect}>
             Disconnect
           </Button>
         </div>

@@ -9,25 +9,26 @@ export function socialLink(value: string) {
   } catch {}
 }
 
-export async function artwork(file: File) {
-  if (file.size > 2 * 1024 * 1024) throw new Error();
-  const bytes = new Uint8Array(await file.slice(0, 8).arrayBuffer());
-  const png = [137, 80, 78, 71, 13, 10, 26, 10];
-  if (
-    !(file.type === "image/png" && png.every((v, i) => v === bytes[i])) &&
-    !(file.type === "image/jpeg" && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255)
-  )
-    throw new Error();
-  const bitmap = await createImageBitmap(file);
-  try {
-    if (bitmap.width > 4096 || bitmap.height > 4096) throw new Error();
-    const canvas = document.createElement("canvas");
-    const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/webp", 0.9);
-  } finally {
-    bitmap.close();
+export const deviceSizes = { Phone: [390, 844], Laptop: [1440, 900] } as const;
+export function linkFields(social: string) {
+  const fields = ["", "", ""];
+  for (const value of social.split(/\s+/).filter(Boolean)) {
+    const host = socialLink(value)?.hostname.replace(/^www\./, "");
+    const i = host === "t.me" ? 2 : host === "x.com" || host === "twitter.com" ? 1 : 0;
+    fields[fields[i] ? fields.indexOf("") : i] = value;
   }
+  return fields;
+}
+export function editorLinks(fields: string[]) {
+  const links = fields
+    .map((s, i) => {
+      const v = s.trim();
+      if (!v || /^[a-z]+:/i.test(v)) return v;
+      if (i && /^@?[\w]+$/.test(v))
+        return (i === 1 ? "https://x.com/" : "https://t.me/") + v.replace(/^@/, "");
+      return `https://${v}`;
+    })
+    .filter(Boolean);
+  const social = links.join(" ");
+  return social.length <= 600 && links.every((l) => !/\s/.test(l) && socialLink(l)) ? social : undefined;
 }

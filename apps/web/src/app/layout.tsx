@@ -11,6 +11,7 @@ import { ToastProvider } from "@/components/Toasts";
 import { WalletProvider } from "@/components/WalletContext";
 import { WalletDialogs } from "@/components/WalletDialogs";
 import { PRODUCT_LINE, PRODUCT_NAME } from "@/lib/brand";
+import { BUSY_STATUS_ID } from "@/lib/busyStatus";
 import { DataProvider, RefreshWalletReads, SaveVisit } from "@/lib/data/DataProvider";
 import { headerHintScript } from "@/lib/walletHint";
 import "./globals.css";
@@ -39,6 +40,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             }),
           }}
         />
+        <div id={BUSY_STATUS_ID} role="status" className="visually-hidden" />
         <DataProvider>
           <ToastProvider>
             <WalletProvider>

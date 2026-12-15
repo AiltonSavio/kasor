@@ -1,7 +1,6 @@
 import { isAddress } from "@solana/kit";
 import { plain, socialLink } from "@/app/token-pack/preview/validation";
 import { type Draft, layouts } from "@/lib/tokenPack/community";
-import { WSOL_MINT } from "@/lib/tokenVerdict";
 
 async function image(data: string) {
   if (data === "") return "";
@@ -26,8 +25,7 @@ export async function validateDraft(input: Draft): Promise<Draft | undefined> {
     if (
       (layout !== undefined && !layouts.includes(layout)) ||
       !isAddress(mint) ||
-      mint === WSOL_MINT ||
-      !plain(title) ||
+      (title !== "" && !plain(title)) ||
       title.length > 42 ||
       intro.length > 160 ||
       typeof intro !== "string" ||

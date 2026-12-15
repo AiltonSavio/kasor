@@ -7,11 +7,11 @@ import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import { sendAndConfirm } from "@/lib/chain";
 import { checkedInput, checkInputQuote } from "@/lib/checkout/payment";
 import { tokenVerdictsRead, UNREADABLE } from "@/lib/data/tokenVerdicts";
-import { formatExact, formatUsdc } from "@/lib/money";
+import { formatCents, formatExact, formatUsdc } from "@/lib/money";
 import { fitSeatQuote, seatTransaction } from "@/lib/packSplit/tokenSeat";
 import type { SplitSummary } from "@/lib/packSplit/types";
+import { tokenFigure } from "@/lib/tokenAmount";
 import {
-  formatTokenAmount,
   INITIAL_SHEET,
   SEAT_OPEN_UNKNOWN,
   type SheetState,
@@ -29,13 +29,13 @@ import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { SkLine } from "./Skeletons";
+import { TokenAmount } from "./TokenAmount";
 
 const VERDICT_WORDS: Record<TokenVerdict["verdict"], string> = {
   "can-pay": "Can pay",
   "thin-market": "Thin market",
   "cant-pay": "Can't pay",
 };
-const USDC_DECIMALS = 6;
 const PHASE_WORDS: Record<Purpose, Record<SwapPhase, string>> = {
   pack: {
     preparing: "Preparing the swap.",
@@ -160,7 +160,7 @@ function TokenRows({
               </span>
             </span>
             <span className="tp-held">
-              <span className="tp-amount">{formatTokenAmount(BigInt(t.amount), t.decimals, "down")}</span>
+              <span className="tp-amount">{tokenFigure(BigInt(t.amount), t.decimals)}</span>
               <span className="tp-value">{t.value}</span>
             </span>
             {reason ? <span className="tp-reason">{reason}</span> : null}
@@ -343,18 +343,13 @@ function SheetBody({
     case "quote":
     case "swapping": {
       const { token, quote, report } = state;
-      const spend = formatTokenAmount(quote.spendMax, token.decimals, "up");
-      const get = formatTokenAmount(quote.receiveMin, USDC_DECIMALS, "down");
       const swapping = state.step === "swapping";
       return (
         <>
           <div className="tp-spend">
             <p className="tp-spend-label">You spend</p>
             <p className="tp-spend-figure">
-              <TokenIcon token={token} />
-              <span>
-                {spend} {token.symbol}
-              </span>
+              <TokenAmount amount={quote.spendMax} decimals={token.decimals} token={token} how="up" />
             </p>
             <p className="tp-spend-sub">
               {[quote.mode === "ExactOut" ? "At most" : undefined, token.cost ? `≈ ${token.cost}` : undefined]
@@ -367,7 +362,7 @@ function SheetBody({
               <dt>You get</dt>
               <dd>
                 {quote.mode === "ExactIn" ? "At least " : ""}
-                {get} USDC
+                {formatCents(quote.receiveMin).slice(1)} USDC
               </dd>
             </div>
             <div>

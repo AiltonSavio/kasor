@@ -22,7 +22,7 @@ const SIZES = [
 const choicesIn = (labels) => `(() => {
   const all = [...document.querySelectorAll(".owned-sale button")];
   return ${JSON.stringify(labels)}.map((label) => {
-    const b = all.find((x) => (x.querySelector(".sale-row-label") ?? x).textContent.trim() === label);
+    const b = all.find((x) => (x.querySelector(".btn-label") ?? x).textContent.trim() === label);
     if (!b) return { label, missing: true };
     const r = b.getBoundingClientRect();
     const s = getComputedStyle(b);
@@ -129,10 +129,10 @@ try {
     for (const [name, words] of [
       ["card-checkout-sold-quote", ["You swap", "You get about", "At least", "Price impact", "Quote valid", "Keep USDC"]],
       ["card-checkout-sold-no-quote", ["The quote expired. Your USDC is still in your wallet.", "Get a quote into BONK", "Keep USDC"]],
-      ["card-checkout-sold-short", ["less than the 1,800,000 BONK shown", "At least", "Swap into BONK", "Keep USDC"]],
+      ["card-checkout-sold-short", ["less than the 1,800,000", "At least", "Swap into BONK", "Keep USDC"]],
       ["card-checkout-sold-not-landed", ["The swap did not go through. Your USDC is still in your wallet.", "Get a quote into BONK"]],
-      ["card-checkout-sold-devnet", ["Received", "1,634,123.45678 BONK", "From 31.00 USDC", "Rip another BONK Pack"]],
-      ["card-checkout-done", ["Received", "1,633,987.65432 BONK", "From 31.00 USDC", "Rip another BONK Pack"]],
+      ["card-checkout-sold-devnet", ["Received", "1,634,123", "From 31.00 USDC", "Rip another Pack"]],
+      ["card-checkout-done", ["Received", "1,633,987", "From 31.00 USDC", "Rip another Pack"]],
     ]) {
       await open(name, "document.querySelector('.sold-sale')");
       const text = await tab.js(`document.querySelector(".sold-page").innerText`);
@@ -153,9 +153,9 @@ try {
     check(kept[0].missing && kept[2].missing && !kept[1].missing, `${at} kept: the Card's own Sell, no checkout choices`);
     check(
       await tab.js(
-        `Boolean(document.querySelector('a.owned-origin[href^="/tokens/"]')) && document.body.innerText.includes("Worth about 1,634,123 BONK")`,
+        `Boolean(document.querySelector('a.owned-origin[href^="/tokens/"]')) && document.querySelector(".owned-origin-name").innerText === "Bonk Packs" && document.body.innerText.includes("Worth about 1,634,123") && Boolean(document.querySelector('.owned-worth img.token-icon[alt="BONK"]'))`,
       ),
-      `${at} kept: the Card links back to Packs for BONK and says its worth in BONK`,
+      `${at} kept: the Card links back to Bonk Packs and says its worth with BONK's icon`,
     );
   }
 } finally {
