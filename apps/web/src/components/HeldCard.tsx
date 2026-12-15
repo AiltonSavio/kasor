@@ -60,8 +60,8 @@ export function HeldCard({
                 Borrow against it
               </Button>
             ) : null}
-            <Button disabled={busy} onClick={onTakeBack}>
-              {busy ? "Taking it back" : "Take it back"}
+            <Button pending={busy} pendingLabel="Taking it back" onClick={onTakeBack}>
+              Take it back
             </Button>
           </PinnedBar>
         </div>

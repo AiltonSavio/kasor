@@ -2,8 +2,9 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
+import { tokenPacksName } from "@/lib/brand";
 import { displayName, titleSize } from "@/lib/cardName";
-import { type SoldSale, soldWords } from "@/lib/checkout/soldSale";
+import { type SoldSale, type SoldToken, soldWords } from "@/lib/checkout/soldSale";
 import { NETWORK } from "@/lib/config";
 import { cardDataRead } from "@/lib/data/cards";
 import { explorerTxUrl } from "@/lib/explorer";
@@ -12,9 +13,8 @@ import { HOME, tokenPath } from "@/lib/routes";
 import { BackToCards } from "./BackToCards";
 import { Button } from "./Button";
 import { GlowSlab } from "./GlowSlab";
+import { ReceivedAmount } from "./ReceivedAmount";
 import { SwapPanel, type SwapStep } from "./tokens/CardCheckout";
-
-type Token = { mint: string; symbol: string; image?: string };
 
 /**
  * A sold Card's screen: the Card's own stage marked sold, the token page it was bought on, what she received, and one
@@ -40,19 +40,19 @@ export function SoldCard({
   received?: bigint;
   signature?: string;
   /** The token page it was bought on, with its mark, when read. */
-  token?: Token;
+  token?: SoldToken;
   swap?: SwapStep;
   children?: React.ReactNode;
 }) {
   const details = useQuery(cardDataRead(card)).data ?? undefined;
   const title = displayName(name, details?.fullName);
   const grade = details?.facts.find((f) => f.label === "Grade")?.value;
-  const token: Token | undefined = shown ?? sale?.token;
+  const token: SoldToken | undefined = shown ?? sale?.token;
   const network = NETWORK === "mainnet" ? "mainnet" : "devnet";
   const words = sale
     ? soldWords(sale)
     : received !== undefined
-      ? { headline: soldUsdc(received) }
+      ? { headline: { usdc: soldUsdc(received) } }
       : undefined;
   const saleLink = explorerTxUrl(sale?.saleSignature ?? signature ?? "", network);
   const swapLink =
@@ -98,7 +98,7 @@ export function SoldCard({
               ) : (
                 <span className="owned-origin-mark" aria-hidden="true" />
               )}
-              <span className="owned-origin-name">Packs for {token.symbol}</span>
+              <span className="owned-origin-name">{tokenPacksName(token)}</span>
               {sale?.packPaid !== undefined ? (
                 <span className="sold-pack-paid">{formatCents(sale.packPaid)}</span>
               ) : null}
@@ -124,7 +124,9 @@ export function SoldCard({
                 ) : null}
               </span>
             </div>
-            <p className="sold-got">{words?.headline ?? "Payout unavailable"}</p>
+            <p className="sold-got">
+              {words ? <ReceivedAmount received={words.headline} token={token} /> : "Payout unavailable"}
+            </p>
             {words?.under ? (
               <p className="sold-from" aria-live="polite">
                 {words.under}
@@ -136,7 +138,7 @@ export function SoldCard({
             <SwapPanel step={swap} />
           ) : (
             <Button variant="primary" href={token ? tokenPath(token.mint) : HOME} className="sold-next">
-              {token ? `Rip another ${token.symbol} Pack` : "Rip another Pack"}
+              Rip another Pack
             </Button>
           )}
           {children}

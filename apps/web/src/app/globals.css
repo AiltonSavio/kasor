@@ -259,7 +259,7 @@ ul {
   cursor: default;
 }
 
-.btn.split {
+.btn.with-detail {
   justify-content: space-between;
 }
 
@@ -274,7 +274,7 @@ ul {
   font-size: 14px;
 }
 
-.btn.split:not(.primary) .btn-detail {
+.btn.with-detail:not(.primary) .btn-detail {
   color: var(--muted);
 }
 
@@ -12126,14 +12126,8 @@ button.tp-row:is(:active, [aria-busy="true"])::after {
   font-variant-numeric: tabular-nums;
 }
 
-.tp-spend-figure .tp-icon {
-  width: 40px;
-  height: 40px;
-}
-
 .tp-spend-sub {
   margin: 0;
-  padding-left: 52px;
   color: var(--muted);
   font-size: 14px;
 }

@@ -3,6 +3,7 @@ import { OwnedScreen } from "@/components/OwnedScreen";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SoldCard } from "@/components/SoldCard";
 import type { CheckoutBar } from "@/components/tokens/CardCheckout";
+import { shortSwapNotice } from "@/components/tokens/ShortSwapNotice";
 import { QUOTE_EXPIRED, SWAP_NOT_LANDED } from "@/components/tokens/useCheckoutChoices";
 import { type SellFor, saleNote } from "@/lib/checkout/sellFor";
 import type { DepositQuote } from "@/lib/checkout/session";
@@ -99,8 +100,14 @@ export function CardCheckoutFixture({
     saleSignature: SIGNATURE,
     paid: { amount: 25_000_000n, signature: SIGNATURE },
   };
+  const BONK_TOKEN = {
+    mint: BONK_MINT,
+    symbol: BONK.symbol,
+    name: "Bonk",
+    image: "/dev/token-logos/orange.png",
+  };
   const BONK_ORIGIN = {
-    token: { mint: BONK_MINT, symbol: BONK.symbol },
+    token: BONK_TOKEN,
     worth: WORTH,
     destination: BONK_MINT,
   };
@@ -117,21 +124,27 @@ export function CardCheckoutFixture({
       />
     </Wrap>
   );
-  const sold = (journey: JourneyScreen, quote?: typeof QUOTE, notice?: string, chosen: SellFor = "token") => (
+  const sold = (
+    journey: JourneyScreen,
+    quote?: typeof QUOTE,
+    notice?: ReactNode,
+    chosen: SellFor = "token",
+  ) => (
     <div className="page">
       <SiteHeader />
       <SoldCard
         card={card.address}
         name={card.name}
         imageUrl={reveal.card.imageUrl}
-        token={{ mint: BONK_MINT, symbol: BONK.symbol, image: BONK_IMAGE }}
+        token={BONK_TOKEN}
         sale={soldSale({
           journey,
           chosen,
-          token: { mint: BONK_MINT, symbol: BONK.symbol },
+          token: BONK_TOKEN,
         })}
         swap={{
           ...BONK,
+          image: BONK_TOKEN.image,
           quote,
           busy: undefined,
           notice,
@@ -166,7 +179,12 @@ export function CardCheckoutFixture({
       return sold(
         { kind: "swap", ...receipt, canDecide: true, usdcKept: false },
         QUOTE,
-        "This swap pays about 1,634,123 BONK, less than the 1,800,000 BONK shown. Approve it or keep your USDC.",
+        shortSwapNotice({
+          pays: 163_412_300_000n,
+          shown: 180_000_000_000n,
+          decimals: BONK.decimals,
+          token: BONK_TOKEN,
+        }),
       );
     case "card-checkout-sold-not-landed":
       return sold({ kind: "swap", ...receipt, canDecide: true, usdcKept: false }, undefined, SWAP_NOT_LANDED);

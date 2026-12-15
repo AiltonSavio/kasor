@@ -1,18 +1,32 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { shortAddress } from "@/lib/accountMenu";
 import { appearanceRead } from "@/lib/data/appearance";
-import { creatorRequest, type signedAction, usePageList } from "@/lib/data/community";
-import { useTokenPacks } from "@/lib/data/tokenPacks";
+import {
+  type Access,
+  checkAccess,
+  clearPublishedDraft,
+  creatorRequest,
+  localDrafts,
+  type SavedPage,
+  type signedAction,
+  usePageList,
+} from "@/lib/data/community";
+
+import { packListRead } from "@/lib/data/packs";
 import { formatCents } from "@/lib/money";
-import { actionsOff, type Draft, type Owned, suggestedPayment, type Totals } from "@/lib/tokenPack/community";
+import { accentFor } from "@/lib/packs";
+import { tokenSeal } from "@/lib/tokenMedallion";
+import type { Draft, Owned } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import { Button } from "../Button";
 import { CopyButton } from "../developers/CopyButton";
+import { PackArt } from "../PackArt";
 import { useWallet } from "../WalletContext";
 import { TokenMark } from "./CreatorEntryView";
 
-function useCreator() {
+export function useCreator() {
   const { wallet, openConnect } = useWallet();
   const client = useQueryClient();
   const current = useRef(wallet);
@@ -24,92 +38,216 @@ function useCreator() {
   }, [wallet]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  async function run<T>(input: Parameters<typeof signedAction>[1], done?: (response: T) => void) {
+  async function run<T>(
+    input: Parameters<typeof signedAction>[1],
+    done?: (response: T) => void | Promise<void>,
+  ) {
     if (!wallet) return openConnect();
     setBusy(true);
     setMessage("");
     try {
       const result = await creatorRequest<T>(client, wallet, input);
-      if (current.current === wallet) done?.(result);
+      if (current.current === wallet) await done?.(result);
     } catch (error) {
       setMessage((error as Error).message);
     } finally {
       setBusy(false);
     }
   }
-  return { busy, run, wallet, message, setMessage };
+  return { busy, run, wallet, message, setMessage, current };
 }
 
-/** Verify access for the mint in the field; with no wallet, the way to connect one. */
-export function VerifyCreator({ mint }: { mint?: string }) {
-  const { busy, run, message, setMessage, wallet } = useCreator();
-  const { openConnect } = useWallet();
-  if (wallet && !mint) return null;
-  return (
-    <div className="creator-verify">
-      <Button
-        variant="quiet"
-        size="small"
-        disabled={busy}
-        onClick={() =>
-          mint
-            ? run({ action: "verify", mint }, () =>
-                setMessage(
-                  "Access verified for this mint. Open Design page, then Edit page. Sign each change.",
-                ),
-              )
-            : openConnect()
-        }
-      >
-        {wallet ? "Verify access" : "Connect to verify access"}
-      </Button>
-      {(busy || message) && (
-        <p role="status">{busy ? "Checking project approval. Sign the request in your wallet…" : message}</p>
-      )}
-    </div>
-  );
-}
+export function MyPages({
+  open,
+  fixture = false,
+}: {
+  fixture?: boolean;
+  open: (page: Owned, access: Access) => void;
+}) {
+  const { busy, run, wallet, message, setMessage, current } = useCreator();
+  const client = useQueryClient();
+  const [checking, setChecking] = useState(false);
+  const [arrival] = useState(Date.now);
+  const remote = usePageList(wallet?.address, arrival);
+  const origin = fixture || typeof window === "undefined" ? "https://kasor.app" : window.location.origin;
+  const host = new URL(origin).host;
+  const local = wallet ? localDrafts(wallet.address) : [];
+  const pages: SavedPage[] = [
+    ...(remote ?? []),
+    ...local.map((p) => ({ owned: p, id: p.id, mint: p.draft.mint, title: p.draft.title, live: false })),
+  ];
+  const [retry, setRetry] = useState<SavedPage>();
+  function act(row: SavedPage, publish: boolean, again = false) {
+    if (!wallet) return;
+    const cached = local.find((p) => p.id === row.id);
 
-/** The pages this wallet saved, each reopened in the studio; with no wallet, what connecting one shows. */
-export function MyPages({ open }: { open: (page: Owned) => void }) {
-  const { busy, run, wallet, message } = useCreator();
-  const list = usePageList(wallet?.address);
+    const page = cached ?? row.owned;
+    if (!page) {
+      setMessage("This design is unavailable.");
+      return;
+    }
+    if (publish) {
+      void run(
+        {
+          action: "publish",
+          id: cached ? undefined : page.id,
+          revision: cached ? undefined : page.revision,
+          draft: page.draft,
+        },
+        () => {
+          if (cached) clearPublishedDraft(wallet.address, cached);
+          setMessage("Published");
+        },
+      );
+    } else {
+      setChecking(true);
+      setRetry(undefined);
+      setMessage("");
+      void checkAccess(client, wallet, row.mint, again)
+        .then((result) => {
+          if (current.current !== wallet) return;
+          if (result === "approved") open(page, result);
+          else if (result === "failed") {
+            setMessage("Couldn't check access");
+            setRetry(row);
+          } else setMessage("This wallet doesn't own this token.");
+        })
+        .finally(() => setChecking(false));
+    }
+  }
   return (
-    <section className="my-pages" aria-labelledby="my-pages">
-      <h2 id="my-pages">My Token Packs</h2>
-      {!wallet && <p>Connect your wallet to see the pages you saved.</p>}
-      {wallet && !list && (
-        <Button variant="quiet" size="small" disabled={busy} onClick={() => run({ action: "list" })}>
-          Show my pages
-        </Button>
+    <section className="my-pages">
+      <div className="tokens-title">
+        <h1>Your tokens</h1>
+        {(!remote || pages.length > 0) && (
+          <Button className="page-options" size="compact" href="/token-pack/preview">
+            <span aria-hidden="true">+</span> Set up a token
+          </Button>
+        )}
+      </div>
+      {!remote && (
+        <div className="page-load">
+          <Button
+            variant="primary"
+            size="compact"
+            pending={busy}
+            disabled={checking}
+            onClick={() => run({ action: "list", includeDrafts: true })}
+          >
+            Load my tokens
+          </Button>
+        </div>
       )}
-      {message && <p role="alert">{message}</p>}
-      {list?.length === 0 && <p>No pages in this wallet yet.</p>}
-      {!!list?.length && (
+      {pages.length > 0 && (
         <ul>
-          {list.map((page) => (
-            <li key={page.id}>
-              <button
-                type="button"
-                className="saved-page"
-                disabled={busy}
-                onClick={() => run({ action: "read", id: page.id }, open)}
-              >
-                <SavedMark mint={page.mint} title={page.title} />
-                <strong>{page.title}</strong>
-                <span>{page.live ? "Published" : "Draft"}</span>
-              </button>
-            </li>
+          {pages.map((page) => (
+            <TokenCard
+              key={page.id}
+              page={page}
+              host={host}
+              origin={origin}
+              fixture={fixture}
+              busy={busy || checking}
+              act={act}
+            />
           ))}
         </ul>
+      )}
+      {remote && !pages.length && (
+        <div className="tokens-empty">
+          <p className="visually-hidden">No tokens set up with this wallet yet.</p>
+          <div className="empty-vault" aria-hidden="true">
+            <div className="empty-ring" />
+          </div>
+          <Button variant="primary" href="/token-pack/preview">
+            Set up a token
+          </Button>
+        </div>
+      )}
+      {message && <p role="status">{message}</p>}
+      {retry && (
+        <Button size="small" onClick={() => act(retry, false, true)}>
+          Retry
+        </Button>
       )}
     </section>
   );
 }
 
-function SavedMark({ mint, title }: { mint: string; title: string }) {
+function TokenCard({
+  page,
+  origin,
+  host,
+  fixture,
+  busy,
+  act,
+}: {
+  page: SavedPage;
+  origin: string;
+  host: string;
+  fixture: boolean;
+  busy: boolean;
+  act: (row: SavedPage, publish: boolean) => void;
+}) {
+  const { mint, owned, live, stats } = page;
+  const href = mintPath(mint);
   const { data } = useQuery(appearanceRead(mint));
-  return <TokenMark token={{ name: title, ...data }} />;
+  const label = data?.name || data?.symbol || shortAddress(mint);
+  const draft = owned?.draft;
+  const { data: packs } = useQuery({ ...packListRead(), enabled: !!draft && !fixture });
+  const pack = packs?.find((p) => draft?.packs.includes(p.code));
+  const seal = tokenSeal(data?.image, data?.symbol, draft);
+  return (
+    <li className="token-card" data-live={live}>
+      <div className="token-card-info">
+        <div className="token-card-head">
+          <TokenMark token={{ ...data, name: label }} />
+          <h2>{label}</h2>
+          <p>{live ? "✓ Published" : "○ Draft"}</p>
+          {live && (
+            <a href={fixture ? origin + href : href}>
+              {host}/?token={mint.length > 8 ? shortAddress(mint) : mint}
+            </a>
+          )}
+        </div>
+        {live ? (
+          <dl className="page-stats">
+            {[
+              ["Visits", stats?.visits ?? 0],
+              ["Buyers", stats?.buyers ?? 0],
+              ["Packs sold", stats?.packs ?? 0],
+              ["Volume", formatCents(BigInt(stats?.volume ?? 0))],
+            ].map(([title, value]) => (
+              <div key={title}>
+                <dt>{title}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p className="draft-note">Not published yet</p>
+        )}
+      </div>
+      <div
+        className="token-pouch"
+        aria-hidden="true"
+        style={{ color: pack ? accentFor(pack.price) : undefined }}
+      >
+        {pack && <PackArt pack={pack} accent={accentFor(pack.price)} {...seal} />}
+      </div>
+      <div className="page-actions">
+        {live && <CopyButton text={origin + href} label="Copy link" />}
+        <Button size="compact" disabled={busy} onClick={() => act(page, false)}>
+          Edit
+        </Button>
+        {!live && (
+          <Button variant="primary" size="compact" disabled={busy} onClick={() => act(page, true)}>
+            Publish
+          </Button>
+        )}
+      </div>
+    </li>
+  );
 }
 
 function Share({ mint }: { mint: string }) {
@@ -126,192 +264,81 @@ function Share({ mint }: { mint: string }) {
   );
 }
 
-function Report({ id }: { id: string }) {
-  const { busy, run, message } = useCreator();
-  const today = new Date().toISOString().slice(0, 10);
-  const [from, setFrom] = useState(today),
-    [to, setTo] = useState(today);
-  const [result, setResult] = useState<{ network: string; from: string; to: string; rows: Totals[] }>();
-  return (
-    <details>
-      <summary>Private results</summary>
-      <label>
-        From
-        <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-      </label>
-      <label>
-        Through
-        <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-      </label>
-      <Button
-        size="small"
-        disabled={busy}
-        onClick={() => run<NonNullable<typeof result>>({ action: "report", id, from, to }, setResult)}
-      >
-        View results
-      </Button>
-      {message && <p role="alert">{message}</p>}
-      {result && (
-        <>
-          <p>
-            {result.network} · {result.from} – {result.to} · UTC reservation dates. Visits are estimates.
-            These figures show observed activity only.
-          </p>
-          {result.rows.map((r) => (
-            <section key={r.source}>
-              <strong>{{ all: "All sources", page: "Link", button: "Button" }[r.source]}</strong>
-              <p>
-                {r.visits} visits · {r.buyers} buying wallets · {r.packs} delivered · {r.keeps} kept
-              </p>
-              <p>
-                {formatCents(BigInt(r.volume))} Pack volume · {formatCents(BigInt(r.sales))} sales
-              </p>
-              <p>
-                {r.converted} swaps · {formatCents(BigInt(r.spent))} converted · {units(r.units, r.decimals)}{" "}
-                tokens received
-              </p>
-            </section>
-          ))}
-        </>
-      )}
-    </details>
-  );
-}
-function units(value: string, decimals: number) {
-  if (!decimals) return value;
-  const digits = value.padStart(decimals + 1, "0");
-  return `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`;
-}
-
 export function Creator({
-  initial,
-  design,
-  codes,
-  select,
-  prefer,
-  setPrefer,
+  saved,
+  onSaved,
+  draft,
+  approved,
+  invalid,
+  canPublish,
+  fixture,
 }: {
-  initial?: Owned;
-  design: Omit<Draft, "packs" | "prefer">;
-  codes: string[];
-  select: (codes: string[]) => void;
-  prefer: string;
-  setPrefer: (value: string) => void;
+  saved?: Owned;
+  onSaved: (page: Owned) => void;
+  draft: Draft;
+  approved: boolean;
+  invalid: boolean;
+  canPublish: boolean;
+  fixture?: boolean;
 }) {
   const { busy, run, wallet, message, setMessage } = useCreator();
-  const [saved, setSaved] = useState(initial);
-  const [actions, setActions] = useState(initial?.draft.actions ?? actionsOff);
-  const { data, error } = useTokenPacks(design.mint);
-  const save = (action: string) =>
-    run<Owned>(
-      {
-        action,
-        id: saved?.id,
-        revision: saved?.revision,
-        draft: { ...design, packs: codes, prefer, actions },
-      },
+  const reason = busy
+    ? "Waiting for your wallet…"
+    : invalid
+      ? "Check the links."
+      : fixture
+        ? "Publishing is off in this preview."
+        : !canPublish
+          ? "Choose an available Pack to publish."
+          : undefined;
+  const local = saved?.id.startsWith("local-");
+  function save(action: string) {
+    if (!wallet) return;
+    if (!approved) return;
+    void run<Owned>(
+      { action, id: local ? undefined : saved?.id, revision: local ? undefined : saved?.revision, draft },
       (page) => {
-        setSaved(page);
-        setActions(page.draft.actions ?? actionsOff);
-        setMessage(
-          action === "publish" ? "Published" : action === "save" ? "Draft saved" : "Page unpublished",
-        );
+        if (local && saved) clearPublishedDraft(wallet.address, saved);
+        onSaved(page);
+        setMessage(action === "publish" ? "Published" : "Unpublished");
       },
     );
-  const available = data?.packs.filter((p) => p.eligibility.state !== "unavailable") ?? [];
+  }
   return (
-    <section className="creator-tools">
-      <h3>Community page</h3>
-      <p>Only the approved project wallet can save or publish. Sign each change to confirm access.</p>
-      {error && <p role="alert">{error.message}</p>}
-      {[...new Set(available.map((p) => p.price))].map((price) => (
-        <Button
-          key={price}
-          size="small"
-          onClick={() => select(available.filter((p) => p.price === price).map((p) => p.code))}
-        >
-          Only ${price} Packs
-        </Button>
-      ))}
-      {data?.packs.map((p) => (
-        <label key={p.code} className="creator-pack">
-          <input
-            type="checkbox"
-            disabled={p.eligibility.state === "unavailable" && !codes.includes(p.code)}
-            checked={codes.includes(p.code)}
-            onChange={(e) =>
-              select(e.target.checked ? [...codes, p.code] : codes.filter((c) => c !== p.code))
-            }
-          />
-          <span>
-            {p.franchise.label} · {p.name} · ${p.price}
-            {p.eligibility.state !== "available" && <span> · {p.eligibility.reason}</span>}
-          </span>
-        </label>
-      ))}
-      {codes
-        .filter((c) => data && !data.packs.some((p) => p.code === c))
-        .map((c) => (
-          <Button size="small" key={c} onClick={() => select(codes.filter((v) => v !== c))}>
-            Remove unavailable {c}
-          </Button>
-        ))}
-      <h3>Optional actions</h3>
-      {(
-        [
-          ["split", "Pack Split"],
-          ["borrow", "Borrow"],
-          ["ripAgain", "Rip Again"],
-        ] as const
-      ).map(([key, label]) => (
-        <label className="creator-action" key={key}>
-          <input
-            type="checkbox"
-            checked={actions[key]}
-            disabled={busy}
-            onChange={(e) => setActions({ ...actions, [key]: e.target.checked })}
-          />
-          {label}
-        </label>
-      ))}
-      <p>
-        Pack Split is available on devnet only, when the Pack has seats Kasor can price. Borrow is off on
-        token pages. Your preferences are saved, but Rip Again also needs Borrow and an eligible Card. It
-        never sells a Card.
-      </p>
-      <p>Suggested payment · {suggestedPayment(prefer)}. Players choose at checkout.</p>
-      <Button size="small" selected={!prefer} onClick={() => setPrefer("")}>
-        Suggest USDC
+    <div className="creator-tools">
+      <Button
+        variant="primary"
+        pending={busy}
+        disabled={!approved || !!reason}
+        onClick={() => save("publish")}
+      >
+        {saved?.live ? "Publish changes" : "Publish"}
       </Button>
-      <Button size="small" selected={!!prefer} onClick={() => setPrefer(design.mint)}>
-        Suggest destination token
-      </Button>
-      {!wallet ? (
-        <Button onClick={() => save("save")}>Connect wallet</Button>
-      ) : (
+      <small>{reason ?? "Sign each change with your wallet."}</small>
+      {message && <p role="status">{message}</p>}
+      {saved?.live && (
         <>
-          <Button disabled={busy} onClick={() => save("save")}>
-            Save draft
+          <Share mint={draft.mint} />
+          <Button size="small" disabled={busy || !approved} onClick={() => save("unpublish")}>
+            Unpublish · reset to automatic
           </Button>
-          <Button
-            variant="primary"
-            disabled={busy || !codes.length || codes.some((c) => !available.some((p) => p.code === c))}
-            onClick={() => save("publish")}
-          >
-            {saved?.live ? "Publish changes" : "Publish"}
-          </Button>
-          {saved?.live && (
-            <>
-              <Share mint={saved.draft.mint} />
-              <Button disabled={busy} onClick={() => save("unpublish")}>
-                Unpublish · reset to automatic
-              </Button>
-            </>
-          )}
-          {saved && <Report key={wallet.address} id={saved.id} />}
         </>
       )}
-      {message && <p role="status">{message}</p>}
-    </section>
+    </div>
+  );
+}
+export function CreatorConnect() {
+  const { openConnect, closeConnect, restoring } = useWallet();
+  useEffect(() => {
+    if (restoring) return;
+    openConnect();
+    return closeConnect;
+  }, [restoring, openConnect, closeConnect]);
+  return (
+    <main className="creator-connect">
+      <Button variant="primary" disabled={restoring} aria-haspopup="dialog" onClick={openConnect}>
+        Connect wallet
+      </Button>
+    </main>
   );
 }

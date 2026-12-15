@@ -26,6 +26,7 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
   card: "cards",
   ticket: "cards",
   bet: "cards",
+  "creator-pages": undefined,
   "check-wallet": undefined,
   checkout: undefined,
   "checkout-demo": undefined,

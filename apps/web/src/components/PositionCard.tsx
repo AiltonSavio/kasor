@@ -130,8 +130,15 @@ export function PositionCard({
         </p>
       )}
       {onClaim && won && read.amount > 0 && (
-        <Button variant="primary" className="pos-card-claim" disabled={busy || !canClaim} onClick={onClaim}>
-          {busy ? "Claiming…" : `Claim ${formatUsdc(BigInt(read.amount))}`}
+        <Button
+          variant="primary"
+          className="pos-card-claim"
+          disabled={busy || !canClaim}
+          pending={busy}
+          pendingLabel="Claiming…"
+          onClick={onClaim}
+        >
+          {`Claim ${formatUsdc(BigInt(read.amount))}`}
         </Button>
       )}
       {claim && (

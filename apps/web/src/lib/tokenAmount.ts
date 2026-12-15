@@ -19,11 +19,3 @@ function decimalText(scaled: bigint, places: number): string {
   const fraction = (scaled % one).toString().padStart(places, "0").replace(/0+$/, "");
   return fraction ? `${whole}.${fraction}` : whole;
 }
-
-export function tokenAmount(units: bigint, decimals: number, symbol: string): string {
-  return `${tokenFigure(units, decimals)} ${symbol}`;
-}
-
-export function exactToken(units: bigint, decimals: number, symbol: string): string {
-  return `${tokenFigure(units, decimals, "exact")} ${symbol}`;
-}

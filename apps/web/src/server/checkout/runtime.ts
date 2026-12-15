@@ -173,7 +173,7 @@ export function checkoutRoutes(
     try {
       if (env.TOKEN_PACK_ORIGIN)
         community = openCommunity({
-          authorityFile: env.TOKEN_PACK_AUTHORITY_FILE,
+          rpc: NETWORK === "mainnet" ? jsonRpc(env.MAINNET_RPC_URL ?? serverRpcUrl()) : undefined,
           origin: new URL(env.TOKEN_PACK_ORIGIN).origin,
           network: NETWORK,
           file: `${env.CHECKOUT_DB_FILE}.pages`,

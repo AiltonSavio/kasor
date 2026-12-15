@@ -7,6 +7,9 @@ import "./token-amount.css";
 /** What an amount shows of its token: the ticker, and its logo when one is known. */
 export type AmountToken = { symbol: string; image?: string };
 
+/** SOL where a screen names it itself, such as a network fee. */
+export const SOL: AmountToken = { symbol: "SOL", image: "/assets/sol.svg" };
+
 /**
  * A token's round icon, as tall as the capitals beside it. Its ticker is its accessible name, and is written in its
  * place while the token has no logo or the logo cannot load.
@@ -36,12 +39,19 @@ export function TokenAmount({
   /** In the token's base units. */
   amount: bigint;
   decimals: number;
-  token: AmountToken;
+  /** Undefined while the token is not read: the figure stands alone, and the sentence around it says whose it is. */
+  token: AmountToken | undefined;
   how?: Parameters<typeof tokenFigure>[2];
 }) {
   return (
     <span className="token-amount">
-      {tokenFigure(amount, decimals, how)} <TokenIcon token={token} />
+      {tokenFigure(amount, decimals, how)}
+      {token ? (
+        <>
+          {" "}
+          <TokenIcon token={token} />
+        </>
+      ) : null}
     </span>
   );
 }

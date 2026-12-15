@@ -41,7 +41,23 @@ describe("a shelf of Carla's Cards", () => {
 
   it("shows each Card's name, grade, value, about how much of the token it is worth and the time left to sell", () => {
     const t = text(draw([heron]));
-    expect(t).toMatch(/Moss Heron PSA 10 \$12\.23 about 3,714 PUNCH 29d 23h left to sell/);
+    expect(t).toMatch(/Moss Heron PSA 10 \$12\.23 about 3,713 PUNCH 29d 23h left to sell/);
+  });
+
+  it("shows the token's icon after the amount, its ticker only as the icon's name", () => {
+    const html = renderToStaticMarkup(
+      withData(
+        <YoursShelves
+          shelves={[{ token: PUNCH, value: heron.value, cards: [heron] }]}
+          tokens={{ [PUNCH]: { ...tokens[PUNCH], image: "https://coins.example/punch.png" } }}
+          now={NOW}
+        />,
+      ),
+    );
+    expect(html).toContain(
+      'about <span class="token-amount">3,713 <img class="token-icon" src="https://coins.example/punch.png" alt="PUNCH"/></span>',
+    );
+    expect(text(html)).not.toMatch(/3,713 PUNCH/);
   });
 
   it("names a Card as on its slab, without the set's year and number or a grade in its name", () => {

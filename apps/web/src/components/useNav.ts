@@ -12,7 +12,7 @@ import {
   showsSiteChrome,
 } from "@/lib/navigation";
 
-function useScreenPath(): string {
+export function useScreenPath(): string {
   const path = usePathname() ?? "/";
   const standIn = useSyncExternalStore(navState.subscribe, navState.standIn, () => undefined);
   return standIn ?? path;

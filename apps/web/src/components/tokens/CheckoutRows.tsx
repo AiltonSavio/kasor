@@ -3,7 +3,7 @@ import type { SaleReceipt } from "@/lib/checkout/tokenJourney";
 import { NETWORK } from "@/lib/config";
 import { explorerTxUrl } from "@/lib/explorer";
 import { formatCents, soldUsdc, usdc } from "@/lib/money";
-import { exactToken } from "@/lib/tokenAmount";
+import { type AmountToken, SOL, TokenAmount } from "../TokenAmount";
 import "./token-checkout.css";
 
 export type SwapTerms = {
@@ -63,17 +63,20 @@ export function saleRows(receipt: SaleReceipt): Row[] {
 /** One swap's terms before she approves it: what goes in, about and at least what comes out, and for how long. */
 export function SwapQuote({
   quote: q,
-  symbol,
+  token,
   decimals,
   untitled,
 }: {
   quote: SwapTerms;
-  symbol: string;
+  token: AmountToken;
   decimals: number;
   /** Drawn under a heading that already names the swap. */
   untitled?: boolean;
 }) {
-  const out = (units: bigint) => exactToken(units, decimals, symbol);
+  const { symbol } = token;
+  const out = (units: bigint, how?: "exact") => (
+    <TokenAmount amount={units} decimals={decimals} token={token} how={how} />
+  );
   return (
     <section className="tc-box" aria-label={`Swap into ${symbol}`}>
       {untitled ? null : <h2 className="tc-box-title">Swap into {symbol}</h2>}
@@ -81,12 +84,16 @@ export function SwapQuote({
         rows={[
           { label: "You swap", value: usdc(q.inAmount) },
           { label: "You get about", value: out(q.outAmount) },
-          { label: "At least", value: out(q.minOut) },
+          // The least the swap may pay is what her wallet is asked to approve: it keeps every base unit.
+          { label: "At least", value: out(q.minOut, "exact") },
           { label: "Price impact", value: `${(q.impact * 100).toFixed(1)}%` },
           ...(q.feeLamports === undefined
             ? []
             : [
-                { label: "Network fee", value: `${q.feeLamports / 1e9} SOL` },
+                {
+                  label: "Network fee",
+                  value: <TokenAmount amount={BigInt(q.feeLamports)} decimals={9} token={SOL} how="up" />,
+                },
                 { label: "Jupiter route fees", value: "Included" },
               ]),
           ...(q.validForSecs === undefined

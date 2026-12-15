@@ -54,8 +54,8 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
       '<img class="tp-icon" src="https://coin-images.coingecko.com/coins/images/21629/large/solana.jpg?1696520989" alt=""',
     );
     expect(t).toContain("SOL Can pay 0.5541 $40.00");
-    expect(t).toContain("TROLL Thin market 640.00 $40.00");
-    expect(t).toContain("XORA Can't pay 9,950.00 $40.00 Its market opened 20 hours ago");
+    expect(t).toContain("TROLL Thin market 640 $40.00");
+    expect(t).toContain("XORA Can't pay 9,950 $40.00 Its market opened 20 hours ago");
     expect(t).not.toContain("Selling $12.40");
   });
 
@@ -71,7 +71,7 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
 
   it("quotes what is spent at most, what USDC comes in, the most it can slip and the pack's price", () => {
     const t = text(render(STATES.quote));
-    expect(t).toContain("You spend 0.1706 SOL At most · ≈ $12.20");
+    expect(t).toContain("You spend 0.170569 At most · ≈ $12.20");
     expect(t).toContain("You get 12.20 USDC");
     expect(t).toContain("Most it can slip 1%");
     expect(t).toContain("Pack $25.00");
@@ -81,7 +81,7 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
 
   it("for an exact-in sale, says the least USDC it pays, that the rest stays in the wallet, and how far it moves the price", () => {
     const t = text(render(STATES.thin));
-    expect(t).toContain("You spend 2,550.76 TROLL ≈ $12.20");
+    expect(t).toContain("You spend 2,551 ≈ $12.20");
     expect(t).toContain("You get At least 12.38 USDC");
     expect(t).toContain("Anything above the gap stays in your wallet as USDC.");
     expect(t).toContain("This sale moves its price 2.7%.");
@@ -160,7 +160,7 @@ describe("the same sheet paying a Pack Split seat (T4, Ailton's pick)", () => {
 
   it("asks one approval of a member: the swap and the seat go together", () => {
     const t = text(render(SEAT_STATES.quote as SheetState, "seat"));
-    expect(t).toContain("You spend 0.0881 SOL");
+    expect(t).toContain("You spend 0.0881");
     expect(t).toContain("Your seat $6.36");
     expect(t).toContain("One approval: the swap and the seat go together. If either fails, neither happens.");
     expect(t).toContain("Swap SOL and take seat");
@@ -176,7 +176,7 @@ describe("the same sheet paying a Pack Split seat (T4, Ailton's pick)", () => {
   it("shows price and verdict but never promises an unavailable payment", () => {
     const html = render(SEAT_STATES.quote as SheetState, "seat", false);
     const t = text(html);
-    expect(t).toContain("You spend 0.0881 SOL");
+    expect(t).toContain("You spend 0.0881");
     expect(t).toContain("Pay for this seat in USDC.");
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[^<]*(<[^>]+>)*\s*Unavailable/);
     expect(t).not.toContain("Swap SOL and take seat");

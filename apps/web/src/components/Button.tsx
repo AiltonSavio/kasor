@@ -38,7 +38,7 @@ export function buttonClass({
     variant,
     size === "default" ? "" : size,
     selected ? "on" : "",
-    detail != null && detail !== false && !pending ? "split" : "",
+    detail != null && detail !== false && !pending ? "with-detail" : "",
     className ?? "",
     sweep ? "sweep" : "",
   ]
@@ -63,7 +63,7 @@ export function Button(props: ButtonProps | LinkProps) {
   const { variant, size, pending, pendingLabel, detail, selected, sweep, className, children, ...rest } =
     props;
   const look = buttonClass(props);
-  const split = detail != null && detail !== false;
+  const withDetail = detail != null && detail !== false;
   const inside = pending ? (
     <>
       <span className="btn-busy">
@@ -72,7 +72,7 @@ export function Button(props: ButtonProps | LinkProps) {
       </span>
       <BusySaid />
     </>
-  ) : split ? (
+  ) : withDetail ? (
     <>
       <span className="btn-label">{children}</span>
       <span className="btn-detail">{detail}</span>

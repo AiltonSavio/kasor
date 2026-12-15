@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { NotSent, TransactionExpired } from "../src/lib/chain";
 import { ON_CHAIN_FAILURE, SendMaybeLanded } from "../src/lib/rpcRetry";
 import {
-  formatTokenAmount,
   INITIAL_SHEET,
   payingCoin,
   SEAT_SWAP_FAILED,
@@ -308,24 +307,6 @@ describe("the sheet's states", () => {
     );
     expect(sheetReduce(approving, { type: "back" })).toBe(approving);
     expect(sheetReduce(approving, { type: "pick", mint: "thin" })).toBe(approving);
-  });
-});
-
-describe("token amounts as the sheet shows them", () => {
-  it.each([
-    [170_568_341n, 9, "0.1706"],
-    [2_550_754_431n, 6, "2,550.76"],
-    [12_200_000n, 6, "12.20"],
-    [1n, 9, "0.000000001"],
-    [135_330_000n, 6, "135.33"],
-  ])("the most spent, %s base units at %s decimals, reads %s, never less", (units, decimals, text) => {
-    expect(formatTokenAmount(units, decimals, "up")).toBe(text);
-  });
-  it.each([
-    [12_385_101n, 6, "12.38"],
-    [168_879_545n, 9, "0.1688"],
-  ])("the least received, %s base units at %s decimals, reads %s, never more", (units, decimals, text) => {
-    expect(formatTokenAmount(units, decimals, "down")).toBe(text);
   });
 });
 

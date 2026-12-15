@@ -40,7 +40,9 @@ describe("a sold token Card in Sold history", () => {
         ]}
       />,
     );
-    expect(html).toContain("Received 7,812 PENGUIN");
+    expect(html).toContain(
+      'Received <span class="token-amount">7,812 <span class="token-icon-ticker">PENGUIN</span></span>',
+    );
     expect(html).toContain("From 11.90 USDC");
   });
 });
@@ -59,7 +61,9 @@ it("keeps the exact rehearsal in Sold history with the rounded sale", () => {
       ]}
     />,
   );
-  expect(html).toContain("Received 1,634,123 PUNCH");
+  expect(html).toContain(
+    'Received <span class="token-amount">1,634,123 <span class="token-icon-ticker">PUNCH</span></span>',
+  );
   expect(html).toContain("From 11.75 USDC");
 });
 it("rounds a plain sold row to two decimals too", () => {
@@ -73,4 +77,25 @@ it("rounds a plain sold row to two decimals too", () => {
   );
   expect(html).toContain("Sold for $11.75");
   expect(html).toContain("Sold for $12.00");
+});
+
+it("draws the token's logo as Your Cards has read it, on a sale that kept only its ticker", () => {
+  const html = renderToStaticMarkup(
+    <YoursHistory
+      tokens={{ p: { name: "Punch", symbol: "PUNCH", image: "https://coins.example/punch.png" } }}
+      sold={[
+        {
+          ...sold,
+          refund: "11747000",
+          sale: {
+            token: { mint: "p", symbol: "PUNCH" },
+            got: { kind: "token", amount: "1634123000", decimals: 3, signature: "s".repeat(88) },
+          },
+        },
+      ]}
+    />,
+  );
+  expect(html).toContain(
+    '1,634,123 <img class="token-icon" src="https://coins.example/punch.png" alt="PUNCH"/>',
+  );
 });

@@ -4,6 +4,7 @@ import {
   CARDS,
   CHECK_WALLET,
   CHECKOUT,
+  CREATOR_PAGES,
   cardPath,
   DEVELOPERS_CHECKOUT,
   HOME,
@@ -27,6 +28,8 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (group === "guide" || group === "rip3d" || group === "token-seal") return undefined;
   if (group === "predict") return betPath({ card: "fixture", loanNumber: 1n });
   if (group !== "screens") return cardPath("fixture");
+  if (name.startsWith("your-pages")) return CREATOR_PAGES;
+  if (name.startsWith("creator-") || name.startsWith("studio-")) return "/token-pack/preview";
   if (name.startsWith("pack-page") || name.startsWith("token-pay")) return packPath("fixture");
   if (name.startsWith("pack-or-pump")) return packOrPumpPath("fixture");
   if (name === "packs-share" || name.startsWith("home")) return HOME;

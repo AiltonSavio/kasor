@@ -1,5 +1,5 @@
 import { MintPage } from "@/components/tokens/MintPage";
-import { PRODUCT_NAME, tokenPageTitle } from "@/lib/brand";
+import { tokenPageTitle } from "@/lib/brand";
 import { NETWORK } from "@/lib/config";
 import { communityPath } from "@/lib/tokenPack/community";
 import { mintPath, mintProblem } from "@/lib/tokenPack/mintPath";
@@ -15,11 +15,11 @@ export async function generateMetadata({
   if (typeof query.token !== "string" || mintProblem(query)) return metadata;
   const page = await canonicalPage(query.token);
   if (!page) return { ...metadata, title: tokenPageTitle() };
-  const title = `${page.draft.title} · ${PRODUCT_NAME}`;
+  const title = tokenPageTitle();
   return {
     metadataBase: await siteUrl(),
     title,
-    description: page.draft.intro || metadata.description,
+    description: metadata.description,
     openGraph: {
       title,
       url: mintPath(query.token),

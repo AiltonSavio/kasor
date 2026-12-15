@@ -10,8 +10,9 @@ import { useWalletHoldings } from "@/lib/data/positions";
 import { usePurchases } from "@/lib/data/purchases";
 import { tokenTickerRead } from "@/lib/data/tokenTicker";
 import { useClaimBalance } from "@/lib/data/wallet";
+import { emptyCardsInvite } from "@/lib/emptyCards";
 import { showsNoCards } from "@/lib/giveUp";
-import { browserStore, readSold, recordSold, type SoldRecord, soldRecord } from "@/lib/history";
+import { browserStore, readSold, recordSold, soldRecord } from "@/lib/history";
 import { refOf } from "@/lib/loanRef";
 import { looseBets, showsLooseBet } from "@/lib/looseBets";
 import type { MarketKey } from "@/lib/markets";
@@ -35,15 +36,14 @@ import { saveShape } from "@/lib/yoursShape";
 import { collectionLayout, type ShelfTokens } from "@/lib/yoursShelves";
 import { Button } from "./Button";
 import { CollectWhenDue } from "./CollectWhenDue";
+import { EmptyCards, SoldHistoryChip } from "./EmptyCards";
 import { PackFace } from "./PackArt";
 import { SiteHeader } from "./SiteHeader";
 import { SplitSeats } from "./SplitSeats";
 import { UnfinishedCheckouts } from "./tokens/UnfinishedCheckouts";
 import { useViewer } from "./useViewer";
 import { useWallet } from "./WalletContext";
-import "./pack-filter-empty.css";
 import { YoursCollection } from "./YoursCollection";
-import { YoursHistory } from "./YoursHistory";
 
 /** Loaded only while the wallet has a pack purchase to show: most visits have none. */
 const PendingPacks = lazy(() => import("./PendingPacks").then((m) => ({ default: m.PendingPacks })));
@@ -52,20 +52,8 @@ import { SkeletonFromLastVisit, useListSizes } from "./YoursSizes";
 
 const GRADE = /\b(PSA|BGS|CGC|SGC)\s*\d+(?:\.\d)?\b/i;
 
-export function NoCards({ connect, sold = [] }: { connect?: () => void; sold?: readonly SoldRecord[] }) {
-  if (!connect)
-    return (
-      <>
-        <section className="filter-empty" aria-live="polite">
-          <h2>No Cards yet.</h2>
-          <PackFace price={25} sizes="84px" />
-          <Button variant="primary" className="empty-cta" href={HOME}>
-            Open a Pack
-          </Button>
-        </section>
-        <YoursHistory sold={sold} />
-      </>
-    );
+/** Your Cards with no wallet connected. */
+export function NoCards({ connect }: { connect: () => void }) {
   return (
     <div className="cards-empty">
       <div className="empty-packs" aria-hidden="true">
@@ -377,7 +365,8 @@ export function CardsScreen() {
       cancelled = true;
     };
   }, [wallet]);
-  const sales = useQuery(salesRead(viewer)).data;
+  const salesQuery = useQuery(salesRead(viewer));
+  const sales = salesQuery.data;
   useEffect(() => {
     if (!wallet || !sales) return;
     let cancelled = false;
@@ -419,7 +408,8 @@ export function CardsScreen() {
   );
   const nameOf = useCardNames(rows);
   const named = rows.map((r) => ({ ...r, name: nameOf(r.card, r.name) }));
-  const originList = useQuery(cardOriginsRead(viewer)).data;
+  const originsQuery = useQuery(cardOriginsRead(viewer));
+  const originList = originsQuery.data;
   const origins = useMemo(
     () => originList && new Map(originList.flatMap((o) => (o.token ? [[o.card, o.token] as const] : []))),
     [originList],
@@ -474,12 +464,19 @@ export function CardsScreen() {
     (purchases ?? []).some((p) => unfinishedPurchase(p) || (p.card && !shownCards.has(p.card.address)));
 
   const showEmpty = rows.length === 0 && packsKnown && !packsPending;
+  // The invitation names what she sold and the token she last ripped: it waits for both, so its words never change.
+  const emptyReading =
+    rows.length === 0 && (salesQuery.isLoading || originsQuery.isLoading || tickers.some((t) => t.isLoading));
+  const emptyShown = viewer !== undefined && yours !== undefined && showEmpty && !emptyReading;
   const collectionShown = viewer !== undefined && yours !== undefined && !nothingElseToShow && !showEmpty;
   return (
     <div className="page">
       <SiteHeader />
       <main className="cards-screen" ref={main}>
-        <h1 className="terms-title">Your Cards</h1>
+        <div className="cards-head">
+          <h1 className="terms-title">Your Cards</h1>
+          {emptyShown && <SoldHistoryChip sold={sold} />}
+        </div>
         {owner && <SplitSeats owner={owner} />}
         {!collectionShown && yours !== undefined && banners}
         {wallet && (
@@ -505,8 +502,17 @@ export function CardsScreen() {
           fromPacks
         ) : nothingElseToShow && !packsKnown ? (
           <SkeletonFromLastVisit wallet={viewer} />
+        ) : showEmpty && emptyReading ? (
+          <SkeletonFromLastVisit wallet={viewer} />
         ) : showEmpty ? (
-          <NoCards sold={sold} />
+          <EmptyCards
+            invite={emptyCardsInvite({
+              heldBefore: Math.max(sold.length, sales?.length ?? 0) + gone.length,
+              origins: originList,
+              tokens,
+            })}
+            tokens={tokens}
+          />
         ) : (
           <YoursCollection
             rows={named}
