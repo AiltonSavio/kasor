@@ -3,7 +3,6 @@ import { largestDraw } from "@kasor/sdk";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { type ReactNode, useRef, useState } from "react";
-import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import { tokenPacksName } from "@/lib/brand";
 import { borrowInfo, buybackInfo, shareFigures } from "@/lib/buybackShare";
 import { displayName, titleSize } from "@/lib/cardName";
@@ -208,7 +207,13 @@ export function OwnedScreen({
                 />
                 {about ? <p className="owned-worth">Worth {about}</p> : null}
                 {keepOffered ? (
-                  <Button variant="quiet" className="owned-keep" disabled={selling || kept} onClick={keep}>
+                  <Button
+                    variant="quiet"
+                    size="text"
+                    className="owned-keep"
+                    disabled={selling || kept}
+                    onClick={keep}
+                  >
                     {kept ? "Kept" : "Keep"}
                   </Button>
                 ) : null}
@@ -306,7 +311,6 @@ export function OwnedScreen({
 
           {lending.borrow && borrowRefusal ? <p className="muted">{borrowRefusal}</p> : null}
           {bets}
-          {token ? <CoinGeckoLink /> : null}
         </div>
       </div>
     </main>
@@ -437,6 +441,7 @@ function CheckoutChoices({
       {checkout.keepOffered ? (
         <Button
           variant="quiet"
+          size="text"
           className="owned-keep"
           disabled={off}
           pending={busy === "keeping"}

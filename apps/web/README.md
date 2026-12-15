@@ -304,7 +304,19 @@ Card's back carries the token's logo in its circle, cut round as the Pack's meda
 Pack bought for USDC keeps the empty circle. In a real browser: `BASE_URL=<devnet server with the checkout, or beta>
 [MINT=<a priced token>] [VIEWPORT=390x844|1440x900] [SHOT_DIR=<folder>] node scripts/check-ribbon-after-rip.mjs` rips
 twice (Skip, then the full reveal) and answers the Card's record `{ origin: null }`, as the server does before
-finalization (`HOLD_RECORD=0` lets the real answer through); it spends two Packs from the starter drip.
+finalization (`HOLD_RECORD=0` lets the real answer through); it spends two Packs from the starter drip, and fails
+when the second rip hands over without its burst and flip.
+
+**The rip always plays, with the token's logo.** Two of the three hosts a token's logo comes from send no CORS
+headers, so a canvas cannot read the picture a page may show. Whatever draws a logo on a canvas (the 3D Pack's face,
+the Card's back, the ribbon's mark) asks for it through `readableLogo`, which reads a remote logo from the app's own
+image route (`/api/card-image`, whose host list holds `TOKEN_LOGO_HOSTS`). A torn Pack holds at the frame before the
+burst until the Card's art and facts are in the scene; the Card's screen takes over without the burst only when they
+stay away `ART_WAIT_MS` after that screen is ready, or the art cannot be drawn at all. With a dev server up,
+`BASE_URL=http://localhost:<port> [CHROMIUM=<a GPU browser>] [SHOT_DIR=<folder>] node scripts/check-rip-plays.mjs`
+rips three times on the dev rip screen: a Pack with a logo from a host that refuses its pixels (the logo must be in
+the Pack's own texture and on the Card's back, compared pixel by pixel), a Pack torn before the Card whose screen is
+ready before its art (every phase must play), and reduced motion (no 3D scene, Open, then the Card).
 
 **How a pair is judged**, the first rule that fails deciding:
 

@@ -478,7 +478,7 @@ export function CardsScreen() {
       <SiteHeader />
       <main className="cards-screen" ref={main}>
         <div className="cards-head">
-          <h1 className="terms-title">Your Cards</h1>
+          <h1 className="screen-title">Your Cards</h1>
           {emptyShown && <SoldHistoryChip sold={sold} />}
         </div>
         {owner && <SplitSeats owner={owner} />}

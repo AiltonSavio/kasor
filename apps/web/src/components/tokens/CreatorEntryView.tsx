@@ -237,7 +237,7 @@ function EntryLayout({ mint, pouch, children }: { mint?: string; pouch?: ReactNo
   preloadVault(["door", "floor", "beam"]);
   return (
     <div className="creator-entry">
-      <h1>Design your token’s page</h1>
+      <h1 className="screen-title">Design your token’s page</h1>
       <p className="creator-intro">
         Give your community its own Pack page. Holders rip trading card Packs and can sell their Cards for
         your token.
@@ -253,7 +253,7 @@ function EntryLayout({ mint, pouch, children }: { mint?: string; pouch?: ReactNo
 export function DisconnectedEntry() {
   const { restoring, openConnect } = useWallet();
   return (
-    <main className="token-studio">
+    <main className="page token-studio">
       <SiteHeader />
       <EntryLayout>
         <p>Connect the wallet that created your token.</p>

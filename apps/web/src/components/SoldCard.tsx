@@ -1,7 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import { tokenPacksName } from "@/lib/brand";
 import { displayName, titleSize } from "@/lib/cardName";
 import { type SoldSale, type SoldToken, soldWords } from "@/lib/checkout/soldSale";
@@ -143,7 +142,6 @@ export function SoldCard({
             </Button>
           )}
           {children}
-          {token ? <CoinGeckoLink /> : null}
         </div>
       </div>
     </main>

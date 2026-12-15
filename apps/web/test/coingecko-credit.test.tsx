@@ -23,3 +23,18 @@ it("only CoinGeckoLink draws the credit on screens", () => {
   );
   expect(duplicates).toEqual([]);
 });
+
+it("draws the credit only on the screens that are about a token's market data", () => {
+  const drawing = readdirSync("src", { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".tsx") && /<CoinGeckoLink\b/.test(readFileSync(`src/${file}`, "utf8")))
+    .sort();
+  expect(drawing).toEqual([
+    "components/PackOrPumpLine.tsx",
+    "components/PackOrPumpScreen.tsx",
+    "components/PreviewVerdicts.tsx",
+    "components/developers/DeveloperPage.tsx",
+    "components/tokens/CreatorEntryView.tsx",
+    "components/tokens/TokenFindView.tsx",
+    "components/tokens/TokenPacksView.tsx",
+  ]);
+});

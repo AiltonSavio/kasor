@@ -18,6 +18,8 @@ try {
       mobile: width < 500,
       deviceScaleFactor: 1,
     });
+    if (width !== 360) await compareScale(tab, width);
+    if (process.env.MEASURE_ONLY) continue;
     for (const [state, label] of Object.entries({
       "creator-no-wallet": "Connect the wallet that created your token.",
       "creator-tokens": "Moonfrog",
@@ -161,4 +163,52 @@ try {
   await tab.close();
 } finally {
   browser.stop();
+}
+
+async function compareScale(tab, width) {
+  const measure = () => {
+    const find = (selector) => document.querySelector(selector);
+    const css = (selector) => find(selector) && getComputedStyle(find(selector));
+    const header = ".site-header";
+    const box = find(header)?.getBoundingClientRect();
+    const content = ".token-studio, .page, .packs-screen, .card-page";
+    return {
+      header: box && {
+        left: box.left, width: box.width,
+        rule: css(header).borderBottomWidth,
+        padding: css(header).paddingBlock,
+        logo: css(".site-header .wordmark").fontSize,
+        link: css(".header-link")?.fontSize,
+        wallet: css(".site-header .btn")?.fontSize,
+      },
+      maxWidth: css(content)?.maxWidth,
+      pad: css(content)?.paddingInline,
+      title: css("h1")?.fontSize,
+      body: css(".creator-intro, .studio-panel, .my-pages, .cards-screen, .pack-info, .card-page-body")?.fontSize,
+      buttons: [...new Set([...document.querySelectorAll("main .btn, .token-studio .btn")]
+        .filter(b => !b.closest(header) && b.getClientRects().length)
+        .map(b => b.className + " " + getComputedStyle(b).fontSize + "/" + getComputedStyle(b).minHeight))],
+    };
+  };
+  let cards;
+  for (const [path, ready] of [
+    ["/cards", ".cards-head h1"],
+    ["/dev/screens/home", ".pack-info .rip"],
+    ["/dev/screens/owned", ".card-page h1"],
+    ["/dev/screens/creator-tokens", ".creator-list button"],
+    ["/dev/screens/studio-sheet", ".studio-heading h1"],
+    ["/dev/screens/your-pages", ".token-card .page-actions"],
+  ]) {
+    await tab.send("Page.navigate", { url: base + path });
+    assert(await tab.waitFor(`location.pathname===${JSON.stringify(path)} && document.querySelector('${ready}') && document.fonts.status==="loaded"`, 45000), path);
+    const result = await tab.js(`(${measure})()`);
+    console.log(width, path, JSON.stringify(result));
+    if (path === "/cards") cards = result;
+    if (process.env.MEASURE_ONLY || !/creator-tokens|studio-sheet|your-pages/.test(path)) continue;
+    assert.deepEqual(result.header, cards.header, path + " header");
+    assert.equal(result.maxWidth, cards.maxWidth);
+    assert.equal(result.pad, cards.pad);
+    assert.equal(result.body, cards.body);
+    if (width > 800 || !path.endsWith("studio-sheet")) assert.equal(result.title, cards.title);
+  }
 }

@@ -36,7 +36,7 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
   const fixture = FIXTURES[use(params).state];
   if (!fixture) notFound();
   const entry = (
-    <main className="token-studio">
+    <main className="page token-studio">
       <SiteHeader />
       <CreatorEntryView
         ready
