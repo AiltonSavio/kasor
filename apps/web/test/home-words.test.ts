@@ -9,10 +9,11 @@ describe("the browser titles say the home's words", () => {
     expect(metadata.description).toMatch(/^Trading card Packs for token communities\. /);
   });
 
-  it("a token page's tab says its headline: Packs for the token", async () => {
+  it("a token page's tab names the token's Packs, by its ticker when it has no name", async () => {
     const { tokenPageTitle } = await import("../src/lib/brand");
-    expect(tokenPageTitle("BONK")).toBe("Packs for BONK · Kasor");
-    expect(tokenPageTitle()).toBe("Packs for a token · Kasor");
+    expect(tokenPageTitle({ name: "Bonk", symbol: "BONK" })).toBe("Bonk Packs · Kasor");
+    expect(tokenPageTitle({ name: "", symbol: "BONK" })).toBe("BONK Packs · Kasor");
+    expect(tokenPageTitle()).toBe("Token Packs · Kasor");
   });
 
   it("the installed app describes Kasor in the same line", async () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { CheckoutRefused, type IssuedSwap, tokenCheckoutApi } from "@/lib/checkout/api";
 import { checkoutError } from "@/lib/checkout/offer";
@@ -24,9 +24,9 @@ import { tokenPacksRead } from "@/lib/data/tokenPacks";
 import { sellCard } from "@/lib/flow";
 import { browserStore, recordSold, soldRecord } from "@/lib/history";
 import { walletDeclined } from "@/lib/rpcRetry";
-import { tokenAmount } from "@/lib/tokenAmount";
 import { swapsOn } from "@/lib/tokenSwap";
 import { useWallet } from "../WalletContext";
+import { shortSwapNotice } from "./ShortSwapNotice";
 
 export const SWAPS = swapsOn(NETWORK);
 const SWAP_DECLINED = "You declined in your wallet. Your USDC is still in it.";
@@ -91,7 +91,7 @@ export function useCheckoutChoices({
   };
   const [restored, setRestored] = useState<string>();
   const [busy, setBusy] = useState<Busy>();
-  const [notice, setNotice] = useState<string>();
+  const [notice, setNotice] = useState<ReactNode>();
   const [quote, setQuote] = useState<IssuedSwap & { expires: number; id: number }>();
   const quotes = useRef(0);
   /** Which Sell she pressed on this visit: only a tap here runs the swap's steps by themselves. */
@@ -482,14 +482,13 @@ export function useCheckoutChoices({
       moves.swap();
     } else if (step === "short" && quote && toldShort.current !== quote.id && shown.current) {
       toldShort.current = quote.id;
-      const sym = tokenSale?.symbol ?? symbol ?? "the token";
-      const decimals = shown.current.decimals;
       setNotice(
-        `This swap pays about ${tokenAmount(quote.quote.outAmount, decimals, sym)}, less than the ${tokenAmount(
-          (shown.current.amount * quote.quote.inAmount) / shown.current.usdc,
-          decimals,
-          sym,
-        )} shown. Approve it or keep your USDC.`,
+        shortSwapNotice({
+          pays: quote.quote.outAmount,
+          shown: (shown.current.amount * quote.quote.inAmount) / shown.current.usdc,
+          decimals: shown.current.decimals,
+          token: token && { symbol: token.symbol, image: token.image },
+        }),
       );
     }
   });

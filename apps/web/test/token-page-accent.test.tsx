@@ -65,7 +65,7 @@ it("draws Bonk's page in Bonk's orange, with its ink, from the first paint of th
 it("keeps a creator's saved colour on the creator's page, without waiting on the logo", async () => {
   const draft: Draft = {
     mint,
-    title: "Bonk Packs",
+    title: "Bonk Pack Club",
     intro: "",
     social: "https://example.com https://x.com/bonk https://t.me/bonk",
     logo: "",
@@ -83,12 +83,12 @@ it("keeps a creator's saved colour on the creator's page, without waiting on the
     await act(async () => root.render(<MintStore mint={mint} />));
     expect(store()?.style.getPropertyValue("--token-accent")).toBe("#2563eb");
     expect(host.querySelectorAll(".tk-token .token-links a")).toHaveLength(3);
-    expect(host.textContent).not.toContain("Bonk Packs");
+    expect(host.textContent).not.toContain("Bonk Pack Club");
     expect(store()?.style.getPropertyValue("--token-ink")).toBe("#ffffff");
     // The blue as Copy link's words is lighter, to read on the page.
     expect(store()?.style.getPropertyValue("--token-text")).not.toBe("#2563eb");
     expect(host.querySelectorAll(".tk-token .token-links a")).toHaveLength(3);
-    expect(host.textContent).not.toContain("Bonk Packs");
+    expect(host.textContent).not.toContain("Bonk Pack Club");
   } finally {
     vi.restoreAllMocks();
   }

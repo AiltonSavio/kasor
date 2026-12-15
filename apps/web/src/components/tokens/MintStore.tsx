@@ -73,7 +73,7 @@ export function MintStore({ mint }: { mint: string }) {
         <TokenPacksSkeleton label="Reading token" header pack={onePack} />
       ) : (
         <>
-          <title>{tokenPageTitle(read.data.symbol)}</title>
+          <title>{tokenPageTitle(read.data)}</title>
           {page && <PageVisit id={page.id} source={source} />}
           <MintHeader token={read.data} social={page?.draft.social} />
           {design.isRefetchError && (
@@ -168,8 +168,8 @@ function MintHeader({ token, social }: { token: TokenNames; social?: string }) {
         <MintLogo key={image} image={image} />
         <div>
           <h1 className="tk-name">
-            <span className="visually-hidden">Packs for </span>
             <bdi>{symbol}</bdi>
+            <span className="visually-hidden"> Packs</span>
             {social && <TokenLinks social={social} />}
           </h1>
           <p className="tk-meta">

@@ -1,10 +1,10 @@
 import type { SwapProof } from "./checkout/session";
-import type { SoldSale } from "./checkout/soldSale";
+import type { SoldSale, SoldToken } from "./checkout/soldSale";
 import { rehearses } from "./checkout/swapMode";
 
 /** A finished token checkout sale's words as JSON keeps them: amounts as strings. */
 export type StoredSale = {
-  token?: { mint: string; symbol: string };
+  token?: SoldToken;
   packPaid?: string;
   got:
     | { kind: "usdc" | "usdc-left" }

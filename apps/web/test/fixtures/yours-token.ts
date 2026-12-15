@@ -12,8 +12,8 @@ const ends = (days: number, hours = 0, seconds = 0) =>
   new Date((Number(TOKEN_NOW) + days * 86_400 + hours * 3600 + seconds) * 1000);
 
 export const TOKENS: ShelfTokens = {
-  [PUNCH]: { name: "Punch", symbol: "PUNCH", priceUsd: 0.003293 },
-  [BONK]: { name: "Bonk", symbol: "BONK", priceUsd: 0.000016 },
+  [PUNCH]: { name: "Punch", symbol: "PUNCH", image: "/dev/token-logos/blue.png", priceUsd: 0.003293 },
+  [BONK]: { name: "Bonk", symbol: "BONK", image: "/dev/token-logos/orange.png", priceUsd: 0.000016 },
   [WIF]: { name: "WIF", symbol: "WIF", priceUsd: 0.011 },
 };
 

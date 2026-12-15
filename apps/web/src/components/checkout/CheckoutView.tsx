@@ -8,12 +8,11 @@ import { formatUsdc, soldDollars, soldUsdc } from "@/lib/money";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { formatPrice } from "@/lib/packs";
 import { cardPath } from "@/lib/routes";
-import { exactToken } from "@/lib/tokenAmount";
-import { formatTokenAmount } from "@/lib/tokenPay";
 import { swapsOn } from "@/lib/tokenSwap";
 import { Button } from "../Button";
 import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
+import { TokenAmount } from "../TokenAmount";
 import { AnyTokenLine } from "../TokenPaySheet";
 import "./checkout.css";
 
@@ -100,9 +99,6 @@ function CoinGeckoCredit() {
   );
 }
 
-const tokenAmount = (q: DepositQuote) =>
-  `${formatTokenAmount(BigInt(q.amount), q.decimals, "down")} ${q.symbol}`;
-
 /** The sale's worth in the app's deposit token, under its price in USDC. */
 function DepositLine({ deposit, appName }: { deposit: DepositShown | undefined; appName: string }) {
   if (deposit === undefined) return null;
@@ -115,7 +111,11 @@ function DepositLine({ deposit, appName }: { deposit: DepositShown | undefined; 
   if (deposit.amount === "0") return null;
   return (
     <p className="checkout-note checkout-deposit" aria-live="polite">
-      About <strong>{tokenAmount(deposit)}</strong> at CoinGecko's price, the token {appName} takes.
+      About{" "}
+      <strong>
+        <TokenAmount amount={BigInt(deposit.amount)} decimals={deposit.decimals} token={deposit} />
+      </strong>{" "}
+      at CoinGecko's price, the token {appName} takes.
     </p>
   );
 }
@@ -137,8 +137,13 @@ function SoldInToken({
     </Button>
   );
   if (swap?.done) {
-    const symbol = deposit && deposit !== "reading" ? deposit.symbol : `of the token ${appName} takes`;
-    const got = exactToken(swap.done.amount, swap.done.decimals, symbol);
+    const token = deposit && deposit !== "reading" ? deposit : undefined;
+    const got = (
+      <>
+        <TokenAmount amount={swap.done.amount} decimals={swap.done.decimals} token={token} />
+        {token ? null : ` of the token ${appName} takes`}
+      </>
+    );
     return (
       <p className="checkout-lead" role="status">
         Swapped into {got}. Back to {appName} to finish your deposit.
