@@ -310,6 +310,54 @@ describe("no raw <button> outside the named list", () => {
   });
 });
 
+describe("one busy state (ticket 255)", () => {
+  const others = allTsx.filter((f) => !/components\/(Button|BusySaid)\.tsx$/.test(f));
+  const BUSY =
+    'A busy button is <Button pending pendingLabel="Selling your Card">: it draws the ring, centres it with the label and tells a screen reader.';
+
+  it("no screen draws a spinner inside a button by hand", () => {
+    const HAND = /spinner|btn-ring|btn-busy|<svg[^>]*class(Name)?="[^"]*(spin|ring|load)/i;
+    const bad = others.flatMap((file) => {
+      const text = readFileSync(file, "utf8");
+      const bodies = text.match(/<(Button|button)\b[\s\S]*?<\/\1>/g) ?? [];
+      return bodies.filter((b) => HAND.test(b)).map(() => file.slice(root.length));
+    });
+    expect(bad, `A hand-made spinner in a button. ${BUSY}`).toEqual([]);
+  });
+
+  it("no screen marks a Button busy by hand or reaches for the ring's classes", () => {
+    const bad = others.flatMap((file) => {
+      const text = readFileSync(file, "utf8");
+      const marked = openingTags(text, ["Button"]).some((t) => /\baria-busy\b/.test(t.attrs));
+      return marked || /btn-ring|btn-busy|btn-spin/.test(text) ? [file.slice(root.length)] : [];
+    });
+    expect(bad, `aria-busy or the ring's class on a Button outside the component. ${BUSY}`).toEqual([]);
+  });
+
+  it("the ring and its turn are styled in the family's block alone", () => {
+    expect(outside).not.toMatch(/btn-ring|btn-busy|btn-spin|btn-spinner/);
+    const turning = rules.filter(
+      (r) =>
+        /animation(-name)?:[^;]*(spin|rotate)/.test(r.body) &&
+        subjects(r.selector).some(
+          (s) => s.element === "button" || s.classes.some((c) => BUTTONISH.test(`.${c}`)),
+        ),
+    );
+    expect(
+      turning.map((r) => r.selector),
+      `A turning thing styled as a button. ${BUSY}`,
+    ).toEqual([]);
+  });
+
+  it("busy is not the disabled look: the fill and ink stay, gold goes muted, and reduced motion holds the ring still", () => {
+    const block = css.match(family)?.[0] ?? "";
+    expect(block).toMatch(/\.btn:disabled:not\(\[aria-busy="true"\]\) \{[^}]*--btn-fill-disabled/);
+    expect(block).toMatch(/\.btn\.primary\[aria-busy="true"\] \{\s*background: color-mix\(/);
+    expect(block).toMatch(/\.btn\[aria-busy="true"\] \{[^}]*justify-content: center/);
+    expect(block).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.btn-ring \{\s*animation: none/);
+  });
+});
+
 describe("hover and a steady Profit (ticket 150)", () => {
   it("the primary button's hover shows more than the shared 10% tint", () => {
     expect(css).toMatch(/\.btn\.primary:hover:not\(:disabled, :active\)\s*\{[^}]*box-shadow/);

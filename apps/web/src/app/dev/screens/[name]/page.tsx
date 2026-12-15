@@ -1352,6 +1352,67 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       </main>
     );
   }
+  if (name === "busy-buttons") {
+    // Ticket 255, design A1: each button at rest, then busy; the last row is disabled, to tell it from busy.
+    const pair = (rest: ReactNode, busy: ReactNode) => (
+      <div className="busy-preview-pair">
+        {rest}
+        {busy}
+      </div>
+    );
+    return (
+      <main className="screen busy-preview">
+        {pair(
+          <Button variant="primary" className="rip">
+            Rip · $25
+          </Button>,
+          <Button variant="primary" className="rip" pending pendingLabel="Opening your Pack">
+            Rip · $25
+          </Button>,
+        )}
+        {pair(
+          <Button variant="primary" detail="about $25.11">
+            Sell for 9,078 TWO
+          </Button>,
+          <Button variant="primary" detail="about $25.11" pending pendingLabel="Selling your Card">
+            Sell for 9,078 TWO
+          </Button>,
+        )}
+        {pair(
+          <Button variant="quiet">Keep</Button>,
+          <Button variant="quiet" disabled>
+            Keep
+          </Button>,
+        )}
+        {pair(
+          <Button>Edit</Button>,
+          <Button pending pendingLabel="Saving">
+            Edit
+          </Button>,
+        )}
+        {pair(
+          <Button variant="primary" size="small">
+            Publish
+          </Button>,
+          <Button variant="primary" size="small" pending pendingLabel="Publishing">
+            Publish
+          </Button>,
+        )}
+        {pair(
+          <Button variant="destructive">Sell Card to repay</Button>,
+          <Button variant="destructive" pending pendingLabel="Selling your Card">
+            Sell Card to repay
+          </Button>,
+        )}
+        {pair(
+          <Button variant="primary" disabled>
+            Rip · $25
+          </Button>,
+          <Button disabled>Edit</Button>,
+        )}
+      </main>
+    );
+  }
   if (name === "packs-share") return <PacksWithShare />;
   const home = HOME_SCREENS[name];
   if (home) return <HomeFixtureScreen {...home} />;

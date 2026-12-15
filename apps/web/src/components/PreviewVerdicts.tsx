@@ -93,6 +93,7 @@ export function PreviewVerdicts({
                 size="small"
                 variant="secondary"
                 pending={choice?.kind === "loading"}
+                disabled={selected?.kind === "loading" && !choice}
                 onClick={() => void getQuote(t)}
               >
                 {choice?.kind === "loading"

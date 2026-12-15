@@ -121,23 +121,20 @@ export function useCardCheckout({
   };
 
   const canDecide = choices.kind === "choose" && choices.canDecide && !after.wrongWallet;
+  // A sale underway no longer reads what the token sale offers: its absence then says nothing about the token.
+  const selling = choices.kind === "selling" || choices.kind === "sold" || after.busy === "selling";
   // Sold, the bar stays (nothing pressable) until the screen has read the Card again and shows the sale.
   const bar: CheckoutBar | undefined =
     choices.kind !== "own"
       ? {
           canDecide: canDecide && !after.busy,
-          busy:
-            choices.kind === "selling" || choices.kind === "sold" || after.busy === "selling"
-              ? "selling"
-              : after.busy === "keeping"
-                ? "keeping"
-                : undefined,
+          busy: selling ? "selling" : after.busy === "keeping" ? "keeping" : undefined,
           tokenSale: sale && { symbol: sale.symbol, about: saleAbout(sale) },
           forToken: s?.destination != null,
-          noTokenSale: !finding && !sale && after.tokenSaleSettled,
+          noTokenSale: !finding && !sale && !selling && after.tokenSaleSettled,
           keepOffered: !finding && s?.state !== "kept",
           intent: after.chosen,
-          note: saleNote(s?.destination, sale),
+          note: selling && !sale ? undefined : saleNote(s?.destination, sale),
           notice:
             after.wrongWalletNotice ??
             after.notice ??

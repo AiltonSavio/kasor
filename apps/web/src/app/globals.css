@@ -253,19 +253,57 @@ ul {
   background: var(--btn-fill-pressed);
 }
 
-.btn:disabled:not([aria-busy="true"], :has(> .btn-spinner)) {
+.btn:disabled:not([aria-busy="true"]) {
   background: var(--btn-fill-disabled);
   color: var(--btn-ink-disabled);
   cursor: default;
 }
 
-.btn[aria-busy="true"],
-.btn:has(> .btn-spinner) {
+.btn.with-detail {
+  justify-content: space-between;
+}
+
+.btn-label {
+  min-width: 0;
+  text-align: left;
+}
+
+.btn-detail {
+  flex: none;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.btn.with-detail:not(.primary) .btn-detail {
+  color: var(--muted);
+}
+
+/* Busy (ticket 255, A1): the fill and ink stay, so it never reads as disabled; gold goes slightly muted. */
+.btn[aria-busy="true"] {
+  flex-direction: row;
+  justify-content: center;
   cursor: progress;
 }
 
-.btn-spinner {
+.btn.primary[aria-busy="true"] {
+  background: color-mix(in srgb, var(--btn-fill) 78%, var(--ivory));
+}
+
+.btn-busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  min-width: 0;
+}
+
+.btn-busy .sub {
+  display: none;
+}
+
+.btn-ring {
   flex: none;
+  width: 1.1em;
+  height: 1.1em;
   animation: btn-spin 800ms linear infinite;
 }
 
@@ -276,8 +314,8 @@ ul {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn-spinner {
-    animation-duration: 2400ms;
+  .btn-ring {
+    animation: none;
   }
 }
 
@@ -11849,6 +11887,22 @@ body.borrow-arrived .card-wait .card-wait-card {
   max-width: 420px;
 }
 
+.busy-preview {
+  display: grid;
+  gap: 16px;
+  max-width: 420px;
+}
+
+.busy-preview-pair {
+  display: grid;
+  gap: 8px;
+  justify-items: stretch;
+}
+
+.busy-preview-pair > .small {
+  justify-self: start;
+}
+
 .sweep-preview-chance {
   font-size: 76px;
   font-weight: 800;
@@ -14041,7 +14095,6 @@ a.tk-found-row:focus-visible,
 }
 
 .btn.sale-row {
-  justify-content: space-between;
   min-height: 60px;
   padding-inline: 16px;
   font-size: 18px;
@@ -14049,21 +14102,6 @@ a.tk-found-row:focus-visible,
 
 .btn.sale-row.primary {
   font-size: 18px;
-}
-
-.sale-row-label {
-  min-width: 0;
-  text-align: left;
-}
-
-.sale-row-detail {
-  flex: none;
-  font-weight: 600;
-  font-size: 14px;
-}
-
-.btn.sale-row:not(.primary) .sale-row-detail {
-  color: var(--muted);
 }
 
 .btn.quiet.owned-keep {

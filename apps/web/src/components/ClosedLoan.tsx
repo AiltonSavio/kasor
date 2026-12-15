@@ -120,7 +120,7 @@ export function ClosedLoan({
       actions={
         <>
           {claimable > 0n ? (
-            <Button variant="primary" disabled={busy} onClick={onCollect}>
+            <Button variant="primary" pending={busy} pendingLabel="Collecting" onClick={onCollect}>
               Collect {formatUsdc(claimable)}
             </Button>
           ) : null}

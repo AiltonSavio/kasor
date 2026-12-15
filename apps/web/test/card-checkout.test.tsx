@@ -161,7 +161,7 @@ const mount = async (sessionId: string | null = id) => {
 /** A button by its words, or by a sale row's label ("Sell for $31" beside its "USDC"). */
 const button = (text: string) =>
   [...document.querySelectorAll("button")].find(
-    (b) => b.textContent?.trim() === text || b.querySelector(".sale-row-label")?.textContent === text,
+    (b) => b.textContent?.trim() === text || b.querySelector(".btn-label")?.textContent === text,
   );
 const text = () => document.body.textContent ?? "";
 const click = async (label: string) => {
@@ -823,10 +823,45 @@ it("opens no simulated token receipt on devnet after Sell for USDC", async () =>
   await mount();
   expect(document.querySelector("dialog[open]")).toBeNull();
   expect(text()).not.toContain("no BONK was delivered");
-  expect(button("Selling your Card")?.querySelector(".sale-row-label")?.textContent).toBe(
-    "Selling your Card",
+  expect(button("Selling your Card")?.getAttribute("aria-busy")).toBe("true");
+  expect(button("Selling your Card")?.textContent).not.toContain("USDC");
+});
+
+it("keeps the gold Sell busy while her sale for the token confirms and once it is final, until the sold screen draws (ticket 255)", async () => {
+  // The sale is registered and still confirming: the token's amount is no longer read, the gold row stays.
+  session = { ...revealed, salePending: SALE };
+  checkoutSellFor.keep(id, "token");
+  await mount();
+  const busy = () => document.querySelector<HTMLButtonElement>('.owned-sale .btn[aria-busy="true"]');
+  expect(busy()).toBe(gold());
+  expect(busy()?.textContent).toBe("Selling your Card");
+  expect(document.querySelectorAll('.owned-sale .btn[aria-busy="true"]')).toHaveLength(1);
+  // Nothing beside it can be pressed, and nothing says the token cannot be sold for.
+  expect([...document.querySelectorAll<HTMLButtonElement>(".owned-sale .btn")].every((b) => b.disabled)).toBe(
+    true,
   );
-  expect(button("Selling your Card")?.textContent).toContain("USDC");
+  expect(text()).not.toContain("No swap into this token is available");
+  expect(text()).not.toContain("Worth about");
+  // Final, and the screen has not read the Card again yet (also after a reload here).
+  session = sold();
+  await mount();
+  expect(onSold).toHaveBeenCalled();
+  expect(busy()).toBe(gold());
+  expect(busy()?.textContent).toBe("Selling your Card");
+});
+
+it("the gold Sell stays from her tap through the confirming sale, with no render without it (ticket 255)", async () => {
+  await mount();
+  const seen: boolean[] = [];
+  const look = new MutationObserver(() =>
+    seen.push(document.querySelector('.owned-sale .btn.primary[aria-busy="true"]') !== null),
+  );
+  look.observe(host, { subtree: true, childList: true, attributes: true, characterData: true });
+  await click("Sell for BONK");
+  await settle(100);
+  look.disconnect();
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.every(Boolean)).toBe(true);
 });
 
 it("offers no sale on another device, which holds no secret, and lets the wallet resume it", async () => {
