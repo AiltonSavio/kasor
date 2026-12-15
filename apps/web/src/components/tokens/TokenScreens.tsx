@@ -164,8 +164,7 @@ export function TokenPacksScreen({ mint }: { mint: string }) {
   // A report stays drawn while it is asked again (a tab return), and when that ask fails for a reason that passes; a Rip
   // reads the Packs again before it pays.
   const refused = read.isError && (!read.data || !canRetryTokenRead(read.error));
-  const current =
-    !refused && (!read.isStale || read.isFetching || read.data?.problem) ? read.data : undefined;
+  const current = !refused && (!read.isStale || read.isFetching) ? read.data : undefined;
   const details = detailsOpen ? current?.packs.find((p) => p.code === chosen) : undefined;
   const packs = catalogue.saved || catalogue.freshFailed ? undefined : catalogue.packs;
   useEffect(() => {

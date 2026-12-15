@@ -43,7 +43,7 @@ export function canRetryTokenRead(error: unknown) {
   return !(error instanceof TokenReadError) || error.status === 429 || error.status >= 500;
 }
 
-/** The Packs a Player could open for one token, each judged. */
+/** A token, its price and the Packs on sale for it. */
 export const tokenPacksRead = (mint: string) =>
   queryOptions({
     queryKey: ["token", mint, "packs"],
@@ -62,14 +62,8 @@ export const tokenPacksRead = (mint: string) =>
       if (state.error) return canRetryTokenRead(state.error) ? SHOWN_FOR.tokenPacks : false;
       if (!state.data) return false;
       const expires = state.data.checkedAt + SHOWN_FOR.tokenPacks;
-      // Back off when the server itself returns expired data. A fresh report can expire
-      // during a comparison refresh, in which case the next check is due immediately.
-      if (
-        state.data.checkingRoutes ||
-        (!state.data.packs.length && state.data.problem) ||
-        expires <= state.dataUpdatedAt
-      )
-        return SHOWN_FOR.tokenPackRetry;
+      // Back off when the server itself returns expired data.
+      if (expires <= state.dataUpdatedAt) return SHOWN_FOR.tokenPackRetry;
       return Math.max(1, Math.min(SHOWN_FOR.tokenPacks, expires - Date.now()));
     },
     retry: (count, error) => count < 1 && !(error instanceof TokenReadError && error.status < 500),

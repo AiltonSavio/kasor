@@ -29,11 +29,11 @@ for (let n = 0; !pack && n < 40; n++) {
   assert.equal(report.swapsLive, false);
   symbol = report.token.symbol;
   pack = report.packs
-    .filter((p) => p.eligibility.state === "available" && p.price <= 50)
+    .filter((p) => p.price <= 50)
     .sort((a, b) => a.price - b.price)[0];
   if (!pack) await sleep(5000);
 }
-assert(pack, "Need an eligible devnet Pack up to $50");
+assert(pack, "Need a devnet Pack up to $50 on sale");
 const shelf = `/?token=${mint}&pack=${pack.code}`;
 const chrome = await startChromium({ name: "token-rip-in-place" });
 try {
@@ -72,17 +72,17 @@ try {
   const rip = 'document.querySelector("main button.rip")';
   const read = async (id) => (await get("/api/checkout/sessions/" + id)).session;
   /** The server rereads Pack stock now and then; until it has, the Pack is not offered. */
-  const eligible = async () => {
+  const onSale = async () => {
     for (let n = 0; n < 40; n++) {
       const { packs } = await get(`/api/tokens/${mint}/packs`);
-      if (packs.some((p) => p.code === pack.code && p.eligibility.state === "available")) return;
+      if (packs.some((p) => p.code === pack.code)) return;
       await sleep(5000);
     }
-    assert.fail(`${pack.code} stayed unavailable`);
+    assert.fail(`${pack.code} is not on sale`);
   };
   /** Rips from the shelf; starter funds on their way or a stock reread are waited out and tried again. */
   const ripFromShelf = async () => {
-    await eligible();
+    await onSale();
     await tab.send("Page.navigate", { url: origin + shelf });
     await wait(`${rip}?.innerText.includes("Rip · $${pack.price}") && document.querySelector("header")?.innerText.includes("…")`);
     const paying = 'document.querySelector(\'dialog[open][aria-label="Paying for your pack"]\')';
@@ -118,7 +118,7 @@ try {
       console.log("Refused, trying again:", refusal);
       await sleep(3000);
       if (!refusal.includes("enough USDC")) {
-        await eligible();
+        await onSale();
         await tab.send("Page.reload");
         await wait(`${rip}?.innerText.includes("Rip · $")`);
       }

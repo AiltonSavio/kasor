@@ -11,7 +11,7 @@ const base = process.env.BASE_URL ?? "http://127.0.0.1:3196";
 assert.match(base, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
 const mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const buy = process.env.BUY_DEVNET === "1";
-const usable = (p) => p.eligibility.state === "available" && p.price <= 50;
+const usable = (p) => p.price <= 50;
 async function catalogue() {
   const url = base + "/api/tokens/" + mint + "/packs";
   const deadline = Date.now() + 30000;

@@ -137,7 +137,7 @@ export function useCardCheckout({
           noTokenSale: !finding && !sale && !selling && after.tokenSaleSettled,
           keepOffered: !finding && s?.state !== "kept",
           intent: after.chosen,
-          note: selling && !sale ? undefined : saleNote(s?.destination, sale, swapsOn(NETWORK)),
+          note: selling && !sale ? undefined : saleNote(s?.destination, sale, swapsOn(NETWORK), after.noSwap),
           notice:
             after.wrongWalletNotice ??
             after.notice ??

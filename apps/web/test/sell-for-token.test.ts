@@ -1,42 +1,38 @@
 import { describe, expect, it } from "vitest";
-import {
-  afterSale,
-  type SwapTermsSeen,
-  saleNote,
-  swapRouteLive,
-  tokenSaleOffer,
-} from "@/lib/checkout/sellFor";
+import { afterSale, type SwapTermsSeen, saleNote, tokenSaleOffer } from "@/lib/checkout/sellFor";
 import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
 
 const PUNCH = "PunchWQ1111111111111111111111111111111111111";
 // $12.23 of Punch at CoinGecko's price: 3,714.5 Punch with 6 decimals.
 const worth = { mint: PUNCH, symbol: "PUNCH", decimals: 6, amount: "3714500000" };
+// What a route quoted for the sale pays.
+const ROUTE = 3_714_500_000n;
 
 describe("tokenSaleOffer: the gold Sell for the token", () => {
   const rows: [string, Parameters<typeof tokenSaleOffer>[0], ReturnType<typeof tokenSaleOffer>][] = [
     [
-      "mainnet, a live route, priced",
-      { destination: PUNCH, swapsHere: true, routeLive: true, symbol: "PUNCH", worth },
-      { symbol: "PUNCH", about: { amount: 3_714_500_000n, decimals: 6 } },
+      "mainnet, a route quoted for the sale: the button names what the route pays, not CoinGecko's worth",
+      { destination: PUNCH, swapsHere: true, route: 3_650_000_000n, symbol: "PUNCH", worth },
+      { symbol: "PUNCH", about: { amount: 3_650_000_000n, decimals: 6 } },
     ],
     [
-      "mainnet, a live route, no CoinGecko price: no amount to put on the button",
-      { destination: PUNCH, swapsHere: true, routeLive: true, symbol: "PUNCH", worth: undefined },
+      "mainnet, a route, no CoinGecko read of the token: its decimals are not known",
+      { destination: PUNCH, swapsHere: true, route: ROUTE, symbol: "PUNCH", worth: undefined },
       undefined,
     ],
     [
       "mainnet, no route into the token",
-      { destination: PUNCH, swapsHere: true, routeLive: false, symbol: "PUNCH", worth },
+      { destination: PUNCH, swapsHere: true, route: undefined, symbol: "PUNCH", worth },
       undefined,
     ],
     [
       "devnet, priced: a rehearsed delivery",
-      { destination: PUNCH, swapsHere: false, routeLive: false, symbol: "PUNCH", worth },
+      { destination: PUNCH, swapsHere: false, route: undefined, symbol: "PUNCH", worth },
       { symbol: "PUNCH", about: { amount: 3_714_500_000n, decimals: 6 } },
     ],
     [
       "devnet with no price: nothing to simulate",
-      { destination: PUNCH, swapsHere: false, routeLive: false, symbol: "PUNCH", worth: undefined },
+      { destination: PUNCH, swapsHere: false, route: undefined, symbol: "PUNCH", worth: undefined },
       undefined,
     ],
     [
@@ -44,7 +40,7 @@ describe("tokenSaleOffer: the gold Sell for the token", () => {
       {
         destination: PUNCH,
         swapsHere: false,
-        routeLive: false,
+        route: undefined,
         symbol: "PUNCH",
         worth: { ...worth, amount: "0" },
       },
@@ -52,7 +48,7 @@ describe("tokenSaleOffer: the gold Sell for the token", () => {
     ],
     [
       "a USDC Purchase",
-      { destination: null, swapsHere: true, routeLive: true, symbol: "USDC", worth: undefined },
+      { destination: null, swapsHere: true, route: ROUTE, symbol: "USDC", worth: undefined },
       undefined,
     ],
     [
@@ -60,7 +56,7 @@ describe("tokenSaleOffer: the gold Sell for the token", () => {
       {
         destination: PUNCH,
         swapsHere: false,
-        routeLive: false,
+        route: undefined,
         symbol: "PUNCH",
         worth: { ...worth, mint: "x" },
       },
@@ -68,7 +64,7 @@ describe("tokenSaleOffer: the gold Sell for the token", () => {
     ],
     [
       "the token's symbol not read yet",
-      { destination: PUNCH, swapsHere: true, routeLive: true, symbol: undefined, worth },
+      { destination: PUNCH, swapsHere: true, route: ROUTE, symbol: undefined, worth },
       undefined,
     ],
   ];
@@ -83,7 +79,7 @@ describe("the gold Sell for the token", () => {
     tokenSaleOffer({
       destination: PUNCH,
       swapsHere,
-      routeLive: swapsHere,
+      route: swapsHere ? ROUTE : undefined,
       symbol: "PUNCH",
       image: "p.png",
       worth,
@@ -104,6 +100,11 @@ describe("the gold Sell for the token", () => {
       "No swap into this token is available right now. You keep the USDC.",
     );
     expect(saleNote(null, undefined, true)).toBeUndefined();
+  });
+  it("says why when the token's creator can still mint or freeze it: one sentence, the USDC kept", () => {
+    const noSwap = "PUNCH's creator can freeze it in your wallet, so Kasor does not swap a sale into it.";
+    expect(saleNote(PUNCH, undefined, true, noSwap)).toBe(`${noSwap} You keep the USDC.`);
+    expect(saleNote(null, undefined, true, noSwap)).toBeUndefined();
   });
 });
 
@@ -162,30 +163,5 @@ describe("afterSale: what one tap on Sell for the token does once the sale is fi
     ["devnet's sold USDC", { kind: "done", ending: "no-swaps-here", ...receipt }],
   ])("does nothing for %s", (_, journey) => {
     expect(afterSale({ ...base, journey, intent: "token", quote: undefined })).toBe("wait");
-  });
-});
-
-describe("swapRouteLive: the token can still be bought with the sale, as the server checks before a quote", () => {
-  const pack = (state: "available" | "limited" | "unavailable", aboveUsdc?: string) => ({
-    eligibility: { state, reason: "", ...(aboveUsdc ? { unquotable: { aboveUsdc, chance: 0.2 } } : {}) },
-  });
-  const sale = 12_230_000n;
-  it.each<[string, Parameters<typeof swapRouteLive>[0], boolean]>([
-    ["a Pack on offer", { swapsLive: true, packs: [pack("unavailable"), pack("available")] }, true],
-    [
-      "a limited Pack that still quotes this sale",
-      { swapsLive: true, packs: [pack("limited", "50000000")] },
-      true,
-    ],
-    [
-      "a limited Pack that can't quote this sale",
-      { swapsLive: true, packs: [pack("limited", "10000000")] },
-      false,
-    ],
-    ["no Pack on offer: the token lost its market", { swapsLive: true, packs: [pack("unavailable")] }, false],
-    ["no swaps on this network", { swapsLive: false, packs: [pack("available")] }, false],
-    ["the read not back yet", undefined, false],
-  ])("%s", (_, report, expected) => {
-    expect(swapRouteLive(report, sale)).toBe(expected);
   });
 });

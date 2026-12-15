@@ -106,7 +106,10 @@ export type CheckoutDeps = {
    * The Packs a token's own checkout offers now (null: USDC), read again before every reservation. Without it no
    * public session opens (ADR 0016).
    */
-  tokenPacks?: (destination: string | null, saleUsdc?: bigint) => Promise<string[]>;
+  /** The codes of the Packs on sale: what a Player's own checkout may offer, whatever its token. */
+  packsOnSale?: () => Promise<string[]>;
+  /** A sale is not swapped into the token (a live mint or freeze authority). */
+  tokenRefused?: (mint: string) => Promise<boolean>;
   pagesUnavailable?: boolean;
   customized?: (mint: string) => boolean;
   published?: (id: string) => { mint: string; revision: number; packs: string[] } | undefined;
@@ -172,11 +175,6 @@ const BAD_WALLET = refusal(400, "BAD_WALLET", "wallet must be a Solana address."
 const SWAP_PENDING = refusal(409, "SWAP_PENDING", "A swap of this sale is on its way.");
 const SWAPPED = refusal(409, "SWAPPED", "This checkout's sale was swapped already.");
 const NO_SWAP = refusal(503, "NO_SWAP", "No swap can be built right now.");
-const PRICES_OFF = refusal(
-  503,
-  "PRICES_OFF",
-  "This token's Packs can't be checked right now. Try again in a minute.",
-);
 /**
  * How many blocks a blockhash can still land a transaction after the block it names. A sale's blockhash already exists
  * when its signature reaches Kasor, so the sale lands by the height read then plus this, or never.
@@ -614,7 +612,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       Object.keys(body).some((key) => !["wallet", "source", "page", "revision", "destination"].includes(key))
     )
       return refuse(refusal(400, "BAD_REQUEST", "This checkout only opens a Pack."));
-    if (deps.pagesUnavailable || !deps.tokenPacks) return refuse(CHECKOUT_OFF);
+    if (deps.pagesUnavailable || !deps.packsOnSale) return refuse(CHECKOUT_OFF);
     const { wallet } = body;
     const page = typeof body.page === "string" ? deps.published?.(body.page) : undefined;
     if ("page" in body && (!page || body.revision !== page.revision || "destination" in body))
@@ -632,21 +630,16 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     if (page ? source !== "button" && source !== "page" : source !== "direct")
       return refuse(refusal(400, "BAD_SOURCE", "Only a direct checkout opens here."));
     const token = destination === mint || destination === NETWORKS.mainnet.usdcMint ? null : destination;
-    let packs: string[];
-    try {
-      packs = await deps.tokenPacks(token);
-      if (page) packs = packs.filter((code) => page.packs.includes(code));
-    } catch {
-      return refuse(PRICES_OFF);
-    }
+    // A Rip pays USDC for a Pack: nothing is read about the token, which matters only when a Card is sold into it.
+    let packs = await deps.packsOnSale();
+    if (page) packs = packs.filter((code) => page.packs.includes(code));
     if (
       page
         ? deps.published?.(String(body.page))?.revision !== page.revision
         : deps.customized?.(token ?? NETWORKS.mainnet.usdcMint)
     )
       return refuse(pageChanged);
-    if (packs.length === 0)
-      return refuse(refusal(409, "NO_PACKS", "No Pack can be bought for this token right now."));
+    if (packs.length === 0) return refuse(refusal(409, "NO_PACKS", "No Packs are on sale right now."));
     const secret = randomBytes(32).toString("hex");
     const s = store.openPublic(
       {
@@ -766,19 +759,13 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
           "Your wallet no longer holds the full sale amount. No swap was made.",
         ),
       );
-    // The token must still be one Kasor sells Packs for: a token that lost its market is not bought with the sale.
-    let offered: string[];
-    try {
-      offered = deps.tokenPacks ? await deps.tokenPacks(s.depositToken, usdc) : [];
-    } catch {
-      return refuse(PRICES_OFF);
-    }
-    if (offered.length === 0)
+    // Whether a route can take the sale is the quote's own answer. Only a token its creator still controls is turned away.
+    if (await deps.tokenRefused?.(s.depositToken).catch(() => false))
       return refuse(
         refusal(
           409,
-          "TOKEN_NOT_ELIGIBLE",
-          "This token can't be bought right now: the sale's USDC stays in the wallet.",
+          "TOKEN_NOT_SOLD_INTO",
+          "Kasor does not swap into this token: the sale's USDC stays in the wallet.",
         ),
       );
     return undefined;
@@ -1147,17 +1134,13 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     return undefined;
   }
 
-  /** An App's Packs are its own; a token's are read again, as a Pack may have stopped being offered for it. */
+  /** An App's Packs are its own; a Player's are read again, as a Pack may have left the sale. */
   async function checkOffer(s: StoredSession, pack: unknown): Promise<Refusal | undefined> {
     if (s.kind === "public" && deps.pagesUnavailable) return CHECKOUT_OFF;
     const unavailable = refusal(400, "PACK_NOT_OFFERED", "This checkout does not offer this pack.");
     if (typeof pack !== "string" || !s.packs.includes(pack)) return unavailable;
     if (s.kind === "app") return undefined;
-    try {
-      return (await deps.tokenPacks?.(s.depositToken))?.includes(pack) ? undefined : unavailable;
-    } catch {
-      return PRICES_OFF;
-    }
+    return (await deps.packsOnSale?.())?.includes(pack) ? undefined : unavailable;
   }
 
   /**

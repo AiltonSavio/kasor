@@ -11,9 +11,9 @@ const mint = process.env.MINT ?? USDC;
 const report = await (await fetch(`${origin}/api/tokens/${mint}/packs`)).json();
 assert.equal(report.swapsLive, false);
 const pack = report.packs
-  .filter((p) => p.eligibility.state === "available" && p.price <= 50)
+  .filter((p) => p.price <= 50)
   .sort((a, b) => a.price - b.price)[0];
-assert(pack, "No eligible devnet Pack up to $50");
+assert(pack, "No devnet Pack up to $50 on sale");
 const chromium = await startChromium({ name: "token-sale" });
 try {
   const tab = await attachTab(chromium.cdpUrl, "about:blank");

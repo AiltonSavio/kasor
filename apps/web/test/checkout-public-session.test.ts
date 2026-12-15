@@ -40,7 +40,8 @@ type World = {
   purchases: Map<string, CheckoutPurchase>;
   sales: Map<string, SaleRead>;
   /** The Packs each destination's checkout offers now; USDC under "usdc". */
-  offered: Map<string, string[]>;
+  /** The Packs on sale, whatever the checkout's token. */
+  onSale: string[];
   ids: number;
   /** The chain's block height, and what it says of each attempt the server asks after (with the height it gave). */
   height: bigint;
@@ -58,10 +59,7 @@ beforeEach(() => {
     now: T0,
     purchases: new Map(),
     sales: new Map(),
-    offered: new Map([
-      [FROG, ["pokemon_25", "pokemon_50"]],
-      ["usdc", ["pokemon_25"]],
-    ]),
+    onSale: ["pokemon_25", "pokemon_50"],
     ids: 0,
     height: 1_000n,
     attempts: new Map(),
@@ -84,7 +82,7 @@ const depsOf = (): Parameters<typeof createCheckoutRoutes>[0] => ({
   readSwap: async () => undefined,
   depositQuote: () => undefined,
   buybackPayers: [CC_PAYER],
-  tokenPacks: async (mint) => w.offered.get(mint ?? "usdc") ?? [],
+  packsOnSale: async () => w.onSale,
   chain: {
     attempt: async (signature, validUntil) => {
       w.asked.push([signature, validUntil]);
@@ -187,14 +185,14 @@ describe("Ana opens a checkout for a token, with no App", () => {
   it("takes USDC as the destination, named by its mint or by null, and keeps null", async () => {
     expect(
       (await call("POST", "/api/checkout/sessions", { destination: null, wallet: ANA })).body.session,
-    ).toMatchObject({ destination: null, packs: ["pokemon_25"] });
+    ).toMatchObject({ destination: null, packs: ["pokemon_25", "pokemon_50"] });
     expect(
       (await call("POST", "/api/checkout/sessions", { destination: USDC, wallet: ANA })).body.session,
     ).toMatchObject({ destination: null });
   });
 
-  it("refuses a token no Pack is offered for, a bad wallet or token, and a request that mixes App and public fields", async () => {
-    w.offered.set(FROG, []);
+  it("refuses when no Pack is on sale, a bad wallet or token, and a request that mixes App and public fields", async () => {
+    w.onSale = [];
     const cases: [Record<string, unknown>, string | undefined, string][] = [
       [{ destination: FROG, wallet: ANA }, undefined, "NO_PACKS"],
       [{ destination: "not-a-mint", wallet: ANA }, undefined, "BAD_DESTINATION"],
@@ -269,11 +267,11 @@ describe("paying for a Pack in Ana's checkout", () => {
     expect((await read(id)).confirming).toBeUndefined();
   });
 
-  it("stops a reservation if the Pack loses eligibility while the seller prepares it", async () => {
+  it("stops a reservation if the Pack goes off sale while the seller prepares it", async () => {
     const { id } = await openFor();
     expect(await routes.beforeReserve(id, "pokemon_25", ANA)).toBeUndefined();
     w.purchases.set("late", purchase());
-    w.offered.set(FROG, ["pokemon_50"]);
+    w.onSale = ["pokemon_50"];
     expect(await routes.bindPurchase(id, "late", true, "pokemon_25")).toMatchObject({
       code: "PACK_NOT_OFFERED",
     });
@@ -283,7 +281,7 @@ describe("paying for a Pack in Ana's checkout", () => {
   it("refuses Ben's wallet, a Pack FROG no longer offers, and a Pack bound to another checkout", async () => {
     const { id } = await openFor();
     expect(await reserve(id, "pokemon_25", "p1", { wallet: BEN })).toMatchObject({ code: "NOT_THIS_WALLET" });
-    w.offered.set(FROG, ["pokemon_50"]);
+    w.onSale = ["pokemon_50"];
     expect(await reserve(id, "pokemon_25", "p1")).toMatchObject({ code: "PACK_NOT_OFFERED" });
     const other = await openFor();
     expect(await reserve(other.id, "pokemon_50", "p2")).toBeUndefined();
@@ -894,7 +892,7 @@ it("recovers a paid button Purchase after a signed edit and reset, crediting onl
   const wallet = address(ana);
   const { id: page } = await (await creator.act({ action: "publish", draft })).json();
   w.now = creator.now;
-  w.offered.set(draft.mint, draft.packs);
+  w.onSale = draft.packs;
   routes = createCheckoutRoutes({
     ...depsOf(),
     store: creator.store,

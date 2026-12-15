@@ -45,7 +45,12 @@ const sold = (extra: Partial<PublicSessionView> = {}): PublicSessionView => ({
 let session: PublicSessionView;
 let swapsLive: boolean;
 /** Whether the token is still one Kasor sells a Pack for: the server's test before it quotes a swap. */
-let packState: "available" | "unavailable";
+/** What Jupiter quotes for the sale's 31 USDC, in BONK base units; null when no route takes it. */
+let routeOut: string | null;
+/** The swap routes asked, by the USDC amount. */
+let routesAsked: string[];
+let noPacks: boolean;
+let noSwap: string | undefined;
 /** Sales are swapped on this network: mainnet. Devnet simulates the delivery. */
 const net = vi.hoisted(() => ({ swapsHere: true }));
 /** The real sale's signing and sending, for the tests about a lost answer; the others sign nothing for the sale. */
@@ -190,7 +195,10 @@ beforeEach(() => {
   checkoutSecrets.keep(id, "secret");
   session = revealed;
   swapsLive = true;
-  packState = "available";
+  routeOut = "163400000000";
+  routesAsked = [];
+  noPacks = false;
+  noSwap = undefined;
   net.swapsHere = true;
   // 1,634,000 BONK for 31 USDC, the same as the route quotes.
   worthAmount = "163400000000";
@@ -219,10 +227,28 @@ beforeEach(() => {
     if (path === `/api/tokens/${BONK}/packs`)
       return Response.json({
         token: { mint: BONK, symbol: "BONK", name: "Bonk", decimals: 5 },
-        packs: [{ code: "pokemon_25", eligibility: { state: packState, reason: "" } }],
+        packs: noPacks ? [] : [{ code: "pokemon_25" }],
+        ...(noSwap ? { noSwap } : {}),
         swapsLive,
         checkedAt: Date.now(),
       });
+    if (path.startsWith("https://lite-api.jup.ag/swap/v1/quote?")) {
+      const q = new URL(path).searchParams;
+      routesAsked.push(q.get("amount") ?? "");
+      if (routeOut === null) return Response.json({ error: "No routes found" }, { status: 400 });
+      return Response.json({
+        inputMint: q.get("inputMint"),
+        outputMint: q.get("outputMint"),
+        swapMode: "ExactIn",
+        routePlan: [
+          { swapInfo: { inputMint: q.get("inputMint"), outputMint: q.get("outputMint") }, percent: 100 },
+        ],
+        inAmount: q.get("amount"),
+        outAmount: routeOut,
+        otherAmountThreshold: routeOut,
+        priceImpactPct: "0.001",
+      });
+    }
     if (path === `/api/checkout/sessions/${id}`) return Response.json({ session });
     if (path === `/api/tokens/${BONK}/ticker`) return tickerAnswer();
     if (path === `/api/checkout/sessions/${otherId}`)
@@ -320,12 +346,39 @@ it("makes the USDC sale the gold action when no sale for the token can be offere
   expect(text()).toContain("No swap into this token is available right now. You keep the USDC.");
 });
 
-it("leaves out the token sale when the token lost its market on mainnet", async () => {
-  packState = "unavailable";
+it("makes the USDC sale the gold action, with one quiet line, when no route takes the sale on mainnet", async () => {
+  routeOut = null;
   await mount();
   expect(button("Sell for BONK")).toBeUndefined();
   expect(gold()).toBe(button("Sell for $31"));
   expect(text()).toContain("No swap into this token is available right now. You keep the USDC.");
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(text()).not.toMatch(/try again/i);
+});
+
+it("says why on one quiet line when the token's creator can still mint it, and asks no route", async () => {
+  noSwap = "BONK's creator can still mint more of it, so Kasor does not swap a sale into it.";
+  await mount();
+  expect(routesAsked).toEqual([]);
+  expect(button("Sell for BONK")).toBeUndefined();
+  expect(gold()).toBe(button("Sell for $31"));
+  expect(text()).toContain(`${noSwap} You keep the USDC.`);
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+});
+
+it("asks the swap route for the sale's own size, and names on the gold button what that route pays", async () => {
+  // CoinGecko's price says 1,634,000 BONK; the route pays 1,500,000. They disagree by 8% and nothing is refused.
+  routeOut = "150000000000";
+  await mount();
+  expect(routesAsked).toEqual(["31000000"]);
+  expect(gold()).toBe(button("Sell for BONK"));
+  expect(gold()?.textContent).toContain("1,500,000");
+});
+
+it("offers the token sale whatever the token's Pack list says: a token with no Pack on sale still sells into", async () => {
+  noPacks = true;
+  await mount();
+  expect(gold()).toBe(button("Sell for BONK"));
 });
 
 it("leaves out the token sale when the checkout pays out in USDC", async () => {
@@ -371,7 +424,8 @@ it("sells the Card and asks the wallet for the swap into the token from one tap"
 });
 
 it("stops at the swap's terms when the quote pays more than 5% under the amount on the button", async () => {
-  worthAmount = "180000000000";
+  // The route quoted 1,800,000 BONK when the button was drawn; by the swap it pays 1,634,000.
+  routeOut = "180000000000";
   await mount();
   expect(gold()?.textContent).toBe("Sell for 1,800,000 BONKabout $31");
   await tapGold();

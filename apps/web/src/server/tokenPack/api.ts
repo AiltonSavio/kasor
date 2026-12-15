@@ -8,22 +8,14 @@ import type { TokenTicker } from "@/lib/tokenTicker";
 import { type CoinGecko, CoinGeckoNoPrice, CoinGeckoUnavailable } from "../coingecko";
 import { limitMessage, type SharedLimiter } from "../limiter";
 import { visitorAddress } from "../visitor";
-import { comparison } from "./compare";
-import {
-  findTokens,
-  readFacts,
-  readIdentity,
-  readTokenPackSnapshot,
-  type TokenPackDeps,
-  tokenNames,
-} from "./read";
+import { findTokens, readFacts, readIdentity, readTokenPacks, type TokenPackDeps, tokenNames } from "./read";
 
 const MAX_QUERY = 64;
 
 type Deps = Omit<TokenPackDeps, "coingecko"> & {
   /** Undefined when the server has no CoinGecko key. */
   coingecko: (() => CoinGecko) | undefined;
-  /** One count for the three addresses, kept for every instance of the server: each check can ask Jupiter 12 times. */
+  /** One count for the three addresses, kept for every instance of the server. */
   limiter: SharedLimiter;
 };
 
@@ -128,24 +120,8 @@ export function createTokenPackApi(deps: Deps) {
     packs(request: Request, mint: string): Promise<Response> {
       if (!isAddress(mint)) return Promise.resolve(INVALID());
       return answer(request, async (full) => {
-        const snapshot = await readTokenPackSnapshot(mint, full);
-        if (!snapshot) return UNKNOWN();
-        const { report } = snapshot;
-        const code = new URL(request.url).searchParams.get("compare");
-        if (code) {
-          const row = report.packs.find((p) => p.code === code);
-          if (!row || row.eligibility.state === "unavailable")
-            return reply(409, { error: row?.eligibility.reason ?? "Pack unavailable." });
-          const pack = snapshot.packs.find((p) => p.code === code);
-          const stock = snapshot.stock.stock(code);
-          const result =
-            pack &&
-            stock &&
-            (await comparison(mint, pack, stock, full.network, row.eligibility.unquotable?.aboveUsdc).catch(
-              () => undefined,
-            ));
-          return result ? reply(200, result) : reply(503, { error: "Waiting for a complete stock reading." });
-        }
+        const report = await readTokenPacks(mint, full);
+        if (!report) return UNKNOWN();
         return reply(200, report);
       });
     },

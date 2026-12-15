@@ -384,7 +384,6 @@ function Shelf({
           {checkout.notice}
         </p>
       )}
-      {checkout.limited && <p className="tk-note">{checkout.limited.reason}</p>}
     </>
   );
   if (details)

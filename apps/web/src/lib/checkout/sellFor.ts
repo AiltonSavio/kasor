@@ -1,4 +1,3 @@
-import type { PackEligibility } from "../tokenPack/token";
 import type { JourneyScreen } from "./tokenJourney";
 
 /** Which Sell she pressed: the sale's USDC kept, or swapped into the token her Purchase came from. */
@@ -14,7 +13,7 @@ export type TokenSaleOffer = { symbol: string; image?: string; about: TokenUnits
 export function tokenSaleOffer({
   destination,
   swapsHere,
-  routeLive,
+  route,
   symbol,
   image,
   worth,
@@ -23,8 +22,8 @@ export function tokenSaleOffer({
   destination: string | null;
   /** Sales are swapped on this network (mainnet). */
   swapsHere: boolean;
-  /** A swap route into the token is live right now. */
-  routeLive: boolean;
+  /** What the sale's USDC buys by the swap route quoted now, in the token's base units; none when no route takes it. */
+  route: bigint | undefined;
   symbol: string | undefined;
   image?: string;
   /** The sale's worth in the token at CoinGecko's price, as the server read it. */
@@ -34,25 +33,10 @@ export function tokenSaleOffer({
   // The button always says how much of the token: a token with no price has no Sell for it.
   const priced = worth?.mint === destination && worth.amount !== "0" ? worth : undefined;
   if (!priced) return undefined;
-  const about = { amount: BigInt(priced.amount), decimals: priced.decimals };
-  return !swapsHere || routeLive ? { symbol, image, about } : undefined;
-}
-
-/**
- * Whether a swap of `usdc` into the token can run now, as the token's Pack read sees it: the server issues a quote only
- * while the token is still one Kasor sells a Pack for at that size (`swapBlocked`), and only where swaps run.
- */
-export function swapRouteLive(
-  report: { swapsLive: boolean; packs?: { eligibility: PackEligibility }[] } | undefined,
-  usdc: bigint | undefined,
-): boolean {
-  if (!report?.swapsLive || !report.packs) return false;
-  return report.packs.some(({ eligibility: e }) =>
-    e.state === "available"
-      ? true
-      : e.state === "limited" &&
-        (usdc === undefined || !e.unquotable || usdc <= BigInt(e.unquotable.aboveUsdc)),
-  );
+  // Where the sale is swapped the button names what the route pays; a rehearsal has no route and names its worth.
+  if (!swapsHere)
+    return { symbol, image, about: { amount: BigInt(priced.amount), decimals: priced.decimals } };
+  return route ? { symbol, image, about: { amount: route, decimals: priced.decimals } } : undefined;
 }
 
 export const TWO_APPROVALS =
@@ -66,9 +50,12 @@ export function saleNote(
   destination: string | null | undefined,
   sale: TokenSaleOffer | undefined,
   twoApprovals: boolean,
+  /** Why a sale is never swapped into this token, when its mint says so (`authorityProblem`). */
+  noSwap?: string,
 ): string | undefined {
   if (destination == null) return undefined;
   if (sale) return twoApprovals ? TWO_APPROVALS : undefined;
+  if (noSwap) return `${noSwap} You keep the USDC.`;
   return "No swap into this token is available right now. You keep the USDC.";
 }
 

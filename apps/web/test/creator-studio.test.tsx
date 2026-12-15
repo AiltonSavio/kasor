@@ -122,18 +122,10 @@ it("explains a disabled Publish action without a signature reminder", async () =
   await act(async () => root.unmount());
 });
 
-it("groups the recorded catalogue and offers every Pack regardless of Player verdicts without printing reasons in tiles", async () => {
+it("groups the recorded catalogue and lets every Pack be ticked, asking nothing about the token", async () => {
   const host = document.createElement("div");
   const root = createRoot(host);
-  const reason = "Some sale sizes still need a quote. Check again in a moment.";
   const packs = home.packs as Pack[];
-  root.client.setQueryData(["token", "mint", "packs"], {
-    checkedAt: Date.now(),
-    packs: packs.map((p, i) => ({
-      code: p.code,
-      eligibility: i % 3 ? { state: "unavailable", reason } : { state: "available", reason: "" },
-    })),
-  });
   try {
     await act(async () => root.render(<Editor mint="mint" approved packs={packs} sheet fixture />));
     const groups = [...host.querySelectorAll(".studio-packs fieldset")];
@@ -142,7 +134,6 @@ it("groups the recorded catalogue and offers every Pack regardless of Player ver
     ]);
     expect(host.querySelectorAll(".studio-packs label")).toHaveLength(packs.length);
     expect(host.textContent).not.toMatch(/unavailable|can.t be offered/i);
-    expect(host.textContent).not.toContain(reason);
     for (const p of packs) {
       const input = host.querySelector<HTMLInputElement>(`[data-code="${p.code}"]`);
       if (!input) throw Error(p.code);

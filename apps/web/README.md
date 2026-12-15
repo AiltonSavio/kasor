@@ -254,22 +254,19 @@ Older `/tokens/<mint>` and published `/token-pack/<id>` links resolve to the sam
 - `GET /api/tokens/<mint>`: the token's identity (`TokenIdentity` in `src/lib/tokenPack/token.ts`), kept a minute by any
   cache; `404 UNKNOWN_TOKEN` when CoinGecko lists no market at that address, `400 INVALID_MINT` for words that are no
   address.
-- `GET /api/tokens/<mint>/packs`: every Pack of the screens' list judged by `packEligibility`
-  (`src/server/tokenPack/eligibility.ts`). `tokenPackEligibility.forPack(mint, code)`, `.openPacks(mint)` and `.anyOpen(mint)` in
-  `src/server/tokenPack/runtime.ts` share the same verdicts and caches with checkout.
-  The payment step checks eligibility again.
+- `GET /api/tokens/<mint>/packs`: the token, its price for display and every Pack on sale (`readTokenPacks` in
+  `src/server/tokenPack/read.ts`). The Packs are the same for every token. `noSwap` is set when a sale is never
+  swapped into the token (below); it concerns a Card's sale only.
 
 All three return `503 PRICES_UNAVAILABLE` when CoinGecko cannot be read, the server has no key, or a known mint
 lacks decimals, and `503 NO_PRICE` when CoinGecko lists the mint with no price (nothing has traded it lately); the
 identity's `NO_PRICE` carries the token's name, ticker and logo as `token`. The three share one limit of 30 requests per minute from one address across
-instances through `sharedLimiter`. The browser preserves the exact case of pasted mints, retries a cold catalogue
-and stops showing eligible rows on the older verdict screen when checks expire or a refresh fails.
+instances through `sharedLimiter`. The browser preserves the exact case of pasted mints and retries a cold catalogue.
 
-A Pack list older than `CATALOGUE_REFRESH_AGE_MS` (50 s) is rebuilt inside the request before a token's Packs are judged on
-it (`freshCatalogue`, `readFreshCatalogue` in `src/server/catalogueStore.ts`): the visitor handed the rebuild builds it, any
-other waits up to 15 s for that build. A Player is never refused only because nobody read the list in the last minute; the
-refusal remains only when the rebuild fails, and then says to reload the page in a minute. On the token page a Rip that meets
-a refusal asks the server again before showing it.
+**A Rip reads nothing about the token.** A Pack is paid in USDC, so the token page's Rip and the checkout server
+(`openPublic`, `checkOffer` in `src/server/checkout/routes.ts`) read the Pack list and the wallet only: no token price,
+no swap route and no token check, and none of them can hide, disable or annotate a Pack. A Rip is refused only when
+the Pack is sold out or no longer listed, the wallet is short of USDC, or the destination is SOL.
 
 **When the page opens no Pack.** A token without a price, an unknown address or a failed read keeps the token's
 header (mark, name, mint; "Unknown token" under a plain mark when CoinGecko lists none), with the reason and Find
@@ -310,39 +307,14 @@ rips three times on the dev rip screen: a Pack with a logo from a host that refu
 the Pack's own texture and on the Card's back, compared pixel by pixel), a Pack torn before the Card whose screen is
 ready before its art (every phase must play), and reduced motion (no 3D scene, Open, then the Card).
 
-**How a pair is judged**, the first rule that fails deciding:
-
-| Rule | Verdict |
-|---|---|
-| The token and USDC prices and the Pack catalogue are under a minute old, measured from request start | Unavailable ("try again"; for the catalogue, which the request rebuilds itself, "reload this page in a minute") |
-| CoinGecko reports trading activity in the last 24 hours (`volume_usd.h24` above 0) | Unavailable: its price is stale |
-| For swaps, positive reported reserves and CoinGecko's safety checks, as for paying with a token (the table above; a low trust score reads "too low to swap into") | Unavailable |
-| The Pack has a price, buyback terms, tier odds summing to one and stock in every pullable tier | Unavailable: the Pack is empty |
-| Kasor has a stock reading that still describes the Pack, by Pack Split's `stockIsCurrent`: each tier starts where it did and holds within 5% of the Cards read, and the tiers give the Pack's stated value within 2% | Unavailable until it is read again (the stock keeper is asked, as the pack list does; a server without the keeper only reports it) |
-| The destination is USDC | Available: the sale pays USDC, nothing is swapped |
-| Jupiter answered (not 429 or 5xx) and its routes were quoted under a minute ago | Unavailable ("try again") |
-| Within this Pack’s range, each quoted unit price before impact is within 5% of CoinGecko’s unit price | Unavailable: one of the two is wrong |
-| The Pack's own price buys the token within the impact limit | Unavailable |
-| Every sale the Pack can give, up to its largest tier's top Buyback Price, buys the token moving its price at most 5% (`THRESHOLDS.maxImpact`, Jupiter's `priceImpactPct`) | Limited: the sales above the largest that passes, their chance (the odds of every tier whose top is above it) and what the Player keeps instead: the Card, or its USDC |
-| Otherwise | Available |
-
-No limit is new: the minute is CoinGecko's own market cache, 5% is the most a swap may move a token's price when paying with
-it, 5% and 2% are the counts and value Pack Split prices stock by, and 24 hours is Pack or Pump's stopped coin. A Pack
-whose own price can't be bought is Unavailable, not Limited: the spec judges the Pack price first, and a token that can't
-be bought for $25 has no route worth offering. Each is tested on both
-sides in `test/token-pack-eligibility.test.ts` and `test/token-pack-routes.test.ts`, including a shallow market
-that quotes $25 and refuses $500.
-
-**Quotes are bounded.** For Packs with current stock, `createRouteReader` deduplicates the Pack prices and the
-top Buyback Price of each pullable tier. The stock reader has counts and means. A tier ceiling gives a
-conservative upper bound, which can exceed the most valuable Card currently in stock. For a large catalogue,
-the reader first probes Pack prices and binary-searches the upper bound. It then checks intervening sale sizes
-in order. The first refusal limits the supported range. Each check asks for at most 12 new quotes. A Pack with
-checks still pending remains Unavailable. The screen checks again after five seconds, reusing fresh samples.
-Conversion still needs a fresh quote for the exact sale proceeds.
-
-For example, at $0.001 per token, a $25 quote with zero impact returning 23,750 tokens implies a unit price
-of $0.00105263, or 5.26% above the reference. The pair fails the 5% divergence check.
+**The swap is judged at the sale.** On the Card's screen the Sell row asks Jupiter for a route at the sale's own
+size (`saleRouteRead` in `src/lib/data/checkout.ts`) and names the amount it gives; the wallet approves a floor. With
+no route, or one that moves the price past `SWAP_RULES.maxImpact`, the Card offers "Sell for $X USDC" as its main
+action with one quiet line. CoinGecko's price is for display only. One token-level refusal remains, and only for the
+sale: a token whose creator can still mint more of it or freeze it, unless it is SOL or USDT or CoinGecko scores it
+70 or more (`authorityProblem` in `src/lib/tokenVerdict.ts`). The server refuses that swap with `TOKEN_NOT_SOLD_INTO`
+and the sale's USDC stays in the wallet. The check reads CoinGecko's token info, kept five minutes; a failed read
+refuses nothing.
 
 The server asks Jupiter for ExactIn quotes from USDC to the selected mint. A usable answer must match both mints
 and the input amount, carry a route, have a positive minimum no greater than the output and report a finite impact.
@@ -515,7 +487,7 @@ Other apps open Kasor's window to let their players deposit with a Pack ([ADR 00
 - `/developers/checkout` is the guide, `/developers/checkout.md` its Markdown for coding agents and `/llms.txt` the index; each names the host it is read from. The package's source is served at `/developers/checkout/package/<file>` from `src/lib/developers/packageSource.ts`: after changing `packages/checkout/src`, rerun `pnpm exec tsx scripts/checkout-package-source.ts` (a test fails until then).
 - `/developers/checkout/demo` is a pretend app on Kasor's own site. Register `scripts/checkout-demo-app.json` and give the server its key as `CHECKOUT_DEMO_KEY` (its id as `CHECKOUT_DEMO_APP` if not `kasor-demo`); its server half is `src/server/checkout/demo.ts`.
 - The App share: `KASOR_URL=<the running server> CHECKOUT_RECORD_KEY=<key> pnpm exec tsx scripts/checkout-fees.ts [--app <id>] [--from <date>] [--to <date>]` lists the paid rips and what each app is owed. The server answers it only when started with the same `CHECKOUT_RECORD_KEY`.
-- A public checkout session (ADR 0016) has no App: `POST /api/checkout/sessions` with `{ destination, wallet }` opens one for the Packs a token is offered with now and answers its secret once; Keep, `/sold`, `/swap-quote` and `/swap` need that secret. `GET /api/checkout/sessions?wallet=` lists a wallet's paid, unfinished public sessions; `GET /api/checkout/cards?wallet=` names, for each of the wallet's delivered Cards, the session, token and creator's page it was bought through (a Card it does not name came from Kasor's own Packs). The Card's screen and Your Cards decide Borrow and Rip again from it with `lendingOn` (`src/lib/lendingOn.ts`). It runs only when the server is given the token's Pack eligibility (`tokenPacks`); without it a public open answers `CHECKOUT_OFF`. The swap is issued by the server, signed by the wallet, sent by the server and settled from finalized answers only; swaps run on mainnet only, and SOL is not offered as a destination.
+- A public checkout session (ADR 0016) has no App: `POST /api/checkout/sessions` with `{ destination, wallet }` opens one for the Packs on sale now and answers its secret once; Keep, `/sold`, `/swap-quote` and `/swap` need that secret. `GET /api/checkout/sessions?wallet=` lists a wallet's paid, unfinished public sessions; `GET /api/checkout/cards?wallet=` names, for each of the wallet's delivered Cards, the session, token and creator's page it was bought through (a Card it does not name came from Kasor's own Packs). The Card's screen and Your Cards decide Borrow and Rip again from it with `lendingOn` (`src/lib/lendingOn.ts`). It runs only when the server is given the Packs on sale (`packsOnSale`); without it a public open answers `CHECKOUT_OFF`. The swap is issued by the server, signed by the wallet, sent by the server and settled from finalized answers only; swaps run on mainnet only, and SOL is not offered as a destination.
 - An unfinished public checkout resumes where its Purchase stands (`checkoutReturnPath` in `src/lib/checkout/tokenJourney.ts`): once its Card is known, on the Card's screen with `?session=`, where it offers the checkout's choices or shows the receipt; before that, on the token page with the Pack chosen and `&session=`, where `shelfStep` (`src/lib/checkout/shelfStep.ts`) puts the rip's wait over the page until the Pack opens and then lands on the Card. The old address `/tokens/<mint>/buy/<pack>` only redirects to the token page.
 - A deposit token's price and checks use the CoinGecko keys above. The swap into it runs on mainnet only: `SIM_WALLET=<a mainnet wallet holding USDC> [OUTPUT_MINT=<mint>] [USDC=<base units>] pnpm exec tsx scripts/check-deposit-swap.ts` quotes, builds and simulates it without signing.
 

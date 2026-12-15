@@ -1,44 +1,24 @@
 import { NETWORK } from "@/lib/config";
-import { CoinGeckoUnavailable, coinGeckoKeys, createCoinGecko } from "../coingecko";
+import { coinGeckoKeys, createCoinGecko } from "../coingecko";
 import { sharedLimiter } from "../limiter";
-import { freshCatalogue } from "../packCatalogue";
-import { stockSource } from "../stockSource";
+import { catalogue } from "../packCatalogue";
 import { createTokenPackApi } from "./api";
-import { CATALOGUE_REFRESH_AGE_MS } from "./eligibility";
-import { anyOpen, judgeTokenPack, openPackCodes, type TokenPackDeps } from "./read";
-import { createRouteReader } from "./routes";
+import { tokenRefusal } from "./read";
 
 const keys = coinGeckoKeys(process.env);
 const coingecko = keys.pro || keys.demo ? createCoinGecko({ keys }) : undefined;
 
-const shared: Omit<TokenPackDeps, "coingecko"> = {
-  routes: createRouteReader(),
-  catalogue: () => freshCatalogue(CATALOGUE_REFRESH_AGE_MS),
-  stock: () => stockSource(),
-  network: NETWORK,
-};
-
-/** The one set of token screen handlers this server runs: its caches and limits are shared with the purchase checks. */
+/** The one set of token screen handlers this server runs: its CoinGecko cache is shared with the checkout's checks. */
 export const tokenPackApi = createTokenPackApi({
-  ...shared,
+  catalogue,
+  network: NETWORK,
   coingecko: coingecko && (() => coingecko),
   limiter: sharedLimiter("token-packs", { windowMs: 60_000, max: 30 }),
 });
 
-/**
- * The purchase's checks, on the same caches: the verdict of one Pack for a token, and whether any Pack can be opened
- * for it. Both throw `CoinGeckoUnavailable` when CoinGecko can't be read or this server has no key.
- */
-export const tokenPackEligibility = {
-  forPack: (mint: string, code: string) =>
-    judgeTokenPack(mint, code, { ...shared, coingecko: needCoinGecko() }),
-  anyOpen: (mint: string) => anyOpen(mint, { ...shared, coingecko: needCoinGecko() }),
-  /** The codes of every Pack a checkout may offer for the token now, judged in one report. */
-  openPacks: (mint: string, saleUsdc?: bigint) =>
-    openPackCodes(mint, { ...shared, coingecko: needCoinGecko() }, saleUsdc),
-};
+/** Whether a sale is not swapped into the token (`authorityProblem`). Nothing unread refuses. */
+export const tokenRefused = async (mint: string) =>
+  coingecko ? (await tokenRefusal(mint, "", coingecko)) !== undefined : false;
 
-function needCoinGecko() {
-  if (!coingecko) throw new CoinGeckoUnavailable();
-  return coingecko;
-}
+/** The codes of the Packs on sale, whatever the token: what a checkout may offer and a community page may list. */
+export const packsOnSale = async () => ((await catalogue())?.packs ?? []).map((pack) => pack.code);

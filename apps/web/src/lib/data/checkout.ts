@@ -3,6 +3,7 @@ import { queryOptions, skipToken } from "@tanstack/react-query";
 import { CheckoutRefused, checkoutApi, tokenCheckoutApi } from "../checkout/api";
 import { inputPayment } from "../checkout/inputPayment";
 import type { PublicSessionView, WindowSession } from "../checkout/session";
+import { quoteBuy, SwapBusy, SwapRefused } from "../tokenSwap";
 import { SHOWN_FOR, walletRead } from "./client";
 
 /** A refusal (4xx) is final; a busy server (5xx) or a lost request is asked again, three times at most. */
@@ -34,6 +35,29 @@ export const checkoutDepositRead = (id: string, amount: bigint | undefined) =>
     queryFn: amount === undefined ? skipToken : () => checkoutApi.depositToken(id, amount),
     staleTime: SHOWN_FOR.checkoutDeposit,
     retry: notRefused,
+  });
+
+/**
+ * What one sale's USDC buys of a token by the swap route quoted now, in the token's base units: null when no route
+ * takes that size within the impact cap. Asked at the sale's own size, where the swap is judged; a busy swap service
+ * is an error, asked again, never a refusal.
+ */
+export const saleRouteRead = (mint: string | undefined, usdc: bigint | undefined) =>
+  queryOptions({
+    queryKey: ["sale-route", mint ?? "", usdc?.toString() ?? ""],
+    queryFn:
+      mint === undefined || usdc === undefined
+        ? skipToken
+        : () =>
+            quoteBuy({ outputMint: mint, usdc }).then(
+              (quote) => quote.outAmount.toString(),
+              (error: unknown) => {
+                if (error instanceof SwapRefused && !(error instanceof SwapBusy)) return null;
+                throw error;
+              },
+            ),
+    staleTime: SHOWN_FOR.saleRoute,
+    retry: 1,
   });
 
 /** A session that moves on its own: its pack paid and opening, a pack still opening after the rip, or a sale confirming. */
