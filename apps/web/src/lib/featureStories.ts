@@ -15,8 +15,7 @@ export function tokenSteps(): GuideStep[] {
     { title: "Rip one of its Packs", figure: scene("token-2", "$25 Pack → 1 graded Card") },
     {
       title: "Take the token or the Card",
-      detail:
-        "Selling pays the Card's buyback price in USDC and swaps it for the token. If the swap fails, you keep the USDC.",
+      detail: "Selling pays the Card's buyback price in USDC and swaps it for the token.",
       figure: scene("token-3", "Sell for the token, or keep the Card"),
     },
   ];

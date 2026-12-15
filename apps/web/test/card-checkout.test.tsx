@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { SoldCard } from "@/components/SoldCard";
 import { useCardSale } from "@/components/tokens/CardCheckout";
@@ -50,11 +50,13 @@ let routeOut: string | null;
 /** The swap routes asked, by the USDC amount. */
 let routesAsked: string[];
 let noPacks: boolean;
+/** Whether Kasor can build this sale and its swap as one transaction; when not it answers SALE_SWAP_UNFIT. */
+let oneApproval: boolean;
 let noSwap: string | undefined;
 /** Sales are swapped on this network: mainnet. Devnet simulates the delivery. */
 const net = vi.hoisted(() => ({ swapsHere: true }));
 /** The real sale's signing and sending, for the tests about a lost answer; the others sign nothing for the sale. */
-const sale = vi.hoisted(() => ({ real: false }));
+const sale = vi.hoisted(() => ({ real: false, hold: false }));
 /** Who the chain says holds the Card, and whether that read fails. */
 const chain = vi.hoisted(() => ({ owner: undefined as string | undefined, down: false }));
 /** What the sale is worth in BONK at CoinGecko's price; "0" when it has no price. */
@@ -92,6 +94,8 @@ vi.mock("@/lib/flow", async (original) => {
     // The sale is signed, then its signature is handed to the checkout before it is sent.
     sellCard: async (...args: Parameters<typeof real.sellCard>) => {
       if (sale.real) return real.sellCard(...args);
+      // The wallet's approval of the sale is still open.
+      if (sale.hold) await new Promise(() => {});
       await args[3]?.(SALE);
       return { signature: SALE, refund: 31_000_000n };
     },
@@ -198,6 +202,7 @@ beforeEach(() => {
   routeOut = "163400000000";
   routesAsked = [];
   noPacks = false;
+  oneApproval = false;
   noSwap = undefined;
   net.swapsHere = true;
   // 1,634,000 BONK for 31 USDC, the same as the route quotes.
@@ -216,6 +221,7 @@ beforeEach(() => {
   tickerAnswer = () =>
     Response.json({ mint: BONK, name: "Bonk", symbol: "BONK", priceUsd: 0.000001902, change24h: 1.04 });
   sale.real = false;
+  sale.hold = false;
   chain.owner = wallet;
   chain.down = false;
   connected = true;
@@ -223,7 +229,18 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const path = String(url);
     const body = init?.body ? JSON.parse(String(init.body)) : {};
+    // A sale that takes two approvals is asked for as one first: that refused ask is not part of what the tests count.
+    if (path.endsWith("/sell-quote") && !oneApproval)
+      return Response.json({ code: "SALE_SWAP_UNFIT", error: "It takes two approvals." }, { status: 409 });
     if (init?.method === "POST" && path.startsWith("/api/checkout/")) posted.push({ path, body });
+    if (path.endsWith("/sell-quote")) return Response.json({ session, ...quoteBody });
+    if (path.endsWith("/sell")) {
+      session = sold({ swap: { signature: SALE, mint: BONK, amount: "163400000000", decimals: 5 } as never });
+      return Response.json(
+        { code: "SALE_SENT", session: { ...revealed, salePending: SALE } },
+        { status: 202 },
+      );
+    }
     if (path === `/api/tokens/${BONK}/packs`)
       return Response.json({
         token: { mint: BONK, symbol: "BONK", name: "Bonk", decimals: 5 },
@@ -324,17 +341,75 @@ it("draws Keep as the same kind of button as the USDC line, so hover, focus and 
   expect(kind(keep, "owned-keep")).toEqual(["btn", "quiet", "text"]);
 });
 
-it("says nothing about a failed swap on devnet, where one approval sells, and says two approvals where the sale takes two", async () => {
+it("says nothing about a failed swap where one approval sells, and says two approvals only once the sale is known to take two", async () => {
   net.swapsHere = false;
   await mount();
   expect(gold()?.querySelector(".btn-label")?.textContent).toBe("Sell for 1,634,000 BONK");
   expect(text()).not.toMatch(/If the swap fails|Two approvals/);
   net.swapsHere = true;
   await mount();
+  expect(text()).not.toMatch(/If the swap fails|Two approvals/);
+  // Kasor cannot build this sale and its swap as one transaction: the sale runs as two, and says so.
+  sale.hold = true;
+  await tapGold();
   expect(text()).toContain(
     "Two approvals: the sale, then the swap. If the swap fails you hold the USDC and can swap again.",
   );
   expect(text()).not.toContain("you keep the USDC");
+});
+
+describe("one approval sells the Card and swaps its USDC", () => {
+  beforeEach(() => {
+    oneApproval = true;
+  });
+
+  it("signs the one transaction Kasor built and hands it back: no sale is reported, no second approval asked", async () => {
+    await mount();
+    await tapGold();
+    expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sell-quote", "sell"]);
+    expect(sign).toHaveBeenCalledTimes(1);
+    expect(sign.mock.calls[0]?.[0]).toEqual(Uint8Array.from("tx", (c) => c.charCodeAt(0)));
+    expect(posted[1]?.body).toEqual({ secret: "secret", signedTransaction: btoa("tx") });
+    expect(text()).not.toMatch(/Two approvals|If the swap fails/);
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(onSold).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the Card when she declines in her wallet: nothing is sent", async () => {
+    sign.mockRejectedValueOnce(Object.assign(new Error("User rejected the request."), { code: 4001 }));
+    await mount();
+    await tapGold();
+    expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sell-quote"]);
+    expect(text()).toContain("You declined in your wallet. You still hold the Card.");
+    expect(gold()?.querySelector(".btn-label")?.textContent).toBe("Sell for 1,634,000 BONK");
+  });
+
+  it("waits for a second tap when the transaction pays more than 5% under the amount on the button", async () => {
+    routeOut = "180000000000";
+    await mount();
+    await tapGold();
+    expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sell-quote"]);
+    expect(sign).not.toHaveBeenCalled();
+    expect(text()).toMatch(/1,634,000/);
+    await tapGold();
+    expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sell-quote", "sell-quote", "sell"]);
+    expect(sign).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a refusal that is not about fitting, and does not fall back to a second kind of sale", async () => {
+    await mount();
+    oneApproval = false;
+    const original = fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      String(url).endsWith("/sell-quote")
+        ? Response.json({ code: "NO_SWAP", error: "No route can take this sale right now." }, { status: 503 })
+        : original(url, init),
+    );
+    await tapGold();
+    expect(text()).toContain("No route can take this sale right now.");
+    expect(posted.map((p) => p.path.split("/").pop())).toEqual([]);
+    expect(sign).not.toHaveBeenCalled();
+  });
 });
 
 it("makes the USDC sale the gold action when no sale for the token can be offered", async () => {

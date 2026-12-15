@@ -5,10 +5,8 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { type CardChoices, cardChoices } from "@/lib/checkout/cardChoices";
 import { type SellFor, saleNote } from "@/lib/checkout/sellFor";
 import { soldSale } from "@/lib/checkout/soldSale";
-import { NETWORK } from "@/lib/config";
 import { browserStore, recordSaleFacts } from "@/lib/history";
 import { CARDS } from "@/lib/routes";
-import { swapsOn } from "@/lib/tokenSwap";
 import { Button } from "../Button";
 import type { AmountToken } from "../TokenAmount";
 import { useWallet } from "../WalletContext";
@@ -137,7 +135,8 @@ export function useCardCheckout({
           noTokenSale: !finding && !sale && !selling && after.tokenSaleSettled,
           keepOffered: !finding && s?.state !== "kept",
           intent: after.chosen,
-          note: selling && !sale ? undefined : saleNote(s?.destination, sale, swapsOn(NETWORK), after.noSwap),
+          note:
+            selling && !sale ? undefined : saleNote(s?.destination, sale, after.twoApprovals, after.noSwap),
           notice:
             after.wrongWalletNotice ??
             after.notice ??

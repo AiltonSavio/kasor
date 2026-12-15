@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import { address, getTransactionDecoder } from "@solana/kit";
-import { NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
+import { CC_API, NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
 import { quoteBuy, swapsOn, swapTransaction } from "@/lib/tokenSwap";
 import { type CoinGecko, coinGeckoKeys, createCoinGecko } from "@/server/coingecko";
 import { readDepositQuote } from "@/server/depositQuote";
@@ -23,6 +23,7 @@ import {
   createCheckoutRoutes,
 } from "./routes";
 import { saleFromTransaction, swapFromTransaction } from "./sale";
+import { saleIssuer } from "./saleIssue";
 import { openCheckoutStore } from "./store";
 import { settleAttempt } from "./swapAttempt";
 
@@ -31,14 +32,18 @@ import { settleAttempt } from "./swapAttempt";
  * pays its USDC (seen in every sale since 2026-11). Mainnet's has not been read from a real sale yet, so no session
  * opens there until it is written here.
  */
-const BUYBACK_PAYERS: Record<Network, readonly string[]> = {
+export const BUYBACK_PAYERS: Record<Network, readonly string[]> = {
   devnet: [PACK_TEMPLATES.devnet.feePayer],
   mainnet: [],
 };
 
 const APPS_CHECK_MS = 5000;
 /** Version 1 transactions are on mainnet (seen 2026-12-10); asking for them also returns legacy and version 0 ones. */
-const READ_TX = { encoding: "json", commitment: "finalized", maxSupportedTransactionVersion: 1 } as const;
+export const READ_TX = {
+  encoding: "json",
+  commitment: "finalized",
+  maxSupportedTransactionVersion: 1,
+} as const;
 const KEY = Symbol.for("kasor.checkout");
 type Running = {
   community?: ReturnType<typeof openCommunity>;
@@ -71,7 +76,7 @@ type Rpc = ReturnType<typeof jsonRpc>;
 type StatusAnswer = { value: ({ confirmationStatus: string | null; err: unknown } | null)[] };
 
 /** Where a signed sale or swap stands, read through the server's RPC. */
-function chainAttempts(rpc: Rpc): ChainAttempts {
+export function chainAttempts(rpc: Rpc): ChainAttempts {
   return {
     attempt: (signature, validUntil) =>
       settleAttempt(signature, validUntil, {
@@ -86,8 +91,22 @@ function chainAttempts(rpc: Rpc): ChainAttempts {
 }
 
 /** Jupiter's swap of a sale into its token, sent and read through the server's RPC. */
-function jupiterSwaps(rpc: Rpc): CheckoutSwaps {
+function jupiterSwaps(rpc: Rpc, env: NodeJS.ProcessEnv): CheckoutSwaps {
   return {
+    issueSale: saleIssuer({
+      network: NETWORK,
+      rpc,
+      saleTable: env.SALE_LOOKUP_TABLE,
+      buybackQuote: async (seller, card) => {
+        const res = await fetch(`${CC_API}/api/buyback`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ playerAddress: seller, nftAddress: card, sellerProgram: "kasor" }),
+          signal: AbortSignal.timeout(20_000),
+        });
+        return { status: res.status, body: await res.json().catch(() => ({})) };
+      },
+    }),
     async balance(wallet) {
       const [ata] = await findAssociatedTokenPda({
         owner: address(wallet),
@@ -214,7 +233,7 @@ export function checkoutRoutes(
         return (mint, usdc) => readDepositQuote({ mint, usdc }, { coingecko: prices });
       },
       buybackPayers: BUYBACK_PAYERS[NETWORK],
-      swaps: swapsOn(NETWORK) ? jupiterSwaps(rpc) : undefined,
+      swaps: swapsOn(NETWORK) ? jupiterSwaps(rpc, env) : undefined,
       chain: chainAttempts(rpc),
       packsOnSale,
       tokenRefused,

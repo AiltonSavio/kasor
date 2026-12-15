@@ -140,32 +140,44 @@ export const tokenCheckoutApi = {
   },
   keep: async (id: string, secret: string) => publicOf(await publicCall(`/${id}/keep`, { secret })),
   keepUsdc: async (id: string, secret: string) => publicOf(await publicCall(`/${id}/keep-usdc`, { secret })),
-  swapQuote: async (id: string, secret: string): Promise<IssuedSwap> => {
-    const a = await publicCall(`/${id}/swap-quote`, { secret });
-    const session = publicOf(a);
-    const q = a.quote;
-    if (!a.transaction || !q) throw refused(a);
-    return {
-      transaction: Uint8Array.from(atob(a.transaction), (c) => c.charCodeAt(0)),
-      quote: {
-        inAmount: BigInt(q.inAmount ?? 0),
-        outAmount: BigInt(q.outAmount ?? 0),
-        minOut: BigInt(q.minOut ?? 0),
-        validUntil: BigInt(q.validUntil ?? 0),
-        impact: Number(q.impact ?? 0),
-        validForSecs: Number(q.validForSecs ?? 0),
-        feeLamports: Number(q.feeLamports),
-      },
-      session,
-    };
-  },
+  /** The Card's sale and its swap as one transaction to sign; refused `SALE_SWAP_UNFIT` when they take two. */
+  sellQuote: async (id: string, secret: string): Promise<IssuedSwap> =>
+    issuedOf(await publicCall(`/${id}/sell-quote`, { secret })),
+  /** Hands the signed sale-with-swap to Kasor, which keeps it before sending it: the session, its sale on its way. */
+  sendSale: async (id: string, secret: string, signed: Uint8Array) =>
+    publicOf(await publicCall(`/${id}/sell`, { secret, signedTransaction: base64Of(signed) })),
+  swapQuote: async (id: string, secret: string): Promise<IssuedSwap> =>
+    issuedOf(await publicCall(`/${id}/swap-quote`, { secret })),
   /** Hands the signed swap to Kasor, which keeps it before sending it: the session, its swap on its way. */
-  sendSwap: async (id: string, secret: string, signed: Uint8Array) => {
-    let binary = "";
-    for (const byte of signed) binary += String.fromCharCode(byte);
-    return publicOf(await publicCall(`/${id}/swap`, { secret, signedTransaction: btoa(binary) }));
-  },
+  sendSwap: async (id: string, secret: string, signed: Uint8Array) =>
+    publicOf(await publicCall(`/${id}/swap`, { secret, signedTransaction: base64Of(signed) })),
 };
+
+const base64Of = (bytes: Uint8Array) => {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+};
+
+/** A transaction Kasor built for the wallet to sign, with its terms. */
+function issuedOf(a: PublicAnswer): IssuedSwap {
+  const session = publicOf(a);
+  const q = a.quote;
+  if (!a.transaction || !q) throw refused(a);
+  return {
+    transaction: Uint8Array.from(atob(a.transaction), (c) => c.charCodeAt(0)),
+    quote: {
+      inAmount: BigInt(q.inAmount ?? 0),
+      outAmount: BigInt(q.outAmount ?? 0),
+      minOut: BigInt(q.minOut ?? 0),
+      validUntil: BigInt(q.validUntil ?? 0),
+      impact: Number(q.impact ?? 0),
+      validForSecs: Number(q.validForSecs ?? 0),
+      feeLamports: Number(q.feeLamports),
+    },
+    session,
+  };
+}
 
 /**
  * Reports a transaction the server reads from the chain until the chain has it: the session it changed. A refusal (4xx)
