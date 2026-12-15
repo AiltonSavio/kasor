@@ -22,23 +22,10 @@ import type { PurchaseStage } from "@/lib/rip3d/words";
 import { fetchRipFacts } from "@/lib/ripDetails";
 import { ripMark } from "@/lib/ripTiming";
 import { PackPaymentModal } from "./PackPaymentModal";
+import { preloadScene } from "./ripPreload";
 
 /** The rip's layer: its scene, words and price ticker load when a rip starts, so other visits carry none of it. */
 const RipOverlay = lazy(() => import("./RipOverlay").then((m) => ({ default: m.RipOverlay })));
-
-/** The scene's code and the pack's face, fetched while the payment is taken, so the scene opens ready to tear. */
-function preloadScene(pack: Pack, options: BeginOptions, reduced: boolean) {
-  void import("./RipOverlay").catch(() => undefined);
-  void import("./rip3d/Rip3D").then((m) => (reduced ? undefined : m.preloadRip3D())).catch(() => undefined);
-  if (reduced) return;
-  const { sealImage, sealName, sealPath } = options;
-  if (sealImage?.startsWith("data:")) return;
-  void import("@/lib/packFace")
-    .then(({ packFaceUrl }) =>
-      packFaceUrl({ price: pack.price, category: pack.category.label, sealImage, sealName, sealPath }),
-    )
-    .catch(() => undefined);
-}
 
 /** Where the pressed pack stands now; a pack the page has since replaced gives no starting place. */
 const measured = (el: HTMLElement | undefined): Active["from"] => {
@@ -128,7 +115,7 @@ export function RipProvider({ children }: { children: ReactNode }) {
     reduced.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const stage = options.stage ?? "reserving";
     const paying = isPaymentStage(stage);
-    if (paying) preloadScene(pack, options, reduced.current);
+    if (paying) void preloadScene(pack, options, reduced.current);
     setActive({
       id,
       pack,

@@ -29,6 +29,7 @@ import {
 } from "@/lib/packOrPump";
 import { accentFor, type Pack } from "@/lib/packs";
 import { packOrPumpPath, packPath } from "@/lib/routes";
+import { cashtag } from "@/lib/tokenTicker";
 import { Button } from "./Button";
 import { IntentLink } from "./IntentLink";
 import { PackArt } from "./PackArt";
@@ -221,7 +222,7 @@ function CoinPicker({ code, choice }: { code: string; choice: CoinChoice }) {
         {coin && !listed ? (
           <CompareLink code={code} coin={coin} choice={choice} className="pop-chip" current>
             {chosen ? <CoinMark coin={chosen} /> : null}
-            {chosen ? `$${chosen.symbol}` : shortAddress(coin)}
+            {chosen ? cashtag(chosen.symbol) : shortAddress(coin)}
           </CompareLink>
         ) : null}
         {trending === undefined ? (
@@ -238,7 +239,8 @@ function CoinPicker({ code, choice }: { code: string; choice: CoinChoice }) {
               className="pop-chip"
               current={c.mint === coin}
             >
-              <CoinMark coin={c} />${c.symbol}
+              <CoinMark coin={c} />
+              {cashtag(c.symbol)}
             </CompareLink>
           ))
         )}
@@ -417,7 +419,8 @@ function CoinTable({
                       className="pop-table-coin"
                       current={c.mint === coin}
                     >
-                      <CoinMark coin={c} />${c.symbol}
+                      <CoinMark coin={c} />
+                      {cashtag(c.symbol)}
                     </CompareLink>
                   </th>
                   {FIGURES.map((key) => (
@@ -468,7 +471,7 @@ function RangeLedger({
   const top = Math.max(
     ...[...Object.values(packRatios), ...Object.values(coinRatios ?? {})].map((r) => (r ?? 0) * price),
   );
-  const symbol = range && "coin" in range ? `$${range.coin.symbol}` : "this coin";
+  const symbol = range && "coin" in range ? cashtag(range.coin.symbol) : "this coin";
 
   return (
     <>
@@ -645,7 +648,7 @@ function Examples({ band, examples }: { band: Band; examples: Example[] }) {
       </li>
       {examples.map((e) => (
         <li key={e.pool} className="pop-coin">
-          <strong className="pop-coin-symbol">${e.symbol}</strong>
+          <strong className="pop-coin-symbol">{cashtag(e.symbol)}</strong>
           <Spark path={e.path} />
           <span className={e.ratio >= 1 ? "pop-coin-result up" : "pop-coin-result"}>{coinResult(e)}</span>
         </li>

@@ -15,7 +15,13 @@ vi.mock("@/lib/config", async (original) => ({
   },
 }));
 vi.mock("@/components/TickerRing", () => ({ TickerRing: () => null }));
+const sceneCode = vi.hoisted(() => ({ wait: Promise.resolve() as Promise<unknown>, asked: 0 }));
+vi.mock("@/lib/packFace", () => ({ packFaceUrl: async () => "/face.webp" }));
 vi.mock("@/components/rip3d/Rip3D", () => ({
+  preloadRip3D: () => {
+    sceneCode.asked++;
+    return sceneCode.wait;
+  },
   Rip3D: (props: React.ComponentProps<typeof import("@/components/rip3d/Rip3D").Rip3D>) => (
     <button
       type="button"
@@ -84,6 +90,37 @@ it("passes the published pouch, three reveal details and a priced ribbon getter 
     complete.mockRestore();
   }
 });
+// A delivered Card whose scene is not up within the burst's time hands over and closes: right for a real rip, whose
+// scene loads while the pack is paid for. The sample has no payment, so it loads the scene before it opens.
+it("opens the sample only once the scene's code has loaded, with the button busy meanwhile", async () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  let loaded = () => {};
+  sceneCode.wait = new Promise<void>((resolve) => {
+    loaded = resolve;
+  });
+  sceneCode.asked = 0;
+  try {
+    await act(async () =>
+      root.render(<TryRip pack={home.packs[0] as Pack} seal={{ sealName: "Bonk" }} mint="mint" />),
+    );
+    const button = container.querySelector("button");
+    await act(async () => button?.click());
+    expect(sceneCode.asked).toBe(1);
+    expect(button?.getAttribute("aria-busy")).toBe("true");
+    expect(container.querySelector("dialog[open]")).toBeNull();
+    expect(container.querySelector("[data-phase]")).toBeNull();
+    await act(async () => loaded());
+    expect(container.querySelector("dialog[open] [data-phase]")).not.toBeNull();
+    expect(button?.getAttribute("aria-busy")).toBeNull();
+  } finally {
+    sceneCode.wait = Promise.resolve();
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
 it.each(["devnet", "mainnet"])("shows token links and ignores legacy controls on %s", async (network) => {
   config.network = network;
   const { StudioPage } = await import("@/components/tokens/MintStore");

@@ -42,6 +42,7 @@ import { PackScreen } from "./PackScreen";
 import { useRip } from "./RipProvider";
 // The rip's layer is loaded on demand elsewhere; the screens that start a rip carry it, so a rip never waits for it.
 import "./RipOverlay";
+import { cashtag } from "@/lib/tokenTicker";
 import { pressedPack } from "./pressedPack";
 import { ShareNotice } from "./ShareNotice";
 import { AnyTokenLine, useTokenPay } from "./TokenPaySheet";
@@ -341,7 +342,7 @@ export function App({
             rip.hint
           ) : (
             <p className="muted pack-hint" aria-live="polite">
-              Rip pays with your ${coinPay.symbol}: a swap, then the pack.
+              Rip pays with your {cashtag(coinPay.symbol)}: a swap, then the pack.
             </p>
           ),
         }

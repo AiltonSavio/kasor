@@ -2,6 +2,7 @@ import type { BoardView } from "@/server/packOrPump/board";
 import type { CoinRange, SourcePool } from "@/server/packOrPump/coinRange";
 import { type Band, RANGE_HOURS } from "@/server/packOrPump/rule";
 import { type Pack, PICKER_PRICES } from "./packs";
+import { cashtag } from "./tokenTicker";
 
 export type { BoardView } from "@/server/packOrPump/board";
 export type { PackSide } from "@/server/packOrPump/packSide";
@@ -108,12 +109,12 @@ export function coinNote(view: CoinRangeView, price = 25): string {
     case "measured": {
       const span =
         view.hours >= RANGE_HOURS ? "the last 30 days" : `the ${days(view.hours)} days of prices it has`;
-      return `$${view.coin.symbol}: $${price} held three days, from every start hour of ${span} (${view.holds.toLocaleString("en-US")} holds). ${poolWords(view.pool)}.`;
+      return `${cashtag(view.coin.symbol)}: $${price} held three days, from every start hour of ${span} (${view.holds.toLocaleString("en-US")} holds). ${poolWords(view.pool)}.`;
     }
     case "too-new":
-      return `$${view.coin.symbol} is too new to measure: its prices cover ${spanOf(view.hours)}, and holding three days needs three days and a few hours of them.`;
+      return `${cashtag(view.coin.symbol)} is too new to measure: its prices cover ${spanOf(view.hours)}, and holding three days needs three days and a few hours of them.`;
     case "no-pool":
-      return `$${view.coin.symbol} has no pool trading on Solana, so there are no prices to measure.`;
+      return `${cashtag(view.coin.symbol)} has no pool trading on Solana, so there are no prices to measure.`;
     case "unknown":
       return "CoinGecko knows no Solana coin at that address.";
     case "failed":

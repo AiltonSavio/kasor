@@ -10,6 +10,7 @@ import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { CREATOR_SMALL_ART_TO, preloadVault } from "@/lib/stageArt";
 import { tokenSeal } from "@/lib/tokenMedallion";
 import { mintFromText } from "@/lib/tokenPack/mintFromText";
+import { cashtag } from "@/lib/tokenTicker";
 import { Button } from "../Button";
 import { PackArt, type PackArtwork, PackFace } from "../PackArt";
 import { SiteHeader } from "../SiteHeader";
@@ -164,7 +165,8 @@ export function CreatorEntryView({
               </Button>
             </p>
           ) : !tokens.length ? (
-            <p>This wallet hasn't created a token</p>
+            // The field's own mint is answered under the list: an empty wallet is not news beside a token found.
+            !mint && <p>This wallet hasn't created a token</p>
           ) : !filtered.length ? (
             <p>No tokens match your search.</p>
           ) : (
@@ -192,7 +194,7 @@ export function CreatorEntryView({
                   <TokenMark token={t} />
                   <span>
                     <strong>{t.name || shortAddress(t.mint)}</strong>{" "}
-                    {t.symbol && `$${t.symbol.toUpperCase()}`}
+                    {t.symbol && cashtag(t.symbol.toUpperCase())}
                     {t === selected && access && (
                       <small role="status">
                         {access === "You can publish" && "✓ "}
@@ -275,7 +277,7 @@ function Found({ lookup }: { lookup: MintLookup }) {
           <TokenMark token={lookup.token} />
           <span>
             <strong>{lookup.token.name || lookup.token.symbol}</strong>
-            {lookup.token.symbol && ` $${lookup.token.symbol.toUpperCase()}`}
+            {lookup.token.symbol && ` ${cashtag(lookup.token.symbol.toUpperCase())}`}
           </span>
           <code>{shortAddress(mint)}</code>
         </>
@@ -299,7 +301,9 @@ export function TokenMark({ token }: { token: TokenAppearance }) {
     // biome-ignore lint/performance/noImgElement: a token's picture from CoinGecko's image hosts, any size, not optimised by Next
     <img src={token.image} alt="" onError={() => setFailed(true)} />
   ) : (
-    <i aria-hidden="true">{Array.from(token.symbol ?? token.name ?? "?")[0]?.toUpperCase()}</i>
+    <i aria-hidden="true">
+      {Array.from((token.symbol && cashtag(token.symbol).slice(1)) || token.name || "?")[0]?.toUpperCase()}
+    </i>
   );
 }
 
