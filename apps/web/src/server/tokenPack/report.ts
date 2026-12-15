@@ -6,7 +6,7 @@ export type Delivery = (id: string) => { price: bigint; createdAt: number } | un
 export function report(
   store: CheckoutStore,
   id: string,
-  /** The page's owner: `earned` counts the shares owed to this wallet, on packs whose Card was sold. */
+  /** The page's owner: `earned` counts what this wallet is owed, for each pack and for each Card sold. */
   owner: string,
   start: number,
   end: number,
@@ -35,13 +35,15 @@ export function report(
     for (const { session: s, purchase, amount, fee } of purchases) {
       if (source !== "all" && s.source !== source) continue;
       volume += amount;
+      const owed = fee?.owner === owner ? feeOf(amount, fee.packFeeBps, PAGE_OWNER_SHARE_BPS) : undefined;
+      if (owed) earned += owed.atRip;
       packs++;
       wallets.add(s.wallet);
       if (s.purchaseId !== purchase) continue;
       if (s.ended === "kept") keeps++;
       if (s.ended !== "sold" || !s.saleAmount) continue;
       sales += s.saleAmount;
-      if (fee?.owner === owner) earned += feeOf(amount, fee.packFeeBps, PAGE_OWNER_SHARE_BPS).share;
+      if (owed) earned += owed.atSale;
       if (!s.swap || s.swap.mint !== s.depositToken) continue;
       converted++;
       spent += s.saleAmount;

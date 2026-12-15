@@ -640,7 +640,7 @@ describe("the fee record", () => {
   };
   const rips = (key = KEY, app = "ben-perps") => call("GET", `/api/checkout/rips?app=${app}`, undefined, key);
 
-  it("records each paid rip with its app and half of Kasor's 2% Pack Fee: $0.25 on a $25 pack, $0.50 on $50", async () => {
+  it("records each paid rip with its app and the rip's part of its share: $0.125 on a $25 pack, $0.25 on $50", async () => {
     const first = await paidRip("ben-perps", "p1");
     w.now += MINUTE;
     const second = await paidRip("ben-perps", "p2", "pokemon_50", 50_000_000n);
@@ -660,7 +660,7 @@ describe("the fee record", () => {
           paymentSignature: "Pay-p2",
           packFeeBps: 200,
           packFee: "1000000",
-          share: "500000",
+          share: "250000",
           state: "paid",
         },
         {
@@ -674,11 +674,11 @@ describe("the fee record", () => {
           paymentSignature: "Pay-p1",
           packFeeBps: 200,
           packFee: "500000",
-          share: "250000",
+          share: "125000",
           state: "paid",
         },
       ],
-      share: "750000",
+      share: "375000",
       decimals: 6,
     });
   });
@@ -695,7 +695,7 @@ describe("the fee record", () => {
     const paid = await paidRip("ben-perps", "p1");
     const later = await open();
     await call("POST", `/api/checkout/sessions/${later}/continue`, { into: paid });
-    expect((await rips()).body).toMatchObject({ rips: [{ session: paid }], share: "250000" });
+    expect((await rips()).body).toMatchObject({ rips: [{ session: paid }], share: "125000" });
   });
 
   it("gives each app its own rips only, with its own key", async () => {
@@ -704,7 +704,7 @@ describe("the fee record", () => {
     expect((await rips(OTHER_KEY, "carla-casino")).body).toMatchObject({
       app: "carla-casino",
       rips: [{ pack: "pokemon_25" }],
-      share: "250000",
+      share: "125000",
     });
     expect(await rips(OTHER_KEY, "ben-perps")).toMatchObject({ status: 401, body: { code: "WRONG_KEY" } });
     expect(await rips("")).toMatchObject({ status: 401, body: { code: "WRONG_KEY" } });
@@ -716,8 +716,8 @@ describe("the fee record", () => {
     await paidRip("carla-casino", "p2", "pokemon_25", 25_000_000n);
     const record = await routes.record();
     expect(record.map((r) => [r.app, r.share])).toEqual([
-      ["carla-casino", "250000"],
-      ["ben-perps", "250000"],
+      ["carla-casino", "125000"],
+      ["ben-perps", "125000"],
     ]);
   });
 });

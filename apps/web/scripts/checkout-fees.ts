@@ -1,5 +1,5 @@
 // The fee record of the pack checkout: every paid rip through an app's checkout, with its pack, Kasor's Pack Fee and the
-// app's share (half of it), and each app's total; then every pack reserved from a published token page whose Card was sold,
+// app's share (half of it), and each app's total; then every paid, delivered pack reserved from a published token page,
 // with its owner's share (half the Pack Fee) by owner and page. Shares are paid by hand from it. It asks the running server, which
 // alone can read the purchase records, with the key that server was given as CHECKOUT_RECORD_KEY.
 //   KASOR_URL=http://localhost:<the server's port> CHECKOUT_RECORD_KEY=<key> \
@@ -51,11 +51,11 @@ const owed = Object.entries(body.owed);
 if (owed.length === 0) console.log("  nothing");
 for (const [app, t] of owed) console.log(`  ${app}: ${t.rips} rip${t.rips === 1 ? "" : "s"}, ${usdc(t.share)}`);
 const ownerRips = body.ownerRips ?? [];
-console.log(`${ownerRips.length} sold Card${ownerRips.length === 1 ? "" : "s"} from token pages`);
+console.log(`${ownerRips.length} paid rip${ownerRips.length === 1 ? "" : "s"} from token pages`);
 for (const r of ownerRips)
   console.log(
     `  ${new Date(r.reservedAt).toISOString()}  ${r.owner}  page ${r.page}  ${r.pack}  paid ${usdc(r.price)}  ` +
-      `Pack Fee ${usdc(r.packFee)} (${r.packFeeBps / 100}%)  share ${usdc(r.share)}  ${r.paymentSignature ?? ""}`,
+      `Pack Fee ${usdc(r.packFee)} (${r.packFeeBps / 100}%)  share ${usdc(r.share)}  ${r.saleSignature ? "sold" : "not sold"}  ${r.paymentSignature ?? ""}`,
   );
 console.log("Owed to each page's owner:");
 const owners = Object.entries(body.owedOwners ?? {});

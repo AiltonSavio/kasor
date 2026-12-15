@@ -21,8 +21,8 @@ export const agentPrompt = (site: string) =>
 
 const percentage = `${Number(feeOf(100_000_000n, PACK_FEE_BPS).share) / 1e6}%`;
 const example = (Number(feeOf(25_000_000n, PACK_FEE_BPS).share) / 1e6).toFixed(2);
-const basis = "of the Pack price.";
-const detail = `That's half of Kasor's Pack Fee on every Pack ripped through your button, or $${example} on a $25 Pack. Kasor pays it by hand from its record.`;
+const basis = "of the Pack price, in two halves.";
+const detail = `That's half of Kasor's Pack Fee on every Pack ripped through your button: half of it for the rip and half when its Card is sold, or $${example} on a $25 Pack whose Card is sold. Kasor pays it by hand from its record.`;
 
 /** What the page says, once: the page draws it and the Markdown copy writes it out. */
 export const GUIDE = {
