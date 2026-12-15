@@ -82,5 +82,5 @@ it("still draws its link where no router is mounted", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const node = document.createElement("div");
   await act(async () => createRoot(node).render(<TabBar />));
-  expect(node.querySelectorAll("a")).toHaveLength(2);
+  expect(node.querySelectorAll("a")).toHaveLength(3);
 });

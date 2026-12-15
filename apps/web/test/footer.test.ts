@@ -13,6 +13,7 @@ describe("the footer's link groups", () => {
     expect(groups[0]?.items).toEqual([
       { kind: "screen", label: "Packs", href: "/" },
       { kind: "screen", label: "Your Cards", href: "/cards" },
+      { kind: "screen", label: "Your tokens", href: "/token-pack/pages" },
     ]);
     expect(groups[1]?.items).toEqual([
       { kind: "guide", label: "How it works" },

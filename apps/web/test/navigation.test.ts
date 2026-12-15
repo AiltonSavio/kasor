@@ -27,11 +27,13 @@ import {
 } from "../src/lib/routes";
 
 describe("the destinations", () => {
-  it("are Packs and Your Cards, in that order, each with its own screen", () => {
+  it("are Packs, Your Cards and Your tokens, in that order, each with its own screen", () => {
     expect(DESTINATIONS.map((d) => [d.label, d.href])).toEqual([
       ["Packs", HOME],
       ["Your Cards", CARDS],
+      ["Your tokens", "/token-pack/pages"],
     ]);
+    expect(DESTINATIONS.filter((d) => d.needsWallet).map((d) => d.tab)).toEqual(["tokens"]);
   });
 
   it("each open in their own tab", () => {
@@ -96,15 +98,18 @@ describe("the current tab is marked", () => {
   const marks = (path: string) => navItems(path).map((i) => i.current);
 
   it("as the page on the tab's own screen, and as the section on a screen under it", () => {
-    expect(marks(HOME)).toEqual(["page", undefined]);
-    expect(marks(PREDICTIONS)).toEqual([undefined, undefined]);
-    expect(marks(CARDS)).toEqual([undefined, "page"]);
-    expect(marks(cardPath("abc"))).toEqual([undefined, "true"]);
-    expect(marks(packPath("pokemon_50"))).toEqual(["true", undefined]);
+    expect(marks(HOME)).toEqual(["page", undefined, undefined]);
+    expect(marks(PREDICTIONS)).toEqual([undefined, undefined, undefined]);
+    expect(marks(CARDS)).toEqual([undefined, "page", undefined]);
+    expect(marks(cardPath("abc"))).toEqual([undefined, "true", undefined]);
+    expect(marks(packPath("pokemon_50"))).toEqual(["true", undefined, undefined]);
+    expect(marks("/token-pack/pages")).toEqual([undefined, undefined, "page"]);
+    expect(marks("/token-pack/preview?mint=abc")).toEqual([undefined, undefined, "true"]);
+    expect(marks("/tokens/abc")).toEqual(["true", undefined, undefined]);
   });
 
-  it("no tab is marked outside the two", () => {
-    expect(marks(TERMS)).toEqual([undefined, undefined]);
+  it("no tab is marked outside the three", () => {
+    expect(marks(TERMS)).toEqual([undefined, undefined, undefined]);
   });
 });
 
@@ -198,7 +203,7 @@ describe("a fixture screen stands in for a real one", () => {
     expect(tab("/dev/screens/split-won")).toBe("packs");
     expect(tab("/dev/screens/pack-or-pump-down")).toBe("packs");
     expect(fixtureStandsFor("/dev/creator-entry/found")).toBe("/token-pack/preview");
-    expect(tab("/dev/creator-entry/found")).toBeUndefined();
+    expect(tab("/dev/creator-entry/found")).toBe("tokens");
   });
 
   it("the first screen's fixtures stand for it, and one shows it as on mainnet, so the footer is drawn for that network", () => {
@@ -226,9 +231,44 @@ describe("a fixture screen stands in for a real one", () => {
       expect(fixtureStandsFor(path), path).toBeUndefined();
   });
 });
-it("recognises Your tokens without adding a phone tab", async () => {
+it("Your tokens is always a destination, and its screens light it", async () => {
   const { parseRoute } = await import("../src/lib/routes");
   expect(parseRoute("/token-pack/pages").name).toBe("creator-pages");
+  expect(parseRoute("/token-pack/preview").name).toBe("creator-studio");
   expect(fixtureStandsFor("/dev/screens/your-pages")).toBe("/token-pack/pages");
-  expect(navItems("/token-pack/pages").map((i) => i.current)).toEqual([undefined, undefined]);
+  expect(tabOf("/token-pack/pages")).toBe("tokens");
+  expect(tabOf("/token-pack/preview")).toBe("tokens");
+});
+
+describe("a tap on Your tokens", () => {
+  const tokens = (path: string) => {
+    const item = navItems(path).find((i) => i.tab === "tokens");
+    if (!item) throw new Error("no Your tokens");
+    return item;
+  };
+
+  it("asks for a wallet first when none is connected, from any screen, and never for the other tabs", () => {
+    expect(tapOn(tokens(HOME), { connected: false })).toBe("connect");
+    expect(tapOn(tokens("/token-pack/pages"), { connected: false })).toBe("connect");
+    for (const item of navItems(CARDS).filter((i) => i.tab !== "tokens"))
+      expect(tapOn(item, { connected: false })).not.toBe("connect");
+  });
+
+  it("opens the screen for a connected wallet, and scrolls it to the top when she is on it", () => {
+    expect(tapOn(tokens(HOME), { connected: true })).toBe("go");
+    expect(tapOn(tokens("/token-pack/preview"), { connected: true })).toBe("go");
+    expect(tapOn(tokens("/token-pack/pages"), { connected: true })).toBe("top");
+  });
+
+  it("goes on after the wallet connects: once, for that destination, and only while she is still on the screen she tapped on", () => {
+    const nav = createNavState();
+    expect(nav.takeWanted("/token-pack/pages", HOME)).toBe(false);
+    nav.wantAfterConnect("/token-pack/pages", HOME);
+    expect(nav.takeWanted(CARDS, HOME)).toBe(false);
+    expect(nav.takeWanted("/token-pack/pages", HOME)).toBe(true);
+    expect(nav.takeWanted("/token-pack/pages", HOME)).toBe(false);
+    nav.wantAfterConnect("/token-pack/pages", HOME);
+    expect(nav.takeWanted("/token-pack/pages", CARDS)).toBe(false);
+    expect(nav.takeWanted("/token-pack/pages", HOME)).toBe(false);
+  });
 });

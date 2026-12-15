@@ -31,7 +31,7 @@ describe("the tab bar and a full-screen flow", () => {
     expect(bar()?.hasAttribute("inert")).toBe(false);
     await show(true);
     expect(bar()?.hasAttribute("inert")).toBe(true);
-    expect(bar()?.querySelectorAll("a")).toHaveLength(2);
+    expect(bar()?.querySelectorAll("a")).toHaveLength(3);
     await show(false);
     expect(bar()?.hasAttribute("inert")).toBe(false);
     act(() => root.unmount());
