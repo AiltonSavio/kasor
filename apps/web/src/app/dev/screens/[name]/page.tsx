@@ -111,6 +111,7 @@ import homePacks from "../../../../../test/fixtures/home/packs.json";
 import { STATES as TOKEN_PAY } from "../../../../../test/fixtures/token-pay";
 import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
 import { HERON, PUNCH, SOLD_FOX, TOKEN_NOW, TOKENS, TWELVE } from "../../../../../test/fixtures/yours-token";
+import { YoursLoad } from "../../YoursLoad";
 import { CARD_CHECKOUT_FIXTURES, CardCheckoutFixture } from "./card-checkout-fixtures";
 import { PACK_OR_PUMP_FIXTURES, PackOrPumpFixture } from "./pack-or-pump-fixtures";
 import { isRibbonFixture, RibbonFixture } from "./ribbon-fixtures";
@@ -1366,6 +1367,9 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         }
       />
     );
+  }
+  if (name === "yours-load") {
+    return <YoursLoad wallet={FIXTURE_WALLET} late={Number(search.get("late") ?? 600)} />;
   }
   if (name === "yours-token-one") {
     return <YoursFixture rows={[HERON]} origins={new Map([[HERON.card, PUNCH]])} />;

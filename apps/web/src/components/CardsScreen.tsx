@@ -22,7 +22,7 @@ import { betOutcome, outcomeTone } from "@/lib/predict/outcome";
 import { betIsOver } from "@/lib/predict/state";
 import { betSummary, listBets, loadBet, type PlacedBet } from "@/lib/predict/store";
 import { betStatusWord } from "@/lib/predict/words";
-import { leftTheWallet, unfinishedPurchase } from "@/lib/purchaseWords";
+import { deliveredCard, deliveredRead, unfinishedPurchase } from "@/lib/purchaseWords";
 import { tradeResult } from "@/lib/receiptText";
 import { HOME } from "@/lib/routes";
 import { readSalePayout } from "@/lib/salePayout";
@@ -112,23 +112,26 @@ export function CardsScreen() {
   const deliveredLoans = useQueries({
     queries: deliveredCards.map((d) => ({ ...cardLoanRead(d.card), enabled: viewer !== undefined })),
   });
-  const gone = viewer
+  const [now, setNow] = useState(() => new Date());
+  const [openedAt] = useState(() => Date.now());
+  const delivered = viewer
     ? deliveredCards.flatMap((d, i) => {
-        const info = deliveredInfo[i]?.data;
+        const info = deliveredInfo[i];
         const loan = deliveredLoans[i];
-        if (!info || loan?.data === undefined) return [];
-        const left = leftTheWallet({
+        if (!info || !loan) return [];
+        const state = deliveredCard({
           wallet: viewer,
-          owner: info.owner,
-          loanPlayer: loan.data?.player,
-          // How long after the delivery the record was read: a read before it settled is not believed.
-          deliveredAgoMs: (deliveredInfo[i]?.dataUpdatedAt ?? 0) - d.at,
+          deliveredAt: d.at,
+          openedAt,
+          read: deliveredRead(info, loan),
         });
-        return left ? [d.card] : [];
+        return [{ card: d.card, state }];
       })
     : [];
+  const gone = delivered.flatMap((d) => (d.state === "left" ? [d.card] : []));
+  /** Delivered Cards whose owner is still being read: listed nowhere until the chain says whose they are. */
+  const unread = delivered.flatMap((d) => (d.state === "reading" ? [d.card] : []));
   const [prices, setPrices] = useState<Partial<Record<MarketKey, bigint>>>({});
-  const [now, setNow] = useState(() => new Date());
   const [betPnl, setBetPnl] = useState<Record<string, bigint>>({});
   /** The Cards whose bet has been read at least once: a read may find no figure, and then nothing is shown. */
   const [betsRead, setBetsRead] = useState<Record<string, true>>({});
@@ -454,6 +457,7 @@ export function CardsScreen() {
     ...rows.flatMap((r) => (r.kind === "loose-bet" ? [] : [r.card as string])),
     ...sold.map((r) => r.card),
     ...gone,
+    ...unread,
   ]);
   const fromPacks =
     wallet && purchases?.length ? (
@@ -466,7 +470,7 @@ export function CardsScreen() {
         />
       </Suspense>
     ) : null;
-  const packsKnown = purchases !== undefined && !readingCheckouts;
+  const packsKnown = purchases !== undefined && !readingCheckouts && unread.length === 0;
   const nothingElseToShow = showsNoCards({ cards: rows.length, sold: sold.length, claimable });
   const banners = wallet ? <UnfinishedCheckouts wallet={wallet.address} /> : null;
   const packsPending =

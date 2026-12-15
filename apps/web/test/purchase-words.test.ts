@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   cardArriving,
+  deliveredCard,
+  deliveredRead,
   leftTheWallet,
   mergePurchases,
   moneyMustWait,
@@ -164,6 +166,58 @@ describe("when a Card the server delivered stops being listed from the pack", ()
     expect(leftTheWallet({ ...base, owner: "CustodyAccount", loanPlayer: "Ana" })).toBe(false);
     // straight after the delivery a node that has not caught up still shows the machine as owner
     expect(leftTheWallet({ ...base, deliveredAgoMs: 20_000 })).toBe(false);
+  });
+});
+
+describe("whether a Card the server delivered is listed from the pack while the chain is read", () => {
+  const DAY = 86_400_000;
+  const base = { wallet: "Ana", deliveredAt: NOW, openedAt: NOW + DAY };
+  it("is not listed while the reads that say whose it is are out: it may have left days ago", () => {
+    expect(deliveredCard({ ...base, read: "reading" })).toBe("reading");
+  });
+  it("is listed at once when it was delivered in the minute before the screen opened, however long the reads take", () => {
+    expect(deliveredCard({ ...base, openedAt: NOW + 20_000, read: "reading" })).toBe("here");
+    expect(deliveredCard({ ...base, openedAt: NOW - 5_000, read: "reading" })).toBe("here");
+  });
+  it("leaves the list once the chain says another wallet owns it", () => {
+    const read = { owner: "Ben", loanPlayer: undefined, at: NOW + DAY };
+    expect(deliveredCard({ ...base, read })).toBe("left");
+  });
+  it("is listed when the chain says it is the wallet's, in our custody for its Loan, or cannot be read", () => {
+    expect(deliveredCard({ ...base, read: { owner: "Ana", loanPlayer: undefined, at: NOW + DAY } })).toBe(
+      "here",
+    );
+    expect(deliveredCard({ ...base, read: { owner: "Custody", loanPlayer: "Ana", at: NOW + DAY } })).toBe(
+      "here",
+    );
+    expect(deliveredCard({ ...base, read: "failed" })).toBe("here");
+  });
+});
+
+describe("what the two reads of a delivered Card say", () => {
+  const out = { data: undefined, isError: false, dataUpdatedAt: 0 };
+  const record = { data: { owner: "Ben" }, isError: false, dataUpdatedAt: 7 };
+  it("nothing until both have answered", () => {
+    expect(deliveredRead(out, { data: undefined, isError: false })).toBe("reading");
+    expect(deliveredRead(record, { data: undefined, isError: false })).toBe("reading");
+    expect(deliveredRead(out, { data: null, isError: false })).toBe("reading");
+  });
+  it("the owner, the Loan's Player and when the record was read, once both have", () => {
+    expect(deliveredRead(record, { data: null, isError: false })).toEqual({
+      owner: "Ben",
+      loanPlayer: undefined,
+      at: 7,
+    });
+    expect(deliveredRead(record, { data: { player: "Ana" }, isError: false })).toMatchObject({
+      loanPlayer: "Ana",
+    });
+  });
+  it("a failure when either gave up, and still the answer when a later refresh failed over one", () => {
+    expect(deliveredRead({ ...out, isError: true }, { data: null, isError: false })).toBe("failed");
+    expect(deliveredRead(record, { data: undefined, isError: true })).toBe("failed");
+    expect(deliveredRead({ ...record, isError: true }, { data: null, isError: true })).toMatchObject({
+      owner: "Ben",
+    });
   });
 });
 

@@ -20,7 +20,7 @@
   gap: 28px;
 }
 
-/* The collection's worth, then one line per token. */
+/* The collection's worth. */
 .yours-totals {
   display: grid;
   gap: 10px;
@@ -39,19 +39,39 @@
   color: var(--muted);
   letter-spacing: 0.02em;
 }
+/* With several tokens, a chip per token: a link to its shelf. */
 .yours-tokens {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .yours-token {
-  display: grid;
-  grid-template-columns: auto auto 1fr auto;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  font-size: 16px;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px 0 11px;
+  border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  border-radius: var(--radius-pill);
+  background: #0d1014;
+  color: inherit;
+  font-size: 15px;
+  text-decoration: none;
+  transition:
+    border-color var(--dur-quick) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+.yours-token:active {
+  transform: scale(0.97);
+}
+.yours-token:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .yours-token:hover {
+    border-color: var(--brass-pale);
+  }
 }
 .yours-token-name {
   font-weight: 700;
@@ -59,22 +79,9 @@
 }
 .yours-token-count {
   color: var(--muted);
-  font-size: 15px;
 }
 .yours-token-value {
   font-weight: 700;
-  text-align: right;
-}
-@media (min-width: 901px) {
-  .yours-tokens {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 40px;
-  }
-  .yours-token {
-    grid-template-columns: auto auto auto auto;
-    gap: 12px;
-  }
 }
 .yours-totals .totals3 {
   margin-top: 6px;
@@ -135,6 +142,7 @@
   margin: 0;
   padding-bottom: 12px;
   border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  scroll-margin-top: 16px;
 }
 .shelf-title {
   font-family: var(--font-display);

@@ -225,7 +225,7 @@ function PillSkeleton() {
 }
 
 /**
- * Your Cards while they load: the totals, the unfinished Purchases' `banners` where the collection draws them (outside
+ * Your Cards while they load: the totals (with a chip per shelf when there are several), the unfinished Purchases' `banners` where the collection draws them (outside
  * the busy region, as they can be acted on already), then a shelf per count in `shape`.
  */
 export function YoursSkeleton({
@@ -244,11 +244,15 @@ export function YoursSkeleton({
           <p className="yours-worth">
             <SkLine width="5em" />
           </p>
-          <ul className="yours-tokens">
-            <li className="yours-token">
-              <SkLine width="12em" />
-            </li>
-          </ul>
+          {shape.length > 1 && (
+            <div className="yours-tokens">
+              {PLACES.slice(0, shape.length).map((place) => (
+                <span key={place} className="yours-token">
+                  <SkLine width="10em" />
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </Busy>
       {banners}

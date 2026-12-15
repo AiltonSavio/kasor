@@ -84,3 +84,6 @@ export function shelfName(token: Shelf["token"], tokens: ShelfTokens): string {
 
 /** A shelf's key and its heading's id part: its token's mint, `usdc` or `kept`. */
 export const shelfKey = (token: Shelf["token"]) => (token === undefined ? "kept" : (token ?? "usdc"));
+
+/** The id of a shelf's heading: what the totals' chip for its token links to. */
+export const shelfId = (token: Shelf["token"]) => `shelf-${shelfKey(token)}`;
