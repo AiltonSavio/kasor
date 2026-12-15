@@ -78,6 +78,10 @@ async function stageLight(tab, name) {
 }
 
 try {
+  const wait = await (await fetch(base + CARD_ROUTE)).text();
+  assert.match(wait, /class="card-page-slab treasury"/, "the server draws a Card's wait in the treasury");
+  assert.doesNotMatch(wait, /class="floor"/, "a Card's wait draws no other stage under the Card");
+  pass("a Card's wait, as the server draws it, stands in the treasury and draws no other stage");
   const link = (await askedAhead(CARD_ROUTE)).find((l) => l.href === TREASURY);
   assert.ok(link, "the server's answer for a Card asks for the treasury's picture");
   pass(`a Card's page asks for the treasury's picture with the page (${link.words})`);

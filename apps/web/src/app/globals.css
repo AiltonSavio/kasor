@@ -3200,21 +3200,6 @@ body:has(.pinned-bar) {
   width: min(62%, 260px, 23svh);
 }
 
-.card-page-slab .floor {
-  left: calc(var(--gutter) * -1);
-  right: calc(var(--gutter) * -1);
-  bottom: 0;
-  height: 60%;
-}
-
-@media (min-width: 900px) {
-  .card-page-slab .floor {
-    left: -64px;
-    right: -64px;
-    mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);
-  }
-}
-
 .card-page-slab .back-arrow {
   position: relative;
   z-index: 2;

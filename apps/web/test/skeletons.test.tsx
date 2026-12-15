@@ -180,13 +180,14 @@ describe("a skeleton is drawn in the loaded screen's own boxes, so nothing moves
     expect(opened, "the banner is outside the busy region, which a screen reader may skip").toBe(closed);
   });
 
-  it("a Card: the slab on its floor with the back arrow and the name under it, the Buyback Price and its sale rows, the facts and the tiers", () => {
+  it("a Card: the slab in the treasury, as the loaded screen draws it, with the back arrow and the name under it, the Buyback Price and its sale rows, the facts and the tiers", () => {
     const html = renderToStaticMarkup(<CardScreenSkeleton label="Opening your Card" />);
     const c = classes(html);
     for (const name of [
       "card-page",
       "card-page-slab",
-      "floor",
+      "treasury",
+      "inspect-slab",
       "glow-slab",
       "owned-side",
       "owned-head",
@@ -199,7 +200,7 @@ describe("a skeleton is drawn in the loaded screen's own boxes, so nothing moves
       expect(c).toContain(name);
     }
     for (const name of ["owned-section", "tier-tile"]) expect(c).toContain(name);
-    for (const name of ["action-bar", "window-tile", "stat-row"]) expect(c).not.toContain(name);
+    for (const name of ["action-bar", "window-tile", "stat-row", "floor"]) expect(c).not.toContain(name);
     expect(html).toContain('aria-label="Back to Your Cards"');
   });
 
