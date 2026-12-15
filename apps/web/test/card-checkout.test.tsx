@@ -419,6 +419,8 @@ it("makes the USDC sale the gold action when no sale for the token can be offere
   expect(gold()?.querySelector(".btn-detail")?.textContent).toBe("USDC");
   expect(button(USDC_LINK)).toBeUndefined();
   expect(text()).toContain("No swap into this token is available right now. You keep the USDC.");
+  expect(document.querySelector(".owned-worth")?.textContent).toContain("Worth about 1,634,000");
+  expect(document.querySelector(".owned-worth a")?.textContent).toBe("Price data by CoinGecko");
 });
 
 it("makes the USDC sale the gold action, with one quiet line, when no route takes the sale on mainnet", async () => {

@@ -37,6 +37,7 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
     expect(t).toContain("Can't pay");
     expect(t).toContain("$12.20 to cover $25.00 pack · $12.80 in USDC");
     expect(html).not.toContain("coingecko-api.svg");
+    expect(html).toContain(">Price data by CoinGecko</a>");
   });
 
   it("lets the Player pick a token that can pay or whose market is thin, never one that can't pay", () => {
@@ -73,6 +74,7 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
     expect(t).toContain("Most it can slip 1%");
     expect(t).toContain("Pack $25.00");
     expect(t).toContain("Swap SOL and rip");
+    expect(t).toContain("Price data by CoinGecko");
   });
 
   it("for an exact-in sale, says the least USDC it pays, that the rest stays in the wallet, and how far it moves the price", () => {

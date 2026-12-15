@@ -3,6 +3,7 @@ import { largestDraw } from "@kasor/sdk";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { type ReactNode, useRef, useState } from "react";
+import { CoinGeckoWords } from "@/components/tokens/CoinGeckoLink";
 import { tokenPacksName } from "@/lib/brand";
 import { borrowInfo, buybackInfo, shareFigures } from "@/lib/buybackShare";
 import { displayName, titleSize } from "@/lib/cardName";
@@ -205,7 +206,7 @@ export function OwnedScreen({
                   pending={selling}
                   onClick={onSell}
                 />
-                {about ? <p className="owned-worth">Worth {about}</p> : null}
+                {about ? <Worth about={about} /> : null}
                 {keepOffered ? (
                   <Button
                     variant="quiet"
@@ -437,7 +438,7 @@ function CheckoutChoices({
           onClick={checkout.onSell}
         />
       )}
-      {checkout.noTokenSale && about ? <p className="owned-worth">Worth {about}</p> : null}
+      {checkout.noTokenSale && about ? <Worth about={about} /> : null}
       {checkout.keepOffered ? (
         <Button
           variant="quiet"
@@ -453,5 +454,14 @@ function CheckoutChoices({
       ) : null}
       {checkout.note ? <p className="owned-checkout-note">{checkout.note}</p> : null}
     </>
+  );
+}
+
+/** What the Card is worth in its token, at CoinGecko's price, with CoinGecko's credit beside it. */
+function Worth({ about }: { about: ReactNode }) {
+  return (
+    <p className="owned-worth">
+      Worth {about} <CoinGeckoWords />
+    </p>
   );
 }

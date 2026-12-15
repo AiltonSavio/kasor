@@ -36,6 +36,7 @@ import { SiteHeader } from "../SiteHeader";
 import { useBriefly } from "../useBriefly";
 import { VaultStage } from "../VaultStage";
 import { WhatsInside } from "../WhatsInside";
+import { CoinGeckoLink } from "./CoinGeckoLink";
 import { PageVisit, TokenLinks } from "./CommunityPage";
 import { ShareToken } from "./TokenPacksView";
 import { useHeldElsewhere } from "./useHeldElsewhere";
@@ -113,6 +114,7 @@ export function MintStore({ mint }: { mint: string }) {
           ) : (
             <p>No Packs are on sale right now.</p>
           )}
+          <CoinGeckoLink />
         </>
       )}
     </TokenPage>

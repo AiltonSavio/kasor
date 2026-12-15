@@ -3,6 +3,7 @@
 import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import type { OfferedPack } from "@/lib/checkout/offer";
 import type { CheckoutCard, CheckoutTheme, DepositQuote } from "@/lib/checkout/session";
+import { PRICE_CREDIT } from "@/lib/coingeckoCredit";
 import { formatUsdc, soldDollars, soldUsdc } from "@/lib/money";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { formatPrice } from "@/lib/packs";
@@ -105,7 +106,11 @@ function DepositLine({ deposit, appName }: { deposit: DepositShown | undefined; 
       <strong>
         <TokenAmount amount={BigInt(deposit.amount)} decimals={deposit.decimals} token={deposit} />
       </strong>{" "}
-      at CoinGecko's price, the token {appName} takes.
+      at{" "}
+      <a href={PRICE_CREDIT.url} target="_blank" rel="noopener noreferrer">
+        CoinGecko's price
+      </a>
+      , the token {appName} takes.
     </p>
   );
 }

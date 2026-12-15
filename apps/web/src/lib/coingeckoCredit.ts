@@ -3,5 +3,8 @@ export const ATTRIBUTION = {
   url: "https://www.coingecko.com/en/api?utm_source=kasor&utm_medium=referral",
 } as const;
 
-/** The site footer's credit, in words: it covers a price shown on a screen that carries no lockup of its own. */
-export const FOOTER_CREDIT = "Token prices by CoinGecko";
+/** The credit in words, as CoinGecko's attribution guide words and links it: beside a price no lockup stands by. */
+export const PRICE_CREDIT = {
+  text: "Price data by CoinGecko",
+  url: "https://www.coingecko.com/?utm_source=kasor&utm_medium=referral",
+} as const;

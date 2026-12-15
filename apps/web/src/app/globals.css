@@ -13680,6 +13680,19 @@ a.tk-found-row:focus-visible,
   text-decoration: none;
 }
 
+.cg-words {
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.token-pay .cg-words {
+  justify-self: center;
+  align-self: center;
+}
+
 .tk-find + .tk-credit,
 .tk-checked + .tk-credit {
   margin-top: 18px;
