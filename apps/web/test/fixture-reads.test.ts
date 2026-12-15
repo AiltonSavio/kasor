@@ -58,3 +58,11 @@ it("also fixes the ticket's market and Card reads and the sold Card details", ()
     });
   }
 });
+
+it("supplies the same Bonk mark and ticker to the studio ribbon as the Pack", () => {
+  for (const screen of ["studio-phone", "studio-laptop", "studio-sheet", "studio-catalogue"]) {
+    expect(screenFixtureAnswer(`/dev/screens/${screen}`, ticker)).toMatchObject({
+      json: { mint, symbol: "BONK", image: "/dev/token-logos/round.png", priceUsd: expect.any(Number) },
+    });
+  }
+});

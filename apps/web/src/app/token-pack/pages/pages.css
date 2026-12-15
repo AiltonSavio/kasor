@@ -1,9 +1,5 @@
-.token-studio:has(.my-pages) {
-  max-width: 1372px;
-  padding-bottom: 0;
-}
 .my-pages {
-  margin: 30px auto 54px;
+  margin: var(--gutter) auto 54px;
 }
 .tokens-title {
   display: flex;
@@ -11,9 +7,6 @@
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 34px;
-}
-.token-studio .tokens-title h1 {
-  font-size: clamp(52px, 5vw, 72px);
 }
 .my-pages .btn.secondary {
   color: var(--ivory);
@@ -24,9 +17,8 @@
   background: #edcc8012;
 }
 .my-pages .page-options {
-  padding-inline: 24px;
-  min-height: 51px;
-  font-size: 22px;
+  min-height: 44px;
+  flex: none;
 }
 .page-options span {
   color: var(--brass-pale);
@@ -51,7 +43,7 @@
 .my-pages ul {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px;
+  gap: calc(2 * var(--gap));
   margin: 0;
   padding: 0;
   list-style: none;
@@ -86,14 +78,14 @@
   font-size: 6cqw;
 }
 .token-card-head h2 {
-  font: 400 7cqw / 1.05 var(--font-display);
+  font: 400 min(36px, 7cqw) / 1.05 var(--font-display);
   margin: 0;
   overflow-wrap: anywhere;
 }
 .token-card-head p,
 .draft-note {
   color: var(--muted);
-  font-size: 3.55cqw;
+  font-size: min(16px, 3.55cqw);
   margin: 0;
 }
 .token-card[data-live="true"] .token-card-head p {
@@ -101,7 +93,7 @@
 }
 .token-card-head a {
   grid-column: 1 / -1;
-  font-size: 2.85cqw;
+  font-size: min(15px, 2.85cqw);
   color: var(--muted);
   text-decoration: none;
   text-align: right;
@@ -131,14 +123,14 @@
   padding-left: 4cqw;
 }
 .page-stats dd {
-  font: 650 4.95cqw / 1.05 var(--font);
+  font: 650 min(26px, 4.95cqw) / 1.05 var(--font);
   font-variant-numeric: tabular-nums;
   margin: 0;
   overflow-wrap: anywhere;
 }
 .page-stats dt {
   color: var(--muted);
-  font-size: 3.2cqw;
+  font-size: min(15px, 3.2cqw);
   line-height: 1.1;
 }
 .token-pouch {
@@ -173,8 +165,7 @@
 }
 .my-pages .page-actions .btn {
   min-width: 0;
-  min-height: max(44px, 7.8cqw);
-  font-size: max(16px, 3.25cqw);
+  min-height: 48px;
   padding-inline: 6px;
 }
 .tokens-empty {
@@ -187,8 +178,6 @@
 }
 .my-pages .tokens-empty .btn {
   width: 100%;
-  min-height: 46px;
-  font-size: 19px;
 }
 .empty-vault {
   position: relative;
@@ -275,16 +264,16 @@
     grid-row: 1 / 4;
   }
   .token-card:only-child h2 {
-    font-size: 4.2cqw;
+    font-size: min(36px, 4.2cqw);
   }
   .token-card:only-child .token-card-head p,
   .token-card:only-child .draft-note {
-    font-size: 2cqw;
+    font-size: min(16px, 2cqw);
   }
   .token-card:only-child .token-card-head a {
     grid-column: 2;
     text-align: left;
-    font-size: 1.75cqw;
+    font-size: min(15px, 1.75cqw);
   }
   .token-card:only-child .page-stats {
     margin-top: 2.8cqw;
@@ -299,10 +288,10 @@
     border-top: 1px solid var(--line);
   }
   .token-card:only-child .page-stats dd {
-    font-size: 3cqw;
+    font-size: min(26px, 3cqw);
   }
   .token-card:only-child .page-stats dt {
-    font-size: 1.9cqw;
+    font-size: min(15px, 1.9cqw);
   }
   .token-card:only-child .token-pouch {
     width: 20.2cqw;
@@ -312,10 +301,6 @@
   .token-card:only-child .page-actions {
     width: 41cqw;
     margin: 3cqw 0 3cqw 5cqw;
-  }
-  .token-card:only-child .page-actions .btn {
-    font-size: 1.65cqw;
-    min-height: 4.2cqw;
   }
 }
 @media (max-width: 960px) {
@@ -335,12 +320,8 @@
   .tokens-title {
     margin-bottom: 21px;
   }
-  .token-studio .tokens-title h1 {
-    font-size: clamp(30px, 10vw, 46px);
-  }
   .my-pages .page-options {
     min-height: 44px;
-    font-size: clamp(13px, 3.85vw, 17px);
     padding: 4px 10px;
     gap: 4px;
   }
@@ -405,6 +386,5 @@
   }
   .my-pages .page-actions .btn {
     min-height: 44px;
-    font-size: 16px;
   }
 }

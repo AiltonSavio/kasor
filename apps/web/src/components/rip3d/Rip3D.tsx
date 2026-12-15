@@ -26,7 +26,7 @@ import {
   stillPlace,
 } from "@/lib/rip3d/stage";
 import { gestureOf } from "@/lib/rip3d/swipe";
-import { BURST_MS, detailAt, HOLD_AT_MS } from "@/lib/rip3d/timeline";
+import { ART_WAIT_MS, BURST_MS, detailAt, HOLD_AT_MS } from "@/lib/rip3d/timeline";
 import { LATE_CARD_MS, type PurchaseStage, ripWords, tearableStage } from "@/lib/rip3d/words";
 import { ripMark, ripSceneStep } from "@/lib/ripTiming";
 import { Button, buttonClass } from "../Button";
@@ -76,7 +76,7 @@ export type Rip3DProps = {
   category?: string;
   accent: string;
   card: RipCard | undefined;
-  /** The delivered Card screen can take control even while its artwork or facts load. */
+  /** The delivered Card's screen is up. A torn Pack still waits `ART_WAIT_MS` for the Card before the screen takes over. */
   landingReady?: boolean;
   expectImage?: string;
   getSlabRect: () => Rect | undefined;
@@ -386,6 +386,7 @@ export function Rip3D(p: Rip3DProps) {
       let cardLoading: { url: string; texture: ReturnType<Entry["loadTexture"]> } | undefined;
       let cardSet: string | undefined;
       let cardFailed = false;
+      let heldSince: number | undefined;
       let last = performance.now();
       let closed = false;
       const tick = (now: number) => {
@@ -422,12 +423,12 @@ export function Rip3D(p: Rip3DProps) {
         // The canvas stays visible from the start, as hiding and showing a WebGL canvas costs a long frame on a phone.
         if (shown.current) sc.update(now);
         const elapsed = sc.elapsedAfterTear;
+        // A torn Pack holds for the Card's art and facts, so the burst plays; the Card's screen takes over only
+        // when they stay away.
         if (elapsed === HOLD_AT_MS && !sc.hasCard && (cur.landingReady || cur.card)) {
-          // Let a preloaded texture attach in this frame, without holding a ready result for graphics.
-          queueMicrotask(() => {
-            if (!sc.hasCard) fallBack();
-          });
-        }
+          heldSince ??= now;
+          if (now - heldSince >= ART_WAIT_MS) fallBack();
+        } else heldSince = undefined;
         if (elapsed >= BURST_MS && blurredAt === undefined) {
           blurredAt = now;
           const atOnce = elapsed >= BURST_MS + STAGE_BLUR.fadeMs;

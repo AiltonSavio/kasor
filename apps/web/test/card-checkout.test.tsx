@@ -314,6 +314,16 @@ it("names the amount of the token on the gold Sell, the dollars beside it, the U
   expect(text()).not.toContain("Selling is final");
 });
 
+it("draws Keep as the same kind of button as the USDC line, so hover, focus and press look the same on both", async () => {
+  await mount();
+  const kind = (b: HTMLButtonElement | undefined, own: string) =>
+    [...(b?.classList ?? [])].filter((c) => c !== own).sort();
+  const [usdc, keep] = [USDC_LINK, "Keep"].map(button);
+  expect(keep?.classList.contains("owned-keep")).toBe(true);
+  expect(kind(keep, "owned-keep")).toEqual(kind(usdc, "owned-sell-usdc"));
+  expect(kind(keep, "owned-keep")).toEqual(["btn", "quiet", "text"]);
+});
+
 it("says nothing about a failed swap on devnet, where one approval sells, and says two approvals where the sale takes two", async () => {
   net.swapsHere = false;
   await mount();
@@ -423,7 +433,7 @@ it("stops at the swap's terms when the quote pays more than 5% under the amount 
   expect(sign).not.toHaveBeenCalled();
   expect(document.querySelector("dialog[open]")).toBeNull();
   const panel = document.querySelector(".sold-swap");
-  expect(panel?.closest("main")?.querySelector('img[alt="CoinGecko API"]')).toBeTruthy();
+  expect(panel?.closest("main")?.querySelector('img[alt="CoinGecko API"]')).toBeNull();
   expect(panel?.getAttribute("aria-label")).toBe("Swap into BONK");
   const words = panel?.textContent ?? "";
   for (const shown of [
@@ -618,7 +628,7 @@ it("remembers the token page when the Card is opened later without its checkout 
   page = borrowOn;
   await mount(null);
   expect(button("Sell for BONK")).toBeDefined();
-  expect(text()).toContain("Data powered by");
+  expect(text()).not.toContain("Data powered by");
   expect(document.querySelector<HTMLAnchorElement>(`a[href="/tokens/${BONK}"]`)?.textContent).toContain(
     "Bonk Packs",
   );
@@ -630,7 +640,6 @@ it("treats a Card no checkout names as one from Kasor's own Packs, with no Borro
   await mount(null);
   expect(borrowButton()).toBeUndefined();
   expect(document.querySelector(".owned-origin")).toBeNull();
-  expect(text()).not.toContain("Data powered by");
 });
 
 it("ignores a checkout in the address that delivered another Card, and reads the Card's own origin instead", async () => {
@@ -638,7 +647,7 @@ it("ignores a checkout in the address that delivered another Card, and reads the
   origins = [{ card: card.address, session: id, token: BONK, page: "p" }];
   page = borrowOn;
   await mount();
-  expect(text()).toContain("Data powered by");
+  expect(text()).not.toContain("Data powered by");
   expect(document.querySelector<HTMLAnchorElement>(`a[href="/tokens/${BONK}"]`)).not.toBeNull();
   expect(borrowButton()).toBeDefined();
 });

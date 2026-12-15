@@ -60,7 +60,7 @@ function Connected({ wallet }: { wallet: AppWallet }) {
     if (next && immediate) void verify(next);
   }
   return (
-    <main className="token-studio">
+    <main className="page token-studio">
       <SiteHeader />
       {mint ? (
         <Draft

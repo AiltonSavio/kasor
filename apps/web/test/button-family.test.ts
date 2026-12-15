@@ -358,6 +358,26 @@ describe("one busy state (ticket 255)", () => {
   });
 });
 
+describe("Keep and the USDC line answer the pointer alike", () => {
+  const PAIR = /\.owned-(keep|sell-usdc)(?![\w-])/;
+  const named = rules.filter((r) => PAIR.test(r.selector));
+
+  it("their 44 px target and their place come from one rule naming both", () => {
+    const shared = named.filter((r) => /min-height|justify-self|width|padding/.test(r.body));
+    expect(shared.map((r) => r.selector)).toEqual([".btn.text:is(.owned-sell-usdc, .owned-keep)"]);
+    expect(shared[0]?.body).toMatch(/min-height:\s*44px/);
+  });
+
+  it("neither has a hover, focus or pressed rule, or a fill, of its own", () => {
+    const own = named.filter(
+      (r) =>
+        /:(hover|active|focus)/.test(r.selector) ||
+        /background|--btn-fill|outline|box-shadow|border/.test(r.body),
+    );
+    expect(own.map((r) => r.selector)).toEqual([]);
+  });
+});
+
 describe("hover and a steady Profit (ticket 150)", () => {
   it("the primary button's hover shows more than the shared 10% tint", () => {
     expect(css).toMatch(/\.btn\.primary:hover:not\(:disabled, :active\)\s*\{[^}]*box-shadow/);

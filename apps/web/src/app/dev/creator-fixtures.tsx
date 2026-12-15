@@ -7,13 +7,11 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { MyPages } from "@/components/tokens/Creator";
 import { CreatorEntryView, DisconnectedEntry, type MintLookup } from "@/components/tokens/CreatorEntryView";
 import { useWallet, WalletContext } from "@/components/WalletContext";
-import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { appearanceRead } from "@/lib/data/appearance";
 import { newDataClient } from "@/lib/data/client";
 import { pageListKey, publishedListKey, type SavedPage } from "@/lib/data/community";
 import { PagesKnown } from "@/lib/data/creatorPages";
 import { packListRead } from "@/lib/data/packs";
-import { tokenPacksRead } from "@/lib/data/tokenPacks";
 import type { Pack } from "@/lib/packs";
 import type { AppWallet } from "@/lib/wallet/types";
 import home from "../../../test/fixtures/home/packs.json";
@@ -45,27 +43,17 @@ export function Connected({
   listed,
   children,
   one = false,
-  catalogue = false,
   declined = false,
 }: {
   listed: boolean;
   children: ReactNode;
   one?: boolean;
-  catalogue?: boolean;
   declined?: boolean;
 }) {
   const context = useWallet();
   const [client] = useState(() => {
     const cache = newDataClient();
     if (!declined) cache.setQueryData(pageListKey(BEN), { pages: [] });
-    if (catalogue)
-      cache.setQueryData(tokenPacksRead(BONK).queryKey, {
-        checkedAt: Date.now(),
-        swapsLive: false,
-        attribution: ATTRIBUTION,
-        token: { mint: BONK, name: "Bonk", symbol: "BONK", network: "devnet", decimals: 5 },
-        packs: home.packs.map((p) => ({ code: p.code, name: p.name, price: p.price, franchise: p.category })),
-      });
     if (listed) {
       cache.setQueryData(packListRead().queryKey, home.packs as Pack[]);
       const pages = SAVED.slice(0, one || declined ? 1 : 2).map((row) => ({
@@ -179,7 +167,7 @@ export function EntryFixture({ name }: { name: string }) {
     );
   return (
     <Connected listed={false}>
-      <main className="token-studio">
+      <main className="page token-studio">
         <SiteHeader />
         <CreatorEntryView
           ready
@@ -208,7 +196,7 @@ export function PagesFixture({
 }) {
   return (
     <Connected listed={!empty} one={one} declined={declined}>
-      <main className="token-studio">
+      <main className="page token-studio">
         <SiteHeader />
         <MyPages fixture open={() => {}} />
       </main>

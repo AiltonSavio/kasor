@@ -1,7 +1,6 @@
 "use client";
 
 import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
-import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import type { OfferedPack } from "@/lib/checkout/offer";
 import type { CheckoutCard, CheckoutTheme, DepositQuote } from "@/lib/checkout/session";
 import { formatUsdc, soldDollars, soldUsdc } from "@/lib/money";
@@ -89,15 +88,6 @@ function Slab({ card }: { card: CheckoutCard }) {
 }
 
 type ChoiceWallet = Extract<CheckoutScreen, { kind: "packs" }>["wallet"];
-
-/** CoinGecko's credit, wherever its prices show: its words and its link. */
-function CoinGeckoCredit() {
-  return (
-    <p className="checkout-credit">
-      <CoinGeckoLink />
-    </p>
-  );
-}
 
 /** The sale's worth in the app's deposit token, under its price in USDC. */
 function DepositLine({ deposit, appName }: { deposit: DepositShown | undefined; appName: string }) {
@@ -202,7 +192,6 @@ function SoldInToken({
           </Button>
         </>
       )}
-      <CoinGeckoCredit />
     </>
   );
 }
@@ -410,9 +399,6 @@ function Body({
               {screen.busy === "keeping" ? "Keeping…" : "Keep the Card"}
             </Button>
           )}
-          {screen.deposit && screen.deposit !== "reading" && screen.deposit.amount !== "0" ? (
-            <CoinGeckoCredit />
-          ) : null}
         </>
       );
     }

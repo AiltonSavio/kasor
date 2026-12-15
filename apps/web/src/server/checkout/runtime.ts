@@ -178,7 +178,6 @@ export function checkoutRoutes(
           file: `${env.CHECKOUT_DB_FILE}.pages`,
           now: Date.now,
           store,
-          onSale: packsOnSale,
           blocked: () => env.TOKEN_PACK_DISABLED?.split(",").map((v) => v.trim()) ?? [],
           delivered: (id) => {
             const p = purchaseStore()?.get(id);

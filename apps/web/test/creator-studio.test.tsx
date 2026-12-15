@@ -7,7 +7,16 @@ import home from "./fixtures/home/packs.json";
 import { createRoot } from "./helpers/dataRoot";
 
 vi.mock("@/components/tokens/MintStore", () => ({ StudioPage: () => null }));
-vi.mock("@/components/WalletContext", () => ({ useWallet: () => ({ wallet: { address: "ben" } }) }));
+const { replace, request } = vi.hoisted(() => ({ replace: vi.fn(), request: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
+vi.mock("@/lib/data/community", async (original) => ({
+  ...(await original<typeof import("@/lib/data/community")>()),
+  creatorRequest: request,
+}));
+vi.mock("@/components/WalletContext", () => {
+  const wallet = { address: "ben" };
+  return { useWallet: () => ({ wallet }) };
+});
 vi.mock("@/components/rip3d/Rip3D", () => ({ Rip3D: () => null }));
 
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -59,7 +68,7 @@ it("exposes the editable fields, shows one device, and keeps one main action", a
     expect(host.querySelector("button.primary")?.textContent).toBe("Publish");
     expect(host.querySelector(".studio-heading")?.textContent).toContain("Draft");
     expect(host.querySelector(".studio-heading")?.textContent).not.toContain("You can publish");
-    expect(host.querySelector(".creator-tools")?.textContent).toContain("Publishing is off in this preview");
+    expect(host.querySelector<HTMLButtonElement>("button.primary")?.disabled).toBe(false);
     expect(host.querySelector(".creator-tools")?.textContent).not.toContain("Sign each change");
     await act(async () => host.querySelector<HTMLButtonElement>(".sheet-toggle")?.click());
     expect(host.querySelector(".studio-heading")?.textContent).toBe("Edit pageDraftDone");
@@ -103,7 +112,7 @@ it("explains a disabled Publish action without a signature reminder", async () =
     expect(host.textContent).not.toMatch(/Private results|View results/);
     expect(host.querySelector("details")).toBeNull();
     expect(host.textContent).not.toContain("Sign each change");
-    if (!enabled) expect(host.textContent).toContain("Choose an available Pack");
+    if (!enabled) expect(host.textContent).toContain("Choose a Pack to publish.");
     else {
       expect(host.querySelector("#studio-inputs .creator-tools a")).toBeTruthy();
       expect(host.querySelector("#studio-inputs")?.textContent).toContain("Unpublish");
@@ -124,17 +133,63 @@ it("groups the recorded catalogue and lets every Pack be ticked, asking nothing 
       ...new Set(packs.map((p) => p.category.label)),
     ]);
     expect(host.querySelectorAll(".studio-packs label")).toHaveLength(packs.length);
-    expect(host.textContent).not.toMatch(/can't be offered|unavailable|right now/i);
+    expect(host.textContent).not.toMatch(/unavailable|can.t be offered/i);
     for (const p of packs) {
       const input = host.querySelector<HTMLInputElement>(`[data-code="${p.code}"]`);
       if (!input) throw Error(p.code);
       expect(input.disabled).toBe(false);
-      expect(input.hasAttribute("aria-description")).toBe(false);
+      expect(input.getAttribute("aria-description")).toBeNull();
       expect(input.closest("label")?.textContent).toContain(p.name);
       expect(input.closest("fieldset")?.getAttribute("aria-label")).toBe(p.category.label);
     }
     expect(host.querySelector("#studio-inputs + .creator-tools button.primary")).toBeTruthy();
+    const bulk = host.querySelector<HTMLButtonElement>(".studio-offer-heading button");
+    expect(bulk?.textContent).toBe("Select all");
+    await act(async () => bulk?.click());
+    expect(host.querySelectorAll(".studio-packs :checked")).toHaveLength(packs.length);
+    expect(bulk?.textContent).toBe("Clear");
+    await act(async () => bulk?.click());
+    expect(host.querySelectorAll(".studio-packs :checked")).toHaveLength(0);
+    expect(host.textContent).toContain("Choose a Pack to publish.");
+    expect(bulk?.textContent).toBe("Select all");
+    expect(host.querySelector("button.primary:disabled")).toBeTruthy();
+    await act(async () => bulk?.click());
+    expect(host.querySelector<HTMLButtonElement>("button.primary")?.disabled).toBe(false);
+    await act(async () => host.querySelector<HTMLButtonElement>("button.primary")?.click());
+    expect(replace).toHaveBeenCalledWith("/dev/screens/your-pages-one");
   } finally {
     await act(async () => root.unmount());
   }
+});
+
+it.each([false, true])("returns to Your tokens after publishing (already live %s)", async (live) => {
+  const { Creator } = await import("@/components/tokens/Creator");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const draft = {
+    mint: "mint",
+    title: "",
+    intro: "",
+    logo: "",
+    wrapper: "",
+    background: "",
+    ground: "#111111",
+    color: "#aaaaaa",
+    packs: ["pokemon_25"],
+    social: "",
+    prefer: "",
+    finish: "Classic" as const,
+  };
+  const saved = { id: "saved", revision: 1, live, draft };
+  request.mockResolvedValueOnce({ ...saved, live: true, revision: 2 });
+  replace.mockClear();
+  await act(async () =>
+    root.render(
+      <Creator saved={saved} approved invalid={false} draft={draft} onSaved={vi.fn()} canPublish />,
+    ),
+  );
+  await act(async () => host.querySelector<HTMLButtonElement>("button.primary")?.click());
+  expect(replace).toHaveBeenCalledWith("/token-pack/pages");
+  expect(host.querySelector("[role=status]")).toBeNull();
+  await act(async () => root.unmount());
 });

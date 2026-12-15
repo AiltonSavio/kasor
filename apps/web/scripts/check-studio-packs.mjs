@@ -14,6 +14,14 @@ try {
       url: (process.env.BASE_URL ?? "http://localhost:3111") + "/dev/screens/studio-catalogue",
     });
     assert(await tab.waitFor(`document.querySelectorAll('.studio-packs label').length===${packs.length} && document.querySelector('#studio-inputs').scrollTop>0 && document.querySelector('.studio-device iframe')?.contentDocument?.querySelector('.tk-pack') && document.fonts.status==="loaded"`, 45000), "full catalogue");
+    const bulk = 'document.querySelector(".studio-offer-heading button")';
+    assert(await tab.js(`(()=>{const b=${bulk},r=b.getBoundingClientRect();return r.width>=44 && r.height>=44 && b.textContent==="Select all" && !document.querySelector(".studio-packs input:disabled,.studio-packs [aria-description]") && !/unavailable|can.t be offered/i.test(document.querySelector("#studio-inputs").innerText)})()`));
+    await tab.js(bulk+".click()");
+    assert(await tab.waitFor(`${bulk}.textContent==="Clear" && document.querySelectorAll(".studio-packs :checked").length===${packs.length}`));
+    await tab.js(bulk+".click()");
+    assert(await tab.waitFor(`!document.querySelector(".studio-packs :checked") && document.querySelector(".creator-tools .primary:disabled") && document.body.innerText.includes("Choose a Pack to publish.")`));
+    await tab.js(bulk+".click()");
+    assert(await tab.waitFor(`${bulk}.textContent==="Clear"`));
     const measure = () => {
       const fields = document.querySelector("#studio-inputs");
       const viewport = fields.getBoundingClientRect();

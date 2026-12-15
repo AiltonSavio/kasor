@@ -153,29 +153,22 @@ try {
     await send("Page.navigate", { url: base + "/token-pack/pages" });
     await openDraft(tab, click);
   };
-  // The Pack left the sale since the draft was saved: the token's Packs no longer list it.
-  const unavailable = {
-    ...catalogueResponse,
-    packs: catalogueResponse.packs.filter((p) => p.code !== pack.code),
-  };
-  tab.on(({ method, params }) => {
-    if (method === "Fetch.requestPaused")
-      void send("Fetch.fulfillRequest", {
-        requestId: params.requestId,
-        responseCode: 200,
-        responseHeaders: [{ name: "Content-Type", value: "application/json" }],
-        body: Buffer.from(JSON.stringify(unavailable)).toString("base64"),
-      });
+  const verdictReads = [];
+  tab.on(({method,params})=>{
+    if(method==="Network.requestWillBeSent" && params.request.url===base+"/api/tokens/"+mint+"/packs") verdictReads.push(params.request.url);
   });
-  await send("Fetch.enable", { patterns: [{ urlPattern: base + "/api/tokens/" + mint + "/packs" }] });
+  await send("Network.enable");
   await reopen();
-  await expectPage(tab, `document.querySelector(${JSON.stringify(`.studio-packs input[data-code="${pack.code}"]`)})?.disabled === true`);
-  assert(
-    await js('[...document.querySelectorAll("button")].some(b=>b.textContent==="Publish" && b.disabled)'),
-  );
-  await send("Fetch.disable");
-  console.log("PASS a Pack that left the sale is off and publication blocked");
-  await reopen();
+  await expectPage(tab, 'document.querySelector(".studio-packs input:enabled") && document.querySelector(".creator-tools button.primary:enabled")');
+  assert(await js('!document.querySelector(".studio-packs :disabled") && !/unavailable|can.t be offered/i.test(document.querySelector("#studio-inputs").innerText)'));
+  assert.deepEqual(verdictReads,[]);
+  console.log("PASS every Pack selectable without Player verdicts");
+  const publishedList = async () => {
+    await expectPage(tab, `location.pathname==="/token-pack/pages" && !location.search && !document.querySelector(".studio-grid") && document.querySelector('.token-card[data-live=true] .token-card-head a[href*="${mint}"]') && document.querySelector('.token-card[data-live=true] .page-actions button:enabled')`);
+    await click("Edit");
+    await expectPage(tab,'document.querySelector(".studio-grid")');
+    if(await js("innerWidth<=800")) await click("Edit page");
+  };
   member = await startChromium({ name: "community", args: [WITH_MOUSE] });
   const sizes = [
     [360, 640],
@@ -249,6 +242,7 @@ try {
   };
   if (process.env.CHECK_SPLIT === "1" && !buy) await discovery("automatic", false);
   await click("Publish");
+  await publishedList();
   await click("Copy button");
   const html = await js("window.copied");
   assert.match(html, /source=button/);
@@ -478,10 +472,7 @@ try {
     await reopen();
     await fill("X", "@newriver");
     await click("Publish changes");
-    await expectPage(
-      tab,
-      'document.querySelector(".creator-tools [role=status]")?.textContent==="Published"',
-    );
+    await publishedList();
     const edited = await current();
     assert.deepEqual(edited.draft, {
       ...old.draft,

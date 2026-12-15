@@ -2570,6 +2570,16 @@ html.dialog-open {
   gap: 14px;
 }
 
+.screen-title {
+  font-family: var(--font-display);
+  color: var(--ivory);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  font-size: clamp(38px, 10.8vw, 48px);
+  line-height: 1.06;
+  margin: 0;
+}
+
 .terms-title {
   font-weight: 800;
   font-size: 34px;
@@ -12165,11 +12175,6 @@ button.tp-row:is(:active, [aria-busy="true"])::after {
   padding-top: 4px;
 }
 
-.tp-attribution {
-  margin: 0;
-  font-size: 13px;
-}
-
 .packs-main > .inside,
 .sk-packs > .inside,
 .home-markets {
@@ -14078,16 +14083,20 @@ a.tk-found-row:focus-visible,
   font-size: 18px;
 }
 
-.btn.text.owned-sell-usdc {
+/* The USDC line and Keep are one kind of button, so the pointer's tint hugs the words on both. */
+.btn.text:is(.owned-sell-usdc, .owned-keep) {
   justify-self: center;
   min-height: 44px;
+}
+
+.btn.text.owned-sell-usdc {
   color: var(--muted);
   font-size: 15px;
 }
 
-.btn.quiet.owned-keep {
+.btn.text.owned-keep {
   --btn-ink: var(--ivory);
-  min-height: 44px;
+  font-size: 17px;
 }
 
 .owned-worth {

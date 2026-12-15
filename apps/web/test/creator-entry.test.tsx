@@ -215,7 +215,8 @@ it("covers the three-token entry, a denied paste, loaded page stats and open she
     "your-pages-one": ".token-card:only-child .pack-face",
     "your-pages-empty": ".tokens-empty .btn",
     "creator-no-wallet": ".creator-entry .creator-side button.primary",
-    "studio-catalogue": '.studio-drawer[data-expanded="true"] .studio-packs input:disabled',
+    "studio-catalogue":
+      '.studio-drawer[data-expanded="true"] .studio-packs fieldset:nth-of-type(7) input:enabled',
     "studio-sheet":
       '.studio-drawer[data-expanded="true"] + .studio-display .studio-device[data-ready] iframe',
   })) {

@@ -19,7 +19,7 @@ it("keeps drafts private, checks the exact signed action once, and expires old c
   expect((await post(forged)).status).toBe(403);
 });
 it("publishes one canonical page, pins the mint, preserves the live revision until republished and stops stale edits", async () => {
-  const { act, service, stop } = fixture();
+  const { act, service } = fixture();
   const publish = { action: "publish", draft };
   const first = await (await act(publish)).json();
   const duplicate = await act(publish);
@@ -36,9 +36,12 @@ it("publishes one canonical page, pins the mint, preserves the live revision unt
   await act({ ...update, action: "save", draft: { ...draft, title: "New" } });
   expect(service.published(first.id)?.draft.title).toBe("Frogs");
   expect((await act(update)).status).toBe(409);
-  stop();
-  expect((await act({ ...update, revision: 2 })).status).toBe(409);
-  await act({ action: "unpublish", id: first.id, revision: 2 });
+  expect((await act({ ...update, revision: 2, draft: { ...draft, packs: [] } })).status).toBe(409);
+  expect(
+    (await act({ ...update, revision: 2, draft: { ...draft, packs: ["pokemon_25", "eipokemon_2500"] } }))
+      .status,
+  ).toBe(200);
+  await act({ action: "unpublish", id: first.id, revision: 3 });
   expect(service.published(first.id)).toBeUndefined();
   expect((await read()).status).toBe(404);
 });
@@ -209,12 +212,11 @@ it("credits the UTC reservation day even when binding occurs after midnight", as
   }
 });
 
-it("allows all devnet signers and checks every mainnet change after the Packs are read", async () => {
+it("allows all devnet signers and checks every mainnet change", async () => {
   const dev = fixture();
   expect((await dev.act({ action: "publish", draft }, ana)).status).toBe(200);
   let owner = address(ben);
   const { act, service } = fixture(
-    undefined,
     false,
     chain(() => owner),
   );
@@ -227,13 +229,12 @@ it("allows all devnet signers and checks every mainnet change after the Packs ar
   expect((await act({ action: "publish", id, revision: 1, draft }, ana)).status).toBe(200);
   owner = address(ben);
   const moved = fixture(
-    () => {
-      owner = address(ana);
-    },
     false,
     chain(() => owner),
   );
-  expect((await moved.act({ action: "publish", draft })).status).toBe(403);
+  const pending = await moved.signed({ action: "publish", draft });
+  owner = address(ana);
+  expect((await moved.post(pending)).status).toBe(403);
 });
 it("binds the mint and origin and consumes even concurrent challenges once", async () => {
   const { signed, post } = fixture();
@@ -392,7 +393,7 @@ it("ignores every stored combination with and without platform lending", async (
     for (const split of [true, false])
       for (const borrow of [true, false])
         for (const ripAgain of [true, false]) {
-          const { act, service } = fixture(undefined, lending);
+          const { act, service } = fixture(lending);
           const actions = { split, borrow, ripAgain };
           const published = await act({ action: "publish", draft: { ...draft, actions } });
           expect(published.status).toBe(200);
@@ -473,7 +474,6 @@ it("lets a devnet signer design the SOL mint shown in its entry", async () => {
 it("rechecks access without another signature and never exposes a staged change", async () => {
   let owner = address(ben);
   const { service, act } = fixture(
-    undefined,
     false,
     chain(() => owner),
   );

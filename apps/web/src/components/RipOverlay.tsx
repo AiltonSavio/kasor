@@ -69,7 +69,8 @@ export function RipOverlay({
   useEffect(() => {
     if (cardHref) window.location.assign(cardHref);
   }, [cardHref]);
-  const animate = target === "slab" && active.facts !== undefined;
+  // The scene draws the Card from its own copy of the art: the screen's slab may still be loading under it.
+  const animate = (target === "slab" || target === "screen") && active.facts !== undefined;
   const card: RipCard | undefined =
     active.reveal && (animate || target === "static")
       ? {

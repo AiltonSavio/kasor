@@ -107,8 +107,10 @@ export function Editor({
   }
   const [selection, select] = useState(previous?.packs);
   const first = packs[0];
-  const codes = selection ?? (first ? [first.code] : []);
+  const codes =
+    selection?.filter((code) => packs.some((p) => p.code === code)) ?? (first ? [first.code] : []);
   const shown = packs.filter((p) => codes.includes(p.code));
+  const allSelected = packs.length > 0 && shown.length === packs.length;
   const draft = studioDraft(
     {
       mint,
@@ -142,7 +144,7 @@ export function Editor({
       <aside className="studio-drawer" data-expanded={editing}>
         <div className="studio-panel">
           <div className="studio-heading">
-            <h1>Edit page</h1>
+            <h1 className="screen-title">Edit page</h1>
             <span className="studio-state" data-live={state === "Published"}>
               {state}
             </span>
@@ -166,7 +168,7 @@ export function Editor({
             approved={approved}
             invalid={invalid}
             fixture={fixture}
-            canPublish={codes.length > 0 && shown.length === codes.length}
+            canPublish={codes.length > 0}
           >
             <div className="studio-colours">
               Colour
@@ -210,7 +212,12 @@ export function Editor({
             {social === undefined && (
               <span role="alert">Use HTTPS links without credentials, up to 600 characters total.</span>
             )}
-            <h2>Packs offered</h2>
+            <div className="studio-offer-heading">
+              <h2>Packs offered</h2>
+              <Button size="small" onClick={() => select(allSelected ? [] : packs.map((p) => p.code))}>
+                {allSelected ? "Clear" : "Select all"}
+              </Button>
+            </div>
             <div className="studio-packs">
               {[...groups].map(([id, items]) => (
                 <fieldset aria-label={items[0].category.label} key={id}>
@@ -232,13 +239,6 @@ export function Editor({
                   ))}
                 </fieldset>
               ))}
-              {codes
-                .filter((c) => !packs.some((p) => p.code === c))
-                .map((c) => (
-                  <Button key={c} size="small" onClick={() => select(codes.filter((v) => v !== c))}>
-                    Remove {c}, no longer on sale
-                  </Button>
-                ))}
             </div>
           </Creator>
         </div>
@@ -277,7 +277,7 @@ export function Editor({
               ),
             }))}
           />
-          <TryRip pack={shown[0]} seal={tokenSeal(token.image, token.symbol, draft)} color={color} />
+          <TryRip pack={shown[0]} seal={tokenSeal(token.image, token.symbol, draft)} mint={mint} />
         </div>
       </aside>
       <div className="studio-display">

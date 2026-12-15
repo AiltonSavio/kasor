@@ -6,6 +6,7 @@
 // can still name no checkout, as it counts a Card only once its delivery is finalized; whether a rip lands before
 // that is a matter of timing, so the page is answered `{ origin: null }` for it, as the server answers in that window
 // (HOLD_RECORD=0 lets the real answer through). It also prints what the real record said on landing.
+// The second rip must also play: the 3D scene through the tear, the burst and the flip, never a hand-over without them.
 // It spends two of the cheapest Packs of devnet funds from the starter drip.
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -43,6 +44,20 @@ try {
   await tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
   if (mobile) await tab.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
+  // A tab behind another draws no frames.
+  await tab.send("Page.bringToFront");
+  await tab.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `(() => {
+      const seen = (window.__rip = { phases: [], modes: [] });
+      const frame = () => {
+        const el = document.querySelector(".rip3d");
+        if (el?.dataset.phase && seen.phases.at(-1) !== el.dataset.phase) seen.phases.push(el.dataset.phase);
+        if (el && seen.modes.at(-1) !== el.dataset.mode) seen.modes.push(el.dataset.mode);
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    })();`,
+  });
   await tab.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `
       const request = window.fetch;
@@ -96,6 +111,7 @@ try {
   const ripThenRibbon = async (end) => {
     const landedBefore = await tab.js(`location.pathname`);
     await openScene();
+    await tab.js("window.__rip.phases.length = window.__rip.modes.length = 0");
     if (end === "skip") {
       await wait(tab.button("Skip"), 60000);
       // Skip as soon as the Card is known: the scene hands over straight to the Card's screen.
@@ -112,6 +128,13 @@ try {
     }
     await wait(`location.pathname.startsWith("/cards/") && location.pathname !== ${JSON.stringify(landedBefore)}`, 180000);
     const landedAt = Date.now();
+    if (end === "reveal") {
+      await wait(`!document.querySelector(".rip3d")`, 60000);
+      const { phases, modes } = await tab.js("window.__rip");
+      const played = phases.filter((p) => p !== "details").join() === "torn,wind,burst,rise,flip,done" && modes.join() === "3d";
+      if (!played) failed++;
+      console.log(`${played ? "PASS" : "FAIL"} reveal at ${width}x${height}: the rip plays the tear, the burst and the flip (${modes.join(" > ")}: ${phases.join(" > ") || "no phase"})`);
+    }
     const card = (await tab.js("location.pathname")).split("/")[2];
     const session = new URLSearchParams(await tab.js("location.search")).get("session");
     const record = await get(`/api/checkout/cards/${card}`).then(

@@ -1,13 +1,4 @@
 /* Your Cards as a token collector's shelves (Ailton's pick C, 2026-12-13). */
-.cards-screen .terms-title {
-  font-family: var(--font-display);
-  color: var(--ivory);
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  font-size: clamp(38px, 10.8vw, 48px);
-  line-height: 1.06;
-  margin: 0;
-}
 .cards-screen:has(.collection) {
   grid-template-columns: minmax(0, 1fr);
   padding-top: 10px;

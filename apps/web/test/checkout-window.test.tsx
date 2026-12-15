@@ -128,14 +128,12 @@ describe("the checkout window", () => {
     expect(pressed).toEqual(["payWithToken pokemon_25"]);
   });
 
-  it("shows the sale in the app's token at CoinGecko's price, and credits CoinGecko", () => {
+  it("shows the sale in the app's token at CoinGecko's price, named in words with no logo", () => {
     const { text } = render("reveal-deposit");
     expect(text).toContain("About 0.429242 SOL at CoinGecko's price, the token Ben's Perps takes.");
-    expect(host?.querySelector(".checkout-credit a")?.textContent).toBe("Data powered by");
-    expect(host?.querySelector('.checkout-credit img[alt="CoinGecko API"]')).toBeTruthy();
+    expect(host?.querySelector('img[alt="CoinGecko API"]')).toBeNull();
     const plain = render("reveal");
     expect(plain.text).not.toContain("CoinGecko");
-    expect(host?.querySelector(".checkout-credit")).toBeNull();
   });
 
   it("on mainnet, after the sale, offers the swap into the app's token or the USDC as it is", () => {

@@ -1,7 +1,3 @@
-.token-studio:has(.creator-entry) {
-  max-width: 1120px;
-  padding-top: 16px;
-}
 .creator-entry {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -11,13 +7,10 @@
   grid-area: title;
   margin: 8px 0 0;
   text-align: center;
-  font-size: clamp(32px, 9vw, 40px);
-  line-height: 1.1;
 }
 .creator-intro {
   grid-area: intro;
   color: var(--muted);
-  font-size: 15px;
   line-height: 1.45;
   text-align: center;
   margin: 10px auto 8px;
@@ -29,7 +22,7 @@
   position: relative;
   overflow: hidden;
   height: clamp(150px, calc(var(--screen-h) - 470px), 300px);
-  margin: 0 -20px;
+  margin: 0 calc(-1 * var(--page-pad));
   isolation: isolate;
   background: url("/vault/small/spot.webp") 50% 0 / auto 100% no-repeat;
 }
@@ -131,9 +124,6 @@
   font-size: 14px;
 }
 @media (min-width: 900px) {
-  .token-studio:has(.creator-entry) {
-    padding-top: 0;
-  }
   .creator-entry {
     grid-template-columns: minmax(0, 520px) minmax(0, 1fr);
     grid-template-rows: 1fr auto auto auto 1fr;
@@ -144,12 +134,10 @@
   .token-studio .creator-entry h1 {
     margin: 0;
     text-align: left;
-    font-size: clamp(44px, 4.4vw, 60px);
   }
   .creator-intro {
     text-align: left;
     margin: 12px 0 24px;
-    font-size: 17px;
   }
   .creator-stage {
     height: auto;

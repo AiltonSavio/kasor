@@ -29,12 +29,11 @@ const draft = {
 };
 const dir = mkdtempSync(join(tmpdir(), "creator-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
-function fixture(onPacksRead?: () => void, lending = false, rpc?: import("@/server/tokenVerdicts").Rpc) {
+function fixture(lending = false, rpc?: import("@/server/tokenVerdicts").Rpc) {
   let now = Date.UTC(2026, 11, 12);
   const store = openCheckoutStore({ file: ":memory:", network: "devnet" });
   const delivered = new Set<string>();
   const reserved = new Map<string, number>();
-  let onSale = ["pokemon_25"];
   const file = join(dir, crypto.randomUUID());
   const service = openCommunity({
     lending,
@@ -43,10 +42,6 @@ function fixture(onPacksRead?: () => void, lending = false, rpc?: import("@/serv
     file,
     network: rpc ? "mainnet" : "devnet",
     now: () => now,
-    onSale: async () => {
-      onPacksRead?.();
-      return onSale;
-    },
     store,
     delivered: (id) =>
       delivered.has(id) ? { price: 25000000n, createdAt: reserved.get(id) ?? now } : undefined,
@@ -80,9 +75,6 @@ function fixture(onPacksRead?: () => void, lending = false, rpc?: import("@/serv
     now,
     delivered,
     reserved,
-    stop: () => {
-      onSale = [];
-    },
   };
 }
 
