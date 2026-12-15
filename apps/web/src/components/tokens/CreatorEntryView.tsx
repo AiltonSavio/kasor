@@ -77,6 +77,10 @@ export function CreatorEntryView({
   return (
     <div className="creator-entry">
       <h1>Design your token’s page</h1>
+      <p className="creator-intro">
+        Give your community its own Pack page. Holders rip trading card Packs and can sell their Cards for
+        your token.
+      </p>
       <div className="creator-stage" data-ready="" data-mint={mint} aria-hidden="true">
         {mint &&
           pack &&

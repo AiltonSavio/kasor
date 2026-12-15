@@ -56,6 +56,7 @@ try {
         ),
         state,
       );
+      assert(await tab.js('document.querySelector(".creator-entry h1 + .creator-intro")?.innerText==="Give your community its own Pack page. Holders rip trading card Packs and can sell their Cards for your token."'));
       if (state === "creator-denied") {
         assert(
           await tab.js(
@@ -106,13 +107,13 @@ try {
         ),
       );
       assert.equal(
-        await tab.js(`!!document.querySelector('.header-nav a[href="/token-pack/pages"]')`),
+        await tab.js(`document.querySelector('.header-nav a[href="/token-pack/pages"]')?.textContent.trim()==="Your tokens"`),
         !!count,
       );
       assert(await tab.js('document.querySelectorAll(".tabbar-item").length===2'));
       assert(
         await tab.js(
-          'document.querySelector(".page-options").innerText.trim()==="New page"&&!/Refresh saved pages|Load my pages/.test(document.body.innerText)',
+          'document.querySelector(".my-pages h1").textContent==="Your tokens"&&document.querySelector(".page-options").textContent.trim()==="Set up a token"&&!/Load my tokens|\\bpages?\\b/i.test(document.querySelector(".my-pages").innerText)',
         ),
       );
       if (count) {
@@ -129,7 +130,7 @@ try {
         assert(await tab.js('document.querySelectorAll(".page-actions button").length===4'));
       }
       await tab.js('document.querySelector(".account-menu button").click()');
-      assert(await tab.waitFor(`!!document.querySelector('.account-menu a[href="/token-pack/pages"]')`));
+      assert(await tab.waitFor(`document.querySelector('.account-menu a[href="/token-pack/pages"]')?.textContent.trim()==="Your tokens"`));
     }
     console.log(width, "PASS entry states, stage placement and access on selection");
   }

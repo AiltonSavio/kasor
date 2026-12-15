@@ -58,7 +58,7 @@ export function HeaderLinks({ hasPages = false }: { hasPages?: boolean } = {}) {
           href={CREATOR_PAGES}
           aria-current={path === CREATOR_PAGES ? "page" : undefined}
         >
-          Your pages
+          Your tokens
         </IntentLink>
       )}
     </nav>

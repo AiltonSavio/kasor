@@ -15,7 +15,7 @@ import {
 } from "@/lib/data/community";
 
 import { formatCents } from "@/lib/money";
-import type { Draft, Owned, Totals } from "@/lib/tokenPack/community";
+import type { Draft, Owned } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import { Button } from "../Button";
 import { CopyButton } from "../developers/CopyButton";
@@ -113,7 +113,7 @@ export function MyPages({
   }
   return (
     <section className="my-pages">
-      <h1>Your pages</h1>
+      <h1>Your tokens</h1>
       {!remote && (
         <div className="page-load">
           <Button
@@ -123,7 +123,7 @@ export function MyPages({
             disabled={checking}
             onClick={() => run({ action: "list", includeDrafts: true })}
           >
-            Load my pages
+            Load my tokens
           </Button>
         </div>
       )}
@@ -172,7 +172,7 @@ export function MyPages({
           })}
         </ul>
       )}
-      {remote && !pages.length && <p>No pages in this wallet yet.</p>}
+      {remote && !pages.length && <p>No tokens set up with this wallet yet.</p>}
       {message && <p role="status">{message}</p>}
       {retry && (
         <Button size="small" onClick={() => act(retry, false, true)}>
@@ -181,7 +181,7 @@ export function MyPages({
       )}
       <div className="page-options">
         <Button variant="quiet" size="text" href="/token-pack/preview">
-          New page
+          Set up a token
         </Button>
       </div>
     </section>
@@ -206,63 +206,6 @@ function Share({ mint }: { mint: string }) {
       <CopyButton text={button} label="Copy button" />
     </div>
   );
-}
-
-function Report({ id }: { id: string }) {
-  const { busy, run, message } = useCreator();
-  const today = new Date().toISOString().slice(0, 10);
-  const [from, setFrom] = useState(today),
-    [to, setTo] = useState(today);
-  const [result, setResult] = useState<{ network: string; from: string; to: string; rows: Totals[] }>();
-  return (
-    <details>
-      <summary>Private results</summary>
-      <label>
-        From
-        <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-      </label>
-      <label>
-        Through
-        <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-      </label>
-      <Button
-        size="small"
-        disabled={busy}
-        onClick={() => run<NonNullable<typeof result>>({ action: "report", id, from, to }, setResult)}
-      >
-        View results
-      </Button>
-      {message && <p role="alert">{message}</p>}
-      {result && (
-        <>
-          <p>
-            {result.network} · {result.from} – {result.to} · UTC reservation dates. Visits are estimates.
-            These figures show observed activity only.
-          </p>
-          {result.rows.map((r) => (
-            <section key={r.source}>
-              <strong>{{ all: "All sources", page: "Link", button: "Button" }[r.source]}</strong>
-              <p>
-                {r.visits} visits · {r.buyers} buying wallets · {r.packs} delivered · {r.keeps} kept
-              </p>
-              <p>
-                {formatCents(BigInt(r.volume))} Pack volume · {formatCents(BigInt(r.sales))} sales
-              </p>
-              <p>
-                {r.converted} swaps · {formatCents(BigInt(r.spent))} converted · {units(r.units, r.decimals)}{" "}
-                tokens received
-              </p>
-            </section>
-          ))}
-        </>
-      )}
-    </details>
-  );
-}
-function units(value: string, decimals: number) {
-  if (!decimals) return value;
-  const digits = value.padStart(decimals + 1, "0");
-  return `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`;
 }
 
 export function Creator({
@@ -301,7 +244,7 @@ export function Creator({
       (page) => {
         if (local && saved) clearPublishedDraft(wallet.address, saved);
         onSaved(page);
-        setMessage(action === "publish" ? "Published" : "Page unpublished");
+        setMessage(action === "publish" ? "Published" : "Unpublished");
       },
     );
   }
@@ -325,7 +268,6 @@ export function Creator({
           </Button>
         </>
       )}
-      {saved && !local && wallet && <Report key={wallet.address} id={saved.id} />}
     </div>
   );
 }

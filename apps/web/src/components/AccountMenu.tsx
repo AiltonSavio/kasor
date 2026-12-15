@@ -97,7 +97,7 @@ export function AccountMenu({
           </IntentLink>
 
           <IntentLink href={CREATOR_PAGES} role="menuitem" className="menu-item" onClick={() => close(false)}>
-            Your pages
+            Your tokens
           </IntentLink>
           <button type="button" role="menuitem" className="menu-item" onClick={copy}>
             Copy address

@@ -44,7 +44,7 @@ describe("the header, once a wallet is connected", () => {
     expect(html).toContain('role="menu"');
     expect(html).not.toContain("/predictions/positions");
     const items = [...html.matchAll(/role="menuitem"[^>]*>([^<]*)</g)].map((m) => m[1]);
-    expect(items).toEqual(["Your Cards", "Your pages", "Copy address", "Balance and funds", "Disconnect"]);
+    expect(items).toEqual(["Your Cards", "Your tokens", "Copy address", "Balance and funds", "Disconnect"]);
   });
 });
 

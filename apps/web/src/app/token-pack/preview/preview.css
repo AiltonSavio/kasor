@@ -105,8 +105,7 @@
   align-items: center;
   font-size: 17px;
 }
-.token-studio input:not([type]),
-.creator-tools input {
+.token-studio input:not([type]) {
   padding: 10px 13px;
   border: 1px solid #ffffff75;
   border-radius: 10px;

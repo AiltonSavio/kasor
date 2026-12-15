@@ -93,9 +93,11 @@ try {
   });
   await send("Page.navigate", { url: base + "/token-pack/preview" });
   await expectPage(tab, 'document.querySelector("[name=mint]:enabled")');
-  const viewResults = async () => {
-    await js('document.querySelector(".creator-tools details").open=true');
-    await click("View results");
+  const totals = async (id) => {
+    const from = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const to = new Date().toISOString().slice(0, 10);
+    const { rows } = await legacyDesign({ action: "report", id, from, to });
+    return Object.fromEntries(rows.map((row) => [row.source, row]));
   };
   const fill = async (name, text) => {
     await js(`document.querySelector('[name="${name}"]').select()`);
@@ -328,17 +330,10 @@ try {
     assert.deepEqual(published.draft, old.draft);
     if (width === 1440) {
       // A throttled visit is an incomplete test. Check all six visits before spending any devnet USDC.
-      await viewResults();
-      for (const [source, count] of [
-        ["All sources", 6],
-        ["Button", 4],
-        ["Link", 2],
-      ]) {
-        await expectPage(
-          tab,
-          `[...document.querySelectorAll(".creator-tools section")].some(el=>el.querySelector("strong")?.textContent==="${source}" && el.querySelector("p")?.innerText.startsWith("${count} visits ·"))`,
-        );
-      }
+      const counts = await totals(published.id);
+      assert.equal(counts.all.visits, 6);
+      assert.equal(counts.button.visits, 4);
+      assert.equal(counts.page.visits, 2);
       console.log("PASS two link visits and four button visits");
     }
     if (buy && width === 1440) {
@@ -392,7 +387,7 @@ try {
       assert.equal(revealed.pack.code, pack.code);
       console.log("Paid", revealed.pack.signature);
       await click("Unpublish");
-      await expectPage(tab, 'document.body.innerText.includes("Page unpublished")');
+      await expectPage(tab, 'document.body.innerText.includes("Unpublished")');
       await t.send("Page.reload", { ignoreCache: true });
       await expectPage(t, keep, 120000);
       await t.js("(" + keep + ").click()");
@@ -410,11 +405,11 @@ try {
     await t.close();
   }
   if (buy) {
-    await viewResults();
-    await expectPage(
-      tab,
-      `[...document.querySelectorAll(".creator-tools section")].some(el=>el.innerText.includes("Button")&&el.innerText.includes("1 buying wallets · 1 delivered · 1 kept")&&el.innerText.includes("$${pack.price}"))`,
-    );
+    const { button: paid } = await totals(published.id);
+    assert.equal(paid.buyers, 1);
+    assert.equal(paid.packs, 1);
+    assert.equal(paid.keeps, 1);
+    assert.equal(paid.volume, String(pack.price * 1000000));
   } else {
     let revision = published.revision;
     await new Promise((resolve) => setTimeout(resolve, 61000));
@@ -494,7 +489,7 @@ try {
       social: "https://river.example https://x.com/newriver https://t.me/river",
     });
     await click("Unpublish");
-    await expectPage(tab, 'document.body.innerText.includes("Page unpublished")');
+    await expectPage(tab, 'document.body.innerText.includes("Unpublished")');
   }
   assert.equal((await fetch(base + "/api/checkout/pages?mint=" + mint)).status, 404);
   if (process.env.CHECK_SPLIT === "1" && !buy) await discovery("reset", false);
@@ -505,7 +500,15 @@ try {
   );
   assert.equal(await fallback.js("document.body.innerText.includes('River Club')"), false);
   await fallback.close();
-  console.log("PASS private report and unpublish");
+  await send("Page.navigate", { url: base + "/token-pack/pages" });
+  await click("Load my tokens");
+  await expectPage(tab, 'document.querySelector(".my-pages h1")?.textContent==="Your tokens"');
+  await expectPage(tab, 'document.querySelector(".page-stats")');
+  const figures = await js('document.querySelector(".page-stats").textContent');
+  assert.match(figures, /^\d+ visits/);
+  assert(Number.parseInt(figures, 10) >= 6);
+  assert(figures.includes(buy ? `1 buyers · 1 Packs · $${pack.price}.00 volume` : "0 buyers · 0 Packs · $0.00 volume"));
+  console.log("PASS Your tokens totals and unpublish");
   await tab.close();
 } finally {
   creator.stop();
@@ -514,7 +517,7 @@ try {
 }
 
 async function openDraft(tab, press) {
-  await press("Load my pages");
+  await press("Load my tokens");
   await expectPage(
     tab,
     'document.querySelector(".my-pages li .page-stats")?.innerText.includes("volume")&&!document.body.innerText.includes("River Club")',
@@ -522,6 +525,7 @@ async function openDraft(tab, press) {
   await press("Edit");
   await expectPage(tab, 'document.querySelector(".studio-grid")');
   if (await tab.js("innerWidth<=800")) await press("Edit page");
+  assert(await tab.js('!document.querySelector(".creator-tools details")&&!document.body.innerText.includes("Private results")'));
   await expectPage(
     tab,
     'document.querySelector("input[name=Site]")?.value==="https://river.example"&&!document.querySelector("[name=community],[name=intro]")',

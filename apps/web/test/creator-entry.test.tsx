@@ -57,6 +57,10 @@ describe("CreatorEntryView", () => {
     );
     expect(markup).toMatch(/<h1[^>]*>Design your token’s page<\/h1>/);
     expect(markup).toMatch(/<button[^>]*type="submit"[^>]*>Design page<\/button>/);
+    const intro =
+      "Give your community its own Pack page. Holders rip trading card Packs and can sell their Cards for your token.";
+    expect(markup).toContain(`</h1><p class="creator-intro">${intro}</p>`);
+    expect(markup.split(intro)).toHaveLength(2);
     expect(markup).not.toContain("Preview Pack");
   });
 
@@ -197,6 +201,8 @@ it("covers the three-token entry, a denied paste, loaded page stats and open she
 it("uses fixture token identities and real-shaped totals", async () => {
   const { PagesFixture, EntryFixture } = await import("@/app/dev/creator-fixtures");
   const html = renderToStaticMarkup(<PagesFixture empty={false} />);
+  expect(html).toContain("Your tokens");
+  expect(html).toContain("Set up a token");
   expect(html).toContain("Bonk");
   expect(html).toMatch(/128 visits.*9 buyers.*14 Packs.*\$350.00 volume/);
   const entry = renderToStaticMarkup(<EntryFixture name="creator-tokens" />);

@@ -89,8 +89,19 @@ it("shows the signature reminder only for an enabled Publish action", async () =
   };
   for (const enabled of [true, false]) {
     await act(async () =>
-      root.render(<Creator approved invalid={false} draft={draft} onSaved={() => {}} canPublish={enabled} />),
+      root.render(
+        <Creator
+          saved={{ id: "saved", revision: 1, live: enabled, draft }}
+          approved
+          invalid={false}
+          draft={draft}
+          onSaved={() => {}}
+          canPublish={enabled}
+        />,
+      ),
     );
+    expect(host.textContent).not.toMatch(/Private results|View results/);
+    expect(host.querySelector("details")).toBeNull();
     expect(host.textContent?.includes("Sign each change")).toBe(enabled);
     if (!enabled) expect(host.textContent).toContain("Choose an available Pack");
   }

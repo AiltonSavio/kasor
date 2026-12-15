@@ -27,8 +27,8 @@ type Deps = {
 type Page = { id: string; owner: string; mint: string; revision: number; draft: string; live: string | null };
 const reply = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "cache-control": "no-store" } });
-const denied = () => reply({ error: "Sign a fresh request with the wallet that owns this page." }, 403);
-const changed = () => reply({ error: "This page changed. Open it again before editing." }, 409);
+const denied = () => reply({ error: "Sign a fresh request with the wallet that owns this token." }, 403);
+const changed = () => reply({ error: "This design changed. Open it again before editing." }, 409);
 const invalid = () => reply({ error: "Check the mint, Packs, colour and HTTPS links." }, 400);
 const random = () => randomBytes(16).toString("hex");
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -109,7 +109,7 @@ export function openCommunity(deps: Deps) {
       )
         return invalid();
       const page = mint ? current(mint) : published(url.searchParams.get("id") ?? "");
-      if (!page) return reply({ error: "This page is unpublished or disabled." }, 404);
+      if (!page) return reply({ error: "This design is unpublished or disabled." }, 404);
       if (page.draft.actions) page.draft.actions = actionsOff;
       return reply(page);
     }
@@ -330,7 +330,7 @@ export function openCommunity(deps: Deps) {
         // One origin owns the file. Check after the last await, immediately before the synchronous write.
         const active = current(mint, true);
         if (active && active.id !== pageId)
-          return reply({ error: "This mint already has a live page. Open Your pages to edit it." }, 409);
+          return reply({ error: "This token is already published. Open Your tokens to edit it." }, 409);
         live = JSON.stringify({
           canonical: true,
           id: pageId,
@@ -354,7 +354,10 @@ export function openCommunity(deps: Deps) {
           .prepare("SELECT count(*) AS n FROM pages WHERE network=? AND owner=?")
           .get(network, wallet);
         if (Number(count?.n) >= 16)
-          return reply({ error: "This wallet has 16 pages. Edit an existing page." }, 429);
+          return reply(
+            { error: "This wallet has reached the limit of 16 designs. Edit an existing design." },
+            429,
+          );
         db.prepare("INSERT INTO pages VALUES(?,?,?,?,?,?,?)").run(
           pageId,
           network,

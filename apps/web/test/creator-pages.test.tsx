@@ -8,12 +8,16 @@ import { withData } from "./helpers/dataRoot";
 vi.mock("@/components/WalletContext", () => ({ useWallet: () => ({ wallet: { address: "ben" } }) }));
 it("shows the published link, edit for both and publish only for a draft", () => {
   const client = newDataClient();
-  const show = () => renderToStaticMarkup(withData(<MyPages open={() => {}} />, client));
-  expect(show()).toContain("Load my pages");
+  const show = () => {
+    const html = renderToStaticMarkup(withData(<MyPages open={() => {}} />, client));
+    expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(/\bpages?\b/i);
+    return html;
+  };
+  expect(show()).toContain("Load my tokens");
   client.setQueryData(pageListKey("ben"), { pages: [] });
-  expect(show()).not.toMatch(/Load my pages|Refresh saved pages|Sign to load/);
-  expect(show()).toContain("New page");
-  expect(show()).toContain("No pages in this wallet");
+  expect(show()).not.toMatch(/Load my tokens|Refresh saved pages|Sign to load/);
+  expect(show()).toContain("Set up a token");
+  expect(show()).toContain("No tokens set up with this wallet");
   client.setQueryData(pageListKey("ben"), {
     pages: [
       {
@@ -27,7 +31,7 @@ it("shows the published link, edit for both and publish only for a draft", () =>
     ],
   });
   const html = show();
-  expect(html).toContain("Your pages");
+  expect(html).toContain("Your tokens");
   expect(html).not.toContain("Old title");
   expect(html).toMatch(/15 visits.*7 buyers.*12 Packs.*\$25.*volume/);
   expect(html).toContain('href="/?token=mint"');
@@ -35,11 +39,11 @@ it("shows the published link, edit for both and publish only for a draft", () =>
   expect(html.match(/>Edit</g)).toHaveLength(2);
   expect(html.match(/>Publish</g)).toHaveLength(1);
   expect(html.match(/>Copy link</g)).toHaveLength(1);
-  expect(html).not.toMatch(/Load my pages|Refresh saved pages|Design page/);
+  expect(html).not.toMatch(/Load my tokens|Refresh saved pages|Design page/);
   expect(html).toContain("kasor.app/?token=mint");
   expect(html.indexOf("Copy link")).toBeGreaterThan(html.indexOf("kasor.app"));
   expect(html.indexOf("Copy link")).toBeLessThan(html.indexOf("Edit"));
   client.setQueryData(pageListKey("ben"), { pages: [] }, { updatedAt: 1 });
-  expect(show()).toContain("Load my pages");
+  expect(show()).toContain("Load my tokens");
   client.clear();
 });

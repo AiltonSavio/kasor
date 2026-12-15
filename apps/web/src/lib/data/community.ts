@@ -16,7 +16,7 @@ async function request<T>(input: unknown): Promise<T> {
   });
   const data = await response.json();
   if (response.status === 403 && data.verified === false) return data;
-  if (!response.ok) throw new Error(data.error ?? "Could not load this page.");
+  if (!response.ok) throw new Error(data.error ?? "Could not load the token details.");
   return data;
 }
 export const countVisit = (visit: string, source: Source) => request({ visit, source });
@@ -209,7 +209,7 @@ export function publicPageRead(mint: string) {
         cache: "no-store",
       });
       if (response.status === 404) return null;
-      if (!response.ok) throw new Error("Could not refresh the community page.");
+      if (!response.ok) throw new Error("Could not refresh the token design.");
       const page: Published = await response.json();
       return page.draft.mint === mint ? page : null;
     },

@@ -596,8 +596,8 @@ App registry is optional for personal checkouts. Mainnet checkouts remain off un
 buyback payer is known. Devnet sales end in USDC. No lending pool is needed.
 
 At `/token-pack/preview`, enter the mint, open Edit page, then choose Packs and publish.
-Use a wallet that can sign messages to save, publish, unpublish, reopen Your pages or
-read private results. Choose Colour, Links and Packs offered and review the phone and laptop previews.
+Use a wallet that can sign messages to save, publish, unpublish or reopen Your tokens to see
+visits, buyers, Packs and volume. Choose Colour, Links and Packs offered and review the phone and laptop previews.
 Only one publication per mint is live. Reset restores automatic defaults and preserves the draft and reports. Copy link opens
 `/?token=<mint>`. Copy button gives a normal link that also attempts a desktop popup.
 No creator has App credentials or authority over a buyer’s wallet.
