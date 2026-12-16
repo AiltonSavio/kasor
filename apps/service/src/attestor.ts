@@ -270,7 +270,7 @@ function wholeNumber(value: unknown): bigint | null {
 function parseRequest(raw: unknown): ParsedRequest | { error: string } {
   const request = raw as Partial<AttestRequest> | null;
   if (!request || typeof request !== "object") return { error: "the request is not an object" };
-  if (hasUnexpectedDrawField(request)) return { error: "Unexpected Draw request field." };
+  if (hasUnexpectedDrawField(request)) return { error: "The request carries a field that is not allowed." };
   let card: Address;
   let player: Address;
   try {

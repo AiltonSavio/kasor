@@ -35,10 +35,15 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  const { ref, ...draw } = input;
-  if (hasUnexpectedDrawField(draw))
+  const { ref, ...asked } = input;
+  if (hasUnexpectedDrawField(asked))
     return Response.json(
-      { ok: false, kind: "refused", reason: "invalid-request", message: "Unexpected Draw request field." },
+      {
+        ok: false,
+        kind: "refused",
+        reason: "invalid-request",
+        message: "The request carries a field that is not allowed.",
+      },
       { status: 422 },
     );
   if (input.split !== undefined)
@@ -53,7 +58,7 @@ export async function POST(request: Request) {
     );
   const byPlayer = await perPlayer.hit(String(input.player));
   if (!byPlayer.ok) return refused(byPlayer.retryAfterSecs);
-  const result = await attestDraw(draw as AttestInput);
+  const result = await attestDraw(asked as AttestInput);
   if (result.ok) {
     try {
       await bindAttestedDraw({ ref, outcome: result });
