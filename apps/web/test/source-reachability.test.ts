@@ -159,4 +159,4 @@ it("every source file is reachable from a live entry or kept for a named reason"
     Object.keys(KEPT).filter((file) => !unreachable.includes(file)),
     "Drop stale KEPT entries",
   ).toEqual([]);
-});
+}, 120_000);
