@@ -250,8 +250,8 @@ export function publicPageRead(mint: string) {
       });
       if (response.status === 404) return null;
       if (!response.ok) throw new Error("Could not refresh the token design.");
-      const page: Published = await response.json();
-      return page.draft.mint === mint ? page : null;
+      const page: Published | null = await response.json();
+      return page?.draft.mint === mint ? page : null;
     },
   });
 }

@@ -43,7 +43,8 @@ it("publishes one canonical page, pins the mint, preserves the live revision unt
   ).toBe(200);
   await act({ action: "unpublish", id: first.id, revision: 3 });
   expect(service.published(first.id)).toBeUndefined();
-  expect((await read()).status).toBe(404);
+  const none = await read();
+  expect([none.status, await none.json()]).toEqual([200, null]);
 });
 it("counts each delivered Purchase by its reservation date and its verified conversion only once after unpublish", async () => {
   const { act, store, now, delivered } = fixture();
@@ -333,7 +334,8 @@ it("resolves two independent links without importing a design, purchase or repor
   db.close();
   const read = (query: string) =>
     service.handle(new Request(`https://kasor.test/api/checkout/pages?${query}`));
-  expect((await read(`mint=${draft.mint}`)).status).toBe(404);
+  const none = await read(`mint=${draft.mint}`);
+  expect([none.status, await none.json()]).toEqual([200, null]);
   for (const id of ids) {
     expect(service.published(id)).toBeUndefined();
     expect(await (await read(`resolve=${id}`)).json()).toEqual({ mint: draft.mint });

@@ -158,7 +158,10 @@ export function openCommunity(deps: Deps) {
       )
         return invalid();
       const page = mint ? current(mint) : published(url.searchParams.get("id") ?? "");
-      if (!page) return reply({ error: "This design is unpublished or disabled." }, 404);
+      if (!page)
+        return mint && !url.searchParams.has("social")
+          ? reply(null)
+          : reply({ error: "This design is unpublished or disabled." }, 404);
       if (page.draft.actions) page.draft.actions = actionsOff;
       if (url.searchParams.get("social") === "1") {
         const art = await socialArt(page.draft);

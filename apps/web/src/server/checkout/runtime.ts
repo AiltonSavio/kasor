@@ -286,6 +286,14 @@ export async function handleCheckout(request: Request): Promise<Response> {
     );
   if (new URL(request.url).pathname === "/api/checkout/pages" && slot[KEY]?.community)
     return slot[KEY].community.handle(request);
+  // A site that keeps no token pages has none for any token: the same answer as a token with no published page.
+  const asked = new URL(request.url);
+  if (
+    asked.pathname === "/api/checkout/pages" &&
+    request.method === "GET" &&
+    [...asked.searchParams.keys()].join() === "mint"
+  )
+    return Response.json(null, { headers: { "cache-control": "no-store" } });
   // The demo app on this site: registered like any app (CHECKOUT_DEMO_APP, default kasor-demo), its key in CHECKOUT_DEMO_KEY.
   if (new URL(request.url).pathname.startsWith(DEMO_ROOT))
     return createDemoRoutes({
