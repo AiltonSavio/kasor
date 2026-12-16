@@ -455,7 +455,7 @@ after restarting.
 
 From apps/web run `pnpm exec vitest run test/token-community.test.ts test/token-comparison.test.ts
 test/checkout-public-session.test.ts test/checkout-public-swap.test.ts`. On an isolated local devnet
-server, `BASE_URL=http://127.0.0.1:3196 node scripts/check-token-community.mjs` publishes a test
+server, `BASE_URL=http://localhost:3196 node scripts/check-token-community.mjs` publishes a test
 page, opens it in a clean browser and unpublishes it. Add `BUY_DEVNET=1` to buy one devnet Pack through the button, unpublish, reload and Keep.
 For a connected Android device, forward a local port to the test browser’s DevTools socket and
 reverse-forward the dev server port and a spare local port for the static button host over USB.
