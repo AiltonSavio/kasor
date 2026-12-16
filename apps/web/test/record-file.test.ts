@@ -4,6 +4,7 @@ import { DatabaseSync, StatementSync } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { type Migration, openRecordFile } from "@/server/recordFile";
+import { applicationId, networkGuard, stamp } from "@/server/recordStamp";
 import { openReferralStore } from "@/server/referrals/store";
 import { backup, backups } from "./helpers/recordBackups";
 
@@ -233,4 +234,39 @@ test("a partial copy with the wrong version is never published", () => {
   }
   expect(snapshot(file)).toEqual([1, [{ network: "devnet", value: 1 }]]);
   expect(readdirSync(dir).some((path) => path.endsWith(".partial") || path.endsWith(".bak"))).toBe(false);
+});
+
+test("the step after stamping keeps the source network in its backup", () => {
+  const create: Migration = (db) => db.exec("CREATE TABLE sessions(network TEXT)");
+  const upgrade: Migration = (db) => db.exec("ALTER TABLE sessions ADD COLUMN value INTEGER");
+  const options = {
+    file,
+    name: "sessions",
+    network: "devnet" as const,
+    pragmas: "PRAGMA busy_timeout = 5000",
+    otherNetwork: networkGuard("sessions", "sessions", 2),
+  };
+  openRecordFile({ ...options, migrations: [create] }).db.close();
+  openRecordFile({ ...options, migrations: [create, stamp] }).db.close();
+  const migrations = [create, stamp, upgrade] as const;
+  const before = readFileSync(file);
+  expect(() => openRecordFile({ ...options, network: "mainnet", migrations })).toThrow(/devnet/);
+  expect(readFileSync(file)).toEqual(before);
+  expect(backups(file, 2)).toEqual([]);
+  const { db } = openRecordFile({ ...options, migrations });
+  try {
+    expect(db.prepare("PRAGMA user_version").get()?.user_version).toBe(3);
+    expect(db.prepare("PRAGMA table_info(sessions)").all()).toHaveLength(2);
+    const copy = new DatabaseSync(backup(file, 2), { readOnly: true });
+    try {
+      expect(applicationId(copy)).toBe(applicationId(db));
+      expect(applicationId(copy)).not.toBe(0);
+      expect(copy.prepare("PRAGMA user_version").get()?.user_version).toBe(2);
+      expect(copy.prepare("PRAGMA table_info(sessions)").all()).toHaveLength(1);
+    } finally {
+      copy.close();
+    }
+  } finally {
+    db.close();
+  }
 });

@@ -4,6 +4,8 @@ import type { Network } from "@/lib/config";
 // SQLite reserves application_id in the file header. KASD and KASM distinguish even empty files.
 const ids = { devnet: 0x4b415344, mainnet: 0x4b41534d };
 
+export const networkId = (network: Network) => ids[network];
+
 export function applicationId(db: DatabaseSync) {
   return Number(db.prepare("PRAGMA application_id").get()?.application_id);
 }

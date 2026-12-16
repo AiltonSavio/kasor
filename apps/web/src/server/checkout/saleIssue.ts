@@ -3,7 +3,7 @@ import { NETWORKS, type Network } from "@/lib/config";
 import { parseLookupTable } from "@/lib/lookupTable";
 import { parseSaleQuote, type SaleSwapDeps, SaleSwapUnfit, saleSwapBytes } from "@/lib/saleSwap";
 import { quoteBuy, swapInstructions } from "@/lib/tokenSwap";
-import { InsufficientSol, type SolCheck } from "./issueFunds";
+import { type SolCheck, SolCheckFailed } from "./issueFunds";
 import type { CheckoutSwaps } from "./routes";
 
 type Rpc = <T>(method: string, params: unknown[]) => Promise<T>;
@@ -114,8 +114,10 @@ export function saleIssuer(deps: SaleIssueDeps) {
     if (run.value.err) {
       // A fee payer short of SOL can fail simulation before any sale instruction executes.
       if (deps.sol) {
-        const { balance, need } = await deps.sol(wallet, built.bytes, fee.value);
-        if (balance < need) throw new InsufficientSol(need);
+        const inputs = { bytes: built.bytes, fee: fee.value };
+        const result = await deps.sol(wallet, inputs.bytes, inputs.fee).catch(() => undefined);
+        if (!result) throw new SolCheckFailed(inputs);
+        if (result.balance < result.need) throw new SolCheckFailed(inputs, result.need);
       }
       log({
         level: "warn",
