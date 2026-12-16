@@ -37,7 +37,7 @@ describe("the settings a sale needs", () => {
     ).toMatch(/same provider/);
   });
 
-  it("mainnet needs two providers, a backup folder, no test switch, and a captured treasury", () => {
+  it("mainnet needs two providers, a backup folder and no test switch, and starts with them", () => {
     const base = {
       PURCHASE_DB_FILE: "/nowhere/purchases.sqlite",
       PURCHASE_RPC_URL: "https://a.example",
@@ -55,7 +55,7 @@ describe("the settings a sale needs", () => {
     expect(missingSetting({ ...base, PURCHASE_OPENER: "off" }, "mainnet")).toMatch(/test switch/);
     expect(missingSetting({ ...base, PURCHASE_PROVER: "off" }, "mainnet")).toMatch(/test switch/);
     expect(missingSetting({ ...base, PURCHASE_DB_INIT: undefined }, "mainnet")).toMatch(/does not exist/);
-    expect(missingSetting(base, "mainnet")).toMatch(/treasury/);
+    expect(missingSetting(base, "mainnet")).toBeUndefined();
   });
 });
 

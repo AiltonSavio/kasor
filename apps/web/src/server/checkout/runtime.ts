@@ -29,13 +29,17 @@ import { saleIssuer } from "./saleIssue";
 import { openCheckoutStore } from "./store";
 
 /**
- * Collector Crypt's buyback payer per network: on devnet the gacha's fee payer, which co-signs a held Card's sale and
- * pays its USDC (seen in every sale since 2026-11). Mainnet's has not been read from a real sale yet, so no session
- * opens there until it is written here.
+ * Collector Crypt's buyback payer per network: the gacha's fee payer, which co-signs a held Card's sale and pays its
+ * USDC (devnet: every sale since 2026-11). Mainnet's is read from three finalized buybacks by other wallets
+ * (2026-12-16), each paid from the gacha wallet's USDC account `D9CE…uzQZk`:
+ * `2vZSz1FBEVRuMey9To7c1PFYue7KeFdT7NxhQNVKKVYPoxVaDANUasEZvN2zgCqrypUWSGV35LF2aLi3cnEEEfJU`,
+ * `V7B2D57YMdcVQfsSUBUaPf7fBSZ37Y4HNByrD6rak9rXduh3Vf6TUxAZvPj7G1e9x1d8yKMWD85FFUCNxXY2mDD`,
+ * `GtYPPosSZBAx1fE9LQ8h14VM86m4WVgk8FudWJZsi6Fi1hfJy49xzMetH8kMtCe6nuNQKHmL7bQpX8FhSQymFcY`
+ * (test/fixtures/mainnet-pack-cycles.json).
  */
 export const BUYBACK_PAYERS: Record<Network, readonly string[]> = {
   devnet: [PACK_TEMPLATES.devnet.feePayer],
-  mainnet: [],
+  mainnet: [PACK_TEMPLATES.mainnet.feePayer],
 };
 
 const APPS_CHECK_MS = 5000;
