@@ -6,6 +6,7 @@
 // reclaim: rip, Deposit, Draw, Reclaim.  settle: rip, Deposit, Draw, the Player's own Settle (give up the Card).
 // leave: rip, Deposit, Draw, then stop with the Loan open for the Settle Bot, which sells it at the Deadline.
 // rip-again: rip, Deposit, a Draw sized by the Rip again offer, rip the same pack again with it, then Repay.
+// CARD_STANDARD=pnft searches Pokémon Packs for a pNFT (MAX_RIPS defaults to 6).
 // Add --max to borrow the full amount the sheet offers at the signed price.
 // Each run makes its own wallet, funds it with the starter drip, and prints every signature and the checks it made.
 
@@ -17,12 +18,12 @@ import {
   getTransactionDecoder,
   getTransactionEncoder,
   partiallySignTransaction,
+  signature,
 } from "@solana/kit";
 import { drawLimit } from "../src/lib/borrow";
 import { fetchCardInfo } from "../src/lib/cardInfo";
-import { CcError } from "../src/lib/cc";
-import { readLimits, usdcBalance } from "../src/lib/chain";
-import { PACK_TYPES } from "../src/lib/config";
+import { readLimits, rpc, usdcBalance } from "../src/lib/chain";
+import { NETWORK, PACK_TYPES } from "../src/lib/config";
 import { requestCustodyQuote, signAndSendDraw } from "../src/lib/draw";
 import { checkDrawTransaction, DRAW_TERMS_VERSION, loadDrawCheckDeps } from "../src/lib/drawCheck";
 import { playerSettle, reclaimWithDebt } from "../src/lib/exits";
@@ -32,16 +33,25 @@ import { formatExact, formatOwedCents, formatUsdc } from "../src/lib/money";
 import { ripAgainOffer } from "../src/lib/ripAgain";
 import { deposit } from "../src/lib/txs";
 import type { AppWallet } from "../src/lib/wallet/types";
-import { attestDraw } from "../src/server/attestor";
+import { attestDraw, attestorCapabilities } from "../src/server/attestor";
 import { DEFAULT_DRIP } from "../src/server/drip";
 import { createDripChain } from "../src/server/drip-chain";
 import { keyDir, removeKeyFile, saveKeyFile } from "./e2e-keys";
+import { pnftPlan, ripInOrder, ripUntilPnft } from "./e2e-pnft";
 
 const mode = process.argv[2];
 if (mode !== "reclaim" && mode !== "settle" && mode !== "leave" && mode !== "rip-again") {
   console.error("usage: e2e-devnet.ts reclaim|settle|leave|rip-again");
   process.exit(2);
 }
+const plan = (() => {
+  try {
+    return pnftPlan(process.env);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(2);
+  }
+})();
 const funderKeyFile = process.env.FUNDER_KEY_FILE;
 if (!funderKeyFile || !process.env.ATTESTOR_KEY_FILE) {
   console.error("FUNDER_KEY_FILE and ATTESTOR_KEY_FILE must name key files");
@@ -54,6 +64,16 @@ const check = (label: string, ok: boolean, detail: string) => {
   if (!ok) process.exitCode = 1;
 };
 
+if (plan) {
+  if (NETWORK !== "devnet") throw new Error("The pNFT run requires devnet");
+  // The Draw check and Reclaim ask the same in-process Attestor for its table. Node has no page origin.
+  const fetchRemote = globalThis.fetch;
+  globalThis.fetch = async (input, init) =>
+    input === "/api/attest/capabilities"
+      ? Response.json(await attestorCapabilities())
+      : fetchRemote(input, init);
+}
+
 const seed = crypto.getRandomValues(new Uint8Array(32));
 const keyPair = await createKeyPairFromPrivateKeyBytes(seed, true);
 const walletAddress = await getAddressFromPublicKey(keyPair.publicKey);
@@ -63,7 +83,11 @@ const keyPath = saveKeyFile(
   seed,
   new Uint8Array(await crypto.subtle.exportKey("raw", keyPair.publicKey)),
 );
-console.log(`wallet key saved to ${keyPath} (deleted when the run finishes clean)`);
+console.log(
+  plan
+    ? `wallet key saved to ${keyPath}`
+    : `wallet key saved to ${keyPath} (deleted when the run finishes clean)`,
+);
 const wallet: AppWallet = {
   name: "e2e wallet",
   address: walletAddress,
@@ -75,32 +99,46 @@ const wallet: AppWallet = {
 log("mode", mode);
 log("fresh wallet", wallet.address);
 
+const drip = plan ? { ...DEFAULT_DRIP, usdc: plan.usdc } : DEFAULT_DRIP;
 const funded = await createDripChain({ rpcUrl, funderKey: { kind: "file", path: funderKeyFile } }).send(
   wallet.address,
-  DEFAULT_DRIP,
+  drip,
 );
 log("starter funds", funded);
 check(
   "USDC arrived",
-  (await usdcBalance(wallet.address)) === DEFAULT_DRIP.usdc * 1_000_000n,
+  (await usdcBalance(wallet.address)) === drip.usdc * 1_000_000n,
   formatUsdc(await usdcBalance(wallet.address)),
 );
 
-const reveal = await (async () => {
-  for (const code of PACK_TYPES) {
-    try {
-      return await ripPackDirect(wallet, code, (stage) => log("rip", stage));
-    } catch (e) {
-      if (!(e instanceof CcError && e.machineEmpty)) throw e;
-    }
-  }
-  throw new Error("Every known pack machine is empty");
-})();
+let skipped = false;
+const rip = (code: string) =>
+  ripPackDirect(
+    wallet,
+    code,
+    (stage) => log("rip", stage),
+    plan ? (card) => log("pulled mint", card.address) : undefined,
+  );
+const { reveal, target: depositTarget } = plan
+  ? await ripUntilPnft(
+      plan.maxRips,
+      rip,
+      (mint) => fetchCardInfo(address(mint), wallet.address),
+      (mint, standard) => {
+        skipped = true;
+        log(`skipped ${standard} mint`, mint);
+      },
+    ).catch((error: unknown) => {
+      console.error(error instanceof Error ? error.message : error);
+      console.error(`key file kept: ${keyPath}`);
+      process.exit(1);
+    })
+  : { reveal: await ripInOrder(PACK_TYPES, rip), target: { standard: "core" as const, ruleSet: null } };
 log("pack payment", reveal.paymentSignature);
 log("card", `${reveal.card.name} (${reveal.card.address}), Buyback Price ${formatUsdc(reveal.buyback)}`);
 const card = address(reveal.card.address);
 
-log("deposit", await deposit(wallet, card, { standard: "core", ruleSet: null }));
+log("deposit", await deposit(wallet, card, depositTarget));
 const loanAfterDeposit = await fetchLoanForCard(card);
 check(
   "Loan is Deposited",
@@ -184,7 +222,7 @@ check(
         quote,
         windowEnd: BigInt(Math.floor((reveal.buybackEndsAt ?? new Date(0)).getTime() / 1000)),
       },
-      await loadDrawCheckDeps(card),
+      await loadDrawCheckDeps(card, depositTarget.standard),
     )
   ).ok,
   "terms version, fee ceiling, earliest Deadline, principal and Loan number",
@@ -210,6 +248,7 @@ check(
 );
 if (!loan) process.exit(1);
 
+let reclaimSignature: string | undefined;
 if (mode === "rip-again") {
   const before = await usdcBalance(wallet.address);
   const second = await ripPackDirect(wallet, reveal.packType, (stage) => log("rip again", stage));
@@ -236,7 +275,8 @@ if (mode === "rip-again") {
     still?.state === "drawn" && still.principal === principal && still.fee === shownFee,
     `owes ${formatUsdc(principal + shownFee)}`,
   );
-  log("repay", await reclaimWithDebt(wallet, loan));
+  reclaimSignature = await reclaimWithDebt(wallet, loan);
+  log("repay", reclaimSignature);
   check(
     "first Card is back",
     (await fetchCardInfo(card, wallet.address)).owner === wallet.address,
@@ -244,7 +284,8 @@ if (mode === "rip-again") {
   );
   check("Loan closed", (await fetchLoanForCard(card)) === undefined, "no Loan account");
 } else if (mode === "reclaim") {
-  log("reclaim", await reclaimWithDebt(wallet, loan));
+  reclaimSignature = await reclaimWithDebt(wallet, loan);
+  log("reclaim", reclaimSignature);
   check(
     "Card is back",
     (await fetchCardInfo(card, wallet.address)).owner === wallet.address,
@@ -272,6 +313,30 @@ if (mode === "rip-again") {
     `Loan account ${loan.address} should disappear after the deadline; the player's Claim then holds the share`,
   );
 }
-const keep = Boolean(process.exitCode) || mode === "leave";
+async function reportTransaction(label: string, id: string) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, 1000));
+    const tx = await rpc
+      .getTransaction(signature(id), {
+        encoding: "base64",
+        commitment: "confirmed",
+        maxSupportedTransactionVersion: 0,
+      })
+      .send()
+      .catch(() => null);
+    if (tx?.meta?.computeUnitsConsumed != null) {
+      const bytes = Buffer.from(tx.transaction[0], "base64").length;
+      check(label, true, `${id}, ${bytes} bytes on the wire, ${tx.meta.computeUnitsConsumed} compute units`);
+      return;
+    }
+  }
+  check(label, false, `Transaction details unavailable for ${id}`);
+}
+
+if (plan) {
+  await reportTransaction("Draw", drawSignature);
+  if (reclaimSignature) await reportTransaction("Reclaim", reclaimSignature);
+}
+const keep = skipped || Boolean(process.exitCode) || mode === "leave";
 console.log(`key file ${removeKeyFile(keyPath, { keep })}${keep ? `: ${keyPath}` : ""}`);
 console.log(process.exitCode ? "FAILED" : "DONE");
