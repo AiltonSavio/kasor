@@ -25,9 +25,9 @@ import {
   getPmSwapInstructions,
   holdsNoAccount,
   LoanState,
-  PNFT_SETTLE_MEMO_MAX_LEN,
   planDraw,
   quoteStandardName,
+  SHARED_PACKET_MEMO_MAX_LEN,
   STANDARD_COMPRESSED,
   STANDARD_CORE,
   STANDARD_LEGACY,
@@ -1054,11 +1054,11 @@ async function attest(
 
   if (
     (pnft || legacy || compressed) &&
-    new TextEncoder().encode(quote.memo).length > PNFT_SETTLE_MEMO_MAX_LEN
+    new TextEncoder().encode(quote.memo).length > SHARED_PACKET_MEMO_MAX_LEN
   ) {
     return refuse(
       "quote-memo-too-long",
-      `The Quote's memo is over ${PNFT_SETTLE_MEMO_MAX_LEN} bytes, so this Card could not be sold back: ask Collector Crypt for a new Quote.`,
+      `The Quote's memo is over ${SHARED_PACKET_MEMO_MAX_LEN} bytes, so this Card could not be sold back: ask Collector Crypt for a new Quote.`,
     );
   }
 

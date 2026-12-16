@@ -47,6 +47,7 @@ import {
   KASOR_PROGRAM_ADDRESS,
   LoanState,
   type LookupTables,
+  MEMO_MAX_LEN,
   MPL_CORE_PROGRAM_ADDRESS,
   PACKET_LIMIT,
   RECLAIM_DISCRIMINATOR,
@@ -862,6 +863,16 @@ describe("the one lookup-table rule", () => {
       ),
     );
     expect(result).toMatchObject({ reason: "does-not-fit", lookupTable: { state: "used" } });
+  });
+
+  it("a Core Settle carrying the longest memo a Core Draw accepts fits a packet through our table", async () => {
+    expect(MEMO_MAX_LEN).toBe(256);
+    for (const by of [bot.address, player.address]) {
+      const w = await world();
+      const exit = built(await buildExit(w.chain, askSettle(by, MEMO_MAX_LEN)));
+      expect(exit.notes.lookupTable).toEqual({ state: "used" });
+      expect(transactionSize(exit.transaction)).toBeLessThanOrEqual(PACKET_LIMIT);
+    }
   });
 
   it("says our table was not needed when the Exit names none of its addresses", async () => {
