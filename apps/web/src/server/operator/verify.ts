@@ -1,15 +1,17 @@
 import type { OwnerRipRecord, SaleRead } from "../checkout/routes";
+import { movesCard } from "../checkout/sale";
 
 export type RowCheck = { ok: true } | { ok: false; fault: string };
 
 /**
  * One row of the server's record checked against the chain by a machine that is not the server. The row is owed only
  * if its payment is a finalized transaction the buyer signed that took exactly the pack's price in USDC from them,
- * and, when the row claims the Card was sold, its sale is a finalized transaction the buyer signed in which only a
- * buyback payer's own signed USDC paid out: to the buyer, or into the swap sold with it. `undefined` for a read means the chain has no such finalized transaction.
+ * and, when the row claims the Card was sold, its sale is the checkout's own proof of a sale: a finalized transaction
+ * the buyer signed that moved the Pack's Card out of their wallet and in which a buyback payer paid out USDC, to the
+ * buyer or into the swap sold with it (ADR 0017). `undefined` for a read means the chain has no such transaction.
  */
 export function checkRow(
-  row: Pick<OwnerRipRecord, "wallet" | "price" | "paymentSignature" | "saleSignature">,
+  row: Pick<OwnerRipRecord, "wallet" | "price" | "paymentSignature" | "card" | "saleSignature">,
   chain: { payment: SaleRead | undefined; sale: SaleRead | undefined },
   buybackPayers: readonly string[],
 ): RowCheck {
@@ -25,17 +27,10 @@ export function checkRow(
   if (!sale) return fault("the chain has no finalized sale with this signature");
   if (sale.failed) return fault("the sale failed on chain");
   if (!sale.signers.includes(row.wallet)) return fault("the buyer did not sign the sale");
-  // A sale swapped in the same transaction (ADR 0017) leaves the buyer's USDC where it was: the buyback paid the swap.
-  const received = sale.usdcChange[row.wallet] ?? 0n;
-  const payers = Object.entries(sale.usdcChange).filter(([who, change]) => change < 0n && who !== row.wallet);
-  const paid = payers.reduce((sum, [, change]) => sum - change, 0n);
-  if (
-    received < 0n ||
-    paid <= 0n ||
-    payers.some(([who]) => !buybackPayers.includes(who) || !sale.signers.includes(who)) ||
-    paid < received
-  )
-    return fault("the sale was not paid by the vault's buyback");
+  const paid = buybackPayers.reduce((sum, payer) => sum - (sale.usdcChange[payer] ?? 0n), 0n);
+  if (paid <= 0n) return fault("the sale was not paid by the vault's buyback");
+  if (!row.card) return fault("the row names no Card");
+  if (!movesCard(sale, row.card, row.wallet)) return fault("the sale did not move the Pack's Card");
   return { ok: true };
 }
 

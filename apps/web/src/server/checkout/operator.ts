@@ -1,6 +1,6 @@
 import { isAddress } from "@solana/kit";
 import { USDC_DECIMALS } from "@/lib/money";
-import { operatorKeyOk } from "./record";
+import { operatorKeyRefusal } from "./record";
 import type { CheckoutStore, StoredSession } from "./store";
 
 const json = (status: number, body: unknown) =>
@@ -59,7 +59,7 @@ export async function operatorReply(
     now: () => number;
   },
 ): Promise<Response> {
-  const refused = operatorKeyOk(request, deps.key);
+  const refused = operatorKeyRefusal(request, deps.key);
   if (refused) return refused;
   if (request.method === "POST") {
     const body = (await request.json().catch(() => undefined)) as

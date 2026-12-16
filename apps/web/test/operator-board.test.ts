@@ -1,3 +1,4 @@
+import { MPL_CORE_PROGRAM_ADDRESS } from "@kasor/sdk";
 import {
   generateKeyPairSigner,
   getBase64EncodedWireTransaction,
@@ -9,9 +10,9 @@ import { describe, expect, it } from "vitest";
 import type { OperatorSale } from "@/server/checkout/operator";
 import type { SaleRead } from "@/server/checkout/routes";
 import { analyse } from "@/server/operator/analytics";
+import { type ChainStatus, payoutFate } from "@/server/operator/payoutFate";
 import { buildPayout, signedPayout } from "@/server/operator/payoutTx";
 import { inRounds, type Partner, payoutPlan, TRANSFERS_PER_TRANSACTION } from "@/server/operator/plan";
-import { type ChainStatus, payoutFate } from "@/server/operator/settle";
 import { checkRow, repeated } from "@/server/operator/verify";
 
 // The record owes Ben $0.75 and Carla $0.25. Before paying, the operator board checks every row against the chain
@@ -22,6 +23,7 @@ const BEN = "9xBen2222222222222222222222222222222222222";
 const CARLA = "7xCar4444444444444444444444444444444444444";
 const VAULT = "A4ahkivAG4NoZAE8Sy4qv8nn2DU9yoXRQcttuCeGtTJv";
 const USDC = "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr";
+const CARD = "CardAna333333333333333333333333333333333333";
 
 const partner = (wallet: string, over: Partial<Partner> = {}): Partner => ({
   wallet,
@@ -92,8 +94,11 @@ describe("a row of the record checked against the chain", () => {
     wallet: ANA,
     price: "25000000",
     paymentSignature: "pay",
+    card: CARD as string | null,
     saleSignature: null as string | null,
   };
+  // Ana's Card leaves her wallet in an MPL Core transfer: the instruction the sale check looks for.
+  const moved = [{ program: MPL_CORE_PROGRAM_ADDRESS, accounts: [CARD, ANA, VAULT] }];
   const read = (over: Partial<SaleRead>): SaleRead => ({
     failed: false,
     signers: [ANA],
@@ -103,7 +108,11 @@ describe("a row of the record checked against the chain", () => {
     slot: 1n,
     ...over,
   });
-  const sale = read({ signers: [ANA, VAULT], usdcChange: { [ANA]: 21_000_000n, [VAULT]: -21_000_000n } });
+  const sale = read({
+    signers: [ANA, VAULT],
+    instructions: moved,
+    usdcChange: { [ANA]: 21_000_000n, [VAULT]: -21_000_000n },
+  });
   const check = (r: typeof row, payment?: SaleRead, sold?: SaleRead) =>
     checkRow(r, { payment, sale: sold }, [VAULT]);
 
@@ -111,20 +120,23 @@ describe("a row of the record checked against the chain", () => {
     expect(check(row, read({}))).toEqual({ ok: true });
   });
 
-  it("holds a sold row only when the vault's buyback paid the buyer in a transaction both signed", () => {
+  it("holds a sold row when the buyer signed a transaction that moved the Card and the buyback paid", () => {
     expect(check({ ...row, saleSignature: "sale" }, read({}), sale)).toEqual({ ok: true });
   });
 
   it("holds a Card sold with its swap in one transaction: the buyback's USDC goes straight into the swap", () => {
     // ADR 0017: Ana signs the sale and the swap together, so her USDC rises and falls by the same amount.
     const POOL = "Poo1555555555555555555555555555555555555555";
+    // The checkout's own proof (session.ts) asks only Ana to sign: the buyback's payer need not co-sign it.
     const withSwap = read({
-      signers: [ANA, VAULT],
+      signers: [ANA],
+      instructions: moved,
       usdcChange: { [VAULT]: -21_000_000n, [POOL]: 21_000_000n },
     });
     expect(check({ ...row, saleSignature: "sale" }, read({}), withSwap)).toEqual({ ok: true });
     const nobodyPaid = read({
-      signers: [ANA, VAULT],
+      signers: [ANA],
+      instructions: moved,
       usdcChange: { [POOL]: 21_000_000n, [ANA]: -21_000_000n },
     });
     expect(check({ ...row, saleSignature: "sale" }, read({}), nobodyPaid)).toEqual({
@@ -161,18 +173,16 @@ describe("a row of the record checked against the chain", () => {
         read({}),
         read({ signers: [ANA, BEN], usdcChange: { [ANA]: 21_000_000n, [BEN]: -21_000_000n } }),
       ),
-      check(
-        sold,
-        read({}),
-        read({ signers: [ANA], usdcChange: { [ANA]: 21_000_000n, [VAULT]: -21_000_000n } }),
-      ),
+      check(sold, read({}), { ...sale, instructions: [] }),
+      check({ ...sold, card: null }, read({}), sale),
     ].map((c) => (c.ok ? "ok" : c.fault));
     expect(faults).toEqual([
       "the chain has no finalized sale with this signature",
       "the sale failed on chain",
       "the buyer did not sign the sale",
       "the sale was not paid by the vault's buyback",
-      "the sale was not paid by the vault's buyback",
+      "the sale did not move the Pack's Card",
+      "the row names no Card",
     ]);
   });
 
@@ -281,53 +291,39 @@ describe("sales at a glance", () => {
 
 describe("what became of a payout that was sent", () => {
   const sent = { signature: "sig", lastValidBlockHeight: 100n };
-  const chain = (statuses: ChainStatus[], height: bigint) => {
-    let read = 0;
-    return {
-      status: async () => statuses[Math.min(read++, statuses.length - 1)],
-      finalizedHeight: async () => height,
-    };
-  };
+  // `history` answers from the RPC's whole ledger, `recent` from its status cache of the last 300 blocks only.
+  const chain = (history: ChainStatus, height: bigint, recent: ChainStatus = null) => ({
+    status: async () => history,
+    recentStatus: async () => recent,
+    finalizedHeight: async () => height,
+  });
+  const finalized = { confirmationStatus: "finalized", err: null };
 
   it("is paid or dead only on finalized history", async () => {
-    expect(await payoutFate(sent, chain([{ confirmationStatus: "finalized", err: null }], 50n))).toBe("paid");
-    expect(await payoutFate(sent, chain([{ confirmationStatus: "finalized", err: "x" }], 50n))).toBe("never");
+    expect(await payoutFate(sent, chain(finalized, 50n))).toBe("paid");
+    expect(await payoutFate(sent, chain({ confirmationStatus: "finalized", err: "x" }, 50n))).toBe("never");
   });
 
   it("stays open on a confirmed success or failure, which a dropped fork can still undo", async () => {
-    expect(await payoutFate(sent, chain([{ confirmationStatus: "confirmed", err: null }], 500n))).toBe(
-      "open",
-    );
-    expect(await payoutFate(sent, chain([{ confirmationStatus: "confirmed", err: "x" }], 500n))).toBe("open");
-    expect(await payoutFate(sent, chain([{ confirmationStatus: "processed", err: null }], 500n))).toBe(
-      "open",
-    );
+    expect(await payoutFate(sent, chain({ confirmationStatus: "confirmed", err: null }, 500n))).toBe("open");
+    expect(await payoutFate(sent, chain({ confirmationStatus: "confirmed", err: "x" }, 500n))).toBe("open");
+    expect(await payoutFate(sent, chain({ confirmationStatus: "processed", err: null }, 500n))).toBe("open");
   });
 
-  // The older payment the RPC must still show before an unseen payout is called dead.
-  const witness = "older-payment";
-  const finalized = { confirmationStatus: "finalized", err: null };
-  const withHistory = (statuses: ChainStatus[], height: bigint) => {
-    const c = chain(statuses, height);
-    return { ...c, status: async (sig: string) => (sig === witness ? finalized : c.status()) };
-  };
-
-  it("stays open while unseen until the finalized height has passed its last valid block", async () => {
-    expect(await payoutFate(sent, withHistory([null], 100n), witness)).toBe("open");
-    expect(await payoutFate(sent, withHistory([null], 101n), witness)).toBe("never");
+  it("is dead when unseen once its blockhash expired, while the status cache still covers every block it could land in", async () => {
+    expect(await payoutFate(sent, chain(null, 100n))).toBe("open");
+    expect(await payoutFate(sent, chain(null, 101n))).toBe("never");
+    expect(await payoutFate(sent, chain(null, 200n))).toBe("never");
   });
 
-  it("stays open while unseen when the RPC cannot show an older finalized payment either", async () => {
-    // A node that keeps no history answers null for every old signature: a payout that landed would look dead.
-    expect(await payoutFate(sent, chain([null], 101n), witness)).toBe("open");
-    expect(await payoutFate(sent, chain([null], 101n))).toBe("open");
+  it("stays open when unseen after the status cache has moved past it: a gap in the RPC's history proves nothing", async () => {
+    // A payout that landed but is missing from this RPC's history would look dead, and its owner would be paid twice.
+    expect(await payoutFate(sent, chain(null, 201n))).toBe("open");
   });
 
-  it("is not called dead when it shows up on the read after its blockhash expired", async () => {
-    expect(await payoutFate(sent, chain([null, { confirmationStatus: "finalized", err: null }], 101n))).toBe(
-      "paid",
-    );
-    expect(await payoutFate(sent, chain([null, { confirmationStatus: "confirmed", err: null }], 101n))).toBe(
+  it("is not called dead when the status cache shows it after the history missed it", async () => {
+    expect(await payoutFate(sent, chain(null, 101n, finalized))).toBe("paid");
+    expect(await payoutFate(sent, chain(null, 101n, { confirmationStatus: "confirmed", err: null }))).toBe(
       "open",
     );
   });

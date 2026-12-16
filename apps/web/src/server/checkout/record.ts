@@ -10,7 +10,7 @@ const json = (status: number, body: unknown) =>
 type Owed = { rips: number; share: string };
 
 /** Undefined for the operator's own key; else the refusal: 404 on a server given no key, 401 for any other caller. */
-export function operatorKeyOk(request: Request, key: string | undefined): Response | undefined {
+export function operatorKeyRefusal(request: Request, key: string | undefined): Response | undefined {
   if (!key) return json(404, { error: "Not found." });
   const given = request.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
   if (!given || !timingSafeEqual(hash(given), hash(key))) return json(401, { error: "Wrong key." });
@@ -32,7 +32,7 @@ export async function recordReply(
     payouts?: (payee?: string) => Payout[];
   },
 ): Promise<Response> {
-  const refused = operatorKeyOk(request, deps.key);
+  const refused = operatorKeyRefusal(request, deps.key);
   if (refused) return refused;
   const query = new URL(request.url).searchParams;
   const from = query.get("from") ? Date.parse(query.get("from") as string) : 0;

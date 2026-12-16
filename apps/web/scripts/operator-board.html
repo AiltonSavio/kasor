@@ -161,7 +161,8 @@ const RENDER = {
       (data.apps.length ? `<div class="group">Apps <span class="n">${data.apps.length}</span></div>${data.apps.map((a) =>
         `<div class="row"><span class="title">${esc(a.app)} <span class="sub">${a.rips} rips</span></span><span class="num">${usd(a.share)}<small>earned</small></span><span class="why">no payout wallet on file</span></div>`).join("")}` : "") +
       (data.inFlight.length ? `<div class="group">On their way <span class="n">${data.inFlight.length}</span></div>${data.inFlight.map((s) =>
-        `<div class="row"><a class="title mono" href="${explorer(s.signature)}" target="_blank" rel="noreferrer">${esc(short(s.signature))}</a><span class="num">${s.lines.length}<small>wallets</small></span></div>`).join("")}` : "") +
+        `<div class="row"><a class="title mono" href="${explorer(s.signature)}" target="_blank" rel="noreferrer">${esc(short(s.signature))}</a><span class="num">${s.lines.length}<small>wallets</small></span>` +
+        (s.at < Date.now() - 600_000 ? `<span class="why">too old for the board to decide: if the link finds no such transaction, run the board once with --not-landed and this signature</span>` : "") + `</div>`).join("")}` : "") +
       `<div class="group">Paid <span class="n">${data.payouts.length}</span></div>` +
       (data.payouts.length ? data.payouts.map((p) => `<div class="row"><span class="title"><span class="mono">${esc(short(p.payee))}</span> <span class="sub">${new Date(p.recordedAt).toISOString().slice(0, 16).replace("T", " ")} UTC</span></span>` +
         `<a class="sub mono" href="${explorer(p.signature)}" target="_blank" rel="noreferrer">${esc(short(p.signature))}</a><span class="num">${exact(p.amount)}</span></div>`).join("") : `<p class="empty">No payout recorded yet.</p>`);
@@ -181,7 +182,7 @@ const RENDER = {
   },
 };
 
-function draw() {
+function render() {
   const v = view();
   $("nav").innerHTML = `<h2>Kasor operator</h2>` + Object.entries(VIEWS).map(([id, x]) =>
     `<a class="item" href="#/${id}" ${id === v ? 'aria-current="page"' : ""}><span class="name">${x.name}</span><span class="n ${id === "payouts" ? "you" : ""}">${data ? x.count() : ""}</span></a>`).join("") +
@@ -203,7 +204,7 @@ async function load() {
   if (!response.ok) return say(body.error ?? "The board could not load.", true);
   data = body;
   say(`Checked ${new Date(data.at).toLocaleTimeString()}`);
-  draw();
+  render();
 }
 const post = async (path, body) => (await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json();
 
@@ -219,10 +220,10 @@ async function connect() {
   if (!wallet) return say("No Solana wallet found in this browser.", true);
   const { accounts } = await wallet.features["standard:connect"].connect();
   account = accounts[0];
-  draw();
+  render();
 }
 async function pay() {
-  busy = true; draw();
+  busy = true; render();
   try {
     say("Building the round…");
     const built = await post("/api/payout/build", { payer: account.address });
@@ -239,7 +240,7 @@ async function pay() {
     }
     await load();
   } catch (error) { say(String(error?.message ?? error), true); }
-  finally { busy = false; draw(); }
+  finally { busy = false; render(); }
 }
 
 document.addEventListener("click", async (event) => {
@@ -256,8 +257,8 @@ document.addEventListener("click", async (event) => {
     load();
   }
 });
-window.addEventListener("hashchange", draw);
-draw();
+window.addEventListener("hashchange", render);
+render();
 load();
 </script>
 </body>

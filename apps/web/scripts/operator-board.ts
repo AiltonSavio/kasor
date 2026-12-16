@@ -6,7 +6,10 @@
 //     NEXT_PUBLIC_NETWORK=devnet pnpm exec tsx scripts/operator-board.ts [--port 4750]
 // BOARD_MIN_PAYOUT_USDC (default 1) is the least a wallet is paid in one round. BOARD_STATE_DIR (default
 // ~/.local/state/kasor/operator-board/<network>) keeps the payouts sent, so one sent but not yet recorded is never
-// paid again, and the rows already checked.
+// paid again, and the rows already checked. A payout too old for the board to decide stays spoken for until the operator,
+// having found no such transaction in an explorer, runs the board once with `--not-landed <signature>`. Linux only.
+
+import { createHash } from "node:crypto";
 import {
   closeSync,
   existsSync,
@@ -14,26 +17,27 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
-  rmSync,
+  realpathSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer as createSocketServer } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getBase58Decoder, getBase64Encoder } from "@solana/kit";
 import { NETWORK, NETWORKS } from "../src/lib/config";
-import { USDC_DECIMALS } from "../src/lib/money";
+import { formatExact, parseUsdc, USDC_DECIMALS } from "../src/lib/money";
 import { PACK_FEE_BPS } from "../src/server/checkout/fees";
 import type { OperatorPage, OperatorSale } from "../src/server/checkout/operator";
 import type { OwnerRipRecord, RipRecord } from "../src/server/checkout/routes";
 import { BUYBACK_PAYERS } from "../src/server/checkout/runtime";
 import { READ_TX, saleFromTransaction } from "../src/server/checkout/sale";
 import { analyse, type Tally } from "../src/server/operator/analytics";
+import { type ChainStatus, payoutFate } from "../src/server/operator/payoutFate";
 import { buildPayout, signedPayout, usdcAccountOf } from "../src/server/operator/payoutTx";
 import { inRounds, type Line, type Partner, payoutPlan } from "../src/server/operator/plan";
-import { type ChainStatus, payoutFate } from "../src/server/operator/settle";
 import { checkRow, repeated } from "../src/server/operator/verify";
 import { jsonRpc } from "../src/server/purchases/clients";
 
@@ -53,7 +57,7 @@ if (!KASOR_URL || !KEY || !RPC_URL) {
   process.exit(1);
 }
 const USDC_MINT = NETWORKS[NETWORK].usdcMint;
-const MINIMUM = BigInt(Math.round(Number(env.BOARD_MIN_PAYOUT_USDC ?? 1) * 10 ** USDC_DECIMALS));
+const MINIMUM = parseUsdc(env.BOARD_MIN_PAYOUT_USDC ?? "1");
 const STATE = env.BOARD_STATE_DIR ?? join(homedir(), ".local/state/kasor/operator-board", NETWORK);
 mkdirSync(STATE, { recursive: true, mode: 0o700 });
 const SENT = join(STATE, "sent.jsonl");
@@ -69,35 +73,34 @@ const chain = {
         { searchTransactionHistory: true },
       ])
     ).value[0],
+  recentStatus: async (signature: string) =>
+    (
+      await rpc<{ value: ChainStatus[] }>("getSignatureStatuses", [
+        [signature],
+        { searchTransactionHistory: false },
+      ])
+    ).value[0],
   finalizedHeight: async () => BigInt(await rpc<number>("getBlockHeight", [{ commitment: "finalized" }])),
 };
 
-// One board for one state folder: two would each plan from a journal the other is writing.
-// The lock file is created exclusively, so two boards started at once cannot both take it.
-const LOCK = join(STATE, "board.pid");
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-for (;;) {
-  try {
-    writeFileSync(LOCK, String(process.pid), { flag: "wx" });
-    break;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-  }
-  const holder = Number(readFileSync(LOCK, "utf8"));
-  if (holder && alive(holder)) {
-    console.error(`Another operator board (process ${holder}) is using ${STATE}.`);
+// One board for one state folder: two would each plan from a journal the other is writing. The lock is a Linux abstract
+// socket named after the folder: binding it is exclusive, and the kernel lets it go the moment its board exits.
+await new Promise<void>((resolve) => {
+  const name = createHash("sha256").update(realpathSync(STATE)).digest("hex").slice(0, 32);
+  const lock = createSocketServer();
+  lock.once("error", (error: NodeJS.ErrnoException) => {
+    console.error(
+      error.code === "EADDRINUSE"
+        ? `Another operator board is using ${STATE}.`
+        : `The board's lock: ${error.message}`,
+    );
     process.exit(1);
-  }
-  // A board that died left its lock: take it over only if no other board removed and retook it meanwhile.
-  if (Number(readFileSync(LOCK, "utf8")) === holder) rmSync(LOCK, { force: true });
-}
+  });
+  lock.listen({ path: `\0kasor-operator-board-${name}` }, () => {
+    lock.unref();
+    resolve();
+  });
+});
 
 /** Planning, building and sending run one at a time, so no round is built from a record another round is changing. */
 let turn: Promise<unknown> = Promise.resolve();
@@ -130,6 +133,25 @@ const markDead = (signature: string) => {
 };
 const checked = new Set(readJson<string[]>(CHECKED, []));
 
+const notLanded = flag("not-landed");
+if (notLanded) {
+  const payout = sent().find((s) => s.signature === notLanded);
+  if (!payout) {
+    console.error(`No payout sent from ${STATE} has the signature ${notLanded}.`);
+    process.exit(1);
+  }
+  if (
+    (await chain.status(notLanded)) ||
+    (await chain.finalizedHeight()) <= BigInt(payout.lastValidBlockHeight)
+  ) {
+    console.error("The chain shows this payout, or it can still land: nothing changed.");
+    process.exit(1);
+  }
+  markDead(notLanded);
+  console.log(`${notLanded} never landed: its wallets are paid again in the next round.`);
+  process.exit(0);
+}
+
 async function kasor<T>(path: string, body?: unknown): Promise<{ status: number; body: T }> {
   const response = await fetch(`${KASOR_URL}${path}`, {
     method: body ? "POST" : "GET",
@@ -140,7 +162,7 @@ async function kasor<T>(path: string, body?: unknown): Promise<{ status: number;
   return { status: response.status, body: (await response.json().catch(() => ({}))) as T };
 }
 
-type Record_ = {
+type RecordReply = {
   rips: RipRecord[];
   owed: Record<string, { rips: number; share: string }>;
   ownerRips: OwnerRipRecord[];
@@ -194,10 +216,7 @@ async function faultsOf(rows: OwnerRipRecord[]): Promise<Map<string, string>> {
  * Payouts sent from this board the server has not recorded. One finalized is reported again; one that can never pay is
  * dropped; anything else stays open, and its wallets are not paid again. `reported` says the server's record changed.
  */
-async function unsettled(
-  recorded: Set<string>,
-  witness: string | undefined,
-): Promise<{ open: Sent[]; reported: boolean }> {
+async function unsettled(recorded: Set<string>): Promise<{ open: Sent[]; reported: boolean }> {
   const open: Sent[] = [];
   let reported = false;
   for (const s of sent()) {
@@ -205,7 +224,6 @@ async function unsettled(
     const fate = await payoutFate(
       { signature: s.signature, lastValidBlockHeight: BigInt(s.lastValidBlockHeight) },
       chain,
-      witness,
     );
     if (fate === "never") {
       markDead(s.signature);
@@ -236,7 +254,7 @@ const tallies = (group: Record<string, Tally>) =>
 async function board(payer?: string) {
   const read = async () => {
     const [record, feed] = await Promise.all([
-      kasor<Record_>("/api/internal/checkout-rips"),
+      kasor<RecordReply>("/api/internal/checkout-rips"),
       kasor<Feed>("/api/internal/operator"),
     ]);
     if (record.status !== 200 || feed.status !== 200)
@@ -245,14 +263,12 @@ async function board(payer?: string) {
       );
     return { ...record.body, ...feed.body };
   };
-  // The oldest payment in the record: an RPC that cannot show it cannot be trusted to say a payout never landed.
-  const witnessOf = (r: Record_) => r.ownerRips.at(-1)?.paymentSignature ?? undefined;
   let now = await read();
-  let settling = await unsettled(new Set(now.payouts.map((p) => p.signature)), witnessOf(now));
+  let settling = await unsettled(new Set(now.payouts.map((p) => p.signature)));
   // A payout just reported changed what the server has recorded as paid: plan from the record as it now stands.
   if (settling.reported) {
     now = await read();
-    settling = await unsettled(new Set(now.payouts.map((p) => p.signature)), witnessOf(now));
+    settling = await unsettled(new Set(now.payouts.map((p) => p.signature)));
   }
   const { ownerRips, payouts, paid, owed: owedApps, sales, pages, blocked } = now;
   const inFlight = settling.open;
@@ -367,7 +383,7 @@ async function build(payer: string) {
   ]).catch(() => null);
   if (BigInt(balance?.value.amount ?? 0) < total)
     return {
-      error: `This wallet holds ${Number(balance?.value.amount ?? 0) / 10 ** USDC_DECIMALS} USDC and the round pays ${Number(total) / 10 ** USDC_DECIMALS}.`,
+      error: `This wallet holds ${formatExact(BigInt(balance?.value.amount ?? 0))} and the round pays ${formatExact(total)}.`,
     };
   const { value: latest } = await rpc<{ value: { blockhash: string; lastValidBlockHeight: number } }>(
     "getLatestBlockhash",

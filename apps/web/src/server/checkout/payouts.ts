@@ -1,5 +1,5 @@
 import { getBase58Encoder } from "@solana/kit";
-import { operatorKeyOk } from "./record";
+import { operatorKeyRefusal } from "./record";
 import { readTransaction } from "./sale";
 import type { CheckoutStore } from "./store";
 
@@ -63,7 +63,7 @@ export async function payoutReply(
     now: () => number;
   },
 ): Promise<Response> {
-  const refused = operatorKeyOk(request, deps.key);
+  const refused = operatorKeyRefusal(request, deps.key);
   if (refused) return refused;
   const body = (await request.json().catch(() => undefined)) as { signature?: unknown } | undefined;
   const signature = body?.signature;

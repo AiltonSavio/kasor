@@ -7,6 +7,8 @@ import { readEarnings, reconcile } from "@/server/operator/reconcile";
 // reconciliation sets Kasor's own record beside them and names every difference.
 const VORTEX = "yu07w_vortex_25";
 const AMBER = "yu07w_amber_50";
+/** When the operator read the tab: Ana's packs were reserved two weeks before it (1_800_000_000_000 is 2027-01-15). */
+const READ_AT = "2027-01-31T18:00:00Z";
 let n = 0;
 const sale = (over: Partial<OperatorSale> = {}): OperatorSale => ({
   purchase: `p${++n}`,
@@ -27,7 +29,7 @@ const sold = (over: Partial<OperatorSale> = {}) =>
 describe("the monthly fee reconciliation", () => {
   it("finds no difference when the tab shows the $0.25 of a rip and the $0.25 of its sale", () => {
     const reading = readEarnings({
-      readAt: "2027-01-31",
+      readAt: READ_AT,
       machines: { [VORTEX]: { packs: 1, packFees: "0.25", buybackFees: "0.25", boughtBack: 1 } },
     });
     const result = reconcile([sold()], reading);
@@ -36,6 +38,7 @@ describe("the monthly fee reconciliation", () => {
         machine: VORTEX,
         kasor: { packs: 1, packFees: 250_000n, buybackFees: 250_000n, boughtBack: 1 },
         earnings: { packs: 1, packFees: 250_000n, buybackFees: 250_000n, boughtBack: 1 },
+        ownScreenPacks: 0,
       },
     ]);
     expect(result.differences).toEqual([]);
@@ -43,7 +46,7 @@ describe("the monthly fee reconciliation", () => {
 
   it("names Cards the tab bought back that the checkout never saw sold", () => {
     const reading = readEarnings({
-      readAt: "2027-01-31",
+      readAt: READ_AT,
       machines: { [VORTEX]: { packs: 2, packFees: "0.50", buybackFees: "0.50", boughtBack: 2 } },
     });
     const { differences } = reconcile([sold(), sale()], reading);
@@ -53,9 +56,28 @@ describe("the monthly fee reconciliation", () => {
     ]);
     expect(differences[1].reason).toMatch(/the vault's own site/);
   });
+  it("names Kasor's own screens for a Card the tab bought back when the machine sold packs there", () => {
+    // A pack ripped on Kasor's own Rip screen has no checkout, so Kasor keeps no record of its Card's sale.
+    const reading = readEarnings({
+      readAt: READ_AT,
+      machines: { [VORTEX]: { packs: 1, packFees: "0.25", buybackFees: "0.25", boughtBack: 1 } },
+    });
+    const { differences } = reconcile([sale({ channel: "kasor", page: undefined })], reading);
+    expect(differences.find((d) => d.field === "boughtBack")?.reason).toMatch(/Kasor's own screens/);
+  });
+
+  it("leaves out packs reserved after the tab was read: the tab could not count them yet", () => {
+    const reading = readEarnings({
+      readAt: READ_AT,
+      machines: { [VORTEX]: { packs: 1, packFees: "0.25", buybackFees: "0", boughtBack: 0 } },
+    });
+    const later = sale({ reservedAt: Date.parse("2027-02-02T09:00:00Z") });
+    expect(reconcile([sale(), later], reading).differences).toEqual([]);
+  });
+
   it("names packs Kasor delivered that the tab does not count", () => {
     const reading = readEarnings({
-      readAt: "2027-01-31",
+      readAt: READ_AT,
       machines: { [VORTEX]: { packs: 1, packFees: "0.25", buybackFees: "0", boughtBack: 0 } },
     });
     const { differences } = reconcile([sale(), sale()], reading);
@@ -68,7 +90,7 @@ describe("the monthly fee reconciliation", () => {
 
   it("names a fee that is not 2% when the counts agree", () => {
     const reading = readEarnings({
-      readAt: "2027-01-31",
+      readAt: READ_AT,
       machines: { [AMBER]: { packs: 1, packFees: "0.25", buybackFees: "0", boughtBack: 0 } },
     });
     const { differences } = reconcile([sale({ pack: AMBER, price: "50000000" })], reading);
@@ -91,7 +113,7 @@ describe("the monthly fee reconciliation", () => {
         sale({ pack: "pokemon_25" }),
         sale({ pack: null }),
       ],
-      readEarnings({ readAt: "2027-01-31", machines: {} }),
+      readEarnings({ readAt: READ_AT, machines: {} }),
     );
     expect([machines, differences]).toEqual([[], []]);
   });
@@ -100,7 +122,7 @@ describe("the monthly fee reconciliation", () => {
     const { differences } = reconcile(
       [],
       readEarnings({
-        readAt: "2027-01-31",
+        readAt: READ_AT,
         machines: { yu07w_unknown_25: { packs: 1, packFees: "0.25", buybackFees: "0", boughtBack: 0 } },
       }),
     );
@@ -117,12 +139,13 @@ describe("the monthly fee reconciliation", () => {
 describe("a reading of the Earnings tab", () => {
   it("refuses a reading it cannot take at its word", () => {
     const one = (f: Record<string, unknown>) => ({
-      readAt: "2027-01-31",
+      readAt: READ_AT,
       machines: { [VORTEX]: { packs: 1, packFees: "0.25", buybackFees: "0", boughtBack: 0, ...f } },
     });
     expect(() => readEarnings(one({ packFees: "$0.25" }))).toThrow(/packFees/);
     expect(() => readEarnings(one({ packs: -1 }))).toThrow(/packs/);
     expect(() => readEarnings(one({ boughtBack: 1.5 }))).toThrow(/boughtBack/);
     expect(() => readEarnings({ machines: {} })).toThrow(/readAt/);
+    expect(() => readEarnings({ ...one({}), readAt: "2027-01-31" })).toThrow(/readAt/);
   });
 });

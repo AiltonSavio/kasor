@@ -310,6 +310,7 @@ describe("the operator's record of what page owners are owed", () => {
     pack: "pokemon_25",
     price: "25000000",
     paymentSignature: "sig",
+    card: null,
     saleSignature: "sale",
     packFeeBps: 200,
     packFee: "500000",

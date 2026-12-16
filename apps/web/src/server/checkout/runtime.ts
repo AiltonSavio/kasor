@@ -44,8 +44,6 @@ export const BUYBACK_PAYERS: Record<Network, readonly string[]> = {
 
 const APPS_CHECK_MS = 5000;
 
-export { READ_TX };
-
 const KEY = Symbol.for("kasor.checkout");
 type Running = {
   community?: ReturnType<typeof openCommunity>;

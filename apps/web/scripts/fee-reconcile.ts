@@ -1,13 +1,12 @@
 // The monthly fee reconciliation: what Collector Crypt's Earnings tab says Kasor earned on each of our machines, beside
 // what Kasor's own record says, with every difference named. The operator writes the tab's figures since launch into a file:
-//   { "readAt": "2027-01-31", "machines": { "yu07w_vortex_25": { "packs": 1, "packFees": "0.25", "buybackFees": "0.25", "boughtBack": 1 } } }
+//   { "readAt": "2027-01-31T18:00:00Z", "machines": { "yu07w_vortex_25": { "packs": 1, "packFees": "0.25", "buybackFees": "0.25", "boughtBack": 1 } } }
 // then asks the running server for its record with the key it was given as CHECKOUT_RECORD_KEY:
 //   KASOR_URL=<the Node server> CHECKOUT_RECORD_KEY_FILE=<key file> pnpm exec tsx scripts/fee-reconcile.ts <reading.json>
 // It exits 1 when any figure differs, and 2 when it cannot read the record.
 import { readFileSync } from "node:fs";
 import { formatExact } from "../src/lib/money";
 import type { OperatorSale } from "../src/server/checkout/operator";
-import type { OwnerRipRecord } from "../src/server/checkout/routes";
 import { type Figures, readEarnings, reconcile } from "../src/server/operator/reconcile";
 
 const env = process.env;
@@ -34,16 +33,28 @@ async function kasor<T>(path: string): Promise<T> {
   process.exit(2);
 }
 
-const reading = readEarnings(JSON.parse(readFileSync(file, "utf8")));
-const [{ sales }, { ownerRips }] = await Promise.all([
+const reading = (() => {
+  try {
+    return readEarnings(JSON.parse(readFileSync(file, "utf8")));
+  } catch (error) {
+    console.error(`${file}: ${error instanceof Error ? error.message : error}`);
+    process.exit(2);
+  }
+})();
+const [{ sales }, { owedOwners, paid }] = await Promise.all([
   kasor<{ sales: OperatorSale[] }>("/api/internal/operator"),
-  kasor<{ ownerRips: OwnerRipRecord[] }>("/api/internal/checkout-rips"),
+  // `owedOwners` is each owner's whole share by the record, `paid` what Kasor has paid each wallet: base units.
+  kasor<{ owedOwners: Record<string, { share: string }>; paid: Record<string, string> }>(
+    "/api/internal/checkout-rips",
+  ),
 ]);
 const { machines, differences } = reconcile(sales, reading);
 
 const row = (f: Figures) =>
   `${String(f.packs).padStart(5)} ${formatExact(f.packFees).padStart(16)} ${formatExact(f.buybackFees).padStart(16)} ${String(f.boughtBack).padStart(5)}`;
-console.log(`Earnings tab read ${reading.readAt}, beside Kasor's record since launch`);
+console.log(
+  `Earnings tab read ${new Date(reading.readAt).toISOString()}, beside Kasor's record of the packs reserved by then`,
+);
 console.log(
   `${"".padEnd(22)} ${"packs".padStart(5)} ${"pack fees".padStart(16)} ${"buyback fees".padStart(16)} ${"sold".padStart(5)}`,
 );
@@ -68,9 +79,16 @@ const kasorTotal = total((l) => l.kasor);
 const tabTotal = total((l) => l.earnings);
 console.log(`${"All machines".padEnd(22)} ${row(kasorTotal)}  Kasor`);
 console.log(`${"".padEnd(22)} ${row(tabTotal)}  Earnings tab`);
-const owners = ownerRips.reduce((sum, r) => sum + BigInt(r.share), 0n);
+// Each owner is still owed what they earned less what they were paid, never less than nothing.
+let earned = 0n;
+let owed = 0n;
+for (const [owner, { share }] of Object.entries(owedOwners)) {
+  const left = BigInt(share) - BigInt(paid[owner] ?? 0);
+  earned += BigInt(share);
+  if (left > 0n) owed += left;
+}
 console.log(
-  `Fees by Kasor's record ${formatExact(kasorTotal.packFees + kasorTotal.buybackFees)}, of which token page owners are owed ${formatExact(owners)}.`,
+  `Fees by Kasor's record ${formatExact(kasorTotal.packFees + kasorTotal.buybackFees)}. Token page owners have earned ${formatExact(earned)} since launch; Kasor still owes them ${formatExact(owed)}.`,
 );
 if (differences.length === 0) {
   console.log("No difference.");

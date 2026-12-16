@@ -52,7 +52,7 @@ const KEPT: Record<string, string> = {
   "src/server/operator/payoutTx.ts": "operator board in scripts/operator-board.ts",
   "src/server/operator/plan.ts": "operator board in scripts/operator-board.ts",
   "src/server/operator/reconcile.ts": "monthly fee reconciliation in scripts/fee-reconcile.ts",
-  "src/server/operator/settle.ts": "operator board in scripts/operator-board.ts",
+  "src/server/operator/payoutFate.ts": "operator board in scripts/operator-board.ts",
   "src/server/operator/verify.ts": "operator board in scripts/operator-board.ts",
 };
 

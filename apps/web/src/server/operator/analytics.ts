@@ -1,3 +1,4 @@
+import { feeOf } from "../checkout/fees";
 import type { OperatorSale } from "../checkout/operator";
 
 export type Tally = { packs: number; volume: bigint; sold: number; soldFor: bigint };
@@ -35,9 +36,8 @@ export function analyse(sales: OperatorSale[], packFeeBps: number): Analytics {
   for (const s of sales) {
     if (!s.delivered || s.resolved) continue;
     const price = BigInt(s.price);
-    const whole = (price * BigInt(packFeeBps)) / 10_000n;
-    const atRip = whole / 2n;
-    out.packFee += atRip + (s.sold ? whole - atRip : 0n);
+    const fee = feeOf(price, packFeeBps, 10_000);
+    out.packFee += fee.atRip + (s.sold ? fee.atSale : 0n);
     buyers.add(s.wallet);
     const groups: [Record<string, Tally>, string | undefined][] = [
       [out.byDay, new Date(s.reservedAt).toISOString().slice(0, 10)],
