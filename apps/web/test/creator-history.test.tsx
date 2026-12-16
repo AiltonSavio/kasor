@@ -6,7 +6,10 @@ import { checkAccess, creatorRequest, pageListKey, saveLocalDraft } from "@/lib/
 import type { Owned } from "@/lib/tokenPack/community";
 import { createRoot } from "./helpers/dataRoot";
 
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 vi.mock("@/components/WalletContext", () => {
   const wallet = { address: "ben" };
   return { useWallet: () => ({ wallet }) };

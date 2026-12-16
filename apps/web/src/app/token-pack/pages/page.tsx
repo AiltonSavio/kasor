@@ -1,23 +1,26 @@
 "use client";
-import { useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
-import { CreatorConnect, MyPages } from "@/components/tokens/Creator";
+import { MyPages } from "@/components/tokens/Creator";
 import { useWallet } from "@/components/WalletContext";
 import { type Access, localDrafts, usePageList } from "@/lib/data/community";
-import { CREATOR_PAGES } from "@/lib/routes";
+import { CREATOR_PAGES, HOME } from "@/lib/routes";
 import type { Owned } from "@/lib/tokenPack/community";
 import { Draft } from "../preview/Editor";
 import "./pages.css";
+/** Your tokens belong to a wallet: with none connected, the screen sends you home. */
 export default function Pages() {
-  const { wallet } = useWallet();
+  const { wallet, restoring } = useWallet();
+  const router = useRouter();
+  useEffect(() => {
+    if (!wallet && !restoring) router.replace(HOME);
+  }, [wallet, restoring, router]);
   return wallet ? (
     <Suspense>
       <Dashboard key={wallet.address} />
     </Suspense>
-  ) : (
-    <CreatorConnect />
-  );
+  ) : null;
 }
 function Dashboard() {
   const { wallet } = useWallet();
