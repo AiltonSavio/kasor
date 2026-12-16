@@ -134,7 +134,8 @@ it.each([
   expect(route.test(`src/app/${name}.tsx`)).toBe(true);
 });
 
-it("every source file is reachable from a live entry or kept for a named reason", () => {
+// It parses every source file: about 9 s alone, past the 20 s default while the merge check runs two suites at once.
+it("every source file is reachable from a live entry or kept for a named reason", { timeout: 60_000 }, () => {
   const files = new Set(["public/sw.js"]);
   for (const root of ["src", "worker"]) {
     for (const file of readdirSync(root, { recursive: true, encoding: "utf8" })) {

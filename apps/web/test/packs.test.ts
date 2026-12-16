@@ -174,15 +174,9 @@ describe("formatting", () => {
 });
 
 describe("the rule for each network lives in one place", () => {
-  it("devnet probes machines and offers partner machines; mainnet does neither", () => {
-    expect(packPolicy("devnet")).toEqual({ probe: true, partnerMachines: true });
-    expect(packPolicy("mainnet")).toEqual({ probe: false, partnerMachines: false });
-  });
-  it("without partner machines only Collector Crypt's own public machines are candidates", () => {
-    const list = candidates(packs, names, false);
-    expect(list.every((p) => p.isPublic)).toBe(true);
-    expect(list.map((p) => p.code)).toContain("onepiece_50");
-    expect(list.map((p) => p.code)).not.toContain("eibaseball_25");
+  it("devnet probes the vault's machines; mainnet sells our own and probes none", () => {
+    expect(packPolicy("devnet")).toEqual({ probe: true, machines: "vault" });
+    expect(packPolicy("mainnet")).toEqual({ probe: false, machines: "own" });
   });
 });
 

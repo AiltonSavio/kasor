@@ -181,8 +181,8 @@ export function fetchRecordPicture(
 }
 
 export type BulkBuyback =
-  | { available: true; price: bigint; expiresAt: Date | undefined }
-  | { available: false };
+  /** `paused`: the buyback's allowance cannot pay this price now, as Kasor's server read it; it is not offered. */
+  { available: true; price: bigint; expiresAt: Date | undefined; paused?: true } | { available: false };
 
 export function parseBulkAvailable(status: number, body: unknown): Map<string, BulkBuyback> {
   const json = checkBody(status, body, "buyback/available/bulk");
@@ -197,6 +197,7 @@ export function parseBulkAvailable(status: number, body: unknown): Map<string, B
         available: true,
         price: BigInt(r.amount),
         expiresAt: typeof r.buybackExpiresAt === "string" ? new Date(r.buybackExpiresAt) : undefined,
+        ...(r.salePaused === true ? { paused: true as const } : {}),
       });
     } else {
       map.set(r.nftAddress, { available: false });

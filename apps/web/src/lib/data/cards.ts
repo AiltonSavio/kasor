@@ -46,6 +46,25 @@ export const buybackRead = (card: string) =>
     staleTime: SHOWN_FOR.buyback,
   });
 
+/**
+ * The Buyback Price a rip read, shown on the Card's screen at once. Kept as already old: the Card's screen reads it again
+ * through Kasor's server, whose answer also says whether selling is paused (`BulkBuyback.paused`).
+ */
+export function keepRevealPrice(
+  client: QueryClient,
+  reveal: { card: { address: string }; buyback: bigint; buybackEndsAt: Date | undefined },
+): void {
+  const priced: BulkBuyback = { available: true, price: reveal.buyback, expiresAt: reveal.buybackEndsAt };
+  client.setQueryData(buybackRead(reveal.card.address).queryKey, priced, { updatedAt: 0 });
+}
+
+/** Selling this Card is paused: the server marked its price as more than the buyback's allowance can pay now. */
+export function useSalePaused(card: string): boolean {
+  // The Card's screen reads the price itself; this only looks at what it read.
+  const offer = useQuery({ ...buybackRead(card), enabled: false }).data;
+  return offer?.available === true && offer.paused === true;
+}
+
 /** Several Cards' Buyback Prices in one request. Each is also kept under its Card, for that Card's own screen. */
 export const buybacksRead = (cards: readonly string[]) =>
   queryOptions({

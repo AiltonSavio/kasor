@@ -139,6 +139,13 @@ Older `/tokens/<mint>` and published `/token-pack/<id>` links resolve to the sam
   `src/server/tokenPack/read.ts`). The Packs are the same for every token. `creatorCan` says what the
   token's creator can still do to it (below); it is shown beside a Card's sale and stops nothing.
 
+On mainnet the Packs on sale are our own machines only (`OWN_MACHINES` in `src/lib/ownMachines.ts`, one line each: our
+code and the builder machine it sells from), read with the partner key from the vault's `/api/v1/machines`. A machine is
+offered when it is on and selling, has odds, holds Cards in every tier it can pull from, buys back and gives one Card;
+its value and odds are its own. `CC_PARTNER_KEY_FILE=<key file> pnpm exec tsx scripts/check-own-machines.ts` prints
+each one as the vault states it now and whether mainnet offers it, without buying anything (exit 1 when the list cannot
+be read or a machine in the table is missing from it). Devnet still offers the vault's own machines.
+
 All three return `503 PRICES_UNAVAILABLE` when CoinGecko cannot be read, the server has no key, or a known mint
 lacks decimals, and `503 NO_PRICE` when CoinGecko lists the mint with no price (nothing has traded it lately); the
 identity's `NO_PRICE` carries the token's name, ticker and logo as `token`. The three share one limit of 30 requests per minute from one address across
@@ -204,6 +211,19 @@ token's creator can still mint more of it or freeze it, the Sell row says so on 
 still mint more of it."), unless it is SOL or USDT or CoinGecko scores it 70 or more (`creatorPowers` in
 `src/lib/tokenVerdict.ts`). Selling into it is the Player's choice. The check reads CoinGecko's token info, kept five
 minutes; a failed read says nothing.
+
+**A sale the buyback cannot pay is not offered.** Collector Crypt pays every sale out of one USDC account through its
+buyback policy's allowance (it ran down to 34 USDC once). The server that sells Packs reads that allowance
+(`src/server/saleAllowance.ts`: at most every 30 s, and every ten minutes by itself where `PURCHASE_DB_FILE` is set; an
+unreadable account keeps the last reading ten minutes, then pauses nothing, since the chain still refuses a sale it
+cannot pay). A Card priced above it comes back from `POST /api/cc/buyback/available/bulk` with `salePaused: true`: its
+screen turns every Sell off with one line ("Selling is paused for now…") and keeps Keep. A holder's own sale Quote
+(`POST /api/cc/buyback` without `sellerProgram`) and a server-built sale and swap above it are refused with
+`503 SALES_PAUSED`. Under `SALE_ALLOWANCE_ALERT_USDC` (whole USDC, default 2000) the server alerts
+`buyback-allowance-low` once a day through `ALERT_WEBHOOK_URL`, naming the allowance. Read-only check:
+`[NETWORK=devnet] [MAINNET_RPC_URL=<url>] pnpm exec tsx scripts/check-sale-allowance.ts` prints the allowance and the
+alert level. After a swap that failed the sold screen says the USDC is in the wallet; after one that landed but cannot
+be proven it names no token amount and says no other swap is made.
 
 The server asks Jupiter for ExactIn quotes from USDC to the selected mint. A usable answer must match both mints
 and the input amount, carry a route, have a positive minimum no greater than the output and report a finite impact.

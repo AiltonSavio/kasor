@@ -1,8 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
-import type { BulkBuyback } from "../cards";
 import { definitelyNotLanded, NotSent, sendAndConfirm, transactionSignature } from "../chain";
 import { inputPayment } from "../checkout/inputPayment";
-import { buybackRead } from "../data/cards";
+import { buybackRead, keepRevealPrice } from "../data/cards";
 import { checkoutInputRead } from "../data/checkout";
 import { packListRead } from "../data/packs";
 import { usdcRead } from "../data/wallet";
@@ -58,12 +57,7 @@ export function paymentPorts(
     price: (address) => data.fetchQuery(buybackRead(address)),
     save(reveal, address) {
       if (reveal.purchaseId) {
-        const priced: BulkBuyback = {
-          available: true,
-          price: reveal.buyback,
-          expiresAt: reveal.buybackEndsAt,
-        };
-        data.setQueryData(buybackRead(reveal.card.address).queryKey, priced);
+        keepRevealPrice(data, reveal);
       }
       keepRipped(reveal, address);
     },
