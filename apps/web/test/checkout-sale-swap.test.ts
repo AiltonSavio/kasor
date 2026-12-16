@@ -16,6 +16,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SaleSwapUnfit } from "@/lib/saleSwap";
 import { SwapRefused } from "@/lib/tokenSwap";
+import type { SwapAttempt } from "@/server/checkout/issuedTransaction";
 import {
   type CheckoutPurchase,
   type CheckoutSwaps,
@@ -24,7 +25,6 @@ import {
   type SwapRead,
 } from "@/server/checkout/routes";
 import { openCheckoutStore } from "@/server/checkout/store";
-import type { SwapAttempt } from "@/server/checkout/swapAttempt";
 import { V3 } from "./helpers/checkoutV4";
 import { MEMO, newPlayer, signAs } from "./support/packs";
 

@@ -169,6 +169,15 @@ class PreCommit(HookCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(self.calls(), [WEB])
 
+    def test_a_web_script_checks_the_web_app_only(self):
+        self.stage("apps/web/scripts/check-page.mjs")
+        result = self.run_hook("pre-commit")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), [WEB])
+        lint = json.loads((ROOT / "apps/web/package.json").read_text())["scripts"]["lint"]
+        self.assertIn("biome check .", lint.split(" && "))
+        self.assertIn("tsc --noEmit --incremental false", lint.split(" && "))
+
     def test_a_service_change_checks_the_service_and_the_web_app_that_imports_it(self):
         self.stage("apps/service/src/attestor.ts")
         result = self.run_hook("pre-commit")

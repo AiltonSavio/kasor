@@ -126,9 +126,11 @@ if (process.env.SIM_WALLET) {
   }
   if (withdrawable > 0n) {
     const ixs = await phoenixWithdrawInstructions(exchange, { wallet: owner, amount: withdrawable });
-    simulated = (await simulate(owner, ixs, `withdraw of ${withdrawable} USDC base units`, withdrawable)) && simulated;
+    simulated =
+      (await simulate(owner, ixs, `withdraw of ${withdrawable} USDC base units`, withdrawable)) && simulated;
   }
-  if (!position && withdrawable === 0n) console.log(`SIM: ${owner} holds no ${market} position and no free USDC`);
+  if (!position && withdrawable === 0n)
+    console.log(`SIM: ${owner} holds no ${market} position and no free USDC`);
 }
 client.dispose();
 process.exit(built && simulated ? 0 : 1);
@@ -142,7 +144,12 @@ async function rpcCall(method: string, params: unknown[]) {
   return ((await res.json()) as { result: unknown }).result;
 }
 
-async function simulate(owner: Address, ixs: Instruction[], what: string, expected?: bigint): Promise<boolean> {
+async function simulate(
+  owner: Address,
+  ixs: Instruction[],
+  what: string,
+  expected?: bigint,
+): Promise<boolean> {
   const { value: hash } = (await rpcCall("getLatestBlockhash", [])) as {
     value: { blockhash: string; lastValidBlockHeight: number };
   };
@@ -190,4 +197,3 @@ async function simulate(owner: Address, ixs: Instruction[], what: string, expect
   );
   return true;
 }
-

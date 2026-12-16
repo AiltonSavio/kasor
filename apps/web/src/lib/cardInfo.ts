@@ -6,12 +6,12 @@ import {
   TOKEN_PROGRAM_ADDRESS,
 } from "@kasor/sdk";
 import type { Address } from "@solana/kit";
-import { fetchCompressedLending, fetchLegacyLending } from "./capabilities";
 import { keptPicture } from "./cardPicture";
 import { cachedCardImage, fetchCardImage, fetchRecordPicture, parseCoreAsset } from "./cards";
 import { fromBase64, rpc } from "./chain";
 import { readCompressedAsset } from "./compressedCards";
 import { CORE_PROGRAM, RPC_URL } from "./config";
+import { lendingReaders } from "./data/capabilities";
 import type { CardStandard } from "./loans";
 import { chainReaders, readLegacyCard, readPnftCard, readTokenHolding } from "./pnftCards";
 
@@ -143,9 +143,7 @@ export const chainCardReaders: CardInfoReaders = {
   kept: keptPicture,
   cached: cachedCardImage,
   record: fetchRecordPicture,
-  legacyLending: () => fetchLegacyLending(),
   compressedAsset: (card) => dasOverHttp(RPC_URL)("getAsset", { id: card }),
-  compressedLending: () => fetchCompressedLending(),
 };
 
 export async function readCardInfo(
@@ -226,5 +224,5 @@ export async function readCardInfo(
   return unsupported;
 }
 
-export const fetchCardInfo = (card: Address, viewer?: Address) =>
-  readCardInfo(card, chainCardReaders, viewer);
+export const fetchCardInfo = (card: Address, viewer: Address | undefined, lending = lendingReaders()) =>
+  readCardInfo(card, { ...chainCardReaders, ...lending }, viewer);

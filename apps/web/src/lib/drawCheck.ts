@@ -131,6 +131,5 @@ const MESSAGES: Record<DrawCheckField, (shown: ShownDraw, detail: string) => str
     "The loan the server prepared uses a different end for the buyback window than the one you were shown.",
   quote: () =>
     "The loan the server prepared uses a different price offer than the one we fetched for your Card.",
-  swap: () => "The loan the server prepared includes an unexpected instruction.",
   split: () => "The loan the server prepared takes a different seat than the one you chose.",
 };

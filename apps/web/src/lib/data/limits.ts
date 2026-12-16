@@ -16,15 +16,3 @@ export const loanLimitsRead = () =>
 export function useLoanLimits(): LoanTerms {
   return useQuery(loanLimitsRead()).data?.limits ?? DECLARED_LIMITS;
 }
-
-/** A promotional amount requires an explicit yes, including on networks without an Attestor. */
-export const borrowingAvailableRead = () =>
-  queryOptions({
-    queryKey: ["borrowing-available"],
-    queryFn: async () => {
-      const response = await fetch("/api/attest/capabilities", { cache: "no-store" });
-      if (!response.ok) throw new Error("Could not check borrowing availability");
-      return (await response.json())?.borrowing === true;
-    },
-    staleTime: SHOWN_FOR.loanLimits,
-  });

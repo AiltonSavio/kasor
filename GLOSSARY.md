@@ -9,6 +9,7 @@ One term per thing.
 | Pack | One pull from a Collector Crypt gacha machine, bought at a fixed price. It yields one Card. |
 | Pouch | The foil art a Pack wears. Its picture shows the Pack type and its colour shows the price. The disc holds a logo or seal, with the name above and the Pack type and price below. |
 | Pack Fee | Our share of a Pack's price on a machine we adopted from Collector Crypt. It comes out of the Pack's expected card value. |
+| Record file | A SQLite file that keeps one kind of server record for one network. Its schema version tells the server which migrations to run. |
 | Reveal | The screen right after a pack is opened, where the Player chooses what to do with the Card. |
 | App | Another site registered by hand to offer Packs at its deposit: an id, a name, its return addresses, its colours, its Packs and the hash of its server key. Its deposit is the App's own, not Kasor's Deposit: the window's "Sell and deposit" button names it, and the code says `credit` for what an App adds to its account. |
 | Deposit token | The token an App takes deposits in, when not USDC: one mint named at registration. Sell and deposit returns the token amount to the App. Devnet rehearses this swap at CoinGecko's price. |
@@ -16,6 +17,7 @@ One term per thing.
 | App share | Half of Kasor's Pack Fee on a Pack paid through an App's checkout, owed in two parts as Kasor is paid: half of it for the rip, half once the Card is sold. Recorded with the rip, also on a Pack that carries no Pack Fee yet, and paid to the App by hand. |
 | Owner share | The same share, owed to the owner of the published token page a Pack was opened from: the page's owner when the Pack was reserved. |
 | Checkout session | One Player's Pack bought through Kasor's checkout: opened, paid, revealed, then sold, kept or abandoned. It ends sold only on a sale the server read from the chain; a public session that ended kept still ends sold when its Card is sold later. An App's session is opened and read with the App's key; a public session has no App: the Player opens it for her own wallet and destination, and holds its secret. |
+| Issued transaction | A transaction Kasor builds for a Player to sign. Kasor checks the signed message against the one it issued, stores the signed bytes before sending them and counts the transaction only once the finalized chain proves what landed. |
 | Destination | The token a public checkout session swaps the sale's USDC into, fixed at opening; none means the Player keeps USDC. The swap is issued by Kasor, signed by her wallet and sent by the server, and counts only once the finalized chain shows it. |
 | Buyback Window | The time after the gacha sent a Card during which Collector Crypt buys it back: 72 hours on mainnet, 30 days on devnet. Collector Crypt reports its end as `buybackExpiresAt`. |
 | Buyback Price | The USDC Collector Crypt pays for a Card, a set share of its insured value. |

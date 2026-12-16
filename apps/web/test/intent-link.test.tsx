@@ -10,7 +10,10 @@ import { createRoot } from "./helpers/dataRoot";
 
 const router = vi.hoisted(() => ({ prefetch: vi.fn() }));
 const linkProps = vi.hoisted(() => [] as { href: string; prefetch?: boolean | null }[]);
-vi.mock("next/navigation", () => ({ usePathname: () => "/terms" }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/terms",
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("next/link", () => ({
   default: ({
     href,

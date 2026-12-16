@@ -69,7 +69,7 @@ Swaps run only where swaps are on (mainnet). Elsewhere `/swap-quote` refuses, an
 
 ## How to verify
 
-From `apps/web`: `pnpm exec vitest run test/checkout-session.test.ts test/checkout-public-session.test.ts test/checkout-public-swap.test.ts test/checkout-swap-attempt.test.ts test/checkout-migration-v3.test.ts test/checkout-swap-read.test.ts test/pack-routes.test.ts`.
+From `apps/web`: `pnpm exec vitest run test/checkout-session.test.ts test/checkout-public-session.test.ts test/checkout-public-swap.test.ts test/checkout-issued-transaction.test.ts test/checkout-migration-v3.test.ts test/checkout-swap-read.test.ts test/pack-routes.test.ts`.
 
 ## Community pages
 

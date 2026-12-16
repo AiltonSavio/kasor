@@ -1,7 +1,6 @@
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { SQLInputValue } from "node:sqlite";
 import type { Network } from "@/lib/config";
-
-const SCHEMA_VERSION = 1;
+import { big, num, openRecordFile, type Row, str } from "../recordFile";
 
 export type ReferralKind = "rip" | "borrow";
 export type ReferralStatus = "pending" | "credited" | "void";
@@ -46,11 +45,6 @@ CREATE TABLE referrals (
 CREATE INDEX referrals_pending ON referrals (status) WHERE status = 'pending';
 `;
 
-type Row = Record<string, SQLInputValue>;
-const big = (v: SQLInputValue) => (v === null || v === undefined ? null : BigInt(v as number | bigint));
-const num = (v: SQLInputValue) => (v === null || v === undefined ? null : Number(v));
-const str = (v: SQLInputValue) => (v === null || v === undefined ? null : String(v));
-
 function toReferral(r: Row): Referral {
   return {
     kind: r.kind as ReferralKind,
@@ -73,20 +67,15 @@ function toReferral(r: Row): Referral {
 
 export function openReferralStore(options: { file: string; network: Network }) {
   const { network } = options;
-  const db = new DatabaseSync(options.file, { readBigInts: true });
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
-  const version = Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
-  if (version === 0) {
-    db.exec(`BEGIN; ${SCHEMA} PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`);
-  } else if (version !== SCHEMA_VERSION) {
-    db.close();
-    throw new Error(`The referral file has schema ${version}; this build reads ${SCHEMA_VERSION}`);
-  }
-  const other = db.prepare("SELECT network FROM referrals WHERE network <> ? LIMIT 1").get(network);
-  if (other) {
-    db.close();
-    throw new Error(`The referral file holds ${String(other.network)} rows; this server is ${network}`);
-  }
+  const { db } = openRecordFile({
+    ...options,
+    name: "referral",
+    readBigInts: true,
+    pragmas: "PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;",
+    migrations: [(db) => db.exec(SCHEMA)],
+    otherNetwork: (db, network) =>
+      db.prepare("SELECT network FROM referrals WHERE network <> ? LIMIT 1").get(network)?.network,
+  });
   const all = (sql: string, ...params: SQLInputValue[]) =>
     (db.prepare(sql).all(...params) as Row[]).map(toReferral);
 

@@ -14,6 +14,7 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { SwapAttempt } from "@/server/checkout/issuedTransaction";
 import {
   type CheckoutPurchase,
   type CheckoutSwaps,
@@ -22,7 +23,6 @@ import {
   type SwapRead,
 } from "@/server/checkout/routes";
 import { openCheckoutStore } from "@/server/checkout/store";
-import type { SwapAttempt } from "@/server/checkout/swapAttempt";
 import { MEMO, newPlayer, signAs } from "./support/packs";
 
 const T0 = 1_800_000_000_000;

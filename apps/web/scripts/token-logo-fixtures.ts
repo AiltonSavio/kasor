@@ -52,6 +52,9 @@ const LOGOS: Record<string, string> = {
 const dir = join(import.meta.dirname, "..", "public", "dev", "token-logos");
 mkdirSync(dir, { recursive: true });
 for (const [name, svg] of Object.entries(LOGOS)) {
-  await sharp(Buffer.from(svg)).resize(SIZE, SIZE).png().toFile(join(dir, `${name}.png`));
+  await sharp(Buffer.from(svg))
+    .resize(SIZE, SIZE)
+    .png()
+    .toFile(join(dir, `${name}.png`));
   console.log(join(dir, `${name}.png`));
 }

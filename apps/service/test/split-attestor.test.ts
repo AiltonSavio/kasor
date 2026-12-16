@@ -187,10 +187,7 @@ describe("a Draw that pays for a Pack Split seat", () => {
 
   it("refuses a request for a bet and a seat together", async () => {
     const t = await setup();
-    const outcome = await attestDraw(
-      { ...t.request, swap: { market: t.split, side: "yes", minOutput: "1" } },
-      t.deps,
-    );
-    refusedUnsigned(outcome, "invalid-request", t.signs());
+    const request = { ...t.request, swap: { market: t.split, side: "yes", minOutput: "1" } };
+    refusedUnsigned(await attestDraw(request, t.deps), "invalid-request", t.signs());
   });
 });

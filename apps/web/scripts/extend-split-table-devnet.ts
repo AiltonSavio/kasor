@@ -4,7 +4,13 @@
 // key. Without them a value confirmation with a long Quote memo does not fit in a packet (ADRs 0011, 0012). Only the
 // addresses the table lacks are sent, so it can be run again after a new standard adds some.
 //   SERVER_KEY_FILE=<split server key> PACK_SPLIT_LOOKUP_TABLE=<table> [CONFIRM=send] pnpm exec tsx scripts/extend-split-table-devnet.ts
-import { fetchConfig, findConfigPda, getExtendLookupTableInstructions, getSplitHandoverTableAddresses } from "@kasor/sdk";
+
+import {
+  fetchConfig,
+  findConfigPda,
+  getExtendLookupTableInstructions,
+  getSplitHandoverTableAddresses,
+} from "@kasor/sdk";
 import { loadSigner } from "@kasor/service";
 import {
   address,
@@ -35,7 +41,9 @@ const entries = async () => {
 const config = (await fetchConfig(rpc, (await findConfigPda())[0])).data;
 const held = await entries();
 const missing = getSplitHandoverTableAddresses(config.ccPolicy).filter((a) => !held.includes(a));
-console.log(`the table holds ${held.length} addresses; missing ${missing.length}: ${missing.join(", ") || "none"}`);
+console.log(
+  `the table holds ${held.length} addresses; missing ${missing.length}: ${missing.join(", ") || "none"}`,
+);
 if (missing.length === 0) process.exit(0);
 if (process.env.CONFIRM !== "send") {
   console.log("dry run: set CONFIRM=send to extend it");
@@ -49,13 +57,21 @@ const signed = await signTransactionMessageWithSigners(
     (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
     (m) =>
       appendTransactionMessageInstructions(
-        getExtendLookupTableInstructions({ lookupTable: table, authority: server, payer: server, addresses: missing }),
+        getExtendLookupTableInstructions({
+          lookupTable: table,
+          authority: server,
+          payer: server,
+          addresses: missing,
+        }),
         m,
       ),
   ),
 );
 const signature = await rpc
-  .sendTransaction(getBase64EncodedWireTransaction(signed), { encoding: "base64", preflightCommitment: "confirmed" })
+  .sendTransaction(getBase64EncodedWireTransaction(signed), {
+    encoding: "base64",
+    preflightCommitment: "confirmed",
+  })
   .send();
 for (let i = 0; i < 40; i++) {
   const [status] = (await rpc.getSignatureStatuses([signature]).send()).value;
