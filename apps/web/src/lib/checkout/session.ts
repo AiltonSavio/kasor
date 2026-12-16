@@ -16,7 +16,6 @@ export type WindowSession = {
   state: SessionState;
   app: { id: string; name: string; theme: CheckoutTheme; depositToken?: string };
   packs: string[];
-  alwaysSell: boolean;
   returnUrl: string;
   wallet?: string;
   confirming?: { code: string };

@@ -88,7 +88,6 @@ export type AppSession = SessionBase & {
   app: string;
   reference: string | null;
   returnUrl: string;
-  alwaysSell: boolean;
   /** Kasor's Pack Fee in basis points when the pack was reserved: the app's share is half of it. */
   packFeeBps: number | null;
   continuedIn: string | null;
@@ -416,7 +415,6 @@ function toSession(r: Row): StoredSession {
     app: String(r.app),
     reference: str(r.reference),
     returnUrl: String(r.return_url),
-    alwaysSell: Number(r.always_sell) === 1,
     packFeeBps: num(r.pack_fee_bps),
     continuedIn: str(r.continued_in),
     claimedAt: num(r.claimed_at),
@@ -585,13 +583,13 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
       );
     },
     open(
-      s: Pick<AppSession, "id" | "app" | "reference" | "returnUrl" | "packs" | "alwaysSell" | "depositToken">,
+      s: Pick<AppSession, "id" | "app" | "reference" | "returnUrl" | "packs" | "depositToken">,
       now: number,
     ): AppSession {
       return tx(() => {
         db.prepare(
           `INSERT INTO sessions (id, network, kind, source, app, reference, return_url, packs, always_sell, deposit_token,
-         created_at, updated_at) VALUES (?, ?, 'app', 'app', ?, ?, ?, ?, ?, ?, ?, ?)`,
+         created_at, updated_at) VALUES (?, ?, 'app', 'app', ?, ?, ?, ?, 0, ?, ?, ?)`,
         ).run(
           s.id,
           network,
@@ -599,7 +597,6 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
           s.reference,
           s.returnUrl,
           JSON.stringify(s.packs),
-          s.alwaysSell ? 1 : 0,
           s.depositToken,
           now,
           now,

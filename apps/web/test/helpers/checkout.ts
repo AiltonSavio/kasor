@@ -50,7 +50,6 @@ export const perps: CheckoutApp = {
   returnUrls: ["https://perps.example/deposit"],
   theme: { accent: "#7c5cff", background: "#0b0b12", text: "#f4f4f8" },
   packs: ["pokemon_25", "pokemon_50"],
-  alwaysSell: false,
   keyHash: createHash("sha256").update(KEY).digest("hex"),
 };
 export const casino: CheckoutApp = {
@@ -59,7 +58,6 @@ export const casino: CheckoutApp = {
   name: "Carla's Casino",
   returnUrls: ["https://casino.example/"],
   packs: ["pokemon_25"],
-  alwaysSell: true,
   keyHash: createHash("sha256").update(OTHER_KEY).digest("hex"),
 };
 

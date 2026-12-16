@@ -65,7 +65,6 @@ it("lists a pending App sale and clears it when the sale settles", () => {
       reference: null,
       returnUrl: "https://app.test",
       packs: [],
-      alwaysSell: false,
       depositToken: FROG,
     },
     T0,

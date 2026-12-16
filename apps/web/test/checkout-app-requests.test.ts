@@ -22,7 +22,6 @@ it("follows the App payment through a lost reply and lands its Card without a su
     state: "opened",
     packs: ["one"],
     app,
-    alwaysSell: false,
     returnUrl: "https://ben.test/",
   };
   const card = { name: "Otter", address: "otter", imageUrl: null };
