@@ -1,9 +1,7 @@
-import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { CheckoutApp } from "@/server/checkout/apps";
 import { createCheckoutRoutes } from "@/server/checkout/routes";
 import { BUYBACK_PAYERS } from "@/server/checkout/runtime";
 import { saleFromTransaction } from "@/server/checkout/sale";
@@ -12,6 +10,7 @@ import { checkDelivery } from "@/server/purchases/delivery";
 import { checkPackMessage, signaturesVerify } from "@/server/purchases/packTx";
 import { PACK_TEMPLATES } from "@/server/purchases/runtime";
 import mainnet from "./fixtures/mainnet-pack-cycles.json";
+import { KEY, perps } from "./helpers/checkout";
 
 const bytes = (base64: string) => new Uint8Array(Buffer.from(base64, "base64"));
 /** Each of the three paid 50 USDC: the gacha wallet's USDC rose by 50,000,000 in every payment's token balances. */
@@ -77,15 +76,6 @@ describe("the same three packs' deliveries", () => {
   });
 });
 
-const KEY = "ck_test_7f3a9c1e5b2d4f6a8c0e1b3d5f7a9c1e";
-const app: CheckoutApp = {
-  id: "ben-perps",
-  name: "Ben's Perps",
-  returnUrls: ["https://perps.example/deposit"],
-  theme: { accent: "#7c5cff", background: "#0b0b12", text: "#f4f4f8" },
-  packs: ["pokemon_50"],
-  keyHash: createHash("sha256").update(KEY).digest("hex"),
-};
 /** What each Player was paid, read from the buyback's token balances: the gacha wallet's USDC fell by the same. */
 const SOLD_FOR: Record<string, string> = {
   "cc-311784ff-a2b4-4ea6-af91-fc0c872e8b39": "27900000",
@@ -118,7 +108,7 @@ describe("the same three Cards sold back", () => {
     const signature = cycle.buyback.signature;
     const routes = createCheckoutRoutes({
       network: "mainnet",
-      apps: () => [app],
+      apps: () => [perps],
       store: openCheckoutStore({ file: join(dir, "checkout.sqlite"), network: "mainnet" }),
       now: () => (cycle.buyback.tx.blockTime - 60) * 1000,
       newId: () => "a".repeat(32),
@@ -147,7 +137,11 @@ describe("the same three Cards sold back", () => {
       );
       return { status: response.status, body: (await response.json()) as Record<string, unknown> };
     };
-    const opened = await call("/api/checkout/sessions", { app: app.id, returnUrl: app.returnUrls[0] }, KEY);
+    const opened = await call(
+      "/api/checkout/sessions",
+      { app: perps.id, returnUrl: perps.returnUrls[0] },
+      KEY,
+    );
     expect(opened.status).toBe(201);
     const id = (opened.body.session as { id: string }).id;
     expect(await routes.beforeReserve(id, "pokemon_50", cycle.wallet)).toBeUndefined();
