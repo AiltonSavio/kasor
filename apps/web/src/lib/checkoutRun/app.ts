@@ -7,7 +7,7 @@ import { SalePriceChanged } from "../errorWords";
 import { PackStillOpening } from "../flow";
 import { walletDeclined } from "../rpcRetry";
 import { afterSale, shortSwap } from "./afterSale";
-import { type AppFacts, appJourney, needsWalletCheck, solAmount } from "./appScreen";
+import { type AppFacts, appJourney, needsWalletCheck } from "./appScreen";
 import { type RunCache, saleIssue, sessionRun, submitIssued } from "./lifecycle";
 import type { CheckoutPorts } from "./ports";
 import { SALE_DECLINED, SWAP_DECLINED, SWAP_NOT_LANDED } from "./words";
@@ -37,6 +37,7 @@ export type AppPorts = {
     submit: (signed: Uint8Array) => Promise<string>;
   }>;
 };
+export type AppNotice = string | { solNeedLamports: number };
 export type AppState = {
   session?: WindowSession;
   returned?: boolean;
@@ -48,7 +49,7 @@ export type AppState = {
   twoApprovals?: boolean;
   checkAgain?: "confirm" | "register";
   busy?: "checking" | "keeping" | "selling" | "quoting" | "swapping" | "paying" | "continuing";
-  notice?: string;
+  notice?: AppNotice;
   skipped?: boolean;
   stillOpening?: boolean;
   quote?: AppIssue & {
@@ -73,7 +74,7 @@ function samePurchase(a: WindowSession, b: WindowSession) {
 function refusal(error: unknown) {
   if (error instanceof CheckoutRefused) {
     if (error.code === "NOT_ENOUGH_SOL" && error.solNeedLamports !== undefined)
-      return `Not enough SOL. You need ${solAmount(error.solNeedLamports)} for fees and account creation.`;
+      return { solNeedLamports: error.solNeedLamports };
     if (error.code === "APP_ISSUE_LIMIT" || error.code === "SESSION_ISSUE_LIMIT")
       return "Too many quotes right now. Wait a minute and try again.";
   }

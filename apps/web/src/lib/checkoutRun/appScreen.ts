@@ -1,14 +1,19 @@
 import type { OfferedPack } from "../checkout/offer";
-import { TWO_APPROVALS } from "../checkout/sellFor";
 import type { CheckoutCard, DepositQuote, Waiting } from "../checkout/session";
 import { depositOf } from "../checkout/swapMode";
-import { tokenFigure } from "../tokenAmount";
 import type { shortSwap } from "./afterSale";
-import type { AppState } from "./app";
+import type { AppNotice, AppState } from "./app";
 import { journeyScreen } from "./journey";
 
+export type ApprovalTerms = {
+  amount: bigint;
+  decimals: number;
+  symbol: string;
+  twoApprovals: boolean;
+  solNeedLamports?: number;
+};
 export type DepositShown = DepositQuote | "reading";
-export type SwapShown = { busy?: string; error?: string; done?: { amount: bigint; decimals: number } };
+export type SwapShown = { busy?: string; error?: AppNotice; done?: { amount: bigint; decimals: number } };
 export type AppFacts = {
   failed?: string;
   packs?: OfferedPack[];
@@ -30,10 +35,10 @@ export type CheckoutScreen =
       kind: "packs";
       packs: OfferedPack[];
       wallet: { name: string; balance: bigint | undefined; adding: boolean } | undefined;
-      error?: string;
+      error?: AppNotice;
       hint?: string;
     }
-  | { kind: "waiting"; error?: string; card: CheckoutCard | undefined }
+  | { kind: "waiting"; error?: AppNotice; card: CheckoutCard | undefined }
   | { kind: "opening"; message: string }
   | {
       kind: "reveal";
@@ -41,16 +46,16 @@ export type CheckoutScreen =
       buyback: bigint | undefined;
       alwaysSell: boolean;
       short?: ReturnType<typeof shortSwap>;
-      terms?: string;
+      terms?: ApprovalTerms;
       busy?: "selling" | "keeping";
-      error?: string;
+      error?: AppNotice;
       deposit?: DepositShown;
     }
   | {
       kind: "sold";
       card: CheckoutCard;
       amount: bigint;
-      terms?: string;
+      terms?: ApprovalTerms;
       deposit?: DepositShown;
       priceFailed?: boolean;
       returned?: boolean;
@@ -59,7 +64,6 @@ export type CheckoutScreen =
     }
   | { kind: "kept"; card: CheckoutCard };
 
-export const solAmount = (lamports: number) => `${tokenFigure(BigInt(lamports), 9, "exact")} SOL`;
 const REVIEW = "We are checking this transaction by hand. You do not need to approve it again.";
 export function appJourney(session: AppState["session"], swapsLive: boolean) {
   return journeyScreen({ session, holdsSecret: false, swapsLive, cardHeld: true });
@@ -80,17 +84,28 @@ export function appScreen(state: AppState, f: AppFacts, live: boolean): Checkout
   if (!s) return { kind: "loading" };
   if (s.swapUnverified) return { kind: "opening", message: REVIEW };
   if (state.checkAgain)
-    return { kind: "retry", busy: !!busy, message: state.checkAgain === "register" ? notice : undefined };
+    return {
+      kind: "retry",
+      busy: !!busy,
+      message: state.checkAgain === "register" && typeof notice === "string" ? notice : undefined,
+    };
   const step = appJourney(s, live);
   if (step.kind === "swap" && needsWalletCheck(state, live))
     return { kind: "walletCheck", amount: step.sale };
   const deposit = f.deposit;
   const short = busy ? undefined : quote?.short;
-  const terms =
-    state.plainRefund !== undefined && !busy
-      ? `${TWO_APPROVALS} You receive at least ${tokenFigure(state.plainRefund, 6, "exact")} USDC.`
-      : quote && !busy
-        ? `${state.twoApprovals && quote.action === "sell" ? `${TWO_APPROVALS} ` : ""}You receive at least ${tokenFigure(quote.quote.minOut, quote.decimals, "exact")} ${quote.symbol}. You need ${solAmount(quote.solNeedLamports)} for fees and account creation.`
+  const terms: ApprovalTerms | undefined = busy
+    ? undefined
+    : state.plainRefund !== undefined
+      ? { amount: state.plainRefund, decimals: 6, symbol: "USDC", twoApprovals: true }
+      : quote
+        ? {
+            amount: quote.quote.minOut,
+            decimals: quote.decimals,
+            symbol: quote.symbol,
+            twoApprovals: !!state.twoApprovals && quote.action === "sell",
+            solNeedLamports: quote.solNeedLamports,
+          }
         : undefined;
   switch (step.kind) {
     case "loading":

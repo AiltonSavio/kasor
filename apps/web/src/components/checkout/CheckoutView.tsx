@@ -2,7 +2,9 @@
 
 import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import type { OfferedPack } from "@/lib/checkout/offer";
+import { TWO_APPROVALS } from "@/lib/checkout/sellFor";
 import type { CheckoutCard, CheckoutTheme } from "@/lib/checkout/session";
+import type { AppNotice } from "@/lib/checkoutRun/app";
 import { PRICE_CREDIT } from "@/lib/coingeckoCredit";
 import { formatUsdc, soldDollars, soldUsdc } from "@/lib/money";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
@@ -17,7 +19,7 @@ import { AnyTokenLine } from "../TokenPaySheet";
 import { shortSwapNotice } from "../tokens/ShortSwapNotice";
 import "./checkout.css";
 
-import type { CheckoutScreen, DepositShown } from "@/lib/checkoutRun/appScreen";
+import type { ApprovalTerms, CheckoutScreen, DepositShown } from "@/lib/checkoutRun/appScreen";
 
 export type { CheckoutScreen, DepositShown, SwapShown } from "@/lib/checkoutRun/appScreen";
 
@@ -95,6 +97,43 @@ function DepositLine({ deposit, appName }: { deposit: DepositShown | undefined; 
   );
 }
 
+function SolNeed({ lamports }: { lamports: number }) {
+  return (
+    <>
+      You need <TokenAmount amount={BigInt(lamports)} decimals={9} token={{ symbol: "SOL" }} how="exact" />{" "}
+      for fees and account creation.
+    </>
+  );
+}
+function Notice({ notice }: { notice: AppNotice }) {
+  return typeof notice === "string" ? (
+    notice
+  ) : (
+    <>
+      Not enough SOL. <SolNeed lamports={notice.solNeedLamports} />
+    </>
+  );
+}
+function Terms({ terms }: { terms: ApprovalTerms }) {
+  return (
+    <p className="checkout-note" role="status">
+      {terms.twoApprovals ? `${TWO_APPROVALS} ` : null}You receive at least{" "}
+      <TokenAmount
+        amount={terms.amount}
+        decimals={terms.decimals}
+        token={{ symbol: terms.symbol }}
+        how="exact"
+      />
+      .
+      {terms.solNeedLamports !== undefined ? (
+        <>
+          {" "}
+          <SolNeed lamports={terms.solNeedLamports} />
+        </>
+      ) : null}
+    </p>
+  );
+}
 function SoldInToken({
   screen,
   appName,
@@ -149,7 +188,7 @@ function SoldInToken({
         <DepositLine deposit={deposit} appName={appName} />
         {swap?.error ? (
           <p className="checkout-error" role="alert">
-            {swap.error}
+            <Notice notice={swap.error} />
           </p>
         ) : null}
         {screen.priceFailed ? (
@@ -177,7 +216,7 @@ function SoldInToken({
       {why ? <p className="checkout-note">{why}</p> : null}
       {swap?.error ? (
         <p className="checkout-error" role="alert">
-          {swap.error}
+          <Notice notice={swap.error} />
         </p>
       ) : null}
       {screen.short ? (
@@ -185,11 +224,7 @@ function SoldInToken({
           {shortSwapNotice({ ...screen.short, token: deposit })}
         </p>
       ) : null}
-      {screen.terms ? (
-        <p className="checkout-note" role="status">
-          {screen.terms}
-        </p>
-      ) : null}
+      {screen.terms ? <Terms terms={screen.terms} /> : null}
       {why ? (
         depositUsdc
       ) : (
@@ -319,7 +354,7 @@ function Body({
           <h2 className="checkout-heading">Deposit with a pack</h2>
           {screen.error ? (
             <p className="checkout-error" role="alert">
-              {screen.error}
+              <Notice notice={screen.error} />
             </p>
           ) : null}
           {/* With no packs and an error, the error is why: the list was not read, so none is said to be off sale. */}
@@ -359,7 +394,7 @@ function Body({
           </p>
           {screen.error ? (
             <p className="checkout-error" role="alert">
-              {screen.error}
+              <Notice notice={screen.error} />
             </p>
           ) : null}
           <Button variant="primary" onClick={on.continueWaiting}>
@@ -407,14 +442,10 @@ function Body({
               })}
             </p>
           ) : null}
-          {screen.terms ? (
-            <p className="checkout-note" role="status">
-              {screen.terms}
-            </p>
-          ) : null}
+          {screen.terms ? <Terms terms={screen.terms} /> : null}
           {screen.error ? (
             <p className="checkout-error" role="alert">
-              {screen.error}
+              <Notice notice={screen.error} />
             </p>
           ) : null}
           <Button

@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
+import { CheckoutView } from "@/components/checkout/CheckoutView";
 import { AppWindow } from "@/components/checkout/CheckoutWindow";
 import { checkoutApi } from "@/lib/checkout/api";
 import type { WindowSession } from "@/lib/checkout/session";
@@ -125,6 +127,13 @@ function setup(initial = revealed) {
   const run = openAppCheckout(ports);
   return { run, ports, put, log, refusal, tell, announce };
 }
+function rendered(screen: ReturnType<typeof appScreen>, network: "devnet" | "mainnet" = "mainnet") {
+  const host = document.createElement("div");
+  host.innerHTML = renderToStaticMarkup(
+    <CheckoutView app={revealed.app} screen={screen} network={network} />,
+  );
+  return host;
+}
 const rootPath = "/api/checkout/sessions/one/";
 const ask = ["POST", `${rootPath}sell-quote`, { sellFor: "token" }];
 it("shows the minimum and total SOL before one approval per issue in StrictMode", async () => {
@@ -151,7 +160,15 @@ it("shows the minimum and total SOL before one approval per issue in StrictMode"
     expect(f.log).toEqual([ask, ["POST", `${rootPath}sell-quote`, { sellFor: "usdc" }]]);
     await click("Approve");
     await act(async () => f.put(sold));
-    expect(host.textContent).toMatch(/40.123456 FROG.*0.0009 SOL/);
+    expect(f.run.state().quote).toMatchObject({
+      quote: { minOut: 40123456n },
+      symbol: "FROG",
+      decimals: 6,
+      solNeedLamports: 900000,
+    });
+    expect(host.textContent).toContain(
+      "You receive at least 40.123456 FROG. You need 0.0009 SOL for fees and account creation.",
+    );
     await click("Approve");
     expect(f.log).toEqual([
       ask,
@@ -186,7 +203,12 @@ it.each(["NOT_ENOUGH_SOL", "APP_ISSUE_LIMIT", "SESSION_ISSUE_LIMIT"])(
     const f = setup();
     f.refusal.code = code;
     await f.run.sell(facts);
-    expect(f.run.state().notice).toMatch(code === "NOT_ENOUGH_SOL" ? /0.0009 SOL/ : /try again/i);
+    const alert = rendered(appScreen(f.run.state(), facts, true)).querySelector('[role="alert"]');
+    if (code === "NOT_ENOUGH_SOL") {
+      expect(f.run.state().notice).toEqual({ solNeedLamports: 900000 });
+      expect(alert?.textContent).toBe("Not enough SOL. You need 0.0009 SOL for fees and account creation.");
+      expect(alert?.querySelector(".token-amount")?.textContent).toBe("0.0009 SOL");
+    } else expect(alert?.textContent).toMatch(/try again/i);
     expect(f.run.state().intent).toBe("token");
     f.refusal.code = "";
     await f.run.sell(facts);
@@ -282,7 +304,11 @@ it("offers a fresh swap after a refused send and never repeats the sale", async 
   await f.run.swap(facts);
   f.refusal.code = "NOT_ENOUGH_SOL";
   await f.run.swap(facts);
-  expect(f.run.state().notice).toContain("0.0009 SOL");
+  expect(f.run.state().notice).toEqual({ solNeedLamports: 900000 });
+  expect(
+    rendered(appScreen(f.run.state(), facts, true)).querySelector('[role="alert"] .token-amount')
+      ?.textContent,
+  ).toBe("0.0009 SOL");
   expect(f.run.state().intent).toBe("token");
   f.refusal.code = "";
   await f.run.swap(facts);
@@ -310,10 +336,22 @@ it.each([true, false])("requests an issued USDC sale on devnet, deposit token %s
   const run = openAppCheckout({ ...f.ports, swapsLive: false });
   run.subscribe(() => {});
   await run.sell(facts);
-  expect(appScreen(run.state(), facts, false)).toMatchObject({
-    kind: "reveal",
-    terms: expect.stringMatching(/31 USDC.*0\.0009 SOL/),
+  const screen = appScreen(run.state(), facts, false);
+  expect(run.state().quote).toMatchObject({
+    quote: { minOut: 31000000n },
+    symbol: "USDC",
+    decimals: 6,
+    solNeedLamports: 900000,
   });
+  expect(screen.kind).toBe("reveal");
+  const terms = rendered(screen, "devnet").querySelector('[role="status"]');
+  expect(terms?.textContent).toBe(
+    "You receive at least 31 USDC. You need 0.0009 SOL for fees and account creation.",
+  );
+  expect(Array.from(terms?.querySelectorAll(".token-amount") ?? [], (el) => el.textContent)).toEqual([
+    "31 USDC",
+    "0.0009 SOL",
+  ]);
   await run.sell(facts);
   expect(f.log).toEqual([
     ["POST", `${rootPath}sell-quote`, { sellFor: "usdc" }],
@@ -335,10 +373,10 @@ it("offers the USDC sale when the deposit token cannot be bought", async () => {
   const refused = { ...facts, deposit: { ...facts.deposit, verdict: "cant-pay" as const } };
   await f.run.sell(refused);
   expect(f.log).toEqual([["POST", `${rootPath}sell-quote`, { sellFor: "usdc" }]]);
-  expect(appScreen(f.run.state(), refused, true)).toMatchObject({
-    kind: "reveal",
-    terms: expect.stringContaining("31 USDC"),
-  });
+  const screen = appScreen(f.run.state(), refused, true);
+  expect(screen.kind).toBe("reveal");
+  expect(f.run.state().quote).toMatchObject({ quote: { minOut: 31000000n }, symbol: "USDC", decimals: 6 });
+  expect(rendered(screen).querySelector('[role="status"] .token-amount')?.textContent).toBe("31 USDC");
 });
 
 it("requires a fresh press at 28 when Ana saw 31 before an issued sale", async () => {
@@ -492,9 +530,12 @@ it("discloses two approvals and the exact plain sale before signing a token choi
   f.ports.server.sold = async () => ({ pending: true, session: { ...revealed, salePending: "sig" } });
   await f.run.sell(facts);
   expect(f.log).toHaveLength(2);
-  expect(appScreen(f.run.state(), facts, true)).toMatchObject({
-    terms: expect.stringMatching(/Two approvals: the sale, then the swap.*You receive at least 31 USDC/),
-  });
+  expect(f.run.state().plainRefund).toBe(31000000n);
+  const terms = rendered(appScreen(f.run.state(), facts, true)).querySelector('[role="status"]');
+  expect(terms?.textContent).toBe(
+    "Two approvals: the sale, then the swap. If the swap fails you hold the USDC and can swap again. You receive at least 31 USDC.",
+  );
+  expect(terms?.querySelector(".token-amount")?.textContent).toBe("31 USDC");
   await f.run.sell(facts);
   expect(f.log.slice(2)).toEqual([["sign", 7]]);
   expect(submit).toHaveBeenCalledOnce();
