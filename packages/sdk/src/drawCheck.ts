@@ -6,6 +6,7 @@ import {
   getBase64Decoder,
   getCompiledTransactionMessageDecoder,
   type Instruction,
+  isSignatureBytes,
   isWritableRole,
   type ReadonlyUint8Array,
   type Transaction,
@@ -36,6 +37,8 @@ import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "./tokenAccount";
 const COMPUTE_BUDGET_PROGRAM = address("ComputeBudget111111111111111111111111111111");
 const ED25519_PROGRAM = address("Ed25519SigVerify111111111111111111111111111");
 const SET_COMPUTE_UNIT_LIMIT = 2;
+// All four builders request 200,000 units. Only joining a seat justifies a larger budget.
+const MAX_PLAIN_DRAW_COMPUTE_UNIT_LIMIT = 200_000;
 export const BUNDLE_COMPUTE_UNIT_LIMIT = 1_000_000;
 
 /**
@@ -156,7 +159,9 @@ export async function verifyDrawTransaction(
 ): Promise<DrawCheckResult> {
   let message: ReturnType<ReturnType<typeof getCompiledTransactionMessageDecoder>["decode"]>;
   try {
-    message = getCompiledTransactionMessageDecoder().decode(transaction.messageBytes);
+    const [decoded, end] = getCompiledTransactionMessageDecoder().read(transaction.messageBytes, 0);
+    if (end !== transaction.messageBytes.length) return no("transaction", "trailing bytes after the message");
+    message = decoded;
   } catch {
     return no("transaction", "the message could not be read");
   }
@@ -174,6 +179,15 @@ export async function verifyDrawTransaction(
     return no("signers", `${header.numSignerAccounts} required signatures, not 2`);
   if (staticAccounts[0] !== expected.player) return no("signers", "the fee payer is not the Player");
   if (staticAccounts[1] !== expected.attestor) return no("signers", "the second signer is not the Attestor");
+
+  if (!sameList(Object.keys(transaction.signatures), [expected.player, expected.attestor])) {
+    return no("signers", "the signature slots must be the Player then the Attestor");
+  }
+  for (const signature of Object.values(transaction.signatures)) {
+    if (signature !== null && !isSignatureBytes(signature)) {
+      return no("signers", "a signature must be exactly 64 bytes");
+    }
+  }
 
   const count = instructions.length;
   const wantedCount = expected.split ? 4 : 3;
@@ -201,6 +215,12 @@ export async function verifyDrawTransaction(
     return no("computeBudget", "the compute budget instruction is not a plain unit limit");
   }
   const units = new DataView(budgetData.buffer, budgetData.byteOffset + 1, 4).getUint32(0, true);
+  if (!expected.split && units > MAX_PLAIN_DRAW_COMPUTE_UNIT_LIMIT) {
+    return no(
+      "computeBudget",
+      `a unit limit of ${units} exceeds the plain Draw limit of ${MAX_PLAIN_DRAW_COMPUTE_UNIT_LIMIT}`,
+    );
+  }
   if (expected.split && units !== BUNDLE_COMPUTE_UNIT_LIMIT) {
     return no(
       "computeBudget",
@@ -239,7 +259,9 @@ export async function verifyDrawTransaction(
     | ReturnType<ReturnType<typeof getDrawInstructionDataDecoder>["decode"]>
     | ReturnType<ReturnType<typeof getDrawCompressedInstructionDataDecoder>["decode"]>;
   try {
-    args = kind.decoder.decode(data);
+    const [decoded, end] = kind.decoder.read(data, 0);
+    if (end !== data.length) return no("instructions", `trailing bytes after the ${kind.name} arguments`);
+    args = decoded;
   } catch {
     return no("instructions", "the draw's data could not be read");
   }
@@ -352,6 +374,9 @@ export async function verifyDrawTransaction(
     if (!join) return no("split", "the instruction after draw is not the seat the Player chose");
     rest = [join];
   }
+  const used = new Set(instructions.flatMap((ix) => [ix.programAddressIndex, ...(ix.accountIndices ?? [])]));
+  const unused = accounts.findIndex((_, index) => !used.has(index));
+  if (unused !== -1) return no("accounts", `message account ${unused} is unused`);
   return checkRoles(message, accounts, expected.player, [derived, ...rest]);
 }
 
