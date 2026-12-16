@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import type { CheckoutApp } from "@/server/checkout/apps";
+import type { SwapAttempt } from "@/server/checkout/issuedTransaction";
 import { type CheckoutPurchase, createCheckoutRoutes, type SaleRead } from "@/server/checkout/routes";
 import { saleFromTransaction } from "@/server/checkout/sale";
 import { openCheckoutStore } from "@/server/checkout/store";
-import type { SwapAttempt } from "@/server/checkout/swapAttempt";
 import compressed from "./fixtures/cnft-delivery-devnet.json";
 import { address, ana, draft, fixture } from "./helpers/tokenCreator";
 
