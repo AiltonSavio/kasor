@@ -1,5 +1,6 @@
 import { NETWORK, type Network, PROBE_ADDRESS } from "../lib/config";
 import type { CoreVerdict } from "../lib/coreShare";
+import { networkHides } from "../lib/hidden";
 import {
   listableMachines,
   listableOwnMachines,
@@ -143,7 +144,7 @@ export async function evaluatePacks(
   let complete = true;
   const rippable = new Set<string>();
   const check = async (pack: Pack) => {
-    const verdict = await verdictOf(pack);
+    const verdict = networkHides(network, "borrow") ? EVERY_CARD : await verdictOf(pack);
     if (verdict === undefined || verdict.shown === undefined) {
       if (options.requireStatus) console.warn("Pack eligibility unavailable", pack.code);
       complete = false;
@@ -215,10 +216,10 @@ type CachedList = {
 };
 const FRESH_MS = 60_000;
 
-/** A pack this server takes as handed over whatever it can lend against: it is the screens' list that is about lending. */
+/** No standard restriction or share estimate when listing every open Pack. */
 const EVERY_CARD: CoreVerdict = { shown: true, method: "unknown" };
 
-/** The packs the screens show: those whose Cards Kasor can lend against. */
+/** The screens apply the lending requirement only where Borrow is offered. */
 const lending: CachedList = { over: {} };
 /** Every pack that is open, for the server's own work (Pack Split, the price of a paid pack). */
 const open: CachedList = { over: { coreVerdict: async () => EVERY_CARD } };

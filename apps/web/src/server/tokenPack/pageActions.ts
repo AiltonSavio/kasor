@@ -1,3 +1,4 @@
+import { networkHides } from "@/lib/hidden";
 import { LENDING_OFFERED } from "@/lib/siteOffers";
 import type { CreatorActions } from "@/lib/tokenPack/community";
 import { supportsTokenSplit } from "@/lib/tokenPack/community";
@@ -20,5 +21,5 @@ export const tokenPageAvailability = (
   lending = LENDING_OFFERED,
 ) => ({
   split: supportsTokenSplit(network),
-  lending,
+  lending: lending && !networkHides(network, "borrow"),
 });

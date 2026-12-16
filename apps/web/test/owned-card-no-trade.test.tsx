@@ -9,7 +9,8 @@ import { fakePorts } from "./helpers/borrow-ports";
 import { createRoot, type Root } from "./helpers/dataRoot";
 import { navigate, RoutedOwnedCard } from "./helpers/routed-owned-card";
 
-vi.mock("../src/components/useHidden", () => ({ useHidden: () => ["perps"] }));
+const hidden = vi.hoisted(() => ({ now: ["perps"] }));
+vi.mock("../src/components/useHidden", () => ({ useHidden: () => hidden.now }));
 vi.mock("../src/lib/data/purchases", () => ({
   usePurchases: () => ({ purchases: [{ card: { address: REVEAL.card.address, final: true } }] }),
 }));
@@ -82,6 +83,7 @@ beforeEach(() => {
   root.client.setQueryData(capabilitiesRead().queryKey, parseCapabilities({ borrowing: true }));
 });
 afterEach(() => {
+  hidden.now = ["perps"];
   act(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
@@ -207,4 +209,18 @@ it("a just-ripped Card with no cached answer waits for the first yes before enab
     await first;
   });
   await vi.waitFor(() => expect(borrowButton()?.disabled).toBe(false));
+});
+
+it("mainnet enables Sell and Keep without Borrow or a trade even with lending enabled", async () => {
+  const { hiddenFor } = await import("../src/lib/hidden");
+  hidden.now = hiddenFor("mainnet");
+  markJustRipped(sessionStorage, REVEAL.card.address, "11111111111111111111111111111111");
+  for (const path of ["/", "/cards/Shanks/trade?tab=perps"]) {
+    act(() => navigate(path));
+    await show();
+    expect(host.textContent).not.toMatch(/borrow|rip again|perps/i);
+    const buttons = [...host.querySelectorAll("button")];
+    expect(buttons.find((b) => b.textContent?.startsWith("Sell for"))?.disabled, "Sell").toBe(false);
+    expect(buttons.find((b) => b.textContent === "Keep")?.disabled, "Keep").toBe(false);
+  }
 });

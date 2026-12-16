@@ -450,6 +450,38 @@ describe("refusals at opening", () => {
     expect(await reply.json()).toMatchObject({ code: "CHECKOUT_OFF" });
   });
 
+  it("mainnet refuses a registered App but opens a public token checkout", async () => {
+    const mainnet = createCheckoutRoutes({
+      network: "mainnet",
+      apps: () => registry,
+      store: openCheckoutStore({ file: join(dir, "mainnet.sqlite"), network: "mainnet" }),
+      now: () => w.now,
+      newId: () => "f".repeat(32),
+      purchaseOf: async () => undefined,
+      purchaseWithCard: async () => undefined,
+      readSale: async () => undefined,
+      readSwap: async () => undefined,
+      depositQuote: () => undefined,
+      buybackPayers: [CC_PAYER],
+      packsOnSale: async () => ["onepiece_25"],
+    });
+    const reply = await mainnet.handle(
+      new Request(`${BASE}/api/checkout/sessions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${KEY}` },
+        body: JSON.stringify({ app: "ben-perps", returnUrl: "https://perps.example/deposit" }),
+      }),
+    );
+    expect(reply.status).toBe(404);
+    const token = await mainnet.handle(
+      new Request(`${BASE}/api/checkout/sessions`, {
+        method: "POST",
+        body: JSON.stringify({ destination: FROG, wallet: ANA }),
+      }),
+    );
+    expect(token.status).toBe(201);
+  });
+
   it("refuses a return address the app did not register, even on the app's own host", async () => {
     for (const returnUrl of [
       "https://evil.example/deposit",

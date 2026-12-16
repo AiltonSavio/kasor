@@ -857,3 +857,27 @@ describe("a pack's name follows its whole stock", () => {
     expect(await asked(uncounted)).toContain("pokemon_1000");
   });
 });
+
+it("lists open mainnet Packs with an empty verdict file", async () => {
+  forgetPackList();
+  vi.stubEnv("CC_PARTNER_KEY", "test-partner-key");
+  const { checkedInVerdict } = await import("../src/server/packCoreVerdicts");
+  const table = { devnet: {}, mainnet: {} };
+  const options = {
+    network: "mainnet" as const,
+    fetchFn: fakeVault([ownMachineAnswer("yu07w_vortex_25", 25), ownMachineAnswer("yu07w_amber_50", 50)])
+      .fetchFn,
+    coreVerdict: async (pack: { code: string }) => checkedInVerdict("mainnet", pack.code, false, table),
+  };
+  try {
+    for (const list of [currentPacks, completePacks]) {
+      expect((await list(options)).map((pack) => pack.code).sort()).toEqual([
+        "yu07w_amber_50",
+        "yu07w_vortex_25",
+      ]);
+    }
+  } finally {
+    forgetPackList();
+    vi.unstubAllEnvs();
+  }
+});

@@ -15,9 +15,11 @@ describe("what a page hides", () => {
     expect(hiddenOn("devnet", undefined)).toEqual([]);
   });
 
-  it("on mainnet uses the country mark alone", () => {
-    expect(hiddenOn("mainnet", page(null))).toEqual([]);
-    expect(hiddenOn("mainnet", page("perps"))).toEqual(["perps"]);
+  it("on mainnet keeps all five choices hidden with or without a country mark", () => {
+    const hidden = ["perps", "predictions", "borrow", "split", "checkout"];
+    expect(hiddenOn("mainnet", page(null))).toEqual(hidden);
+    expect(hiddenOn("mainnet", page("perps"))).toEqual(hidden);
+    expect(borrowUses(hiddenOn("mainnet", undefined))).toBe("");
   });
 });
 
