@@ -16,7 +16,7 @@ The record is one SQLite file per network (`node:sqlite`), opened in exclusive m
 
 ## Consequences
 
-- A server with no `PURCHASE_DB_FILE` sells no packs (`503 PACKS_PAUSED`); Cards can still be sold. Mainnet also needs `PURCHASE_RPC_URL`, a second independent `PURCHASE_RPC_URL_2`, `PURCHASE_BACKUP_DIR`, and a captured treasury account in `PACK_TEMPLATES` (empty until the first mainnet pack is captured and reviewed).
+- A server with no `PURCHASE_DB_FILE` sells no packs (`503 PACKS_PAUSED`); Cards can still be sold. Mainnet also needs `PURCHASE_RPC_URL`, a second independent `PURCHASE_RPC_URL_2`, and `PURCHASE_BACKUP_DIR`. The account a mainnet pack must pay, in `PACK_TEMPLATES`, is read from real finalized mainnet pack payments (`apps/web/test/fixtures/mainnet-pack-cycles.json`).
 - "Nothing was paid" is said only when a complete run of finalized blocks shows the payment did not land and cannot: about 190 RPC requests per provider, a few seconds on a paid RPC, minutes on a public one. Until then the wallet cannot buy another pack. If no proof is possible, a person must look.
 - A stranger who knows a wallet's address can read that it has a pack opening and which Card it gave. Reads are not signed, so a new device needs no wallet prompt to see the Card.
 - Collector Crypt gives no promise that a repeated `openPack` awards once. It did in every case we tried on devnet; the server waits 30 seconds before repeating a call it never heard back from.

@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { CC_API, fallbackRpc, NET, NETWORK, NETWORKS, type Network, WINDOW_SECS } from "@/lib/config";
+import { CC_API, fallbackRpc, NETWORK, NETWORKS, type Network, WINDOW_SECS } from "@/lib/config";
 import { openPacks } from "@/server/packs";
 import { applyCommandFiles } from "./adminFolder";
 import { collectorCrypt, proofRpc, solanaChain } from "./clients";
@@ -23,16 +23,23 @@ const GENESIS: Record<Network, string> = {
   mainnet: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
 };
 
+/**
+ * Mainnet's fee payer and the account a pack pays are read from three finalized pack payments by other wallets (2026-12-16):
+ * `8vUE8aLbdQwHC5tQp9Xye7tTYUBLrLtGQtQERkoKZKkt2FB2rrBpYQe51atcQGBTrzS5tQ43APVSkvuADjJVfsr`,
+ * `2zdhNHP4GZv4i6KZgNQPRgjk9cW3cnPapc7z3MWZTrGmFCL9AkXZ927bWAyAUEutonmWcTtPTWsJNZS3CKx9jT5D`,
+ * `4E3vjA2rFzkVXCjGPusPrgUfmeMuMprh6fqPBzrQduVxQYepBto1DnyR7EJfTvNqX24T21sNnCrZjD6hhfB9KYjU`
+ * (test/fixtures/mainnet-pack-cycles.json). Each pays `D9CE…uzQZk`, Collector Crypt's USDC account, owned by the gacha wallet.
+ */
 export const PACK_TEMPLATES: Record<Network, PackTemplate> = {
   devnet: {
     feePayer: "A4ahkivAG4NoZAE8Sy4qv8nn2DU9yoXRQcttuCeGtTJv",
-    usdcMint: NET.usdcMint,
+    usdcMint: NETWORKS.devnet.usdcMint,
     treasuries: ["9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq"],
   },
   mainnet: {
     feePayer: "GachaNgyXTU3zFogQ8Z5jR2BLXs8215X2AtEH18VxJq3",
-    usdcMint: NET.usdcMint,
-    treasuries: [],
+    usdcMint: NETWORKS.mainnet.usdcMint,
+    treasuries: ["D9CEogjHA6CpS12F8St9zpSco7pQKJB5uR1RqDsuzQZk"],
   },
 };
 
@@ -141,7 +148,6 @@ export function missingSetting(env: NodeJS.ProcessEnv, network: Network): string
     if (!existsSync(env.PURCHASE_DB_FILE) && env.PURCHASE_DB_INIT !== "1") {
       return "the purchase file does not exist and PURCHASE_DB_INIT is not 1";
     }
-    if (PACK_TEMPLATES.mainnet.treasuries.length === 0) return "no mainnet treasury has been captured";
   }
   return undefined;
 }

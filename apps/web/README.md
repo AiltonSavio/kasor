@@ -602,8 +602,8 @@ median and high only. The better, equal and worse probabilities require every qu
 no swap. Quotes include route impact, exclude network costs and expire after a minute.
 
 On the Node purchase server set `CHECKOUT_DB_FILE` and configure CoinGecko as above. The registered
-App registry is optional for personal checkouts. Mainnet checkouts remain off until an authorized
-buyback payer is known. Devnet sales end in USDC. No lending pool is needed.
+App registry is optional for personal checkouts. Mainnet's buyback payer is read from real mainnet sales, so a
+mainnet server opens checkouts once it sets `CHECKOUT_DB_FILE`. Devnet sales end in USDC. No lending pool is needed.
 
 At `/token-pack/preview`, enter the mint, open Edit page, then choose Packs and publish.
 Use a wallet that can sign messages to save, publish, unpublish or reopen Your tokens to see
