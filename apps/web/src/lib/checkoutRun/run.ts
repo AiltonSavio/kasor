@@ -1,6 +1,6 @@
-import { CheckoutRefused, type IssuedSwap } from "../checkout/api";
 import type { CheckoutCard, PublicSessionView } from "../checkout/session";
 import { walletDeclined } from "../rpcRetry";
+import { registerSale, saleIssue, submitIssued } from "./lifecycle";
 import type { CheckoutPorts } from "./ports";
 import type { CheckoutState, Offer } from "./session";
 import { SALE_DECLINED } from "./words";
@@ -45,10 +45,7 @@ export async function submitSale(
   try {
     await chain.sell(card.address, buyback, async (signature) => {
       const answer = await server.sold(id, signature, secret, token ? "token" : "usdc");
-      await cache.cancel();
-      cache.put(answer.session);
-      if (answer.session.salePending !== signature)
-        throw new Error("The sale was not submitted. Check your checkout before trying again.");
+      await registerSale(cache, signature, answer);
       cache.remember(signature);
       saved = true;
     });
@@ -67,11 +64,8 @@ async function combinedSale(
 ): Promise<"sent" | "stop" | "two"> {
   const { server, cache, wallet } = ports;
   if (!wallet) return "stop";
-  let issued: IssuedSwap;
-  try {
-    issued = await server.sellQuote(id, secret);
-  } catch (error) {
-    if (!(error instanceof CheckoutRefused && error.code === "SALE_SWAP_UNFIT")) throw error;
+  const issued = await saleIssue(() => server.sellQuote(id, secret));
+  if (!issued) {
     change({ twoApprovals: true });
     return "two";
   }
@@ -82,16 +76,17 @@ async function combinedSale(
     change({ warned: true, notice: { pays, shown, decimals: offer.about.decimals } });
     return "stop";
   }
-  let signed: Uint8Array;
+  let sent: PublicSessionView | undefined;
   try {
-    signed = await wallet.sign(issued.transaction);
+    sent = await submitIssued(wallet, issued.transaction, active, (signed) =>
+      server.sendSale(id, secret, signed),
+    );
   } catch (error) {
     if (!walletDeclined(error)) throw error;
     change({ notice: SALE_DECLINED });
     return "stop";
   }
-  if (!active()) return "stop";
-  const sent = await server.sendSale(id, secret, signed);
+  if (!sent) return "stop";
   await cache.cancel();
   cache.put(sent);
   if (sent.salePending) cache.remember(sent.salePending);

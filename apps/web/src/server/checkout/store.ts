@@ -85,6 +85,7 @@ type SessionBase = {
 /** One App's checkout: the App opened it with its key, and only that key reads its receipt. */
 export type AppSession = SessionBase & {
   kind: "app";
+  saleReported?: boolean;
   app: string;
   reference: string | null;
   returnUrl: string;
@@ -413,6 +414,9 @@ function toSession(r: Row): StoredSession {
   return {
     ...base,
     kind: "app",
+    ...(base.saleSignature
+      ? { saleReported: r.pending_sale_valid_until === null && base.swap?.signature !== base.saleSignature }
+      : {}),
     app: String(r.app),
     reference: str(r.reference),
     returnUrl: String(r.return_url),
@@ -822,7 +826,10 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
     ): boolean {
       return change(
         s,
-        "ended = 'sold', ended_at = ?, sale_signature = ?, sale_amount = ?, sale_slot = ?, swap_signature = ?, " +
+        // A finalized App sale keeps its issued block height in the sale field. A report clears its estimated
+        // height. A later swap can then replace every swap field without losing the sale's origin.
+        "pending_sale_valid_until = CASE WHEN kind = 'app' THEN pending_swap_valid_until END, " +
+          "ended = 'sold', ended_at = ?, sale_signature = ?, sale_amount = ?, sale_slot = ?, swap_signature = ?, " +
           "swap_mint = ?, swap_amount = ?, swap_decimals = ?, swap_issued = NULL, pending_swap = NULL, " +
           "pending_swap_valid_until = NULL, pending_swap_bytes = NULL, updated_at = ?",
         [

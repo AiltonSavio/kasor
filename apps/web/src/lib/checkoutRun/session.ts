@@ -6,6 +6,7 @@ import { walletDeclined } from "../rpcRetry";
 import { afterSale } from "./afterSale";
 import { type CardReads, cardView } from "./card";
 import { journeyScreen } from "./journey";
+import { sessionRun, submitIssued } from "./lifecycle";
 import type { CheckoutPorts } from "./ports";
 import { canChoose, submitSale } from "./run";
 import { checkoutShelf } from "./shelf";
@@ -31,20 +32,21 @@ export type CheckoutState = {
 
 export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } = {}) {
   const { cache, server, wallet, clock, swapsLive } = ports;
-  let left = false;
+
   let onProceeds: (() => void) | undefined;
-  let state: CheckoutState = { session: cache.current(), twoApprovals: false, quoted: false };
+  const core = sessionRun<PublicSessionView, CheckoutState>(cache, {
+    session: cache.current(),
+    twoApprovals: false,
+    quoted: false,
+  });
   let sequence = 0;
-  const listeners = new Set<() => void>();
-  let unwatch: (() => void) | undefined;
   let stopTimer: (() => void) | undefined;
   const change = (patch: Partial<CheckoutState>) => {
-    state = { ...state, ...patch };
-    if (!state.quote) {
+    core.change(patch);
+    if (!core.state().quote) {
       stopTimer?.();
       stopTimer = undefined;
     }
-    for (const listener of listeners) listener();
   };
   const fail = (error: unknown, swap = false) => {
     if (error instanceof CheckoutRefused && error.code === "WRONG_SECRET") {
@@ -56,16 +58,17 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
     change({ notice: swap ? `${message} ${USDC_STAYS}` : message });
   };
   function tick() {
+    const state = core.state();
     if (!state.quote) return;
     const seconds = Math.ceil((state.quote.expires - clock.now()) / 1000);
     if (seconds <= 0) change({ quote: undefined, notice: QUOTE_EXPIRED });
     else if (seconds !== state.seconds) change({ seconds });
   }
   const journey = (facts?: { cardHeld?: boolean; buyback?: bigint; failed?: string }) =>
-    journeyScreen({ session: state.session, holdsSecret: !!cache.secret(), swapsLive, ...facts });
+    journeyScreen({ session: core.state().session, holdsSecret: !!cache.secret(), swapsLive, ...facts });
   function observe() {
     const session = cache.current();
-    if (session === state.session) return;
+    if (session === core.state().session) return;
     if (session) cache.receipt(session);
     const was = journey().kind;
     change({ session, ...(session?.salePending ? { notice: undefined } : {}) });
@@ -73,8 +76,8 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
     void proceed();
   }
   async function proceed() {
-    const { pressed, quote, quoted, approved, busy } = state;
-    if (left) return;
+    const { pressed, quote, quoted, approved, busy } = core.state();
+    if (!core.active()) return;
     const screen = journey();
     // The sale already has its approval. Only the session secret authorizes Keep USDC.
     if (onProceeds && screen.kind === "swap" && screen.canDecide && !screen.usdcKept) {
@@ -83,7 +86,7 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
       if (onProceeds === keep) onProceeds = undefined;
       return;
     }
-    if (!pressed || !wallet || wallet.address !== state.session?.wallet) return;
+    if (!pressed || !wallet || wallet.address !== core.state().session?.wallet) return;
     const step = afterSale({
       intent: "token",
       journey: screen,
@@ -111,9 +114,9 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
     }
   }
   async function ask(): Promise<void> {
-    const session = state.session;
+    const session = core.state().session;
     const secret = cache.secret();
-    if (left || !session || !secret || state.busy || journey().kind !== "swap") return;
+    if (!core.active() || !session || !secret || core.state().busy || journey().kind !== "swap") return;
     change({ busy: "quoting", notice: undefined, quoted: true });
     try {
       const issued = await server.swapQuote(session.id, secret);
@@ -122,7 +125,7 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
       cache.put(issued.session);
       change({ quote: { ...issued, id: ++sequence, expires }, seconds });
       tick();
-      if (state.quote && listeners.size && !stopTimer) stopTimer = clock.everySecond(tick);
+      if (core.state().quote && core.watching() && !stopTimer) stopTimer = clock.everySecond(tick);
     } catch (error) {
       fail(error);
     } finally {
@@ -131,10 +134,10 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
     await proceed();
   }
   async function swap() {
-    const { session, quote, busy } = state;
+    const { session, quote, busy } = core.state();
     const secret = cache.secret();
     if (
-      left ||
+      !core.active() ||
       !session ||
       !secret ||
       !wallet ||
@@ -147,9 +150,11 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
     if (quote.expires <= clock.now()) return tick();
     change({ busy: "swapping", notice: undefined });
     try {
-      const signed = await wallet.sign(quote.transaction);
-      if (left) return;
-      cache.put(await server.sendSwap(session.id, secret, signed));
+      const sent = await submitIssued(wallet, quote.transaction, core.active, (signed) =>
+        server.sendSwap(session.id, secret, signed),
+      );
+      if (!sent) return;
+      cache.put(sent);
       change({ quote: undefined });
     } catch (error) {
       if (walletDeclined(error)) return change({ notice: SWAP_DECLINED });
@@ -164,19 +169,20 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
     }
   }
   function ownSession() {
-    const { session, busy } = state;
-    return !left && !busy && wallet?.current() && session?.wallet === wallet.address ? session : undefined;
+    const { session, busy } = core.state();
+    return core.active() && !busy && wallet?.current() && session?.wallet === wallet.address
+      ? session
+      : undefined;
   }
   async function keepChoice(choice: "card" | "usdc" | "proceeds") {
     const usdc = choice !== "card";
-    const session = choice === "proceeds" ? state.session : ownSession();
+    const session = choice === "proceeds" ? core.state().session : ownSession();
     const secret = cache.secret();
     if (!session || !secret || (usdc ? journey().kind !== "swap" : !canChoose(session))) return false;
     change({ busy: usdc ? "keeping-usdc" : "keeping", notice: undefined, quote: undefined });
     try {
       const kept = await (usdc ? server.keepUsdc : server.keep)(session.id, secret);
-      await cache.cancel();
-      cache.put(kept);
+      await core.publish(kept);
       observe();
       if (usdc ? !kept.usdcKept : kept.state !== "kept") return false;
       onProceeds = undefined;
@@ -195,22 +201,15 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
   }
   const keepUsdc = () => keepChoice("usdc");
   function whenProceedsArrive(keep: () => void) {
-    if (left) return;
+    if (!core.active()) return;
     onProceeds = keep;
     void proceed();
   }
-  const shelf = checkoutShelf(
-    ports,
-    () => state,
-    change,
-    fail,
-    journey,
-    () => !left,
-  );
+  const shelf = checkoutShelf(ports, core.state, change, fail, journey, core.active);
   const run = {
     shelf,
     journey,
-    state: () => state,
+    state: core.state,
     keep: () => keepChoice("card"),
     keepUsdc,
     whenProceedsArrive,
@@ -247,30 +246,33 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
       }
     },
     subscribe(listener: () => void) {
-      left = false;
-      listeners.add(listener);
-      if (!unwatch) {
-        unwatch = cache.watch(observe);
-        if (state.session) cache.receipt(state.session);
-        observe();
-        tick();
-        if (state.quote && !stopTimer) stopTimer = clock.everySecond(tick);
-      }
-      return () => {
-        listeners.delete(listener);
-        if (!listeners.size) {
-          left = true;
-          unwatch?.();
-          unwatch = undefined;
+      return core.subscribe(
+        listener,
+        observe,
+        () => {
+          const session = core.state().session;
+          if (session) cache.receipt(session);
+          observe();
+          tick();
+          if (core.state().quote && !stopTimer) stopTimer = clock.everySecond(tick);
+        },
+        () => {
           stopTimer?.();
           stopTimer = undefined;
-        }
-      };
+        },
+      );
     },
     async sell(offer: Offer) {
-      const { session, busy, twoApprovals, warned } = state;
+      const { session, busy, twoApprovals, warned } = core.state();
       const secret = cache.secret();
-      if (left || !canChoose(session) || busy || !secret || !wallet || wallet.address !== session.wallet)
+      if (
+        !core.active() ||
+        !canChoose(session) ||
+        busy ||
+        !secret ||
+        !wallet ||
+        wallet.address !== session.wallet
+      )
         return false;
       onProceeds = undefined;
       cache.chooseToken();
@@ -281,7 +283,7 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
           twoApprovals,
           warned: !!warned,
           change,
-          active: () => !left,
+          active: core.active,
         });
       } catch (error) {
         fail(error);
@@ -300,6 +302,7 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
   return {
     ...run,
     card(facts: CardReads) {
+      const state = core.state();
       const view = cardView(state, ports, facts);
       const { choices, held, offer, sold } = view;
       const { card, buyback } = facts;
@@ -307,7 +310,7 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
       return {
         ...view,
         sync(onSold: () => void) {
-          if (left || !session || !sold || session !== state.session) return;
+          if (!core.active() || !session || !sold || session !== core.state().session) return;
           cache.facts(session, card, sold);
           if (visit.notified === card) return;
           visit.notified = card;
