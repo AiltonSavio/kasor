@@ -206,8 +206,14 @@ export function checkoutRoutes(
               : undefined;
           },
         });
-    } catch {
-      console.warn(JSON.stringify({ level: "warn", msg: "community-pages-off" }));
+    } catch (error) {
+      console.warn(
+        JSON.stringify({
+          level: "warn",
+          msg: "community-pages-off",
+          reason: error instanceof Error ? error.message : String(error),
+        }),
+      );
     }
     const routes = createCheckoutRoutes({
       pagesUnavailable: !!env.TOKEN_PACK_ORIGIN && !community,

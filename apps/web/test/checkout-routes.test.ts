@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
@@ -719,15 +720,12 @@ it.each([
   await pair.checkRecords(id);
 });
 
-it("answers 404 for both a quote and a send on another network", async () => {
-  const { id, secret } = await revealed();
-  routes = createCheckoutRoutes({
-    ...depsOf(),
-    network: "mainnet",
-    store: openCheckoutStore({ file: join(dir, "checkout.sqlite"), network: "mainnet" }),
-  });
-  for (const action of ["swap-quote", "swap"])
-    expect(
-      await call("POST", `/api/checkout/sessions/${id}/${action}`, { secret, signedTransaction: "AQ==" }),
-    ).toMatchObject({ status: 404, body: { code: "NOT_FOUND" } });
+it("refuses to open a devnet checkout on mainnet before quoting or sending and leaves its bytes unchanged", async () => {
+  await revealed();
+  const file = join(dir, "checkout.sqlite");
+  const before = readFileSync(file);
+  expect(() => openCheckoutStore({ file, network: "mainnet" })).toThrow(
+    new Error("The checkout file holds devnet rows; this server is mainnet"),
+  );
+  expect(readFileSync(file).equals(before)).toBe(true);
 });

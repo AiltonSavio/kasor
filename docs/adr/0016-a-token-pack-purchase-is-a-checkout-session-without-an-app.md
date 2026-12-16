@@ -115,3 +115,26 @@ This changes neither settlement nor payouts.
 Before a cutover, inventory the origin's pages file read-only. Group by network and
 mint, retain IDs, owners and revisions privately, and check older retired links against
 visits and reservations. Keep the original databases together. No rows need migrating.
+
+## Network stamps and checkout rollback
+
+Checkout version 6 and creator pages version 1 store the network in SQLite's
+`application_id` header (KASD for devnet, KASM for mainnet). Before adoption the
+schema must match its version and every session or page must belong to the
+opening server's network. An empty file takes that server's network. A matching
+stamp is accepted at the stamp step. A mixed file is refused on both networks.
+
+Each migration takes a verified snapshot at `<file>.vN.<UTC timestamp>.bak`.
+For a rollback from checkout v6 to v5, stop the server. Run this transaction
+on the current checkout file, then start the old build.
+
+```sql
+BEGIN IMMEDIATE;
+PRAGMA user_version = 5;
+PRAGMA application_id = 0;
+COMMIT;
+```
+
+Keep the current sessions. Restoring the v5 snapshot would lose writes since
+the upgrade. The next v6 start takes another snapshot and stamps the file again.
+The creator page tables are unchanged and the old page reader ignores the header.
