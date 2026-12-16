@@ -1,12 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useRef } from "react";
-import { type CardChoices, cardChoices } from "@/lib/checkout/cardChoices";
+import { type ReactNode, useEffect } from "react";
 import type { SellFor } from "@/lib/checkout/sellFor";
-import { soldSale } from "@/lib/checkout/soldSale";
-import { saleWords } from "@/lib/checkoutRun/words";
-import { browserStore, recordSaleFacts } from "@/lib/history";
 import { CARDS } from "@/lib/routes";
 import { Button } from "../Button";
 import type { AmountToken } from "../TokenAmount";
@@ -92,27 +88,9 @@ export function useCardCheckout({
 }) {
   const router = useRouter();
   const { openConnect, wallet } = useWallet();
-  const after = useCheckoutChoices({ id: session });
-  const s = after.session;
-  const sale = after.tokenSale;
-  const othersCheckout = s !== undefined && wallet !== undefined && s.wallet !== wallet.address;
-  const choices: CardChoices = finding
-    ? { kind: "waiting" }
-    : session && !othersCheckout
-      ? cardChoices(after.journey, card)
-      : { kind: "own" };
-  const kept = choices.kind === "choose" && choices.kept === true;
-
-  const journey = after.journey;
-
-  const sold = choices.kind === "sold";
-  // A cached receipt can be present on the first render, including when React replays mount effects.
-  const notified = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    if (!sold || notified.current === card) return;
-    notified.current = card;
-    onSold();
-  }, [sold, card, onSold]);
+  const after = useCheckoutChoices({ id: session }).card(card, finding);
+  const { choices, words, sold: soldFacts } = after;
+  useEffect(() => after.sync(onSold), [after, onSold]);
 
   const sell = (wants: SellFor) => {
     if (!wallet) return openConnect();
@@ -120,20 +98,6 @@ export function useCardCheckout({
     else after.moves.sell();
   };
 
-  const canDecide = choices.kind === "choose" && choices.canDecide && !after.wrongWallet;
-  const words = saleWords({
-    ...after.state,
-    choices,
-    offer: sale,
-    settled: after.tokenSaleSettled,
-    finding,
-    secret: !!after.secret,
-    wrongWallet: after.wrongWalletNotice,
-    creatorCan: after.creatorCan,
-    chosen: after.chosen,
-    otherBusy: after.busy,
-    saleNotice: after.notice ?? after.saleNotice,
-  });
   const notice =
     typeof words.notice === "object"
       ? shortSwapNotice({
@@ -155,32 +119,9 @@ export function useCardCheckout({
           },
           onSell: () => sell("usdc"),
           onSellForToken: () => sell("token"),
-          keepFirst: async () => kept || (canDecide && after.keep()),
+          keepFirst: after.keepFirst,
         }
       : undefined;
-
-  // The sold screen's facts: what the sale paid, what she got, and the token page she rips on next.
-  const soldFacts =
-    choices.kind === "sold"
-      ? soldSale({
-          journey,
-          chosen: after.chosen,
-          token:
-            after.token && s?.destination
-              ? {
-                  mint: s.destination,
-                  symbol: after.token.symbol,
-                  name: after.token.name,
-                  ...(after.token.image ? { image: after.token.image } : {}),
-                }
-              : undefined,
-        })
-      : undefined;
-
-  // Kept with the Card's Sold history, so it says what this screen says.
-  useEffect(() => {
-    if (soldFacts && s?.wallet) recordSaleFacts(browserStore(), s.wallet, card, soldFacts);
-  }, [soldFacts, s?.wallet, card]);
 
   // The swap still to approve: drawn on the sold screen, under what the sale paid.
   const swap: SwapStep | undefined =

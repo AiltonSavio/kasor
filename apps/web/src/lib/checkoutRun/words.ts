@@ -20,14 +20,13 @@ export type SaleView = CheckoutState & {
   wrongWallet?: string;
   creatorCan?: string;
   chosen?: SellFor;
-  otherBusy?: string;
   saleNotice?: string;
 };
 
 export function saleWords(view: SaleView) {
   const { session, twoApprovals, choices, quote } = view;
   const { offer, finding } = view;
-  const busy = view.busy ?? view.otherBusy;
+  const busy = view.busy;
   const selling = choices.kind === "selling" || choices.kind === "sold" || busy === "selling";
   const canDecide = choices.kind === "choose" && choices.canDecide && !view.wrongWallet;
   return {

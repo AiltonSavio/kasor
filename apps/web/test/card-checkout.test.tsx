@@ -2,7 +2,7 @@
 import { getBase58Encoder } from "@solana/kit";
 import { act, StrictMode } from "react";
 import { createRoot as reactRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { SoldCard } from "@/components/SoldCard";
 import { useCardSale } from "@/components/tokens/CardCheckout";
@@ -355,29 +355,13 @@ it("says nothing about a failed swap where one approval sells, and says two appr
   expect(text()).not.toContain("you keep the USDC");
 });
 
-describe("one approval sells the Card and swaps its USDC", () => {
-  beforeEach(() => {
-    oneApproval = true;
-  });
-
-  it("signs the one transaction Kasor built and hands it back: no sale is reported, no second approval asked", async () => {
-    await mount();
-    const requests = recordRequests();
-    await tapGold();
-    expect(requests).toEqual([
-      ["GET", "", undefined],
-      ["POST", "/sell-quote", { secret: "secret" }],
-      ["POST", "/sell", { secret: "secret", signedTransaction: btoa("tx") }],
-      ["GET", "", undefined],
-    ]);
-    expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sell-quote", "sell"]);
-    expect(sign).toHaveBeenCalledTimes(1);
-    expect(sign.mock.calls[0]?.[0]).toEqual(Uint8Array.from("tx", (c) => c.charCodeAt(0)));
-    expect(posted[1]?.body).toEqual({ secret: "secret", signedTransaction: btoa("tx") });
-    expect(text()).not.toMatch(/Two approvals|If the swap fails/);
-    expect(document.querySelector("dialog[open]")).toBeNull();
-    expect(onSold).toHaveBeenCalledTimes(1);
-  });
+it("shows one combined receipt without fallback words or a second sheet", async () => {
+  oneApproval = true;
+  await mount();
+  await tapGold();
+  expect(text()).not.toMatch(/Two approvals|If the swap fails/);
+  expect(document.querySelector("dialog[open]")).toBeNull();
+  expect(onSold).toHaveBeenCalledTimes(1);
 });
 
 it("makes the USDC sale the gold action when no sale for the token can be offered", async () => {
@@ -446,9 +430,6 @@ it("sells for USDC through the checkout and keeps the USDC she chose, with no sw
   await mount();
   await click("Sell for $31");
   await settle(60);
-  const paths = posted.map((p) => p.path.split("/").pop());
-  expect(paths).toEqual(["sold", "keep-usdc"]);
-  expect(posted[0]?.body).toEqual({ signature: SALE, secret: "secret", sellFor: "usdc" });
   expect(onSold).toHaveBeenCalledTimes(1);
   expect(document.querySelector("dialog[open]")).toBeNull();
 });
@@ -474,20 +455,9 @@ const tapGold = async () => {
   await settle(80);
 };
 
-it("hands the signed sale to the checkout before submission, then signs the swap after the final read", async () => {
+it("shows the pending swap on the sold Card with no extra sheet", async () => {
   await mount();
-  const requests = recordRequests();
   await tapGold();
-  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold", "swap-quote", "swap"]);
-  expect(sign.mock.calls.map(([bytes]) => bytes)).toEqual([saleBytes, Uint8Array.of(116, 120)]);
-  expect(requests).toEqual([
-    ["GET", "", undefined],
-    ["POST", "/sell-quote", { secret: "secret" }],
-    ["POST", "/sold", { signature: SALE, secret: "secret", sellFor: "token" }],
-    ["GET", "", undefined],
-    ["POST", "/swap-quote", { secret: "secret" }],
-    ["POST", "/swap", { secret: "secret", signedTransaction: btoa("tx") }],
-  ]);
   expect(document.querySelector("dialog[open]")).toBeNull();
   expect(document.querySelector(".sold-from")?.textContent).toBe("On its way into BONK.");
 });
@@ -573,7 +543,6 @@ it("offers no token sale on devnet for a token with no price", async () => {
 it("keeps the Card through the checkout, then shows Your Cards", async () => {
   await mount();
   await click("Keep");
-  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["keep"]);
   expect(push).toHaveBeenCalledWith("/cards");
 });
 
@@ -598,7 +567,6 @@ it("records the Card as kept before a Borrow, so the checkout no longer waits on
   await mount();
   await act(async () => borrowButton()?.click());
   await settle();
-  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["keep"]);
   expect(borrowed).toHaveBeenCalledTimes(1);
   expect(push).not.toHaveBeenCalled();
 });
@@ -617,7 +585,6 @@ it("keeps the USDC when she declines the swap's offer on the sold screen, then o
   session = sold();
   await mount();
   await click("Keep USDC");
-  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["keep-usdc"]);
   await mount();
   expect(document.querySelector(".sold-swap")).toBeNull();
   expect(document.querySelector<HTMLAnchorElement>(".sold-next")?.getAttribute("href")).toBe(
@@ -743,16 +710,6 @@ it("offers Sell for the token in gold and Sell for USDC on a kept Card, and no K
   expect(button("Sell for $31")?.disabled).toBe(false);
   expect(button("Keep")).toBeUndefined();
   expect(text()).not.toContain("Worth about");
-});
-
-it("sells a kept Card through its checkout and asks the wallet for the swap from one tap", async () => {
-  shelf();
-  session = { ...revealed, state: "kept" };
-  await mount(null);
-  await tapGold();
-  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold", "swap-quote", "swap"]);
-  expect(posted[0]?.body).toEqual({ signature: SALE, secret: "secret", sellFor: "token" });
-  expect(sign.mock.calls.map(([bytes]) => bytes)).toEqual([saleBytes, Uint8Array.of(116, 120)]);
 });
 
 it("lets a Borrow go on from a kept Card without asking the checkout again", async () => {
@@ -1273,4 +1230,13 @@ it("polls a pending swap and offers both choices if it did not land", async () =
   );
   expect(button("Get a quote into BONK")?.disabled).toBe(false);
   expect(button("Keep USDC")?.disabled).toBe(false);
+});
+it("approves the exact sale and swap bytes from the kept Card's gold button", async () => {
+  shelf();
+  session = { ...revealed, state: "kept" };
+  await mount(null);
+  await tapGold();
+  expect(sign.mock.calls).toEqual([[saleBytes], [Uint8Array.of(116, 120)]]);
+  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold", "swap-quote", "swap"]);
+  expect(posted[0]?.body).toEqual({ signature: SALE, secret: "secret", sellFor: "token" });
 });

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { PublicSessionView } from "@/lib/checkout/session";
-import { openingStep, type ShelfFacts, shelfStep } from "@/lib/checkout/shelfStep";
 import { TIMED_OUT } from "@/lib/checkout/tokenJourney";
+import { openingStep, type ShelfFacts, shelfStep } from "@/lib/checkoutRun/shelfStep";
 import { UNCONFIRMED } from "@/lib/flow";
 
 const ana = "D5NeN4JMo5V626KzVop1qZ66HQnCEGVCdt7rCvJ6AKzD";

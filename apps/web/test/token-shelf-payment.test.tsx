@@ -12,7 +12,6 @@ import { checkoutInputRead } from "@/lib/data/checkout";
 import type { Pack } from "@/lib/packs";
 import { NEUTRAL_SEAL } from "@/lib/tokenMedallion";
 import type { Published } from "@/lib/tokenPack/community";
-import type { AppWallet } from "@/lib/wallet/types";
 import homePacks from "./fixtures/home/packs.json";
 import { BEN_REPORT } from "./fixtures/token-pay";
 import { createRoot, type Root } from "./helpers/dataRoot";
@@ -26,7 +25,10 @@ const id = "a".repeat(32);
 const SOL = "SOL-mint";
 const WSOL = "So11111111111111111111111111111111111111112";
 const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
-const sign = vi.fn(async (transaction: Uint8Array) => transaction);
+const sign = vi.fn(async (transaction: Uint8Array) => {
+  if (transaction[0] === 7) throw new Error("Pack payment failed.");
+  return transaction;
+});
 const wallet = {
   name: "Ben",
   address: address(BEN_REPORT.wallet),
@@ -39,11 +41,7 @@ let connected: boolean;
 const net = vi.hoisted(() => ({ swapsLive: true }));
 let balance: bigint;
 let balanceReads: number;
-let reportReads: number;
-/** The Packs Kasor lists: a test may change them while a payment is reserved. */
 let listed: Pack[];
-/** The token's Pack report, as the server answers it (or a whole Response). */
-let report: () => unknown;
 let verdicts: () => unknown;
 let page: Published | null;
 let stored: PublicSessionView | undefined;
@@ -99,15 +97,6 @@ vi.mock("@/lib/tokenSwap", async (original) => ({
   },
   swapTransaction: async () => ({ transaction: new Uint8Array(65), lastValidBlockHeight: 42n }),
 }));
-vi.mock("@/lib/flow", async (original) => ({
-  ...(await original<typeof import("@/lib/flow")>()),
-  ripPack: async (payer: AppWallet) => {
-    reserve();
-    await payer.signTransaction(new Uint8Array([7]));
-    throw new Error("Pack payment failed.");
-  },
-}));
-
 const opened = (): PublicSessionView => ({
   id,
   kind: "public",
@@ -118,18 +107,6 @@ const opened = (): PublicSessionView => ({
   packs: [code],
 });
 const soldOut = () => [{ ...pack, tiers: pack.tiers.map((t, i) => (i === 0 ? { ...t, stock: 0 } : t)) }];
-const ownReport = () => ({
-  token: { mint, symbol },
-  checkedAt: Date.now(),
-  swapsLive: net.swapsLive,
-  packs: [
-    {
-      ...pack,
-      franchise: pack.category.label,
-    },
-  ],
-});
-
 const button = (words: string) =>
   [...host.querySelectorAll("button")].find((b) => b.textContent.includes(words) && !b.disabled);
 const wait = async (check: () => boolean) => {
@@ -162,9 +139,7 @@ beforeEach(() => {
   net.swapsLive = true;
   balance = 12_800_000n;
   balanceReads = 0;
-  reportReads = 0;
   listed = [pack];
-  report = ownReport;
   verdicts = () => BEN_REPORT;
   page = null;
   stored = undefined;
@@ -173,6 +148,11 @@ beforeEach(() => {
   reserve = () => {};
   quoteMoves = false;
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url === "/api/cc/generatePack") {
+      reserve();
+      return Response.json({ transaction: "Bw==", purchase: { id: "order" } });
+    }
+    if (url === "/api/purchases/cancel") return Response.json({});
     if (url === "/api/packs") return Response.json({ packs: listed });
     if (url === `/api/tokens/${mint}`)
       return Response.json({ mint, network: "mainnet", symbol, name: symbol, decimals: 9 });
@@ -181,11 +161,6 @@ beforeEach(() => {
     // A creator's page counts its visit.
     if (url === "/api/checkout/pages" && init?.method === "POST" && page) return Response.json({});
     if (url.startsWith("/api/tokens/appearance?") && page) return new Response(null, { status: 404 });
-    if (url === `/api/tokens/${mint}/packs`) {
-      reportReads++;
-      const answer = report();
-      return answer instanceof Response ? answer : Response.json(answer);
-    }
     if (url.startsWith("/api/tokens/verdicts?")) return Response.json(verdicts());
     if (url === "/api/checkout/sessions" && init?.method === "POST") {
       opens.push(JSON.parse(String(init.body)));
@@ -302,19 +277,21 @@ it("keeps the USDC gap when a community payment preference isn't held", async ()
   fetch.mockRestore();
 });
 
-it.each([429, 503, 404])(
-  "rips while the token's own report answers %i: a Rip reads the Pack and the wallet, nothing about the token",
-  async (status) => {
-    report = () => Response.json({ code: "BUSY", error: "Try again later." }, { status });
-    balance = 25_000_000n;
-    await mount();
-    await click("Rip · $");
-    await wait(() => begin.mock.calls.length === 1);
-    expect(opens).toHaveLength(1);
-    expect(reportReads).toBe(0);
-    expect(host.textContent).not.toMatch(/check again|try again|can't be bought/i);
-  },
-);
+it.each([429, 503, 404])("a USDC rip does not depend on the token report (%i)", async (status) => {
+  const request = fetch;
+  const report = vi.fn(() => Response.json({ code: "BUSY", error: "Try again later." }, { status }));
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+    url === `/api/tokens/${mint}/packs` ? report() : request(url, init),
+  );
+  balance = 25_000_000n;
+  await mount();
+  await click("Rip · $");
+  await wait(() => host.textContent.includes("Pack payment failed."));
+  expect(report).not.toHaveBeenCalled();
+  expect(begin).toHaveBeenCalledTimes(1);
+  expect(opens).toHaveLength(1);
+  expect(host.textContent).not.toMatch(/check again|try again|can't be bought/i);
+});
 
 it("limits a SOL Pack to SOL and USDC even when Ben holds other tokens", async () => {
   await mount();
