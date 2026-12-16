@@ -1,9 +1,7 @@
-import type { FixtureAnswer } from "@/lib/homeFixture";
+import type { FixtureAnswer } from "@/app/dev/fixtureFetch";
 import { PM_NOW } from "@/lib/pm/fixtureMarkets";
 import type { TokenTicker } from "@/lib/tokenTicker";
 import home from "../../../../../test/fixtures/home/packs.json";
-import board from "./pack-or-pump-board.json";
-import coins from "./pack-or-pump-coins.json";
 
 export const fixtureCardAddress = "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V";
 const prices: Record<string, string> = { "SOL-USD": "150", "BTC-USD": "95000", "ETH-USD": "3200" };
@@ -55,10 +53,4 @@ export function screenFixtureAnswer(path: string, url: string): FixtureAnswer | 
     return { json: { ...ticker, image: "/dev/token-logos/round.png" } };
   if (screen.startsWith("card-checkout-") && pathname === `/api/tokens/${ticker.mint}/ticker`)
     return { json: ticker };
-
-  if (screen.startsWith("pack-page")) {
-    if (pathname === "/api/coins/trending") return { json: { coins: coins.trending } };
-    if (pathname === "/api/pack-or-pump") return { json: { ...board, state: "loaded" } };
-    if (pathname === "/api/attest/capabilities") return { json: { borrowing: true } };
-  }
 }

@@ -1,4 +1,7 @@
-Phone-first web app: the pack, the Reveal and the live Card (tickets 11 to 13).
+Kasor opens on token Discovery at `/`. Find a Solana token, choose a Pack on its page and rip it to see the Card.
+
+Shared links to `/packs/<code>`, `/packs/<code>/pack-or-pump` and `/packs/<code>/split` go to Discovery.
+A split link from a published token page includes the token and page context and opens Pack Split.
 
 ## Check a wallet
 
@@ -290,7 +293,7 @@ tinted by the Card's tier in CSS: the tint is multiplied into the picture over t
 there before the picture is in. A vault stage (`VaultStage`) and the treasury (`Treasury`) ask for their pictures with
 the page, in the size the window gets (`src/lib/stageArt.ts`; the server sends them as a `Link` header). With a dev
 server up, `BASE_URL=<server> [SHOT_DIR=<folder>] node scripts/check-stage-first-paint.mjs` holds the treasury's
-picture back on a cold cache and checks the stage is dark until it is in, and that the home, Pack and token stages ask
+picture back on a cold cache and checks the stage is dark until it is in, and that the token shelf and its Pack stage ask
 ahead for exactly the pictures they draw, at 390x844 and 1440x900.
 
 **The ribbon after a rip.** The Card's screen gives its ribbon the Destination token it found (`useCardOrigin`'s
@@ -335,8 +338,7 @@ carry CoinGecko's lockup, as below.
 
 ## Pack or Pump (ticket 178)
 
-What $25 did in a pack beside what $25 did in new Solana coins, on its own screen (`/packs/<code>/pack-or-pump`, opened by
-the line under a pack's actions). Nothing on it is bought or swapped; it only reads.
+The read-only fixture at `/dev/screens/pack-or-pump` compares $25 in a Pack with $25 in new Solana coins.
 
 - **The coins** (`src/server/packOrPump/rule.ts`, one function per step, tested on CoinGecko answers recorded on
   2026-12-10): every Solana coin that traded at least $10,000 in its launch hour, bought at the close of that hour and sold
@@ -405,7 +407,7 @@ held. A swap that fails, expires or is declined pays nothing (`swapThenRip` in `
 confirmation is lost may have landed, so no payment follows and the Player is told to check their USDC. If the swap lands
 and the Pack payment does not, the USDC stays in the wallet and Rip pays with it.
 
-Fixture screens: `/dev/screens/pack-page-other-token` and `/dev/screens/token-pay-<state>` (`loading`, `list`, `refused`,
+Payment fixtures at `/dev/screens/token-pay-<state>` (`loading`, `list`, `refused`,
 `none`, `quoting`, `quote`, `thin`, `approving`, `failed`, `unknown`, `error`), from `test/fixtures/token-pay.ts`.
 
 ## Repay with a token you hold (ticket 113, mainnet only)
@@ -528,7 +530,7 @@ the Worker.
 
 **Country blocks**, on mainnet only (`src/server/country.ts`): a visitor from the United States is refused every file of
 the app with one sentence (HTTP 451). A visitor from South Korea is not offered prediction markets: the Worker marks the
-page (`data-hide` on `<html>`), the app leaves the Predictions tab, the home markets, the story and the Borrow sheet's
+page (`data-hide` on `<html>`), the app leaves the Predictions tab, the story and the Borrow sheet's
 choice out, the Predictions screens go to the first screen, and the Attestor refuses a Draw that carries a pm-AMM bet.
 The market and quote APIs still answer, so a bet placed elsewhere can be followed and claimed. Canada and the United
 Kingdom get no perps trade (Phoenix's terms bar them). The devnet sandbox is open to everyone.
@@ -574,11 +576,9 @@ and before mainnet opens, run the page check against the hosted site:
 BASE_URL=https://<hosted> CARDS=<a Card's address> node scripts/check-hosted-pages.mjs
 ```
 
-It opens every Pack page and the Card's page in turn, each with reads its first screen makes (for the Card, one
-through the RPC route its Loan and a Repay use), 200 loads over ten minutes (`LOADS`, `MINUTES`), and fails on any
-5xx, printing Cloudflare's Ray ID for each. In the app, one refused pack list does not show: the read is tried three
-times, and after that the Pack page offers Look again (`scripts/check-pack-list-refused.mjs` holds this in a browser,
-against a dev server).
+It requests each Pack redirect, the Card page and their associated API reads, including the RPC route used for
+Loans and Repay. The default is 200 loads over ten minutes (`LOADS`, `MINUTES`). Any 5xx fails the check and
+prints the Cloudflare Ray ID.
 
 The page check sees only its own requests, and a Worker over its limit refuses some requests and not others. So ask
 Cloudflare too, which counts every visitor's:

@@ -76,16 +76,6 @@
       "waitFor": "html[data-preview-ready] dialog.dialog[open]"
     },
     {
-      "name": "home",
-      "path": "/dev/screens/home",
-      "waitFor": ".pack-info .rip"
-    },
-    {
-      "name": "home-mainnet",
-      "path": "/dev/screens/home-mainnet",
-      "waitFor": ".pack-info .rip"
-    },
-    {
       "name": "owned-empty",
       "path": "/dev/screens/owned-empty",
       "waitFor": ".vault-empty .btn.primary"
@@ -289,14 +279,6 @@
     {
       "name": "terms",
       "path": "/terms"
-    },
-    {
-      "name": "reveal",
-      "path": "/dev/reveal"
-    },
-    {
-      "name": "pack-page",
-      "path": "/dev/screens/pack-page"
     },
     {
       "name": "pack-or-pump",

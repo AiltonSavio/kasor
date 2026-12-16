@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { centreOffset } from "../src/app/dev/guide/guideCentre";
 import { DECLARED_LIMITS, type Limits, SPEC_LIMITS } from "../src/lib/borrow";
 import { NETWORKS } from "../src/lib/config";
-import { centreOffset } from "../src/lib/guideCentre";
 import {
   createGuide,
   guideStepper,

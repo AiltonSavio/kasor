@@ -49,7 +49,7 @@ const NOT_SCREENS = [
   "src/lib/chain.ts",
   "src/lib/claimRead.ts",
   "src/lib/packSplit/reads.ts",
-  "src/lib/homeFixture.ts",
+  "src/app/dev/fixtureFetch.ts",
   "src/app/dev/screens/[name]/fixtureReads.ts",
   "src/lib/pm/positionRead.ts",
   "src/lib/pm/walletHoldings.ts",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fixtureNetwork, fixtureStandsFor } from "../src/lib/devScreens";
+import { fixtureNetwork, fixtureStandsFor } from "../src/app/dev/devScreens";
 import {
   createNavState,
   DESTINATIONS,
@@ -102,7 +102,7 @@ describe("the current tab is marked", () => {
     expect(marks(PREDICTIONS)).toEqual([undefined, undefined, undefined]);
     expect(marks(CARDS)).toEqual([undefined, "page", undefined]);
     expect(marks(cardPath("abc"))).toEqual([undefined, "true", undefined]);
-    expect(marks(packPath("pokemon_50"))).toEqual(["true", undefined, undefined]);
+    expect(marks(packPath("pokemon_50"))).toEqual(["page", undefined, undefined]);
     expect(marks("/token-pack/pages")).toEqual([undefined, undefined, "page"]);
     expect(marks("/token-pack/preview?mint=abc")).toEqual([undefined, undefined, "true"]);
     expect(marks("/tokens/abc")).toEqual(["true", undefined, undefined]);
@@ -190,7 +190,7 @@ describe("a fixture screen stands in for a real one", () => {
       const real = fixtureStandsFor(path);
       return real === undefined ? undefined : tabOf(real);
     };
-    expect(tab("/dev/screens/pack-page-offer")).toBe("packs");
+    expect(tab("/dev/token-page/logo-orange")).toBe("packs");
     expect(tab("/dev/screens/market-sheet")).toBeUndefined();
     expect(tab("/dev/screens/yours")).toBe("cards");
     expect(tab("/dev/screens/owned")).toBe("cards");
@@ -206,11 +206,9 @@ describe("a fixture screen stands in for a real one", () => {
     expect(tab("/dev/creator-entry/found")).toBe("tokens");
   });
 
-  it("the first screen's fixtures stand for it, and one shows it as on mainnet, so the footer is drawn for that network", () => {
-    for (const name of ["home", "home-markets-loading", "home-markets-none", "home-mainnet"])
-      expect(fixtureStandsFor(`/dev/screens/${name}`), name).toBe(HOME);
-    expect(fixtureNetwork("/dev/screens/home-mainnet")).toBe("mainnet");
-    expect(fixtureNetwork("/dev/screens/home")).toBeUndefined();
+  it("the token fixture uses the Packs tab and the site network", () => {
+    expect(fixtureStandsFor("/dev/token-page/logo-orange")).toBe(HOME);
+    expect(fixtureNetwork("/dev/token-page/logo-orange")).toBeUndefined();
     expect(fixtureNetwork("/cards")).toBeUndefined();
     const nav = createNavState();
     const leave = nav.standFor(HOME, "mainnet");
