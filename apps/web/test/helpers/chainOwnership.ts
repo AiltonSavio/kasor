@@ -20,8 +20,10 @@ export function syntheticClassic(mint: string, owner: string) {
       Buffer.concat([Buffer.of(4), bytes(owner), bytes(mint), Buffer.alloc(300)]),
     ),
     null,
+    null,
   ];
 }
+/** The ownership read's answer: wallet, mint, metadata naming `owner`, and no pump.fun curve or fee-sharing config. */
 export const chain =
   (owner: () => string): Rpc =>
   async (_, params) => ({ value: syntheticClassic((params[0] as string[])[1], owner()) });

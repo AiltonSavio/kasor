@@ -199,10 +199,10 @@ it("recovers a paid button Purchase after a signed edit and reset, crediting onl
     customized: (mint) => !!creator.service.current(mint),
     published: (id) => {
       const current = creator.service.published(id);
-      const owner = creator.service.ownerOf(id);
-      if (current && owner)
-        return { revision: current.revision, mint: current.draft.mint, packs: current.draft.packs, owner };
+      if (current)
+        return { revision: current.revision, mint: current.draft.mint, packs: current.draft.packs };
     },
+    owedOwner: (id) => creator.service.owedOwner(id),
   });
   const open = () => call("POST", "/api/checkout/sessions", { wallet, page, source: "button", revision: 1 });
   const start = await open();
@@ -799,7 +799,8 @@ async function partners(forToken = false) {
   let prices = 0;
   routes = createCheckoutRoutes({
     ...deps,
-    published: () => ({ mint: FROG, owner: BEN, revision: 1, packs: perps.packs }),
+    published: () => ({ mint: FROG, revision: 1, packs: perps.packs }),
+    owedOwner: async () => BEN,
     depositQuote: () => async (mint, usdc) => {
       if (++prices === 1) throw Error("price unavailable");
       return price(mint, usdc);

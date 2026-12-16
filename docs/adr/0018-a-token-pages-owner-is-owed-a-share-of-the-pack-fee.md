@@ -23,7 +23,7 @@ $0.125. Neither is ever owed a share of a half Kasor was not paid.
 ## Decision
 
 **Who is owed.** The page's owner at the moment the pack is reserved: the wallet the page then belongs to, which is
-the wallet that published it unless a later wallet proved it owns the token and took the page over. A session opened
+the wallet that published it unless a later wallet proved it owns the token and took the page over. Since ADR 0021, only while that owner still controls the token. A session opened
 directly for a token, with no published page, owes nobody. The rate is one constant, `PAGE_OWNER_SHARE_BPS`, beside
 the App's.
 

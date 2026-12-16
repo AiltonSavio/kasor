@@ -132,7 +132,22 @@ export function useCreatorLists(wallet: AppWallet | undefined, fixture: boolean)
   };
 }
 
-export type Access = "approved" | "denied" | "failed";
+/** Why the server refused a wallet a token's page, in the words the entry screen shows. */
+export type Refusal = { reason: string; words: string; vault?: string };
+export type Access = "approved" | "failed" | Refusal;
+const isRefusal = (v: unknown): v is Refusal =>
+  typeof v === "object" && v !== null && typeof (v as Refusal).words === "string";
+/** What the entry says about an access check. */
+export const accessWords = (access: Access | "checking") =>
+  access === "approved"
+    ? "You can publish"
+    : access === "checking"
+      ? "Checking access…"
+      : access === "failed"
+        ? "Couldn't check access"
+        : access.words;
+/** The words a refusal the server gave no reason for shows. */
+const NOT_OWNER: Refusal = { reason: "not-controller", words: "This wallet doesn't own this token." };
 const accessKey = (wallet: AppWallet, mint: string) =>
   walletRead(wallet.address, "creator-access", NETWORK, mint);
 export function cachedAccess(client: QueryClient, wallet: AppWallet, mint: string): Access | undefined {
@@ -140,8 +155,8 @@ export function cachedAccess(client: QueryClient, wallet: AppWallet, mint: strin
   const current = client.getQueryData<Access>(key);
   if (current) return current;
   try {
-    const value = sessionStorage.getItem(JSON.stringify(key));
-    if (value === "approved" || value === "denied" || value === "failed") return value;
+    const value = JSON.parse(sessionStorage.getItem(JSON.stringify(key)) ?? "null");
+    if (value === "approved" || value === "failed" || isRefusal(value)) return value;
   } catch {}
 }
 const designKey = (wallet: AppWallet, mint: string) => communityKey(wallet.address, "design", NETWORK, mint);
@@ -166,7 +181,7 @@ export function checkAccess(
     queryFn: async () => {
       let result: Access = "failed";
       try {
-        type Decision = { verified: boolean; design?: Owned; pages?: SavedPage[] };
+        type Decision = { verified: boolean; refusal?: Refusal; design?: Owned; pages?: SavedPage[] };
         const signedPages = client.getQueryData<PageList>(pageListKey(wallet.address))?.pages;
         const response: Decision =
           (previous && previous !== "failed") || signedPages?.some((page) => page.mint === mint && page.owned)
@@ -190,14 +205,47 @@ export function checkAccess(
         if (Array.isArray(response.pages)) {
           holdList(client, wallet.address, response.pages);
         }
-        if (typeof response.verified === "boolean") result = response.verified ? "approved" : "denied";
+        if (typeof response.verified === "boolean")
+          result = response.verified
+            ? "approved"
+            : isRefusal(response.refusal)
+              ? response.refusal
+              : NOT_OWNER;
       } catch {}
-      try {
-        sessionStorage.setItem(JSON.stringify(queryKey), result);
-      } catch {}
+      remember(queryKey, result);
       return result;
     },
   });
+}
+function remember(key: readonly unknown[], access: Access) {
+  try {
+    sessionStorage.setItem(JSON.stringify(key), JSON.stringify(access));
+  } catch {}
+}
+
+/**
+ * Hands the server the transaction in which the token's Squads vault named this wallet with its memo. A refusal says
+ * why (not found yet, another wallet named, no memo); a transport failure throws.
+ */
+export async function claimWithSquads(
+  client: QueryClient,
+  wallet: AppWallet,
+  mint: string,
+  squads: { multisig: string; signature: string },
+): Promise<Access> {
+  const response = await signedAction<{ verified?: boolean; refusal?: Refusal; error?: string }>(wallet, {
+    action: "verify",
+    mint,
+    squads,
+  });
+  const result: Access = response.verified
+    ? "approved"
+    : isRefusal(response.refusal)
+      ? response.refusal
+      : { ...NOT_OWNER, words: response.error ?? NOT_OWNER.words };
+  client.setQueryData(accessKey(wallet, mint), result);
+  remember(accessKey(wallet, mint), result);
+  return result;
 }
 
 export async function creatorRequest<T>(

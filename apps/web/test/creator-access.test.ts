@@ -1,39 +1,13 @@
-import { sign } from "node:crypto";
-import { address as solanaAddress } from "@solana/kit";
 import { afterEach, expect, it, vi } from "vitest";
 import { newDataClient } from "@/lib/data/client";
 import { checkAccess, creatorRequest, pageListKey } from "@/lib/data/community";
-import { address, ana, ben, draft, fixture } from "./helpers/tokenCreator";
+import { setup } from "./helpers/creatorClient";
+import { address, ana, ben, draft } from "./helpers/tokenCreator";
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
-function setup() {
-  const server = fixture();
-  const data = new Map();
-  const storage = {
-    getItem: (k: string) => data.get(k) ?? null,
-    setItem: (k: string, v: string) => data.set(k, v),
-  };
-  vi.stubGlobal("window", { location: { origin: "https://kasor.test" }, dispatchEvent: vi.fn() });
-  vi.stubGlobal("sessionStorage", storage);
-  vi.stubGlobal("localStorage", storage);
-  vi.stubGlobal(
-    "fetch",
-    vi.fn((_url: string, init: RequestInit) =>
-      init.body
-        ? server.post(JSON.parse(String(init.body)))
-        : server.service.handle(new Request(`https://kasor.test${_url}`)),
-    ),
-  );
-  const wallet = {
-    address: solanaAddress(address(ben)),
-    name: "Ben",
-    signTransaction: async (b: Uint8Array) => b,
-    signMessage: vi.fn(async (b: Uint8Array) => new Uint8Array(sign(null, b, ben.privateKey))),
-  };
-  return { wallet, server, client: newDataClient() };
-}
+
 it("coalesces access, remembers a decision across reload, and never reuses it for another mint", async () => {
   const { wallet, client } = setup();
   const check = () => checkAccess(client, wallet, draft.mint);

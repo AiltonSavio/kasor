@@ -74,6 +74,20 @@ export type ControlCase = {
 
 const noPump = { curve: null, pool: null, sharing: null };
 export const controlCases = {
+  bonk: {
+    mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+    controller: {
+      rule: "update authority",
+      address: "9AhKqLR67hwapvG8SA2JFXaCshXc9nALJjpKaHZrsbkw",
+      proof: "wallet",
+    },
+    facts: {
+      program: classic,
+      updateAuthority: "9AhKqLR67hwapvG8SA2JFXaCshXc9nALJjpKaHZrsbkw",
+      ...noPump,
+      squads: null,
+    },
+  },
   pengu: {
     mint: "2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv",
     controller: {

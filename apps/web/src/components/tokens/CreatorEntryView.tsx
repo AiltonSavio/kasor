@@ -35,6 +35,8 @@ export type CreatorEntryProps = {
   pack?: PackArtwork | "live";
   access?: string;
   retryAccess?: () => void;
+  /** Shown below the form: how a refused wallet can still be named, when it can. */
+  after?: ReactNode;
   tokens?: Holding[];
   status?: "ready" | "loading" | "failed";
   retry?: () => void;
@@ -63,6 +65,7 @@ export function CreatorEntryView({
   onPreview,
   access,
   retryAccess,
+  after,
   tokens = [],
   status = "ready",
   retry,
@@ -231,6 +234,7 @@ export function CreatorEntryView({
           <p role="alert">Paste one Solana token mint address, or a link that names only that mint.</p>
         )}
       </form>
+      {after}
     </EntryLayout>
   );
 }

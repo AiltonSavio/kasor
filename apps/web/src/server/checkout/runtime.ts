@@ -236,10 +236,9 @@ export function checkoutRoutes(
       customized: (mint) => !!community?.current(mint),
       published: (id) => {
         const page = community?.published(id);
-        const owner = community?.ownerOf(id);
-        if (page && owner)
-          return { revision: page.revision, mint: page.draft.mint, packs: page.draft.packs, owner };
+        if (page) return { revision: page.revision, mint: page.draft.mint, packs: page.draft.packs };
       },
+      owedOwner: async (id) => community?.owedOwner(id),
       network: NETWORK,
       apps: env.CHECKOUT_APPS_FILE ? appsFrom(env.CHECKOUT_APPS_FILE) : () => [],
       store,

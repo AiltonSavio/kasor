@@ -1,0 +1,16 @@
+{
+  "slot": 533842849,
+  "multisig": "9GuX9XPzQP1P2urJw7xa3aMBt2nnByXYxQscCdNFEaZg",
+  "vaultIndex": 0,
+  "vault": "7xJGXUg6iVEfJNstVsTiFEukNzpcc2q3fuiZTeWEL1wj",
+  "delegate": "5V3qpSuw3XmjuZzy2qP54nBeTo8osceL7ki9QuSyPAFN",
+  "mint": "2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv",
+  "account": {
+    "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+    "executable": false,
+    "data": [
+      "4HR5ukShT+xNQB/879zHw+in1xjWR7bU68Y7CcA/KRhKKWRe2dVpQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAABAAAAAAAAAAAAAAAAAAAAAD/AwAAACef8k9/uiJdS/Z8qtiKJVR+bJdcfGbZNhergkSwcj/YB0kd9/agYH8llVuCBX6ng92s+vXNI3XSrcU5oGpzGvceB6PUtzbGc1IgHeF5w9IxT6cxG+igRwsvmN5sIRyt54eTBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "base64"
+    ]
+  }
+}

@@ -156,13 +156,15 @@ test.each(["1", "2", "3", "4", "5", "5-from-v3"])(
   },
 );
 
-test("creator pages from 6087c35d keep drafts, owners, publications and visits", () => {
+test("creator pages from 6087c35d keep drafts, owners, publications and visits", async () => {
   load("creator-pages-v0");
   const before = rows(file, "pages");
   expect(before.map((row) => row.owner)).toEqual(["Ben", "Carla"]);
-  expect(pages("devnet").ownerOf("frog")).toBe("Ben");
-  expect(version(file)).toBe(1);
+  expect(pages("devnet").published("frog")).toBeDefined();
+  expect(version(file)).toBe(2);
+  expect(rows(file, "delegations")).toEqual([]);
   expect(version(backup(file, 0))).toBe(0);
+  expect(version(backup(file, 1))).toBe(1);
   for (const path of [file, backup(file, 0)]) {
     expect(rows(path, "pages")).toEqual(before);
     expect(rows(path, "visits")).toEqual([{ page: "frog", day: "2026-12-15", source: "page", n: 42 }]);
@@ -186,15 +188,16 @@ test.each([
   expect(readFileSync(file).equals(original)).toBe(true);
 });
 
-for (const [name, open, fixture, latest] of [
-  ["checkout", checkout, "checkout-v6", 7],
-  ["creator page", pages, "creator-pages-v0", 1],
+// `stamped` is the version the network stamp step writes; the creator page file has one step after it (delegations).
+for (const [name, open, fixture, stamped, latest] of [
+  ["checkout", checkout, "checkout-v6", 7, 7],
+  ["creator page", pages, "creator-pages-v0", 1, 2],
 ] as const) {
   test(`${name} refuses an unknown application_id without changing the file`, () => {
     load(fixture);
     edit("PRAGMA application_id=123456");
     refused(() => open("devnet"), `The ${name} file has an unknown network stamp`);
-    expect(backups(file, latest - 1)).toEqual([]);
+    expect(backups(file, stamped - 1)).toEqual([]);
   });
   test(`${name} stamp step only sets the two header fields`, () => {
     load(fixture);
@@ -203,11 +206,14 @@ for (const [name, open, fixture, latest] of [
     try {
       open("devnet");
       const statements = exec.mock.calls.map(([sql]) => sql);
-      const begin = statements.lastIndexOf("BEGIN IMMEDIATE");
+      const begin = statements.lastIndexOf(
+        "BEGIN IMMEDIATE",
+        statements.lastIndexOf("PRAGMA application_id = 1262572356"),
+      );
       expect(begin).toBeGreaterThanOrEqual(0);
       expect(statements.slice(begin + 1, statements.indexOf("COMMIT", begin))).toEqual([
         "PRAGMA application_id = 1262572356",
-        `PRAGMA user_version = ${latest}`,
+        `PRAGMA user_version = ${stamped}`,
       ]);
       expect(
         prepare.mock.calls.map(([sql]) => sql).filter((sql) => !/^\s*(SELECT|PRAGMA|VACUUM)\b/i.test(sql)),
@@ -220,7 +226,7 @@ for (const [name, open, fixture, latest] of [
   test(`${name} refuses foreign rows before adoption`, () => {
     load(fixture);
     refused(() => open("mainnet"), `${name} file holds devnet`);
-    expect(backups(file, latest - 1)).toEqual([]);
+    expect(backups(file, stamped - 1)).toEqual([]);
   });
   test(`${name} refuses mixed rows on both networks`, () => {
     load(fixture);
@@ -237,11 +243,12 @@ for (const [name, open, fixture, latest] of [
     open("devnet");
     const id = stamp(file);
     expect(id).not.toBe(0);
-    edit(`PRAGMA user_version = ${latest - 1}`);
+    if (stamped < latest) edit("DROP TABLE delegations");
+    edit(`PRAGMA user_version = ${stamped - 1}`);
     open("devnet");
     expect(stamp(file)).toBe(id);
     expect(version(file)).toBe(latest);
-    expect(backups(file, latest - 1).map(stamp)).toEqual([0, 0]);
+    expect(backups(file, stamped - 1).map(stamp)).toEqual([0, 0]);
   });
   test(`${name} remembers the network even with no rows`, () => {
     open("mainnet");
