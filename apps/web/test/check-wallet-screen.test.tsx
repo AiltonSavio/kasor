@@ -21,12 +21,6 @@ vi.mock("@solana/kit", async (importOriginal) => ({
   createTransactionMessage: build,
   compileTransaction: build,
 }));
-vi.mock("@solana/web3.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@solana/web3.js")>()),
-  Transaction: build,
-  TransactionMessage: build,
-  VersionedTransaction: build,
-}));
 
 it.each([false, true])(
   "checks and quotes without signing or building, with signing support %s",

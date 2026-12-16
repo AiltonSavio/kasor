@@ -1,6 +1,12 @@
+import { createHash } from "node:crypto";
 import { BUBBLEGUM_PROGRAM_ADDRESS as BUBBLEGUM } from "@kasor/sdk";
-import { getBase58Encoder } from "@solana/kit";
-import { PublicKey } from "@solana/web3.js";
+import {
+  address,
+  getAddressDecoder,
+  getAddressEncoder,
+  getBase58Encoder,
+  isOffCurveAddress,
+} from "@solana/kit";
 
 export type DeliveryExpectation = { memo: string; card: string; wallet: string; feePayer: string };
 export type DeliveryCheck =
@@ -26,11 +32,22 @@ export function compressedCardOf(accounts: unknown[], data: unknown): string | u
     const bytes = getBase58Encoder().encode(data);
     if (bytes.length < 8 + 12 || TRANSFER_V2.some((b, i) => bytes[i] !== b)) return undefined;
     const nonce = bytes.slice(bytes.length - 12, bytes.length - 4);
-    const [card] = PublicKey.findProgramAddressSync(
-      [Buffer.from("asset"), new PublicKey(accounts[6]).toBuffer(), Buffer.from(nonce)],
-      new PublicKey(BUBBLEGUM),
-    );
-    return card.toBase58();
+    // Delivery and checkout both read synchronously. Kit's getProgramDerivedAddress uses async Web Crypto.
+    const encoder = getAddressEncoder();
+    const tree = Buffer.from(encoder.encode(address(accounts[6])));
+    const program = Buffer.from(encoder.encode(BUBBLEGUM));
+    const seed = createHash("sha256").update("asset").update(tree).update(nonce);
+    for (let bump = 255; bump > 0; bump--) {
+      const hash = seed
+        .copy()
+        .update(Uint8Array.of(bump))
+        .update(program)
+        .update("ProgramDerivedAddress")
+        .digest();
+      const card = getAddressDecoder().decode(hash);
+      if (isOffCurveAddress(card)) return card;
+    }
+    return undefined;
   } catch {
     return undefined;
   }
