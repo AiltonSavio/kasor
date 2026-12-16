@@ -151,14 +151,6 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       if (!checkout) return refuse(NOT_FOUND);
       return reply(await move(await checkout.refresh()));
     };
-    const signatureOf = (signature: unknown) =>
-      typeof signature === "string" && SIGNATURE.test(signature)
-        ? signature
-        : refusal(
-            400,
-            "BAD_REQUEST",
-            `signature must be the ${action === "sold" ? "sale" : "swap"}'s transaction signature.`,
-          );
     switch (action) {
       case "claim":
         return forApp(id, request, true);
@@ -172,15 +164,11 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         return authorized(() => sessions.swapQuote);
       case "sell-quote":
         return authorized((body) => (found) => sessions.sellQuote(found, body?.sellFor === "usdc"));
-      case "swapped": {
-        const signature = signatureOf((await readJson(request))?.signature);
-        if (typeof signature !== "string") return refuse(signature);
-        return reply(await sessions.reportSwap(id, signature));
-      }
       case "sold":
         return authorized((body) => {
-          const signature = signatureOf(body?.signature);
-          if (typeof signature !== "string") return signature;
+          const signature = body?.signature;
+          if (typeof signature !== "string" || !SIGNATURE.test(signature))
+            return refusal(400, "BAD_REQUEST", "signature must be the sale's transaction signature.");
           return (found) => sessions.reportSold(found, signature, body?.sellFor === "token");
         });
       case "swap":
