@@ -96,7 +96,6 @@ import { InspectionFixture } from "../../InspectionFixture";
 import { YoursLoad } from "../../YoursLoad";
 import { CARD_CHECKOUT_FIXTURES, CardCheckoutFixture } from "./card-checkout-fixtures";
 import { fixtureCardAddress, screenFixtureAnswer } from "./fixtureReads";
-import { PACK_OR_PUMP_FIXTURES, PackOrPumpFixture } from "./pack-or-pump-fixtures";
 import { isRibbonFixture, RibbonFixture } from "./ribbon-fixtures";
 import { isSplitFixture, SplitFixture } from "./split-fixtures";
 
@@ -709,7 +708,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         onClose={() => {}}
       />
     );
-  if (PACK_OR_PUMP_FIXTURES.includes(name)) return <PackOrPumpFixture name={name} />;
   if (CARD_CHECKOUT_FIXTURES.includes(name)) return <CardCheckoutFixture name={name} reveal={otter} />;
   if (name === "owned" && search.has("open")) {
     return (

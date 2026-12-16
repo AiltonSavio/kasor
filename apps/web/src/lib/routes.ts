@@ -25,9 +25,6 @@ export const cardPath = (card: string) => `/cards/${encodeURIComponent(card)}`;
 export const cardCheckoutPath = (card: string, session: string) =>
   `${cardPath(card)}?session=${encodeURIComponent(session)}`;
 export const splitPackPath = (code: string) => `/packs/${encodeURIComponent(code)}/split`;
-/** Pack or Pump on a pack, against this week's launches or, with `coin`, one coin. */
-export const packOrPumpPath = (code: string, coin?: string) =>
-  `/packs/${encodeURIComponent(code)}/pack-or-pump${coin ? `?coin=${encodeURIComponent(coin)}` : ""}`;
 export const splitPath = (split: string) => `/splits/${encodeURIComponent(split)}`;
 export const betPath = (bet: { card: string; loanNumber: bigint }) =>
   `/bets/${encodeURIComponent(bet.card)}/${bet.loanNumber}`;
@@ -47,7 +44,6 @@ export type Route =
   | { name: "checkout-demo" }
   | { name: "split"; split: string }
   | { name: "split-pack"; code: string }
-  | { name: "pack-or-pump"; code: string }
   | { name: "predictions" }
   | { name: "positions" }
   | { name: "market"; market: string }
@@ -79,8 +75,6 @@ export function parseRoute(path: string): Route {
   if (first === "packs" && second && parts.length === 2) return { name: "home" };
   if (first === "packs" && second && third === "split" && parts.length === 3)
     return { name: "split-pack", code: second };
-  if (first === "packs" && second && third === "pack-or-pump" && parts.length === 3)
-    return { name: "pack-or-pump", code: second };
   if (first === "tokens" && parts.length === 1) return { name: "tokens" };
   if (first === "tokens" && second && parts.length === 2) return { name: "token", mint: second };
   if (first === "tokens" && second && third === "buy" && parts[3] && parts.length === 4)

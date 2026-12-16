@@ -1,4 +1,4 @@
-# Recorded CoinGecko answers for Pack or Pump's coin range
+# Recorded CoinGecko answers for coin ranges
 
 Recorded 2026-12-11 about 16:00 UTC on the Demo plan (`api.coingecko.com/api/v3`), unedited unless named here.
 

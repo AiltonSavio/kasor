@@ -4,7 +4,7 @@ import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { changeWords } from "@/lib/ribbon";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { FindReport, FoundToken } from "@/lib/tokenPack/token";
-import type { Coin } from "@/server/packOrPump/coinRange";
+import type { Coin } from "@/server/coins/coinRange";
 import { Button } from "../Button";
 import { IntentLink } from "../IntentLink";
 import { CoinGeckoLink } from "./CoinGeckoLink";

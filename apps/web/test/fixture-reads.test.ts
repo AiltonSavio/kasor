@@ -28,7 +28,7 @@ it("serves the recorded catalogue to the prediction ticket", () => {
   });
 });
 it("does not change reads after leaving the fixtures", () => {
-  for (const url of [ticker, "/api/packs", "/api/coins/trending", "/api/pack-or-pump"])
+  for (const url of [ticker, "/api/packs", "/api/coins/trending"])
     expect(screenFixtureAnswer("/", url)).toBeUndefined();
 });
 

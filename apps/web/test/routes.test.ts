@@ -4,7 +4,6 @@ import {
   cardPath,
   marketPath,
   POSITIONS,
-  packOrPumpPath,
   packPath,
   parseRoute,
   splitPackPath,
@@ -29,15 +28,6 @@ describe("the app's addresses", () => {
     expect(splitPackPath("pokemon_25")).toBe("/packs/pokemon_25/split");
     expect(parseRoute(splitPackPath("pokemon_25"))).toEqual({ name: "split-pack", code: "pokemon_25" });
     expect(parseRoute("/packs/pokemon_25/split/more")).toEqual({ name: "unknown" });
-  });
-
-  it("opens Pack or Pump from a pack's screen, under the Packs tab", () => {
-    expect(packOrPumpPath("pokemon_25")).toBe("/packs/pokemon_25/pack-or-pump");
-    expect(parseRoute(packOrPumpPath("pokemon_25"))).toEqual({ name: "pack-or-pump", code: "pokemon_25" });
-    expect(tabOf(packOrPumpPath("pokemon_25"))).toBe("packs");
-    expect(packOrPumpPath("pokemon_25", "NV2RYH954cTJ3ckFUpvfqaQXU4ARqqDH3562nFSpump")).toBe(
-      "/packs/pokemon_25/pack-or-pump?coin=NV2RYH954cTJ3ckFUpvfqaQXU4ARqqDH3562nFSpump",
-    );
   });
 
   it("gives a token's Packs a screen named by its full mint, under the Packs tab, so a copied link opens the same token", () => {
