@@ -2,7 +2,7 @@ import { walletAsks } from "./approval";
 import type { RipStage } from "./flow";
 import type { PurchaseStage } from "./rip3d/words";
 
-export type PackPayment = { stage: PaymentStage; failed?: string };
+export type PackPayment = { stage: PaymentStage; failed?: string; problem?: string };
 
 export type PaymentStage = Extract<RipStage, "reserving" | "paying" | "confirming">;
 

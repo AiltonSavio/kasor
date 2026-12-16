@@ -4,20 +4,22 @@ import { checkoutError } from "../checkout/offer";
 import { CHANGED, checkPayment, destinationOf } from "../checkout/payment";
 import type { PublicSessionView } from "../checkout/session";
 import { NETWORKS } from "../config";
-import { PackStillOpening, type Ripped, type RipStage, STILL_OPENING } from "../flow";
+import { PackStillOpening, type Ripped, type RipStage } from "../flow";
 import type { Pack } from "../packs";
 import { ripAction, shortHint } from "../ripAction";
 import { packTerms } from "../ripAgain";
+import { DECLINED, walletDeclined } from "../rpcRetry";
 import { WSOL_MINT } from "../tokenVerdict";
 import type { JourneyScreen } from "./journey";
 import type { CheckoutPorts } from "./ports";
 import type { CheckoutState } from "./session";
 import { openingStep, shelfStep } from "./shelfStep";
-import { CHECKING_PAYMENT, NO_SECRET, PACK_OPENING } from "./words";
+import { CHECKING_PAYMENT, declinedHold, NO_SECRET, PACK_OPENING } from "./words";
 
 type Input = "unpaid" | "pending" | "swapped";
 type Stage = "confirming" | "opening";
 type Tear = {
+  problem?: (message?: string) => void;
   setStage: (stage: RipStage) => void;
   expect: (card: Ripped["card"]) => void;
   fail: (message?: string) => void;
@@ -78,7 +80,7 @@ export function checkoutShelf(
   const { server, cache, swapsLive, clock } = ports;
   let tried = false;
   let ripping = false;
-  let waiting: { tear: Tear; stage: Stage; end: number; stop: () => void } | undefined;
+  let waiting: { tear?: Tear; stage: Stage; end: number; stop: () => void } | undefined;
   let refreshed: string | undefined;
   let askedAgain = false;
   let sending = false;
@@ -91,14 +93,21 @@ export function checkoutShelf(
       current.stop();
       waiting = undefined;
       ripping = false;
-      current.tear.fail();
-      change({ waitTimedOut: true, notice: STILL_OPENING });
+      current.tear?.fail();
+      change({
+        waitTimedOut: true,
+        notice:
+          current.stage === "opening"
+            ? "Your Pack is paid for and still opening. Tap Check Pack or look in Your Cards."
+            : "Your payment is still being checked. Tap Check Pack to check again.",
+      });
     });
   }
   function shelf(f: ShelfFacts, io: ShelfPorts) {
     const { session, queued, rechecking, busy, notice, waitTimedOut } = state();
     const id = cache.id();
     const refused = !!id && sessionRefused(f.error);
+    const problem = id && f.error && !waitTimedOut ? checkoutError(f.error) : undefined;
     const retryWait = waitTimedOut && (session?.state === "paid" || !!session?.confirming);
     const mint = session ? (session.destination ?? NETWORKS.mainnet.usdcMint) : f.mint;
     const code = session?.pack?.code ?? session?.confirming?.code ?? f.code;
@@ -133,7 +142,7 @@ export function checkoutShelf(
               ? { kind: "loading" }
               : step;
     // A reload has the session id before its first read, tab lock or rip layer is ready.
-    const checking = id && !f.error && (!session || (session.state === "opened" && f.loading));
+    const checking = id && (!session || (session.state === "opened" && (f.loading || f.error)));
     const wait =
       refused || waitTimedOut
         ? undefined
@@ -239,6 +248,7 @@ export function checkoutShelf(
           ripping = false;
           tear.fail();
           if (error instanceof PackStillOpening) change({ stillOpening: true, notice: error.message });
+          else if (walletDeclined(error)) change({ notice: DECLINED });
           else fail(error);
           return false;
         } finally {
@@ -254,12 +264,13 @@ export function checkoutShelf(
     }
     async function rip() {
       if (wait || refused) return;
-      if (!active() || id !== cache.id() || state().busy || state().rechecking || ripping || !pack) return;
+      if (!active() || id !== cache.id() || state().busy || state().rechecking || ripping) return;
       if (retryWait) {
         tried = false;
         change({ waitTimedOut: false, notice: undefined });
         return;
       }
+      if (!pack) return;
       if (screen.kind === "failed") return change({ notice: screen.message });
       if (!f.wallet) return io.connect();
       if (pendingInput) return change({ notice: CHECKING_SWAP });
@@ -296,7 +307,9 @@ export function checkoutShelf(
         const step = openingStep(session);
         const { tear, stage } = waiting;
         if (step.kind === "stage") {
-          if (stage !== step.stage) tear.setStage(step.stage);
+          if (!tear && pack) waiting.tear = io.begin(pack, session, step.stage);
+          else if (stage !== step.stage) tear?.setStage(step.stage);
+          waiting.tear?.problem?.(problem);
           waiting.stage = step.stage;
           return;
         }
@@ -304,7 +317,10 @@ export function checkoutShelf(
         waiting = undefined;
         if (step.kind === "ended") {
           ripping = false;
-          tear.fail(step.message);
+          tear?.fail(step.message);
+        } else if (!tear) {
+          io.resume(session.id, step.card.address);
+          return;
         } else {
           const card = {
             ...step.card,
@@ -344,7 +360,7 @@ export function checkoutShelf(
       if (id && next === "drop") {
         if (waiting) {
           waiting.stop();
-          waiting.tear.fail();
+          waiting.tear?.fail();
           waiting = undefined;
           ripping = false;
         }
@@ -369,15 +385,15 @@ export function checkoutShelf(
       if (next === "wait" && session) {
         const step = openingStep(session);
         if (step.kind !== "stage") return;
-        if (!pack) return;
         tried = true;
         ripping = true;
         waiting = {
           end: clock.now() + WAIT_MS,
-          tear: io.begin(pack, session, step.stage),
+          tear: pack ? io.begin(pack, session, step.stage) : undefined,
           stage: step.stage,
           stop: () => {},
         };
+        waiting.tear?.problem?.(problem);
         watch();
         return;
       }
@@ -392,7 +408,10 @@ export function checkoutShelf(
       sync,
       rip,
       pay: () => pay(),
-      notice: typeof notice === "string" ? notice : undefined,
+      notice:
+        problem ??
+        declinedHold(notice, session?.confirming?.holdUntil) ??
+        (typeof notice === "string" ? notice : undefined),
       pending: busy === "checking" || queued || rechecking,
       showSheet: (!session || session.wallet === f.wallet) && screen.kind === "pay",
       ripButton: {

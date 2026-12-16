@@ -26,9 +26,9 @@ export class CheckoutRefused extends Error {
   }
 }
 
-/** A final session refusal supersedes any cached payment state. */
+/** Only a missing, expired or forbidden session releases its cached wait. */
 export function sessionRefused(error: unknown): error is CheckoutRefused {
-  return error instanceof CheckoutRefused && error.status >= 400 && error.status < 500;
+  return error instanceof CheckoutRefused && [403, 404, 410].includes(error.status);
 }
 
 async function call<Q = DepositQuote>(path: string, body?: unknown): Promise<Answer<Q>> {

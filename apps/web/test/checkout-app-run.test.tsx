@@ -587,3 +587,40 @@ it("times a newly paid Card's review from its grade, without signing or returnin
     vi.useRealTimers();
   }
 });
+
+it("keeps the App wait and shows a read limit or a declined payment's hold", () => {
+  const holdUntil = 120000;
+  const session = {
+    ...revealed,
+    state: "opened" as const,
+    card: undefined,
+    confirming: { code: "one", holdUntil },
+  };
+  const notice = "You declined in your wallet.";
+  expect(appScreen({ session, notice }, {}, true)).toMatchObject({
+    kind: "opening",
+    message: `${notice} Your Pack is held for you until ${new Date(holdUntil).toLocaleTimeString()}. Try again then.`,
+  });
+  const readProblem = "Too many requests. Please wait 40 seconds and try again.";
+  expect(appScreen({ session }, { readProblem }, true)).toMatchObject({
+    kind: "opening",
+    message: readProblem,
+  });
+});
+
+it("checks whether a declined App payment is still held before offering Rip", async () => {
+  const opened: WindowSession = { ...revealed, state: "opened", wallet: undefined, card: undefined };
+  const f = setup(opened);
+  f.run.subscribe(() => {});
+  f.ports.rip = async () => {
+    throw new Error("User rejected the request");
+  };
+  f.ports.cache.refresh = () => f.put({ ...opened, confirming: { code: "one", holdUntil: 120000 } });
+  expect(await f.run.pay({ code: "one" } as import("@/lib/packs").Pack)).toBe(false);
+  expect(appScreen(f.run.state(), { packs: [] }, true)).toMatchObject({
+    kind: "opening",
+    message: expect.stringContaining("held for you until"),
+  });
+  f.put(opened);
+  expect(appScreen(f.run.state(), { packs: [] }, true).kind).toBe("packs");
+});

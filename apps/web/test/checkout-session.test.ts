@@ -450,10 +450,12 @@ describe("the purchase record's word", () => {
 });
 
 describe("the fee record", () => {
+  const deliveredPurchase = (over: Partial<CheckoutPurchase>) =>
+    paidPurchase({ hold: "used", delivered: true, card: delivered, ...over });
   const paidRip = async (app: string, purchaseId: string, packType = "pokemon_25", price = 25_000_000n) => {
     const id = await open(app);
     await reserve(id, packType, purchaseId);
-    w.purchases.set(purchaseId, paidPurchase({ packType, price, signature: `Pay-${purchaseId}` }));
+    w.purchases.set(purchaseId, deliveredPurchase({ packType, price, signature: `Pay-${purchaseId}` }));
     return id;
   };
 
@@ -479,7 +481,7 @@ describe("the fee record", () => {
           packFeeBps: 200,
           packFee: "1000000",
           share: "250000",
-          state: "paid",
+          state: "revealed",
         },
         {
           app: "ben-perps",
@@ -493,7 +495,7 @@ describe("the fee record", () => {
           packFeeBps: 200,
           packFee: "500000",
           share: "125000",
-          state: "paid",
+          state: "revealed",
         },
       ],
       share: "375000",
@@ -508,8 +510,8 @@ describe("the fee record", () => {
     w.purchases.set("p1", paidPurchase({ payment: "expired", signature: "Pay-p1" }));
     w.now += MINUTE;
     expect(await reserve(id, "pokemon_25", "p2")).toBeUndefined();
-    w.purchases.set("p2", paidPurchase({ card: delivered, signature: "Pay-p2" }));
-    w.purchases.set("p1", paidPurchase({ card: { ...delivered, address: SOL }, signature: "Pay-p1" }));
+    w.purchases.set("p2", deliveredPurchase({ signature: "Pay-p2" }));
+    w.purchases.set("p1", deliveredPurchase({ card: { ...delivered, address: SOL }, signature: "Pay-p1" }));
     expect((await rips()).rips.map((r) => [r.paymentSignature, r.share, r.state])).toEqual([
       ["Pay-p2", "125000", "revealed"],
       ["Pay-p1", "125000", "revealed"],
@@ -532,15 +534,24 @@ describe("the fee record", () => {
     await reserve(id, "pokemon_25", "p1");
     w.purchases.set("p1", paidPurchase({ payment: "expired", signature: "Pay-p1" }));
     await reserve(id, "pokemon_25", "p2");
-    w.purchases.set("p2", paidPurchase({ signature: "Pay-p2" }));
+    w.purchases.set("p2", deliveredPurchase({ signature: "Pay-p2" }));
     expect((await rips()).rips.map((r) => r.paymentSignature)).toEqual(["Pay-p2"]);
 
     // A binding copied in before each kept its own rate carries none: only the Pack the session holds takes its rate.
     const db = new DatabaseSync(join(dir, "checkout.sqlite"));
     db.exec("UPDATE session_purchases SET pack_fee_bps = NULL");
     db.close();
-    w.purchases.set("p1", paidPurchase({ signature: "Pay-p1" }));
+    w.purchases.set("p1", deliveredPurchase({ card: { ...delivered, address: SOL }, signature: "Pay-p1" }));
     expect((await rips()).rips.map((r) => [r.paymentSignature, r.share])).toEqual([["Pay-p2", "125000"]]);
+  });
+
+  it("excludes a paid Pack until its candidate Card is delivered", async () => {
+    const id = await open();
+    expect(await reserve(id, "pokemon_25", "p1")).toBeUndefined();
+    w.purchases.set("p1", paidPurchase({ hold: "used", card: delivered, delivered: false }));
+    expect(await rips()).toMatchObject({ rips: [], share: "0" });
+    w.purchases.set("p1", deliveredPurchase({}));
+    expect(await rips()).toMatchObject({ rips: [{ session: id, state: "revealed" }], share: "125000" });
   });
 
   it("leaves out a session whose payment failed and one that never paid", async () => {

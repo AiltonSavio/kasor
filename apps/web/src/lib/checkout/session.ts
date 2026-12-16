@@ -24,7 +24,7 @@ export type WindowSession = {
   look: WindowLook;
   returnUrl: string;
   wallet?: string;
-  confirming?: { code: string };
+  confirming?: { code: string; holdUntil?: number };
   pack?: { code: string; price?: string; signature: string | null };
   card?: CheckoutCard;
   sale?: { signature: string; amount: string };
@@ -50,7 +50,7 @@ export type PublicSessionView = {
   packs: string[];
   pack?: { code: string; price?: string; signature: string | null };
   /** This Pack still has a live reservation or an accepted payment: no screen offers to pay again. */
-  confirming?: { code: string };
+  confirming?: { code: string; holdUntil?: number };
   card?: CheckoutCard;
   sale?: { signature: string; amount: string };
   salePending?: string;

@@ -52,6 +52,7 @@ function PageHeld({ pressed }: { pressed: HTMLElement | undefined }) {
 export type Delivered = Pick<Reveal, "card">;
 
 export type RipController = {
+  problem?: (message?: string) => void;
   setStage: (stage: RipStage) => void;
   expect: (card: { address: string; imageUrl?: string }) => void;
   /** The Card is delivered: the tear plays with it, and `open` goes to its screen. */
@@ -99,6 +100,7 @@ export type Active = {
   from?: { el: HTMLElement; rect: Rect };
   /** Why the payment failed, shown in its dialog until the Player closes it. */
   failed?: string;
+  problem?: string;
   reveal?: Delivered;
   image?: string;
   facts?: { label: string; value: string }[];
@@ -161,6 +163,7 @@ export function RipProvider({ children }: { children: ReactNode }) {
     };
     return {
       setStage: past,
+      problem: (problem) => mine((a) => (a.problem === problem ? a : { ...a, problem })),
       expect: (card) => {
         if (!scene) return;
         mine((a) => ({ ...a, image: card.imageUrl }));
@@ -201,7 +204,7 @@ export function RipProvider({ children }: { children: ReactNode }) {
         {children}
       </div>
       <PackPaymentModal
-        payment={paying ? { stage: paying, failed: active?.failed } : undefined}
+        payment={paying ? { stage: paying, failed: active?.failed, problem: active?.problem } : undefined}
         walletName={active?.walletName ?? ""}
         onClose={close}
       />

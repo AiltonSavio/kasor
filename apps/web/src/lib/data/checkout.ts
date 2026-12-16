@@ -10,13 +10,27 @@ import { SHOWN_FOR, walletRead } from "./client";
 const notRefused = (failures: number, error: unknown) =>
   !(error instanceof CheckoutRefused && error.status < 500) && failures < 3;
 
+const READ_LIMIT_MS = 60_000;
+const limited = (error: unknown) => error instanceof CheckoutRefused && error.status === 429;
+const sessionRetry = {
+  retry: (failures: number, error: unknown) => !sessionRefused(error) && failures < 3,
+  retryDelay: (failures: number, error: unknown) => (limited(error) ? READ_LIMIT_MS : 1000 * 2 ** failures),
+};
+
+/** The read limit is per minute. Respect it even when the query's own retries have run out. */
+export function sessionInterval(settling: boolean, error: unknown) {
+  if (sessionRefused(error)) return false;
+  if (limited(error)) return READ_LIMIT_MS;
+  return settling || error ? SHOWN_FOR.checkoutSettling : false;
+}
+
 /** One checkout session, as the window draws it. */
 export const checkoutSessionRead = (id: string | undefined) =>
   queryOptions({
     queryKey: ["checkout-session", id ?? ""],
     queryFn: id ? () => checkoutApi.read(id) : skipToken,
     staleTime: SHOWN_FOR.checkoutSession,
-    retry: notRefused,
+    ...sessionRetry,
   });
 
 /** The earlier sessions of the same app this wallet paid a pack in and has not finished. */
@@ -75,7 +89,7 @@ export const tokenCheckoutRead = (id: string | undefined) =>
     queryKey: ["token-checkout", id ?? ""],
     queryFn: id ? () => tokenCheckoutApi.read(id) : skipToken,
     staleTime: SHOWN_FOR.checkoutSession,
-    retry: notRefused,
+    ...sessionRetry,
   });
 
 /** A token checkout that moves on its own: its payment confirming, its Pack opening, its sale or its swap confirming. */

@@ -8,7 +8,7 @@ import { type CoinGecko, coinGeckoKeys, createCoinGecko } from "@/server/coingec
 import { readDepositQuote } from "@/server/depositQuote";
 import { jsonRpc } from "@/server/purchases/clients";
 import { PACK_TEMPLATES, purchaseStore } from "@/server/purchases/runtime";
-import { effectiveHold, type PurchaseStore } from "@/server/purchases/store";
+import { effectiveHold, HOLD_MS, type PurchaseStore } from "@/server/purchases/store";
 import { openCommunity } from "@/server/tokenPack/community";
 import { packsOnSale } from "@/server/tokenPack/runtime";
 import { type CheckoutApp, readAppsFile } from "./apps";
@@ -170,6 +170,7 @@ function checkoutPurchase(store: PurchaseStore | undefined, id: string): Checkou
     delivered: p.card === "delivered" && !p.resolution,
     createdAt: p.createdAt,
     hold: effectiveHold(p, Date.now()),
+    holdUntil: p.hold === "live" && p.handedAt !== null ? p.handedAt + HOLD_MS : undefined,
     signature: p.signature,
     card,
   };

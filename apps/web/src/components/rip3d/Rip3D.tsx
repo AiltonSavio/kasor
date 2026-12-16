@@ -86,6 +86,7 @@ export type Rip3DProps = {
   getSlabRect: () => Rect | undefined;
   cardHref?: string;
   stage?: PurchaseStage;
+  problem?: string;
   walletName?: string;
   from?: Rect;
   getRibbon?: () => TapeContent | undefined;
@@ -568,7 +569,7 @@ export function Rip3D(p: Rip3DProps) {
     if (openReady) openButton.current?.focus({ preventScroll: true });
   }, [openReady]);
 
-  const { line, progress } = ripWords({
+  const { line: hint, progress } = ripWords({
     stage: p.stage,
     walletName: p.walletName,
     action: stage.hint ? "tear" : mode === "3d" && stage.flatPack ? "preparing" : "none",
@@ -576,6 +577,7 @@ export function Rip3D(p: Rip3DProps) {
     tornForMs: skipped ? LATE_CARD_MS : tornForMs,
     moveLost: p.cardHref !== undefined,
   });
+  const line = p.problem ?? hint;
   const door = stageArt(view);
   const doorArt = STAGE_ARTS[door.art];
   const floorY = place.top + place.height;
@@ -665,7 +667,7 @@ export function Rip3D(p: Rip3DProps) {
       <div ref={chrome} className="rip3d-chrome">
         {line && (
           <div className="rip3d-words" style={{ top: place.top }}>
-            <p className={stage.hint ? "rip3d-line rip3d-hint" : "rip3d-line"}>{line}</p>
+            <p className={stage.hint && !p.problem ? "rip3d-line rip3d-hint" : "rip3d-line"}>{line}</p>
           </div>
         )}
         {progress && (
