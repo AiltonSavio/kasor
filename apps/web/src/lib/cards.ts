@@ -1,5 +1,4 @@
 import { type Address, address, getAddressDecoder } from "@solana/kit";
-import { fetchCompressedLending, fetchLegacyLending } from "./capabilities";
 import { CcError, checkBody } from "./cc";
 import { fromBase64, rpc } from "./chain";
 import { fetchOwnedCompressedCards, type OwnedCompressed } from "./compressedCards";
@@ -57,16 +56,18 @@ export type OwnedCardReaders = {
   compressedLending?: () => Promise<boolean>;
 };
 
-export async function fetchOwnedCards(
-  owner: Address,
-  readers: OwnedCardReaders = {
+export function ownedCardReaders(
+  lending: Pick<OwnedCardReaders, "legacyLending" | "compressedLending">,
+): OwnedCardReaders {
+  return {
+    ...lending,
     core: fetchOwnedCoreAssets,
     pnft: (o, legacyLending) => fetchOwnedPnfts(o, undefined, legacyLending),
-    legacyLending: fetchLegacyLending,
     compressed: (o, lending) => fetchOwnedCompressedCards(o, lending),
-    compressedLending: fetchCompressedLending,
-  },
-): Promise<OwnedCard[]> {
+  };
+}
+
+export async function fetchOwnedCards(owner: Address, readers: OwnedCardReaders): Promise<OwnedCard[]> {
   const [core, pnft, compressed] = await Promise.all([
     readers.core(owner),
     (async () => readers.pnft(owner, (await readers.legacyLending?.()) ?? false))(),

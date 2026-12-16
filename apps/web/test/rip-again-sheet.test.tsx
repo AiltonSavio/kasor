@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { act, useState } from "react";
+import { act, StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RipAgainPanel } from "../src/components/RipAgainPanel";
 import { type TradeSelection, TradeTicket } from "../src/components/TradeTicket";
 import { SPEC_LIMITS } from "../src/lib/borrow";
+import { capabilitiesRead, parseCapabilities } from "../src/lib/data/capabilities";
 import type { Reveal } from "../src/lib/flow";
 import type { Hidden } from "../src/lib/hidden";
 import { CATEGORIES, type Pack } from "../src/lib/packs";
@@ -87,7 +88,7 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => Response.json({})),
+    vi.fn(async () => Response.json({ borrowing: true })),
   );
   hidden.now = [];
   host = document.createElement("div");
@@ -242,4 +243,68 @@ it("a bookmarked standalone Rip again cannot start a Loan before choosing a toke
   );
   expect(host.querySelector('a[href="/"]')?.textContent).toContain("Find a token");
   expect(ripButton()).toBeNull();
+});
+
+it("an empty answer offers no Loan on the Borrow sheet", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({}));
+  const onBorrow = await show({ walletUsdc: usdc(40) });
+  expect(text()).toContain("Borrowing is not available right now.");
+  expect(ripButton()?.disabled).toBe(true);
+  await act(async () => ripButton()?.click());
+  expect(onBorrow).not.toHaveBeenCalled();
+});
+
+it("an open ticket keeps its borrowing and email answer through a failed refresh and an explicit off", async () => {
+  const read = capabilitiesRead();
+  vi.stubGlobal("fetch", async () => Response.json({ borrowing: true, email: true }));
+  await show({ walletUsdc: usdc(40) });
+  const email = host.querySelector("#ticket-email");
+  expect(email).toBeTruthy();
+  expect(ripButton()?.disabled).toBe(false);
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 503 }));
+  await act(async () => {
+    await root.client.prefetchQuery({ ...read, staleTime: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(host.querySelector("#ticket-email")).toBe(email);
+  expect(ripButton()?.disabled).toBe(false);
+  await act(async () => {
+    root.client.setQueryData(read.queryKey, parseCapabilities({ borrowing: false, email: false }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(host.querySelector("#ticket-email")).toBe(email);
+  expect(ripButton()?.disabled).toBe(false);
+});
+
+it("a new ticket asks once even with a ten-second-old yes and keeps the fresh refusal", async () => {
+  const key = capabilitiesRead().queryKey;
+  root.client.setQueryData(key, parseCapabilities({ borrowing: true, email: true }), {
+    updatedAt: Date.now() - 10_000,
+  });
+  let reply!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    reply = resolve;
+  });
+  const ask = vi.fn(async (_url: string) => {
+    await pending;
+    return Response.json({ borrowing: false, email: false });
+  });
+  vi.stubGlobal("fetch", ask);
+  const render = () =>
+    root.render(
+      <StrictMode>
+        <Ticket buyback={usdc(38)} walletUsdc={usdc(40)} onBorrow={vi.fn()} />
+      </StrictMode>,
+    );
+  await act(async () => render());
+  expect(ripButton()?.disabled).toBe(true);
+  expect(host.querySelector("#ticket-email")).toBeNull();
+  await act(async () => {
+    reply();
+  });
+  expect(root.client.getQueryData(key)).toMatchObject({ borrowing: false, email: false });
+  await act(async () => render());
+  expect(host.querySelector("#ticket-email")).toBeNull();
+  expect(ripButton()?.disabled).toBe(true);
+  expect(ask.mock.calls.filter(([url]) => url === "/api/attest/capabilities")).toHaveLength(1);
 });

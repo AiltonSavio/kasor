@@ -58,26 +58,6 @@ it.each(["/", "/?c=pokemon&pack=pokemon_25", "/?q=Bonk"])(
   },
 );
 
-it("keeps the last confirmed Borrow answer through a failed refresh and honors an explicit off", async () => {
-  const { newDataClient } = await import("../src/lib/data/client");
-  const { borrowingAvailableRead } = await import("../src/lib/data/limits");
-  const client = newDataClient();
-  const read = { ...borrowingAvailableRead(), staleTime: 0 };
-  vi.stubGlobal(
-    "fetch",
-    vi
-      .fn()
-      .mockResolvedValueOnce(Response.json({ borrowing: true }))
-      .mockResolvedValueOnce(new Response(null, { status: 503 }))
-      .mockResolvedValueOnce(Response.json({ borrowing: false })),
-  );
-  expect(await client.fetchQuery(read)).toBe(true);
-  await client.prefetchQuery(read);
-  expect(client.getQueryData(read.queryKey)).toBe(true);
-  expect(await client.fetchQuery(read)).toBe(false);
-  client.clear();
-});
-
 it("keeps the last Solana trends visible when refreshing them fails", async () => {
   const { default: Page } = await import("../src/app/page");
   const element = await Page();

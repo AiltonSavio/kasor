@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BorrowPortsContext } from "../src/components/useBorrowSession";
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import { stashedReveal } from "../src/lib/cardData";
+import { capabilitiesRead, parseCapabilities } from "../src/lib/data/capabilities";
 import { pack } from "../src/lib/followUps/pack";
 import { isJustRipped, markJustRipped } from "../src/lib/justRipped";
 import { openSimulatedTrade } from "../src/lib/trade";
@@ -155,15 +156,7 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) =>
-      Response.json(
-        url === "/api/attest/capabilities"
-          ? { borrowing: true }
-          : url === "/api/packs"
-            ? { packs: [] }
-            : { facts: [] },
-      ),
-    ),
+    vi.fn(async (url: string) => Response.json(url === "/api/packs" ? { packs: [] } : { facts: [] })),
   );
   hoisted.signs.length = 0;
   hoisted.toldTabs.length = 0;
@@ -174,6 +167,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
+  root.client.setQueryData(capabilitiesRead().queryKey, parseCapabilities({ borrowing: true }));
 });
 afterEach(() => {
   act(() => root.unmount());

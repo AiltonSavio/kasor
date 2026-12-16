@@ -4,7 +4,7 @@ import { focusManager, QueryClientProvider, useQueryClient } from "@tanstack/rea
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useWallet } from "@/components/WalletContext";
 import { rememberedWalletAddress } from "../walletHint";
-import { newDataClient, walletChanged } from "./client";
+import { pageDataClient, walletChanged } from "./client";
 import { restoreSavedVisit, SAVED_VERSION, saveVisit } from "./savedVisit";
 
 /** The device's storage; none where the browser refuses it (a private window may). */
@@ -21,7 +21,7 @@ const SAVE_AFTER_MS = 2000;
 
 /** The page's one data cache. It sits above the wallet, so the wallet's own reads go through it too. */
 export function DataProvider({ children }: { children: ReactNode }) {
-  const [client] = useState(newDataClient);
+  const [client] = useState(pageDataClient);
   // The last visit goes in once the page has taken over the server's markup, never into it, and before any screen asks.
   useLayoutEffect(() => {
     const store = deviceStore();
