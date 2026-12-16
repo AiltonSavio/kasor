@@ -58,8 +58,8 @@ describe("a version 2 checkout file opened by version 3", () => {
     expect(store.get(id("f"))).toMatchObject({ ended: "kept", purchaseId: "p-f" });
     expect(
       store
-        .withPurchase("ben-perps")
-        .map((s) => s.id)
+        .appPurchases("ben-perps")
+        .map((r) => r.session.id)
         .sort(),
     ).toEqual([id("b"), id("c"), id("d"), id("f")]);
     store.close();

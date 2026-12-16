@@ -355,6 +355,16 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
         : CARD_PROGRAMS.includes(ix.program) && ix.accounts.includes(card),
     );
 
+  /** Whether this Pack's Card was sold through its session: a Pack the session no longer holds was not. */
+  const soldThrough = (s: StoredSession, purchaseId: string) =>
+    s.purchaseId === purchaseId && s.ended === "sold" && !!s.saleSignature;
+
+  /** Where one Pack a session was bound to stands: the session's state for the Pack it holds, its own for another. */
+  function packStateOf(s: StoredSession, purchaseId: string, purchase: CheckoutPurchase): SessionState {
+    if (s.purchaseId === purchaseId) return stateOf(s, purchase);
+    return purchase.card ? "revealed" : "paid";
+  }
+
   function stateOf(s: StoredSession, purchase: CheckoutPurchase | undefined): SessionState {
     if (s.ended) return s.ended;
     if (paidFor(purchase)) return purchase.card ? "revealed" : "paid";
@@ -1042,14 +1052,17 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     }
   }
 
-  /** The paid rips of one app, or of every app, newest first: each with its pack, its Pack Fee and the app's share. */
+  /**
+   * The paid rips of one app, or of every app, newest first: each Pack its sessions were bound to, with its Pack Fee
+   * and the app's share. A Pack whose payment landed after the session took another owes the rip's part: its Card was
+   * not sold through the checkout.
+   */
   async function record(appId?: string): Promise<RipRecord[]> {
     const rows: RipRecord[] = [];
-    for (const s of store.withPurchase(appId)) {
-      const purchase = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
+    for (const { session: s, purchaseId, packFeeBps } of store.appPurchases(appId)) {
+      const purchase = await deps.purchaseOf(purchaseId);
       if (!paidFor(purchase) || purchase.price === null) continue;
       // A rip bound before the fee record carries no rate: it owes nothing.
-      const packFeeBps = s.packFeeBps;
       if (packFeeBps === null) continue;
       const fee = feeOf(purchase.price, packFeeBps);
       rows.push({
@@ -1063,8 +1076,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
         paymentSignature: purchase.signature,
         packFeeBps,
         packFee: fee.packFee.toString(),
-        share: owedOf(fee, s.ended === "sold").toString(),
-        state: stateOf(s, purchase),
+        share: owedOf(fee, soldThrough(s, purchaseId)).toString(),
+        state: packStateOf(s, purchaseId, purchase),
       });
     }
     return rows;
@@ -1081,7 +1094,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       const purchase = await deps.purchaseOf(purchaseId);
       if (purchase?.payment !== "paid" || !purchase.delivered || purchase.price === null) continue;
       if (!fee || !s.page || s.source === "direct") continue;
-      const sold = s.ended === "sold" && !!s.saleSignature && s.purchaseId === purchaseId;
+      const sold = soldThrough(s, purchaseId);
       const owed = feeOf(purchase.price, fee.packFeeBps, PAGE_OWNER_SHARE_BPS);
       rows.push({
         owner: fee.owner,
@@ -1099,7 +1112,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
         packFeeBps: fee.packFeeBps,
         packFee: owed.packFee.toString(),
         share: owedOf(owed, sold).toString(),
-        state: stateOf(s, purchase),
+        state: packStateOf(s, purchaseId, purchase),
       });
     }
     return rows;
