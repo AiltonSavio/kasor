@@ -3,6 +3,7 @@ import { isAddress } from "@solana/kit";
 import type { Network } from "@/lib/config";
 import type { Draft, Published } from "@/lib/tokenPack/community";
 import { actionsOff } from "@/lib/tokenPack/community";
+import type { AccessRefusal } from "@/lib/tokenPack/control";
 import { type CheckoutDeps, pageCheckout } from "../checkout/session";
 import { createLimiter } from "../limiter";
 import { openRecordFile } from "../recordFile";
@@ -11,7 +12,7 @@ import type { Rpc } from "../tokenVerdicts";
 import { visitorAddress } from "../visitor";
 import { walletProof } from "../walletProof";
 import { socialArt, validateDraft } from "./design";
-import { ownsToken } from "./ownership";
+import { type Delegation, type Refusal, squadsDelegation, tokenAccess } from "./ownership";
 import { type Delivery, report } from "./report";
 
 type Deps = Pick<CheckoutDeps, "store" | "now"> & {
@@ -33,10 +34,13 @@ const denied = () => reply({ error: "Sign a fresh request with the wallet that o
 const changed = () => reply({ error: "This design changed. Open it again before editing." }, 409);
 const invalid = () => reply({ error: "Check the mint, Packs, colour and HTTPS links." }, 400);
 const random = () => randomBytes(16).toString("hex");
+const refusalOf = ({ reason, words, vault }: Refusal) => ({ reason, words, ...(vault && { vault }) });
 
 const PAGE_SCHEMA = ` CREATE TABLE pages(id TEXT PRIMARY KEY,network TEXT NOT NULL,owner TEXT NOT NULL,mint TEXT NOT NULL,revision INTEGER NOT NULL,draft TEXT NOT NULL,live TEXT);
  CREATE TABLE visits(page TEXT,day TEXT,source TEXT,n INTEGER NOT NULL,PRIMARY KEY(page,day,source));
  CREATE INDEX by_owner ON pages(network,owner);`;
+// The wallet a Squads v4 vault named for a mint's page (docs/adr/0021): only the newest memo per (mint, vault) is kept.
+const DELEGATION_SCHEMA = ` CREATE TABLE delegations(network TEXT NOT NULL,mint TEXT NOT NULL,vault TEXT NOT NULL,multisig TEXT NOT NULL,vault_index INTEGER NOT NULL,delegate TEXT NOT NULL,slot INTEGER NOT NULL,signature TEXT NOT NULL,PRIMARY KEY(network,mint,vault));`;
 
 export function openCommunity(deps: Deps) {
   const { now, network } = deps;
@@ -49,17 +53,51 @@ export function openCommunity(deps: Deps) {
     pragmas: "PRAGMA busy_timeout = 5000; PRAGMA max_page_count = 131072;",
     migrations: [
       (db, network) => {
-        db.exec(PAGE_SCHEMA);
+        db.exec(PAGE_SCHEMA + DELEGATION_SCHEMA);
         stamp(db, network);
       },
+      (db) => db.exec(DELEGATION_SCHEMA),
     ],
     adopt: stamp,
-    validate(db) {
-      if (!matchesSchema(db, PAGE_SCHEMA)) throw new Error("The creator page file has an unknown schema");
+    validate(db, version) {
+      if (!matchesSchema(db, version < 2 ? PAGE_SCHEMA : PAGE_SCHEMA + DELEGATION_SCHEMA))
+        throw new Error("The creator page file has an unknown schema");
     },
     otherNetwork: networkGuard("creator page", "pages", 1),
   });
 
+  const delegations = (mint: string): Delegation[] =>
+    db
+      .prepare(
+        "SELECT mint,vault,multisig,vault_index AS 'index',delegate,slot FROM delegations WHERE network=? AND mint=?",
+      )
+      .all(network, mint) as Delegation[];
+  /** Keeps the newest delegation per (mint, vault); an older one, or another wallet in the same slot, is refused. */
+  function storeDelegation(d: Delegation, signature: string): Omit<AccessRefusal, "vault"> | undefined {
+    const held = db
+      .prepare("SELECT delegate,slot FROM delegations WHERE network=? AND mint=? AND vault=?")
+      .get(network, d.mint, d.vault) as { delegate: string; slot: number } | undefined;
+    if (held && held.slot > d.slot && held.delegate !== d.delegate)
+      return { reason: "older-memo", words: "A newer memo from this multisig names another wallet." };
+    if (held && held.slot === d.slot && held.delegate !== d.delegate)
+      return {
+        reason: "same-slot",
+        words: "Another memo in the same slot names another wallet: ask the multisig for a fresh one.",
+      };
+    if (held && held.slot >= d.slot) return;
+    db.prepare("INSERT OR REPLACE INTO delegations VALUES(?,?,?,?,?,?,?,?)").run(
+      network,
+      d.mint,
+      d.vault,
+      d.multisig,
+      d.index,
+      d.delegate,
+      d.slot,
+      signature,
+    );
+  }
+  const access = (wallet: string, mint: string, entry = false) =>
+    tokenAccess(network, deps.rpc, wallet, mint, { entry, delegations });
   const find = (id: string) =>
     db.prepare("SELECT * FROM pages WHERE id=? AND network=?").get(id, network) as Page | undefined;
   const disabled = (page: Pick<Page, "id" | "owner" | "mint">) =>
@@ -130,11 +168,11 @@ export function openCommunity(deps: Deps) {
         if (!mint || !isAddress(mint) || !isAddress(viewer)) return invalid();
         if (!limits.hit(visitorAddress(req)).ok) return reply({ error: "Try again in a minute." }, 429);
         try {
-          const verified =
-            !disabled({ id: "", owner: viewer, mint }) && (await ownsToken(network, deps.rpc, viewer, mint));
-          const page = verified ? current(mint) : undefined;
+          const result = disabled({ id: "", owner: viewer, mint }) ? undefined : await access(viewer, mint);
+          const page = result?.allowed ? current(mint) : undefined;
           return reply({
-            verified,
+            verified: !!result?.allowed,
+            ...(result && !result.allowed && { refusal: refusalOf(result) }),
             design: page ? { ...page, live: true, revision: find(page.id)?.revision } : undefined,
           });
         } catch {
@@ -240,29 +278,50 @@ export function openCommunity(deps: Deps) {
             }),
         }));
       if (action === "list") return reply({ pages: list() });
+      const refuse = (refusal?: ReturnType<typeof refusalOf>) =>
+        reply(
+          {
+            error: refusal?.words ?? "This wallet doesn't own this token.",
+            ...(action === "verify" && {
+              verified: false,
+              ...(refusal && { refusal }),
+              ...(input.includeDrafts === true && { pages: list() }),
+            }),
+          },
+          403,
+        );
       const check = async () => {
         try {
-          if (
-            verified.expired() ||
-            disabled({ id: id ?? "", owner: wallet, mint }) ||
-            !(await ownsToken(network, deps.rpc, wallet, mint)) ||
-            verified.expired()
-          )
-            return reply(
-              {
-                error: "This wallet doesn't own this token.",
-                ...(action === "verify" && {
-                  verified: false,
-                  ...(input.includeDrafts === true && { pages: list() }),
-                }),
-              },
-              403,
-            );
+          if (verified.expired() || disabled({ id: id ?? "", owner: wallet, mint })) return refuse();
+          const result = await access(wallet, mint);
+          if (!result.allowed) return refuse(refusalOf(result));
+          if (verified.expired()) return refuse();
         } catch {
           return reply({ error: "Couldn't check access" }, 503);
         }
       };
       if (action === "verify") {
+        if (input.squads !== undefined) {
+          const { multisig, signature } = input.squads ?? {};
+          if (typeof multisig !== "string" || typeof signature !== "string" || !deps.rpc) return invalid();
+          try {
+            const before = await access(wallet, mint);
+            if (!before.allowed && !before.vault) return refuse(refusalOf(before));
+            if (!before.allowed && before.vault) {
+              const read = await squadsDelegation(deps.rpc, {
+                mint,
+                wallet,
+                vault: before.vault,
+                multisig,
+                signature,
+              });
+              const refused = "reason" in read ? read : storeDelegation(read.delegation, signature);
+              if (refused) return refuse({ ...refused, vault: before.vault });
+            }
+          } catch {
+            return reply({ error: "Couldn't check access" }, 503);
+          }
+        }
         const error = await check();
         if (error) return error;
         const page = current(mint);
@@ -391,11 +450,21 @@ export function openCommunity(deps: Deps) {
       return invalid();
     }
   }
-  /** The wallet a published page belongs to: the one owed a share of the Pack Fee on packs reserved from it. */
-  const ownerOf = (id: string) => {
+  /**
+   * The wallet owed a share of the Pack Fee on a pack reserved from this page now: its owner, while the owner still
+   * controls the token (the chain read at most a minute old). Nobody when it doesn't, or when the chain can't be read.
+   */
+  async function owedOwner(id: string) {
     const row = find(id);
-    return row && published(id) ? row.owner : undefined;
-  };
+    if (!row || !published(id)) return;
+    try {
+      if ((await access(row.owner, row.mint, true)).allowed) return row.owner;
+    } catch (error) {
+      console.warn(
+        JSON.stringify({ level: "warn", msg: "page-owner-unchecked", page: id, error: String(error) }),
+      );
+    }
+  }
   /** Every page of this network, for the operator: a page switched off is listed as it stands, not as live. */
   const pages = () =>
     (db.prepare("SELECT * FROM pages WHERE network=? ORDER BY rowid DESC").all(network) as Page[]).map(
@@ -404,5 +473,5 @@ export function openCommunity(deps: Deps) {
         return { id: row.id, owner: row.owner, mint: row.mint, title: draft.title, live: !!livePage(row) };
       },
     );
-  return { handle, published, current, ownerOf, pages };
+  return { handle, published, current, owedOwner, pages };
 }

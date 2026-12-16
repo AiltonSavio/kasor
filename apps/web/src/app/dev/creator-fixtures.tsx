@@ -6,7 +6,9 @@ import { type ReactNode, useState } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { MyPages } from "@/components/tokens/Creator";
 import { CreatorEntryView, DisconnectedEntry, type MintLookup } from "@/components/tokens/CreatorEntryView";
+import { SquadsDelegation } from "@/components/tokens/SquadsDelegation";
 import { useWallet, WalletContext } from "@/components/WalletContext";
+import { shortAddress } from "@/lib/accountMenu";
 import { appearanceRead } from "@/lib/data/appearance";
 import { newDataClient } from "@/lib/data/client";
 import { pageListKey, publishedListKey, type SavedPage } from "@/lib/data/community";
@@ -153,8 +155,11 @@ const holdings = [
     value: "$44.00",
   },
 ];
+const SQUADS_VAULT = "GziA3ZgkmnUcK9vuscnDpzLTcpHTSnmyQ6JwPKP5oSkR";
+const SQUADS_DELEGATE = "5V3qpSuw3XmjuZzy2qP54nBeTo8osceL7ki9QuSyPAFN";
 export function EntryFixture({ name }: { name: string }) {
-  const denied = name === "creator-denied";
+  const squads = name === "creator-squads";
+  const denied = name === "creator-denied" || squads;
   const [text, setText] = useState(denied ? FROG : "");
   const token = holdings.find((t) => t.mint === text);
   const lookup: MintLookup = token ? { state: "found", mint: text, token } : { state: "none" };
@@ -177,7 +182,25 @@ export function EntryFixture({ name }: { name: string }) {
           lookup={lookup}
           tokens={name === "creator-tokens" ? holdings : []}
           status={name === "creator-loading" ? "loading" : name === "creator-failed" ? "failed" : "ready"}
-          access={token ? (denied ? "This wallet doesn't own this token." : "You can publish") : undefined}
+          access={
+            token
+              ? squads
+                ? `This token's update authority ${shortAddress(SQUADS_VAULT)} is a program address. If it is a Squads v4 multisig vault, the multisig names who manages this page with one memo.`
+                : denied
+                  ? "This wallet doesn't own this token."
+                  : "You can publish"
+              : undefined
+          }
+          after={
+            squads && token ? (
+              <SquadsDelegation
+                mint={text}
+                wallet={SQUADS_DELEGATE}
+                vault={SQUADS_VAULT}
+                onClaim={async () => undefined}
+              />
+            ) : undefined
+          }
           invalid={false}
           onPreview={() => {}}
         />

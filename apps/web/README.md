@@ -502,4 +502,6 @@ mode uses a separate desktop demo buyer. The script checks all six visits on the
 before any purchase. Allow the one-minute request window to clear between runs on a shared IP.
 
 ### Who may manage a mint
-Devnet accepts any signing wallet. Mainnet checks the metadata update authority or the pump.fun bonding curve creator on every signed write. Only the entry list caches ownership, for one minute.
+Devnet accepts any signing wallet. Mainnet checks on every signed write that the wallet is the token's controller (`tokenAccess` in `src/server/tokenPack/ownership.ts`, ADR 0021): its update authority, its pump.fun creator (the PumpSwap pool's once graduated) or its fee-sharing admin, or the wallet its Squads v4 vault named with the memo `kasor:claim:v1:<mint>:<wallet>`. A refusal says why on the entry screen; a vault-held token also shows the memo to execute. A pack reserved from a page owes its owner only while they still pass the rule. Only the entry list and the reservation reuse a check, for one minute.
+
+The rule's tests replay mainnet accounts recorded for each case (`test/fixtures/control/`, re-record with `MAINNET_RPC_URL=<mainnet RPC> pnpm exec tsx scripts/record-control-fixtures.ts [case…]`) and Squads memo transactions recorded on devnet (`test/fixtures/control/squads-memo/`, `scripts/record-squads-memo-fixtures.ts`).

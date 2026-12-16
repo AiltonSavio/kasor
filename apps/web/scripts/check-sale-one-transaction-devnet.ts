@@ -51,12 +51,13 @@ import { formatUsdc } from "../src/lib/money";
 import type { AppWallet } from "../src/lib/wallet/types";
 import { createCheckoutRoutes } from "../src/server/checkout/routes";
 import { BUYBACK_PAYERS, chainAttempts } from "../src/server/checkout/runtime";
-import { READ_TX, saleFromTransaction, swapFromTransaction } from "../src/server/checkout/sale";
+import { saleFromTransaction, swapFromTransaction } from "../src/server/checkout/sale";
 import { saleIssuer } from "../src/server/checkout/saleIssue";
 import { openCheckoutStore } from "../src/server/checkout/store";
 import { DEFAULT_DRIP } from "../src/server/drip";
 import { createDripChain } from "../src/server/drip-chain";
 import { jsonRpc } from "../src/server/purchases/clients";
+import { READ_TX } from "../src/server/readTx";
 import { keyDir, saveKeyFile } from "./e2e-keys";
 
 const mode = process.argv[2];

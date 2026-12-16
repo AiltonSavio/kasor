@@ -6,6 +6,7 @@ import { shortAddress } from "@/lib/accountMenu";
 import { appearanceRead } from "@/lib/data/appearance";
 import {
   type Access,
+  accessWords,
   checkAccess,
   clearPublishedDraft,
   creatorRequest,
@@ -112,7 +113,7 @@ export function MyPages({
           else if (result === "failed") {
             setMessage("Couldn't check access");
             setRetry(row);
-          } else setMessage("This wallet doesn't own this token.");
+          } else setMessage(accessWords(result));
         })
         .finally(() => setChecking(false));
     }

@@ -25,12 +25,15 @@ let dir: string;
 let file: string;
 let purchases: Map<string, CheckoutPurchase>;
 let owner: string | undefined;
+/** Whether the page's owner still controls its token, as the claim rule reads it at each reservation. */
+let controls: boolean;
 let ids: number;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "checkout-owner-fee-"));
   file = join(dir, "checkout.sqlite");
   purchases = new Map();
   owner = BEN;
+  controls = true;
   ids = 0;
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -64,7 +67,8 @@ function world(pack = "pokemon_25") {
     buybackPayers: ["A4ahkivAG4NoZAE8Sy4qv8nn2DU9yoXRQcttuCeGtTJv"],
     packsOnSale: async () => [pack, "pokemon_50"],
     chain: { attempt: async () => "unknown", blockHeight: async () => 1_000n },
-    published: (id) => (owner && id === PAGE ? { revision: 3, mint: FROG, packs: [pack], owner } : undefined),
+    published: (id) => (owner && id === PAGE ? { revision: 3, mint: FROG, packs: [pack] } : undefined),
+    owedOwner: async (id) => (id === PAGE && controls ? owner : undefined),
   });
   const open = async (body: Record<string, unknown>) => {
     const response = await routes.handle(
@@ -270,6 +274,16 @@ describe("a paid rip opened from a published token page", () => {
       [BEN, "250000"],
     ]);
     expect((await routes.ownerRecord(BEN)).map((r) => r.owner)).toEqual([BEN]);
+  });
+
+  it("owes the owner only while they control the token: a pack reserved after they lose it owes nobody", async () => {
+    const { routes, ripAndSell, fromPage } = world();
+    await ripAndSell(await fromPage(), "p1");
+    controls = false;
+    await ripAndSell(await fromPage(), "p2");
+    expect((await routes.ownerRecord()).map((r) => [r.purchase, r.owner, r.share])).toEqual([
+      ["p1", BEN, "250000"],
+    ]);
   });
 
   it("is refused by the file when a session with no page, or an App's, names an owner", async () => {

@@ -21,13 +21,6 @@ export const movesCard = (read: SaleRead, card: string, wallet: string) =>
       : CARD_PROGRAMS.includes(ix.program) && ix.accounts.includes(card),
   );
 
-/** Version 1 transactions are on mainnet (seen 2026-12-10); asking for them also returns legacy and version 0 ones. */
-export const READ_TX = {
-  encoding: "json",
-  commitment: "finalized",
-  maxSupportedTransactionVersion: 1,
-} as const;
-
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json | undefined =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Json) : undefined;

@@ -158,13 +158,15 @@ test.each(["1", "2", "3", "4", "5", "5-from-v3"])(
   },
 );
 
-test("creator pages from 6087c35d keep drafts, owners, publications and visits", () => {
+test("creator pages from 6087c35d keep drafts, owners, publications and visits", async () => {
   load("creator-pages-v0");
   const before = rows(file, "pages");
   expect(before.map((row) => row.owner)).toEqual(["Ben", "Carla"]);
-  expect(pages("devnet").ownerOf("frog")).toBe("Ben");
-  expect(version(file)).toBe(1);
+  expect(pages("devnet").published("frog")).toBeDefined();
+  expect(version(file)).toBe(2);
+  expect(rows(file, "delegations")).toEqual([]);
   expect(version(backup(file, 0))).toBe(0);
+  expect(version(backup(file, 1))).toBe(1);
   for (const path of [file, backup(file, 0)]) {
     expect(rows(path, "pages")).toEqual(before);
     expect(rows(path, "visits")).toEqual([{ page: "frog", day: "2026-12-15", source: "page", n: 42 }]);
@@ -188,10 +190,10 @@ test.each([
   expect(readFileSync(file).equals(original)).toBe(true);
 });
 
-// `stamped` is the version the stamp step reaches; the checkout file has one more step after it.
+// `stamped` is the version the stamp step reaches; each file has one more step after it.
 for (const [name, open, fixture, stamped, latest] of [
   ["checkout", checkout, "checkout-v6", 7, 8],
-  ["creator page", pages, "creator-pages-v0", 1, 1],
+  ["creator page", pages, "creator-pages-v0", 1, 2],
 ] as const) {
   test(`${name} refuses an unknown application_id without changing the file`, () => {
     load(fixture);
@@ -244,7 +246,9 @@ for (const [name, open, fixture, stamped, latest] of [
     const id = stamp(file);
     expect(id).not.toBe(0);
     // Back at the stamp step with the stamp kept, as the rollback leaves the file.
-    edit(`${name === "checkout" ? ROLL_BACK_PAYOUTS : ""} PRAGMA user_version = ${stamped - 1}`);
+    edit(
+      `${name === "checkout" ? ROLL_BACK_PAYOUTS : "DROP TABLE delegations;"} PRAGMA user_version = ${stamped - 1}`,
+    );
     open("devnet");
     expect(stamp(file)).toBe(id);
     expect(version(file)).toBe(latest);
