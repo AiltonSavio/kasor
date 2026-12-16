@@ -1,4 +1,4 @@
-import { formatOdds, formatRange, otherFranchises, type Pack } from "@/lib/packs";
+import { averageWorth, formatOdds, formatRange, otherFranchises, type Pack } from "@/lib/packs";
 
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { Info } from "./Info";
@@ -33,6 +33,9 @@ export function WhatsInside({ pack, detail }: { pack: Pack; detail?: boolean }) 
           </li>
         ))}
       </ul>
+      {detail && averageWorth(pack) ? (
+        <p className="muted inside-line">A pull is {averageWorth(pack)}.</p>
+      ) : null}
       {others.length > 0 ? (
         <p className="muted inside-line pack-mix">
           {others.map((line) => (

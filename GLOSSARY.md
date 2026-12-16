@@ -9,6 +9,7 @@ One term per thing.
 | Pack | One pull from a Collector Crypt gacha machine, bought at a fixed price. It yields one Card. |
 | Pouch | The foil art a Pack wears. Its picture shows the Pack type and its colour shows the price. The disc holds a logo or seal, with the name above and the Pack type and price below. |
 | Pack Fee | Our share of a Pack's price on a machine we adopted from Collector Crypt. It comes out of the Pack's expected card value. |
+| Own machine | A machine we adopted from one of Collector Crypt's builder machines (`bf_poke25`): our own code (`yu07w_vortex_25`), the same Cards and price, our Pack Fee inside the price. Mainnet sells only these; each wears the app's name and art for its type and price. |
 | Record file | A SQLite file that keeps one kind of server record for one network. Its schema version tells the server which migrations to run. |
 | Reveal | The screen right after a pack is opened, where the Player chooses what to do with the Card. |
 | App | Another site registered by hand to offer Packs at its deposit: an id, a name, its return addresses, its colours, its Packs and the hash of its server key. Its deposit is the App's own, not Kasor's Deposit: the window's "Sell and deposit" button names it, and the code says `credit` for what an App adds to its account. |

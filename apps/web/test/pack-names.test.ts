@@ -5,15 +5,16 @@ import { listableMachines, parseMachines } from "@/lib/packs";
 import { checkedInStock } from "@/server/packSplit/packStock";
 import devnet from "./fixtures/machines-devnet-2026-11-30.json";
 import mainnet from "./fixtures/machines-mainnet-2026-11-30.json";
+import { everyOwnMachine } from "./helpers/ownMachines";
 
 const listable = (network: Network, body: unknown) =>
   listableMachines(body, network, (code) => checkedInStock(network, code));
 
 describe.each([
-  ["devnet", devnet],
-  ["mainnet", mainnet],
-] as const)("the packs %s can list", (network, body) => {
-  const list = listable(network, body);
+  ["devnet", () => listable("devnet", devnet)],
+  ["mainnet", everyOwnMachine],
+] as const)("the packs %s can list", (_network, listed) => {
+  const list = listed();
 
   it("has no two packs with one name", () => {
     expect(list.length).toBeGreaterThan(30);
