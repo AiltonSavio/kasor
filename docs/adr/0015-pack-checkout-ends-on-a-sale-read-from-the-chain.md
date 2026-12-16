@@ -24,6 +24,7 @@ The same proof applies to registered Apps and public token checkouts. The transa
 - Mainnet lists no buyback payer yet, so no mainnet sale could end a session sold, and no session opens there (`CHECKOUT_OFF`). The payer must be read from a real mainnet sale first.
 - Only the app's server opens a session. The window takes nothing from its address but the session's id, so the address it returns the Player to is always one the app registered.
 - When the window closes on its ×, it still tells the app how the session ended: a Player who sold and then closed it is reported sold. An app asks its server about every result that names a session.
+- Every App offers Keep when the Card is revealed, so new rows write 0 to the existing `always_sell` column and reads ignore it even when it holds 1.
 - Keep and the waiting list take no proof that the caller holds the wallet. A wallet's purchases are public already; a stranger could at worst end someone's revealed session as kept, which moves no money.
 - The package and the demo are MIT, as the SDK is ([ADR 0001](0001-program-under-business-source-license.md)): other apps put the package and the demo's server code into their own.
 - The receipt is version 1. A field changes only with a new version, as apps parse it. Fields are added without one: `depositToken` and `swap`.

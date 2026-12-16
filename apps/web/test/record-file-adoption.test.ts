@@ -304,7 +304,6 @@ test("rolling back the stamp keeps new sessions and taking the step again preser
       reference: null,
       returnUrl: "url",
       packs: [],
-      alwaysSell: false,
       depositToken: null,
     },
     123,

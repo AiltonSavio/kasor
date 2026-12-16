@@ -28,7 +28,6 @@ function plain() {
     state: "revealed",
     card: { name: "Otter", address: "otter", imageUrl: null },
     app: { name: "Ben", id: "ben", theme: { accent: "red", background: "black", text: "white" } },
-    alwaysSell: false,
     packs: [],
     returnUrl: "https://ben.test",
   };

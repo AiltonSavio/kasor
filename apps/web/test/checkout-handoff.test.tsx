@@ -61,7 +61,6 @@ it.each(
       depositToken: token ? "sol" : undefined,
     },
     returnUrl: "https://app.test/",
-    alwaysSell: false,
     packs: [],
     card: { name: "Zoro", address: "card", imageUrl: null },
   };

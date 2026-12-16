@@ -43,7 +43,6 @@ export type CheckoutScreen =
       kind: "reveal";
       card: CheckoutCard;
       buyback: bigint | undefined;
-      alwaysSell: boolean;
       short?: ReturnType<typeof shortSwap>;
       terms?: ApprovalTerms;
       busy?: "selling" | "keeping";
@@ -134,7 +133,6 @@ export function appScreen(state: AppState, f: AppFacts, live: boolean): Checkout
         kind: "reveal",
         card: step.card,
         buyback: state.revisedPrice ?? f.buyback,
-        alwaysSell: s.alwaysSell,
         short,
         busy: busy === "keeping" || busy === "selling" ? busy : undefined,
         error: notice ?? f.priceError,

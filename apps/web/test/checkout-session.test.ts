@@ -1,9 +1,10 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
-import { type CheckoutApp, registerApp } from "@/server/checkout/apps";
+import { type CheckoutApp, readAppsFile, registerApp } from "@/server/checkout/apps";
 import {
   type CheckoutPurchase,
   createCheckoutSessions,
@@ -83,6 +84,24 @@ const read = async (id: string) => {
 const claim = async (id: string) => sessions.claim(await found(id));
 const keep = async (id: string) => sessions.keep(await found(id));
 const reportSale = async (id: string, signature = SALE_1) => sessions.reportSold(await found(id), signature);
+describe("the App registry", () => {
+  const load = (alwaysSell: boolean) => {
+    const file = join(dir, "apps.json");
+    writeFileSync(file, JSON.stringify([{ ...perps, alwaysSell }]));
+    return readAppsFile(file);
+  };
+
+  it("accepts alwaysSell false without exposing the setting", () => {
+    const [app] = load(false);
+    expect(app).not.toHaveProperty("alwaysSell");
+    expect(app).toEqual(perps);
+  });
+
+  it("names the App when refusing alwaysSell true", () => {
+    expect(() => load(true)).toThrow(/ben-perps.*alwaysSell.*removed/);
+  });
+});
+
 describe("opening a checkout session", () => {
   it("opens for a registered app, and the window reads its name, colours and packs", async () => {
     const id = await open();
@@ -93,10 +112,16 @@ describe("opening a checkout session", () => {
       state: "opened",
       app: { id: "ben-perps", name: "Ben's Perps", theme: perps.theme },
       packs: ["pokemon_25", "pokemon_50"],
-      alwaysSell: false,
       returnUrl: "https://perps.example/deposit",
     });
     expect(session).not.toHaveProperty("reference");
+    expect(session).not.toHaveProperty("alwaysSell");
+    const db = new DatabaseSync(join(dir, "checkout.sqlite"), { readOnly: true });
+    try {
+      expect(db.prepare("SELECT always_sell FROM sessions WHERE id = ?").get(id)).toEqual({ always_sell: 0 });
+    } finally {
+      db.close();
+    }
   });
 });
 
@@ -285,9 +310,21 @@ describe("keeping the Card", () => {
     expect(ok(reply).session.sale).toBeUndefined();
   });
 
-  it("is not offered by an app that always sells", async () => {
-    const id = await revealedSession("carla-casino");
-    expect(await keep(id)).toMatchObject({ code: "KEEP_NOT_OFFERED" });
+  it("allows Keep on a stored App session with always_sell set to 1", async () => {
+    const id = "a".repeat(32);
+    const db = new DatabaseSync(join(dir, "checkout.sqlite"));
+    try {
+      db.prepare(
+        `INSERT INTO sessions (id, network, kind, source, app, return_url, packs, always_sell, created_at, updated_at)
+         VALUES (?, 'devnet', 'app', 'app', ?, ?, ?, 1, ?, ?)`,
+      ).run(id, perps.id, perps.returnUrls[0], JSON.stringify(perps.packs), T0, T0);
+    } finally {
+      db.close();
+    }
+    expect(await reserve(id, "pokemon_25", "p1")).toBeUndefined();
+    w.purchases.set("p1", paidPurchase({ card: delivered }));
+    expect(await keep(id)).toMatchObject({ session: { state: "kept", card: delivered } });
+    expect(await found(id)).not.toHaveProperty("alwaysSell");
   });
 
   it("cannot follow a sale, and a sale cannot follow it", async () => {

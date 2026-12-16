@@ -34,7 +34,6 @@ function CheckoutShown() {
               kind: "reveal",
               card: { address: "sample", name: SAMPLE_CARD.name, imageUrl: SAMPLE_CARD.imageUrl },
               buyback: EXAMPLE_SALE,
-              alwaysSell: false,
             }}
           />
         </div>

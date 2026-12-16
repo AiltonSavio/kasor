@@ -544,7 +544,6 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
         ...(s.depositToken ? { depositToken: s.depositToken } : {}),
       },
       packs: s.packs,
-      alwaysSell: s.alwaysSell,
       returnUrl: s.returnUrl,
       ...paidPart(loaded),
     };
@@ -668,7 +667,6 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
         reference,
         returnUrl: body.returnUrl,
         packs: app.packs,
-        alwaysSell: app.alwaysSell,
         depositToken: app.depositToken ?? null,
       },
       now(),
@@ -990,8 +988,6 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       const { s, state } = found;
       if (s.ended === "kept") return done({ session: read(found) });
       if (s.ended) return refused(ENDED);
-      if (s.kind === "app" && s.alwaysSell)
-        return refused(refusal(409, "KEEP_NOT_OFFERED", "This app always sells the Card."));
       if (!permits("keep", state)) return refused(NOT_REVEALED);
       if (s.unverifiedSwap) return refused(SALE_UNVERIFIED);
       if (s.pendingSale || s.pendingSwap) return refused(SALE_ON_ITS_WAY);
