@@ -1,21 +1,48 @@
 import { limitMessage } from "../limiter";
 import type { SolInputs } from "./issueFunds";
 import { type Refusal, refusal } from "./refusal";
-import type { AppSession, IssueContext } from "./store";
+import type { IssueContext, StoredSession } from "./store";
 
 const MINUTE = 60_000;
 const COOLDOWN = 20_000;
-type Build = { session: string; at: number };
+
+/**
+ * Upstream builds a minute for the whole server. Jupiter's keyless API allows one address 30 requests a minute and a
+ * build usually asks it twice (a quote, then the swap's instructions): 12 builds leave room for a route retried with
+ * fewer accounts. A sale whose route must shrink to its last cap asks up to ten times, and then Jupiter itself turns
+ * builds away until its minute passes; the Player is told it is busy. Collector Crypt's Quote and the RPC reads of a
+ * build are far inside their limits at this rate.
+ */
+export const BUILDS_PER_MINUTE = 12;
+/** Kept for the swap that finishes a sale already on the chain: a sale, with or without its swap, never takes them. */
+export const KEPT_FOR_FINISHING = 4;
+export const SESSION_BUILDS = 4;
+/** A build is for one wallet. One Player's sales take one or two each, and a Player cannot take every sale's share. */
+export const WALLET_BUILDS = 6;
+/** Below what sales may take, so one App never shuts every other checkout out. */
+export const APP_BUILDS = 6;
+
+type Build = { session: string; wallet: string; app?: string; at: number };
+type Limit = [counted: Build[], max: number, code: string];
 type Failure = { until: number; reason: Refusal | SolInputs };
 
-// One origin owns the checkout file. These short-lived provider limits have no settlement role.
+/**
+ * What every Checkout session may make Kasor ask Collector Crypt and Jupiter for. Only a build counts: handing back a
+ * quote already issued, accepting its signed copy, sending it and following it to its end never do, so a transaction
+ * on its way is never held up here. The counts live in this process, which alone serves the checkout; a restart
+ * forgets at most a minute of them, and a failed build is then asked once more.
+ */
 export function issueBudget(now: () => number) {
-  const byApp = new Map<string, Build[]>();
+  let builds: Build[] = [];
   const failures = new Map<string, Failure>();
-  const limit = (first: Build, at: number, code: string) =>
-    refusal(429, code, limitMessage(Math.ceil((first.at + MINUTE - at) / 1000)));
+  /** Refused until the oldest of the builds that fill `max` is a minute old. */
+  const full = (counted: Build[], max: number, at: number, code: string) => {
+    if (counted.length < max) return undefined;
+    const freed = counted[counted.length - max];
+    return refusal(429, code, limitMessage(Math.max(1, Math.ceil((freed.at + MINUTE - at) / 1000))));
+  };
   return {
-    key(s: AppSession, choice: string, context?: IssueContext) {
+    key(s: StoredSession, choice: string, context?: IssueContext) {
       return JSON.stringify([s.id, choice, context]);
     },
     previous(key: string) {
@@ -30,19 +57,28 @@ export function issueBudget(now: () => number) {
     forget(key: string) {
       failures.delete(key);
     },
-    start(s: AppSession) {
+    /** Reserves one build, or says why not. A finishing build is the swap of a sale that has landed. */
+    start(s: StoredSession & { wallet: string }, finishing: boolean) {
       const at = now();
-      const recent = (byApp.get(s.app) ?? []).filter((b) => b.at > at - MINUTE);
-      const own = recent.filter((b) => b.session === s.id);
-      if (own.length >= 4) return limit(own[0], at, "SESSION_ISSUE_LIMIT");
-      if (recent.length >= 20) return limit(recent[0], at, "APP_ISSUE_LIMIT");
-      const slot = { session: s.id, at };
-      byApp.set(s.app, [...recent, slot]);
+      builds = builds.filter((b) => b.at > at - MINUTE);
+      const app = s.kind === "app" ? s.app : undefined;
+      const limits: Limit[] = [
+        [builds.filter((b) => b.session === s.id), SESSION_BUILDS, "SESSION_ISSUE_LIMIT"],
+        [builds.filter((b) => b.wallet === s.wallet), WALLET_BUILDS, "WALLET_ISSUE_LIMIT"],
+        [builds, finishing ? BUILDS_PER_MINUTE : BUILDS_PER_MINUTE - KEPT_FOR_FINISHING, "QUOTES_BUSY"],
+      ];
+      // An App's share bounds its sales; the swap that finishes one is the kept room's to bound.
+      if (app && !finishing)
+        limits.splice(2, 0, [builds.filter((b) => b.app === app), APP_BUILDS, "APP_ISSUE_LIMIT"]);
+      for (const [counted, max, code] of limits) {
+        const refused = full(counted, max, at, code);
+        if (refused) return refused;
+      }
+      const slot: Build = { session: s.id, wallet: s.wallet, app, at };
+      builds.push(slot);
       // Concurrent requests may share a timestamp or have reserved other slots since this one.
       return () => {
-        const current = byApp.get(s.app);
-        const index = current?.indexOf(slot) ?? -1;
-        if (current && index >= 0) current.splice(index, 1);
+        builds = builds.filter((b) => b !== slot);
       };
     },
   };

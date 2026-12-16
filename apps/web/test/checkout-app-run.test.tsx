@@ -196,7 +196,7 @@ it("asks again with the chosen destination and signs only the matching transacti
   await Promise.all([f.run.sell(facts), f.run.sell(facts)]);
   expect(f.log).toEqual([ask, ask, ["sign", 1], ["POST", `${rootPath}sell`, { signedTransaction: "Ag==" }]]);
 });
-it.each(["NOT_ENOUGH_SOL", "APP_ISSUE_LIMIT", "SESSION_ISSUE_LIMIT"])(
+it.each(["NOT_ENOUGH_SOL", "APP_ISSUE_LIMIT", "SESSION_ISSUE_LIMIT", "WALLET_ISSUE_LIMIT", "QUOTES_BUSY"])(
   "keeps the choice after %s",
   async (code) => {
     const f = setup();

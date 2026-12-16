@@ -100,6 +100,26 @@ it("does not fall back on a route refusal", async () => {
   expect(f.log).toEqual(["read", "owner", "refresh"]);
   expect(f.run.state().notice).toBe("No route can take this sale right now.");
 });
+it.each([
+  ["sale", revealed, "sellQuote", "sell-quote"],
+  ["swap", sold, "swapQuote", "swap-quote"],
+] as const)(
+  "says to try again shortly when quotes are busy for the %s, and asks again on the next tap",
+  async (_, at, port, asked) => {
+    const f = visit(at);
+    const words = "Too many requests. Please wait 12 seconds and try again.";
+    const ask = () => (port === "sellQuote" ? f.run.sell(offer) : f.run.quote());
+    const original = f.ports.server[port];
+    f.ports.server[port] = async () => {
+      throw new CheckoutRefused(words, 429, "QUOTES_BUSY");
+    };
+    await ask();
+    expect(f.run.state().notice).toBe(words);
+    f.ports.server[port] = original as never;
+    await ask();
+    expect(f.log.filter((x) => x.endsWith("-quote"))).toEqual([asked]);
+  },
+);
 it("keeps a declined swap available without asking twice", async () => {
   const f = visit();
   f.two();

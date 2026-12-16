@@ -168,6 +168,7 @@ function entryFor(found: Entry, store: CheckoutStore) {
     if (!mint) throw Error("Missing sale destination");
     return {
       combined: true,
+      finishing: false,
       pending: s.pendingSale || s.pendingSwap ? SALE_ON_ITS_WAY : undefined,
       build: async () => {
         const issued = await found.issueSale({ wallet, card: found.card, mint });
@@ -192,6 +193,8 @@ function entryFor(found: Entry, store: CheckoutStore) {
   const { saleAmount: usdc, depositToken: mint } = found.s;
   return {
     combined: false,
+    // A swap of its own follows a sale that has landed: it is what finishes that checkout.
+    finishing: true,
     pending: s.pendingSwap ? SWAP_PENDING : undefined,
     balance: () => swapBlocked(found),
     build: async () => ({
@@ -264,14 +267,14 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
     };
   }
 
-  async function build(found: Entry, entry: ReturnType<typeof entryFor>, key?: string) {
+  async function build(found: Entry, entry: ReturnType<typeof entryFor>, key: string) {
     const issuedAt = now();
     let built: Awaited<ReturnType<typeof entry.build>>;
     try {
       built = await entry.build();
     } catch (error) {
       if (error instanceof SolCheckFailed) {
-        if (key) budget.remember(key, error.inputs);
+        budget.remember(key, error.inputs);
         return error.need === undefined ? solUnavailable : shortSol(error.need);
       }
       const reason =
@@ -280,7 +283,7 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
           : error instanceof SwapRefused
             ? refusal(503, "NO_SWAP", error.message)
             : NO_SWAP;
-      if (key) budget.remember(key, reason);
+      budget.remember(key, reason);
       return reason;
     }
     const { issued, inAmount, sale } = built;
@@ -306,7 +309,7 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
       },
       true,
     );
-    if (key && answer && "code" in answer && (answer.code === "NOT_ENOUGH_SOL" || answer === solUnavailable))
+    if (answer && "code" in answer && (answer.code === "NOT_ENOUGH_SOL" || answer === solUnavailable))
       budget.remember(key, { bytes: issued.transaction, fee: issued.feeLamports });
     return answer;
   }
@@ -315,7 +318,7 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
     const { s } = found;
     const usdcOnly = "issueSale" in found && !!found.usdcMint;
     const choice = entry.combined ? (usdcOnly ? "usdc" : "token") : "swap";
-    const key = s.kind === "app" ? budget.key(s, choice, found.context) : undefined;
+    const key = budget.key(s, choice, found.context);
     const blocked = await entry.balance?.();
     if (blocked) return blocked;
     const i = s.issuedSwap;
@@ -328,21 +331,19 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
       const existing = await offer(found, i, false);
       if (existing !== SWAP_EXPIRED) return existing;
     }
-    if (key) {
-      const previous = budget.previous(key);
-      if (previous) {
-        if ("code" in previous) return previous;
-        // Fee and rent depend on the message. Recheck the wallet before asking for another route.
-        const cost = await funds(found, previous.bytes, previous.fee);
-        if ("code" in cost) return cost;
-        budget.forget(key);
-      }
+    const previous = budget.previous(key);
+    if (previous) {
+      if ("code" in previous) return previous;
+      // Fee and rent depend on the message. Recheck the wallet before asking for another route.
+      const cost = await funds(found, previous.bytes, previous.fee);
+      if ("code" in cost) return cost;
+      budget.forget(key);
     }
     if (store.get(s.id)?.revision !== s.revision) return undefined;
-    const release = s.kind === "app" ? budget.start(s) : undefined;
-    if (release && typeof release !== "function") return release;
+    const release = budget.start(s, entry.finishing);
+    if (typeof release !== "function") return release;
     const answer = await build(found, entry, key);
-    if (answer === undefined) release?.();
+    if (answer === undefined) release();
     return answer;
   }
 
