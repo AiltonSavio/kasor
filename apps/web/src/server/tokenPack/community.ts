@@ -1,26 +1,25 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { getPublicKeyFromAddress, isAddress, type SignatureBytes, verifySignature } from "@solana/kit";
+import { isAddress } from "@solana/kit";
 import type { Network } from "@/lib/config";
 import type { Draft, Published } from "@/lib/tokenPack/community";
 import { actionsOff } from "@/lib/tokenPack/community";
-import type { CheckoutStore } from "../checkout/store";
+import { type CheckoutDeps, pageCheckout } from "../checkout/session";
 import { createLimiter } from "../limiter";
 import type { Rpc } from "../tokenVerdicts";
 import { visitorAddress } from "../visitor";
+import { walletProof } from "../walletProof";
 import { socialArt, validateDraft } from "./design";
 import { ownsToken } from "./ownership";
 import { type Delivery, report } from "./report";
 
-type Deps = {
+type Deps = Pick<CheckoutDeps, "store" | "now"> & {
   file: string;
   rpc?: Rpc;
   origin: string;
   network: Network;
   lending?: boolean;
-  now: () => number;
   blocked?: () => string[];
-  store: CheckoutStore;
   delivered: Delivery;
 };
 type Page = { id: string; owner: string; mint: string; revision: number; draft: string; live: string | null };
@@ -30,10 +29,11 @@ const denied = () => reply({ error: "Sign a fresh request with the wallet that o
 const changed = () => reply({ error: "This design changed. Open it again before editing." }, 409);
 const invalid = () => reply({ error: "Check the mint, Packs, colour and HTTPS links." }, 400);
 const random = () => randomBytes(16).toString("hex");
-const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
 export function openCommunity(deps: Deps) {
   const { now, network } = deps;
+  const proof = walletProof(deps);
+  const checkout = pageCheckout(deps);
   const db = new DatabaseSync(deps.file);
   db.exec(`PRAGMA busy_timeout = 5000;
  PRAGMA max_page_count = 131072;
@@ -66,7 +66,7 @@ export function openCommunity(deps: Deps) {
     }
   }
   const totals = (row: Page) =>
-    report(deps.store, row.id, row.owner, 0, Number.MAX_SAFE_INTEGER, deps.delivered, (source) =>
+    report(checkout, row.id, row.owner, 0, Number.MAX_SAFE_INTEGER, deps.delivered, (source) =>
       Number(
         db.prepare("SELECT sum(n) AS count FROM visits WHERE page=? AND source=?").get(row.id, source)
           ?.count ?? 0,
@@ -77,7 +77,6 @@ export function openCommunity(deps: Deps) {
       .prepare("SELECT * FROM pages WHERE network=? AND owner=? ORDER BY rowid DESC")
       .all(network, owner) as Page[];
   const limits = createLimiter({ max: 40, windowMs: 60000, now });
-  const challenges = new Map<string, { expires: number }>();
   async function handle(req: Request) {
     const url = new URL(req.url);
     if (req.method === "GET") {
@@ -130,7 +129,7 @@ export function openCommunity(deps: Deps) {
           (row.live ||
             JSON.parse(row.draft).linked === true ||
             db.prepare("SELECT 1 FROM visits WHERE page=? LIMIT 1").get(alias) ||
-            deps.store.pagePurchases(alias, 0).length)
+            checkout.pagePurchases(alias, 0).length)
           ? reply({ mint: row.mint })
           : reply({ error: "Unknown community link." }, 404);
       }
@@ -193,38 +192,15 @@ export function openCommunity(deps: Deps) {
         existingMint ?? (action === "verify" ? input.mint : manages ? input.draft?.mint : undefined);
       if (manages && (typeof mint !== "string" || !isAddress(mint))) return invalid();
 
-      const prefix = [
-        "Kasor Token Pack v2",
-        deps.origin,
-        network,
-        wallet,
-        action,
-        id ?? "new",
-        hash(payload),
-        mint ?? "-",
-        "",
-      ].join("\n");
-      if (message === undefined) {
-        for (const [m, { expires }] of challenges) if (expires <= now()) challenges.delete(m);
-        const expiry = now() + 120000;
-        const challenge = `${prefix + new Date(expiry).toISOString()}\n${random()}`;
-        challenges.set(challenge, { expires: expiry });
-        return reply({ message: challenge });
+      const request = { wallet, payload, action, id, mint };
+      if (message === undefined) return reply({ message: proof.challenge(request) });
+      if (action === "recover") {
+        const result = await checkout.recover(proof, request, message, signature);
+        if (result.outcome === "refused") return result.status === 403 ? denied() : changed();
+        return reply({ secret: result.secret });
       }
-      const { expires } = challenges.get(message) ?? {};
-      if (!expires || expires <= now() || !message.startsWith(prefix) || typeof signature !== "string")
-        return denied();
-      const key = await getPublicKeyFromAddress(wallet);
-      if (
-        !(await verifySignature(
-          key,
-          Buffer.from(signature, "base64") as unknown as SignatureBytes,
-          Buffer.from(message),
-        )) ||
-        expires <= now() ||
-        !challenges.delete(message)
-      )
-        return denied();
+      const verified = await proof.verify(request, message, signature);
+      if (!verified) return denied();
       const documentFor = (row: Page) => {
         const { linked, ...draft } = JSON.parse(row.draft);
         return { id: row.id, revision: row.revision, draft, live: !!published(row.id) };
@@ -242,19 +218,13 @@ export function openCommunity(deps: Deps) {
             }),
         }));
       if (action === "list") return reply({ pages: list() });
-      if (action === "recover") {
-        const session = id && deps.store.get(id);
-        if (session?.kind !== "public" || session.wallet !== wallet) return denied();
-        const secret = random() + random();
-        return deps.store.rotateSecret(session, hash(secret), now()) ? reply({ secret }) : changed();
-      }
       const check = async () => {
         try {
           if (
-            expires <= now() ||
+            verified.expired() ||
             disabled({ id: id ?? "", owner: wallet, mint }) ||
             !(await ownsToken(network, deps.rpc, wallet, mint)) ||
-            expires <= now()
+            verified.expired()
           )
             return reply(
               {
@@ -302,7 +272,7 @@ export function openCommunity(deps: Deps) {
         if (Date.parse(to) - Date.parse(from) >= 92 * 86400000)
           return reply({ error: "Choose up to 92 days per report." }, 400);
         const rows = report(
-          deps.store,
+          checkout,
           id,
           old.owner,
           Date.parse(from),
