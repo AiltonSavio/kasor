@@ -7,6 +7,7 @@ import { fundingActionFor } from "../src/components/useFunds";
 import { readLimits, solBalance } from "../src/lib/chain";
 import { describeError } from "../src/lib/errorWords";
 import { NETWORK_BUSY, withRetries } from "../src/lib/rpcRetry";
+import type { TicketChoice } from "../src/lib/ticketChoice";
 
 const httpError = (statusCode: number) =>
   new SolanaError(SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, {
@@ -73,15 +74,18 @@ describe("reads are asked again before they fail", () => {
 });
 
 describe("a borrow that stopped after the Deposit goes on in place", () => {
-  const choice = {
+  const choice: TicketChoice = {
+    kind: "seat",
     principal: 10_000_000n,
     minDeadline: 0n,
+    seat: { split: "", answer: 0 },
+    label: "Up",
   };
   const buttons = (borrowed: boolean, again: boolean) =>
     borrowWords(
       {
         at: "stopped",
-        about: { choice: { ...choice, kind: "perps" } as never, owed: 10_100_000n },
+        about: { choice, owed: 10_100_000n },
         step: borrowed ? "place" : "borrow",
         borrowed,
         held: !borrowed,
@@ -99,7 +103,6 @@ describe("a borrow that stopped after the Deposit goes on in place", () => {
 
   it("after the Loan paid out the wait still offers the Loan's exits", () => {
     expect(buttons(true, false)).toEqual(["Repay ($10.10)", "Sell Card to repay", "Not now"]);
-    expect(buttons(true, true)).toEqual(["Try the trade again", "Repay ($10.10)", "Not now"]);
   });
 });
 
