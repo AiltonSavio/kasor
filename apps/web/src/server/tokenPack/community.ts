@@ -23,6 +23,8 @@ type Deps = Pick<CheckoutDeps, "store" | "now"> & {
   lending?: boolean;
   blocked?: () => string[];
   delivered: Delivery;
+  /** An owner's whole share by the operator's record (ADR 0018), in USDC base units: what payouts are made from. */
+  earnedBy: (owner: string) => Promise<bigint>;
 };
 type Page = { id: string; owner: string; mint: string; revision: number; draft: string; live: string | null };
 const reply = (body: unknown, status = 200) =>
@@ -118,7 +120,9 @@ export function openCommunity(deps: Deps) {
             },
           ];
         });
-        return reply({ pages });
+        const paid = deps.store.paidTo(publisher);
+        const earned = await deps.earnedBy(publisher);
+        return reply({ pages, paid: String(paid), owed: String(earned > paid ? earned - paid : 0n) });
       }
       const viewer = url.searchParams.get("wallet");
       if (viewer !== null) {
@@ -392,5 +396,13 @@ export function openCommunity(deps: Deps) {
     const row = find(id);
     return row && published(id) ? row.owner : undefined;
   };
-  return { handle, published, current, ownerOf };
+  /** Every page of this network, for the operator: a page switched off is listed as it stands, not as live. */
+  const pages = () =>
+    (db.prepare("SELECT * FROM pages WHERE network=? ORDER BY rowid DESC").all(network) as Page[]).map(
+      (row) => {
+        const draft = (livePage(row)?.draft ?? JSON.parse(row.draft)) as Draft;
+        return { id: row.id, owner: row.owner, mint: row.mint, title: draft.title, live: !!livePage(row) };
+      },
+    );
+  return { handle, published, current, ownerOf, pages };
 }

@@ -38,6 +38,8 @@ function fixture(
   const store = openCheckoutStore({ file: ":memory:", network: "devnet" });
   const delivered = new Set<string>();
   const reserved = new Map<string, number>();
+  /** Each owner's whole share by the operator's record, in USDC base units. */
+  const earned = new Map<string, bigint>();
   const file = join(dir, crypto.randomUUID());
   const service = openCommunity({
     lending,
@@ -49,6 +51,7 @@ function fixture(
     store,
     delivered: (id) =>
       delivered.has(id) ? { price: 25000000n, createdAt: reserved.get(id) ?? now } : undefined,
+    earnedBy: async (owner) => earned.get(owner) ?? 0n,
   });
   const post = async (body: unknown, origin?: string) =>
     service.handle(
@@ -83,6 +86,7 @@ function fixture(
     now,
     delivered,
     reserved,
+    earned,
   };
 }
 

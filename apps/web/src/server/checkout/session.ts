@@ -1,10 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
 import { colorsProblem, IMAGE_FIELDS, LOOK_VALUES, readLook } from "@kasor/checkout";
-import {
-  BUBBLEGUM_PROGRAM_ADDRESS,
-  MPL_CORE_PROGRAM_ADDRESS,
-  TOKEN_METADATA_PROGRAM_ADDRESS,
-} from "@kasor/sdk";
 import type {
   CardOrigin,
   DepositQuote,
@@ -36,6 +31,7 @@ import {
 } from "./issuedTransaction";
 import type { SolCheck } from "./issueFunds";
 import { CHECKOUT_OFF, type Refusal, refusal } from "./refusal";
+import { movesCard } from "./sale";
 import type { AppSession, CheckoutStore, PublicSession, StoredLook, StoredSession } from "./store";
 
 /** What the checkout needs from the purchase record: the payment and the Card are judged there, never by the window. */
@@ -116,6 +112,8 @@ export type OwnerRipRecord = Omit<RipRecord, "app" | "reference"> & {
   source: "page" | "button";
   purchase: string;
   reservedAt: number;
+  /** The Pack's Card, which its sale must move: the operator board checks it on chain. */
+  card: string | null;
   saleSignature: string | null;
 };
 
@@ -202,8 +200,6 @@ export const ABANDON_AFTER_MS = 30 * 60_000;
 const WAITING_FOR_MS = 30 * 86_400_000;
 /** How far a sale's block time may sit before the session opened, for the chain's clock against ours. */
 const CLOCK_SLACK_SECS = 120;
-/** Programs that include the Card address in their accounts. */
-const CARD_PROGRAMS: readonly string[] = [MPL_CORE_PROGRAM_ADDRESS, TOKEN_METADATA_PROGRAM_ADDRESS];
 
 export const NOT_FOUND = refusal(404, "NOT_FOUND", "No such checkout session.");
 export const WRONG_KEY = refusal(401, "WRONG_KEY", "This key is not the app's server key.");
@@ -382,17 +378,6 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
 
   /** A sale-with-swap the wallet signed is on its way: until the chain decides it, the Card can go no other way. */
   const saleSwapPending = (s: StoredSession) => (s.ended !== "sold" ? s.pendingSwap : null);
-
-  /** Whether the transaction moves `card` out of `wallet`: a Core or Token Metadata transfer, or a compressed one. */
-  const movesCard = (read: SaleRead, card: string, wallet: string) =>
-    read.instructions.some((ix) =>
-      ix.program === BUBBLEGUM_PROGRAM_ADDRESS
-        ? ix.compressedCard === card &&
-          ix.accounts[3] === wallet &&
-          !!ix.accounts[5] &&
-          ix.accounts[5] !== wallet
-        : CARD_PROGRAMS.includes(ix.program) && ix.accounts.includes(card),
-    );
 
   /** Whether this Pack's Card was sold through its session: a Pack the session no longer holds was not. */
   const soldThrough = (s: StoredSession, purchaseId: string) =>
@@ -1154,6 +1139,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       const purchase = await deps.purchaseOf(purchaseId);
       if (!earnsShare(purchase)) continue;
       if (!fee || !s.page || s.source === "direct") continue;
+      // Also a pack reserved before the rule was recorded with its owner: an owner's own pack owes nothing.
+      if (fee.owner === purchase.wallet) continue;
       const sold = soldThrough(s, purchaseId);
       const owed = feeOf(purchase.price, fee.packFeeBps, PAGE_OWNER_SHARE_BPS);
       rows.push({
@@ -1168,6 +1155,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
         pack: purchase.packType,
         price: purchase.price.toString(),
         paymentSignature: purchase.signature,
+        card: purchase.card?.address ?? null,
         saleSignature: sold ? s.saleSignature : null,
         packFeeBps: fee.packFeeBps,
         packFee: owed.packFee.toString(),
@@ -1281,8 +1269,13 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     if (!stillPublished(s)) return pageChanged;
     // The owner is the page's at this reservation: a page unpublished or taken over later changes nothing recorded.
     const owner = s.kind === "public" && s.page ? deps.published?.(s.page.id)?.owner : undefined;
+    // An owner buying from their own page is owed nothing: the share is for the buyers a page brings.
     const fee =
-      s.kind === "app" ? { packFeeBps: PACK_FEE_BPS } : owner ? { packFeeBps: PACK_FEE_BPS, owner } : null;
+      s.kind === "app"
+        ? { packFeeBps: PACK_FEE_BPS }
+        : owner && owner !== purchase.wallet
+          ? { packFeeBps: PACK_FEE_BPS, owner }
+          : null;
     if (!s.ended && permits("bind", stateOf(s, held)) && store.bind(s, purchaseId, fee, now()))
       return undefined;
     const current = store.get(id);

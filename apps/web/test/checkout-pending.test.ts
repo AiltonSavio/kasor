@@ -92,7 +92,7 @@ it("reads main's v6 without migrating and refuses a future version instead of re
   expect(pendingIssues(file)).toContainEqual(expect.objectContaining({ signature: "pending" }));
   expect(readFileSync(file).equals(before)).toBe(true);
   const db = new DatabaseSync(file);
-  db.exec("PRAGMA user_version = 8");
+  db.exec("PRAGMA user_version = 9");
   db.close();
-  expect(() => pendingIssues(file)).toThrow(/schema 8/);
+  expect(() => pendingIssues(file)).toThrow(/schema 9/);
 });

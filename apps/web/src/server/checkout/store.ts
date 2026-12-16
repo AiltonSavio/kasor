@@ -125,6 +125,8 @@ export type StoredSession = AppSession | PublicSession;
 
 /** The Pack Fee in basis points when a pack was reserved from a published page, and the page's owner then. */
 export type OwnerFee = { packFeeBps: number; owner: string };
+/** What one payout transaction paid one wallet, in USDC base units. */
+export type Payout = { signature: string; payee: string; amount: bigint; slot: bigint; recordedAt: number };
 /** One Purchase an App session was bound to. */
 export type AppPurchase = {
   session: AppSession;
@@ -502,12 +504,39 @@ const V5 = SESSIONS_TABLE("sessions", V5_FEE) + V3_REST + TO_V4 + V5_PURCHASES;
 
 const V6 = V5 + TO_V6;
 
+/**
+ * Version 8 adds two tables and changes none: what Kasor has paid each partner, one row for each wallet a payout
+ * transaction paid, and the pages, owners and tokens the operator has switched off.
+ */
+const TO_V8 = `
+CREATE TABLE payouts (
+  network TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  payee TEXT NOT NULL,
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  slot INTEGER NOT NULL,
+  recorded_at INTEGER NOT NULL,
+  PRIMARY KEY (network, signature, payee)
+);
+CREATE INDEX payouts_by_payee ON payouts (network, payee);
+CREATE TABLE blocked (
+  network TEXT NOT NULL,
+  target TEXT NOT NULL,
+  blocked_at INTEGER NOT NULL,
+  PRIMARY KEY (network, target)
+);
+`;
+
+const V8 = V6 + TO_V8;
+
 export function validateCheckout(db: DatabaseSync, version: number) {
   if (version === 3 || version === 4) {
     // The releases that created v3 and v4 put the fee condition in the public-session CHECK.
     const rest = V3_REST + (version === 4 ? TO_V4 : "");
     const released = SESSIONS_TABLE("sessions", "", "AND pack_fee_bps IS NULL ");
     if (matchesSchema(db, released + rest, SESSIONS_TABLE("sessions", V3_FEE) + rest)) return;
+  } else if (version === 8) {
+    if (matchesSchema(db, V8)) return;
   } else if (version === 6 || version === 7) {
     if (matchesSchema(db, V6)) return;
     if (version === 6 && applicationId(db) && matchesSchema(db, V5))
@@ -552,7 +581,7 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
     validate: validateCheckout,
     migrations: [
       (db, network) => {
-        db.exec(V6);
+        db.exec(V8);
         stamp(db, network);
       },
       (db) => db.exec(TO_V2),
@@ -561,6 +590,7 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
       migrateToV5,
       (db) => db.exec(TO_V6),
       stamp,
+      (db) => db.exec(TO_V8),
     ],
     otherNetwork: networkGuard("checkout", "sessions", 7),
   });
@@ -958,6 +988,62 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
     },
     claim(s: AppSession, now: number): boolean {
       return change(s, "claimed_at = ?, updated_at = ?", [now, now], "claimed_at IS NULL AND kind = 'app'");
+    },
+    /** Every purchase a session reserved, with the session it was reserved in. */
+    reserved(): { session: StoredSession; purchase: string }[] {
+      return bindings("1 ORDER BY p.bound_at, p.rowid").map(({ session, purchaseId }) => ({
+        session,
+        purchase: purchaseId,
+      }));
+    },
+    /**
+     * Records what one payout transaction paid each wallet, all of it or none. A transaction already recorded changes
+     * nothing: it pays once however often it is reported.
+     */
+    recordPayout(signature: string, paid: { payee: string; amount: bigint }[], slot: bigint, now: number) {
+      tx(() => {
+        const add = db.prepare(
+          `INSERT OR IGNORE INTO payouts (network, signature, payee, amount, slot, recorded_at) VALUES (?, ?, ?, ?, ?, ?)`,
+        );
+        for (const { payee, amount } of paid) add.run(network, signature, payee, amount, slot, now);
+      });
+    },
+    /** Every payout recorded, newest first; one wallet's when named. */
+    payouts(payee?: string): Payout[] {
+      return db
+        .prepare(
+          `SELECT * FROM payouts WHERE network = ? ${payee ? "AND payee = ?" : ""} ORDER BY recorded_at DESC, rowid DESC`,
+        )
+        .all(network, ...(payee ? [payee] : []))
+        .map((r) => ({
+          signature: String(r.signature),
+          payee: String(r.payee),
+          amount: BigInt(r.amount as bigint),
+          slot: BigInt(r.slot as bigint),
+          recordedAt: Number(r.recorded_at),
+        }));
+    },
+    paidTo(payee: string): bigint {
+      const row = db
+        .prepare("SELECT coalesce(sum(amount), 0) AS paid FROM payouts WHERE network = ? AND payee = ?")
+        .get(network, payee) as { paid: bigint };
+      return BigInt(row.paid);
+    },
+    /** Switches a page, an owner's wallet or a token's mint off, or back on. */
+    setBlocked(target: string, blocked: boolean, now: number) {
+      if (blocked)
+        db.prepare("INSERT OR IGNORE INTO blocked (network, target, blocked_at) VALUES (?, ?, ?)").run(
+          network,
+          target,
+          now,
+        );
+      else db.prepare("DELETE FROM blocked WHERE network = ? AND target = ?").run(network, target);
+    },
+    blocked(): string[] {
+      return db
+        .prepare("SELECT target FROM blocked WHERE network = ? ORDER BY blocked_at, rowid")
+        .all(network)
+        .map((r) => String(r.target));
     },
     close() {
       db.close();

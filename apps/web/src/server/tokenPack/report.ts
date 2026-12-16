@@ -35,7 +35,10 @@ export function report(
     for (const { session: s, purchase, amount, fee } of purchases) {
       if (source !== "all" && s.source !== source) continue;
       volume += amount;
-      const owed = fee?.owner === owner ? feeOf(amount, fee.packFeeBps, PAGE_OWNER_SHARE_BPS) : undefined;
+      const owed =
+        fee?.owner === owner && s.wallet !== owner
+          ? feeOf(amount, fee.packFeeBps, PAGE_OWNER_SHARE_BPS)
+          : undefined;
       if (owed) earned += owed.atRip;
       packs++;
       wallets.add(s.wallet);

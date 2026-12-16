@@ -32,10 +32,20 @@ export function owedToTheCent(baseUnits: bigint): bigint {
 }
 
 export function formatExact(baseUnits: bigint): string {
+  return `${exactDigits(baseUnits)} USDC`;
+}
+
+/** The amount to the base unit with thousands grouped and no trailing zeros: 1,000.125. */
+function exactDigits(baseUnits: bigint): string {
   const whole = baseUnits / UNIT;
   const fraction = (baseUnits % UNIT).toString().padStart(USDC_DECIMALS, "0").replace(/0+$/, "");
   const grouped = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `${fraction ? `${grouped}.${fraction}` : grouped} USDC`;
+  return fraction ? `${grouped}.${fraction}` : grouped;
+}
+
+/** Dollars to the base unit, for a partner's share: $0.125 stays $0.125, and a whole cent reads as cents ($0.25). */
+export function formatShareDollars(baseUnits: bigint): string {
+  return baseUnits % CENT === 0n ? formatCents(baseUnits) : `$${exactDigits(baseUnits)}`;
 }
 
 export function parseUsdc(text: string): bigint {
