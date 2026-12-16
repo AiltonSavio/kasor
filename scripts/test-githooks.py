@@ -32,8 +32,11 @@ class HookCase(unittest.TestCase):
             path.write_text("#!/usr/bin/env bash\n" + body)
             path.chmod(0o755)
         self.log = self.repo / ".stub-log"
+        # A git hook runs with GIT_DIR and GIT_INDEX_FILE set to the repository it guards. Run from inside one,
+        # these tests would otherwise commit to that repository and mark it bare instead of using their own.
+        inherited = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
         self.env = {
-            **os.environ,
+            **inherited,
             "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
             "STUB_LOG": str(self.log),
             "GIT_CONFIG_GLOBAL": os.devnull,
@@ -81,6 +84,12 @@ class HookCase(unittest.TestCase):
 
     def calls(self):
         return sorted(self.log.read_text().splitlines()) if self.log.exists() else []
+
+
+class Isolation(HookCase):
+    def test_git_settings_of_a_surrounding_hook_do_not_reach_the_test_repository(self):
+        self.assertEqual([name for name in self.env if name.startswith("GIT_") and "CONFIG" not in name and "AUTHOR" not in name and "COMMITTER" not in name], [])
+        self.assertEqual(Path(self.git("rev-parse", "--show-toplevel")).resolve(), self.repo.resolve())
 
 
 class CommitMessage(HookCase):
