@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -29,7 +29,7 @@ import {
   unsignedFor,
   VALID_UNTIL,
 } from "./helpers/checkout";
-import { V3 } from "./helpers/checkoutV4";
+import { backup, loadFixture } from "./helpers/recordBackups";
 import { newPlayer, signAs } from "./support/packs";
 
 // Ana pulled a Pikachu from a FROG Pack. One approval sells it to Collector Crypt for 31 USDC and swaps that into
@@ -427,30 +427,19 @@ describe("the two-approval sale still runs beside it", () => {
 describe("a version 3 checkout file", () => {
   it("moves to version 4 in place, after a copy, and then takes one signature as sale and swap", async () => {
     const file = join(dir, "v3.sqlite");
-    const db = new DatabaseSync(file);
-    db.exec(`BEGIN; ${V3} PRAGMA user_version = 3; COMMIT;`);
-    db.close();
+    loadFixture(file, "checkout-v3");
     sessions = sessionsWith({ swaps: swaps(), file: "v3.sqlite" });
-    expect(existsSync(`${file}.v3.bak`)).toBe(true);
+    backup(file, 3);
     const { id } = await revealed();
     const { signature } = await sent(id);
     landed(signature);
     expect(await read(id)).toMatchObject({ state: "sold", swap: { signature } });
     const after = new DatabaseSync(file);
-    expect(after.prepare("PRAGMA user_version").get()).toEqual({ user_version: 5 });
+    expect(after.prepare("PRAGMA user_version").get()).toEqual({ user_version: 6 });
     expect(after.prepare("SELECT role FROM chain_signatures WHERE signature = ?").all(signature)).toEqual([
       { role: "sale" },
     ]);
     after.close();
-  });
-
-  it("is refused by a file from a newer version", () => {
-    const file = join(dir, "v6.sqlite");
-    openCheckoutStore({ file, network: "devnet" }).close();
-    const db = new DatabaseSync(file);
-    db.exec("PRAGMA user_version = 6;");
-    db.close();
-    expect(() => openCheckoutStore({ file, network: "devnet" })).toThrow("schema 6, not 5");
   });
 });
 

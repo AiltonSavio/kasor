@@ -1,34 +1,16 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openCheckoutStore } from "@/server/checkout/store";
+import { loadFixture } from "./helpers/recordBackups";
 
 const T0 = 1_800_000_000_000;
 const SALE = `${"5".repeat(87)}1`;
 const SWAP = `${"7".repeat(87)}3`;
 /** Above the largest signed 64-bit integer: a token's base units can be. */
 const HUGE = "18446744073709551615";
-
-/** A version-2 checkout file exactly as the deposit-token release wrote it. */
-const V2 = `
-CREATE TABLE sessions (
-  id TEXT PRIMARY KEY, network TEXT NOT NULL, app TEXT NOT NULL, reference TEXT, return_url TEXT NOT NULL,
-  packs TEXT NOT NULL, always_sell INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
-  purchase_id TEXT, ended TEXT CHECK (ended IN ('sold','kept','abandoned')), ended_at INTEGER,
-  sale_signature TEXT UNIQUE, sale_amount INTEGER, pending_sale TEXT, continued_in TEXT, claimed_at INTEGER
-);
-CREATE UNIQUE INDEX one_session_per_purchase ON sessions (purchase_id) WHERE purchase_id IS NOT NULL;
-CREATE INDEX sessions_by_app ON sessions (app, created_at);
-ALTER TABLE sessions ADD COLUMN deposit_token TEXT;
-ALTER TABLE sessions ADD COLUMN pack_fee_bps INTEGER;
-ALTER TABLE sessions ADD COLUMN swap_signature TEXT;
-ALTER TABLE sessions ADD COLUMN swap_mint TEXT;
-ALTER TABLE sessions ADD COLUMN swap_amount TEXT;
-ALTER TABLE sessions ADD COLUMN swap_decimals INTEGER;
-CREATE UNIQUE INDEX one_session_per_swap ON sessions (swap_signature) WHERE swap_signature IS NOT NULL;
-`;
 
 const id = (c: string) => c.repeat(32);
 
@@ -40,55 +22,9 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-function writeV2(rows: string): void {
-  const db = new DatabaseSync(file);
-  db.exec(`BEGIN; ${V2} ${rows} PRAGMA user_version = 2; COMMIT;`);
-  db.close();
-}
-
-const insert = (columns: Record<string, string | number | null>) => {
-  const base = {
-    network: "devnet",
-    app: "ben-perps",
-    reference: null,
-    return_url: "https://perps.example/deposit",
-    packs: '["pokemon_25"]',
-    always_sell: 0,
-    created_at: T0,
-    updated_at: T0,
-  };
-  const all = { ...base, ...columns };
-  const sql = (v: string | number | null) =>
-    v === null ? "NULL" : typeof v === "number" ? String(v) : `'${v}'`;
-  return `INSERT INTO sessions (${Object.keys(all).join(", ")}) VALUES (${Object.values(all).map(sql).join(", ")});`;
-};
-
 describe("a version 2 checkout file opened by version 3", () => {
   it("keeps every App session's values, as an App session", () => {
-    writeV2(
-      [
-        insert({ id: id("a"), reference: "ana-17" }),
-        insert({ id: id("b"), purchase_id: "p-b", pack_fee_bps: 200 }),
-        insert({
-          id: id("c"),
-          purchase_id: "p-c",
-          pack_fee_bps: 200,
-          ended: "sold",
-          ended_at: T0 + 5,
-          sale_signature: SALE,
-          sale_amount: 31_000_000,
-          deposit_token: "So11111111111111111111111111111111111111112",
-          swap_signature: SWAP,
-          swap_mint: "So11111111111111111111111111111111111111112",
-          swap_amount: HUGE,
-          swap_decimals: 9,
-          claimed_at: T0 + 9,
-        }),
-        insert({ id: id("d"), purchase_id: "p-d", pending_sale: `${"8".repeat(87)}4` }),
-        insert({ id: id("e"), ended: "abandoned", ended_at: T0 + 1, continued_in: id("b") }),
-        insert({ id: id("f"), purchase_id: "p-f", ended: "kept", ended_at: T0 + 2, always_sell: 0 }),
-      ].join("\n"),
-    );
+    loadFixture(file, "checkout-v2");
     const store = openCheckoutStore({ file, network: "devnet" });
     expect(store.get(id("a"))).toMatchObject({
       kind: "app",
@@ -130,32 +66,13 @@ describe("a version 2 checkout file opened by version 3", () => {
     store.close();
   });
 
-  it("keeps a copy of the version 2 file to roll back to", () => {
-    writeV2(insert({ id: id("a") }));
-    openCheckoutStore({ file, network: "devnet" }).close();
-    expect(existsSync(`${file}.v2.bak`)).toBe(true);
-    const backup = new DatabaseSync(`${file}.v2.bak`);
-    expect(backup.prepare("PRAGMA user_version").get()).toEqual({ user_version: 2 });
-    backup.close();
-  });
-
   it("stops, naming the signature, when one transaction is a sale in one session and a swap in another", () => {
-    writeV2(
-      [
-        insert({ id: id("a"), ended: "sold", ended_at: T0, sale_signature: SALE, sale_amount: 1 }),
-        insert({
-          id: id("b"),
-          ended: "sold",
-          ended_at: T0,
-          sale_signature: `${"6".repeat(87)}2`,
-          sale_amount: 1,
-          swap_signature: SALE,
-          swap_mint: "Mint",
-          swap_amount: "1",
-          swap_decimals: 6,
-        }),
-      ].join("\n"),
-    );
+    loadFixture(file, "checkout-v2");
+    const db = new DatabaseSync(file);
+    db.prepare(
+      "UPDATE sessions SET ended='sold', ended_at=?, sale_signature=?, sale_amount=1, swap_signature=?, swap_mint='Mint', swap_amount='1', swap_decimals=6 WHERE id=?",
+    ).run(T0, `${"6".repeat(87)}2`, SALE, id("b"));
+    db.close();
     expect(() => openCheckoutStore({ file, network: "devnet" })).toThrow(SALE);
     const still = new DatabaseSync(file);
     expect(still.prepare("PRAGMA user_version").get()).toEqual({ user_version: 2 });
@@ -228,18 +145,12 @@ describe("the version 3 file's own rules", () => {
   });
 
   it("takes one write per revision: a second claim read at the same moment is refused", () => {
-    writeV2(
-      insert({
-        id: id("a"),
-        purchase_id: "p",
-        ended: "sold",
-        ended_at: T0,
-        sale_signature: SALE,
-        sale_amount: 1,
-      }),
-    );
+    loadFixture(file, "checkout-v2");
+    const db = new DatabaseSync(file);
+    db.prepare("UPDATE sessions SET claimed_at=NULL WHERE id=?").run(id("c"));
+    db.close();
     const store = openCheckoutStore({ file, network: "devnet" });
-    const read = store.get(id("a"));
+    const read = store.get(id("c"));
     if (read?.kind !== "app") throw new Error("no App session");
     expect(store.claim(read, T0 + 1)).toBe(true);
     expect(store.claim(read, T0 + 1)).toBe(false);

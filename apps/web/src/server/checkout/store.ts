@@ -1,10 +1,9 @@
-import { existsSync, renameSync, rmSync } from "node:fs";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import type { RehearsedSwap } from "@/lib/checkout/session";
 import { rehearsedSwap, rehearses } from "@/lib/checkout/swapMode";
 import type { Network } from "@/lib/config";
-
-const SCHEMA_VERSION = 5;
+import { big, num, openRecordFile, type Row, str } from "../recordFile";
+import { matchesSchema, networkGuard, stamp } from "../recordStamp";
 
 export type Ending = "sold" | "kept" | "abandoned";
 
@@ -123,7 +122,7 @@ CREATE UNIQUE INDEX one_session_per_swap ON sessions (swap_signature) WHERE swap
 `;
 
 /** Version 3 (ADR 0016): App and public sessions, fixed opening terms, a revision per write, one use per signature. */
-const SESSIONS_TABLE = (name: string, fee: string) => `
+const SESSIONS_TABLE = (name: string, fee: string, publicFee = "") => `
 CREATE TABLE ${name} (
   id TEXT PRIMARY KEY,
   network TEXT NOT NULL,
@@ -167,7 +166,7 @@ CREATE TABLE ${name} (
   CHECK ((kind = 'app') = (secret_hash IS NULL)),
   CHECK ((kind = 'app') = (app IS NOT NULL AND return_url IS NOT NULL AND source = 'app' AND wallet IS NULL)),
   CHECK (kind = 'app' OR (app IS NULL AND return_url IS NULL AND reference IS NULL AND claimed_at IS NULL
-    AND continued_in IS NULL AND wallet IS NOT NULL AND source <> 'app')),
+    AND continued_in IS NULL ${publicFee}AND wallet IS NOT NULL AND source <> 'app')),
   CHECK ((page_id IS NULL) = (page_revision IS NULL)),
   CHECK ((source IN ('page','button')) = (page_id IS NOT NULL))
 );
@@ -300,10 +299,6 @@ INSERT INTO session_purchases (session, purchase_id, bound_at)
   SELECT id, purchase_id, updated_at FROM sessions WHERE purchase_id IS NOT NULL;
 `;
 
-type Row = Record<string, SQLInputValue>;
-const num = (v: SQLInputValue) => (v === null || v === undefined ? null : Number(v));
-const str = (v: SQLInputValue) => (v === null || v === undefined ? null : String(v));
-const big = (v: SQLInputValue) => (v === null || v === undefined ? null : BigInt(v as bigint));
 const pending = (
   signature: SQLInputValue,
   validUntil: SQLInputValue,
@@ -411,17 +406,7 @@ function toSession(r: Row): StoredSession {
   };
 }
 
-/** A whole copy or none: written beside its name and renamed, so a copy cut short is never taken for the way back. */
-function backUp(db: DatabaseSync, backup: string): void {
-  if (existsSync(backup)) return;
-  const partial = `${backup}.partial`;
-  rmSync(partial, { force: true });
-  db.prepare("VACUUM INTO ?").run(partial);
-  renameSync(partial, backup);
-}
-
-/** Moves a version-2 file to version 3 in one transaction, after a copy to roll back to; refuses a signature used twice. */
-function migrateToV3(db: DatabaseSync, file: string): void {
+function checkSignatures(db: DatabaseSync): void {
   const twice = db
     .prepare(
       `SELECT sale_signature AS signature FROM sessions WHERE sale_signature IS NOT NULL
@@ -432,30 +417,49 @@ function migrateToV3(db: DatabaseSync, file: string): void {
     throw new Error(
       `checkout file: transaction ${twice.signature} is one session's sale and another's swap; resolve it by hand before version 3`,
     );
-  backUp(db, `${file}.v2.bak`);
-  db.exec(`PRAGMA foreign_keys = OFF; BEGIN; ${TO_V3} PRAGMA user_version = 3; COMMIT;`);
 }
 
-/**
- * Moves a version-3 file to version 4 in one transaction, after a copy. The copy is a way back only until the first
- * write: after it, a signed sale it lacks may still land, so a fault is fixed forward (ADR 0016).
- */
-function migrateToV4(db: DatabaseSync, file: string): void {
-  backUp(db, `${file}.v3.bak`);
-  db.exec(`BEGIN; ${TO_V4} PRAGMA user_version = 4; COMMIT;`);
+function migrateToV3(db: DatabaseSync) {
+  checkSignatures(db);
+  db.exec(TO_V3);
 }
 
-/**
- * Moves a version-4 file to version 5 in one transaction, after a copy, and only if the copied table holds exactly the
- * rows it was built from. As for version 4, the copy is a way back only until the first write.
- */
-function migrateToV5(db: DatabaseSync, file: string): void {
-  backUp(db, `${file}.v4.bak`);
+function migrateToV5(db: DatabaseSync) {
   const count = () => Number((db.prepare("SELECT count(*) AS n FROM sessions").get() as { n: bigint }).n);
   const before = count();
-  db.exec(`BEGIN; ${TO_V5}`);
+  db.exec(TO_V5);
   if (count() !== before) throw new Error("checkout file: version 5 did not keep every session");
-  db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`);
+}
+
+const V1 = `
+CREATE TABLE sessions (
+ id TEXT PRIMARY KEY, network TEXT NOT NULL, app TEXT NOT NULL, reference TEXT, return_url TEXT NOT NULL,
+ packs TEXT NOT NULL, always_sell INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+ purchase_id TEXT, ended TEXT CHECK (ended IN ('sold','kept','abandoned')), ended_at INTEGER,
+ sale_signature TEXT UNIQUE, sale_amount INTEGER, pending_sale TEXT, continued_in TEXT, claimed_at INTEGER
+);
+CREATE UNIQUE INDEX one_session_per_purchase ON sessions (purchase_id) WHERE purchase_id IS NOT NULL;
+CREATE INDEX sessions_by_app ON sessions (app, created_at);
+`;
+const V5 = SESSIONS_TABLE("sessions", V5_FEE) + V3_REST + TO_V4 + V5_PURCHASES;
+
+function validateCheckout(db: DatabaseSync, version: number) {
+  if (version === 3 || version === 4) {
+    // The releases that created v3 and v4 put the fee condition in the public-session CHECK.
+    const rest = V3_REST + (version === 4 ? TO_V4 : "");
+    const released = SESSIONS_TABLE("sessions", "", "AND pack_fee_bps IS NULL ");
+    if (matchesSchema(db, released + rest, SESSIONS_TABLE("sessions", V3_FEE) + rest)) return;
+  } else if (matchesSchema(db, version === 1 ? V1 : version === 2 ? V1 + TO_V2 : V5)) {
+    // Check before enabling WAL as well as inside the migration transaction.
+    if (version === 2) checkSignatures(db);
+    return;
+  }
+  const detail =
+    version === 3 &&
+    !db.prepare("SELECT 1 FROM pragma_table_xinfo('sessions') WHERE name='usdc_kept_at'").get()
+      ? ": missing usdc_kept_at"
+      : "";
+  throw new Error(`The checkout file has an unknown schema at version ${version}${detail}`);
 }
 
 export type CheckoutStore = ReturnType<typeof openCheckoutStore>;
@@ -472,29 +476,25 @@ const SALE_SWAP_OPEN = `(${SELLABLE}) AND pending_sale IS NULL AND swap_signatur
 
 export function openCheckoutStore(options: { file: string; network: Network }) {
   const { network } = options;
-  const db = new DatabaseSync(options.file, { readBigInts: true });
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
-  const version = Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
-  try {
-    if (version === 0)
-      db.exec(
-        `BEGIN; ${SESSIONS_TABLE("sessions", V5_FEE)} ${V3_REST} ${TO_V4}
-         ${V5_PURCHASES}
-         PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`,
-      );
-    else if (version > SCHEMA_VERSION)
-      throw new Error(`checkout file has schema ${version}, not ${SCHEMA_VERSION}`);
-    else {
-      if (version === 1) db.exec(`BEGIN; ${TO_V2} PRAGMA user_version = 2; COMMIT;`);
-      if (version <= 2) migrateToV3(db, options.file);
-      if (version <= 3) migrateToV4(db, options.file);
-      if (version <= 4) migrateToV5(db, options.file);
-    }
-  } catch (error) {
-    if (db.isTransaction) db.exec("ROLLBACK");
-    db.close();
-    throw error;
-  }
+  const { db, tx } = openRecordFile({
+    ...options,
+    name: "checkout",
+    readBigInts: true,
+    pragmas: "PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;",
+    validate: validateCheckout,
+    migrations: [
+      (db, network) => {
+        db.exec(V5);
+        stamp(db, network);
+      },
+      (db) => db.exec(TO_V2),
+      migrateToV3,
+      (db) => db.exec(TO_V4),
+      migrateToV5,
+      stamp,
+    ],
+    otherNetwork: networkGuard("checkout", "sessions", 6),
+  });
 
   const get = (id: string) => {
     const row = db.prepare("SELECT * FROM sessions WHERE id = ? AND network = ?").get(id, network) as
@@ -568,22 +568,24 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
       s: Pick<AppSession, "id" | "app" | "reference" | "returnUrl" | "packs" | "alwaysSell" | "depositToken">,
       now: number,
     ): AppSession {
-      db.prepare(
-        `INSERT INTO sessions (id, network, kind, source, app, reference, return_url, packs, always_sell, deposit_token,
+      return tx(() => {
+        db.prepare(
+          `INSERT INTO sessions (id, network, kind, source, app, reference, return_url, packs, always_sell, deposit_token,
          created_at, updated_at) VALUES (?, ?, 'app', 'app', ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        s.id,
-        network,
-        s.app,
-        s.reference,
-        s.returnUrl,
-        JSON.stringify(s.packs),
-        s.alwaysSell ? 1 : 0,
-        s.depositToken,
-        now,
-        now,
-      );
-      return get(s.id) as AppSession;
+        ).run(
+          s.id,
+          network,
+          s.app,
+          s.reference,
+          s.returnUrl,
+          JSON.stringify(s.packs),
+          s.alwaysSell ? 1 : 0,
+          s.depositToken,
+          now,
+          now,
+        );
+        return get(s.id) as AppSession;
+      });
     },
     openPublic(
       s: {
@@ -598,23 +600,25 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
       },
       now: number,
     ): PublicSession {
-      db.prepare(
-        `INSERT INTO sessions (id, network, kind, source, wallet, page_id, page_revision, packs, always_sell,
+      return tx(() => {
+        db.prepare(
+          `INSERT INTO sessions (id, network, kind, source, wallet, page_id, page_revision, packs, always_sell,
          deposit_token, secret_hash, created_at, updated_at) VALUES (?, ?, 'public', ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
-      ).run(
-        s.id,
-        network,
-        s.source,
-        s.wallet,
-        s.page?.id ?? null,
-        s.page?.revision ?? null,
-        JSON.stringify(s.packs),
-        s.destination,
-        s.secretHash,
-        now,
-        now,
-      );
-      return get(s.id) as PublicSession;
+        ).run(
+          s.id,
+          network,
+          s.source,
+          s.wallet,
+          s.page?.id ?? null,
+          s.page?.revision ?? null,
+          JSON.stringify(s.packs),
+          s.destination,
+          s.secretHash,
+          now,
+          now,
+        );
+        return get(s.id) as PublicSession;
+      });
     },
     /** Whether a transaction is already some session's sale or swap. */
     signatureUsed(signature: string): boolean {

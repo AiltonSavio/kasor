@@ -1,11 +1,12 @@
 import { randomBytes } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
 import { isAddress } from "@solana/kit";
 import type { Network } from "@/lib/config";
 import type { Draft, Published } from "@/lib/tokenPack/community";
 import { actionsOff } from "@/lib/tokenPack/community";
 import { type CheckoutDeps, pageCheckout } from "../checkout/session";
 import { createLimiter } from "../limiter";
+import { openRecordFile } from "../recordFile";
+import { matchesSchema, networkGuard, stamp } from "../recordStamp";
 import type { Rpc } from "../tokenVerdicts";
 import { visitorAddress } from "../visitor";
 import { walletProof } from "../walletProof";
@@ -30,16 +31,32 @@ const changed = () => reply({ error: "This design changed. Open it again before 
 const invalid = () => reply({ error: "Check the mint, Packs, colour and HTTPS links." }, 400);
 const random = () => randomBytes(16).toString("hex");
 
+const PAGE_SCHEMA = ` CREATE TABLE pages(id TEXT PRIMARY KEY,network TEXT NOT NULL,owner TEXT NOT NULL,mint TEXT NOT NULL,revision INTEGER NOT NULL,draft TEXT NOT NULL,live TEXT);
+ CREATE TABLE visits(page TEXT,day TEXT,source TEXT,n INTEGER NOT NULL,PRIMARY KEY(page,day,source));
+ CREATE INDEX by_owner ON pages(network,owner);`;
+
 export function openCommunity(deps: Deps) {
   const { now, network } = deps;
   const proof = walletProof(deps);
   const checkout = pageCheckout(deps);
-  const db = new DatabaseSync(deps.file);
-  db.exec(`PRAGMA busy_timeout = 5000;
- PRAGMA max_page_count = 131072;
- CREATE TABLE IF NOT EXISTS pages(id TEXT PRIMARY KEY,network TEXT NOT NULL,owner TEXT NOT NULL,mint TEXT NOT NULL,revision INTEGER NOT NULL,draft TEXT NOT NULL,live TEXT);
- CREATE TABLE IF NOT EXISTS visits(page TEXT,day TEXT,source TEXT,n INTEGER NOT NULL,PRIMARY KEY(page,day,source));
- CREATE INDEX IF NOT EXISTS by_owner ON pages(network,owner);`);
+  const { db } = openRecordFile({
+    file: deps.file,
+    network,
+    name: "creator page",
+    pragmas: "PRAGMA busy_timeout = 5000; PRAGMA max_page_count = 131072;",
+    migrations: [
+      (db, network) => {
+        db.exec(PAGE_SCHEMA);
+        stamp(db, network);
+      },
+    ],
+    adopt: stamp,
+    validate(db) {
+      if (!matchesSchema(db, PAGE_SCHEMA)) throw new Error("The creator page file has an unknown schema");
+    },
+    otherNetwork: networkGuard("creator page", "pages", 1),
+  });
+
   const find = (id: string) =>
     db.prepare("SELECT * FROM pages WHERE id=? AND network=?").get(id, network) as Page | undefined;
   const disabled = (page: Pick<Page, "id" | "owner" | "mint">) =>

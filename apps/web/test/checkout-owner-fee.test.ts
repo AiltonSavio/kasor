@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -7,7 +7,7 @@ import { feeOf, owedOf, PACK_FEE_BPS, PAGE_OWNER_SHARE_BPS } from "@/server/chec
 import { recordReply } from "@/server/checkout/record";
 import { type CheckoutPurchase, createCheckoutRoutes, type OwnerRipRecord } from "@/server/checkout/routes";
 import { openCheckoutStore } from "@/server/checkout/store";
-import { V4 } from "./helpers/checkoutV4";
+import { loadFixture, backup as snapshot } from "./helpers/recordBackups";
 
 // Ben published a page for FROG. Ana opens it and rips a $25 Pack: Ben is owed $0.125 for the rip and another
 // $0.125 once Ana sells the Card, half of each half of the Pack Fee Kasor is paid, recorded with the reservation and
@@ -346,29 +346,12 @@ describe("the operator's record of what page owners are owed", () => {
 
 describe("a version 4 checkout file opened by version 5", () => {
   const SESSION = "d".repeat(32);
-  function writeV4(): void {
-    const db = new DatabaseSync(file);
-    db.exec(`BEGIN; ${V4}
-      INSERT INTO sessions (id, network, kind, source, wallet, page_id, page_revision, packs, always_sell,
-        deposit_token, secret_hash, created_at, updated_at)
-        VALUES ('${SESSION}', 'devnet', 'public', 'page', '${ANA}', '${PAGE}', 3, '["pokemon_25"]', 0,
-        '${FROG}', 'hash', ${T0}, ${T0});
-      UPDATE sessions SET purchase_id = 'old', updated_at = ${T0 + 1} WHERE id = '${SESSION}';
-      INSERT INTO sessions (id, network, kind, source, app, return_url, packs, always_sell, created_at, updated_at)
-        VALUES ('${"e".repeat(32)}', 'devnet', 'app', 'app', 'ben-perps', 'https://perps.example/deposit',
-        '["pokemon_25"]', 0, ${T0}, ${T0});
-      UPDATE sessions SET purchase_id = 'app-old', pack_fee_bps = 200 WHERE id = '${"e".repeat(32)}';
-      PRAGMA user_version = 4; COMMIT;`);
-    db.close();
-  }
-
   it("keeps every session after a copy, owes nothing for old page rips, and records the next one", async () => {
-    writeV4();
+    loadFixture(file, "checkout-v4-fees");
     purchases.set("old", paid());
     purchases.set("app-old", paid());
     const { store, routes, ripAndSell, fromPage } = world();
-    expect(existsSync(`${file}.v4.bak`)).toBe(true);
-    const backup = new DatabaseSync(`${file}.v4.bak`);
+    const backup = new DatabaseSync(snapshot(file, 4), { readOnly: true });
     expect(backup.prepare("PRAGMA user_version").get()).toEqual({ user_version: 4 });
     backup.close();
     expect(store.get(SESSION)).toMatchObject({ kind: "public", purchaseId: "old" });
@@ -379,7 +362,7 @@ describe("a version 4 checkout file opened by version 5", () => {
     expect((await routes.ownerRecord()).map((r) => [r.owner, r.share])).toEqual([[BEN, "250000"]]);
     store.close();
     const after = new DatabaseSync(file);
-    expect(after.prepare("PRAGMA user_version").get()).toEqual({ user_version: 5 });
+    expect(after.prepare("PRAGMA user_version").get()).toEqual({ user_version: 6 });
     expect(
       after.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name").all(),
     ).toEqual(
@@ -398,7 +381,7 @@ describe("a version 4 checkout file opened by version 5", () => {
       { purchase_id: "new", pack_fee_bps: 200, fee_owner: BEN },
       { purchase_id: "old", pack_fee_bps: null, fee_owner: null },
     ]);
-    expect(existsSync(`${file}.v4.bak.partial`)).toBe(false);
+    expect(readdirSync(dir).some((path) => path.endsWith(".partial"))).toBe(false);
     expect(() => after.exec(`UPDATE sessions SET wallet = '${BEN}' WHERE id = '${SESSION}'`)).toThrow(
       "keeps what it was opened with",
     );

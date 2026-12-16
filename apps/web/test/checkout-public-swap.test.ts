@@ -397,9 +397,9 @@ it("refuses to replay a conversion from a different checkout, even for equal pro
 it("will not issue or relay a devnet checkout on a different network after restart", async () => {
   const { id } = await sold();
   await signedQuote(id);
-  sessions = sessionsWith({ swaps: swaps(), network: "mainnet" });
-
-  expect(await sessions.refresh(id)).toBeUndefined();
+  expect(() => sessionsWith({ swaps: swaps(), network: "mainnet" })).toThrow(
+    new Error("The checkout file holds devnet rows; this server is mainnet"),
+  );
   expect(w.sent).toEqual([]);
   sessions = sessionsWith({ swaps: swaps() });
   expect(await read(id)).toMatchObject({ state: "sold", sale: { amount: "31000000" } });
