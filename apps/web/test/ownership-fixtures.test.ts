@@ -2,7 +2,12 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { ownsToken } from "@/server/tokenPack/ownership";
-import { type Recording, recordOwnershipFixture } from "../scripts/record-ownership-fixtures";
+import {
+  type OwnershipCase,
+  ownershipCases,
+  type Recording,
+  recordOwnershipFixture,
+} from "../scripts/record-ownership-fixtures";
 import {
   account,
   bytes,
@@ -16,17 +21,14 @@ import {
 const bonk = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const authority = "9AhKqLR67hwapvG8SA2JFXaCshXc9nALJjpKaHZrsbkw";
 const creator = "2ukWGyTkmnE5M1ZBJky4NPc2BH2F4rQ51hy6wgHNbNtV";
-const cases = {
-  "bonk.json": { mint: bonk, wallet: authority, expected: true },
-  "twostrangers.json": {
-    mint: "7jHGjfwer6d7eMjvPuHJdxpRxsQk7TDZ7BxVyHEFpump",
-    wallet: creator,
-    expected: true,
-  },
-  "goat.json": { mint: "CzLSujWBLFsSjncfkh59rUFqvafWcY5tzedWJSuypump", wallet: authority, expected: false },
-};
+// Signer of the creation transaction 4J2rhAy7…ZRsg (slot 360000003, 2025-08-14).
+const justMemecoinCreator = "GpTXmkdvrTajqkzX1fBmC4BUjSboF9dHgfnqPqj8WAc4";
+const pumpMintAuthority = "TSLvdd1pWpHVjahSpsvCXUbgwsL3JAcvokwaKt1eokM";
+const cases = Object.fromEntries(
+  Object.entries(ownershipCases).map(([name, probe]) => [`${name}.json`, probe]),
+) as Record<string, OwnershipCase>;
 
-async function replay(recording: Recording, probe: { mint: string; wallet: string; expected: boolean }) {
+async function replay(recording: Recording, probe: OwnershipCase) {
   const { mint, wallet, expected } = probe;
   const { addresses, accounts, slot } = recording;
   expect(slot).toBeGreaterThan(0);
@@ -72,28 +74,53 @@ const dir = join(import.meta.dirname, "fixtures/ownership");
 const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".json")) : [];
 if (!files.length)
   it.skip("No recorded ownership fixtures. Run pnpm exec tsx scripts/record-ownership-fixtures.ts with MAINNET_RPC_URL set.", () => {});
+it("names the chain facts each recorded token stands for", () => {
+  expect(ownershipCases.justmemecoin).toEqual({
+    mint: "GktkoZT6YmjDiRoJewoMVLeTCW3o2ZRvpmc659hpump",
+    wallet: justMemecoinCreator,
+    expected: true,
+    program: classic,
+    curve: { size: 150, complete: false, creator: justMemecoinCreator },
+  });
+  expect(ownershipCases.goat.curve).toEqual({ size: 150, complete: true, creator: null });
+  expect(ownershipCases.twostrangers.curve).toEqual({ size: 206, complete: true, creator });
+  expect(ownershipCases.bonk.curve).toBeNull();
+});
 for (const file of files)
   it(`replays the recorded mainnet accounts in ${file} and refuses a stranger`, async () => {
-    const probe = cases[file as keyof typeof cases];
+    const probe = cases[file];
     expect(probe).toBeDefined();
     const record: Recording = JSON.parse(readFileSync(join(dir, file), "utf8"));
     await replay(record, probe);
     const [, mint, metadata, curve] = record.accounts;
-    expect(mint?.owner).toBe(file === "twostrangers.json" ? token22 : classic);
-    if (file === "bonk.json") {
+    expect(mint?.owner).toBe(probe.program);
+    if (!probe.curve) {
       expect(Buffer.from(metadata?.data[0] ?? "", "base64").subarray(1, 33)).toEqual(bytes(authority));
     } else {
       expect(curve?.owner).toBe(pump);
       const data = Buffer.from(curve?.data[0] ?? "", "base64");
-      expect(data).toHaveLength(file === "goat.json" ? 150 : 206);
-      expect(data.subarray(49, 81)).toEqual(file === "goat.json" ? Buffer.alloc(32) : bytes(creator));
+      expect(data).toHaveLength(probe.curve.size);
+      expect(data[48]).toBe(probe.curve.complete ? 1 : 0);
+      expect(data.subarray(49, 81)).toEqual(
+        probe.curve.creator ? bytes(probe.curve.creator) : Buffer.alloc(32),
+      );
     }
   });
+it("records a classic pump.fun token still on its curve, owned by its creator and not by pump.fun's update authority", async () => {
+  expect(files).toContain("justmemecoin.json");
+  const record: Recording = JSON.parse(readFileSync(join(dir, "justmemecoin.json"), "utf8"));
+  const metadata = Buffer.from(record.accounts[2]?.data[0] ?? "", "base64");
+  expect(metadata.subarray(1, 33)).toEqual(bytes(pumpMintAuthority));
+  const rpc = vi.fn();
+  expect(await ownsToken("mainnet", rpc, pumpMintAuthority, ownershipCases.justmemecoin.mint)).toBe(false);
+  expect(rpc).not.toHaveBeenCalled();
+});
 
 it.each(["twostrangers", "goat"] as const)("records and replays synthetic %s curve bytes", async (name) => {
   const goat = name === "goat";
   const curve = Buffer.alloc(goat ? 150 : 206);
   curve.set([23, 183, 248, 55, 96, 216, 172, 96]);
+  curve[48] = 1;
   if (!goat) curve.set(bytes(creator), 49);
   const rpc = async () => ({
     context: { slot: 987 },
@@ -102,6 +129,6 @@ it.each(["twostrangers", "goat"] as const)("records and replays synthetic %s cur
   await replay(await recordOwnershipFixture(name, rpc), cases[`${name}.json`]);
   if (goat) {
     curve.set(bytes(creator), 49);
-    await expect(recordOwnershipFixture(name, rpc)).rejects.toThrow("GOAT");
+    await expect(recordOwnershipFixture(name, rpc)).rejects.toThrow("goat");
   }
 });
