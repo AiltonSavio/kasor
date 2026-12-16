@@ -80,7 +80,7 @@ import { rememberPack } from "@/lib/lastPack";
 import { chipsFor } from "@/lib/packFilter";
 import type { PaySource } from "@/lib/packSplit/pay";
 import { accentFor, CATEGORIES, categoryOf, MIXED, type Pack, packName, TIER_KEYS } from "@/lib/packs";
-import { OPEN_WINDOW_MS, REFUND_BY_MS } from "@/lib/packWait";
+import { packStuck } from "@/lib/packWait";
 import type { BetCard } from "@/lib/pm/borrowToBet";
 import {
   HOME_MARKETS,
@@ -1450,21 +1450,20 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     );
   }
   if (name === "yours-pending" || name === "yours-pack-not-covered" || name === "yours-pack-not-opened") {
-    // Made 12:00 UTC, the screen read at 12:11 or 14:20 UTC: tried until 14:00, refund by about 15:10.
+    // Made 12:00 UTC: tried until 14:00, refund by about 15:10. Out of Cards read at 12:11, not opened at 14:20.
     const made = Date.UTC(2026, 11, 16, 12, 0);
-    const times = { tryUntil: made + OPEN_WINDOW_MS, refundBy: made + REFUND_BY_MS };
-    const stuck =
-      name === "yours-pack-not-covered"
-        ? { createdAt: made, stuck: { kind: "not-covered" as const, ...times } }
-        : name === "yours-pack-not-opened"
-          ? { createdAt: made, overdue: true, stuck: { kind: "not-opened" as const, ...times } }
-          : {};
-    const at =
-      name === "yours-pack-not-opened"
-        ? made + 140 * 60_000
-        : name === "yours-pending"
-          ? 700_000
-          : made + 11 * 60_000;
+    const world = {
+      "yours-pending": { createdAt: 0, now: 700_000, overdue: false, notCovered: false },
+      "yours-pack-not-covered": {
+        createdAt: made,
+        now: made + 11 * 60_000,
+        overdue: false,
+        notCovered: true,
+      },
+      "yours-pack-not-opened": { createdAt: made, now: made + 140 * 60_000, overdue: true, notCovered: true },
+    }[name];
+    const { createdAt, now: at, overdue } = world;
+    const stuck = packStuck({ paid: true, opened: false, resolution: null, refund: null, ...world });
     return (
       <YoursFixture
         rows={[{ ...owned, windowEndsAt: undefined, unpriced: true, value: 0n }]}
@@ -1480,14 +1479,14 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
                 network: "devnet",
                 wallet: "Ana",
                 packType: null,
-                createdAt: 0,
+                createdAt,
                 updatedAt: 0,
                 payment: "paid",
                 signature: DEV_SIGNATURE,
                 chain: { seen: "confirmed", error: false },
                 locksWallet: false,
-                overdue: false,
-                ...stuck,
+                overdue,
+                ...(stuck ? { stuck } : {}),
               },
             ]}
           />

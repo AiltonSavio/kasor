@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { isAddress } from "@solana/kit";
 import type { Network } from "@/lib/config";
-import { type PackStuck, packStuck } from "@/lib/packWait";
+import { OPEN_WINDOW_MS, type PackStuck, packStuck } from "@/lib/packWait";
 import { checkDelivery } from "./delivery";
 import { findOrigin, type ProofRpc, proveExpiry } from "./expiryProof";
 import {
@@ -104,7 +104,7 @@ const PROOF_RETRY_MS = 30_000;
 const ORIGIN_RETRY_MS = 5000;
 const FRESH_MS = 3 * 60_000;
 const ROWS_A_DAY_ALERT = 10_000;
-const URGENT_AFTER_MS = 90 * 60_000;
+const URGENT_AFTER_MS = OPEN_WINDOW_MS - 30 * 60_000;
 /** What `openPack` answers for a memo it does not have, which is also what it answers for a pack past its two hours. */
 const NO_SUCH_PACK = /no spin transaction found/i;
 /** `openPack`'s 409 when the machine has no Card to cover the Pack: nothing was drawn and the Pack stays unopened. */
@@ -113,14 +113,16 @@ export const NOT_COVERED = "PACK_NOT_COVERED";
 const NOT_COVERED_EVERY_MS = 30_000;
 
 /** What the buyer of a Purchase is told while its Pack is paid and not opened (`packStuck`). */
-export function stuckOf(p: Purchase): PackStuck | undefined {
+export function stuckOf(p: Purchase, now: number): PackStuck | undefined {
   return packStuck({
     createdAt: p.createdAt,
     paid: p.payment === "paid",
     opened: p.card !== "none",
-    resolved: p.resolution !== null,
+    resolution: p.resolution,
+    refund: p.resolutionSignature,
     overdue: p.overdueAt !== null,
     notCovered: p.openRefusal === NOT_COVERED,
+    now,
   });
 }
 
@@ -255,7 +257,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
     if (p.resolutionSignature) v.resolutionSignature = p.resolutionSignature;
     const fundedBy = store.fundedBy(p.id);
     if (fundedBy) v.fundedBy = fundedBy;
-    const stuck = stuckOf(p);
+    const stuck = stuckOf(p, now());
     if (stuck) v.stuck = stuck;
     return v;
   }
@@ -657,7 +659,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
     }
     const tx = await chain.transaction(read.card.openSignature, "confirmed").catch(() => undefined);
     if (!tx) {
-      store.opened(p.id, { nextAt: at + 1500 }, at);
+      store.opened(p.id, { nextAt: at + 1500, refusal: null }, at);
       return;
     }
     const checked = checkDelivery(tx, {

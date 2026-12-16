@@ -1,9 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { Network } from "@/lib/config";
+import { OPEN_WINDOW_MS } from "@/lib/packWait";
 
 export const HOLD_MS = 120_000;
-export const OVERDUE_MS = (2 * 60 + 15) * 60_000;
+export const OVERDUE_MS = OPEN_WINDOW_MS + 15 * 60_000;
 export const MAX_HOLDS = 50;
 export const OPEN_FOR_MS = 7 * 86_400_000;
 export const UNHEARD_WAIT_MS = 30_000;
@@ -488,6 +489,27 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     return run(sql, ...names.map((k) => set[k] as SQLInputValue), now, cause, id, ...whereParams) === 1;
   }
 
+  /** Queues an alert about a Purchase unless one of the same event was ever queued for it: sent once, restarts included. */
+  function queueAlertOnce(
+    purchaseId: string,
+    event: string,
+    detail: Record<string, unknown>,
+    now: number,
+  ): boolean {
+    return tx(() => {
+      if (one("SELECT 1 AS x FROM pending_alerts WHERE purchase_id = ? AND event = ?", purchaseId, event))
+        return false;
+      run(
+        "INSERT INTO pending_alerts (purchase_id, event, detail, created_at) VALUES (?, ?, ?, ?)",
+        purchaseId,
+        event,
+        JSON.stringify({ purchase: purchaseId, ...detail }),
+        now,
+      );
+      return true;
+    });
+  }
+
   const lapse = (now: number) => {
     for (const row of all("SELECT id FROM purchases WHERE hold = 'live' AND handed_at <= ?", now - HOLD_MS)) {
       update(String(row.id), { hold: "lapsed" }, "hold = 'live'", "hold-lapsed", now);
@@ -882,11 +904,10 @@ export function openPurchaseStore(options: { file: string; network: Network; now
           if (
             update(String(row.id), { overdue_at: now, holds_lock: 0 }, "overdue_at IS NULL", "overdue", now)
           ) {
-            const p = get(String(row.id));
-            run(
-              "INSERT INTO pending_alerts (purchase_id, event, detail, created_at) VALUES (?, 'paid-overdue', ?, ?)",
+            queueAlertOnce(
               String(row.id),
-              JSON.stringify({ purchase: String(row.id), signature: p?.signature ?? null }),
+              "paid-overdue",
+              { signature: get(String(row.id))?.signature ?? null },
               now,
             );
             count++;
@@ -896,21 +917,7 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       });
     },
 
-    /** Queues an alert about a Purchase unless one of the same event was ever queued for it: sent once, restarts included. */
-    queueAlertOnce(purchaseId: string, event: string, detail: Record<string, unknown>, now: number): boolean {
-      return tx(() => {
-        if (one("SELECT 1 AS x FROM pending_alerts WHERE purchase_id = ? AND event = ?", purchaseId, event))
-          return false;
-        run(
-          "INSERT INTO pending_alerts (purchase_id, event, detail, created_at) VALUES (?, ?, ?, ?)",
-          purchaseId,
-          event,
-          JSON.stringify({ purchase: purchaseId, ...detail }),
-          now,
-        );
-        return true;
-      });
-    },
+    queueAlertOnce,
 
     pendingAlerts(): { id: number; purchaseId: string; event: string; detail: Record<string, unknown> }[] {
       return all("SELECT * FROM pending_alerts WHERE sent_at IS NULL ORDER BY id").map((r) => ({

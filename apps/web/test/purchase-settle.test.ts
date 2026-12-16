@@ -725,6 +725,43 @@ describe("a paid Pack whose opening fails", () => {
   });
 });
 
+describe("what the buyer of a stuck Pack is told", () => {
+  const outOfCards = async () => ({ status: 409, body: { error: "out of cards", code: "PACK_NOT_COVERED" } });
+
+  it("says it was not opened in time as soon as its two hours are over, before it is marked overdue", async () => {
+    const p = await paidFor();
+    lands(p.signature);
+    await service.tickChain();
+    w.open = outOfCards;
+    await service.tickOpen();
+    w.now = T0 + 2 * 3_600_000 + 60_000;
+    expect(view(p.id).stuck).toMatchObject({ kind: "not-opened" });
+  });
+
+  it("names the refund once it is recorded", async () => {
+    const p = await paidFor();
+    lands(p.signature);
+    await service.tickChain();
+    w.now = T0 + OVERDUE_MS + 1000;
+    await service.tickHousekeeping();
+    store.resolve(p.id, { kind: "refunded", signature: "refund-sig", note: "the vault refunded it" }, w.now);
+    expect(view(p.id).stuck).toEqual({ kind: "refunded", refund: "refund-sig" });
+  });
+
+  it("stops saying the machine is out of Cards once an answer names a Card", async () => {
+    const p = await paidFor();
+    lands(p.signature);
+    await service.tickChain();
+    w.open = outOfCards;
+    await service.tickOpen();
+    w.open = async () => ({ status: 200, body: openAnswer(CARD_1, "send-unseen") });
+    w.now += 60_000;
+    await service.tickOpen();
+    expect(store.get(p.id)?.card).toBe("none");
+    expect(view(p.id).stuck).toBeUndefined();
+  });
+});
+
 describe("a buyer who comes back to a paid Pack that has not opened", () => {
   it("sees the same state from another device, and cannot pay for that Pack again", async () => {
     const p = await paidFor(ana, "phone");

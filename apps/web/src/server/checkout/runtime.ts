@@ -152,7 +152,7 @@ function jupiterSwaps(rpc: Rpc, env: NodeJS.ProcessEnv): CheckoutSwaps {
 function checkoutPurchase(store: PurchaseStore | undefined, id: string): CheckoutPurchase | undefined {
   const p = store?.get(id);
   if (!p) return undefined;
-  const stuck = stuckOf(p);
+  const stuck = stuckOf(p, Date.now());
   const card =
     p.card !== "none" && p.cardAddress && p.cardName && !p.resolution
       ? { address: p.cardAddress, name: p.cardName, imageUrl: p.cardImage }

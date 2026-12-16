@@ -36,15 +36,15 @@ describe("the sentence for a purchase", () => {
     });
   });
 
-  it("names an overdue pack and a refunded one, each with its link", () => {
+  it("names a refunded pack with the refund's link, and one Kasor looks into with the payment's", () => {
     const paid = view({ payment: "paid", signature: "sig", locksWallet: false, overdue: true });
-    expect(purchaseNotice(paid, NOW)).toEqual({
-      text: "The vault did not open this pack in time. We are checking with it. Keep your payment's link:",
-      signature: "sig",
-    });
-    expect(purchaseNotice({ ...paid, resolution: "refunded", resolutionSignature: "refund" }, NOW)).toEqual({
+    expect(purchaseNotice({ ...paid, stuck: { kind: "refunded", refund: "refund" } }, NOW)).toEqual({
       text: "The vault refunded this pack.",
       signature: "refund",
+    });
+    expect(purchaseNotice({ ...paid, stuck: { kind: "checking" } }, NOW)).toEqual({
+      text: "The vault did not open this pack in time. We are checking with it. Keep your payment's link:",
+      signature: "sig",
     });
   });
 
@@ -58,7 +58,7 @@ describe("the sentence for a purchase", () => {
     it("says the machine is out of Cards, until when it is tried, and when the money comes back", () => {
       const stuck = { ...paid, stuck: { kind: "not-covered" as const, ...times } };
       expect(purchaseNotice(stuck, made + 60_000, utc)).toEqual({
-        text: "The machine is out of Cards right now, so your Pack is not opened yet. We keep trying until 14:00. If it stays closed, your payment comes back automatically to the account that paid, by about 15:10. Your payment:",
+        text: "The machine is out of Cards right now, so your Pack is not opened yet. We keep trying until 14:00. If it stays closed, your payment comes back automatically by about 15:10, to the account that paid, as long as that account is still open. Your payment:",
         signature: "sig",
       });
     });
@@ -71,9 +71,16 @@ describe("the sentence for a purchase", () => {
         stuck: { kind: "not-opened" as const, ...times },
       };
       expect(purchaseNotice(stuck, made + 2.5 * 3_600_000, utc)).toEqual({
-        text: "Your Pack was paid for but could not be opened in time. Your payment comes back automatically to the account that paid, by about 15:10. Your payment:",
+        text: "Your Pack was paid for but could not be opened in time. Your payment comes back automatically by about 15:10, to the account that paid, as long as that account is still open. Your payment:",
         signature: "sig",
       });
+    });
+
+    it("once the refund's time has passed, says it was due and whom to write to", () => {
+      const stuck = { ...paid, overdue: true, stuck: { kind: "not-opened" as const, ...times } };
+      expect(purchaseNotice(stuck, made + 200 * 60_000, utc)?.text).toBe(
+        "Your Pack was paid for but could not be opened in time. Its payment was due back by about 15:10, to the account that paid. If it has not arrived, write to hello@kasor.app. Your payment:",
+      );
     });
 
     it("names the day when the time is not today", () => {
@@ -89,7 +96,7 @@ describe("the sentence for a purchase", () => {
       };
       const text = purchaseNotice(stuck, late + 60_000, utc)?.text;
       expect(text).toContain("We keep trying until Thu 17 Dec, 00:30.");
-      expect(text).toContain("by about Thu 17 Dec, 01:40.");
+      expect(text).toContain("by about Thu 17 Dec, 01:40,");
     });
   });
 

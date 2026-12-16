@@ -466,8 +466,8 @@ export function useTokenCheckout({
   return {
     id,
     session,
-    /** This page's own refusal or failure. */
-    notice,
+    /** This page's own refusal or failure; a Pack that cannot open now says why itself (`session.stuck`). */
+    notice: session?.stuck && (notice === STILL_OPENING || notice === OPENING) ? undefined : notice,
     busy,
     /** A Rip is being checked or waits for the Pack check: the button shows it is working. */
     pending: busy === "checking" || queued || rechecking,

@@ -1,3 +1,4 @@
+import { OPERATOR_EMAIL } from "./operator";
 import type { PackStuck } from "./packWait";
 import type { PurchaseView } from "./purchaseView";
 
@@ -22,12 +23,27 @@ function clock(at: number, now: number, timeZone?: string): string {
   return day(at) === day(now) ? time : `${day(at).replace(",", "")}, ${time}`;
 }
 
-/** What the buyer of a paid Pack that has not opened is told: why, and when the money comes back. */
-export function stuckWords(stuck: PackStuck, now: number, timeZone?: string): string {
-  const back = `your payment comes back automatically to the account that paid, by about ${clock(stuck.refundBy, now, timeZone)}.`;
-  return stuck.kind === "not-covered"
-    ? `The machine is out of Cards right now, so your Pack is not opened yet. We keep trying until ${clock(stuck.tryUntil, now, timeZone)}. If it stays closed, ${back} Your payment:`
-    : `Your Pack was paid for but could not be opened in time. ${back.charAt(0).toUpperCase()}${back.slice(1)} Your payment:`;
+/** What the buyer of a paid Pack that has not opened is told, and the link beside it: the refund's once there is one. */
+export function stuckNotice(
+  stuck: PackStuck,
+  payment: string | undefined,
+  now: number,
+  timeZone?: string,
+): { text: string; signature: string | undefined } {
+  if (stuck.kind === "refunded") return { text: REFUNDED, signature: stuck.refund ?? undefined };
+  if (stuck.kind === "checking") return { text: NOT_OPENED, signature: payment };
+  const at = (ms: number) => clock(ms, now, timeZone);
+  const back =
+    now < stuck.refundBy
+      ? `comes back automatically by about ${at(stuck.refundBy)}, to the account that paid, as long as that account is still open.`
+      : undefined;
+  const text =
+    stuck.kind === "not-covered"
+      ? `The machine is out of Cards right now, so your Pack is not opened yet. We keep trying until ${at(stuck.tryUntil)}. If it stays closed, your payment ${back}`
+      : back
+        ? `Your Pack was paid for but could not be opened in time. Your payment ${back}`
+        : `Your Pack was paid for but could not be opened in time. Its payment was due back by about ${at(stuck.refundBy)}, to the account that paid. If it has not arrived, write to ${OPERATOR_EMAIL}.`;
+  return { text: `${text} Your payment:`, signature: payment };
 }
 
 export function purchaseNotice(
@@ -36,10 +52,7 @@ export function purchaseNotice(
   { timeZone }: { timeZone?: string } = {},
 ): { text: string; signature: string | undefined } | undefined {
   if (p.card) return undefined;
-  if (p.resolution === "refunded") return { text: REFUNDED, signature: p.resolutionSignature };
-  if (p.stuck) return { text: stuckWords(p.stuck, now, timeZone), signature: p.signature };
-  if (p.payment === "paid" && (p.overdue || p.resolution))
-    return { text: NOT_OPENED, signature: p.signature };
+  if (p.stuck) return stuckNotice(p.stuck, p.signature, now, timeZone);
   if (p.payment !== "accepted" && p.payment !== "paid") return undefined;
   const confirmed =
     p.payment === "paid" ||

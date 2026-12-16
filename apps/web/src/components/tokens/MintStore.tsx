@@ -13,7 +13,7 @@ import { usePackList } from "@/lib/data/packs";
 import { canRetryTokenRead, logoAccentRead, mintIdentityRead, TokenReadError } from "@/lib/data/tokenPacks";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { accentFor, type Pack } from "@/lib/packs";
-import { stuckWords } from "@/lib/purchaseWords";
+import { stuckNotice } from "@/lib/purchaseWords";
 import { cardCheckoutPath, HOME } from "@/lib/routes";
 import { accentStyle, pageAccent } from "@/lib/tokenAccent";
 import { tokenSeal } from "@/lib/tokenMedallion";
@@ -367,6 +367,9 @@ function Shelf({
     if (step === "wait") checkout.waitHere();
     if (step === "resume" && s?.card) router.replace(cardCheckoutPath(s.card.address, s.id));
   });
+  const stuck =
+    checkout.session?.stuck &&
+    stuckNotice(checkout.session.stuck, checkout.session.pack?.signature ?? undefined, Date.now());
   const rip = (
     <>
       <Button
@@ -384,21 +387,20 @@ function Shelf({
           {checkout.ripButton.hint}
         </p>
       )}
-      {checkout.session?.stuck ? (
+      {stuck && (
         <p className="tk-problem" role="status">
-          {stuckWords(checkout.session.stuck, Date.now())}{" "}
+          {stuck.text}{" "}
           <ExplorerLink
-            signature={checkout.session.pack?.signature ?? undefined}
+            signature={stuck.signature}
             network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-            what="payment"
+            what={checkout.session?.stuck?.kind === "refunded" ? "refund" : "payment"}
           />
         </p>
-      ) : (
-        checkout.notice && (
-          <p className="tk-problem" role="alert">
-            {checkout.notice}
-          </p>
-        )
+      )}
+      {checkout.notice && (
+        <p className="tk-problem" role="alert">
+          {checkout.notice}
+        </p>
       )}
     </>
   );

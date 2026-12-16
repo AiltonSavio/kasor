@@ -271,6 +271,14 @@ describe("paying for a Pack in Ana's checkout", () => {
     expect(await read(id)).not.toHaveProperty("stuck");
   });
 
+  it("names a refunded Pack's refund instead of opening it again", async () => {
+    const { id } = await openFor();
+    await reserve(id, "pokemon_25", "p1");
+    const stuck = { kind: "refunded" as const, refund: "Refund1" };
+    w.purchases.set("p1", purchase({ payment: "paid", hold: "used", signature: "Pay1", stuck }));
+    expect(await read(id)).toMatchObject({ state: "paid", stuck });
+  });
+
   it("keeps a reloaded checkout off Pay until a live hold is resolved", async () => {
     const { id } = await openFor();
     await reserve(id, "pokemon_25", "only");

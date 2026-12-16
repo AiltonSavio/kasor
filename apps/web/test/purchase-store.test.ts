@@ -157,6 +157,21 @@ describe("Holds", () => {
   });
 });
 
+describe("a purchase file written before the open refusal was kept", () => {
+  it("gains the column when opened, keeping its purchases", () => {
+    const r = reserve();
+    if (r.kind !== "created") throw new Error("not created");
+    store.close();
+    const old = new DatabaseSync(file);
+    old.exec("ALTER TABLE purchases DROP COLUMN open_refusal");
+    old.close();
+    store = openPurchaseStore({ file, network: "devnet" });
+    expect(store.get(r.purchase.id)).toMatchObject({ openRefusal: null });
+    store.opened(r.purchase.id, { nextAt: T0, refusal: "PACK_NOT_COVERED" }, T0);
+    expect(store.get(r.purchase.id)?.openRefusal).toBe("PACK_NOT_COVERED");
+  });
+});
+
 describe("acceptance and the Wallet lock", () => {
   it("accepts signed bytes once, and tells a replay the truth in every state", () => {
     const h = live();
