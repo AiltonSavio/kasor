@@ -24,9 +24,9 @@ import {
   type AttestorAlert,
   type AttestRequest,
   attestDraw,
-  compressedLendable,
   preflightDraw,
 } from "../src/attestor";
+import { standardLending } from "../src/card-lendability";
 import { expectedQuote, parseQuote } from "../src/quote";
 import { decodeV0Message } from "../src/transaction";
 import { collectorCryptTableEntries, quoteFor } from "./pnft-fixtures";
@@ -294,23 +294,23 @@ describe("the preflight of a compressed Card before its Deposit", () => {
     expect(await ask(t)).toMatchObject({ ok: true });
   });
 
-  it("checks a Deposited Loan's Card in its Custody, and still refuses an address that is no Card at all", async () => {
+  it("checks a Deposited Loan's Card in Custody and refuses it when its leaf cannot be found", async () => {
     const t = await setup();
     expect(await ask(t)).toMatchObject({ ok: true });
     t.state.compressed?.clear();
-    expect(await ask(t)).toMatchObject({ ok: false, reason: "unsupported-standard" });
+    expect(await ask(t)).toMatchObject({ ok: false, reason: "card-not-in-custody" });
   });
 });
 
 describe("whether compressed Cards can be lent against now, for the app's capabilities", () => {
   it("says no while the switch is off or the chain reads no compressed Card, yes when on, unknown when unread", async () => {
     const t = await setup();
-    expect(await compressedLendable({ ...t.deps, compressed: "off" })).toBe("no");
+    expect(await standardLending("compressed", { ...t.deps, compressed: "off" })).toBe("no");
     const { compressedCard: _reader, ...noDas } = t.deps.chain;
-    expect(await compressedLendable({ ...t.deps, chain: noDas })).toBe("no");
-    expect(await compressedLendable(t.deps)).toBe("yes");
+    expect(await standardLending("compressed", { ...t.deps, chain: noDas })).toBe("no");
+    expect(await standardLending("compressed", t.deps)).toBe("yes");
     t.state.failWith = new Error("RPC down");
-    expect(await compressedLendable(t.deps)).toBe("unknown");
+    expect(await standardLending("compressed", t.deps)).toBe("unknown");
   });
 });
 

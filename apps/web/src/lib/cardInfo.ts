@@ -6,7 +6,6 @@ import {
   TOKEN_PROGRAM_ADDRESS,
 } from "@kasor/sdk";
 import type { Address } from "@solana/kit";
-import { fetchCompressedLending, fetchLegacyLending } from "./capabilities";
 import { keptPicture } from "./cardPicture";
 import { cachedCardImage, fetchCardImage, fetchRecordPicture, parseCoreAsset } from "./cards";
 import { fromBase64, rpc } from "./chain";
@@ -143,15 +142,14 @@ export const chainCardReaders: CardInfoReaders = {
   kept: keptPicture,
   cached: cachedCardImage,
   record: fetchRecordPicture,
-  legacyLending: () => fetchLegacyLending(),
   compressedAsset: (card) => dasOverHttp(RPC_URL)("getAsset", { id: card }),
-  compressedLending: () => fetchCompressedLending(),
 };
 
 export async function readCardInfo(
   card: Address,
   readers: CardInfoReaders = chainCardReaders,
   viewer?: Address,
+  scope: "record" | "offer" = "offer",
 ): Promise<CardInfo> {
   const found = await readers.account(card);
   const unsupported: CardInfo = {
@@ -167,7 +165,7 @@ export async function readCardInfo(
     if (!compressed || compressed.address !== card) return unsupported;
     const [imageUrl, lending] = await Promise.all([
       findCardPicture(card, compressed.uri, readers),
-      readers.compressedLending?.().catch(() => false) ?? false,
+      scope === "record" || (readers.compressedLending?.().catch(() => false) ?? false),
     ]);
     return {
       standard: "compressed",
@@ -199,7 +197,7 @@ export async function readCardInfo(
       const [imageUrl, owner, lending] = await Promise.all([
         findCardPicture(card, legacy.uri, readers),
         holder,
-        readers.legacyLending?.().catch(() => false) ?? false,
+        scope === "record" || (readers.legacyLending?.().catch(() => false) ?? false),
       ]);
       return {
         standard: "legacy",
@@ -226,5 +224,5 @@ export async function readCardInfo(
   return unsupported;
 }
 
-export const fetchCardInfo = (card: Address, viewer?: Address) =>
-  readCardInfo(card, chainCardReaders, viewer);
+export const fetchCardInfo = (card: Address, viewer: Address | undefined) =>
+  readCardInfo(card, chainCardReaders, viewer, "record");

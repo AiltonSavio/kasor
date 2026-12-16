@@ -50,9 +50,9 @@ type Props = {
   origin?: Pick<CardOriginView, "token" | "worth" | "destination">;
   onBorrow?: () => void;
   borrowRefusal?: string;
+  liveRefusal?: string;
   /** What a Borrow is for where this visitor is, as `borrowUses` words it. */
   borrowFor?: string;
-  bets?: React.ReactNode;
   /** The token checkout the Card was bought through: its Sell for the token, Sell and Keep take the Card's own Sell's place. */
   checkout?: CheckoutBar;
 };
@@ -71,8 +71,8 @@ export function OwnedScreen({
   origin,
   onBorrow,
   borrowRefusal,
-  borrowFor = "to trade, bet or rip again",
-  bets,
+  liveRefusal,
+  borrowFor = "to trade or rip again",
   checkout,
 }: Props) {
   const { token, worth } = origin ?? {};
@@ -310,8 +310,11 @@ export function OwnedScreen({
             </section>
           ) : null}
 
-          {lending.borrow && borrowRefusal ? <p className="muted">{borrowRefusal}</p> : null}
-          {bets}
+          {liveRefusal ? (
+            <p className="muted">{liveRefusal}</p>
+          ) : lending.borrow && borrowRefusal ? (
+            <p className="muted">{borrowRefusal}</p>
+          ) : null}
         </div>
       </div>
     </main>
@@ -380,6 +383,7 @@ function CheckoutChoices({
   if (checkout.tokenSale) offered.current = checkout.tokenSale;
   const tokenSale = checkout.tokenSale ?? (selling ? offered.current : undefined);
   const forTheToken = tokenSale !== undefined || sellingForToken;
+  const salePrice = tokenSale?.buyback === undefined ? price : formatUsdc(tokenSale.buyback);
   return (
     <>
       {checkout.notice ? (
@@ -410,7 +414,7 @@ function CheckoutChoices({
                 "Sell for the token"
               )
             }
-            detail={`about ${price}`}
+            detail={`about ${salePrice}`}
             disabled={off || expired}
             pending={sellingForToken}
             onClick={checkout.onSellForToken}
@@ -424,7 +428,7 @@ function CheckoutChoices({
             pendingLabel="Selling your Card"
             onClick={checkout.onSell}
           >
-            or sell for {price} USDC
+            or sell for {salePrice} USDC
           </Button>
         </>
       ) : (

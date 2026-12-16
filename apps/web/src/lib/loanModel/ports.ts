@@ -1,13 +1,8 @@
 import type { CardInfo } from "../cardInfo";
 import type { Network } from "../config";
 import type { LoanExit } from "../exit";
-import type { LoanRef } from "../loanRef";
 import type { OpenLoan } from "../loans";
 import type { MarketKey } from "../markets";
-import type { Position } from "../pm/position";
-import type { PositionRead } from "../pm/positionRead";
-import type { BetRead } from "../predict/betRead";
-import type { StoredBet } from "../predict/store";
 import type { Candle } from "../priceHistory";
 
 /** The chain as the open Loan screen reads it. */
@@ -29,12 +24,6 @@ export type VenueReads = {
     fills(owner: string, market: MarketKey): Promise<unknown>;
   };
   usdc(holder: string): Promise<bigint>;
-  bet(stored: StoredBet): Promise<BetRead>;
-  pm: {
-    read(position: Position): Promise<PositionRead>;
-    /** Whether a bet sent with the Borrow landed; the answer is the Position to keep (or none). */
-    settle(ref: LoanRef, kept: Position): Promise<Position | null>;
-  };
 };
 
 /** localStorage's shape, with the other tabs' changes. */

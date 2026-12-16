@@ -6,6 +6,7 @@ import { formatDeadline } from "@/lib/borrow";
 import type { CardInfo } from "@/lib/cardInfo";
 import { hexToRgb } from "@/lib/carousel";
 import { NETWORK } from "@/lib/config";
+import { useCardOffer } from "@/lib/data/cardLending";
 import { cardInfoRead } from "@/lib/data/cards";
 import { usePackList } from "@/lib/data/packs";
 import { useSplit } from "@/lib/data/splits";
@@ -70,6 +71,12 @@ export function SplitPage({ split: address }: { split: string }) {
   const pack = usePackList().packs?.find((p) => p.code === machine);
 
   const decided = screen?.card;
+  const { offer } = useCardOffer(
+    decided ?? "",
+    wallet?.address,
+    !!decided && screen?.stage === "won" && !split?.context,
+    false,
+  );
   const card = useQuery({ ...cardInfoRead(decided ?? ""), enabled: decided !== undefined }).data;
 
   const [rip, setRip] = useState<"on" | "handed" | "done">();
@@ -122,6 +129,7 @@ export function SplitPage({ split: address }: { split: string }) {
   if (screen.card !== undefined && screen.winner !== undefined) {
     return (
       <SplitResult
+        canBorrow={offer.ok}
         context={split.context}
         split={address}
         machine={machine}
@@ -357,6 +365,7 @@ export function SplitRunning({
 }
 
 export function SplitResult({
+  canBorrow,
   context,
   split,
   rarity,
@@ -372,6 +381,7 @@ export function SplitResult({
   rarity?: string;
   machine: string | undefined;
   context?: SplitSummary["context"];
+  canBorrow?: boolean;
   screen: SplitScreen & { card: string; winner: number };
   pack: Pack | undefined;
   card: CardInfo | undefined;
@@ -430,7 +440,7 @@ export function SplitResult({
           {back && <Button href={back}>Back to Packs</Button>}
           {screen.stage === "won" ? (
             <>
-              {!context && (
+              {!context && canBorrow && (
                 <Button variant="primary" href={`${cardPath(screen.card)}/trade`}>
                   Borrow against it
                 </Button>

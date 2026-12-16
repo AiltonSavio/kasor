@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CategoryGlyph, GLYPH_IDS } from "../src/components/CategoryGlyph";
-import { chipFromQuery, chipsFor, filterPacks, indexAfterChip, nearestChoices } from "../src/lib/packFilter";
+import { chipsFor, filterPacks, indexAfterChip, nearestChoices } from "../src/lib/packFilter";
 import { CATEGORIES, candidates, MIXED, parseMachines } from "../src/lib/packs";
 import machines from "./fixtures/machines-devnet-2026-11-22.json";
 
@@ -45,17 +45,7 @@ describe("the pack filter's chips", () => {
   });
 });
 
-describe("the chip in the URL (?c=baseball)", () => {
-  it("reads any category the table knows, even one not offered right now (its chip then shows the empty state)", () => {
-    expect(chipFromQuery("baseball")).toBe("baseball");
-    expect(chipFromQuery("lorcana")).toBe("lorcana");
-    expect(chipFromQuery("mixed")).toBe("mixed");
-  });
-  it("falls back to All for nothing or garbage", () => {
-    expect(chipFromQuery(null)).toBe("all");
-    expect(chipFromQuery("")).toBe("all");
-    expect(chipFromQuery("<script>")).toBe("all");
-  });
+describe("the selected chip", () => {
   it("a chosen chip with no pack still shows, in the table's order, so it reads as selected", () => {
     expect(chipsFor(packs, "lorcana").map((c) => c.id)).toEqual([
       "all",

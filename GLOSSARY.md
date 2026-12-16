@@ -9,6 +9,7 @@ One term per thing.
 | Pack | One pull from a Collector Crypt gacha machine, bought at a fixed price. It yields one Card. |
 | Pouch | The foil art a Pack wears. Its picture shows the Pack type and its colour shows the price. The disc holds a logo or seal, with the name above and the Pack type and price below. |
 | Pack Fee | Our share of a Pack's price on a machine we adopted from Collector Crypt. It comes out of the Pack's expected card value. |
+| Record file | A SQLite file that keeps one kind of server record for one network. Its schema version tells the server which migrations to run. |
 | Reveal | The screen right after a pack is opened, where the Player chooses what to do with the Card. |
 | App | Another site registered by hand to offer Packs at its deposit: an id, a name, its return addresses, its colours, its Packs and the hash of its server key. Its deposit is the App's own, not Kasor's Deposit: the window's "Sell and deposit" button names it, and the code says `credit` for what an App adds to its account. |
 | Deposit token | The token an App takes deposits in, when not USDC: one mint named at registration. Sell and deposit returns the token amount to the App. Devnet rehearses this swap at CoinGecko's price. |
@@ -17,7 +18,9 @@ One term per thing.
 | Owner share | The same share, owed to the owner of the published token page a Pack was opened from: the page's owner when the Pack was reserved. Nothing is owed for a Pack the owner bought themselves. |
 | Payout | A transaction, signed by Kasor's operator in their own wallet and carrying the memo `kasor:payout`, that pays partners what the record still owes them. The server records what each wallet received from its own read of the chain. |
 | Operator board | Kasor's private page for sales, token pages and Payouts, run on the operator's own machine. It checks the record against the chain before it builds a Payout and holds no key. |
+| Wallet proof | A wallet’s signature on a Kasor challenge for one action. The challenge expires after two minutes and works once, even if the action is refused. It lets a creator manage a page or a Player recover a public Checkout session. |
 | Checkout session | One Player's Pack bought through Kasor's checkout: opened, paid, revealed, then sold, kept or abandoned. It ends sold only on a sale the server read from the chain; a public session that ended kept still ends sold when its Card is sold later. An App's session is opened and read with the App's key; a public session has no App: the Player opens it for her own wallet and destination, and holds its secret. |
+| Issued transaction | A transaction Kasor builds for a Player to sign. Kasor checks the signed message against the one it issued, stores the signed bytes before sending them and counts the transaction only once the finalized chain proves what landed. |
 | Destination | The token a public checkout session swaps the sale's USDC into, fixed at opening; none means the Player keeps USDC. The swap is issued by Kasor, signed by her wallet and sent by the server, and counts only once the finalized chain shows it. |
 | Buyback Window | The time after the gacha sent a Card during which Collector Crypt buys it back: 72 hours on mainnet, 30 days on devnet. Collector Crypt reports its end as `buybackExpiresAt`. |
 | Buyback Price | The USDC Collector Crypt pays for a Card, a set share of its insured value. |
@@ -41,10 +44,8 @@ One term per thing.
 | Grace Period | The seven days after a Loan's Buyback Window ends, and never fewer than ten days from the Draw, in which the Player can still Reclaim an unsold Card or Settle it. After it anyone may forfeit the Loan. |
 | Forfeit | After the Grace Period, move an unpaid, unsold Card to the Treasury and clear the debt. The Player receives nothing above the debt. For a Lost compressed Card no Card moves: the Loan closes with the same books. |
 | Treasury | The one wallet of ours, named in the Config, that receives every forfeited Card, never the caller. |
-| Venue | Where the Player's Position lives: a perps exchange or a prediction market. |
-| Position | The Player's open trade or bet at a Venue, in the Player's own wallet. The program never holds or reads it. |
-| Event market | One of Kasor's own devnet markets on a dated official card-game event (a banlist change, a tournament's winner, a set's first previews). It lasts up to 31 days, is listed only once its address is in the events table, and is resolved by hand from the official page, with that page and what it shows kept as evidence. |
-| World preview market | A market World lists (a single NBA or NFL game, one crypto round), shown on devnet beside Kasor's own and marked "World · Simulated". A bet on it is a simulated bet with play money ($100 per wallet, kept in the browser) that signs nothing; its prices and its result are read from the same market on Polymarket through Jupiter. |
+| Venue | Where the Player's Position lives: a perps exchange. |
+| Position | The Player's open trade at a Venue, in the Player's own wallet. The program never holds or reads it. |
 | Attestor | Our service key that co-signs a Draw to state when the Card's Buyback Window ends. |
 | Settle Bot | Our service that calls Settle at each Deadline. |
 | Forfeiture | What happens to a Card whose Loan was not repaid or settled once the Grace Period is over: anyone may call `forfeit`, the Card goes to the Treasury, the debt is cleared and the Player receives nothing above it. The Pool's principal stays counted against the cap as forfeited principal until the admin pays it back. |

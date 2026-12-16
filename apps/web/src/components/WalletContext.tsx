@@ -93,6 +93,13 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (restoreStarted.current) return;
     restoreStarted.current = true;
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i);
+        if (key && /^kasor:(prediction|pm-devnet|pm-mainnet|world-sim):/.test(key))
+          localStorage.removeItem(key);
+      }
+    } catch {}
     const done = () => setRestoring(false);
     const back = (w: AppWallet) => {
       if (chosen.current) return done();

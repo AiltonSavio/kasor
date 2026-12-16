@@ -8,11 +8,15 @@ import { SiteHeader } from "../src/components/SiteHeader";
 
 const state = vi.hoisted(() => ({
   path: "/",
+  query: "",
   wallet: undefined as { address: string } | undefined,
   restoring: false,
 }));
 
-vi.mock("next/navigation", () => ({ usePathname: () => state.path }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => state.path,
+  useSearchParams: () => new URLSearchParams(state.query),
+}));
 vi.mock("../src/components/SiteFooter", () => ({ SiteFooter: () => <footer>site footer</footer> }));
 vi.mock("../src/components/WalletContext", () => ({
   useWallet: () => ({
@@ -37,6 +41,7 @@ const links = (html: string) =>
 
 beforeEach(() => {
   state.path = "/";
+  state.query = "";
   state.wallet = undefined;
   state.restoring = false;
 });
@@ -46,14 +51,27 @@ describe("the phone's tab bar", () => {
     const html = renderToStaticMarkup(<TabBar />);
     expect(html).toMatch(/^<nav class="tabbar" aria-label="Main">/);
     expect(links(html)).toEqual([
-      { label: "Packs", href: "/", current: "page", icon: true },
+      { label: "Packs", href: "/", current: undefined, icon: true },
       { label: "Your Cards", href: "/cards", current: undefined, icon: true },
       { label: "Your tokens", href: "/token-pack/pages", current: undefined, icon: true },
     ]);
   });
 
+  it("marks Packs on a token's page and no tab on the home screen, which share a path", () => {
+    const current = () => links(renderToStaticMarkup(<TabBar />)).map((l) => l.current);
+    expect(current()).toEqual([undefined, undefined, undefined]);
+    const bonk = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+    state.query = new URLSearchParams({ token: bonk }).toString();
+    expect(current()).toEqual(["page", undefined, undefined]);
+    expect(links(renderToStaticMarkup(<HeaderLinks />)).map((l) => l.current)).toEqual([
+      "page",
+      undefined,
+      undefined,
+    ]);
+  });
+
   it("marks the tab of the screen the Player is on, a screen under a tab included", () => {
-    state.path = "/predictions";
+    state.path = "/terms";
     expect(links(renderToStaticMarkup(<TabBar />)).map((l) => l.current)).toEqual([
       undefined,
       undefined,
@@ -151,7 +169,7 @@ describe("the bar and the page on a phone", () => {
 
 describe("the wide screen's header links", () => {
   it("are the same three destinations, with or without a wallet, and the current one marked", () => {
-    state.path = "/predictions";
+    state.path = "/terms";
     const html = renderToStaticMarkup(<HeaderLinks />);
     expect(html).toMatch(/^<nav class="links header-nav" aria-label="Main">/);
     expect(links(html).map((l) => [l.label, l.href, l.current])).toEqual([

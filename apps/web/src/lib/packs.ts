@@ -210,7 +210,10 @@ export function parseMachines(body: unknown): Pack[] {
 }
 
 const notOffered = (code: string, apiName: string | undefined) =>
-  /^(test|static|sweet)/i.test(code) || /cnft/i.test(code) || /test/i.test(apiName ?? "");
+  /^(test|static|sweet)/i.test(code) ||
+  /cnft/i.test(code) ||
+  /_cents$/i.test(code) ||
+  /test/i.test(apiName ?? "");
 
 /**
  * The one place that decides how the pack list is made on each network.
@@ -301,8 +304,5 @@ const usd = (n: number) => `$${Number.isInteger(n) ? n.toLocaleString("en-US") :
 export const formatRange = (from: number, to: number) => `${usd(from)} to ${usd(to)}`;
 
 export const formatPrice = (n: number) => usd(n);
-
-/** The pack prices Pack or Pump compares. */
-export const PICKER_PRICES = [25, 50, 100] as const;
 
 export const accentFor = (price: number): string => pouchFor(price).accent;

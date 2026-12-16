@@ -14,7 +14,6 @@ import {
   transactionSize,
 } from "@kasor/sdk";
 import { type Address, address, type Blockhash, generateKeyPairSigner } from "@solana/kit";
-import { PublicKey } from "@solana/web3.js";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { describe, expect, it } from "vitest";
 import { sharedAddresses } from "../src/server/packSplit/payPack";
@@ -23,7 +22,7 @@ const USDC_MINT = address("Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr");
 const POLICY = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
 const MINT = address("5GXuBChccmJww2w4P5L89yfETRrojWjWXgSxqP3dNmMa");
 const FOUNDATION = address("eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9");
-/** The longest memo the program lets a Quote carry (`MEMO_MAX_LEN`), and a compressed confirmation's (`PNFT_SETTLE_MEMO_MAX_LEN`). */
+/** The longest memo the program lets a Quote carry (`MEMO_MAX_LEN`), and a compressed confirmation's (`SHARED_PACKET_MEMO_MAX_LEN`). */
 const LONGEST_MEMO = "m".repeat(256);
 const LONGEST_COMPRESSED_MEMO = "m".repeat(100);
 /** Collector Crypt's Ed25519 verification of a Quote: its 16-byte header, key, signature and 32-byte digest. */
@@ -34,18 +33,14 @@ async function splitTable(withHandover: boolean): Promise<Address[]> {
   const [reimburseAuthority] = await findReimburseAuthorityPda();
   const ata = async (owner: Address) =>
     (await findAssociatedTokenPda({ owner, mint: USDC_MINT, tokenProgram: TOKEN_PROGRAM_ADDRESS }))[0];
-  const pk = (a: Address) => new PublicKey(a);
   const shared = sharedAddresses({
-    config: pk((await findConfigPda())[0]),
-    splitConfig: pk((await findSplitConfigPda())[0]),
-    split: pk(MINT),
-    escrow: pk(MINT),
-    reserve: pk(MINT),
-    reimburseAuthority: pk(reimburseAuthority),
-    reimbursePool: pk(await ata(reimburseAuthority)),
-    ccTreasury: new PublicKey("D9CEogjHA6CpS12F8St9zpSco7pQKJB5uR1RqDsuzQZk"),
-    usdcMint: pk(USDC_MINT),
-  }).map((k) => address(k.toBase58()));
+    config: (await findConfigPda())[0],
+    splitConfig: (await findSplitConfigPda())[0],
+    reimburseAuthority,
+    reimbursePool: await ata(reimburseAuthority),
+    ccTreasury: address("D9CEogjHA6CpS12F8St9zpSco7pQKJB5uR1RqDsuzQZk"),
+    usdcMint: USDC_MINT,
+  });
   return withHandover ? [...shared, ...getSplitHandoverTableAddresses(POLICY)] : shared;
 }
 

@@ -3,6 +3,7 @@ import {
   type CardStandard,
   type Exit,
   type ExitChain,
+  exitCardAddress,
   findConfigPda,
   findLoanPda,
   type LookupTables,
@@ -171,7 +172,10 @@ describe("the reads an Exit remembers", () => {
     const first = reads.warm(CARD, "core");
     await vi.waitFor(() => expect(asked).toBe(2));
     const second = reads.warm(CARD, "core");
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The second warm-up joins the read after deriving the same addresses; these derivations were asked for after
+    // its own, so once they are back it has joined, however slow the machine is.
+    await Promise.all([findConfigPda(), exitCardAddress(CARD, "core")]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
     fail(new Error("fetch failed"));
     await expect(Promise.all([first, second])).resolves.toBeDefined();
     expect(asked).toBe(2);

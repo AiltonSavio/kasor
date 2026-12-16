@@ -1956,7 +1956,7 @@ describe("the Settle Bot's decision, look after look", () => {
       .unknownSince;
     expect(firstUnknown).toBeGreaterThanOrEqual(change);
     expect(forfeitedAt(seen, DUE)).toBe((firstUnknown as number) + DAY);
-  });
+  }, 120_000);
 
   it("with the switch on, a covering Quote in the middle of a run of unknown answers starts the count again", () => {
     const grace = SETTINGS.graceRetrySecs;

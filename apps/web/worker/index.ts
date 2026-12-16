@@ -9,8 +9,7 @@ import { hitStored, type Limit } from "../src/server/limiter";
 import { type Probe, readStoredProbes, recordStoredProbe } from "../src/server/probeStore";
 import { afterAnswer } from "./afterAnswer";
 import { serve } from "./entry";
-import { marketAnswers } from "./marketAnswers";
-import { fromEdge, marketPath } from "./publicCache";
+import { fromEdge } from "./publicCache";
 
 type Env = {
   PUBLIC_READS: Namespace<PublicReadsStub>;
@@ -59,16 +58,6 @@ export class PublicReads extends DurableObject {
     write: (list) => this.ctx.storage.put("catalogue", list),
   });
 
-  private marketAnswer = marketAnswers();
-
-  market(path: string) {
-    if (!marketPath(path)) throw new Error("Invalid market path");
-    return this.marketAnswer(() => {
-      console.info("market-chain-read", path);
-      return app.fetch(new Request(`https://kasor.internal${path}`), this.env, this.ctx);
-    });
-  }
-
   /** The list, and whether the caller is to rebuild it. The build runs in the caller's Worker, never in this object. */
   async catalogue() {
     const started = Date.now();
@@ -103,16 +92,6 @@ export default {
       visitor: request.headers.get("cf-connecting-ip") ?? undefined,
       app: (forwarded) => {
         const path = new URL(forwarded.url).pathname;
-        if (forwarded.method === "GET" && marketPath(path)) {
-          return env.PUBLIC_READS.get(env.PUBLIC_READS.idFromName(path))
-            .market(path)
-            .catch(() =>
-              Response.json(
-                { error: "Markets could not be read." },
-                { status: 503, headers: { "cache-control": "no-store", "retry-after": "1" } },
-              ),
-            );
-        }
         if (forwarded.method === "GET" && path === "/api/packs") return packList(env, ctx);
         return app.fetch(forwarded, env, ctx);
       },

@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { tokenPageTitle } from "@/lib/brand";
 import { hexToRgb } from "@/lib/carousel";
@@ -39,7 +39,6 @@ import { WhatsInside } from "../WhatsInside";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 import { PageVisit, TokenLinks } from "./CommunityPage";
 import { ShareToken } from "./TokenPacksView";
-import { useHeldElsewhere } from "./useHeldElsewhere";
 import { useTokenCheckout } from "./useTokenCheckout";
 import "./mint-store.css";
 
@@ -133,6 +132,7 @@ function TokenPage({
   return (
     <div
       className="page mint-store"
+      data-preview={preview || undefined}
       data-accent={accentStyle(accent) ? "token" : undefined}
       style={accentStyle(accent)}
       inert={preview}
@@ -339,6 +339,13 @@ function Shelf({
         window.history.replaceState(null, "", path(pack?.code, null));
         router.push(cardCheckoutPath(card, id));
       },
+      resume: (id, card) => router.replace(cardCheckoutPath(card, id)),
+      drop: () =>
+        window.history.replaceState(
+          null,
+          "",
+          mintPath(mint, params.get("pack") ?? undefined, { source }) + screen,
+        ),
       from: pressedPack,
       art: seal,
     },
@@ -348,22 +355,6 @@ function Shelf({
     mintPath(mint, code, { source, session: session ?? undefined });
   const choose = (code?: string) => window.history.replaceState(null, "", path(code));
   const open = (code: string) => `${path(code, null)}&details=1`;
-  const heldElsewhere = useHeldElsewhere(checkout.id);
-  useEffect(() => {
-    if (!checkout.id) return;
-    const step = checkout.onShelf(heldElsewhere);
-    if (step === "drop") {
-      checkout.forget();
-      window.history.replaceState(
-        null,
-        "",
-        mintPath(mint, params.get("pack") ?? undefined, { source }) + screen,
-      );
-    }
-    const s = checkout.session;
-    if (step === "wait") checkout.waitHere();
-    if (step === "resume" && s?.card) router.replace(cardCheckoutPath(s.card.address, s.id));
-  });
   const rip = (
     <>
       <Button
@@ -459,7 +450,7 @@ export function StudioPage({ token, page, packs }: { token: TokenNames; page: Pu
           }
         />
       ) : (
-        <p>Select a Pack to preview.</p>
+        <p className="tk-note tk-preview-empty">Select a Pack to preview.</p>
       )}
     </TokenPage>
   );

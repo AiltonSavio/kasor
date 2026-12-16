@@ -3,12 +3,13 @@ import { createAttestorAlerts } from "./alerts";
 import { SettleBot } from "./bot";
 import { botChainOptions } from "./bot-chain";
 import { createCollectorCrypt } from "./cc";
-import { createChain, loadLookupTable, loadOurCompressedTable, loadOurPnftTable } from "./chain";
+import { createChain } from "./chain";
 import { checkStoreAgreement, fileEmailStore, loggingMailer } from "./email";
 import { ConfigError, loadBotConfig } from "./env";
 import { KeyFileError, loadSigner } from "./keys";
 import { jsonLogger } from "./log";
 import { TableError } from "./pnft-table";
+import { loadServiceTables } from "./service-tables";
 import { fileSettleState } from "./settle-state";
 import { postAlert } from "./webhook";
 
@@ -18,21 +19,10 @@ try {
   const config = loadBotConfig(process.env);
   const { signer, looseMode } = await loadSigner(config.botKeyFile);
   if (looseMode) logger.warn("key-file-readable-by-others", { path: config.botKeyFile });
-  const lookupTables = await loadLookupTable(config.rpcUrl, config.lookupTable);
-  const pnftLookupTables = config.pnftLookupTable
-    ? await loadOurPnftTable(
-        config.rpcUrl,
-        config.pnftLookupTable,
-        (await createChain({ rpcUrl: config.rpcUrl }).getConfig()).usdcMint,
-      )
-    : undefined;
-  const compressedLookupTables = config.compressedLookupTable
-    ? await loadOurCompressedTable(
-        config.rpcUrl,
-        config.compressedLookupTable,
-        (await createChain({ rpcUrl: config.rpcUrl }).getConfig()).usdcMint,
-      )
-    : undefined;
+  const tables = await loadServiceTables(config, {
+    host: "bot",
+    pnftRuleSetRevision: config.pnftRuleSetRevision,
+  });
   if (config.emailStoreDir) {
     const agreement = checkStoreAgreement(config.emailStoreDir, "bot");
     if (!agreement.peerSeen)
@@ -49,9 +39,7 @@ try {
   const bot = new SettleBot({
     chain: createChain(
       botChainOptions(config, {
-        lookupTables,
-        pnftLookupTables,
-        compressedLookupTables,
+        ...tables,
         onRpcRetry: (retry) => logger.warn("rpc-rate-limited", retry),
       }),
     ),

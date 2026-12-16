@@ -1,9 +1,32 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Tier } from "../src/lib/packs";
+import { offeredQuestion, type StockValues } from "../src/server/packSplit/pricing";
+import { askedOn, STOCK_QUESTIONS } from "../src/server/packSplit/questions";
 import { REFRESH_AT_HEADER } from "../src/server/publicCache";
 import { fromEdge } from "../worker/publicCache";
+import fixture from "./fixtures/pack-split-eipokemon-50-stock.json";
 
-it("shares a complete split origin answer on the second visit, and retries an incomplete response or a 503", async () => {
-  const request = new Request("https://kasor.test/api/split/prices?machine=pokemon_25");
+const pack = { ...fixture.pack, tiers: fixture.pack.tiers as Tier[], price: 50 };
+const stock = fixture.stock as unknown as StockValues;
+const questions = STOCK_QUESTIONS.filter(
+  (q) => askedOn(q, pack.code) && offeredQuestion(q.id, pack, 50_000_000n, { stock }),
+).map(({ id }) => ({ id }));
+const splitRequest = new Request(`https://kasor.test/api/split/prices?machine=${pack.code}`);
+
+it.each([
+  ["a 503", new Response(null, { status: 503, headers: { "cache-control": "no-store" } })],
+  ["an unavailable split", Response.json({ available: false, questions, stock })],
+  ["missing stock", Response.json({ available: true, questions })],
+  ["no questions", Response.json({ available: true, questions: [], stock })],
+])("does not store split prices for %s", async (_, answer) => {
+  const cache = { match: async () => undefined, put: vi.fn() };
+  const response = await fromEdge(splitRequest, async () => answer, cache, vi.fn());
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(cache.put).not.toHaveBeenCalled();
+});
+
+it("shares split prices for 60 seconds even with just one offered question", async () => {
+  expect(questions.length).toBeGreaterThan(0);
   let stored: Response | undefined;
   const cache: Pick<Cache, "match" | "put"> = {
     match: async () => stored?.clone(),
@@ -12,20 +35,12 @@ it("shares a complete split origin answer on the second visit, and retries an in
     },
   };
   const jobs: Promise<unknown>[] = [];
-  const read = vi
-    .fn(async () =>
-      Response.json({ available: true, questions: [{ id: "tier" }, { id: "grade" }], stock: { tiers: [] } }),
-    )
-    .mockResolvedValueOnce(new Response(null, { status: 503, headers: { "cache-control": "no-store" } }))
-    .mockResolvedValueOnce(Response.json({ available: true, questions: [] }));
-  const visit = () => fromEdge(request, read, cache, (work) => jobs.push(work));
-  expect((await visit()).headers.get("cache-control")).toBe("no-store");
-  expect((await visit()).headers.get("cache-control")).toBe("no-store");
-  expect(jobs).toHaveLength(0);
+  const read = vi.fn(async () => Response.json({ available: true, questions: questions.slice(0, 1), stock }));
+  const visit = () => fromEdge(splitRequest, read, cache, (work) => jobs.push(work));
   expect((await visit()).headers.get("cache-control")).toContain("s-maxage=60");
   await Promise.all(jobs);
   expect((await visit()).status).toBe(200);
-  expect(read).toHaveBeenCalledTimes(3);
+  expect(read).toHaveBeenCalledTimes(1);
 });
 
 it("retains the shared lifetime on a hit while requiring browsers to revalidate", async () => {

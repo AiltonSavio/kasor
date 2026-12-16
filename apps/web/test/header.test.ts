@@ -18,7 +18,12 @@ describe("the header's order is the order SiteHeader writes", () => {
   });
 
   it("every screen renders the one SiteHeader, never its own", () => {
-    for (const file of ["PackScreen.tsx", "PackDetailScreen.tsx", "CardScreen.tsx", "CardsScreen.tsx"]) {
+    for (const file of [
+      "tokens/TokenScreens.tsx",
+      "tokens/MintStore.tsx",
+      "CardScreen.tsx",
+      "CardsScreen.tsx",
+    ]) {
       const src = readFileSync(new URL(`../src/components/${file}`, import.meta.url), "utf8");
       expect(src).toContain("<SiteHeader");
       expect(src).not.toMatch(/<header\b/);

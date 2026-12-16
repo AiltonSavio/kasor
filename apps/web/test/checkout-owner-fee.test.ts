@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -8,7 +8,7 @@ import { recordReply } from "@/server/checkout/record";
 import { type CheckoutPurchase, createCheckoutRoutes, type OwnerRipRecord } from "@/server/checkout/routes";
 import { openCheckoutStore } from "@/server/checkout/store";
 import { report } from "@/server/tokenPack/report";
-import { V4 } from "./helpers/checkoutV4";
+import { loadFixture, backup as snapshot } from "./helpers/recordBackups";
 
 // Ben published a page for FROG. Ana opens it and rips a $25 Pack: Ben is owed $0.125 for the rip and another
 // $0.125 once Ana sells the Card, half of each half of the Pack Fee Kasor is paid, recorded with the reservation and
@@ -176,8 +176,8 @@ describe("a paid rip opened from a published token page", () => {
         reference: null,
         returnUrl: "https://perps.example/deposit",
         packs: ["pokemon_25"],
-        alwaysSell: false,
         depositToken: null,
+        look: null,
       },
       T0,
     );
@@ -232,6 +232,11 @@ describe("a paid rip opened from a published token page", () => {
       ["p1", BEN, "125000"],
       ["p2", CARLA, "250000"],
     ]);
+    // The late Pack's Card is Ana's to hold: only the session's own Pack was sold through it.
+    expect((await routes.ownerRecord()).map((r) => [r.purchase, r.state]).sort()).toEqual([
+      ["p1", "paid"],
+      ["p2", "sold"],
+    ]);
   });
 
   it("owes nobody when the token has no published page", async () => {
@@ -269,8 +274,8 @@ describe("a paid rip opened from a published token page", () => {
         reference: null,
         returnUrl: "https://perps.example/deposit",
         packs: ["pokemon_25"],
-        alwaysSell: false,
         depositToken: null,
+        look: null,
       },
       T0,
     );
@@ -347,29 +352,12 @@ describe("the operator's record of what page owners are owed", () => {
 
 describe("a version 4 checkout file opened by version 5", () => {
   const SESSION = "d".repeat(32);
-  function writeV4(): void {
-    const db = new DatabaseSync(file);
-    db.exec(`BEGIN; ${V4}
-      INSERT INTO sessions (id, network, kind, source, wallet, page_id, page_revision, packs, always_sell,
-        deposit_token, secret_hash, created_at, updated_at)
-        VALUES ('${SESSION}', 'devnet', 'public', 'page', '${ANA}', '${PAGE}', 3, '["pokemon_25"]', 0,
-        '${FROG}', 'hash', ${T0}, ${T0});
-      UPDATE sessions SET purchase_id = 'old', updated_at = ${T0 + 1} WHERE id = '${SESSION}';
-      INSERT INTO sessions (id, network, kind, source, app, return_url, packs, always_sell, created_at, updated_at)
-        VALUES ('${"e".repeat(32)}', 'devnet', 'app', 'app', 'ben-perps', 'https://perps.example/deposit',
-        '["pokemon_25"]', 0, ${T0}, ${T0});
-      UPDATE sessions SET purchase_id = 'app-old', pack_fee_bps = 200 WHERE id = '${"e".repeat(32)}';
-      PRAGMA user_version = 4; COMMIT;`);
-    db.close();
-  }
-
   it("keeps every session after a copy, owes nothing for old page rips, and records the next one", async () => {
-    writeV4();
+    loadFixture(file, "checkout-v4-fees");
     purchases.set("old", paid());
     purchases.set("app-old", paid());
     const { store, routes, ripAndSell, fromPage } = world();
-    expect(existsSync(`${file}.v4.bak`)).toBe(true);
-    const backup = new DatabaseSync(`${file}.v4.bak`);
+    const backup = new DatabaseSync(snapshot(file, 4), { readOnly: true });
     expect(backup.prepare("PRAGMA user_version").get()).toEqual({ user_version: 4 });
     backup.close();
     expect(store.get(SESSION)).toMatchObject({ kind: "public", purchaseId: "old" });
@@ -380,7 +368,7 @@ describe("a version 4 checkout file opened by version 5", () => {
     expect((await routes.ownerRecord()).map((r) => [r.owner, r.share])).toEqual([[BEN, "250000"]]);
     store.close();
     const after = new DatabaseSync(file);
-    expect(after.prepare("PRAGMA user_version").get()).toEqual({ user_version: 6 });
+    expect(after.prepare("PRAGMA user_version").get()).toEqual({ user_version: 8 });
     expect(
       after.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name").all(),
     ).toEqual(
@@ -399,12 +387,47 @@ describe("a version 4 checkout file opened by version 5", () => {
       { purchase_id: "new", pack_fee_bps: 200, fee_owner: BEN },
       { purchase_id: "old", pack_fee_bps: null, fee_owner: null },
     ]);
-    expect(existsSync(`${file}.v4.bak.partial`)).toBe(false);
+    expect(readdirSync(dir).some((path) => path.endsWith(".partial"))).toBe(false);
     expect(() => after.exec(`UPDATE sessions SET wallet = '${BEN}' WHERE id = '${SESSION}'`)).toThrow(
       "keeps what it was opened with",
     );
     after.close();
   });
+});
+
+it("credits only the delivered replacement when the first payment lands late and is refunded", async () => {
+  const { store, routes, fromPage } = world();
+  const app = store.open(
+    {
+      id: "a".repeat(32),
+      app: "ben-perps",
+      reference: null,
+      returnUrl: "https://perps.example/deposit",
+      packs: ["pokemon_25"],
+      depositToken: null,
+    },
+    T0,
+  );
+  // A session belongs to one partner. Replay the same purchases under each kind of session.
+  for (const id of [app.id, await fromPage()]) {
+    const first = `${id}-p1`;
+    const second = `${id}-p2`;
+    const bind = (purchaseId: string) => {
+      purchases.set(purchaseId, purchase());
+      const s = store.get(id) ?? expect.fail();
+      const fee = s.kind === "app" ? { packFeeBps: 200 } : { packFeeBps: 200, owner: BEN };
+      expect(store.bind(s, purchaseId, fee, T0)).toBe(true);
+    };
+    bind(first);
+    purchases.set(first, purchase({ payment: "expired" }));
+    bind(second);
+    purchases.set(second, paid({ signature: "Pay-p2" }));
+    purchases.set(first, paid({ signature: "Pay-p1", delivered: false }));
+  }
+  const parts = (r: { paymentSignature: string | null; share: string }) => [r.paymentSignature, r.share];
+  const owners = (await routes.ownerRecord()).map(parts);
+  expect(owners).toEqual([["Pay-p2", "125000"]]);
+  expect((await routes.record()).map(parts)).toEqual(owners);
 });
 
 describe("an owner buying from their own page", () => {

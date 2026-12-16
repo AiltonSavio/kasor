@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
+
 import { address } from "@solana/kit";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MintStore } from "@/components/tokens/MintStore";
 import { checkoutSecrets } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
+import { soldRecord } from "@/lib/history";
 import type { Pack } from "@/lib/packs";
 import { NEUTRAL_SEAL } from "@/lib/tokenMedallion";
 import type { AppWallet } from "@/lib/wallet/types";
@@ -43,8 +45,6 @@ const openConnect = vi.fn();
 const router = { replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() };
 const rip = { setStage: vi.fn(), expect: vi.fn(), deliver: vi.fn(), fail: vi.fn() };
 const begin = vi.fn((..._: unknown[]) => rip);
-const tokenSheet = vi.fn();
-
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
   useSearchParams: () => new URLSearchParams(window.location.search),
@@ -55,17 +55,6 @@ vi.mock("@/components/Dialog", () => ({
 }));
 vi.mock("@/components/RipProvider", () => ({ useRip: () => ({ begin }) }));
 vi.mock("@/components/WalletContext", () => ({ useWallet: () => ({ wallet, openConnect }) }));
-vi.mock("@/components/TokenPaySheet", async (original) => {
-  const real = await original<typeof import("@/components/TokenPaySheet")>();
-  return {
-    ...real,
-    useTokenPay: (options: Parameters<typeof real.useTokenPay>[0]) => ({
-      ...real.useTokenPay(options),
-      show: (...args: unknown[]) =>
-        tokenSheet((options as { checkout?: { onlyMint?: string } }).checkout?.onlyMint, ...args),
-    }),
-  };
-});
 vi.mock("@/lib/chain", async (original) => ({
   ...(await original<typeof import("@/lib/chain")>()),
   usdcBalance: async () => {
@@ -189,6 +178,38 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("retries a failed catalogue on Pack details and only reports a missing Pack after a successful read", async () => {
+  window.history.replaceState(null, "", `/?token=${mint}&pack=onepiece_50&details=1`);
+  const request = fetch;
+  let unavailable = true;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+    url === "/api/packs" && unavailable ? Response.json({}, { status: 503 }) : request(url, init),
+  );
+
+  const retry = "Retry loading Packs";
+  const missing = "This Pack is no longer on sale.";
+  vi.useFakeTimers();
+  try {
+    await mount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4500);
+    });
+    expect(button(retry)).toBeTruthy();
+    expect(host.textContent).not.toContain(missing);
+
+    unavailable = false;
+    await act(async () => button(retry)?.click());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(host.textContent).toContain(missing);
+    expect(host.textContent).not.toContain(retry);
+    expect(button(retry)).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("opens Connect from Rip without a wallet and stays on the token page", async () => {
   wallet = undefined;
   await mount();
@@ -200,7 +221,7 @@ it("opens Connect from Rip without a wallet and stays on the token page", async 
   expect(window.location.pathname).toBe("/");
 });
 
-it("opens one checkout on the first Rip, keeps the path and reuses it after a failed payment", async () => {
+it("keeps the path, seal and retry button after a failed payment", async () => {
   ripped = async () => {
     throw new Error("Pack payment failed.");
   };
@@ -219,22 +240,9 @@ it("opens one checkout on the first Rip, keeps the path and reuses it after a fa
     expect.objectContaining({ sealImage: LOGO, sealPath: NEUTRAL_SEAL, sealName: "BONK" }),
   );
   expect(sign).toHaveBeenCalledOnce();
-  await click("Rip · $");
-  await wait(() => sign.mock.calls.length === 2);
-  expect(opens).toHaveLength(1);
+  expect(button("Rip · $")?.disabled).toBe(false);
   expect(router.push).not.toHaveBeenCalled();
   expect(router.replace).not.toHaveBeenCalled();
-});
-
-it("opens the token sheet limited to this token when short of USDC with swaps live", async () => {
-  balance = 10_000_000n;
-  await mount();
-  await click("Rip · $");
-  await wait(() => tokenSheet.mock.calls.length === 1);
-  expect(tokenSheet.mock.calls[0]?.[0]).toBe(mint);
-  expect(opens).toHaveLength(1);
-  expect(sign).not.toHaveBeenCalled();
-  expect(begin).not.toHaveBeenCalled();
 });
 
 it("lands on the Card's screen with the checkout once the Card is delivered and leaves the shelf's address plain", async () => {
@@ -253,16 +261,6 @@ it("lands on the Card's screen with the checkout once the Card is delivered and 
   expect(rip.deliver).toHaveBeenCalledWith(reveal, expect.any(Function));
   expect(router.push).toHaveBeenCalledWith(`/cards/${card}?session=${id}`);
   expect(window.location.search).toBe(`?token=${mint}&pack=${code}`);
-});
-
-it("resumes a revealed checkout from the address on its Card's screen", async () => {
-  const card = { address: "Card1111111111111111111111111111111111111111", name: "Otter", imageUrl: null };
-  window.history.replaceState(null, "", `/?token=${mint}&pack=${code}&session=${id}`);
-  checkoutSecrets.keep(id, "secret");
-  stored = { ...opened(), state: "revealed", card, pack: { code, price: "25000000", signature: null } };
-  await mount();
-  await wait(() => router.replace.mock.calls.length > 0);
-  expect(router.replace).toHaveBeenCalledWith(`/cards/${card.address}?session=${id}`);
 });
 
 it.each([
@@ -312,47 +310,6 @@ it("closes the wait and lets go of a checkout that timed out before its Pack was
   expect(router.push).not.toHaveBeenCalled();
 }, 10_000);
 
-it.each([
-  ["kept", "kept"],
-  ["sold", "sold"],
-])("sends a %s checkout in the address to its Card's receipt", async (_, state) => {
-  const card = { address: "Card1111111111111111111111111111111111111111", name: "Otter", imageUrl: null };
-  window.history.replaceState(null, "", `/?token=${mint}&pack=${code}&session=${id}`);
-  checkoutSecrets.keep(id, "secret");
-  stored = {
-    ...opened(),
-    state,
-    card,
-    sale: { signature: "Sale1", amount: "31000000" },
-  } as PublicSessionView;
-  await mount();
-  await wait(() => router.replace.mock.calls.length > 0);
-  expect(router.replace).toHaveBeenCalledWith(`/cards/${card.address}?session=${id}`);
-});
-
-it.each([
-  ["kept", () => ({ ...opened(), state: "kept" }), true],
-  [
-    "for another wallet",
-    () => ({ ...opened(), wallet: "Other111111111111111111111111111111111111111" }),
-    true,
-  ],
-  ["without this device's secret", opened, false],
-])(
-  "lets go of a checkout in the address that is %s and opens a fresh one on Rip",
-  async (_, session, secret) => {
-    window.history.replaceState(null, "", `/?token=${mint}&pack=${code}&session=${id}`);
-    if (secret) checkoutSecrets.keep(id, "secret");
-    stored = session() as PublicSessionView;
-    await mount();
-    await wait(() => !window.location.search.includes("session="));
-    expect(window.location.search).toBe(`?token=${mint}&pack=${code}`);
-    await click("Rip · $");
-    await wait(() => opens.length === 1);
-    expect(router.replace).not.toHaveBeenCalled();
-  },
-);
-
 it("stays on the shelf with the refusal while a declined payment's reservation is still being cancelled", async () => {
   ripped = async () => {
     stored = { ...opened(), confirming: { code } };
@@ -401,7 +358,7 @@ it("waits for the USDC balance before choosing between the token sheet and payin
   await wait(() => host.querySelector("button.rip")?.getAttribute("aria-busy") === "true");
   expect(begin).not.toHaveBeenCalled();
   release();
-  await wait(() => tokenSheet.mock.calls.length === 1);
+  await wait(() => host.textContent.includes("The selected token is unavailable in this wallet"));
   expect(sign).not.toHaveBeenCalled();
 });
 
@@ -428,7 +385,7 @@ it("reads the shortfall on Rip when short of USDC with no swaps, and starts noth
   await act(async () => short()?.click());
   expect(opens).toEqual([]);
   expect(begin).not.toHaveBeenCalled();
-  expect(tokenSheet).not.toHaveBeenCalled();
+  expect(host.textContent).not.toContain("The selected token is unavailable in this wallet");
 });
 
 it("reads an unread balance again on Rip, says so while it stays unread, and opens nothing until it is read", async () => {
@@ -483,3 +440,38 @@ it.each(["/dev/token-logos/round.png", ""])(
     );
   },
 );
+it.each(["revealed", "kept", "sold"] as const)(
+  "resumes the exact Card address for %s and records finalized proceeds before navigation",
+  async (state) => {
+    const card = { address: "Card1111111111111111111111111111111111111111", name: "Otter", imageUrl: null };
+    window.history.replaceState(null, "", `/?token=${mint}&pack=${code}&session=${id}`);
+    checkoutSecrets.keep(id, "secret");
+    stored = {
+      ...opened(),
+      state,
+      card,
+      sale: state === "sold" ? { signature: "Sale1", amount: "31000000" } : undefined,
+    };
+    await mount();
+    await wait(() => router.replace.mock.calls.length > 0);
+    expect(router.replace.mock.calls).toEqual([[`/cards/${card.address}?session=${id}`]]);
+    if (state === "sold")
+      expect(soldRecord(localStorage, ben.address, card.address)).toMatchObject({
+        signature: "Sale1",
+        refund: "31000000",
+      });
+  },
+);
+it.each(["kept", "wrong wallet", "no secret"])("cleans the exact shelf address for %s", async (reason) => {
+  window.history.replaceState(null, "", `/?token=${mint}&pack=${code}&session=${id}`);
+  if (reason !== "no secret") checkoutSecrets.keep(id, "secret");
+  stored = {
+    ...opened(),
+    state: reason === "kept" ? "kept" : "opened",
+    wallet: reason === "wrong wallet" ? "Other" : ben.address,
+  };
+  await mount();
+  await wait(() => !window.location.search.includes("session="));
+  expect(window.location.search).toBe(`?token=${mint}&pack=${code}`);
+  expect(router.replace).not.toHaveBeenCalled();
+});

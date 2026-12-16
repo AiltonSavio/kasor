@@ -2,13 +2,13 @@
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
+import { fixtureStandsFor } from "@/app/dev/devScreens";
 import { CardsScreen } from "@/components/CardsScreen";
 import { buybacksRead, loansRead, ownedCardsRead, salesRead } from "@/lib/data/cards";
 import { cardOriginsRead, tokenCheckoutsOfRead } from "@/lib/data/checkout";
 import { newDataClient } from "@/lib/data/client";
 import { purchasesRead } from "@/lib/data/purchases";
 import { tokenTickerRead } from "@/lib/data/tokenTicker";
-import { fixtureStandsFor } from "@/lib/devScreens";
 import { recordSold } from "@/lib/history";
 import { CARDS, HOME, tokenPath } from "@/lib/routes";
 import { PUNCH, SOLD_FOX } from "./fixtures/yours-token";

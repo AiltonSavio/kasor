@@ -2,6 +2,7 @@
 // Steps: `pay` (default) reserves, signs, submits and follows the Purchase to its Card; `refuse` submits bytes the
 // server never issued, and a pack after its cancel; `second-device` reserves on two browsers and approves the second
 // only after the first Card was delivered. Each prints PASS or FAIL lines and exits 1 on a FAIL.
+
 import { readFileSync } from "node:fs";
 import {
   createKeyPairFromPrivateKeyBytes,
@@ -12,8 +13,9 @@ import {
   getTransactionEncoder,
   partiallySignTransaction,
 } from "@solana/kit";
+import { requireBaseUrl } from "./cdp.mjs";
 
-const BASE = process.env.BASE_URL ?? "http://localhost:3154";
+const BASE = requireBaseUrl(process.env.BASE_URL);
 const keyFile = process.env.WALLET_KEY_FILE;
 if (!keyFile) {
   console.error("WALLET_KEY_FILE must name a throwaway devnet key file");
@@ -24,7 +26,9 @@ const keyPair = await createKeyPairFromPrivateKeyBytes(Uint8Array.from(raw.slice
 const wallet = await getAddressFromPublicKey(keyPair.publicKey);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const check = (label: string, ok: boolean, detail: unknown = "") => {
-  console.log(`${ok ? "PASS" : "FAIL"} ${label} ${typeof detail === "string" ? detail : JSON.stringify(detail)}`);
+  console.log(
+    `${ok ? "PASS" : "FAIL"} ${label} ${typeof detail === "string" ? detail : JSON.stringify(detail)}`,
+  );
   if (!ok) process.exitCode = 1;
 };
 
@@ -42,7 +46,10 @@ type View = {
 async function call(path: string, init?: RequestInit & { holder?: string }) {
   const res = await fetch(`${BASE}${path}`, {
     ...init,
-    headers: { "content-type": "application/json", ...(init?.holder ? { "x-kasor-holder": init.holder } : {}) },
+    headers: {
+      "content-type": "application/json",
+      ...(init?.holder ? { "x-kasor-holder": init.holder } : {}),
+    },
   });
   return { status: res.status, body: (await res.json().catch(() => ({}))) as Record<string, unknown> };
 }
@@ -87,7 +94,11 @@ async function reserve(holder: string): Promise<Reserved> {
     });
     if (r.status === 200) {
       working = pack.code;
-      return { pack: pack.code, transaction: r.body.transaction as string, purchase: r.body.purchase as View };
+      return {
+        pack: pack.code,
+        transaction: r.body.transaction as string,
+        purchase: r.body.purchase as View,
+      };
     }
     console.log(`     ${pack.code}: ${r.status} ${JSON.stringify(r.body).slice(0, 140)}`);
     if (r.status === 409) return { refused: r };
@@ -97,7 +108,8 @@ async function reserve(holder: string): Promise<Reserved> {
 }
 
 const byId = async (id: string) => (await call(`/api/purchases/${id}?network=devnet`)).body.purchase as View;
-const list = async () => (await call(`/api/purchases?wallet=${wallet}&network=devnet`)).body.purchases as View[];
+const list = async () =>
+  (await call(`/api/purchases?wallet=${wallet}&network=devnet`)).body.purchases as View[];
 
 async function follow(id: string, until: (v: View) => boolean, seconds: number, label: string) {
   const seen: string[] = [];
@@ -121,9 +133,16 @@ const steps: Record<string, () => Promise<void>> = {
     console.log(`wallet ${wallet} against ${BASE}`);
     const r = await reserve("check-phone");
     if ("refused" in r) throw new Error("a purchase is already open for this wallet");
-    check("reserved before the wallet is asked", r.purchase.payment === "unsigned" && r.purchase.hold === "live", r.pack);
+    check(
+      "reserved before the wallet is asked",
+      r.purchase.payment === "unsigned" && r.purchase.hold === "live",
+      r.pack,
+    );
     const again = await reserve("check-phone");
-    check("a second tab of the same browser is refused", "refused" in again && again.refused.body.code === "HOLD_OPEN");
+    check(
+      "a second tab of the same browser is refused",
+      "refused" in again && again.refused.body.code === "HOLD_OPEN",
+    );
 
     const signed = await sign(r.transaction);
     const s = await call("/api/cc/submitTransaction", {
@@ -142,12 +161,21 @@ const steps: Record<string, () => Promise<void>> = {
       "refused" in locked && locked.refused.body.code === "PURCHASE_OPEN",
     );
 
-    const done = await follow(r.purchase.id, (v) => v.card?.final === true, 120, "the server delivered the Card");
+    const done = await follow(
+      r.purchase.id,
+      (v) => v.card?.final === true,
+      120,
+      "the server delivered the Card",
+    );
     check("the server opened the pack and verified the delivery", done.card?.final === true, done.card);
     check("the payment is final", done.payment === "paid" && done.chain.seen === "finalized", done.signature);
     check("the wallet lock is released", done.locksWallet === false);
     const listed = (await list()).find((p) => p.id === r.purchase.id);
-    check("the wallet's list shows that Card", listed?.card?.address === done.card?.address, listed?.card?.address);
+    check(
+      "the wallet's list shows that Card",
+      listed?.card?.address === done.card?.address,
+      listed?.card?.address,
+    );
   },
 
   async "pay-only"() {
@@ -161,7 +189,11 @@ const steps: Record<string, () => Promise<void>> = {
     const paid = await follow(r.purchase.id, (v) => v.payment === "paid", 90, "the payment is final");
     await sleep(15_000);
     const still = await byId(r.purchase.id);
-    check("paid, and no Card while the opener is off", still.payment === "paid" && !still.card && still.locksWallet, paid.signature);
+    check(
+      "paid, and no Card while the opener is off",
+      still.payment === "paid" && !still.card && still.locksWallet,
+      paid.signature,
+    );
     console.log(`PURCHASE ${r.purchase.id}`);
   },
 
@@ -185,9 +217,22 @@ const steps: Record<string, () => Promise<void>> = {
     check("the signed payment is accepted", s.status === 202);
     await sleep(20_000);
     const held = await byId(r.purchase.id);
-    check("it is not called unpaid while it could still land", held.payment === "accepted" && held.locksWallet, held.chain.seen);
-    const done = await follow(r.purchase.id, (v) => v.payment !== "accepted", 420, "the server reached a verdict");
-    check("the server proved the payment expired", done.payment === "expired", `${Math.round((Date.now() - started) / 1000)} s after acceptance`);
+    check(
+      "it is not called unpaid while it could still land",
+      held.payment === "accepted" && held.locksWallet,
+      held.chain.seen,
+    );
+    const done = await follow(
+      r.purchase.id,
+      (v) => v.payment !== "accepted",
+      420,
+      "the server reached a verdict",
+    );
+    check(
+      "the server proved the payment expired",
+      done.payment === "expired",
+      `${Math.round((Date.now() - started) / 1000)} s after acceptance`,
+    );
     check("the wallet lock is released", done.locksWallet === false);
     const next = await reserve("check-phone");
     check("Rip is available again", !("refused" in next));
@@ -210,14 +255,22 @@ const steps: Record<string, () => Promise<void>> = {
     check("the signed payment is accepted", s.status === 202);
     await sleep(8000);
     const held = await byId(r.purchase.id);
-    check("accepted, and not seen on chain: nothing was sent", held.payment === "accepted" && held.chain.seen === "none", held.signature);
+    check(
+      "accepted, and not seen on chain: nothing was sent",
+      held.payment === "accepted" && held.chain.seen === "none",
+      held.signature,
+    );
     console.log(`PURCHASE ${r.purchase.id} ${held.signature} at ${new Date().toISOString()}`);
   },
 
   async "await-expired"() {
     const id = process.argv[3] ?? "";
     const before = await byId(id);
-    check("the accepted payment survived the restart", before?.payment === "accepted" && before.locksWallet, before?.payment);
+    check(
+      "the accepted payment survived the restart",
+      before?.payment === "accepted" && before.locksWallet,
+      before?.payment,
+    );
     const done = await follow(id, (v) => v.payment !== "accepted", 420, "the server reached a verdict");
     check("the server proved the payment expired", done.payment === "expired", done.payment);
     check("the wallet lock is released", done.locksWallet === false);
@@ -232,7 +285,11 @@ const steps: Record<string, () => Promise<void>> = {
       }),
     });
     const status = ((await rpc.json()) as { result: { value: unknown[] } }).result.value[0];
-    check("the chain has no such payment (asked of the public RPC, not the server's)", status === null, JSON.stringify(status));
+    check(
+      "the chain has no such payment (asked of the public RPC, not the server's)",
+      status === null,
+      JSON.stringify(status),
+    );
     const next = await reserve("check-phone");
     check("Rip is available again", !("refused" in next));
     if (!("refused" in next)) {
@@ -247,7 +304,10 @@ const steps: Record<string, () => Promise<void>> = {
   async refuse() {
     const stray = await call("/api/cc/submitTransaction", {
       method: "POST",
-      body: JSON.stringify({ signedTransaction: Buffer.from("not a transaction").toString("base64"), network: "devnet" }),
+      body: JSON.stringify({
+        signedTransaction: Buffer.from("not a transaction").toString("base64"),
+        network: "devnet",
+      }),
     });
     check("bytes that are not a transaction are refused", stray.status === 400, stray.body.code);
     const open = await call("/api/cc/openPack", { method: "POST", body: JSON.stringify({ memo: "cc-x" }) });
@@ -266,10 +326,18 @@ const steps: Record<string, () => Promise<void>> = {
       method: "POST",
       body: JSON.stringify({ signedTransaction: signed, network: "devnet" }),
     });
-    check("a pack submitted after its cancel is not sent", late.status === 409 && late.body.code === "HOLD_OVER", late.body.error);
+    check(
+      "a pack submitted after its cancel is not sent",
+      late.status === 409 && late.body.code === "HOLD_OVER",
+      late.body.error,
+    );
     await sleep(8000);
     const after = await byId(r.purchase.id);
-    check("and nothing was paid for it", after.payment === "unsigned" && after.chain.seen === "none", after.payment);
+    check(
+      "and nothing was paid for it",
+      after.payment === "unsigned" && after.chain.seen === "none",
+      after.payment,
+    );
     const next = await reserve("check-phone");
     check("Rip is available again", !("refused" in next));
     if (!("refused" in next)) {
@@ -308,7 +376,12 @@ const steps: Record<string, () => Promise<void>> = {
       const res = await fetch("https://api.devnet.solana.com", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "isBlockhashValid", params: [laptopHash, { commitment: "finalized" }] }),
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "isBlockhashValid",
+          params: [laptopHash, { commitment: "finalized" }],
+        }),
       });
       return ((await res.json()) as { result?: { context: { slot: number }; value: boolean } }).result;
     };
@@ -334,7 +407,11 @@ const steps: Record<string, () => Promise<void>> = {
     );
     await sleep(10_000);
     const after = await byId(laptop.purchase.id);
-    check("the laptop's Purchase holds no payment", after.payment === "unsigned" && after.chain.seen === "none", after.payment);
+    check(
+      "the laptop's Purchase holds no payment",
+      after.payment === "unsigned" && after.chain.seen === "none",
+      after.payment,
+    );
     // and the chain itself, asked of the public RPC rather than the server's, once the laptop's bytes can no longer land
     // (a pack transaction lives about a minute): the phone's payment is there, the laptop's is not
     let dead = false;
@@ -348,7 +425,11 @@ const steps: Record<string, () => Promise<void>> = {
       }
       if (!dead) await sleep(4000);
     }
-    check("the laptop's blockhash was seen valid and then dead on the finalized chain", dead, `valid at slot ${seenValidAt}`);
+    check(
+      "the laptop's blockhash was seen valid and then dead on the finalized chain",
+      dead,
+      `valid at slot ${seenValidAt}`,
+    );
     const paidView = await byId(phone.purchase.id);
     const rpc = await fetch("https://api.devnet.solana.com", {
       method: "POST",
@@ -357,10 +438,15 @@ const steps: Record<string, () => Promise<void>> = {
         jsonrpc: "2.0",
         id: 1,
         method: "getSignatureStatuses",
-        params: [[paidView.signature, paymentSignature(laptop.transaction)], { searchTransactionHistory: true }],
+        params: [
+          [paidView.signature, paymentSignature(laptop.transaction)],
+          { searchTransactionHistory: true },
+        ],
       }),
     });
-    const statuses = ((await rpc.json()) as { result: { context: { slot: number }; value: ({ err: unknown } | null)[] } }).result;
+    const statuses = (
+      (await rpc.json()) as { result: { context: { slot: number }; value: ({ err: unknown } | null)[] } }
+    ).result;
     const [phoneStatus, laptopStatus] = statuses.value;
     check(
       "the status read is at least as recent as the slot where the blockhash was dead",

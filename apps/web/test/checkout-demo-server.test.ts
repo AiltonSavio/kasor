@@ -1,3 +1,4 @@
+import { readLook } from "@kasor/checkout";
 import { describe, expect, it } from "vitest";
 import { createDemoRoutes } from "@/server/checkout/demo";
 
@@ -53,9 +54,30 @@ describe("the demo app's server, on Kasor's site", () => {
         app: "kasor-demo",
         returnUrl: "https://kasor.test/developers/checkout/demo",
         reference: "demo",
+        look: {},
       },
       visitor: "203.0.113.9",
     });
+  });
+
+  it("opens the session in the look the demo's switches set, built on its server with its own logo", async () => {
+    const kasor = checkout({
+      "/api/checkout/sessions": { status: 201, body: { session: { id: "a".repeat(32) } } },
+    });
+    const demo = createDemoRoutes({ checkout: kasor, app: "kasor-demo", key: KEY });
+    await demo.handle(
+      post("session", {
+        returnUrl: "https://kasor.test/developers/checkout/demo",
+        look: { reveal: "review", cardBack: "app", ribbon: "sideways" },
+      }),
+    );
+    const look = (kasor.seen[0]?.body as { look?: Record<string, unknown> } | undefined)?.look;
+    expect(look).toMatchObject({
+      reveal: "review",
+      cardBack: expect.stringMatching(/^data:image\/png;base64,/),
+    });
+    expect(look).not.toHaveProperty("ribbon");
+    expect(readLook(look)).toMatchObject({ ok: true });
   });
 
   it("passes the checkout's refusal on", async () => {
@@ -139,6 +161,7 @@ it("the standalone SOL demo credits the sale once and shows the token from the r
     kasorUrl: "https://kasor.test",
     key: KEY,
     returnUrl: "https://app.test",
+    logo: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/eL9GtQAAAABJRU5ErkJggg==",
     fetch: async () =>
       Response.json({
         receipt: {

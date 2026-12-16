@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BorrowPortsContext } from "../src/components/useBorrowSession";
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import { stashedReveal } from "../src/lib/cardData";
+import { capabilitiesRead, parseCapabilities } from "../src/lib/data/capabilities";
 import { pack } from "../src/lib/followUps/pack";
-import type { FollowUp } from "../src/lib/followUps/port";
 import { isJustRipped, markJustRipped } from "../src/lib/justRipped";
+import { openSimulatedTrade } from "../src/lib/trade";
 import { ANA, fakePorts } from "./helpers/borrow-ports";
 import { createRoot, type Root } from "./helpers/dataRoot";
 import { currentAddress, navigate, RoutedOwnedCard } from "./helpers/routed-owned-card";
@@ -61,19 +62,6 @@ vi.mock("../src/components/TradeTicket", () => ({
         type="button"
         onClick={() =>
           p.onBorrow({
-            kind: "pm",
-            principal: 10_000_000n,
-            minDeadline: 0n,
-            pm: { market: "test", side: "yes", minimum: 1, end: 0, title: "Test market" },
-          })
-        }
-      >
-        Place bet
-      </button>
-      <button
-        type="button"
-        onClick={() =>
-          p.onBorrow({
             kind: "pack",
             principal: 25_000_000n,
             minDeadline: 0n,
@@ -99,16 +87,6 @@ const REVEAL = {
     rarity: "Common",
   },
 } as const;
-
-/** A prediction-market bet with no network of its own: it rides in the Draw and, when asked, fails afterwards. */
-const betWith = (after?: FollowUp<"pm">["after"]): FollowUp<"pm"> => ({
-  rider: {
-    ask: () => ({ swap: { market: "test", side: "yes", minOutput: "1" } }),
-    expect: async () => ({ shown: {} }),
-    record: { keep: async () => ({ ok: true }), resolve: async () => {} },
-  },
-  ...(after ? { after } : {}),
-});
 
 let f: ReturnType<typeof fakePorts>;
 let root: Root;
@@ -178,15 +156,7 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) =>
-      Response.json(
-        url === "/api/attest/capabilities"
-          ? { borrowing: true }
-          : url === "/api/packs"
-            ? { packs: [] }
-            : { facts: [] },
-      ),
-    ),
+    vi.fn(async (url: string) => Response.json(url === "/api/packs" ? { packs: [] } : { facts: [] })),
   );
   hoisted.signs.length = 0;
   hoisted.toldTabs.length = 0;
@@ -197,6 +167,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
+  root.client.setQueryData(capabilitiesRead().queryKey, parseCapabilities({ borrowing: true }));
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -269,13 +240,13 @@ describe("Back on a Borrow wait that waits for the wallet", () => {
   });
 
   it("leaving during the follow-up's approval lands on the Loan, which has paid out", async () => {
-    f.adapters.pm = betWith(async ({ wallet, progress }) => {
+    f.adapters.perps.after = async ({ wallet, progress }) => {
       progress({ step: "place", approving: true });
       await wallet.signTransaction(new Uint8Array([3]));
-      return { ok: true, placed: {} };
-    });
+      return { ok: false, message: "Stopped" };
+    };
     await show();
-    await startBorrow("Place bet");
+    await startBorrow("Long");
     await approve();
     await approve();
     expect(f.log).toContain("send draw: lands");
@@ -425,22 +396,34 @@ describe("a refusal for a spent price", () => {
 
 describe("the borrow result", () => {
   const dialogStatus = () => document.querySelector('[role="dialog"] [role="status"]');
-  const placed = async () => ({ ok: true as const, placed: {} });
   const failed = async () => ({ ok: false as const, message: "Order expired" });
 
   it.each([
     ["Long", undefined, "Trade open", "See your Card", undefined],
-    ["Place bet", placed, "Bet placed", "See your Card", undefined],
-    ["Place bet", failed, "The bet was not placed", "Repay ($10.10)", "repay"],
-    ["Place bet", failed, "The bet was not placed", "Sell Card to repay", "giveup"],
-    ["Place bet", failed, "The bet was not placed", "Not now", undefined],
+    ["Long", failed, "The trade was not opened", "Repay ($10.10)", "repay"],
+    ["Long", failed, "The trade was not opened", "Sell Card to repay", "giveup"],
+    ["Long", failed, "The trade was not opened", "Not now", undefined],
   ] as const)(
-    "after %s, announces %s once and waits for %s",
+    "announces the result once and waits for the chosen Exit ($2, $3)",
     async (button, after, result, action, destination) => {
       f.adapters.perps = {
-        after: async () => ({ ok: true, placed: { trade: { market: "SOL" } as never } }),
+        after:
+          after ??
+          (async ({ ref, choice }) => ({
+            ok: true,
+            placed: {
+              trade: openSimulatedTrade({
+                ...ref,
+                market: choice.market,
+                side: choice.side,
+                leverage: choice.leverage,
+                collateral: choice.principal,
+                entryPrice: 150_000_000n,
+                now: Date.now(),
+              }),
+            },
+          })),
       };
-      f.adapters.pm = betWith(after);
       let attest: () => void = () => {};
       const answer = new Promise<void>((resolve) => {
         attest = resolve;
@@ -478,20 +461,19 @@ describe("the borrow result", () => {
   );
 });
 
-describe("a borrow and bet whose answer was lost", () => {
+describe("a borrow whose answer was lost", () => {
   it("is not called a failure, and Back reads the Card again without offering it as deposited", async () => {
-    f.adapters.pm = betWith();
     f.sendWill("lost");
     await show();
-    await startBorrow("Place bet");
+    await startBorrow("Long");
     await approve();
     await approve();
-    expect(text()).toContain("We could not confirm your borrow and bet");
+    expect(text()).toContain("We could not confirm your borrow");
     expect(text()).not.toMatch(/was not placed|was not opened/);
     onChanged.mockClear();
     await press("Back");
     expect(onChanged).toHaveBeenCalled();
-    expect(text()).toContain("Checking your borrow and bet with Solana");
+    expect(text()).toContain("Checking your borrow with Solana");
     expect(text()).not.toMatch(/owe nothing|Take it back|Your Card is held/i);
   });
 });
@@ -509,29 +491,6 @@ describe("terms that moved after the Deposit", () => {
     expect(vi.mocked(readLimits).mock.calls.length).toBe(reads + 1);
     expect(currentAddress()).toMatch(/\/trade/);
     expect(document.querySelector(".ticket-long")).not.toBeNull();
-  });
-});
-
-describe("a bet whose order fills at once", () => {
-  it("does not say it is waiting for the order to fill", async () => {
-    // A round market's bet fills when it is placed: well after the screen opened.
-    f.adapters.pm = betWith(async () => ({
-      ok: true,
-      placed: {
-        bet: {
-          kind: "stand-in",
-          label: "Up",
-          bet: { contractsMicro: 1_000_000n, fillsAt: BigInt(Math.floor(Date.now() / 1000)) },
-        } as never,
-      },
-    }));
-    await show();
-    vi.setSystemTime(Date.now() + 60_000);
-    await startBorrow("Place bet");
-    await approve();
-    await approve();
-    expect(text()).toContain("Bet placed");
-    expect(text()).not.toContain("Waiting for the order to fill");
   });
 });
 

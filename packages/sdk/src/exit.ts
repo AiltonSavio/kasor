@@ -48,11 +48,11 @@ import {
   getSettleLegacyInstructions,
 } from "./legacy";
 import { type LookupTables, PACKET_LIMIT, transactionSize } from "./lookupTable";
+import { SHARED_PACKET_MEMO_MAX_LEN } from "./memo";
 import {
   getForfeitPnftInstructions,
   getReclaimPnftInstructions,
   getSettlePnftInstructions,
-  PNFT_SETTLE_MEMO_MAX_LEN,
   policyRentDestination,
 } from "./pnft";
 import { findKasorPda } from "./pool";
@@ -367,10 +367,10 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
       return refuse("unsupported-standard", "this chain reads no compressed Card from the DAS API");
     if (exit.kind === "settle" && standard !== "core") {
       const bytes = new TextEncoder().encode(exit.quote.memo).length;
-      if (bytes > PNFT_SETTLE_MEMO_MAX_LEN)
+      if (bytes > SHARED_PACKET_MEMO_MAX_LEN)
         return refuse(
           "memo-too-long",
-          `the Quote's memo is ${bytes} bytes, over the ${PNFT_SETTLE_MEMO_MAX_LEN}-byte limit of a pNFT, Legacy NFT or compressed Settle`,
+          `the Quote's memo is ${bytes} bytes, over the ${SHARED_PACKET_MEMO_MAX_LEN}-byte limit of a pNFT, Legacy NFT or compressed Settle`,
         );
     }
 

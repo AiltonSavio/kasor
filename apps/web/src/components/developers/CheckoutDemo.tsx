@@ -2,12 +2,24 @@
 
 import { type CheckoutResult, type Deposit, openPackCheckout, readCheckoutReturn } from "@kasor/checkout";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { DEMO_DEFAULTS, type DemoSwitches, readSwitches } from "@/lib/checkout/demoLook";
 import { formatUsdc, soldUsdc } from "@/lib/money";
 import { CHECKOUT_DEMO, DEVELOPERS_CHECKOUT } from "@/lib/routes";
 import { SOL, TokenAmount } from "../TokenAmount";
+import { LookSwitches } from "./LookSwitches";
 import "./demo.css";
 
 const BALANCE_KEY = "kasor:checkout-demo-balance";
+const LOOK_KEY = "kasor:checkout-demo-look";
+
+/** The switches as this browser last left them; anything unreadable is the window without a look. */
+function savedSwitches(): DemoSwitches {
+  try {
+    return readSwitches(JSON.parse(localStorage.getItem(LOOK_KEY) ?? "null"));
+  } catch {
+    return DEMO_DEFAULTS;
+  }
+}
 const START = 1_000_000_000n;
 
 const post = async (path: string, body: unknown) => {
@@ -37,6 +49,11 @@ export function CheckoutDemo() {
   const [note, setNote] = useState<ReactNode>("");
   const [busy, setBusy] = useState(false);
   const held = useRef(START);
+  const [switches, setSwitches] = useState<DemoSwitches>(DEMO_DEFAULTS);
+  const choose = (next: DemoSwitches) => {
+    setSwitches(next);
+    localStorage.setItem(LOOK_KEY, JSON.stringify(next));
+  };
 
   const keep = useCallback((next: bigint) => {
     held.current = next;
@@ -83,6 +100,7 @@ export function CheckoutDemo() {
   );
 
   useEffect(() => {
+    setSwitches(savedSwitches());
     const saved = localStorage.getItem(BALANCE_KEY);
     keep(saved && /^\d+$/.test(saved) ? BigInt(saved) : START);
     const returned = readCheckoutReturn();
@@ -95,7 +113,10 @@ export function CheckoutDemo() {
     void openPackCheckout({
       kasorUrl: window.location.origin,
       session: async () => {
-        const answer = await post("session", { returnUrl: `${window.location.origin}${CHECKOUT_DEMO}` });
+        const answer = await post("session", {
+          returnUrl: `${window.location.origin}${CHECKOUT_DEMO}`,
+          look: switches,
+        });
         if (!answer.body.session) throw new Error(answer.body.error ?? "The checkout could not open.");
         return answer.body.session;
       },
@@ -123,6 +144,14 @@ export function CheckoutDemo() {
         <button type="button" className="demo-button" onClick={deposit} disabled={busy}>
           Deposit with a pack
         </button>
+      </section>
+      <section className="demo-card">
+        <h2>How the checkout looks</h2>
+        <p>
+          This app's server sets it when it opens each checkout. The first of each is Kasor's window as it
+          comes.
+        </p>
+        <LookSwitches value={switches} onChange={choose} />
       </section>
       <p className="demo-tag">
         This page stands for another app. How to add the button to yours:{" "}

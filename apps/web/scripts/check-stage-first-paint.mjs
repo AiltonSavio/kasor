@@ -1,3 +1,4 @@
+// @ts-check
 // The stage behind a Card and behind a Pack is whole in the first frame that draws it, on a cold browser cache.
 // The treasury's picture is held back: until it is in, the stage is the page's dark, never a tint or another picture.
 // A vault stage asks for exactly the pictures it draws, with the page, in the size its window gets.
@@ -17,29 +18,45 @@ const SIZES = [
   [1440, 900],
 ];
 const CARDS = ["/dev/screens/owned", "/dev/screens/held"];
-const VAULTS = ["/dev/screens/home", "/dev/screens/pack-page", "/dev/token-page/logo-orange"];
+const VAULTS = ["/dev/token-page/logo-orange", "/dev/token-page/logo-orange?pack=onepiece_50&details=1"];
 /** A Card's own address is not needed: the server draws the screen's frame, and its picture's link, before it reads one. */
 const CARD_ROUTE = "/cards/11111111111111111111111111111111";
 
 const chromium = await startChromium({ name: "stage-first-paint" });
 let passed = 0;
+/** @param {string} words */
 const pass = (words) => {
   passed += 1;
   console.log("PASS", words);
 };
+/** @param {string} url */
 const art = (url) => /\/(vault|rip)\/.+\.(webp|png)/.test(url);
+/** @param {string} url */
 const local = (url) => new URL(url).pathname;
 
+/**
+ * @param {string} path
+ * @param {number[]} size
+ * @param {{hold?:string}} [options]
+ */
 async function open(path, [width, height], { hold } = {}) {
   const tab = await openTab(chromium.cdpUrl, "about:blank");
-  await tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 800 });
+  await tab.send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height,
+    deviceScaleFactor: 1,
+    mobile: width < 800,
+  });
   await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
   await tab.send("Network.enable");
   await tab.send("Network.setCacheDisabled", { cacheDisabled: true });
+  /** @type {string[]} */
   const asked = [];
+  /** @type {string[]} */
   const held = [];
   tab.on((m) => {
-    if (m.method === "Network.requestWillBeSent" && art(m.params.request.url)) asked.push(local(m.params.request.url));
+    if (m.method === "Network.requestWillBeSent" && art(m.params.request.url))
+      asked.push(local(m.params.request.url));
     if (m.method === "Fetch.requestPaused") held.push(m.params.requestId);
   });
   if (hold) await tab.send("Fetch.enable", { patterns: [{ urlPattern: `*${hold}` }] });
@@ -52,15 +69,24 @@ async function open(path, [width, height], { hold } = {}) {
 }
 
 /** The pictures the server's answer for a page asks the browser to fetch at once (its Link header), each with its window. */
+/** @param {string} path */
 async function askedAhead(path) {
   const header = (await fetch(base + path)).headers.get("link") ?? "";
   return header
     .split(/,\s*(?=<)/)
     .filter((l) => /rel="?preload/.test(l) && /as="?image/.test(l))
-    .map((l) => ({ href: l.match(/^<([^>]+)>/)?.[1], media: l.match(/media="([^"]*)"/)?.[1], words: l.trim() }));
+    .map((l) => ({
+      href: l.match(/^<([^>]+)>/)?.[1],
+      media: l.match(/media="([^"]*)"/)?.[1],
+      words: l.trim(),
+    }));
 }
 
 /** How bright the stage is beside the Card, where nothing but the stage is drawn: the brightest channel's mean and peak. */
+/**
+ * @param {import("./cdp.mjs").Tab} tab
+ * @param {string} name
+ */
 async function stageLight(tab, name) {
   const box = await tab.js(`(() => {
     const stage = document.querySelector(".treasury").getBoundingClientRect();
@@ -90,28 +116,49 @@ try {
     for (const path of CARDS) {
       const at = `${path} at ${size.join("x")}`;
       const { tab, asked, held, release } = await open(path, size, { hold: TREASURY });
-      assert.ok(await tab.waitFor(`!!document.querySelector(".treasury > :is(.card-zoom, .inspect-slab, .glow-slab, .sold-stage)")`, 90_000), `${at}: the Card's stage is drawn`);
+      assert.ok(
+        await tab.waitFor(
+          `!!document.querySelector(".treasury > :is(.card-zoom, .inspect-slab, .glow-slab, .sold-stage)")`,
+          90_000,
+        ),
+        `${at}: the Card's stage is drawn`,
+      );
       assert.ok(await tab.waitFor(`document.fonts.status === "loaded"`), `${at}: fonts`);
       await sleep(800);
       assert.equal(held.length, 1, `${at}: the treasury's picture is asked for once (${asked.join(", ")})`);
       const before = await stageLight(tab, `card-${path.split("/").pop()}-${size[0]}-waiting`);
-      assert.ok(before.peak < 40, `${at}: with its picture still on the way the stage is dark, not a tint (${JSON.stringify(before)})`);
+      assert.ok(
+        before.peak < 40,
+        `${at}: with its picture still on the way the stage is dark, not a tint (${JSON.stringify(before)})`,
+      );
       await release();
       let after = before;
       for (let i = 0; i < 50 && after.peak < 90; i++) {
         await sleep(200);
         after = await stageLight(tab, `card-${path.split("/").pop()}-${size[0]}`);
       }
-      assert.ok(after.peak >= 90, `${at}: the treasury is drawn once its picture is in (${JSON.stringify(after)})`);
-      assert.deepEqual(asked.filter((a) => !a.startsWith("/vault/treasury-stage")), [], `${at}: no other stage picture is asked for`);
-      pass(`${at}: dark while the picture is on the way (peak ${before.peak}), the treasury after (peak ${after.peak}), one picture asked for`);
+      assert.ok(
+        after.peak >= 90,
+        `${at}: the treasury is drawn once its picture is in (${JSON.stringify(after)})`,
+      );
+      assert.deepEqual(
+        asked.filter((a) => !a.startsWith("/vault/treasury-stage")),
+        [],
+        `${at}: no other stage picture is asked for`,
+      );
+      pass(
+        `${at}: dark while the picture is on the way (peak ${before.peak}), the treasury after (peak ${after.peak}), one picture asked for`,
+      );
       await tab.close();
     }
 
     for (const path of VAULTS) {
       const at = `${path} at ${size.join("x")}`;
       const { tab, asked } = await open(path, size);
-      assert.ok(await tab.waitFor(`!!document.querySelector(".vault-stage .pack-face")`, 90_000), `${at}: the stage and its Pack are drawn`);
+      assert.ok(
+        await tab.waitFor(`!!document.querySelector(".vault-stage .pack-face")`, 90_000),
+        `${at}: the stage and its Pack are drawn`,
+      );
       await sleep(1500);
       const seen = await tab.js(`(() => {
         const urls = (value) => [...value.matchAll(/url\\("([^"]+)"\\)/g)].map((m) => new URL(m[1]).pathname).filter((p) => p.startsWith("/vault/") || p.startsWith("/rip/"));
@@ -129,7 +176,11 @@ try {
         return { drawn: [...drawn].sort(), preloaded: [...new Set(preloaded)].sort() };
       })()`);
       assert.ok(seen.drawn.length > 0, `${at}: the stage draws its pictures`);
-      assert.deepEqual(seen.preloaded, seen.drawn, `${at}: the page asks ahead for exactly the pictures its stage draws`);
+      assert.deepEqual(
+        seen.preloaded,
+        seen.drawn,
+        `${at}: the page asks ahead for exactly the pictures its stage draws`,
+      );
       assert.deepEqual([...new Set(asked)].sort(), seen.drawn, `${at}: no other stage picture is fetched`);
       pass(`${at}: asks ahead for exactly what its stage draws (${seen.drawn.join(", ")})`);
       await tab.close();

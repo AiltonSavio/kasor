@@ -10,8 +10,14 @@ import {
   createNoopSigner,
   createTransactionMessage,
   generateKeyPairSigner,
+  getCompiledTransactionMessageDecoder,
+  getCompiledTransactionMessageEncoder,
+  getTransactionDecoder,
+  getTransactionEncoder,
   type Instruction,
   pipe,
+  type SignatureBytes,
+  SOLANA_ERROR__TRANSACTION__MESSAGE_SIGNATURES_MISMATCH,
   setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
@@ -22,7 +28,6 @@ import {
 import {
   findAssociatedTokenPda,
   getApproveInstruction,
-  getCreateAssociatedTokenIdempotentInstruction,
   getTransferInstruction,
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
@@ -38,10 +43,7 @@ import {
   getDrawPnftInstructions,
   getJoinSplitInstructionAsync,
   getLookupTableAddresses,
-  getPmSwapInstructions,
   PACKET_LIMIT,
-  type PmMarket,
-  pmMarketTableAddresses,
   readCompressedCard,
   STANDARD_COMPRESSED,
   STANDARD_LEGACY,
@@ -149,7 +151,125 @@ beforeAll(async () => {
   });
 });
 
+function padded(ix: Instruction): Instruction {
+  return { ...ix, data: new Uint8Array([...(ix.data ?? []), 0]) };
+}
+
+function plainDrawChecks(fixture: () => [Instruction[], ExpectedDraw]) {
+  it("refuses a byte after the Draw arguments", async () => {
+    const [[budget, verification, last], shown] = fixture();
+    const tx = await build([budget, verification, padded(last)]);
+    expect(await verifyDrawTransaction(tx, shown)).toMatchObject({
+      ok: false,
+      field: "instructions",
+      detail: expect.stringContaining("trailing"),
+    });
+  });
+
+  it.each([200_001, BUNDLE_COMPUTE_UNIT_LIMIT])("refuses %i units without a seat", async (units) => {
+    const [[, verification, last], shown] = fixture();
+    const tx = await build([getSetComputeUnitLimitInstruction({ units }), verification, last]);
+    expect(await verifyDrawTransaction(tx, shown)).toMatchObject({ ok: false, field: "computeBudget" });
+  });
+
+  it("refuses a writable buyback policy", async () => {
+    const [[budget, verification, last], shown] = fixture();
+    const accounts = last.accounts?.map((meta) =>
+      meta.address === shown.ccPolicy ? { ...meta, role: AccountRole.WRITABLE } : meta,
+    );
+    const tx = await build([budget, verification, { ...last, accounts }]);
+    expect(await verifyDrawTransaction(tx, shown)).toMatchObject({
+      ok: false,
+      field: "accounts",
+      detail: expect.stringContaining(`${shown.ccPolicy} is writable`),
+    });
+  });
+}
+
+describe("Draw transaction boundaries", () => {
+  it.each([
+    [0, "computeBudget"],
+    [1, "verification"],
+  ] as const)("refuses trailing data in instruction %i", async (index, field) => {
+    const tx = await build(draw.map((ix, i) => (i === index ? padded(ix) : ix)));
+    expect(await verifyDrawTransaction(tx, expected)).toMatchObject({ ok: false, field });
+  });
+
+  it("refuses a trailing Draw account index", async () => {
+    const [budget, verification, last] = draw;
+    const accounts = [...(last.accounts ?? []), { address: ccPolicy, role: AccountRole.READONLY }];
+    const tx = await build([budget, verification, { ...last, accounts }]);
+    expect(await verifyDrawTransaction(tx, expected)).toMatchObject({ ok: false, field: "accounts" });
+  });
+
+  it("refuses an unused read-only account in the message", async () => {
+    const tx = await build(draw);
+    const message = getCompiledTransactionMessageDecoder().decode(tx.messageBytes);
+    const messageBytes = getCompiledTransactionMessageEncoder().encode({
+      ...message,
+      header: {
+        ...message.header,
+        numReadonlyNonSignerAccounts: message.header.numReadonlyNonSignerAccounts + 1,
+      },
+      staticAccounts: [...message.staticAccounts, stranger],
+    }) as typeof tx.messageBytes;
+    expect(await verifyDrawTransaction({ ...tx, messageBytes }, expected)).toMatchObject({
+      ok: false,
+      field: "accounts",
+    });
+  });
+
+  it("refuses a byte after the compiled message", async () => {
+    const wire = getTransactionEncoder().encode(await build(draw));
+    const tx = getTransactionDecoder().decode(new Uint8Array([...wire, 0]));
+    expect(await verifyDrawTransaction(tx, expected)).toMatchObject({ ok: false, field: "transaction" });
+  });
+
+  it("refuses a third signature slot in the decoded transaction", async () => {
+    const tx = await build(draw);
+    const signatures = { ...tx.signatures, [stranger]: null };
+    expect(await verifyDrawTransaction({ ...tx, signatures }, expected)).toMatchObject({
+      ok: false,
+      field: "signers",
+    });
+  });
+
+  it("refuses a signature with a trailing byte", async () => {
+    const tx = await build(draw);
+    const signatures = { ...tx.signatures, [attestor]: new Uint8Array(65) as SignatureBytes };
+    expect(await verifyDrawTransaction({ ...tx, signatures }, expected)).toMatchObject({
+      ok: false,
+      field: "signers",
+    });
+  });
+
+  it("refuses a byte between the two signature slots and the message", async () => {
+    const tx = await build(draw);
+    const wire = getTransactionEncoder().encode(tx);
+    const start = wire.length - tx.messageBytes.length;
+    const extra = new Uint8Array([...wire.slice(0, start), 0, ...tx.messageBytes]);
+    expect(() => getTransactionDecoder().decode(extra)).toThrow(
+      expect.objectContaining({
+        context: expect.objectContaining({ __code: SOLANA_ERROR__TRANSACTION__MESSAGE_SIGNATURES_MISMATCH }),
+      }),
+    );
+  });
+
+  it("refuses an extra signature on the wire before the Draw check", async () => {
+    const wire = getTransactionEncoder().encode(await build(draw));
+    expect(wire[0]).toBe(2);
+    const extra = new Uint8Array([3, ...new Uint8Array(64), ...wire.slice(1)]);
+    expect(() => getTransactionDecoder().decode(extra)).toThrow(
+      expect.objectContaining({
+        context: expect.objectContaining({ __code: SOLANA_ERROR__TRANSACTION__MESSAGE_SIGNATURES_MISMATCH }),
+      }),
+    );
+  });
+});
+
 describe("a Draw is checked as exactly a Draw, before anything is signed", () => {
+  plainDrawChecks(() => [draw, expected]);
+
   it("accepts the Draw the SDK builds for these inputs", async () => {
     expect(await verifyDrawTransaction(await build(draw), expected)).toEqual({ ok: true });
   });
@@ -378,6 +498,8 @@ describe("a pNFT Draw is checked by the same function", () => {
     } as Instruction;
   };
 
+  plainDrawChecks(() => [pnftDraw, pnftExpected]);
+
   it("accepts the draw_pnft the SDK builds, and refuses it when a Core Draw was expected", async () => {
     expect(await verifyDrawTransaction(await build(pnftDraw), pnftExpected)).toEqual({ ok: true });
     expect(await verifyDrawTransaction(await build(pnftDraw), expected)).toMatchObject({
@@ -427,189 +549,8 @@ describe("a pNFT Draw is checked by the same function", () => {
   });
 });
 
-describe("a Draw with the bet it pays for, checked as exactly that Draw and that swap", () => {
-  let market: PmMarket;
-  let withSwap: ExpectedDraw;
-  let bundled: Instruction[];
-  let tables: Record<Address, Address[]>;
-  const SETTLE_TABLE = address("Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs");
-  const MARKET_TABLE = address("9SNhC8YeUQsRB1tWnUDHkBu6hG4MjcuP7wPUZq5Y7NXp");
-  const swapFor = (options: Partial<Parameters<typeof getPmSwapInstructions>[0]> = {}) =>
-    getPmSwapInstructions({
-      player,
-      market,
-      side: "yes",
-      amountIn: expected.principal,
-      minOutput: 55_000_000n,
-      create: { yes: false, no: false },
-      ...options,
-    });
-
-  beforeAll(async () => {
-    const keys = (await Promise.all(Array.from({ length: 8 }, () => generateKeyPairSigner()))).map(
-      (s) => s.address,
-    );
-    market = {
-      address: keys[0] as Address,
-      authority: keys[1] as Address,
-      collateralMint: USDC_MINT,
-      yesMint: keys[2] as Address,
-      noMint: keys[3] as Address,
-      vault: keys[4] as Address,
-      startTs: 1_700_000_000n,
-      endTs: 1_800_000_000n,
-      liquidity: 1n << 52n,
-      resolved: false,
-      winningSide: 0,
-      group: address("11111111111111111111111111111111"),
-    };
-    withSwap = { ...expected, swap: { market, side: "yes", minOutput: 55_000_000n } };
-    bundled = [
-      getSetComputeUnitLimitInstruction({ units: BUNDLE_COMPUTE_UNIT_LIMIT }),
-      ...draw.slice(1),
-    ] as Instruction[];
-    tables = {
-      [SETTLE_TABLE]: await getLookupTableAddresses({
-        usdcMint: USDC_MINT,
-        ccPolicy,
-        laneTreasury: keys[5] as Address,
-        rentVault: keys[6] as Address,
-        collection,
-      }),
-      [MARKET_TABLE]: await pmMarketTableAddresses(market),
-    };
-  });
-
-  it("accepts the Draw followed by the swap of the whole principal into the side the Player chose", async () => {
-    const tx = await build([...bundled, ...(await swapFor())]);
-    expect(await verifyDrawTransaction(tx, withSwap)).toEqual({ ok: true });
-  });
-
-  it("accepts the swap after creating the Player's YES and NO token accounts", async () => {
-    for (const create of [
-      { yes: true, no: true },
-      { yes: true, no: false },
-      { yes: false, no: true },
-    ]) {
-      const tx = await build([...bundled, ...(await swapFor({ create }))]);
-      expect(await verifyDrawTransaction(tx, withSwap), JSON.stringify(create)).toEqual({ ok: true });
-    }
-  });
-
-  it("fits in one packet with a real Quote, both token accounts created, through the Draw's and the market's tables", async () => {
-    const realQuote = {
-      ...quote,
-      memo: "cc-4c0648f2-cf39-4620-9c24-c12faf349f2b:buyback",
-      ed25519Instruction: { programId: ED25519, data: Buffer.alloc(144, 7).toString("base64") },
-    };
-    const [playerToken] = await findAssociatedTokenPda({
-      owner: player,
-      tokenProgram: TOKEN_PROGRAM_ADDRESS,
-      mint: USDC_MINT,
-    });
-    const realDraw = await getDrawInstructions({
-      player: createNoopSigner(player),
-      attestor: createNoopSigner(attestor),
-      card,
-      collection,
-      ccPolicy,
-      usdcMint: USDC_MINT,
-      poolToken: await findPoolTokenAddress(USDC_MINT),
-      playerToken,
-      expectedLoanNumber: expected.expectedLoanNumber,
-      termsVersion: expected.termsVersion,
-      maxFee: expected.maxFee,
-      minDeadline: expected.minDeadline,
-      principal: expected.principal,
-      quote: realQuote,
-      windowEnd: expected.windowEnd,
-      computeUnitLimit: BUNDLE_COMPUTE_UNIT_LIMIT,
-    });
-    const tx = await build([...realDraw, ...(await swapFor({ create: { yes: true, no: true } }))], {
-      lookup: tables,
-    });
-    expect(transactionSize(tx)).toBeLessThanOrEqual(PACKET_LIMIT);
-    const real = {
-      ...withSwap,
-      lookupTables: tables,
-      quote: { ...withSwap.quote, memo: realQuote.memo, ed25519Data: realQuote.ed25519Instruction.data },
-    };
-    expect(await verifyDrawTransaction(tx, real)).toEqual({ ok: true });
-  });
-
-  it("refuses a swap whose side, amount, minimum or market is not the one the Player chose", async () => {
-    const other = { ...market, address: stranger };
-    for (const [why, options] of [
-      ["side", { side: "no" as const }],
-      ["amount", { amountIn: expected.principal - 1n }],
-      ["minimum", { minOutput: 54_999_999n }],
-      ["market", { market: other }],
-    ] as const) {
-      const tx = await build([...bundled, ...(await swapFor(options))]);
-      expect(await verifyDrawTransaction(tx, withSwap), why).toMatchObject({ ok: false, field: "swap" });
-    }
-  });
-
-  it("refuses the plain Draw when the swap was expected, and the Draw with a swap when none was", async () => {
-    expect(await verifyDrawTransaction(await build(bundled), withSwap)).toMatchObject({
-      ok: false,
-      field: "instructions",
-    });
-    expect(
-      await verifyDrawTransaction(await build([...bundled, ...(await swapFor())]), expected),
-    ).toMatchObject({ ok: false, field: "instructions" });
-  });
-
-  it("refuses anything else beside the swap: a USDC transfer, a second swap, a token account for someone else", async () => {
-    const [playerToken] = await findAssociatedTokenPda({
-      owner: player,
-      tokenProgram: TOKEN_PROGRAM_ADDRESS,
-      mint: USDC_MINT,
-    });
-    const transfer = getTransferInstruction({
-      source: playerToken,
-      destination: stranger,
-      authority: createNoopSigner(player),
-      amount: 1n,
-    });
-    const [swap] = await swapFor();
-    const [strangerAta] = await findAssociatedTokenPda({
-      owner: stranger,
-      tokenProgram: TOKEN_PROGRAM_ADDRESS,
-      mint: market.yesMint,
-    });
-    const strangerCreate = getCreateAssociatedTokenIdempotentInstruction({
-      payer: createNoopSigner(player),
-      ata: strangerAta,
-      owner: stranger,
-      mint: market.yesMint,
-    });
-    for (const [why, tail] of [
-      ["transfer before", [transfer, swap]],
-      ["transfer after", [swap, transfer]],
-      ["two swaps", [swap, swap]],
-      ["someone else's account", [strangerCreate, swap]],
-    ] as const) {
-      const tx = await build([...bundled, ...(tail as readonly Instruction[])]);
-      expect(await verifyDrawTransaction(tx, withSwap), why).toMatchObject({ ok: false, field: "swap" });
-    }
-  });
-
-  it("refuses a bet whose compute limit is the plain Draw's, too low for the swap", async () => {
-    const tx = await build([...draw, ...(await swapFor())]);
-    expect(await verifyDrawTransaction(tx, withSwap)).toMatchObject({ ok: false, field: "computeBudget" });
-  });
-
-  it("refuses a message that makes an account writable that no instruction writes, or the Attestor writable", async () => {
-    const [swap] = (await swapFor()) as [Instruction & { accounts: { address: Address; role: number }[] }];
-    const mintWritable = {
-      ...swap,
-      accounts: swap.accounts.map((a, i) => (i === 2 ? { ...a, role: AccountRole.WRITABLE } : a)),
-    } as Instruction;
-    expect(await verifyDrawTransaction(await build([...bundled, mintWritable]), withSwap)).toMatchObject({
-      ok: false,
-      field: "accounts",
-    });
+describe("Draw account roles", () => {
+  it("refuses a writable Attestor", async () => {
     const last = draw[2] as Instruction & { accounts: { address: Address; role: number }[] };
     const attestorWritable = {
       ...last,
@@ -661,6 +602,11 @@ describe("a Draw with the Pack Split seat it pays for, checked as exactly that D
       getSetComputeUnitLimitInstruction({ units: BUNDLE_COMPUTE_UNIT_LIMIT }),
       ...draw.slice(1),
     ] as Instruction[];
+  });
+
+  it("refuses trailing data in the seat instruction", async () => {
+    const tx = await build([...bundled, padded(await joinFor())]);
+    expect(await verifyDrawTransaction(tx, withSplit)).toMatchObject({ ok: false, field: "split" });
   });
 
   it("accepts the Draw followed by taking the chosen answer of that split for the whole principal", async () => {
@@ -764,6 +710,8 @@ describe("a legacy NFT Draw is checked by the same function", () => {
     });
   });
 
+  plainDrawChecks(() => [legacyDraw, legacyExpected]);
+
   it("accepts the draw_legacy the SDK builds, and refuses it when a Core or a pNFT Draw was expected", async () => {
     expect(await verifyDrawTransaction(await build(legacyDraw), legacyExpected)).toEqual({ ok: true });
     const { collection: _c, ...rest } = expected;
@@ -849,6 +797,8 @@ describe("a compressed Card's Draw is checked by the same function", () => {
     cnftExpected = { ...rest, card: leafCard.card, standard: STANDARD_COMPRESSED };
     cnftDraw = await drawWith();
   });
+
+  plainDrawChecks(() => [cnftDraw, cnftExpected]);
 
   it("accepts the draw_compressed the SDK builds, its proof's nodes after it, and refuses it as any other Draw", async () => {
     expect(await verifyDrawTransaction(await build(cnftDraw), cnftExpected)).toEqual({ ok: true });

@@ -10,9 +10,6 @@ import {
   venueOf,
 } from "../src/lib/loanModel";
 import type { OpenLoan } from "../src/lib/loans";
-import type { Position } from "../src/lib/pm/position";
-import type { BetRead } from "../src/lib/predict/betRead";
-import type { StoredBet } from "../src/lib/predict/store";
 import type { SimulatedTrade } from "../src/lib/trade";
 
 const T = 1_800_000_000_000;
@@ -236,105 +233,6 @@ describe("the Phoenix trade", () => {
     expect(due(closed)["venue:balance"]).toBe(0);
     expect(due(fold(closed, [look("balance", 5, 1_000_000n)]))["venue:balance"]).toBeUndefined();
     expect(due(closed)["venue:follow"]).toBeUndefined();
-  });
-});
-
-describe("the predict bet", () => {
-  const bet = { kind: "stand-in" } as unknown as StoredBet;
-  const read = (state: BetRead["state"], canClaim = false): BetRead => ({
-    state,
-    canClaim,
-    announcedContractsMicro: null,
-    figures: {
-      entryPriceUsd: null,
-      markPriceUsd: null,
-      valueUsd: null,
-      pnlUsd: null,
-      paysIfRightUsd: 64_520_000n,
-    },
-  });
-
-  it("reads as it is placed, then as often as its state asks, and stops when it is over", () => {
-    const s = withPosition("predict", bet);
-    expect(due(s)["venue:read"]).toBe(0);
-    expect(open(s).venue).toEqual({ key: "predict", bet, read: undefined });
-    const placing = absorb(s, look("read", 10, { stored: bet, read: read({ kind: "placing" }) })).snapshot;
-    expect(due(placing)["venue:read"]).toBe(at(3_010));
-    const answeredLate = absorb(s, {
-      ...look("read", 10, { stored: bet, read: read({ kind: "placing" }) }),
-      heard: at(900),
-    });
-    expect(due(answeredLate.snapshot)["venue:read"]).toBe(at(3_900));
-    const opened = absorb(
-      placing,
-      look("read", 3_010, { stored: bet, read: read({ kind: "open" } as never) }),
-    ).snapshot;
-    expect(due(opened)["venue:read"]).toBe(at(33_010));
-    const lost = absorb(
-      opened,
-      look("read", 33_010, { stored: bet, read: read({ kind: "lost" } as never) }),
-    ).snapshot;
-    expect(due(lost)["venue:read"]).toBeUndefined();
-  });
-
-  it("stops after a read that failed", () => {
-    const s = absorb(withPosition("predict", bet), {
-      of: "failed",
-      at: at(5),
-      reader: "venue:read",
-    }).snapshot;
-    expect(due(s)["venue:read"]).toBeUndefined();
-  });
-
-  it("offers the Player Claim with what it pays when the bet won", () => {
-    const won = absorb(
-      withPosition("predict", bet),
-      look("read", 10, { stored: bet, read: read({ kind: "won" } as never, true) }),
-    );
-    expect(open(won.snapshot).exits.at(-1)).toEqual({
-      exit: "claim-winnings",
-      open: true,
-      amount: 64_520_000n,
-    });
-  });
-});
-
-describe("the prediction-market Position", () => {
-  const position = {
-    owner: ANA,
-    market: "M",
-    side: "no",
-    title: "Rain?",
-    signature: "swap",
-  } as unknown as Position;
-
-  it("asks every 4 s whether a bet sent with the Borrow landed, and recalls the Position once it is answered", () => {
-    const pending = { ...position, pending: { signature: "s", lastValidBlockHeight: "9" } } as Position;
-    const s = withPosition("pm", pending);
-    expect(open(s).venue).toMatchObject({ key: "pm", checking: true });
-    const asked = absorb(s, look("settle", 10, pending)).snapshot;
-    expect(due(asked)["venue:settle"]).toBe(at(4_010));
-    const answered = absorb(asked, look("settle", 4_010, position)).snapshot;
-    expect(due(answered).stored).toBe(0);
-  });
-
-  it("reads the market every 10 s; a lost bet offers no winnings", () => {
-    const lost = absorb(
-      withPosition("pm", position),
-      look("read", 10, { title: "Rain?", amount: 9, winner: 1, end: 0, worth: 0 }),
-    ).snapshot;
-    expect(due(lost)["venue:read"]).toBe(at(10_010));
-    expect(open(lost).exits.map((o) => o.exit)).toEqual(["repay", "giveup"]);
-  });
-});
-
-describe("a Loan with no Position this browser remembers", () => {
-  it("shows its Player the wallet's own positions, and a viewer nothing", () => {
-    expect(open(withPosition("none", {})).venue).toEqual({ key: "none", walletPositionsOf: ANA });
-    expect(open(withPosition("none", {}, "Other1111111111111111111111111111111111111")).venue).toEqual({
-      key: "none",
-      walletPositionsOf: undefined,
-    });
   });
 });
 

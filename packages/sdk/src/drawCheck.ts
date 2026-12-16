@@ -6,6 +6,7 @@ import {
   getBase64Decoder,
   getCompiledTransactionMessageDecoder,
   type Instruction,
+  isSignatureBytes,
   isWritableRole,
   type ReadonlyUint8Array,
   type Transaction,
@@ -29,7 +30,6 @@ import {
   KASOR_PROGRAM_ADDRESS,
 } from "./generated";
 import { findLegacyAddresses } from "./legacy";
-import { BUNDLE_COMPUTE_UNIT_LIMIT, getPmSwapInstructions, type PmMarket, type PmSide } from "./pmAmm";
 import { findPnftAddresses } from "./pnft";
 import { findClaimTokenAddress, findKasorPda, findPoolTokenAddress } from "./pool";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "./tokenAccount";
@@ -37,6 +37,9 @@ import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "./tokenAccount";
 const COMPUTE_BUDGET_PROGRAM = address("ComputeBudget111111111111111111111111111111");
 const ED25519_PROGRAM = address("Ed25519SigVerify111111111111111111111111111");
 const SET_COMPUTE_UNIT_LIMIT = 2;
+// All four builders request 200,000 units. Only joining a seat justifies a larger budget.
+const MAX_PLAIN_DRAW_COMPUTE_UNIT_LIMIT = 200_000;
+export const BUNDLE_COMPUTE_UNIT_LIMIT = 1_000_000;
 
 /**
  * What the Player was shown and the accounts the page derives itself; the Draw must say exactly this. The Card's standard
@@ -87,14 +90,8 @@ type ExpectedDrawCommon = {
     ed25519Data: string;
   };
   /**
-   * The bet the Loan pays for, when the Draw carries it: after `draw`, the Player's missing YES and NO token accounts are
-   * created and the whole principal buys `side` of `market` for at least `minOutput`. Absent, the Draw is the three
-   * instructions alone.
-   */
-  swap?: { market: PmMarket; side: PmSide; minOutput: bigint };
-  /**
-   * The Pack Split seat the Loan pays for (ticket 77), when the Draw carries it: after `draw`, one `join_split` takes `answer`
-   * of `split` for the whole principal, from the Player's own USDC account. Never with `swap`.
+   * The Pack Split seat the Loan pays for, when the Draw carries it: after `draw`, one `join_split` takes `answer`
+   * of `split` for the whole principal, from the Player's own USDC account.
    */
   split?: { split: Address; answer: number };
 };
@@ -114,7 +111,6 @@ export type DrawCheckField =
   | "loanNumber"
   | "windowEnd"
   | "quote"
-  | "swap"
   | "split";
 
 export type DrawCheckResult = { ok: true } | { ok: false; field: DrawCheckField; detail: string };
@@ -150,7 +146,7 @@ const sameList = (a: readonly string[], b: readonly string[]) =>
 /**
  * Checks, before anything is signed, that `transaction` is exactly a Draw and nothing else, the one the page itself would
  * build for these inputs:
- *   - three instructions, in order: compute budget `SetComputeUnitLimit` only, Ed25519 with no accounts, `draw`;
+ *   - in order: SetComputeUnitLimit, Ed25519 with no accounts, the Card standard’s Draw, then join_split only for a seat.
  *   - two required signatures, the Player first as fee payer and the Config's Attestor second;
  *   - no lookup table but the ones given, and every account of `draw` equal to the account `getDrawInstructionAsync`
  *     derives for the Card, the Player and the token accounts;
@@ -163,7 +159,9 @@ export async function verifyDrawTransaction(
 ): Promise<DrawCheckResult> {
   let message: ReturnType<ReturnType<typeof getCompiledTransactionMessageDecoder>["decode"]>;
   try {
-    message = getCompiledTransactionMessageDecoder().decode(transaction.messageBytes);
+    const [decoded, end] = getCompiledTransactionMessageDecoder().read(transaction.messageBytes, 0);
+    if (end !== transaction.messageBytes.length) return no("transaction", "trailing bytes after the message");
+    message = decoded;
   } catch {
     return no("transaction", "the message could not be read");
   }
@@ -182,11 +180,19 @@ export async function verifyDrawTransaction(
   if (staticAccounts[0] !== expected.player) return no("signers", "the fee payer is not the Player");
   if (staticAccounts[1] !== expected.attestor) return no("signers", "the second signer is not the Attestor");
 
+  if (!sameList(Object.keys(transaction.signatures), [expected.player, expected.attestor])) {
+    return no("signers", "the signature slots must be the Player then the Attestor");
+  }
+  for (const signature of Object.values(transaction.signatures)) {
+    if (signature !== null && !isSignatureBytes(signature)) {
+      return no("signers", "a signature must be exactly 64 bytes");
+    }
+  }
+
   const count = instructions.length;
-  if (expected.swap && expected.split) return no("instructions", "a Draw pays for a bet or a seat, not both");
-  if (expected.swap ? count < 4 || count > 6 : count !== (expected.split ? 4 : 3)) {
-    const wanted = expected.swap ? "a Draw and its swap" : expected.split ? "a Draw and its seat" : "3";
-    return no("instructions", `${count} instructions, not ${wanted}`);
+  const wantedCount = expected.split ? 4 : 3;
+  if (count !== wantedCount) {
+    return no("instructions", `${count} instructions, not ${wantedCount}`);
   }
   const [budget, verification, draw, ...tail] = instructions;
   if (!budget || !verification || !draw) return no("instructions", "an instruction is missing");
@@ -209,10 +215,16 @@ export async function verifyDrawTransaction(
     return no("computeBudget", "the compute budget instruction is not a plain unit limit");
   }
   const units = new DataView(budgetData.buffer, budgetData.byteOffset + 1, 4).getUint32(0, true);
-  if ((expected.swap || expected.split) && units !== BUNDLE_COMPUTE_UNIT_LIMIT) {
+  if (!expected.split && units > MAX_PLAIN_DRAW_COMPUTE_UNIT_LIMIT) {
     return no(
       "computeBudget",
-      `a unit limit of ${units}, not the ${BUNDLE_COMPUTE_UNIT_LIMIT} a Draw with its bet asks for`,
+      `a unit limit of ${units} exceeds the plain Draw limit of ${MAX_PLAIN_DRAW_COMPUTE_UNIT_LIMIT}`,
+    );
+  }
+  if (expected.split && units !== BUNDLE_COMPUTE_UNIT_LIMIT) {
+    return no(
+      "computeBudget",
+      `a unit limit of ${units}, not the ${BUNDLE_COMPUTE_UNIT_LIMIT} a Draw with its seat asks for`,
     );
   }
   if ((verification.accountIndices?.length ?? 0) !== 0) {
@@ -247,7 +259,9 @@ export async function verifyDrawTransaction(
     | ReturnType<ReturnType<typeof getDrawInstructionDataDecoder>["decode"]>
     | ReturnType<ReturnType<typeof getDrawCompressedInstructionDataDecoder>["decode"]>;
   try {
-    args = kind.decoder.decode(data);
+    const [decoded, end] = kind.decoder.read(data, 0);
+    if (end !== data.length) return no("instructions", `trailing bytes after the ${kind.name} arguments`);
+    args = decoded;
   } catch {
     return no("instructions", "the draw's data could not be read");
   }
@@ -355,23 +369,14 @@ export async function verifyDrawTransaction(
     );
   }
   let rest: Instruction[] = [];
-  if (expected.swap) {
-    const swap = await matchSwap(
-      tail,
-      staticAccounts,
-      accounts,
-      expected.player,
-      expected.principal,
-      expected.swap,
-    );
-    if (!swap) return no("swap", "the instructions after draw are not the swap the Player chose");
-    rest = swap;
-  }
   if (expected.split) {
     const join = await matchJoin(tail, staticAccounts, accounts, expected);
     if (!join) return no("split", "the instruction after draw is not the seat the Player chose");
     rest = [join];
   }
+  const used = new Set(instructions.flatMap((ix) => [ix.programAddressIndex, ...(ix.accountIndices ?? [])]));
+  const unused = accounts.findIndex((_, index) => !used.has(index));
+  if (unused !== -1) return no("accounts", `message account ${unused} is unused`);
   return checkRoles(message, accounts, expected.player, [derived, ...rest]);
 }
 
@@ -469,49 +474,6 @@ type CompiledInstruction = {
   accountIndices?: readonly number[];
   data?: ReadonlyUint8Array;
 };
-
-async function matchSwap(
-  tail: readonly CompiledInstruction[],
-  staticAccounts: readonly Address[],
-  accounts: readonly Address[],
-  player: Address,
-  principal: bigint,
-  swap: NonNullable<ExpectedDrawCommon["swap"]>,
-): Promise<Instruction[] | undefined> {
-  const creates = tail.length - 1;
-  const ways =
-    creates === 0
-      ? [{ yes: false, no: false }]
-      : creates === 1
-        ? [
-            { yes: true, no: false },
-            { yes: false, no: true },
-          ]
-        : [{ yes: true, no: true }];
-  for (const create of ways) {
-    const wanted = await getPmSwapInstructions({
-      player,
-      market: swap.market,
-      side: swap.side,
-      amountIn: principal,
-      minOutput: swap.minOutput,
-      create,
-    });
-    const same = wanted.every((ix, i) => {
-      const got = tail[i];
-      if (!got || staticAccounts[got.programAddressIndex] !== ix.programAddress) return false;
-      const gotAccounts = (got.accountIndices ?? []).map((at) => accounts[at] as Address);
-      return (
-        sameList(
-          gotAccounts,
-          (ix.accounts ?? []).map((a) => a.address),
-        ) && sameBytes(got.data ?? new Uint8Array(), ix.data ?? new Uint8Array())
-      );
-    });
-    if (same) return wanted;
-  }
-  return undefined;
-}
 
 async function matchJoin(
   tail: readonly CompiledInstruction[],

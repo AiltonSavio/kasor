@@ -1,39 +1,23 @@
 import {
   BUNDLE_COMPUTE_UNIT_LIMIT,
-  COLLECTOR_CRYPT_CORE_COLLECTION,
-  COLLECTOR_CRYPT_TREE,
+  buildDraw,
   type CollectorCryptQuote,
-  type CompressedCard,
   type Config,
-  coreCollectionFrozen,
   type DrawPlanError,
   type DrawRefusal,
   type DrawRefusalCause,
-  decodePnftMetadata,
   drawLimitsOf,
   drawSizeRefusal,
-  FOUNDATION_RULE_SET_ADDRESS,
   findKasorPda,
-  findPnftMetadataAddress,
-  findPnftTokenAddress,
   findPoolTokenAddress,
-  getDrawCompressedInstructions,
-  getDrawInstructions,
-  getDrawLegacyInstructions,
-  getDrawPnftInstructions,
   getJoinSplitInstructionAsync,
-  getPmSwapInstructions,
-  holdsNoAccount,
-  LoanState,
-  PNFT_SETTLE_MEMO_MAX_LEN,
   planDraw,
   quoteStandardName,
+  SHARED_PACKET_MEMO_MAX_LEN,
   STANDARD_COMPRESSED,
-  STANDARD_CORE,
   STANDARD_LEGACY,
   STANDARD_PNFT,
   TERMS_VERSION,
-  TOKEN_STANDARD_NON_FUNGIBLE,
   verifyDrawTransaction,
 } from "@kasor/sdk";
 import {
@@ -55,33 +39,16 @@ import {
 } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { readTokenAllowance } from "./allowance";
+import { chainUnreachable, refuse, unavailable } from "./attest-outcome";
+import { cardLendability } from "./card-lendability";
 import type { CollectorCrypt } from "./cc";
 import type { Chain } from "./chain";
-import { CORE_PROGRAM, parseCoreAsset } from "./core";
 import { type EmailStore, isEmail } from "./email";
-import {
-  type LegacyProblem,
-  QUOTE_STANDARD_LEGACY,
-  readLegacyHolding,
-  readLegacyMetadata,
-} from "./legacy-asset";
-import {
-  type PmSettings,
-  parseSwap,
-  planSwap,
-  type SwapPlan,
-  type SwapRefusal,
-  type SwapRequest,
-} from "./pm-swap";
-import {
-  checkRuleSetRevision,
-  custodyHolding,
-  decodeTokenAccount,
-  type PnftProblem,
-  readCustodyHolding,
-  readPnftMetadata,
-} from "./pnft-asset";
-import { readProgramHash } from "./program-hash";
+import { QUOTE_STANDARD_LEGACY } from "./legacy-asset";
+import { decodeTokenAccount } from "./pnft-asset";
+
+export { resetProgramHashCacheForTests } from "./program-hash";
+
 import { expectedQuote, parseQuote, QUOTE_MIN_LIFETIME_SECS, quoteIsForCustody } from "./quote";
 import { checkSeat, parseSeat, type SeatRequest } from "./split-seat";
 
@@ -96,9 +63,27 @@ export interface AttestRequest {
   maxFee: string | bigint;
   minDeadline: string | bigint;
   quote: unknown;
-  swap?: { market: string; side: "yes" | "no"; minOutput: string | bigint };
   split?: { split: string; answer: number };
   email?: string;
+}
+
+const drawFields = {
+  card: true,
+  player: true,
+  principal: true,
+  termsVersion: true,
+  maxFee: true,
+  minDeadline: true,
+  quote: true,
+  split: true,
+  email: true,
+} satisfies Record<keyof AttestRequest, true>;
+
+// Clients may send window hints. Only Collector Crypt determines the Buyback Window.
+const ignoredWindowFields = new Set(["windowEnd", "window_end", "buybackExpiresAt"]);
+
+export function hasUnexpectedDrawField(request: object): boolean {
+  return Object.keys(request).some((key) => !Object.hasOwn(drawFields, key) && !ignoredWindowFields.has(key));
 }
 
 export interface AttestDeps {
@@ -117,7 +102,6 @@ export interface AttestDeps {
   pnft: { reviewedRuleSetRevision: number; ccBuybackHash?: string } | "off";
   legacy: { ccBuybackHash?: string } | "off";
   compressed: { ccBuybackHash?: string } | "off";
-  pm?: PmSettings;
   hashClock?: () => number;
   alert?: (alert: AttestorAlert) => void | Promise<void>;
 }
@@ -173,10 +157,6 @@ export type RefusalReason =
   | "quote-memo-too-long"
   | "rule-set-not-allowed"
   | "rule-set-revision-unreviewed"
-  | "swap-market-invalid"
-  | "swap-market-closed"
-  | "swap-unavailable"
-  | "swap-too-large"
   | "split-unavailable"
   | "split-seat-taken"
   | "split-price"
@@ -217,34 +197,12 @@ export type AttestOutcome = (
       blockhash: string;
       lastValidBlockHeight: bigint;
       draw: DrawSummary;
-      swap?: { table: Address };
     }
   | { ok: false; kind: "refused"; reason: RefusalReason; message: string }
   | { ok: false; kind: "unavailable"; reason: UnavailableReason; message: string; detail: string }
 ) & {
   totals?: AttestTotals;
 };
-
-const refuse = (reason: RefusalReason, message: string): Extract<AttestOutcome, { ok: false }> => ({
-  ok: false,
-  kind: "refused",
-  reason,
-  message,
-});
-const unavailable = (reason: UnavailableReason, detail: string): Extract<AttestOutcome, { ok: false }> => ({
-  ok: false,
-  kind: "unavailable",
-  reason,
-  message:
-    reason === "chain-unreachable"
-      ? "The Attestor could not read the chain; try again."
-      : reason === "email-store-unavailable"
-        ? "The Attestor could not keep the address left for this Loan; try again."
-        : reason === "collector-crypt-busy"
-          ? "The Attestor has too many requests waiting on Collector Crypt; try again shortly."
-          : "The Attestor could not reach Collector Crypt; try again.",
-  detail,
-});
 
 type ParsedRequest = {
   card: Address;
@@ -255,7 +213,6 @@ type ParsedRequest = {
   minDeadline: bigint;
   quote: CollectorCryptQuote & { treasury?: string; standard?: string };
   email?: string;
-  swap?: SwapRequest;
   split?: SeatRequest;
 };
 
@@ -268,6 +225,7 @@ function wholeNumber(value: unknown): bigint | null {
 function parseRequest(raw: unknown): ParsedRequest | { error: string } {
   const request = raw as Partial<AttestRequest> | null;
   if (!request || typeof request !== "object") return { error: "the request is not an object" };
+  if (hasUnexpectedDrawField(request)) return { error: "The request carries a field that is not allowed." };
   let card: Address;
   let player: Address;
   try {
@@ -300,11 +258,8 @@ function parseRequest(raw: unknown): ParsedRequest | { error: string } {
   if (request.email !== undefined && !isEmail(request.email)) return { error: "email is not an address" };
   const parsed = parseQuote(request.quote);
   if ("error" in parsed) return { error: parsed.error };
-  const swap = parseSwap(request.swap);
-  if (swap && "error" in swap) return { error: swap.error };
   const split = parseSeat(request.split);
   if (split && "error" in split) return { error: split.error };
-  if (swap && split) return { error: "a Loan pays for a bet or a Pack Split seat, not both" };
   return {
     card,
     player,
@@ -314,7 +269,6 @@ function parseRequest(raw: unknown): ParsedRequest | { error: string } {
     minDeadline,
     quote: parsed.quote,
     ...(request.email !== undefined ? { email: request.email } : {}),
-    ...(swap ? { swap } : {}),
     ...(split ? { split } : {}),
   };
 }
@@ -467,6 +421,31 @@ const totalsOf = (config: Config): AttestTotals => ({
   maxOutstanding: config.limits.maxOutstanding,
 });
 
+/** A Card screen has a Player and a Card, but no amount or Quote yet. */
+export async function checkCard(
+  input: { card: Address; player: Address },
+  deps: Pick<
+    AttestDeps,
+    "chain" | "attestor" | "allowedPlayers" | "pnft" | "legacy" | "compressed" | "alert" | "hashClock"
+  >,
+) {
+  const offList = playerRefusal(deps.allowedPlayers, input.player);
+  if (offList) return refuse(offList.reason, offList.message);
+  const config = await deps.chain.getConfig().catch(() => null);
+  if (!config) return chainUnreachable("could not read the Config");
+  const closed = configRefusal(config);
+  if (closed) return refuse(closed.reason, closed.message);
+  if (config.attestor !== deps.attestor.address)
+    return refuse(
+      "not-the-configured-attestor",
+      "This service's key is not the Attestor named in the Config.",
+    );
+  const verdict = await cardLendability(deps, { ...input, ccProgram: config.ccProgram });
+  if ("kind" in verdict) return verdict;
+  if ("afterSizing" in verdict) return verdict.afterSizing;
+  return { ok: true, standard: verdict.standard } as const;
+}
+
 export interface PreflightRequest {
   player: string;
   principal: string | bigint;
@@ -499,7 +478,7 @@ export async function preflightDraw(
   try {
     config = await deps.chain.getConfig();
   } catch (error) {
-    return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
+    return chainUnreachable(error);
   }
   const totals = totalsOf(config);
   const result = (outcome: Extract<AttestOutcome, { ok: false }>): PreflightOutcome => ({
@@ -510,6 +489,7 @@ export async function preflightDraw(
   if (offList) return result(refuse(offList.reason, offList.message));
   const closed = configRefusal(config);
   if (closed) return result(refuse(closed.reason, closed.message));
+  let afterSizing: Extract<AttestOutcome, { ok: false }> | undefined;
   if (request.card !== undefined) {
     let card: Address;
     try {
@@ -517,45 +497,9 @@ export async function preflightDraw(
     } catch {
       return refuse("invalid-request", "card is not an address");
     }
-    try {
-      const account = await deps.chain.getAccount(card);
-      if (account?.owner === TOKEN_PROGRAM_ADDRESS) {
-        const [loanAddress] = await findKasorPda("loan", card);
-        const loan = await deps.chain.getLoan(loanAddress);
-        const resumed =
-          (loan?.standard === STANDARD_PNFT || loan?.standard === STANDARD_LEGACY) &&
-          loan.state === LoanState.Deposited &&
-          loan.player === player;
-        const [custody] = await findKasorPda("custody", card);
-        const input = resumed
-          ? { card, custody, ccProgram: config.ccProgram }
-          : { card, player, ccProgram: config.ccProgram };
-        const legacy = loan ? loan.standard === STANDARD_LEGACY : await isLegacyKind(deps.chain, card);
-        const refusal = legacy ? await legacyRefusal(deps, input) : await pnftRefusal(deps, input);
-        if (refusal) return result(refusal);
-      } else if (holdsNoAccount(account) && (await isCompressedCard(deps, card))) {
-        const [loanAddress] = await findKasorPda("loan", card);
-        const loan = await deps.chain.getLoan(loanAddress);
-        const resumed =
-          loan?.standard === STANDARD_COMPRESSED &&
-          loan.state === LoanState.Deposited &&
-          loan.player === player;
-        const [custody] = await findKasorPda("custody", card);
-        const checked = await compressedRefusal(
-          deps,
-          resumed
-            ? { card, custody, ccProgram: config.ccProgram }
-            : { card, player, ccProgram: config.ccProgram },
-        );
-        if (!("leaf" in checked)) return result(checked);
-      } else if (account?.owner !== CORE_PROGRAM) {
-        return result(
-          refuse("unsupported-standard", "This Card's kind is not one this service lends against."),
-        );
-      }
-    } catch (error) {
-      return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
-    }
+    const verdict = await cardLendability(deps, { card, player, ccProgram: config.ccProgram });
+    if ("afterSizing" in verdict) afterSizing = verdict.afterSizing;
+    if ("kind" in verdict) return verdict.kind === "unavailable" ? verdict : result(verdict);
   }
   if (price !== undefined) {
     const refusal = await checkAllowance(deps, {
@@ -568,305 +512,13 @@ export async function preflightDraw(
   try {
     poolFunds = await readPoolFunds(deps.chain, config);
   } catch (error) {
-    return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
+    return chainUnreachable(error);
   }
   const sized = drawSizeRefusal({ limits: config.limits, totals, principal, price });
   const tooBig = sized ? drawRefusal(sized) : poolRefusal(principal, poolFunds);
   if (tooBig) return result(refuse(tooBig.reason, tooBig.message));
+  if (afterSizing) return result(afterSizing);
   return { ok: true, totals };
-}
-
-const PNFT_REFUSALS: Record<PnftProblem, Refusal> = {
-  "metadata-unreadable": {
-    reason: "card-not-a-pnft",
-    message: "The Card's Token Metadata could not be read, so it cannot be lent against.",
-  },
-  "not-a-pnft": { reason: "card-not-a-pnft", message: "The Card is not a programmable NFT." },
-  "not-collector-crypts": {
-    reason: "card-not-collector-crypts",
-    message: "The Card is not in Collector Crypt's verified programmable NFT collection.",
-  },
-  "rule-set-not-allowed": {
-    reason: "rule-set-not-allowed",
-    message: "The Card's transfer rules are not the Metaplex Foundation's, so it cannot be lent against.",
-  },
-  "rule-set-revision-unreviewed": {
-    reason: "rule-set-revision-unreviewed",
-    message:
-      "The rules that govern this Card's transfers changed since we last reviewed them, so no loan is made against Cards of this kind until they are reviewed again.",
-  },
-  "not-in-custody": { reason: "card-not-in-custody", message: "The Card is not held by its Custody." },
-  encumbered: {
-    reason: "card-encumbered",
-    message: "The Card in the Custody is locked or has a delegate, so it could not be sold or returned.",
-  },
-};
-
-const PNFT_OFF = refuse(
-  "pnft-not-enabled",
-  "This service does not lend against programmable NFTs on this network yet.",
-);
-const LEGACY_OFF = refuse(
-  "legacy-not-enabled",
-  "This service does not lend against legacy NFT Cards on this network yet.",
-);
-const COMPRESSED_OFF = refuse(
-  "compressed-not-enabled",
-  "This service does not lend against compressed Cards on this network yet.",
-);
-
-type PnftDeps = Pick<AttestDeps, "chain" | "pnft" | "alert" | "hashClock">;
-type LegacyDeps = Pick<AttestDeps, "chain" | "legacy" | "alert" | "hashClock">;
-
-const HASH_KEPT_SECS = 300;
-const programHashes = new Map<string, { at: number; hash: string }>();
-
-export function resetProgramHashCacheForTests() {
-  programHashes.clear();
-}
-
-async function ccBuybackState(
-  deps: Pick<AttestDeps, "chain" | "hashClock">,
-  ccProgram: Address,
-  expectedHash: string | undefined,
-): Promise<"yes" | "no" | "unknown"> {
-  if (expectedHash === undefined) return "yes";
-  const now = deps.hashClock?.() ?? Date.now() / 1_000;
-  const cacheKey = `${ccProgram}:${expectedHash}`;
-  let kept: { at: number; hash: string } | undefined = programHashes.get(cacheKey);
-  if (kept && !(now - kept.at >= 0 && now - kept.at <= HASH_KEPT_SECS)) kept = undefined;
-  if (!kept) {
-    try {
-      kept = { at: now, hash: await readProgramHash((a) => deps.chain.getAccount(a), ccProgram) };
-      programHashes.set(cacheKey, kept);
-    } catch {
-      return "unknown";
-    }
-  }
-  return kept.hash === expectedHash ? "yes" : "no";
-}
-
-async function ccBuybackAsTested(
-  deps: Pick<AttestDeps, "chain" | "alert" | "hashClock">,
-  ccProgram: Address,
-  setting: { ccBuybackHash?: string } | "off",
-  kind: "pNFT" | "legacy NFT" | "compressed",
-): Promise<boolean> {
-  const state = await ccBuybackState(deps, ccProgram, setting === "off" ? undefined : setting.ccBuybackHash);
-  if (state === "yes") return true;
-  if (setting === "off") return false;
-  const kept = state === "no" ? programHashes.get(`${ccProgram}:${setting.ccBuybackHash}`) : undefined;
-  const text =
-    kept === undefined
-      ? `Kasor: the deployed cc_buyback program could not be read, so no ${kind} Draw is signed: the Bot would not be known to sell it.`
-      : `Kasor: the deployed cc_buyback program (SHA-256 ${kept?.hash}) is not the one the ${kind} Settle was tested against (${setting.ccBuybackHash}). No new ${kind} Draw is signed until the layout is re-checked and CC_BUYBACK_PROGRAM_HASH is updated.`;
-  Promise.resolve()
-    .then(() => deps.alert?.({ event: "cc-buyback-changed", text }))
-    .catch(() => undefined);
-  return false;
-}
-
-async function pnftRefusal(
-  deps: PnftDeps,
-  input: { card: Address; custody?: Address; player?: Address; ccProgram: Address },
-): Promise<Extract<AttestOutcome, { ok: false }> | null> {
-  if (deps.pnft === "off") return PNFT_OFF;
-  if (!(await ccBuybackAsTested(deps, input.ccProgram, deps.pnft, "pNFT"))) return PNFT_OFF;
-  const { chain } = deps;
-  const metadataAddress = await findPnftMetadataAddress(input.card);
-  const decide = (problem: PnftProblem, detail: string) => {
-    if (problem === "rule-set-revision-unreviewed") {
-      const text = `Kasor: a pNFT Card (${input.card}) was refused because ${detail}. Cards of this kind are refused until the rule set is reviewed and the reviewed revision is raised.`;
-      Promise.resolve()
-        .then(() => deps.alert?.({ event: "rule-set-revision-unreviewed", text }))
-        .catch(() => undefined);
-    }
-    if (input.player && problem === "not-in-custody")
-      return refuse(
-        "card-not-held",
-        "The Card is not in your wallet's own token account, so it cannot be deposited from here.",
-      );
-    if (input.player && problem === "encumbered")
-      return refuse(
-        "card-encumbered",
-        "The Card is locked or has a delegate in your wallet, for example while it is listed for sale. Take it off the listing first.",
-      );
-    const refusal = PNFT_REFUSALS[problem];
-    return refuse(refusal.reason, refusal.message);
-  };
-  const metadata = readPnftMetadata(input.card, await chain.getAccount(metadataAddress));
-  if (!metadata.ok) return decide(metadata.problem, metadata.detail);
-  const ruleSet = metadata.ruleSet === null ? null : await chain.getAccount(metadata.ruleSet);
-  const revision = checkRuleSetRevision(metadata.ruleSet, ruleSet, deps.pnft.reviewedRuleSetRevision);
-  if (!revision.ok) return decide(revision.problem, revision.detail);
-  const holder = input.custody ?? input.player;
-  if (holder) {
-    const holding = await custodyHolding(holder, input.card);
-    const [token, record] = await Promise.all([
-      chain.getAccount(holding.token),
-      chain.getAccount(holding.record),
-    ]);
-    const held = await readCustodyHolding({ card: input.card, custody: holder, token, record });
-    if (!held.ok) return decide(held.problem, held.detail);
-  }
-  return null;
-}
-
-const LEGACY_REFUSALS: Record<LegacyProblem, Refusal> = {
-  "metadata-unreadable": {
-    reason: "card-not-a-legacy-nft",
-    message: "The Card's Token Metadata could not be read, so it cannot be lent against.",
-  },
-  "not-a-legacy-nft": {
-    reason: "card-not-a-legacy-nft",
-    message: "The Card is not a plain Token Metadata NFT of the kind this service lends against.",
-  },
-  "not-collector-crypts": {
-    reason: "card-not-collector-crypts",
-    message: "The Card is not in Collector Crypt's verified collection.",
-  },
-  "not-in-custody": { reason: "card-not-in-custody", message: "The Card is not held by its Custody." },
-  frozen: {
-    reason: "card-encumbered",
-    message: "The Card's token account is frozen, so it could not be sold or returned.",
-  },
-  encumbered: {
-    reason: "card-encumbered",
-    message:
-      "The Card in the Custody has a delegate or a close authority, so it could not be sold or returned.",
-  },
-};
-
-async function legacyRefusal(
-  deps: LegacyDeps,
-  input: { card: Address; custody?: Address; player?: Address; ccProgram: Address },
-): Promise<Extract<AttestOutcome, { ok: false }> | null> {
-  if (deps.legacy === "off") return LEGACY_OFF;
-  if (!(await ccBuybackAsTested(deps, input.ccProgram, deps.legacy, "legacy NFT"))) return LEGACY_OFF;
-  const { chain, alert } = deps;
-  const decide = (problem: LegacyProblem, detail: string) => {
-    if (problem === "frozen" && input.custody) {
-      const text = `Kasor: the Card ${input.card} was refused because ${detail} in Custody. Token Metadata may have changed it; a person must look.`;
-      Promise.resolve()
-        .then(() => alert?.({ event: "legacy-card-frozen", text }))
-        .catch(() => undefined);
-    }
-    if (input.player && problem === "not-in-custody")
-      return refuse(
-        "card-not-held",
-        "The Card is not in your wallet's own token account, so it cannot be deposited from here.",
-      );
-    if (input.player && (problem === "frozen" || problem === "encumbered"))
-      return refuse(
-        "card-encumbered",
-        "The Card is frozen or has a delegate in your wallet, for example while it is listed for sale. Take it off the listing first.",
-      );
-    const refusal = LEGACY_REFUSALS[problem];
-    return refuse(refusal.reason, refusal.message);
-  };
-  const metadata = readLegacyMetadata(
-    input.card,
-    await chain.getAccount(await findPnftMetadataAddress(input.card)),
-  );
-  if (!metadata.ok) return decide(metadata.problem, metadata.detail);
-  const holder = (input.custody ?? input.player) as Address;
-  const expectedAddress = await findPnftTokenAddress(holder, input.card);
-  const held = readLegacyHolding({
-    card: input.card,
-    holder,
-    expectedAddress,
-    token: await chain.getAccount(expectedAddress),
-  });
-  if (!held.ok) return decide(held.problem, held.detail);
-  return null;
-}
-
-type CompressedDeps = Pick<AttestDeps, "chain" | "compressed" | "alert" | "hashClock">;
-
-/**
- * Whether an address with no account is a compressed Card, to name it. With compressed Cards off this only words a refusal,
- * so an RPC that answers no DAS call reads as "no": it is not taken for the network being down.
- */
-async function isCompressedCard(
-  deps: Pick<AttestDeps, "chain" | "compressed">,
-  card: Address,
-): Promise<boolean> {
-  const read = deps.chain.compressedCard?.(card);
-  if (!read) return false;
-  if (deps.compressed !== "off") return (await read) !== null;
-  return (await read.catch(() => null)) !== null;
-}
-
-/**
- * Why a compressed Card cannot be lent against, or null: compressed Cards are on and `cc_buyback` is the program they were
- * tested against; the DAS API reads it now as a leaf of Collector Crypt's tree and collection that `holder` (the Custody,
- * or the depositing Player) owns with no other delegate, not frozen or non-transferable, at its own index. The Draw then
- * proves the same on chain; this read only spares a Draw that would fail.
- */
-async function compressedRefusal(
-  deps: CompressedDeps,
-  input: { card: Address; custody?: Address; player?: Address; ccProgram: Address },
-): Promise<Extract<AttestOutcome, { ok: false }> | { leaf: CompressedCard }> {
-  if (deps.compressed === "off" || !deps.chain.compressedCard) return COMPRESSED_OFF;
-  if (!(await ccBuybackAsTested(deps, input.ccProgram, deps.compressed, "compressed"))) return COMPRESSED_OFF;
-  const holder = (input.custody ?? input.player) as Address;
-  const leaf = await deps.chain.compressedCard(input.card);
-  if (!leaf)
-    return input.player
-      ? refuse("card-not-held", "The Card could not be read as a compressed Card in your wallet.")
-      : refuse("card-not-in-custody", "The Card could not be read as a compressed Card held by its Custody.");
-  if (leaf.tree !== COLLECTOR_CRYPT_TREE || leaf.collection !== COLLECTOR_CRYPT_CORE_COLLECTION)
-    return refuse("card-not-collector-crypts", "The Card is not in Collector Crypt's tree and collection.");
-  if (leaf.owner !== holder)
-    return input.player
-      ? refuse("card-not-held", "The Card is not in your wallet, so it cannot be deposited from here.")
-      : refuse("card-not-in-custody", "The Card is not held by its Custody.");
-  if (leaf.delegate !== holder || leaf.locked) {
-    if (input.custody && leaf.locked) {
-      const text = `Kasor: the compressed Card ${input.card} was refused because it is frozen or non-transferable in Custody. Collector Crypt may have locked it; a person must look.`;
-      Promise.resolve()
-        .then(() => deps.alert?.({ event: "compressed-card-locked", text }))
-        .catch(() => undefined);
-    }
-    return refuse(
-      "card-encumbered",
-      input.player
-        ? "The Card is frozen or has a delegate in your wallet, for example while it is listed for sale. Take it off the listing first."
-        : "The Card in the Custody is frozen, locked or has a delegate, so it could not be sold or returned.",
-    );
-  }
-  if (BigInt(leaf.leaf.index) !== BigInt(leaf.leaf.nonce))
-    return refuse(
-      "unsupported-standard",
-      "The Card's leaf is not at its own index, which this service cannot lend against.",
-    );
-  return { leaf };
-}
-
-/**
- * Why no Card of Core collection `collection` can be lent against now, or null: Collector Crypt's freeze delegate has
- * frozen the whole collection, which no Card's own account or leaf shows and the Draw does not read. MPL Core and
- * Bubblegum then refuse every Exit until it is thawed, so the Pool would lend against a Card nobody can sell or return.
- */
-async function frozenCollectionRefusal(
-  chain: Chain,
-  collection: Address,
-): Promise<Extract<AttestOutcome, { ok: false }> | null> {
-  const account = await chain.getAccount(collection);
-  const frozen = account?.owner === CORE_PROGRAM ? coreCollectionFrozen(account.data) : null;
-  if (frozen === false) return null;
-  return refuse(
-    "card-encumbered",
-    frozen
-      ? "Collector Crypt has frozen every Card of this collection for now, so none can be borrowed against."
-      : "The Card's collection could not be read, so it cannot be borrowed against now.",
-  );
-}
-
-async function isLegacyKind(chain: Chain, card: Address): Promise<boolean> {
-  const metadata = await chain.getAccount(await findPnftMetadataAddress(card));
-  const facts = metadata ? decodePnftMetadata(metadata.data) : null;
-  return facts?.mint === card && facts.tokenStandard === TOKEN_STANDARD_NON_FUNGIBLE;
 }
 
 async function attest(
@@ -876,7 +528,7 @@ async function attest(
 ): Promise<AttestOutcome> {
   const parsed = parseRequest(rawRequest);
   if ("error" in parsed) return refuse("invalid-request", parsed.error);
-  const { card, player, principal, termsVersion, maxFee, minDeadline, quote, email, swap, split } = parsed;
+  const { card, player, principal, termsVersion, maxFee, minDeadline, quote, email, split } = parsed;
   if (email !== undefined && deps.emails === "off") {
     return refuse("email-unavailable", "This service keeps no email addresses; leave the address out.");
   }
@@ -897,117 +549,40 @@ async function attest(
   try {
     read = await readChain(deps.chain, { loanAddress, card, player });
   } catch (error) {
-    return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
+    return chainUnreachable(error);
   }
   const { config, loan, cardAccount, token } = read;
   seen.totals = totalsOf(config);
   const offList = playerRefusal(deps.allowedPlayers, player);
   if (offList) return refuse(offList.reason, offList.message);
 
-  if (!loan) {
-    if (cardAccount?.owner === TOKEN_PROGRAM_ADDRESS) {
-      if (deps.pnft === "off" || deps.legacy === "off") {
-        let legacyKind: boolean;
-        try {
-          legacyKind = await isLegacyKind(deps.chain, card);
-        } catch (error) {
-          return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
-        }
-        if (legacyKind && deps.legacy === "off") return LEGACY_OFF;
-        if (!legacyKind && deps.pnft === "off") return PNFT_OFF;
-      }
-    } else if (
-      holdsNoAccount(cardAccount) &&
-      deps.compressed === "off" &&
-      (await isCompressedCard(deps, card))
-    ) {
-      return COMPRESSED_OFF;
-    }
-    return refuse("loan-not-found", "No Loan exists for this Card: deposit it first.");
-  }
-  if (loan.standard === STANDARD_PNFT && deps.pnft === "off") return PNFT_OFF;
-  if (loan.standard === STANDARD_LEGACY && deps.legacy === "off") return LEGACY_OFF;
-  if (loan.standard === STANDARD_COMPRESSED && deps.compressed === "off") return COMPRESSED_OFF;
-  if (
-    loan.standard !== STANDARD_CORE &&
-    loan.standard !== STANDARD_PNFT &&
-    loan.standard !== STANDARD_LEGACY &&
-    loan.standard !== STANDARD_COMPRESSED
-  )
-    return refuse("unsupported-standard", "This Card's kind is not one this service lends against.");
-  if (loan.state !== LoanState.Deposited)
-    return refuse("loan-already-drawn", "This Loan has already been drawn.");
-  if (loan.player !== player)
-    return refuse("not-the-loans-player", "The Card was deposited by another Player.");
   const closed = configRefusal(config);
-  if (closed) return refuse(closed.reason, closed.message);
-  if (config.attestor !== deps.attestor.address) {
-    return refuse(
-      "not-the-configured-attestor",
-      "This service's key is not the Attestor named in the Config.",
-    );
-  }
-  const pnft = loan.standard === STANDARD_PNFT;
-  const legacy = loan.standard === STANDARD_LEGACY;
-  const compressed = loan.standard === STANDARD_COMPRESSED;
-  let leaf: CompressedCard | undefined;
-  const held =
-    pnft || legacy || compressed
-      ? null
-      : cardAccount && cardAccount.owner === CORE_PROGRAM
-        ? parseCoreAsset(cardAccount.data)
-        : null;
-  if (pnft || legacy) {
-    let refusal: Extract<AttestOutcome, { ok: false }> | null;
-    try {
-      const input = { card, custody, ccProgram: config.ccProgram };
-      refusal = legacy ? await legacyRefusal(deps, input) : await pnftRefusal(deps, input);
-    } catch (error) {
-      return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
-    }
-    if (refusal) return refusal;
-  } else if (compressed) {
-    let checked: Awaited<ReturnType<typeof compressedRefusal>>;
-    try {
-      checked = await compressedRefusal(deps, { card, custody, ccProgram: config.ccProgram });
-    } catch (error) {
-      return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
-    }
-    if (!("leaf" in checked)) return checked;
-    leaf = checked.leaf;
-  } else if (!held || held.holder !== custody) {
-    return refuse("card-not-in-custody", "The Card is not held by its Custody.");
-  }
-  const collection = compressed ? COLLECTOR_CRYPT_CORE_COLLECTION : held?.collection;
-  if (collection) {
-    let refusal: Extract<AttestOutcome, { ok: false }> | null;
-    try {
-      refusal = await frozenCollectionRefusal(deps.chain, collection);
-    } catch (error) {
-      return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
-    }
-    if (refusal) return refusal;
-  }
+  const configFailure = closed
+    ? refuse(closed.reason, closed.message)
+    : config.attestor !== deps.attestor.address
+      ? refuse("not-the-configured-attestor", "This service's key is not the Attestor named in the Config.")
+      : null;
+  const eligible = await cardLendability(deps, {
+    card,
+    player,
+    ccProgram: config.ccProgram,
+    signing: { loan, account: cardAccount, custody, configFailure },
+  });
+  if ("kind" in eligible) return eligible;
+  if ("afterSizing" in eligible) return eligible.afterSizing;
+  if (!loan) throw new Error("A lendable Deposit requires a Loan");
+  const pnft = eligible.standard === "pnft";
+  const legacy = eligible.standard === "legacy";
+  const compressed = eligible.standard === "compressed";
   if (!token.exists)
     return refuse("player-usdc-account-missing", "The Player has no USDC account to receive the principal.");
-  let bet: SwapPlan | undefined;
-  if (swap) {
-    let planned: SwapPlan | SwapRefusal;
-    try {
-      planned = await planSwap(deps.chain, deps.pm, { swap, player, usdcMint: config.usdcMint, now });
-    } catch (error) {
-      return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
-    }
-    if ("reason" in planned) return refuse(planned.reason, planned.message);
-    bet = planned;
-  }
   let seat: SeatRequest | undefined;
   if (split) {
     let checked: Awaited<ReturnType<typeof checkSeat>>;
     try {
       checked = await checkSeat(deps.chain, { ...split, player, principal, now });
     } catch (error) {
-      return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
+      return chainUnreachable(error);
     }
     if ("reason" in checked) return refuse(checked.reason, checked.message);
     seat = checked;
@@ -1054,11 +629,11 @@ async function attest(
 
   if (
     (pnft || legacy || compressed) &&
-    new TextEncoder().encode(quote.memo).length > PNFT_SETTLE_MEMO_MAX_LEN
+    new TextEncoder().encode(quote.memo).length > SHARED_PACKET_MEMO_MAX_LEN
   ) {
     return refuse(
       "quote-memo-too-long",
-      `The Quote's memo is over ${PNFT_SETTLE_MEMO_MAX_LEN} bytes, so this Card could not be sold back: ask Collector Crypt for a new Quote.`,
+      `The Quote's memo is over ${SHARED_PACKET_MEMO_MAX_LEN} bytes, so this Card could not be sold back: ask Collector Crypt for a new Quote.`,
     );
   }
 
@@ -1081,7 +656,7 @@ async function attest(
   try {
     poolFunds = await readPoolFunds(deps.chain, config);
   } catch (error) {
-    return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
+    return chainUnreachable(error);
   }
   if (!plan.ok && plan.error !== "FeeAboveMax") return refused(drawRefusal(plan));
   const short = poolRefusal(principal, poolFunds);
@@ -1090,7 +665,7 @@ async function attest(
   const { fee, deadline } = plan;
 
   const lifetime = await deps.chain.getLatestBlockhash().catch(() => null);
-  if (!lifetime) return unavailable("chain-unreachable", "could not get a blockhash");
+  if (!lifetime) return chainUnreachable("could not get a blockhash");
 
   const playerSigner = createNoopSigner(player);
   const drawInputs = {
@@ -1107,45 +682,17 @@ async function attest(
     principal,
     quote,
     windowEnd,
-    ...(bet || seat ? { computeUnitLimit: BUNDLE_COMPUTE_UNIT_LIMIT } : {}),
+    ...(seat ? { computeUnitLimit: BUNDLE_COMPUTE_UNIT_LIMIT } : {}),
   };
   if (compressed && !deps.compressedLookupTables)
     return refuse(
       "draw-too-large",
       "A compressed Card's Draw does not fit in one transaction without our compressed lookup table, which this service has not loaded.",
     );
-  const drawInstructions = leaf
-    ? await getDrawCompressedInstructions({ ...drawInputs, card: leaf })
-    : legacy
-      ? await getDrawLegacyInstructions(drawInputs)
-      : pnft
-        ? await getDrawPnftInstructions(drawInputs)
-        : await getDrawInstructions({
-            ...drawInputs,
-            collection: (held as NonNullable<typeof held>).collection,
-            poolToken: await findPoolTokenAddress(config.usdcMint),
-          });
-  const instructions = bet
-    ? [
-        ...drawInstructions,
-        ...(await getPmSwapInstructions({
-          player,
-          market: bet.market,
-          side: bet.side,
-          amountIn: principal,
-          minOutput: bet.minOutput,
-          create: bet.create,
-        })),
-      ]
-    : seat
-      ? [...drawInstructions, await joinInstruction(seat, player, principal, config.usdcMint)]
-      : drawInstructions;
-  const drawTables = compressed
-    ? deps.compressedLookupTables
-    : pnft || legacy
-      ? deps.pnftLookupTables
-      : deps.lookupTables;
-  const tables = bet ? { ...drawTables, [bet.table.address]: bet.table.addresses } : drawTables;
+  const { instructions: drawInstructions, tables } = await buildDraw(drawInputs, eligible, deps);
+  const instructions = seat
+    ? [...drawInstructions, await joinInstruction(seat, player, principal, config.usdcMint)]
+    : drawInstructions;
   const unsigned = compileTransaction(
     pipe(
       createTransactionMessage({ version: 0 }),
@@ -1163,11 +710,6 @@ async function attest(
         "split-too-large",
         "The borrow and this seat do not fit in one approval, so nothing is borrowed.",
       );
-    if (bet)
-      return refuse(
-        "swap-too-large",
-        "The borrow and this bet do not fit in one approval, so nothing is borrowed for it. Pick another market.",
-      );
     return refuse(
       "draw-too-large",
       "The Draw does not fit in one transaction; a Quote with a shorter memo is needed.",
@@ -1180,7 +722,7 @@ async function attest(
         ? { standard: STANDARD_LEGACY }
         : pnft
           ? { standard: STANDARD_PNFT }
-          : { collection: (held as NonNullable<typeof held>).collection }),
+          : { collection: eligible.collection }),
     player,
     attestor: deps.attestor.address,
     card,
@@ -1194,7 +736,6 @@ async function attest(
     windowEnd,
     quote: expectedQuote(quote),
     lookupTables: tables ?? {},
-    ...(bet ? { swap: { market: bet.market, side: bet.side, minOutput: bet.minOutput } } : {}),
     ...(seat ? { split: seat } : {}),
   });
   if (!verdict.ok) throw new Error(`refusing to sign: ${verdict.field}: ${verdict.detail}`);
@@ -1239,57 +780,7 @@ async function attest(
       windowEnd,
       deadline,
     },
-    ...(bet ? { swap: { table: bet.table.address } } : {}),
   };
-}
-
-export async function pnftLendable(
-  deps: Pick<AttestDeps, "chain" | "pnft" | "hashClock">,
-): Promise<"yes" | "no" | "unknown"> {
-  if (deps.pnft === "off") return "no";
-  try {
-    const config = await deps.chain.getConfig();
-    const hash = await ccBuybackState(deps, config.ccProgram, deps.pnft.ccBuybackHash);
-    if (hash === "no") return "no";
-    const account = await deps.chain.getAccount(FOUNDATION_RULE_SET_ADDRESS);
-    const revision = checkRuleSetRevision(
-      FOUNDATION_RULE_SET_ADDRESS,
-      account,
-      deps.pnft.reviewedRuleSetRevision,
-    );
-    if (!revision.ok) return revision.latest === undefined ? "unknown" : "no";
-    return hash === "yes" ? "yes" : "unknown";
-  } catch {
-    return "unknown";
-  }
-}
-
-export async function legacyLendable(
-  deps: Pick<AttestDeps, "chain" | "legacy" | "hashClock">,
-): Promise<"yes" | "no" | "unknown"> {
-  if (deps.legacy === "off") return "no";
-  try {
-    const config = await deps.chain.getConfig();
-    return await ccBuybackState(deps, config.ccProgram, deps.legacy.ccBuybackHash);
-  } catch {
-    return "unknown";
-  }
-}
-
-/**
- * Whether compressed Cards can be lent against now: the switch is on, the chain reads compressed Cards, and the deployed
- * `cc_buyback` is the program the compressed Settle was tested against. "unknown" when that cannot be read.
- */
-export async function compressedLendable(
-  deps: Pick<AttestDeps, "chain" | "compressed" | "hashClock">,
-): Promise<"yes" | "no" | "unknown"> {
-  if (deps.compressed === "off" || !deps.chain.compressedCard) return "no";
-  try {
-    const config = await deps.chain.getConfig();
-    return await ccBuybackState(deps, config.ccProgram, deps.compressed.ccBuybackHash);
-  } catch {
-    return "unknown";
-  }
 }
 
 async function joinInstruction(seat: SeatRequest, player: Address, principal: bigint, usdcMint: Address) {

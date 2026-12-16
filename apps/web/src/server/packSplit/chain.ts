@@ -43,8 +43,8 @@ import {
   type Rpc,
   type Signature,
   type SolanaRpcApi,
+  signTransaction,
 } from "@solana/kit";
-import { Keypair, PublicKey } from "@solana/web3.js";
 import { getCreateAssociatedTokenIdempotentInstructionAsync } from "@solana-program/token";
 import { parseLookupTable } from "@/lib/lookupTable";
 import { jsonRpc } from "../purchases/clients";
@@ -62,7 +62,6 @@ export type SplitChainOptions = {
   rpc: Rpc<SolanaRpcApi>;
   rpcUrl: string;
   server: KeyPairSigner;
-  serverSecret: Uint8Array;
   lookupTable: Address;
   collection: Address;
   records: { byQuestion(questionHex: string): SplitRecord | undefined };
@@ -312,32 +311,30 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
     async buy(split, pack) {
       const s = raw(split);
       const c = await configNow();
-      const pk = (a: Address) => new PublicKey(a);
-      const serverKey = pk(server.address);
       const blockhash = (await rpc.getLatestBlockhash({ commitment: "confirmed" }).send()).value.blockhash;
       const tx = payPackTransaction({
         ccTransaction: new Uint8Array(Buffer.from(pack.transaction, "base64")),
         memo: pack.memo,
-        program: pk(KASOR_PROGRAM_ADDRESS),
-        server: serverKey,
-        feePayer: serverKey,
+        program: KASOR_PROGRAM_ADDRESS,
+        server: server.address,
+        feePayer: server.address,
         accounts: {
-          config: pk((await findConfigPda())[0]),
-          splitConfig: pk((await findSplitConfigPda())[0]),
-          split: pk(split.address as Address),
-          escrow: pk(await ata(split.address as Address)),
-          reserve: pk((await findReservePda({ split: split.address as Address }))[0]),
-          reimburseAuthority: pk((await findReimburseAuthorityPda())[0]),
-          reimbursePool: pk(await ata((await findReimburseAuthorityPda())[0])),
-          ccTreasury: pk(s.ccTreasury),
-          usdcMint: pk(c.usdcMint),
+          config: (await findConfigPda())[0],
+          splitConfig: (await findSplitConfigPda())[0],
+          split: split.address as Address,
+          escrow: await ata(split.address as Address),
+          reserve: (await findReservePda({ split: split.address as Address }))[0],
+          reimburseAuthority: (await findReimburseAuthorityPda())[0],
+          reimbursePool: await ata((await findReimburseAuthorityPda())[0]),
+          ccTreasury: s.ccTreasury,
+          usdcMint: c.usdcMint,
         },
         expiry: Math.floor(now() / 1000) + RESERVATION_SECS,
-        lookupTable: pk(options.lookupTable),
+        lookupTable: options.lookupTable,
         recentBlockhash: blockhash,
       });
-      tx.sign([Keypair.fromSecretKey(options.serverSecret)]);
-      return sendWire(Buffer.from(tx.serialize()).toString("base64"));
+      const signed = await signTransaction([server.keyPair], tx);
+      return sendWire(getBase64EncodedWireTransaction(signed));
     },
 
     async confirm(split, c) {

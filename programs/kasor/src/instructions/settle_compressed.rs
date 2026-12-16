@@ -3,10 +3,9 @@ use crate::compressed_asset::{
 };
 use crate::engine::{self, SettleParts};
 use crate::errors::{check, check_keys_eq, KasorError};
-use crate::pnft_asset::require_plain_wallet;
-use crate::quote::{SaleQuote, PNFT_SETTLE_MEMO_MAX_LEN};
+use crate::quote::{SaleQuote, SHARED_PACKET_MEMO_MAX_LEN};
 use crate::state::{Config, Loan, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, STANDARD_COMPRESSED};
-use crate::tokens::{claim_authority, pool_authority};
+use crate::tokens::{claim_authority, pool_authority, require_plain_wallet};
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::sysvar::instructions as instructions_sysvar;
 use anchor_spl::associated_token::{get_associated_token_address, AssociatedToken};
@@ -115,7 +114,7 @@ pub fn settle_compressed_handler<'info>(
     engine::require_standard(&a.loan, STANDARD_COMPRESSED)?;
     require_plain_wallet(&a.caller)?;
     check!(
-        quote.memo.len() <= PNFT_SETTLE_MEMO_MAX_LEN,
+        quote.memo.len() <= SHARED_PACKET_MEMO_MAX_LEN,
         KasorError::MemoTooLong
     );
     let quote = quote.to_destination(a.destination_owner.key());

@@ -11,13 +11,13 @@ export type Front = {
   visitor: string | undefined;
   /** The Next app, in this Worker. */
   app(request: Request): Promise<Response>;
-  /** The Node server that owns the Purchases, the Pack Split records and Pack or Pump's board, when one is set. */
+  /** The Node server that owns the Purchases and Pack Split records, when one is set. */
   origin?: (request: Request) => Promise<Response>;
   /** Writes what is hidden on the page's `<html>`. */
   mark(response: Response, hide: Hidden[]): Response;
 };
 
-const ORIGIN_OWNED = ["/api/cc", "/api/purchases", "/api/split", "/api/checkout", "/api/pack-or-pump"];
+const ORIGIN_OWNED = ["/api/cc", "/api/purchases", "/api/split", "/api/checkout"];
 
 export const ownedByOrigin = (pathname: string) =>
   ORIGIN_OWNED.some((root) => pathname === root || pathname.startsWith(`${root}/`));
@@ -54,7 +54,6 @@ export async function serve(request: Request, front: Front): Promise<Response> {
   if (url.pathname.startsWith("/api/internal/")) return new Response(null, { status: 404 });
   const verdict = countryVerdict({ network: front.network, country: front.country, pathname: url.pathname });
   if (verdict.kind === "refuse") return refusal(url.pathname, verdict.sentence);
-  if (verdict.kind === "redirect") return Response.redirect(new URL(verdict.to, url).href, 302);
 
   const headers = new Headers(request.headers);
   headers.delete(VISITOR_HEADER);

@@ -11,8 +11,6 @@ export type CheckoutApp = {
   theme: { accent: string; background: string; text: string };
   /** The packs the window offers, by code, in this order. */
   packs: string[];
-  /** The Card is always sold: the window offers no Keep. */
-  alwaysSell: boolean;
   /** The token the app takes deposits in, when not USDC: the window shows the sale in it and offers a swap into it. */
   depositToken?: string;
   /** SHA-256 (hex) of the app's server key; the key itself is never stored. */
@@ -62,6 +60,8 @@ export function parseApps(json: unknown): CheckoutApp[] {
     if (!id) throw fail("id must be 2 to 40 lowercase letters, digits or dashes");
     if (seen.has(id)) throw fail(`id ${id} is listed twice`);
     seen.add(id);
+    if (e.alwaysSell === true)
+      throw fail(`${id}: the alwaysSell setting was removed. Delete it to offer Keep.`);
     const name = text(e.name, 40);
     if (!name) throw fail("name is missing or longer than 40 characters");
     const returnUrls = Array.isArray(e.returnUrls) ? e.returnUrls.filter((u) => typeof u === "string") : [];
@@ -86,7 +86,6 @@ export function parseApps(json: unknown): CheckoutApp[] {
       returnUrls,
       theme: { accent: String(theme.accent), background: String(theme.background), text: String(theme.text) },
       packs,
-      alwaysSell: e.alwaysSell === true,
       ...(depositToken ? { depositToken } : {}),
       keyHash: e.keyHash,
     };

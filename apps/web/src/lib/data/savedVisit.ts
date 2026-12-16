@@ -13,7 +13,7 @@ import { walletKey } from "./client";
 
 /**
  * The last visit, saved on the device and shown on the next one while each read refreshes (the spec's table "How stale
- * may a screen be"). Two slots: the reads every visitor shares (the pack and market lists), and one wallet's Cards, Loans
+ * may a screen be"). Two slots: the reads every visitor shares (the pack list), and one wallet's Cards, Loans
  * and USDC balance, with the owner it belongs to. Only the reads named here are saved. A Loan's own record, which its
  * screen reads for debt and Deadline, a Card's own Buyback Price, which its screen sells at, a quote and anything an
  * action signs are never saved. What is restored is drawn at once and counts as out of date: any read of it, a screen's
@@ -31,7 +31,7 @@ export type SavedVisitOptions = { version: string; owner: string | undefined };
 
 type Slot = { version: string; owner?: string; state: unknown };
 
-const SHARED_SUBJECTS = new Set(["packs", "markets", "world-markets"]);
+const SHARED_SUBJECTS = new Set(["packs"]);
 const WALLET_PARTS = new Set(["loans", "owned", "sales", "usdc", "card-origins"]);
 
 const isShared = (key: QueryKey) => key.length === 1 && SHARED_SUBJECTS.has(key[0] as string);

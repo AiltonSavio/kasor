@@ -81,6 +81,8 @@ export interface RipSceneOptions {
   /** The token's logo for the circle on the Card's back (a token page rip); without it the circle stays empty. */
   backLogo?: HTMLImageElement;
   getSlabRect?: () => Rect | undefined;
+  /** False winds no ribbon at all. */
+  ribbon?: boolean;
   /** The ribbon to print across the slab, read each frame it shows: undefined prints a plain band. */
   getRibbon?: () => TapeContent | undefined;
   font?: string;
@@ -171,6 +173,7 @@ export class RipScene {
   private readonly getSlabRect: () => Rect | undefined;
   private readonly ribbon: RibbonMesh;
   private readonly getRibbon: () => TapeContent | undefined;
+  private readonly showRibbon: boolean;
   private readonly fragments: FoilBurst;
   private readonly study?: ReturnType<OpeningStudy>;
   private readonly impactGlow: THREE.Sprite;
@@ -403,6 +406,7 @@ export class RipScene {
 
     this.ribbon = new RibbonMesh(options.font ?? "system-ui, sans-serif");
     this.getRibbon = options.getRibbon ?? (() => undefined);
+    this.showRibbon = options.ribbon !== false;
     this.scene.add(this.ribbon.group);
     this.fragments = new FoilBurst(frontMaterial, this.environment);
     this.impactGlow = sprite(0, 1, accent.clone().lerp(new THREE.Color(0xfff4dc), 0.42).getHex());
@@ -1037,7 +1041,7 @@ export class RipScene {
     const mark = (phase: Phase) => this.phases.find((p) => p.phase === phase)?.startMs ?? 0;
     const winding = windingAt(this.playedMs, { flipStartMs: mark("flip"), doneStartMs: mark("done") });
     const ribbon = this.ribbon;
-    ribbon.group.visible = this.card.visible && winding.head - winding.tail > 0.002;
+    ribbon.group.visible = this.showRibbon && this.card.visible && winding.head - winding.tail > 0.002;
     if (!ribbon.group.visible) return;
     const { position, scale } = this.card;
     ribbon.group.position.set(position.x, position.y, position.z + ART_Z * scale.x * winding.release);

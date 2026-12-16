@@ -24,7 +24,6 @@ import type { Reveal } from "../flow";
 import { type AfterResult, type Carry, followUpOf, type KeptAttempt } from "../followUps/port";
 import type { LoanRef } from "../loanRef";
 import type { CardStandard } from "../loans";
-import type { ConfirmBet } from "../predictRun";
 import { DEPOSIT_ALLOWANCE_SECS, freshQuoteAt, freshQuoteReadyAt, QUOTE_READY_SECS } from "../quoteWait";
 import type { ChoiceOf, FollowUpKind, TicketChoice } from "../ticketChoice";
 import type { WaitProgress, WaitStep } from "../wait";
@@ -200,7 +199,6 @@ export type RunHooks = {
   signal: AbortSignal;
   current: () => boolean;
   progress: (progress: WaitProgress) => void;
-  confirm: ConfirmBet;
   /** The Card went into its Custody during this run. */
   deposited: () => void;
   /** The Draw was sent and its answer lost: it is being resolved with the chain. */
@@ -272,12 +270,10 @@ export async function drawFor<K extends FollowUpKind>(
         player: wallet.address,
         network: ports.network,
         config: deps.config,
-        confirm: run.confirm,
       }),
     );
     if (!checked.ok) {
-      const why = checked.cancelled ? "cancelled" : checked.chooseAgain ? "bet-moved" : "refused";
-      throw new BorrowStop(why, checked.message);
+      throw new BorrowStop("refused", checked.message);
     }
     choice = checked.choice;
   }
@@ -356,20 +352,12 @@ export async function drawFor<K extends FollowUpKind>(
     signature: transactionSignature(signed),
     lastValidBlockHeight: BigInt(attested.lastValidBlockHeight),
   };
-  const record = followUp.rider?.record;
-  const at = { ref, choice, owner: wallet.address, attempt };
-  if (record) {
-    const kept = await record.keep(at);
-    if (!kept.ok) throw new Error(kept.message);
-  }
   const notLanded = async (e: unknown): Promise<never> => {
-    await record?.resolve({ ...at, landed: false });
     if (!(e instanceof NotSent) && followUp.rider?.notLanded === "seat-gone")
       throw new BorrowStop("seat-gone", SEAT_NOT_TAKEN);
     const logs = refusalLogs(e);
     if (logs) {
-      const own = followUp.rider?.refused?.(logs);
-      throw new BorrowStop(own?.why ?? "refused", own?.message ?? DRAW_REFUSED);
+      throw new BorrowStop("refused", DRAW_REFUSED);
     }
     throw named("send", e);
   };
@@ -382,7 +370,6 @@ export async function drawFor<K extends FollowUpKind>(
     if (!known.landed) await notLanded(known.error);
   }
   ports.receipts.borrowed(ref, attempt.signature);
-  await record?.resolve({ ...at, landed: true });
   return { ref, choice };
 }
 
@@ -395,7 +382,6 @@ export async function placeAfter<K extends FollowUpKind>(
   carry?: Carry<K>,
 ): Promise<AfterResult<K>> {
   const followUp = followUpOf(await ports.followUps(), landed.choice);
-  if (!followUp.after) return { ok: true, placed: {} };
   return followUp.after({
     choice: landed.choice,
     ref: landed.ref,
@@ -403,7 +389,6 @@ export async function placeAfter<K extends FollowUpKind>(
     network: ports.network,
     wallet: run.wallet,
     progress: run.progress,
-    confirm: run.confirm,
     current: run.current,
     carry,
   });

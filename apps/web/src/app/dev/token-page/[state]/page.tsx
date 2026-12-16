@@ -2,9 +2,9 @@
 
 import { notFound } from "next/navigation";
 import { use, useEffect, useState } from "react";
+import { answerFetch, fixtureAnswer } from "@/app/dev/fixtureFetch";
 import { MintStore } from "@/components/tokens/MintStore";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
-import { answerFetch, homeFixtureAnswer } from "@/lib/homeFixture";
 import type { Pack } from "@/lib/packs";
 import homePacks from "../../../../../test/fixtures/home/packs.json";
 
@@ -90,7 +90,7 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
           },
         };
       }
-      return homeFixtureAnswer(url, { packs, contents: {}, markets: { state: "none" } }, body);
+      return fixtureAnswer(url, packs, body);
     });
     setReady(true);
     return stop;

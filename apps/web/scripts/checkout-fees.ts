@@ -28,7 +28,10 @@ const body = (await res.json().catch(() => ({}))) as {
   rips?: RipRecord[];
   owed?: Record<string, { rips: number; share: string }>;
   ownerRips?: OwnerRipRecord[];
-  owedOwners?: Record<string, { rips: number; share: string; pages: Record<string, { rips: number; share: string }> }>;
+  owedOwners?: Record<
+    string,
+    { rips: number; share: string; pages: Record<string, { rips: number; share: string }> }
+  >;
   error?: string;
 };
 if (!res.ok || !body.rips || !body.owed) {
@@ -40,7 +43,9 @@ if (process.argv.includes("--json")) {
   process.exit(0);
 }
 const usdc = (units: string) => formatExact(BigInt(units));
-console.log(`${body.rips.length} paid checkout rip${body.rips.length === 1 ? "" : "s"}${query.size ? ` (${query})` : ""}`);
+console.log(
+  `${body.rips.length} paid checkout rip${body.rips.length === 1 ? "" : "s"}${query.size ? ` (${query})` : ""}`,
+);
 for (const r of body.rips)
   console.log(
     `  ${new Date(r.openedAt).toISOString()}  ${r.app}  ${r.session}  ${r.pack}  paid ${usdc(r.price)}  ` +
@@ -49,7 +54,8 @@ for (const r of body.rips)
 console.log("Owed to each app:");
 const owed = Object.entries(body.owed);
 if (owed.length === 0) console.log("  nothing");
-for (const [app, t] of owed) console.log(`  ${app}: ${t.rips} rip${t.rips === 1 ? "" : "s"}, ${usdc(t.share)}`);
+for (const [app, t] of owed)
+  console.log(`  ${app}: ${t.rips} rip${t.rips === 1 ? "" : "s"}, ${usdc(t.share)}`);
 const ownerRips = body.ownerRips ?? [];
 console.log(`${ownerRips.length} paid rip${ownerRips.length === 1 ? "" : "s"} from token pages`);
 for (const r of ownerRips)
@@ -62,5 +68,6 @@ const owners = Object.entries(body.owedOwners ?? {});
 if (owners.length === 0) console.log("  nothing");
 for (const [owner, t] of owners) {
   console.log(`  ${owner}: ${t.rips} rip${t.rips === 1 ? "" : "s"}, ${usdc(t.share)}`);
-  for (const [page, of] of Object.entries(t.pages)) console.log(`    page ${page}: ${of.rips}, ${usdc(of.share)}`);
+  for (const [page, of] of Object.entries(t.pages))
+    console.log(`    page ${page}: ${of.rips}, ${usdc(of.share)}`);
 }

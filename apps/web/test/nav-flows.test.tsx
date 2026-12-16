@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 import { TabBar } from "../src/components/Navigation";
 import { useFullScreenFlow } from "../src/components/useNav";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/cards" }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/cards",
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 function Flow() {
   useFullScreenFlow("approval");

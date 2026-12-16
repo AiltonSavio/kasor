@@ -2,7 +2,7 @@
 
 import { drawDeadline } from "@kasor/sdk";
 import Link from "next/link";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   amountAtStep,
   chipActive,
@@ -27,10 +27,11 @@ import {
   tooLittleToBorrow,
 } from "@/lib/borrow";
 import { BORROWING_UNAVAILABLE } from "@/lib/borrowSession/run";
-import { type Capabilities, fetchCapabilities, UNASKED } from "@/lib/capabilities";
 import { packOf } from "@/lib/cardData";
 import { CHART_LOADING, type ChartLoad, chartAfterRead, chartLoadingFrom } from "@/lib/chartLoad";
 import { NETWORK } from "@/lib/config";
+import { useTicketCapabilities } from "@/lib/data/capabilities";
+import { standardRefusal } from "@/lib/data/cardLending";
 import { usePackList } from "@/lib/data/packs";
 import { useUsdcBalance } from "@/lib/data/wallet";
 import { readEmail } from "@/lib/emailField";
@@ -42,26 +43,16 @@ import { offeredSelection, ticketKinds } from "@/lib/offers";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
 import { rippedFrom } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
-import type { MarketHistory } from "@/lib/pm/history";
-import type { Market, Network } from "@/lib/pm/market";
-import type { Quote } from "@/lib/predict/client";
-import type { PredictChoice } from "@/lib/predict/markets";
-import { roundWindow } from "@/lib/predict/question";
-import { placeSimulatedBet } from "@/lib/predict/sim";
-import { gapSecondsFor } from "@/lib/predict/switches";
-import { acceptTerms, minPayoutFor } from "@/lib/predict/terms";
-import { betRange, closesIn, contractsAtPrice, eventMode, outcomesOf } from "@/lib/predict/view";
 import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
 import { simulatedTicketNote } from "@/lib/simulated";
 import { lotSize, perpsRange, smallestTrade, smallestTradeWords } from "@/lib/smallestTrade";
 import { termsAvailable } from "@/lib/termsText";
-import { defaultPerps, defaultPredictions, defaultRip, type TicketSelection } from "@/lib/ticketAddress";
+import { defaultPerps, defaultRip, type TicketSelection } from "@/lib/ticketAddress";
 import type { TicketChoice } from "@/lib/ticketChoice";
 import { tradeQuote } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { useMarketPrices } from "@/lib/useMarketPrices";
 import { usePhoenixAccount } from "@/lib/usePhoenixAccount";
-import { BetPayout } from "./BetPayout";
 import { Button } from "./Button";
 import { CardZoom } from "./CardZoom";
 import { GlowSlab } from "./GlowSlab";
@@ -72,12 +63,8 @@ import { MarketLogo } from "./MarketLogo";
 import { Num } from "./Num";
 import { PhoenixTradeNote } from "./PhoenixTradeNote";
 import { PinnedBar } from "./PinnedBar";
-import { PmMarkets } from "./PmMarkets";
-import { type FeedState, PredictionList, PredictionOutcomes } from "./PredictionPanel";
-import { QuickBets } from "./QuickBets";
 import { RipAgainPanel } from "./RipAgainPanel";
 import { Segmented } from "./Segmented";
-import { SkLine } from "./Skeletons";
 import { TicketChart } from "./TicketChart";
 import { Tile } from "./Tile";
 import { useGlidingText } from "./useGlidingText";
@@ -98,52 +85,34 @@ export function TradeTicket({
   busy,
   error,
   cannotBorrow: refused,
+  standard,
   ripAgain = true,
   onBorrow,
   onBack,
-  preview,
-  pmFixture,
   ripFixture,
   selection,
   onSelect,
-  pressedAt,
-  onPressUsed,
 }: {
   reveal: Reveal;
   limits: Limits;
   busy: boolean;
   error: string | undefined;
   cannotBorrow?: string;
+  standard?: import("@/lib/loans").CardStandard;
   /** Rip again is offered beside the trades: off where the Card's page leaves it out (`lendingOn`). */
   ripAgain?: boolean;
   onBorrow: (choice: TicketChoice) => void;
   onBack: () => void;
-  pmFixture?: { markets: Market[]; now: bigint; network?: Network; history?: MarketHistory };
   /** Rip again's packs and the wallet's USDC, given instead of read. */
   ripFixture?: { packs: Pack[]; walletUsdc: bigint };
   selection?: TradeSelection;
   onSelect?: (selection: TradeSelection) => void;
-  /** A bet's amount chosen on the market's own sheet: the Predictions tab places it on arrival. */
-  pressedAt?: bigint;
-  onPressUsed?: () => void;
-  preview?: {
-    tab?: Tab;
-    feed: FeedState;
-    choices: PredictChoice[];
-    eventId?: string;
-    outcomeKey?: string;
-    now?: bigint;
-    mainnet?: boolean;
-    quote?: Quote | "none";
-  };
 }) {
   const nameOf = useCardNames([{ card: reveal.card.address, name: reveal.card.name }]);
   const { wallet } = useWallet();
   const phoenix = usePhoenixAccount(wallet?.address, NETWORK === "mainnet");
   const { range: loanRange, binding } = drawLimit(reveal.buyback, limits);
-  const [fixtureSelection, setFixtureSelection] = useState<TradeSelection>(
-    preview?.tab === "predictions" ? defaultPredictions : preview?.tab === "rip" ? defaultRip : defaultPerps,
-  );
+  const [fixtureSelection, setFixtureSelection] = useState<TradeSelection>(defaultPerps);
   const hidden = useHidden();
   const kinds = ticketKinds(hidden);
   const choice = offeredSelection(selection ?? fixtureSelection, hidden);
@@ -157,23 +126,10 @@ export function TradeTicket({
   const price = prices[market];
   const smallest =
     price === undefined ? undefined : smallestTrade({ market, leverage, price, room: "offered" });
-  const rangeFor = (t: Tab) =>
-    loanRange
-      ? t === "predictions"
-        ? preview
-          ? betRange(loanRange)
-          : loanRange
-        : perpsRange(loanRange, smallest)
-      : undefined;
-  const range = rangeFor(tab);
+  const range = loanRange ? perpsRange(loanRange, smallest) : undefined;
   const perpsTooSmall = tab === "perps" && loanRange !== undefined && range === undefined;
-  const [eventId, setEventId] = useState<string | undefined>(preview?.eventId);
-  const [strikeId, setStrikeId] = useState<string>();
-  const [outcomeKey, setOutcomeKey] = useState<string | undefined>(preview?.outcomeKey);
   const setTab = (next: Tab) => {
-    choose(next === "perps" ? defaultPerps : next === "predictions" ? defaultPredictions : defaultRip);
-    setEventId(undefined);
-    setOutcomeKey(undefined);
+    choose(next === "perps" ? defaultPerps : defaultRip);
   };
   useEffect(() => {
     if (chosenTab === tab) return;
@@ -183,17 +139,15 @@ export function TradeTicket({
   }, [chosenTab, tab]);
   const [chartRange, setChartRange] = useState<ChartRange>("1D");
   const [amountText, setAmountText] = useState(() => {
-    if (pressedAt !== undefined) return formatAmount(pressedAt);
-    const first = rangeFor(tab);
-    return first ? formatAmount(quickAmount(first, 0.5)) : "";
+    return range ? formatAmount(quickAmount(range, 0.5)) : "";
   });
   const loanMin = loanRange?.min;
   const loanMax = loanRange?.max;
   const floor = smallest !== undefined && loanMin !== undefined && smallest > loanMin ? smallest : undefined;
   useEffect(() => {
-    if (loanMin === undefined || loanMax === undefined) return;
+    if (tab !== "perps" || loanMin === undefined || loanMax === undefined) return;
     const loan = { min: loanMin, max: loanMax };
-    const r = tab === "predictions" ? (preview ? betRange(loan) : loan) : perpsRange(loan, floor);
+    const r = perpsRange(loan, floor);
     if (!r) return;
     setAmountText((text) => {
       const value = parseAmount(text);
@@ -201,24 +155,12 @@ export function TradeTicket({
         ? text
         : formatAmount(quickAmount(r, 0.5));
     });
-  }, [tab, loanMin, loanMax, preview, floor]);
+  }, [tab, loanMin, loanMax, floor]);
   const typingAmount = useRef(false);
   const amountShown = useGlidingText(amountText, typingAmount);
   const [emailText, setEmailText] = useState("");
-  const [capabilities, setCapabilities] = useState<Capabilities>(UNASKED);
-  useEffect(() => {
-    let cancelled = false;
-    if (preview || pmFixture) return;
-    fetchCapabilities().then(
-      (c) => !cancelled && setCapabilities(c),
-      () => undefined,
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [preview, pmFixture]);
-  const previewNow = preview?.now ?? pmFixture?.now;
-  const [now, setNow] = useState(() => previewNow ?? BigInt(Math.floor(Date.now() / 1000)));
+  const capabilities = useTicketCapabilities();
+  const [now, setNow] = useState(() => BigInt(Math.floor(Date.now() / 1000)));
   const [chart, setChart] = useState<ChartLoad>(CHART_LOADING);
   const [switched, setSwitched] = useState(false);
   const marketsRef = useRef<HTMLFieldSetElement>(null);
@@ -231,10 +173,9 @@ export function TradeTicket({
   const pickedPack = choice.tab === "rip" && "pack" in choice ? choice.pack : undefined;
 
   useEffect(() => {
-    if (previewNow !== undefined) return;
     const id = setInterval(() => setNow(BigInt(Math.floor(Date.now() / 1000))), 15_000);
     return () => clearInterval(id);
-  }, [previewNow]);
+  }, []);
 
   useEffect(() => {
     setChart(chartLoadingFrom);
@@ -255,7 +196,8 @@ export function TradeTicket({
     };
   }, [market, chartRange]);
 
-  const cannotBorrow = refused ?? (capabilities.borrowing ? undefined : BORROWING_UNAVAILABLE);
+  const cannotBorrow =
+    refused ?? (capabilities?.borrowing ? standardRefusal(standard, capabilities) : BORROWING_UNAVAILABLE);
   const canBorrow = cannotBorrow === undefined;
   const typed = parseAmount(amountText);
   const principal = canBorrow && range && typed !== undefined ? clampAmount(typed, range) : undefined;
@@ -273,7 +215,7 @@ export function TradeTicket({
     principal === undefined ? undefined : tradeQuote({ side: "long", leverage, principal, price });
   const quoteShort =
     principal === undefined ? undefined : tradeQuote({ side: "short", leverage, principal, price });
-  const emailEntry = capabilities.email ? readEmail(emailText) : ({ kind: "none" } as const);
+  const emailEntry = capabilities?.email ? readEmail(emailText) : ({ kind: "none" } as const);
   const canAct =
     !busy &&
     canBorrow &&
@@ -282,86 +224,6 @@ export function TradeTicket({
     summary?.deadline.ok === true &&
     price !== undefined;
   const borrowUpTo = loanRange ? formatUsdc(loanRange.max) : "nothing";
-
-  const choices = preview?.choices ?? [];
-  const selected = choices.find((c) => c.eventId === eventId);
-  const chosen = selected
-    ? outcomesOf(selected, strikeId).find((o) => `${o.marketId}:${o.side}` === outcomeKey)
-    : undefined;
-  const chosenOption = selected?.options.find((o) => o.marketId === chosen?.marketId);
-  const realRoute = preview?.mainnet === true;
-  const quoteNow = preview?.quote && preview.quote !== "none" ? preview.quote : undefined;
-  const quoting = realRoute && !!chosen && preview?.quote === undefined;
-  const figures = (() => {
-    if (!chosen || !chosenOption || principal === undefined) return undefined;
-    if (!realRoute) {
-      try {
-        const bet = placeSimulatedBet({ market: chosenOption, side: chosen.side, amount: principal, now });
-        return {
-          contracts: bet.contractsMicro,
-          payout: bet.contractsMicro,
-          fee: bet.feeMicro as bigint | null,
-        };
-      } catch {
-        return undefined;
-      }
-    }
-    if (quoteNow) {
-      const v = quoteNow;
-      return {
-        contracts: v.contractsMicro,
-        payout: v.payoutUsd,
-        fee: v.feeUsd as bigint | null,
-      };
-    }
-    const c = contractsAtPrice(principal, chosen.price);
-    return { contracts: c.contractsMicro, payout: c.payoutUsd, fee: null as bigint | null };
-  })();
-  const canBet =
-    !busy &&
-    canBorrow &&
-    emailEntry.kind !== "bad" &&
-    inRange &&
-    summary?.deadline.ok === true &&
-    selected !== undefined &&
-    chosen !== undefined &&
-    figures !== undefined &&
-    !quoting;
-  const minPayout = figures && figures.fee !== null ? minPayoutFor(figures.payout) : undefined;
-  const selectEvent = (id: string | undefined) => {
-    setEventId(id);
-    setStrikeId(undefined);
-    setOutcomeKey(undefined);
-  };
-  const placeBet = () => {
-    if (!canBet || principal === undefined || !selected || !chosen || !chosenOption || !summary?.deadline.ok)
-      return;
-    onBorrow({
-      kind: "predict",
-      principal,
-      minDeadline: summary.deadline.deadline,
-      title: selected.title,
-      pick: {
-        choice: selected,
-        option: chosenOption,
-        side: chosen.side,
-        amount: principal,
-        ...(figures && figures.fee !== null
-          ? {
-              accepted: acceptTerms({
-                priceUsd: chosen.price,
-                contractsMicro: figures.contracts,
-                payoutUsd: figures.payout,
-                feeUsd: figures.fee,
-              }),
-            }
-          : {}),
-        outcomeLabel:
-          eventMode(selected) === "strikes" ? `${chosen.label} ${chosenOption.label}` : chosen.label,
-      },
-      ...(emailEntry.kind === "ok" ? { email: emailEntry.email } : {}),
-    });
-  };
 
   const start = (side: Side) => {
     if (principal !== undefined && canAct && summary?.deadline.ok) {
@@ -377,9 +239,8 @@ export function TradeTicket({
     }
   };
 
-  const deadlineInfo = (feeSplit?: ReactNode) => (
+  const deadlineInfo = (
     <Info label="the Deadline">
-      {feeSplit}
       <span>
         {windowEnd > 0n
           ? ruleSentence({
@@ -396,13 +257,7 @@ export function TradeTicket({
       ) : null}
     </Info>
   );
-  const betButton = (
-    <Button variant="primary" className="place-bet" sweep disabled={!canBet} onClick={placeBet}>
-      {canBet && principal !== undefined ? `Place bet · ${formatUsdc(principal)}` : "Place bet"}
-    </Button>
-  );
-
-  const emailField = capabilities.email ? (
+  const emailField = capabilities?.email ? (
     <div className="email-field">
       <div className="email-head">
         <label className="email-label" htmlFor="ticket-email">
@@ -445,21 +300,9 @@ export function TradeTicket({
           </Info>
         </InfoTail>
       </p>
-      {kinds.includes("predictions") ? (
-        <Button
-          disabled={busy}
-          onClick={() => {
-            setSwitched(true);
-            setTab("predictions");
-          }}
-        >
-          Bet with Predictions
-        </Button>
-      ) : null}
     </div>
   ) : (
     <>
-      {tab === "predictions" ? <span className="amount-label">Amount</span> : null}
       <div className="amount-row">
         <div className="amount-main">
           <label className="amount-field">
@@ -482,38 +325,29 @@ export function TradeTicket({
           </label>
           <LimitInfo binding={binding} />
         </div>
-        {tab === "predictions" ? (
-          <QuickBets
-            range={range}
-            amount={principal}
-            busy={busy}
-            onPick={(amount) => setAmountText(formatAmount(amount))}
-          />
-        ) : (
-          <div className="quick-picks">
-            {(
-              [
-                ["25%", 0.25],
-                ["50%", 0.5],
-                ["Max", 1],
-              ] as const
-            ).map(([label, share]) => (
-              <Button
-                key={label}
-                size="chip"
-                className="quick-pick"
-                selected={range !== undefined && inRange && chipActive(range, principal, share)}
-                disabled={busy || !range || chipBelowMinimum(range, share)}
-                onClick={() => range && setAmountText(formatAmount(quickAmount(range, share)))}
-              >
-                {label}
-                {range && chipBelowMinimum(range, share) ? (
-                  <span className="quick-min">Min {formatUsdc(range.min)}</span>
-                ) : null}
-              </Button>
-            ))}
-          </div>
-        )}
+        <div className="quick-picks">
+          {(
+            [
+              ["25%", 0.25],
+              ["50%", 0.5],
+              ["Max", 1],
+            ] as const
+          ).map(([label, share]) => (
+            <Button
+              key={label}
+              size="chip"
+              className="quick-pick"
+              selected={range !== undefined && inRange && chipActive(range, principal, share)}
+              disabled={busy || !range || chipBelowMinimum(range, share)}
+              onClick={() => range && setAmountText(formatAmount(quickAmount(range, share)))}
+            >
+              {label}
+              {range && chipBelowMinimum(range, share) ? (
+                <span className="quick-min">Min {formatUsdc(range.min)}</span>
+              ) : null}
+            </Button>
+          ))}
+        </div>
       </div>
       {range ? (
         <input
@@ -630,274 +464,126 @@ export function TradeTicket({
             />
           ) : (
             <>
-              {tab === "perps" ? (
-                <>
-                  <fieldset
-                    ref={marketsRef}
-                    className={marketRing.box ? "market-chips seg-js" : "market-chips"}
-                    aria-label="Market"
-                  >
-                    {marketRing.box ? (
-                      <span
-                        className={marketRing.animate ? "market-ring slide" : "market-ring"}
-                        style={{
-                          transform: `translate(${marketRing.box.x}px, ${marketRing.box.y}px)`,
-                          width: marketRing.box.w,
-                          height: marketRing.box.h,
-                        }}
-                        aria-hidden="true"
-                      />
-                    ) : null}
-                    {MARKET_KEYS.map((m) => {
-                      const change = stats[m] ? statsChange(stats[m] as Stats) : undefined;
-                      return (
-                        <button
-                          key={m}
-                          type="button"
-                          aria-pressed={m === market}
-                          className={m === market ? "market-chip on" : "market-chip"}
-                          disabled={busy}
-                          onClick={() => perps && choose({ ...perps, market: m })}
-                        >
-                          <span className="market-name">
-                            <MarketLogo market={m} size={22} />
-                            {m}
-                          </span>
-                          <span className="market-price">
-                            {prices[m] !== undefined ? (
-                              <Num mode="fade" value={formatUsdc(prices[m] as bigint)} />
-                            ) : (
-                              "…"
-                            )}
-                          </span>
-                          {change !== undefined ? (
-                            <span className={`market-change tone-${change < 0 ? "loss" : "profit"}`}>
-                              {changeText(change)}
-                            </span>
-                          ) : null}
-                        </button>
-                      );
-                    })}
-                  </fieldset>
-
-                  <Segmented
-                    label="Chart range"
-                    value={chartRange}
-                    onChange={setChartRange}
-                    className="range-seg"
-                    options={RANGES.map((r) => ({ value: r, label: r }))}
-                  />
-                  <TicketChart chart={chart} label={`${market} price, ${chartRange}`} />
-                </>
-              ) : null}
-
-              {tab === "perps" || !canBorrow ? amountArea : null}
-
-              {tab === "predictions" && !preview ? (
-                choice.tab === "predictions" && (
-                  <PmMarkets
-                    fixture={pmFixture?.markets}
-                    network={pmFixture?.network}
-                    historyFixture={pmFixture?.history}
-                    now={Number(now)}
-                    amountArea={canBorrow ? amountArea : null}
-                    busy={busy}
-                    deadlineInfo={deadlineInfo}
-                    onBackToPerps={() => setTab("perps")}
-                    press={
-                      pressedAt !== undefined && onPressUsed
-                        ? { amount: pressedAt, used: onPressUsed }
-                        : undefined
-                    }
-                    selection={choice}
-                    onSelect={choose}
-                    amount={principal}
-                    deadline={loanDeadline.ok ? loanDeadline.deadline : undefined}
-                    fee={summary?.fee}
-                    disabled={
-                      busy || !canBorrow || !inRange || emailEntry.kind === "bad" || !summary?.deadline.ok
-                    }
-                    onBuy={(pm) => {
-                      if (principal !== undefined && summary?.deadline.ok)
-                        onBorrow({
-                          kind: "pm",
-                          pm,
-                          principal,
-                          minDeadline: summary.deadline.deadline,
-                          ...(emailEntry.kind === "ok" ? { email: emailEntry.email } : {}),
-                        });
+              <fieldset
+                ref={marketsRef}
+                className={marketRing.box ? "market-chips seg-js" : "market-chips"}
+                aria-label="Market"
+              >
+                {marketRing.box ? (
+                  <span
+                    className={marketRing.animate ? "market-ring slide" : "market-ring"}
+                    style={{
+                      transform: `translate(${marketRing.box.x}px, ${marketRing.box.y}px)`,
+                      width: marketRing.box.w,
+                      height: marketRing.box.h,
                     }}
+                    aria-hidden="true"
                   />
-                )
-              ) : tab === "predictions" ? (
-                <div className={selected ? "predict-split has-event" : "predict-split"}>
-                  <PredictionList
-                    gapSeconds={gapSecondsFor(NETWORK === "mainnet" ? "mainnet" : "devnet")}
-                    state={preview?.feed ?? "ready"}
-                    choices={choices}
-                    now={now}
-                    selectedId={eventId}
-                    disabled={busy}
-                    onSelect={selectEvent}
-                    onRetry={() => undefined}
-                    onBackToPerps={() => setTab("perps")}
-                  />
-                  <div className="predict-detail">
-                    {selected ? (
-                      <>
-                        <div className="predict-nav">
-                          <Button
-                            variant="quiet"
-                            size="text"
-                            className="predict-back"
-                            disabled={busy}
-                            onClick={() => selectEvent(undefined)}
-                          >
-                            ‹ All events
-                          </Button>
-                          {roundWindow(selected.title) ? (
-                            <span className="predict-window">{roundWindow(selected.title)}</span>
-                          ) : null}
-                        </div>
-                        <PredictionOutcomes
-                          choice={selected}
-                          strikeId={strikeId}
-                          outcomeKey={outcomeKey}
-                          closes={closesIn(selected.closeTime, now)}
-                          disabled={busy}
-                          onStrike={(id) => {
-                            setStrikeId(id);
-                            setOutcomeKey(undefined);
-                          }}
-                          onOutcome={(key) => {
-                            if (eventMode(selected) === "strikes")
-                              setStrikeId(key.slice(0, key.lastIndexOf(":")));
-                            setOutcomeKey(key);
-                          }}
-                        />
-                        {chosen && canBorrow ? amountArea : null}
-                        <div className="predict-receipt" aria-live="polite">
-                          <p
-                            className={figures && chosen && !quoting ? "receipt-big" : "receipt-big waiting"}
-                          >
-                            {quoting ? (
-                              <>
-                                <span className="visually-hidden" role="status">
-                                  Getting the exact figures
-                                </span>
-                                <SkLine width="10em" />
-                              </>
-                            ) : figures && chosen ? (
-                              <BetPayout
-                                label={chosen.label}
-                                shares={figures.contracts}
-                                payout={figures.payout}
-                                minimum={minPayout}
-                                requote
-                                estimate={figures.fee === null}
-                              />
-                            ) : (
-                              `Pick ${outcomesOf(selected, strikeId)
-                                .map((o) => o.label)
-                                .join(" or ")}`
-                            )}
-                          </p>
-                          <p className="receipt-line">
-                            <InfoTail
-                              text={`${
-                                figures && !quoting
-                                  ? `Fee ${figures.fee != null ? formatUsdc(figures.fee) : "shown before you approve"} · `
-                                  : ""
-                              }${
-                                summary?.deadline.ok
-                                  ? `Repay by ${formatDeadline(summary.deadline.deadline)}`
-                                  : "Too little time left to repay"
-                              }`}
-                            >
-                              {deadlineInfo()}
-                            </InfoTail>
-                          </p>
-                          {!realRoute && chosen && principal !== undefined ? (
-                            <p className="sim-note">{simulatedTicketNote("bet", formatUsdc(principal))}</p>
-                          ) : null}
-                        </div>
-                      </>
-                    ) : (
-                      <p className="predict-note predict-pick">Pick an event to bet on.</p>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <Segmented
-                    label="Leverage"
-                    value={String(leverage)}
-                    onChange={(v) => setLeverage(Number(v) as Leverage)}
-                    disabled={busy}
-                    options={LEVERAGES.map((l) => ({ value: String(l), label: `${l}x` }))}
-                  />
-                  {perpsTooSmall ? null : (
-                    <>
-                      <div className="stat-row">
-                        <Tile label="Size" value={summary ? formatUsdc(summary.position) : "—"} />
-                        <Tile
-                          label="Entry price"
-                          loading={price === undefined}
-                          value={price !== undefined ? formatUsdc(price) : ""}
-                        />
-                        <Tile
-                          label="Liquidation price"
-                          loading={!(quote && quoteShort)}
-                          value={
-                            quote && quoteShort ? (
-                              <span className="liq-pair">
-                                <span>Long {formatUsdc(quote.liquidation)}</span>
-                                <span>Short {formatUsdc(quoteShort.liquidation)}</span>
-                              </span>
-                            ) : (
-                              "—"
-                            )
-                          }
-                        />
-                        <Tile label="Fee" value={summary ? formatOwed(summary.fee) : "—"} />
-                        <Tile
-                          label="Repay by"
-                          info={deadlineInfo()}
-                          wide
-                          value={
-                            summary?.deadline.ok
-                              ? formatDeadline(summary.deadline.deadline)
-                              : "Too little time left"
-                          }
-                          chip={
-                            summary?.deadline.ok ? formatTimeLeft(summary.deadline.deadline - now) : undefined
-                          }
-                        />
-                      </div>
-                      {NETWORK === "mainnet" ? (
-                        <PhoenixTradeNote status={phoenix.status} solPrice={phoenix.solPrice} />
-                      ) : principal !== undefined ? (
-                        <p className="sim-note">{simulatedTicketNote("trade", formatUsdc(principal))}</p>
+                ) : null}
+                {MARKET_KEYS.map((m) => {
+                  const change = stats[m] ? statsChange(stats[m] as Stats) : undefined;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      aria-pressed={m === market}
+                      className={m === market ? "market-chip on" : "market-chip"}
+                      disabled={busy}
+                      onClick={() => perps && choose({ ...perps, market: m })}
+                    >
+                      <span className="market-name">
+                        <MarketLogo market={m} size={22} />
+                        {m}
+                      </span>
+                      <span className="market-price">
+                        {prices[m] !== undefined ? (
+                          <Num mode="fade" value={formatUsdc(prices[m] as bigint)} />
+                        ) : (
+                          "…"
+                        )}
+                      </span>
+                      {change !== undefined ? (
+                        <span className={`market-change tone-${change < 0 ? "loss" : "profit"}`}>
+                          {changeText(change)}
+                        </span>
                       ) : null}
-                    </>
-                  )}
+                    </button>
+                  );
+                })}
+              </fieldset>
+
+              <Segmented
+                label="Chart range"
+                value={chartRange}
+                onChange={setChartRange}
+                className="range-seg"
+                options={RANGES.map((r) => ({ value: r, label: r }))}
+              />
+              <TicketChart chart={chart} label={`${market} price, ${chartRange}`} />
+
+              {amountArea}
+
+              <Segmented
+                label="Leverage"
+                value={String(leverage)}
+                onChange={(v) => setLeverage(Number(v) as Leverage)}
+                disabled={busy}
+                options={LEVERAGES.map((l) => ({ value: String(l), label: `${l}x` }))}
+              />
+              {perpsTooSmall ? null : (
+                <>
+                  <div className="stat-row">
+                    <Tile label="Size" value={summary ? formatUsdc(summary.position) : "—"} />
+                    <Tile
+                      label="Entry price"
+                      loading={price === undefined}
+                      value={price !== undefined ? formatUsdc(price) : ""}
+                    />
+                    <Tile
+                      label="Liquidation price"
+                      loading={!(quote && quoteShort)}
+                      value={
+                        quote && quoteShort ? (
+                          <span className="liq-pair">
+                            <span>Long {formatUsdc(quote.liquidation)}</span>
+                            <span>Short {formatUsdc(quoteShort.liquidation)}</span>
+                          </span>
+                        ) : (
+                          "—"
+                        )
+                      }
+                    />
+                    <Tile label="Fee" value={summary ? formatOwed(summary.fee) : "—"} />
+                    <Tile
+                      label="Repay by"
+                      info={deadlineInfo}
+                      wide
+                      value={
+                        summary?.deadline.ok
+                          ? formatDeadline(summary.deadline.deadline)
+                          : "Too little time left"
+                      }
+                      chip={
+                        summary?.deadline.ok ? formatTimeLeft(summary.deadline.deadline - now) : undefined
+                      }
+                    />
+                  </div>
+                  {NETWORK === "mainnet" ? (
+                    <PhoenixTradeNote status={phoenix.status} solPrice={phoenix.solPrice} />
+                  ) : principal !== undefined ? (
+                    <p className="sim-note">{simulatedTicketNote(formatUsdc(principal))}</p>
+                  ) : null}
                 </>
               )}
               {emailField}
-              {tab === "predictions" && !preview ? (
-                error && (
-                  <p className="error" role="alert">
-                    {error}
-                  </p>
-                )
-              ) : perpsTooSmall && !error ? null : (
+              {perpsTooSmall && !error ? null : (
                 <PinnedBar className="ticket-bar">
                   {error ? (
                     <p className="error" role="alert">
                       {error}
                     </p>
                   ) : null}
-                  {perpsTooSmall ? null : tab === "perps" ? (
+                  {!perpsTooSmall ? (
                     <div className="ticket-actions">
                       <Segmented
                         label="Trade side"
@@ -917,10 +603,6 @@ export function TradeTicket({
                         Open {perps?.side === "short" ? "short" : "long"}
                       </Button>
                     </div>
-                  ) : selected ? (
-                    <div className="ticket-actions single">{betButton}</div>
-                  ) : choices.length > 0 ? (
-                    <p className="predict-note predict-choose">Choose an event</p>
                   ) : null}
                 </PinnedBar>
               )}
@@ -932,4 +614,4 @@ export function TradeTicket({
   );
 }
 
-const KIND_LABEL = { perps: "Perps", predictions: "Predictions" } as const;
+const KIND_LABEL = { perps: "Perps" } as const;

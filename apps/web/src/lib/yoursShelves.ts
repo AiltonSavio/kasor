@@ -56,8 +56,8 @@ export function shelvesOf(
 }
 
 /**
- * Where Your Cards draws each Card: kept Cards on their token's shelf; a Card with a Loan, a trade or a bet, a bet from
- * a closed Loan, and every Card of a Run in the list sections above.
+ * Where Your Cards draws each Card: kept Cards on their token's shelf; a Card with a Loan or a trade,
+ * and every Card of a Run in the list sections above.
  */
 export function collectionLayout(
   rows: readonly YoursRow[],
@@ -72,7 +72,7 @@ export function collectionLayout(
     now,
   );
   const onShelf = new Set(shelves.flatMap((s) => s.cards.map((c) => c.card)));
-  return { shelves, lent: rows.filter((r) => r.kind === "loose-bet" || !onShelf.has(r.card)) };
+  return { shelves, lent: rows.filter((r) => !onShelf.has(r.card)) };
 }
 
 /** A token not read yet is named by its mint's ends; Cards bought with USDC alone sit on the USDC shelf. */

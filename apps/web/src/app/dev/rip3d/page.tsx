@@ -3,7 +3,7 @@
 import { notFound, useSearchParams } from "next/navigation";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/Button";
-import { RevealScreen } from "@/components/RevealScreen";
+import { OwnedScreen } from "@/components/OwnedScreen";
 import {
   type FrameStats,
   preloadRip3D,
@@ -12,6 +12,7 @@ import {
   type RipCard,
 } from "@/components/rip3d/Rip3D";
 import type { Reveal } from "@/lib/flow";
+import { LENDING_OFF } from "@/lib/lendingOn";
 import { accentFor } from "@/lib/packs";
 import { POUCH_PRICES } from "@/lib/pouches";
 import { cardRarity } from "@/lib/rarity";
@@ -19,6 +20,8 @@ import type { PurchaseStage } from "@/lib/rip3d/words";
 import { ripDetails } from "@/lib/ripDetails";
 import { useRibbonForScene } from "@/lib/useRibbonTape";
 import { DEMO_WALLET_NAME } from "@/lib/wallet/names";
+import { InspectionFixture } from "../InspectionFixture";
+import "./controls.css";
 
 const Cinema = process.env.NODE_ENV === "development" ? lazy(() => import("./Cinema")) : null;
 const Archive = process.env.NODE_ENV === "development" ? lazy(() => import("./Study")) : null;
@@ -147,6 +150,9 @@ function Dev() {
     expectImage: imageUrl,
     sealImage: q.get("logoUrl") ?? (q.get("logo") ? `/dev/token-logos/${q.get("logo")}.png` : undefined),
     sealName: q.get("logo") ?? undefined,
+    // `?ribbon=hide` winds none; `?back=<image>|none` sets the Card's back, as an App's checkout choices do.
+    ribbon: q.get("ribbon") !== "hide",
+    back: q.get("back") === "none" ? null : (q.get("back") ?? undefined),
     stage: stage && card ? "delivered" : stage,
     walletName: q.get("wallet") ?? DEMO_WALLET_NAME,
     from: from,
@@ -184,15 +190,19 @@ function Dev() {
       ) : null}
 
       <div style={handedOver ? undefined : { visibility: "hidden", height: "100dvh", overflow: "hidden" }}>
-        <RevealScreen
-          key={price}
-          reveal={reveal}
-          onKeep={() => {
-            (window as unknown as { __kept?: number }).__kept =
-              ((window as unknown as { __kept?: number }).__kept ?? 0) + 1;
-          }}
-          onSell={() => {}}
-        />
+        <InspectionFixture key={price} reveal={reveal}>
+          <OwnedScreen
+            canAct
+            justRipped
+            lending={LENDING_OFF}
+            reveal={reveal}
+            onKeep={() => {
+              (window as unknown as { __kept?: number }).__kept =
+                ((window as unknown as { __kept?: number }).__kept ?? 0) + 1;
+            }}
+            onSell={() => {}}
+          />
+        </InspectionFixture>
       </div>
 
       {!compare && (run === 0 || finished) ? (

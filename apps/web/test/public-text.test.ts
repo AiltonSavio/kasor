@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EMAIL_ON } from "../src/lib/emailOn";
-import { predictionSteps, splitSteps, tokenSteps } from "../src/lib/featureStories";
+import { splitSteps, tokenSteps } from "../src/lib/featureStories";
 import { GUIDE_STEPS, ripSteps } from "../src/lib/guideSteps";
 import { mainnetTerms, riskGroups, type TermsNames } from "../src/lib/termsText";
 
@@ -24,7 +24,6 @@ describe("nothing a Player can read says whether a lawyer has checked it", () =>
     "the Risks with every feature on": allRisks(),
     "the token Pack Risks": allRisks({ lending: false, perps: false }),
     "the first-time guide": JSON.stringify(GUIDE_STEPS),
-    "the Predictions story": JSON.stringify(predictionSteps()),
     "the Pack Split story": JSON.stringify(splitSteps()),
     "the token story": JSON.stringify(tokenSteps()),
     "the Rip story": JSON.stringify(ripSteps()),
@@ -44,7 +43,6 @@ describe("nothing a Player can read says the program is unaudited", () => {
     "the Risks with every feature on": allRisks(),
     "the token Pack Risks": allRisks({ lending: false, perps: false }),
     "the first-time guide": JSON.stringify(GUIDE_STEPS),
-    "the Predictions story": JSON.stringify(predictionSteps()),
     "the Pack Split story": JSON.stringify(splitSteps()),
     "the token story": JSON.stringify(tokenSteps()),
     "the Rip story": JSON.stringify(ripSteps()),
@@ -75,7 +73,6 @@ describe("nothing a Player can read describes an email the app does not take", (
       "the Risks with every feature on": allRisks(),
       "the token Pack Risks": allRisks({ lending: false, perps: false }),
       "the first-time guide": JSON.stringify(GUIDE_STEPS),
-      "the Predictions story": JSON.stringify(predictionSteps()),
       "the Pack Split story": JSON.stringify(splitSteps()),
       "the token story": JSON.stringify(tokenSteps()),
       "the Rip story": JSON.stringify(ripSteps()),

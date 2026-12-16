@@ -18,15 +18,10 @@ export function useReceipt(card: string | undefined, kind: ReceiptKind): Receipt
   return receipt;
 }
 
-export function useLoanReceipt(
-  ref: LoanRef | undefined,
-  kind: LoanReceiptKind,
-  version?: string,
-): Receipt | undefined {
+export function useLoanReceipt(ref: LoanRef | undefined, kind: LoanReceiptKind): Receipt | undefined {
   const [receipt, setReceipt] = useState<Receipt>();
   const card = ref?.card;
   const loanNumber = ref?.loanNumber;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` only says when to read again
   useEffect(() => {
     if (card === undefined || loanNumber === undefined) return setReceipt(undefined);
     const read = () => setReceipt(loadLoanReceipt({ card, loanNumber }, kind));
@@ -37,6 +32,6 @@ export function useLoanReceipt(
     };
     window.addEventListener("storage", follow);
     return () => window.removeEventListener("storage", follow);
-  }, [card, loanNumber, kind, version]);
+  }, [card, loanNumber, kind]);
   return receipt;
 }

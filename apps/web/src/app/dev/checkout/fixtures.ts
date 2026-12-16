@@ -1,6 +1,7 @@
-import type { CheckoutScreen } from "@/components/checkout/CheckoutView";
 import { offeredPacks } from "@/lib/checkout/offer";
-import type { CheckoutCard, CheckoutTheme, DepositQuote } from "@/lib/checkout/session";
+import type { CheckoutCard, CheckoutTheme, DepositQuote, WindowSession } from "@/lib/checkout/session";
+import type { AppState } from "@/lib/checkoutRun/app";
+import { type AppFacts, appScreen, type CheckoutScreen } from "@/lib/checkoutRun/appScreen";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import type { Pack } from "@/lib/packs";
 import type { SheetState } from "@/lib/tokenPay";
@@ -25,6 +26,10 @@ const CARD: CheckoutCard = {
   name: "Glimmer Otter PSA 9",
   imageUrl: "/slab-glimmer-otter.webp",
 };
+const FACTS = [
+  { label: "Year", value: "2026" },
+  { label: "Condition", value: "PSA 9" },
+] as const;
 const WALLET = { name: "Phantom", balance: 120_000_000n, adding: false };
 const SHORT = { ...WALLET, balance: 12_800_000n };
 
@@ -49,9 +54,8 @@ const IN_XORA: DepositQuote = {
   verdict: "cant-pay",
   reason: "Its market opened 27 hours ago: too new to trust its price.",
 };
-const SOLD = { kind: "sold", card: CARD, amount: 31_000_000n } as const;
-
 export type CheckoutFixture = {
+  state: AppState;
   app: typeof PERPS | undefined;
   screen: CheckoutScreen;
   /** The network the screen stands for: mainnet pays with a token and swaps into the app's. */
@@ -60,94 +64,128 @@ export type CheckoutFixture = {
   sheet?: SheetState;
 };
 
-/** Each state of the checkout window, as the fixture pages and ui-baseline show them. */
+const opened: WindowSession = {
+  id: "pack",
+  state: "opened",
+  app: { ...PERPS, id: "ben" },
+  look: { ribbon: "show", reveal: "rip" },
+  returnUrl: "https://ben.example",
+  packs: PACKS.map((p) => p.pack.code),
+};
+const light = { ...opened, app: { ...CASINO, id: "carla" } };
+const revealed: WindowSession = { ...opened, state: "revealed", wallet: "Ana", card: CARD };
+const noRip: WindowSession = { ...revealed, look: { ribbon: "show", reveal: "none" } };
+const review: WindowSession = { ...revealed, look: { ribbon: "show", reveal: "review" } };
+const sold: WindowSession = { ...revealed, state: "sold", sale: { amount: "31000000", signature: "sale" } };
+const price = { buyback: 31000000n };
+const withToken = (s: WindowSession, d: DepositQuote) => ({ ...s, app: { ...s.app, depositToken: d.mint } });
+function fixture(
+  state: AppState,
+  facts: AppFacts = {},
+  network: "devnet" | "mainnet" = "devnet",
+  sheet?: SheetState,
+): CheckoutFixture {
+  const app = state.session?.app;
+  return {
+    app: app && { name: app.name, theme: app.theme },
+    network,
+    state,
+    screen: appScreen(state, facts, network === "mainnet"),
+    sheet,
+  };
+}
+function packs(wallet: AppFacts["wallet"], network: "devnet" | "mainnet" = "devnet", sheet?: SheetState) {
+  return fixture({ session: opened }, { packs: PACKS, wallet }, network, sheet);
+}
+const solSale = withToken(sold, IN_SOL);
+const deposit = { mint: IN_SOL.mint, amount: IN_SOL.amount, decimals: IN_SOL.decimals };
 export const CHECKOUT_FIXTURES: Record<string, CheckoutFixture> = {
-  loading: { app: undefined, screen: { kind: "loading" } },
-  failed: { app: undefined, screen: { kind: "failed", message: "No app is registered with this id." } },
-  "packs-connect": { app: PERPS, screen: { kind: "packs", packs: PACKS, wallet: undefined } },
-  packs: { app: PERPS, screen: { kind: "packs", packs: PACKS, wallet: WALLET } },
-  "packs-short": {
+  loading: fixture({}),
+  failed: fixture({}, { failed: "No app is registered with this id." }),
+  "packs-connect": packs(undefined),
+  packs: packs(WALLET),
+  "packs-short": packs({ ...WALLET, balance: 30000000n }),
+  "packs-error": fixture(
+    { session: opened, notice: "Nothing was paid. Your pack was not bought." },
+    { packs: PACKS, wallet: WALLET },
+  ),
+  waiting: fixture({ session: opened }, { waiting: { id: "earlier", state: "revealed", card: CARD } }),
+  opening: fixture({ session: opened, stillOpening: true }),
+  // The fixture uses the short mark BEN under the full registered header.
+  "packs-app-image": {
+    ...fixture(
+      {
+        session: {
+          ...opened,
+          app: { ...opened.app, name: "BEN" },
+          look: { ...opened.look, packImage: "/dev/token-logos/round.png" },
+        },
+      },
+      { packs: PACKS, wallet: WALLET },
+    ),
     app: PERPS,
-    screen: { kind: "packs", packs: PACKS, wallet: { ...WALLET, balance: 30_000_000n } },
   },
-  "packs-error": {
-    app: PERPS,
-    screen: {
-      kind: "packs",
-      packs: PACKS,
-      wallet: WALLET,
-      error: "Nothing was paid. Your pack was not bought.",
+  "reveal-no-rip": fixture({ session: noRip }, { ...price, cardFacts: FACTS }),
+  "reveal-no-rip-reading": fixture({ session: noRip }, price),
+  review: fixture({ session: review, reviewing: true }, { ...price, cardFacts: FACTS }),
+  "review-reading": fixture({ session: review, reviewing: true }, price),
+  reveal: fixture({ session: revealed }, price),
+  "reveal-selling": fixture({ session: revealed, busy: "selling" }, price),
+  sold: fixture({ session: sold }),
+  kept: fixture({ session: { ...revealed, state: "kept" } }),
+  "packs-light": fixture({ session: light }, { packs: PACKS, wallet: WALLET }),
+  "packs-token": packs(SHORT, "mainnet"),
+  "packs-token-devnet": packs(SHORT),
+  "token-list-devnet": packs(SHORT, "devnet", TOKEN_SHEET.list),
+  "token-list": packs(SHORT, "mainnet", TOKEN_SHEET.list),
+  "token-quote": packs(SHORT, "mainnet", TOKEN_SHEET.quote),
+  "packs-swapped": fixture(
+    { session: opened },
+    { packs: PACKS, wallet: WALLET, swappedOnly: true },
+    "mainnet",
+  ),
+  "reveal-deposit": fixture(
+    { session: withToken(revealed, IN_SOL) },
+    { ...price, deposit: IN_SOL },
+    "mainnet",
+  ),
+  "sold-deposit": fixture({ session: solSale }, { deposit: IN_SOL }, "mainnet"),
+  "sold-deposit-swapping": fixture(
+    {
+      session: solSale,
+      busy: "swapping",
+      intent: "token",
+      quoted: true,
+      quote: {
+        action: "swap",
+        session: solSale,
+        transaction: Uint8Array.of(1),
+        symbol: IN_SOL.symbol,
+        decimals: IN_SOL.decimals,
+        solNeedLamports: 900000,
+        expires: 61000,
+        quote: {
+          inAmount: 31000000n,
+          outAmount: BigInt(IN_SOL.amount),
+          minOut: 425000000n,
+          validUntil: 180n,
+          impact: 0.1,
+          validForSecs: 60,
+          feeLamports: 5000,
+        },
+      },
     },
-  },
-  waiting: { app: PERPS, screen: { kind: "waiting", card: CARD } },
-  opening: {
-    app: PERPS,
-    screen: { kind: "opening", message: "Your pack is still opening. Your Card shows here once it lands." },
-  },
-  reveal: { app: PERPS, screen: { kind: "reveal", card: CARD, buyback: 31_000_000n, alwaysSell: false } },
-  "reveal-selling": {
-    app: PERPS,
-    screen: { kind: "reveal", card: CARD, buyback: 31_000_000n, alwaysSell: false, busy: "selling" },
-  },
-  "always-sell": {
-    app: CASINO,
-    screen: { kind: "reveal", card: CARD, buyback: 31_000_000n, alwaysSell: true },
-  },
-  sold: { app: PERPS, screen: { kind: "sold", card: CARD, amount: 31_000_000n } },
-  kept: { app: PERPS, screen: { kind: "kept", card: CARD } },
-  "packs-light": { app: CASINO, screen: { kind: "packs", packs: PACKS, wallet: WALLET } },
-  "packs-token": { app: PERPS, network: "mainnet", screen: { kind: "packs", packs: PACKS, wallet: SHORT } },
-  "packs-token-devnet": { app: PERPS, screen: { kind: "packs", packs: PACKS, wallet: SHORT } },
-  "token-list-devnet": {
-    app: PERPS,
-    screen: { kind: "packs", packs: PACKS, wallet: SHORT },
-    sheet: TOKEN_SHEET.list,
-  },
-  "token-list": {
-    app: PERPS,
-    network: "mainnet",
-    screen: { kind: "packs", packs: PACKS, wallet: SHORT },
-    sheet: TOKEN_SHEET.list,
-  },
-  "token-quote": {
-    app: PERPS,
-    network: "mainnet",
-    screen: { kind: "packs", packs: PACKS, wallet: SHORT },
-    sheet: TOKEN_SHEET.quote,
-  },
-  "packs-swapped": {
-    app: PERPS,
-    network: "mainnet",
-    screen: {
-      kind: "packs",
-      packs: PACKS,
-      wallet: WALLET,
-      hint: "Your swap went through, so the USDC is in your wallet. Rip pays with it.",
-    },
-  },
-  "reveal-deposit": {
-    app: PERPS,
-    network: "mainnet",
-    screen: { kind: "reveal", card: CARD, buyback: 31_000_000n, alwaysSell: false, deposit: IN_SOL },
-  },
-  "sold-deposit": { app: PERPS, network: "mainnet", screen: { ...SOLD, deposit: IN_SOL } },
-  "sold-deposit-swapping": {
-    app: PERPS,
-    network: "mainnet",
-    screen: { ...SOLD, deposit: IN_SOL, swap: { busy: "Approve the swap in your wallet." } },
-  },
-  "sold-deposit-refused": { app: PERPS, network: "mainnet", screen: { ...SOLD, deposit: IN_XORA } },
-  "sold-deposit-devnet": {
-    app: PERPS,
-    screen: {
-      ...SOLD,
-      deposit: IN_SOL,
-      swap: { done: { amount: BigInt(IN_SOL.amount), decimals: IN_SOL.decimals } },
-    },
-  },
-  "sold-swapped": {
-    app: PERPS,
-    network: "mainnet",
-    screen: { ...SOLD, deposit: IN_SOL, swap: { done: { amount: 428_100_000n, decimals: 9 } } },
-  },
+    { deposit: IN_SOL },
+    "mainnet",
+  ),
+  "sold-deposit-refused": fixture({ session: withToken(sold, IN_XORA) }, { deposit: IN_XORA }, "mainnet"),
+  "sold-deposit-devnet": fixture(
+    { session: { ...solSale, rehearsedSwap: { ...deposit, rehearsed: true } } },
+    { deposit: IN_SOL },
+  ),
+  "sold-swapped": fixture(
+    { session: { ...solSale, swap: { ...deposit, signature: "swap", amount: "428100000" } } },
+    { deposit: IN_SOL },
+    "mainnet",
+  ),
 };

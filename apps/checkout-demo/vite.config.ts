@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { defineConfig, type Plugin } from "vite";
 import { createDemoServer } from "./src/server.ts";
@@ -17,6 +18,7 @@ function demoApi(): Plugin {
         app: process.env.DEMO_APP_ID ?? "demo-perps",
         key,
         returnUrl: process.env.DEMO_RETURN_URL ?? `http://localhost:${PORT}/`,
+        logo: `data:image/png;base64,${readFileSync(new URL("./demo-logo.png", import.meta.url)).toString("base64")}`,
       });
       server.middlewares.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
         const chunks: Buffer[] = [];

@@ -3,15 +3,9 @@ import { storyForPath, storyToOffer, WRITTEN_STORIES } from "../src/lib/guideOff
 import type { StoryId } from "../src/lib/guideState";
 import { STORIES } from "../src/lib/guideStories";
 
-const allWritten: StoryId[] = ["borrow", "predictions", "split"];
+const allWritten: StoryId[] = ["borrow", "split"];
 
 describe("which story How it works opens (ticket 103)", () => {
-  it("on a Predictions screen, the Predictions story: the list and a bet's own screen", () => {
-    expect(storyForPath("/predictions", allWritten)).toBe("predictions");
-    expect(storyForPath("/bets/BYbbpywfd3AuB98Djq1zqz2rbCHYiLKM6hG84pNoCe1z/3", allWritten)).toBe(
-      "predictions",
-    );
-  });
   it("on a Pack Split screen, the Pack Split story: splitting a pack and a split's own screen", () => {
     expect(storyForPath("/packs/pokemon_50/split", allWritten)).toBe("split");
     expect(storyForPath("/splits/JCx9abc?from=share", allWritten)).toBe("split");
@@ -29,11 +23,9 @@ describe("which story How it works opens (ticket 103)", () => {
       expect(storyForPath(path, allWritten), path).toBe("borrow");
   });
   it("Borrow while a feature's story is not written yet", () => {
-    expect(storyForPath("/predictions", ["borrow"])).toBe("borrow");
     expect(storyForPath("/splits/JCx9abc", ["borrow"])).toBe("borrow");
   });
-  it("with today's stories, Predictions and Pack Split screens open their own (ticket 104)", () => {
-    expect(storyForPath("/predictions")).toBe("predictions");
+  it("with today's stories, Pack Split screens open their own (ticket 104)", () => {
     expect(storyForPath("/packs/pokemon_50/split")).toBe("split");
     expect(storyForPath("/cards")).toBe("borrow");
   });
@@ -47,16 +39,11 @@ describe("which story How it works opens (ticket 103)", () => {
 
 describe("the story offered the first time a feature is opened (ticket 104)", () => {
   const none = () => false;
-  it("Predictions on the Predictions list or a bet's screen, until it has been seen", () => {
-    expect(storyToOffer("/predictions", none)).toBe("predictions");
-    expect(storyToOffer("/bets/BYbbpywfd3AuB98Djq1zqz2rbCHYiLKM6hG84pNoCe1z/3", none)).toBe("predictions");
-    expect(storyToOffer("/predictions", (s) => s === "predictions")).toBeUndefined();
-  });
   it("Pack Split on splitting a pack or a split's own screen, until it has been seen", () => {
     expect(storyToOffer("/packs/pokemon_50/split", none)).toBe("split");
     expect(storyToOffer("/splits/JCx9abc", none)).toBe("split");
     expect(storyToOffer("/splits/JCx9abc", (s) => s === "split")).toBeUndefined();
-    expect(storyToOffer("/splits/JCx9abc", (s) => s === "predictions")).toBe("split");
+    expect(storyToOffer("/splits/JCx9abc", (s) => s === "borrow")).toBe("split");
   });
   it("never Borrow on opening a screen: Borrow is offered before the first purchase", () => {
     for (const path of ["/", "/packs/pokemon_50", "/cards", "/cards/abc", "/terms"])

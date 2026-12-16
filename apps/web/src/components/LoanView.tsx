@@ -15,8 +15,8 @@ import { CardData } from "./CardData";
 import { CardImage } from "./CardImage";
 import { ClosedLoan } from "./ClosedLoan";
 import { HELD_LINE, HELD_TITLE } from "./HeldCard";
-import { type LoanActions, OpenLoan, PhoenixPanel, PmPanel } from "./LoanLayout";
-import { ClosedReceipt, DoneButton, type ReceiptTail, receiptTail } from "./Receipt";
+import { type LoanActions, OpenLoan, PhoenixPanel } from "./LoanLayout";
+import { ClosedReceipt, DoneButton, receiptTail } from "./Receipt";
 import { SaleConfirm } from "./SaleConfirm";
 import { ShareCardButton } from "./ShareCardButton";
 import { CardScreenSkeleton } from "./Skeletons";
@@ -29,23 +29,12 @@ import { useLoanReceipt } from "./useReceipt";
 import { useViewer } from "./useViewer";
 
 /** The receipt's tail and the shared card's Venue for a Loan that ended. */
-function endedVenue(venue: VenueView, actions: LoanActions, ofThisLoan = true) {
-  const devnet = NETWORK === "devnet";
-  if (venue.key === "pm")
-    return {
-      tail: venue.checking
-        ? undefined
-        : { section: <PmPanel venue={venue} actions={actions} open={false} /> },
-      share: undefined,
-    };
+function endedVenue(venue: VenueView, ofThisLoan = true) {
+  const shown = { trade: tradeVenue(venue)?.trade };
   if (!ofThisLoan) return { tail: undefined, share: undefined };
-  const shown =
-    venue.key === "predict"
-      ? { bet: venue.bet, read: venue.read }
-      : { trade: tradeVenue(venue)?.trade, bet: undefined, read: undefined };
   return {
-    tail: receiptTail(shown) as ReceiptTail | undefined,
-    share: shareVenueOf({ ...shown, devnet }),
+    tail: receiptTail(shown),
+    share: shareVenueOf(shown),
   };
 }
 
@@ -82,12 +71,7 @@ export function LoanView({ card, opened }: { card: string; opened?: { then?: Exi
   const exits = useLoanExits(model, screen, ports);
   const shownCard = "card" in screen ? screen.card : undefined;
   const nameOf = useCardNames(shownCard ? [{ card, name: shownCard.name }] : []);
-  const pmOpen = screen.kind === "open" && screen.venue.key === "pm" ? screen.venue : undefined;
-  const borrowReceipt = useLoanReceipt(
-    screen.kind === "open" ? screen.ref : undefined,
-    "borrow",
-    pmOpen?.position.signature,
-  );
+  const borrowReceipt = useLoanReceipt(screen.kind === "open" ? screen.ref : undefined, "borrow");
   useScrollTopOnChange(scrollKey(screen));
 
   if (screen.kind === "unread")
@@ -108,13 +92,7 @@ export function LoanView({ card, opened }: { card: string; opened?: { then?: Exi
     locked: exits.busy !== undefined || !!exits.action.wait,
     repay: exits.repay,
     openSale: exits.openSale,
-    claimWinnings: exits.claimWinnings,
-    takeWinnings: exits.takeWinnings,
     closeTrade: exits.closeTrade,
-    claimed: () => {
-      void model.readNow("stored");
-      void model.readNow("venue:read");
-    },
   };
   const underAction = (shown: ReactNode) => (
     <ActionWait action={exits.action} card={{ address: card, imageUrl: info.imageUrl, name: info.name }}>
@@ -185,7 +163,7 @@ export function EndedLoan({
   const info = screen.card;
   const devnet = NETWORK === "devnet";
   if (screen.kind === "closed") {
-    const { tail, share } = endedVenue(screen.venue, actions, screen.ofThisLoan);
+    const { tail, share } = endedVenue(screen.venue, screen.ofThisLoan);
     return (
       <ClosedLoan
         card={card}
@@ -200,7 +178,7 @@ export function EndedLoan({
       />
     );
   }
-  const { tail, share } = endedVenue(screen.venue, actions);
+  const { tail, share } = endedVenue(screen.venue);
   if (screen.kind === "sold-here")
     return (
       <SoldView

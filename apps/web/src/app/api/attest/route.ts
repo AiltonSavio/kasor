@@ -1,5 +1,6 @@
+import { hasUnexpectedDrawField } from "@kasor/service";
+import { attestBody, unexpectedField } from "@/server/attestBody";
 import { type AttestInput, attestDraw } from "@/server/attestor";
-import { hiddenFrom } from "@/server/country";
 import { limitMessage, sharedLimiter } from "@/server/limiter";
 import { bindAttestedDraw } from "@/server/referrals/bindAttested";
 import { visitorAddress } from "@/server/visitor";
@@ -21,7 +22,8 @@ export async function POST(request: Request) {
   const byIp = await perIp.hit(visitorAddress(request));
   if (!byIp.ok) return refused(byIp.retryAfterSecs);
 
-  const input = (await request.json().catch(() => undefined)) as Partial<AttestInput> | undefined;
+  const input = await attestBody<Partial<AttestInput> & { ref?: unknown }>(request);
+  if (input instanceof Response) return input;
   if (!input?.card || !input.player || !input.principal || !input.quote) {
     return Response.json(
       {
@@ -33,6 +35,8 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+  const { ref, ...asked } = input;
+  if (hasUnexpectedDrawField(asked)) return unexpectedField();
   if (input.split !== undefined)
     return Response.json(
       {
@@ -43,23 +47,12 @@ export async function POST(request: Request) {
       },
       { status: 422 },
     );
-  if (input.swap && hiddenFrom(request).includes("predictions")) {
-    return Response.json(
-      {
-        ok: false,
-        kind: "refused",
-        reason: "predictions-not-offered",
-        message: "Prediction markets are not offered where you are.",
-      },
-      { status: 422 },
-    );
-  }
   const byPlayer = await perPlayer.hit(String(input.player));
   if (!byPlayer.ok) return refused(byPlayer.retryAfterSecs);
-  const result = await attestDraw(input as AttestInput);
+  const result = await attestDraw(asked as AttestInput);
   if (result.ok) {
     try {
-      await bindAttestedDraw({ ref: (input as { ref?: unknown }).ref, outcome: result });
+      await bindAttestedDraw({ ref, outcome: result });
     } catch (error) {
       console.error(JSON.stringify({ level: "error", msg: "referral-bind", error: String(error) }));
     }

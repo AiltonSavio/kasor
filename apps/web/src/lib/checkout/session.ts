@@ -1,4 +1,4 @@
-import type { Deposit } from "@kasor/checkout";
+import type { CheckoutLook, Deposit } from "@kasor/checkout";
 import type { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import type { VerdictKind } from "@/lib/tokenVerdict";
 /** A checkout session as Kasor's window sees it: the server builds it, the window draws it. */
@@ -11,18 +11,26 @@ export type { Deposit };
 export type RehearsedSwap = Deposit & { rehearsed: true };
 export type SwapProof = { signature: string; rehearsed?: never } | { rehearsed: true; signature?: never };
 
+/** The rest of a session's look, as the window draws it: what plays after payment, and the images as data URLs. */
+export type WindowLook = Required<Pick<CheckoutLook, "ribbon" | "reveal">> &
+  Pick<CheckoutLook, "packImage" | "cardBack">;
+
 export type WindowSession = {
   id: string;
   state: SessionState;
+  /** `theme` is the session's own colours: its App's look, else the registration's. */
   app: { id: string; name: string; theme: CheckoutTheme; depositToken?: string };
   packs: string[];
-  alwaysSell: boolean;
+  look: WindowLook;
   returnUrl: string;
   wallet?: string;
+  confirming?: { code: string; holdUntil?: number };
   pack?: { code: string; price?: string; signature: string | null };
   card?: CheckoutCard;
   sale?: { signature: string; amount: string };
   salePending?: string;
+  swapPending?: string;
+  swapUnverified?: true;
   /** The sale's USDC swapped into the app's deposit token, as read from the chain. */
   swap?: Deposit & { signature: string };
   rehearsalPending?: true;
@@ -42,7 +50,7 @@ export type PublicSessionView = {
   packs: string[];
   pack?: { code: string; price?: string; signature: string | null };
   /** This Pack still has a live reservation or an accepted payment: no screen offers to pay again. */
-  confirming?: { code: string };
+  confirming?: { code: string; holdUntil?: number };
   card?: CheckoutCard;
   sale?: { signature: string; amount: string };
   salePending?: string;

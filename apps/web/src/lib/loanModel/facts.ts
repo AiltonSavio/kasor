@@ -44,8 +44,8 @@ export type Snapshot = {
   claim: Fact<bigint>;
   usdc: Fact<bigint>;
   lastExit: Fact<LoanExit | undefined>;
-  /** The Position recalled from this browser's storage, for which Loan read, and whether storage changed since. */
-  stored?: { for: string; ref?: LoanRef; venue: VenueState; stale?: boolean };
+  /** The Position recalled from this browser's storage, for which Loan read. */
+  stored?: { for: string; ref?: LoanRef; venue: VenueState };
   ended?: EndedHere;
   collected?: { amount: bigint; signature: string };
 };
@@ -216,7 +216,7 @@ export function absorb(s0: Snapshot, o: Observation): { snapshot: Snapshot; writ
         facts: out.facts,
         looked: { ...v.looked, [o.look]: { at: o.at, heard, failed: false } },
       };
-      s.stored = { ...s.stored, venue: next, ...(out.recall ? { stale: true } : {}) };
+      s.stored = { ...s.stored, venue: next };
       if (out.save) venueWrite(next);
       break;
     }

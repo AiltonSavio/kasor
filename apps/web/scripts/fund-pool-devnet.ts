@@ -1,5 +1,6 @@
 // Mints the missing devnet USDC for the admin first, through the faucet the Collector Crypt docs name.
 //   ADMIN_KEY_FILE=<admin key file> TARGET_USDC=1000 pnpm exec tsx scripts/fund-pool-devnet.ts
+
 import { findPoolTokenAddress, getFundPoolInstructionAsync } from "@kasor/sdk";
 import { loadSigner } from "@kasor/service";
 import {
@@ -30,7 +31,11 @@ const balanceOf = async (token: string) => {
   return data.readBigUInt64LE(64);
 };
 const poolToken = await findPoolTokenAddress(USDC_MINT);
-const [adminToken] = await findAssociatedTokenPda({ owner: admin.address, tokenProgram: TOKEN_PROGRAM_ADDRESS, mint: USDC_MINT });
+const [adminToken] = await findAssociatedTokenPda({
+  owner: admin.address,
+  tokenProgram: TOKEN_PROGRAM_ADDRESS,
+  mint: USDC_MINT,
+});
 const pool = await balanceOf(poolToken);
 console.log(`pool holds ${Number(pool) / 1e6} USDC; target ${Number(target) / 1e6}`);
 if (pool >= target) process.exit(0);
@@ -38,7 +43,8 @@ const need = target - pool;
 const have = await balanceOf(adminToken);
 
 const instructions: Instruction[] = [];
-if (have < need) instructions.push(await faucetAirdrop(admin, admin.address, (need - have + 999_999n) / 1_000_000n));
+if (have < need)
+  instructions.push(await faucetAirdrop(admin, admin.address, (need - have + 999_999n) / 1_000_000n));
 instructions.push(
   await getFundPoolInstructionAsync({ admin, adminToken, poolToken, usdcMint: USDC_MINT, amount: need }),
 );
@@ -52,11 +58,17 @@ const signed = await signTransactionMessageWithSigners(
   ),
 );
 const signature = await rpc
-  .sendTransaction(getBase64EncodedWireTransaction(signed), { encoding: "base64", preflightCommitment: "confirmed" })
+  .sendTransaction(getBase64EncodedWireTransaction(signed), {
+    encoding: "base64",
+    preflightCommitment: "confirmed",
+  })
   .send();
 for (let i = 0; i < 40; i++) {
   const [status] = (await rpc.getSignatureStatuses([signature]).send()).value;
-  if (status?.err) throw new Error(`fund_pool failed: ${JSON.stringify(status.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`);
+  if (status?.err)
+    throw new Error(
+      `fund_pool failed: ${JSON.stringify(status.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
+    );
   if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") break;
   await new Promise((r) => setTimeout(r, 1000));
 }

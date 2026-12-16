@@ -32,7 +32,7 @@ type Props = {
 
 /**
  * Carla's Cards as a collection: what they are worth and per token, her unfinished Purchases, then a shelf of kept
- * Cards per token. A Card with a Loan, a trade or a bet, and a run, keep their own sections above the shelves.
+ * Cards per token. A Card with a Loan or a trade, and a run, keep their own sections above the shelves.
  */
 export function YoursCollection({
   rows,
@@ -48,13 +48,7 @@ export function YoursCollection({
   const { shelves, lent } = collectionLayout(rows, origins, runs, now);
   return (
     <>
-      <YoursTotals
-        totals={collectionTotals({ rows, shelves })}
-        tokens={tokens}
-        positionsReading={rows.some(
-          (r) => (r.kind === "bet" || r.kind === "loose-bet") && r.pnl === undefined && !r.over,
-        )}
-      />
+      <YoursTotals totals={collectionTotals({ rows, shelves })} tokens={tokens} />
       {banners}
       <div className="content-in" data-last-visit={fromLastVisit || undefined}>
         <YoursReturn key={wallet} wallet={wallet}>

@@ -1,3 +1,4 @@
+// @ts-check
 // BASE_URL=<local devnet server with CHECKOUT_DB_FILE, or https://beta.kasor.app> [MINT=<a token CoinGecko prices>]
 //   [VIEWPORT=390x844|1440x900] [SHOT_DIR=<folder>] node scripts/check-ribbon-after-rip.mjs
 // One fresh demo wallet rips twice from a token's page: the first rip ends by Skip, the second by a tap on the pouch
@@ -10,15 +11,16 @@
 // It spends two of the cheapest Packs of devnet funds from the starter drip.
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { openTab, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
+import { fundDemoWallet, openTab, requireBaseUrl, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
 
-const { origin, hostname } = new URL(process.env.BASE_URL);
+const { origin, hostname } = new URL(requireBaseUrl(process.env.BASE_URL));
 assert(["localhost", "127.0.0.1", "beta.kasor.app"].includes(hostname), `Not a test server: ${hostname}`);
 const mint = process.env.MINT ?? "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const [width, height] = (process.env.VIEWPORT ?? "390x844").split("x").map(Number);
 const mobile = width < 700;
 const SHOT_DIR = process.env.SHOT_DIR;
 const RIBBON_MS = 15_000;
+/** @param {string} path */
 const get = async (path) => {
   const response = await fetch(origin + path);
   assert(response.ok, `${path}: ${response.status}`);
@@ -30,8 +32,11 @@ assert(ticker.priceUsd > 0, `${mint} has no price to print`);
 let pack;
 for (let n = 0; !pack && n < 60; n++) {
   pack = (await get(`/api/tokens/${mint}/packs`)).packs
-    .filter((p) => p.price <= 50)
-    .sort((a, b) => a.price - b.price)[0];
+    .filter(/** @param {{price:number}} p */ (p) => p.price <= 50)
+    .sort(
+      /** @param {{price:number}} a
+       * @param {{price:number}} b */ (a, b) => a.price - b.price,
+    )[0];
   if (!pack) await sleep(5000);
 }
 assert(pack, "Need a devnet Pack up to $50 on sale");
@@ -69,6 +74,7 @@ try {
         return response;
       };`,
   });
+  /** @param {string} expr */
   const wait = async (expr, ms = 120000) => {
     if (!(await tab.waitFor(`Boolean(${expr})`, ms)))
       throw new Error(`Waiting for ${expr}: ${(await tab.read()).text.slice(0, 650)}`);
@@ -80,7 +86,7 @@ try {
   const onSale = async () => {
     for (let n = 0; n < 60; n++) {
       const { packs } = await get(`/api/tokens/${mint}/packs`);
-      if (packs.some((p) => p.code === pack.code)) return;
+      if (packs.some(/** @param {{code:string}} p */ (p) => p.code === pack.code)) return;
       await sleep(5000);
     }
     assert.fail(`${pack.code} is not on sale`);
@@ -108,6 +114,7 @@ try {
   };
 
   /** One rip that ends by `end`, then the Card's screen it lands on. */
+  /** @param {string} end */
   const ripThenRibbon = async (end) => {
     const landedBefore = await tab.js(`location.pathname`);
     await openScene();
@@ -118,22 +125,38 @@ try {
       await tab.js(`(${tab.button("Skip")}).click()`);
     } else {
       // The tear's prompt shows once the pouch takes a tap.
-      await wait(`(() => { const h = document.querySelector(".rip3d-hint"); return !!h && getComputedStyle(h).opacity === "1"; })()`, 60000);
+      await wait(
+        `(() => { const h = document.querySelector(".rip3d-hint"); return !!h && getComputedStyle(h).opacity === "1"; })()`,
+        60000,
+      );
       await sleep(500);
       if (mobile) await tab.tapAt(width / 2, height / 2);
       else {
         for (const type of ["mousePressed", "mouseReleased"])
-          await tab.send("Input.dispatchMouseEvent", { type, x: width / 2, y: height / 2, button: "left", clickCount: 1 });
+          await tab.send("Input.dispatchMouseEvent", {
+            type,
+            x: width / 2,
+            y: height / 2,
+            button: "left",
+            clickCount: 1,
+          });
       }
     }
-    await wait(`location.pathname.startsWith("/cards/") && location.pathname !== ${JSON.stringify(landedBefore)}`, 180000);
+    await wait(
+      `location.pathname.startsWith("/cards/") && location.pathname !== ${JSON.stringify(landedBefore)}`,
+      180000,
+    );
     const landedAt = Date.now();
     if (end === "reveal") {
       await wait(`!document.querySelector(".rip3d")`, 60000);
       const { phases, modes } = await tab.js("window.__rip");
-      const played = phases.filter((p) => p !== "details").join() === "torn,wind,burst,rise,flip,done" && modes.join() === "3d";
+      const played =
+        phases.filter(/** @param {string} p */ (p) => p !== "details").join() ===
+          "torn,wind,burst,rise,flip,done" && modes.join() === "3d";
       if (!played) failed++;
-      console.log(`${played ? "PASS" : "FAIL"} reveal at ${width}x${height}: the rip plays the tear, the burst and the flip (${modes.join(" > ")}: ${phases.join(" > ") || "no phase"})`);
+      console.log(
+        `${played ? "PASS" : "FAIL"} reveal at ${width}x${height}: the rip plays the tear, the burst and the flip (${modes.join(" > ")}: ${phases.join(" > ") || "no phase"})`,
+      );
     }
     const card = (await tab.js("location.pathname")).split("/")[2];
     const session = new URLSearchParams(await tab.js("location.search")).get("session");
@@ -142,7 +165,9 @@ try {
       (e) => `unread: ${e.message}`,
     );
     const loads = await tab.js(`performance.getEntriesByType("navigation")[0].name`);
-    console.log(`${end}: landed on ${card} (session ${session}) by ${loads.includes("/cards/") ? "a page load" : "the router"}`);
+    console.log(
+      `${end}: landed on ${card} (session ${session}) by ${loads.includes("/cards/") ? "a page load" : "the router"}`,
+    );
     console.log(`${end}: the Card's record on landing:`, JSON.stringify(record));
     const shown = await tab.waitFor(`${ring}?.dataset.ribbon === "token"`, RIBBON_MS);
     const data = await tab.js(`({ ...${ring}?.dataset })`);
@@ -164,9 +189,7 @@ try {
   await tab.send("Page.navigate", { url: origin + shelf });
   await wait(`${rip}?.innerText.includes("Rip · $${pack.price}")`);
   await tab.js(`${rip}.click()`);
-  await wait(tab.button("Try with a demo wallet"));
-  await tab.js(`(${tab.button("Try with a demo wallet")}).click()`);
-  await wait("window.dripped === 200");
+  await fundDemoWallet(tab, wait);
   console.log("Connected a demo wallet; ripping", pack.code, "for", ticker.symbol);
 
   await ripThenRibbon("skip");

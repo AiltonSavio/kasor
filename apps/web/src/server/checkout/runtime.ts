@@ -2,17 +2,20 @@ import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import { address, getTransactionDecoder } from "@solana/kit";
-import { CC_API, NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
+import { NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
 import { quoteBuy, swapsOn, swapTransaction } from "@/lib/tokenSwap";
 import { type CoinGecko, coinGeckoKeys, createCoinGecko } from "@/server/coingecko";
 import { readDepositQuote } from "@/server/depositQuote";
 import { jsonRpc } from "@/server/purchases/clients";
 import { PACK_TEMPLATES, purchaseStore } from "@/server/purchases/runtime";
-import { effectiveHold, type PurchaseStore } from "@/server/purchases/store";
+import { effectiveHold, HOLD_MS, type PurchaseStore } from "@/server/purchases/store";
 import { openCommunity } from "@/server/tokenPack/community";
 import { packsOnSale } from "@/server/tokenPack/runtime";
+import { vaultApi } from "@/server/vaultApi";
 import { type CheckoutApp, readAppsFile } from "./apps";
 import { createDemoRoutes } from "./demo";
+import { settleAttempt } from "./issuedTransaction";
+import { solCheck } from "./issueFunds";
 import { operatorReply } from "./operator";
 import { payoutFromTransaction, payoutReply } from "./payouts";
 import { recordReply } from "./record";
@@ -27,7 +30,6 @@ import {
 import { READ_TX, saleFromTransaction, swapFromTransaction } from "./sale";
 import { saleIssuer } from "./saleIssue";
 import { type CheckoutStore, openCheckoutStore } from "./store";
-import { settleAttempt } from "./swapAttempt";
 
 /**
  * Collector Crypt's buyback payer per network: on devnet the gacha's fee payer, which co-signs a held Card's sale and
@@ -93,21 +95,27 @@ export function chainAttempts(rpc: Rpc): ChainAttempts {
 
 /** Jupiter's swap of a sale into its token, sent and read through the server's RPC. */
 function jupiterSwaps(rpc: Rpc, env: NodeJS.ProcessEnv): CheckoutSwaps {
+  const sol = solCheck(rpc);
+  const issueSale = saleIssuer({
+    sol,
+    network: NETWORK,
+    rpc,
+    saleTable: env.SALE_LOOKUP_TABLE,
+    buybackQuote: async (seller, card) => {
+      const res = await vaultApi()("/api/buyback", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ playerAddress: seller, nftAddress: card, sellerProgram: "kasor" }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      return { status: res.status, body: await res.json().catch(() => ({})) };
+    },
+  });
   return {
-    issueSale: saleIssuer({
-      network: NETWORK,
-      rpc,
-      saleTable: env.SALE_LOOKUP_TABLE,
-      buybackQuote: async (seller, card) => {
-        const res = await fetch(`${CC_API}/api/buyback`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ playerAddress: seller, nftAddress: card, sellerProgram: "kasor" }),
-          signal: AbortSignal.timeout(20_000),
-        });
-        return { status: res.status, body: await res.json().catch(() => ({})) };
-      },
-    }),
+    sol,
+    saleOnly: !swapsOn(NETWORK),
+    issueSale,
+    knownNonCore: issueSale.knownNonCore,
     async balance(wallet) {
       const [ata] = await findAssociatedTokenPda({
         owner: address(wallet),
@@ -164,6 +172,7 @@ function checkoutPurchase(store: PurchaseStore | undefined, id: string): Checkou
     delivered: p.card === "delivered" && !p.resolution,
     createdAt: p.createdAt,
     hold: effectiveHold(p, Date.now()),
+    holdUntil: p.hold === "live" && p.handedAt !== null ? p.handedAt + HOLD_MS : undefined,
     signature: p.signature,
     card,
   };
@@ -199,7 +208,7 @@ export function checkoutRoutes(
       if (env.TOKEN_PACK_ORIGIN)
         community = openCommunity({
           rpc: NETWORK === "mainnet" ? jsonRpc(env.MAINNET_RPC_URL ?? serverRpcUrl()) : undefined,
-          origin: new URL(env.TOKEN_PACK_ORIGIN).origin,
+          origins: env.TOKEN_PACK_ORIGIN.split(",").map((site) => new URL(site.trim()).origin),
           network: NETWORK,
           file: `${env.CHECKOUT_DB_FILE}.pages`,
           now: Date.now,
@@ -212,8 +221,14 @@ export function checkoutRoutes(
               : undefined;
           },
         });
-    } catch {
-      console.warn(JSON.stringify({ level: "warn", msg: "community-pages-off" }));
+    } catch (error) {
+      console.warn(
+        JSON.stringify({
+          level: "warn",
+          msg: "community-pages-off",
+          reason: error instanceof Error ? error.message : String(error),
+        }),
+      );
     }
     const routes = createCheckoutRoutes({
       pagesUnavailable: !!env.TOKEN_PACK_ORIGIN && !community,
@@ -242,7 +257,7 @@ export function checkoutRoutes(
         return (mint, usdc) => readDepositQuote({ mint, usdc }, { coingecko: prices });
       },
       buybackPayers: BUYBACK_PAYERS[NETWORK],
-      swaps: swapsOn(NETWORK) ? jupiterSwaps(rpc, env) : undefined,
+      swaps: jupiterSwaps(rpc, env),
       chain: chainAttempts(rpc),
       packsOnSale,
     });

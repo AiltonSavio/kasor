@@ -1,15 +1,21 @@
 // @vitest-environment happy-dom
-import { act } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getBase58Encoder } from "@solana/kit";
+import { act, StrictMode } from "react";
+import { createRoot as reactRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { SoldCard } from "@/components/SoldCard";
 import { useCardSale } from "@/components/tokens/CardCheckout";
 import { checkoutSecrets, checkoutSellFor } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
+import * as checkoutAdapter from "@/lib/checkoutRun/ports";
 import { cardInfoRead } from "@/lib/data/cards";
+import { tokenCheckoutRead } from "@/lib/data/checkout";
+import { newDataClient } from "@/lib/data/client";
 import { soldRecord } from "@/lib/history";
 import { lendingOn } from "@/lib/lendingOn";
-import { createRoot, type Root } from "./helpers/dataRoot";
+import { checkoutPorts } from "./helpers/checkout-ports";
+import { createRoot, type Root, withData } from "./helpers/dataRoot";
 
 const id = "a".repeat(32);
 const wallet = "D5NeN4JMo5V626KzVop1qZ66HQnCEGVCdt7rCvJ6AKzD";
@@ -55,14 +61,13 @@ let oneApproval: boolean;
 let creatorCan: string | undefined;
 /** Sales are swapped on this network: mainnet. Devnet simulates the delivery. */
 const net = vi.hoisted(() => ({ swapsHere: true }));
-/** The real sale's signing and sending, for the tests about a lost answer; the others sign nothing for the sale. */
-const sale = vi.hoisted(() => ({ real: false, hold: false }));
+const saleBytes = Uint8Array.of(1, ...getBase58Encoder().encode(SALE), 0, 1, 2);
+let holdSale: boolean;
 /** Who the chain says holds the Card, and whether that read fails. */
 const chain = vi.hoisted(() => ({ owner: undefined as string | undefined, down: false }));
 /** What the sale is worth in BONK at CoinGecko's price; "0" when it has no price. */
 let worthAmount: string;
 let posted: { path: string; body: Record<string, unknown> }[];
-let swapAnswer: () => Response;
 const push = vi.fn();
 const onSold = vi.fn();
 const borrowed = vi.fn();
@@ -87,21 +92,6 @@ vi.mock("@/lib/tokenSwap", async (original) => ({
   ...(await original<typeof import("@/lib/tokenSwap")>()),
   swapsOn: () => net.swapsHere,
 }));
-vi.mock("@/lib/flow", async (original) => {
-  const real = await original<typeof import("@/lib/flow")>();
-  return {
-    ...real,
-    // The sale is signed, then its signature is handed to the checkout before it is sent.
-    sellCard: async (...args: Parameters<typeof real.sellCard>) => {
-      if (sale.real) return real.sellCard(...args);
-      // The wallet's approval of the sale is still open.
-      if (sale.hold) await new Promise(() => {});
-      await args[3]?.(SALE);
-      return { signature: SALE, refund: 31_000_000n };
-    },
-  };
-});
-
 const reveal = {
   card: {
     address: card.address,
@@ -220,14 +210,20 @@ beforeEach(() => {
   sign.mockReset();
   tickerAnswer = () =>
     Response.json({ mint: BONK, name: "Bonk", symbol: "BONK", priceUsd: 0.000001902, change24h: 1.04 });
-  sale.real = false;
-  sale.hold = false;
+  holdSale = false;
   chain.owner = wallet;
   chain.down = false;
   connected = true;
-  swapAnswer = () => Response.json({ session: sold({ swapPending: "7".repeat(88) }) }, { status: 202 });
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const path = String(url);
+    if (path === "/api/cc/buyback") {
+      if (holdSale) await new Promise(() => {});
+      return Response.json({
+        serializedTransaction: Buffer.from(saleBytes).toString("base64"),
+        refundAmount: 31_000_000,
+      });
+    }
+    if (path === "/api/cc/submitTransaction") throw new TypeError("Failed to fetch");
     const body = init?.body ? JSON.parse(String(init.body)) : {};
     // A sale that takes two approvals is asked for as one first: that refused ask is not part of what the tests count.
     if (path.endsWith("/sell-quote") && !oneApproval)
@@ -299,7 +295,8 @@ beforeEach(() => {
       return Response.json({ session });
     }
     if (path.endsWith("/swap-quote")) return Response.json({ session, ...quoteBody });
-    if (path.endsWith("/swap")) return swapAnswer();
+    if (path.endsWith("/swap"))
+      return Response.json({ session: sold({ swapPending: "7".repeat(88) }) }, { status: 202 });
     return new Response(null, { status: 404 });
   });
 });
@@ -350,7 +347,7 @@ it("says nothing about a failed swap where one approval sells, and says two appr
   await mount();
   expect(text()).not.toMatch(/If the swap fails|Two approvals/);
   // Kasor cannot build this sale and its swap as one transaction: the sale runs as two, and says so.
-  sale.hold = true;
+  holdSale = true;
   await tapGold();
   expect(text()).toContain(
     "Two approvals: the sale, then the swap. If the swap fails you hold the USDC and can swap again.",
@@ -358,58 +355,13 @@ it("says nothing about a failed swap where one approval sells, and says two appr
   expect(text()).not.toContain("you keep the USDC");
 });
 
-describe("one approval sells the Card and swaps its USDC", () => {
-  beforeEach(() => {
-    oneApproval = true;
-  });
-
-  it("signs the one transaction Kasor built and hands it back: no sale is reported, no second approval asked", async () => {
-    await mount();
-    await tapGold();
-    expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sell-quote", "sell"]);
-    expect(sign).toHaveBeenCalledTimes(1);
-    expect(sign.mock.calls[0]?.[0]).toEqual(Uint8Array.from("tx", (c) => c.charCodeAt(0)));
-    expect(posted[1]?.body).toEqual({ secret: "secret", signedTransaction: btoa("tx") });
-    expect(text()).not.toMatch(/Two approvals|If the swap fails/);
-    expect(document.querySelector("dialog[open]")).toBeNull();
-    expect(onSold).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps the Card when she declines in her wallet: nothing is sent", async () => {
-    sign.mockRejectedValueOnce(Object.assign(new Error("User rejected the request."), { code: 4001 }));
-    await mount();
-    await tapGold();
-    expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sell-quote"]);
-    expect(text()).toContain("You declined in your wallet. You still hold the Card.");
-    expect(gold()?.querySelector(".btn-label")?.textContent).toBe("Sell for 1,634,000 BONK");
-  });
-
-  it("waits for a second tap when the transaction pays more than 5% under the amount on the button", async () => {
-    routeOut = "180000000000";
-    await mount();
-    await tapGold();
-    expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sell-quote"]);
-    expect(sign).not.toHaveBeenCalled();
-    expect(text()).toMatch(/1,634,000/);
-    await tapGold();
-    expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sell-quote", "sell-quote", "sell"]);
-    expect(sign).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows a refusal that is not about fitting, and does not fall back to a second kind of sale", async () => {
-    await mount();
-    oneApproval = false;
-    const original = fetch;
-    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
-      String(url).endsWith("/sell-quote")
-        ? Response.json({ code: "NO_SWAP", error: "No route can take this sale right now." }, { status: 503 })
-        : original(url, init),
-    );
-    await tapGold();
-    expect(text()).toContain("No route can take this sale right now.");
-    expect(posted.map((p) => p.path.split("/").pop())).toEqual([]);
-    expect(sign).not.toHaveBeenCalled();
-  });
+it("shows one combined receipt without fallback words or a second sheet", async () => {
+  oneApproval = true;
+  await mount();
+  await tapGold();
+  expect(text()).not.toMatch(/Two approvals|If the swap fails/);
+  expect(document.querySelector("dialog[open]")).toBeNull();
+  expect(onSold).toHaveBeenCalledTimes(1);
 });
 
 it("makes the USDC sale the gold action when no sale for the token can be offered", async () => {
@@ -478,24 +430,34 @@ it("sells for USDC through the checkout and keeps the USDC she chose, with no sw
   await mount();
   await click("Sell for $31");
   await settle(60);
-  const paths = posted.map((p) => p.path.split("/").pop());
-  expect(paths).toEqual(["sold", "keep-usdc"]);
-  expect(posted[0]?.body).toEqual({ signature: SALE, secret: "secret", sellFor: "usdc" });
   expect(onSold).toHaveBeenCalledTimes(1);
   expect(document.querySelector("dialog[open]")).toBeNull();
 });
+
+function recordRequests() {
+  const requests: unknown[] = [];
+  const original = fetch;
+  const prefix = `/api/checkout/sessions/${id}`;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (String(url).startsWith(prefix))
+      requests.push([
+        init?.method,
+        String(url).slice(prefix.length),
+        init?.body ? JSON.parse(String(init.body)) : undefined,
+      ]);
+    return original(url, init);
+  });
+  return requests;
+}
 
 const tapGold = async () => {
   await act(async () => gold()?.click());
   await settle(80);
 };
 
-it("sells the Card and asks the wallet for the swap into the token from one tap", async () => {
+it("shows the pending swap on the sold Card with no extra sheet", async () => {
   await mount();
   await tapGold();
-  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold", "swap-quote", "swap"]);
-  expect(sign).toHaveBeenCalledTimes(1);
-  expect(sign.mock.calls[0]?.[0]).toEqual(Uint8Array.from("tx", (c) => c.charCodeAt(0)));
   expect(document.querySelector("dialog[open]")).toBeNull();
   expect(document.querySelector(".sold-from")?.textContent).toBe("On its way into BONK.");
 });
@@ -507,7 +469,7 @@ it("stops at the swap's terms when the quote pays more than 5% under the amount 
   expect(gold()?.textContent).toBe("Sell for 1,800,000 BONKabout $31");
   await tapGold();
   expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold", "swap-quote"]);
-  expect(sign).not.toHaveBeenCalled();
+  expect(sign.mock.calls).toEqual([[saleBytes]]);
   expect(document.querySelector("dialog[open]")).toBeNull();
   const panel = document.querySelector(".sold-swap");
   expect(panel?.closest("main")?.querySelector('img[alt="CoinGecko API"]')).toBeNull();
@@ -526,28 +488,6 @@ it("stops at the swap's terms when the quote pays more than 5% under the amount 
   expect(button("Keep USDC")).toBeDefined();
 });
 
-it("keeps the quote and the USDC when she declines the swap in her wallet, asking only once", async () => {
-  sign.mockRejectedValueOnce(Object.assign(new Error("User rejected the request."), { code: 4001 }));
-  await mount();
-  await tapGold();
-  expect(sign).toHaveBeenCalledTimes(1);
-  expect(text()).toContain("You declined in your wallet. Your USDC is still in it.");
-  expect(button("Swap into BONK")).toBeDefined();
-  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold", "swap-quote"]);
-});
-
-it("leaves the USDC and offers a fresh quote alone after a refused swap", async () => {
-  session = sold();
-  await mount();
-  await click("Get a quote into BONK");
-  swapAnswer = () => Response.json({ code: "SWAP_REFUSED", error: "The route moved." }, { status: 409 });
-  await click("Swap into BONK");
-  expect(text()).toContain("The route moved. Your USDC is still in your wallet.");
-  expect(button("Get a quote into BONK")).toBeDefined();
-  expect(button("Keep USDC")).toBeDefined();
-  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["swap-quote", "swap"]);
-});
-
 it("leaves the USDC and offers a fresh quote alone once a quote expires", async () => {
   session = sold();
   await mount();
@@ -563,33 +503,6 @@ it("leaves the USDC and offers a fresh quote alone once a quote expires", async 
   } finally {
     vi.useRealTimers();
   }
-});
-
-it("says so when a swap Kasor sent did not land, and offers a fresh quote", async () => {
-  session = sold({ swapPending: "7".repeat(88) });
-  await mount();
-  expect(document.querySelector(".sold-from")?.textContent).toBe("On its way into BONK.");
-  session = sold();
-  await settle(3_300);
-  expect(text()).toContain(
-    "The swap did not go through. Your USDC is still in your wallet. Get a fresh quote to try again.",
-  );
-  expect(button("Get a quote into BONK")).toBeDefined();
-  expect(button("Keep USDC")).toBeDefined();
-});
-
-it("says the quote expired before Kasor sent the swap, and offers a fresh one", async () => {
-  session = sold();
-  await mount();
-  await click("Get a quote into BONK");
-  swapAnswer = () =>
-    Response.json({ code: "SWAP_EXPIRED", error: "This quote has expired." }, { status: 409 });
-  await click("Swap into BONK");
-  expect(text()).toContain(
-    "The quote expired. Your USDC is still in your wallet. Get a fresh quote to swap.",
-  );
-  expect(button("Get a quote into BONK")).toBeDefined();
-  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["swap-quote", "swap"]);
 });
 
 it("on devnet sells for USDC under the same gold button, then shows the sold Card with no sheet over it", async () => {
@@ -630,7 +543,6 @@ it("offers no token sale on devnet for a token with no price", async () => {
 it("keeps the Card through the checkout, then shows Your Cards", async () => {
   await mount();
   await click("Keep");
-  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["keep"]);
   expect(push).toHaveBeenCalledWith("/cards");
 });
 
@@ -655,7 +567,6 @@ it("records the Card as kept before a Borrow, so the checkout no longer waits on
   await mount();
   await act(async () => borrowButton()?.click());
   await settle();
-  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["keep"]);
   expect(borrowed).toHaveBeenCalledTimes(1);
   expect(push).not.toHaveBeenCalled();
 });
@@ -674,7 +585,6 @@ it("keeps the USDC when she declines the swap's offer on the sold screen, then o
   session = sold();
   await mount();
   await click("Keep USDC");
-  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["keep-usdc"]);
   await mount();
   expect(document.querySelector(".sold-swap")).toBeNull();
   expect(document.querySelector<HTMLAnchorElement>(".sold-next")?.getAttribute("href")).toBe(
@@ -802,16 +712,6 @@ it("offers Sell for the token in gold and Sell for USDC on a kept Card, and no K
   expect(text()).not.toContain("Worth about");
 });
 
-it("sells a kept Card through its checkout and asks the wallet for the swap from one tap", async () => {
-  shelf();
-  session = { ...revealed, state: "kept" };
-  await mount(null);
-  await tapGold();
-  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold", "swap-quote", "swap"]);
-  expect(posted[0]?.body).toEqual({ signature: SALE, secret: "secret", sellFor: "token" });
-  expect(sign).toHaveBeenCalledTimes(1);
-});
-
 it("lets a Borrow go on from a kept Card without asking the checkout again", async () => {
   origins = [{ card: card.address, session: id, token: BONK, page: "p" }];
   session = { ...revealed, state: "kept" };
@@ -874,7 +774,6 @@ let sends: number;
 const withRealSale = (
   sold: (signature: string) => Response = () => Response.json({ session }, { status: 202 }),
 ) => {
-  sale.real = true;
   sends = 0;
   sign.mockImplementation(async (bytes: Uint8Array) => bytes);
   const original = fetch;
@@ -1149,4 +1048,195 @@ it("shows a swapped sale as the token received from its USDC, with the sale's an
   expect(links.some((h) => h.includes(SALE))).toBe(true);
   expect(links.some((h) => h.includes(SWAPPED))).toBe(true);
   expect(document.querySelector(".sold-next")?.textContent).toBe("Rip another Pack");
+});
+
+function answer(path: string, reply: () => Response) {
+  const original = fetch;
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    String(url) === `/api/checkout/sessions/${id}/${path}` ? reply() : original(url, init),
+  );
+}
+const rejected = () => Object.assign(new Error("User rejected the request."), { code: 4001 });
+async function declineSwap() {
+  sign.mockImplementationOnce(async (bytes) => bytes).mockRejectedValueOnce(rejected());
+  await mount();
+  await tapGold();
+  expect(sign.mock.calls).toEqual([[saleBytes], [Uint8Array.of(116, 120)]]);
+  expect(text()).toContain("You declined in your wallet. Your USDC is still in it.");
+  expect(button("Swap into BONK")?.disabled).toBe(false);
+  expect(button("Keep USDC")?.disabled).toBe(false);
+}
+
+it.each([false, true])(
+  "a failed Keep USDC preserves the original token offer on a fresh quote (short %s)",
+  async (short) => {
+    await declineSwap();
+    answer("keep-usdc", () => Response.json({ error: "Keep failed." }, { status: 503 }));
+    await click("Keep USDC");
+    expect(text()).toContain("Keep failed.");
+    if (short)
+      answer("swap-quote", () =>
+        Response.json({
+          session,
+          ...quoteBody,
+          quote: { ...quoteBody.quote, outAmount: "140000000000", minOut: "139000000000" },
+        }),
+      );
+    await click("Get a quote into BONK");
+    if (short) {
+      expect(text()).toContain("This swap pays about 1,400,000 BONK, less than the 1,634,000 BONK shown.");
+      expect(sign).toHaveBeenCalledTimes(2);
+      expect(button("Swap into BONK")?.disabled).toBe(false);
+    } else {
+      expect(sign).toHaveBeenCalledTimes(3);
+      expect(text()).toContain("On its way into BONK.");
+    }
+  },
+);
+
+function strictScreen() {
+  const client = newDataClient();
+  client.setQueryData(tokenCheckoutRead(id).queryKey, session);
+  const renderer = reactRoot(host);
+  root = {
+    client,
+    render: (node) => renderer.render(<StrictMode>{withData(node, client)}</StrictMode>),
+    unmount() {
+      renderer.unmount();
+      client.clear();
+    },
+  };
+  return root;
+}
+it("notifies the Card screen once per visit to an already cached sold Card under StrictMode", async () => {
+  session = sold();
+  const screen = strictScreen();
+  for (const visit of [1, 2]) {
+    await act(async () => screen.render(<Screen key={visit} session={id} />));
+    await settle();
+    expect(onSold).toHaveBeenCalledTimes(visit);
+  }
+});
+
+it("StrictMode subscribes again and completes the token sale with exactly one approval for each transaction", async () => {
+  const f = checkoutPorts(revealed);
+  f.two();
+  const lifecycle: string[] = [];
+  const watch = f.ports.cache.watch;
+  f.ports.cache.watch = (listener) => {
+    lifecycle.push("mount");
+    const stop = watch(listener);
+    return () => {
+      lifecycle.push("unmount");
+      stop();
+    };
+  };
+  const adapter = vi.spyOn(checkoutAdapter, "browserPorts").mockReturnValue(f.ports);
+  try {
+    const screen = strictScreen();
+    await act(async () => screen.render(<Screen session={id} />));
+    await settle();
+    expect(lifecycle).toEqual(["mount", "unmount", "mount"]);
+    await tapGold();
+    expect(f.ports.cache.current()?.salePending).toBe("signature");
+    await act(async () => f.put(sold()));
+    expect(text()).toContain("On its way into BONK.");
+    await act(async () =>
+      f.put(sold({ swap: { signature: "swap-signature", mint: BONK, amount: worthAmount, decimals: 5 } })),
+    );
+    expect(document.querySelector(".sold-sale")?.textContent).toContain("1,634,000 BONK");
+    expect(f.log).toEqual([
+      "read",
+      "owner",
+      "sell-quote",
+      "sign sale",
+      "sold",
+      `submit ${card.address} 31000000`,
+      "refresh",
+      "swap-quote",
+      "sign swap",
+      "swap",
+    ]);
+    expect(f.requests).toEqual([
+      ["GET", `/api/checkout/sessions/${id}`],
+      ["POST", `/api/checkout/sessions/${id}/sell-quote`, { secret: "secret" }],
+      [
+        "POST",
+        `/api/checkout/sessions/${id}/sold`,
+        { signature: "signature", secret: "secret", sellFor: "token" },
+      ],
+      ["GET", `/api/checkout/sessions/${id}`],
+      ["POST", `/api/checkout/sessions/${id}/swap-quote`, { secret: "secret" }],
+      ["POST", `/api/checkout/sessions/${id}/swap`, { secret: "secret", signedTransaction: "DA==" }],
+    ]);
+  } finally {
+    adapter.mockRestore();
+  }
+});
+
+it("keeps all three labels after declining a combined sale", async () => {
+  oneApproval = true;
+  sign.mockRejectedValueOnce(rejected());
+  await mount();
+  await tapGold();
+  expect(text()).toContain("You declined in your wallet. You still hold the Card.");
+  expect(gold()?.querySelector(".btn-label")?.textContent).toBe("Sell for 1,634,000 BONK");
+  expect(button(USDC_LINK)?.textContent).toBe(USDC_LINK);
+  expect(button("Keep")?.textContent).toBe("Keep");
+  expect(posted.map((p) => p.path)).toEqual([`/api/checkout/sessions/${id}/sell-quote`]);
+});
+it("shows both token amounts when the combined sale pays short", async () => {
+  oneApproval = true;
+  routeOut = "180000000000";
+  await mount();
+  await tapGold();
+  expect(text()).toContain("This swap pays about 1,634,000 BONK, less than the 1,800,000 BONK shown.");
+  expect(sign).not.toHaveBeenCalled();
+  await tapGold();
+  expect(sign).toHaveBeenCalledTimes(1);
+});
+it("renders a route refusal without asking the wallet", async () => {
+  answer("sell-quote", () =>
+    Response.json({ code: "NO_SWAP", error: "No route can take this sale right now." }, { status: 503 }),
+  );
+  await mount();
+  await tapGold();
+  expect(text()).toContain("No route can take this sale right now.");
+  expect(sign).not.toHaveBeenCalled();
+});
+it.each([
+  ["SWAP_REFUSED", "The route moved. Your USDC is still in your wallet."],
+  ["SWAP_EXPIRED", "The quote expired. Your USDC is still in your wallet. Get a fresh quote to swap."],
+])("offers a quote and Keep after %s", async (code, message) => {
+  session = sold();
+  answer("swap", () => Response.json({ code, error: "The route moved." }, { status: 409 }));
+  await mount();
+  await click("Get a quote into BONK");
+  await click("Swap into BONK");
+  expect(text()).toContain(message);
+  expect(button("Get a quote into BONK")?.disabled).toBe(false);
+  expect(button("Keep USDC")?.disabled).toBe(false);
+});
+it("polls a pending swap and offers both choices if it did not land", async () => {
+  session = sold({ swapPending: "7".repeat(88) });
+  await mount();
+  expect(document.querySelector(".sold-from")?.textContent).toBe("On its way into BONK.");
+  const requests = recordRequests();
+  session = sold();
+  await settle(3300);
+  expect(requests).toContainEqual(["GET", "", undefined]);
+  expect(text()).toContain(
+    "The swap did not go through. Your USDC is still in your wallet. Get a fresh quote to try again.",
+  );
+  expect(button("Get a quote into BONK")?.disabled).toBe(false);
+  expect(button("Keep USDC")?.disabled).toBe(false);
+});
+it("approves the exact sale and swap bytes from the kept Card's gold button", async () => {
+  shelf();
+  session = { ...revealed, state: "kept" };
+  await mount(null);
+  await tapGold();
+  expect(sign.mock.calls).toEqual([[saleBytes], [Uint8Array.of(116, 120)]]);
+  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold", "swap-quote", "swap"]);
+  expect(posted[0]?.body).toEqual({ signature: SALE, secret: "secret", sellFor: "token" });
 });

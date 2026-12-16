@@ -1,6 +1,6 @@
 import { type Address, address, getAddressDecoder } from "@solana/kit";
-import { parseCapabilities } from "./capabilities";
 import { fromBase64, rpc } from "./chain";
+import { freshCapabilities } from "./data/capabilities";
 
 export const SETTLE_LOOKUP_TABLE = address("Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs");
 
@@ -25,27 +25,13 @@ export async function loadSettleLookupTable(): Promise<Record<Address, Address[]
   return { [SETTLE_LOOKUP_TABLE]: parseLookupTable(fromBase64(value.data[0])) };
 }
 
-export async function loadPnftLookupTable(
-  fetchFn: typeof fetch = fetch,
-): Promise<Record<Address, Address[]>> {
-  return loadOurTable("pnftTable", fetchFn);
-}
+export const loadPnftLookupTable = () => loadOurTable("pnftTable");
+export const loadCompressedLookupTable = () => loadOurTable("compressedTable");
 
-/** Our compressed table, named by the server's capabilities while it is usable: a compressed Draw or Settle needs it. */
-export async function loadCompressedLookupTable(
-  fetchFn: typeof fetch = fetch,
-): Promise<Record<Address, Address[]>> {
-  return loadOurTable("compressedTable", fetchFn);
-}
-
-async function loadOurTable(
-  which: "pnftTable" | "compressedTable",
-  fetchFn: typeof fetch,
-): Promise<Record<Address, Address[]>> {
-  const res = await fetchFn("/api/attest/capabilities", { cache: "no-store" }).catch(() => undefined);
-  const body = res?.ok ? await res.json().catch(() => undefined) : undefined;
-  if (body === undefined) throw new Error(TABLE_UNREADABLE);
-  const named = parseCapabilities(body)[which];
+async function loadOurTable(which: "pnftTable" | "compressedTable"): Promise<Record<Address, Address[]>> {
+  const answer = await freshCapabilities();
+  if (!answer) throw new Error(TABLE_UNREADABLE);
+  const named = answer[which];
   if (!named) throw new Error("This Card cannot be borrowed against on this network yet.");
   const table = address(named);
   const { value } = await rpc.getAccountInfo(table, { commitment: "finalized", encoding: "base64" }).send();
@@ -63,12 +49,6 @@ function activeTableEntries(account: { owner: string; data: readonly [string, st
   const deactivation = new DataView(data.buffer, data.byteOffset, data.byteLength).getBigUint64(4, true);
   if (deactivation !== ACTIVE) throw new Error(TABLE_UNREADABLE);
   return parseLookupTable(data);
-}
-
-export async function loadMarketTable(table: string): Promise<Record<Address, Address[]>> {
-  const at = address(table);
-  const { value } = await rpc.getAccountInfo(at, { commitment: "finalized", encoding: "base64" }).send();
-  return { [at]: activeTableEntries(value) };
 }
 
 export async function loadLookupTables(tables: Address[]): Promise<Record<Address, Address[]>> {

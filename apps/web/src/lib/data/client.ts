@@ -2,46 +2,36 @@ import { type Query, QueryCache, QueryClient, type QueryKey } from "@tanstack/re
 
 /**
  * How long a screen may show a held answer before it asks again, and how often a polled read is asked. `packs`,
- * `packPage`, `splitPrices`, `markets`, `marketHistory`, `balance`, `yours` and `cardRecord` are the spec's table "How stale may a
+ * `packPage`, `splitPrices`, `balance`, `yours` and `cardRecord` are the spec's table "How stale may a
  * screen be"; the others are named here, each with its reason. A read's definition
  * takes its lifetime from here; a screen that needs fresher passes its own `staleTime` beside the read.
  */
 export const SHOWN_FOR = {
   packs: 60_000,
-  /** Pack or Pump's chips: the server keeps CoinGecko's trending pools ten minutes. */
+  /** The server keeps CoinGecko's trending pools ten minutes. */
   coinTrending: 10 * 60_000,
   /** Public Pack totals have a one-minute cache at checkout. */
   mostOpened: 60_000,
   /** One coin's three-day holds over 30 days: the server keeps it an hour, and it moves by the hour. */
   coinRange: 60 * 60_000,
-  /** Whether the wallet's compared coin can pay a pack: a verdict, which reads prices held a minute. */
-  coinPay: 60_000,
   packPage: 60_000,
   splitPrices: 60_000,
-  markets: 5_000,
-  marketHistory: 15_000,
   /** The table: the last copy is shown while each screen's arrival reads it again, and any action refreshes it. */
   balance: 0,
   /** The Config's limits come with the Pool's funds and what is lent, which every Loan moves. */
   loanLimits: 60_000,
-  /** The World preview's markets and a pack's filling splits, at the pace they were polled before. */
-  worldMarkets: 30_000,
-  /** The result of a World preview market a wallet bet on, until it is decided. */
-  worldResults: 60_000,
+  /** The Attestor keeps its lending checks for 30 seconds. */
+  capabilities: 30_000,
+  cardLending: 30_000,
   fillingSplits: 10_000,
   /** A running Pack Split's own page, at the pace it was read before. */
   split: 4_000,
-  /** A wallet's prediction positions, and one side's shares, at the pace they were read before. */
-  holdings: 60_000,
-  position: 10_000,
   /** The table: a wallet's Cards and Loans are read again on each screen's arrival. */
   yours: 0,
   /** The table: a Card's record and picture, 5 minutes. */
   cardRecord: 5 * 60_000,
   /** A Card's Buyback Price is a price, held as long as the table holds the pack list's prices. */
   buyback: 60_000,
-  /** Whether the Loan a bet was placed with is still open, on a bet's screen: as often as it was read before. */
-  betLoan: 10_000,
   /** How fresh a read must be for an open Loan's screen to take it on arrival instead of reading it again. */
   loanArrival: 5_000,
   /** A known wallet's Cards read behind the home screen: once per half minute there, not on every return to it. */
@@ -61,8 +51,6 @@ export const SHOWN_FOR = {
   tokenAppearance: 60_000,
   /** A just-delivered Card whose seller names no Buyback Price yet: asked every 2 s, as the rip asks. */
   buybackWaiting: 2000,
-  /** Pack or Pump's board: its job rewrites it every few minutes. */
-  packOrPump: 5 * 60_000,
   /** A token's price and Packs: the server keeps CoinGecko's price a minute. */
   tokenPacks: 60_000,
   /** Creator approval or publication may change between visits. */
@@ -112,6 +100,15 @@ export function newDataClient() {
       },
     },
   });
+}
+
+let browserClient: QueryClient | undefined;
+
+/** Non-React actions and the page provider share a cache. Server renders stay isolated. */
+export function pageDataClient() {
+  if (typeof window === "undefined") return newDataClient();
+  browserClient ??= newDataClient();
+  return browserClient;
 }
 
 /** Every read of one wallet's state starts with this, so an action can refresh them together. */

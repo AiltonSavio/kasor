@@ -8,10 +8,6 @@ const READS: Record<string, { pattern: RegExp; use: string }> = {
   "a pack's Cards and pulls": { pattern: /["'`]\/api\/packs\/\$\{/, use: "packPagesRead" },
   "filling splits": { pattern: /\bgetFillingSplits\(/, use: "useFillingSplits" },
   "split prices": { pattern: /\bgetSplitPrices\(|\/api\/split\/prices/, use: "useSplitQuestions" },
-  "one market": { pattern: /["'`]\/api\/pm\/markets\/\$\{[^}]*\}["'`]/, use: "useMarket" },
-  "market history": { pattern: /\/api\/pm\/markets\/\$\{[^}]*\}\/history/, use: "useMarketHistory" },
-  "prediction positions": { pattern: /\breadWalletHoldings\(/, use: "useWalletHoldings" },
-  "one position": { pattern: /\breadPmPosition\(/, use: "pmPositionRead" },
   "the wallet's Cards": { pattern: /\bloadYours\(/, use: "yoursRead" },
   "a wallet's Loans": { pattern: /\bfetchPlayerLoans\(/, use: "loansRead" },
   "a wallet's held Cards": { pattern: /\bfetchOwnedCards\(/, use: "ownedCardsRead" },
@@ -24,14 +20,13 @@ const READS: Record<string, { pattern: RegExp; use: string }> = {
   },
   "the wallet's sales": { pattern: /\bfetchSalesOnChain\(/, use: "salesRead" },
   "one split": { pattern: /\bgetSplit\(/, use: "useSplit" },
-  "market list": { pattern: /fetch\(\s*["'`]\/api\/pm\/markets["'`]/, use: "useMarkets" },
-  "World markets": { pattern: /\/api\/pm\/world/, use: "useMarkets with `world`" },
   purchases: { pattern: /\/api\/purchases\?/, use: "usePurchases" },
   "USDC balance": {
     pattern: /\busdcBalance\(/,
     use: "useUsdcBalance, or fetchQuery(usdcRead) for an action",
   },
   "SOL balance": { pattern: /\bsolBalance\(/, use: "useSol, or fetchQuery(solRead) for an action" },
+  "Attestor capabilities": { pattern: /\/api\/attest\/capabilities/, use: "capabilitiesRead" },
   "loan limits": { pattern: /\breadLimits\(/, use: "loanLimitsRead / useLoanLimits" },
   "claim balance": { pattern: /\breadClaimBalance\(/, use: "useClaimBalance" },
   "a Card's checkout": { pattern: /\bgetCardOrigin\(|\/api\/checkout\/cards\//, use: "useRibbon" },
@@ -49,10 +44,8 @@ const NOT_SCREENS = [
   "src/lib/chain.ts",
   "src/lib/claimRead.ts",
   "src/lib/packSplit/reads.ts",
-  "src/lib/homeFixture.ts",
+  "src/app/dev/fixtureFetch.ts",
   "src/app/dev/screens/[name]/fixtureReads.ts",
-  "src/lib/pm/positionRead.ts",
-  "src/lib/pm/walletHoldings.ts",
   "src/lib/loans.ts",
   "src/lib/cards.ts",
   "src/lib/cardData.ts",
@@ -85,9 +78,14 @@ function files(dir: string): string[] {
 
 const found = files(join(root, "src")).flatMap((path) => {
   const file = relative(root, path);
-  if (NOT_SCREENS.some((p) => file.startsWith(p))) return [];
+  const screen = !NOT_SCREENS.some((p) => file.startsWith(p));
   const text = readFileSync(path, "utf8");
   return Object.entries(READS)
+    .filter(([read]) =>
+      read === "Attestor capabilities"
+        ? file !== "src/lib/data/capabilities.ts" && !file.startsWith("src/app/dev/")
+        : screen,
+    )
     .filter(([, { pattern }]) => pattern.test(text))
     .map(([read]) => ({ file, read }));
 });

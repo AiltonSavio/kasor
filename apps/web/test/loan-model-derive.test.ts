@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { CardInfo } from "../src/lib/cardInfo";
 import type { LoanExit } from "../src/lib/exit";
 import { derive, fold, initial, type Observation, type Offer } from "../src/lib/loanModel";
+import { memoryStore } from "../src/lib/loanModel/fixtures";
+import { recallPosition } from "../src/lib/loanModel/runner";
 import type { OpenLoan } from "../src/lib/loans";
-import type { Position } from "../src/lib/pm/position";
 import type { SimulatedTrade } from "../src/lib/trade";
 
 const T = 1_800_000_000_000;
@@ -94,61 +95,6 @@ describe("the open Loan", () => {
     expect(offers(screen.exits)).toEqual({
       repay: { exit: "repay", open: true, amount: 30_300_000n },
       giveup: { exit: "giveup", open: true, amount: 30_300_000n },
-    });
-  });
-
-  it("2. Ben, prediction-market bet that won: Repay with the winnings open", () => {
-    const position: Position = {
-      owner: ANA,
-      market: "Market111111111111111111111111111111111111",
-      side: "yes",
-      title: "Will it rain?",
-      signature: "swap-sig",
-    } as Position;
-    const screen = derive(
-      open(ANA, [
-        { of: "stored", at: at(1), for: "loan:7", ref, venue: { key: "pm", stored: position } },
-        {
-          of: "venue",
-          at: at(2),
-          look: "read",
-          value: { title: "Will it rain?", amount: 48_390_000, winner: 1, end: 0, worth: 48_390_000 },
-        },
-      ]),
-    );
-    expect(screen.kind).toBe("open");
-    if (screen.kind !== "open") return;
-    expect(offers(screen.exits)["repay-with-winnings"]).toEqual({
-      exit: "repay-with-winnings",
-      open: true,
-      amount: 48_390_000n,
-    });
-    expect(offers(screen.exits).repay?.open).toBe(true);
-  });
-
-  it("2b. Ben, predict bet that won: Claim open beside Repay", () => {
-    const bet = { kind: "stand-in" } as never;
-    const read = {
-      state: { kind: "won" },
-      canClaim: true,
-      announcedContractsMicro: null,
-      figures: {
-        entryPriceUsd: null,
-        markPriceUsd: null,
-        valueUsd: null,
-        pnlUsd: null,
-        paysIfRightUsd: 64_520_000n,
-      },
-    };
-    const screen = derive(
-      open(ANA, [
-        { of: "stored", at: at(1), for: "loan:7", ref, venue: { key: "predict", stored: bet } },
-        { of: "venue", at: at(2), look: "read", value: { stored: bet, read } },
-      ]),
-    );
-    expect(screen.kind === "open" && offers(screen.exits)).toMatchObject({
-      repay: { open: true },
-      "claim-winnings": { open: true, amount: 64_520_000n },
     });
   });
 
@@ -280,4 +226,31 @@ describe("the closed Loan", () => {
     const screen = derive(closed(owner, exit as LoanExit | undefined, 0n));
     expect(screen.kind === "closed" && screen.how.kind).toBe(kind);
   });
+});
+
+it("Ben can repay his Loan even when this browser remembers the bet it paid for", () => {
+  const store = memoryStore();
+  store.setItem(
+    `kasor:pm-devnet:${CARD}:7`,
+    JSON.stringify({
+      owner: ANA,
+      market: "rain",
+      side: "yes",
+      title: "Will it rain?",
+      signature: "swap-sig",
+    }),
+  );
+  const snapshot = open(ANA);
+  const stored = recallPosition(snapshot, store, at(1));
+  if (!stored) throw new Error("The open Loan did not request storage");
+  const screen = derive(fold(snapshot, [stored]));
+  expect(screen).toMatchObject({
+    kind: "open",
+    owed: 30_300_000n,
+    loan: { card: CARD, deadline: SEC + 7_200n },
+    repay: { plan: "usdc" },
+  });
+  if (screen.kind !== "open") throw new Error(screen.kind);
+  expect(screen.exits).toContainEqual({ exit: "repay", open: true, amount: 30_300_000n });
+  expect(screen.venue).toEqual({ key: "none" });
 });

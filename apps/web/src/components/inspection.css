@@ -53,6 +53,12 @@
   width: min(57%, 25svh, 260px);
 }
 @media (max-width: 899px) {
+  /* The three choices flow below the Card. Reserve the tab bar and a gap in the slab's height. */
+  .owned-page:has(.owned-sell-usdc):has(.owned-keep):not(:has(.owned-sale > .two-line))
+    .treasury
+    > .inspect-slab {
+    width: calc(min(57%, 25svh, 260px) - (var(--floor) + 12px) * 0.6);
+  }
   .card-page .treasury:has(.has-ring) {
     padding-top: 7svh;
   }
@@ -93,7 +99,6 @@
   align-items: center;
 }
 .inspection-offer .stat-tile,
-.owned-values .stat-tile,
 .trade-inspection .stat-tile {
   background: none;
   border: 0;
@@ -110,8 +115,7 @@
   gap: 4px;
 }
 .inspection-offer .cd-label,
-.inspection-offer .stat-label,
-.owned-values .stat-label {
+.inspection-offer .stat-label {
   line-height: 24px;
 }
 .inspection-offer .cd-label::first-letter {
@@ -129,39 +133,16 @@
   white-space: normal;
   font-size: 16px;
 }
-.inspection .owned-grade,
-.inspection .card-set {
+.inspection .owned-grade {
   color: var(--muted);
   font-size: 14px;
   font-weight: 500;
   margin: 0;
 }
-.stat-row.owned-values {
-  gap: 0;
-  text-align: center;
-  padding-bottom: 10px;
-}
-.owned-values .stat-value {
-  font-size: 18px;
-}
 .inspection-offer .stat-label,
 .inspection .stat-label,
 .trade-inspection .stat-label {
   color: var(--muted);
-}
-.inspection .action-bar:not(.with-keep) {
-  grid-template-columns: 1fr 1fr;
-}
-.inspection .action-bar .error {
-  grid-column: 1 / -1;
-}
-.inspection .action-bar:not(.with-keep) .two-line {
-  padding-inline: 8px;
-  height: auto;
-}
-.inspection .action-bar:not(.with-keep) .sub {
-  white-space: normal;
-  line-height: 1.15;
 }
 
 .held-inspection {

@@ -479,6 +479,41 @@ describe("the check that runs before anything is signed (the one the browser run
     ).toMatchObject({ ok: false, field: "minDeadline" });
   });
 
+  it.each(["swap", "bet", "market", "predict"])(
+    "refuses a Draw request with %s before signing",
+    async (field) => {
+      const t = await setup();
+      const request = { ...t.request, [field]: { market: CARD, side: "yes", minOutput: "1" } };
+      refused(await attestDraw(request, t.deps), "invalid-request");
+      expect(t.signs()).toBe(0);
+    },
+  );
+
+  it.each([
+    [
+      "a pm-AMM swap",
+      {
+        programAddress: address("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y"),
+        data: new Uint8Array(Buffer.from("f8c69e91e17587c801404b4c000000000068189c0000000000", "hex")),
+      },
+    ],
+    ["an unknown program", { programAddress: CARD, data: new Uint8Array([1]) }],
+  ] as const)("refuses a Draw followed by %s", async (_, extra) => {
+    const { draw, compile, expected } = await drawParts();
+    expect(await verifyDrawTransaction(compile([...draw, extra]), expected)).toMatchObject({
+      ok: false,
+      field: "instructions",
+    });
+  });
+
+  it("refuses a second Draw instruction from the allowed program", async () => {
+    const { draw, compile, expected } = await drawParts();
+    expect(await verifyDrawTransaction(compile([...draw, draw[2] as Instruction]), expected)).toMatchObject({
+      ok: false,
+      field: "instructions",
+    });
+  });
+
   it("accepts exactly the Draw it builds", async () => {
     const { draw, compile, expected } = await drawParts();
     expect(await verifyDrawTransaction(compile(draw), expected)).toEqual({ ok: true });

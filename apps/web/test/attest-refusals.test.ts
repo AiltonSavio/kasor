@@ -122,19 +122,3 @@ describe("what the Player still has depends on when the refusal came", () => {
     expect(BEFORE_DEPOSIT_TAIL).toBe(" Keep and Sell still work.");
   });
 });
-
-describe("a bet that cannot ride with its borrow (ticket 46)", () => {
-  it("refuses that bet only: the Card can still borrow for a perp or another market, as the sentence says", () => {
-    for (const reason of [
-      "swap-unavailable",
-      "swap-too-large",
-      "swap-market-closed",
-      "swap-market-invalid",
-    ]) {
-      expect(cannotBorrowReason(reason), reason).toBe(false);
-      expect(plainAttestMessage({ ok: false, kind: "refused", reason, message: "" }), reason).toMatch(
-        /nothing was borrowed/,
-      );
-    }
-  });
-});

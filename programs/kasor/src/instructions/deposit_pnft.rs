@@ -2,10 +2,10 @@ use crate::engine;
 use crate::errors::KasorError;
 use crate::pnft_asset::{
     require_allowed_rule_set, require_clean_record, require_collector_crypt_collection,
-    require_held_by, require_plain_wallet, require_rule_set_passed, verify_pnft, TransferV1,
-    AUTH_RULES, TOKEN_METADATA,
+    require_held_by, require_rule_set_passed, verify_pnft, TransferV1, AUTH_RULES, TOKEN_METADATA,
 };
 use crate::state::{Config, Loan, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, STANDARD_PNFT};
+use crate::tokens::require_plain_wallet;
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::sysvar::instructions as instructions_sysvar;
 use anchor_spl::associated_token::AssociatedToken;

@@ -1,8 +1,11 @@
 "use client";
 
 import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
+import type { RipDetail } from "@/lib/checkout/look";
 import type { OfferedPack } from "@/lib/checkout/offer";
-import type { CheckoutCard, CheckoutTheme, DepositQuote } from "@/lib/checkout/session";
+import { TWO_APPROVALS } from "@/lib/checkout/sellFor";
+import type { CheckoutCard, CheckoutTheme } from "@/lib/checkout/session";
+import type { AppNotice } from "@/lib/checkoutRun/app";
 import { PRICE_CREDIT } from "@/lib/coingeckoCredit";
 import { formatUsdc, soldDollars, soldUsdc } from "@/lib/money";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
@@ -14,38 +17,12 @@ import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
 import { TokenAmount } from "../TokenAmount";
 import { AnyTokenLine } from "../TokenPaySheet";
+import { shortSwapNotice } from "../tokens/ShortSwapNotice";
 import "./checkout.css";
 
-/** The sale in the app's deposit token: being read, or CoinGecko's price and verdict. Absent when the app takes USDC. */
-export type DepositShown = DepositQuote | "reading";
+import type { ApprovalTerms, CheckoutScreen, DepositShown } from "@/lib/checkoutRun/appScreen";
 
-/** The swap of the sale's USDC into the deposit token, on mainnet. */
-export type SwapShown = { busy?: string; error?: string; done?: { amount: bigint; decimals: number } };
-
-/** Everything the window can show, as data: the fixture screens are literals of it. */
-export type CheckoutScreen =
-  | { kind: "loading" }
-  | { kind: "failed"; message: string }
-  | {
-      kind: "packs";
-      packs: OfferedPack[];
-      wallet: { name: string; balance: bigint | undefined; adding: boolean } | undefined;
-      error?: string;
-      hint?: string;
-    }
-  | { kind: "waiting"; card: CheckoutCard | undefined }
-  | { kind: "opening"; message: string }
-  | {
-      kind: "reveal";
-      card: CheckoutCard;
-      buyback: bigint | undefined;
-      alwaysSell: boolean;
-      busy?: "selling" | "keeping";
-      error?: string;
-      deposit?: DepositShown;
-    }
-  | { kind: "sold"; card: CheckoutCard; amount: bigint; deposit?: DepositShown; swap?: SwapShown }
-  | { kind: "kept"; card: CheckoutCard };
+export type { CheckoutScreen, DepositShown, SwapShown } from "@/lib/checkoutRun/appScreen";
 
 export type CheckoutMoves = {
   back: () => void;
@@ -54,9 +31,12 @@ export type CheckoutMoves = {
   payWithToken: (code: string) => void;
   sell: () => void;
   swap: () => void;
+  retryDeposit: () => void;
+  checkAgain: () => void;
   keep: () => void;
   continueWaiting: () => void;
   skipWaiting: () => void;
+  skipReview: () => void;
   done: () => void;
 };
 
@@ -67,9 +47,12 @@ const NO_MOVES: CheckoutMoves = {
   payWithToken: () => {},
   sell: () => {},
   swap: () => {},
+  retryDeposit: () => {},
+  checkAgain: () => {},
   keep: () => {},
   continueWaiting: () => {},
   skipWaiting: () => {},
+  skipReview: () => {},
   done: () => {},
 };
 
@@ -85,6 +68,24 @@ function Slab({ card }: { card: CheckoutCard }) {
         <div className="slab-empty" />
       )}
     </div>
+  );
+}
+
+const factOf = (facts: readonly RipDetail[], label: RipDetail["label"]) =>
+  facts.find((f) => f.label === label)?.value;
+
+/** The Card's facts in one row under its name. */
+function Facts({ facts }: { facts: readonly RipDetail[] }) {
+  if (facts.length === 0) return null;
+  return (
+    <dl className="checkout-facts">
+      {facts.map((f) => (
+        <div key={f.label}>
+          <dt>{f.label}</dt>
+          <dd>{f.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -115,6 +116,43 @@ function DepositLine({ deposit, appName }: { deposit: DepositShown | undefined; 
   );
 }
 
+function SolNeed({ lamports }: { lamports: number }) {
+  return (
+    <>
+      You need <TokenAmount amount={BigInt(lamports)} decimals={9} token={{ symbol: "SOL" }} how="exact" />{" "}
+      for fees and account creation.
+    </>
+  );
+}
+function Notice({ notice }: { notice: AppNotice }) {
+  return typeof notice === "string" ? (
+    notice
+  ) : (
+    <>
+      Not enough SOL. <SolNeed lamports={notice.solNeedLamports} />
+    </>
+  );
+}
+function Terms({ terms }: { terms: ApprovalTerms }) {
+  return (
+    <p className="checkout-note" role="status">
+      {terms.twoApprovals ? `${TWO_APPROVALS} ` : null}You receive at least{" "}
+      <TokenAmount
+        amount={terms.amount}
+        decimals={terms.decimals}
+        token={{ symbol: terms.symbol }}
+        how="exact"
+      />
+      .
+      {terms.solNeedLamports !== undefined ? (
+        <>
+          {" "}
+          <SolNeed lamports={terms.solNeedLamports} />
+        </>
+      ) : null}
+    </p>
+  );
+}
 function SoldInToken({
   screen,
   appName,
@@ -151,7 +189,7 @@ function SoldInToken({
         {swap.busy}
       </p>
     );
-  if (!deposit && !swap)
+  if (!deposit && !swap && !screen.priceFailed)
     return (
       <p className="checkout-lead" role="status">
         Back to {appName} to finish your deposit.
@@ -167,6 +205,21 @@ function SoldInToken({
       <>
         {lead}
         <DepositLine deposit={deposit} appName={appName} />
+        {swap?.error ? (
+          <p className="checkout-error" role="alert">
+            <Notice notice={swap.error} />
+          </p>
+        ) : null}
+        {screen.priceFailed ? (
+          <>
+            <p className="checkout-error" role="alert">
+              We could not read the token price.
+            </p>
+            <Button variant="primary" onClick={on.retryDeposit}>
+              Try again
+            </Button>
+          </>
+        ) : null}
         {depositUsdc}
       </>
     );
@@ -182,15 +235,21 @@ function SoldInToken({
       {why ? <p className="checkout-note">{why}</p> : null}
       {swap?.error ? (
         <p className="checkout-error" role="alert">
-          {swap.error}
+          <Notice notice={swap.error} />
         </p>
       ) : null}
+      {screen.short ? (
+        <p className="checkout-note" role="alert">
+          {shortSwapNotice({ ...screen.short, token: deposit })}
+        </p>
+      ) : null}
+      {screen.terms ? <Terms terms={screen.terms} /> : null}
       {why ? (
         depositUsdc
       ) : (
         <>
           <Button variant="primary" onClick={on.swap}>
-            Swap into {deposit.symbol} and deposit
+            {screen.terms ? "Approve swap" : `Swap into ${deposit.symbol} and deposit`}
           </Button>
           <Button variant="quiet" onClick={on.done}>
             Deposit the USDC instead
@@ -205,6 +264,7 @@ function SoldInToken({
 function PackChoice({
   offers,
   wallet,
+  seal,
   swaps,
   onPay,
   onPayWithToken,
@@ -212,6 +272,7 @@ function PackChoice({
 }: {
   offers: readonly OfferedPack[];
   wallet: ChoiceWallet;
+  seal: { image: string; name: string } | undefined;
   /** Mainnet: short of a pack's price, Rip opens the token sheet. Devnet: a link shows the sheet's verdicts only. */
   swaps: boolean;
   onPay: (code: string) => void;
@@ -246,6 +307,8 @@ function PackChoice({
         onIndex={setIndex}
         onOpen={setIndex}
         leaving={false}
+        sealImage={seal?.image}
+        sealName={seal?.name}
       />
       <h2 className="checkout-pack-name">{pack.name}</h2>
       <p className="checkout-pack-price">{formatPrice(pack.price)}</p>
@@ -314,7 +377,7 @@ function Body({
           <h2 className="checkout-heading">Deposit with a pack</h2>
           {screen.error ? (
             <p className="checkout-error" role="alert">
-              {screen.error}
+              <Notice notice={screen.error} />
             </p>
           ) : null}
           {/* With no packs and an error, the error is why: the list was not read, so none is said to be off sale. */}
@@ -322,6 +385,7 @@ function Body({
             <PackChoice
               offers={screen.packs}
               wallet={wallet}
+              seal={screen.seal}
               swaps={swapsOn(network)}
               onPay={on.pay}
               onPayWithToken={on.payWithToken}
@@ -352,11 +416,28 @@ function Body({
             {screen.card ? `You pulled ${screen.card.name}.` : "Your pack is still opening."} Finish it here
             before you buy another.
           </p>
+          {screen.error ? (
+            <p className="checkout-error" role="alert">
+              <Notice notice={screen.error} />
+            </p>
+          ) : null}
           <Button variant="primary" onClick={on.continueWaiting}>
             Continue with it
           </Button>
           <Button variant="quiet" size="text" className="checkout-skip" onClick={on.skipWaiting}>
             Not now
+          </Button>
+        </>
+      );
+    case "retry":
+      return (
+        <>
+          <p role="status">
+            {screen.message ??
+              "We could not confirm your transaction. Check again to see if it went through."}
+          </p>
+          <Button variant="primary" disabled={screen.busy} onClick={on.checkAgain}>
+            Check again
           </Button>
         </>
       );
@@ -372,39 +453,80 @@ function Body({
         <>
           <h2 className="checkout-title">{screen.card.name}</h2>
           <Slab card={screen.card} />
+          {screen.facts === "reading" ? (
+            <p className="checkout-note" aria-live="polite">
+              Reading the Card's grade…
+            </p>
+          ) : screen.facts === "unread" ? (
+            <p className="checkout-note">Its grade could not be read: it shows on the Card's label.</p>
+          ) : screen.facts ? (
+            <Facts facts={screen.facts} />
+          ) : null}
           <p className="checkout-lead">
             {price ? `It sells for ${price} right now.` : "Reading what it sells for…"} Sell it to deposit in{" "}
             {appName}.
           </p>
           <DepositLine deposit={screen.deposit} appName={appName} />
+          {screen.short ? (
+            <p className="checkout-note" role="alert">
+              {shortSwapNotice({
+                ...screen.short,
+                token: screen.deposit === "reading" ? undefined : screen.deposit,
+              })}
+            </p>
+          ) : null}
+          {screen.terms ? <Terms terms={screen.terms} /> : null}
           {screen.error ? (
             <p className="checkout-error" role="alert">
-              {screen.error}
+              <Notice notice={screen.error} />
             </p>
           ) : null}
           <Button
             variant="primary"
             onClick={on.sell}
             pending={screen.busy === "selling"}
-            disabled={screen.busy !== undefined || price === undefined}
+            disabled={screen.busy !== undefined || price === undefined || screen.facts === "reading"}
           >
             {screen.busy === "selling"
               ? "Selling…"
-              : price
-                ? `Sell and deposit ${price}`
-                : "Sell and deposit"}
+              : screen.terms
+                ? "Approve sale"
+                : price
+                  ? `Sell and deposit ${price}`
+                  : "Sell and deposit"}
           </Button>
-          {screen.alwaysSell ? null : (
-            <Button
-              variant="secondary"
-              onClick={on.keep}
-              pending={screen.busy === "keeping"}
-              disabled={screen.busy !== undefined}
-            >
-              {screen.busy === "keeping" ? "Keeping…" : "Keep the Card"}
-            </Button>
-          )}
+          <Button
+            variant="secondary"
+            onClick={on.keep}
+            pending={screen.busy === "keeping"}
+            disabled={screen.busy !== undefined}
+          >
+            {screen.busy === "keeping" ? "Keeping…" : "Keep the Card"}
+          </Button>
         </>
+      );
+    }
+    case "review": {
+      const reading = screen.facts === "reading";
+      const facts = screen.facts === "reading" ? [] : screen.facts;
+      const grade = factOf(facts, "Condition");
+      const year = factOf(facts, "Year");
+      const name =
+        year && !screen.card.name.startsWith(year) ? `${year} ${screen.card.name}` : screen.card.name;
+      return (
+        <div className="checkout-review" aria-live="polite">
+          <Button variant="quiet" size="text" className="checkout-review-skip" onClick={on.skipReview}>
+            Skip
+          </Button>
+          {grade || reading ? (
+            <p className="checkout-review-grade" aria-busy={reading}>
+              <span>Condition</span>
+              <strong>{grade ?? "…"}</strong>
+            </p>
+          ) : null}
+          <Slab card={screen.card} />
+          <h2 className="checkout-title">{name}</h2>
+        </div>
       );
     }
     case "sold":
@@ -413,6 +535,11 @@ function Body({
           <h2 className="checkout-title">Sold for {soldDollars(screen.amount)}</h2>
           <Slab card={screen.card} />
           <SoldInToken screen={screen} appName={appName} on={on} />
+          {screen.returned ? (
+            <Button variant="primary" onClick={on.done}>
+              Back to {appName}
+            </Button>
+          ) : null}
         </>
       );
     case "kept":

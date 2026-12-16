@@ -48,6 +48,12 @@ header h1 { font-size: 13px; font-weight: 500; margin: 0; flex: 1; }
 .group { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 20px; background: var(--bg); color: var(--muted); font-weight: 500;
   border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 1; }
 .group .n { color: var(--faint); font-weight: 400; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border-bottom: 1px solid var(--line); }
+.tile { padding: 16px 20px; border-right: 1px solid var(--line); }
+.tile dt { color: var(--muted); font-size: 12px; }
+.tile dd { margin: 2px 0 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.tile small { color: var(--faint); font-size: 12px; font-weight: 400; display: block; }
+.bad { color: var(--bad); }
 .row { display: flex; align-items: center; gap: 14px; min-height: 40px; padding: 6px 20px; border-bottom: 1px solid var(--line); }
 .row:hover { background: var(--hover); }
 .row .title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -56,14 +62,9 @@ header h1 { font-size: 13px; font-weight: 500; margin: 0; flex: 1; }
 .row .num small { display: block; color: var(--faint); font-size: 11px; }
 .row .why { color: var(--you); font-size: 12px; width: 170px; flex: none; text-align: right; }
 .row .ok { color: var(--done); }
-.row .bad, .bad { color: var(--bad); }
+.row .bad { color: var(--bad); }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .empty, .note { color: var(--muted); padding: 16px 20px; margin: 0; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border-bottom: 1px solid var(--line); }
-.tile { padding: 16px 20px; border-right: 1px solid var(--line); }
-.tile dt { color: var(--muted); font-size: 12px; }
-.tile dd { margin: 2px 0 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
-.tile small { color: var(--faint); font-size: 12px; font-weight: 400; display: block; }
 .chart { padding: 20px 20px 8px; border-bottom: 1px solid var(--line); }
 .chart h3 { font-size: 12px; font-weight: 500; color: var(--muted); margin: 0 0 12px; }
 .bars { display: flex; align-items: flex-end; gap: 2px; height: 140px; border-bottom: 1px solid var(--line); }
@@ -81,7 +82,7 @@ header h1 { font-size: 13px; font-weight: 500; margin: 0; flex: 1; }
 <div class="app">
   <nav id="nav"></nav>
   <main>
-    <header><h1 id="heading"></h1><span id="status"></span><span id="actions"></span></header>
+    <header><h1 id="heading">Overview</h1><span id="status"></span><span id="actions"></span></header>
     <div class="list" id="list"></div>
   </main>
 </div>
@@ -157,10 +158,10 @@ const RENDER = {
         `<span class="num">${usd(p.owed)}<small>earned</small></span><span class="num">${usd(p.paid)}<small>paid</small></span>` +
         `<span class="num ${BigInt(p.toPay) > 0n ? "ok" : ""}">${usd(p.toPay)}<small>this round</small></span>` +
         `<span class="why">${esc(WHY[p.skipped] ?? "")}</span></div>`).join("") : `<p class="empty">Nobody is owed anything yet.</p>`) +
-      (data.apps.length ? `<div class="group">Apps <span class="n">${data.apps.length}</span></div>` + data.apps.map((a) =>
-        `<div class="row"><span class="title">${esc(a.app)} <span class="sub">${a.rips} rips</span></span><span class="num">${usd(a.share)}<small>earned</small></span><span class="why">no payout wallet on file</span></div>`).join("") : "") +
-      (data.inFlight.length ? `<div class="group">On their way <span class="n">${data.inFlight.length}</span></div>` + data.inFlight.map((s) =>
-        `<div class="row"><a class="title mono" href="${explorer(s.signature)}" target="_blank" rel="noreferrer">${esc(short(s.signature))}</a><span class="num">${s.lines.length}<small>wallets</small></span></div>`).join("") : "") +
+      (data.apps.length ? `<div class="group">Apps <span class="n">${data.apps.length}</span></div>${data.apps.map((a) =>
+        `<div class="row"><span class="title">${esc(a.app)} <span class="sub">${a.rips} rips</span></span><span class="num">${usd(a.share)}<small>earned</small></span><span class="why">no payout wallet on file</span></div>`).join("")}` : "") +
+      (data.inFlight.length ? `<div class="group">On their way <span class="n">${data.inFlight.length}</span></div>${data.inFlight.map((s) =>
+        `<div class="row"><a class="title mono" href="${explorer(s.signature)}" target="_blank" rel="noreferrer">${esc(short(s.signature))}</a><span class="num">${s.lines.length}<small>wallets</small></span></div>`).join("")}` : "") +
       `<div class="group">Paid <span class="n">${data.payouts.length}</span></div>` +
       (data.payouts.length ? data.payouts.map((p) => `<div class="row"><span class="title"><span class="mono">${esc(short(p.payee))}</span> <span class="sub">${new Date(p.recordedAt).toISOString().slice(0, 16).replace("T", " ")} UTC</span></span>` +
         `<a class="sub mono" href="${explorer(p.signature)}" target="_blank" rel="noreferrer">${esc(short(p.signature))}</a><span class="num">${exact(p.amount)}</span></div>`).join("") : `<p class="empty">No payout recorded yet.</p>`);
@@ -171,12 +172,12 @@ const RENDER = {
       tallyRows("By day", [...s.byDay].reverse().map((d) => ({ ...d, volume: d.volume }))) || `<p class="empty">No pack sold yet.</p>`;
   },
   pages() {
-    return data.pages.length ? `<div class="group">Token pages <span class="n">${data.pages.length}</span></div>` + data.pages.map((p) => {
+    return data.pages.length ? `<div class="group">Token pages <span class="n">${data.pages.length}</span></div>${data.pages.map((p) => {
       const bySetting = p.off.some((o) => o.by === "setting"), off = p.off.length > 0;
       return `<div class="row"><span class="title">${esc(named(p.title))} <span class="sub mono">owner ${esc(short(p.owner))} · ${esc(short(p.mint))}</span></span>` +
         `<span class="sub ${off ? "bad" : p.live ? "ok" : ""}">${off ? (bySetting ? "off by the server's setting" : "switched off") : p.live ? "live" : "draft"}</span>` +
         (bySetting ? "" : `<button class="act" data-switch="${esc(p.id)}" data-to="${off ? "on" : "off"}">${off ? "Switch on" : "Switch off"}</button>`) + `</div>`;
-    }).join("") : `<p class="empty">No token page yet.</p>`;
+    }).join("")}` : `<p class="empty">No token page yet.</p>`;
   },
 };
 

@@ -17,7 +17,6 @@ import {
 import { type Address, address, getAddressEncoder, type Instruction } from "@solana/kit";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { plainAttestMessage } from "../src/lib/attestMessages";
-import { fetchLegacyLending, parseCapabilities } from "../src/lib/capabilities";
 import { isMine } from "../src/lib/cardData";
 import { type CardInfoReaders, readCardInfo } from "../src/lib/cardInfo";
 import { fetchOwnedCards } from "../src/lib/cards";
@@ -101,32 +100,6 @@ describe("a real mainnet legacy Card's Metadata", () => {
     expect(readLegacyCard(PNFT_DATA)).toBeUndefined();
     expect(readLegacyCard(withOtherCollection(METADATA.data))).toBeUndefined();
     expect(readLegacyCard(new Uint8Array(10))).toBeUndefined();
-  });
-});
-
-describe("the capability a client reads", () => {
-  it("defaults to no for a server that says nothing, or anything but a clear yes", () => {
-    expect(parseCapabilities({ email: true, borrowing: true }).legacy).toBe(false);
-    expect(parseCapabilities({ legacy: "yes" }).legacy).toBe(false);
-    expect(parseCapabilities(null).legacy).toBe(false);
-    expect(parseCapabilities({ legacy: true }).legacy).toBe(true);
-  });
-
-  it("asks once for callers at the same moment, and a server that cannot be asked reads as no", async () => {
-    const answer = vi.fn(async () => new Response(JSON.stringify({ legacy: true }), { status: 200 }));
-    const fetchFn = answer as unknown as typeof fetch;
-    expect(await Promise.all([fetchLegacyLending(fetchFn), fetchLegacyLending(fetchFn)])).toEqual([
-      true,
-      true,
-    ]);
-    expect(answer).toHaveBeenCalledTimes(1);
-    const down = (async () => {
-      throw new Error("offline");
-    }) as unknown as typeof fetch;
-    expect(await fetchLegacyLending(down)).toBe(false);
-    expect(
-      await fetchLegacyLending((async () => new Response("", { status: 503 })) as unknown as typeof fetch),
-    ).toBe(false);
   });
 });
 

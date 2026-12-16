@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { centreOffset } from "../src/app/dev/guide/guideCentre";
 import { DECLARED_LIMITS, type Limits, SPEC_LIMITS } from "../src/lib/borrow";
 import { NETWORKS } from "../src/lib/config";
-import { centreOffset } from "../src/lib/guideCentre";
 import {
   createGuide,
   guideStepper,
@@ -258,18 +258,17 @@ describe("one story per feature, each offered once (ticket 103)", () => {
     const store = memory();
     createGuide(store, "borrow").markSeen();
     expect(createGuide(store, "borrow").shouldShow()).toBe(false);
-    expect(createGuide(store, "predictions").shouldShow()).toBe(true);
     expect(createGuide(store, "split").shouldShow()).toBe(true);
     createGuide(store, "split").markSeen();
     expect(createGuide(store, "split").shouldShow()).toBe(false);
-    expect(createGuide(store, "predictions").shouldShow()).toBe(true);
+    expect(createGuide(store, "token").shouldShow()).toBe(true);
   });
   it("a device that saw the guide before there were stories is not offered the Borrow story again", () => {
     const store = memory();
     store.setItem("kasor:guide-seen", "1");
     expect(createGuide(store, "borrow").shouldShow()).toBe(false);
     expect(createGuide(store).shouldShow()).toBe(false);
-    expect(createGuide(store, "predictions").shouldShow()).toBe(true);
+    expect(createGuide(store, "split").shouldShow()).toBe(true);
   });
 });
 

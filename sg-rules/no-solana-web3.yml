@@ -1,0 +1,38 @@
+id: no-solana-web3-ts
+language: typescript
+severity: error
+ignores:
+  - "**/node_modules/**"
+  - "**/target/**"
+  - "**/.next/**"
+  - "**/.open-next/**"
+message: Use @solana/kit for Solana addresses, transactions and RPC.
+rule:
+  kind: string_fragment
+  regex: '^@solana/web3\.js(/|$)'
+---
+id: no-solana-web3-tsx
+language: tsx
+severity: error
+ignores:
+  - "**/node_modules/**"
+  - "**/target/**"
+  - "**/.next/**"
+  - "**/.open-next/**"
+message: Use @solana/kit for Solana addresses, transactions and RPC.
+rule:
+  kind: string_fragment
+  regex: '^@solana/web3\.js(/|$)'
+---
+id: no-solana-web3-js
+language: javascript
+severity: error
+ignores:
+  - "**/node_modules/**"
+  - "**/target/**"
+  - "**/.next/**"
+  - "**/.open-next/**"
+message: Use @solana/kit for Solana addresses, transactions and RPC.
+rule:
+  kind: string_fragment
+  regex: '^@solana/web3\.js(/|$)'

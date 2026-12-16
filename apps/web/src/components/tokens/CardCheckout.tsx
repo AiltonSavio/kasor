@@ -1,22 +1,20 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useRef } from "react";
-import { type CardChoices, cardChoices } from "@/lib/checkout/cardChoices";
-import { type SellFor, saleNote } from "@/lib/checkout/sellFor";
-import { soldSale } from "@/lib/checkout/soldSale";
-import { browserStore, recordSaleFacts } from "@/lib/history";
+import { type ReactNode, useEffect } from "react";
+import type { SellFor } from "@/lib/checkout/sellFor";
 import { CARDS } from "@/lib/routes";
 import { Button } from "../Button";
 import type { AmountToken } from "../TokenAmount";
 import { useWallet } from "../WalletContext";
 import { SwapQuote, type SwapTerms } from "./CheckoutRows";
+import { shortSwapNotice } from "./ShortSwapNotice";
 import { useCardOrigin } from "./useCardOrigin";
-import { NO_SECRET, useCheckoutChoices } from "./useCheckoutChoices";
+import { useCheckoutChoices } from "./useCheckoutChoices";
 import "./token-checkout.css";
 
 /** The gold Sell for the token: the amount of the token the sale is worth, which the button names. */
-export type TokenSaleButton = { token: AmountToken; amount: bigint; decimals: number };
+export type TokenSaleButton = { token: AmountToken; amount: bigint; decimals: number; buyback?: bigint };
 
 /** What the Card's pinned bar offers for its checkout: Sell for the token in gold, Keep and Sell for USDC quiet. */
 export type CheckoutBar = {
@@ -90,26 +88,9 @@ export function useCardCheckout({
 }) {
   const router = useRouter();
   const { openConnect, wallet } = useWallet();
-  const after = useCheckoutChoices({ id: session });
-  const s = after.session;
-  const sale = after.tokenSale;
-  const othersCheckout = s !== undefined && wallet !== undefined && s.wallet !== wallet.address;
-  const choices: CardChoices = finding
-    ? { kind: "waiting" }
-    : session && !othersCheckout
-      ? cardChoices(after.journey, card)
-      : { kind: "own" };
-  const kept = choices.kind === "choose" && choices.kept === true;
-
-  const journey = after.journey;
-
-  const sold = choices.kind === "sold";
-  const told = useRef(false);
-  useEffect(() => {
-    if (!sold || told.current) return;
-    told.current = true;
-    onSold();
-  });
+  const after = useCheckoutChoices({ id: session }).card(card, finding);
+  const { choices, words, sold: soldFacts } = after;
+  useEffect(() => after.sync(onSold), [after, onSold]);
 
   const sell = (wants: SellFor) => {
     if (!wallet) return openConnect();
@@ -117,37 +98,18 @@ export function useCardCheckout({
     else after.moves.sell();
   };
 
-  const canDecide = choices.kind === "choose" && choices.canDecide && !after.wrongWallet;
-  // A sale underway no longer reads what the token sale offers: its absence then says nothing about the token.
-  const selling = choices.kind === "selling" || choices.kind === "sold" || after.busy === "selling";
-  // Sold, the bar stays (nothing pressable) until the screen has read the Card again and shows the sale.
+  const notice =
+    typeof words.notice === "object"
+      ? shortSwapNotice({
+          ...words.notice,
+          token: after.token && { symbol: after.token.symbol, image: after.token.image },
+        })
+      : words.notice;
   const bar: CheckoutBar | undefined =
     choices.kind !== "own"
       ? {
-          canDecide: canDecide && !after.busy,
-          busy: selling ? "selling" : after.busy === "keeping" ? "keeping" : undefined,
-          tokenSale: sale && {
-            token: { symbol: sale.symbol, image: sale.image },
-            amount: sale.about.amount,
-            decimals: sale.about.decimals,
-          },
-          forToken: s?.destination != null,
-          noTokenSale: !finding && !sale && !selling && after.tokenSaleSettled,
-          keepOffered: !finding && s?.state !== "kept",
-          intent: after.chosen,
-          note:
-            selling && !sale
-              ? undefined
-              : saleNote(s?.destination, sale, after.twoApprovals, after.creatorCan),
-          notice:
-            after.wrongWalletNotice ??
-            after.notice ??
-            after.saleNotice ??
-            (choices.kind === "waiting"
-              ? "Reading your Pack's checkout…"
-              : s && !after.secret && choices.kind === "choose"
-                ? NO_SECRET
-                : undefined),
+          ...words.bar,
+          notice,
           recover: after.recover,
           onKeep: () => {
             if (!wallet) return openConnect();
@@ -157,32 +119,9 @@ export function useCardCheckout({
           },
           onSell: () => sell("usdc"),
           onSellForToken: () => sell("token"),
-          keepFirst: async () => kept || (canDecide && after.keep()),
+          keepFirst: after.keepFirst,
         }
       : undefined;
-
-  // The sold screen's facts: what the sale paid, what she got, and the token page she rips on next.
-  const soldFacts =
-    choices.kind === "sold"
-      ? soldSale({
-          journey,
-          chosen: after.chosen,
-          token:
-            after.token && s?.destination
-              ? {
-                  mint: s.destination,
-                  symbol: after.token.symbol,
-                  name: after.token.name,
-                  ...(after.token.image ? { image: after.token.image } : {}),
-                }
-              : undefined,
-        })
-      : undefined;
-
-  // Kept with the Card's Sold history, so it says what this screen says.
-  useEffect(() => {
-    if (soldFacts && s?.wallet) recordSaleFacts(browserStore(), s.wallet, card, soldFacts);
-  }, [soldFacts, s?.wallet, card]);
 
   // The swap still to approve: drawn on the sold screen, under what the sale paid.
   const swap: SwapStep | undefined =
@@ -191,10 +130,8 @@ export function useCardCheckout({
           symbol: after.token?.symbol ?? "the token",
           image: after.token?.image,
           decimals: after.token?.decimals,
-          quote: after.quote,
-          busy: after.busy,
-          notice: after.wrongWalletNotice ?? after.notice,
-          paused: after.wrongWallet !== undefined,
+          ...words.swap,
+          notice,
           on: after.moves,
         }
       : undefined;

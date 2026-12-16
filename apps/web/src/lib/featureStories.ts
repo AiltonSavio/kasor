@@ -21,24 +21,6 @@ export function tokenSteps(): GuideStep[] {
   ];
 }
 
-export function predictionSteps(): GuideStep[] {
-  return [
-    { title: "Pick a side", figure: scene("predictions-1", "Yes pays $1 · No pays $0") },
-    {
-      title: "Pay its price",
-      detail:
-        "The price is the chance the market gives it: 62¢ is 62%. A small fee comes out of each bet, and a large bet moves the price as it buys. The bet screen shows what yours pays before you approve it.",
-      figure: scene("predictions-2", "Yes 62¢ · No 38¢ a share"),
-    },
-    { title: "The right side pays", figure: scene("predictions-3", "10 Yes shares pay $10 if Yes") },
-    {
-      title: "Claim your winnings",
-      detail: "Once the market closes and its result is in, claim on the bet's own screen.",
-      figure: scene("predictions-4", "$10 for 10 Yes shares"),
-    },
-  ];
-}
-
 export function splitSteps(): GuideStep[] {
   return [
     { title: "Split a pack, one Card", figure: scene("split-1", "$25 pack → 4 seats") },

@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { OutcomeTone } from "@/lib/predict/outcome";
 import { focusQuietly } from "@/lib/quietFocus";
 import { type RunState, runDots, runStepNames, runWords } from "@/lib/runWait";
 import type { DotState } from "@/lib/wait";
@@ -37,7 +36,7 @@ type Shown = {
   line: string;
   hint?: string;
   plate?: string;
-  tone: OutcomeTone;
+  tone: "neutral";
   figures?: string[];
   owedSplit?: string;
   approving: boolean;
@@ -207,7 +206,6 @@ const RUN_LABEL: Record<RunState["run"], string> = {
   giveup: "Giving up your Card",
   collect: "Collecting your share",
   close: "Closing your trade",
-  claim: "Claiming your winnings",
 };
 
 function useStuck(approving: boolean): boolean {

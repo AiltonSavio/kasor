@@ -1,8 +1,9 @@
 import { type Address, address, getTransactionDecoder } from "@solana/kit";
-import type { Network } from "@/lib/config";
+import { NETWORKS, type Network } from "@/lib/config";
 import { parseLookupTable } from "@/lib/lookupTable";
 import { parseSaleQuote, type SaleSwapDeps, SaleSwapUnfit, saleSwapBytes } from "@/lib/saleSwap";
 import { quoteBuy, swapInstructions } from "@/lib/tokenSwap";
+import { type SolCheck, SolCheckFailed } from "./issueFunds";
 import type { CheckoutSwaps } from "./routes";
 
 type Rpc = <T>(method: string, params: unknown[]) => Promise<T>;
@@ -10,6 +11,7 @@ type Rpc = <T>(method: string, params: unknown[]) => Promise<T>;
 /** What a sale-with-swap is built from on a server: its RPC, Collector Crypt's Quote and Kasor's sale table. */
 export type SaleIssueDeps = {
   network: Network;
+  sol?: SolCheck;
   rpc: Rpc;
   /** Collector Crypt's answer to `POST /api/buyback` for `seller` selling `card` itself. */
   buybackQuote: (seller: string, card: string) => Promise<{ status: number; body: unknown }>;
@@ -27,7 +29,8 @@ export type SaleIssueDeps = {
  * unsigned before anyone is asked to sign it: one the chain would refuse is answered as not fitting, so the sale falls
  * back to two approvals instead of a failed one.
  */
-export function saleIssuer(deps: SaleIssueDeps): NonNullable<CheckoutSwaps["issueSale"]> {
+export function saleIssuer(deps: SaleIssueDeps) {
+  const nonCore = new Map<string, number>();
   const { rpc, network } = deps;
   const now = () => Math.floor((deps.now?.() ?? Date.now()) / 1000);
   const log = deps.log ?? ((line) => console.warn(JSON.stringify(line)));
@@ -36,7 +39,14 @@ export function saleIssuer(deps: SaleIssueDeps): NonNullable<CheckoutSwaps["issu
     now,
     saleQuote: async (card, seller) => {
       const answer = await deps.buybackQuote(seller, card);
-      return parseSaleQuote(answer.status, answer.body, { network, now: now() });
+      const quote = parseSaleQuote(answer.status, answer.body, { network, now: now() });
+      // The purchase record has no standard. Use the provider's answer only while its Quote is live.
+      if (quote.standard && quote.standard !== "core") {
+        const at = now();
+        for (const [key, until] of nonCore) if (until <= at) nonCore.delete(key);
+        nonCore.set(card, quote.expiresAt);
+      }
+      return quote;
     },
     swapNetwork: "mainnet",
     quoteBuy: (input) => quoteBuy(input),
@@ -69,10 +79,24 @@ export function saleIssuer(deps: SaleIssueDeps): NonNullable<CheckoutSwaps["issu
       };
     },
   };
-  return async ({ wallet, card, mint }) => {
+  const issue: NonNullable<CheckoutSwaps["issueSale"]> = async ({ wallet, card, mint }) => {
+    // A sale kept in USDC has an exact output and contributes no conversion instructions.
+    const usdc: SaleSwapDeps = {
+      ...chain,
+      swapNetwork: network,
+      quoteBuy: async ({ usdc }) => ({
+        mode: "ExactIn",
+        spendMax: usdc,
+        receiveMin: usdc,
+        outAmount: usdc,
+        impact: 0,
+        raw: null,
+      }),
+      swapInstructions: async () => ({ instructions: [], computeUnits: 0, unitPrice: 0n, tables: [] }),
+    };
     const built = await (deps.build ?? saleSwapBytes)(
       { card: address(card), seller: address(wallet), mint },
-      chain,
+      mint === NETWORKS[network].usdcMint ? usdc : chain,
     );
     const wire = Buffer.from(built.bytes).toString("base64");
     const [fee, run] = await Promise.all([
@@ -88,6 +112,13 @@ export function saleIssuer(deps: SaleIssueDeps): NonNullable<CheckoutSwaps["issu
     if (fee.value === null || !Number.isSafeInteger(fee.value) || fee.value < 0)
       throw new Error("Network fee unavailable");
     if (run.value.err) {
+      // A fee payer short of SOL can fail simulation before any sale instruction executes.
+      if (deps.sol) {
+        const inputs = { bytes: built.bytes, fee: fee.value };
+        const result = await deps.sol(wallet, inputs.bytes, inputs.fee).catch(() => undefined);
+        if (!result) throw new SolCheckFailed(inputs);
+        if (result.balance < result.need) throw new SolCheckFailed(inputs, result.need);
+      }
       log({
         level: "warn",
         msg: "sale-swap-would-fail",
@@ -109,4 +140,5 @@ export function saleIssuer(deps: SaleIssueDeps): NonNullable<CheckoutSwaps["issu
       quoteExpiresAt: built.quoteExpiresAt,
     };
   };
+  return Object.assign(issue, { knownNonCore: (card: string) => (nonCore.get(card) ?? 0) > now() });
 }

@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -46,19 +46,19 @@ describe("a server's settings file, read for the Worker", () => {
         "PACK_SPLIT_SERVER_KEY_FILE",
         "PACK_SPLIT_RECORDS_FILE",
         "PACK_SPLIT_LOOKUP_TABLE",
-        "NEXT_PUBLIC_PM_CREATOR",
-        "PM_LOOKUP_TABLE",
+        "NEXT_PUBLIC_NETWORK",
+        "PNFT_LOOKUP_TABLE",
         "ALERT_WEBHOOK_URL",
       ],
       {
         PURCHASE_DB_FILE: "/x.sqlite",
         PACK_SPLIT_SERVER_KEY_FILE: "/k.json",
-        PM_LOOKUP_TABLE: "T",
-        NEXT_PUBLIC_PM_CREATOR: "C",
+        PNFT_LOOKUP_TABLE: "T",
+        NEXT_PUBLIC_NETWORK: "devnet",
       },
       "devnet",
     );
-    expect(secrets).toEqual({ PM_LOOKUP_TABLE: "T" });
+    expect(secrets).toEqual({ PNFT_LOOKUP_TABLE: "T" });
     expect(left).toEqual([
       "PURCHASE_DB_FILE",
       "REFERRAL_DB_FILE",
@@ -66,9 +66,24 @@ describe("a server's settings file, read for the Worker", () => {
       "PACK_SPLIT_SERVER_KEY_FILE",
       "PACK_SPLIT_RECORDS_FILE",
       "PACK_SPLIT_LOOKUP_TABLE",
-      "NEXT_PUBLIC_PM_CREATOR",
+      "NEXT_PUBLIC_NETWORK",
       "ALERT_WEBHOOK_URL",
     ]);
+  });
+
+  it("turns the partner key file into the secret CC_PARTNER_KEY, its text without the line end", () => {
+    const keyFile = join(dir(), "partner.key");
+    writeFileSync(keyFile, "pk-partner-value-333\n");
+    const { secrets } = workerSecrets(["CC_PARTNER_KEY_FILE"], { CC_PARTNER_KEY_FILE: keyFile }, "mainnet");
+    expect(secrets).toEqual({ CC_PARTNER_KEY: "pk-partner-value-333" });
+  });
+
+  it("refuses an empty partner key file, naming the file", () => {
+    const keyFile = join(dir(), "partner.key");
+    writeFileSync(keyFile, "\n");
+    expect(() => workerSecrets(["CC_PARTNER_KEY_FILE"], { CC_PARTNER_KEY_FILE: keyFile }, "mainnet")).toThrow(
+      `${keyFile} is empty`,
+    );
   });
 
   it("gives the mainnet Worker no drip funder", () => {
@@ -105,5 +120,20 @@ describe("the search of a build for a secret", () => {
       { name: "ATTESTOR_KEY", file: join(out, "a.js") },
       { name: "RPC_UPSTREAM_URL", file: join(out, "b.js") },
     ]);
+  });
+
+  it("finds the partner key", () => {
+    const out = dir();
+    writeFileSync(join(out, "e.js"), 'h={"x-api-key":"pk-partner-value-333"}');
+    expect(findValues([out], { CC_PARTNER_KEY: "pk-partner-value-333" })).toEqual([
+      { name: "CC_PARTNER_KEY", file: join(out, "e.js") },
+    ]);
+  });
+
+  it("searches a build that holds a link to a file that is not there, and still finds a key beside it", () => {
+    const d = dir();
+    symlinkSync(join(d, "absent-optional-package"), join(d, "sharp-link"));
+    writeFileSync(join(d, "chunk.js"), "const k = 'sk-value-0123456789abcdef';");
+    expect(findValues([d], { A_KEY: "sk-value-0123456789abcdef" }).map((f) => f.name)).toEqual(["A_KEY"]);
   });
 });

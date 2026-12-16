@@ -85,6 +85,8 @@ export function RipOverlay({
         sealPath={active.sealPath}
         sealImage={active.sealImage}
         sealName={active.sealName}
+        ribbon={active.ribbon}
+        back={active.back}
         price={active.pack.price}
         category={active.pack.category.label}
         accent={accentFor(active.pack.price)}
@@ -92,6 +94,7 @@ export function RipOverlay({
         landingReady={target !== "waiting"}
         expectImage={active.reveal?.card.imageUrl ?? active.image}
         stage={active.stage}
+        problem={active.reveal ? undefined : active.problem}
         walletName={active.walletName}
         from={active.from?.rect}
         reducedMotion={reduced}

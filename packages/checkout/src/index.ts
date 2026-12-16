@@ -9,10 +9,23 @@ import {
 } from "./protocol";
 
 export {
+  type CheckoutColors,
+  type CheckoutLook,
   type CheckoutStatus,
+  COLOR_NAMES,
+  colorsProblem,
+  contrast,
   type Deposit,
+  IMAGE_FIELDS,
+  imageSize,
+  LOOK_FIELDS,
+  LOOK_VALUES,
+  MAX_IMAGE_BYTES,
+  MAX_IMAGE_SIDE,
   MESSAGE_TYPE,
+  MIN_CONTRAST,
   RETURN_PARAMS,
+  readLook,
   returnWith,
   type WindowMessage,
   windowUrl,

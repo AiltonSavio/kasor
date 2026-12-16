@@ -34,21 +34,6 @@ fn refused_valid(s: &mut Setup, reason: &str, what: &str) {
 }
 
 #[test]
-fn a_memo_over_256_bytes_is_refused() {
-    for (len, ok) in [(256, true), (257, false)] {
-        let mut s = setup();
-        let mut a = Attempt::valid(&s);
-        a.quote.memo = "m".repeat(len);
-        a.signed.quote.memo = "m".repeat(len);
-        if ok {
-            run(&mut s, &a).unwrap();
-        } else {
-            refused(&mut s, &a, "MemoTooLong", "long memo");
-        }
-    }
-}
-
-#[test]
 fn the_card_is_checked_again_at_the_draw() {
     let mut s = setup();
     let freeze_at = 179 + 1;

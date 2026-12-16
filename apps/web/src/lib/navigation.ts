@@ -13,21 +13,16 @@ export const DESTINATIONS: readonly Destination[] = [
 ];
 
 const TAB_OF: Record<Route["name"], Tab | undefined> = {
-  home: "packs",
-  pack: "packs",
+  home: undefined,
+  "token-page": "packs",
   "split-pack": "packs",
-  "pack-or-pump": "packs",
   split: "packs",
-  tokens: "packs",
+  tokens: undefined,
   token: "packs",
   "token-buy": "packs",
-  predictions: undefined,
-  positions: undefined,
-  market: undefined,
   cards: "cards",
   card: "cards",
   ticket: "cards",
-  bet: "cards",
   "creator-pages": "tokens",
   "creator-studio": "tokens",
   "check-wallet": undefined,
@@ -38,7 +33,7 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
   unknown: undefined,
 };
 
-const ROOT_OF: Record<Tab, Route["name"]> = { packs: "home", cards: "cards", tokens: "creator-pages" };
+const ROOT_OF: Record<Tab, Route["name"]> = { packs: "token-page", cards: "cards", tokens: "creator-pages" };
 
 export function tabOf(path: string): Tab | undefined {
   return TAB_OF[parseRoute(path).name];
@@ -55,13 +50,7 @@ export function showsSiteChrome(path: string): boolean {
 
 export function showsDevnetFunds(path: string): boolean {
   const route = parseRoute(path).name;
-  return (
-    showsSiteChrome(path) &&
-    route !== "check-wallet" &&
-    route !== "predictions" &&
-    route !== "positions" &&
-    route !== "market"
-  );
+  return showsSiteChrome(path) && route !== "check-wallet";
 }
 
 export type NavItem = Destination & { current: "page" | "true" | undefined };

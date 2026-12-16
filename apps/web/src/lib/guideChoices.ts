@@ -35,7 +35,7 @@ function firstCaption(story: StoryId): string {
 
 /** The stories for what the page offers: the token story and Rip always, the rest only where the page has them on. */
 export function guideChoices(hidden: Hidden[] = [], offers: GuideOffers = ONLY_RIP): GuideChoice[] {
-  const uses = borrowUseWords([...hidden, "predictions"]);
+  const uses = borrowUseWords(hidden);
   return ROWS.filter(({ needs }) => !needs || offers[needs]).map(({ story, title, art }) => {
     const line =
       story === "borrow" ? `${uses.charAt(0).toUpperCase()}${uses.slice(1)} with it` : firstCaption(story);

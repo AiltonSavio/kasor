@@ -44,7 +44,7 @@ import {
 import { dueSettleMessage, type EmailStore, type Mailer } from "./email";
 import type { Logger } from "./log";
 import { checkRuleSetRevision } from "./pnft-asset";
-import { readProgramHash } from "./program-hash";
+import { ProgramHashWatch } from "./program-hash";
 import { quoteProblem } from "./quote";
 import type { SettleStateStore } from "./settle-state";
 
@@ -201,33 +201,21 @@ export class SettleBot {
     }
   }
 
-  private ccBuybackAsTested: boolean | undefined;
-  private ccBuybackTold: string | undefined;
+  private readonly programHash = new ProgramHashWatch();
 
   private async watchCcBuyback(): Promise<void> {
     const watch = this.deps.ccBuybackWatch;
     if (!watch) return;
     const { chain, logger } = this.deps;
-    let found: string;
-    try {
-      found = await readProgramHash((a) => chain.getAccount(a), (await chain.getConfig()).ccProgram);
-    } catch (error) {
-      logger.warn("cc-buyback-unreadable", { error: describe(error) });
-      if (this.ccBuybackAsTested !== undefined) return;
-      found = "unreadable";
-    }
-    this.ccBuybackAsTested = found === watch.expectedHash;
-    if (this.ccBuybackAsTested) {
-      this.ccBuybackTold = undefined;
-      return;
-    }
-    if (this.ccBuybackTold === found) return;
-    this.ccBuybackTold = found;
+    const found = await this.programHash.check(chain, watch.expectedHash, (error) =>
+      logger.warn("cc-buyback-unreadable", { error: describe(error) }),
+    );
+    if (found === undefined) return;
     logger.error("cc-buyback-changed", { expected: watch.expectedHash, found });
     const text =
       found === "unreadable"
-        ? "Kasor: the deployed cc_buyback program could not be read, so the Bot cannot tell whether it is the one the pNFT and legacy Settles were tested against. No pNFT or legacy Loan is settled or forfeited until it can."
-        : `Kasor: the deployed cc_buyback program (SHA-256 ${found}) is not the one the pNFT and legacy Settles were tested against (${watch.expectedHash}). Its policy layout may have changed. No pNFT or legacy Loan is settled or forfeited until the layout is re-checked, both Settles are re-run against it and CC_BUYBACK_PROGRAM_HASH is updated.`;
+        ? "Kasor: the deployed cc_buyback program could not be read, so the Bot cannot tell whether it is the one the pNFT, legacy NFT and compressed Card Settles were tested against. No pNFT, legacy NFT or compressed Card Loan is settled or forfeited until it can; a compressed Loan whose Card is confirmed lost is still closed."
+        : `Kasor: the deployed cc_buyback program (SHA-256 ${found}) is not the one the pNFT, legacy NFT and compressed Card Settles were tested against (${watch.expectedHash}). Its policy layout may have changed. No pNFT, legacy NFT or compressed Card Loan is settled or forfeited (a compressed Loan whose Card is confirmed lost is still closed) until an operator re-checks the layout, re-runs the three Settles against it and updates CC_BUYBACK_PROGRAM_HASH.`;
     try {
       await watch.notify({ event: "cc-buyback-changed", text });
     } catch (error) {
@@ -391,7 +379,7 @@ export class SettleBot {
       compressedLookupTable: this.deps.compressedLookupTable === true,
       ccBuyback: !this.deps.ccBuybackWatch
         ? "unwatched"
-        : this.ccBuybackAsTested
+        : this.programHash.asTested
           ? "as-tested"
           : "not-as-tested",
     };

@@ -7,7 +7,16 @@
 // BOARD_MIN_PAYOUT_USDC (default 1) is the least a wallet is paid in one round. BOARD_STATE_DIR (default
 // ~/.local/state/kasor/operator-board/<network>) keeps the payouts sent, so one sent but not yet recorded is never
 // paid again, and the rows already checked.
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -34,7 +43,9 @@ const flag = (name: string) => {
 };
 const PORT = Number(flag("port") ?? env.BOARD_PORT ?? 4750);
 const KASOR_URL = env.KASOR_URL?.replace(/\/$/, "");
-const KEY = env.CHECKOUT_RECORD_KEY ?? (env.CHECKOUT_RECORD_KEY_FILE && readFileSync(env.CHECKOUT_RECORD_KEY_FILE, "utf8").trim());
+const KEY =
+  env.CHECKOUT_RECORD_KEY ??
+  (env.CHECKOUT_RECORD_KEY_FILE && readFileSync(env.CHECKOUT_RECORD_KEY_FILE, "utf8").trim());
 const RPC_URL = env.BOARD_RPC_URL;
 if (!KASOR_URL || !KEY || !RPC_URL) {
   console.error("Set KASOR_URL, CHECKOUT_RECORD_KEY (or CHECKOUT_RECORD_KEY_FILE) and BOARD_RPC_URL.");
@@ -51,7 +62,12 @@ const CHECKED = join(STATE, "checked.json");
 const rpc = jsonRpc(RPC_URL);
 const chain = {
   status: async (signature: string) =>
-    (await rpc<{ value: ChainStatus[] }>("getSignatureStatuses", [[signature], { searchTransactionHistory: true }])).value[0],
+    (
+      await rpc<{ value: ChainStatus[] }>("getSignatureStatuses", [
+        [signature],
+        { searchTransactionHistory: true },
+      ])
+    ).value[0],
   finalizedHeight: async () => BigInt(await rpc<number>("getBlockHeight", [{ commitment: "finalized" }])),
 };
 
@@ -79,9 +95,16 @@ const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
   turn = next.catch(() => undefined);
   return next;
 };
-const readJson = <T>(file: string, empty: T): T => (existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as T) : empty);
+const readJson = <T>(file: string, empty: T): T =>
+  existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as T) : empty;
 
-type Sent = { signature: string; payer: string; lines: { wallet: string; amount: string }[]; lastValidBlockHeight: string; at: number };
+type Sent = {
+  signature: string;
+  payer: string;
+  lines: { wallet: string; amount: string }[];
+  lastValidBlockHeight: string;
+  at: number;
+};
 const sent = (): Sent[] =>
   existsSync(SENT)
     ? readFileSync(SENT, "utf8")
@@ -113,7 +136,11 @@ type Record_ = {
   payouts: { signature: string; payee: string; amount: string; recordedAt: number }[];
   paid: Record<string, string>;
 };
-type Feed = { sales: OperatorSale[]; pages: OperatorPage[]; blocked: { target: string; by: "setting" | "operator" }[] };
+type Feed = {
+  sales: OperatorSale[];
+  pages: OperatorPage[];
+  blocked: { target: string; by: "setting" | "operator" }[];
+};
 
 const readTx = async (signature: string | null) =>
   signature ? saleFromTransaction(await rpc("getTransaction", [signature, READ_TX]), USDC_MINT) : undefined;
@@ -123,7 +150,8 @@ async function faultsOf(rows: OwnerRipRecord[]): Promise<Map<string, string>> {
   const faults = new Map<string, string>();
   for (const purchase of repeated(rows)) faults.set(purchase, "another row names the same payment or sale");
   const todo = rows.filter((r) => !faults.has(r.purchase));
-  const keyOf = (r: OwnerRipRecord) => [r.purchase, r.wallet, r.price, r.paymentSignature, r.saleSignature ?? ""].join(":");
+  const keyOf = (r: OwnerRipRecord) =>
+    [r.purchase, r.wallet, r.price, r.paymentSignature, r.saleSignature ?? ""].join(":");
   let next = 0;
   await Promise.all(
     Array.from({ length: 4 }, async () => {
@@ -139,7 +167,10 @@ async function faultsOf(rows: OwnerRipRecord[]): Promise<Map<string, string>> {
           if (result.ok) checked.add(keyOf(row));
           else faults.set(row.purchase, result.fault);
         } catch (error) {
-          faults.set(row.purchase, `the chain could not be read (${error instanceof Error ? error.message : error})`);
+          faults.set(
+            row.purchase,
+            `the chain could not be read (${error instanceof Error ? error.message : error})`,
+          );
         }
       }
     }),
@@ -165,7 +196,10 @@ async function unsettled(recorded: Set<string>): Promise<{ open: Sent[]; reporte
       markDead(s.signature);
       continue;
     }
-    if (fate === "paid" && (await kasor("/api/internal/checkout-payouts", { signature: s.signature })).status === 200) {
+    if (
+      fate === "paid" &&
+      (await kasor("/api/internal/checkout-payouts", { signature: s.signature })).status === 200
+    ) {
       reported = true;
       continue;
     }
@@ -176,7 +210,13 @@ async function unsettled(recorded: Set<string>): Promise<{ open: Sent[]; reporte
 
 const sum = (values: bigint[]) => values.reduce((a, b) => a + b, 0n);
 const tallies = (group: Record<string, Tally>) =>
-  Object.entries(group).map(([key, t]) => ({ key, packs: t.packs, volume: String(t.volume), sold: t.sold, soldFor: String(t.soldFor) }));
+  Object.entries(group).map(([key, t]) => ({
+    key,
+    packs: t.packs,
+    volume: String(t.volume),
+    sold: t.sold,
+    soldFor: String(t.soldFor),
+  }));
 
 async function board(payer?: string) {
   const read = async () => {
@@ -185,7 +225,9 @@ async function board(payer?: string) {
       kasor<Feed>("/api/internal/operator"),
     ]);
     if (record.status !== 200 || feed.status !== 200)
-      throw new Error(`Kasor's server answered ${record.status} and ${feed.status}: is the key this server's?`);
+      throw new Error(
+        `Kasor's server answered ${record.status} and ${feed.status}: is the key this server's?`,
+      );
     return { ...record.body, ...feed.body };
   };
   let now = await read();
@@ -210,26 +252,37 @@ async function board(payer?: string) {
       accounts.slice(i, i + 100),
       { commitment: "confirmed", dataSlice: { offset: 0, length: 0 } },
     ]);
-    answer.value.forEach((account, at) => account && held.add(wallets[i + at]));
+    for (const [at, account] of answer.value.entries()) if (account) held.add(wallets[i + at]);
   }
-  const partners: (Partner & { pages: { id: string; title: string; rips: number; share: string }[] })[] = wallets.map((wallet) => {
-    const rows = ownerRips.filter((r) => r.owner === wallet);
-    const byPage = new Map<string, { rips: number; share: bigint }>();
-    for (const r of rows) {
-      const page = byPage.get(r.page) ?? { rips: 0, share: 0n };
-      byPage.set(r.page, { rips: page.rips + 1, share: page.share + BigInt(r.share) });
-    }
-    return {
-      wallet,
-      owed: sum(rows.filter((r) => !faults.has(r.purchase)).map((r) => BigInt(r.share))),
-      unverified: sum(rows.filter((r) => faults.has(r.purchase)).map((r) => BigInt(r.share))),
-      paid: BigInt(paid[wallet] ?? 0),
-      inFlight: sum(inFlight.flatMap((s) => s.lines.filter((l) => l.wallet === wallet).map((l) => BigInt(l.amount)))),
-      hasUsdcAccount: held.has(wallet),
-      switchedOff: off.has(wallet) || rows.some((r) => off.has(r.page)) || pages.some((p) => p.owner === wallet && off.has(p.mint)),
-      pages: [...byPage].map(([id, p]) => ({ id, title: nameOf(id), rips: p.rips, share: String(p.share) })),
-    };
-  });
+  const partners: (Partner & { pages: { id: string; title: string; rips: number; share: string }[] })[] =
+    wallets.map((wallet) => {
+      const rows = ownerRips.filter((r) => r.owner === wallet);
+      const byPage = new Map<string, { rips: number; share: bigint }>();
+      for (const r of rows) {
+        const page = byPage.get(r.page) ?? { rips: 0, share: 0n };
+        byPage.set(r.page, { rips: page.rips + 1, share: page.share + BigInt(r.share) });
+      }
+      return {
+        wallet,
+        owed: sum(rows.filter((r) => !faults.has(r.purchase)).map((r) => BigInt(r.share))),
+        unverified: sum(rows.filter((r) => faults.has(r.purchase)).map((r) => BigInt(r.share))),
+        paid: BigInt(paid[wallet] ?? 0),
+        inFlight: sum(
+          inFlight.flatMap((s) => s.lines.filter((l) => l.wallet === wallet).map((l) => BigInt(l.amount))),
+        ),
+        hasUsdcAccount: held.has(wallet),
+        switchedOff:
+          off.has(wallet) ||
+          rows.some((r) => off.has(r.page)) ||
+          pages.some((p) => p.owner === wallet && off.has(p.mint)),
+        pages: [...byPage].map(([id, p]) => ({
+          id,
+          title: nameOf(id),
+          rips: p.rips,
+          share: String(p.share),
+        })),
+      };
+    });
   const plan = payoutPlan(partners, { minimum: MINIMUM, payer });
   const analytics = analyse(sales, PACK_FEE_BPS);
   const view = {
@@ -258,10 +311,22 @@ async function board(payer?: string) {
       skipped: plan.skipped.find((l) => l.wallet === p.wallet)?.why ?? null,
     })),
     apps: Object.entries(owedApps).map(([app, t]) => ({ app, rips: t.rips, share: t.share })),
-    faults: ownerRips.filter((r) => faults.has(r.purchase)).map((r) => ({ purchase: r.purchase, owner: r.owner, page: r.page, share: r.share, fault: faults.get(r.purchase) })),
+    faults: ownerRips
+      .filter((r) => faults.has(r.purchase))
+      .map((r) => ({
+        purchase: r.purchase,
+        owner: r.owner,
+        page: r.page,
+        share: r.share,
+        fault: faults.get(r.purchase),
+      })),
     payouts,
     inFlight,
-    pages: pages.map((p) => ({ ...p, title: p.title || p.mint, off: [p.id, p.owner, p.mint].flatMap((t) => blocked.filter((b) => b.target === t)) })),
+    pages: pages.map((p) => ({
+      ...p,
+      title: p.title || p.mint,
+      off: [p.id, p.owner, p.mint].flatMap((t) => blocked.filter((b) => b.target === t)),
+    })),
     totals: {
       owed: String(sum(partners.map((p) => p.owed))),
       paid: String(sum(partners.map((p) => p.paid))),
@@ -284,17 +349,36 @@ async function build(payer: string) {
     { commitment: "confirmed" },
   ]).catch(() => null);
   if (BigInt(balance?.value.amount ?? 0) < total)
-    return { error: `This wallet holds ${Number(balance?.value.amount ?? 0) / 10 ** USDC_DECIMALS} USDC and the round pays ${Number(total) / 10 ** USDC_DECIMALS}.` };
-  const { value: latest } = await rpc<{ value: { blockhash: string; lastValidBlockHeight: number } }>("getLatestBlockhash", [
-    { commitment: "confirmed" },
-  ]);
+    return {
+      error: `This wallet holds ${Number(balance?.value.amount ?? 0) / 10 ** USDC_DECIMALS} USDC and the round pays ${Number(total) / 10 ** USDC_DECIMALS}.`,
+    };
+  const { value: latest } = await rpc<{ value: { blockhash: string; lastValidBlockHeight: number } }>(
+    "getLatestBlockhash",
+    [{ commitment: "confirmed" }],
+  );
   built = new Map();
   const rounds = [];
   for (const [i, lines] of inRounds(plan.pay).entries()) {
-    const tx = await buildPayout({ payer, lines, usdcMint: USDC_MINT, decimals: USDC_DECIMALS, blockhash: latest.blockhash, lastValidBlockHeight: BigInt(latest.lastValidBlockHeight) });
+    const tx = await buildPayout({
+      payer,
+      lines,
+      usdcMint: USDC_MINT,
+      decimals: USDC_DECIMALS,
+      blockhash: latest.blockhash,
+      lastValidBlockHeight: BigInt(latest.lastValidBlockHeight),
+    });
     const id = `${latest.blockhash}-${i}`;
-    built.set(id, { messageBytes: new Uint8Array(tx.messageBytes), payer, lines, lastValidBlockHeight: BigInt(latest.lastValidBlockHeight) });
-    rounds.push({ id, wire: tx.wire, lines: lines.map((l) => ({ wallet: l.wallet, amount: String(l.amount) })) });
+    built.set(id, {
+      messageBytes: new Uint8Array(tx.messageBytes),
+      payer,
+      lines,
+      lastValidBlockHeight: BigInt(latest.lastValidBlockHeight),
+    });
+    rounds.push({
+      id,
+      wire: tx.wire,
+      lines: lines.map((l) => ({ wallet: l.wallet, amount: String(l.amount) })),
+    });
   }
   return { rounds };
 }
@@ -304,7 +388,8 @@ async function send(id: string, signedBase64: string) {
   if (!round) return { error: "This round was replaced by a newer one. Build it again." };
   const wire = new Uint8Array(getBase64Encoder().encode(signedBase64));
   const signatureBytes = signedPayout(wire, round.messageBytes, round.payer);
-  if (!signatureBytes) return { error: "The wallet did not sign the round as it was built. Nothing was sent." };
+  if (!signatureBytes)
+    return { error: "The wallet did not sign the round as it was built. Nothing was sent." };
   built.delete(id);
   const signature = getBase58Decoder().decode(signatureBytes);
   // The round is sent only if the record, read again now, still owes every wallet in it exactly this: a page switched
@@ -338,10 +423,16 @@ async function send(id: string, signedBase64: string) {
     };
   }
   for (let look = 0; look < 60; look++) {
-    const fate = await payoutFate({ signature, lastValidBlockHeight: round.lastValidBlockHeight }, chain).catch(() => "open" as const);
+    const fate = await payoutFate(
+      { signature, lastValidBlockHeight: round.lastValidBlockHeight },
+      chain,
+    ).catch(() => "open" as const);
     if (fate === "never") {
       markDead(signature);
-      return { signature, error: "It did not land and no longer can. Nothing was paid; build the round again." };
+      return {
+        signature,
+        error: "It did not land and no longer can. Nothing was paid; build the round again.",
+      };
     }
     if (fate === "paid") {
       const reported = await kasor("/api/internal/checkout-payouts", { signature });
@@ -377,12 +468,16 @@ const answer = (response: ServerResponse, status: number, value: unknown) => {
 const ownPage = (request: IncomingMessage) => {
   const hosts = [`localhost:${PORT}`, `127.0.0.1:${PORT}`];
   const origin = request.headers.origin;
-  return hosts.includes(request.headers.host ?? "") && (origin === undefined || hosts.some((h) => origin === `http://${h}`));
+  return (
+    hosts.includes(request.headers.host ?? "") &&
+    (origin === undefined || hosts.some((h) => origin === `http://${h}`))
+  );
 };
 
 createServer(async (request, response) => {
   try {
-    if (!ownPage(request)) return answer(response, 403, { error: "This board answers only its own page on this machine." });
+    if (!ownPage(request))
+      return answer(response, 403, { error: "This board answers only its own page on this machine." });
     const url = new URL(request.url ?? "/", `http://localhost:${PORT}`);
     if (request.method === "GET" && url.pathname === "/") {
       response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
@@ -395,9 +490,17 @@ createServer(async (request, response) => {
     const asked = await body(request);
     if (url.pathname === "/api/payout/build" && typeof asked.payer === "string")
       return answer(response, 200, await inTurn(() => build(asked.payer as string)));
-    if (url.pathname === "/api/payout/send" && typeof asked.id === "string" && typeof asked.signed === "string")
+    if (
+      url.pathname === "/api/payout/send" &&
+      typeof asked.id === "string" &&
+      typeof asked.signed === "string"
+    )
       return answer(response, 200, await inTurn(() => send(asked.id as string, asked.signed as string)));
-    if (url.pathname === "/api/switch" && typeof asked.target === "string" && typeof asked.blocked === "boolean") {
+    if (
+      url.pathname === "/api/switch" &&
+      typeof asked.target === "string" &&
+      typeof asked.blocked === "boolean"
+    ) {
       const switched = await inTurn(() =>
         kasor("/api/internal/operator", { target: asked.target, blocked: asked.blocked }),
       );

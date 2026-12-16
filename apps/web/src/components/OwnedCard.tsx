@@ -9,9 +9,10 @@ import { packOf } from "@/lib/cardData";
 import type { LimitsRead } from "@/lib/chain";
 import { readWalletPayout } from "@/lib/claimRead";
 import { NETWORK } from "@/lib/config";
+import { useCapabilities } from "@/lib/data/capabilities";
 import { cardLoanRead } from "@/lib/data/cards";
-import { SHOWN_FOR, walletChanged } from "@/lib/data/client";
-import { borrowingAvailableRead, loanLimitsRead } from "@/lib/data/limits";
+import { walletChanged } from "@/lib/data/client";
+import { loanLimitsRead } from "@/lib/data/limits";
 import { usePackList } from "@/lib/data/packs";
 import { askOtherTabsToReadPurchases, usePurchases } from "@/lib/data/purchases";
 import { describeError, SalePriceChanged } from "@/lib/errorWords";
@@ -52,10 +53,8 @@ import { useReceipt } from "./useReceipt";
 import { useSecondTick } from "./useSecondTick";
 import { useWallet } from "./WalletContext";
 
-// Drawn only after the Player opens a ticket or confirms a bet, so a Card opens without their code.
 const TradeTicket = lazy(() => import("./TradeTicket").then((m) => ({ default: m.TradeTicket })));
 const SeatTicket = lazy(() => import("./SeatTicket").then((m) => ({ default: m.SeatTicket })));
-const BetConfirm = lazy(() => import("./BetConfirm").then((m) => ({ default: m.BetConfirm })));
 const SoldCard = lazy(() => import("./SoldCard").then((m) => ({ default: m.SoldCard })));
 
 export function OwnedCard({
@@ -65,11 +64,12 @@ export function OwnedCard({
   onPressUsed,
   checkingTicket,
   borrowable,
+  standard,
+  liveRefusal,
   depositedWhenOpened = false,
   onChanged,
   onLoanOpen,
   onWaiting,
-  bets,
   checkout,
   lending,
   origin,
@@ -79,8 +79,9 @@ export function OwnedCard({
   pressedAt?: bigint;
   onPressUsed?: () => void;
   checkingTicket?: boolean;
-  bets?: React.ReactNode;
   borrowable: boolean;
+  standard?: import("@/lib/loans").CardStandard;
+  liveRefusal?: string;
   /** Whether the Card was in its Custody when the screen read it: shown until the Borrow session has read the Loan. */
   depositedWhenOpened?: boolean;
   onChanged: () => void | Promise<void>;
@@ -168,12 +169,7 @@ export function OwnedCard({
 
   const [readingTerms, setReadingTerms] = useState(false);
   const hidden = useHidden();
-  const borrowingOff =
-    useQuery({
-      ...borrowingAvailableRead(),
-      staleTime: SHOWN_FOR.yours,
-      refetchInterval: SHOWN_FOR.yoursInBackground,
-    }).data === false;
+  const borrowingOff = useCapabilities()?.borrowing !== true;
   const openTicket = async (choice?: TicketSelection, replace = false) => {
     if (!wallet) return openConnect();
     if (readingTerms) return;
@@ -347,7 +343,6 @@ export function OwnedCard({
   const waiting =
     held !== undefined ||
     borrowing.at === "running" ||
-    borrowing.at === "asking" ||
     borrowing.at === "done" ||
     (borrowing.at === "stopped" && borrowing.borrowed);
   const reportWaiting = useEffectEvent((isWaiting: boolean) => onWaiting?.(isWaiting));
@@ -389,7 +384,7 @@ export function OwnedCard({
 
   const ticketBusy = busy || waiting || borrowing.at === "reading";
   const ticketOf = (shown: TicketSelection, terms: LimitsRead, back: () => void = () => undefined) => (
-    <Suspense fallback={<TicketSkeleton reveal={reveal} selection={shown} />}>
+    <Suspense fallback={<TicketSkeleton reveal={reveal} />}>
       {shown.tab === "seat" ? (
         <SeatTicket
           reveal={reveal}
@@ -405,6 +400,7 @@ export function OwnedCard({
         />
       ) : (
         <TradeTicket
+          standard={standard}
           ripAgain={lending.ripAgain}
           reveal={reveal}
           limits={terms.limits}
@@ -415,8 +411,6 @@ export function OwnedCard({
           onSelect={select}
           onBorrow={borrow}
           onBack={back}
-          pressedAt={pressedAt}
-          onPressUsed={onPressUsed}
         />
       )}
     </Suspense>
@@ -425,34 +419,11 @@ export function OwnedCard({
   // The ticket alone and the ticket under the wait share one shape, so the wait fades in over the ticket as it stood.
   if (screen === "wait")
     return (
-      <ScreenUnderWait
-        wait={
-          <>
-            {waitLayer}
-            <Suspense fallback={null}>
-              <BetConfirm
-                confirm={
-                  borrowing.at === "asking"
-                    ? {
-                        figures: borrowing.figures,
-                        answer: (yes: boolean) => session.act(yes ? "yes" : "no"),
-                      }
-                    : undefined
-                }
-              />
-            </Suspense>
-          </>
-        }
-      >
+      <ScreenUnderWait wait={waitLayer}>
         {underWait && limits && isWaiting(borrowing) ? ticketOf(underWait, limits) : null}
       </ScreenUnderWait>
     );
-  if (screen === "checking")
-    return (
-      <CardScreenSkeleton
-        label={`Checking your borrow${hidden.includes("predictions") ? "" : " and bet"} with Solana`}
-      />
-    );
+  if (screen === "checking") return <CardScreenSkeleton label="Checking your borrow with Solana" />;
   if (screen === "ticket" && selection) {
     if (!limits || (!inCustody && arriving) || checkingTicket)
       return limitsFailed ? (
@@ -461,7 +432,7 @@ export function OwnedCard({
           <Button onClick={() => void openTicket(selection, true)}>Try again</Button>
         </main>
       ) : (
-        <TicketSkeleton reveal={reveal} selection={selection} />
+        <TicketSkeleton reveal={reveal} />
       );
     return (
       <ScreenUnderWait wait={null}>
@@ -482,9 +453,10 @@ export function OwnedCard({
         message={
           error ??
           cannotBorrow ??
+          liveRefusal ??
           (borrowingOff ? "Borrowing is unavailable. You can take your Card back." : undefined)
         }
-        onBorrow={borrowingOff ? undefined : () => void openTicket()}
+        onBorrow={borrowingOff || !borrowable ? undefined : () => void openTicket()}
         onTakeBack={giveBack}
       />
     );
@@ -517,8 +489,8 @@ export function OwnedCard({
             : undefined
         }
         borrowRefusal={borrowRefusal}
+        liveRefusal={liveRefusal}
         borrowFor={borrowUses(hidden, lending.ripAgain)}
-        bets={bets}
         checkout={checkout}
       />
     </ActionWait>

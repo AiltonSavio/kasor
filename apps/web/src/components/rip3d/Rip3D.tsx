@@ -72,6 +72,10 @@ export type Rip3DProps = {
   sealPath?: string;
   sealImage?: string;
   sealName?: string;
+  /** False winds no ribbon round the Card. */
+  ribbon?: boolean;
+  /** The picture on the Card's back; null leaves it plain. Unset, the seal's picture is used. */
+  back?: string | null;
   price: number;
   category?: string;
   accent: string;
@@ -82,6 +86,7 @@ export type Rip3DProps = {
   getSlabRect: () => Rect | undefined;
   cardHref?: string;
   stage?: PurchaseStage;
+  problem?: string;
   walletName?: string;
   from?: Rect;
   getRibbon?: () => TapeContent | undefined;
@@ -129,6 +134,7 @@ export function Rip3D(p: Rip3DProps) {
   const shown = useRef(false);
   const [skipped, setSkipped] = useState(false);
   const { price, category, sealImage, sealName, sealPath } = p;
+  const backImage = p.back === undefined ? sealImage : (p.back ?? undefined);
   const cardReady = Boolean(p.card || p.landingReady);
   const paying = !tearableStage(p.stage);
   const waitingForCard = opened || (mode === "fade" && !still && !paying);
@@ -238,7 +244,7 @@ export function Rip3D(p: Rip3DProps) {
         step("code");
         const [face, backLogo] = await Promise.all([
           packFaceUrl({ price, category, sealPath, sealImage, sealName }),
-          sealImage ? tokenLogoImage(sealImage) : undefined,
+          backImage ? tokenLogoImage(backImage) : undefined,
         ]);
         if (cancelled) return;
         step("pack face");
@@ -259,6 +265,7 @@ export function Rip3D(p: Rip3DProps) {
           textures: { packFront: pack.texture, packBack: pack.texture },
           accent: latest.current.accent,
           backLogo,
+          ribbon: latest.current.ribbon !== false,
           getSlabRect: () => latest.current.getSlabRect(),
           getRibbon: () => latest.current.getRibbon?.(),
           font: getComputedStyle(document.body).fontFamily,
@@ -519,7 +526,7 @@ export function Rip3D(p: Rip3DProps) {
       renderer?.dispose();
       renderer?.forceContextLoss();
     };
-  }, [mode, price, category, sealImage, sealName, sealPath, handOver, done, blurStage, skip]);
+  }, [mode, price, category, sealImage, sealName, sealPath, backImage, handOver, done, blurStage, skip]);
 
   const view = { width: vw, height: vh };
   const place = still ? stillPlace(view) : packPlace(view);
@@ -562,7 +569,7 @@ export function Rip3D(p: Rip3DProps) {
     if (openReady) openButton.current?.focus({ preventScroll: true });
   }, [openReady]);
 
-  const { line, progress } = ripWords({
+  const { line: hint, progress } = ripWords({
     stage: p.stage,
     walletName: p.walletName,
     action: stage.hint ? "tear" : mode === "3d" && stage.flatPack ? "preparing" : "none",
@@ -570,6 +577,7 @@ export function Rip3D(p: Rip3DProps) {
     tornForMs: skipped ? LATE_CARD_MS : tornForMs,
     moveLost: p.cardHref !== undefined,
   });
+  const line = p.problem ?? hint;
   const door = stageArt(view);
   const doorArt = STAGE_ARTS[door.art];
   const floorY = place.top + place.height;
@@ -659,7 +667,7 @@ export function Rip3D(p: Rip3DProps) {
       <div ref={chrome} className="rip3d-chrome">
         {line && (
           <div className="rip3d-words" style={{ top: place.top }}>
-            <p className={stage.hint ? "rip3d-line rip3d-hint" : "rip3d-line"}>{line}</p>
+            <p className={stage.hint && !p.problem ? "rip3d-line rip3d-hint" : "rip3d-line"}>{line}</p>
           </div>
         )}
         {progress && (

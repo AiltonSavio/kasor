@@ -1,6 +1,5 @@
 import { KASOR_PROGRAM_ADDRESS } from "@kasor/sdk";
 import { type Address, address } from "@solana/kit";
-import type { PmSettings } from "./pm-swap";
 import { QUOTE_MIN_LIFETIME_SECS } from "./quote";
 
 export class ConfigError extends Error {
@@ -162,6 +161,42 @@ export interface AttestorGate {
   compressedCards: boolean;
 }
 
+type LendingStandards = Pick<AttestorGate, "pnftRuleSetRevision" | "legacyNft" | "compressedCards">;
+
+export type TableRule =
+  | ({ host: "attestor" | "web" } & LendingStandards)
+  | { host: "bot"; pnftRuleSetRevision: number | undefined };
+
+export function tableProblems(
+  tables: { pnftLookupTable?: Address; compressedLookupTable?: Address },
+  rule: TableRule,
+): string[] {
+  const problems: string[] = [];
+  if (rule.pnftRuleSetRevision !== undefined && !tables.pnftLookupTable) {
+    const reason = {
+      bot: "the Bot cannot send a pNFT transaction without our own table",
+      attestor: "a pNFT Draw does not fit in a transaction without our own table",
+      web: "a pNFT transaction does not fit in a packet without our own table",
+    }[rule.host];
+    problems.push(`PNFT_LOOKUP_TABLE is required when PNFT_REVIEWED_RULE_SET_REVISION is set: ${reason}`);
+  }
+  if (rule.host === "bot") return problems;
+  if (rule.legacyNft && !tables.pnftLookupTable) {
+    const unit = rule.host === "web" ? "packet" : "transaction";
+    problems.push(
+      `PNFT_LOOKUP_TABLE is required when LEGACY_NFT_ENABLED is on: a legacy Settle does not fit in a ${unit} without our own table`,
+    );
+  }
+  if (rule.compressedCards && !tables.compressedLookupTable) {
+    const reason =
+      rule.host === "web"
+        ? "a compressed Settle does not fit in a packet without our own table"
+        : "a compressed Draw does not fit in a transaction without our own table";
+    problems.push(`COMPRESSED_LOOKUP_TABLE is required when COMPRESSED_CARDS_ENABLED is on: ${reason}`);
+  }
+  return problems;
+}
+
 function requireHashWithRevision(r: Reader, gate: AttestorGate) {
   if (gate.pnftRuleSetRevision !== undefined && gate.ccBuybackHash === undefined)
     r.problems.push(
@@ -217,22 +252,6 @@ export interface AttestorConfig extends CommonConfig, AttestorGate {
   rateLimitPerMinute: number;
   ccMaxQueue: number;
   alertWebhookUrl: string | undefined;
-  pm: PmSettings | undefined;
-}
-
-function readPm(r: Reader): PmSettings | undefined {
-  const creator = r.optionalAddress("PM_CREATOR");
-  const table = r.optionalAddress("PM_LOOKUP_TABLE");
-  if (creator && table) return { creator, table };
-  if (creator)
-    r.problems.push(
-      "PM_LOOKUP_TABLE is required with PM_CREATOR: a bet and its Draw do not fit in one transaction without it",
-    );
-  if (table)
-    r.problems.push(
-      "PM_CREATOR is required with PM_LOOKUP_TABLE: it names whose markets a Draw may carry a bet on",
-    );
-  return undefined;
 }
 
 export function loadAttestorConfig(env: Env): AttestorConfig {
@@ -252,23 +271,8 @@ export function loadAttestorConfig(env: Env): AttestorConfig {
     rateLimitPerMinute: r.int("ATTESTOR_RATE_LIMIT_PER_MIN", 30, 1, 100_000),
     ccMaxQueue: r.int("CC_MAX_QUEUE", 20, 1, 1_000),
     alertWebhookUrl: r.url("ALERT_WEBHOOK_URL", false),
-    pm: readPm(r),
   };
-  if (config.pnftRuleSetRevision !== undefined && !config.pnftLookupTable) {
-    r.problems.push(
-      "PNFT_LOOKUP_TABLE is required when PNFT_REVIEWED_RULE_SET_REVISION is set: a pNFT Draw does not fit in a transaction without our own table",
-    );
-  }
-  if (config.legacyNft && !config.pnftLookupTable) {
-    r.problems.push(
-      "PNFT_LOOKUP_TABLE is required when LEGACY_NFT_ENABLED is on: a legacy Settle does not fit in a transaction without our own table",
-    );
-  }
-  if (config.compressedCards && !config.compressedLookupTable) {
-    r.problems.push(
-      "COMPRESSED_LOOKUP_TABLE is required when COMPRESSED_CARDS_ENABLED is on: a compressed Draw does not fit in a transaction without our own table",
-    );
-  }
+  r.problems.push(...tableProblems(config, { host: "attestor", ...gate }));
   r.finish();
   return config;
 }
@@ -338,10 +342,7 @@ export function loadBotConfig(env: Env): BotConfig {
     r.problems.push(
       "CC_BUYBACK_PROGRAM_HASH is required when PNFT_LOOKUP_TABLE is set: the Bot stops sending pNFT and legacy transactions when the deployed cc_buyback is not the program they were tested against (see the README for how to read it)",
     );
-  if (config.pnftRuleSetRevision !== undefined && !config.pnftLookupTable)
-    r.problems.push(
-      "PNFT_LOOKUP_TABLE is required when PNFT_REVIEWED_RULE_SET_REVISION is set: the Bot cannot send a pNFT transaction without our own table",
-    );
+  r.problems.push(...tableProblems(config, { host: "bot", pnftRuleSetRevision: config.pnftRuleSetRevision }));
   if (config.compressedLookupTable && config.ccBuybackHash === undefined)
     r.problems.push(
       "CC_BUYBACK_PROGRAM_HASH is required when COMPRESSED_LOOKUP_TABLE is set: the Bot stops sending compressed transactions when the deployed cc_buyback is not the program they were tested against (see the README for how to read it)",

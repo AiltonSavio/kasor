@@ -1,8 +1,9 @@
 use crate::engine;
 use crate::errors::KasorError;
 use crate::legacy_asset::{require_legacy_held_by, verify_legacy, LegacyTransfer};
-use crate::pnft_asset::{require_plain_wallet, TOKEN_METADATA};
+use crate::pnft_asset::TOKEN_METADATA;
 use crate::state::{Config, Loan, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, STANDARD_LEGACY};
+use crate::tokens::require_plain_wallet;
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::sysvar::instructions as instructions_sysvar;
 use anchor_spl::associated_token::AssociatedToken;

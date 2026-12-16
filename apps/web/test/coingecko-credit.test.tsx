@@ -29,8 +29,6 @@ it("draws the credit only on the screens that are about a token's market data", 
     .filter((file) => file.endsWith(".tsx") && /<CoinGeckoLink\b/.test(readFileSync(`src/${file}`, "utf8")))
     .sort();
   expect(drawing).toEqual([
-    "components/PackOrPumpLine.tsx",
-    "components/PackOrPumpScreen.tsx",
     "components/PreviewVerdicts.tsx",
     "components/developers/DeveloperPage.tsx",
     "components/tokens/CreatorEntryView.tsx",

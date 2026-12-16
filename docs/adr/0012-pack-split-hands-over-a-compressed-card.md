@@ -36,7 +36,7 @@ A late release checks only what moving the Card needs, because its destination i
 
 ### Transaction size and compute
 
-The longest confirmation the program accepts is 1,129 bytes through the Pack Split table extended with Bubblegum, account compression, noop, the tree, its config and the collection (`apps/web/test/pack-split-handover-size.test.ts`). That case has a value Quote with a 100-byte memo, six distinct proof nodes and every number at its widest. The compressed confirmation caps a Quote's memo at 100 bytes (`PNFT_SETTLE_MEMO_MAX_LEN`, as pNFT Draws and Settles already do; Collector Crypt's real memo is 47 bytes). At the 256-byte cap of the other confirmations it would not fit. Compute (LiteSVM, the real programs and devnet tree): confirmation 186,000 to 193,000, release 165,000. The SDK asks for 300,000.
+The longest confirmation the program accepts is 1,129 bytes through the Pack Split table extended with Bubblegum, account compression, noop, the tree, its config and the collection (`apps/web/test/pack-split-handover-size.test.ts`). That case has a value Quote with a 100-byte memo, six distinct proof nodes and every number at its widest. The compressed confirmation caps a Quote's memo at 100 bytes (`SHARED_PACKET_MEMO_MAX_LEN`, as pNFT Draws and Settles already do; Collector Crypt's real memo is 47 bytes). At the 256-byte cap of the other confirmations it would not fit. Compute (LiteSVM, the real programs and devnet tree): confirmation 186,000 to 193,000, release 165,000. The SDK asks for 300,000.
 
 ### The server
 

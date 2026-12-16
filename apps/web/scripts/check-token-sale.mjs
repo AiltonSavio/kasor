@@ -1,24 +1,36 @@
+// @ts-check
 // BASE_URL=<local devnet server with CHECKOUT_DB_FILE> node scripts/check-token-sale.mjs
 // Uses a fresh demo wallet. Rips one Pack on the token page, sells it from the Card's screen, loses the sale's answer,
 // and reloads: the sale is recovered by its signature, and the chain agrees with what the checkout recorded.
-import { checkSoldReceipt } from "./check-sold-receipt.mjs";
-import assert from "node:assert/strict";
-import { attachTab, STORIES_SEEN, sleep, startChromium, TOKEN_SALE, USDC_SALE_WORDS } from "./cdp.mjs";
 
-const origin = new URL(process.env.BASE_URL).origin;
+import assert from "node:assert/strict";
+import {
+  fundDemoWallet,
+  phoneTab,
+  press,
+  requireBaseUrl,
+  sleep,
+  startChromium,
+  TOKEN_SALE,
+  USDC_SALE_WORDS,
+} from "./cdp.mjs";
+import { checkSoldReceipt } from "./check-sold-receipt.mjs";
+
+const origin = new URL(requireBaseUrl(process.env.BASE_URL)).origin;
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const mint = process.env.MINT ?? USDC;
 const report = await (await fetch(`${origin}/api/tokens/${mint}/packs`)).json();
 assert.equal(report.swapsLive, false);
 const pack = report.packs
-  .filter((p) => p.price <= 50)
-  .sort((a, b) => a.price - b.price)[0];
+  .filter(/** @param {{price:number}} p */ (p) => p.price <= 50)
+  .sort(
+    /** @param {{price:number}} a
+     * @param {{price:number}} b */ (a, b) => a.price - b.price,
+  )[0];
 assert(pack, "No devnet Pack up to $50 on sale");
 const chromium = await startChromium({ name: "token-sale" });
 try {
-  const tab = await attachTab(chromium.cdpUrl, "about:blank");
-  await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-  await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
+  const tab = await phoneTab(chromium, { attach: true });
   await tab.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `
       const request = window.fetch;
@@ -29,20 +41,16 @@ try {
       };`,
   });
   await tab.send("Page.navigate", { url: `${origin}/?token=${mint}&pack=${pack.code}` });
+  /** @param {string} expr */
   const wait = async (expr, ms = 60000) => {
     if (!(await tab.waitFor(`Boolean(${expr})`, ms)))
       throw new Error(`Waiting for ${expr}: ${(await tab.read()).text.slice(0, 600)}`);
-  };
-  const press = async (text) => {
-    await wait(tab.button(text));
-    await tab.js(`(${tab.button(text)}).click()`);
   };
   const rip = 'document.querySelector("main button.rip")';
   const refusal = 'document.querySelector("main .tk-problem[role=alert]")';
   await wait(`${rip}?.innerText.includes("Rip · $${pack.price}")`);
   await tab.js(`${rip}.click()`);
-  await press("Try with a demo wallet");
-  await wait("window.dripped === 200", 120000);
+  await fundDemoWallet(tab, wait);
   console.log("Funded devnet demo wallet, buying", pack.code);
   // The starter funds can land after the drip answers: a refusal for USDC is tried again.
   for (let n = 0; ; n++) {
@@ -74,7 +82,7 @@ try {
       return response;
     };
   }`);
-  if (mint === USDC) await press(USDC_SALE_WORDS);
+  if (mint === USDC) await press(tab, USDC_SALE_WORDS, { wait });
   else {
     await wait(TOKEN_SALE);
     await tab.js(`(${TOKEN_SALE}).click()`);
@@ -99,7 +107,14 @@ try {
 }
 
 // Compares the finalized transaction balances with the checkout's record, independently of the checkout server.
+/**
+ * @param {string} payment
+ * @param {string} sale
+ * @param {number} price
+ * @param {bigint} recorded
+ */
 async function verifySale(payment, sale, price, recorded) {
+  /** @param {string} signature */
   async function deltas(signature) {
     const response = await fetch("https://api.devnet.solana.com", {
       method: "POST",
@@ -129,10 +144,12 @@ async function verifySale(payment, sale, price, recorded) {
   }
   let paid;
   for (let n = 0; n < 30 && !paid; n++) paid = await deltas(payment).catch(() => sleep(2000));
+  assert(paid, "Payment transaction unavailable");
   const buyers = [...paid.keys()].filter((owner) => paid.get(owner) === -BigInt(Math.round(price * 1e6)));
   assert.equal(buyers.length, 1);
   let sold;
   for (let n = 0; n < 30 && !sold; n++) sold = await deltas(sale).catch(() => sleep(2000));
+  assert(sold, "Sale transaction unavailable");
   const received = sold.get(buyers[0]);
   assert.equal(received, recorded);
   console.log("PASS payment and sale for the same wallet:", received, "USDC base units, as recorded");

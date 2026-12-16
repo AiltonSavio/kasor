@@ -65,7 +65,7 @@ describe("openPerpTrade", () => {
       place: async () => ({ ok: false, maybe: false, message }),
       price: vi.fn(),
     });
-    expect(outcome).toEqual({ ok: true, betFailed: message, retryTrade: { loanNumber: 3n, choice } });
+    expect(outcome).toEqual({ ok: true, tradeFailed: message, retryTrade: { loanNumber: 3n, choice } });
     const { loadTrade } = await import("../src/lib/trade");
     expect(loadTrade(ref)).toBeUndefined();
   });
@@ -88,7 +88,7 @@ describe("openPerpTrade", () => {
       }),
       price: vi.fn(),
     });
-    expect(outcome).toEqual({ ok: true, betFailed: message });
+    expect(outcome).toEqual({ ok: true, tradeFailed: message });
     const { loadTrade } = await import("../src/lib/trade");
     expect(loadTrade(ref)).toMatchObject({
       simulated: false,

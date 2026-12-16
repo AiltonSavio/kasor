@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -8,6 +8,7 @@ import { operatorReply, type PaidPurchase } from "@/server/checkout/operator";
 import { MEMO_PROGRAM, PAYOUT_MEMO, payoutFromTransaction, payoutReply } from "@/server/checkout/payouts";
 import { recordReply } from "@/server/checkout/record";
 import { openCheckoutStore } from "@/server/checkout/store";
+import { backup } from "./helpers/recordBackups";
 
 // Kasor owes Ben $0.75 and Carla $0.25. The operator signs one transaction from Kasor's wallet that pays both and
 // carries the payout memo, then reports its signature: the server reads the transaction itself and records what each
@@ -293,24 +294,29 @@ describe("the operator's view of sales and pages", () => {
   });
 });
 
-describe("a version 5 checkout file opened by version 6", () => {
-  it("keeps every session after a copy and adds the payout and switch tables", () => {
-    // Version 6 only adds two tables, so a version 5 file is a version 6 file without them.
+describe("a version 7 checkout file opened by version 8", () => {
+  it("keeps every session after a copy and adds only the payout and switch tables", () => {
+    // Version 8 only adds two tables, so a version 7 file is a version 8 file without them.
     openCheckoutStore({ file, network: "devnet" }).close();
     const db = new DatabaseSync(file);
     db.exec(`DROP TABLE payouts; DROP TABLE blocked;
       INSERT INTO sessions (id, network, kind, source, wallet, packs, always_sell, secret_hash, created_at, updated_at)
         VALUES ('${"d".repeat(32)}', 'devnet', 'public', 'direct', '${ANA}', '["pokemon_25"]', 0, 'hash', ${T0}, ${T0});
-      PRAGMA user_version = 5;`);
+      PRAGMA user_version = 7;`);
     db.close();
     const store = openCheckoutStore({ file, network: "devnet" });
-    expect(existsSync(`${file}.v5.bak`)).toBe(true);
     expect(store.get("d".repeat(32))).toMatchObject({ wallet: ANA });
     expect(store.payouts()).toEqual([]);
     expect(store.blocked()).toEqual([]);
     store.close();
+    const copy = new DatabaseSync(backup(file, 7), { readOnly: true });
+    expect(copy.prepare("SELECT id FROM sessions").all()).toEqual([{ id: "d".repeat(32) }]);
+    expect(copy.prepare("SELECT name FROM sqlite_master WHERE name IN ('payouts', 'blocked')").all()).toEqual(
+      [],
+    );
+    copy.close();
     const reopened = new DatabaseSync(file);
-    expect(reopened.prepare("PRAGMA user_version").get()).toEqual({ user_version: 6 });
+    expect(reopened.prepare("PRAGMA user_version").get()).toEqual({ user_version: 8 });
     reopened.close();
   });
 });

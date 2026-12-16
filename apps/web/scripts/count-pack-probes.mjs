@@ -1,3 +1,4 @@
+// @ts-check
 // Counts the generatePack probes a Worker sends (`[pack probe]` lines, one per probe, `server/probeStore.ts`) and fails
 // when more than three went out in any one hour, the budget `probeBudget` holds (`server/packCards.ts`).
 //   [MINUTES=60] [OUT=<capture file>] node scripts/count-pack-probes.mjs kasor-devnet   tails the Worker for MINUTES
@@ -12,6 +13,7 @@ const PER_HOUR = 3;
 const HOUR_MS = 3_600_000;
 
 /** Every probe in a capture: the tail writes its events as JSON objects one after another. */
+/** @param {string} text */
 export function probesIn(text) {
   const probes = [];
   let depth = 0;
@@ -37,6 +39,7 @@ export function probesIn(text) {
 }
 
 /** The most probes sent within any one hour. */
+/** @param {{at:string}[]} probes */
 export function busiestHour(probes) {
   const times = probes.map((p) => Date.parse(p.at)).sort((a, b) => a - b);
   let most = 0;
@@ -47,6 +50,11 @@ export function busiestHour(probes) {
   return most;
 }
 
+/**
+ * @param {string} worker
+ * @param {number} minutes
+ * @param {string} out
+ */
 async function capture(worker, minutes, out) {
   const file = createWriteStream(out);
   const tail = spawn("pnpm", ["exec", "wrangler", "tail", worker, "--format", "json"], {
@@ -63,13 +71,19 @@ async function capture(worker, minutes, out) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const [first, second] = process.argv.slice(2);
   if (!first || (first === "--file" && !second)) {
-    console.error("usage: [MINUTES=60] [OUT=<file>] node scripts/count-pack-probes.mjs <worker> | --file <capture>");
+    console.error(
+      "usage: [MINUTES=60] [OUT=<file>] node scripts/count-pack-probes.mjs <worker> | --file <capture>",
+    );
     process.exit(2);
   }
   const text =
     first === "--file"
       ? readFileSync(second, "utf8")
-      : await capture(first, Number(process.env.MINUTES ?? 60), process.env.OUT ?? `pack-probes-${Date.now()}.jsonl`);
+      : await capture(
+          first,
+          Number(process.env.MINUTES ?? 60),
+          process.env.OUT ?? `pack-probes-${Date.now()}.jsonl`,
+        );
   const probes = probesIn(text);
   for (const p of probes) console.log(`${p.at}  ${p.code}  ${p.outcome}`);
   const most = busiestHour(probes);

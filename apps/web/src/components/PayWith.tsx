@@ -11,7 +11,7 @@ import { Button } from "./Button";
 import { CardImage } from "./CardImage";
 import { Skeleton, SkLine } from "./Skeletons";
 
-/** Pay from the wallet or borrow against one of the Player's Cards, all in one row: Pack Split's seats and the bet sheet share it. */
+/** Pay from the wallet or borrow against one of the Player's Cards, all in one row for a Pack Split seat. */
 export function PayWith({
   pay,
   balance,

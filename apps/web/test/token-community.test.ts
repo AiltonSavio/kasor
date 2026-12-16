@@ -229,6 +229,20 @@ it("uses the configured signing origin even on a forwarded request", async () =>
   );
   expect((await response.json()).message.split("\n")[1]).toBe("https://kasor.test");
 });
+it("names the site the request came from when it is one of the site's addresses, and only then", async () => {
+  const sites = ["https://kasor.test", "https://beta.kasor.test"];
+  const { signed, post } = fixture(false, undefined, sites);
+  const list = { action: "list", includeDrafts: true };
+  for (const site of sites) {
+    const request = await signed(list, ben, site);
+    expect(request.message.split("\n")[1]).toBe(site);
+    expect((await post(request, site)).status).toBe(200);
+  }
+  const elsewhere = await signed(list, ben, "https://kasor.evil");
+  expect(elsewhere.message.split("\n")[1]).toBe("https://kasor.test");
+  const fromBeta = await signed(list, ben, "https://beta.kasor.test");
+  expect((await post(fromBeta, "https://kasor.test")).status).toBe(403);
+});
 it("limits new drafts by owner without preventing edits, and bounds a report", async () => {
   const { act } = fixture();
   const first = await (await act({ action: "save", draft })).json();

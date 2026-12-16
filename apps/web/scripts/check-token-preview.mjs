@@ -1,5 +1,6 @@
+// @ts-check
 import assert from "node:assert/strict";
-import { openTab, STORIES_SEEN, startChromium } from "./cdp.mjs";
+import { openTab, press, STORIES_SEEN, startChromium } from "./cdp.mjs";
 
 const browser = await startChromium({ name: "token-preview", args: ["--enable-unsafe-swiftshader"] });
 try {
@@ -7,7 +8,9 @@ try {
     [1440, 900],
     [390, 844],
   ]) {
-    const { send, on, waitFor, js, close, button } = await openTab(browser.cdpUrl, "about:blank");
+    const tab = await openTab(browser.cdpUrl, "about:blank");
+    const { send, on, waitFor, js, close, button } = tab;
+    /** @type {string[]} */
     const errors = [];
     on(({ method, params }) => {
       if (method === "Runtime.exceptionThrown") errors.push(params.exceptionDetails.text);
@@ -27,13 +30,12 @@ try {
         features: [{ name: "prefers-reduced-motion", value: "reduce" }],
       });
     await send("Page.navigate", {
-      url: (process.env.BASE_URL ?? "http://localhost:3111") + "/dev/screens/studio-phone",
+      url: `${process.env.BASE_URL ?? "http://localhost:3111"}/dev/screens/studio-phone`,
     });
+    /** @param {string} expr */
     const check = async (expr) => assert.ok(await waitFor(expr, 45000), expr);
-    const click = async (label) => {
-      await check(`!!(${button(label)})`);
-      await js(`(${button(label)}).click()`);
-    };
+    /** @param {string} label */
+    const click = (label) => press(tab, label, { wait: (expression) => check(`!!(${expression})`) });
     const doc = 'document.querySelector(".studio-screen iframe")?.contentDocument';
     await check(`!!${doc}?.querySelector(".mint-store .tk-pack")`);
     await check(
@@ -71,6 +73,7 @@ try {
     await check(
       '(()=>{const color=document.querySelector("[name=accent]").value;return /^#f[0-5]8[0-9a-f]2[0-9a-f]$/i.test(color)})()',
     );
+    /** @param {string} text */
     const enterSite = async (text) => {
       await js('document.querySelector("[name=Site]").select()');
       await send("Input.insertText", { text });
@@ -109,7 +112,9 @@ try {
       ),
     );
     await check('document.querySelector(".studio-rip .card-page-slab .slab")?.naturalWidth>0');
-    await check('(()=>{const box=document.querySelector(".studio-rip .slab").getBoundingClientRect();return box.width>0 && box.height>0 && box.left>=0 && box.top>=0 && box.right<=innerWidth && box.bottom<=innerHeight})()');
+    await check(
+      '(()=>{const box=document.querySelector(".studio-rip .slab").getBoundingClientRect();return box.width>0 && box.height>0 && box.left>=0 && box.top>=0 && box.right<=innerWidth && box.bottom<=innerHeight})()',
+    );
     if (width < 500) {
       await check(`!!(${button("Open")})`);
       await js(`(${button("Open")}).focus()`);
@@ -123,7 +128,9 @@ try {
     }
     for (const type of ["keyDown", "keyUp"])
       await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-    await check('!document.querySelector("dialog[open]") && !!document.querySelector(".studio-grid") && !/No Card was purchased|Sample Reveal ·|Try again/.test(document.body.innerText)');
+    await check(
+      '!document.querySelector("dialog[open]") && !!document.querySelector(".studio-grid") && !/No Card was purchased|Sample Reveal ·|Try again/.test(document.body.innerText)',
+    );
     await check(`document.activeElement===(${button("Try the rip")})`);
     if (width > 500) {
       const phases = await js("window.samplePhases");

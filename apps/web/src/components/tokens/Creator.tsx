@@ -347,18 +347,3 @@ export function Creator({
     </>
   );
 }
-export function CreatorConnect() {
-  const { openConnect, closeConnect, restoring } = useWallet();
-  useEffect(() => {
-    if (restoring) return;
-    openConnect();
-    return closeConnect;
-  }, [restoring, openConnect, closeConnect]);
-  return (
-    <main className="creator-connect">
-      <Button variant="primary" disabled={restoring} aria-haspopup="dialog" onClick={openConnect}>
-        Connect wallet
-      </Button>
-    </main>
-  );
-}

@@ -13,7 +13,7 @@ import {
 import { fetchBuyback, fetchBuybacks } from "../cardData";
 import { fetchCardData } from "../cardDataClient";
 import { type CardInfo, chainCardReaders, fetchCardInfo, findCardPicture } from "../cardInfo";
-import { type BulkBuyback, fetchOwnedCards, type OwnedCard, selectHeld } from "../cards";
+import { type BulkBuyback, fetchOwnedCards, type OwnedCard, ownedCardReaders, selectHeld } from "../cards";
 import type { Reveal } from "../flow";
 import { fetchLoanForCard, fetchPlayerLoans, type OpenLoan } from "../loans";
 import { fetchSalesOnChain } from "../soldOnChain";
@@ -34,7 +34,7 @@ export const loansRead = (owner: string | undefined) =>
 export const ownedCardsRead = (owner: string | undefined) =>
   queryOptions({
     queryKey: walletRead(owner ?? "", "owned"),
-    queryFn: owner ? () => fetchOwnedCards(address(owner)) : skipToken,
+    queryFn: owner ? () => fetchOwnedCards(address(owner), ownedCardReaders()) : skipToken,
     staleTime: SHOWN_FOR.yours,
   });
 
@@ -155,7 +155,7 @@ function assembleYours(parts: {
   };
 }
 
-/** A wallet's Cards with every detail and picture read: for what needs them all at once (paying a bet with a Card). */
+/** A wallet's Cards with every detail and picture read. */
 export const yoursRead = (owner: string | undefined) =>
   queryOptions({
     queryKey: walletRead(owner ?? "", "yours"),

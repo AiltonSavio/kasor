@@ -13,12 +13,34 @@ const originOf = (url: string | undefined) => {
   }
 };
 
+/** The package assigns a fresh nonce to each visit. The tab keeps it across a reload. */
+function eventKey(ctx: WindowContext, session: string | null, event: "opened" | "ended") {
+  return `kasor:checkout:${ctx.mode}:${ctx.nonce}:${session}:${event}`;
+}
+export function alreadyReturned(ctx: WindowContext, session: string) {
+  try {
+    return ctx.mode === "redirect" && !!window.sessionStorage.getItem(eventKey(ctx, session, "ended"));
+  } catch {
+    return false;
+  }
+}
+function once(ctx: WindowContext, session: string | null, event: "opened" | "ended", send: () => void) {
+  const key = eventKey(ctx, session, event);
+  try {
+    if (window.sessionStorage.getItem(key)) return;
+  } catch {}
+  send();
+  try {
+    window.sessionStorage.setItem(key, "1");
+  } catch {}
+}
+
 /** Tells the opening page the session this window holds, so a window closed early still names it. */
 export function announceOpened(ctx: WindowContext, session: string, returnUrl: string): void {
   const origin = originOf(returnUrl);
   if (ctx.mode !== "popup" || !window.opener || !origin) return;
   const message: WindowMessage = { type: MESSAGE_TYPE, nonce: ctx.nonce, event: "opened", session };
-  window.opener.postMessage(message, origin);
+  once(ctx, session, "opened", () => window.opener.postMessage(message, origin));
 }
 
 export type Outcome = {
@@ -48,10 +70,15 @@ export function tellApp(ctx: WindowContext, outcome: Outcome, returnUrl: string 
   if (ctx.mode === "popup" && window.opener) {
     const origin = originOf(returnUrl);
     const message: WindowMessage = { type: MESSAGE_TYPE, nonce: ctx.nonce, event: "ended", ...outcome };
-    if (origin) window.opener.postMessage(message, origin);
+    if (origin) once(ctx, outcome.session, "ended", () => window.opener.postMessage(message, origin));
     window.close();
     return;
   }
-  if (returnUrl) window.location.assign(returnWith(returnUrl, { ...outcome, nonce: ctx.nonce }));
-  else window.history.back();
+  if (!returnUrl) {
+    window.history.back();
+    return;
+  }
+  once(ctx, outcome.session, "ended", () =>
+    window.location.assign(returnWith(returnUrl, { ...outcome, nonce: ctx.nonce })),
+  );
 }

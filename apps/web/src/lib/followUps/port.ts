@@ -5,9 +5,6 @@ import type { ShownDraw } from "../drawCheck";
 import type { Reveal, Ripped } from "../flow";
 import type { LoanRef } from "../loanRef";
 import type { SeatTarget } from "../packSplit/types";
-import type { SwapAsk } from "../pm/bundle";
-import type { StoredBet } from "../predict/store";
-import type { BetFigures } from "../predictRun";
 import type { ChoiceOf, FollowUpKind } from "../ticketChoice";
 import type { SimulatedTrade } from "../trade";
 import type { FailedWords, WaitProgress } from "../wait";
@@ -25,8 +22,6 @@ export type SeatOpen = Extract<SeatTarget, { machine: string }> & { maxPrice: bi
  */
 export type FollowUpKinds = {
   perps: { carry: true; result: { trade: SimulatedTrade } };
-  predict: { carry: true; result: { bet: StoredBet } };
-  pm: { carry: never; result: Record<string, never> };
   seat: { carry: never; result: { split: string } };
   newSplit: { carry: SeatOpen; result: { split: string } };
   pack: { carry: PackCarry; result: { ripped: Ripped } };
@@ -37,8 +32,8 @@ export type PackCarry = { purchaseId?: string };
 
 export type Carry<K extends FollowUpKind> = FollowUpKinds[K]["carry"];
 
-/** What a placed follow-up gives the session: a trade or a bet to show, a split to land on, or a pack's Card. */
-export type Placed = { trade?: SimulatedTrade; bet?: StoredBet; split?: string; ripped?: Ripped };
+/** What a placed follow-up gives the session: a trade to show, a split to land on, or a pack's Card. */
+export type Placed = { trade?: SimulatedTrade; split?: string; ripped?: Ripped };
 
 import type { Network } from "../config";
 
@@ -49,29 +44,20 @@ export type CheckCtx<K extends FollowUpKind> = {
   player: string;
   network: Network;
   config: DrawConfig;
-  /** The Player decides on terms that moved since the ticket showed them. */
-  confirm: (figures: BetFigures) => Promise<boolean>;
 };
 
 export type Checked<K extends FollowUpKind> =
   | { ok: true; choice: ChoiceOf<K> }
-  | { ok: false; message: string; cancelled?: boolean; chooseAgain?: boolean };
+  | { ok: false; message: string };
 
-export type DrawExtras = { swap?: SwapAsk; split?: { split: string; answer: number } };
+export type DrawExtras = { split?: { split: string; answer: number } };
 
 export type AttestedDraw = Extract<AttestResult, { ok: true }>;
 
 /** What the Draw check must also find in the transaction, and the lookup tables it needs to read it. */
-export type DrawExpect = { shown: Pick<ShownDraw, "swap" | "split">; tables?: Record<Address, Address[]> };
+export type DrawExpect = { shown: Pick<ShownDraw, "split">; tables?: Record<Address, Address[]> };
 
 export type KeptAttempt = { signature: string; lastValidBlockHeight: bigint };
-
-type RecordAt<K extends FollowUpKind> = {
-  ref: LoanRef;
-  choice: ChoiceOf<K>;
-  owner: string;
-  attempt: KeptAttempt;
-};
 
 /** Something that goes inside the Draw transaction, so it lands with the Loan or not at all. */
 export type Rider<K extends FollowUpKind> = {
@@ -79,14 +65,6 @@ export type Rider<K extends FollowUpKind> = {
   expect: (choice: ChoiceOf<K>, attested: AttestedDraw) => Promise<DrawExpect>;
   /** A Draw that surely did not land means the rider's own target is gone (an open split's seat was taken). */
   notLanded?: "seat-gone";
-  /** Why the network refused the Draw in simulation, when its logs show the rider's own part refused it. */
-  refused?: (logs: readonly string[]) => { why: "bet-moved"; message: string } | undefined;
-  /** A record kept before the send, so a lost answer survives a reload (the prediction-market bet). */
-  record?: {
-    /** Kept before the send; a refusal names why nothing was sent. */
-    keep: (at: RecordAt<K>) => Promise<{ ok: true } | { ok: false; message: string }>;
-    resolve: (at: RecordAt<K> & { landed: boolean }) => Promise<void>;
-  };
 };
 
 export type AfterCtx<K extends FollowUpKind> = {
@@ -97,7 +75,6 @@ export type AfterCtx<K extends FollowUpKind> = {
   /** Guarded by the run: once the Player has left, it signs nothing. */
   wallet: AppWallet;
   progress: (progress: WaitProgress) => void;
-  confirm: (figures: BetFigures) => Promise<boolean>;
   /** False once the Player has left this run. */
   current: () => boolean;
   /** What the failed try handed on, when this is a try again. */
@@ -115,7 +92,7 @@ export type AfterResult<K extends FollowUpKind> =
 export type FollowUp<K extends FollowUpKind> = {
   check?: (ctx: CheckCtx<K>) => Promise<Checked<K>>;
   rider?: Rider<K>;
-  after?: (ctx: AfterCtx<K>) => Promise<AfterResult<K>>;
+  after: (ctx: AfterCtx<K>) => Promise<AfterResult<K>>;
   /** `after` spends the Player's wallet, not the Loan: its retry does not need the Loan still drawn. */
   ownMoney?: true;
 };

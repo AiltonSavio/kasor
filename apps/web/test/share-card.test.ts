@@ -1,6 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { BetRead } from "@/lib/predict/betRead";
-import type { StoredBet } from "@/lib/predict/store";
 import {
   closedFacts,
   drawShareCard,
@@ -81,43 +79,16 @@ describe("the words on a Rip + Trade card", () => {
     expect(lines.tags).toEqual(["Practice trade", "Devnet"]);
   });
 
-  it("writes a bet as its pick and question, with what it won or lost", () => {
-    const won = shareLines({
-      cardName: "Pikachu",
-      borrowed: 10n * USDC,
-      fee: 0n,
-      outcome: { kind: "kept" },
-      venue: { kind: "bet", title: "YES · Will SOL close above $200?", result: 6n * USDC, practice: false },
-      devnet: false,
-    });
-    expect(won.headline).toBe("Kept the slab + $6.00 profit");
-    expect(won.rows[2]).toEqual({
-      label: "YES · Will SOL close above $200?",
-      value: "+$6.00",
-      tone: "profit",
-    });
-    const open = shareLines({
-      cardName: "Pikachu",
-      borrowed: 10n * USDC,
-      outcome: { kind: "kept" },
-      venue: { kind: "bet", title: "NO · Rain?", result: undefined, practice: true },
-      devnet: true,
-    });
-    expect(open.headline).toBe("Kept the slab");
-    expect(open.rows[2]).toEqual({ label: "NO · Rain?", value: "Open" });
-    expect(open.tags).toEqual(["Practice bet", "Devnet"]);
-  });
-
   it("claims no profit when the borrow fee is not known, so the profit is never overstated", () => {
     const lines = shareLines({
       cardName: "Pikachu",
       borrowed: undefined,
       outcome: { kind: "sold", price: 40n * USDC },
-      venue: { kind: "bet", title: "YES · Rain?", result: 6n * USDC, practice: false },
+      venue: { kind: "trade", title: "SOL Long", result: 6n * USDC, practice: false },
       devnet: false,
     });
     expect(lines.headline).toBe("Sold the slab for $40.00");
-    expect(lines.rows[1]).toEqual({ label: "YES · Rain?", value: "+$6.00", tone: "profit" });
+    expect(lines.rows[1]).toEqual({ label: "SOL Long", value: "+$6.00", tone: "profit" });
   });
 
   it("leaves out what this browser does not know", () => {
@@ -203,7 +174,7 @@ describe("drawing a Rip + Trade card (round 2, option C: wide for X)", () => {
     borrowed: 20n * USDC,
     fee: 200_000n,
     outcome: { kind: "kept" as const },
-    venue: venueOf({ trade, devnet: true }),
+    venue: venueOf({ trade }),
     devnet: true,
     ...over,
   });
@@ -269,13 +240,9 @@ describe("drawing a Rip + Trade card (round 2, option C: wide for X)", () => {
 
   it("draws a loss in red with a true minus sign", () => {
     const { ctx, texts } = recordingContext();
-    drawShareCard(
-      ctx,
-      card("both", { venue: venueOf({ trade: { ...trade, side: "short" as const }, devnet: true }) }),
-      {
-        date,
-      },
-    );
+    drawShareCard(ctx, card("both", { venue: venueOf({ trade: { ...trade, side: "short" as const } }) }), {
+      date,
+    });
     expect(texts.find((t) => t.text === "−2.00")?.fill).toBe(SHARE_COLOURS.loss);
     expect(texts.find((t) => t.text === "Short")?.fill).toBe(SHARE_COLOURS.loss);
   });
@@ -312,7 +279,7 @@ describe("drawing a Rip + Trade card (round 2, option C: wide for X)", () => {
   });
 });
 
-describe("the trade or bet a receipt remembers, as the card's row", () => {
+describe("the trade a receipt remembers, as the card's row", () => {
   const trade = {
     simulated: true as const,
     card: "Card1111",
@@ -328,40 +295,13 @@ describe("the trade or bet a receipt remembers, as the card's row", () => {
   };
 
   it("a closed trade: its title, its result and always practice", () => {
-    expect(venueOf({ trade, devnet: false })).toMatchObject({
+    expect(venueOf({ trade })).toMatchObject({
       kind: "trade",
       title: "SOL Long 3x",
       result: 6n * USDC,
       practice: true,
     });
-    expect(venueOf({ trade: { ...trade, exitPrice: undefined }, devnet: false })?.result).toBeUndefined();
-  });
-
-  it("a bet: its pick and question, what it won above the stake or the stake it lost", () => {
-    const bet = {
-      kind: "stand-in" as const,
-      card: "Card1111",
-      loanNumber: 1n,
-      owner: "Owner",
-      title: "Will SOL close above $200?",
-      label: "YES",
-      amount: 10n * USDC,
-      bet: { isYes: true, closeTime: 0n },
-    } as unknown as StoredBet;
-    const won = { state: { kind: "won", payoutMicro: 16n * USDC, claim: "claimed" } } as unknown as BetRead;
-    const lost = { state: { kind: "lost" } } as unknown as BetRead;
-    expect(venueOf({ bet, read: won, devnet: true })).toMatchObject({
-      kind: "bet",
-      title: "YES · Will SOL close above $200?",
-      result: 6n * USDC,
-      practice: true,
-    });
-    expect(venueOf({ bet, read: lost, devnet: false })).toMatchObject({
-      result: -10n * USDC,
-      practice: false,
-    });
-    expect(venueOf({ bet, devnet: false })?.result).toBeUndefined();
-    expect(venueOf({ bet: { kind: "failed" } as StoredBet, devnet: false })).toBeUndefined();
+    expect(venueOf({ trade: { ...trade, exitPrice: undefined } })?.result).toBeUndefined();
   });
 });
 
@@ -421,7 +361,7 @@ describe("the PNL figures on the card", () => {
   };
 
   it("leads a trade with its PNL in USDC and its return on the amount borrowed", () => {
-    const venue = venueOf({ trade, devnet: true });
+    const venue = venueOf({ trade });
     expect(venue && shareFigures(venue, "both")).toEqual({
       title: "SOL Perpetual",
       side: { label: "Long", tone: "profit" },
@@ -437,7 +377,7 @@ describe("the PNL figures on the card", () => {
   });
 
   it("shows only the PNL, or only the return, as the Player picks", () => {
-    const venue = venueOf({ trade: { ...trade, side: "short" as const }, devnet: true });
+    const venue = venueOf({ trade: { ...trade, side: "short" as const } });
     expect(venue && shareFigures(venue, "pnl")).toMatchObject({
       hero: "−2.00 USDC",
       sub: undefined,
@@ -447,34 +387,8 @@ describe("the PNL figures on the card", () => {
     expect(venue && shareFigures(venue, "both")?.side).toEqual({ label: "Short", tone: "loss" });
   });
 
-  it("leads a bet with what it won above its stake, against the stake", () => {
-    const bet = {
-      kind: "stand-in" as const,
-      card: "Card1111",
-      loanNumber: 1n,
-      owner: "Owner",
-      title: "Will SOL close above $200?",
-      label: "YES",
-      amount: 10n * USDC,
-      bet: { isYes: true, closeTime: 0n },
-    } as unknown as StoredBet;
-    const won = { state: { kind: "won", payoutMicro: 16n * USDC, claim: "claimed" } } as unknown as BetRead;
-    const venue = venueOf({ bet, read: won, devnet: false });
-    expect(venue && shareFigures(venue, "both")).toEqual({
-      title: "Will SOL close above $200?",
-      side: { label: "YES", tone: "profit" },
-      hero: "+6.00 USDC",
-      sub: "+60.00%",
-      tone: "profit",
-      columns: [
-        { label: "Stake", value: "10.00" },
-        { label: "Payout", value: "16.00" },
-      ],
-    });
-  });
-
   it("has no figures while the result is unknown", () => {
-    const venue = venueOf({ trade: { ...trade, exitPrice: undefined }, devnet: false });
+    const venue = venueOf({ trade: { ...trade, exitPrice: undefined } });
     expect(venue && shareFigures(venue, "both")).toBeUndefined();
   });
 });

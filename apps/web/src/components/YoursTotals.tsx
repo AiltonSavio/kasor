@@ -9,8 +9,6 @@ import { TokenMark } from "./TokenMark";
 type Props = {
   totals: CollectionTotals;
   tokens: ShelfTokens;
-  /** A bet is still being read: Positions shows a dash, not a figure that will change. */
-  positionsReading?: boolean;
 };
 
 export const cardsWord = (n: number) => `${n} ${n === 1 ? "Card" : "Cards"}`;
@@ -19,7 +17,7 @@ export const cardsWord = (n: number) => `${n} ${n === 1 ? "Card" : "Cards"}`;
  * The collection's value and, with several tokens, a chip per token that jumps to its shelf (a lone token is named once,
  * by its shelf); You owe and Positions only for a wallet with a Loan or a position.
  */
-export function YoursTotals({ totals, tokens, positionsReading = false }: Props) {
+export function YoursTotals({ totals, tokens }: Props) {
   const { positions } = totals;
   const state = positions === undefined ? "flat" : positionState(positions);
   const tiles = totals.owed !== undefined || positions !== undefined;
@@ -51,11 +49,7 @@ export function YoursTotals({ totals, tokens, positionsReading = false }: Props)
             <Tile
               label="Positions"
               tone={state === "flat" ? undefined : state}
-              value={
-                positionsReading
-                  ? "—"
-                  : `${state === "profit" ? "+" : state === "loss" ? "−" : ""}${cents(positions < 0n ? -positions : positions)}`
-              }
+              value={`${state === "profit" ? "+" : state === "loss" ? "−" : ""}${cents(positions < 0n ? -positions : positions)}`}
             />
           )}
         </div>

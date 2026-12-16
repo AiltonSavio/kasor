@@ -5,9 +5,7 @@ export type StopWhy =
   | "new-terms"
   | "price-spent"
   | "seat-gone"
-  | "bet-moved"
   | "already-borrowed"
-  | "cancelled"
   | "failed";
 
 export class BorrowStop extends Error {

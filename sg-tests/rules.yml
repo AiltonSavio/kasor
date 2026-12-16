@@ -121,3 +121,27 @@ valid:
   - 'import { TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";'
 invalid:
   - 'import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";'
+---
+id: no-solana-web3-ts
+valid:
+  - 'import { address } from "@solana/kit";'
+invalid:
+  - 'import { PublicKey } from "@solana/web3.js";'
+  - 'const client = require("@solana/web3.js");'
+  - 'await import("@solana/web3.js/lib/index.js");'
+---
+id: no-solana-web3-tsx
+valid:
+  - 'import { address } from "@solana/kit";'
+invalid:
+  - 'import { PublicKey } from "@solana/web3.js";'
+  - 'const client = require("@solana/web3.js");'
+  - 'await import("@solana/web3.js/lib/index.js");'
+---
+id: no-solana-web3-js
+valid:
+  - 'import { address } from "@solana/kit";'
+invalid:
+  - 'import { PublicKey } from "@solana/web3.js";'
+  - 'const client = require("@solana/web3.js");'
+  - 'await import("@solana/web3.js/lib/index.js");'

@@ -230,8 +230,3 @@
   margin: 0;
   line-height: 1.45;
 }
-.creator-connect {
-  min-height: 60svh;
-  display: grid;
-  place-items: center;
-}

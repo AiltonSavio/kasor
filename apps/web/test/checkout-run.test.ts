@@ -1,0 +1,320 @@
+import { expect, it, onTestFinished, vi } from "vitest";
+import { CheckoutRefused, tokenCheckoutApi } from "@/lib/checkout/api";
+import { openCheckout } from "@/lib/checkoutRun/session";
+import { saleWords } from "@/lib/checkoutRun/words";
+import { checkoutPorts, offer, revealed, sold } from "./helpers/checkout-ports";
+
+it("signs only the combined transaction and waits for the server's receipt", async () => {
+  const f = checkoutPorts();
+  const run = openCheckout(f.ports);
+  await run.sell(offer);
+  expect(f.log).toEqual(["read", "owner", "sell-quote", "sign combined", "sell", "refresh"]);
+  expect(run.state().session?.salePending).toBe("signature");
+  expect(f.requests).toEqual([
+    ["GET", "/api/checkout/sessions/pack"],
+    ["POST", "/api/checkout/sessions/pack/sell-quote", { secret: "secret" }],
+    ["POST", "/api/checkout/sessions/pack/sell", { secret: "secret", signedTransaction: "Cg==" }],
+    ["GET", "/api/checkout/sessions/pack"],
+  ]);
+});
+
+function visit(initial = revealed) {
+  const f = checkoutPorts(initial);
+  const run = openCheckout(f.ports);
+  const leave = run.subscribe(() => {});
+  return { ...f, run, leave };
+}
+const settle = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+const decline = async () => {
+  throw Object.assign(new Error("User rejected the request."), { code: 4001 });
+};
+it("reports a fallback sale before submitting and approves the swap once on finality", async () => {
+  const f = visit();
+  f.two();
+  await f.run.sell(offer);
+  expect(f.log).toEqual([
+    "read",
+    "owner",
+    "sell-quote",
+    "sign sale",
+    "sold",
+    "submit otter 31000000",
+    "refresh",
+  ]);
+  f.put(sold);
+  f.put({ ...sold });
+  await settle();
+  expect(f.log.slice(7)).toEqual(["swap-quote", "sign swap", "swap"]);
+  expect(f.requests).toEqual([
+    ["GET", "/api/checkout/sessions/pack"],
+    ["POST", "/api/checkout/sessions/pack/sell-quote", { secret: "secret" }],
+    [
+      "POST",
+      "/api/checkout/sessions/pack/sold",
+      { signature: "signature", secret: "secret", sellFor: "token" },
+    ],
+    ["GET", "/api/checkout/sessions/pack"],
+    ["POST", "/api/checkout/sessions/pack/swap-quote", { secret: "secret" }],
+    ["POST", "/api/checkout/sessions/pack/swap", { secret: "secret", signedTransaction: "DA==" }],
+  ]);
+});
+it("resumes a pending signature without signing again, and leaves the swap for a fresh tap", async () => {
+  const f = visit();
+  f.two();
+  await f.run.sell(offer);
+  f.leave();
+  const resumed = openCheckout(f.ports);
+  resumed.subscribe(() => {});
+  await resumed.sell(offer);
+  f.put(sold);
+  await settle();
+  expect(resumed.state().session).toEqual(sold);
+  expect(f.log.slice(7)).toEqual([]);
+  await resumed.quote();
+  expect(f.log.slice(7)).toEqual(["swap-quote"]);
+});
+it("keeps the Card on wallet refusal", async () => {
+  const f = visit();
+  if (f.ports.wallet) f.ports.wallet.sign = decline;
+  await f.run.sell(offer);
+  expect(f.run.state().notice).toBe("You declined in your wallet. You still hold the Card.");
+  expect(f.log).toEqual(["read", "owner", "sell-quote", "refresh"]);
+});
+it("a short combined quote needs a second tap", async () => {
+  const f = visit();
+  const higher = { ...offer, about: { ...offer.about, amount: 180_000_000_000n } };
+  await f.run.sell(higher);
+  expect(f.run.state().notice).toMatchObject({ shown: higher.about.amount, pays: offer.about.amount });
+  expect(f.log).not.toContain("sign combined");
+  await f.run.sell(higher);
+  expect(f.log.filter((x) => x.startsWith("sign"))).toEqual(["sign combined"]);
+});
+it("does not fall back on a route refusal", async () => {
+  const f = visit();
+  f.ports.server.sellQuote = async () => {
+    throw new CheckoutRefused("No route can take this sale right now.", 503, "NO_SWAP");
+  };
+  await f.run.sell(offer);
+  expect(f.log).toEqual(["read", "owner", "refresh"]);
+  expect(f.run.state().notice).toBe("No route can take this sale right now.");
+});
+it.each([
+  ["sale", revealed, "sellQuote", "sell-quote"],
+  ["swap", sold, "swapQuote", "swap-quote"],
+] as const)(
+  "says to try again shortly when quotes are busy for the %s, and asks again on the next tap",
+  async (_, at, port, asked) => {
+    const f = visit(at);
+    const words = "Too many requests. Please wait 12 seconds and try again.";
+    const ask = () => (port === "sellQuote" ? f.run.sell(offer) : f.run.quote());
+    const original = f.ports.server[port];
+    f.ports.server[port] = async () => {
+      throw new CheckoutRefused(words, 429, "QUOTES_BUSY");
+    };
+    await ask();
+    expect(f.run.state().notice).toBe(words);
+    f.ports.server[port] = original as never;
+    await ask();
+    expect(f.log.filter((x) => x.endsWith("-quote"))).toEqual([asked]);
+  },
+);
+it("keeps a declined swap available without asking twice", async () => {
+  const f = visit();
+  f.two();
+  await f.run.sell(offer);
+  if (f.ports.wallet) f.ports.wallet.sign = decline;
+  f.put(sold);
+  await settle();
+  expect(f.run.state().notice).toBe("You declined in your wallet. Your USDC is still in it.");
+  expect(f.run.state().quote).toBeDefined();
+  expect(f.log.slice(7)).toEqual(["swap-quote"]);
+});
+it("expires a quote and asks again only on request", async () => {
+  const f = visit(sold);
+  await f.run.quote();
+  f.advance(61000);
+  expect(f.run.state().notice).toBe(
+    "The quote expired. Your USDC is still in your wallet. Get a fresh quote to swap.",
+  );
+  await f.run.swap();
+  expect(f.log).toEqual(["swap-quote"]);
+  await f.run.quote();
+  await f.run.swap();
+  expect(f.log).toEqual(["swap-quote", "swap-quote", "sign swap", "swap"]);
+});
+it.each([
+  ["SWAP_EXPIRED", "The quote expired. Your USDC is still in your wallet. Get a fresh quote to swap."],
+  ["SWAP_REFUSED", "The route moved. Your USDC is still in your wallet."],
+])("offers a fresh quote after %s", async (code, notice) => {
+  const f = visit(sold);
+  f.ports.server.sendSwap = async () => {
+    throw new CheckoutRefused("The route moved.", 409, code);
+  };
+  await f.run.quote();
+  await f.run.swap();
+  expect(f.run.state()).toMatchObject({ notice, quote: undefined });
+  expect(f.log).toEqual(["swap-quote", "sign swap", "refresh"]);
+});
+it("explains a sent swap that did not land", () => {
+  const f = visit({ ...sold, swapPending: "swap-signature" });
+  f.put(sold);
+  expect(f.run.state().notice).toBe(
+    "The swap did not go through. Your USDC is still in your wallet. Get a fresh quote to try again.",
+  );
+});
+it.each([
+  [revealed, false, true, undefined],
+  [
+    revealed,
+    true,
+    true,
+    "Two approvals: the sale, then the swap. If the swap fails you hold the USDC and can swap again.",
+  ],
+  [{ ...revealed, salePending: "signature" }, true, false, undefined],
+  [sold, false, false, undefined],
+] as const)("sale buttons and words for %o with fallback %s", (session, twoApprovals, enabled, note) => {
+  const f = visit(session);
+  const words = saleWords({
+    ...f.run.state(),
+    twoApprovals,
+    choices: session.salePending
+      ? { kind: "selling" }
+      : session.sale
+        ? { kind: "sold" }
+        : { kind: "choose", canDecide: true },
+    offer: session.sale || session.salePending ? undefined : offer,
+    settled: true,
+    finding: false,
+    secret: true,
+  });
+  expect(words.bar).toMatchObject({ canDecide: enabled, note, busy: enabled ? undefined : "selling" });
+  expect(words.bar.tokenSale?.amount).toBe(enabled ? offer.about.amount : undefined);
+});
+
+it("never opens a wallet after leaving while the fallback quote was being prepared", async () => {
+  const f = visit();
+  f.two();
+  await f.run.sell(offer);
+  f.put(sold);
+  f.leave();
+  await settle();
+  expect(f.log.slice(7)).toEqual(["swap-quote"]);
+});
+
+it("a lost acknowledgement cannot cause another approval while the server holds the signature", async () => {
+  const f = visit();
+  const send = f.ports.server.sendSale;
+  f.ports.server.sendSale = async (...args) => {
+    const pending = await send(...args);
+    f.ports.cache.read = async () => pending;
+    throw new Error("Answer lost");
+  };
+  await f.run.sell(offer);
+  await f.run.sell(offer);
+  expect(f.log.filter((line) => line.startsWith("sign"))).toEqual(["sign combined"]);
+  expect(f.log.filter((line) => line === "sell")).toHaveLength(1);
+});
+
+it("stops when fresh ownership differs and ignores a simultaneous second tap", async () => {
+  const f = visit();
+  f.ports.chain.owner = async () => "Ben";
+  await Promise.all([f.run.sell(offer), f.run.sell(offer)]);
+  expect(f.log).toEqual(["read", "refresh"]);
+});
+
+it("choosing the token after a failed USDC sale cancels the earlier Keep", async () => {
+  const f = visit();
+  f.run.whenProceedsArrive(() => f.log.push("keep"));
+  f.two();
+  await f.run.sell(offer);
+  f.put(sold);
+  await settle();
+  expect(f.log.slice(7)).toEqual(["swap-quote", "sign swap", "swap"]);
+});
+
+it("leaving during a combined quote ends the visit before signing", async () => {
+  const f = visit();
+  const quote = f.ports.server.sellQuote;
+  f.ports.server.sellQuote = async (...args) => {
+    const issued = await quote(...args);
+    f.leave();
+    return issued;
+  };
+  await f.run.sell(offer);
+  expect(f.log).toEqual(["read", "owner", "sell-quote", "refresh"]);
+});
+
+/** Record the requests made by the browser API, including rejected requests. */
+function recordSalePosts(initial: typeof revealed, refusal?: string) {
+  const f = checkoutPorts(initial);
+  f.ports.server = tokenCheckoutApi;
+  const posts: unknown[] = [];
+  const run = openCheckout(f.ports);
+  const leave = run.subscribe(() => {});
+  onTestFinished(() => {
+    leave();
+    vi.unstubAllGlobals();
+  });
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+    posts.push([init.method, path, JSON.parse(String(init.body))]);
+    if (path.endsWith(refusal === "NO_SWAP" ? "/sell-quote" : "/swap") && refusal) {
+      return Response.json({ code: refusal, error: "The route moved." }, { status: 409 });
+    }
+    if (path.endsWith("-quote"))
+      return Response.json({
+        session: initial,
+        transaction: btoa("tx"),
+        quote: {
+          inAmount: String(offer.buyback),
+          outAmount: String(offer.about.amount),
+          minOut: "1",
+          validUntil: "100",
+          validForSecs: 60,
+          feeLamports: 5000,
+        },
+      });
+    return Response.json({ session: { ...initial, salePending: "signature" } }, { status: 202 });
+  });
+  return { run, posts, advance: f.advance };
+}
+
+const sellQuotePost = ["POST", "/api/checkout/sessions/pack/sell-quote", { secret: "secret" }];
+const signedBody = { secret: "secret", signedTransaction: "fg==" };
+it("posts only a second quote and its signed sale after a short price", async () => {
+  const { run, posts } = recordSalePosts(revealed);
+  const higher = { ...offer, about: { ...offer.about, amount: 180_000_000_000n } };
+  await run.sell(higher);
+  expect(posts).toEqual([sellQuotePost]);
+  await run.sell(higher);
+  expect(posts).toEqual([
+    sellQuotePost,
+    sellQuotePost,
+    ["POST", "/api/checkout/sessions/pack/sell", signedBody],
+  ]);
+});
+it("posts only the combined quote when the route is refused", async () => {
+  const { run, posts } = recordSalePosts(revealed, "NO_SWAP");
+  await run.sell(offer);
+  expect(posts).toEqual([sellQuotePost]);
+});
+it.each(["SWAP_REFUSED", "SWAP_EXPIRED"])("posts exactly the issued swap once on %s", async (code) => {
+  const { run, posts } = recordSalePosts(sold, code);
+  await run.quote();
+  await run.swap();
+  expect(posts).toEqual([
+    ["POST", "/api/checkout/sessions/pack/swap-quote", { secret: "secret" }],
+    ["POST", "/api/checkout/sessions/pack/swap", signedBody],
+  ]);
+});
+
+it("does not submit a locally expired swap before asking for a new quote", async () => {
+  const { run, posts, advance } = recordSalePosts(sold);
+  await run.quote();
+  advance(61000);
+  await run.swap();
+  await run.quote();
+  const quote = ["POST", "/api/checkout/sessions/pack/swap-quote", { secret: "secret" }];
+  expect(posts).toEqual([quote, quote]);
+});

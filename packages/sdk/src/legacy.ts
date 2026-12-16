@@ -11,7 +11,8 @@ import {
   getSettleLegacyInstructionAsync,
   KASOR_PROGRAM_ADDRESS,
 } from "./generated";
-import { findPnftEditionAddress, findPnftTokenAddress, PNFT_SETTLE_MEMO_MAX_LEN } from "./pnft";
+import { SHARED_PACKET_MEMO_MAX_LEN } from "./memo";
+import { findPnftEditionAddress, findPnftTokenAddress } from "./pnft";
 import { findClaimTokenAddress, findKasorPda, findPoolTokenAddress } from "./pool";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "./tokenAccount";
 
@@ -30,9 +31,9 @@ export const LEGACY_FORFEIT_COMPUTE_UNIT_LIMIT = 300_000;
 
 function assertLegacyMemo(memo: string): void {
   const length = new TextEncoder().encode(memo).length;
-  if (length > PNFT_SETTLE_MEMO_MAX_LEN) {
+  if (length > SHARED_PACKET_MEMO_MAX_LEN) {
     throw new Error(
-      `the Quote's memo is ${length} bytes, over the ${PNFT_SETTLE_MEMO_MAX_LEN}-byte limit of a legacy Draw and Settle`,
+      `the Quote's memo is ${length} bytes, over the ${SHARED_PACKET_MEMO_MAX_LEN}-byte limit of a legacy Draw and Settle`,
     );
   }
 }

@@ -1,4 +1,4 @@
-import { CC_API, NETWORK, type Network, PROBE_ADDRESS } from "../lib/config";
+import { NETWORK, type Network, PROBE_ADDRESS } from "../lib/config";
 import type { CoreVerdict } from "../lib/coreShare";
 import { listableMachines, offeredPacks, type Pack, packMix, packPolicy } from "../lib/packs";
 import { attestorCapabilities } from "./attestor";
@@ -15,6 +15,7 @@ import {
   startingProbes,
 } from "./probeStore";
 import { type StockSource, stockSource } from "./stockSource";
+import { vaultApi } from "./vaultApi";
 
 let cache: Map<string, Probe> = startingProbes(NETWORK);
 let persist = NETWORK === "devnet";
@@ -37,7 +38,7 @@ export async function probeMachine(
 ): Promise<boolean | undefined> {
   try {
     await limiter.acquire(maxWaitMs);
-    const res = await fetchFn(`${CC_API}/api/generatePack`, {
+    const res = await vaultApi({ fetchFn })("/api/generatePack", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ playerAddress: PROBE_ADDRESS, packType: code, turbo: false }),
@@ -59,7 +60,7 @@ export async function probeMachine(
 
 export async function readClosed(fetchFn: typeof fetch = fetch): Promise<Set<string> | undefined> {
   try {
-    const res = await fetchFn(`${CC_API}/api/status`, { cache: "no-store" });
+    const res = await vaultApi({ fetchFn })("/api/status", { cache: "no-store" });
     if (!res.ok) return undefined;
     const body = (await res.json()) as { gachas?: { code?: unknown; status?: unknown }[] };
     if (!Array.isArray(body.gachas)) return undefined;
@@ -94,7 +95,7 @@ export async function evaluatePacks(
   const shared = policy.probe ? (options.probes ?? (() => sharedObjects()?.probes))() : undefined;
   if (shared) learn(options.requireStatus ? await shared.read() : await shared.read().catch(() => undefined));
   const fetchFn = options.fetchFn ?? fetch;
-  const res = await fetchFn(`${CC_API}/api/machines`, { cache: "no-store" });
+  const res = await vaultApi({ fetchFn })("/api/machines", { cache: "no-store" });
   if (!res.ok) throw new Error(`The vault's machine list answered ${res.status}`);
   const body = await res.json();
   const stock = options.stock ?? (await stockSource());
