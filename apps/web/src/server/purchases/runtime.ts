@@ -45,6 +45,7 @@ type Running = {
   service?: PurchaseService;
   store?: PurchaseStore;
   paused?: string;
+  newPacksOff?: string;
   readerOk?: boolean;
   timers: ReturnType<typeof setInterval>[];
 };
@@ -127,13 +128,22 @@ function sameHost(a: string, b: string): boolean {
   }
 }
 
+/**
+ * Why no new Pack may be made, while the Packs already paid still settle: a Pack the vault creates without our partner
+ * key carries no Pack Fee.
+ */
+export function newPacksOff(env: Record<string, string | undefined>, network: Network): string | undefined {
+  return partnerKeyRequired(network) && !keySource(env, "CC_PARTNER_KEY")
+    ? "CC_PARTNER_KEY is not set"
+    : undefined;
+}
+
 export function missingSetting(env: NodeJS.ProcessEnv, network: Network): string | undefined {
   if (!env.PURCHASE_DB_FILE) return "PURCHASE_DB_FILE is not set";
   const first = env.PURCHASE_RPC_URL ?? env.RPC_UPSTREAM_URL ?? NETWORKS[network].rpc;
   if (first && env.PURCHASE_RPC_URL_2 && sameHost(first, env.PURCHASE_RPC_URL_2)) {
     return "PURCHASE_RPC_URL_2 is the same provider as the first RPC";
   }
-  if (partnerKeyRequired(network) && !keySource(env, "CC_PARTNER_KEY")) return "CC_PARTNER_KEY is not set";
   if (network === "mainnet") {
     if (!env.PURCHASE_RPC_URL) return "PURCHASE_RPC_URL is not set";
     if (!env.PURCHASE_RPC_URL_2) return "PURCHASE_RPC_URL_2 is not set";
@@ -192,6 +202,9 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
     console.warn(JSON.stringify({ level: "warn", msg: "packs-paused", reason: missing }));
     return;
   }
+  running.newPacksOff = newPacksOff(env, NETWORK);
+  if (running.newPacksOff)
+    console.warn(JSON.stringify({ level: "warn", msg: "new-packs-off", reason: running.newPacksOff }));
   try {
     const store = openPurchaseStore({ file: env.PURCHASE_DB_FILE as string, network: NETWORK });
     running.store = store;
@@ -286,13 +299,14 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
 }
 
 export function purchases(
-  use: "sell" | "read" = "sell",
+  use: "reserve" | "sell" | "read" = "sell",
 ): { service: PurchaseService } | { paused: string; configured: boolean } {
   const running = slot[KEY];
   const configured = Boolean(process.env.PURCHASE_DB_FILE);
   if (!running) return { paused: "the purchase service has not started", configured };
-  if (!running.service || (running.paused && use === "sell"))
+  if (!running.service || (running.paused && use !== "read"))
     return { paused: running.paused ?? "the purchase service is not running", configured };
+  if (running.newPacksOff && use === "reserve") return { paused: running.newPacksOff, configured };
   return { service: running.service };
 }
 

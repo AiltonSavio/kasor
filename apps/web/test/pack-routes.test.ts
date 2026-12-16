@@ -24,6 +24,8 @@ type CheckoutGate = {
 function setup(
   options: {
     paused?: string;
+    /** Why new Packs alone are off, as the purchase server says it for a reservation. */
+    newPacksOff?: string;
     configured?: boolean;
     upstream?: (url: string, body: string) => Response | Promise<Response>;
     reserveReply?: Reply;
@@ -66,8 +68,12 @@ function setup(
         ? undefined
         : () => (options.checkout === "off" ? undefined : (options.checkout as CheckoutGate)),
     network: "devnet",
-    purchases: () =>
-      options.paused ? { paused: options.paused, configured: options.configured } : { service },
+    purchases: (use) =>
+      options.paused
+        ? { paused: options.paused, configured: options.configured }
+        : options.newPacksOff && use === "reserve"
+          ? { paused: options.newPacksOff, configured: true }
+          : { service },
     vault: vaultApi({
       api: "https://cc.example",
       network: "devnet",
@@ -293,6 +299,20 @@ describe("the pack routes", () => {
     expect(submit.status).toBe(503);
     expect((await routes.list(get("/api/purchases?wallet=Ana&network=devnet"))).status).toBe(503);
     expect(upstreamCalls).toEqual([]);
+  });
+
+  it("makes no new Pack while new Packs are off, and still takes a reserved Pack's payment and its reads", async () => {
+    const { routes, calls } = setup({ newPacksOff: "CC_PARTNER_KEY is not set" });
+    const reserve = await routes.cc("generatePack", post({ checkout: "s1", playerAddress: "Ana" }));
+    expect(reserve.status).toBe(503);
+    expect(await reserve.json()).toMatchObject({ code: "PACKS_PAUSED" });
+    const submit = await routes.cc(
+      "submitTransaction",
+      post({ signedTransaction: "AAAA", network: "devnet" }),
+    );
+    expect(submit.status).toBe(202);
+    expect((await routes.list(get("/api/purchases?wallet=Ana&network=devnet"))).status).toBe(200);
+    expect(calls.map((c) => c.method)).toEqual(["submit", "list"]);
   });
 
   it("hands a submitted transaction to the service, which decides", async () => {

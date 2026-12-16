@@ -13,7 +13,8 @@ const ID = /^[0-9a-f]{32}$/;
 export type PackRouteDeps = {
   network: Network;
   purchases: (
-    use?: "sell" | "read",
+    /** `reserve` makes a new Pack; `sell` takes a reserved Pack's payment; `read` only reads. */
+    use?: "reserve" | "sell" | "read",
   ) => { service: PurchaseService } | { paused: string; configured?: boolean };
   /** The vault's API; the server's own (with the partner key) by default. */
   vault?: VaultApi;
@@ -157,7 +158,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
   return {
     async cc(endpoint: string, request: Request): Promise<Response> {
       if (endpoint === "generatePack") {
-        const p = deps.purchases();
+        const p = deps.purchases("reserve");
         if ("paused" in p) return pausedReply(p.configured ? "unknown" : "none");
         const tooMany = limited(reserveLimit, request);
         if (tooMany) return tooMany;

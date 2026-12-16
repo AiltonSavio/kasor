@@ -13,7 +13,9 @@ A mainnet build has no public RPC to fall back to, because the public endpoint r
 
 ## The partner key
 
-Collector Crypt credits a Pack's fee to Kasor only when the request that creates the Pack carries our partner key in the `x-api-key` header. Every server request to Collector Crypt goes through `vaultApi` (`src/server/vaultApi.ts`), which adds the key when one is configured: the secret `CC_PARTNER_KEY` on the Worker, else the file `CC_PARTNER_KEY_FILE` names on a Node server. `test/vault-requests-carry-the-key.test.ts` fails when other server code reaches Collector Crypt's API itself. On mainnet with no key, the purchase server pauses Packs (`packs-paused`, "CC_PARTNER_KEY is not set") and `vaultApi` refuses to create a Pack before the request leaves, logging `partner-key-missing` once. Devnet works without a key and sends one when it is configured. The key is never in a client chunk: `check-client-secrets.mjs` and `scripts/cloudflare.sh … scan` search the build for it.
+Collector Crypt credits our Pack Fee only when the request that creates the Pack carries our partner key in the `x-api-key` header. Every request the server sends to Collector Crypt's gacha API goes through `vaultApi` (`src/server/vaultApi.ts`), which adds the key when one is configured: the secret `CC_PARTNER_KEY` on the Worker, else the file `CC_PARTNER_KEY_FILE` names on a Node server (read once; restart the server after changing it). The one exception is the Attestor's buyback quote for a Borrow, which creates no Pack. `test/vault-requests-carry-the-key.test.ts` fails when other server code reaches the gacha API itself.
+
+On mainnet with no key, the purchase server makes no new Pack (`new-packs-off`, "CC_PARTNER_KEY is not set", logged once at start) and still takes the payment for, opens and refunds the Packs already reserved; `vaultApi` also refuses to create a Pack before the request leaves, logging `partner-key-missing` once. Devnet works without a key and sends one when it is configured. The key is never in a client chunk: `check-client-secrets.mjs` and `scripts/cloudflare.sh … scan` search the build for it.
 
 ## Terms on mainnet
 
