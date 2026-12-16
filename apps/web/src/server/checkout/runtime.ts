@@ -14,6 +14,7 @@ import { packsOnSale } from "@/server/tokenPack/runtime";
 import { type CheckoutApp, readAppsFile } from "./apps";
 import { createDemoRoutes } from "./demo";
 import { settleAttempt } from "./issuedTransaction";
+import { solCheck } from "./issueFunds";
 import { recordReply } from "./record";
 import { CHECKOUT_OFF } from "./refusal";
 import {
@@ -92,21 +93,27 @@ export function chainAttempts(rpc: Rpc): ChainAttempts {
 
 /** Jupiter's swap of a sale into its token, sent and read through the server's RPC. */
 function jupiterSwaps(rpc: Rpc, env: NodeJS.ProcessEnv): CheckoutSwaps {
+  const sol = solCheck(rpc);
+  const issueSale = saleIssuer({
+    sol,
+    network: NETWORK,
+    rpc,
+    saleTable: env.SALE_LOOKUP_TABLE,
+    buybackQuote: async (seller, card) => {
+      const res = await fetch(`${CC_API}/api/buyback`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ playerAddress: seller, nftAddress: card, sellerProgram: "kasor" }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      return { status: res.status, body: await res.json().catch(() => ({})) };
+    },
+  });
   return {
-    issueSale: saleIssuer({
-      network: NETWORK,
-      rpc,
-      saleTable: env.SALE_LOOKUP_TABLE,
-      buybackQuote: async (seller, card) => {
-        const res = await fetch(`${CC_API}/api/buyback`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ playerAddress: seller, nftAddress: card, sellerProgram: "kasor" }),
-          signal: AbortSignal.timeout(20_000),
-        });
-        return { status: res.status, body: await res.json().catch(() => ({})) };
-      },
-    }),
+    sol,
+    saleOnly: !swapsOn(NETWORK),
+    issueSale,
+    knownNonCore: issueSale.knownNonCore,
     async balance(wallet) {
       const [ata] = await findAssociatedTokenPda({
         owner: address(wallet),
@@ -242,7 +249,7 @@ export function checkoutRoutes(
         return (mint, usdc) => readDepositQuote({ mint, usdc }, { coingecko: prices });
       },
       buybackPayers: BUYBACK_PAYERS[NETWORK],
-      swaps: swapsOn(NETWORK) ? jupiterSwaps(rpc, env) : undefined,
+      swaps: jupiterSwaps(rpc, env),
       chain: chainAttempts(rpc),
       packsOnSale,
     });

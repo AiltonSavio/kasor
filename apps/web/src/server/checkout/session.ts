@@ -20,6 +20,7 @@ import type { Hold } from "@/server/purchases/store";
 import type { WalletAction, WalletProof } from "@/server/walletProof";
 import { type CheckoutApp, returnAllowed } from "./apps";
 import { feeOf, owedOf, PACK_FEE_BPS, PAGE_OWNER_SHARE_BPS } from "./fees";
+import { changed, contextOf, differs, revoked } from "./issueContext";
 import {
   issuedTransactions,
   NOT_REVEALED,
@@ -30,6 +31,7 @@ import {
   type SwapAttempt,
   type Swappable,
 } from "./issuedTransaction";
+import type { SolCheck } from "./issueFunds";
 import { CHECKOUT_OFF, type Refusal, refusal } from "./refusal";
 import type { AppSession, CheckoutStore, PublicSession, StoredSession } from "./store";
 
@@ -40,6 +42,8 @@ export type CheckoutPurchase = {
   /** The pack's price in USDC base units (6 decimals). */
   price: bigint | null;
   payment: "unsigned" | "accepted" | "paid" | "failed" | "expired";
+  /** When the Purchase source can identify the standard before asking for a buyback. */
+  cardStandard?: "core" | "pnft" | "compressed" | "legacy";
   /** The Card has reached its owner. A candidate alone never counts toward discovery. */
   delivered?: boolean;
   /** When the pack was reserved. */
@@ -148,6 +152,9 @@ export type ChainAttempts = {
 
 /** The swap of a sale's USDC into a token, as the server issues, sends and settles it (ADR 0016). */
 export type CheckoutSwaps = {
+  sol?: SolCheck;
+  saleOnly?: boolean;
+  knownNonCore?: (card: string) => boolean;
   balance: (wallet: string) => Promise<bigint>;
   /** A swap of exactly `usdc` into `mint` for `wallet` to sign, with its quote and its last valid block height. */
   issue(input: { wallet: string; mint: string; usdc: bigint }): Promise<{
@@ -363,8 +370,19 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     return { s, app, refresh: () => reconcile(s, app) };
   }
 
+  // A revoked App cannot read the session. Its accepted transactions still need a final answer.
+  async function reconcileRevoked(id: unknown) {
+    const row = typeof id === "string" && ID.test(id) ? store.get(id) : undefined;
+    if (row?.kind !== "app") return NOT_FOUND;
+    if (row.pendingSwap || row.pendingSale) await reconcile(row, undefined);
+    return revoked;
+  }
+
   async function refresh(id: unknown): Promise<Loaded | undefined> {
-    return lookup(id)?.refresh();
+    const found = lookup(id);
+    if (found) return found.refresh();
+    await reconcileRevoked(id);
+    return undefined;
   }
 
   /** Reconcile the row used for authorization. Only this step may resend a pending transaction. */
@@ -383,6 +401,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
         },
       );
     }
+    if (s.pendingSwap && purchase) s = await settleSwap(s, purchase);
     if (s.rehearsalPending && s.depositToken && s.saleAmount !== null) {
       const quote = await deps
         .depositQuote()?.(s.depositToken, s.saleAmount)
@@ -396,13 +415,14 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
         );
       s = store.get(s.id) as StoredSession;
     }
-    if (s.pendingSwap && purchase) s = await settleSwap(s, purchase);
     return { s, app, purchase, state: stateOf(s, purchase) };
   }
 
   async function settleSwap(s: StoredSession, purchase: CheckoutPurchase): Promise<StoredSession> {
+    const contextChanged = differs(s, contextOf({ s, purchase }));
     if (!s.issuedSwap?.sale) {
       return transactions.settle(s, async (signature, mint) => {
+        if (contextChanged) return { reason: changed.error };
         const read = await deps.readSwap(signature, { wallet: purchase.wallet, mint });
         if (!read) return undefined;
         if (read === "invalid") return { reason: "its finalized token balances are inconsistent" };
@@ -411,13 +431,28 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       });
     }
     return transactions.settleSale(s, async (signature, mint, issued) => {
-      const read = await deps.readSwap(signature, { wallet: purchase.wallet, mint });
-      if (!read) return undefined;
+      if (contextChanged) return { reason: changed.error };
       const sale = await deps.readSale(signature);
       if (!sale) return undefined;
-      if (sale.failed || (read !== "invalid" && read.failed)) return { failed: true };
+      if (sale.failed) return { failed: true };
+      if (issued.sale?.usdcOnly) {
+        const reason = saleProofFails(issued, sale, purchase);
+        if (reason) return { reason };
+        if (sale.usdcChange[purchase.wallet] !== issued.inAmount)
+          return { reason: "the wallet did not receive the sale's USDC" };
+        return { amount: issued.inAmount, decimals: USDC_DECIMALS, slot: sale.slot ?? null };
+      }
+      const read = await deps.readSwap(signature, { wallet: purchase.wallet, mint });
+      if (!read) return undefined;
+      if (read !== "invalid" && read.failed) return { failed: true };
       if (read === "invalid") return { reason: "its finalized token balances are inconsistent" };
-      const reason = saleSwapProofFails(issued, sale, read, purchase);
+      const reason =
+        saleProofFails(issued, sale, purchase) ??
+        (read.usdcChange !== 0n
+          ? "it did not swap exactly the sale's USDC"
+          : read.received < issued.minOut
+            ? "it paid less than the quote's least"
+            : undefined);
       return reason
         ? { reason }
         : { amount: read.received, decimals: read.decimals, slot: sale.slot ?? null };
@@ -429,10 +464,9 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
    * does not sign it and the wallet's USDC only passes through, so it is judged by the Card leaving, the buyback
    * paying the sale, the wallet spending none of its own USDC and the token arriving.
    */
-  function saleSwapProofFails(
+  function saleProofFails(
     issued: NonNullable<StoredSession["issuedSwap"]>,
     sale: SaleRead,
-    swap: SwapRead,
     purchase: CheckoutPurchase,
   ): string | undefined {
     const card = purchase.card?.address;
@@ -440,8 +474,6 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     if (!card || !movesCard(sale, card, purchase.wallet)) return "it does not move this checkout's Card";
     const paid = deps.buybackPayers.reduce((sum, payer) => sum - (sale.usdcChange[payer] ?? 0n), 0n);
     if (paid < issued.inAmount) return "the vault's buyback did not pay the sale";
-    if (swap.usdcChange !== 0n) return "it did not swap exactly the sale's USDC";
-    if (swap.received < issued.minOut) return "it paid less than the quote's least";
     return undefined;
   }
 
@@ -477,6 +509,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
   function paidPart({ s, purchase }: Loaded) {
     const paid = paidFor(purchase);
     return {
+      ...(s.pendingSwap && s.ended === "sold" ? { swapPending: s.pendingSwap.signature } : {}),
+      ...(s.unverifiedSwap ? { swapUnverified: true as const } : {}),
       wallet: paid ? purchase.wallet : undefined,
       pack:
         paid && purchase.packType
@@ -494,7 +528,9 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
   }
 
   /** What the window may know: no app reference, nothing an app's server alone should read. */
-  function windowView(loaded: AppLoaded): WindowSession {
+  function windowView(
+    loaded: AppLoaded,
+  ): WindowSession & Pick<PublicSessionView, "swapPending" | "swapUnverified"> {
     const { s, app, state } = loaded;
     return {
       id: s.id,
@@ -530,8 +566,6 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       packs: s.packs,
       ...paid,
       ...confirming,
-      ...(s.pendingSwap && s.ended === "sold" ? { swapPending: s.pendingSwap.signature } : {}),
-      ...(s.unverifiedSwap ? { swapUnverified: true as const } : {}),
       ...(s.usdcKeptAt !== null ? { usdcKept: true as const } : {}),
     };
   }
@@ -728,7 +762,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
         !s.rehearsedSwap &&
         !s.unverifiedSwap &&
         s.usdcKeptAt === null &&
-        (s.rehearsalPending || deps.swaps !== undefined);
+        (s.rehearsalPending || (deps.swaps && !deps.swaps.saleOnly));
       const paying = purchase.payment === "accepted";
       if (state !== "paid" && state !== "revealed" && !paying && !waitsForSwap) continue;
       sessions.push(publicView({ s, purchase, state }));
@@ -782,8 +816,43 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     };
   }
 
+  type PlayerLoaded = Loaded & {
+    s: StoredSession & { wallet: string };
+    context: ReturnType<typeof contextOf>;
+    check: () => Promise<Refusal | undefined>;
+  };
+  function playerAttempts(first: Loaded): () => Promise<PlayerLoaded | Refusal> {
+    const next = attempts(first);
+    return async () => {
+      const found = await next();
+      if ("code" in found) return found;
+      const { s, purchase } = found;
+      if (s.kind === "app") {
+        if (!appOf(s.app)) return revoked;
+        if (s.ended === "abandoned") return ENDED;
+      }
+      const context = contextOf(found);
+      if (!s.pendingSwap && !s.unverifiedSwap && differs(s, context)) {
+        store.discardIssue(s);
+        return changed;
+      }
+      if (s.kind === "app" && (!s.purchaseId || !paidFor(purchase)))
+        return refusal(409, "NOT_PAID", "This checkout has no paid pack.");
+      const check = async () => {
+        const current = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
+        if (s.kind === "app" && !appOf(s.app)) return revoked;
+        if (
+          !paidFor(current) ||
+          current.wallet !== context.wallet ||
+          (current.card?.address ?? null) !== context.card
+        )
+          return changed;
+      };
+      return { ...found, s: { ...s, wallet: context.wallet }, context, check };
+    };
+  }
   function swappable(first: Loaded) {
-    const next = publicAttempts(first);
+    const next = playerAttempts(first);
     return async (): Promise<(Loaded & Swappable) | Refusal> => {
       const found = await next();
       if ("code" in found) return found;
@@ -791,7 +860,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       if (!permits("swap", found.state) || s.saleAmount === null) return NOT_SOLD;
       if (!s.depositToken) return NO_DEPOSIT_TOKEN;
       const { swaps, chain } = deps;
-      if (!swaps || !chain)
+      if (!swaps || swaps.saleOnly || !chain)
         return refusal(409, "SWAPS_OFF", "Swaps do not run on this network: the USDC stays in the wallet.");
       if (s.swap) return SWAPPED;
       if (s.unverifiedSwap)
@@ -826,19 +895,22 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     return newest !== undefined && newest !== s.purchaseId;
   }
 
-  /** The Player's own token checkout whose Card may be sold and swapped in one transaction now. */
-  async function saleWithSwap(found: Loaded & { s: PublicSession }): Promise<SaleWithSwap | Refusal> {
+  /** Only an App may request the issued sale on its own. A public checkout uses the combined transaction. */
+  async function saleWithSwap(found: PlayerLoaded, usdc = false): Promise<SaleWithSwap | Refusal> {
     const { s, state, purchase } = found;
     const refused = saleRefusal("sell", found);
     if (refused) return refused;
     if (!purchase?.card) return NOT_REVEALED;
-    if (!s.depositToken) return NO_DEPOSIT_TOKEN;
+    if (s.kind === "public" && !s.depositToken) return NO_DEPOSIT_TOKEN;
     const { swaps, chain } = deps;
-    if (!swaps?.issueSale || !chain) return SALE_SWAP_UNFIT;
+    if (!swaps?.issueSale || !chain || (s.kind === "public" && swaps.saleOnly)) return SALE_SWAP_UNFIT;
+    const usdcOnly = s.kind === "app" && (usdc || !s.depositToken || swaps.saleOnly);
     if (state === "kept" && (await pulledAgain(s, purchase.card.address))) return ENDED;
-    const { depositToken } = s;
     return {
-      s: { ...s, depositToken },
+      s,
+      context: found.context,
+      check: found.check,
+      usdcMint: usdcOnly ? mint : undefined,
       card: purchase.card.address,
       issueSale: swaps.issueSale,
       swaps,
@@ -846,19 +918,25 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     };
   }
 
-  /** Builds the sale and its swap as one transaction for Ana to sign: nothing is sold until she does. */
-  async function sellQuote(first: Loaded) {
-    const next = publicAttempts(first);
+  /** Asking reserves a message for approval. Only its signed copy can start a sale. */
+  async function sellQuote(first: Loaded, usdc = false) {
+    const next = playerAttempts(first);
     const result = await transactions.issueSale(async () => {
       const found = await next();
-      return "code" in found ? found : saleWithSwap(found);
+      if ("code" in found) return found;
+      const prepared = await saleWithSwap(found, usdc);
+      if ("code" in prepared) return prepared;
+      const standard = found.purchase?.cardStandard;
+      if (standard ? standard !== "core" : prepared.swaps.knownNonCore?.(prepared.card))
+        return SALE_SWAP_UNFIT;
+      return prepared;
     });
     if ("code" in result) return refused(result);
     return done({ ...result, session: read(await refreshAfterWrite(first.s.id)) });
   }
 
   async function sendSale(first: Loaded, signed: string) {
-    const result = await transactions.acceptSale(publicAttempts(first), saleWithSwap, signed);
+    const result = await transactions.acceptSale(playerAttempts(first), saleWithSwap, signed);
     if ("code" in result) return refused(result);
     const session = read(result.session);
     return result.done ? done({ session }) : pending({ code: "SALE_SENT", session });
@@ -987,8 +1065,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     if (!permits("reportSwap", state) || !purchase || s.saleAmount === null || s.endedAt === null)
       return refused(NOT_SOLD);
     if (!s.depositToken) return refused(NO_DEPOSIT_TOKEN);
-    // A session whose swap the server issued settles it from that swap alone.
-    if (s.issuedSwap || s.pendingSwap || s.unverifiedSwap)
+    if (s.pendingSwap || s.unverifiedSwap)
       return refused(refusal(409, "SWAP_ISSUED", "This checkout's swap is the one Kasor issued."));
     const used = transactions.swapSignatureUsed(signature);
     if (used) return refused(used);
@@ -1210,6 +1287,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     available,
     recover: pageCheckout(deps).recover,
     lookup,
+    reconcileRevoked,
     openApp,
     openPublic,
     refresh,
