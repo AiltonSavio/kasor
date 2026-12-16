@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createPackRoutes } from "@/server/purchases/routes";
 import type { PurchaseService, Reply } from "@/server/purchases/service";
+import { vaultApi } from "@/server/vaultApi";
 import { MEMO, newPlayer, packFactory, signAs } from "./support/packs";
 
 const asSale = <T extends { programAddress: unknown }>(ixs: T[]): T[] =>
@@ -65,18 +66,22 @@ function setup(
         ? undefined
         : () => (options.checkout === "off" ? undefined : (options.checkout as CheckoutGate)),
     network: "devnet",
-    ccApi: "https://cc.example",
     purchases: () =>
       options.paused ? { paused: options.paused, configured: options.configured } : { service },
-    fetchFn: (async (url: string | URL | Request, init?: RequestInit) => {
-      upstreamCalls.push({ url: String(url), body: String(init?.body ?? "") });
-      return options.upstream
-        ? options.upstream(String(url), String(init?.body ?? ""))
-        : new Response(JSON.stringify({ ok: true }), {
-            status: 200,
-            headers: { "content-type": "application/json" },
-          });
-    }) as typeof fetch,
+    vault: vaultApi({
+      api: "https://cc.example",
+      network: "devnet",
+      partnerKey: async () => undefined,
+      fetchFn: (async (url: string | URL | Request, init?: RequestInit) => {
+        upstreamCalls.push({ url: String(url), body: String(init?.body ?? "") });
+        return options.upstream
+          ? options.upstream(String(url), String(init?.body ?? ""))
+          : new Response(JSON.stringify({ ok: true }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+      }) as typeof fetch,
+    }),
   });
   return { routes, calls, upstreamCalls, service, bound };
 }

@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { CC_API, fallbackRpc, NET, NETWORK, NETWORKS, type Network, WINDOW_SECS } from "@/lib/config";
+import { fallbackRpc, NET, NETWORK, NETWORKS, type Network, WINDOW_SECS } from "@/lib/config";
 import { openPacks } from "@/server/packs";
 import { applyCommandFiles } from "./adminFolder";
 import { collectorCrypt, proofRpc, solanaChain } from "./clients";
@@ -234,7 +234,7 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
       forwardOff: env.PURCHASE_FORWARD === "off",
       openerOff: env.PURCHASE_OPENER === "off",
       proverOff: env.PURCHASE_PROVER === "off",
-      cc: collectorCrypt(CC_API),
+      cc: collectorCrypt(),
       chain,
     });
     running.service = service;

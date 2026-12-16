@@ -41,6 +41,7 @@ import { splitRecords } from "../src/server/packSplit/records";
 import { createSplitRunner } from "../src/server/packSplit/runner";
 import { holdRunnerLock } from "../src/server/packSplit/runtime";
 import { cardRecord, collectorCrypt } from "../src/server/purchases/clients";
+import { vaultApi } from "../src/server/vaultApi";
 import { splitTable, devnetUsdcMint as usdcMint } from "./pack-split-table";
 
 const CC_API = "https://dev-gacha.collectorcrypt.com";
@@ -186,7 +187,7 @@ for (const [n, answer] of rest.entries()) {
   console.log(`${player.address} takes "${opened.answers[answer]}": ${explorer(sig)}`);
 }
 
-const cc = collectorCrypt(CC_API);
+const cc = collectorCrypt(vaultApi({ api: CC_API, network: "devnet" }));
 const chain = splitChain({
   rpc,
   rpcUrl,
