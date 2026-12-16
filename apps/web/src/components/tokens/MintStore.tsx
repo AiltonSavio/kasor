@@ -7,6 +7,7 @@ import { type ReactNode, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { tokenPageTitle } from "@/lib/brand";
 import { hexToRgb } from "@/lib/carousel";
+import { NETWORK } from "@/lib/config";
 import { usePublicPage } from "@/lib/data/community";
 import { usePackList } from "@/lib/data/packs";
 import { canRetryTokenRead, logoAccentRead, mintIdentityRead, TokenReadError } from "@/lib/data/tokenPacks";
@@ -20,6 +21,7 @@ import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenNames } from "@/lib/tokenPack/token";
 import { packPrices } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
+import { ExplorerLink } from "../ExplorerLink";
 import { PackArt } from "../PackArt";
 import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
@@ -355,6 +357,7 @@ function Shelf({
     mintPath(mint, code, { source, session: session ?? undefined });
   const choose = (code?: string) => window.history.replaceState(null, "", path(code));
   const open = (code: string) => `${path(code, null)}&details=1`;
+  const stuck = checkout.stuck;
   const rip = (
     <>
       <Button
@@ -370,6 +373,16 @@ function Shelf({
       {checkout.ripButton.hint && (
         <p className="tk-note" aria-live="polite">
           {checkout.ripButton.hint}
+        </p>
+      )}
+      {stuck && (
+        <p className="tk-problem" role="status">
+          {stuck.text}{" "}
+          <ExplorerLink
+            signature={stuck.signature}
+            network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+            what={stuck.refund ? "refund" : "payment"}
+          />
         </p>
       )}
       {checkout.notice && (

@@ -218,6 +218,8 @@ const funding =
 const delivered =
   "CREATE INDEX IF NOT EXISTS delivered_cards ON purchases (network, card_address, created_at) WHERE card = 'delivered';";
 const additions = alerts + funding + delivered;
+/** Schema 2: what Collector Crypt's last open answer refused with (`PACK_NOT_COVERED`). */
+const TO_V2 = "ALTER TABLE purchases ADD COLUMN open_refusal TEXT;";
 const sales =
   "CREATE TABLE issued_sales (message_hash TEXT PRIMARY KEY, wallet TEXT NOT NULL, card TEXT NOT NULL, issued_at INTEGER NOT NULL);";
 
@@ -238,13 +240,24 @@ function complete(db: DatabaseSync) {
   return matchesSchema(db, base(db) + TRIGGERS + additions);
 }
 
+function current(db: DatabaseSync) {
+  return matchesSchema(db, base(db) + TRIGGERS + additions + TO_V2);
+}
+
 export const purchaseFile = {
   name: "purchase",
   exclusive: true,
   pragmas: "PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;",
-  migrations: [(db: DatabaseSync) => db.exec(TABLES + TRIGGERS + additions)] as const,
+  migrations: [
+    (db: DatabaseSync) => db.exec(TABLES + TRIGGERS + additions + TO_V2),
+    (db: DatabaseSync) => db.exec(TO_V2),
+  ] as const,
 
-  validate(db: DatabaseSync) {
+  validate(db: DatabaseSync, version: number) {
+    if (version === 2) {
+      if (current(db)) return;
+      throw new Error("The purchase file does not match schema 2");
+    }
     if (complete(db)) return;
     const tables = base(db);
     const candidates = tables === TABLES ? earlier : earlier.filter((sql) => sql !== previousProof);

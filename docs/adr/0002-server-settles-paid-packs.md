@@ -46,6 +46,29 @@ the stamp, so verify the configured network even for an empty file. Keep the
 current file. Restoring the snapshot could discard payments accepted since
 adoption. Restarting the current build checks the stamp and rows again.
 
+## Version 2: the open refusal
+
+Version 2 adds `purchases.open_refusal`: what Collector Crypt's last open answer refused
+with (`PACK_NOT_COVERED`, the machine is out of cards), so the buyer is told why the Pack
+has not opened. Opening a version 1 file adopts it as above, then saves another snapshot
+at `<file>.v1.<UTC timestamp>.bak` and adds the column. A new file is made the same way,
+so both have the same schema.
+
+A version 1 build refuses a version 2 file. To roll back, stop the server, back up the
+live file and run, in one transaction with a client that stops on the first error
+(`sqlite3 -bail`):
+
+```sql
+BEGIN EXCLUSIVE;
+ALTER TABLE purchases DROP COLUMN open_refusal;
+PRAGMA user_version = 1;
+COMMIT;
+```
+
+Then start the previous build. Run apart, a crash between the two statements leaves a
+file neither build opens. Only the refusals are lost: a Pack still
+out of cards shows as opening until its two hours end, then as not opened.
+
 ## How to verify
 
 From `apps/web`: `pnpm exec vitest run test/purchase-record-file.test.ts test/purchase-store.test.ts test/pack-tx.test.ts test/purchase-chain-proof.test.ts test/purchase-settle.test.ts test/pack-routes.test.ts test/rip-server-flow.test.ts`. Live on devnet, with a server started with `PURCHASE_DB_FILE` set and a funded throwaway key file: `BASE_URL=http://localhost:<port> WALLET_KEY_FILE=<file> pnpm exec tsx scripts/check-server-settle.ts pay` (then `refuse`, `second-device`; `pay-only` and `await-card <id>` around a restart with `PURCHASE_OPENER=off`; `expire` with `PURCHASE_FORWARD=off`), and `node scripts/check-settle-second-browser.mjs` for a fresh browser profile.

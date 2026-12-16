@@ -8,6 +8,7 @@ import { checkoutInputRead } from "@/lib/data/checkout";
 import { usePackList } from "@/lib/data/packs";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { useUsdcBalance } from "@/lib/data/wallet";
+import { stuckNotice } from "@/lib/purchaseWords";
 import type { Published, Source } from "@/lib/tokenPack/community";
 import { useRip } from "../RipProvider";
 import { useTokenPay } from "../TokenPaySheet";
@@ -136,6 +137,11 @@ export function useTokenCheckout({
   return {
     id,
     notice: shelf.notice,
+    /** Why the paid Pack cannot open now, with its payment's (or refund's) link. */
+    stuck: session?.stuck && {
+      ...stuckNotice(session.stuck, session.pack?.signature ?? undefined, Date.now()),
+      refund: session.stuck.kind === "refunded",
+    },
     pending: shelf.pending,
     rip: shelf.rip,
     ripButton: shelf.ripButton,

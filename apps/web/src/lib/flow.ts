@@ -272,6 +272,8 @@ export async function followPurchase(
       packType ??= view.packType ?? undefined;
       if (view.signature) paymentSignature = view.signature;
       if (view.payment === "failed" || view.payment === "expired") throw new Error(NOTHING_PAID);
+      // The server keeps trying it; the screen says why it has not opened and when the money comes back.
+      if (view.stuck && !view.card) throw new PackStillOpening(purchase.id);
       const confirmed =
         view.payment === "paid" ||
         ((view.chain.seen === "confirmed" || view.chain.seen === "finalized") && !view.chain.error);
