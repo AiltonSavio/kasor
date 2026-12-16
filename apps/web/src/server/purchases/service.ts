@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { isAddress } from "@solana/kit";
 import type { Network } from "@/lib/config";
+import { type PackStuck, packStuck } from "@/lib/packWait";
 import { checkDelivery } from "./delivery";
 import { findOrigin, type ProofRpc, proveExpiry } from "./expiryProof";
 import {
@@ -84,6 +85,8 @@ export type PurchaseView = {
   resolutionSignature?: string;
   /** The Loan whose borrowed money paid for this pack, when the Player ripped again with a Card. */
   fundedBy?: FundedBy;
+  /** Paid and not opened for a reason the buyer is told, with when the refund is expected. */
+  stuck?: PackStuck;
 };
 
 /** `replayed` marks the answer to an attempt reserved before: the purchase is an earlier request's, never sent to the browser. */
@@ -104,6 +107,22 @@ const ROWS_A_DAY_ALERT = 10_000;
 const URGENT_AFTER_MS = 90 * 60_000;
 /** What `openPack` answers for a memo it does not have, which is also what it answers for a pack past its two hours. */
 const NO_SUCH_PACK = /no spin transaction found/i;
+/** `openPack`'s 409 when the machine has no Card to cover the Pack: nothing was drawn and the Pack stays unopened. */
+export const NOT_COVERED = "PACK_NOT_COVERED";
+/** How often a Pack the machine could not cover is asked for again: cards come back when other Packs are refunded. */
+const NOT_COVERED_EVERY_MS = 30_000;
+
+/** What the buyer of a Purchase is told while its Pack is paid and not opened (`packStuck`). */
+export function stuckOf(p: Purchase): PackStuck | undefined {
+  return packStuck({
+    createdAt: p.createdAt,
+    paid: p.payment === "paid",
+    opened: p.card !== "none",
+    resolved: p.resolution !== null,
+    overdue: p.overdueAt !== null,
+    notCovered: p.openRefusal === NOT_COVERED,
+  });
+}
 
 const hostOf = (url: string) => {
   try {
@@ -236,6 +255,8 @@ export function createPurchaseService(deps: PurchaseDeps) {
     if (p.resolutionSignature) v.resolutionSignature = p.resolutionSignature;
     const fundedBy = store.fundedBy(p.id);
     if (fundedBy) v.fundedBy = fundedBy;
+    const stuck = stuckOf(p);
+    if (stuck) v.stuck = stuck;
     return v;
   }
 
@@ -594,9 +615,22 @@ export function createPurchaseService(deps: PurchaseDeps) {
       );
       return;
     }
+    if (answer.status === 409 && obj(answer.body)?.code === NOT_COVERED) {
+      store.opened(
+        p.id,
+        {
+          nextAt: Math.max(cadence, at + NOT_COVERED_EVERY_MS),
+          error: "the machine is out of cards",
+          refusal: NOT_COVERED,
+        },
+        at,
+      );
+      store.queueAlertOnce(p.id, "pack-not-covered", { packType: p.packType, signature: p.signature }, at);
+      return;
+    }
     const read = readOpenAnswer(answer.status, answer.body);
     if (read.kind === "waiting") {
-      store.opened(p.id, { nextAt: cadence }, at);
+      store.opened(p.id, { nextAt: cadence, refusal: null }, at);
       return;
     }
     if (
@@ -646,7 +680,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
     if (result === "conflict") deps.alert("different-card", { purchase: p.id, card: read.card.address });
     if (result === "resolved")
       deps.alert("open-after-resolution", { purchase: p.id, card: read.card.address });
-    store.opened(p.id, { nextAt: at + CANDIDATE_RECHECK_MS }, at);
+    store.opened(p.id, { nextAt: at + CANDIDATE_RECHECK_MS, refusal: null }, at);
   }
 
   async function tickOpen(): Promise<void> {
@@ -777,20 +811,14 @@ export function createPurchaseService(deps: PurchaseDeps) {
   async function tickHousekeeping(): Promise<void> {
     const at = now();
     store.markOverdue(at);
-    for (const pending of store.pendingAlerts()) {
-      try {
-        deps.alert(pending.event, pending.detail);
-        store.alertSent(pending.id, now());
-      } catch {
-        break;
-      }
-    }
     const day = Math.floor(at / 86_400_000);
     if (store.startedSince(at - 86_400_000) > (deps.reservationsADayAlert ?? ROWS_A_DAY_ALERT))
       alertOnce("many-reservations", `day-${day}`);
+    const queueOnce = (event: string, id: string, detail: Record<string, unknown>) =>
+      store.queueAlertOnce(id, event, detail, at);
     for (const p of store.unfinished()) {
       if (p.payment === "accepted" && p.acceptedAt !== null && at - p.acceptedAt > 15 * 60_000) {
-        alertOnce("accepted-unknown", p.id, { signature: p.signature });
+        queueOnce("accepted-unknown", p.id, { signature: p.signature });
       }
       if (
         p.payment === "paid" &&
@@ -799,7 +827,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
         p.openFrom !== null &&
         at - p.openFrom > 10 * 60_000
       ) {
-        alertOnce("paid-unopened", p.id, { signature: p.signature });
+        queueOnce("paid-unopened", p.id, { signature: p.signature });
       }
       // Collector Crypt closes an unopened pack two hours after it was built (E5b): 30 minutes before that, say so again
       if (
@@ -808,10 +836,18 @@ export function createPurchaseService(deps: PurchaseDeps) {
         p.overdueAt === null &&
         at - p.createdAt > URGENT_AFTER_MS
       ) {
-        alertOnce("paid-unopened-urgent", p.id, { signature: p.signature, minutesLeft: 30 });
+        queueOnce("paid-unopened-urgent", p.id, { signature: p.signature, minutesLeft: 30 });
       }
       if (p.card === "candidate" && p.candidateAt !== null && at - p.candidateAt > 10 * 60_000) {
-        alertOnce("candidate-undelivered", p.id, { signature: p.openSignature });
+        queueOnce("candidate-undelivered", p.id, { signature: p.openSignature });
+      }
+    }
+    for (const pending of store.pendingAlerts()) {
+      try {
+        deps.alert(pending.event, pending.detail);
+        store.alertSent(pending.id, now());
+      } catch {
+        break;
       }
     }
   }

@@ -7,11 +7,13 @@ import { type ReactNode, useEffect, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { tokenPageTitle } from "@/lib/brand";
 import { hexToRgb } from "@/lib/carousel";
+import { NETWORK } from "@/lib/config";
 import { usePublicPage } from "@/lib/data/community";
 import { usePackList } from "@/lib/data/packs";
 import { canRetryTokenRead, logoAccentRead, mintIdentityRead, TokenReadError } from "@/lib/data/tokenPacks";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { accentFor, type Pack } from "@/lib/packs";
+import { stuckWords } from "@/lib/purchaseWords";
 import { cardCheckoutPath, HOME } from "@/lib/routes";
 import { accentStyle, pageAccent } from "@/lib/tokenAccent";
 import { tokenSeal } from "@/lib/tokenMedallion";
@@ -20,6 +22,7 @@ import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenNames } from "@/lib/tokenPack/token";
 import { packPrices } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
+import { ExplorerLink } from "../ExplorerLink";
 import { PackArt } from "../PackArt";
 import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
@@ -381,10 +384,21 @@ function Shelf({
           {checkout.ripButton.hint}
         </p>
       )}
-      {checkout.notice && (
-        <p className="tk-problem" role="alert">
-          {checkout.notice}
+      {checkout.session?.stuck ? (
+        <p className="tk-problem" role="status">
+          {stuckWords(checkout.session.stuck, Date.now())}{" "}
+          <ExplorerLink
+            signature={checkout.session.pack?.signature ?? undefined}
+            network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+            what="payment"
+          />
         </p>
+      ) : (
+        checkout.notice && (
+          <p className="tk-problem" role="alert">
+            {checkout.notice}
+          </p>
+        )
       )}
     </>
   );

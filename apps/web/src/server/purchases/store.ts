@@ -74,6 +74,8 @@ export type Purchase = {
   resolution: Resolution | null;
   resolutionSignature: string | null;
   lastError: string | null;
+  /** Collector Crypt's last answer refused to open the Pack for a reason the buyer is told (`PACK_NOT_COVERED`). */
+  openRefusal: string | null;
 };
 
 export type Issued = {
@@ -199,7 +201,8 @@ CREATE TABLE purchases (
   version INTEGER NOT NULL DEFAULT 1,
   updated_at INTEGER NOT NULL,
   cause TEXT NOT NULL,
-  last_error TEXT
+  last_error TEXT,
+  open_refusal TEXT
 );
 CREATE UNIQUE INDEX one_attempt ON purchases (network, wallet, holder_hash, attempt) WHERE attempt IS NOT NULL;
 CREATE UNIQUE INDEX one_hold_per_browser ON purchases (network, wallet, holder_hash) WHERE hold IN ('reserving','live');
@@ -397,6 +400,7 @@ function toPurchase(r: Row): Purchase {
     resolution: r.resolution as Resolution | null,
     resolutionSignature: s("resolution_signature"),
     lastError: s("last_error"),
+    openRefusal: s("open_refusal"),
   };
 }
 
@@ -424,6 +428,9 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       db.exec(`DROP TRIGGER "${row.name}"`);
     }
     db.exec(TRIGGERS);
+    const columns = db.prepare("PRAGMA table_info(purchases)").all() as { name: string }[];
+    if (!columns.some((c) => c.name === "open_refusal"))
+      db.exec("ALTER TABLE purchases ADD COLUMN open_refusal TEXT");
     db.exec(
       "CREATE TABLE IF NOT EXISTS pending_alerts (id INTEGER PRIMARY KEY AUTOINCREMENT, purchase_id TEXT NOT NULL, event TEXT NOT NULL, detail TEXT NOT NULL, created_at INTEGER NOT NULL, sent_at INTEGER)",
     );
@@ -889,6 +896,22 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       });
     },
 
+    /** Queues an alert about a Purchase unless one of the same event was ever queued for it: sent once, restarts included. */
+    queueAlertOnce(purchaseId: string, event: string, detail: Record<string, unknown>, now: number): boolean {
+      return tx(() => {
+        if (one("SELECT 1 AS x FROM pending_alerts WHERE purchase_id = ? AND event = ?", purchaseId, event))
+          return false;
+        run(
+          "INSERT INTO pending_alerts (purchase_id, event, detail, created_at) VALUES (?, ?, ?, ?)",
+          purchaseId,
+          event,
+          JSON.stringify({ purchase: purchaseId, ...detail }),
+          now,
+        );
+        return true;
+      });
+    },
+
     pendingAlerts(): { id: number; purchaseId: string; event: string; detail: Record<string, unknown> }[] {
       return all("SELECT * FROM pending_alerts WHERE sent_at IS NULL ORDER BY id").map((r) => ({
         id: Number(r.id),
@@ -978,7 +1001,12 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       return tx(() => update(id, { origin_slot: slot }, "origin_slot IS NULL", "origin", now));
     },
 
-    opened(id: string, outcome: { nextAt: number; error?: string; unheard?: boolean }, now: number): boolean {
+    /** `refusal`: what the answer refused with, null when it refused nothing; left out when no answer was read. */
+    opened(
+      id: string,
+      outcome: { nextAt: number; error?: string; unheard?: boolean; refusal?: string | null },
+      now: number,
+    ): boolean {
       return tx(() => {
         const p = get(id);
         if (!p) return false;
@@ -989,6 +1017,7 @@ export function openPurchaseStore(options: { file: string; network: Network; now
             open_next_at: outcome.nextAt,
             open_inflight_at: outcome.unheard ? p.openInflightAt : null,
             last_error: outcome.error ?? p.lastError,
+            open_refusal: outcome.refusal === undefined ? p.openRefusal : outcome.refusal,
           },
           "1 = 1",
           "open-try",

@@ -660,6 +660,120 @@ describe("opening", () => {
   });
 });
 
+describe("a paid Pack whose opening fails", () => {
+  /** Collector Crypt's answer when the machine has no Card to cover the Pack: nothing is drawn, the Pack stays unopened. */
+  const notCovered = async () => ({
+    status: 409,
+    body: {
+      error: "This machine is out of cards right now. Your pack was not opened and will be refunded.",
+      code: "PACK_NOT_COVERED",
+    },
+  });
+  /** Their docs: refunded from 2 h 10 min after the Pack was made, on the next hourly run. */
+  const REFUND_BY = T0 + (2 * 60 + 10 + 60) * 60_000;
+
+  it("keeps asking through five failures, then delivers the Card once", async () => {
+    const p = await paidFor();
+    lands(p.signature);
+    await service.tickChain();
+    const failures = [
+      async () => Promise.reject(new Error("socket hang up")),
+      async () => ({ status: 502, body: { error: "Bad gateway" } }),
+      async () => ({ status: 429, body: { error: "Too many requests" }, retryAfterMs: 2000 }),
+      notCovered,
+      notCovered,
+    ];
+    for (const fail of failures) {
+      w.open = fail;
+      const asked = w.opens.length;
+      for (let i = 0; i < 20 && w.opens.length === asked; i++) {
+        w.now += 15_000;
+        await service.tickOpen();
+      }
+      expect(w.opens.length).toBe(asked + 1);
+      expect(store.get(p.id)).toMatchObject({ payment: "paid", card: "none" });
+    }
+    expect(view(p.id)).toMatchObject({ stuck: { kind: "not-covered", refundBy: REFUND_BY } });
+
+    delivers(p);
+    for (let i = 0; i < 20 && store.get(p.id)?.card !== "delivered"; i++) {
+      w.now += 15_000;
+      await tickAll();
+    }
+    expect(view(p.id)).toMatchObject({ payment: "paid", card: { address: CARD_1, final: true } });
+    expect(view(p.id).stuck).toBeUndefined();
+    const delivered = store.events(p.id).filter((e) => e.cause === "delivered");
+    expect(delivered.length).toBe(1);
+    expect(w.alerts).not.toContain("open-answer");
+  });
+
+  it("tells a person once per Pack that its machine is out of cards, across a restart", async () => {
+    const p = await paidFor();
+    lands(p.signature);
+    await service.tickChain();
+    w.open = notCovered;
+    await service.tickOpen();
+    await service.tickHousekeeping();
+    w.now += 60_000;
+    await service.tickOpen();
+    await service.tickHousekeeping();
+    const again = createPurchaseService(deps(w, store));
+    w.now += 60_000;
+    await again.tickOpen();
+    await again.tickHousekeeping();
+    expect(w.alerts.filter((a) => a === "pack-not-covered").length).toBe(1);
+  });
+});
+
+describe("a buyer who comes back to a paid Pack that has not opened", () => {
+  it("sees the same state from another device, and cannot pay for that Pack again", async () => {
+    const p = await paidFor(ana, "phone");
+    lands(p.signature);
+    await service.tickChain();
+    w.open = async () => ({ status: 409, body: { error: "out of cards", code: "PACK_NOT_COVERED" } });
+    await service.tickOpen();
+    const stuck = { kind: "not-covered", tryUntil: T0 + 2 * 3_600_000, refundBy: T0 + 190 * 60_000 };
+
+    const [listed] = service.list(ana.address, undefined).purchases;
+    expect(listed).toMatchObject({ id: p.id, payment: "paid", signature: p.signature, stuck });
+    expect(service.byId(p.id)?.purchase).toMatchObject({ stuck });
+
+    const fromLaptop = await reserve(ana, "laptop");
+    expect(fromLaptop).toMatchObject({
+      status: 409,
+      body: { code: "PURCHASE_OPEN", purchase: { id: p.id, stuck } },
+    });
+    const replay = await service.submit({ signedTransaction: p.signed, network: "devnet" });
+    expect(replay).toMatchObject({ status: 200, body: { purchase: { id: p.id, payment: "paid" } } });
+    expect(w.journal.length).toBe(1);
+
+    w.now = T0 + OVERDUE_MS + 1000;
+    await service.tickHousekeeping();
+    expect(service.list(ana.address, undefined).purchases[0]).toMatchObject({
+      id: p.id,
+      stuck: { kind: "not-opened", refundBy: T0 + 190 * 60_000 },
+    });
+    const late = await service.submit({ signedTransaction: p.signed, network: "devnet" });
+    expect(late).toMatchObject({ status: 200, body: { purchase: { id: p.id, payment: "paid" } } });
+    expect(w.journal.length).toBe(1);
+  });
+});
+
+describe("a paid Pack still unopened after ten minutes", () => {
+  it("is told to a person once, even when the server restarts", async () => {
+    const p = await paidFor();
+    lands(p.signature);
+    await service.tickChain();
+    w.now = T0 + 11 * 60_000;
+    await service.tickHousekeeping();
+    const again = createPurchaseService(deps(w, store));
+    w.now += 60_000;
+    await again.tickHousekeeping();
+    await again.tickHousekeeping();
+    expect(w.alerts.filter((a) => a === "paid-unopened").length).toBe(1);
+  });
+});
+
 describe("a paid pack Collector Crypt no longer knows (E5b)", () => {
   const forgotten = async () => ({ status: 400, body: { error: "No spin transaction found for memo" } });
 

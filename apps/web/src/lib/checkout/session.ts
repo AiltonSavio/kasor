@@ -1,6 +1,7 @@
 import type { Deposit } from "@kasor/checkout";
 import type { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import type { VerdictKind } from "@/lib/tokenVerdict";
+import type { PackStuck } from "../packWait";
 /** A checkout session as Kasor's window sees it: the server builds it, the window draws it. */
 
 export type CheckoutTheme = { accent: string; background: string; text: string };
@@ -54,6 +55,8 @@ export type PublicSessionView = {
   swapUnverified?: true;
   /** The Player kept the sale's USDC; a swap can still be asked for. */
   usdcKept?: true;
+  /** Paid, and its Pack has not opened for a reason the buyer is told, with when the money comes back. */
+  stuck?: PackStuck;
 };
 
 /** An earlier session of the same app whose pack this wallet paid for and has not finished. */

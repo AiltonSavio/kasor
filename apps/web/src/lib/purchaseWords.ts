@@ -1,3 +1,4 @@
+import type { PackStuck } from "./packWait";
 import type { PurchaseView } from "./purchaseView";
 
 export type PurchaseList = { network: string; wallet: string; seq: number; purchases: PurchaseView[] };
@@ -12,12 +13,31 @@ const NOT_OPENED =
 const REFUNDED = "The vault refunded this pack.";
 const SHOW_PAYMENT_AFTER_MS = 10 * 60_000;
 
+/** A time of day, with its day when that is not today: "14:00", "Thu 17 Dec, 00:30". */
+function clock(at: number, now: number, timeZone?: string): string {
+  const zone = { timeZone, hour12: false } as const;
+  const time = new Date(at).toLocaleTimeString("en-GB", { ...zone, hour: "2-digit", minute: "2-digit" });
+  const day = (ms: number) =>
+    new Date(ms).toLocaleDateString("en-GB", { ...zone, weekday: "short", day: "numeric", month: "short" });
+  return day(at) === day(now) ? time : `${day(at).replace(",", "")}, ${time}`;
+}
+
+/** What the buyer of a paid Pack that has not opened is told: why, and when the money comes back. */
+export function stuckWords(stuck: PackStuck, now: number, timeZone?: string): string {
+  const back = `your payment comes back automatically to the account that paid, by about ${clock(stuck.refundBy, now, timeZone)}.`;
+  return stuck.kind === "not-covered"
+    ? `The machine is out of Cards right now, so your Pack is not opened yet. We keep trying until ${clock(stuck.tryUntil, now, timeZone)}. If it stays closed, ${back} Your payment:`
+    : `Your Pack was paid for but could not be opened in time. ${back.charAt(0).toUpperCase()}${back.slice(1)} Your payment:`;
+}
+
 export function purchaseNotice(
   p: PurchaseView,
   now: number,
+  { timeZone }: { timeZone?: string } = {},
 ): { text: string; signature: string | undefined } | undefined {
   if (p.card) return undefined;
   if (p.resolution === "refunded") return { text: REFUNDED, signature: p.resolutionSignature };
+  if (p.stuck) return { text: stuckWords(p.stuck, now, timeZone), signature: p.signature };
   if (p.payment === "paid" && (p.overdue || p.resolution))
     return { text: NOT_OPENED, signature: p.signature };
   if (p.payment !== "accepted" && p.payment !== "paid") return undefined;

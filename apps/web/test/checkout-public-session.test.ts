@@ -259,6 +259,18 @@ describe("paying for a Pack in Ana's checkout", () => {
     expect(await read(id)).toMatchObject({ state: "revealed", card: delivered });
   });
 
+  it("says why a paid Pack has not opened and when the money comes back, from the purchase record", async () => {
+    const { id } = await openFor();
+    await reserve(id, "pokemon_25", "p1");
+    const stuck = { kind: "not-covered" as const, tryUntil: T0 + 7_200_000, refundBy: T0 + 11_400_000 };
+    w.purchases.set("p1", purchase({ payment: "paid", hold: "used", signature: "Pay1", stuck }));
+    expect(await read(id)).toMatchObject({ state: "paid", pack: { signature: "Pay1" }, stuck });
+    const list = await call("GET", `/api/checkout/sessions?wallet=${ANA}`);
+    expect(list.body.sessions[0]).toMatchObject({ id, stuck });
+    w.purchases.set("p1", purchase({ payment: "paid", hold: "used", card: delivered }));
+    expect(await read(id)).not.toHaveProperty("stuck");
+  });
+
   it("keeps a reloaded checkout off Pay until a live hold is resolved", async () => {
     const { id } = await openFor();
     await reserve(id, "pokemon_25", "only");

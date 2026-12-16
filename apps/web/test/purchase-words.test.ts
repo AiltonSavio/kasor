@@ -48,6 +48,51 @@ describe("the sentence for a purchase", () => {
     });
   });
 
+  describe("a paid Pack that has not opened", () => {
+    // 2026-12-16 12:00 UTC: tries until 14:00, refund by 15:10.
+    const made = Date.UTC(2026, 11, 16, 12, 0);
+    const times = { tryUntil: made + 2 * 3_600_000, refundBy: made + 190 * 60_000 };
+    const paid = view({ payment: "paid", signature: "sig", createdAt: made });
+    const utc = { timeZone: "UTC" };
+
+    it("says the machine is out of Cards, until when it is tried, and when the money comes back", () => {
+      const stuck = { ...paid, stuck: { kind: "not-covered" as const, ...times } };
+      expect(purchaseNotice(stuck, made + 60_000, utc)).toEqual({
+        text: "The machine is out of Cards right now, so your Pack is not opened yet. We keep trying until 14:00. If it stays closed, your payment comes back automatically to the account that paid, by about 15:10. Your payment:",
+        signature: "sig",
+      });
+    });
+
+    it("says it was not opened in time, and when the money comes back", () => {
+      const stuck = {
+        ...paid,
+        overdue: true,
+        locksWallet: false,
+        stuck: { kind: "not-opened" as const, ...times },
+      };
+      expect(purchaseNotice(stuck, made + 2.5 * 3_600_000, utc)).toEqual({
+        text: "Your Pack was paid for but could not be opened in time. Your payment comes back automatically to the account that paid, by about 15:10. Your payment:",
+        signature: "sig",
+      });
+    });
+
+    it("names the day when the time is not today", () => {
+      const late = Date.UTC(2026, 11, 16, 22, 30);
+      const stuck = {
+        ...paid,
+        createdAt: late,
+        stuck: {
+          kind: "not-covered" as const,
+          tryUntil: late + 2 * 3_600_000,
+          refundBy: late + 190 * 60_000,
+        },
+      };
+      const text = purchaseNotice(stuck, late + 60_000, utc)?.text;
+      expect(text).toContain("We keep trying until Thu 17 Dec, 00:30.");
+      expect(text).toContain("by about Thu 17 Dec, 01:40.");
+    });
+  });
+
   it("says nothing once the Card is there, delivered or still being finalized", () => {
     expect(purchaseNotice(withCard(), NOW)).toBeUndefined();
     expect(purchaseNotice(withCard("https://x/a", false), NOW)).toBeUndefined();

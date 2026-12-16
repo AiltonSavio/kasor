@@ -27,6 +27,7 @@ const facts = (change: Partial<ShelfFacts> = {}): ShelfFacts => ({
 });
 const at = (change: Partial<PublicSessionView>) => ({ ...opened, ...change }) as PublicSessionView;
 const card = { address: "Card1", name: "Glimmer Otter PSA 9", imageUrl: null };
+const stuck = { kind: "not-covered" as const, tryUntil: 7_200_000, refundBy: 11_400_000 };
 
 it.each<[string, Partial<ShelfFacts>, ReturnType<typeof shelfStep>]>([
   ["keeps an unpaid checkout Ana can still pay into", {}, "stay"],
@@ -48,6 +49,11 @@ it.each<[string, Partial<ShelfFacts>, ReturnType<typeof shelfStep>]>([
     "stay",
   ],
   ["waits here for a paid one", { session: at({ state: "paid" }) }, "wait"],
+  [
+    "stays with a paid one whose Pack cannot open now: the shelf says why",
+    { session: at({ state: "paid", stuck }) },
+    "stay",
+  ],
   [
     "stays with a paid one a Rip or a wait here gave up on",
     { session: at({ state: "paid" }), tried: true },
@@ -77,6 +83,7 @@ it.each<[string, Partial<PublicSessionView>, ReturnType<typeof openingStep>]>([
     { kind: "stage", stage: "confirming" },
   ],
   ["opens a paid Pack", { state: "paid" }, { kind: "stage", stage: "opening" }],
+  ["ends for a paid Pack that cannot open now", { state: "paid", stuck }, { kind: "ended" }],
   ["hands over the Card once it is known", { state: "revealed", card: card1 }, { kind: "card", card: card1 }],
   ["hands over a Card kept or sold meanwhile", { state: "sold", card: card1 }, { kind: "card", card: card1 }],
   ["ends a payment no longer on its way", {}, { kind: "ended", message: UNCONFIRMED }],

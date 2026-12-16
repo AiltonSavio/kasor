@@ -14,6 +14,7 @@ import type {
 import { depositOf, rehearsedSwap } from "@/lib/checkout/swapMode";
 import { NETWORKS, type Network } from "@/lib/config";
 import { USDC_DECIMALS } from "@/lib/money";
+import type { PackStuck } from "@/lib/packWait";
 import { SaleSwapUnfit } from "@/lib/saleSwap";
 import { SwapRefused } from "@/lib/tokenSwap";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
@@ -43,6 +44,8 @@ export type CheckoutPurchase = {
   hold?: Hold;
   signature: string | null;
   card: { address: string; name: string; imageUrl: string | null } | null;
+  /** Paid and not opened for a reason the buyer is told (`packStuck`). */
+  stuck?: PackStuck;
 };
 
 /** One finalized transaction as the sale check reads it (`saleFromTransaction`). */
@@ -575,6 +578,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       packs: s.packs,
       ...paid,
       ...confirming,
+      ...(state === "paid" && purchase?.stuck ? { stuck: purchase.stuck } : {}),
       ...(s.pendingSwap && s.ended === "sold" ? { swapPending: s.pendingSwap.signature } : {}),
       ...(s.unverifiedSwap ? { swapUnverified: true as const } : {}),
       ...(s.usdcKeptAt !== null ? { usdcKept: true as const } : {}),

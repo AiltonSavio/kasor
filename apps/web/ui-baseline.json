@@ -262,6 +262,16 @@
       "waitFor": ".yours-banner"
     },
     {
+      "name": "yours-pack-not-covered",
+      "path": "/dev/screens/yours-pack-not-covered",
+      "waitFor": ".yours-banner"
+    },
+    {
+      "name": "yours-pack-not-opened",
+      "path": "/dev/screens/yours-pack-not-opened",
+      "waitFor": ".yours-banner"
+    },
+    {
       "name": "yours-load",
       "path": "/dev/screens/yours-load",
       "waitFor": "html[data-yours-load] [data-yours-card]"

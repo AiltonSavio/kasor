@@ -81,6 +81,12 @@ describe("one banner per Purchase", () => {
     expect(coveredByCheckout([opened], purchase({ payment: "accepted", signature: undefined }))).toBe(true);
   });
 
+  it("leaves a paid Pack that cannot open now to its own notice, which names the refund and the payment", () => {
+    const stuck = { kind: "not-opened" as const, tryUntil: 7_200_000, refundBy: 11_400_000 };
+    expect(coveredByCheckout([session({ stuck })], purchase({ overdue: true, stuck }))).toBe(false);
+    expect(draw([session({ stuck })])).toBe("");
+  });
+
   it("keeps the notice of a Pack bought outside a token checkout, or whose checkout no longer waits", () => {
     expect(coveredByCheckout([], purchase({}))).toBe(false);
     expect(coveredByCheckout([session({ state: "kept" })], purchase({}))).toBe(false);
