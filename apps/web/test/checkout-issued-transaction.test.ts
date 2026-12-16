@@ -238,7 +238,7 @@ async function combined() {
   const quote = await w.lifecycle.issueSale(async () => prepare(await load()));
   if ("code" in quote) throw new Error(quote.code);
   const signed = await w.sign(quote.transaction);
-  const accept = (bytes = signed) => w.lifecycle.acceptSale(load, prepare, bytes, () => undefined);
+  const accept = (bytes = signed) => w.lifecycle.acceptSale(load, prepare, bytes);
   return { ...w, signed, accept, quote };
 }
 
