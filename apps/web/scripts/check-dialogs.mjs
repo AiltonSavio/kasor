@@ -5,6 +5,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BORROW_BUTTON, startChromium } from "./cdp.mjs";
+import { readPackTargets } from "./token-pack-targets.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3112";
 const SHOTS = process.env.SHOT_DIR;
@@ -85,9 +86,10 @@ const shot = async (name) => {
   writeFileSync(join(SHOTS, name), Buffer.from(r.data, "base64"));
 };
 
+const discovery = `!!document.querySelector('.tk-home[data-ready="true"] #tk-q')`;
 const PAGE = `(() => {
   const box = (sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(","); };
-  return JSON.stringify({ wordmark: box(".wordmark"), pill: box(".topbar .btn.chip"), carousel: box(".carousel"), rip: box(".btn.rip"), title: box(".pack-title"), scrollY: Math.round(scrollY) });
+  return JSON.stringify({ wordmark: box(".wordmark"), pill: box(".topbar .btn.chip"), search: box("#tk-q"), hero: box(".tk-hero"), title: box(".tk-title"), scrollY: Math.round(scrollY) });
 })()`;
 
 const OPENERS = {
@@ -254,16 +256,8 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
   await send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await send("Page.navigate", { url: BASE });
-  // The carousel deliberately leaves off-stage neighbours unloaded. Check the visible art before opening a dialog.
-  if (!(await waitFor(`!!document.querySelector(".pack-title") && !!document.querySelector(".selected .pack-img img") &&
-    [...document.querySelectorAll(".pack-img img")].every(i => {
-      const r = i.getBoundingClientRect();
-      return (i.loading === "lazy" && (r.right <= 0 || r.left >= innerWidth)) || (i.complete && i.naturalWidth > 0);
-    })`))) {
-    check(`${label}: the first screen loads`, false);
-    continue;
-  }
-  if (!(await must(`${label}: the page hydrates, shows its first pack and settles`, `${hydrated(".topbar button[aria-haspopup=dialog]")} && (document.querySelector(".pack-title")?.textContent ?? "").length > 0 && document.querySelector(".pack-info")?.getAnimations().length === 0`, 45000))) continue;
+  if (!(await must(`${label}: Discovery and Connect wallet hydrate`, `${discovery} && ${hydrated("#tk-q")} && ${hydrated(".topbar button[aria-haspopup=dialog]")}`, 45000))) continue;
+  await js("document.fonts.ready.then(() => true)");
   for (const [name, opener] of Object.entries(OPENERS)) await checkDialog(`${label} ${name}`, opener, mobile);
 }
 
@@ -290,7 +284,7 @@ const GUIDE_COUNTER = `document.querySelector("dialog[open] .visually-hidden[ari
 for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, true, "390x844"]]) {
   await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
   await send("Page.navigate", { url: BASE });
-  if (!(await must(`${label} guide: the page hydrates`, `!!document.querySelector(".pack-title") && ${hydrated(".site-foot button")}`, 45000))) continue;
+  if (!(await must(`${label} guide: the page hydrates`, `${discovery} && ${hydrated(".site-foot button")}`, 45000))) continue;
   await js(`[...document.querySelectorAll(".site-foot button")].find((b) => b.textContent.includes("How it works")).click()`);
   const opened = await waitFor(`document.querySelectorAll("dialog[open]").length === 1`, 5000);
   check(`${label} guide: "How it works" in the footer opens it`, opened);
@@ -319,7 +313,7 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   await send("Page.navigate", { url: BASE });
-  const touchReady = await must("390x844 guide, real touch: the page hydrates", `!!document.querySelector(".pack-title") && ${hydrated(".site-foot button")}`, 45000);
+  const touchReady = await must("390x844 guide, real touch: the page hydrates", `${discovery} && ${hydrated(".site-foot button")}`, 45000);
   const tap = async (matcher) => {
     const rectOf = () => js(`(() => { const b = [...document.querySelectorAll("dialog[open] button")].find((b) => ${matcher}); if (!b) return null; const r = b.getBoundingClientRect(); return JSON.stringify([r.x + r.width / 2, r.y + r.height / 2]); })()`);
     let at = await rectOf();
@@ -358,9 +352,8 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   await send("Emulation.setTouchEmulationEnabled", { enabled: false });
 }
 
-const packs = await (await fetch(`${BASE}/api/packs`)).json().catch(() => ({ packs: [] }));
-const cleanScreens = [["home", "/"], ["/cards", "/cards"], ["/terms", "/terms"]];
-if (packs.packs?.[0]) cleanScreens.push(["pack screen", `/packs/${packs.packs[0].code}`]);
+const targets = await readPackTargets(BASE);
+const cleanScreens = [["home", "/"], ["/cards", "/cards"], ["/terms", "/terms"], ["pack screen", targets.details]];
 if (process.env.LOAN_CARD) cleanScreens.push(["Card screen", `/cards/${process.env.LOAN_CARD}`]);
 await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 for (const [name, path] of cleanScreens) {
@@ -379,12 +372,12 @@ for (const [name, path] of cleanScreens) {
   check(`${name}: shows no dev overlay issue`, issues === 0, `${issues} issue(s)`);
 }
 
-const gridSizes = [[1280, 720, false], [1536, 864, false], [1920, 1080, false], [390, 844, true]];
-if (packs.packs?.[0]) {
+{
+  const gridSizes = [[1280, 720, false], [1536, 864, false], [1920, 1080, false], [390, 844, true]];
   for (const [w, h, mobile] of gridSizes) {
     const label = `${w}x${h}`;
     await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
-    await send("Page.navigate", { url: `${BASE}/packs/${packs.packs[0].code}` });
+    await send("Page.navigate", { url: BASE + targets.details });
     const loaded = await waitFor(`document.querySelectorAll(".grid-card[data-address]").length >= 8`, 45000);
     check(`${label} pack grid: loads its cards`, loaded);
     if (!loaded) continue;
@@ -413,7 +406,7 @@ if (packs.packs?.[0]) {
 
 consoleErrors.length = 0;
 await send("Page.navigate", { url: BASE });
-await waitFor(`!!document.querySelector(".pack-title")`, 45000);
+await must("Discovery loads before client navigation", discovery, 45000);
 await sleep(1500);
 for (const href of ["/cards", "/terms", "/"]) {
   await js(`document.querySelector('a[href="${href}"]')?.click()`);
@@ -422,8 +415,7 @@ for (const href of ["/cards", "/terms", "/"]) {
 check("client navigation between screens: no console warning or error", consoleErrors.length === 0, consoleErrors.slice(0, 2).join(" | "));
 
 const BAR_SIZES = [[390, 844, true, "390x844"], [1280, 720, false, "1280x720"], [1440, 900, false, "1440x900"], [1500, 940, false, "1500x940"], [1536, 864, false, "1536x864"], [1920, 1080, false, "1920x1080"]];
-const screens = [];
-if (packs.packs?.[0]) screens.push(["pack screen", `/packs/${packs.packs[0].code}`]);
+const screens = [["pack screen", targets.details]];
 if (process.env.LOAN_CARD) screens.push(["Card on loan", `/cards/${process.env.LOAN_CARD}`]);
 for (const [w, h, mobile, label] of BAR_SIZES) {
   await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
@@ -460,7 +452,7 @@ if (process.env.WITH_WALLET) {
   const ok = (name, cond, detail) => check(name, Boolean(cond), detail);
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await send("Page.navigate", { url: BASE });
-  ok("wallet: the first screen loads", await waitFor(`!!document.querySelector(".pack-title")`));
+  ok("wallet: the first screen loads", await waitFor(discovery));
   ok("wallet: the page hydrates with a Connect wallet button", await waitFor(`${hydrated(".site-header .btn.chip")} && /Connect wallet/.test(document.querySelector(".site-header")?.innerText ?? "")`, 45000));
   await js(`document.querySelector(".site-header .btn.chip").click()`);
   ok("wallet: Connect wallet offers the demo wallet", await waitFor(`!!document.querySelector("dialog[open] .btn.secondary")`));
@@ -514,14 +506,12 @@ if (process.env.WITH_WALLET) {
   ok("wallet: on a wide screen the navbar shows Your Cards", (await menu()).navVisible);
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await sleep(300);
-  await js(`localStorage.removeItem("kasor:guide-seen")`);
-  await js(`document.querySelector(".carousel-viewport").focus()`);
-  await js(`document.querySelector(".btn.rip").click()`);
-  ok("wallet: the first purchase shows the guide", await waitFor(`!!document.querySelector("dialog[open] .story-next")`));
-  for (let i = 0; i < 5; i++) await js(`document.querySelector("dialog[open] .story-next").click()`);
-  ok("wallet: the last step offers Got it to carry on with the purchase", await waitFor(`document.querySelector("dialog[open] .story-next")?.textContent === "Got it"`));
-  await js(`document.querySelector("dialog[open] .story-next").click()`);
-  const landed = await waitFor(`location.pathname.startsWith("/cards/") && !!document.querySelector(".pinned-bar")`, 120000);
+  if (targets.purchase) await send("Page.navigate", { url: BASE + targets.purchase });
+  const rip = 'document.querySelector(".mint-store button.rip:enabled")';
+  const ready = Boolean(targets.purchase) && await waitFor(`${hydrated(".mint-store button.rip")} && document.querySelector(".account-menu") && ${rip}?.textContent.trim() === "Rip · $25"`, 45000);
+  ok("wallet: the token shelf offers a $25 Rip", ready);
+  if (ready) await js(`${rip}.click()`);
+  const landed = ready && await waitFor(`location.pathname.startsWith("/cards/") && !!document.querySelector(".pinned-bar")`, 120000);
   ok("wallet: a rip lands on the owned Card screen", landed);
   if (landed) {
     for (const [w, h, mobile, label] of BAR_SIZES) {

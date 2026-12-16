@@ -7,9 +7,9 @@ import { GET as ownMarkets } from "../src/app/api/pm/markets/route";
 import BetsLayout from "../src/app/bets/layout";
 import manifest from "../src/app/manifest";
 import PredictionsLayout from "../src/app/predictions/layout";
+import Discovery from "../src/app/tokens/page";
 import { AccountMenu } from "../src/components/AccountMenu";
 import { GuideOverview } from "../src/components/GuideOverview";
-import { HomeMarkets } from "../src/components/HomeMarkets";
 import { SiteFooter } from "../src/components/SiteFooter";
 import { TradeTicket } from "../src/components/TradeTicket";
 import { useNavItems } from "../src/components/useNav";
@@ -26,6 +26,8 @@ vi.hoisted(() => {
 vi.mock("next/navigation", async (actual) => ({
   ...(await actual<typeof import("next/navigation")>()),
   usePathname: () => "/",
+  useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("@/server/attestor", () => ({
   attestDraw: vi.fn(async () => ({ ok: true, transaction: "tx", draw: { player: "Ana" } })),
@@ -71,7 +73,7 @@ function Nav() {
 const screens = {
   "the tab bar": () => <Nav />,
   "the account menu": () => <AccountMenu address="Ana" defaultOpen />,
-  "the home": () => <HomeMarkets />,
+  "the home": () => <Discovery />,
   "the footer and its How it works link": () => <SiteFooter />,
   "How it works' overview of stories": () => <GuideOverview onPick={() => {}} onEnd={() => {}} />,
   "the Borrow sheet": () => (

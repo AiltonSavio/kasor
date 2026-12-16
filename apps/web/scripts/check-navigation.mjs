@@ -36,8 +36,8 @@ try {
       assert(await waitFor(`location.pathname === '/cards' && ${links}[1]?.ariaCurrent === 'page'`), "Your Cards");
       await js("history.back()");
       assert(await waitFor(`${positions} && ${links}.every(a => !a.ariaCurrent)`), "Back to positions");
-      await send("Page.navigate", { url: base + "/dev/screens/home" });
-      assert(await waitFor(`document.querySelector('.pack-title') && ${links}[0]?.ariaCurrent === 'page'`), "Packs");
+      await send("Page.navigate", { url: base + "/" });
+      assert(await waitFor(`document.querySelector('#tk-q') && ${links}[0]?.ariaCurrent === 'page'`), "Packs");
       assert.equal(await js('document.querySelectorAll(".home-markets, a[href=\'/predictions\']").length'), 0);
       console.log("PASS", width, height, hidden || "default");
     }
@@ -52,7 +52,7 @@ try {
   for (const [width, height] of [[360, 640], [390, 844]]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
     for (const [screen, current] of [["home", null], ["your-pages", "page"], ["studio-phone", "true"]]) {
-      await send("Page.navigate", { url: `${base}/dev/screens/${screen}` });
+      await send("Page.navigate", { url: screen === "home" ? `${base}/` : `${base}/dev/screens/${screen}` });
       assert(await waitFor(`${hydrated(tabs)} && ${tabs}[2].ariaCurrent === ${JSON.stringify(current)}`), `${screen}: Your tokens is the third tab`);
       const bar = await js(`${tabs}.map(a => { const r = a.getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(a.lastChild); const text = range.getBoundingClientRect(); return { path: a.pathname, label: a.textContent, current: a.ariaCurrent, width: r.width, height: r.height, lines: range.getClientRects().length, inside: text.left >= r.left && text.right <= r.right, icon: a.querySelector('svg')?.getBoundingClientRect().width }; })`);
       assert.deepEqual(bar.map((t) => [t.path, t.label]), [["/", "Packs"], ["/cards", "Your Cards"], ["/token-pack/pages", "Your tokens"]]);
@@ -68,21 +68,21 @@ try {
         await tab.shot(`${process.env.SHOT_DIR}/your-tokens-tab-${screen}-${width}x${height}.png`);
       }
     }
-    await send("Page.navigate", { url: `${base}/dev/screens/home` });
+    await send("Page.navigate", { url: `${base}/` });
     assert(await waitFor(hydrated(tabs)));
     await js(`${tabs}[2].click()`);
     assert(await waitFor(`document.querySelectorAll('dialog[open]').length === 1 && /wallet/i.test(document.querySelector('dialog[open]').textContent)`, 5000), "no wallet: the tab opens the connect dialog");
-    assert.equal(await js("location.pathname"), "/dev/screens/home", "and does not leave the screen");
+    assert.equal(await js("location.pathname"), "/", "and does not leave the screen");
     console.log("PASS", width, height, "Your tokens tab");
   }
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  await send("Page.navigate", { url: `${base}/dev/screens/home` });
+  await send("Page.navigate", { url: `${base}/` });
   const header = `[...document.querySelectorAll('.header-nav a')]`;
   assert(await waitFor(`${hydrated(header)} && ${header}[2].textContent.trim() === 'Your tokens' && ${header}[2].pathname === '/token-pack/pages'`), "the header's third link");
   assert.equal(await js(`document.querySelector('.tabbar').checkVisibility()`), false);
   await js(`${header}[2].click()`);
   assert(await waitFor(`document.querySelectorAll('dialog[open]').length === 1`, 5000), "no wallet: the header link opens the connect dialog");
-  assert.equal(await js("location.pathname"), "/dev/screens/home");
+  assert.equal(await js("location.pathname"), "/");
   await send("Page.navigate", { url: `${base}/dev/screens/your-pages` });
   assert(await waitFor(`${hydrated(header)} && ${header}[2].ariaCurrent === 'page'`), "the header marks Your tokens on its screen");
   console.log("PASS", 1440, 900, "Your tokens link");

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { PackPageSkeleton, PacksSkeleton } from "../src/components/PackSkeletons";
+import { TokenPacksSkeleton } from "../src/components/PackSkeletons";
 import {
   CardScreenSkeleton,
   ChartSkeleton,
@@ -15,12 +15,12 @@ import { Tile } from "../src/components/Tile";
 describe("loading skeletons", () => {
   it("each is busy, says what it waits for, and draws only decoration", () => {
     const cases: [string, string][] = [
-      [renderToStaticMarkup(<PacksSkeleton />), "Finding packs"],
+      [renderToStaticMarkup(<TokenPacksSkeleton label="Reading Packs" />), "Reading Packs"],
       [renderToStaticMarkup(<CardScreenSkeleton label="Opening your Card" />), "Opening your Card"],
       [renderToStaticMarkup(<YoursSkeleton />), "Reading your Cards"],
       [renderToStaticMarkup(<GridSkeleton />), "Loading"],
       [renderToStaticMarkup(<ChartSkeleton />), "Loading the price history"],
-      [renderToStaticMarkup(<PackPageSkeleton />), "Finding the pack"],
+      [renderToStaticMarkup(<TokenPacksSkeleton label="Reading Pack" pack />), "Reading Pack"],
       [renderToStaticMarkup(<SoldSkeleton lines={3} />), "Opening your Card"],
     ];
     for (const [html, words] of cases) {
@@ -28,21 +28,6 @@ describe("loading skeletons", () => {
       expect(html).toContain(`role="status">${words}<`);
       expect(html).toContain('class="sk');
     }
-  });
-
-  it("reserves the Split button after Rip at home and between the stage and tabs on the pack page", () => {
-    const home = renderToStaticMarkup(<PacksSkeleton />);
-    expect(home.match(/class="split-card"/g)).toHaveLength(1);
-    expect(home.indexOf("rip sk-btn")).toBeLessThan(home.indexOf("split-card"));
-    const page = renderToStaticMarkup(<PackPageSkeleton />);
-    expect(page.match(/class="split-card"/g)).toHaveLength(1);
-    for (const html of [home, page]) {
-      expect(html).toContain("Split this pack");
-      expect(html).toContain("Seats from");
-    }
-    expect(page.indexOf("pack-stage")).toBeLessThan(page.indexOf("split-card"));
-    expect(page.indexOf("split-card")).toBeLessThan(page.indexOf("pack-tabs"));
-    expect(renderToStaticMarkup(<PackPageSkeleton showSplit={false} />)).not.toContain("split-card");
   });
 
   it("the chart shows a block of its own height while a range or market is read, never nothing", () => {
@@ -94,7 +79,7 @@ describe("a skeleton that has taken too long", () => {
     const { STILL_LOADING_MS } = await import("../src/components/Skeletons");
     expect(STILL_LOADING_MS).toBe(8000);
     for (const html of [
-      renderToStaticMarkup(<PacksSkeleton />),
+      renderToStaticMarkup(<TokenPacksSkeleton label="Reading Packs" />),
       renderToStaticMarkup(<YoursSkeleton />),
       renderToStaticMarkup(<GridSkeleton />),
       renderToStaticMarkup(<ChartSkeleton />),
@@ -111,8 +96,8 @@ describe("a skeleton is drawn in the loaded screen's own boxes, so nothing moves
   const classes = (html: string) =>
     new Set([...html.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1]?.split(" ") ?? []));
 
-  it("the main page: carousel, pack info, Rip button and odds tiles, with no tabs and no cards (ticket 123)", () => {
-    const c = classes(renderToStaticMarkup(<PacksSkeleton />));
+  it("the token shelf reserves the carousel, Pack info, Rip button and odds tiles", () => {
+    const c = classes(renderToStaticMarkup(<TokenPacksSkeleton label="Reading Packs" />));
     for (const name of [
       "chips-row",
       "chips",
@@ -124,7 +109,6 @@ describe("a skeleton is drawn in the loaded screen's own boxes, so nothing moves
       "pack-info",
       "pack-title",
       "pack-facts",
-      "pack-borrow",
     ]) {
       expect(c).toContain(name);
     }

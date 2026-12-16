@@ -17,7 +17,7 @@ const SIZES = [
   [1440, 900],
 ];
 const CARDS = ["/dev/screens/owned", "/dev/screens/held"];
-const VAULTS = ["/dev/screens/home", "/dev/screens/pack-page", "/dev/token-page/logo-orange"];
+const VAULTS = ["/dev/token-page/logo-orange", "/dev/token-page/logo-orange?pack=onepiece_50&details=1"];
 /** A Card's own address is not needed: the server draws the screen's frame, and its picture's link, before it reads one. */
 const CARD_ROUTE = "/cards/11111111111111111111111111111111";
 

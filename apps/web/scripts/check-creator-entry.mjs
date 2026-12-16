@@ -184,7 +184,7 @@ async function compareScale(tab, width) {
       maxWidth: css(content)?.maxWidth,
       pad: css(content)?.paddingInline,
       title: css("h1")?.fontSize,
-      body: css(".creator-intro, .studio-panel, .my-pages, .cards-screen, .pack-info, .card-page-body")?.fontSize,
+      body: css(".creator-intro, .studio-panel, .my-pages, .cards-screen, .tk-home .tk-hero > .tk-note, .card-page-body")?.fontSize,
       buttons: [...new Set([...document.querySelectorAll("main .btn, .token-studio .btn")]
         .filter(b => !b.closest(header) && b.getClientRects().length)
         .map(b => b.className + " " + getComputedStyle(b).fontSize + "/" + getComputedStyle(b).minHeight))],
@@ -193,7 +193,7 @@ async function compareScale(tab, width) {
   let cards;
   for (const [path, ready] of [
     ["/cards", ".cards-head h1"],
-    ["/dev/screens/home", ".pack-info .rip"],
+    ["/", "#tk-q"],
     ["/dev/screens/owned", ".card-page h1"],
     ["/dev/screens/creator-tokens", ".creator-list button"],
     ["/dev/screens/studio-sheet", ".studio-heading h1"],
@@ -202,6 +202,7 @@ async function compareScale(tab, width) {
     await tab.send("Page.navigate", { url: base + path });
     assert(await tab.waitFor(`location.pathname===${JSON.stringify(path)} && document.querySelector('${ready}') && document.fonts.status==="loaded"`, 45000), path);
     const result = await tab.js(`(${measure})()`);
+    if (path === "/") assert(result.body, "Discovery body text must have a measured font size");
     console.log(width, path, JSON.stringify(result));
     if (path === "/cards") cards = result;
     if (process.env.MEASURE_ONLY || !/creator-tokens|studio-sheet|your-pages/.test(path)) continue;

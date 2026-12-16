@@ -6,20 +6,8 @@ import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { PackCarousel } from "../src/components/PackCarousel";
-import { PackScreen } from "../src/components/PackScreen";
 import type { Pack } from "../src/lib/packs";
-import { packPath } from "../src/lib/routes";
 
-vi.mock("../src/components/SiteHeader", () => ({ SiteHeader: () => null }));
-vi.mock("../src/components/WhatsInside", () => ({ WhatsInside: () => null }));
-vi.mock("../src/components/HomeMarkets", () => ({
-  HomeMarkets: () => <a href="/predictions">Predictions</a>,
-}));
-vi.mock("../src/components/PackFacts", () => ({ PackFacts: () => null }));
-vi.mock("../src/components/PackBorrow", () => ({ PackBorrow: () => null }));
-vi.mock("../src/components/SplitCard", () => ({ SplitCard: () => null }));
-vi.mock("../src/lib/data/packPages", () => ({ useSplitQuestions: () => [] }));
-vi.mock("../src/components/PackChips", () => ({ PackChips: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const css = readFileSync(join(import.meta.dirname, "../src/app/globals.css"), "utf8");
@@ -46,43 +34,6 @@ function carousel(index: number) {
       />,
     ),
   );
-}
-
-function packScreen(index: number, onOpen: (pack: Pack) => void = () => undefined, leaving = false) {
-  return (
-    <PackScreen
-      packs={packs}
-      total={packs.length}
-      chips={[]}
-      chip="all"
-      onChip={() => undefined}
-      packsError={false}
-      onRetryPacks={() => undefined}
-      index={index}
-      onIndex={() => undefined}
-      onOpen={onOpen}
-      collect={null}
-      rip={{ label: "Rip", disabled: false, onRip: () => undefined }}
-      leaving={leaving}
-    />
-  );
-}
-
-const screen = (index: number) => parse(renderToStaticMarkup(packScreen(index)));
-
-function clickTitle(leaving: boolean, init: MouseEventInit = {}) {
-  const opened: string[] = [];
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  act(() => root.render(packScreen(1, (pack) => opened.push(pack.code), leaving)));
-  const click = new MouseEvent("click", { bubbles: true, cancelable: true, ...init });
-  act(() => {
-    host.querySelector(".pack-title-link")?.dispatchEvent(click);
-  });
-  act(() => root.unmount());
-  host.remove();
-  return { opened, followed: !click.defaultPrevented };
 }
 
 describe("the carousel's label", () => {
@@ -119,34 +70,15 @@ describe("the cue on the middle pack", () => {
   });
 });
 
-describe("the pack's title", () => {
-  it("is a link to the pack's own screen, with an arrow", () => {
-    const link = screen(1).querySelector(".pack-info .pack-title a");
-    expect(link?.getAttribute("href")).toBe(packPath("pokemon_50"));
-    expect(link?.querySelector("svg")).not.toBeNull();
-    expect(link?.getAttribute("aria-label")).toBe("Open this pack");
-  });
+it("the token shelf draws its Pack info still", () => {
+  const shelf = readFileSync(join(import.meta.dirname, "../src/components/tokens/MintStore.tsx"), "utf8");
+  expect(shelf).toContain('className="tk-pack pack-info still"');
+  expect(css).toMatch(/\.pack-info\.still\s*\{\s*animation:\s*none;/);
+});
 
-  it("still reads as the pack's name alone", () => {
-    expect(screen(0).querySelector(".pack-info .pack-title")?.textContent?.trim()).toBe("Pokémon Meadow");
-  });
-
-  it("opens the pack as a tap on it does", () => {
-    expect(clickTitle(false)).toEqual({ opened: ["pokemon_50"], followed: false });
-  });
-
-  it("opens nothing while the pack is being ripped", () => {
-    expect(clickTitle(true)).toEqual({ opened: [], followed: false });
-  });
-
-  it("leaves a new-tab click to the browser", () => {
-    expect(clickTitle(false, { ctrlKey: true }).opened).toEqual([]);
-  });
-
-  it("covers the whole title, so a click on the name follows the link", () => {
-    expect(css).toMatch(/\.pack-title-link::after \{[^}]*inset: 0;/);
-    expect(css).toMatch(/\.pack-info \.pack-title \{[^}]*position: relative;/);
-  });
+it("the tap area covers the whole Pack title", () => {
+  expect(css).toMatch(/\.pack-title-link::after \{[^}]*inset: 0;/);
+  expect(css).toMatch(/\.pack-info \.pack-title \{[^}]*position: relative;/);
 });
 
 it.each([
@@ -179,8 +111,4 @@ it.each([
   host.remove();
   expect(select.mock.calls).toEqual(expected);
   expect(open).not.toHaveBeenCalled();
-});
-
-it("does not promote prediction markets below the packs", () => {
-  expect(screen(0).querySelector('a[href^="/predictions"]')).toBeNull();
 });

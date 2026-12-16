@@ -4,6 +4,7 @@ import { findLoanPda } from "@kasor/sdk";
 import { address } from "@solana/kit";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { answerFetch, type FixtureAnswer, fixtureAnswer } from "@/app/dev/fixtureFetch";
 import { CardsScreen } from "@/components/CardsScreen";
 import { useWallet } from "@/components/WalletContext";
 import {
@@ -18,7 +19,6 @@ import {
 import { tokenCheckoutsOfRead } from "@/lib/data/checkout";
 import { newDataClient } from "@/lib/data/client";
 import { tokenTickerRead } from "@/lib/data/tokenTicker";
-import { answerFetch, type FixtureAnswer, homeFixtureAnswer } from "@/lib/homeFixture";
 import type { AppWallet } from "@/lib/wallet/types";
 import { HERON, PUNCH, TOKENS } from "../../../test/fixtures/yours-token";
 
@@ -119,7 +119,7 @@ function answer(
   }
   if (pathname === "/api/checkout/cards") return { json: { cards: [{ card: HERON.card, token: PUNCH }] } };
   if (pathname === "/api/checkout/sessions") return { json: { sessions: [] } };
-  const known = homeFixtureAnswer(url, { packs: [], contents: {}, markets: { state: "none" } }, body);
+  const known = fixtureAnswer(url, [], body);
   // The reads that say whose the delivered Card is stay out until the fixture's late answer; so does every other read
   // of the chain or the server, so what the fixture seeded is never replaced by a live answer.
   const held = body && unanswered.some((account) => body.includes(account));

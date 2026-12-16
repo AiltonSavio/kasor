@@ -34,7 +34,6 @@ export const betPath = (bet: { card: string; loanNumber: bigint }) =>
 
 export type Route =
   | { name: "home" }
-  | { name: "pack"; code: string }
   | { name: "cards" }
   | { name: "card"; card: string }
   | { name: "ticket"; card: string }
@@ -77,7 +76,7 @@ export function parseRoute(path: string): Route {
   if (first === "cards" && second && parts.length === 2) return { name: "card", card: second };
   if (first === "cards" && second && third === "trade" && parts.length === 3)
     return { name: "ticket", card: second };
-  if (first === "packs" && second && parts.length === 2) return { name: "pack", code: second };
+  if (first === "packs" && second && parts.length === 2) return { name: "home" };
   if (first === "packs" && second && third === "split" && parts.length === 3)
     return { name: "split-pack", code: second };
   if (first === "packs" && second && third === "pack-or-pump" && parts.length === 3)

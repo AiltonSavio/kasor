@@ -24,10 +24,6 @@ export function filterPacks(packs: readonly Pack[], chip: string): Pack[] {
   return chip === ALL.id ? [...packs] : packs.filter((p) => p.category.chip === chip);
 }
 
-export function chipFromQuery(value: string | null | undefined): string {
-  return value && CHIP_CATEGORIES.some((c) => c.chip === value) ? value : ALL.id;
-}
-
 export function indexAfterChip(current: string | undefined, shown: readonly Pack[]): number {
   const i = current ? shown.findIndex((p) => p.code === current) : -1;
   return Math.max(0, i);

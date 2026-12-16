@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
 import { screenFixtureAnswer } from "@/app/dev/screens/[name]/fixtureReads";
-import coins from "@/app/dev/screens/[name]/pack-or-pump-coins.json";
 import { screens } from "../ui-baseline.json";
 import home from "./fixtures/home/packs.json";
 
@@ -26,14 +25,6 @@ it("answers the Bonk ticker on every token checkout fixture, including sold and 
 it("serves the recorded catalogue to the prediction ticket", () => {
   expect(screenFixtureAnswer("/dev/screens/pm-markets", "/api/packs")).toEqual({
     json: { packs: home.packs },
-  });
-});
-it("answers the Pack detail comparison and its trending preload from the recorded board", () => {
-  expect(screenFixtureAnswer("/dev/screens/pack-page", "/api/coins/trending")).toEqual({
-    json: { coins: coins.trending },
-  });
-  expect(screenFixtureAnswer("/dev/screens/pack-page", "/api/pack-or-pump")).toMatchObject({
-    json: { state: "loaded", packs: expect.any(Object) },
   });
 });
 it("does not change reads after leaving the fixtures", () => {

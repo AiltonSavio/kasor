@@ -15,7 +15,7 @@ import {
 describe("the app's addresses", () => {
   it("name every screen", () => {
     expect(parseRoute("/")).toEqual({ name: "home" });
-    expect(parseRoute("/packs/onepiece_50")).toEqual({ name: "pack", code: "onepiece_50" });
+    expect(parseRoute("/packs/onepiece_50")).toEqual({ name: "home" });
     expect(parseRoute("/cards")).toEqual({ name: "cards" });
     expect(parseRoute("/cards/9QDAc9bM9n2BuPgTakaE9yTXQZ1Tmkicnfck2MsxUEWu")).toEqual({
       name: "card",
@@ -71,14 +71,14 @@ describe("the app's addresses", () => {
     expect(tabOf(POSITIONS)).toBeUndefined();
   });
 
-  it("round-trips a path built from a pack code or a Card address", () => {
-    expect(parseRoute(packPath("eipokemon_250"))).toEqual({ name: "pack", code: "eipokemon_250" });
+  it("maps shared Pack links to home and Card links to the Card", () => {
+    expect(parseRoute(packPath("eipokemon_250"))).toEqual({ name: "home" });
     expect(parseRoute(cardPath("abc"))).toEqual({ name: "card", card: "abc" });
   });
 
   it("ignores a trailing slash, a query and a hash, so a pasted link opens the same screen", () => {
     expect(parseRoute("/cards/")).toEqual({ name: "cards" });
-    expect(parseRoute("/packs/onepiece_50?x=1#top")).toEqual({ name: "pack", code: "onepiece_50" });
+    expect(parseRoute("/packs/onepiece_50?x=1#top")).toEqual({ name: "home" });
   });
 
   it("does not know the old risks and loan addresses or a path that is too deep", () => {

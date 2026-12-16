@@ -12,6 +12,7 @@ import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import type { Reveal } from "@/lib/flow";
 import { LENDING_OFF } from "@/lib/lendingOn";
+import { InspectionFixture } from "../../InspectionFixture";
 import { checkoutBonk as BONK_TOKEN, checkoutWorth } from "./fixtureReads";
 
 /** The Card's screen opened from a token checkout (`/cards/<card>?session=`), one fixture per state. */
@@ -80,16 +81,7 @@ const bar = (extra: Partial<CheckoutBar> = {}): CheckoutBar => ({
   ...extra,
 });
 
-export function CardCheckoutFixture({
-  name,
-  reveal,
-  Wrap,
-}: {
-  name: string;
-  reveal: Reveal;
-  /** The Card's facts and loan terms, as the Card's screen has them read. */
-  Wrap: (p: { children: ReactNode }) => ReactNode;
-}) {
+export function CardCheckoutFixture({ name, reveal }: { name: string; reveal: Reveal }) {
   const card = {
     address: reveal.card.address,
     name: reveal.card.name,
@@ -107,7 +99,7 @@ export function CardCheckoutFixture({
     destination: BONK_MINT,
   };
   const owned = (checkout?: CheckoutBar, origin: typeof BONK_ORIGIN | null = BONK_ORIGIN) => (
-    <Wrap>
+    <InspectionFixture reveal={reveal}>
       <OwnedScreen
         reveal={{ ...reveal, buyback: 31_000_000n }}
         receipt={{ signature: SIGNATURE, network: "devnet" }}
@@ -117,7 +109,7 @@ export function CardCheckoutFixture({
         origin={origin ?? undefined}
         checkout={checkout}
       />
-    </Wrap>
+    </InspectionFixture>
   );
   const sold = (
     journey: JourneyScreen,
