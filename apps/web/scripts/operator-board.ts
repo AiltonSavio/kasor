@@ -6,8 +6,9 @@
 //     NEXT_PUBLIC_NETWORK=devnet pnpm exec tsx scripts/operator-board.ts [--port 4750]
 // BOARD_MIN_PAYOUT_USDC (default 1) is the least a wallet is paid in one round. BOARD_STATE_DIR (default
 // ~/.local/state/kasor/operator-board/<network>) keeps the payouts sent, so one sent but not yet recorded is never
-// paid again, and the rows already checked. A payout too old for the board to decide stays spoken for until the operator,
-// having found no such transaction in an explorer, runs the board once with `--not-landed <signature>`. Linux only.
+// paid again, and the rows already checked. A sent payout the chain does not show stays spoken for until the operator,
+// having found no such transaction in an explorer after it expired, runs the board once with
+// `--not-landed <signature>`: no RPC read proves a transaction absent. Linux only.
 
 import { createHash } from "node:crypto";
 import {
@@ -73,22 +74,7 @@ const chain = {
         { searchTransactionHistory: true },
       ])
     ).value[0],
-  recentStatus: async (signature: string) => {
-    const answer = await rpc<{ context: { slot: number }; value: ChainStatus[] }>("getSignatureStatuses", [
-      [signature],
-      { searchTransactionHistory: false },
-    ]);
-    return { status: answer.value[0], slot: BigInt(answer.context.slot) };
-  },
-  // A finalized blockhash is valid for 150 more blocks, so its last valid height names the finalized height, and the
-  // answer's slot is that block's: both from one node.
-  finalized: async () => {
-    const answer = await rpc<{ context: { slot: number }; value: { lastValidBlockHeight: number } }>(
-      "getLatestBlockhash",
-      [{ commitment: "finalized" }],
-    );
-    return { height: BigInt(answer.value.lastValidBlockHeight) - 150n, slot: BigInt(answer.context.slot) };
-  },
+  finalizedHeight: async () => BigInt(await rpc<number>("getBlockHeight", [{ commitment: "finalized" }])),
 };
 
 // One board for one state folder: two would each plan from a journal the other is writing. The lock is a Linux abstract
@@ -149,7 +135,7 @@ if (notLanded) {
     process.exit(1);
   }
   if (
-    (await chain.finalized()).height <= BigInt(payout.lastValidBlockHeight) ||
+    (await chain.finalizedHeight()) <= BigInt(payout.lastValidBlockHeight) ||
     (await chain.status(notLanded))
   ) {
     console.error("The chain shows this payout, or it can still land: nothing changed.");
@@ -229,10 +215,7 @@ async function unsettled(recorded: Set<string>): Promise<{ open: Sent[]; reporte
   let reported = false;
   for (const s of sent()) {
     if (recorded.has(s.signature) || dead.has(s.signature)) continue;
-    const fate = await payoutFate(
-      { signature: s.signature, lastValidBlockHeight: BigInt(s.lastValidBlockHeight) },
-      chain,
-    );
+    const fate = await payoutFate(s.signature, chain);
     if (fate === "never") {
       markDead(s.signature);
       continue;
@@ -460,20 +443,14 @@ async function send(id: string, signedBase64: string) {
   } catch (error) {
     return {
       signature,
-      error: `The send was refused or its answer lost (${error instanceof Error ? error.message : error}). These wallets stay spoken for until the chain shows it can no longer land, about two minutes; then build the round again.`,
+      error: `The send was refused or its answer lost (${error instanceof Error ? error.message : error}). These wallets stay spoken for until the chain shows it, or until you find no such transaction in an explorer after it expired and run the board once with --not-landed ${signature}.`,
     };
   }
   for (let look = 0; look < 60; look++) {
-    const fate = await payoutFate(
-      { signature, lastValidBlockHeight: round.lastValidBlockHeight },
-      chain,
-    ).catch(() => "open" as const);
+    const fate = await payoutFate(signature, chain).catch(() => "open" as const);
     if (fate === "never") {
       markDead(signature);
-      return {
-        signature,
-        error: "It did not land and no longer can. Nothing was paid; build the round again.",
-      };
+      return { signature, error: "It failed on chain. Nothing was paid; build the round again." };
     }
     if (fate === "paid") {
       const reported = await kasor("/api/internal/checkout-payouts", { signature });
@@ -481,7 +458,11 @@ async function send(id: string, signedBase64: string) {
     }
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
-  return { signature, state: "sent; the board records it once it is finalized (refresh)" };
+  return {
+    signature,
+    state:
+      "sent and not yet finalized: the board records it once it is (refresh). If an explorer never finds it, see On their way.",
+  };
 }
 
 const page = join(dirname(fileURLToPath(import.meta.url)), "operator-board.html");

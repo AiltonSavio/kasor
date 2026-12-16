@@ -295,54 +295,22 @@ describe("sales at a glance", () => {
 });
 
 describe("what became of a payout that was sent", () => {
-  const sent = { signature: "sig", lastValidBlockHeight: 100n };
-  // `history` answers from the RPC's whole ledger; `recent` from the status cache of the node that answered, at its
-  // slot; `tip` is the finalized height and the slot it was read at, from one response.
-  const chain = (
-    history: ChainStatus,
-    height: bigint,
-    recent: { status: ChainStatus; slot: bigint } = { status: null, slot: 5_000n },
-  ) => ({
-    status: async () => history,
-    recentStatus: async () => recent,
-    finalized: async () => ({ height, slot: 5_000n }),
-  });
-  const finalized = { confirmationStatus: "finalized", err: null };
+  const status = (seen: ChainStatus) => ({ status: async () => seen });
 
   it("is paid or dead only on finalized history", async () => {
-    expect(await payoutFate(sent, chain(finalized, 50n))).toBe("paid");
-    expect(await payoutFate(sent, chain({ confirmationStatus: "finalized", err: "x" }, 50n))).toBe("never");
+    expect(await payoutFate("sig", status({ confirmationStatus: "finalized", err: null }))).toBe("paid");
+    expect(await payoutFate("sig", status({ confirmationStatus: "finalized", err: "x" }))).toBe("never");
   });
 
   it("stays open on a confirmed success or failure, which a dropped fork can still undo", async () => {
-    expect(await payoutFate(sent, chain({ confirmationStatus: "confirmed", err: null }, 500n))).toBe("open");
-    expect(await payoutFate(sent, chain({ confirmationStatus: "confirmed", err: "x" }, 500n))).toBe("open");
-    expect(await payoutFate(sent, chain({ confirmationStatus: "processed", err: null }, 500n))).toBe("open");
+    expect(await payoutFate("sig", status({ confirmationStatus: "confirmed", err: null }))).toBe("open");
+    expect(await payoutFate("sig", status({ confirmationStatus: "confirmed", err: "x" }))).toBe("open");
+    expect(await payoutFate("sig", status({ confirmationStatus: "processed", err: null }))).toBe("open");
   });
 
-  it("is dead when unseen once its blockhash expired, while the status cache still covers every block it could land in", async () => {
-    expect(await payoutFate(sent, chain(null, 100n))).toBe("open");
-    expect(await payoutFate(sent, chain(null, 101n))).toBe("never");
-    expect(await payoutFate(sent, chain(null, 200n))).toBe("never");
-  });
-
-  it("stays open when unseen after the status cache has moved past it: a gap in the RPC's history proves nothing", async () => {
-    // A payout that landed but is missing from this RPC's history would look dead, and its owner would be paid twice.
-    expect(await payoutFate(sent, chain(null, 201n))).toBe("open");
-  });
-
-  it("stays open when the node that answered the status read had not reached the finalized slot", async () => {
-    // Behind a load balancer, a lagging node that has not seen the block Ben's payout landed in answers nothing.
-    expect(await payoutFate(sent, chain(null, 101n, { status: null, slot: 4_999n }))).toBe("open");
-  });
-
-  it("is not called dead when the status cache shows it after the history missed it", async () => {
-    expect(await payoutFate(sent, chain(null, 101n, { status: finalized, slot: 5_000n }))).toBe("paid");
-    expect(
-      await payoutFate(
-        sent,
-        chain(null, 101n, { status: { confirmationStatus: "confirmed", err: null }, slot: 5_000n }),
-      ),
-    ).toBe("open");
+  it("stays open while the chain does not show it, however long ago it expired", async () => {
+    // Behind a load balancer no read proves Ben's payout absent: a lagging node has not seen its block, a newer one has
+    // dropped it from its status cache, and history can have gaps. Calling a landed payout dead pays Ben twice.
+    expect(await payoutFate("sig", status(null))).toBe("open");
   });
 });

@@ -162,7 +162,7 @@ const RENDER = {
         `<div class="row"><span class="title">${esc(a.app)} <span class="sub">${a.rips} rips</span></span><span class="num">${usd(a.share)}<small>earned</small></span><span class="why">no payout wallet on file</span></div>`).join("")}` : "") +
       (data.inFlight.length ? `<div class="group">On their way <span class="n">${data.inFlight.length}</span></div>${data.inFlight.map((s) =>
         `<div class="row"><a class="title mono" href="${explorer(s.signature)}" target="_blank" rel="noreferrer">${esc(short(s.signature))}</a><span class="num">${s.lines.length}<small>wallets</small></span>` +
-        (s.at < Date.now() - 600_000 ? `<span class="why">too old for the board to decide: if the link finds no such transaction, run the board once with --not-landed and this signature</span>` : "") + `</div>`).join("")}` : "") +
+        (s.at < Date.now() - 180_000 ? `<span class="why">not on chain yet: if the link still finds no such transaction, it never landed: run the board once with --not-landed and this signature</span>` : "") + `</div>`).join("")}` : "") +
       `<div class="group">Paid <span class="n">${data.payouts.length}</span></div>` +
       (data.payouts.length ? data.payouts.map((p) => `<div class="row"><span class="title"><span class="mono">${esc(short(p.payee))}</span> <span class="sub">${new Date(p.recordedAt).toISOString().slice(0, 16).replace("T", " ")} UTC</span></span>` +
         `<a class="sub mono" href="${explorer(p.signature)}" target="_blank" rel="noreferrer">${esc(short(p.signature))}</a><span class="num">${exact(p.amount)}</span></div>`).join("") : `<p class="empty">No payout recorded yet.</p>`);
