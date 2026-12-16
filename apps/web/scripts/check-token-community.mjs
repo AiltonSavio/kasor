@@ -18,8 +18,9 @@ import {
 } from "./cdp.mjs";
 
 const buy = process.env.BUY_DEVNET === "1";
-const base = buy ? requireBaseUrl(process.env.BASE_URL) : (process.env.BASE_URL ?? "http://127.0.0.1:3196");
-assert.match(base, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
+const base = buy ? requireBaseUrl(process.env.BASE_URL) : (process.env.BASE_URL ?? "http://localhost:3196");
+// Next's dev server serves its dev resources to localhost only: from 127.0.0.1 the demo wallet's code never loads.
+assert.match(base, /^http:\/\/localhost:\d+$/, "BASE_URL must be http://localhost:<port>, a local server");
 // A token CoinGecko prices: Bonk. (USDC has no market in its on-chain data, so Kasor refuses it with NO_PRICE.)
 const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 /** @param {{price:number}} p */
