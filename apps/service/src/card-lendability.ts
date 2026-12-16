@@ -5,6 +5,7 @@ import {
   type CompressedCard,
   cardStandardOf,
   coreCollectionFrozen,
+  type DrawCard,
   decodePnftMetadata,
   FOUNDATION_RULE_SET_ADDRESS,
   findKasorPda,
@@ -293,50 +294,25 @@ async function isLegacyKind(chain: Chain, card: Address): Promise<boolean> {
   return facts?.mint === card && facts.tokenStandard === TOKEN_STANDARD_NON_FUNGIBLE;
 }
 
-export async function pnftLendable(
-  deps: Pick<AttestDeps, "chain" | "pnft" | "hashClock">,
+export async function standardLending(
+  standard: Exclude<CardStandard, "core">,
+  deps: Omit<CardDeps, "alert">,
 ): Promise<"yes" | "no" | "unknown"> {
-  if (deps.pnft === "off") return "no";
+  const enabled = gate(deps, standard);
+  if ("kind" in enabled || enabled.standard === "core") return "no";
+  if (enabled.standard === "compressed" && !deps.chain.compressedCard) return "no";
   try {
     const config = await deps.chain.getConfig();
-    const hash = await ccBuybackState(deps, config.ccProgram, deps.pnft.ccBuybackHash);
-    if (hash === "no") return "no";
+    const hash = await ccBuybackState(deps, config.ccProgram, enabled.setting.ccBuybackHash);
+    if (hash === "no" || enabled.standard !== "pnft") return hash;
     const account = await deps.chain.getAccount(FOUNDATION_RULE_SET_ADDRESS);
     const revision = checkRuleSetRevision(
       FOUNDATION_RULE_SET_ADDRESS,
       account,
-      deps.pnft.reviewedRuleSetRevision,
+      enabled.setting.reviewedRuleSetRevision,
     );
     if (!revision.ok) return revision.latest === undefined ? "unknown" : "no";
-    return hash === "yes" ? "yes" : "unknown";
-  } catch {
-    return "unknown";
-  }
-}
-
-export async function legacyLendable(
-  deps: Pick<AttestDeps, "chain" | "legacy" | "hashClock">,
-): Promise<"yes" | "no" | "unknown"> {
-  if (deps.legacy === "off") return "no";
-  try {
-    const config = await deps.chain.getConfig();
-    return await ccBuybackState(deps, config.ccProgram, deps.legacy.ccBuybackHash);
-  } catch {
-    return "unknown";
-  }
-}
-
-/**
- * Whether compressed Cards can be lent against now: the switch is on, the chain reads compressed Cards, and the deployed
- * `cc_buyback` is the program the compressed Settle was tested against. "unknown" when that cannot be read.
- */
-export async function compressedLendable(
-  deps: Pick<AttestDeps, "chain" | "compressed" | "hashClock">,
-): Promise<"yes" | "no" | "unknown"> {
-  if (deps.compressed === "off" || !deps.chain.compressedCard) return "no";
-  try {
-    const config = await deps.chain.getConfig();
-    return await ccBuybackState(deps, config.ccProgram, deps.compressed.ccBuybackHash);
+    return hash;
   } catch {
     return "unknown";
   }
@@ -344,11 +320,7 @@ export async function compressedLendable(
 
 type CardDeps = Pick<AttestDeps, "chain" | "pnft" | "legacy" | "compressed" | "alert" | "hashClock">;
 type Failure = Extract<AttestOutcome, { ok: false }>;
-type Lendable =
-  | { standard: "core"; collection: Address }
-  | { standard: "compressed"; leaf: CompressedCard }
-  | { standard: "legacy" }
-  | { standard: "pnft" };
+type Lendable = DrawCard;
 type CardRequest = {
   card: Address;
   player: Address;

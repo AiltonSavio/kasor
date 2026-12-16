@@ -2,17 +2,16 @@ import { TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import {
   attestorGateFromEnv,
   ConfigError,
-  compressedLendable,
+  checkCard,
   createChain,
   describeGate,
   jsonLogger,
-  legacyLendable,
   loadOurCompressedTable,
   loadOurPnftTable,
   type PreflightOutcome,
-  pnftLendable,
   preflightDraw,
   attestDraw as serviceAttestDraw,
+  standardLending,
   TableError,
 } from "@kasor/service";
 import { type Address, address } from "@solana/kit";
@@ -153,7 +152,11 @@ async function pnftTableProblem(
   });
 }
 
-export function resetAttestorDepsForTests() {
+type Ports = Pick<Deps, "attestor" | "chain" | "cc">;
+let testPorts: Ports | undefined;
+
+export function resetAttestorDepsForTests(ports?: Ports) {
+  testPorts = ports;
   deps = undefined;
   tableChecks.clear();
   lendings.clear();
@@ -163,6 +166,7 @@ export function resetAttestorDepsForTests() {
 function getDeps(key: KeySource): Promise<Deps> {
   deps ??= (async () => {
     const gate = attestorGateFromEnv(process.env);
+    if (testPorts) return { ...testPorts, ...gate };
     const signer = await signerOf(key);
     const built = await createAttestorDeps({
       signer,
@@ -189,14 +193,10 @@ const lendings = definiteCache<"yes" | "no">(LENDABLE_KEPT_MS);
 
 class Unread extends Error {}
 
-async function lending(
-  name: "pnft" | "legacy" | "compressed",
-  key: KeySource,
-  lendable: (deps: Deps) => Promise<"yes" | "no" | "unknown">,
-): Promise<boolean> {
+async function lending(name: "pnft" | "legacy" | "compressed", key: KeySource): Promise<boolean> {
   try {
     const answer = await lendings.get(name, async () => {
-      const result = await lendable(await getDeps(key));
+      const result = await standardLending(name, await getDeps(key));
       if (result === "unknown") throw new Unread();
       return result;
     });
@@ -211,11 +211,35 @@ async function lending(
   }
 }
 
-const pnftLending = (key: KeySource) => lending("pnft", key, pnftLendable);
+async function signingDeps(): Promise<Deps | ReturnType<typeof notConfigured>> {
+  const key = keySource(process.env, "ATTESTOR_KEY");
+  if (!key) {
+    return {
+      ok: false,
+      kind: "unavailable",
+      reason: "attestor-not-configured",
+      message: "Neither ATTESTOR_KEY nor ATTESTOR_KEY_FILE is set on this server, so no loan can be started.",
+    };
+  }
+  try {
+    return await getDeps(key);
+  } catch (error) {
+    if (isConfigError(error) || error instanceof TableError) return notConfigured(error);
+    return {
+      ok: false,
+      kind: "unavailable",
+      reason: "attestor-not-configured",
+      message: "The Attestor's key file could not be read, so no loan can be started.",
+    };
+  }
+}
 
-const legacyLending = (key: KeySource) => lending("legacy", key, legacyLendable);
-
-const compressedLending = (key: KeySource) => lending("compressed", key, compressedLendable);
+export async function cardLending(card: Address, player: Address) {
+  const resolved = await signingDeps();
+  if ("ok" in resolved) return resolved;
+  const result = await checkCard({ card, player }, resolved);
+  return result.ok ? result : ({ ok: false, reason: result.reason } as const);
+}
 
 /** Our compressed table's address when it is set and usable; a check that cannot be read counts as not usable. */
 async function usableCompressedTable(): Promise<string | undefined> {
@@ -262,14 +286,14 @@ export async function attestorCapabilities(): Promise<{
     const gate = attestorGateFromEnv(process.env);
     const key = keySource(process.env, "ATTESTOR_KEY");
     const borrowing = key !== undefined;
-    const pnft = key !== undefined && gate.pnft !== "off" && (await pnftLending(key));
+    const pnft = key !== undefined && gate.pnft !== "off" && (await lending("pnft", key));
     const legacy =
-      key !== undefined && gate.legacy !== "off" && pnftTable !== undefined && (await legacyLending(key));
+      key !== undefined && gate.legacy !== "off" && pnftTable !== undefined && (await lending("legacy", key));
     const compressed =
       key !== undefined &&
       gate.compressed !== "off" &&
       compressedTable !== undefined &&
-      (await compressedLending(key));
+      (await lending("compressed", key));
     return withTable({ email: gate.emails !== "off", borrowing, pnft, legacy, compressed });
   } catch (error) {
     if (isConfigError(error)) notConfigured(error);
@@ -282,27 +306,8 @@ export async function attestorCapabilities(): Promise<{
 }
 
 export async function attestDraw(input: AttestInput): Promise<AttestResult> {
-  const key = keySource(process.env, "ATTESTOR_KEY");
-  if (!key) {
-    return {
-      ok: false,
-      kind: "unavailable",
-      reason: "attestor-not-configured",
-      message: "Neither ATTESTOR_KEY nor ATTESTOR_KEY_FILE is set on this server, so no loan can be started.",
-    };
-  }
-  let resolved: Deps;
-  try {
-    resolved = await getDeps(key);
-  } catch (error) {
-    if (isConfigError(error) || error instanceof TableError) return notConfigured(error);
-    return {
-      ok: false,
-      kind: "unavailable",
-      reason: "attestor-not-configured",
-      message: "The Attestor's key file could not be read, so no loan can be started.",
-    };
-  }
+  const resolved = await signingDeps();
+  if ("ok" in resolved) return resolved;
   const outcome = await serviceAttestDraw(input, resolved);
   const log = jsonLogger();
   if (!outcome.ok) {
@@ -355,13 +360,14 @@ export async function preflight(input: PreflightInput): Promise<PreflightResult>
     if (!isConfigError(error)) throw error;
     return notConfigured(error);
   }
-  let deps: ReturnType<typeof createPreflightDeps>;
+  let deps: Parameters<typeof preflightDraw>[1];
   try {
     deps = createPreflightDeps({
       rpcUrl: attestorRpcUrl(),
       gate,
       alertWebhookUrl: process.env.ALERT_WEBHOOK_URL,
     });
+    if (testPorts) deps.chain = testPorts.chain;
   } catch (error) {
     if (!isConfigError(error)) throw error;
     return notConfigured(error);

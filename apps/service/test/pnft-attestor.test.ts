@@ -23,10 +23,10 @@ import {
   type AttestorAlert,
   type AttestRequest,
   attestDraw,
-  pnftLendable,
   preflightDraw,
   resetProgramHashCacheForTests,
 } from "../src/attestor";
+import { standardLending } from "../src/card-lendability";
 import { UPGRADEABLE_LOADER } from "../src/program-hash";
 import { expectedQuote, parseQuote } from "../src/quote";
 import { decodeV0Message, resolveAccounts } from "../src/transaction";
@@ -694,25 +694,25 @@ describe("whether pNFTs can be lent against right now, for the capabilities answ
 
   it("is true while the rule set is at the reviewed revision and the program is the tested one", async () => {
     const t = await setup();
-    expect(await pnftLendable(t.deps)).toBe("yes");
+    expect(await standardLending("pnft", t.deps)).toBe("yes");
   });
 
   it("says no, which can be kept, when pNFTs are off or the latest revision is not the reviewed one", async () => {
-    expect(await pnftLendable((await setup({ pnft: "off" })).deps)).toBe("no");
+    expect(await standardLending("pnft", (await setup({ pnft: "off" })).deps)).toBe("no");
     const moved = await setup({ pnft: { reviewedRuleSetRevision: DEVNET_REVIEWED_REVISION + 1 } });
-    expect(await pnftLendable(moved.deps)).toBe("no");
+    expect(await standardLending("pnft", moved.deps)).toBe("no");
   });
 
   it("says unknown, to be asked again, when a read fails: the chain, the rule set account or the program", async () => {
     const down = await setup();
     down.state.failWith = new Error("rpc down");
-    expect(await pnftLendable(down.deps)).toBe("unknown");
+    expect(await standardLending("pnft", down.deps)).toBe("unknown");
     const gone = await setup();
     gone.state.accounts.delete(FOUNDATION_RULE_SET_ADDRESS);
-    expect(await pnftLendable(gone.deps)).toBe("unknown");
+    expect(await standardLending("pnft", gone.deps)).toBe("unknown");
     const t = await setup();
     expect(
-      await pnftLendable({
+      await standardLending("pnft", {
         ...t.deps,
         pnft: { reviewedRuleSetRevision: DEVNET_REVIEWED_REVISION, ccBuybackHash: "00".repeat(32) },
       }),
@@ -721,8 +721,11 @@ describe("whether pNFTs can be lent against right now, for the capabilities answ
 
   it("raises no alert, whatever it answers", async () => {
     const t = await setup({ pnft: { reviewedRuleSetRevision: DEVNET_REVIEWED_REVISION + 1 } });
-    await pnftLendable(t.deps);
-    await pnftLendable({ ...t.deps, pnft: { reviewedRuleSetRevision: 2, ccBuybackHash: "00".repeat(32) } });
+    await standardLending("pnft", t.deps);
+    await standardLending("pnft", {
+      ...t.deps,
+      pnft: { reviewedRuleSetRevision: 2, ccBuybackHash: "00".repeat(32) },
+    });
     await new Promise((resolve) => setTimeout(resolve));
     expect(t.alerts).toEqual([]);
   });
@@ -742,7 +745,7 @@ describe("whether pNFTs can be lent against right now, for the capabilities answ
       ...t.deps,
       pnft: { reviewedRuleSetRevision: DEVNET_REVIEWED_REVISION, ccBuybackHash: hash },
     });
-    expect(await pnftLendable(gate(createHash("sha256").update(ELF).digest("hex")))).toBe("yes");
-    expect(await pnftLendable(gate("00".repeat(32)))).toBe("no");
+    expect(await standardLending("pnft", gate(createHash("sha256").update(ELF).digest("hex")))).toBe("yes");
+    expect(await standardLending("pnft", gate("00".repeat(32)))).toBe("no");
   });
 });

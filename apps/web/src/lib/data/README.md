@@ -7,7 +7,7 @@ does, and names the read to use.
 ## Where a read is defined
 
 One file per subject in this folder (`packs.ts`, `packPages.ts`, `splits.ts`, `positions.ts`,
-`cards.ts`, `capabilities.ts`, `limits.ts`, `wallet.ts`, `purchases.ts`, `coinRange.ts`, `tokenPacks.ts`,
+`cards.ts`, `cardLending.ts`, `capabilities.ts`, `limits.ts`, `wallet.ts`, `purchases.ts`, `coinRange.ts`, `tokenPacks.ts`,
 `tokenTicker.ts`, `ribbon.ts`). Each read is a `queryOptions` (or `infiniteQueryOptions`)
 factory named `<thing>Read`, holding its key, its fetch and its lifetime. A hook beside it (`use<Thing>`) gives
 screens the shape they draw; a screen with other needs calls `useQuery(<thing>Read(...))` itself. The fetch function
@@ -53,6 +53,10 @@ window's focus, `DataProvider`) asks again every read on screen older than its l
   `isStale`. An answer older than its lifetime stays drawn until the new one lands.
 - A read that could not be answered (no network, a time limit, a 5xx) throws; it never answers "nothing". An empty
   answer replaces what is drawn, a failure does not. Only a real "there is none" (a 404) answers `null`.
+- The Card screen asks for a verdict under `walletRead(player, "card-lending", card)` every 30 seconds.
+  The five-minute Card record and the wallet list keep only the Card's own eligibility.
+  Borrow waits for the first yes and stays visible during a background refresh until a refusal or failure.
+  The ticket keeps the verdict it opened with.
 - The Attestor must explicitly allow borrowing. A failed capabilities refresh leaves the previous answer in the
   cache, but disables Borrow on the Card until the next yes. Each trade ticket, Draw and Exit makes an
   independent request and puts its successful answer in the cache. The ticket keeps its own answer until closed.

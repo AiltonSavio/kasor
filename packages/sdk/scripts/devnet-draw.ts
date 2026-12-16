@@ -2,12 +2,7 @@
 //   TERMS_VERSION=3 MAX_FEE=<base units> MIN_DEADLINE=<unix seconds> pnpm --filter @kasor/sdk devnet-draw
 import { type Address, address } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
-import {
-  findPoolTokenAddress,
-  getCreateLookupTableInstructions,
-  getDrawInstructions,
-  getLookupTableAddresses,
-} from "../src";
+import { buildDraw, getCreateLookupTableInstructions, getLookupTableAddresses } from "../src";
 import {
   COLLECTION,
   LANE_TREASURY,
@@ -77,25 +72,27 @@ const [playerToken] = await findAssociatedTokenPda({
   tokenProgram: TOKEN_PROGRAM_ADDRESS,
   mint: USDC_MINT,
 });
-const instructions = await getDrawInstructions({
-  player,
-  attestor,
-  card,
-  collection: COLLECTION,
-  ccPolicy: POLICY,
-  usdcMint: USDC_MINT,
-  poolToken: await findPoolTokenAddress(USDC_MINT),
-  playerToken,
-  expectedLoanNumber: loanNumber,
-  termsVersion,
-  minDeadline,
-  maxFee,
-  principal,
-  quote,
-  windowEnd: end,
-});
+const { instructions, tables } = await buildDraw(
+  {
+    player,
+    attestor,
+    card,
+    ccPolicy: POLICY,
+    usdcMint: USDC_MINT,
+    playerToken,
+    expectedLoanNumber: loanNumber,
+    termsVersion,
+    minDeadline,
+    maxFee,
+    principal,
+    quote,
+    windowEnd: end,
+  },
+  { standard: "core", collection: COLLECTION },
+  { lookupTables: { [lookupTable]: addresses } },
+);
 const without = await sizeOf(player, instructions);
-const result = await send(player, instructions, { [lookupTable]: addresses });
+const result = await send(player, instructions, tables);
 console.log(`Draw: ${result.signature}`);
 console.log(
   `Draw transaction: ${without} bytes without the lookup table, ${result.size} with it; ${result.computeUnits} compute units`,

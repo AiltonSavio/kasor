@@ -56,14 +56,12 @@ export type OwnedCardReaders = {
   compressedLending?: () => Promise<boolean>;
 };
 
-export function ownedCardReaders(
-  lending: Pick<OwnedCardReaders, "legacyLending" | "compressedLending">,
-): OwnedCardReaders {
+/** Include every supported standard in the record, regardless of today's lending switches. */
+export function ownedCardReaders(): OwnedCardReaders {
   return {
-    ...lending,
     core: fetchOwnedCoreAssets,
-    pnft: (o, legacyLending) => fetchOwnedPnfts(o, undefined, legacyLending),
-    compressed: (o, lending) => fetchOwnedCompressedCards(o, lending),
+    pnft: (owner) => fetchOwnedPnfts(owner, undefined, true),
+    compressed: (owner) => fetchOwnedCompressedCards(owner, true),
   };
 }
 

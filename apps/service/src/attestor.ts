@@ -1,5 +1,6 @@
 import {
   BUNDLE_COMPUTE_UNIT_LIMIT,
+  buildDraw,
   type CollectorCryptQuote,
   type Config,
   type DrawPlanError,
@@ -9,10 +10,6 @@ import {
   drawSizeRefusal,
   findKasorPda,
   findPoolTokenAddress,
-  getDrawCompressedInstructions,
-  getDrawInstructions,
-  getDrawLegacyInstructions,
-  getDrawPnftInstructions,
   getJoinSplitInstructionAsync,
   planDraw,
   quoteStandardName,
@@ -50,12 +47,7 @@ import { type EmailStore, isEmail } from "./email";
 import { QUOTE_STANDARD_LEGACY } from "./legacy-asset";
 import { decodeTokenAccount } from "./pnft-asset";
 
-export {
-  compressedLendable,
-  legacyLendable,
-  pnftLendable,
-  resetProgramHashCacheForTests,
-} from "./card-lendability";
+export { resetProgramHashCacheForTests } from "./card-lendability";
 
 import { expectedQuote, parseQuote, QUOTE_MIN_LIFETIME_SECS, quoteIsForCustody } from "./quote";
 import { checkSeat, parseSeat, type SeatRequest } from "./split-seat";
@@ -429,6 +421,31 @@ const totalsOf = (config: Config): AttestTotals => ({
   maxOutstanding: config.limits.maxOutstanding,
 });
 
+/** A Card screen has a Player and a Card, but no amount or Quote yet. */
+export async function checkCard(
+  input: { card: Address; player: Address },
+  deps: Pick<
+    AttestDeps,
+    "chain" | "attestor" | "allowedPlayers" | "pnft" | "legacy" | "compressed" | "alert" | "hashClock"
+  >,
+) {
+  const offList = playerRefusal(deps.allowedPlayers, input.player);
+  if (offList) return refuse(offList.reason, offList.message);
+  const config = await deps.chain.getConfig().catch(() => null);
+  if (!config) return chainUnreachable("could not read the Config");
+  const closed = configRefusal(config);
+  if (closed) return refuse(closed.reason, closed.message);
+  if (config.attestor !== deps.attestor.address)
+    return refuse(
+      "not-the-configured-attestor",
+      "This service's key is not the Attestor named in the Config.",
+    );
+  const verdict = await cardLendability(deps, { ...input, ccProgram: config.ccProgram });
+  if ("kind" in verdict) return verdict;
+  if ("afterSizing" in verdict) return verdict.afterSizing;
+  return { ok: true, standard: verdict.standard } as const;
+}
+
 export interface PreflightRequest {
   player: string;
   principal: string | bigint;
@@ -672,25 +689,10 @@ async function attest(
       "draw-too-large",
       "A compressed Card's Draw does not fit in one transaction without our compressed lookup table, which this service has not loaded.",
     );
-  const drawInstructions = compressed
-    ? await getDrawCompressedInstructions({ ...drawInputs, card: eligible.leaf })
-    : legacy
-      ? await getDrawLegacyInstructions(drawInputs)
-      : pnft
-        ? await getDrawPnftInstructions(drawInputs)
-        : await getDrawInstructions({
-            ...drawInputs,
-            collection: eligible.collection,
-            poolToken: await findPoolTokenAddress(config.usdcMint),
-          });
+  const { instructions: drawInstructions, tables } = await buildDraw(drawInputs, eligible, deps);
   const instructions = seat
     ? [...drawInstructions, await joinInstruction(seat, player, principal, config.usdcMint)]
     : drawInstructions;
-  const tables = compressed
-    ? deps.compressedLookupTables
-    : pnft || legacy
-      ? deps.pnftLookupTables
-      : deps.lookupTables;
   const unsigned = compileTransaction(
     pipe(
       createTransactionMessage({ version: 0 }),
