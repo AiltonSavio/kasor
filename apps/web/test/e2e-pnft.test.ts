@@ -21,11 +21,11 @@ it("leaves Core alone and checks all pNFT settings together without their values
   );
 });
 
-it("funds the capped number of $250 Packs with room for the repayment fee", () => {
-  expect(pnftPlan({ ...settings, CARD_STANDARD: "pnft" })).toEqual({ maxRips: 6, usdc: 1550n });
-  expect(pnftPlan({ ...settings, CARD_STANDARD: "pnft", MAX_RIPS: "2" })).toEqual({
-    maxRips: 2,
-    usdc: 550n,
+it("funds the capped number of $2,500 Packs with room for the repayment fee", () => {
+  expect(pnftPlan({ ...settings, CARD_STANDARD: "pnft" })).toEqual({ maxRips: 3, usdc: 7550n });
+  expect(pnftPlan({ ...settings, CARD_STANDARD: "pnft", MAX_RIPS: "1" })).toEqual({
+    maxRips: 1,
+    usdc: 2550n,
   });
   for (const MAX_RIPS of ["0", "-1", "1.5", "", "NaN", "999999999999999"]) {
     expect(() => pnftPlan({ ...settings, CARD_STANDARD: "pnft", MAX_RIPS })).toThrow(/MAX_RIPS/);
@@ -34,7 +34,7 @@ it("funds the capped number of $250 Packs with room for the repayment fee", () =
 });
 
 it.each([address("11111111111111111111111111111111"), null])(
-  "prefers the 250 USDC machine, counts only paid Packs and deposits with the read rule set %s",
+  "prefers the 2,500 USDC machine that pulls pNFTs, counts only paid Packs and deposits with the read rule set %s",
   async (ruleSet) => {
     const attempts: string[] = [];
     const listed: string[] = [];
@@ -48,7 +48,7 @@ it.each([address("11111111111111111111111111111111"), null])(
       async (mint) => (mint === "first" ? { standard: "core" } : { standard: "pnft", ruleSet }),
       (mint) => listed.push(mint),
     );
-    expect(attempts).toEqual(["pokemon_250", "pokemon_250", "pokemon_50"]);
+    expect(attempts).toEqual(["eipokemon_2500", "eipokemon_2500", "eipokemon_1000"]);
     expect(listed).toEqual(["first"]);
     expect(result).toEqual({
       reveal: { card: { address: "second" } },

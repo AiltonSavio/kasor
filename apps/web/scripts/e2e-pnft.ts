@@ -14,10 +14,12 @@ export function pnftPlan(env: Record<string, string | undefined>) {
   const missing = required.filter((name) => !env[name]?.trim());
   if (missing.length) throw new Error(`Missing Attestor settings: ${missing.join(", ")}`);
 
-  const cap = env.MAX_RIPS ?? "6";
+  const cap = env.MAX_RIPS ?? "3";
+  // On devnet only eipokemon_2500 still pulls pNFTs (30 of its last 50 on the winners feed, 2026-12-16); the
+  // cheaper machines pulled 17 Core Cards in a row. The run pays for 2,500 USDC Packs.
   // The faucet encodes base units as u64. Reserve 50 USDC for the repayment fee.
   const count = /^\d+$/.test(cap) ? BigInt(cap) : 0n;
-  const usdc = count * 250n + 50n;
+  const usdc = count * 2500n + 50n;
   if (count < 1n || usdc * 1_000_000n >= 2n ** 64n) {
     throw new Error("MAX_RIPS must be a positive integer within the faucet limit");
   }
@@ -42,7 +44,7 @@ export async function ripUntilPnft<T extends { card: { address: string } }>(
   skipped: (mint: string, standard: CardInfo["standard"]) => void,
 ) {
   for (let spent = 0; spent < maxRips; spent++) {
-    const reveal = await ripInOrder(["pokemon_250", "pokemon_50"], rip);
+    const reveal = await ripInOrder(["eipokemon_2500", "eipokemon_1000"], rip);
     const mint = reveal.card.address;
     const { standard, ruleSet } = await read(mint);
     if (standard === "pnft") return { reveal, target: { standard, ruleSet: ruleSet ?? null } as const };

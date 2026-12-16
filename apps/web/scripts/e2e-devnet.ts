@@ -6,7 +6,7 @@
 // reclaim: rip, Deposit, Draw, Reclaim.  settle: rip, Deposit, Draw, the Player's own Settle (give up the Card).
 // leave: rip, Deposit, Draw, then stop with the Loan open for the Settle Bot, which sells it at the Deadline.
 // rip-again: rip, Deposit, a Draw sized by the Rip again offer, rip the same pack again with it, then Repay.
-// CARD_STANDARD=pnft searches Pokémon Packs for a pNFT (MAX_RIPS defaults to 6).
+// CARD_STANDARD=pnft rips 2,500 USDC Pokémon Packs until the Card is a pNFT (MAX_RIPS defaults to 3).
 // Add --max to borrow the full amount the sheet offers at the signed price.
 // Each run makes its own wallet, funds it with the starter drip, and prints every signature and the checks it made.
 
@@ -340,3 +340,4 @@ if (plan) {
 const keep = skipped || Boolean(process.exitCode) || mode === "leave";
 console.log(`key file ${removeKeyFile(keyPath, { keep })}${keep ? `: ${keyPath}` : ""}`);
 console.log(process.exitCode ? "FAILED" : "DONE");
+process.exit(process.exitCode ?? 0);
