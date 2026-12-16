@@ -3,6 +3,7 @@ import {
   constants,
   copyFileSync,
   existsSync,
+  fsyncSync,
   linkSync,
   mkdtempSync,
   openSync,
@@ -23,6 +24,10 @@ export const str = (v: SQLInputValue) => (v === null || v === undefined ? null :
 export type Migration = (db: DatabaseSync, network: Network) => void;
 
 type Options = {
+  syncBackup?: (fd: number) => void;
+  exclusive?: boolean;
+  /** Files whose first version predates the network header, readable by the same version after stamping. */
+  adoptV1?: { complete: (db: DatabaseSync) => boolean; prepare: Migration };
   validate?: (db: DatabaseSync, version: number) => void;
   file: string;
   name: string;
@@ -36,9 +41,9 @@ type Options = {
   otherNetwork: (db: DatabaseSync, network: Network, version: number) => SQLInputValue | undefined;
 };
 
-function transaction<T>(db: DatabaseSync, body: () => T): T {
+function transaction<T>(db: DatabaseSync, body: () => T, exclusive = false): T {
   if (db.isTransaction) return body();
-  db.exec("BEGIN IMMEDIATE");
+  db.exec(exclusive ? "BEGIN EXCLUSIVE" : "BEGIN IMMEDIATE");
   try {
     const result = body();
     db.exec("COMMIT");
@@ -50,7 +55,16 @@ function transaction<T>(db: DatabaseSync, body: () => T): T {
 }
 
 // Reserving the partial name serializes publishers even when their clocks agree.
-function backup(db: DatabaseSync, file: string, version: number, matchingStamp: number) {
+function backup(db: DatabaseSync, file: string, version: number, matchingStamp: number, sync = fsyncSync) {
+  function flush(path: string) {
+    const fd = openSync(path, "r");
+    try {
+      sync(fd);
+    } finally {
+      closeSync(fd);
+    }
+  }
+
   for (let time = Date.now(); ; time++) {
     const utc = new Date(time).toISOString().replaceAll(":", "-");
     const path = `${file}.v${version}.${utc}.bak`;
@@ -84,7 +98,9 @@ function backup(db: DatabaseSync, file: string, version: number, matchingStamp: 
       } finally {
         snapshot.close();
       }
+      flush(partial);
       linkSync(partial, path);
+      flush(dirname(path));
       return;
     } finally {
       rmSync(partial, { force: true });
@@ -92,20 +108,24 @@ function backup(db: DatabaseSync, file: string, version: number, matchingStamp: 
   }
 }
 
-// A read-only SQLite connection can rebuild the shared WAL index. Let it do so
-// beside a private copy, using only the durable main file and committed WAL frames.
-function preflight(file: string, readBigInts: boolean, gate: (db: DatabaseSync) => void) {
+// Even a read-only WAL connection can create sidecars or rebuild the shared
+// index. Keep that work in a private directory for exclusive owners.
+function preflight(file: string, readBigInts: boolean, gate: (db: DatabaseSync) => void, exclusive = false) {
   if (file === ":memory:" || !existsSync(file)) return;
   const source = realpathSync(file);
   const wal = `${source}-wal`;
   const dir =
-    existsSync(wal) || existsSync(`${source}-shm`)
+    exclusive || existsSync(wal) || existsSync(`${source}-shm`)
       ? mkdtempSync(join(dirname(source), ".record-check-"))
       : undefined;
   try {
     const path = dir ? join(dir, "records.sqlite") : source;
     if (dir) {
-      copyFileSync(source, path, constants.COPYFILE_FICLONE);
+      // Closing a raw descriptor for the main inode releases this process's
+      // SQLite locks. A read-only link lets SQLite manage every descriptor
+      // while keeping the WAL and its shared index in the private directory.
+      if (exclusive) linkSync(source, path);
+      else copyFileSync(source, path, constants.COPYFILE_FICLONE);
       if (existsSync(wal)) copyFileSync(wal, `${path}-wal`, constants.COPYFILE_FICLONE);
     }
     const reader = new DatabaseSync(path, { readBigInts, readOnly: true });
@@ -133,6 +153,8 @@ export function openRecordFile(options: Options) {
   function gate(db: DatabaseSync) {
     const before = dataVersion(db);
     const version = Number(db.prepare("PRAGMA user_version").get()?.user_version);
+    if (version > latest && options.adoptV1)
+      throw new Error(`the ${name} file was written by newer code (version ${version})`);
     if (version < 0 || version > latest)
       throw new Error(`The ${name} file has schema ${version}; this build reads ${latest}`);
     const fresh = version === 0 && !db.prepare("SELECT 1 FROM sqlite_schema LIMIT 1").get();
@@ -147,18 +169,24 @@ export function openRecordFile(options: Options) {
     if (before !== dataVersion(db)) throw new Error(`The ${name} file changed during migration`);
     return { before, version, fresh, id };
   }
-  preflight(file, readBigInts, gate);
+  preflight(file, readBigInts, gate, options.exclusive);
 
   const db = new DatabaseSync(file, { readBigInts });
   const tx = <T>(body: () => T) => transaction(db, body);
   try {
+    // An exclusive WAL owner must select locking_mode before SQLite first reads the WAL.
+    if (options.exclusive) {
+      db.exec("PRAGMA locking_mode = EXCLUSIVE");
+      db.exec(options.pragmas);
+    }
     // Recheck on the writer in case the file changed between connections.
     const initial = gate(db);
     // Switching journal modes can change data_version.
-    db.exec(options.pragmas);
+    if (!options.exclusive) db.exec(options.pragmas);
     const { before, version, fresh, id } = initial.before === dataVersion(db) ? initial : gate(db);
+    const start = <T>(body: () => T) => transaction(db, body, options.exclusive);
     const apply = (step: Migration, to: number) => {
-      tx(() => {
+      start(() => {
         // Only commits on other connections change data_version.
         if (before !== dataVersion(db)) throw new Error(`The ${name} file changed during migration`);
         step(db, network);
@@ -168,12 +196,36 @@ export function openRecordFile(options: Options) {
     };
 
     if (fresh) {
-      apply(migrations[0], latest);
+      apply((db, network) => {
+        migrations[0](db, network);
+        if (options.adoptV1) stamp(db, network);
+      }, latest);
     } else {
+      // VACUUM INTO needs autocommit. EXCLUSIVE mode retains the lock after COMMIT.
+      if (options.exclusive)
+        start(() => {
+          if (before !== dataVersion(db)) throw new Error(`The ${name} file changed during migration`);
+        });
+      const adoption = options.adoptV1;
+      if (adoption && version === 1) {
+        const complete = adoption.complete(db);
+        if (!complete || !id) {
+          // Another build can accept payments between attempts without changing user_version.
+          if (file !== ":memory:") backup(db, file, version, id, options.syncBackup);
+          start(() => {
+            if (!complete) {
+              adoption.prepare(db, network);
+              if (!adoption.complete(db)) throw new Error(`Incomplete ${name} schema after adoption`);
+            }
+            if (!id) stamp(db, network);
+          });
+        }
+      }
       for (let from = version; from < latest; from++) {
         const step = from === 0 ? options.adopt : migrations[from];
         if (!step) throw new Error(`The ${name} file has no migration from schema ${from}`);
-        if (file !== ":memory:") backup(db, file, from, step === stamp ? id : 0);
+        if (file !== ":memory:")
+          backup(db, file, from, adoption ? applicationId(db) : step === stamp ? id : 0, options.syncBackup);
         apply(step, from + 1);
       }
     }
