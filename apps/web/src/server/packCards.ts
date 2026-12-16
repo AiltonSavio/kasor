@@ -7,12 +7,13 @@
 import { TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import { address } from "@solana/kit";
 import { rpc } from "../lib/chain";
-import { CC_API, CORE_PROGRAM, NETWORK, type Network } from "../lib/config";
+import { CORE_PROGRAM, NETWORK, type Network } from "../lib/config";
 import { type CoreVerdict, coreVerdict, type PullCounts, type TierShare } from "../lib/coreShare";
 import { TIER_KEYS, type TierKey } from "../lib/packs";
 import { chainReaders, chunk, METADATA_BATCH, readLegacyCard, readPnftCard } from "../lib/pnftCards";
 import { sharedWindow, type WindowOptions } from "./rateLimit";
 import { KEEP_SECONDS, type KeptPage, type PageStore, sharedPages } from "./sharedPages";
+import { vaultApi } from "./vaultApi";
 
 export type PackCard = {
   address: string;
@@ -165,7 +166,7 @@ async function fetchPage<T extends PackCard>(
   const work = (async () => {
     try {
       await (deps.limiter ?? ccLimiter).acquire(maxWaitMs);
-      const res = await (deps.fetchFn ?? fetch)(`${CC_API}${path}`, {
+      const res = await vaultApi({ fetchFn: deps.fetchFn })(path, {
         cache: "no-store",
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
@@ -355,7 +356,7 @@ type VerdictDeps = Deps & {
 async function fetchText(path: string, deps: Deps): Promise<string | undefined> {
   try {
     await (deps.limiter ?? verdictLimiter).acquire();
-    const res = await (deps.fetchFn ?? fetch)(`${CC_API}${path}`, { cache: "no-store" });
+    const res = await vaultApi({ fetchFn: deps.fetchFn })(path, { cache: "no-store" });
     return res.ok ? await res.text() : undefined;
   } catch {
     return undefined;

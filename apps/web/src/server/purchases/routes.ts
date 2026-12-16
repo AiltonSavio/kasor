@@ -1,6 +1,7 @@
 import type { Network } from "@/lib/config";
 import { CHECKOUT_OFF, type Refusal } from "@/server/checkout/refusal";
 import { createLimiter, limitMessage } from "@/server/limiter";
+import { type VaultApi, vaultApi } from "@/server/vaultApi";
 import { visitorAddress } from "@/server/visitor";
 import { carriesPackMemo, messageHashOf, signaturesVerify } from "./packTx";
 import type { PurchaseService } from "./service";
@@ -11,11 +12,11 @@ const ID = /^[0-9a-f]{32}$/;
 
 export type PackRouteDeps = {
   network: Network;
-  ccApi: string;
   purchases: (
     use?: "sell" | "read",
   ) => { service: PurchaseService } | { paused: string; configured?: boolean };
-  fetchFn?: typeof fetch;
+  /** The vault's API; the server's own (with the partner key) by default. */
+  vault?: VaultApi;
   now?: () => number;
   bindReferral?: (input: { ref: unknown; wallet: string; purchaseId: string }) => void;
   /** The pack checkout, asked about a reservation a checkout window makes; undefined when it is off on this server. */
@@ -69,7 +70,7 @@ function parse(text: string): Record<string, unknown> | undefined {
 }
 
 export function createPackRoutes(deps: PackRouteDeps) {
-  const fetchFn = deps.fetchFn ?? fetch;
+  const vault = deps.vault ?? vaultApi();
   const now = deps.now ?? Date.now;
   const reserveLimit = createLimiter({ windowMs: 60_000, max: 10, now });
   const submitLimit = createLimiter({ windowMs: 60_000, max: 30, now });
@@ -91,7 +92,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
     endpoint: string,
     body: string,
   ): Promise<{ status: number; text: string; type: string }> {
-    const upstream = await fetchFn(`${deps.ccApi}/api/${endpoint}`, {
+    const upstream = await vault(`/api/${endpoint}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body,
