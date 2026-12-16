@@ -23,8 +23,18 @@ export type Pending = {
   bytes: string | null;
 };
 
-/** A swap the server asked Jupiter for and handed to the window: the only message the wallet's signature is taken for. */
+/** The current Purchase identifies the Player even when the session has several historical bindings. */
+export type IssueContext = {
+  purchaseId: string | null;
+  wallet: string;
+  card: string | null;
+  destination: string | null;
+};
+
+/** The hash is enough to verify a signature. Reuse also needs the unsigned bytes and their terms. */
 export type IssuedSwap = {
+  context?: IssueContext;
+  offer?: { transaction: string; outAmount: string; impact: number; feeLamports: number };
   /** SHA-256 (hex) of the transaction's message. */
   messageHash: string;
   validUntil: bigint;
@@ -37,7 +47,7 @@ export type IssuedSwap = {
    * Set when the issued transaction also sells the Card (`saleSwapBytes`): the sale and its swap are one signature.
    * `quoteExpiresAt` is when Collector Crypt's Quote inside it runs out, in Unix seconds.
    */
-  sale?: { quoteExpiresAt: number };
+  sale?: { quoteExpiresAt: number; usdcOnly?: true };
 };
 
 /** A swap that landed but whose proof failed: kept as evidence, and no new swap is offered while it stands. */
@@ -310,13 +320,20 @@ const pending = (
 const fromJson = <T>(v: SQLInputValue, revive: (raw: Record<string, unknown>) => T): T | null =>
   v === null || v === undefined ? null : revive(JSON.parse(String(v)) as Record<string, unknown>);
 const issuedOf = (raw: Record<string, unknown>): IssuedSwap => ({
+  ...(raw.context ? { context: raw.context as IssueContext } : {}),
+  ...(raw.offer ? { offer: raw.offer as IssuedSwap["offer"] } : {}),
   messageHash: String(raw.messageHash),
   validUntil: BigInt(String(raw.validUntil)),
   inAmount: BigInt(String(raw.inAmount)),
   minOut: BigInt(String(raw.minOut)),
   issuedAt: Number(raw.issuedAt),
   ...(raw.sale
-    ? { sale: { quoteExpiresAt: Number((raw.sale as { quoteExpiresAt: unknown }).quoteExpiresAt) } }
+    ? {
+        sale: {
+          quoteExpiresAt: Number((raw.sale as { quoteExpiresAt: unknown }).quoteExpiresAt),
+          ...((raw.sale as { usdcOnly?: boolean }).usdcOnly === true ? { usdcOnly: true as const } : {}),
+        },
+      }
     : {}),
 });
 const issuedJson = (i: IssuedSwap) =>
@@ -463,6 +480,9 @@ function validateCheckout(db: DatabaseSync, version: number) {
 }
 
 export type CheckoutStore = ReturnType<typeof openCheckoutStore>;
+
+const rehearsalMint = (s: StoredSession, forToken: boolean | undefined) =>
+  forToken && rehearses(s.network) ? s.depositToken : null;
 
 /** A swap may be issued or sent only on a sold session with no swap recorded, none in flight and none held as unverified. */
 const SWAP_OPEN =
@@ -697,7 +717,7 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
           sale?.signature ?? null,
           sale?.amount ?? null,
           sale?.slot ?? null,
-          sale?.forToken && rehearses(s.network) ? s.depositToken : null,
+          rehearsalMint(s, sale?.forToken),
           now,
         ],
         // An issued sale-with-swap dies with the choice it was issued under; one already sent holds every ending off.
@@ -751,6 +771,14 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
         [now],
       );
     },
+    discardIssue(s: StoredSession) {
+      return change(
+        s,
+        "swap_issued = NULL",
+        [],
+        "swap_issued IS NOT NULL AND pending_swap IS NULL AND swap_unverified IS NULL",
+      );
+    },
     /** Keeps the swap the server just asked Jupiter for; replaces an earlier one nobody signed. */
     issueSwap(s: StoredSession, issued: IssuedSwap, now: number): boolean {
       return change(s, "swap_issued = ?, updated_at = ?", [issuedJson(issued), now], SWAP_OPEN);
@@ -788,8 +816,8 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
     /** The sale-with-swap is finalized and proven: the session ends sold and swapped by the one signature. */
     soldAndSwapped(
       s: StoredSession,
-      sale: { amount: bigint; slot: bigint | null },
-      swap: Swap,
+      sale: { signature: string; amount: bigint; slot: bigint | null },
+      swap: Swap | null,
       now: number,
     ): boolean {
       return change(
@@ -799,13 +827,13 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
           "pending_swap_valid_until = NULL, pending_swap_bytes = NULL, updated_at = ?",
         [
           now,
-          swap.signature,
+          sale.signature,
           sale.amount,
           sale.slot,
-          swap.signature,
-          swap.mint,
-          swap.amount.toString(),
-          swap.decimals,
+          swap?.signature ?? null,
+          swap?.mint ?? rehearsalMint(s, s.kind === "app"),
+          swap?.amount.toString() ?? null,
+          swap?.decimals ?? null,
           now,
         ],
         `(${SELLABLE}) AND swap_signature IS NULL AND pending_swap IS NOT NULL AND json_extract(swap_issued, '$.sale') IS NOT NULL`,
@@ -832,7 +860,7 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
     swapped(s: StoredSession, swap: Swap, now: number): boolean {
       return change(
         s,
-        "swap_signature = ?, swap_mint = ?, swap_amount = ?, swap_decimals = ?, pending_swap = NULL, " +
+        "swap_signature = ?, swap_mint = ?, swap_amount = ?, swap_decimals = ?, swap_issued = NULL, pending_swap = NULL, " +
           "pending_swap_valid_until = NULL, pending_swap_bytes = NULL, updated_at = ?",
         [swap.signature, swap.mint, swap.amount.toString(), swap.decimals, now],
         "ended = 'sold' AND swap_signature IS NULL",
