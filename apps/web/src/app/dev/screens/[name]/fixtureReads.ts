@@ -21,7 +21,7 @@ export function screenFixtureAnswer(path: string, url: string): FixtureAnswer | 
   if (!path.startsWith("/dev/screens/")) return;
   const screen = path.slice("/dev/screens/".length);
   const { pathname, hostname } = new URL(url, "http://fixture");
-  const ticket = screen.startsWith("pm-") || screen.startsWith("rip-");
+  const ticket = screen === "pm-markets";
   if (
     pathname === `/api/cards/${fixtureCardAddress}/data` &&
     (ticket || screen.startsWith("card-checkout-"))
