@@ -56,6 +56,31 @@ describe("which packs are offered (the catalogue: every rippable machine, round 
     }
   });
 
+  it("never Collector Crypt's cents-priced test copy of a machine (devnet's pokemon_50_cents)", () => {
+    const machine = (code: string, name: string) => ({
+      code,
+      name,
+      price: 50,
+      public: true,
+      instantBuyback: 90,
+      odds: { common: 0.7, uncommon: 0.2, rare: 0.08, epic: 0.02 },
+      tierRanges: {
+        common: { start: 30, end: 60 },
+        uncommon: { start: 60, end: 100 },
+        rare: { start: 100, end: 500 },
+        epic: { start: 500, end: 5000 },
+      },
+      stock: { common: 225, uncommon: 1767, rare: 415, epic: 1137 },
+    });
+    const both = parseMachines({
+      machines: [
+        machine("pokemon_50", "Elite Pokémon Gacha Pack"),
+        machine("pokemon_50_cents", "Elite Pokémon Gacha Pack Cents"),
+      ],
+    });
+    expect(candidates(both).map((p) => p.code)).toEqual(["pokemon_50"]);
+  });
+
   it("several packs at one price: Pokémon, One Piece and the sports at $50 all stay", () => {
     const at50 = list.filter((p) => p.price === 50).map((p) => p.code);
     expect(at50).toEqual(
