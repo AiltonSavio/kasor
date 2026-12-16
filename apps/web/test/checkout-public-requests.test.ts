@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { address } from "@solana/kit";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { tokenCheckoutApi } from "@/lib/checkout/api";
 import { paymentPorts } from "@/lib/checkoutRun/paymentPorts";
 import { browserPorts } from "@/lib/checkoutRun/ports";
 import { openCheckout } from "@/lib/checkoutRun/session";
 import { CC_API, NETWORK } from "@/lib/config";
+import { tokenCheckoutRead } from "@/lib/data/checkout";
 import { checkoutPorts, revealed } from "./helpers/checkout-ports";
 import { opened, shelfPorts } from "./helpers/shelf-ports";
 
@@ -100,4 +101,50 @@ it("signs the wallet challenge once and sends the rotated secret on Keep", async
     ["POST", "/api/checkout/sessions/pack/keep", { secret: "new" }],
   ]);
   expect(wallet.signMessage.mock.calls).toEqual([[new TextEncoder().encode(message)]]);
+});
+
+it.each(["read", "refresh"] as const)(
+  "returns from a direct %s on a 429 and keeps the checkout",
+  async (move) => {
+    const data = new QueryClient();
+    const ports = browserPorts(data, opened.id, wallet);
+    ports.cache.put(opened);
+    const observer = new QueryObserver(data, { ...tokenCheckoutRead(opened.id), refetchOnMount: false });
+    const stop = observer.subscribe(() => {});
+    const fetch = vi.fn(async () => Response.json({ error: "Too many requests." }, { status: 429 }));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      const finished = vi.fn();
+      const result = Promise.resolve(ports.cache[move]()).then(finished, finished);
+      await vi.waitFor(() => expect(finished).toHaveBeenCalledOnce());
+      await result;
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(observer.getCurrentResult().error).toMatchObject({ status: 429 });
+      expect(ports.cache.current()).toEqual(opened);
+      expect(ports.cache.id()).toBe(opened.id);
+    } finally {
+      stop();
+      data.clear();
+    }
+  },
+);
+
+it("does not join a background poll sleeping between attempts", async () => {
+  const data = new QueryClient();
+  const ports = browserPorts(data, opened.id, wallet);
+  ports.cache.put(opened);
+  const fetch = vi.fn(async () => Response.json({ session: opened }));
+  fetch.mockResolvedValueOnce(Response.json({ error: "Too many requests." }, { status: 429 }));
+  vi.stubGlobal("fetch", fetch);
+  const observer = new QueryObserver(data, tokenCheckoutRead(opened.id));
+  const stop = observer.subscribe(() => {});
+  try {
+    await vi.waitFor(() => expect(observer.getCurrentResult().failureCount).toBe(1));
+    const read = ports.cache.read().catch((error: unknown) => error);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(await read).toEqual(opened);
+  } finally {
+    stop();
+    data.clear();
+  }
 });

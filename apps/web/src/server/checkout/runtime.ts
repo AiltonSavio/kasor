@@ -2,15 +2,17 @@ import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import { address, getTransactionDecoder } from "@solana/kit";
-import { CC_API, NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
+import { NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
 import { quoteBuy, swapsOn, swapTransaction } from "@/lib/tokenSwap";
 import { type CoinGecko, coinGeckoKeys, createCoinGecko } from "@/server/coingecko";
 import { readDepositQuote } from "@/server/depositQuote";
 import { jsonRpc } from "@/server/purchases/clients";
 import { PACK_TEMPLATES, purchaseStore } from "@/server/purchases/runtime";
-import { effectiveHold, type PurchaseStore } from "@/server/purchases/store";
+import { effectiveHold, HOLD_MS, type PurchaseStore } from "@/server/purchases/store";
 import { openCommunity } from "@/server/tokenPack/community";
 import { packsOnSale } from "@/server/tokenPack/runtime";
+import { vaultApi } from "@/server/vaultApi";
+import { runningSaleAllowance } from "../saleAllowanceRuntime";
 import { type CheckoutApp, readAppsFile } from "./apps";
 import { createDemoRoutes } from "./demo";
 import { settleAttempt } from "./issuedTransaction";
@@ -99,8 +101,9 @@ function jupiterSwaps(rpc: Rpc, env: NodeJS.ProcessEnv): CheckoutSwaps {
     network: NETWORK,
     rpc,
     saleTable: env.SALE_LOOKUP_TABLE,
+    salePaused: (price) => runningSaleAllowance(env).pauses(price),
     buybackQuote: async (seller, card) => {
-      const res = await fetch(`${CC_API}/api/buyback`, {
+      const res = await vaultApi()("/api/buyback", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ playerAddress: seller, nftAddress: card, sellerProgram: "kasor" }),
@@ -170,6 +173,7 @@ function checkoutPurchase(store: PurchaseStore | undefined, id: string): Checkou
     delivered: p.card === "delivered" && !p.resolution,
     createdAt: p.createdAt,
     hold: effectiveHold(p, Date.now()),
+    holdUntil: p.hold === "live" && p.handedAt !== null ? p.handedAt + HOLD_MS : undefined,
     signature: p.signature,
     card,
   };

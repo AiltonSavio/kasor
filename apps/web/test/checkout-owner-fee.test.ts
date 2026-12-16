@@ -393,3 +393,38 @@ describe("a version 4 checkout file opened by version 5", () => {
     after.close();
   });
 });
+
+it("credits only the delivered replacement when the first payment lands late and is refunded", async () => {
+  const { store, routes, fromPage } = world();
+  const app = store.open(
+    {
+      id: "a".repeat(32),
+      app: "ben-perps",
+      reference: null,
+      returnUrl: "https://perps.example/deposit",
+      packs: ["pokemon_25"],
+      depositToken: null,
+    },
+    T0,
+  );
+  // A session belongs to one partner. Replay the same purchases under each kind of session.
+  for (const id of [app.id, await fromPage()]) {
+    const first = `${id}-p1`;
+    const second = `${id}-p2`;
+    const bind = (purchaseId: string) => {
+      purchases.set(purchaseId, purchase());
+      const s = store.get(id) ?? expect.fail();
+      const fee = s.kind === "app" ? { packFeeBps: 200 } : { packFeeBps: 200, owner: BEN };
+      expect(store.bind(s, purchaseId, fee, T0)).toBe(true);
+    };
+    bind(first);
+    purchases.set(first, purchase({ payment: "expired" }));
+    bind(second);
+    purchases.set(second, paid({ signature: "Pay-p2" }));
+    purchases.set(first, paid({ signature: "Pay-p1", delivered: false }));
+  }
+  const parts = (r: { paymentSignature: string | null; share: string }) => [r.paymentSignature, r.share];
+  const owners = (await routes.ownerRecord()).map(parts);
+  expect(owners).toEqual([["Pay-p2", "125000"]]);
+  expect((await routes.record()).map(parts)).toEqual(owners);
+});

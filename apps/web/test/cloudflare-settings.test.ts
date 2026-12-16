@@ -71,6 +71,21 @@ describe("a server's settings file, read for the Worker", () => {
     ]);
   });
 
+  it("turns the partner key file into the secret CC_PARTNER_KEY, its text without the line end", () => {
+    const keyFile = join(dir(), "partner.key");
+    writeFileSync(keyFile, "pk-partner-value-333\n");
+    const { secrets } = workerSecrets(["CC_PARTNER_KEY_FILE"], { CC_PARTNER_KEY_FILE: keyFile }, "mainnet");
+    expect(secrets).toEqual({ CC_PARTNER_KEY: "pk-partner-value-333" });
+  });
+
+  it("refuses an empty partner key file, naming the file", () => {
+    const keyFile = join(dir(), "partner.key");
+    writeFileSync(keyFile, "\n");
+    expect(() => workerSecrets(["CC_PARTNER_KEY_FILE"], { CC_PARTNER_KEY_FILE: keyFile }, "mainnet")).toThrow(
+      `${keyFile} is empty`,
+    );
+  });
+
   it("gives the mainnet Worker no drip funder", () => {
     const keyFile = join(dir(), "funder.json");
     writeFileSync(keyFile, KEY);
@@ -104,6 +119,14 @@ describe("the search of a build for a secret", () => {
     expect(found).toEqual([
       { name: "ATTESTOR_KEY", file: join(out, "a.js") },
       { name: "RPC_UPSTREAM_URL", file: join(out, "b.js") },
+    ]);
+  });
+
+  it("finds the partner key", () => {
+    const out = dir();
+    writeFileSync(join(out, "e.js"), 'h={"x-api-key":"pk-partner-value-333"}');
+    expect(findValues([out], { CC_PARTNER_KEY: "pk-partner-value-333" })).toEqual([
+      { name: "CC_PARTNER_KEY", file: join(out, "e.js") },
     ]);
   });
 

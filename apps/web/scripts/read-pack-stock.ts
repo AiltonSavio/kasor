@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { type Pack, TIER_KEYS } from "../src/lib/packs";
 import type { StockValues } from "../src/server/packSplit/pricing";
 import { listingPages, readPackStock } from "../src/server/packSplit/stockRead";
+import { vaultApi } from "../src/server/vaultApi";
 
 const network = process.argv[2] === "mainnet" ? "mainnet" : "devnet";
 const only = process.argv.slice(3);
@@ -46,7 +47,7 @@ const stated = (machine: Machine): Pick<Pack, "code" | "tiers" | "ev"> => ({
     stock: machine.stock[key] ?? 0,
   })),
 });
-const pages = listingPages(api);
+const pages = listingPages(vaultApi({ api, network }));
 const read = (machine: Machine) =>
   readPackStock(stated(machine), pages, new Date().toISOString().slice(0, 10));
 

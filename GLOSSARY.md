@@ -9,6 +9,7 @@ One term per thing.
 | Pack | One pull from a Collector Crypt gacha machine, bought at a fixed price. It yields one Card. |
 | Pouch | The foil art a Pack wears. Its picture shows the Pack type and its colour shows the price. The disc holds a logo or seal, with the name above and the Pack type and price below. |
 | Pack Fee | Our share of a Pack's price on a machine we adopted from Collector Crypt. It comes out of the Pack's expected card value. |
+| Own machine | A machine we adopted from one of Collector Crypt's builder machines (`bf_poke25`): our own code (`yu07w_vortex_25`), the same Cards and price, our Pack Fee inside the price. Mainnet sells only these; each wears the app's name and art for its type and price. |
 | Record file | A SQLite file that keeps one kind of server record for one network. Its schema version tells the server which migrations to run. |
 | Reveal | The screen right after a pack is opened, where the Player chooses what to do with the Card. |
 | App | Another site registered by hand to offer Packs at its deposit: an id, a name, its return addresses, its colours, its Packs and the hash of its server key. Its deposit is the App's own, not Kasor's Deposit: the window's "Sell and deposit" button names it, and the code says `credit` for what an App adds to its account. |
@@ -22,6 +23,7 @@ One term per thing.
 | Destination | The token a public checkout session swaps the sale's USDC into, fixed at opening; none means the Player keeps USDC. The swap is issued by Kasor, signed by her wallet and sent by the server, and counts only once the finalized chain shows it. |
 | Buyback Window | The time after the gacha sent a Card during which Collector Crypt buys it back: 72 hours on mainnet, 30 days on devnet. Collector Crypt reports its end as `buybackExpiresAt`. |
 | Buyback Price | The USDC Collector Crypt pays for a Card, a set share of its insured value. |
+| Buyback Allowance | What Collector Crypt's buyback can still pay out of its USDC account: the allowance that account gives the buyback's policy. A Card whose Buyback Price is above it cannot be sold now, so Sell is paused for it. Not the Treasury, which is ours. |
 | Quote | Collector Crypt's signed offer to buy one Card from one named seller at one price. It lives 600 seconds. |
 | Player | The person who deposits a Card. |
 | Custody | The program-owned address that holds one deposited Card and receives its sale money. One per Card. |

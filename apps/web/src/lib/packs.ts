@@ -1,6 +1,7 @@
 import { type DrawLimits, largestDraw } from "@kasor/sdk";
 import { CcError } from "./cc";
 import { NETWORK, type Network } from "./config";
+import { ownMachine, vaultCodeOf } from "./ownMachines";
 import { MIXED_NAMES, PACK_NAMES } from "./packNames";
 import { pouchFor } from "./pouches";
 
@@ -126,9 +127,11 @@ export function withContents(
  * The category of a machine: its code without the partner prefix (`ei`, `e`) and without `_<price>` at the end, looked up in the
  * table. Collector Crypt's own `menuCategory` is not used: it files partner One Piece under "iGame" and gives the sports none. A
  * code the table does not know gets a category of its own, named from the machine's name and sorted after the known ones.
+ * One of Kasor's own machines is read as the vault machine of its type and price (`vaultCodeOf`).
  */
 export function categoryOf(code: string, apiName?: string): Category {
-  const base = /^([a-z]+?)(?:_[a-z0-9]+)*?_\d+$/.exec(code)?.[1] ?? code;
+  const named = vaultCodeOf(code);
+  const base = /^([a-z]+?)(?:_[a-z0-9]+)*?_\d+$/.exec(named)?.[1] ?? named;
   for (const key of [base, base.replace(/^ei/, ""), base.replace(/^e/, "")]) {
     const known = CATEGORIES.find((c) => c.id === key);
     if (known) return known;
@@ -163,35 +166,54 @@ export type Pack = {
 };
 
 export function packName(pack: Pick<Pack, "code" | "category" | "price">): string {
-  const name = pack.category.id === MIXED.id ? MIXED_NAMES[pack.price] : PACK_NAMES[pack.code];
+  const name = pack.category.id === MIXED.id ? MIXED_NAMES[pack.price] : PACK_NAMES[vaultCodeOf(pack.code)];
   return name ?? `${pack.category.label} Pack`;
 }
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 
-export function parseMachines(body: unknown): Pack[] {
+type MachineFacts = { odds?: unknown; tierRanges?: unknown; stock?: unknown };
+
+/** A machine's four tiers, or undefined when it states no odds or no range for one of them. */
+function tiersOf(m: MachineFacts): Tier[] | undefined {
+  const odds = (m.odds ?? {}) as Record<string, unknown>;
+  const ranges = (m.tierRanges ?? {}) as Record<string, { start?: unknown; end?: unknown } | undefined>;
+  const stock = (m.stock ?? {}) as Record<string, unknown>;
+  const tiers: Tier[] = [];
+  for (const key of TIER_KEYS) {
+    const o = num(odds[key]);
+    const from = num(ranges[key]?.start);
+    const to = num(ranges[key]?.end);
+    if (o === undefined || from === undefined || to === undefined) return undefined;
+    tiers.push({ key, odds: o, from, to, stock: num(stock[key]) });
+  }
+  return tiers;
+}
+
+/** Token Pack estimates model a single pull from the named tiers. */
+const pullsOtherTiers = (odds: unknown) =>
+  Object.entries((odds ?? {}) as Record<string, unknown>).some(
+    ([key, weight]) => weight !== 0 && !TIER_KEYS.some((tier) => tier === key),
+  );
+
+/** The `machines` array of a vault machine list, either one. */
+function machineList(body: unknown): unknown[] {
   const list = (body as { machines?: unknown })?.machines;
   if (!Array.isArray(list)) throw new CcError("Unexpected machines response", 502);
-  return list.flatMap((item): Pack[] => {
+  return list;
+}
+
+/** A Pack of more than one Card, or one that can pull from a tier other than the four, which the sale cannot price. */
+const unsupportedDistribution = (m: { contains?: unknown; odds?: unknown }) =>
+  (m.contains !== undefined && m.contains !== 1) || pullsOtherTiers(m.odds);
+
+export function parseMachines(body: unknown): Pack[] {
+  return machineList(body).flatMap((item): Pack[] => {
     const m = item as Record<string, unknown>;
     const code = typeof m.code === "string" ? m.code : undefined;
     const price = num(m.price);
-    const odds = (m.odds ?? {}) as Record<string, unknown>;
-    const ranges = (m.tierRanges ?? {}) as Record<string, { start?: unknown; end?: unknown } | undefined>;
-    const stock = (m.stock ?? {}) as Record<string, unknown>;
-    if (!code || price === undefined) return [];
-    // Token Pack estimates model a single pull from the named tiers.
-    const unsupportedDistribution =
-      (m.contains !== undefined && m.contains !== 1) ||
-      Object.entries(odds).some(([key, weight]) => weight !== 0 && !TIER_KEYS.some((tier) => tier === key));
-    const tiers: Tier[] = [];
-    for (const key of TIER_KEYS) {
-      const o = num(odds[key]);
-      const from = num(ranges[key]?.start);
-      const to = num(ranges[key]?.end);
-      if (o === undefined || from === undefined || to === undefined) return [];
-      tiers.push({ key, odds: o, from, to, stock: num(stock[key]) });
-    }
+    const tiers = tiersOf(m);
+    if (!code || price === undefined || !tiers) return [];
     const category = categoryOf(code, typeof m.name === "string" ? m.name : undefined);
     return [
       {
@@ -199,7 +221,7 @@ export function parseMachines(body: unknown): Pack[] {
         name: packName({ code, category, price }),
         category,
         price,
-        ...(unsupportedDistribution ? { unsupportedDistribution: true as const } : {}),
+        ...(unsupportedDistribution(m) ? { unsupportedDistribution: true as const } : {}),
         buybackPct: num(m.instantBuyback) ?? 0,
         isPublic: m.public === true,
         tiers,
@@ -217,16 +239,56 @@ const notOffered = (code: string, apiName: string | undefined) =>
 
 /**
  * The one place that decides how the pack list is made on each network.
- * - devnet: most machines are broken, so each candidate is asked with a throwaway `generatePack` whether it can be
- *   ripped, and Collector Crypt's partner machines (`ei...`) are offered, since they are the only ones that rip at some
- *   prices there.
- * - mainnet: no made-up pack requests go to Collector Crypt's live service. Only its own public machines are offered,
- *   chosen by stock alone; a rip that finds one empty reports it (`markEmpty`) and it drops out.
+ * - devnet: the vault's machines (`/api/machines`), its partners' (`ei...`) included, since they are the only ones that
+ *   rip at some prices there. Most are broken, so each candidate is asked with a throwaway `generatePack` whether it
+ *   can be ripped.
+ * - mainnet: Kasor's own machines (`OWN_MACHINES`, read from the keyed `/api/v1/machines`), which carry our Pack Fee,
+ *   and nothing else. No made-up pack requests go to the live service: a machine is offered by its own state and stock,
+ *   and a rip that finds one empty reports it (`markEmpty`) and it drops out.
  */
-export function packPolicy(network: Network): { probe: boolean; partnerMachines: boolean } {
-  return network === "mainnet"
-    ? { probe: false, partnerMachines: false }
-    : { probe: true, partnerMachines: true };
+export function packPolicy(network: Network): { probe: boolean; machines: "vault" | "own" } {
+  return network === "mainnet" ? { probe: false, machines: "own" } : { probe: true, machines: "vault" };
+}
+
+/**
+ * Kasor's own machines from the vault's keyed list (`/api/v1/machines`), as Packs. A machine is left out when it is not
+ * in `OWN_MACHINES` (an archived copy, one not added yet), when it is off or would refuse a sale now (`sells`), when
+ * the vault states no odds for it (it has no Cards, or cannot reach its value), when its price is not the one its
+ * builder machine states, or when the sale cannot serve it: no buyback, or not one Card from the four tiers. Its value,
+ * odds and stock are its own, never its builder machine's, and a value the vault does not state is not shown.
+ */
+export function parseOwnMachines(body: unknown): Pack[] {
+  return machineList(body).flatMap((item): Pack[] => {
+    const m = item as Record<string, unknown>;
+    const code = typeof m.code === "string" ? m.code : undefined;
+    const own = code ? ownMachine(code) : undefined;
+    const tiers = tiersOf(m);
+    const buybackPct = num(m.instantBuyback) ?? 0;
+    if (!code || !own || m.enabled !== true || m.sells !== true || !tiers) return [];
+    if (num(m.price) !== own.price || buybackPct <= 0 || unsupportedDistribution(m)) return [];
+    const category = categoryOf(code);
+    const ev = num(m.ev);
+    return [
+      {
+        code,
+        name: packName({ code, category, price: own.price }),
+        category,
+        price: own.price,
+        buybackPct,
+        isPublic: false,
+        tiers,
+        ...(ev === undefined ? {} : { ev }),
+      },
+    ];
+  });
+}
+
+/** Our machines a Player may be offered: every tier they can pull from holds Cards, by the machine's own stock. */
+export function listableOwnMachines(
+  body: unknown,
+  stockOf: (code: string) => StockCounts | undefined,
+): Pack[] {
+  return candidates(withContents(parseOwnMachines(body), stockOf, "mainnet"));
 }
 
 /**
@@ -238,15 +300,10 @@ export function packPolicy(network: Network): { probe: boolean; partnerMachines:
  * `stock` alone does not say a machine can be ripped (devnet's pokemon_250 lists 424 common cards and answers "Machine is
  * empty"), so these are candidates; `offeredPacks` keeps the ones a probe confirmed.
  */
-export function candidates(
-  packs: Pack[],
-  names: Record<string, string> = {},
-  partnerMachines = true,
-): Pack[] {
+export function candidates(packs: Pack[], names: Record<string, string> = {}): Pack[] {
   return packs
     .filter(
       (p) =>
-        (partnerMachines || p.isPublic) &&
         p.price > 0 &&
         !notOffered(p.code, names[p.code]) &&
         p.tiers.every((t) => t.odds <= 0 || (t.stock ?? 0) > 0),
@@ -272,11 +329,7 @@ export function listableMachines(
       m.code && m.name ? [[m.code, m.name] as const] : [],
     ),
   );
-  return candidates(
-    withContents(parseMachines(body), stockOf, network),
-    names,
-    packPolicy(network).partnerMachines,
-  );
+  return candidates(withContents(parseMachines(body), stockOf, network), names);
 }
 
 export function offeredPacks(list: Pack[], rippable: ReadonlySet<string>): Pack[] {
@@ -304,5 +357,9 @@ const usd = (n: number) => `$${Number.isInteger(n) ? n.toLocaleString("en-US") :
 export const formatRange = (from: number, to: number) => `${usd(from)} to ${usd(to)}`;
 
 export const formatPrice = (n: number) => usd(n);
+
+/** What a pull of the Pack is worth on average, as the vault states it: "worth $24.50 on average". */
+export const averageWorth = (pack: Pick<Pack, "ev">): string | undefined =>
+  pack.ev === undefined ? undefined : `worth ${formatPrice(pack.ev)} on average`;
 
 export const accentFor = (price: number): string => pouchFor(price).accent;

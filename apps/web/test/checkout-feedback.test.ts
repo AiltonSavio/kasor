@@ -307,3 +307,97 @@ it("releases the wait at four minutes and lets Rip recheck without paying again"
   expect(f.log).toEqual(["begin opening", "fail", "begin opening"]);
   expect(f.requests).toEqual([]);
 });
+
+it.each([408, 429, 409])(
+  "keeps the paid wait on a %i and lands the Card after one payment",
+  async (status) => {
+    const f = shelfPorts();
+    const first = openCheckout(f.ports);
+    const rip = f.io.rip;
+    f.io.rip = async (...args) => {
+      await rip(...args);
+      f.put(paid);
+      throw new Error("Offline");
+    };
+    await first.shelf(f.facts, f.io).rip();
+    const run = openCheckout(f.ports);
+    run.subscribe(() => {});
+    const shelf = () => run.shelf(f.facts, f.io);
+    await shelf().sync();
+    const message = "Too many requests. Please wait 40 seconds and try again.";
+    f.facts.error = new CheckoutRefused(message, status, "TOO_MANY");
+    await shelf().sync();
+    expect(shelf().id).toBe(paid.id);
+    expect(shelf().ripButton.disabled).toBe(true);
+    expect(shelf().notice).toBe(message);
+    expect(tokenCheckoutSettling(paid, f.facts)).toBe(true);
+    await shelf().rip();
+    f.facts.error = undefined;
+    f.put(revealed);
+    await shelf().sync();
+    expect(f.log.filter((line) => line.startsWith("sign"))).toEqual(["sign payment pack"]);
+    expect(f.log.at(-1)).toBe("land pack otter");
+  },
+);
+
+it("offers Check Pack on time even if the paid Pack is off sale", async () => {
+  const f = shelfPorts(paid);
+  f.facts.packs = [];
+  const run = openCheckout(f.ports);
+  run.subscribe(() => {});
+  const shelf = () => run.shelf(f.facts, f.io);
+  await shelf().sync();
+  f.advance(240000);
+  expect(shelf().ripButton).toMatchObject({ label: "Check Pack", disabled: false });
+  expect(shelf().notice).toMatch(/paid.*Check Pack/);
+  await shelf().rip();
+  await shelf().sync();
+  expect(tokenCheckoutSettling(paid, run.state())).toBe(true);
+  f.put(revealed);
+  await shelf().sync();
+  expect(f.log).toEqual(["resume pack otter"]);
+});
+
+it("explains a declined payment's hold until the server releases it", async () => {
+  const f = shelfPorts(opened);
+  const run = openCheckout(f.ports);
+  run.subscribe(() => {});
+  const shelf = () => run.shelf(f.facts, f.io);
+  const until = new Date(120000);
+  const held = { ...opened, confirming: { code: "one", holdUntil: +until } };
+  const rip = f.io.rip;
+  f.io.rip = async () => {
+    f.put(held);
+    throw new Error("User rejected the request");
+  };
+  await shelf().rip();
+  await shelf().sync();
+  expect(shelf().notice).toContain("You declined in your wallet.");
+  expect(shelf().notice).toContain(`held for you until ${until.toLocaleTimeString()}. Try again then.`);
+  expect(shelf().ripButton.disabled).toBe(true);
+  f.put(opened);
+  expect(shelf().notice).not.toContain("held");
+  expect(shelf().ripButton.disabled).toBe(false);
+  f.io.rip = rip;
+  await shelf().rip();
+  expect(f.log.at(-2)).toBe("land pack otter");
+});
+
+it.each([confirming, paid])(
+  "shows a limit inside the $state wait and clears it on recovery",
+  async (session) => {
+    const f = shelfPorts(session);
+    const begin = f.io.begin;
+    const problem = vi.fn();
+    f.io.begin = (...args) => ({ ...begin(...args), problem });
+    const run = openCheckout(f.ports);
+    const sync = () => run.shelf(f.facts, f.io).sync();
+    await sync();
+    f.facts.error = new CheckoutRefused("Too many requests.", 429, "TOO_MANY");
+    await sync();
+    expect(problem).toHaveBeenLastCalledWith("Too many requests.");
+    f.facts.error = undefined;
+    await sync();
+    expect(problem).toHaveBeenLastCalledWith(undefined);
+  },
+);

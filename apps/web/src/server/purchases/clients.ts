@@ -1,3 +1,4 @@
+import { type VaultApi, vaultApi } from "../vaultApi";
 import type { Block, ProofRpc } from "./expiryProof";
 import type { CcAnswer, ChainStatus, PurchaseDeps } from "./service";
 
@@ -8,9 +9,9 @@ function retryAfterMs(headers: Headers): number | undefined {
   return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined;
 }
 
-export function collectorCrypt(api: string, fetchFn: typeof fetch = fetch): PurchaseDeps["cc"] {
+export function collectorCrypt(vault: VaultApi = vaultApi()): PurchaseDeps["cc"] {
   async function post(endpoint: string, payload: unknown): Promise<CcAnswer> {
-    const res = await fetchFn(`${api}/api/${endpoint}`, {
+    const res = await vault(`/api/${endpoint}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),

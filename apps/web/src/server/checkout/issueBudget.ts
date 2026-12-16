@@ -17,12 +17,13 @@ export const BUILDS_PER_MINUTE = 12;
 /** Kept for the swap that finishes a sale already on the chain: a sale, with or without its swap, never takes them. */
 export const KEPT_FOR_FINISHING = 4;
 export const SESSION_BUILDS = 4;
-/** A build is for one wallet. One Player's sales take one or two each, and a Player cannot take every sale's share. */
-export const WALLET_BUILDS = 6;
+/** One wallet can take a quarter of the sale slots and still finish sales that landed. */
+export const WALLET_BUILDS = 2;
+const WALLET_TOTAL = 6;
 /** Below what sales may take, so one App never shuts every other checkout out. */
 export const APP_BUILDS = 6;
 
-type Build = { session: string; wallet: string; app?: string; at: number };
+type Build = { session: string; wallet: string; app?: string; finishing: boolean; at: number };
 type Limit = [counted: Build[], max: number, code: string];
 type Failure = { until: number; reason: Refusal | SolInputs };
 
@@ -62,19 +63,26 @@ export function issueBudget(now: () => number) {
       const at = now();
       builds = builds.filter((b) => b.at > at - MINUTE);
       const app = s.kind === "app" ? s.app : undefined;
+      const wallet = builds.filter((b) => b.wallet === s.wallet);
       const limits: Limit[] = [
         [builds.filter((b) => b.session === s.id), SESSION_BUILDS, "SESSION_ISSUE_LIMIT"],
-        [builds.filter((b) => b.wallet === s.wallet), WALLET_BUILDS, "WALLET_ISSUE_LIMIT"],
-        [builds, finishing ? BUILDS_PER_MINUTE : BUILDS_PER_MINUTE - KEPT_FOR_FINISHING, "QUOTES_BUSY"],
+        [wallet, WALLET_TOTAL, "WALLET_ISSUE_LIMIT"],
       ];
       // An App's share bounds its sales; the swap that finishes one is the kept room's to bound.
-      if (app && !finishing)
-        limits.splice(2, 0, [builds.filter((b) => b.app === app), APP_BUILDS, "APP_ISSUE_LIMIT"]);
+      if (!finishing) {
+        limits.push([wallet.filter((b) => !b.finishing), WALLET_BUILDS, "WALLET_ISSUE_LIMIT"]);
+        if (app) limits.push([builds.filter((b) => b.app === app), APP_BUILDS, "APP_ISSUE_LIMIT"]);
+      }
+      limits.push([
+        builds,
+        finishing ? BUILDS_PER_MINUTE : BUILDS_PER_MINUTE - KEPT_FOR_FINISHING,
+        "QUOTES_BUSY",
+      ]);
       for (const [counted, max, code] of limits) {
         const refused = full(counted, max, at, code);
         if (refused) return refused;
       }
-      const slot: Build = { session: s.id, wallet: s.wallet, app, at };
+      const slot: Build = { session: s.id, wallet: s.wallet, app, finishing, at };
       builds.push(slot);
       // Concurrent requests may share a timestamp or have reserved other slots since this one.
       return () => {
