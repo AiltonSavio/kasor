@@ -7,7 +7,7 @@ import { SalePriceChanged } from "../errorWords";
 import { PackStillOpening } from "../flow";
 import { walletDeclined } from "../rpcRetry";
 import { afterSale, shortSwap } from "./afterSale";
-import { type AppFacts, appJourney, needsWalletCheck } from "./appScreen";
+import { type AppFacts, appJourney } from "./appScreen";
 import { type RunCache, saleIssue, sessionRun, submitIssued } from "./lifecycle";
 import type { CheckoutPorts } from "./ports";
 import { SALE_DECLINED, SWAP_DECLINED, SWAP_NOT_LANDED } from "./words";
@@ -41,7 +41,6 @@ export type AppNotice = string | { solNeedLamports: number };
 export type AppState = {
   session?: WindowSession;
   returned?: boolean;
-  checkedSale?: string;
   plainRefund?: bigint;
   intent?: SellFor;
   revisedPrice?: bigint;
@@ -154,7 +153,7 @@ export function openAppCheckout(ports: AppPorts) {
       ports.select(session.continuedIn);
       return;
     }
-    if (session.swapPending || session.swapUnverified || needsWalletCheck(state(), swapsLive)) return;
+    if (session.swapPending || session.swapUnverified) return;
     const journey = appJourney(session, swapsLive);
     if (journey.kind === "done") {
       done();
@@ -187,7 +186,6 @@ export function openAppCheckout(ports: AppPorts) {
   async function trade(action: "sell" | "swap", facts: AppFacts) {
     const { session: s, quote, busy } = state();
     if (!s || state().checkAgain || busy || !active() || ended || !valid(s, action)) return;
-    if (needsWalletCheck(state(), swapsLive)) return;
     if (!wallet?.current() || wallet.address !== s.wallet) {
       change({
         notice: s.wallet
@@ -440,12 +438,6 @@ export function openAppCheckout(ports: AppPorts) {
       observe();
     },
     sell: (facts: AppFacts) => trade("sell", facts),
-    confirmUnswapped: async (facts: AppFacts) => {
-      const s = state().session;
-      if (!s?.sale || !active() || ended || !needsWalletCheck(state(), swapsLive)) return;
-      change({ checkedSale: s.sale.signature });
-      await trade("swap", facts);
-    },
     swap: (facts: AppFacts) => trade("swap", facts),
     keep: () =>
       move("keeping", async (s) => {

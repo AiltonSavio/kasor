@@ -28,7 +28,6 @@ export type AppFacts = {
 };
 export type CheckoutScreen =
   | { kind: "loading" }
-  | { kind: "walletCheck"; amount: bigint }
   | { kind: "retry"; busy: boolean; message?: string }
   | { kind: "failed"; message: string }
   | {
@@ -68,16 +67,6 @@ const REVIEW = "We are checking this transaction by hand. You do not need to app
 export function appJourney(session: AppState["session"], swapsLive: boolean) {
   return journeyScreen({ session, holdsSecret: false, swapsLive, cardHeld: true });
 }
-export function needsWalletCheck(state: AppState, live: boolean) {
-  const s = state.session;
-  return !!(
-    s?.saleReported &&
-    s.sale &&
-    s.sale.signature !== state.checkedSale &&
-    !state.returned &&
-    appJourney(s, live).kind === "swap"
-  );
-}
 export function appScreen(state: AppState, f: AppFacts, live: boolean): CheckoutScreen {
   const { session: s, notice, busy, quote } = state;
   if (f.failed) return { kind: "failed", message: f.failed };
@@ -90,8 +79,6 @@ export function appScreen(state: AppState, f: AppFacts, live: boolean): Checkout
       message: state.checkAgain === "register" && typeof notice === "string" ? notice : undefined,
     };
   const step = appJourney(s, live);
-  if (step.kind === "swap" && needsWalletCheck(state, live))
-    return { kind: "walletCheck", amount: step.sale };
   const deposit = f.deposit;
   const short = busy ? undefined : quote?.short;
   const terms: ApprovalTerms | undefined = busy

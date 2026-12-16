@@ -29,7 +29,6 @@ export type CheckoutMoves = {
   pay: (code: string) => void;
   payWithToken: (code: string) => void;
   sell: () => void;
-  confirmUnswapped: () => void;
   swap: () => void;
   retryDeposit: () => void;
   checkAgain: () => void;
@@ -45,7 +44,6 @@ const NO_MOVES: CheckoutMoves = {
   pay: () => {},
   payWithToken: () => {},
   sell: () => {},
-  confirmUnswapped: () => {},
   swap: () => {},
   retryDeposit: () => {},
   checkAgain: () => {},
@@ -472,24 +470,6 @@ function Body({
               {screen.busy === "keeping" ? "Keeping…" : "Keep the Card"}
             </Button>
           )}
-        </>
-      );
-    }
-    case "walletCheck": {
-      const usdc = soldUsdc(screen.amount);
-      return (
-        <>
-          <h2 className="checkout-title">Check your wallet first</h2>
-          <p className="checkout-lead">
-            This Card was sold in an earlier window. If you already swapped the {usdc} there, swapping again
-            will spend {usdc} more.
-          </p>
-          <Button variant="primary" onClick={on.confirmUnswapped}>
-            I have not swapped yet
-          </Button>
-          <Button variant="quiet" onClick={on.done}>
-            Back to {appName}
-          </Button>
         </>
       );
     }

@@ -23,7 +23,6 @@ export type WindowSession = {
   pack?: { code: string; price?: string; signature: string | null };
   card?: CheckoutCard;
   sale?: { signature: string; amount: string };
-  saleReported?: boolean;
   salePending?: string;
   swapPending?: string;
   swapUnverified?: true;

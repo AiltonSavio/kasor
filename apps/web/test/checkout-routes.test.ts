@@ -164,7 +164,6 @@ it("answers no App route for Ana's checkout", async () => {
     ["GET", `waiting?wallet=${ANA}`],
     ["POST", "claim"],
     ["POST", "continue"],
-    ["POST", "swapped"],
   ] as const)
     expect(
       (
@@ -450,7 +449,7 @@ it("parses JSON, signed bytes, signatures, paths and methods before dispatch", a
   }
   expect((await call("POST", "/api/checkout/cards")).status).toBe(405);
   expect((await call("GET", `${root}/bad/extra/path`)).status).toBe(404);
-  for (const action of ["sell", "swap", "sold", "swapped"])
+  for (const action of ["sell", "swap", "sold"])
     expect(await call("POST", `${root}/bad/${action}`, {})).toMatchObject({
       status: 400,
       body: { code: "BAD_REQUEST" },
@@ -523,7 +522,7 @@ async function deliver(id: string, wallet = ANA) {
   expect(await read(id)).toMatchObject({ state: "revealed" });
 }
 
-it("accepts a pending swap report but refuses a claim during rehearsal", async () => {
+it("refuses a claim during rehearsal", async () => {
   registry = [{ ...perps, depositToken: FROG }];
   const id = await open();
   await deliver(id);
@@ -532,10 +531,6 @@ it("accepts a pending swap report but refuses a claim during rehearsal", async (
   expect(await call("POST", `${root}/sold`, { signature: SALE_1 })).toMatchObject({
     status: 200,
     body: { session: { rehearsalPending: true } },
-  });
-  expect(await call("POST", `${root}/swapped`, { signature: "6".repeat(88) })).toMatchObject({
-    status: 202,
-    body: { code: "SWAP_PENDING" },
   });
   expect(await call("POST", `${root}/claim`, {}, KEY)).toMatchObject({
     status: 409,

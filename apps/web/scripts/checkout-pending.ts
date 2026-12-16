@@ -12,11 +12,6 @@ export function pendingIssues(file: string) {
  pending_swap AS signature
  FROM sessions WHERE pending_swap IS NOT NULL
  UNION ALL
- SELECT id, 'possible-swap-report', NULL FROM sessions
- WHERE kind = 'app' AND ended = 'sold' AND deposit_token IS NOT NULL
- AND swap_signature IS NULL AND swap_amount IS NULL
- AND pending_swap IS NULL AND swap_unverified IS NULL
- UNION ALL
  SELECT id, 'reported-app-sale', pending_sale FROM sessions
  WHERE kind = 'app' AND pending_sale IS NOT NULL
  ORDER BY session`)

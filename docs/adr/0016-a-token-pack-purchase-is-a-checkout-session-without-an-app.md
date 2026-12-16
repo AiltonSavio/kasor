@@ -56,14 +56,6 @@ The window asks with the 128-bit session id alone. The App key stays on its serv
 - The Node origin admits four builds per App session and 20 per registered App in any rolling minute across both routes. A refusal at either limit consumes neither budget. HTTP 429 names `SESSION_ISSUE_LIMIT` or `APP_ISSUE_LIMIT`. Upstream failures count. A build that loses the session revision race gives its slot back. Local refusals, repeated offers and settlement consume nothing.
 - The origin remembers a provider refusal for 20 seconds for the same App session, choice and Purchase context. For a SOL shortfall or an unavailable SOL balance it keeps only the message and fee needed to check the wallet again before another build. An expired quote can be requested again immediately. A different choice can still take the two-approval path. This cooldown and both budgets live in memory on the single checkout origin and reset on restart. They govern provider work only. Signed attempts and successful offers remain in the checkout file.
 
-### Deploying the App window
-
-An App window loaded before deployment can still send its own swap. Keep `POST /:id/swapped` available so that window can report the signature. Kasor checks the conversion on chain and records it on the session and receipt. Without that report, a reload could offer to spend the same sale amount again. Public sessions refuse swap reports. The new window uses issued swaps only. An unsigned offer permits a report and a successful report clears it. Pending sends and unverified landings block competing reports. Both kinds still accept plain sales at `/sold`.
-
-The App window reads `saleReported` on a sold session. A reported sale clears its estimated expiry at settlement. An issued App sale keeps its exact last valid block height from `pending_swap_valid_until` in `pending_sale_valid_until` at settlement. The pending signature alone determines whether a sale is pending. A separate swap can then use the swap fields. A combined sale also has the same sale and swap signature. A sale without either proof of issuance is treated as reported. Before offering a conversion for such a sale, the window asks the Player to check their wallet. This flag stays out of the App's receipt.
-
-Retiring the report route is separate work. The read-only `scripts/checkout-pending.ts` lists possible outstanding reports as `possible-swap-report`. A Player who kept USDC can leave the same record. The signature is unknown until reported, so the list alone cannot establish that every older window has finished.
-
 ### Rolling back issued App transactions
 
 The preceding build cannot settle an issued sale for USDC alone. Keep the current origin and its checkout file in service throughout the drain.

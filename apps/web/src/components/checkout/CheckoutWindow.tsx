@@ -56,7 +56,6 @@ export function AppWindow({
         pay: (code) => payment?.pay(code),
         payWithToken: (code) => payment?.payWithToken(code),
         sell: () => void run.sell(facts),
-        confirmUnswapped: () => void run.confirmUnswapped(facts),
         swap: () => void run.swap(facts),
         retryDeposit: () => facts.retryDeposit?.(),
         checkAgain: () => void run.checkAgain(),
