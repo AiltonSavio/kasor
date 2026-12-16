@@ -451,7 +451,7 @@ describe("the preflight for a legacy NFT Card, through the same checks", () => {
         { player: stranger.address, principal: (20n * USDC).toString(), card: LEGACY_MINT },
         other.deps,
       ),
-    ).toMatchObject({ ok: false, reason: "card-not-held" });
+    ).toMatchObject({ ok: false, reason: "not-the-loans-player" });
   });
 
   it("refuses with the same reasons as the Draw: off and wrong collection", async () => {
