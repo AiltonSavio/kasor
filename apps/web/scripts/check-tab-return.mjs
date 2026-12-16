@@ -1,3 +1,4 @@
+// @ts-check
 // BASE_URL=<local devnet server with the token checkout on> [STATE=<file>] [SHOT_DIR=<folder>] [ONLY=<screen name>] \
 //   [MINT=<token the checkout pays out in, USDC by default>] node scripts/check-tab-return.mjs
 //
@@ -12,7 +13,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { attachTab, sleep, startChromium, STORIES_SEEN } from "./cdp.mjs";
+import { phoneTab, press, requireBaseUrl, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
 import { TAB_RETURN_SCREENS, unlisted } from "./tab-return-screens.mjs";
 
 const { missing, gone } = unlisted(join(import.meta.dirname, "../src/app"));
@@ -21,7 +22,7 @@ if (missing.length || gone.length) {
   process.exit(1);
 }
 
-const origin = new URL(process.env.BASE_URL).origin;
+const origin = new URL(requireBaseUrl(process.env.BASE_URL)).origin;
 const STATE = process.env.STATE;
 const SHOT_DIR = process.env.SHOT_DIR;
 const SLOW_MS = 3000;
@@ -82,17 +83,13 @@ const WATCH = `(() => {
 const chromium = await startChromium({ name: "tab-return" });
 const results = [];
 try {
-  const tab = await attachTab(chromium.cdpUrl, "about:blank");
-  await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-  await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: BEFORE_PAGE });
+  const tab = await phoneTab(chromium, { attach: true, source: BEFORE_PAGE });
+  /** @param {string} expr */
   const wait = async (expr, ms = 60_000) => {
     if (!(await tab.waitFor(`Boolean(${expr})`, ms)))
       throw new Error(`Waiting for ${expr}: ${(await tab.read()).text.slice(0, 600)}`);
   };
-  const press = async (text, ms) => {
-    await wait(tab.button(text), ms);
-    await tab.js(`(${tab.button(text)}).click()`);
-  };
+  /** @param {string} path */
   const go = async (path) => {
     await tab.send("Page.navigate", { url: origin + path });
     await wait("document.readyState === 'complete'");
@@ -110,21 +107,27 @@ try {
     if (!slow) return void release();
     const done = sleep(SLOW_MS).then(release);
     held.add(done);
-    done.finally(() => held.delete(done));
+    void done.finally(() => held.delete(done));
   });
-  const patterns = [{ resourceType: "Fetch" }, { resourceType: "XHR" }].map((p) => ({ ...p, urlPattern: "*" }));
+  const patterns = [{ resourceType: "Fetch" }, { resourceType: "XHR" }].map((p) => ({
+    ...p,
+    urlPattern: "*",
+  }));
 
   for (const screen of TAB_RETURN_SCREENS) {
     if (process.env.ONLY && screen.name !== process.env.ONLY) continue;
     const path = screen.path(world);
     await go(path);
     await tab.js(WATCH);
+    /** @type {string[]} */
     const drawn = await settled();
     await tab.send("Fetch.enable", { patterns });
     slow = true;
     await tab.js(`window.__round = 0; window.__watch(${JSON.stringify(drawn)})`);
     for (let round = 1; round <= 3; round += 1) {
-      await tab.js(`window.__round = ${round}; window.__hidden = true; document.dispatchEvent(new Event("visibilitychange", { bubbles: true })); window.dispatchEvent(new Event("blur"))`);
+      await tab.js(
+        `window.__round = ${round}; window.__hidden = true; document.dispatchEvent(new Event("visibilitychange", { bubbles: true })); window.dispatchEvent(new Event("blur"))`,
+      );
       await sleep(300);
       await tab.js(`window.__away += ${AWAY_MS}; window.__hidden = false;
         document.dispatchEvent(new Event("visibilitychange", { bubbles: true })); window.dispatchEvent(new Event("focus"))`);
@@ -134,11 +137,14 @@ try {
     await Promise.all([...held]);
     await tab.send("Fetch.disable");
     await sleep(1500);
+    /** @type {{at:number,skeleton?:string,gone?:string,instead?:string[]}[]} */
     const faults = await tab.js("window.__faults");
     const after = await tab.js("window.__drawn()");
     const kept = drawn.filter((label) => !after.includes(label));
     const unique = [
-      ...new Map(faults.map((f) => [JSON.stringify({ ...f, at: undefined, instead: undefined }), f])).values(),
+      ...new Map(
+        faults.map((f) => [JSON.stringify({ ...f, at: undefined, instead: undefined }), f]),
+      ).values(),
     ];
     if (SHOT_DIR) await tab.shot(join(SHOT_DIR, `${screen.name.replace(/\W+/g, "-")}.png`));
     const pass = unique.length === 0;
@@ -174,7 +180,9 @@ try {
     if (STATE && existsSync(STATE)) {
       const saved = JSON.parse(readFileSync(STATE, "utf8"));
       await go("/terms");
-      await tab.js(`(() => { for (const [k, v] of Object.entries(${JSON.stringify(saved.storage)})) localStorage.setItem(k, v); })()`);
+      await tab.js(
+        `(() => { for (const [k, v] of Object.entries(${JSON.stringify(saved.storage)})) localStorage.setItem(k, v); })()`,
+      );
       // A state saved before the old checkout page went names it: the checkout now rides on the Card's screen.
       const id = new URL(origin + saved.world.checkout).searchParams.get("session");
       return { ...saved.world, checkout: `/cards/${saved.world.card}?session=${id}` };
@@ -189,15 +197,18 @@ try {
       if (tries > 0) await sleep(20_000);
       const report = await (await fetch(`${origin}/api/tokens/${mint}/packs`)).json();
       const offered = report.packs
-        .filter((p) => p.price <= 50)
-        .sort((a, b) => a.price - b.price);
+        .filter(/** @param {{price:number}} p */ (p) => p.price <= 50)
+        .sort(
+          /** @param {{price:number}} a
+           * @param {{price:number}} b */ (a, b) => a.price - b.price,
+        );
       const pack = offered[tries % Math.max(offered.length, 1)];
       if (!pack) continue;
       await go(`/?token=${mint}&pack=${pack.code}`);
       await wait(`${rip}?.innerText.includes("Rip · $${pack.price}")`);
       if (!connected) {
         await tab.js(`${rip}.click()`);
-        await press("Try with a demo wallet");
+        await press(tab, "Try with a demo wallet", { wait });
         connected = true;
       }
       // The starter funds arrive after connecting; until then Rip is off and says what she is short of.
@@ -215,7 +226,13 @@ try {
     const checkout = await tab.js("location.pathname + location.search");
     const id = new URL(origin + checkout).searchParams.get("session");
     const { session } = await (await fetch(`${origin}/api/checkout/sessions/${id}`)).json();
-    const world = { mint, code: session.pack.code, card: session.card.address, checkout, wallet: session.wallet };
+    const world = {
+      mint,
+      code: session.pack.code,
+      card: session.card.address,
+      checkout,
+      wallet: session.wallet,
+    };
     const storage = await tab.js(
       "Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('kasor:')).map((k) => [k, localStorage.getItem(k)]))",
     );
@@ -227,5 +244,7 @@ try {
 }
 
 const failed = results.filter((r) => !r.pass);
-console.log(`${results.length - failed.length} of ${results.length} screens kept what they drew on a tab return`);
+console.log(
+  `${results.length - failed.length} of ${results.length} screens kept what they drew on a tab return`,
+);
 process.exit(failed.length || results.length === 0 ? 1 : 0);

@@ -1,3 +1,4 @@
+// @ts-check
 // A token page that opens no Pack, at desktop and phone sizes: an unpriced or unknown token keeps its header with the
 // reason and Find another token on the first screen, not in an alert box (words that are no address, without a header); a filter with no Pack offers the nearest
 // filters, and each one pressed shows a Pack to rip. ui-baseline compares the phone sizes; this also holds the desktop.
@@ -9,6 +10,7 @@ import { openTab, startChromium } from "./cdp.mjs";
 const base = process.env.BASE_URL ?? "http://localhost:3111";
 const browser = await startChromium({ name: "token-unavailable" });
 let checks = 0;
+/** @param {string} what */
 const pass = (what) => {
   checks++;
   console.log("PASS", what);
@@ -16,25 +18,44 @@ const pass = (what) => {
 
 try {
   const tab = await openTab(browser.cdpUrl, "about:blank");
+  /**
+   * @param {string} state
+   * @param {string} ready
+   */
   const open = async (state, ready) => {
     await tab.send("Page.navigate", { url: `${base}/dev/token-page/${state}` });
-    assert(await tab.waitFor(`${ready} && document.fonts.status === "loaded"`, 90_000), `${state} never drew`);
+    assert(
+      await tab.waitFor(`${ready} && document.fonts.status === "loaded"`, 90_000),
+      `${state} never drew`,
+    );
   };
+  /**
+   * @param {string} name
+   * @param {number} width
+   * @param {number} height
+   */
   const shot = async (name, width, height) => {
-    if (process.env.SHOT_DIR) await tab.shot(join(process.env.SHOT_DIR, `token-page-${name}-${width}x${height}.png`));
+    if (process.env.SHOT_DIR)
+      await tab.shot(join(process.env.SHOT_DIR, `token-page-${name}-${width}x${height}.png`));
   };
   for (const [width, height] of [
     [1440, 900],
     [390, 844],
     [360, 640],
   ]) {
-    await tab.send("Emulation.setDeviceMetricsOverride", { width, height, mobile: width < 500, deviceScaleFactor: 1 });
+    await tab.send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      mobile: width < 500,
+      deviceScaleFactor: 1,
+    });
     for (const [state, name] of [
       ["no-price", "FROG"],
       ["unknown", "Unknown token"],
     ]) {
       const at = `${state} ${width}x${height}`;
       await open(state, '!!document.querySelector(".mint-unavailable")');
+
       const page = await tab.js(`(() => {
         const find = [...document.querySelectorAll(".mint-unavailable a")].find((a) => a.textContent.trim() === "Find another token");
         // The phone's tab bar stands on the window's bottom; the desktop header's links are not a floor.
@@ -53,7 +74,11 @@ try {
         };
       })()`);
       assert(page.name.includes(name), `${at}: the header names ${name}, not "${page.name}"`);
-      assert.equal(page.mint, "6fDFCq5NNN34ResinV9wHzWPSTnCpDzv5CfduNmZLd3g", `${at}: the header carries the mint`);
+      assert.equal(
+        page.mint,
+        "6fDFCq5NNN34ResinV9wHzWPSTnCpDzv5CfduNmZLd3g",
+        `${at}: the header carries the mint`,
+      );
       assert(page.headerFirst, `${at}: the reason sits under the header`);
       assert(/CoinGecko/.test(page.reason), `${at}: the reason is said`);
       assert(!page.alert, `${at}: no alert box`);
@@ -88,6 +113,7 @@ try {
     const at = `empty-filter ${width}x${height}`;
     const empty = '!!document.querySelector(".filter-empty h2")';
     await open("empty-filter", empty);
+    /** @type {{title:string,choices:{words:string,h:number,w:number}[],all:boolean,fits:boolean}} */
     const page = await tab.js(`(() => ({
       title: document.querySelector(".filter-empty h2").textContent,
       choices: [...document.querySelectorAll(".filter-empty-choice")].map((b) => {
@@ -103,7 +129,10 @@ try {
       ["Riftbound $1,000", "Pokémon $2,500"],
       `${at}: the nearest filters`,
     );
-    assert(page.choices.every((c) => c.h >= 44 && c.w >= 44), `${at}: each choice is a full target`);
+    assert(
+      page.choices.every((c) => c.h >= 44 && c.w >= 44),
+      `${at}: each choice is a full target`,
+    );
     assert(page.all, `${at}: See all Packs`);
     assert(page.fits, `${at}: fits the window`);
     await shot("empty-filter", width, height);

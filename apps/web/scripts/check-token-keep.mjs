@@ -1,11 +1,13 @@
+// @ts-check
 // BASE_URL=<local devnet server with CHECKOUT_DB_FILE> node scripts/check-token-keep.mjs
 // One fresh demo wallet rips on the token page, loses the payment's answer and closes the tab. Continue on Your Cards
 // takes it back: to the token page's wait while the Pack opens, then to the Card's screen, where it chooses Keep.
 import assert from "node:assert/strict";
-import { openTab, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
+import { fundDemoWallet, phoneTab, requireBaseUrl, sleep, startChromium } from "./cdp.mjs";
 
-const { origin, hostname } = new URL(process.env.BASE_URL);
+const { origin, hostname } = new URL(requireBaseUrl(process.env.BASE_URL));
 assert(["localhost", "127.0.0.1"].includes(hostname));
+/** @param {string} path */
 const get = async (path) => {
   const response = await fetch(origin + path);
   assert(response.ok, `${path}: ${response.status}`);
@@ -14,16 +16,14 @@ const get = async (path) => {
 const mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const report = await get(`/api/tokens/${mint}/packs`);
 assert.equal(report.swapsLive, false);
-const pack = report.packs.find((p) => p.price <= 50);
+const pack = report.packs.find(/** @param {{price:number}} p */ (p) => p.price <= 50);
 assert(pack, "Need a devnet Pack up to $50 on sale");
 const shelf = `/?token=${mint}&pack=${pack.code}`;
 const chrome = await startChromium({ name: "token-keep" });
 try {
-  let tab;
+  /** @param {string} url */
   const visit = async (url) => {
-    tab = await openTab(chrome.cdpUrl, "about:blank");
-    await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-    await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
+    const tab = await phoneTab(chrome);
     // Keeps a development rebuild from navigating away during wallet approval. With window.loseAnswer set, the payment
     // is submitted and its answer never reaches the page.
     await tab.send("Page.addScriptToEvaluateOnNewDocument", {
@@ -49,22 +49,19 @@ try {
       };`,
     });
     await tab.send("Page.navigate", { url: origin + url });
+    return tab;
   };
+  /** @param {string} expr */
   const wait = async (expr, ms = 120000) => {
     if (!(await tab.waitFor(`Boolean(${expr})`, ms)))
       throw new Error(`Waiting for ${expr}: ${(await tab.read()).text.slice(0, 650)}`);
   };
-  const press = async (text) => {
-    await wait(tab.button(text));
-    await tab.js(`(${tab.button(text)}).click()`);
-  };
   const rip = 'document.querySelector("main button.rip")';
   const refusal = 'document.querySelector("main .tk-problem[role=alert]")';
-  await visit(shelf);
+  let tab = await visit(shelf);
   await wait(`${rip}?.innerText.includes("Rip · $${pack.price}")`);
   await tab.js(`${rip}.click()`);
-  await press("Try with a demo wallet");
-  await wait("window.dripped === 200");
+  await fundDemoWallet(tab, wait);
   console.log("Devnet", pack.code, "with a fresh demo wallet");
   // The starter funds can land after the drip answers: a refusal for USDC is tried again.
   await tab.js("window.loseAnswer = true");
@@ -78,12 +75,12 @@ try {
     await sleep(3000);
   }
   const id = await tab.js("new URLSearchParams(location.search).get('session')");
-  const read = async () => (await get("/api/checkout/sessions/" + id)).session;
+  const read = async () => (await get(`/api/checkout/sessions/${id}`)).session;
   const { wallet } = await read();
   await tab.close();
   console.log("Closed after submission", id);
 
-  await visit("/cards");
+  tab = await visit("/cards");
   const link = `document.querySelector('a[href*="session=${id}"]')`;
   await wait(link);
   const href = await tab.js(`${link}.getAttribute("href")`);
@@ -96,7 +93,10 @@ try {
   if (!atContinue.card) {
     await wait(`location.pathname === "/" || location.pathname.startsWith("/cards/")`);
     if (await tab.js(`location.pathname === "/"`)) {
-      await wait(`document.querySelector(".rip-page[inert]") || location.pathname.startsWith("/cards/")`, 60000);
+      await wait(
+        `document.querySelector(".rip-page[inert]") || location.pathname.startsWith("/cards/")`,
+        60000,
+      );
       console.log("PASS the token page waits for the paid Pack in place");
     }
   }
@@ -109,7 +109,10 @@ try {
   assert.equal(revealed.state, "revealed");
   assert.equal(revealed.pack.code, pack.code);
   assert.equal(revealed.pack.price, String(pack.price * 1_000_000));
-  assert.equal(await tab.js("location.pathname + location.search"), `/cards/${revealed.card.address}?session=${id}`);
+  assert.equal(
+    await tab.js("location.pathname + location.search"),
+    `/cards/${revealed.card.address}?session=${id}`,
+  );
   console.log("PASS Continue reached the Card's screen with its choices", revealed.card.address);
   await tab.send("Page.reload", { ignoreCache: true });
   await wait(keep);
@@ -120,22 +123,30 @@ try {
   assert.equal(kept.state, "kept");
   assert.equal(kept.card.address, revealed.card.address);
   assert(!kept.sale && !kept.swap && !kept.salePending);
-  assert(!(await get("/api/checkout/sessions?wallet=" + wallet)).sessions.some((s) => s.id === id));
+  assert(
+    !(await get(`/api/checkout/sessions?wallet=${wallet}`)).sessions.some(
+      /** @param {{id:string}} s */ (s) => s.id === id,
+    ),
+  );
   await tab.close();
 
   let paid;
   for (let n = 0; n < 45; n++) {
-    paid = (await get("/api/purchases?network=devnet&wallet=" + wallet)).purchases.filter(
-      (p) => p.payment === "paid" || p.card,
+    paid = (await get(`/api/purchases?network=devnet&wallet=${wallet}`)).purchases.filter(
+      /** @param {{payment:string,card?:unknown}} p */ (p) => p.payment === "paid" || p.card,
     );
-    if (paid.some((p) => p.card?.final)) break;
+    if (paid.some(/** @param {{card?:{final:boolean}}} p */ (p) => p.card?.final)) break;
     await sleep(2000);
   }
   assert.equal(paid.length, 1);
   assert(paid[0].card.final);
   assert.equal(paid[0].card.address, kept.card.address);
   assert.equal(paid[0].signature, kept.pack.signature);
-  console.log("PASS one payment, one final delivery, no sale or swap", kept.pack.signature, kept.card.address);
+  console.log(
+    "PASS one payment, one final delivery, no sale or swap",
+    kept.pack.signature,
+    kept.card.address,
+  );
 } finally {
   chrome.stop();
 }

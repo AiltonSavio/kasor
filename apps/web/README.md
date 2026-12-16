@@ -11,8 +11,6 @@ A split link from a published token page includes the token and page context and
 
 A mainnet build has no public RPC to fall back to, because the public endpoint rate-limits a real app's traffic. `next build` and `next start` stop with an error naming `RPC_UPSTREAM_URL` when neither it nor `NEXT_PUBLIC_RPC_URL` is set. Devnet keeps its public endpoint.
 
-The web Attestor reads `NEXT_PUBLIC_PM_CREATOR` and `PM_LOOKUP_TABLE` together when both are set.
-
 ## Terms on mainnet
 
 A mainnet build has no Terms page (it answers 404), and the borrow sheet shows no link to it, until `TERMS_APPROVED` is true in `src/lib/operator.ts` and the operator's name and email are set there. The draft line "Draft: not yet read by the operator." appears only while `TERMS_APPROVED` is false.

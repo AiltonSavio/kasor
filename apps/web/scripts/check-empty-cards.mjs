@@ -1,13 +1,15 @@
+// @ts-check
 // Empty Your Cards and its Sold history sheet, in a real browser, at phone and desktop widths.
 //   BASE_URL=http://localhost:<port> [SHOT_DIR=<folder for screenshots>] node scripts/check-empty-cards.mjs
 // The sheet's rows once took the page's wide layout inside a narrow sheet: this fails when a row spills again.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { openTab, startChromium } from "./cdp.mjs";
+import { openTab, reporter, startChromium } from "./cdp.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3112";
 const SHOTS = process.env.SHOT_DIR;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+/** @type {[number,number,boolean][]} */
 const SIZES = [
   [1890, 900, false],
   [1440, 900, false],
@@ -15,11 +17,8 @@ const SIZES = [
   [360, 640, true],
 ];
 
-let failed = 0;
-const check = (name, ok, detail = "") => {
-  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
-  if (!ok) failed++;
-};
+const results = reporter("inline");
+const check = results.named;
 
 const chromium = await startChromium({ name: "empty-cards" });
 try {
@@ -51,23 +50,40 @@ try {
           title: box(title), titleLine: parseFloat(getComputedStyle(title).lineHeight),
         };
       })()`);
+      /** @param {DOMRect} b */
       const centre = (b) => (b.left + b.right) / 2;
-      check(`${at} ${screen}: the button says Open a Pack and carries no logo`, page.label === "Open a Pack" && page.marks === 0, page.label);
+      check(
+        `${at} ${screen}: the button says Open a Pack and carries no logo`,
+        page.label === "Open a Pack" && page.marks === 0,
+        page.label,
+      );
       check(`${at} ${screen}: no sideways scroll`, page.scrollW <= page.vw, `${page.scrollW} > ${page.vw}`);
-      check(`${at} ${screen}: the title stays on one line`, page.title.height < page.titleLine * 1.5, JSON.stringify(page.title));
+      check(
+        `${at} ${screen}: the title stays on one line`,
+        page.title.height < page.titleLine * 1.5,
+        JSON.stringify(page.title),
+      );
       check(
         `${at} ${screen}: slab, heading and button share the window's centre line`,
         [page.stage, page.heading, page.button].every((b) => Math.abs(centre(b) - page.vw / 2) <= 2),
         JSON.stringify([centre(page.stage), centre(page.heading), centre(page.button)]),
       );
-      check(`${at} ${screen}: the button is on the first screen`, page.button.bottom <= page.vh, `${page.button.bottom} > ${page.vh}`);
+      check(
+        `${at} ${screen}: the button is on the first screen`,
+        page.button.bottom <= page.vh,
+        `${page.button.bottom} > ${page.vh}`,
+      );
       check(
         `${at} ${screen}: the ${width >= 700 ? "wide" : "phone"} art`,
         page.art.includes(width >= 700 ? "empty-slab-wide" : "empty-slab.webp"),
         page.art,
       );
       if (width >= 700)
-        check(`${at} ${screen}: the slab's room starts behind the title row`, page.stage.top < page.title.bottom, JSON.stringify(page.stage));
+        check(
+          `${at} ${screen}: the slab's room starts behind the title row`,
+          page.stage.top < page.title.bottom,
+          JSON.stringify(page.stage),
+        );
       if (SHOTS) await tab.shot(join(SHOTS, `${screen}-${at}.png`));
 
       if (screen === "owned-empty-sold") {
@@ -94,16 +110,51 @@ try {
             });
             return { vw: innerWidth, vh: innerHeight, dialog: box(dialog), bodyScroll: body.scrollWidth, bodyClient: body.clientWidth, rows };
           })()`);
-          const apart = (a, b) => a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5;
-          check(`${at} sheet: inside the window`, sheet.dialog.left >= 0 && sheet.dialog.right <= sheet.vw && sheet.dialog.bottom <= sheet.vh, JSON.stringify(sheet.dialog));
-          check(`${at} sheet: no sideways scroll`, sheet.bodyScroll <= sheet.bodyClient, `${sheet.bodyScroll} > ${sheet.bodyClient}`);
+          /**
+           * @param {DOMRect} a
+           * @param {DOMRect} b
+           */
+          const apart = (a, b) =>
+            a.right <= b.left + 0.5 ||
+            b.right <= a.left + 0.5 ||
+            a.bottom <= b.top + 0.5 ||
+            b.bottom <= a.top + 0.5;
+          check(
+            `${at} sheet: inside the window`,
+            sheet.dialog.left >= 0 && sheet.dialog.right <= sheet.vw && sheet.dialog.bottom <= sheet.vh,
+            JSON.stringify(sheet.dialog),
+          );
+          check(
+            `${at} sheet: no sideways scroll`,
+            sheet.bodyScroll <= sheet.bodyClient,
+            `${sheet.bodyScroll} > ${sheet.bodyClient}`,
+          );
           check(`${at} sheet: three rows`, sheet.rows.length === 3, String(sheet.rows.length));
-          sheet.rows.forEach((r, i) => {
-            const n = `${at} sheet row ${i + 1}`;
-            check(`${n}: the title takes one or two lines of a real column`, r.name.bottom - r.name.top <= r.nameLine * 2 + 2 && r.text.right - r.text.left >= 200 && !r.clipped, JSON.stringify([r.name, r.text]));
-            check(`${n}: the Sold pill covers no words`, apart(r.pill, r.text) && apart(r.pill, r.thumb), JSON.stringify([r.pill, r.text]));
-            check(`${n}: the amount ends inside the row`, r.result.right <= r.row.right + 0.5 && r.result.left >= r.text.left - 0.5 && apart(r.result, r.text), JSON.stringify([r.result, r.row]));
-          });
+          sheet.rows.forEach(
+            /** @param {{row:DOMRect,name:DOMRect,text:DOMRect,pill:DOMRect,thumb:DOMRect,result:DOMRect,nameLine:number,clipped:boolean}} r
+             * @param {number} i */ (r, i) => {
+              const n = `${at} sheet row ${i + 1}`;
+              check(
+                `${n}: the title takes one or two lines of a real column`,
+                r.name.bottom - r.name.top <= r.nameLine * 2 + 2 &&
+                  r.text.right - r.text.left >= 200 &&
+                  !r.clipped,
+                JSON.stringify([r.name, r.text]),
+              );
+              check(
+                `${n}: the Sold pill covers no words`,
+                apart(r.pill, r.text) && apart(r.pill, r.thumb),
+                JSON.stringify([r.pill, r.text]),
+              );
+              check(
+                `${n}: the amount ends inside the row`,
+                r.result.right <= r.row.right + 0.5 &&
+                  r.result.left >= r.text.left - 0.5 &&
+                  apart(r.result, r.text),
+                JSON.stringify([r.result, r.row]),
+              );
+            },
+          );
           if (SHOTS) await tab.shot(join(SHOTS, `sold-history-${at}.png`));
         }
       }
@@ -113,5 +164,5 @@ try {
 } finally {
   await chromium.stop();
 }
-console.log(failed ? `${failed} check(s) failed` : "all checks passed");
-process.exit(failed ? 1 : 0);
+console.log(results.failed ? `${results.failed} check(s) failed` : "all checks passed");
+process.exit(results.failed ? 1 : 0);

@@ -22,7 +22,6 @@ import {
   getDrawLegacyInstructions,
   getDrawPnftInstructions,
   getJoinSplitInstructionAsync,
-  getPmSwapInstructions,
   holdsNoAccount,
   LoanState,
   planDraw,
@@ -66,14 +65,6 @@ import {
   readLegacyMetadata,
 } from "./legacy-asset";
 import {
-  type PmSettings,
-  parseSwap,
-  planSwap,
-  type SwapPlan,
-  type SwapRefusal,
-  type SwapRequest,
-} from "./pm-swap";
-import {
   checkRuleSetRevision,
   custodyHolding,
   decodeTokenAccount,
@@ -96,9 +87,27 @@ export interface AttestRequest {
   maxFee: string | bigint;
   minDeadline: string | bigint;
   quote: unknown;
-  swap?: { market: string; side: "yes" | "no"; minOutput: string | bigint };
   split?: { split: string; answer: number };
   email?: string;
+}
+
+const drawFields = {
+  card: true,
+  player: true,
+  principal: true,
+  termsVersion: true,
+  maxFee: true,
+  minDeadline: true,
+  quote: true,
+  split: true,
+  email: true,
+} satisfies Record<keyof AttestRequest, true>;
+
+// Clients may send window hints. Only Collector Crypt determines the Buyback Window.
+const ignoredWindowFields = new Set(["windowEnd", "window_end", "buybackExpiresAt"]);
+
+export function hasUnexpectedDrawField(request: object): boolean {
+  return Object.keys(request).some((key) => !Object.hasOwn(drawFields, key) && !ignoredWindowFields.has(key));
 }
 
 export interface AttestDeps {
@@ -117,7 +126,6 @@ export interface AttestDeps {
   pnft: { reviewedRuleSetRevision: number; ccBuybackHash?: string } | "off";
   legacy: { ccBuybackHash?: string } | "off";
   compressed: { ccBuybackHash?: string } | "off";
-  pm?: PmSettings;
   hashClock?: () => number;
   alert?: (alert: AttestorAlert) => void | Promise<void>;
 }
@@ -173,10 +181,6 @@ export type RefusalReason =
   | "quote-memo-too-long"
   | "rule-set-not-allowed"
   | "rule-set-revision-unreviewed"
-  | "swap-market-invalid"
-  | "swap-market-closed"
-  | "swap-unavailable"
-  | "swap-too-large"
   | "split-unavailable"
   | "split-seat-taken"
   | "split-price"
@@ -217,7 +221,6 @@ export type AttestOutcome = (
       blockhash: string;
       lastValidBlockHeight: bigint;
       draw: DrawSummary;
-      swap?: { table: Address };
     }
   | { ok: false; kind: "refused"; reason: RefusalReason; message: string }
   | { ok: false; kind: "unavailable"; reason: UnavailableReason; message: string; detail: string }
@@ -255,7 +258,6 @@ type ParsedRequest = {
   minDeadline: bigint;
   quote: CollectorCryptQuote & { treasury?: string; standard?: string };
   email?: string;
-  swap?: SwapRequest;
   split?: SeatRequest;
 };
 
@@ -268,6 +270,7 @@ function wholeNumber(value: unknown): bigint | null {
 function parseRequest(raw: unknown): ParsedRequest | { error: string } {
   const request = raw as Partial<AttestRequest> | null;
   if (!request || typeof request !== "object") return { error: "the request is not an object" };
+  if (hasUnexpectedDrawField(request)) return { error: "The request carries a field that is not allowed." };
   let card: Address;
   let player: Address;
   try {
@@ -300,11 +303,8 @@ function parseRequest(raw: unknown): ParsedRequest | { error: string } {
   if (request.email !== undefined && !isEmail(request.email)) return { error: "email is not an address" };
   const parsed = parseQuote(request.quote);
   if ("error" in parsed) return { error: parsed.error };
-  const swap = parseSwap(request.swap);
-  if (swap && "error" in swap) return { error: swap.error };
   const split = parseSeat(request.split);
   if (split && "error" in split) return { error: split.error };
-  if (swap && split) return { error: "a Loan pays for a bet or a Pack Split seat, not both" };
   return {
     card,
     player,
@@ -314,7 +314,6 @@ function parseRequest(raw: unknown): ParsedRequest | { error: string } {
     minDeadline,
     quote: parsed.quote,
     ...(request.email !== undefined ? { email: request.email } : {}),
-    ...(swap ? { swap } : {}),
     ...(split ? { split } : {}),
   };
 }
@@ -876,7 +875,7 @@ async function attest(
 ): Promise<AttestOutcome> {
   const parsed = parseRequest(rawRequest);
   if ("error" in parsed) return refuse("invalid-request", parsed.error);
-  const { card, player, principal, termsVersion, maxFee, minDeadline, quote, email, swap, split } = parsed;
+  const { card, player, principal, termsVersion, maxFee, minDeadline, quote, email, split } = parsed;
   if (email !== undefined && deps.emails === "off") {
     return refuse("email-unavailable", "This service keeps no email addresses; leave the address out.");
   }
@@ -990,17 +989,6 @@ async function attest(
   }
   if (!token.exists)
     return refuse("player-usdc-account-missing", "The Player has no USDC account to receive the principal.");
-  let bet: SwapPlan | undefined;
-  if (swap) {
-    let planned: SwapPlan | SwapRefusal;
-    try {
-      planned = await planSwap(deps.chain, deps.pm, { swap, player, usdcMint: config.usdcMint, now });
-    } catch (error) {
-      return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
-    }
-    if ("reason" in planned) return refuse(planned.reason, planned.message);
-    bet = planned;
-  }
   let seat: SeatRequest | undefined;
   if (split) {
     let checked: Awaited<ReturnType<typeof checkSeat>>;
@@ -1107,7 +1095,7 @@ async function attest(
     principal,
     quote,
     windowEnd,
-    ...(bet || seat ? { computeUnitLimit: BUNDLE_COMPUTE_UNIT_LIMIT } : {}),
+    ...(seat ? { computeUnitLimit: BUNDLE_COMPUTE_UNIT_LIMIT } : {}),
   };
   if (compressed && !deps.compressedLookupTables)
     return refuse(
@@ -1125,27 +1113,14 @@ async function attest(
             collection: (held as NonNullable<typeof held>).collection,
             poolToken: await findPoolTokenAddress(config.usdcMint),
           });
-  const instructions = bet
-    ? [
-        ...drawInstructions,
-        ...(await getPmSwapInstructions({
-          player,
-          market: bet.market,
-          side: bet.side,
-          amountIn: principal,
-          minOutput: bet.minOutput,
-          create: bet.create,
-        })),
-      ]
-    : seat
-      ? [...drawInstructions, await joinInstruction(seat, player, principal, config.usdcMint)]
-      : drawInstructions;
-  const drawTables = compressed
+  const instructions = seat
+    ? [...drawInstructions, await joinInstruction(seat, player, principal, config.usdcMint)]
+    : drawInstructions;
+  const tables = compressed
     ? deps.compressedLookupTables
     : pnft || legacy
       ? deps.pnftLookupTables
       : deps.lookupTables;
-  const tables = bet ? { ...drawTables, [bet.table.address]: bet.table.addresses } : drawTables;
   const unsigned = compileTransaction(
     pipe(
       createTransactionMessage({ version: 0 }),
@@ -1162,11 +1137,6 @@ async function attest(
       return refuse(
         "split-too-large",
         "The borrow and this seat do not fit in one approval, so nothing is borrowed.",
-      );
-    if (bet)
-      return refuse(
-        "swap-too-large",
-        "The borrow and this bet do not fit in one approval, so nothing is borrowed for it. Pick another market.",
       );
     return refuse(
       "draw-too-large",
@@ -1194,7 +1164,6 @@ async function attest(
     windowEnd,
     quote: expectedQuote(quote),
     lookupTables: tables ?? {},
-    ...(bet ? { swap: { market: bet.market, side: bet.side, minOutput: bet.minOutput } } : {}),
     ...(seat ? { split: seat } : {}),
   });
   if (!verdict.ok) throw new Error(`refusing to sign: ${verdict.field}: ${verdict.detail}`);
@@ -1239,7 +1208,6 @@ async function attest(
       windowEnd,
       deadline,
     },
-    ...(bet ? { swap: { table: bet.table.address } } : {}),
   };
 }
 

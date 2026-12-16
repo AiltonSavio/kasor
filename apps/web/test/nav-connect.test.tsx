@@ -11,7 +11,10 @@ const state = vi.hoisted(() => ({
   restoring: false,
   openConnect: undefined as unknown as () => void,
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => state.path }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => state.path,
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("../src/components/WalletContext", () => ({
   useWallet: () => ({ wallet: state.wallet, restoring: state.restoring, openConnect: state.openConnect }),
 }));

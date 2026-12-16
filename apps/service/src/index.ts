@@ -7,6 +7,7 @@ export {
   compressedLendable,
   createAttestor,
   type DrawSummary,
+  hasUnexpectedDrawField,
   legacyLendable,
   type PreflightOutcome,
   type PreflightRequest,

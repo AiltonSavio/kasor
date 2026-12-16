@@ -1,3 +1,4 @@
+// @ts-check
 //   node scripts/check-mainnet-bundle.mjs [.next/static]
 // The demo wallet is the only code that uses its storage key for anything but deleting it, so the marker is the key written
 // anywhere except as the argument of `removeItem(`: a `getItem("..."`, a `setItem("..."` or `let n="kasor:demo-wallet"`
@@ -17,6 +18,8 @@ export const MARKERS = [
   },
 ];
 
+/** @param {string} dir
+@returns {Generator<string>} */
 function* chunks(dir) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
@@ -25,6 +28,7 @@ function* chunks(dir) {
   }
 }
 
+/** @param {string} dir */
 export function findMarkers(dir) {
   const found = [];
   for (const file of chunks(dir)) {

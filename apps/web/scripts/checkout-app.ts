@@ -10,7 +10,9 @@ if (!registryFile || !entryFile) {
   console.error("usage: checkout-app.ts <registry file> <entry file>");
   process.exit(2);
 }
-const registry = existsSync(registryFile) ? (JSON.parse(readFileSync(registryFile, "utf8")) as unknown[]) : [];
+const registry = existsSync(registryFile)
+  ? (JSON.parse(readFileSync(registryFile, "utf8")) as unknown[])
+  : [];
 const entry = JSON.parse(readFileSync(entryFile, "utf8")) as Omit<CheckoutApp, "keyHash">;
 const { registry: next, key } = registerApp(registry, entry);
 writeFileSync(registryFile, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });

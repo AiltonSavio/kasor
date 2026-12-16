@@ -5,10 +5,10 @@ import {
   createPhoenixClient,
   getPlaceMarketOrderDecoder,
   OrderFlags,
+  type Symbol as PhoenixSymbol,
   quoteLots,
   SelfTradeBehavior,
   Side,
-  type Symbol as PhoenixSymbol,
   ticks,
 } from "@ellipsis-labs/rise";
 import { generateKeyPairSigner, type Instruction } from "@solana/kit";
@@ -18,11 +18,17 @@ import { phoenixOpenInstructions } from "../src/lib/phoenixOpen";
 
 const wallet = (await generateKeyPairSigner()).address;
 const exchange = parsePhoenixExchange(await (await fetch(`${PHOENIX_API}/v1/view/exchange`)).json());
-const lots = MARKET_KEYS.map((m) => [m, MARKETS[m].lotDecimals, exchange.markets.find((x) => x.symbol === m)?.baseLotsDecimals]);
+const lots = MARKET_KEYS.map((m) => [
+  m,
+  MARKETS[m].lotDecimals,
+  exchange.markets.find((x) => x.symbol === m)?.baseLotsDecimals,
+]);
 const wrongLots = lots.filter(([, ours, theirs]) => ours !== theirs);
 console.log(`lot decimals (ours/Phoenix's): ${lots.map(([m, o, t]) => `${m} ${o}/${t}`).join(", ")}`);
 if (wrongLots.length > 0) {
-  console.log(`FAIL: lotDecimals in src/lib/markets.ts differ from Phoenix's for ${wrongLots.map(([m]) => m).join(", ")}`);
+  console.log(
+    `FAIL: lotDecimals in src/lib/markets.ts differ from Phoenix's for ${wrongLots.map(([m]) => m).join(", ")}`,
+  );
   process.exit(1);
 }
 const mark = (await (await fetch(`${PHOENIX_API}/v1/market/SOL/mark-price`)).json()) as {

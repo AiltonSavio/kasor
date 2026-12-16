@@ -45,7 +45,8 @@ const before = (await rpcCall("getMultipleAccounts", [
   { encoding: "jsonParsed" },
 ])) as { value: Parsed[] };
 const usdcBefore = amountOf(before.value[0]);
-if (usdcBefore < sale) throw new Error(`SIM_WALLET holds ${usdcBefore} USDC units, less than the sale's ${sale}`);
+if (usdcBefore < sale)
+  throw new Error(`SIM_WALLET holds ${usdcBefore} USDC units, less than the sale's ${sale}`);
 
 const quote = await quoteBuy({ outputMint: mint, usdc: sale });
 console.log(

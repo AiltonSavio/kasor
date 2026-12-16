@@ -1,4 +1,5 @@
-// The Worker's settings come from the same settings file a Node server is started with (ticket 25). Run through
+// @ts-check
+// The Worker's settings come from the same settings file a Node server is started with. Run through
 // `scripts/cloudflare.sh`, which sources the file first:
 //   node scripts/cloudflare-settings.mjs put <devnet|mainnet> <settings file>    every setting becomes a Worker secret
 //   node scripts/cloudflare-settings.mjs dev-vars <devnet|mainnet> <settings file> <out file>   the same, for `wrangler dev`
@@ -9,12 +10,17 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** @type {Record<string,string>} */
 const KEY_FILES = { ATTESTOR_KEY_FILE: "ATTESTOR_KEY", DRIP_FUNDER_KEY_FILE: "DRIP_FUNDER_KEY" };
 /** Read only by the Node server that owns the Purchases, the referrals and the Pack Split lane. */
 const NODE_ONLY = /^(PURCHASE_DB_FILE|REFERRAL_DB_FILE|DRIP_STATE_FILE|PACK_SPLIT_.*)$/;
 /**
  * What a build is searched for: a key, or a URL that carries one (a query, a login or a path, as a provider's endpoint or
  * a webhook has). A bare host such as a public RPC endpoint is no secret and is in the libraries' own code.
+ */
+/**
+ * @param {string} name
+ * @param {string} value
  */
 export function isSecret(name, value) {
   if (/(KEY|SECRET|TOKEN|PASSWORD)$/.test(name)) return true;
@@ -27,7 +33,9 @@ export function isSecret(name, value) {
   }
 }
 
+/** @param {string} file */
 export function settingNames(file) {
+  /** @type {string[]} */
   const names = [];
   for (const line of readFileSync(file, "utf8").split("\n")) {
     const name = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=/)?.[1];
@@ -36,18 +44,27 @@ export function settingNames(file) {
   return names;
 }
 
+/** @param {string} path */
 function keyJson(path) {
   let bytes;
   try {
     bytes = JSON.parse(readFileSync(path, "utf8"));
   } catch {}
   const isKey =
-    Array.isArray(bytes) && bytes.length === 64 && bytes.every((b) => Number.isInteger(b) && b >= 0 && b <= 255);
+    Array.isArray(bytes) &&
+    bytes.length === 64 &&
+    bytes.every((b) => Number.isInteger(b) && b >= 0 && b <= 255);
   if (!isKey) throw new Error(`${path} is not a JSON array of 64 bytes`);
   return JSON.stringify(bytes);
 }
 
+/**
+ * @param {string[]} names
+ * @param {Record<string,string|undefined>} env
+ * @param {string} network
+ */
 export function workerSecrets(names, env, network) {
+  /** @type {Record<string,string>} */
   const secrets = {};
   const left = [];
   for (const name of names) {
@@ -60,6 +77,8 @@ export function workerSecrets(names, env, network) {
   return { secrets, left };
 }
 
+/** @param {string} dir
+@returns {Generator<string>} */
 function* files(dir) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
@@ -68,6 +87,10 @@ function* files(dir) {
   }
 }
 
+/**
+ * @param {string} name
+ * @param {string} value
+ */
 function spellings(name, value) {
   if (!isSecret(name, value)) return [];
   if (!Object.values(KEY_FILES).includes(name)) return [value];
@@ -76,6 +99,10 @@ function spellings(name, value) {
   return [bytes.join(","), bytes.join(", "), secretHalf.join(","), secretHalf.join(", ")];
 }
 
+/**
+ * @param {string[]} dirs
+ * @param {Record<string,string>} secrets
+ */
 export function findValues(dirs, secrets) {
   const found = [];
   for (const dir of dirs) {
@@ -91,7 +118,9 @@ export function findValues(dirs, secrets) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, network, file, ...dirs] = process.argv.slice(2);
   if (!["put", "scan", "dev-vars"].includes(command) || !["devnet", "mainnet"].includes(network) || !file) {
-    console.error("usage: cloudflare-settings.mjs put|scan|dev-vars <devnet|mainnet> <settings file> [dir...|out file]");
+    console.error(
+      "usage: cloudflare-settings.mjs put|scan|dev-vars <devnet|mainnet> <settings file> [dir...|out file]",
+    );
     process.exit(2);
   }
   const { secrets, left } = workerSecrets(settingNames(file), process.env, network);
@@ -112,6 +141,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     });
     if (put.status !== 0) process.exit(put.status ?? 1);
     console.log(`set on the ${network} Worker: ${Object.keys(secrets).join(", ")}`);
-    if (left.length > 0) console.log(`left out (unset, inlined by the build, or the Node server's): ${left.join(", ")}`);
+    if (left.length > 0)
+      console.log(`left out (unset, inlined by the build, or the Node server's): ${left.join(", ")}`);
   }
 }
