@@ -45,7 +45,7 @@ function pages(network: Network) {
       file,
       network,
       store,
-      origin: "https://kasor.test",
+      origins: ["https://kasor.test"],
       now: Date.now,
       delivered: () => undefined,
     });

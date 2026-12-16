@@ -82,7 +82,10 @@ export function workerSecrets(names, env, network) {
 function* files(dir) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
-    if (statSync(path).isDirectory()) yield* files(path);
+    // A link to a package that was not installed (an optional one) has no bytes to search.
+    const stat = statSync(path, { throwIfNoEntry: false });
+    if (!stat) continue;
+    if (stat.isDirectory()) yield* files(path);
     else yield path;
   }
 }

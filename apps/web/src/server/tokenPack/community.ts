@@ -17,7 +17,8 @@ import { type Delivery, report } from "./report";
 type Deps = Pick<CheckoutDeps, "store" | "now"> & {
   file: string;
   rpc?: Rpc;
-  origin: string;
+  /** The site's addresses; the first is named when a request comes from none of them. */
+  origins: string[];
   network: Network;
   lending?: boolean;
   blocked?: () => string[];
@@ -209,7 +210,7 @@ export function openCommunity(deps: Deps) {
         existingMint ?? (action === "verify" ? input.mint : manages ? input.draft?.mint : undefined);
       if (manages && (typeof mint !== "string" || !isAddress(mint))) return invalid();
 
-      const request = { wallet, payload, action, id, mint };
+      const request = { wallet, payload, action, id, mint, site: req.headers.get("origin") };
       if (message === undefined) return reply({ message: proof.challenge(request) });
       if (action === "recover") {
         const result = await checkout.recover(proof, request, message, signature);

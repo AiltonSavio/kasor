@@ -29,7 +29,11 @@ const draft = {
 };
 const dir = mkdtempSync(join(tmpdir(), "creator-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
-function fixture(lending = false, rpc?: import("@/server/tokenVerdicts").Rpc) {
+function fixture(
+  lending = false,
+  rpc?: import("@/server/tokenVerdicts").Rpc,
+  origins = ["https://kasor.test"],
+) {
   let now = Date.UTC(2026, 11, 12);
   const store = openCheckoutStore({ file: ":memory:", network: "devnet" });
   const delivered = new Set<string>();
@@ -38,7 +42,7 @@ function fixture(lending = false, rpc?: import("@/server/tokenVerdicts").Rpc) {
   const service = openCommunity({
     lending,
     rpc,
-    origin: "https://kasor.test",
+    origins,
     file,
     network: rpc ? "mainnet" : "devnet",
     now: () => now,
@@ -46,14 +50,18 @@ function fixture(lending = false, rpc?: import("@/server/tokenVerdicts").Rpc) {
     delivered: (id) =>
       delivered.has(id) ? { price: 25000000n, createdAt: reserved.get(id) ?? now } : undefined,
   });
-  const post = async (body: unknown) =>
+  const post = async (body: unknown, origin?: string) =>
     service.handle(
-      new Request("https://kasor.test/api/checkout/pages", { method: "POST", body: JSON.stringify(body) }),
+      new Request("https://kasor.test/api/checkout/pages", {
+        method: "POST",
+        body: JSON.stringify(body),
+        headers: origin ? { origin } : {},
+      }),
     );
-  async function signed(input: object, who = ben) {
+  async function signed(input: object, who = ben, origin?: string) {
     const payload = JSON.stringify(input);
     const wallet = address(who);
-    const { message } = await (await post({ wallet, payload })).json();
+    const { message } = await (await post({ wallet, payload }, origin)).json();
     return {
       wallet,
       payload,

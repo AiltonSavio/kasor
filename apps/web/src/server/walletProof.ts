@@ -8,22 +8,24 @@ export type WalletAction = {
   action: string;
   id?: string;
   mint?: string;
+  /** The address the request came from; one the site does not answer at is replaced by its first. */
+  site?: string | null;
 };
 
 export function walletProof({
-  origin,
+  origins,
   network,
   now,
 }: {
-  origin: string;
+  origins: string[];
   network: Network;
   now: () => number;
 }) {
   const challenges = new Map<string, number>();
-  const prefix = ({ wallet, payload, action, id, mint }: WalletAction) =>
+  const prefix = ({ wallet, payload, action, id, mint, site }: WalletAction) =>
     [
       "Kasor Token Pack v2",
-      origin,
+      site && origins.includes(site) ? site : origins[0],
       network,
       wallet,
       action,
