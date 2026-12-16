@@ -1,6 +1,6 @@
 import { createAttestorAlerts } from "./alerts";
 import { createCollectorCrypt } from "./cc";
-import { createChain, loadLookupTable, loadOurCompressedTable, loadOurPnftTable } from "./chain";
+import { createChain } from "./chain";
 import { checkStoreAgreement } from "./email";
 import { ConfigError, loadAttestorConfig } from "./env";
 import { describeGate, gateDepsFrom } from "./gate";
@@ -8,6 +8,7 @@ import { createAttestorServer } from "./http";
 import { KeyFileError, loadSigner } from "./keys";
 import { jsonLogger } from "./log";
 import { TableError } from "./pnft-table";
+import { loadServiceTables } from "./service-tables";
 
 const logger = jsonLogger();
 
@@ -29,27 +30,16 @@ try {
       });
   }
   const gate = gateDepsFrom(config);
-  const lookupTables = await loadLookupTable(config.rpcUrl, config.lookupTable);
-  const pnftLookupTables = config.pnftLookupTable
-    ? await loadOurPnftTable(
-        config.rpcUrl,
-        config.pnftLookupTable,
-        (await createChain({ rpcUrl: config.rpcUrl }).getConfig()).usdcMint,
-      )
-    : undefined;
-  const compressedLookupTables = config.compressedLookupTable
-    ? await loadOurCompressedTable(
-        config.rpcUrl,
-        config.compressedLookupTable,
-        (await createChain({ rpcUrl: config.rpcUrl }).getConfig()).usdcMint,
-      )
-    : undefined;
+  const tables = await loadServiceTables(config, {
+    host: "attestor",
+    pnftRuleSetRevision: config.pnftRuleSetRevision,
+    legacyNft: config.legacyNft,
+    compressedCards: config.compressedCards,
+  });
   const server = createAttestorServer(
     {
       attestor: signer,
-      lookupTables,
-      pnftLookupTables,
-      compressedLookupTables,
+      ...tables,
       ...gate,
       alert: createAttestorAlerts({ logger, webhookUrl: config.alertWebhookUrl }),
       chain: createChain({ rpcUrl: config.rpcUrl }),

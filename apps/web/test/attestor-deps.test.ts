@@ -1,13 +1,27 @@
-import { describe, expect, it } from "vitest";
+import type { Address } from "@solana/kit";
+import { describe, expect, it, vi } from "vitest";
 import { approvalLine } from "../src/lib/approval";
 import { SETTLE_LOOKUP_TABLE } from "../src/lib/lookupTable";
 import { createAttestorDeps, createPreflightDeps } from "../src/server/attestor-deps";
+
+const asked = vi.hoisted(() => [] as Address[]);
+
+vi.mock("@kasor/service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@kasor/service")>()),
+  createChain: () => ({ getConfig: async () => ({ usdcMint: SETTLE_LOOKUP_TABLE }) }),
+  loadLookupTable: async (_rpc: string, table: Address) => {
+    asked.push(table);
+    return { [table]: [] };
+  },
+  loadOurPnftTable: async (_rpc: string, table: Address) => ({ [table]: [] }),
+  loadOurCompressedTable: async (_rpc: string, table: Address) => ({ [table]: [table] }),
+}));
 
 const signer = { address: "FXGSN6NUqMZ2uABLvo3PhCQP7Ce7wBym441RdP4cuE5V" } as never;
 
 describe("the Attestor's dependencies", () => {
   it("carry the lookup table the Settle uses, so a Draw with a long memo still fits in one transaction", async () => {
-    const asked: string[] = [];
+    asked.length = 0;
     const deps = await createAttestorDeps({
       signer,
       rpcUrl: "https://api.devnet.solana.com",
@@ -19,10 +33,6 @@ describe("the Attestor's dependencies", () => {
         pnft: "off",
         legacy: "off",
         compressed: "off",
-      },
-      loadTable: async (_rpc, table) => {
-        asked.push(table);
-        return { [table]: [] };
       },
     });
     expect(asked).toEqual([SETTLE_LOOKUP_TABLE]);
@@ -44,7 +54,6 @@ describe("the Attestor's dependencies", () => {
       rpcUrl: "https://api.devnet.solana.com",
       ccApiBase: "https://dev-gacha.collectorcrypt.com",
       gate,
-      loadTable: async () => ({}),
     });
     expect(deps.allowedPlayers).toBe(gate.allowedPlayers);
     expect(deps.allowance).toBe("off");
@@ -68,24 +77,24 @@ describe("the Attestor's dependencies for programmable NFTs", () => {
   };
   const PNFT_TABLE = "HKv5pvGESQB7EQyzrypGyhJvP1YSn74uVx9mQWqEH9B8" as never;
 
-  it("refuse to be built without our own lookup table when pNFTs are on", async () => {
-    await expect(createAttestorDeps({ ...base, gate, loadTable: async () => ({}) })).rejects.toThrow(
-      /PNFT_LOOKUP_TABLE is required/,
+  it("refuse to be built without our own lookup table when pNFTs or legacy NFTs are on", async () => {
+    await expect(createAttestorDeps({ ...base, gate })).rejects.toThrow(/PNFT_LOOKUP_TABLE is required/);
+    const legacy = { ...gate, pnft: "off" as const, legacy: {} };
+    await expect(createAttestorDeps({ ...base, gate: legacy })).rejects.toThrow(
+      /PNFT_LOOKUP_TABLE is required when LEGACY_NFT_ENABLED is on/,
     );
   });
 
   it("refuse to be built without our compressed table when compressed Cards are on, and carry it when given", async () => {
     const compressedOn = { ...gate, pnft: "off" as const, compressed: {} };
-    await expect(
-      createAttestorDeps({ ...base, gate: compressedOn, loadTable: async () => ({}) }),
-    ).rejects.toThrow(/COMPRESSED_LOOKUP_TABLE is required when COMPRESSED_CARDS_ENABLED is on/);
+    await expect(createAttestorDeps({ ...base, gate: compressedOn })).rejects.toThrow(
+      /COMPRESSED_LOOKUP_TABLE is required when COMPRESSED_CARDS_ENABLED is on/,
+    );
     const table = { [PNFT_TABLE]: [PNFT_TABLE] };
     const deps = await createAttestorDeps({
       ...base,
       gate: compressedOn,
       compressedLookupTable: PNFT_TABLE,
-      loadTable: async () => ({}),
-      loadCompressedTable: async () => table,
     });
     expect(deps.compressedLookupTables).toEqual(table);
     expect(deps.compressed).toEqual({});
@@ -97,8 +106,6 @@ describe("the Attestor's dependencies for programmable NFTs", () => {
         ...base,
         gate,
         pnftLookupTable: PNFT_TABLE,
-        loadTable: async () => ({}),
-        loadPnftTable: async () => ({}),
       }),
     ).rejects.toThrow(/ALERT_WEBHOOK_URL is required/);
     expect(() => createPreflightDeps({ rpcUrl: base.rpcUrl, gate })).toThrow(/ALERT_WEBHOOK_URL is required/);
@@ -117,8 +124,6 @@ describe("the Attestor's dependencies for programmable NFTs", () => {
       pnftLookupTable: PNFT_TABLE,
       alertWebhookUrl: webhook,
       alertFetch: fetchFn,
-      loadTable: async () => ({}),
-      loadPnftTable: async () => ({}),
     });
     const pre = createPreflightDeps({
       rpcUrl: base.rpcUrl,
@@ -138,8 +143,6 @@ describe("the Attestor's dependencies for programmable NFTs", () => {
       gate,
       pnftLookupTable: PNFT_TABLE,
       alertWebhookUrl: "https://hooks.example.com/a",
-      loadTable: async (_rpc, table) => ({ [table]: [] }),
-      loadPnftTable: async (_rpc, table) => ({ [table]: [] }),
     });
     expect(Object.keys(deps.lookupTables ?? {})).toEqual([SETTLE_LOOKUP_TABLE]);
     expect(Object.keys(deps.pnftLookupTables ?? {})).toEqual([PNFT_TABLE]);

@@ -24,3 +24,4 @@ export { loadSigner, signerFromJson } from "./keys";
 export { jsonLogger } from "./log";
 export { TableError } from "./pnft-table";
 export { QUOTE_MIN_LIFETIME_SECS } from "./quote";
+export { loadServiceTables } from "./service-tables";
