@@ -443,6 +443,15 @@ describe("a version 3 checkout file", () => {
   });
 });
 
+it("is refused by a file from a newer version", () => {
+  const file = join(dir, "v7.sqlite");
+  openCheckoutStore({ file, network: "devnet" }).close();
+  const db = new DatabaseSync(file);
+  db.exec("PRAGMA user_version = 7;");
+  db.close();
+  expect(() => openCheckoutStore({ file, network: "devnet" })).toThrow("schema 7; this build reads 6");
+});
+
 it("sells a kept Card when the signed sale and swap still match its purchase", async () => {
   const { id } = await revealed();
   ok(await sessions.keep(await current(sessions, id)));

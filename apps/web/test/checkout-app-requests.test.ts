@@ -22,6 +22,7 @@ it("follows the App payment through a lost reply and lands its Card without a su
     state: "opened",
     packs: ["one"],
     app,
+    look: { ribbon: "hide", reveal: "none", packImage: "logo", cardBack: "back" },
     returnUrl: "https://ben.test/",
   };
   const card = { name: "Otter", address: "otter", imageUrl: null };
@@ -29,6 +30,7 @@ it("follows the App payment through a lost reply and lands its Card without a su
   const key = checkoutSessionRead("pack").queryKey;
   data.setQueryData(key, opened);
   const deliver = vi.fn();
+  const begin = vi.fn(() => ({ setStage: vi.fn(), expect: vi.fn(), deliver, fail: vi.fn() }));
   const ports = appPorts(
     data,
     "pack",
@@ -36,7 +38,7 @@ it("follows the App payment through a lost reply and lands its Card without a su
     () => wallet,
     { mode: "redirect", nonce: "visit" },
     vi.fn(),
-    { begin: () => ({ setStage: vi.fn(), expect: vi.fn(), deliver, fail: vi.fn() }) },
+    { begin },
   );
   const run = openAppCheckout(ports);
   const leave = run.subscribe(() => {});
@@ -75,6 +77,15 @@ it("follows the App payment through a lost reply and lands its Card without a su
       "/api/checkout/sessions/pack",
     ]);
     expect(wallet.signTransaction).toHaveBeenCalledExactlyOnceWith(Uint8Array.of(1));
+    expect(begin).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: "one" }), {
+      walletName: "Ana",
+      stayOnPage: true,
+      scene: false,
+      ribbon: false,
+      sealImage: "logo",
+      sealName: "Ben",
+      back: "back",
+    });
     expect(deliver).toHaveBeenCalledOnce();
     expect(data.getQueryData(key)).toEqual(landing);
     const stop = run.subscribe(() => {});

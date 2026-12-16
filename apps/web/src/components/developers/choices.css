@@ -1,0 +1,57 @@
+/* The demo app's switches for the checkout window's look, as rows of options. */
+.choice-switches {
+  display: grid;
+  gap: 16px;
+}
+
+.choice-switch {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.choice-switch legend {
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.choice-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.choice-options label {
+  flex: 1 1 auto;
+  min-height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.choice-options input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.choice-options span {
+  padding: 8px 10px;
+  font-size: 14px;
+  text-align: center;
+}
+
+.choice-options label:has(input:checked) {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  font-weight: 600;
+}
+
+.choice-options label:has(input:focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}

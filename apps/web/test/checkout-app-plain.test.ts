@@ -29,6 +29,7 @@ function plain() {
     card: { name: "Otter", address: "otter", imageUrl: null },
     app: { name: "Ben", id: "ben", theme: { accent: "red", background: "black", text: "white" } },
     packs: [],
+    look: { ribbon: "show", reveal: "rip" },
     returnUrl: "https://ben.test",
   };
   data.setQueryData(key, s);

@@ -17,6 +17,7 @@ const revealed: WindowSession = {
   wallet: "Ana",
   state: "revealed",
   packs: [],
+  look: { ribbon: "show", reveal: "rip" },
   returnUrl: "https://app.test",
   app: {
     id: "ben",
@@ -548,5 +549,41 @@ it("leaves a returned token sale on its ended screen even when the price is miss
     expect(f.log).toEqual([]);
   } finally {
     act(() => root.unmount());
+  }
+});
+
+it("times a newly paid Card's review from its grade, without signing or returning to the App", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  const session: WindowSession = { ...revealed, look: { reveal: "review", ribbon: "hide" } };
+  const f = setup({ ...session, state: "opened", card: undefined });
+  f.ports.rip = async () => f.put(session);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<AppWindow run={f.run} facts={facts} network="mainnet" />));
+    await act(async () => {
+      expect(await f.run.pay({ code: "one" } as import("@/lib/packs").Pack)).toBe(true);
+    });
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(host.textContent).toContain("Condition…");
+    const graded = { ...facts, cardFacts: [{ label: "Condition", value: "PSA 9" }] } as const;
+    act(() => root.render(<AppWindow run={f.run} facts={graded} network="mainnet" />));
+    act(() => {
+      vi.advanceTimersByTime(2399);
+    });
+    expect(host.querySelector(".checkout-review")?.textContent).toContain("PSA 9");
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(host.querySelector(".checkout-review")).toBeNull();
+    expect(host.textContent).toContain("Sell and deposit");
+    expect(f.log).toEqual([]);
+    expect(f.tell).not.toHaveBeenCalled();
+  } finally {
+    act(() => root.unmount());
+    vi.useRealTimers();
   }
 });

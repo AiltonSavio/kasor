@@ -3,6 +3,9 @@
  * session only when Kasor lets it claim it: by the sale Kasor verified on chain, once, never by what the window said.
  */
 
+import { readLook } from "@kasor/checkout";
+import { lookOf, readSwitches } from "./look";
+
 const START_BALANCE = 1_000_000_000n;
 const ACCOUNT = "demo-account";
 
@@ -11,6 +14,8 @@ export type DemoConfig = {
   app: string;
   key: string;
   returnUrl: string;
+  /** The app's logo as a data URL: a still PNG, WebP or JPEG of at most 64 KiB. */
+  logo: string;
   fetch?: typeof globalThis.fetch;
 };
 
@@ -32,8 +37,16 @@ export function createDemoServer(config: DemoConfig) {
       body: JSON.stringify(body ?? {}),
     });
 
-  async function open(): Promise<Response> {
-    const res = await kasor("", { app: config.app, returnUrl: config.returnUrl, reference: ACCOUNT });
+  /** Opens a session in the look the page's switches set, checked here as Kasor will check it. */
+  async function open(switches: unknown): Promise<Response> {
+    const read = readLook(lookOf(readSwitches(switches), config.logo));
+    if (!read.ok) return json(500, { error: read.error });
+    const res = await kasor("", {
+      app: config.app,
+      returnUrl: config.returnUrl,
+      reference: ACCOUNT,
+      look: read.look,
+    });
     const answer = (await res.json()) as { session?: { id: string }; error?: string };
     if (!res.ok || !answer.session)
       return json(502, { error: answer.error ?? "Kasor did not open a session." });
@@ -64,7 +77,10 @@ export function createDemoServer(config: DemoConfig) {
       if (request.method === "GET" && pathname === "/api/config")
         return json(200, { kasorUrl: config.kasorUrl, balance: String(balance) });
       if (request.method !== "POST") return undefined;
-      if (pathname === "/api/session") return open();
+      if (pathname === "/api/session") {
+        const body = (await request.json().catch(() => ({}))) as { look?: unknown };
+        return open(body.look);
+      }
       if (pathname === "/api/credit") {
         const body = (await request.json().catch(() => ({}))) as { session?: unknown };
         return credit(body.session);

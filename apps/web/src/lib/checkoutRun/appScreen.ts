@@ -1,3 +1,4 @@
+import { type CheckoutScene, type cardFacts, checkoutScene } from "../checkout/look";
 import type { OfferedPack } from "../checkout/offer";
 import type { CheckoutCard, DepositQuote, Waiting } from "../checkout/session";
 import { depositOf } from "../checkout/swapMode";
@@ -16,6 +17,7 @@ export type ApprovalTerms = {
 export type DepositShown = DepositQuote | "reading";
 export type SwapShown = { busy?: string; error?: AppNotice; done?: { amount: bigint; decimals: number } };
 export type AppFacts = {
+  cardFacts?: ReturnType<typeof cardFacts>;
   failed?: string;
   packs?: OfferedPack[];
   packError?: string;
@@ -33,6 +35,7 @@ export type CheckoutScreen =
   | { kind: "failed"; message: string }
   | {
       kind: "packs";
+      seal?: CheckoutScene["seal"];
       packs: OfferedPack[];
       wallet: { name: string; balance: bigint | undefined; adding: boolean } | undefined;
       error?: AppNotice;
@@ -40,8 +43,10 @@ export type CheckoutScreen =
     }
   | { kind: "waiting"; error?: AppNotice; card: CheckoutCard | undefined }
   | { kind: "opening"; message: string }
+  | { kind: "review"; card: CheckoutCard; facts: Exclude<ReturnType<typeof cardFacts>, "unread"> }
   | {
       kind: "reveal";
+      facts?: ReturnType<typeof cardFacts>;
       card: CheckoutCard;
       buyback: bigint | undefined;
       short?: ReturnType<typeof shortSwap>;
@@ -111,6 +116,7 @@ export function appScreen(state: AppState, f: AppFacts, live: boolean): Checkout
       if (!f.packs && !f.packError) return { kind: "loading" };
       return {
         kind: "packs",
+        seal: checkoutScene(s.look, s.app).seal,
         packs: f.packs ?? [],
         wallet: f.wallet,
         error: notice ?? f.packError,
@@ -126,8 +132,13 @@ export function appScreen(state: AppState, f: AppFacts, live: boolean): Checkout
       return { kind: "opening", message: "Checking the sale of your Card…" };
     case "kept":
       return { kind: "kept", card: step.card };
-    case "reveal":
+    case "reveal": {
+      const look = checkoutScene(s.look, s.app);
+      const facts = look.facts ? (f.cardFacts ?? "reading") : undefined;
+      if (state.reviewing && look.review && facts)
+        return { kind: "review", card: step.card, facts: facts === "unread" ? [] : facts };
       return {
+        facts,
         kind: "reveal",
         card: step.card,
         buyback: state.revisedPrice ?? f.buyback,
@@ -137,6 +148,7 @@ export function appScreen(state: AppState, f: AppFacts, live: boolean): Checkout
         deposit,
         terms,
       };
+    }
     case "swap":
     case "swapping":
     case "done": {

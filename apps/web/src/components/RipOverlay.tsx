@@ -85,6 +85,8 @@ export function RipOverlay({
         sealPath={active.sealPath}
         sealImage={active.sealImage}
         sealName={active.sealName}
+        ribbon={active.ribbon}
+        back={active.back}
         price={active.pack.price}
         category={active.pack.category.label}
         accent={accentFor(active.pack.price)}

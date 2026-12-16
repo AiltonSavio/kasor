@@ -60,6 +60,7 @@ it.each(
       theme: { accent: "red", background: "black", text: "white" },
       depositToken: token ? "sol" : undefined,
     },
+    look: { ribbon: "show", reveal: "rip" },
     returnUrl: "https://app.test/",
     packs: [],
     card: { name: "Zoro", address: "card", imageUrl: null },

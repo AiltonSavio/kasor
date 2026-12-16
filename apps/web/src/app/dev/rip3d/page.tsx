@@ -150,6 +150,9 @@ function Dev() {
     expectImage: imageUrl,
     sealImage: q.get("logoUrl") ?? (q.get("logo") ? `/dev/token-logos/${q.get("logo")}.png` : undefined),
     sealName: q.get("logo") ?? undefined,
+    // `?ribbon=hide` winds none; `?back=<image>|none` sets the Card's back, as an App's checkout choices do.
+    ribbon: q.get("ribbon") !== "hide",
+    back: q.get("back") === "none" ? null : (q.get("back") ?? undefined),
     stage: stage && card ? "delivered" : stage,
     walletName: q.get("wallet") ?? DEMO_WALLET_NAME,
     from: from,

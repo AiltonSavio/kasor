@@ -26,6 +26,10 @@ const CARD: CheckoutCard = {
   name: "Glimmer Otter PSA 9",
   imageUrl: "/slab-glimmer-otter.webp",
 };
+const FACTS = [
+  { label: "Year", value: "2026" },
+  { label: "Condition", value: "PSA 9" },
+] as const;
 const WALLET = { name: "Phantom", balance: 120_000_000n, adding: false };
 const SHORT = { ...WALLET, balance: 12_800_000n };
 
@@ -64,11 +68,14 @@ const opened: WindowSession = {
   id: "pack",
   state: "opened",
   app: { ...PERPS, id: "ben" },
+  look: { ribbon: "show", reveal: "rip" },
   returnUrl: "https://ben.example",
   packs: PACKS.map((p) => p.pack.code),
 };
 const light = { ...opened, app: { ...CASINO, id: "carla" } };
 const revealed: WindowSession = { ...opened, state: "revealed", wallet: "Ana", card: CARD };
+const noRip: WindowSession = { ...revealed, look: { ribbon: "show", reveal: "none" } };
+const review: WindowSession = { ...revealed, look: { ribbon: "show", reveal: "review" } };
 const sold: WindowSession = { ...revealed, state: "sold", sale: { amount: "31000000", signature: "sale" } };
 const price = { buyback: 31000000n };
 const withToken = (s: WindowSession, d: DepositQuote) => ({ ...s, app: { ...s.app, depositToken: d.mint } });
@@ -104,6 +111,24 @@ export const CHECKOUT_FIXTURES: Record<string, CheckoutFixture> = {
   ),
   waiting: fixture({ session: opened }, { waiting: { id: "earlier", state: "revealed", card: CARD } }),
   opening: fixture({ session: opened, stillOpening: true }),
+  // The fixture uses the short mark BEN under the full registered header.
+  "packs-app-image": {
+    ...fixture(
+      {
+        session: {
+          ...opened,
+          app: { ...opened.app, name: "BEN" },
+          look: { ...opened.look, packImage: "/dev/token-logos/round.png" },
+        },
+      },
+      { packs: PACKS, wallet: WALLET },
+    ),
+    app: PERPS,
+  },
+  "reveal-no-rip": fixture({ session: noRip }, { ...price, cardFacts: FACTS }),
+  "reveal-no-rip-reading": fixture({ session: noRip }, price),
+  review: fixture({ session: review, reviewing: true }, { ...price, cardFacts: FACTS }),
+  "review-reading": fixture({ session: review, reviewing: true }, price),
   reveal: fixture({ session: revealed }, price),
   "reveal-selling": fixture({ session: revealed, busy: "selling" }, price),
   sold: fixture({ session: sold }),

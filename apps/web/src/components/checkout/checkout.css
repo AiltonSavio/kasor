@@ -225,3 +225,74 @@
 .checkout-picture {
   min-height: 0;
 }
+
+.checkout-facts {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  margin: 0;
+  padding: 12px 0 0;
+  border-top: 1px solid color-mix(in srgb, var(--co-text) 14%, transparent);
+  text-align: center;
+}
+
+.checkout-facts dt {
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+.checkout-facts dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+
+.checkout-review {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+  padding-top: 8px;
+  text-align: center;
+  background: radial-gradient(
+    60% 45% at 50% 40%,
+    color-mix(in srgb, var(--co-accent) 22%, transparent),
+    transparent
+  );
+  animation: checkout-review-in 320ms ease-out both;
+}
+
+.checkout-review-skip {
+  justify-self: end;
+}
+
+.checkout-review-grade {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.checkout-review-grade span {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.checkout-review-grade strong {
+  font-size: 44px;
+  line-height: 1.05;
+}
+
+@keyframes checkout-review-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkout-review {
+    animation: none;
+  }
+}

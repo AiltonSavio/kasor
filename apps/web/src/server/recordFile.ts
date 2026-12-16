@@ -28,6 +28,8 @@ type Options = {
   exclusive?: boolean;
   /** Files whose first version predates the network header, readable by the same version after stamping. */
   adoptV1?: { complete: (db: DatabaseSync) => boolean; prepare: Migration };
+  /** A released schema can also need a header or table update without changing its version. */
+  completeVersion?: { version: number; step: (db: DatabaseSync) => Migration | undefined };
   validate?: (db: DatabaseSync, version: number) => void;
   file: string;
   name: string;
@@ -221,10 +223,19 @@ export function openRecordFile(options: Options) {
           });
         }
       }
-      for (let from = version; from < latest; from++) {
+      const completion = options.completeVersion;
+      for (let from = version; from <= latest; from++) {
+        if (from === completion?.version) {
+          const complete = completion.step(db);
+          if (complete) {
+            backup(db, options, from);
+            apply(complete, from);
+          }
+        }
+        if (from === latest) break;
         const step = from === 0 ? options.adopt : migrations[from];
         if (!step) throw new Error(`The ${name} file has no migration from schema ${from}`);
-        backup(db, options, from, step === stamp);
+        backup(db, options, from, step === stamp || from + 1 === completion?.version);
         apply(step, from + 1);
       }
     }

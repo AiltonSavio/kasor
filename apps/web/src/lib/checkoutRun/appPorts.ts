@@ -3,6 +3,7 @@ import type { useRip } from "@/components/RipProvider";
 import type { BulkBuyback } from "../cards";
 import { fromBase64, transactionSignature } from "../chain";
 import { checkoutApi } from "../checkout/api";
+import { checkoutScene } from "../checkout/look";
 import { alreadyReturned, announceOpened, outcomeOf, tellApp, type WindowContext } from "../checkout/tellApp";
 import { NETWORK } from "../config";
 import { buybackRead } from "../data/cards";
@@ -80,7 +81,16 @@ export function appPorts(
     },
     async rip(s, pack) {
       const wallet = requireWallet();
-      const rip = ripper.begin(pack, { walletName: wallet.name, stayOnPage: true });
+      const look = checkoutScene(s.look, s.app);
+      const rip = ripper.begin(pack, {
+        walletName: wallet.name,
+        stayOnPage: true,
+        scene: look.scene,
+        ribbon: look.ribbon,
+        back: look.back,
+        sealImage: look.seal?.image,
+        sealName: look.seal?.name,
+      });
       try {
         const reveal = await ripPack(wallet, pack, rip.setStage, {
           onCard: (c) => rip.expect(c),

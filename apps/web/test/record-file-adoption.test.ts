@@ -104,6 +104,7 @@ test.each(["1", "2", "3", "4", "5", "5-from-v3"])(
           pending_swap_bytes: null,
           swap_unverified: null,
           secret_hash: null,
+          look: null,
           usdc_kept_at: null,
           fee_owner: null,
         })),
@@ -309,6 +310,7 @@ test("rolling back the stamp keeps new sessions and taking the step again preser
     123,
   );
   store.close();
+  const withLooks = shape(file);
   const first = backup(file, 5);
   const bytes = readFileSync(first);
   expect(() => lastReaderBeforeStamp({ file })).toThrow("checkout file has schema 6, not 5");
@@ -318,7 +320,7 @@ test("rolling back the stamp keeps new sessions and taking the step again preser
   );
 
   expect(version(file)).toBe(5);
-  expect(shape(file)).toEqual(shape(first));
+  expect(shape(file)).toEqual(withLooks);
   expect(stamp(file)).toBe(0);
   const again = openCheckoutStore({ file, network: "devnet" });
   expect(again.get("after")).toMatchObject({ app: "app" });
@@ -405,4 +407,48 @@ test("refusing an interrupted WAL leaves the database, WAL and shared memory byt
   } finally {
     store.close();
   }
+});
+
+test("the stamped branch v6 gains looks once, preserving its network and existing sessions", () => {
+  load("checkout-v5");
+  edit("PRAGMA user_version = 6; PRAGMA application_id = 1262572356");
+  const before = rows(file, "sessions");
+  refused(() => checkout("mainnet"), /checkout file holds devnet/);
+  checkout("devnet");
+  expect(rows(file, "sessions")).toEqual(before.map((row) => ({ ...row, look: null })));
+  expect(version(file)).toBe(6);
+  expect(stamp(file)).toBe(1262572356);
+  checkout("devnet");
+  expect(rows(backup(file, 6), "sessions")).toEqual(before);
+});
+
+test("main's unstamped v6 gains the network header once and keeps the App's look and image", () => {
+  const store = openCheckoutStore({ file, network: "devnet" });
+  const look = {
+    colors: { accent: "#bbbbbb", text: "#ffffff", background: "#000000" },
+    ribbon: "hide",
+    reveal: "none",
+    packImage: "hash",
+  } as const;
+  store.open(
+    { id: "one", app: "ben", returnUrl: "url", reference: null, packs: [], depositToken: null, look },
+    123,
+    [{ hash: "hash", data: "image" }],
+  );
+  store.close();
+  edit("PRAGMA application_id = 0");
+  const schema = shape(file);
+  refused(() => checkout("mainnet"), /checkout file holds devnet/);
+  checkout("devnet");
+  const again = openCheckoutStore({ file, network: "devnet" });
+  try {
+    expect(again.get("one")).toMatchObject({ look });
+    expect(again.lookImage("hash")).toBe("image");
+  } finally {
+    again.close();
+  }
+  expect(version(file)).toBe(6);
+  expect(shape(file)).toEqual(schema);
+  expect(stamp(file)).toBe(1262572356);
+  expect(stamp(backup(file, 6))).toBe(0);
 });

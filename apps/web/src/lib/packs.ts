@@ -210,7 +210,10 @@ export function parseMachines(body: unknown): Pack[] {
 }
 
 const notOffered = (code: string, apiName: string | undefined) =>
-  /^(test|static|sweet)/i.test(code) || /cnft/i.test(code) || /test/i.test(apiName ?? "");
+  /^(test|static|sweet)/i.test(code) ||
+  /cnft/i.test(code) ||
+  /_cents$/i.test(code) ||
+  /test/i.test(apiName ?? "");
 
 /**
  * The one place that decides how the pack list is made on each network.

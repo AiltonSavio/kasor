@@ -13,7 +13,12 @@ export function stamp(db: DatabaseSync, network: Network) {
   db.exec(`PRAGMA application_id = ${ids[network]}`);
 }
 
-export function networkGuard(name: string, table: "sessions" | "pages" | "purchases", stampedAt: number) {
+export function networkGuard(
+  name: string,
+  table: "sessions" | "pages" | "purchases",
+  stampedAt: number,
+  options?: { allowUnstamped: number },
+) {
   return (db: DatabaseSync, network: Network, version: number) => {
     const networks = db.prepare(`SELECT DISTINCT network FROM ${table} LIMIT 2`).all();
     if (networks.length > 1) throw new Error(`The ${name} file holds rows from both devnet and mainnet`);
@@ -23,7 +28,8 @@ export function networkGuard(name: string, table: "sessions" | "pages" | "purcha
       if (id === ids.mainnet) return "mainnet";
       throw new Error(`The ${name} file has an unknown network stamp`);
     }
-    if (!id && version >= stampedAt) throw new Error(`The ${name} file lacks its network stamp`);
+    if (!id && version >= stampedAt && version !== options?.allowUnstamped)
+      throw new Error(`The ${name} file lacks its network stamp`);
     if (id && version < stampedAt - 1) throw new Error(`The ${name} file has a premature network stamp`);
     const row = networks[0]?.network;
     return row === network ? undefined : row;

@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { colorsProblem, IMAGE_FIELDS, LOOK_VALUES, readLook } from "@kasor/checkout";
 import {
   BUBBLEGUM_PROGRAM_ADDRESS,
   MPL_CORE_PROGRAM_ADDRESS,
@@ -33,7 +34,7 @@ import {
 } from "./issuedTransaction";
 import type { SolCheck } from "./issueFunds";
 import { CHECKOUT_OFF, type Refusal, refusal } from "./refusal";
-import type { AppSession, CheckoutStore, PublicSession, StoredSession } from "./store";
+import type { AppSession, CheckoutStore, PublicSession, StoredLook, StoredSession } from "./store";
 
 /** What the checkout needs from the purchase record: the payment and the Card are judged there, never by the window. */
 export type CheckoutPurchase = {
@@ -220,6 +221,35 @@ export const WRONG_SECRET = refusal(
 const RECOVERY_LIST = 20;
 /** Holds that end a reservation nobody paid for: its session may take another pack. */
 const GONE_HOLDS: readonly (Hold | undefined)[] = ["cancelled", "lapsed", "superseded", "void"];
+
+/**
+ * The look a new session keeps: the App's own, checked as the package checks it, with every colour it leaves out
+ * taken from the registration and checked together, and each image by its hash.
+ */
+function lookOf(
+  app: CheckoutApp,
+  raw: unknown,
+): { look: StoredLook; images: { hash: string; data: string }[] } | { error: string } {
+  const read = readLook(raw);
+  if (!read.ok) return { error: read.error };
+  const colors = { ...app.theme, ...read.look.colors };
+  // Colours the look leaves alone were the registration's choice, and are not the look's to answer for.
+  const problem = Object.keys(read.look.colors ?? {}).length > 0 && colorsProblem(colors);
+  if (problem) return { error: `look.colors, with the registration's for those it leaves out: ${problem}` };
+  const images = IMAGE_FIELDS.flatMap((field) => {
+    const data = read.look[field];
+    return data ? [{ field, hash: sha256(data), data }] : [];
+  });
+  return {
+    look: {
+      colors,
+      ribbon: read.look.ribbon ?? LOOK_VALUES.ribbon[0],
+      reveal: read.look.reveal ?? LOOK_VALUES.reveal[0],
+      ...Object.fromEntries(images.map((i) => [i.field, i.hash])),
+    },
+    images: images.map(({ hash, data }) => ({ hash, data })),
+  };
+}
 
 export const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 /** A failed or lapsed purchase may be replaced. */
@@ -550,10 +580,21 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       app: {
         id: app.id,
         name: app.name,
-        theme: app.theme,
+        theme: s.look?.colors ?? app.theme,
         ...(s.depositToken ? { depositToken: s.depositToken } : {}),
       },
       packs: s.packs,
+      look: {
+        ribbon: s.look?.ribbon ?? LOOK_VALUES.ribbon[0],
+        reveal: s.look?.reveal ?? LOOK_VALUES.reveal[0],
+        ...Object.fromEntries(
+          IMAGE_FIELDS.flatMap((field) => {
+            const hash = s.look?.[field];
+            const data = hash ? store.lookImage(hash) : undefined;
+            return data ? [[field, data]] : [];
+          }),
+        ),
+      },
       returnUrl: s.returnUrl,
       ...paidPart(loaded),
     };
@@ -670,6 +711,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     const reference = body.reference ?? null;
     if (reference !== null && (typeof reference !== "string" || reference.length > 128))
       return refused(refusal(400, "BAD_REFERENCE", "reference must be text of at most 128 characters."));
+    const looked = lookOf(app, body.look);
+    if ("error" in looked) return refused(refusal(400, "BAD_LOOK", looked.error));
     const s = store.open(
       {
         id: deps.newId(),
@@ -678,8 +721,10 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
         returnUrl: body.returnUrl,
         packs: app.packs,
         depositToken: app.depositToken ?? null,
+        look: looked.look,
       },
       now(),
+      looked.images,
     );
     return done({ session: windowView(await refreshAppAfterWrite(s.id)) });
   }

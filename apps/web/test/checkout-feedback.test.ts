@@ -104,6 +104,7 @@ it.each([
       theme: { accent: "red", text: "white", background: "black" },
       depositToken: "mint",
     },
+    look: { ribbon: "show", reveal: "rip" },
     returnUrl: "https://ben.test",
   };
   let minimum = 40000000n;

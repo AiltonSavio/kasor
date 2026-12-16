@@ -79,6 +79,57 @@ describe("the developer page's Markdown, for people and coding agents", () => {
   });
 });
 
+describe("how the window looks, documented as code", () => {
+  const md = checkoutGuideMarkdown(SITE);
+
+  it("lists every field of a look in checkout.md with what it takes and the window without it", () => {
+    expect(md).toContain("| `colors` |");
+    expect(md).toContain("| Any of the three, as `#rrggbb` | Your registration's colours |");
+    expect(md).toContain(
+      "| `packImage` | The Pack's main mark, with your app's name above it. | An image | Kasor's seal |",
+    );
+    expect(md).toContain(
+      "| `cardBack` | The picture in the circle on the Card's back as it turns. | An image | A plain circle |",
+    );
+    expect(md).toContain('| `"show"`, `"hide"` | `"show"` |');
+    expect(md).toContain('| `"rip"`, `"review"`, `"none"` | `"rip"` |');
+    expect(md).toContain(
+      "a still PNG, WebP or JPEG (`data:image/png;base64,...`) of at most 64 KiB and 1024 by 1024 pixels",
+    );
+    expect(md).toContain(
+      "the Card's screen still shows its name, grade and sale price before the player can sell",
+    );
+    expect(md).toContain("`BAD_LOOK`");
+  });
+
+  it("says in llms.txt that the App's server sets the look in code", () => {
+    expect(llmsTxt(SITE)).toContain("Your server sets how the window looks in code");
+  });
+
+  it("gives each field's default in llms.txt", () => {
+    expect(llmsTxt(SITE)).toContain(
+      'Each field it leaves out keeps its default: `colors`: Your registration\'s colours; `packImage`: Kasor\'s seal; `cardBack`: A plain circle; `ribbon`: `"show"`; `reveal`: `"rip"`.',
+    );
+  });
+
+  it("shows the look in the server's code on the page, each field with the window without it, and no switches", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    act(() => createRoot(host).render(<DeveloperPage site={SITE} />));
+    const code = serverCode(SITE);
+    expect(code).toContain("packImage: LOGO, // the Pack's mark; else Kasor's seal");
+    expect(code).toContain("cardBack: LOGO, // the Card's back; else a plain circle");
+    expect(code).toContain('ribbon: "show", // or "hide"');
+    expect(code).toContain('reveal: "rip", // or "review", or "none"');
+    expect(code).toContain("// Any of accent, background, text; else as registered.");
+    expect(host.querySelector("input[type=radio]")).toBeNull();
+    expect(host.querySelector("ol.dev-steps > li:nth-child(3) .dev-note")?.textContent).toContain(
+      "The session it opens sets how Kasor's window looks: look",
+    );
+    host.remove();
+  });
+});
+
 describe("the package's source, served while it is not on npm", () => {
   it("is the package as it is now: rerun scripts/checkout-package-source.ts after changing it", () => {
     const held = readFileSync("src/lib/developers/packageSource.ts", "utf8");

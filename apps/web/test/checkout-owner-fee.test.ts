@@ -176,6 +176,7 @@ describe("a paid rip opened from a published token page", () => {
         returnUrl: "https://perps.example/deposit",
         packs: ["pokemon_25"],
         depositToken: null,
+        look: null,
       },
       T0,
     );
@@ -273,6 +274,7 @@ describe("a paid rip opened from a published token page", () => {
         returnUrl: "https://perps.example/deposit",
         packs: ["pokemon_25"],
         depositToken: null,
+        look: null,
       },
       T0,
     );

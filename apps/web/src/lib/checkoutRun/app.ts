@@ -51,6 +51,7 @@ export type AppState = {
   busy?: "checking" | "keeping" | "selling" | "quoting" | "swapping" | "paying" | "continuing";
   notice?: AppNotice;
   skipped?: boolean;
+  reviewing?: boolean;
   stillOpening?: boolean;
   quote?: AppIssue & {
     short?: ReturnType<typeof shortSwap>;
@@ -465,7 +466,17 @@ export function openAppCheckout(ports: AppPorts) {
           ports.select(id);
         }
       }),
-    pay: (pack: OfferedPack["pack"]) => move("paying", (s) => ports.rip(s, pack)),
+    skipReview: () => change({ reviewing: false }),
+    pay: (pack: OfferedPack["pack"]) =>
+      move("paying", async (s) => {
+        if (s.look.reveal === "review") change({ reviewing: true });
+        try {
+          await ports.rip(s, pack);
+        } catch (error) {
+          change({ reviewing: false });
+          throw error;
+        }
+      }),
   };
 }
 export type AppRun = ReturnType<typeof openAppCheckout>;

@@ -109,6 +109,11 @@ export function DeveloperPage({ site }: { site: string }) {
           <li>
             <h2 className="dev-h2">Credit the sale on your server</h2>
             <CodeBlock code={serverCode(site)} foldFrom="// POST /api/kasor-credit" />
+            <p className="dev-note">
+              The session it opens sets how Kasor's window looks: <code>look</code>, with your colours, your
+              images as the Pack's mark and the Card's back, the ribbon and what plays after payment. Every
+              field and its default: <a href={DEVELOPERS_CHECKOUT_MD}>checkout.md</a>.
+            </p>
           </li>
         </ol>
 

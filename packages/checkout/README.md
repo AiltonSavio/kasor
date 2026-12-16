@@ -48,6 +48,20 @@ The window opens only a session your server opened: the return address comes fro
 | `POST /api/checkout/sessions/<id>/claim` | yes | The receipt, once, for a sold session: `ALREADY_CLAIMED` (409) after that, `NOT_SOLD` (409) before. |
 | `GET /api/checkout/rips?app=<id>` | yes | Every paid rip through the app's checkout, with its pack, Kasor's Pack Fee and the app's share (half of it), and the total. |
 
+## How the window looks
+
+The app's server sets it in code: `look` in the body that opens a session. Every field is optional; one left out keeps Kasor's window as it comes.
+
+| Field | Takes | Without it |
+|---|---|---|
+| `colors` | any of `accent`, `background`, `text` as `#rrggbb` | the registration's colours |
+| `packImage` | an image: the Pack's main mark, with the app's name above it | Kasor's seal |
+| `cardBack` | an image: the circle on the Card's back | a plain circle |
+| `ribbon` | `"show"` or `"hide"`: the band round the Card in the rip | `"show"` |
+| `reveal` | `"rip"`, `"review"` or `"none"`: what plays between the payment and the Card | `"rip"` |
+
+An image is a data URL of a still PNG, WebP or JPEG of at most 64 KiB and 1024 by 1024 pixels. The words need 4.5:1 against the background, and so does the accent (Sell is the background colour on the accent). `readLook(look)` runs Kasor's checks, apart from the colours left to the registration; Kasor refuses anything else with `BAD_LOOK`, naming the field and what it takes, and an open request past 192 KiB with `TOO_LARGE`. A session keeps its look until it ends. With `reveal` at `"review"` or `"none"`, the Card's screen still shows its name, grade and sale price before the Player can sell.
+
 An app that takes deposits in a token other than USDC names its mint when it registers (`depositToken`). The window shows the estimated token amount at CoinGecko’s price. Kasor issues the sale and swap for the window using the session id. The Player reviews the minimum received and SOL required before signing. Kasor sends the signed transaction and checks finality. Where a combined transaction cannot fit, the sale and conversion take separate approvals. The package API, `/result`, `/claim` and sale receipt are unchanged. A swap is refused when the market fails CoinGecko’s checks or the swap would move the price more than 5%. The receipt's `depositToken` names the token, and `swap` (`signature`, `mint`, `amount`, `decimals`) a swap the server read from the chain.
 
 Kasor leaves collection and verification of the deposit to the app. A redirect clears every reserved checkout field before adding the current result. Both popup and redirect keep the sale's USDC base units in `amount`. A token result adds `deposit` with `mint`, `amount` in token base units and `decimals`. The claimed receipt carries the same `deposit`. On devnet a CoinGecko conversion is stored separately as `rehearsedSwap` with `rehearsed: true`. While pricing is unavailable, the window waits and a claim returns HTTP 409 with `SWAP_PENDING`. A later session read stores the first available amount. Only the sale moved USDC on devnet.

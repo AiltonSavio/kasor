@@ -284,6 +284,31 @@
       "waitFor": ".checkout-body"
     },
     {
+      "name": "checkout-window-reveal-no-rip-reading",
+      "path": "/dev/checkout/reveal-no-rip-reading",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-reveal-no-rip",
+      "path": "/dev/checkout/reveal-no-rip",
+      "waitFor": ".checkout-facts"
+    },
+    {
+      "name": "checkout-window-review",
+      "path": "/dev/checkout/review",
+      "waitFor": ".checkout-review"
+    },
+    {
+      "name": "checkout-window-review-reading",
+      "path": "/dev/checkout/review-reading",
+      "waitFor": ".checkout-review"
+    },
+    {
+      "name": "checkout-window-packs-app-image",
+      "path": "/dev/checkout/packs-app-image",
+      "waitFor": ".checkout-choice image"
+    },
+    {
       "name": "token-seal",
       "path": "/dev/token-seal",
       "waitFor": "[data-logo='transparent'] svg image"

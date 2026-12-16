@@ -31,6 +31,7 @@ export {
 } from "./session";
 
 const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{32,90}$/;
+const MAX_OPEN_BYTES = 192 * 1024;
 const MAX_BODY_BYTES = 8 * 1024;
 /** One Card's checkout, read by anyone: `GET /api/checkout/cards/<card>`. */
 export const CARD_ORIGIN_PATH = /^\/api\/checkout\/cards\/([^/]+)$/;
@@ -44,9 +45,25 @@ const secretMatches = (s: PublicSession, secret: unknown) => {
   return timingSafeEqual(Buffer.from(sha256(secret), "hex"), Buffer.from(s.secretHash, "hex"));
 };
 
-async function readJson(request: Request): Promise<Record<string, unknown> | undefined> {
+const TOO_LARGE = refusal(
+  413,
+  "TOO_LARGE",
+  `A request with no App's key is at most ${MAX_BODY_BYTES / 1024} KiB.`,
+);
+const OPEN_TOO_LARGE = refusal(
+  413,
+  "TOO_LARGE",
+  `An open request is at most ${MAX_OPEN_BYTES / 1024} KiB: give each image at most 64 KiB.`,
+);
+
+/** A JSON object of at most `max` characters; "too large" past it, nothing for anything else. */
+async function readBody(
+  request: Request,
+  max: number,
+): Promise<Record<string, unknown> | "too large" | undefined> {
+  if (Number(request.headers.get("content-length") ?? 0) > max) return "too large";
   const text = await request.text().catch(() => "");
-  if (text.length > MAX_BODY_BYTES) return undefined;
+  if (text.length > max) return "too large";
   try {
     const value = JSON.parse(text || "{}") as unknown;
     return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -55,6 +72,11 @@ async function readJson(request: Request): Promise<Record<string, unknown> | und
   } catch {
     return undefined;
   }
+}
+
+async function readJson(request: Request): Promise<Record<string, unknown> | undefined> {
+  const body = await readBody(request, MAX_BODY_BYTES);
+  return body === "too large" ? undefined : body;
 }
 
 const bearer = (request: Request) =>
@@ -92,7 +114,11 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     const tooMany = limited(openLimit, request);
     if (tooMany) return tooMany;
     if (!sessions.available()) return refuse(CHECKOUT_OFF);
-    const body = await readJson(request);
+    // Only an App's server, with its key, sends a look and its images; anything else is read as small as before.
+    const keyed = request.headers.has("authorization");
+    const body = await readBody(request, keyed ? MAX_OPEN_BYTES : MAX_BODY_BYTES);
+    if (body === "too large") return refuse(keyed ? OPEN_TOO_LARGE : TOO_LARGE);
+
     if (!body) return refuse(refusal(400, "BAD_REQUEST", "The request is not JSON."));
     if ("destination" in body || "wallet" in body) {
       if ("app" in body || "returnUrl" in body || request.headers.has("authorization"))

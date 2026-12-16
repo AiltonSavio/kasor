@@ -18,6 +18,7 @@ const session = (over: Partial<WindowSession>): WindowSession => ({
     theme: { accent: "#7c5cff", background: "#0b0b12", text: "#f4f4f8" },
   },
   packs: ["pokemon_25"],
+  look: { ribbon: "show", reveal: "rip" },
   returnUrl: "https://perps.example/deposit",
   ...over,
 });

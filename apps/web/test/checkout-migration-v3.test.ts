@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openCheckoutStore } from "@/server/checkout/store";
-import { loadFixture } from "./helpers/recordBackups";
+import { backup, loadFixture } from "./helpers/recordBackups";
 
 const T0 = 1_800_000_000_000;
 const SALE = `${"5".repeat(87)}1`;
@@ -233,5 +233,21 @@ describe("the version 3 file's own rules", () => {
     if (!soldA) throw new Error("gone");
     expect(store.swapped(soldA, { signature: SWAP, mint: "Frog", amount: 5n, decimals: 6 }, T0)).toBe(false);
     store.close();
+  });
+});
+
+describe("a checkout file from before looks", () => {
+  it("opens every older App session with no look, keeps a copy, and fixes the look like the other terms", () => {
+    loadFixture(file, "checkout-v2");
+    const store = openCheckoutStore({ file, network: "devnet" });
+    expect(store.get(id("a"))).toMatchObject({ kind: "app", look: null });
+    store.close();
+    backup(file, 5);
+    const db = new DatabaseSync(file);
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 6 });
+    expect(() =>
+      db.prepare("UPDATE sessions SET look = ? WHERE id = ?").run('{"reveal":"none"}', id("a")),
+    ).toThrow(/keeps what it was opened with/);
+    db.close();
   });
 });

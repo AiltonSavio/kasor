@@ -3,12 +3,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { cardFacts, checkoutScene } from "@/lib/checkout/look";
 import { checkoutError, offeredPacks, packListShown } from "@/lib/checkout/offer";
 import { type AppRun, openAppCheckout } from "@/lib/checkoutRun/app";
 import { appPorts } from "@/lib/checkoutRun/appPorts";
 import { type AppFacts, appScreen } from "@/lib/checkoutRun/appScreen";
 import { NETWORK, type Network } from "@/lib/config";
-import { buybackRead } from "@/lib/data/cards";
+import { buybackRead, cardDataRead } from "@/lib/data/cards";
 import {
   checkoutDepositRead,
   checkoutSessionRead,
@@ -25,6 +26,7 @@ import { useTokenPay } from "../TokenPaySheet";
 import { useWallet } from "../WalletContext";
 import { type CheckoutMoves, CheckoutView } from "./CheckoutView";
 
+export const REVIEW_MS = 2400;
 type Payment = Pick<CheckoutMoves, "connect" | "pay" | "payWithToken">;
 export function AppWindow({
   run,
@@ -45,11 +47,18 @@ export function AppWindow({
     window.addEventListener("pageshow", restored);
     return () => window.removeEventListener("pageshow", restored);
   }, [run]);
+  const screen = appScreen(state, facts, swapsOn(network));
+  const reviewed = screen.kind === "review" && screen.facts !== "reading" ? screen.card.address : undefined;
+  useEffect(() => {
+    if (!reviewed) return;
+    const timer = setTimeout(run.skipReview, REVIEW_MS);
+    return () => clearTimeout(timer);
+  }, [reviewed, run]);
   const done = () => run.done(facts.failed);
   return (
     <CheckoutView
       app={state.session?.app}
-      screen={appScreen(state, facts, swapsOn(network))}
+      screen={screen}
       network={network}
       on={{
         connect: () => payment?.connect(),
@@ -64,6 +73,7 @@ export function AppWindow({
           if (facts.waiting) void run.continueInto(facts.waiting.id);
         },
         skipWaiting: run.skip,
+        skipReview: run.skipReview,
         back: done,
         done,
       }}
@@ -120,6 +130,8 @@ export function CheckoutWindow() {
     refetchInterval: (q) => (q.state.data?.available === false ? SHOWN_FOR.buybackWaiting : false),
   });
   const buyback = revisedPrice ?? (price.data?.available ? price.data.price : undefined);
+  const showFacts = s?.state === "revealed" && !!s.card && checkoutScene(s.look, s.app).facts;
+  const record = useQuery({ ...cardDataRead(s?.card?.address ?? ""), enabled: showFacts });
   const waiting = useQuery({
     ...checkoutWaitingRead(id ?? "", wallet?.address ?? ""),
     enabled: s?.state === "opened" && !!id && !!wallet,
@@ -152,6 +164,7 @@ export function CheckoutWindow() {
     rip: () => pay(swapFor.current),
   });
   const facts: AppFacts = {
+    cardFacts: showFacts ? cardFacts(record) : undefined,
     failed: !id
       ? "This checkout link names no session. Open it again from the app."
       : !s && read.error
