@@ -45,7 +45,11 @@ import {
 } from "./pnft-fixtures";
 import {
   ata,
+  CARD,
   CC_PROGRAM,
+  COLLECTION,
+  collectionAccount,
+  coreAsset,
   fakeCc,
   fakeChain,
   loanAddress,
@@ -516,7 +520,7 @@ describe("the preflight for a pNFT, through the same checks", () => {
         { player: stranger.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
         other.deps,
       ),
-    ).toMatchObject({ ok: false, reason: "card-not-held" });
+    ).toMatchObject({ ok: false, reason: "not-the-loans-player" });
   });
 
   it("passes a clean pNFT, and checks nothing about the Card when none is named", async () => {
@@ -563,11 +567,8 @@ describe("the preflight for a pNFT, through the same checks", () => {
 
   it("leaves a Core Card alone, and refuses a Card of a kind it does not know", async () => {
     const t = await setup();
-    const core = await world();
-    t.state.accounts.set(
-      core.state.accounts.keys().next().value as Address,
-      [...core.state.accounts.values()][0] as never,
-    );
+    t.state.accounts.set(CARD, coreAsset(t.player.address));
+    t.state.accounts.set(COLLECTION, collectionAccount(false));
     expect(await ask(t, "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h")).toMatchObject({ ok: true });
     expect(await ask(t, STRANGER)).toMatchObject({ ok: false, reason: "unsupported-standard" });
   });
