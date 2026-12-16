@@ -28,8 +28,9 @@ export type ShelfFacts = {
  * another tab's.
  */
 export function shelfStep(f: ShelfFacts): ShelfStep {
+  if (f.refused) return "drop";
   if (f.ripping || f.heldElsewhere === undefined) return "stay";
-  if (f.heldElsewhere || f.refused) return "drop";
+  if (f.heldElsewhere) return "drop";
   const s = f.session;
   if (!s) return "stay";
   switch (s.state) {

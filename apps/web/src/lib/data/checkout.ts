@@ -1,6 +1,6 @@
 import { rpcAttemptChain } from "@kasor/sdk";
 import { queryOptions, skipToken } from "@tanstack/react-query";
-import { CheckoutRefused, checkoutApi, tokenCheckoutApi } from "../checkout/api";
+import { CheckoutRefused, checkoutApi, sessionRefused, tokenCheckoutApi } from "../checkout/api";
 import { inputPayment } from "../checkout/inputPayment";
 import type { PublicSessionView, WindowSession } from "../checkout/session";
 import { quoteBuy, SwapBusy, SwapRefused } from "../tokenSwap";
@@ -79,9 +79,19 @@ export const tokenCheckoutRead = (id: string | undefined) =>
   });
 
 /** A token checkout that moves on its own: its payment confirming, its Pack opening, its sale or its swap confirming. */
-export const tokenCheckoutSettling = (s: PublicSessionView | undefined): boolean =>
+export const tokenCheckoutSettling = (
+  s: PublicSessionView | undefined,
+  {
+    error,
+    waitTimedOut,
+    stillOpening,
+  }: { error?: unknown; waitTimedOut?: boolean; stillOpening?: boolean } = {},
+): boolean =>
   s !== undefined &&
-  (s.rehearsalPending === true ||
+  !sessionRefused(error) &&
+  !waitTimedOut &&
+  ((stillOpening === true && s.state === "opened") ||
+    s.rehearsalPending === true ||
     s.state === "paid" ||
     s.confirming !== undefined ||
     s.salePending !== undefined ||

@@ -2,6 +2,9 @@ import type { CardChoices } from "../checkout/cardChoices";
 import { type SellFor, saleNote, type TokenSaleOffer } from "../checkout/sellFor";
 import type { CheckoutState } from "./session";
 
+export const CHECKING_PAYMENT = "Checking your Pack payment. Your Card shows here once it lands.";
+export const PACK_OPENING = "Your pack is paid for and opening. Your Card shows here in a moment.";
+export const PRICE_RENEWED = "That price expired. Here is the current one.";
 export const SWAP_DECLINED = "You declined in your wallet. Your USDC is still in it.";
 export const SALE_DECLINED = "You declined in your wallet. You still hold the Card.";
 export const USDC_STAYS = "Your USDC is still in your wallet.";
@@ -29,6 +32,7 @@ export function saleWords(view: SaleView) {
   const busy = view.busy;
   const selling = choices.kind === "selling" || choices.kind === "sold" || busy === "selling";
   const canDecide = choices.kind === "choose" && choices.canDecide && !view.wrongWallet;
+  const noTokenSale = !finding && !offer && !selling && view.settled;
   return {
     swap: {
       quote: quote ? { ...quote.quote, validForSecs: view.seconds ?? quote.quote.validForSecs } : undefined,
@@ -38,13 +42,20 @@ export function saleWords(view: SaleView) {
     bar: {
       canDecide: canDecide && !busy,
       busy: selling ? ("selling" as const) : busy === "keeping" ? ("keeping" as const) : undefined,
-      tokenSale: offer && { token: { symbol: offer.symbol, image: offer.image }, ...offer.about },
+      tokenSale: offer && {
+        token: { symbol: offer.symbol, image: offer.image },
+        ...offer.about,
+        buyback: view.reviewedSale?.buyback,
+        amount: view.reviewedSale?.amount ?? offer.about.amount,
+      },
       forToken: session?.destination != null,
-      noTokenSale: !finding && !offer && !selling && view.settled,
+      noTokenSale,
       keepOffered: !finding && session?.state !== "kept",
       intent: view.pressed ? ("token" as const) : view.chosen,
       note:
-        selling && !offer ? undefined : saleNote(session?.destination, offer, twoApprovals, view.creatorCan),
+        offer || noTokenSale
+          ? saleNote(session?.destination, offer, twoApprovals, view.creatorCan)
+          : undefined,
     },
     notice:
       view.wrongWallet ??
