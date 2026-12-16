@@ -11,7 +11,7 @@ export function stamp(db: DatabaseSync, network: Network) {
   db.exec(`PRAGMA application_id = ${ids[network]}`);
 }
 
-export function networkGuard(name: string, table: "sessions" | "pages", stampedAt: number) {
+export function networkGuard(name: string, table: "sessions" | "pages" | "purchases", stampedAt: number) {
   return (db: DatabaseSync, network: Network, version: number) => {
     const networks = db.prepare(`SELECT DISTINCT network FROM ${table} LIMIT 2`).all();
     if (networks.length > 1) throw new Error(`The ${name} file holds rows from both devnet and mainnet`);

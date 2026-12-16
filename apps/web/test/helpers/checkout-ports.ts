@@ -29,6 +29,9 @@ export function checkoutPorts(initial = revealed) {
     requests.push(["POST", `/api/checkout/sessions/${id}/${move}`, body]);
   const get = () => requests.push(["GET", `/api/checkout/sessions/${session.id}`]);
   let session = initial;
+  let id: string | undefined = initial.id;
+  let chosen: "token" | "usdc" | undefined;
+  let secret: string | undefined = "secret";
   let now = 0;
   let tick: (() => void) | undefined;
   let observe: (() => void) | undefined;
@@ -55,7 +58,18 @@ export function checkoutPorts(initial = revealed) {
   };
   const ports: CheckoutPorts = {
     swapsLive: true,
-    wallet: { address: initial.wallet, sign },
+    wallet: {
+      address: initial.wallet,
+      sign,
+      current: () => true,
+      async recover(id) {
+        const ask = { wallet: initial.wallet, payload: JSON.stringify({ action: "recover", id }) };
+        requests.push(["POST", "/api/checkout/pages", ask]);
+        log.push("sign proof");
+        requests.push(["POST", "/api/checkout/pages", { ...ask, message: "challenge", signature: "proof" }]);
+        return { secret: "new" };
+      },
+    },
     clock: {
       now: () => now,
       everySecond(fn) {
@@ -66,7 +80,21 @@ export function checkoutPorts(initial = revealed) {
       },
     },
     cache: {
-      current: () => session,
+      id: () => id,
+      select(next) {
+        id = next;
+      },
+      receipt() {},
+      choice: () => chosen,
+      previous: () => false,
+      facts() {},
+      chooseUsdc() {
+        chosen = "usdc";
+      },
+      saveSecret(_, value) {
+        secret = value;
+      },
+      current: () => (id ? session : undefined),
       watch(fn) {
         observe = fn;
         return () => {
@@ -74,9 +102,13 @@ export function checkoutPorts(initial = revealed) {
         };
       },
       put,
-      secret: () => "secret",
-      forgetSecret() {},
-      chooseToken() {},
+      secret: () => secret,
+      forgetSecret() {
+        secret = undefined;
+      },
+      chooseToken() {
+        chosen = "token";
+      },
       remember() {},
       cancel: async () => {},
       refresh() {
@@ -102,6 +134,22 @@ export function checkoutPorts(initial = revealed) {
       },
     },
     server: {
+      async open(body) {
+        requests.push([
+          "POST",
+          "/api/checkout/sessions",
+          "page" in body ? body : { ...body, source: "direct" },
+        ]);
+        return { session, secret: "secret" };
+      },
+      async keep(id, secret) {
+        post(id, "keep", { secret });
+        return { ...session, state: "kept" };
+      },
+      async keepUsdc(id, secret) {
+        post(id, "keep-usdc", { secret });
+        return { ...session, usdcKept: true };
+      },
       async sellQuote(id, secret) {
         log.push("sell-quote");
         post(id, "sell-quote", { secret });

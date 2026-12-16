@@ -1,14 +1,14 @@
-import type { ReactNode } from "react";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SoldCard } from "@/components/SoldCard";
 import type { CheckoutBar } from "@/components/tokens/CardCheckout";
 import { shortSwapNotice } from "@/components/tokens/ShortSwapNotice";
-import { QUOTE_EXPIRED, SWAP_NOT_LANDED } from "@/components/tokens/useCheckoutChoices";
-import { type SellFor, saleNote } from "@/lib/checkout/sellFor";
-import type { DepositQuote } from "@/lib/checkout/session";
+import { cardChoices } from "@/lib/checkout/cardChoices";
+import type { DepositQuote, PublicSessionView } from "@/lib/checkout/session";
 import { soldSale } from "@/lib/checkout/soldSale";
-import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
+import { journeyScreen } from "@/lib/checkoutRun/journey";
+import type { CheckoutState } from "@/lib/checkoutRun/session";
+import { QUOTE_EXPIRED, SWAP_NOT_LANDED, saleWords } from "@/lib/checkoutRun/words";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import type { Reveal } from "@/lib/flow";
 import { LENDING_OFF } from "@/lib/lendingOn";
@@ -67,32 +67,91 @@ const SALE_FOR_BONK = {
   about: { amount: BigInt(WORTH.amount), decimals: WORTH.decimals },
 };
 
-const bar = (extra: Partial<CheckoutBar> = {}): CheckoutBar => ({
-  canDecide: true,
-  tokenSale: { token: { symbol: "BONK", image: BONK_TOKEN.image }, ...SALE_FOR_BONK.about },
-  forToken: true,
-  noTokenSale: false,
-  keepOffered: true,
-  note: saleNote(BONK_MINT, SALE_FOR_BONK, false),
-  onKeep: noop,
-  onSell: noop,
-  onSellForToken: noop,
-  keepFirst: async () => true,
-  ...extra,
-});
-
 export function CardCheckoutFixture({ name, reveal }: { name: string; reveal: Reveal }) {
   const card = {
     address: reveal.card.address,
     name: reveal.card.name,
     imageUrl: reveal.card.imageUrl ?? null,
   };
-  const receipt = {
+  if (!CARD_CHECKOUT_FIXTURES.includes(name)) return null;
+  const kept = name.startsWith("card-checkout-kept");
+  const selling = name === "card-checkout-selling";
+  const sold = name.startsWith("card-checkout-sold") || name === "card-checkout-done";
+  const usdc = name === "card-checkout-choose-usdc" || name === "card-checkout-kept";
+  const session: PublicSessionView = {
+    kind: "public",
+    id: "checkout",
+    source: "direct",
+    wallet: "player",
+    packs: [reveal.packType],
+    destination: usdc ? null : BONK_MINT,
+    state: sold ? "sold" : kept ? "kept" : "revealed",
+    pack: { code: reveal.packType, price: "25000000", signature: SIGNATURE },
     card,
-    sale: 31_000_000n,
-    saleSignature: SIGNATURE,
-    paid: { amount: 25_000_000n, signature: SIGNATURE },
+    salePending: selling ? SIGNATURE : undefined,
+    sale: sold ? { signature: SIGNATURE, amount: "31000000" } : undefined,
+    swapPending: name === "card-checkout-sold-swapping" ? SWAP : undefined,
+    swap:
+      name === "card-checkout-done"
+        ? { signature: SWAP, mint: BONK_MINT, amount: "163398765432", decimals: 5 }
+        : undefined,
+    rehearsedSwap:
+      name === "card-checkout-sold-devnet"
+        ? { mint: BONK_MINT, ...checkoutWorth, rehearsed: true }
+        : undefined,
+    usdcKept:
+      name === "card-checkout-sold-usdc" || name === "card-checkout-sold-usdc-left" ? true : undefined,
   };
+  const short = name === "card-checkout-sold-short";
+  const quoted = short || name === "card-checkout-sold-quote";
+  const shown = 180_000_000_000n;
+  const state: CheckoutState = {
+    seconds: quoted ? QUOTE.validForSecs : undefined,
+    approved: short ? 1 : undefined,
+    pressed: short
+      ? { symbol: BONK.symbol, buyback: QUOTE.inAmount, about: { amount: shown, decimals: BONK.decimals } }
+      : undefined,
+    session,
+    twoApprovals: name === "card-checkout-choose-two-approvals",
+    quoted: quoted || name === "card-checkout-sold-no-quote" || name === "card-checkout-sold-not-landed",
+    quote: quoted
+      ? {
+          session,
+          id: 1,
+          expires: Date.now() + QUOTE.validForSecs * 1000,
+          transaction: new Uint8Array(),
+          quote: { ...QUOTE, validUntil: 100n },
+        }
+      : undefined,
+    notice: short
+      ? { pays: QUOTE.outAmount, shown, decimals: BONK.decimals }
+      : name === "card-checkout-sold-no-quote"
+        ? QUOTE_EXPIRED
+        : name === "card-checkout-sold-not-landed"
+          ? SWAP_NOT_LANDED
+          : undefined,
+  };
+  const journey = journeyScreen({
+    session,
+    holdsSecret: true,
+    cardHeld: true,
+    buyback: 31_000_000n,
+    swapsLive: !name.endsWith("-devnet"),
+  });
+  const choices = cardChoices(journey, card.address);
+  const chosen = name === "card-checkout-sold-usdc" ? "usdc" : selling || sold ? "token" : undefined;
+  const words = saleWords({
+    ...state,
+    choices,
+    settled: true,
+    secret: true,
+    finding: false,
+    chosen,
+    offer:
+      usdc || sold || name === "card-checkout-choose-no-route"
+        ? undefined
+        : { ...SALE_FOR_BONK, image: BONK_TOKEN.image },
+  });
   const BONK_ORIGIN = {
     token: BONK_TOKEN,
     worth: WORTH,
@@ -111,12 +170,14 @@ export function CardCheckoutFixture({ name, reveal }: { name: string; reveal: Re
       />
     </InspectionFixture>
   );
-  const sold = (
-    journey: JourneyScreen,
-    quote?: typeof QUOTE,
-    notice?: ReactNode,
-    chosen: SellFor = "token",
-  ) => (
+  if (!sold)
+    return owned(
+      choices.kind === "own"
+        ? undefined
+        : { ...words.bar, onKeep: noop, onSell: noop, onSellForToken: noop, keepFirst: async () => true },
+      name === "card-checkout-choose-usdc" ? null : BONK_ORIGIN,
+    );
+  return (
     <div className="page">
       <SiteHeader />
       <SoldCard
@@ -124,88 +185,18 @@ export function CardCheckoutFixture({ name, reveal }: { name: string; reveal: Re
         name={card.name}
         imageUrl={reveal.card.imageUrl}
         token={BONK_TOKEN}
-        sale={soldSale({
-          journey,
-          chosen,
-          token: BONK_TOKEN,
-        })}
+        sale={soldSale({ journey, chosen, token: BONK_TOKEN })}
         swap={{
           ...BONK,
           image: BONK_TOKEN.image,
-          quote,
-          busy: undefined,
-          notice,
-          paused: false,
+          ...words.swap,
+          notice:
+            typeof words.notice === "object"
+              ? shortSwapNotice({ ...words.notice, token: BONK_TOKEN })
+              : words.notice,
           on: { quote: noop, swap: noop, keepUsdc: noop },
         }}
       />
     </div>
   );
-  switch (name) {
-    case "card-checkout-choose-devnet":
-    case "card-checkout-choose":
-      return owned(bar());
-    case "card-checkout-choose-two-approvals":
-      return owned(bar({ note: saleNote(BONK_MINT, SALE_FOR_BONK, true) }));
-    case "card-checkout-choose-usdc":
-      return owned(
-        bar({ tokenSale: undefined, forToken: false, note: saleNote(null, undefined, false) }),
-        null,
-      );
-    case "card-checkout-choose-no-route":
-      return owned(
-        bar({ tokenSale: undefined, noTokenSale: true, note: saleNote(BONK_MINT, undefined, false) }),
-      );
-    case "card-checkout-selling":
-      return owned(bar({ canDecide: false, busy: "selling", intent: "token" }));
-    case "card-checkout-sold-quote":
-      return sold({ kind: "swap", ...receipt, canDecide: true, usdcKept: false }, QUOTE);
-    case "card-checkout-sold-no-quote":
-      return sold({ kind: "swap", ...receipt, canDecide: true, usdcKept: false }, undefined, QUOTE_EXPIRED);
-    case "card-checkout-sold-short":
-      return sold(
-        { kind: "swap", ...receipt, canDecide: true, usdcKept: false },
-        QUOTE,
-        shortSwapNotice({
-          pays: 163_412_300_000n,
-          shown: 180_000_000_000n,
-          decimals: BONK.decimals,
-          token: BONK_TOKEN,
-        }),
-      );
-    case "card-checkout-sold-not-landed":
-      return sold({ kind: "swap", ...receipt, canDecide: true, usdcKept: false }, undefined, SWAP_NOT_LANDED);
-    case "card-checkout-sold-devnet":
-      return sold({
-        kind: "done",
-        ending: "swapped",
-        ...receipt,
-        swap: { ...SALE_FOR_BONK.about, rehearsed: true },
-      });
-    case "card-checkout-sold-usdc":
-      return sold(
-        { kind: "swap", ...receipt, canDecide: true, usdcKept: true },
-        undefined,
-        undefined,
-        "usdc",
-      );
-    case "card-checkout-sold-swapping":
-      return sold({ kind: "swapping", ...receipt });
-    case "card-checkout-sold-usdc-left":
-      return sold({ kind: "swap", ...receipt, canDecide: true, usdcKept: true });
-    case "card-checkout-kept":
-      return owned();
-    case "card-checkout-kept-token-devnet":
-    case "card-checkout-kept-token":
-      return owned(bar({ keepOffered: false }));
-    case "card-checkout-done":
-      return sold({
-        kind: "done",
-        ending: "swapped",
-        ...receipt,
-        swap: { signature: SWAP, amount: 163_398_765_432n, decimals: 5 },
-      });
-    default:
-      return null;
-  }
 }

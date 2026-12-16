@@ -22,6 +22,30 @@ The record is one SQLite file per network (`node:sqlite`), opened in exclusive m
 - Collector Crypt gives no promise that a repeated `openPack` awards once. It did in every case we tried on devnet; the server waits 30 seconds before repeating a call it never heard back from.
 - The operator cannot open the purchase file while the server runs. Commands (adopt a payment found on chain, record a refund, write off) go through `scripts/purchase-admin.ts` and the folder named by `PURCHASE_ADMIN_DIR`.
 
+## Opening and rolling back a version 1 purchase file
+
+The server checks the complete schema and every Purchase's network read-only before
+opening the file for writes. An unknown schema, a mixed file or a conflicting
+network stops the open. The owner selects exclusive locking, WAL and full sync,
+reads the version and takes an exclusive transaction before adoption.
+
+Version 1 covers the historical trigger sets and additions to the same tables.
+Before adoption the server saves a verified snapshot including committed WAL
+frames at `<file>.v1.<UTC timestamp>.bak`. The server syncs the snapshot before
+publishing it and syncs the parent directory before starting adoption. Each retry
+takes a fresh snapshot because another build may have recorded payments in between.
+One transaction brings known earlier schemas up to date, preserves `issued_sales`
+records and stamps SQLite's `application_id` with KASD for devnet or KASM for mainnet.
+The server leaves a complete trigger set alone and refuses a missing trigger unless
+the entire schema matches a known earlier version 1 layout. An empty file
+takes the server's network. The table format remains readable at version 1.
+
+To roll back, stop the server and start the previous version 1 build on the same
+file and network. No SQL is needed. That build refreshes its triggers and ignores
+the stamp, so verify the configured network even for an empty file. Keep the
+current file. Restoring the snapshot could discard payments accepted since
+adoption. Restarting the current build checks the stamp and rows again.
+
 ## How to verify
 
-From `apps/web`: `pnpm exec vitest run test/purchase-store.test.ts test/pack-tx.test.ts test/purchase-chain-proof.test.ts test/purchase-settle.test.ts test/pack-routes.test.ts test/rip-server-flow.test.ts`. Live on devnet, with a server started with `PURCHASE_DB_FILE` set and a funded throwaway key file: `BASE_URL=http://localhost:<port> WALLET_KEY_FILE=<file> pnpm exec tsx scripts/check-server-settle.ts pay` (then `refuse`, `second-device`; `pay-only` and `await-card <id>` around a restart with `PURCHASE_OPENER=off`; `expire` with `PURCHASE_FORWARD=off`), and `node scripts/check-settle-second-browser.mjs` for a fresh browser profile.
+From `apps/web`: `pnpm exec vitest run test/purchase-record-file.test.ts test/purchase-store.test.ts test/pack-tx.test.ts test/purchase-chain-proof.test.ts test/purchase-settle.test.ts test/pack-routes.test.ts test/rip-server-flow.test.ts`. Live on devnet, with a server started with `PURCHASE_DB_FILE` set and a funded throwaway key file: `BASE_URL=http://localhost:<port> WALLET_KEY_FILE=<file> pnpm exec tsx scripts/check-server-settle.ts pay` (then `refuse`, `second-device`; `pay-only` and `await-card <id>` around a restart with `PURCHASE_OPENER=off`; `expire` with `PURCHASE_FORWARD=off`), and `node scripts/check-settle-second-browser.mjs` for a fresh browser profile.

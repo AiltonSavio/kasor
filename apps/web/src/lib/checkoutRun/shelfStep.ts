@@ -1,6 +1,6 @@
+import type { CheckoutCard, PublicSessionView } from "../checkout/session";
 import { UNCONFIRMED } from "../flow";
-import type { CheckoutCard, PublicSessionView } from "./session";
-import { TIMED_OUT } from "./tokenJourney";
+import { TIMED_OUT } from "./journey";
 
 /**
  * What the token page does with the checkout named in its address: `wait` shows the rip's wait over the page until the
