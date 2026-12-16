@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { lastLoan } from "../src/lib/loanRef";
-import { loadBet, type StoredBet, saveBet } from "../src/lib/predict/store";
 import { loadLoanReceipt, saveLoanReceipt } from "../src/lib/receipts";
 import { closeTrade, loadTrade, openSimulatedTrade, saveTrade } from "../src/lib/trade";
 
@@ -34,27 +33,18 @@ const longOn = (ref: typeof first) =>
     entryPrice: 71_480_000n,
     now: Number(ref.loanNumber) * 1_000_000,
   });
-const betOn = (ref: typeof first): StoredBet => ({
-  kind: "failed",
-  card,
-  loanNumber: ref.loanNumber,
-  owner: "D3nV",
-  message: "x",
-});
-
 describe("a Card reused for a second Loan", () => {
-  it("the second Loan finds its own bet and not the first Loan's trade", () => {
+  it("the second Loan finds only its own trade", () => {
     saveTrade(closeTrade(longOn(first), 71_000_000n, 2));
-    saveBet(betOn(second));
     expect(loadTrade(second)).toBeUndefined();
-    expect(loadBet(second)?.loanNumber).toBe(57n);
+    saveTrade(longOn(second));
+    expect(loadTrade(second)).toMatchObject({ status: "open", loanNumber: 57n });
     expect(loadTrade(first)?.status).toBe("closed");
-    expect(loadBet(first)).toBeUndefined();
   });
 
   it("the Card's last Loan is the one a closed Card's screen describes", () => {
     saveTrade(longOn(first));
-    saveBet(betOn(second));
+    saveTrade(longOn(second));
     expect(lastLoan(card)).toEqual({ card, loanNumber: second.loanNumber });
   });
 

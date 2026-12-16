@@ -6,12 +6,12 @@ use crate::errors::{check, KasorError};
 use crate::instructions::split_delivery::{
     check_answer, check_late, check_quote, finish_decision, reimburse_pool_address, split_signs,
 };
-use crate::pnft_asset::require_plain_wallet;
-use crate::quote::{QuoteArgs, PNFT_SETTLE_MEMO_MAX_LEN};
+use crate::quote::{QuoteArgs, SHARED_PACKET_MEMO_MAX_LEN};
 use crate::state::{
     Config, PackSplit, SplitConfig, CONFIG_SEED, PACK_SPLIT_SEED, SPLIT_CONFIG_SEED,
     SPLIT_RESERVE_SEED,
 };
+use crate::tokens::require_plain_wallet;
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::sysvar::instructions as instructions_sysvar;
 use anchor_spl::token::{Mint, Token, TokenAccount};
@@ -81,7 +81,7 @@ pub fn confirm_delivery_compressed_handler<'info>(
     let now = check_answer(&a.split, &a.split_config, answer, &a.winner.key())?;
     if let Some(quote) = &quote {
         check!(
-            quote.memo.len() <= PNFT_SETTLE_MEMO_MAX_LEN,
+            quote.memo.len() <= SHARED_PACKET_MEMO_MAX_LEN,
             KasorError::MemoTooLong
         );
     }

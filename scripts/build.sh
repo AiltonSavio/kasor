@@ -7,9 +7,15 @@ export PATH="$HOME/.local/share/solana/install/active_release/bin:$HOME/.cargo/b
 # and the .so differs from machine to machine.
 CARGO_HOME="$(readlink -f "${CARGO_HOME:-$HOME/.cargo}")"
 export CARGO_HOME
-cargo build-sbf --tools-version v1.58 --arch v3 --manifest-path programs/kasor/Cargo.toml --sbf-out-dir target/deploy
+# The one build recipe. SBPF_ARCH, SBF_OUT_DIR and SBF_ARGS exist for size.sh's variants; a deploy sets none of them.
+read -ra sbf_args <<<"${SBF_ARGS:-}"
+sbf() {
+  cargo build-sbf --tools-version v1.58 --arch "${SBPF_ARCH:-v3}" --manifest-path "programs/$1/Cargo.toml" \
+    --sbf-out-dir "${SBF_OUT_DIR:-target/deploy}" "${sbf_args[@]}"
+}
+sbf kasor
 [ "${1:-}" = --program-only ] && exit 0
-cargo build-sbf --tools-version v1.58 --arch v3 --manifest-path programs/cc_stub/Cargo.toml --sbf-out-dir target/deploy
-cargo build-sbf --tools-version v1.58 --arch v3 --manifest-path programs/cpi_relay/Cargo.toml --sbf-out-dir target/deploy
+sbf cc_stub
+sbf cpi_relay
 mkdir -p target/idl
 anchor idl build --program-name kasor --out target/idl/kasor.json

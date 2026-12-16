@@ -9,7 +9,7 @@ export type CollectionTotals = {
   value: bigint;
   /** What the wallet owes, only when one of its Cards carries a Loan. */
   owed?: bigint;
-  /** The summed profit and loss, only when the wallet has a perp or a bet. */
+  /** The summed profit and loss, only when the wallet has a perp. */
   positions?: bigint;
   /** One line per shelf, in the shelves' order. */
   byToken: TokenGroup[];
@@ -23,7 +23,7 @@ export function collectionTotals({
   shelves: readonly Shelf[];
 }): CollectionTotals {
   const { totals } = buildSections([...rows]);
-  const owes = rows.some((r) => r.kind !== "loose-bet" && r.owed !== undefined);
+  const owes = rows.some((r) => r.owed !== undefined);
   const holds = rows.some((r) => r.kind !== "owned");
   return {
     value: totals.cards,

@@ -182,3 +182,17 @@ describe("a wallet chosen or let go while the app is open", () => {
     expect(nextFirstPaint()).toBe("none");
   });
 });
+
+it("clears stored bets on load and keeps trades and Loan references", async () => {
+  const bets = [
+    "kasor:pm-devnet:card:7",
+    "kasor:pm-mainnet:card:9",
+    "kasor:prediction:card:8",
+    "kasor:world-sim:owner",
+  ];
+  const keep = ["kasor:simulated-trade:card:7", "kasor:last-loan:card", "unrelated"];
+  for (const key of [...bets, ...keep]) localStorage.setItem(key, "data");
+  await load("dev");
+  for (const key of bets) expect(localStorage.getItem(key)).toBeNull();
+  for (const key of keep) expect(localStorage.getItem(key)).toBe("data");
+});

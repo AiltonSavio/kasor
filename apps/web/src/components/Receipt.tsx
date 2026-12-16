@@ -1,23 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { type ReactNode, useState } from "react";
-import { NETWORK } from "@/lib/config";
 import { explorerTxUrl } from "@/lib/explorer";
 import { formatCents } from "@/lib/money";
-import type { BetRead } from "@/lib/predict/betRead";
-import { betOutcome } from "@/lib/predict/outcome";
-import { betSummary, type StoredBet } from "@/lib/predict/store";
-import { receiptBetResult } from "@/lib/predict/words";
-import {
-  contractCents,
-  resultTone,
-  shortName,
-  signedResult,
-  tradeResult,
-  tradeTitle,
-} from "@/lib/receiptText";
-import { betPath } from "@/lib/routes";
+import { resultTone, shortName, signedResult, tradeResult, tradeTitle } from "@/lib/receiptText";
 import { SIMULATED_TAG } from "@/lib/simulated";
 import type { SimulatedTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
@@ -27,8 +13,6 @@ import { CardImage } from "./CardImage";
 import { SaleSeal } from "./Seal";
 
 export const PRACTICE_TRADE_LINE = "Practice result: not paid or taken from your wallet.";
-export const PRACTICE_BET_LINE = "Practice bet: not paid to your wallet.";
-export const PRACTICE_LOST_BET_LINE = "Practice bet: nothing was taken from your wallet.";
 
 export type Tone = "profit" | "loss";
 
@@ -104,77 +88,13 @@ export function TradeSection({ trade }: { trade: SimulatedTrade }) {
   );
 }
 
-export function BetSection({
-  bet,
-  read,
-  practice,
-}: {
-  bet: StoredBet;
-  read: BetRead | undefined;
-  practice: boolean;
-}) {
-  if (bet.kind === "failed") {
-    return (
-      <section className="rcpt-group rcpt-section">
-        <h2 className="rcpt-head">Your bet</h2>
-        <p className="rcpt-text">{bet.message}</p>
-      </section>
-    );
-  }
-  const summary = betSummary(bet);
-  const outcome = betOutcome(bet);
-  const entry = read?.figures.entryPriceUsd;
-  const result = read
-    ? receiptBetResult(read.state, formatCents, bet.kind === "stand-in")
-    : { value: "Reading…" };
-  const rows: Row[] = [{ label: "Stake", value: formatCents(summary.amount) }];
-  if (entry !== null && entry !== undefined) rows.push({ label: "Entry price", value: contractCents(entry) });
-  rows.push({ label: "Result", ...result });
-  return (
-    <ReceiptSection
-      title="Your bet"
-      practice={practice}
-      lead={
-        <p className="rcpt-lead rcpt-bet">
-          <span className={`rcpt-pick ${outcome.tone}`}>{outcome.label}</span>
-          <span>{summary.title}</span>
-        </p>
-      }
-      rows={rows}
-      after={
-        <Link className="rcpt-link" href={betPath(bet)}>
-          Follow your bet <span aria-hidden="true">›</span>
-        </Link>
-      }
-    />
-  );
-}
-
-export function receiptTail(input: {
-  trade?: SimulatedTrade;
-  bet?: StoredBet;
-  read?: BetRead;
-  devnet?: boolean;
-}): ReceiptTail | undefined {
-  const devnet = input.devnet ?? NETWORK === "devnet";
+export function receiptTail(input: { trade?: SimulatedTrade }): ReceiptTail | undefined {
   if (input.trade) {
     return {
       section: <TradeSection trade={input.trade} />,
       note: input.trade.simulated ? PRACTICE_TRADE_LINE : undefined,
     };
   }
-  if (input.bet) {
-    const practice = devnet && input.bet.kind === "stand-in";
-    return {
-      section: <BetSection bet={input.bet} read={input.read} practice={practice} />,
-      note: practice
-        ? input.read?.state.kind === "lost"
-          ? PRACTICE_LOST_BET_LINE
-          : PRACTICE_BET_LINE
-        : undefined,
-    };
-  }
-  return undefined;
 }
 
 function Name({ name }: { name: string }) {

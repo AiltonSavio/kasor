@@ -1,3 +1,4 @@
+// @ts-check
 // A local devnet server with an isolated CHECKOUT_DB_FILE and CoinGecko configured.
 // Creates a throwaway owner, publishes, tests clean visits and unpublishes. Set BUY_DEVNET=1 to buy and Keep one Pack.
 
@@ -5,24 +6,35 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { createKeyPairFromPrivateKeyBytes, getAddressFromPublicKey } from "@solana/kit";
 import sharp from "sharp";
-import { attachTab, openTab, STORIES_SEEN, startChromium, WITH_MOUSE } from "./cdp.mjs";
+import {
+  attachTab,
+  fundDemoWallet,
+  openTab,
+  press,
+  requireBaseUrl,
+  STORIES_SEEN,
+  startChromium,
+  WITH_MOUSE,
+} from "./cdp.mjs";
 
-const base = process.env.BASE_URL ?? "http://127.0.0.1:3196";
+const buy = process.env.BUY_DEVNET === "1";
+const base = buy ? requireBaseUrl(process.env.BASE_URL) : (process.env.BASE_URL ?? "http://127.0.0.1:3196");
 assert.match(base, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
 const mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
-const buy = process.env.BUY_DEVNET === "1";
+/** @param {{price:number}} p */
 const usable = (p) => p.price <= 50;
 async function catalogue() {
-  const url = base + "/api/tokens/" + mint + "/packs";
+  const url = `${base}/api/tokens/${mint}/packs`;
   const deadline = Date.now() + 30000;
   for (;;) {
     const response = await fetch(url);
-    assert(response.ok, "Cannot load Packs: HTTP " + response.status);
+    assert(response.ok, `Cannot load Packs: HTTP ${response.status}`);
     const data = await response.json();
     if (data.packs.some(usable) || Date.now() >= deadline) return data;
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
 }
+/** @type {{swapsLive:boolean,packs:{price:number,code:string,name:string,franchise:{label:string}}[]}} */
 const catalogueResponse = await catalogue();
 assert.equal(catalogueResponse.swapsLive, false);
 const pack = catalogueResponse.packs.filter(usable).sort((a, b) => a.price - b.price)[0];
@@ -41,17 +53,18 @@ const isolatedTab = `if (location.origin === ${JSON.stringify(base)} && window =
   ${STORIES_SEEN}
 }`;
 const seed = JSON.stringify(Array.from(crypto.getRandomValues(new Uint8Array(32))));
+/** @param {{action:string,id?:string,[key:string]:unknown}} input */
 async function legacyDesign(input) {
   const pair = await createKeyPairFromPrivateKeyBytes(Uint8Array.from(JSON.parse(seed)));
   const wallet = await getAddressFromPublicKey(pair.publicKey);
   const payload = JSON.stringify(input);
   const post = async (proof = {}) => {
-    const response = await fetch(base + "/api/checkout/pages", {
+    const response = await fetch(`${base}/api/checkout/pages`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: base },
       body: JSON.stringify({ wallet, payload, ...proof }),
     });
-    assert(response.ok, "Legacy fixture " + input.action + " returned " + response.status);
+    assert(response.ok, `Legacy fixture ${input.action} returned ${response.status}`);
     return response.json();
   };
   const { message } = await post();
@@ -72,9 +85,13 @@ if (location.origin === ${JSON.stringify(base)} && window === top && localStorag
   sessionStorage.setItem("kasor:wallet", "demo");
   sessionStorage.setItem("kasor:demo-wallet", '${seed}');
 }`;
+/**
+ * @param {import("./cdp.mjs").Tab} t
+ * @param {string} expression
+ */
 const expectPage = async (t, expression, timeout = 45000) => {
-  if (!(await t.waitFor("!!(" + expression + ")", timeout)))
-    assert.fail(expression + " " + JSON.stringify(await t.read()).slice(-1800));
+  if (!(await t.waitFor(`!!(${expression})`, timeout)))
+    assert.fail(`${expression} ${JSON.stringify(await t.read()).slice(-1800)}`);
 };
 
 const creator = await startChromium({ name: "creator" });
@@ -82,23 +99,26 @@ const site = createServer();
 let member;
 try {
   const tab = await openTab(creator.cdpUrl, "about:blank");
-  const { js, send, button } = tab;
-  const click = async (label) => {
-    await expectPage(tab, button(label));
-    await js(button(label) + ".click()");
-  };
+  const { js, send } = tab;
+  /** @param {string} label */
+  const click = (label) => press(tab, label, { wait: (expression) => expectPage(tab, expression) });
   await send("Page.addScriptToEvaluateOnNewDocument", {
     source: `${ownerSetupScript}
  Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>{window.copied=text}}});`,
   });
-  await send("Page.navigate", { url: base + "/token-pack/preview" });
+  await send("Page.navigate", { url: `${base}/token-pack/preview` });
   await expectPage(tab, 'document.querySelector("[name=mint]:enabled")');
+  /** @param {string} id */
   const totals = async (id) => {
     const from = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
     const to = new Date().toISOString().slice(0, 10);
     const { rows } = await legacyDesign({ action: "report", id, from, to });
-    return Object.fromEntries(rows.map((row) => [row.source, row]));
+    return Object.fromEntries(rows.map(/** @param {{source:string}} row */ (row) => [row.source, row]));
   };
+  /**
+   * @param {string} name
+   * @param {string} text
+   */
   const fill = async (name, text) => {
     await js(`document.querySelector('[name="${name}"]').select()`);
     await send("Input.insertText", { text });
@@ -139,7 +159,7 @@ try {
       ground: "#101010",
       finish: "Poster",
       layout: "Gallery",
-      logo: "data:image/webp;base64," + logo.toString("base64"),
+      logo: `data:image/webp;base64,${logo.toString("base64")}`,
       background: "",
       wrapper: "",
       packs: [pack.code],
@@ -150,33 +170,50 @@ try {
   assert.equal(old.draft.finish, "Poster");
   if (phone) await checkOwnerOnPhone(phone);
   const reopen = async () => {
-    await send("Page.navigate", { url: base + "/token-pack/pages" });
+    await send("Page.navigate", { url: `${base}/token-pack/pages` });
     await openDraft(tab, click);
   };
+  /** @type {string[]} */
   const verdictReads = [];
-  tab.on(({method,params})=>{
-    if(method==="Network.requestWillBeSent" && params.request.url===base+"/api/tokens/"+mint+"/packs") verdictReads.push(params.request.url);
+  tab.on(({ method, params }) => {
+    if (method === "Network.requestWillBeSent" && params.request.url === `${base}/api/tokens/${mint}/packs`)
+      verdictReads.push(params.request.url);
   });
   await send("Network.enable");
   await reopen();
-  await expectPage(tab, 'document.querySelector(".studio-packs input:enabled") && document.querySelector(".creator-tools button.primary:enabled")');
-  assert(await js('!document.querySelector(".studio-packs :disabled") && !/unavailable|can.t be offered/i.test(document.querySelector("#studio-inputs").innerText)'));
-  assert.deepEqual(verdictReads,[]);
+  await expectPage(
+    tab,
+    'document.querySelector(".studio-packs input:enabled") && document.querySelector(".creator-tools button.primary:enabled")',
+  );
+  assert(
+    await js(
+      '!document.querySelector(".studio-packs :disabled") && !/unavailable|can.t be offered/i.test(document.querySelector("#studio-inputs").innerText)',
+    ),
+  );
+  assert.deepEqual(verdictReads, []);
   console.log("PASS every Pack selectable without Player verdicts");
   const publishedList = async () => {
-    await expectPage(tab, `location.pathname==="/token-pack/pages" && !location.search && !document.querySelector(".studio-grid") && document.querySelector('.token-card[data-live=true] .token-card-head a[href*="${mint}"]') && document.querySelector('.token-card[data-live=true] .page-actions button:enabled')`);
+    await expectPage(
+      tab,
+      `location.pathname==="/token-pack/pages" && !location.search && !document.querySelector(".studio-grid") && document.querySelector('.token-card[data-live=true] .token-card-head a[href*="${mint}"]') && document.querySelector('.token-card[data-live=true] .page-actions button:enabled')`,
+    );
     await click("Edit");
-    await expectPage(tab,'document.querySelector(".studio-grid")');
-    if(await js("innerWidth<=800")) await click("Edit page");
+    await expectPage(tab, 'document.querySelector(".studio-grid")');
+    if (await js("innerWidth<=800")) await click("Edit page");
   };
   member = await startChromium({ name: "community", args: [WITH_MOUSE] });
+  const memberUrl = member.cdpUrl;
   const sizes = [
     [360, 640],
     [390, 844],
     [1440, 900],
   ];
+  /**
+   * @param {number} width
+   * @param {number} height
+   */
   const memberTab = async (width, height) => {
-    const reader = await openTab(member.cdpUrl, "about:blank");
+    const reader = await openTab(memberUrl, "about:blank");
     await reader.send("Emulation.setDeviceMetricsOverride", {
       width,
       height,
@@ -185,16 +222,21 @@ try {
     });
     return reader;
   };
+  /**
+   * @param {string} phase
+   * @param {boolean} customized
+   */
   const discovery = async (phase, customized) => {
     for (const [width, height] of sizes) {
       const reader = await memberTab(width, height);
+      /** @type {string[]} */
       const previews = [];
       await reader.send("Network.enable");
       reader.on(({ method, params }) => {
-        if (method === "Network.requestWillBeSent" && params.request.url === base + "/api/split/open")
+        if (method === "Network.requestWillBeSent" && params.request.url === `${base}/api/split/open`)
           previews.push(params.request.url);
       });
-      await reader.send("Page.navigate", { url: base + "/" });
+      await reader.send("Page.navigate", { url: `${base}/` });
       await expectPage(
         reader,
         'document.body.innerText.includes("No trends to show") || document.body.innerText.includes("Trending on Solana")',
@@ -208,12 +250,12 @@ try {
         );
       }`);
       await expectPage(reader, 'document.querySelector("main button.rip")');
-      assert.equal(await reader.js("location.href"), base + "/?token=" + mint);
+      assert.equal(await reader.js("location.href"), `${base}/?token=${mint}`);
       // Rip runs on this page: it is a button, never a link to a second page.
       assert.equal(await reader.js('document.querySelector("a.rip")'), null);
       assert.equal(
         await reader.js('document.querySelector(".pack-title-link").search'),
-        "?token=" + mint + "&pack=" + pack.code + "&details=1",
+        `?token=${mint}&pack=${pack.code}&details=1`,
       );
       const text = (await reader.read()).text;
       assert.match(text, /Rip · \$[0-9]/);
@@ -228,6 +270,7 @@ try {
       );
       assert.equal(await reader.js(`!!document.querySelector('a[href*="/split?"]')`), false);
       assert.deepEqual(previews, []);
+      /** @type {string[]} */
       const promoted = await reader.js(
         `[...document.links].map(a => new URL(a.href).searchParams.get("token")).filter(Boolean)`,
       );
@@ -253,15 +296,17 @@ try {
     res.setHeader("content-type", "text/html");
     res.end(html);
   });
-  await new Promise((resolve) => site.listen(sitePort, "127.0.0.1", resolve));
-  const host = `http://127.0.0.1:${site.address().port}`;
-  assert.equal(href, base + "/?token=" + mint);
-  const current = async () => (await fetch(base + "/api/checkout/pages?mint=" + mint)).json();
+  await new Promise((resolve) => site.listen(sitePort, "127.0.0.1", () => resolve(undefined)));
+  const address = site.address();
+  assert(address && typeof address !== "string");
+  const host = `http://127.0.0.1:${address.port}`;
+  assert.equal(href, `${base}/?token=${mint}`);
+  const current = async () => (await fetch(`${base}/api/checkout/pages?mint=${mint}`)).json();
   const published = await current();
-  const legacy = base + "/token-pack/" + published.id + "?source=button";
+  const legacy = `${base}/token-pack/${published.id}?source=button`;
   await checkLaunchers(host, href, member.cdpUrl, phone ?? creator.cdpUrl);
   for (const width of [360, 390, 1440]) {
-    const t = await openTab(member.cdpUrl, "about:blank");
+    const t = await openTab(memberUrl, "about:blank");
     await t.send("Emulation.setDeviceMetricsOverride", {
       width,
       height: width === 360 ? 640 : width === 390 ? 844 : 900,
@@ -273,7 +318,7 @@ try {
       await t.send("Emulation.setEmulatedMedia", {
         features: [{ name: "prefers-reduced-motion", value: "reduce" }],
       });
-    await t.send("Page.navigate", { url: width < 500 ? href + "&ref=riverclub" : host });
+    await t.send("Page.navigate", { url: width < 500 ? `${href}&ref=riverclub` : host });
     if (width === 1440) {
       await expectPage(t, 'document.querySelector("a")');
       await t.js('document.querySelector("a").click()');
@@ -293,8 +338,14 @@ try {
       "https://x.com/river",
       "https://t.me/river",
     ]);
-    assert.equal(await t.js('document.querySelector(".selected .pack-face text")?.textContent'),"RIVER CLUB");
-    assert.equal(await t.js('document.querySelector(".selected .pack-face image")?.getAttribute("href")'),old.draft.logo);
+    assert.equal(
+      await t.js('document.querySelector(".selected .pack-face text")?.textContent'),
+      "RIVER CLUB",
+    );
+    assert.equal(
+      await t.js('document.querySelector(".selected .pack-face image")?.getAttribute("href")'),
+      old.draft.logo,
+    );
     const storefront = (await t.read()).text;
     assert(await t.js("document.documentElement.scrollWidth<=innerWidth+1"), "storefront overflow");
     const image = await t.js("document.querySelector('meta[property=\"og:image\"]')?.content");
@@ -308,7 +359,7 @@ try {
       text,
       /Unofficial community Pack|Welcome to the river|Pack Split|Borrow|Rip again|Suggested payment/i,
     );
-    for (const word of ["Connect wallet"]) assert.ok(text.includes(word), word + " " + text);
+    for (const word of ["Connect wallet"]) assert.ok(text.includes(word), `${word} ${text}`);
     assert.ok(!/collector\s+crypt/i.test(text), "the vault is named on the page");
     assert.ok(await t.js("document.documentElement.scrollWidth<=innerWidth+1"), "horizontal overflow");
 
@@ -331,16 +382,15 @@ try {
       console.log("PASS two link visits and four button visits");
     }
     if (buy && width === 1440) {
+      /** @type {{checkout:string,ref:string}[]} */
       const reservations = [];
       await t.send("Network.enable");
       t.on(({ method, params }) => {
-        if (method === "Network.requestWillBeSent" && params.request.url === base + "/api/cc/generatePack")
+        if (method === "Network.requestWillBeSent" && params.request.url === `${base}/api/cc/generatePack`)
           reservations.push(JSON.parse(params.request.postData));
       });
-      const press = async (label) => {
-        await expectPage(t, t.button(label), 120000);
-        await t.js("(" + t.button(label) + ").click()");
-      };
+      /** @param {string} expression */
+      const wait = (expression, ms = 120000) => expectPage(t, expression, ms);
       await t.js(`{
         const request = window.fetch;
         window.fetch = async (...args) => {
@@ -349,12 +399,11 @@ try {
           return response;
         };
       }`);
-      await press("Try with a demo wallet");
-      await expectPage(t, "window.dripped === 200", 120000);
+      await fundDemoWallet(t, wait);
       console.log("Buying", pack.code, "from the embedded button");
       // The starter funds can land after the drip answers: a refusal for USDC is tried again.
       for (let n = 0; ; n++) {
-        await press("Rip · $" + pack.price);
+        await press(t, `Rip · $${pack.price}`, { wait });
         // The scene opens once the payment is confirmed: reserving, the approval and devnet's confirmation come first.
         await expectPage(
           t,
@@ -369,13 +418,13 @@ try {
       // The rip lands on the Card's screen, which offers the checkout's choices.
       const keep =
         '[...document.querySelectorAll(".owned-sale .btn")].find((b) => b.innerText.trim() === "Keep" && !b.disabled)';
-      await expectPage(t, t.button("Skip") + " || " + keep, 150000);
-      await t.js("(" + t.button("Skip") + ")?.click()");
+      await expectPage(t, `${t.button("Skip")} || ${keep}`, 150000);
+      await t.js(`(${t.button("Skip")})?.click()`);
       await expectPage(t, keep, 120000);
       const session = await t.js("new URLSearchParams(location.search).get('session')");
       assert.match(session, /^[a-f0-9]{32}$/);
       const read = async () =>
-        (await (await fetch(base + "/api/checkout/sessions/" + session)).json()).session;
+        (await (await fetch(`${base}/api/checkout/sessions/${session}`)).json()).session;
       const revealed = await read();
       assert.equal(revealed.state, "revealed");
       assert.equal(revealed.pack.code, pack.code);
@@ -384,7 +433,7 @@ try {
       await expectPage(tab, 'document.body.innerText.includes("Unpublished")');
       await t.send("Page.reload", { ignoreCache: true });
       await expectPage(t, keep, 120000);
-      await t.js("(" + keep + ").click()");
+      await t.js(`(${keep}).click()`);
       await expectPage(t, 'location.pathname === "/cards"');
       const kept = await read();
       assert.equal(kept.state, "kept");
@@ -436,7 +485,7 @@ try {
         [390, 844],
         [1440, 900],
       ]) {
-        const reader = await openTab(member.cdpUrl, "about:blank");
+        const reader = await openTab(memberUrl, "about:blank");
         await reader.send("Emulation.setDeviceMetricsOverride", {
           width,
           height,
@@ -444,16 +493,16 @@ try {
           deviceScaleFactor: 1,
         });
         await reader.send("Page.navigate", {
-          url: width === 360 ? legacy : width === 390 ? base + "/tokens/" + mint : href,
+          url: width === 360 ? legacy : width === 390 ? `${base}/tokens/${mint}` : href,
         });
         await expectPage(
           reader,
           `!document.querySelector(".community-choices,.community-head,.community-face") && document.querySelectorAll(".tk-name .token-links a").length===3 && document.querySelector("main button.rip")`,
         );
-        assert.equal(await reader.js("location.href"), width === 360 ? href + "&source=button" : href);
+        assert.equal(await reader.js("location.href"), width === 360 ? `${href}&source=button` : href);
         assert(
           await reader.js("document.documentElement.scrollWidth<=innerWidth+1"),
-          layout + " overflow at " + width,
+          `${layout} overflow at ${width}`,
         );
         await expectPage(
           reader,
@@ -461,7 +510,7 @@ try {
         );
         await reader.close();
       }
-      const art = await fetch(base + "/token-pack/" + published.id + "/opengraph-image?v=" + revision);
+      const art = await fetch(`${base}/token-pack/${published.id}/opengraph-image?v=${revision}`);
       const pixel = await sharp(Buffer.from(await art.arrayBuffer()))
         .extract({ left: 120, top: 210, width: 1, height: 1 })
         .raw()
@@ -482,22 +531,25 @@ try {
     await click("Unpublish");
     await expectPage(tab, 'document.body.innerText.includes("Unpublished")');
   }
-  assert.equal((await fetch(base + "/api/checkout/pages?mint=" + mint)).status, 404);
+  assert.equal((await fetch(`${base}/api/checkout/pages?mint=${mint}`)).status, 404);
   if (process.env.CHECK_SPLIT === "1" && !buy) await discovery("reset", false);
-  const fallback = await openTab(member.cdpUrl, legacy);
+  const fallback = await openTab(memberUrl, legacy);
   await expectPage(
     fallback,
     'document.querySelector("main button.rip") && !document.querySelector(".community-head")',
   );
   assert.equal(await fallback.js("document.body.innerText.includes('River Club')"), false);
   await fallback.close();
-  await send("Page.navigate", { url: base + "/token-pack/pages" });
+  await send("Page.navigate", { url: `${base}/token-pack/pages` });
 
   await expectPage(tab, 'document.querySelector(".my-pages h1")?.textContent==="Your tokens"');
-  await expectPage(tab, 'document.querySelector(".draft-note")?.textContent==="Not published yet"&&!document.querySelector(".page-stats")');
+  await expectPage(
+    tab,
+    'document.querySelector(".draft-note")?.textContent==="Not published yet"&&!document.querySelector(".page-stats")',
+  );
   const finalTotals = await totals(published.id);
-  assert(finalTotals.all.visits>=6);
-  assert.equal(finalTotals.all.packs,buy?1:0);
+  assert(finalTotals.all.visits >= 6);
+  assert.equal(finalTotals.all.packs, buy ? 1 : 0);
   console.log("PASS Your tokens draft after unpublish");
   await tab.close();
 } finally {
@@ -506,33 +558,45 @@ try {
   site.close();
 }
 
+/**
+ * @param {import("./cdp.mjs").Tab} tab
+ * @param {(label:string)=>Promise<void>} press
+ */
 async function openDraft(tab, press) {
-  await expectPage(tab, 'document.querySelector(".my-pages") && !document.querySelector(".draft-skeleton") && document.querySelector(".page-actions button:not(:disabled)")');
-  assert(!await tab.js('document.querySelector(".my-pages").innerText.includes("Load my tokens")'));
+  await expectPage(
+    tab,
+    'document.querySelector(".my-pages") && !document.querySelector(".draft-skeleton") && document.querySelector(".page-actions button:not(:disabled)")',
+  );
+  assert(!(await tab.js('document.querySelector(".my-pages").innerText.includes("Load my tokens")')));
   await expectPage(
     tab,
     'document.querySelector(".token-card .page-stats,.token-card .draft-note")&&!document.querySelector(".token-card-head").innerText.includes("River Club")',
   );
-  if(await tab.js('!!document.querySelector(".page-stats")')){
-    const values=await tab.js('[...document.querySelectorAll(".page-stats dd")].map(el=>el.textContent)');
-    assert(Number(values[0])>=6);
-    assert.deepEqual(values.slice(1),["0","0","$0.00"]);
+  if (await tab.js('!!document.querySelector(".page-stats")')) {
+    const values = await tab.js('[...document.querySelectorAll(".page-stats dd")].map(el=>el.textContent)');
+    assert(Number(values[0]) >= 6);
+    assert.deepEqual(values.slice(1), ["0", "0", "$0.00"]);
   }
   await press("Edit");
   await expectPage(tab, 'document.querySelector(".studio-grid")');
   if (await tab.js("innerWidth<=800")) await press("Edit page");
-  assert(await tab.js('!document.querySelector(".creator-tools details")&&!document.body.innerText.includes("Private results")'));
+  assert(
+    await tab.js(
+      '!document.querySelector(".creator-tools details")&&!document.body.innerText.includes("Private results")',
+    ),
+  );
   await expectPage(
     tab,
     'document.querySelector("input[name=Site]")?.value==="https://river.example"&&!document.querySelector("[name=community],[name=intro]")',
   );
 }
 
+/** @param {string} phone */
 async function checkOwnerOnPhone(phone) {
   const device = await openTab(phone, "about:blank");
   try {
     await device.send("Page.addScriptToEvaluateOnNewDocument", { source: ownerSetupScript });
-    await device.send("Page.navigate", { url: base + "/token-pack/pages" });
+    await device.send("Page.navigate", { url: `${base}/token-pack/pages` });
     await openDraft(device, async (label) => {
       await expectPage(device, device.button(label));
       await device.tap(device.button(label));
@@ -549,7 +613,7 @@ async function checkOwnerOnPhone(phone) {
         await device.js('document.querySelector(".studio-packs input:checked").getAttribute("aria-label")')
       ).includes(pack.name),
     );
-    assert(picked[0].includes(pack.franchise.label) && picked[0].includes("$" + pack.price), picked[0]);
+    assert(picked[0].includes(pack.franchise.label) && picked[0].includes(`$${pack.price}`), picked[0]);
     await expectPage(device, device.button("Publish"));
     console.log(
       "PASS phone recovered desktop owner's draft without retired choices and",
@@ -561,8 +625,14 @@ async function checkOwnerOnPhone(phone) {
   }
 }
 
+/**
+ * @param {string} host
+ * @param {string} href
+ * @param {string} desktop
+ * @param {string} mobileBrowser
+ */
 async function checkLaunchers(host, href, desktop, mobileBrowser) {
-  const destination = href + "&source=button";
+  const destination = `${href}&source=button`;
   for (const mode of ["popup", "no-script", "mobile"]) {
     const mobile = mode === "mobile";
     const launcher = await openTab(mobile ? mobileBrowser : desktop, "about:blank");
@@ -581,11 +651,11 @@ async function checkLaunchers(host, href, desktop, mobileBrowser) {
       await launcher.send("Page.navigate", { url: host + (mode === "no-script" ? "/no-script" : "/") });
       const link = 'document.querySelector("a")';
       await expectPage(launcher, link);
-      assert.equal(await launcher.js(link + ".href"), destination);
+      assert.equal(await launcher.js(`${link}.href`), destination);
       assert.equal(await launcher.js('matchMedia("(pointer:fine)").matches'), !mobile);
       if (mobile) await launcher.tap(link);
       else {
-        const { x, y } = await launcher.js(link + ".getBoundingClientRect().toJSON()");
+        const { x, y } = await launcher.js(`${link}.getBoundingClientRect().toJSON()`);
         for (const type of ["mousePressed", "mouseReleased"]) {
           await launcher.send("Input.dispatchMouseEvent", {
             type,
@@ -599,14 +669,15 @@ async function checkLaunchers(host, href, desktop, mobileBrowser) {
       if (mode === "popup") {
         const deadline = Date.now() + 45000;
         while (Date.now() < deadline) {
-          const tabs = await (await fetch(desktop + "/json")).json();
-          if (tabs.some((t) => t.url === destination)) break;
+          const tabs = await (await fetch(`${desktop}/json`)).json();
+          if (tabs.some(/** @param {{url:string}} t */ (t) => t.url === destination)) break;
           await new Promise((resolve) => setTimeout(resolve, 100));
         }
         popup = await attachTab(desktop, destination);
         assert.equal(await launcher.js("location.origin"), host);
         assert.equal(await popup.js("window.opener"), null);
       }
+      /** @type {import("./cdp.mjs").Tab} */
       const target = popup ?? launcher;
       await expectPage(
         target,
@@ -627,6 +698,10 @@ async function checkLaunchers(host, href, desktop, mobileBrowser) {
 }
 
 // Read the finalized wallet delta independently of Kasor. Do not request another payment.
+/**
+ * @param {{pack:{signature:string,price:string},wallet:string}} session
+ * @param {number} price
+ */
 async function verifyPayment(session, price) {
   const response = await fetch("https://api.devnet.solana.com", {
     method: "POST",
@@ -641,6 +716,7 @@ async function verifyPayment(session, price) {
   const { result } = await response.json();
   assert(result, "Waiting for the devnet transaction to finalize");
   assert.equal(result.meta.err, null);
+  /** @param {{owner:string,mint:string,uiTokenAmount:{amount:string}}[]} balances */
   const usdc = (balances) =>
     balances
       .filter((b) => b.owner === session.wallet && b.mint === "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr")

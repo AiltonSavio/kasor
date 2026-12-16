@@ -8,13 +8,11 @@ import { formatCountdown } from "@/lib/live";
 import { formatOwed, formatOwedCents, formatUsdc } from "@/lib/money";
 import { readOwnedSort, saveOwnedSort } from "@/lib/ownedSort";
 import { pnlText, positionState, positionWord } from "@/lib/position";
-import { preloadCard, preloadScreen } from "@/lib/preload";
-import { betPath, cardPath } from "@/lib/routes";
+import { preloadCard } from "@/lib/preload";
+import { cardPath } from "@/lib/routes";
 import type { Run } from "@/lib/yoursRuns";
 import {
-  type BetRow,
   buildSections,
-  type LooseBetRow,
   OWNED_SORTS,
   type OwnedRow,
   type OwnedSort,
@@ -37,10 +35,8 @@ function Frame({
   sub,
   tag,
   result,
-  href,
 }: {
   row: YoursRow;
-  href?: string;
   glow?: "profit" | "loss" | "flat";
   sub?: React.ReactNode;
   tag: React.ReactNode;
@@ -48,17 +44,11 @@ function Frame({
 }) {
   const viewer = useViewer();
   const preload = usePreload((client, screens, { fingerDown }) =>
-    href ? preloadScreen(screens, href) : preloadCard(client, screens, row.card, viewer, { fingerDown }),
+    preloadCard(client, screens, row.card, viewer, { fingerDown }),
   );
   return (
     <li>
-      <Link
-        className="yours-row"
-        data-yours-card=""
-        href={href ?? cardPath(row.card)}
-        prefetch={false}
-        {...preload}
-      >
+      <Link className="yours-row" data-yours-card="" href={cardPath(row.card)} prefetch={false} {...preload}>
         <GlowSlab
           card={row.card}
           url={row.imageUrl}
@@ -120,49 +110,6 @@ function Perp({ row, now }: { row: PerpRow; now: bigint }) {
   );
 }
 
-function Bet({ row, now }: { row: BetRow; now: bigint }) {
-  return (
-    <Frame
-      row={row}
-      glow={row.pnl === undefined ? undefined : positionState(row.pnl)}
-      sub={
-        <>
-          <span className="yours-sub-line">{row.question}</span>
-          <OwedLine owed={row.owed} deadline={row.deadline} now={now} />
-        </>
-      }
-      tag={<Pill tone={row.outcome.tone}>{row.outcome.label}</Pill>}
-      result={<BetResult pnl={row.pnl} reading={row.reading} />}
-    />
-  );
-}
-
-export function BetResult({ pnl, reading }: { pnl: bigint | undefined; reading: boolean }) {
-  if (pnl !== undefined) return <PnlText pnl={pnl} />;
-  return reading ? (
-    <span className="yours-pnl tone-flat">
-      <span className="visually-hidden">Reading the marks of the bet </span>…
-    </span>
-  ) : null;
-}
-
-function LooseBet({ row }: { row: LooseBetRow }) {
-  return (
-    <Frame
-      row={row}
-      href={betPath(row)}
-      glow={row.pnl === undefined ? undefined : positionState(row.pnl)}
-      sub={
-        <>
-          {row.question} · {row.status}
-        </>
-      }
-      tag={<Pill tone={row.outcome.tone}>{row.outcome.label}</Pill>}
-      result={<BetResult pnl={row.pnl} reading={row.reading} />}
-    />
-  );
-}
-
 function Owned({ row }: { row: OwnedRow }) {
   const ends = row.windowEndsAt ? Math.floor(row.windowEndsAt.getTime() / 1000) : undefined;
   return (
@@ -203,24 +150,15 @@ function SortControl({ sort, onSort }: { sort: OwnedSort; onSort: (sort: OwnedSo
   );
 }
 
-/** A row that stands for one Card: a trade, a bet or a Card held. */
-export type CardRow = Exclude<YoursRow, LooseBetRow>;
-
-function CardRowOf({ row, now }: { row: CardRow; now: bigint }) {
-  return row.kind === "perp" ? (
-    <Perp row={row} now={now} />
-  ) : row.kind === "bet" ? (
-    <Bet row={row} now={now} />
-  ) : (
-    <Owned row={row} />
-  );
+function CardRowOf({ row, now }: { row: YoursRow; now: bigint }) {
+  return row.kind === "perp" ? <Perp row={row} now={now} /> : <Owned row={row} />;
 }
 
-const owedOf = (row: CardRow) => (row.kind === "owned" ? (row.owed ?? 0n) : row.owed);
+const owedOf = (row: YoursRow) => (row.kind === "owned" ? (row.owed ?? 0n) : row.owed);
 
 /** A run: the Card on loan first, then the Cards its money ripped, each in its own row, under what they sum to. */
 type FanNavigation = { members: ReadonlySet<string>; select: (card: string) => void };
-function RunSection({ cards, now, fan }: { cards: CardRow[]; now: bigint; fan?: FanNavigation }) {
+function RunSection({ cards, now, fan }: { cards: YoursRow[]; now: bigint; fan?: FanNavigation }) {
   const owed = cards.reduce((sum, row) => sum + owedOf(row), 0n);
   const first = cards
     .flatMap((row) => (row.deadline === undefined ? [] : [row.deadline]))
@@ -272,7 +210,7 @@ export function YoursList({
   runs?: Run[];
   fan?: FanNavigation;
 }) {
-  const rowOf = (card: string) => all.find((r): r is CardRow => r.kind !== "loose-bet" && r.card === card);
+  const rowOf = (card: string) => all.find((r) => r.card === card);
   const shownRuns = runs.flatMap((run) => {
     const cards = run.cards.flatMap((card) => {
       const row = rowOf(card);
@@ -281,7 +219,7 @@ export function YoursList({
     return cards.length > 1 ? [cards] : [];
   });
   const inRun = new Set(shownRuns.flat().map((r) => r.card));
-  const rows = all.filter((r) => r.kind === "loose-bet" || (!inRun.has(r.card) && !fan?.members.has(r.card)));
+  const rows = all.filter((r) => !inRun.has(r.card) && !fan?.members.has(r.card));
   const { sections } = buildSections(rows);
   const [sort, setSort] = useState<OwnedSort>("newest");
   useEffect(() => setSort(readOwnedSort()), []);
@@ -312,13 +250,9 @@ export function YoursList({
               {isOwned && shown.length > 1 ? <SortControl sort={sort} onSort={choose} /> : null}
             </div>
             <ul className={fan ? "yours-card" : "yours-card stagger"}>
-              {shown.map((row) =>
-                row.kind === "loose-bet" ? (
-                  <LooseBet key={`${row.card}:${row.loanNumber}`} row={row} />
-                ) : (
-                  <CardRowOf key={row.card} row={row} now={now} />
-                ),
-              )}
+              {shown.map((row) => (
+                <CardRowOf key={row.card} row={row} now={now} />
+              ))}
             </ul>
           </section>
         );

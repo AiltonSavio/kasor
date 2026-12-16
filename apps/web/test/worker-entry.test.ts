@@ -47,21 +47,17 @@ describe("the Worker's front door", () => {
     expect(seen.map((s) => s.by)).toEqual(["app"]);
   });
 
-  it("for South Korea on mainnet marks the page, tells the server, and keeps the Predictions screens away", async () => {
-    const { f, seen } = front({ network: "mainnet", country: "KR" });
-    const page = await serve(get("/"), f);
-    expect(page.headers.get("x-marked")).toBe("predictions");
-    expect(seen[0]?.request.headers.get(HIDE_HEADER)).toBe("predictions");
-    const moved = await serve(get("/predictions/7xKX?side=yes"), f);
-    expect(moved.status).toBe(302);
-    expect(moved.headers.get("location")).toBe("https://kasor.test/");
-    expect(seen).toHaveLength(1);
+  it.each(["CA", "GB"])("marks the page and request for perps restrictions in %s", async (country) => {
+    const { f, seen } = front({ network: "mainnet", country });
+    const page = await serve(get("/cards"), f);
+    expect(page.headers.get("x-marked")).toBe("perps");
+    expect(seen[0]?.request.headers.get(HIDE_HEADER)).toBe("perps");
   });
 
   it("marks only pages: an API answer goes out as the server gave it", async () => {
     const { f } = front({
       network: "mainnet",
-      country: "KR",
+      country: "CA",
       app: async () => Response.json({ ok: true }),
     });
     expect((await serve(get("/api/packs"), f)).headers.get("x-marked")).toBeNull();
@@ -80,9 +76,9 @@ describe("the Worker's front door", () => {
     expect(later[0]?.request.headers.get(VISITOR_HEADER)).toBeNull();
   });
 
-  it("passes the pack, Purchase, Pack Split, checkout and Pack or Pump routes to the server that owns their records", async () => {
+  it("passes the pack, Purchase, Pack Split and checkout routes to the server that owns their records", async () => {
     const { f, seen } = front();
-    for (const path of [
+    const originPaths = [
       "/api/cc/generatePack",
       "/api/purchases",
       "/api/purchases/12",
@@ -91,26 +87,12 @@ describe("the Worker's front door", () => {
       "/api/split/list",
       "/api/checkout/sessions",
       "/api/checkout/sessions/0123/result",
-      "/api/pack-or-pump",
-    ])
-      await serve(get(path), f);
+    ];
+    for (const path of originPaths) await serve(get(path), f);
     await serve(get("/api/packs"), f);
     await serve(get("/api/purchasesx"), f);
     await serve(get("/"), f);
-    expect(seen.map((s) => s.by)).toEqual([
-      "origin",
-      "origin",
-      "origin",
-      "origin",
-      "origin",
-      "origin",
-      "origin",
-      "origin",
-      "origin",
-      "app",
-      "app",
-      "app",
-    ]);
+    expect(seen.map((s) => s.by)).toEqual([...originPaths.map(() => "origin"), "app", "app", "app"]);
     expect(seen[0]?.request.headers.get(VISITOR_HEADER)).toBe("203.0.113.7");
   });
 
@@ -144,22 +126,23 @@ describe("the Worker's front door", () => {
     });
   });
 
-  it("never shares a bet's quote at the edge: every request reaches the app and is sent no-store, even if the app marks it public", async () => {
+  it("forwards every purchases request and forces no-store even when the origin marks it public", async () => {
     let shared = 0;
     const { f, seen } = front({
-      app: async (request) => {
-        seen.push({ by: "app", request });
-        return Response.json({ price: 1 }, { headers: { "cache-control": "public, s-maxage=60" } });
+      origin: async (request) => {
+        seen.push({ by: "origin", request });
+        return Response.json({ purchases: [] }, { headers: { "cache-control": "public, s-maxage=60" } });
       },
       shared: async (_request, read) => {
         shared++;
         return read();
       },
     });
-    const path = "/api/predict/quote?marketId=m&side=yes&amount=1000000";
+    const path = "/api/purchases";
     const answers = [await serve(get(path), f), await serve(get(path), f)];
+    expect(answers.map((a) => a.status)).toEqual([200, 200]);
     expect(answers.map((a) => a.headers.get("cache-control"))).toEqual(["no-store", "no-store"]);
-    expect(seen).toHaveLength(2);
+    expect(seen.map((s) => s.by)).toEqual(["origin", "origin"]);
     expect(shared).toBe(0);
   });
 });

@@ -21,21 +21,25 @@ vi.mock("../src/lib/chain", async (importActual) => ({
   },
 }));
 
-import { loadMarketTable, loadPnftLookupTable, loadSettleLookupTable } from "../src/lib/lookupTable";
+import {
+  loadCompressedLookupTable,
+  loadPnftLookupTable,
+  loadSettleLookupTable,
+} from "../src/lib/lookupTable";
 
 const TABLE = "HKv5pvGESQB7EQyzrypGyhJvP1YSn74uVx9mQWqEH9B8";
 beforeEach(() => {
   hoisted.reads = [];
   vi.stubGlobal("fetch", async () =>
-    Response.json({ email: false, borrowing: true, pnft: true, pnftTable: TABLE }),
+    Response.json({ email: false, borrowing: true, pnft: true, pnftTable: TABLE, compressedTable: TABLE }),
   );
 });
 
 describe("every lookup table a Draw or an exit uses", () => {
-  it("is read at finalized: the Draw's own, the pNFT table and the market table", async () => {
+  it("is read at finalized: the Draw's own, the pNFT table and the compressed table", async () => {
     await loadSettleLookupTable();
     await loadPnftLookupTable();
-    await loadMarketTable(TABLE);
+    await loadCompressedLookupTable();
     expect(hoisted.reads.map((r) => r.commitment)).toEqual(["finalized", "finalized", "finalized"]);
   });
 });

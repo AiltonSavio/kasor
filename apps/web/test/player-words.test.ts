@@ -1,8 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { feedText, NEVER_SHOWN, showsNeverShown } from "../src/lib/playerWords";
-import { selectChoices } from "../src/lib/predict/markets";
-import { real } from "./helpers/predict-fixtures";
+import { NEVER_SHOWN, showsNeverShown } from "./helpers/playerWords";
 import { files, SRC_ROOT, withoutComments } from "./helpers/source-words";
 
 const STRINGS = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g;
@@ -27,12 +25,6 @@ const NOT_SHOWN = new Set([
   '"simulated-trade"',
 ]);
 
-/**
- * Ticket 171: Ailton chose "World · Simulated" and "Simulated bet" for the World preview's markets. Those words live in
- * this one module, and no other file may say them.
- */
-const WORLD_PREVIEW_WORDS = "/lib/pm/outside.ts";
-
 const OPERATOR_ONLY = /^"PNFT_LOOKUP_TABLE is required when /;
 
 function playerTextsIn(file: string): { where: string; text: string }[] {
@@ -42,9 +34,7 @@ function playerTextsIn(file: string): { where: string; text: string }[] {
 }
 
 function playerTexts(): { where: string; text: string }[] {
-  return files(SRC_ROOT)
-    .filter((file) => !file.endsWith("/lib/playerWords.ts") && !file.endsWith(WORLD_PREVIEW_WORDS))
-    .flatMap(playerTextsIn);
+  return files(SRC_ROOT).flatMap(playerTextsIn);
 }
 
 describe("a Player never reads a word the app keeps for itself", () => {
@@ -72,32 +62,5 @@ describe("a Player never reads a word the app keeps for itself", () => {
     for (const fine of ["Practice", "Tie", "Repay", "Borrow", "Hardcore", "drawRange", "Corey"])
       expect(showsNeverShown(fine), fine).toBe(false);
     expect(NEVER_SHOWN.length).toBeGreaterThanOrEqual(5);
-  });
-
-  it("a feed's Draw reads as Tie in any case", () => {
-    expect(feedText("Draw")).toBe("Tie");
-    expect(feedText("DRAW")).toBe("TIE");
-    expect(feedText("Salt City FC vs Marsh United: draw")).toBe("Salt City FC vs Marsh United: tie");
-    expect(feedText("Withdrawal")).toBe("Withdrawal");
-  });
-});
-
-describe("the feed's outcome labels", () => {
-  const now = BigInt(Math.floor(real.now));
-  const input = { now, deadline: now + 64n * 3600n };
-
-  it("shows a soccer game's third outcome as Tie", () => {
-    const withDraw = real.events.filter((e) => JSON.stringify(e).includes('"Draw"'));
-    expect(withDraw.length).toBeGreaterThan(0);
-    const labels = selectChoices(withDraw, input).flatMap((c) => c.options.map((o) => o.label));
-    expect(labels).toContain("Tie");
-    expect(labels).not.toContain("Draw");
-  });
-
-  it("shows no word from the list in any label of the recorded feeds", () => {
-    const choices = selectChoices(real.events, input);
-    const texts = choices.flatMap((c) => [c.title, ...c.options.map((o) => o.label)]);
-    expect(texts.length).toBeGreaterThan(0);
-    expect(texts.filter(showsNeverShown)).toEqual([]);
   });
 });

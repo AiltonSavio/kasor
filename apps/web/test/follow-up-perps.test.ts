@@ -21,7 +21,6 @@ const checkOn = (network: Network, phoenixState: () => Promise<unknown>, choice 
     player: PLAYER,
     network,
     config: {} as never,
-    confirm: async () => false,
   });
 
 describe("the smallest trade, checked before the Deposit", () => {
@@ -61,7 +60,6 @@ describe("the smallest trade, checked before the Deposit", () => {
         player: PLAYER,
         network: "devnet",
         config: {} as never,
-        confirm: async () => false,
       }),
     ).toEqual({ ok: false, message: "We could not read the BTC price. Try again in a moment." });
   });

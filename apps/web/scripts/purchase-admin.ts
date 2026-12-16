@@ -84,19 +84,26 @@ if (action === "adopt" && args[0]) {
       | { result?: { signature: string; err: unknown }[]; error?: { message: string } }
       | undefined;
     if (!res.ok || !answer || answer.error || !Array.isArray(answer.result)) {
-      console.error(`the RPC did not return the wallet's transactions (${res.status} ${answer?.error?.message ?? ""}); nothing can be concluded, run it again`);
+      console.error(
+        `the RPC did not return the wallet's transactions (${res.status} ${answer?.error?.message ?? ""}); nothing can be concluded, run it again`,
+      );
       process.exit(1);
     }
     const page = answer.result;
     for (const entry of page) {
       if (typeof entry.signature !== "string" || !("err" in entry)) {
-        console.error("the RPC returned an entry without a signature or an outcome; nothing can be concluded, run it again");
+        console.error(
+          "the RPC returned an entry without a signature or an outcome; nothing can be concluded, run it again",
+        );
         process.exit(1);
       }
       if (entry.err !== null) continue;
       offered++;
       const result = await send({ action: "adopt", signature: entry.signature });
-      if (result.message.startsWith("no result") || result.message.startsWith("the chain has no finalized transaction")) {
+      if (
+        result.message.startsWith("no result") ||
+        result.message.startsWith("the chain has no finalized transaction")
+      ) {
         console.error(`${entry.signature}: ${result.message}`);
         process.exit(1);
       }
@@ -110,15 +117,33 @@ if (action === "adopt" && args[0]) {
   }
   console.log(`offered ${offered} transactions; ${adopted} are pack payments the server now holds`);
 } else if (action === "record-refund" && args[0] && args[1] && args[2]) {
-  report(await send({ revision, action: "refund", purchase: args[0], signature: args[1], note: args.slice(2).join(" ") }));
+  report(
+    await send({
+      revision,
+      action: "refund",
+      purchase: args[0],
+      signature: args[1],
+      note: args.slice(2).join(" "),
+    }),
+  );
 } else if (action === "deliver" && args[0] && args[1] && args[2] && args[3]) {
-  report(await send({ revision, action: "deliver", purchase: args[0], signature: args[1], card: args[2], name: args.slice(3).join(" ") }),
+  report(
+    await send({
+      revision,
+      action: "deliver",
+      purchase: args[0],
+      signature: args[1],
+      card: args[2],
+      name: args.slice(3).join(" "),
+    }),
   );
 } else if (action === "prove" && args[0] && args[1]) {
   report(await send({ revision, action: "prove", purchase: args[0], rpcUrl: args[1], rpcUrl2: args[2] }));
 } else if (action === "write-off" && args[0] && args[1]) {
   report(await send({ revision, action: "write-off", purchase: args[0], note: args.slice(1).join(" ") }));
 } else {
-  console.error("usage: purchase-admin.ts adopt <signature> | adopt-wallet <wallet> | record-refund <purchase> <signature> <note> | write-off <purchase> <note> | deliver <purchase> <signature> <card> <name> | prove <purchase> <rpc> [rpc2]");
+  console.error(
+    "usage: purchase-admin.ts adopt <signature> | adopt-wallet <wallet> | record-refund <purchase> <signature> <note> | write-off <purchase> <note> | deliver <purchase> <signature> <card> <name> | prove <purchase> <rpc> [rpc2]",
+  );
   process.exit(2);
 }

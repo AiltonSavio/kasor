@@ -24,7 +24,7 @@ import {
   KASOR_PROGRAM_ADDRESS,
   type SaleQuoteArgs,
 } from "./generated";
-import { PNFT_SETTLE_MEMO_MAX_LEN } from "./pnft";
+import { SHARED_PACKET_MEMO_MAX_LEN } from "./memo";
 import { findClaimTokenAddress, findKasorPda, findPoolTokenAddress } from "./pool";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "./tokenAccount";
 
@@ -45,9 +45,9 @@ export const COMPRESSED_FORFEIT_LOST_COMPUTE_UNIT_LIMIT = 150_000;
 
 function assertCompressedMemo(memo: string): void {
   const length = new TextEncoder().encode(memo).length;
-  if (length > PNFT_SETTLE_MEMO_MAX_LEN) {
+  if (length > SHARED_PACKET_MEMO_MAX_LEN) {
     throw new Error(
-      `the Quote's memo is ${length} bytes, over the ${PNFT_SETTLE_MEMO_MAX_LEN}-byte limit of a compressed Draw and Settle`,
+      `the Quote's memo is ${length} bytes, over the ${SHARED_PACKET_MEMO_MAX_LEN}-byte limit of a compressed Draw and Settle`,
     );
   }
 }

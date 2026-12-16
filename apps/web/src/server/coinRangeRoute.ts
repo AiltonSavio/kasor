@@ -1,9 +1,7 @@
 import { isAddress } from "@solana/kit";
-import { COIN_WORDS } from "@/lib/packOrPump";
+import { COIN_WORDS } from "@/lib/coinRange";
 import { type CoinGecko, CoinGeckoUnavailable } from "./coingecko";
-import { definiteCache } from "./definiteCache";
-import { createLimiter, limitMessage } from "./limiter";
-import { parseCandles } from "./packOrPump/coingeckoReads";
+import { parseCandles } from "./coins/coingeckoReads";
 import {
   type ChipCoin,
   type CoinRange,
@@ -13,7 +11,9 @@ import {
   parseTrending,
   rangePaths,
   TRENDING_CHIPS,
-} from "./packOrPump/coinRange";
+} from "./coins/coinRange";
+import { definiteCache } from "./definiteCache";
+import { createLimiter, limitMessage } from "./limiter";
 import { publicPolicy } from "./publicCache";
 import { visitorAddress } from "./visitor";
 
@@ -57,7 +57,7 @@ async function fromCoinGecko(read: () => Promise<{ body: unknown; seconds: numbe
 }
 
 /**
- * Pack or Pump's coin reads: the coins trending on Solana (kept ten minutes, one CoinGecko read for every visitor) and
+ * The coins trending on Solana (kept ten minutes, one CoinGecko read for every visitor) and
  * one coin's range (kept an hour), each visitor's range reads limited like the token verdicts.
  */
 export function createCoinRoutes(deps: {

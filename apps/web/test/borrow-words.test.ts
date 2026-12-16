@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { type BorrowView, borrowWords, type WaitingState } from "../src/components/borrowWords";
 import { PLAIN } from "../src/lib/attestMessages";
 import type { About } from "../src/lib/borrowSession/session";
-import { showsNeverShown } from "../src/lib/playerWords";
 import type { ChoiceOf, TicketChoice } from "../src/lib/ticketChoice";
+import { showsNeverShown } from "./helpers/playerWords";
 
 const T = 1_800_000_000_000;
 const TRADE: ChoiceOf<"perps"> = {
@@ -13,19 +13,6 @@ const TRADE: ChoiceOf<"perps"> = {
   market: "SOL",
   side: "long",
   leverage: 3,
-};
-const BET: ChoiceOf<"predict"> = {
-  kind: "predict",
-  principal: 15_610_000n,
-  minDeadline: 0n,
-  title: "Up or down?",
-  pick: { option: { label: "Up" }, outcomeLabel: "Up", side: "yes", amount: 15_610_000n } as never,
-};
-const PM: ChoiceOf<"pm"> = {
-  kind: "pm",
-  principal: 15_610_000n,
-  minDeadline: 0n,
-  pm: { market: "M", side: "no", minimum: 1, end: 0, title: "Rain?" },
 };
 const SEAT: ChoiceOf<"seat"> = {
   kind: "seat",
@@ -45,7 +32,7 @@ const about = (choice: TicketChoice = TRADE): About => ({ choice, owed: 15_760_0
 const words = (s: WaitingState, walletName = "Demo wallet", now = T) => borrowWords(s, { walletName, now });
 const labels = (v: BorrowView) => v.buttons.map((b) => b.label);
 
-describe("the wait after Place bet or Open trade follows the real steps", () => {
+describe("the wait after Open trade follows the real steps", () => {
   it("moves its dots with the step", () => {
     expect(words({ at: "running", about: about(), step: "secure", wallet: false }).dots).toEqual([
       "now",
@@ -69,12 +56,11 @@ describe("the wait after Place bet or Open trade follows the real steps", () => 
       const v = words({ at: "running", about: about(choice), step, wallet }, name);
       return { line: v.line, hint: v.hint };
     };
-    expect(at(BET, "secure", true, "Phantom")).toEqual({
+    expect(at(TRADE, "secure", true, "Phantom")).toEqual({
       line: "Securing your Card",
       hint: "Approve in your wallet",
     });
-    expect(at(BET, "borrow", false, "Phantom")).toEqual({ line: "Borrowing $15.61", hint: undefined });
-    expect(at(BET, "place", true, "Phantom").line).toBe("Placing your bet");
+    expect(at(TRADE, "borrow", false, "Phantom")).toEqual({ line: "Borrowing $15.61", hint: undefined });
     expect(at(TRADE, "place", true, "Demo wallet")).toEqual({
       line: "Opening the trade",
       hint: undefined,
@@ -88,37 +74,26 @@ describe("the wait after Place bet or Open trade follows the real steps", () => 
       "Borrow",
       "Open the trade",
     ]);
-    expect(words({ at: "running", about: about(PM), step: "secure", wallet: false }).dotNames[2]).toBe(
-      "Place your bet",
-    );
     expect(words({ at: "running", about: about(NEW_SPLIT), step: "secure", wallet: false }).dotNames[2]).toBe(
       "Take your seat",
     );
   });
 
-  it("asks a question over the step it stopped at, with no buttons of its own", () => {
-    const v = words({ at: "asking", about: about(BET), step: "place", figures: {} as never });
-    expect(v).toMatchObject({ phase: "running", line: "Placing your bet", buttons: [] });
-  });
-
   it("ends with every dot done, the result named and See your Card", () => {
     const done = (choice: TicketChoice) => words({ at: "done", about: about(choice), result: {} });
-    expect(done(BET)).toMatchObject({ phase: "done", dots: ["done", "done", "done"], line: "Bet placed" });
-    expect(done(TRADE).line).toBe("Trade open");
+    expect(done(TRADE)).toMatchObject({ phase: "done", dots: ["done", "done", "done"], line: "Trade open" });
     expect(labels(done(TRADE))).toEqual(["See your Card"]);
     expect(done(TRADE).buttons[0].move).toBe("leave");
   });
 });
 
 describe("the plate", () => {
-  it("names the trade, the outcome or the seat, with the amount", () => {
+  it("names the trade or the seat, with the amount", () => {
     const plate = (choice: TicketChoice) => {
       const v = words({ at: "done", about: about(choice), result: {} });
       return [v.plate, v.tone];
     };
     expect(plate(TRADE)).toEqual(["Long SOL · 3x · $15.61", "neutral"]);
-    expect(plate(BET)).toEqual(["Up · $15.61", "profit"]);
-    expect(plate(PM)).toEqual(["NO · $15.61", "loss"]);
     expect(plate(SEAT)).toEqual(["Charizard · $15.61", "neutral"]);
   });
 });
@@ -208,9 +183,9 @@ describe("a failure after the Loan paid out", () => {
   });
 
   it("says the money is safe and splits what is owed", () => {
-    expect(words(lost(BET, true))).toMatchObject({
+    expect(words(lost(TRADE, true))).toMatchObject({
       dots: ["done", "done", "failed"],
-      line: "The bet was not placed",
+      line: "The trade was not opened",
       hint: "The $15.61 you borrowed is in your wallet.",
       owedSplit: "$15.61 borrowed + $0.15 fee",
     });
@@ -218,7 +193,6 @@ describe("a failure after the Loan paid out", () => {
 
   it("offers the follow-up again, Repay and Not now", () => {
     expect(labels(words(lost(TRADE, true)))).toEqual(["Try the trade again", "Repay ($15.76)", "Not now"]);
-    expect(labels(words(lost(BET, true)))).toEqual(["Try the bet again", "Repay ($15.76)", "Not now"]);
     expect(labels(words(lost(NEW_SPLIT, true)))).toEqual([
       "Open the split again",
       "Repay ($15.76)",
@@ -251,21 +225,16 @@ describe("a failure after the Loan paid out", () => {
 describe("a borrow whose answer was lost", () => {
   it("says it could not confirm the borrow and what rode with it, and offers Back", () => {
     const v = (choice: TicketChoice) => words({ at: "unconfirmed", about: about(choice) });
-    expect(v(PM)).toMatchObject({
+    expect(v(TRADE)).toMatchObject({
       phase: "failed",
       dots: ["done", "failed", "todo"],
-      line: "We could not confirm your borrow and bet",
+      line: "We could not confirm your borrow",
+      hint: "If it went through, the money is in your wallet: your Card checks with Solana and shows what happened.",
     });
     expect(v(SEAT).line).toBe("We could not confirm your borrow and seat");
     expect(v(NEW_SPLIT).line).toBe("We could not confirm your borrow");
     expect(v(NEW_SPLIT).hint).toMatch(/the split screen takes the seat from your wallet/);
-    expect(labels(v(PM))).toEqual(["Back"]);
-    for (const choice of [TRADE, BET]) {
-      expect(v(choice)).toMatchObject({
-        line: "We could not confirm your borrow",
-        hint: "If it went through, the money is in your wallet: your Card checks with Solana and shows what happened.",
-      });
-    }
+    expect(labels(v(TRADE))).toEqual(["Back"]);
   });
 });
 
@@ -273,7 +242,6 @@ describe("story 6: a fixture screen is a state literal", () => {
   it("every waiting state has words, dots for the three steps and a plate", () => {
     const states: WaitingState[] = [
       { at: "running", about: about(), step: "borrow", wallet: true },
-      { at: "asking", about: about(BET), step: "secure", figures: {} as never },
       {
         at: "stopped",
         about: about(),
@@ -284,7 +252,7 @@ describe("story 6: a fixture screen is a state literal", () => {
         message: "No.",
         again: true,
       },
-      { at: "unconfirmed", about: about(PM) },
+      { at: "unconfirmed", about: about(TRADE) },
       { at: "done", about: about(SEAT), result: { split: "S" } },
     ];
     for (const s of states) {

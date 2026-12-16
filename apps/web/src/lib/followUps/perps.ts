@@ -72,7 +72,7 @@ export function perps(x: Partial<PerpsExternals> = {}): FollowUp<"perps"> {
         price: ext.price,
       });
       if ("trade" in out) return { ok: true, placed: { trade: out.trade } };
-      return { ok: false, message: out.betFailed, ...(out.retryTrade ? { again: true as const } : {}) };
+      return { ok: false, message: out.tradeFailed, ...(out.retryTrade ? { again: true as const } : {}) };
     },
   };
 }

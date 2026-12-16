@@ -46,17 +46,6 @@ fn a_custody_that_no_longer_holds_the_card_is_refused() {
 }
 
 #[test]
-fn a_quote_memo_over_100_bytes_is_refused() {
-    let mut s = legacy_deposited();
-    let mut d = CardDraw::valid();
-    d.memo_len = Some(101);
-    refused_draw(&mut s, &d, "MemoTooLong", "a 101-byte memo");
-    let mut d = CardDraw::valid();
-    d.memo_len = Some(100);
-    s.draw(&d).expect("a 100-byte memo");
-}
-
-#[test]
 fn a_loan_of_another_standard_is_refused() {
     let mut p = pnft_deposited();
     let k = LegacyKeys::new(p.k.mint, p.k.metadata, p.k.edition, &p.player.pubkey());

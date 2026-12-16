@@ -1,3 +1,4 @@
+// @ts-check
 // Opens every Pack page and a Card page of a running Kasor over and over, and fails on any answer the server could
 // not give (a 5xx, such as Cloudflare's error 1102 when the Worker goes over its CPU time, or no answer at all).
 //   BASE_URL=https://<hosted> CARDS=<Card address>[,<Card address>] node scripts/check-hosted-pages.mjs
@@ -7,6 +8,7 @@
 // Cloudflare's Ray ID, which finds the request in the Worker's logs.
 import { pathToFileURL } from "node:url";
 
+/** @param {string} code */
 const readsOfPack = (code) => [
   `/packs/${code}`,
   "/api/packs",
@@ -14,12 +16,14 @@ const readsOfPack = (code) => [
   `/api/split/prices?machine=${encodeURIComponent(code)}`,
 ];
 /** A chain read through the site's RPC route, which the Card's Loan and a Repay go through. */
+/** @param {string} card */
 const cardAccount = (card) => ({
   jsonrpc: "2.0",
   id: 1,
   method: "getAccountInfo",
   params: [card, { encoding: "base64", dataSlice: { offset: 0, length: 0 } }],
 });
+/** @param {string} card */
 const readsOfCard = (card) => [
   `/cards/${card}`,
   { path: "/api/rpc", post: cardAccount(card) },
@@ -28,6 +32,8 @@ const readsOfCard = (card) => [
 ];
 const LIST_TRIES = 10;
 
+/** @typedef {{load:number,path:string,status:number,ray?:string,error?:string}} Failure */
+/** @param {{base:string,cards:string[],loads:number,everyMs:number,fetch?:typeof globalThis.fetch,sleep?:(ms:number)=>Promise<unknown>,now?:()=>number,log?:(failure:Failure)=>void}} options */
 export async function checkPages({
   base,
   cards,
@@ -38,13 +44,19 @@ export async function checkPages({
   now = Date.now,
   log = () => undefined,
 }) {
+  /** @type {Failure[]} */
   const failures = [];
   let requests = 0;
+  /** @param {Failure} failure */
   const fail = (failure) => {
     failures.push(failure);
     log(failure);
     return undefined;
   };
+  /**
+   * @param {number} load
+   * @param {string|{path:string,post:ReturnType<typeof cardAccount>}} read
+   */
   const ask = async (load, read) => {
     const { path, post } = typeof read === "string" ? { path: read } : read;
     requests += 1;
@@ -61,14 +73,29 @@ export async function checkPages({
       const ray = res.headers.get("cf-ray") ?? undefined;
       return fail({ load, path, status: res.status, ray, error: /error code: (\d+)/.exec(body)?.[1] });
     } catch (e) {
-      return fail({ load, path, status: 0, ray: undefined, error: e instanceof Error ? e.message : String(e) });
+      return fail({
+        load,
+        path,
+        status: 0,
+        ray: undefined,
+        error: e instanceof Error ? e.message : String(e),
+      });
     }
   };
+  /** @param {{status:number,body:string}} answer */
   const packCodes = (answer) => {
     try {
-      return JSON.parse(answer.body).packs.map((p) => p.code);
+      /** @type {{packs:{code:string}[]}} */
+      const body = JSON.parse(answer.body);
+      return body.packs.map((p) => p.code);
     } catch {
-      return fail({ load: 0, path: "/api/packs", status: answer.status, ray: undefined, error: "no pack list" });
+      return fail({
+        load: 0,
+        path: "/api/packs",
+        status: answer.status,
+        ray: undefined,
+        error: "no pack list",
+      });
     }
   };
 

@@ -119,7 +119,6 @@ export function fakePorts(over: { followUps?: Partial<FollowUps>; loan?: OpenLoa
     blockhash: "x",
     lastValidBlockHeight: "100",
     draw: {} as never,
-    swap: { table: "Table1111111111111111111111111111111111111" },
   });
   // The real adapters, with nothing that leaves the test: the market's price is a fixed $150.
   const adapters: FollowUps = {
@@ -146,7 +145,7 @@ export function fakePorts(over: { followUps?: Partial<FollowUps>; loan?: OpenLoa
     attestor: {
       preflight: async () => ({ refused: false }),
       attest: async (ask) => {
-        log.push(`attest${ask.split ? " with seat" : ""}${ask.swap ? " with bet" : ""}`);
+        log.push(`attest${ask.split ? " with seat" : ""}`);
         return answers.shift() ?? attestOk();
       },
     },

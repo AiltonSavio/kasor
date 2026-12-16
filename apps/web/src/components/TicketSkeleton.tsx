@@ -1,14 +1,12 @@
 import type { Reveal } from "@/lib/flow";
-import type { TicketSelection } from "@/lib/ticketAddress";
 import { GlowSlab } from "./GlowSlab";
-import { TicketMarketList } from "./MarketListSkeleton";
 import { Skeleton, SkLine } from "./Skeletons";
 
 /**
  * The trade ticket's shape while its limits load: the Card stays where the ticket will hold it, and the controls are
  * drawn as placeholders, so the hand-off from the Card's Borrow is the ticket arriving, not a line of text.
  */
-export function TicketSkeleton({ reveal, selection }: { reveal: Reveal; selection?: TicketSelection }) {
+export function TicketSkeleton({ reveal }: { reveal: Reveal }) {
   const { address, imageUrl, name } = reveal.card;
   return (
     <div className="ticket" aria-busy="true">
@@ -40,17 +38,9 @@ export function TicketSkeleton({ reveal, selection }: { reveal: Reveal; selectio
         </div>
         <div className="ticket-controls">
           <Skeleton style={{ height: 44 }} />
-          {selection?.tab === "predictions" && !selection.market ? (
-            <div className="predict-list pm-markets-list">
-              <TicketMarketList />
-            </div>
-          ) : (
-            <>
-              <Skeleton style={{ height: 120 }} />
-              <SkLine width="100%" />
-              <Skeleton style={{ height: 52 }} />
-            </>
-          )}
+          <Skeleton style={{ height: 120 }} />
+          <SkLine width="100%" />
+          <Skeleton style={{ height: 52 }} />
         </div>
       </div>
     </div>

@@ -133,6 +133,7 @@ function TokenPage({
   return (
     <div
       className="page mint-store"
+      data-preview={preview || undefined}
       data-accent={accentStyle(accent) ? "token" : undefined}
       style={accentStyle(accent)}
       inert={preview}
@@ -459,7 +460,7 @@ export function StudioPage({ token, page, packs }: { token: TokenNames; page: Pu
           }
         />
       ) : (
-        <p>Select a Pack to preview.</p>
+        <p className="tk-note tk-preview-empty">Select a Pack to preview.</p>
       )}
     </TokenPage>
   );

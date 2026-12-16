@@ -76,16 +76,6 @@
       "waitFor": "html[data-preview-ready] dialog.dialog[open]"
     },
     {
-      "name": "home",
-      "path": "/dev/screens/home",
-      "waitFor": ".pack-info .rip"
-    },
-    {
-      "name": "home-mainnet",
-      "path": "/dev/screens/home-mainnet",
-      "waitFor": ".pack-info .rip"
-    },
-    {
       "name": "owned-empty",
       "path": "/dev/screens/owned-empty",
       "waitFor": ".vault-empty .btn.primary"
@@ -213,27 +203,6 @@
       "waitFor": ".sold-sale"
     },
     {
-      "name": "pm-markets",
-      "path": "/dev/screens/pm-markets"
-    },
-    {
-      "name": "positions",
-      "path": "/dev/screens/positions",
-      "waitFor": ".pos-card"
-    },
-    {
-      "name": "market",
-      "path": "/dev/screens/market"
-    },
-    {
-      "name": "predict-list",
-      "path": "/dev/screens/predict-list"
-    },
-    {
-      "name": "bet-open",
-      "path": "/dev/predict/open"
-    },
-    {
       "name": "card-live",
       "path": "/dev/forfeit/live"
     },
@@ -289,34 +258,6 @@
     {
       "name": "terms",
       "path": "/terms"
-    },
-    {
-      "name": "reveal",
-      "path": "/dev/reveal"
-    },
-    {
-      "name": "pack-page",
-      "path": "/dev/screens/pack-page"
-    },
-    {
-      "name": "pack-or-pump",
-      "path": "/dev/screens/pack-or-pump"
-    },
-    {
-      "name": "pack-or-pump-coin",
-      "path": "/dev/screens/pack-or-pump-coin"
-    },
-    {
-      "name": "pack-or-pump-young",
-      "path": "/dev/screens/pack-or-pump-young"
-    },
-    {
-      "name": "pack-or-pump-too-new",
-      "path": "/dev/screens/pack-or-pump-too-new"
-    },
-    {
-      "name": "pack-or-pump-not-found",
-      "path": "/dev/screens/pack-or-pump-not-found"
     },
     {
       "name": "pouches",

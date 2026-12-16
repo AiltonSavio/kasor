@@ -6,15 +6,7 @@ import { CARDS, cardPath } from "./routes";
 /** What the browser says of its connection (`navigator.connection`); browsers that do not say are taken as fast. */
 export type Connection = { saveData?: boolean; effectiveType?: string };
 
-/**
- * Preloading the next screen. This file holds the rule and the Card's preloads; a pack's and a market's live beside their
- * reads (`data/packPages.ts`, `data/markets.ts`), so a screen loads only the reads it preloads.
- *
- * The rule for preloading the next screen. A finger going down on a pack, a market or a Card (or a pointer over it,
- * or focus) always preloads it: the tap follows within a moment. Being in view preloads it, and a known wallet's Cards
- * are read in the background on the home screen, only when the Player does not save data (Save-Data) and the
- * connection is not slow (an effective type of 3G or slower).
- */
+/** Visible links preload only on fast connections without Save-Data. Direct intent always preloads. */
 export function preloadsInView(connection: Connection | undefined): boolean {
   if (!connection) return true;
   return !connection.saveData && !["slow-2g", "2g", "3g"].includes(connection.effectiveType ?? "");
@@ -23,7 +15,7 @@ export function preloadsInView(connection: Connection | undefined): boolean {
 export const thisConnection = (): Connection | undefined =>
   typeof navigator === "undefined" ? undefined : (navigator as { connection?: Connection }).connection;
 
-/** A Card's reads load the chain's code: only a screen that preloads one loads it, not the home screen with its packs. */
+/** A Card's reads load the chain's code: load it only when preloading a Card. */
 const cardReads = () => import("./data/cards");
 
 /** The router's prefetch, or none where no router is mounted. A full prefetch brings the screen itself, not its shell. */

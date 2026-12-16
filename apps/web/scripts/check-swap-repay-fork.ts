@@ -4,20 +4,16 @@
 //        NEXT_PUBLIC_RPC_URL=http://127.0.0.1:8899 pnpm exec tsx scripts/check-swap-repay-fork.ts
 import fs from "node:fs";
 import {
-  KASOR_PROGRAM_ADDRESS,
   findConfigPda,
   findPoolAuthorityPda,
   findPoolTokenAddress,
   findProgramDataAddress,
   getConfigCodec,
   getLoanCodec,
+  KASOR_PROGRAM_ADDRESS,
   LoanState,
 } from "@kasor/sdk";
-import {
-  address,
-  getAddressDecoder,
-  getAddressEncoder,
-} from "@solana/kit";
+import { address, getAddressDecoder, getAddressEncoder } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { NETWORKS } from "../src/lib/config";
 import { swapRepayBytes } from "../src/lib/exits";
@@ -30,14 +26,13 @@ import { TransactionTooLarge } from "../src/lib/txs";
 const FORK = "http://127.0.0.1:8899";
 const DEVNET = "https://api.devnet.solana.com";
 const USDC = NETWORKS.mainnet.usdcMint;
-const COLLECTION = address("CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac");
 const DEVNET_LOAN = "5VuPBYRfXaVvw2B65MSxpzpnYAApJ9VyHvGn3w76uGEH";
 const PRINCIPAL = 20_000_000n;
 const FEE = 200_000n;
 const HELD = 8_000_000n;
 const GAP = PRINCIPAL + FEE - HELD;
 const SOL_GIVEN = 1_000_000_000n;
-// INPUT=mihao pays with a Token-2022 pump token Jupiter only sells exact-in (ticket 110), 6 decimals; SOL otherwise
+// INPUT=mihao pays with a Token-2022 pump token Jupiter only sells exact-in, 6 decimals; SOL otherwise
 const MIHAO = "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump";
 const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const input =
@@ -66,7 +61,8 @@ const read = async (url: string, key: string) =>
   (await call<{ value: Account | null }>(url, "getAccountInfo", [key, { encoding: "base64" }])).value;
 const b64 = (text: string) => Uint8Array.from(Buffer.from(text, "base64"));
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
-const setAccount = (key: string, update: Record<string, unknown>) => call(FORK, "surfnet_setAccount", [key, update]);
+const setAccount = (key: string, update: Record<string, unknown>) =>
+  call(FORK, "surfnet_setAccount", [key, update]);
 
 // --- the program: its two upgradeable-loader accounts, written directly (surfnet_writeProgram runs a placeholder in 1.1.1)
 const LOADER = "BPFLoaderUpgradeab1e11111111111111111111111";
@@ -79,15 +75,30 @@ await setAccount(programData, {
   executable: false,
   data: hex(Buffer.concat([header, fs.readFileSync(so)])),
 });
-const pointer = Buffer.concat([Buffer.from([2, 0, 0, 0]), Buffer.from(getAddressEncoder().encode(programData))]);
-await setAccount(KASOR_PROGRAM_ADDRESS, { lamports: 1_141_440, owner: LOADER, executable: true, data: hex(pointer) });
+const pointer = Buffer.concat([
+  Buffer.from([2, 0, 0, 0]),
+  Buffer.from(getAddressEncoder().encode(programData)),
+]);
+await setAccount(KASOR_PROGRAM_ADDRESS, {
+  lamports: 1_141_440,
+  owner: LOADER,
+  executable: true,
+  data: hex(pointer),
+});
 
 const [config] = await findConfigPda();
 const devConfig = await read(DEVNET, config);
 if (!devConfig) throw new Error("devnet Config not found");
 const cfg = getConfigCodec().decode(b64(devConfig.data[0]));
 const cfgBytes = new Uint8Array(b64(devConfig.data[0]).length);
-cfgBytes.set(getConfigCodec().encode({ ...cfg, usdcMint: address(USDC), paused: false, outstandingPrincipal: PRINCIPAL }));
+cfgBytes.set(
+  getConfigCodec().encode({
+    ...cfg,
+    usdcMint: address(USDC),
+    paused: false,
+    outstandingPrincipal: PRINCIPAL,
+  }),
+);
 await setAccount(config, { lamports: devConfig.lamports, owner: KASOR_PROGRAM_ADDRESS, data: hex(cfgBytes) });
 
 const devLoan = await read(DEVNET, DEVNET_LOAN);
@@ -112,7 +123,11 @@ await setAccount(DEVNET_LOAN, {
 });
 const devCard = await read(DEVNET, loan.card);
 if (!devCard) throw new Error("devnet Card not found");
-await setAccount(loan.card, { lamports: devCard.lamports, owner: devCard.owner, data: hex(b64(devCard.data[0])) });
+await setAccount(loan.card, {
+  lamports: devCard.lamports,
+  owner: devCard.owner,
+  data: hex(b64(devCard.data[0])),
+});
 
 const player = loan.player;
 const [poolAuthority] = await findPoolAuthorityPda();
@@ -121,8 +136,17 @@ await call(FORK, "surfnet_setTokenAccount", [poolAuthority, USDC, { amount: 0 }]
 await setAccount(player, { lamports: Number(SOL_GIVEN) });
 await call(FORK, "surfnet_setTokenAccount", [player, USDC, { amount: Number(HELD) }]);
 if (input.given > 0n)
-  await call(FORK, "surfnet_setTokenAccount", [player, input.mint, { amount: Number(input.given) }, TOKEN_2022]);
-const [playerUsdc] = await findAssociatedTokenPda({ owner: player, tokenProgram: TOKEN_PROGRAM_ADDRESS, mint: address(USDC) });
+  await call(FORK, "surfnet_setTokenAccount", [
+    player,
+    input.mint,
+    { amount: Number(input.given) },
+    TOKEN_2022,
+  ]);
+const [playerUsdc] = await findAssociatedTokenPda({
+  owner: player,
+  tokenProgram: TOKEN_PROGRAM_ADDRESS,
+  mint: address(USDC),
+});
 console.log(`fork ready: the Player owes ${PRINCIPAL + FEE}, holds ${HELD} USDC: ${GAP} short`);
 
 const openLoan = decodeLoanAccount(address(DEVNET_LOAN), new Uint8Array(drawn));
@@ -149,7 +173,9 @@ const fitted = await fitSwap("the Repay", {
     }
   },
 });
-console.log(`quote ${fitted.quote.mode}: at most ${fitted.quote.spendMax} of ${input.mint.slice(0, 6)}… for at least ${fitted.quote.receiveMin} USDC units`);
+console.log(
+  `quote ${fitted.quote.mode}: at most ${fitted.quote.spendMax} of ${input.mint.slice(0, 6)}… for at least ${fitted.quote.receiveMin} USDC units`,
+);
 console.log("route caps tried:", JSON.stringify(tried));
 
 const watched = [playerUsdc, poolToken, DEVNET_LOAN, loan.card];

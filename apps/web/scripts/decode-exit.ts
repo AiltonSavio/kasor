@@ -10,7 +10,13 @@ const [loanAddress] = await findLoanPda({ card });
 const history = await rpc.getSignaturesForAddress(loanAddress, { limit: 10, commitment: "confirmed" }).send();
 const rows = [];
 for (const entry of history) {
-  const tx = await rpc.getTransaction(entry.signature as Signature, { maxSupportedTransactionVersion: 0, encoding: "json", commitment: "confirmed" }).send();
+  const tx = await rpc
+    .getTransaction(entry.signature as Signature, {
+      maxSupportedTransactionVersion: 0,
+      encoding: "json",
+      commitment: "confirmed",
+    })
+    .send();
   const exit = entry.err ? undefined : exitFromLogs(tx?.meta?.logMessages ?? []);
   rows.push({
     signature: entry.signature,

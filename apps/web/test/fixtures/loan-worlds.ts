@@ -8,10 +8,6 @@ import type { Network } from "../../src/lib/config";
 import { exitFromLogs, type LoanExit } from "../../src/lib/exit";
 import { type FixtureWorld, fixturePorts, manualClock, memoryStore } from "../../src/lib/loanModel/fixtures";
 import type { OpenLoan } from "../../src/lib/loans";
-import type { BetFiguresRead } from "../../src/lib/predict/figures";
-import type { BetState } from "../../src/lib/predict/state";
-import { type StoredBet, saveBet } from "../../src/lib/predict/store";
-import type { BetRead } from "../../src/lib/predict/betRead";
 import type { Candle } from "../../src/lib/priceHistory";
 import type { Receipt } from "../../src/lib/receipts";
 import { closeTrade, openSimulatedTrade, type SimulatedTrade, saveTrade } from "../../src/lib/trade";
@@ -21,7 +17,7 @@ import trading from "./phoenix-trader-state-sol-short.json";
 import { inKasor } from "../helpers/kasorLogs";
 
 /**
- * The worlds the Loan fixture pages (`/dev/forfeit/<state>`, `/dev/predict/<state>`) show: what the
+ * The worlds the Loan fixture pages (`/dev/forfeit/<state>`) show: what the
  * chain, the Venues and this browser's storage hold. The pages feed them to the real open Loan model
  * at the page's clock, so a screen drawn there is what the model derives, never computed by hand.
  */
@@ -30,7 +26,6 @@ export type LoanWorld = {
   world: FixtureWorld;
   /** The Position this browser kept for the Loan. */
   trade?: SimulatedTrade;
-  bet?: StoredBet;
   /** The Borrow's own receipt, linked from the debt's tile. */
   receipt: Receipt;
 };
@@ -53,17 +48,13 @@ export const IDLE_ACTIONS: LoanActions = {
   locked: false,
   repay: nothing,
   openSale: nothing,
-  claimWinnings: nothing,
-  takeWinnings: nothing,
   closeTrade: nothing,
-  claimed: nothing,
 };
 
 /** The fixture's ports over a world, and their clock, which moves only when told. */
 export function worldPorts(world: LoanWorld, now: number) {
   const store = memoryStore();
   if (world.trade) saveTrade(world.trade, store);
-  if (world.bet) saveBet(world.bet, store);
   const clock = manualClock(now);
   return { clock, ports: fixturePorts({ ...world.world, clock, network: world.network, store }) };
 }
@@ -174,52 +165,6 @@ function exitOf(kind: keyof typeof EXITS): LoanExit {
   return { ...exit, signature: DEV_SIGNATURE };
 }
 
-/** A practice bet: the devnet stand-in for a market's order, placed two hours ago. */
-function standIn(input: { title: string; label: string; amount: bigint; contracts: bigint; nowSeconds: bigint }) {
-  const placedAt = input.nowSeconds - 2n * HOUR;
-  return {
-    kind: "stand-in",
-    card: CARD,
-    loanNumber: LOAN_NUMBER,
-    owner: PLAYER,
-    title: input.title,
-    label: input.label,
-    amount: input.amount,
-    bet: {
-      simulated: true,
-      marketId: "m",
-      isYes: true,
-      placedAt,
-      fillsAt: placedAt,
-      closeTime: input.nowSeconds + 5n * HOUR,
-      priceUsd: 620_000n,
-      contractsMicro: input.contracts,
-      costMicro: input.amount,
-      feeMicro: input.amount / 100n,
-      claimedAt: null,
-    },
-    resolvedAt: null,
-    result: null,
-  } satisfies StoredBet;
-}
-
-const btcBet = (nowSeconds: bigint) =>
-  standIn({
-    title: "BTC above $100k on Friday?",
-    label: "Yes",
-    amount: 30_000_000n,
-    contracts: 48_390_000n,
-    nowSeconds,
-  });
-
-const REPAID_BET_READ: BetRead = {
-  state: { kind: "won", payoutMicro: 48_390_000n, claim: "claimed" },
-  canClaim: false,
-  announcedContractsMicro: null,
-  figures: { entryPriceUsd: 620_000n, markPriceUsd: null, valueUsd: null, pnlUsd: null, paysIfRightUsd: null },
-};
-
-/** Phoenix's answer for Ana's account holding the long: 124 lots of SOL from $72, liquidated at $48.10. */
 function phoenixLong(): unknown {
   const answer = structuredClone(trading);
   const main = answer.snapshot.subaccounts[0];
@@ -233,7 +178,7 @@ function phoenixLong(): unknown {
 }
 
 const PHOENIX = /^phoenix-(open|back|short|left|liquidated|sold)$/;
-const CLOSED = ["sold", "sold-bet", "repaid", "repaid-bet", "ours"] as const;
+const CLOSED = ["sold", "repaid", "ours"] as const;
 
 export function forfeitWorld(state: string, now: number): LoanWorld | undefined {
   const nowSeconds = BigInt(Math.floor(now / SECOND));
@@ -306,8 +251,7 @@ export function forfeitWorld(state: string, now: number): LoanWorld | undefined 
 
   const closed = CLOSED.find((s) => s === state);
   if (!closed) return undefined;
-  const mine = closed === "repaid" || closed === "repaid-bet";
-  const withBet = closed === "repaid-bet" || closed === "sold-bet";
+  const mine = closed === "repaid";
   return {
     network: "devnet",
     receipt: { signature: DEV_SIGNATURE, network: "devnet" },
@@ -315,116 +259,11 @@ export function forfeitWorld(state: string, now: number): LoanWorld | undefined 
       closed === "sold" || closed === "repaid"
         ? closeTrade(practice, closed === "sold" ? 68_100_000n : PRICE, now)
         : undefined,
-    bet: withBet ? btcBet(nowSeconds) : undefined,
     world: {
       loan: null,
       info: card(OTTER, mine ? PLAYER : BOT),
-      claim: closed === "ours" ? 2_000_000n : closed === "sold" || closed === "sold-bet" ? 20_700_000n : 0n,
-      lastExit: exitOf(closed === "repaid-bet" ? "repaid" : closed === "sold-bet" ? "sold" : closed),
-      bet: REPAID_BET_READ,
-    },
-  };
-}
-
-// ---- /dev/predict: a bet placed with the Borrow ----------------------------------------------
-
-type BetScenario = { state: BetState; figures: Partial<BetFiguresRead>; canClaim?: boolean; failed?: string };
-const FIGS = {
-  entryPriceUsd: 620_000n,
-  markPriceUsd: 690_000n,
-  valueUsd: 44_520_000n,
-  paysIfRightUsd: 64_520_000n,
-};
-const BETS: Record<string, BetScenario> = {
-  placing: { state: { kind: "placing" }, figures: {} },
-  unfilled: { state: { kind: "unfilled" }, figures: { paysIfRightUsd: 64_520_000n } },
-  open: { state: { kind: "open", contractsMicro: 64_520_000n }, figures: { ...FIGS, pnlUsd: 4_600_000n } },
-  loss: {
-    state: { kind: "open", contractsMicro: 64_520_000n },
-    figures: { ...FIGS, markPriceUsd: 420_000n, valueUsd: 27_100_000n, pnlUsd: -12_900_000n },
-  },
-  waiting: {
-    state: { kind: "awaiting-result", contractsMicro: 64_520_000n },
-    figures: { ...FIGS, pnlUsd: 4_600_000n },
-  },
-  won: {
-    state: { kind: "won", payoutMicro: 64_520_000n, claim: "claim-needed" },
-    figures: { ...FIGS, pnlUsd: 24_120_000n },
-    canClaim: true,
-  },
-  paid: {
-    state: { kind: "won", payoutMicro: 64_520_000n, claim: "claimed" },
-    figures: { ...FIGS, pnlUsd: 24_120_000n },
-  },
-  lost: { state: { kind: "lost" }, figures: { ...FIGS, pnlUsd: -40_400_000n } },
-  cancelled: { state: { kind: "cancelled" }, figures: { ...FIGS, pnlUsd: 0n } },
-  failed: {
-    state: { kind: "failed" },
-    figures: {},
-    failed: "We could not place the bet. Try again in a moment.",
-  },
-};
-
-/** `practice`: the devnet stand-in for a bet, instead of a real order. */
-export function predictWorld(state: string, now: number, practice = false): LoanWorld | undefined {
-  const scenario = BETS[state];
-  if (!scenario) return undefined;
-  const nowSeconds = BigInt(Math.floor(now / SECOND));
-  const owner = { card: CARD, loanNumber: LOAN_NUMBER, owner: PLAYER };
-  const bet: StoredBet = scenario.failed
-    ? { kind: "failed", ...owner, message: scenario.failed }
-    : practice
-      ? standIn({
-          title: "Bitcoin Up or Down - November 26, 7:40PM-7:45PM ET",
-          label: "Down",
-          amount: 40_000_000n,
-          contracts: 64_520_000n,
-          nowSeconds,
-        })
-      : {
-          kind: "order",
-          ...owner,
-          marketId: "m",
-          title: "BTC above $100k on Friday?",
-          label: "Yes",
-          isYes: true,
-          amount: 40_000_000n,
-          closeTime: nowSeconds + 5n * HOUR,
-          placedAt: nowSeconds - 2n * HOUR,
-          orderPubkey: "o",
-          positionPubkey: "p",
-          contractsMicro: 64_520_000n,
-          feeUsd: 400_000n,
-          signature: "s",
-        };
-  const read: BetRead = {
-    state: scenario.state,
-    canClaim: scenario.canClaim === true,
-    announcedContractsMicro: 64_520_000n,
-    figures: {
-      entryPriceUsd: null,
-      markPriceUsd: null,
-      valueUsd: null,
-      pnlUsd: null,
-      paysIfRightUsd: null,
-      ...scenario.figures,
-    },
-  };
-  const windowEnd = nowSeconds + 3n * DAY;
-  return {
-    network: "devnet",
-    receipt: { signature: DEV_SIGNATURE, network: "devnet" },
-    bet,
-    world: {
-      loan: loan({
-        principal: 40_000_000n,
-        depositedAt: nowSeconds - 3n * HOUR,
-        drawnAt: nowSeconds - 2n * HOUR,
-        windowEnd,
-        deadline: nowSeconds + 2n * DAY + 4n * HOUR,
-      }),
-      info: card("2024 #018 Cinder Fox PSA 10", PLAYER),
-      bet: read,
+      claim: closed === "ours" ? 2_000_000n : closed === "sold" ? 20_700_000n : 0n,
+      lastExit: exitOf(closed),
     },
   };
 }

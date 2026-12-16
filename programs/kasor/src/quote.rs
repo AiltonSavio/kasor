@@ -2,9 +2,15 @@ use crate::errors::{check, check_keys_eq, fail, KasorError};
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::hash::hashv;
 
+/// The longest memo a Quote may carry where nothing stricter applies: a Core Draw, and a Pack Split confirmation of a
+/// Core, pNFT or Legacy NFT Card. A Core Draw keeps it because a Core Settle carrying 256 bytes fits one packet through
+/// our lookup table: 1,052 bytes sent by a stranger and 1,093 by the Player, of 1,232 (the SDK's `exit.test.ts`).
 pub const MEMO_MAX_LEN: usize = 256;
-/// Collector Crypt's buyback memos are `<prefix>-<uuid>:buyback`, 47 to 53 bytes on the chain data read.
-pub const PNFT_SETTLE_MEMO_MAX_LEN: usize = 100;
+/// The longest memo of a Card whose Settle shares its packet with a Token Metadata or Bubblegum transfer: a pNFT, Legacy
+/// NFT or compressed Card, at its Draw and its Settle, and a compressed Pack Split confirmation. At 256 bytes those
+/// transactions do not fit a packet. Collector Crypt's buyback memos are `<prefix>-<uuid>:buyback`, 47 to 53 bytes on
+/// the chain data read.
+pub const SHARED_PACKET_MEMO_MAX_LEN: usize = 100;
 pub const POLICY_LEN: usize = 1_932;
 pub const POLICY_DISCRIMINATOR: [u8; 8] = [0xde, 0x87, 0x07, 0xa3, 0xeb, 0xb1, 0x21, 0x44];
 pub const POLICY_SIGNER_OFFSET: usize = 72;

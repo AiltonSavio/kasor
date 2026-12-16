@@ -5,7 +5,6 @@ import { describeError } from "../errorWords";
 import type { Reveal, Ripped } from "../flow";
 import { type Carry, followUpOf, type Placed } from "../followUps/port";
 import type { LoanRef } from "../loanRef";
-import type { BetFigures } from "../predictRun";
 import { createRunCore, type Run } from "../runCore";
 import type { FollowUpKind, TicketChoice } from "../ticketChoice";
 import { type FailedWords, WAIT_STEPS, type WaitProgress, type WaitStep } from "../wait";
@@ -33,7 +32,6 @@ export type BorrowState =
   | { at: "reading" }
   | { at: "idle"; deposited: boolean }
   | { at: "running"; about: About; step: WaitStep; wallet: boolean; freshPriceAt?: number }
-  | { at: "asking"; about: About; step: WaitStep; figures: BetFigures }
   | {
       at: "stopped";
       about: About;
@@ -41,7 +39,7 @@ export type BorrowState =
       borrowed: boolean;
       /** The Card is in its Custody and nothing was borrowed against it. */
       held: boolean;
-      why: Exclude<StopWhy, "cancelled">;
+      why: StopWhy;
       message: string;
       words?: FailedWords;
       again: boolean;
@@ -55,8 +53,6 @@ export type BorrowState =
 export type Move =
   | { borrow: TicketChoice; limits: LimitsRead; reveal: Reveal }
   | "again"
-  | "yes"
-  | "no"
   | "leave"
   | { leave: "repay" | "giveup" };
 
@@ -80,7 +76,7 @@ type Request = { choice: TicketChoice; limits: LimitsRead; reveal: Reveal };
 type Landed = { ref: LoanRef; choice: TicketChoice; reveal: Reveal };
 
 /** Stops that running the same borrow again cannot get past. */
-const NO_CONTINUE = new Set<StopWhy>(["cannot-borrow", "seat-gone", "bet-moved", "already-borrowed"]);
+const NO_CONTINUE = new Set<StopWhy>(["cannot-borrow", "seat-gone", "already-borrowed"]);
 
 const order = (step: WaitStep) => WAIT_STEPS.indexOf(step);
 
@@ -102,7 +98,6 @@ export function openBorrowSession(
   let request: Request | undefined;
   let landed: Landed | undefined;
   let carry: unknown;
-  let answer: ((yes: boolean) => void) | undefined;
   let autoRun: AbortController | undefined;
   let closed = false;
 
@@ -147,17 +142,6 @@ export function openBorrowSession(
           ...(p.freshPriceAt !== undefined ? { freshPriceAt: p.freshPriceAt } : {}),
         });
       },
-      confirm: (figures) =>
-        new Promise<boolean>((resolve) => {
-          if (!run.current()) return resolve(false);
-          const step = state.at === "running" ? state.step : "secure";
-          set({ at: "asking", about, step, figures });
-          answer = (yes) => {
-            answer = undefined;
-            if (run.current()) set({ at: "running", about, step, wallet: false });
-            resolve(yes);
-          };
-        }),
       deposited: () => {
         deposited = true;
       },
@@ -168,7 +152,7 @@ export function openBorrowSession(
   };
 
   const stepNow = (): WaitStep =>
-    state.at === "running" || state.at === "asking" || state.at === "stopped"
+    state.at === "running" || state.at === "stopped"
       ? state.step
       : state.at === "unconfirmed"
         ? "borrow"
@@ -218,7 +202,6 @@ export function openBorrowSession(
     const step = stepNow();
     const why: StopWhy = e instanceof BorrowStop ? e.why : "failed";
     const message = e instanceof BorrowStop ? e.message : describeError(e);
-    if (why === "cancelled") return leaveTo();
     const freshPriceAt =
       why === "price-spent" && !retried && e instanceof BorrowStop ? e.freshPriceAt : undefined;
     set({
@@ -310,9 +293,7 @@ export function openBorrowSession(
   const leaveTo = (exit?: "repay" | "giveup") => {
     const s = state;
     const paidOut =
-      s.at === "done" ||
-      (s.at === "stopped" && s.borrowed) ||
-      ((s.at === "running" || s.at === "asking") && s.step === "place");
+      s.at === "done" || (s.at === "stopped" && s.borrowed) || (s.at === "running" && s.step === "place");
     const note =
       s.at === "stopped" && !s.borrowed
         ? { message: s.message, cannotBorrow: s.why === "cannot-borrow" }
@@ -332,7 +313,6 @@ export function openBorrowSession(
 
   const end = (ending: () => void) => {
     cancelAutoRun();
-    answer?.(false);
     ending();
   };
 
@@ -351,10 +331,6 @@ export function openBorrowSession(
           begin({ choice: move.borrow, limits: move.limits, reveal: move.reveal }, false);
         return;
       }
-      if (move === "yes" || move === "no") {
-        if (s.at === "asking") answer?.(move === "yes");
-        return;
-      }
       if (move === "again") {
         if (s.at !== "stopped" || !s.again) return;
         if (s.borrowed) return tryAgain(s.about);
@@ -364,8 +340,6 @@ export function openBorrowSession(
         return;
       }
       if (s.at === "reading" || s.at === "idle" || s.at === "gone") return;
-      // A question on screen is answered no: the run goes on to where a no leads.
-      if (s.at === "asking") return answer?.(false);
       const exit = typeof move === "object" ? move.leave : undefined;
       end(() => {
         core.leave();

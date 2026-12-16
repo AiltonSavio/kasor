@@ -34,4 +34,4 @@ export {
   type VenueReads,
 } from "./ports";
 export type { ExitKind, Offer, VenueKey, VenueView } from "./venue";
-export { none, PLACING_READ, VENUES, venueOf } from "./venues";
+export { none, VENUES, venueOf } from "./venues";

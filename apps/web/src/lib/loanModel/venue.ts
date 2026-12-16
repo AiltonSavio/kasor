@@ -1,22 +1,11 @@
-import type { Network } from "../config";
 import type { LoanRef } from "../loanRef";
 import type { OpenLoan } from "../loans";
-import type { Position } from "../pm/position";
-import type { PositionRead } from "../pm/positionRead";
-import type { BetRead } from "../predict/betRead";
-import type { StoredBet } from "../predict/store";
 import type { Mark, SimulatedTrade } from "../trade";
-import type { KeyValue, VenueReads } from "./ports";
+import type { VenueReads } from "./ports";
 
-export type VenueKey = "pm" | "phoenix" | "practice" | "predict" | "none";
+export type VenueKey = "phoenix" | "practice" | "none";
 
-export type ExitKind =
-  | "repay"
-  | "repay-with-winnings"
-  | "giveup"
-  | "collect"
-  | "claim-winnings"
-  | "close-trade";
+export type ExitKind = "repay" | "giveup" | "collect" | "close-trade";
 
 /** One Exit the screen lists: open, or closed and why. `amount` is what the button names. */
 export type Offer = { exit: ExitKind; open: boolean; why?: "not-player" | "no-wallet"; amount: bigint };
@@ -26,12 +15,9 @@ export type TradeShown = { trade: SimulatedTrade; price?: bigint; mark?: Mark; p
 
 /** What each Venue shows of its Position: plain data, drawn by that Venue's panel. */
 export type VenueShows = {
-  pm: { position: Position; ref: LoanRef; checking: boolean; read?: PositionRead };
   phoenix: TradeShown & { balance?: bigint; owns: boolean };
   practice: TradeShown;
-  /** `read` is undefined until the bet is first read. */
-  predict: { bet: StoredBet; read?: BetRead };
-  none: { walletPositionsOf?: string };
+  none: Record<never, never>;
 };
 
 export type VenueView = { [K in VenueKey]: { key: K } & VenueShows[K] }[VenueKey];
@@ -50,15 +36,13 @@ export type VenueCtx = {
 /** For each look: when the last one that answered was asked, when its answer came, and whether it failed. */
 export type Looked = Partial<Record<string, { at: number; heard: number; failed: boolean }>>;
 
-export type LookEnv = { reads: VenueReads; store: KeyValue; network: Network };
+export type LookEnv = { reads: VenueReads };
 
 export type Absorbed<S, F> = {
   stored: S;
   facts: F;
   /** The stored Position changed: write it back. */
   save?: boolean;
-  /** The look wrote storage itself: recall the Position. */
-  recall?: boolean;
 };
 
 /**
@@ -67,7 +51,7 @@ export type Absorbed<S, F> = {
  */
 export type Venue<K extends VenueKey, S, F> = {
   key: K;
-  recall(ref: LoanRef, store: Pick<Storage, "getItem">, network: Network): S | undefined;
+  recall(ref: LoanRef, store: Pick<Storage, "getItem">): S | undefined;
   start(stored: S): F;
   looks: Record<string, (stored: S, facts: F, env: LookEnv, ctx: VenueCtx) => Promise<unknown>>;
   absorb(stored: S, facts: F, look: string, value: unknown, at: number, ctx: VenueCtx): Absorbed<S, F>;
@@ -75,9 +59,9 @@ export type Venue<K extends VenueKey, S, F> = {
   ended?(stored: S, facts: F, at: number): Absorbed<S, F>;
   due(stored: S, facts: F, looked: Looked, ctx: VenueCtx): Partial<Record<string, number>>;
   show(stored: S, facts: F, ctx: VenueCtx): VenueShows[K];
-  /** The Position's own moves, and winnings a Repay can take. */
+  /** The Position's own moves. */
   offers(stored: S, facts: F, ctx: VenueCtx): Offer[];
-  save?(stored: S, store: Pick<Storage, "setItem">, network: Network): void;
+  save?(stored: S, store: Pick<Storage, "setItem">): void;
 };
 
 // biome-ignore lint/suspicious/noExplicitAny: the registry holds adapters of every stored and facts type

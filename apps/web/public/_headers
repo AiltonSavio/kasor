@@ -8,8 +8,6 @@
   Cache-Control: public, max-age=3600, must-revalidate
 /guide/*
   Cache-Control: public, max-age=3600, must-revalidate
-/predictions/*
-  Cache-Control: public, max-age=3600, must-revalidate
 /rip/*
   Cache-Control: public, max-age=3600, must-revalidate
 /install/*

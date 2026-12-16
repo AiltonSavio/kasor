@@ -8,8 +8,8 @@
 // rip-again: rip, Deposit, a Draw sized by the Rip again offer, rip the same pack again with it, then Repay.
 // Add --max to borrow the full amount the sheet offers at the signed price.
 // Each run makes its own wallet, funds it with the starter drip, and prints every signature and the checks it made.
+
 import { drawFee } from "@kasor/sdk";
-import { checkDrawTransaction, DRAW_TERMS_VERSION, loadDrawCheckDeps } from "../src/lib/drawCheck";
 import {
   address,
   createKeyPairFromPrivateKeyBytes,
@@ -19,24 +19,23 @@ import {
   partiallySignTransaction,
 } from "@solana/kit";
 import { drawLimit } from "../src/lib/borrow";
+import { fetchCardInfo } from "../src/lib/cardInfo";
+import { CcError } from "../src/lib/cc";
 import { readLimits, usdcBalance } from "../src/lib/chain";
 import { PACK_TYPES } from "../src/lib/config";
-import { homedir } from "node:os";
-import { join } from "node:path";
-import { keyDir, removeKeyFile, saveKeyFile } from "./e2e-keys";
 import { requestCustodyQuote, signAndSendDraw } from "../src/lib/draw";
-import { reclaimWithDebt, playerSettle } from "../src/lib/exits";
-import { CcError } from "../src/lib/cc";
+import { checkDrawTransaction, DRAW_TERMS_VERSION, loadDrawCheckDeps } from "../src/lib/drawCheck";
+import { playerSettle, reclaimWithDebt } from "../src/lib/exits";
 import { loadMachines, ripPackDirect } from "../src/lib/flow";
-import { ripAgainOffer } from "../src/lib/ripAgain";
 import { fetchLoanForCard } from "../src/lib/loans";
 import { formatExact, formatOwedCents, formatUsdc } from "../src/lib/money";
+import { ripAgainOffer } from "../src/lib/ripAgain";
 import { deposit } from "../src/lib/txs";
-import { fetchCardInfo } from "../src/lib/cardInfo";
 import type { AppWallet } from "../src/lib/wallet/types";
-import { createDripChain } from "../src/server/drip-chain";
-import { DEFAULT_DRIP } from "../src/server/drip";
 import { attestDraw } from "../src/server/attestor";
+import { DEFAULT_DRIP } from "../src/server/drip";
+import { createDripChain } from "../src/server/drip-chain";
+import { keyDir, removeKeyFile, saveKeyFile } from "./e2e-keys";
 
 const mode = process.argv[2];
 if (mode !== "reclaim" && mode !== "settle" && mode !== "leave" && mode !== "rip-again") {
@@ -58,7 +57,12 @@ const check = (label: string, ok: boolean, detail: string) => {
 const seed = crypto.getRandomValues(new Uint8Array(32));
 const keyPair = await createKeyPairFromPrivateKeyBytes(seed, true);
 const walletAddress = await getAddressFromPublicKey(keyPair.publicKey);
-const keyPath = saveKeyFile(keyDir(), walletAddress, seed, new Uint8Array(await crypto.subtle.exportKey("raw", keyPair.publicKey)));
+const keyPath = saveKeyFile(
+  keyDir(),
+  walletAddress,
+  seed,
+  new Uint8Array(await crypto.subtle.exportKey("raw", keyPair.publicKey)),
+);
 console.log(`wallet key saved to ${keyPath} (deleted when the run finishes clean)`);
 const wallet: AppWallet = {
   name: "e2e wallet",
@@ -71,9 +75,16 @@ const wallet: AppWallet = {
 log("mode", mode);
 log("fresh wallet", wallet.address);
 
-const funded = await createDripChain({ rpcUrl, funderKey: { kind: "file", path: funderKeyFile } }).send(wallet.address, DEFAULT_DRIP);
+const funded = await createDripChain({ rpcUrl, funderKey: { kind: "file", path: funderKeyFile } }).send(
+  wallet.address,
+  DEFAULT_DRIP,
+);
 log("starter funds", funded);
-check("USDC arrived", (await usdcBalance(wallet.address)) === DEFAULT_DRIP.usdc * 1_000_000n, formatUsdc(await usdcBalance(wallet.address)));
+check(
+  "USDC arrived",
+  (await usdcBalance(wallet.address)) === DEFAULT_DRIP.usdc * 1_000_000n,
+  formatUsdc(await usdcBalance(wallet.address)),
+);
 
 const reveal = await (async () => {
   for (const code of PACK_TYPES) {
@@ -91,31 +102,58 @@ const card = address(reveal.card.address);
 
 log("deposit", await deposit(wallet, card, { standard: "core", ruleSet: null }));
 const loanAfterDeposit = await fetchLoanForCard(card);
-check("Loan is Deposited", loanAfterDeposit?.state === "deposited", `loan number ${loanAfterDeposit?.loanNumber}`);
+check(
+  "Loan is Deposited",
+  loanAfterDeposit?.state === "deposited",
+  `loan number ${loanAfterDeposit?.loanNumber}`,
+);
 
 const quote = await requestCustodyQuote(card);
 const { limits } = await readLimits();
 const { range } = drawLimit(BigInt(quote.price), limits);
 if (!range) throw new Error("This Card cannot borrow under the current Config");
-const packPrice = BigInt(Math.round(((await loadMachines()).find((m) => m.code === reveal.packType)?.price ?? 0) * 1_000_000));
+const packPrice = BigInt(
+  Math.round(((await loadMachines()).find((m) => m.code === reveal.packType)?.price ?? 0) * 1_000_000),
+);
 const offer =
   mode === "rip-again"
-    ? ripAgainOffer({ buyback: BigInt(quote.price), limits, pack: { price: packPrice, inStock: true }, walletUsdc: await usdcBalance(wallet.address) })
+    ? ripAgainOffer({
+        buyback: BigInt(quote.price),
+        limits,
+        pack: { price: packPrice, inStock: true },
+        walletUsdc: await usdcBalance(wallet.address),
+      })
     : undefined;
-if (offer && !offer.ok) throw new Error(`No Rip again offer: ${JSON.stringify(offer, (_, v) => (typeof v === "bigint" ? String(v) : v))}`);
-if (offer?.ok) log("rip again offer", `pack ${formatUsdc(packPrice)}: borrow ${formatUsdc(offer.borrow)}, from the wallet ${formatUsdc(offer.topUp)}, repay ${formatOwedCents(offer.repay)}`);
-const sample = BigInt(quote.price) * 3n / 10n / 1_000_000n * 1_000_000n;
-const target = offer?.ok ? offer.borrow : process.argv.includes("--max") ? range.max : sample < range.min ? range.min : sample;
+if (offer && !offer.ok)
+  throw new Error(
+    `No Rip again offer: ${JSON.stringify(offer, (_, v) => (typeof v === "bigint" ? String(v) : v))}`,
+  );
+if (offer?.ok)
+  log(
+    "rip again offer",
+    `pack ${formatUsdc(packPrice)}: borrow ${formatUsdc(offer.borrow)}, from the wallet ${formatUsdc(offer.topUp)}, repay ${formatOwedCents(offer.repay)}`,
+  );
+const sample = ((BigInt(quote.price) * 3n) / 10n / 1_000_000n) * 1_000_000n;
+const target = offer?.ok
+  ? offer.borrow
+  : process.argv.includes("--max")
+    ? range.max
+    : sample < range.min
+      ? range.min
+      : sample;
 const principal = target > range.max ? range.max : target;
 const shownFee = drawFee(principal, limits.feeBps);
-log("terms (base units)", JSON.stringify({
-  buyback: quote.price,
-  maxDrawBps: limits.maxDrawBps,
-  feeBps: limits.feeBps,
-  principal: String(principal),
-  fee: String(shownFee),
-  debt: String(principal + shownFee),
-}));
+log(
+  "terms (base units)",
+  JSON.stringify({
+    buyback: quote.price,
+    maxDrawBps: limits.maxDrawBps,
+    feeBps: limits.feeBps,
+    principal: String(principal),
+    fee: String(shownFee),
+    debt: String(principal + shownFee),
+  }),
+);
 const shownDeadline = BigInt(Math.floor(Date.now() / 1000) + 60);
 const attested = await attestDraw({
   card,
@@ -132,26 +170,42 @@ if (!attested.ok) {
 }
 check(
   "the Draw says what was shown",
-  (await checkDrawTransaction(attested.transaction, {
-    player: wallet.address,
-    card,
-    termsVersion: DRAW_TERMS_VERSION,
-    maxFee: shownFee,
-    minDeadline: shownDeadline,
-    principal,
-    loanNumber: loanAfterDeposit?.loanNumber ?? 0n,
-    quote,
-    windowEnd: BigInt(Math.floor((reveal.buybackEndsAt ?? new Date(0)).getTime() / 1000)),
-  }, await loadDrawCheckDeps(card))).ok,
+  (
+    await checkDrawTransaction(
+      attested.transaction,
+      {
+        player: wallet.address,
+        card,
+        termsVersion: DRAW_TERMS_VERSION,
+        maxFee: shownFee,
+        minDeadline: shownDeadline,
+        principal,
+        loanNumber: loanAfterDeposit?.loanNumber ?? 0n,
+        quote,
+        windowEnd: BigInt(Math.floor((reveal.buybackEndsAt ?? new Date(0)).getTime() / 1000)),
+      },
+      await loadDrawCheckDeps(card),
+    )
+  ).ok,
   "terms version, fee ceiling, earliest Deadline, principal and Loan number",
 );
-log("draw size", `${Buffer.from(attested.transaction, "base64").length} bytes on the wire (limit 1232), built on the lookup table`);
-const drawSignature = await signAndSendDraw(wallet, attested.transaction, BigInt(attested.lastValidBlockHeight));
+log(
+  "draw size",
+  `${Buffer.from(attested.transaction, "base64").length} bytes on the wire (limit 1232), built on the lookup table`,
+);
+const drawSignature = await signAndSendDraw(
+  wallet,
+  attested.transaction,
+  BigInt(attested.lastValidBlockHeight),
+);
 log("draw", drawSignature);
 const loan = await fetchLoanForCard(card);
 check(
   "Loan is Drawn with the amounts asked",
-  loan?.state === "drawn" && loan.principal === principal && loan.fee === shownFee && principal + loan.fee <= BigInt(quote.price),
+  loan?.state === "drawn" &&
+    loan.principal === principal &&
+    loan.fee === shownFee &&
+    principal + loan.fee <= BigInt(quote.price),
   `principal ${formatUsdc(loan?.principal ?? 0n)}, fee ${formatExact(loan?.fee ?? 0n)}, deadline ${loan?.deadline}`,
 );
 if (!loan) process.exit(1);
@@ -160,33 +214,63 @@ if (mode === "rip-again") {
   const before = await usdcBalance(wallet.address);
   const second = await ripPackDirect(wallet, reveal.packType, (stage) => log("rip again", stage));
   log("rip again payment", second.paymentSignature);
-  log("second card", `${second.card.name} (${second.card.address}), Buyback Price ${formatUsdc(second.buyback)}`);
-  check("the pack took the borrowed money", before - (await usdcBalance(wallet.address)) === packPrice, `${formatUsdc(packPrice)} paid`);
+  log(
+    "second card",
+    `${second.card.name} (${second.card.address}), Buyback Price ${formatUsdc(second.buyback)}`,
+  );
+  check(
+    "the pack took the borrowed money",
+    before - (await usdcBalance(wallet.address)) === packPrice,
+    `${formatUsdc(packPrice)} paid`,
+  );
   const secondCard = address(second.card.address);
   check(
     "the second Card is the Player's, with no Loan",
-    (await fetchCardInfo(secondCard, wallet.address)).owner === wallet.address && (await fetchLoanForCard(secondCard)) === undefined,
+    (await fetchCardInfo(secondCard, wallet.address)).owner === wallet.address &&
+      (await fetchLoanForCard(secondCard)) === undefined,
     second.card.address,
   );
   const still = await fetchLoanForCard(card);
-  check("the first Loan is unchanged", still?.state === "drawn" && still.principal === principal && still.fee === shownFee, `owes ${formatUsdc(principal + shownFee)}`);
+  check(
+    "the first Loan is unchanged",
+    still?.state === "drawn" && still.principal === principal && still.fee === shownFee,
+    `owes ${formatUsdc(principal + shownFee)}`,
+  );
   log("repay", await reclaimWithDebt(wallet, loan));
-  check("first Card is back", (await fetchCardInfo(card, wallet.address)).owner === wallet.address, "owner is the fresh wallet");
+  check(
+    "first Card is back",
+    (await fetchCardInfo(card, wallet.address)).owner === wallet.address,
+    "owner is the fresh wallet",
+  );
   check("Loan closed", (await fetchLoanForCard(card)) === undefined, "no Loan account");
 } else if (mode === "reclaim") {
   log("reclaim", await reclaimWithDebt(wallet, loan));
-  check("Card is back", (await fetchCardInfo(card, wallet.address)).owner === wallet.address, "owner is the fresh wallet");
+  check(
+    "Card is back",
+    (await fetchCardInfo(card, wallet.address)).owner === wallet.address,
+    "owner is the fresh wallet",
+  );
   check("Loan closed", (await fetchLoanForCard(card)) === undefined, "no Loan account");
 } else if (mode === "settle") {
   const before = await usdcBalance(wallet.address);
   const { signature, price } = await playerSettle(wallet, loan);
   log("settle (give up)", signature);
   const received = (await usdcBalance(wallet.address)) - before;
-  check("Player paid the share", received === price - loan.principal - loan.fee, `${formatUsdc(received)} of a ${formatUsdc(price)} sale`);
+  check(
+    "Player paid the share",
+    received === price - loan.principal - loan.fee,
+    `${formatUsdc(received)} of a ${formatUsdc(price)} sale`,
+  );
   check("Loan closed", (await fetchLoanForCard(card)) === undefined, "no Loan account");
 } else {
-  log("left open", `Loan ${loan.address} for the Settle Bot; deadline ${new Date(Number(loan.deadline) * 1000).toISOString()}`);
-  log("watch for it", `Loan account ${loan.address} should disappear after the deadline; the player's Claim then holds the share`);
+  log(
+    "left open",
+    `Loan ${loan.address} for the Settle Bot; deadline ${new Date(Number(loan.deadline) * 1000).toISOString()}`,
+  );
+  log(
+    "watch for it",
+    `Loan account ${loan.address} should disappear after the deadline; the player's Claim then holds the share`,
+  );
 }
 const keep = Boolean(process.exitCode) || mode === "leave";
 console.log(`key file ${removeKeyFile(keyPath, { keep })}${keep ? `: ${keyPath}` : ""}`);

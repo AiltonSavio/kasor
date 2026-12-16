@@ -92,7 +92,14 @@ describe("a send whose answer was lost does not claim it failed", () => {
 describe("Borrow's lines are literal", () => {
   it("keeps the words the Player has always read", () => {
     const about = {
-      choice: { kind: "pm", principal: 15_610_000n, minDeadline: 0n, pm: { side: "yes" } } as never,
+      choice: {
+        kind: "perps",
+        principal: 15_610_000n,
+        minDeadline: 0n,
+        market: "SOL",
+        side: "long",
+        leverage: 3,
+      } as const,
       owed: 15_760_000n,
     };
     const at = (step: "secure" | "borrow") =>

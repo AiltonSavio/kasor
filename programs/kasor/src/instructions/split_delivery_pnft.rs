@@ -5,14 +5,15 @@ use crate::instructions::split_delivery::{
 use crate::pnft_asset::{
     close_custody_token, read_named_rule_set, require_allowed_rule_set, require_clean_record,
     require_collector_crypt_collection, require_exit_rule_set, require_held_by,
-    require_plain_wallet, require_rule_set_passed, require_usable_destination, verify_pnft,
-    TransferV1, AUTH_RULES, TOKEN_METADATA,
+    require_rule_set_passed, require_usable_destination, verify_pnft, TransferV1, AUTH_RULES,
+    TOKEN_METADATA,
 };
 use crate::quote::QuoteArgs;
 use crate::state::{
     Config, PackSplit, SplitConfig, CONFIG_SEED, PACK_SPLIT_SEED, SPLIT_CONFIG_SEED,
     SPLIT_RESERVE_SEED,
 };
+use crate::tokens::require_plain_wallet;
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::sysvar::instructions as instructions_sysvar;
 use anchor_spl::associated_token::AssociatedToken;

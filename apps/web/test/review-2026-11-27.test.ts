@@ -10,11 +10,10 @@ import { usdcChange } from "../src/lib/claimRead";
 import { SalePriceChanged } from "../src/lib/errorWords";
 import { sellCard } from "../src/lib/flow";
 import { formatOwed, owedToTheCent } from "../src/lib/money";
-import { describeBet } from "../src/lib/predict/words";
 import { SIMULATED_RESULT_LINE, simulatedTicketNote } from "../src/lib/simulated";
-import { type BetRow, buildSections } from "../src/lib/yoursSections";
+import { buildSections, type PerpRow } from "../src/lib/yoursSections";
 import { factsFromRecords, trustedParts } from "../src/server/cardData";
-import { betRow } from "./fixtures/yours-rows";
+import { longRow } from "./fixtures/yours-rows";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -113,7 +112,7 @@ describe("amounts owed round up everywhere, and a total is the sum of what its r
   });
 
   it("two rows of $9.85 and $13.82 total $23.67, not the $23.66 their exact sum would round to", () => {
-    const row = (owed: bigint): BetRow => ({ ...betRow, card: String(owed), owed });
+    const row = (owed: bigint): PerpRow => ({ ...longRow, card: String(owed), owed });
     const { totals } = buildSections([row(9_847_500n), row(13_816_800n)]);
     expect(totals.owed).toBe(23_670_000n);
   });
@@ -121,13 +120,13 @@ describe("amounts owed round up everywhere, and a total is the sum of what its r
 
 describe("what is simulated says so wherever it is named", () => {
   it("a trade's note does not blame devnet where the trade is simulated on another network", () => {
-    expect(simulatedTicketNote("trade", "$30")).toMatch(/^Practice trade on devnet: no order is placed\. /);
-    expect(simulatedTicketNote("trade", "$30", false)).toBe(
+    expect(simulatedTicketNote("$30")).toMatch(/^Practice trade on devnet: no order is placed\. /);
+    expect(simulatedTicketNote("$30", false)).toBe(
       "Practice trade: no order is placed. The $30 you borrow stays in your wallet and the trade's profit or loss is not paid out.",
     );
   });
 
-  it("the line under a bet or trade just placed", () => {
+  it("the line under a trade just placed", () => {
     expect(SIMULATED_RESULT_LINE).toBe("Practice: no order was placed");
   });
 });
@@ -208,14 +207,5 @@ describe("a Card's picture never holds its row back", () => {
     expect(await fetchCardImage(URI, { fetch: down as never, storage })).toBeUndefined();
     const up = vi.fn(async () => json({ image: "https://x/y.png" }));
     expect(await fetchCardImage(URI, { fetch: up as never, storage })).toBe("https://x/y.png");
-  });
-});
-
-describe("a simulated bet that has not filled holds no money", () => {
-  it("says so only for a real order", () => {
-    expect(describeBet({ kind: "unfilled" }, null, { simulated: true }).line).toBe(
-      "Your bet is placed and has not filled yet.",
-    );
-    expect(describeBet({ kind: "unfilled" }, null).line).toContain("The money is held for it, not lost.");
   });
 });

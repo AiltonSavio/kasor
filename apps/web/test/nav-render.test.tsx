@@ -71,7 +71,7 @@ describe("the phone's tab bar", () => {
   });
 
   it("marks the tab of the screen the Player is on, a screen under a tab included", () => {
-    state.path = "/predictions";
+    state.path = "/terms";
     expect(links(renderToStaticMarkup(<TabBar />)).map((l) => l.current)).toEqual([
       undefined,
       undefined,
@@ -169,7 +169,7 @@ describe("the bar and the page on a phone", () => {
 
 describe("the wide screen's header links", () => {
   it("are the same three destinations, with or without a wallet, and the current one marked", () => {
-    state.path = "/predictions";
+    state.path = "/terms";
     const html = renderToStaticMarkup(<HeaderLinks />);
     expect(html).toMatch(/^<nav class="links header-nav" aria-label="Main">/);
     expect(links(html).map((l) => [l.label, l.href, l.current])).toEqual([

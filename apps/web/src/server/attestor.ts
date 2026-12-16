@@ -18,7 +18,6 @@ import {
 import { type Address, address } from "@solana/kit";
 import type { CustodyQuote } from "@/lib/cc";
 import { NET, serverRpcUrl } from "@/lib/config";
-import type { SwapAsk } from "@/lib/pm/bundle";
 import { createAttestorDeps, createPreflightDeps } from "./attestor-deps";
 import { definiteCache } from "./definiteCache";
 import { type KeySource, keySource, signerOf } from "./serverKey";
@@ -34,7 +33,6 @@ export type AttestInput = {
   maxFee: string;
   minDeadline: string;
   email?: string;
-  swap?: SwapAsk;
   split?: { split: string; answer: number };
 };
 
@@ -81,7 +79,6 @@ export type AttestResult =
         windowEnd: string;
         deadline: string;
       };
-      swap?: { table: string };
     }
   | {
       ok: false;
@@ -156,12 +153,6 @@ async function pnftTableProblem(
   });
 }
 
-function pmFromEnv(): { pm?: { creator: Address; table: Address } } {
-  const creator = process.env.NEXT_PUBLIC_PM_CREATOR;
-  const table = process.env.PM_LOOKUP_TABLE;
-  return creator && table ? { pm: { creator: address(creator), table: address(table) } } : {};
-}
-
 export function resetAttestorDepsForTests() {
   deps = undefined;
   tableChecks.clear();
@@ -182,7 +173,6 @@ function getDeps(key: KeySource): Promise<Deps> {
       ...(process.env.COMPRESSED_LOOKUP_TABLE
         ? { compressedLookupTable: address(process.env.COMPRESSED_LOOKUP_TABLE) }
         : {}),
-      ...pmFromEnv(),
       alertWebhookUrl: process.env.ALERT_WEBHOOK_URL,
     });
     jsonLogger().info("attestor-gate", describeGate(gate));
@@ -348,7 +338,6 @@ export async function attestDraw(input: AttestInput): Promise<AttestResult> {
       windowEnd: d.windowEnd.toString(),
       deadline: d.deadline.toString(),
     },
-    ...(outcome.swap ? { swap: { table: outcome.swap.table } } : {}),
   };
 }
 

@@ -15,7 +15,8 @@ import { type Delivery, report } from "./report";
 type Deps = {
   file: string;
   rpc?: Rpc;
-  origin: string;
+  /** The site's addresses; the first is named when a request comes from none of them. */
+  origins: string[];
   network: Network;
   lending?: boolean;
   now: () => number;
@@ -193,9 +194,10 @@ export function openCommunity(deps: Deps) {
         existingMint ?? (action === "verify" ? input.mint : manages ? input.draft?.mint : undefined);
       if (manages && (typeof mint !== "string" || !isAddress(mint))) return invalid();
 
+      const site = req.headers.get("origin");
       const prefix = [
         "Kasor Token Pack v2",
-        deps.origin,
+        site && deps.origins.includes(site) ? site : deps.origins[0],
         network,
         wallet,
         action,

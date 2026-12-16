@@ -1,9 +1,10 @@
+// @ts-check
 // A token's page on a phone: the one-row token bar, the Pack's size, Rip on screen, and a Pack's own screen with no bar.
 // Fixture pages only: no wallet, no transaction.
 //   BASE_URL=http://localhost:<port> [SHOT_DIR=<folder>] node scripts/check-token-phone.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { openTab, STORIES_SEEN, startChromium } from "./cdp.mjs";
+import { openTab, phoneTab, STORIES_SEEN, startChromium } from "./cdp.mjs";
 
 const base = process.env.BASE_URL;
 if (!base) throw new Error("BASE_URL is required, for example http://localhost:3111");
@@ -16,6 +17,7 @@ const LEAST = { "390x844": [286, 397], "390x683": [190, 260], "360x640": [160, 2
 
 const chromium = await startChromium({ name: "token-phone" });
 let passed = 0;
+/** @param {string} words */
 const pass = (words) => {
   passed += 1;
   console.log("PASS", words);
@@ -43,22 +45,34 @@ const boxes = `(() => {
   };
 })()`;
 
-const { packs } = JSON.parse(readFileSync(new URL("../test/fixtures/home/packs.json", import.meta.url), "utf8"));
+const { packs } = JSON.parse(
+  readFileSync(new URL("../test/fixtures/home/packs.json", import.meta.url), "utf8"),
+);
 
 /**
  * The real token page with its reads answered here and the token's own read held back: what the wait draws, then what
  * the loaded page draws, each part's top and height. `parts` names them by selector.
  */
+/**
+ * @param {string} path
+ * @param {number} width
+ * @param {number} height
+ * @param {Record<string,string>} parts
+ */
 async function waitThenLoaded(path, width, height, parts) {
   const tab = await openTab(chromium.cdpUrl, "about:blank");
   const { send, on } = tab;
-  await send("Emulation.setDeviceMetricsOverride", { width, height, mobile: width < 500, deviceScaleFactor: 1 });
+  await send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height,
+    mobile: width < 500,
+    deviceScaleFactor: 1,
+  });
   await send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
   await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/*" }] });
-  let release;
-  const held = new Promise((resolve) => {
-    release = resolve;
-  });
+  const { promise: held, resolve: release } = /** @type {PromiseWithResolvers<void>} */ (
+    Promise.withResolvers()
+  );
   const identity = { network: "mainnet", mint: MINT, name: "Moonfrog", symbol: "FROG", decimals: 6 };
   on(({ method, params }) => {
     if (method !== "Fetch.requestPaused") return;
@@ -98,7 +112,10 @@ async function waitThenLoaded(path, width, height, parts) {
   const waiting = await tab.js(read);
   release();
   assert(
-    await tab.waitFor('Boolean(document.querySelector("main .rip")) && !document.querySelector(".sk-token-packs")', 60_000),
+    await tab.waitFor(
+      'Boolean(document.querySelector("main .rip")) && !document.querySelector(".sk-token-packs")',
+      60_000,
+    ),
     "the token page never loaded",
   );
   await new Promise((resolve) => setTimeout(resolve, 600));
@@ -108,12 +125,23 @@ async function waitThenLoaded(path, width, height, parts) {
 }
 
 /** Fails when a part stands more than a pixel (a text line's rounding) from where the wait drew it. */
+/** @typedef {Record<string,{top:number,height:number}|null>} Positions */
+/**
+ * @param {Positions} waiting
+ * @param {Positions} loaded
+ * @param {string} where
+ */
 function samePlaces(waiting, loaded, where) {
   assert.deepEqual(Object.keys(waiting), Object.keys(loaded));
   for (const [part, was] of Object.entries(waiting)) {
     const now = loaded[part];
-    assert.equal(was === null, now === null, `${part} is ${now ? "only on the loaded page" : "only in the wait"}, ${where}`);
+    assert.equal(
+      was === null,
+      now === null,
+      `${part} is ${now ? "only on the loaded page" : "only in the wait"}, ${where}`,
+    );
     if (!was) continue;
+    assert(now, `Missing ${part} on the loaded page, ${where}`);
     assert(
       Math.abs(was.top - now.top) <= 1 && Math.abs(was.height - now.height) <= 1,
       `${part} moves from ${JSON.stringify(was)} to ${JSON.stringify(now)}, ${where}`,
@@ -121,9 +149,19 @@ function samePlaces(waiting, loaded, where) {
   }
 }
 
+/**
+ * @param {string} path
+ * @param {number} width
+ * @param {number} height
+ */
 async function open(path, width, height) {
   const tab = await openTab(chromium.cdpUrl, "about:blank");
-  await tab.send("Emulation.setDeviceMetricsOverride", { width, height, mobile: width < 500, deviceScaleFactor: 1 });
+  await tab.send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height,
+    mobile: width < 500,
+    deviceScaleFactor: 1,
+  });
   await tab.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `${STORIES_SEEN} Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => { window.copied = text; } } });`,
   });
@@ -145,7 +183,10 @@ try {
     assert(s.bar.height <= 58, `the token bar is ${s.bar.height}px tall at ${size}`);
     for (const part of ["logo", "name", "chain", "address", "link"]) {
       assert(s[part], `the bar shows no ${part} at ${size}`);
-      assert(s[part].top >= s.bar.top && s[part].bottom <= s.bar.bottom, `${part} leaves the bar's row at ${size}`);
+      assert(
+        s[part].top >= s.bar.top && s[part].bottom <= s.bar.bottom,
+        `${part} leaves the bar's row at ${size}`,
+      );
     }
     assert(s.logo.right <= s.name.left && s.name.right <= s.chain.left && s.chain.right <= s.address.left);
     assert(s.address.right <= s.link.left, "the two copy icons overlap");
@@ -153,15 +194,23 @@ try {
     assert.deepEqual(s.words, [], `the bar still shows words beside its icons at ${size}`);
     assert.deepEqual(s.names, [`Copy address ${MINT}`, "Copy link"]);
     for (const part of ["address", "link"])
-      assert(s[part].width >= 44 && s[part].height >= 44, `${part} is a ${s[part].width}x${s[part].height} target`);
+      assert(
+        s[part].width >= 44 && s[part].height >= 44,
+        `${part} is a ${s[part].width}x${s[part].height} target`,
+      );
     pass(`one-row token bar, ${s.bar.height}px tall, two named 44px icons, ${size}`);
 
-    assert(s.pack.height >= leastShelf, `the Pack is ${s.pack.height}px tall on the shelf at ${size}, under ${leastShelf}`);
+    assert(
+      s.pack.height >= leastShelf,
+      `the Pack is ${s.pack.height}px tall on the shelf at ${size}, under ${leastShelf}`,
+    );
     assert(Math.abs(s.pack.width / s.pack.height - 0.6) < 0.01, "the Pack lost its proportions");
     assert(s.title.top >= 0 && s.title.bottom <= s.rip.top, "the Pack's name is not above Rip");
     assert(s.rip.bottom <= s.floor, `Rip ends at ${s.rip.bottom}, under the tab bar at ${s.floor}, ${size}`);
     assert.equal(s.wide, false, "the page scrolls sideways");
-    pass(`shelf Pack ${s.pack.width}x${s.pack.height}, its name and Rip on screen (Rip ends ${s.rip.bottom} of ${s.floor}), ${size}`);
+    pass(
+      `shelf Pack ${s.pack.width}x${s.pack.height}, its name and Rip on screen (Rip ends ${s.rip.bottom} of ${s.floor}), ${size}`,
+    );
 
     for (const [button, copied, icon] of [
       [".mint-address", MINT, ".mint-address svg"],
@@ -169,14 +218,22 @@ try {
     ]) {
       const before = await shelf.js(`document.querySelector("${icon}").innerHTML`);
       await shelf.js(`document.querySelector("${button}").click()`);
-      assert(await shelf.waitFor(`document.querySelector("${icon}").innerHTML !== ${JSON.stringify(before)}`, 2000));
+      assert(
+        await shelf.waitFor(
+          `document.querySelector("${icon}").innerHTML !== ${JSON.stringify(before)}`,
+          2000,
+        ),
+      );
       assert.equal(await shelf.js("window.copied"), copied);
       const after = JSON.parse(JSON.stringify(await shelf.js(boxes)));
       // The Pack itself bobs on the stage, so its name and Rip stand for the page under the bar.
       for (const part of ["bar", "logo", "name", "chain", "address", "link", "title", "rip"])
         assert.deepEqual(after[part], s[part], `${part} moved when ${button} said Copied at ${size}`);
       assert(
-        await shelf.waitFor(`document.querySelector("${icon}").innerHTML === ${JSON.stringify(before)}`, 4000),
+        await shelf.waitFor(
+          `document.querySelector("${icon}").innerHTML === ${JSON.stringify(before)}`,
+          4000,
+        ),
         `${button} never offered the copy again`,
       );
     }
@@ -192,15 +249,29 @@ try {
     assert(p.mark.width <= 30, "the back row's logo is not small");
     assert.doesNotMatch(p.text, /See what's inside/);
     assert.equal(await own.js('document.querySelectorAll("h1").length'), 1, "a Pack's screen has no one h1");
-    assert.equal(await own.js('document.querySelectorAll(".tk-token button").length && [...document.querySelectorAll(".tk-token button")].some((b) => b.getClientRects().length)'), false, "the put-away bar still takes focus");
-    assert(p.pack.top - p.facts.bottom >= 24, `only ${p.pack.top - p.facts.bottom}px between the value line and the Pack`);
-    assert(p.pack.height >= leastOwn, `the Pack is ${p.pack.height}px tall on its own screen at ${size}, under ${leastOwn}`);
+    assert.equal(
+      await own.js(
+        'document.querySelectorAll(".tk-token button").length && [...document.querySelectorAll(".tk-token button")].some((b) => b.getClientRects().length)',
+      ),
+      false,
+      "the put-away bar still takes focus",
+    );
+    assert(
+      p.pack.top - p.facts.bottom >= 24,
+      `only ${p.pack.top - p.facts.bottom}px between the value line and the Pack`,
+    );
+    assert(
+      p.pack.height >= leastOwn,
+      `the Pack is ${p.pack.height}px tall on its own screen at ${size}, under ${leastOwn}`,
+    );
     assert(p.pack.height > s.pack.height, "the Pack is no larger on its own screen than on the shelf");
     assert(Math.abs(p.pack.width / p.pack.height - 0.6) < 0.01, "the Pack lost its proportions");
     assert(p.pack.bottom <= p.rip.top, "the Pack runs under Rip");
     assert(p.rip.bottom <= p.floor, "Rip is under the tab bar");
     assert.equal(p.wide, false, "the Pack's screen scrolls sideways");
-    pass(`a Pack's own screen: no token bar, logo by the back arrow, Pack ${p.pack.width}x${p.pack.height}, ${p.pack.top - p.facts.bottom}px under its value line, ${size}`);
+    pass(
+      `a Pack's own screen: no token bar, logo by the back arrow, Pack ${p.pack.width}x${p.pack.height}, ${p.pack.top - p.facts.bottom}px under its value line, ${size}`,
+    );
     await own.close();
   }
 
@@ -235,13 +306,14 @@ try {
   // A creator's page, as the studio's phone preview frames it: the link icons stand in the same row, after the
   // network's mark, and the row is no taller.
   {
-    const studio = await openTab(chromium.cdpUrl, "about:blank");
-    await studio.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, mobile: true, deviceScaleFactor: 1 });
-    await studio.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
+    const studio = await phoneTab(chromium);
     await studio.send("Page.navigate", { url: `${base}/dev/screens/studio-sheet` });
     const page = 'document.querySelector(".studio-device iframe")?.contentDocument';
     assert(
-      await studio.waitFor(`${page}?.querySelector(".mint-store .token-links a") && document.fonts.status === "loaded"`, 90_000),
+      await studio.waitFor(
+        `${page}?.querySelector(".mint-store .token-links a") && document.fonts.status === "loaded"`,
+        90_000,
+      ),
       "the studio's page shows no link icons",
     );
     await new Promise((resolve) => setTimeout(resolve, 800));
@@ -264,10 +336,16 @@ try {
     if (shots) await studio.shot(`${shots}/links-studio.png`);
     assert(row.width <= 800, `the studio's phone preview is ${row.width}px wide: not a phone`);
     assert.equal(row.links.length, 3);
-    assert(row.bar.bottom - row.bar.top <= 58, `the bar with link icons is ${row.bar.bottom - row.bar.top}px tall`);
+    assert(
+      row.bar.bottom - row.bar.top <= 58,
+      `the bar with link icons is ${row.bar.bottom - row.bar.top}px tall`,
+    );
     const inOrder = [row.name, row.chain, ...row.links, row.address, row.link];
     for (const [i, part] of inOrder.entries()) {
-      assert(part.top >= row.bar.top && part.bottom <= row.bar.bottom, `part ${i} leaves the bar's row with link icons`);
+      assert(
+        part.top >= row.bar.top && part.bottom <= row.bar.bottom,
+        `part ${i} leaves the bar's row with link icons`,
+      );
       if (i) assert(inOrder[i - 1].right <= part.left, `part ${i} of the row overlaps the one before it`);
     }
     assert(row.link.right <= row.bar.right, "the copy icons run past the bar");
@@ -283,7 +361,10 @@ try {
   await desk.close();
   const deskPack = await open(PACK, 1440, 900);
   const dp = JSON.parse(JSON.stringify(await deskPack.js(boxes)));
-  assert(dp.bar && dp.mark === null, "the desktop Pack screen lost its token bar or gained the back row's logo");
+  assert(
+    dp.bar && dp.mark === null,
+    "the desktop Pack screen lost its token bar or gained the back row's logo",
+  );
   await deskPack.close();
   pass("desktop keeps the full token bar on both screens");
   console.log(`${passed} checks passed`);

@@ -58,7 +58,7 @@ describe("Carla's Cards on a shelf per token", () => {
     expect(shelves.map((s) => [s.token, s.cards.length])).toEqual([[undefined, 2]]);
   });
 
-  it("leaves Ben's Cards with a Loan, his trades and his bets off the shelves: they keep their own sections", () => {
+  it("leaves Ben's Cards with a Loan, and his trades off the shelves: they keep their own sections", () => {
     const rows: YoursRow[] = [
       kept("heron", 1n),
       { ...kept("fox", 2n), owed: 20_200_000n, deadline: 1n },

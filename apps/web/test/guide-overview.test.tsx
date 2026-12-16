@@ -72,10 +72,8 @@ describe("the stories How it works offers", () => {
   });
 
   it("where no kind of trade is left (Canada and the UK on mainnet), Borrow says Rip again", () => {
-    expect(guideChoices(["predictions", "perps"], EVERY).find((c) => c.story === "borrow")?.line).toBe(
-      "Rip again with it",
-    );
-    expect(guideChoices(["predictions"], EVERY).find((c) => c.story === "borrow")?.line).toBe(
+    expect(guideChoices(["perps"], EVERY).find((c) => c.story === "borrow")?.line).toBe("Rip again with it");
+    expect(guideChoices([], EVERY).find((c) => c.story === "borrow")?.line).toBe(
       "Trade or rip again with it",
     );
   });

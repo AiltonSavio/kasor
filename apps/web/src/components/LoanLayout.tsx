@@ -3,16 +3,12 @@ import { becomesOursAt, formatDay } from "@/lib/becomesOurs";
 import { formatDeadline } from "@/lib/borrow";
 import { titleSize } from "@/lib/cardName";
 import type { ExitKind, OpenScreen, VenueKey, VenueView } from "@/lib/loanModel";
-import { PLACING_READ } from "@/lib/loanModel";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { type PositionState, pnlText, positionState, positionWord } from "@/lib/position";
-import { betSummary } from "@/lib/predict/store";
-import { claimLabel } from "@/lib/predict/words";
 import type { Receipt } from "@/lib/receipts";
 import { SIMULATED_TAG } from "@/lib/simulated";
 import { useCardNames } from "@/lib/useCardNames";
 import { BackToCards } from "./BackToCards";
-import { BetPanel, isSimulated, MarketClosesTile } from "./BetPanel";
 import { BigNumber } from "./BigNumber";
 import { Button } from "./Button";
 import { CardStage } from "./CardStage";
@@ -25,9 +21,6 @@ import { MarketLogo } from "./MarketLogo";
 import { PhoenixTradePanel } from "./PhoenixTradePanel";
 import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
-import { PmPosition } from "./PmPosition";
-import { PmResult } from "./PmResult";
-import { PmWalletPositions } from "./PmWalletPositions";
 import { PriceChart } from "./PriceChart";
 import { Tile } from "./Tile";
 import { AnyTokenLine } from "./TokenPaySheet";
@@ -42,34 +35,10 @@ export type LoanActions = {
   locked: boolean;
   repay(): void;
   openSale(): void;
-  claimWinnings(): void;
-  takeWinnings(winnings: bigint): void;
   closeTrade(): void;
-  /** The Position was claimed from its own panel: read it again. */
-  claimed(): void;
 };
 
 type View<K extends VenueKey> = Extract<VenueView, { key: K }>;
-
-/** A prediction-market Position's panel: on the open Loan, or on its receipt once the Loan ended. */
-export function PmPanel({
-  venue,
-  actions,
-  open,
-}: {
-  venue: View<"pm">;
-  actions: LoanActions;
-  open: boolean;
-}) {
-  return (
-    <PmPosition
-      position={venue.position}
-      loan={venue.ref}
-      given={{ read: venue.read, claimed: actions.claimed }}
-      payoutHere={!open}
-    />
-  );
-}
 
 export function PhoenixPanel({
   venue,
@@ -98,15 +67,9 @@ type VenueParts = {
   glow?: PositionState;
   /** Above the Loan's tiles: the Position's headline, figures and chart. */
   head: ReactNode;
-  /** Trades put the debt first; a bet leads with its own tile and puts the debt last, wide. */
-  tiles:
-    | { arrangement: "position"; venue: View<"practice"> | View<"phoenix"> }
-    | { arrangement: "trade" }
-    | { arrangement: "bet"; lead?: ReactNode };
+  tiles: { arrangement: "position"; venue: View<"practice"> | View<"phoenix"> } | { arrangement: "trade" };
   /** Below the overdue section: the Venue's own controls. */
   panel?: ReactNode;
-  /** The words of a Claim winnings button, when the Venue offers one. */
-  claimWords?: (amount: string) => string;
 };
 
 type VenueInput<K extends VenueKey> = { venue: View<K>; screen: OpenScreen; actions: LoanActions };
@@ -169,73 +132,13 @@ function tradeParts({ venue }: { venue: View<"practice"> | View<"phoenix"> }): V
   };
 }
 
-function pmHead({ venue, screen, actions }: VenueInput<"pm">): ReactNode {
-  if (venue.checking)
-    return (
-      <section className="pm-result" aria-labelledby="pm-checking-title" aria-live="polite">
-        <h2 id="pm-checking-title" className="pm-result-title">
-          Checking your bet
-        </h2>
-        <p className="pm-result-text">
-          We are reading from Solana whether your bet went through. Nothing can be done with it until we know.
-        </p>
-      </section>
-    );
-  const read = venue.read;
-  const winnings = screen.exits.some((o) => o.exit === "repay-with-winnings");
-  return (
-    <>
-      {read && (venue.position.signature || winnings) ? (
-        <PmResult
-          side={venue.position.side}
-          winner={read.winner}
-          winnings={BigInt(read.amount)}
-          owed={screen.owed}
-          isPlayer={screen.viewer === "player"}
-          busy={actions.locked}
-          onTake={() => actions.takeWinnings(BigInt(read.amount))}
-          onSell={actions.openSale}
-        />
-      ) : null}
-      <PmPanel venue={venue} actions={actions} open />
-    </>
-  );
-}
-
 /** Each Venue's part of the open Loan screen. A Venue missing here fails the type check. */
 const VENUE_PARTS: { [K in VenueKey]: (input: VenueInput<K>) => VenueParts } = {
+  none: () => ({ head: OPEN_TEXT, tiles: { arrangement: "trade" } }),
   practice: tradeParts,
   phoenix: (input) => ({
     ...tradeParts(input),
     panel: <PhoenixPanel venue={input.venue} owed={input.screen.owed} actions={input.actions} />,
-  }),
-  pm: (input) => ({ head: pmHead(input), tiles: { arrangement: "trade" } }),
-  predict: ({ venue, screen }) => {
-    const read = venue.read ?? PLACING_READ;
-    const pnl = read.figures.pnlUsd;
-    return {
-      glow: pnl === null ? undefined : positionState(pnl),
-      head: <BetPanel bet={venue.bet} read={read} now={screen.now} loanOpen />,
-      tiles: {
-        arrangement: "bet",
-        lead:
-          venue.bet.kind === "failed" ? undefined : (
-            <MarketClosesTile closeTime={betSummary(venue.bet).closeTime} now={screen.now} />
-          ),
-      },
-      claimWords: (amount) => claimLabel(amount, isSimulated(venue.bet)),
-    };
-  },
-  none: ({ venue }) => ({
-    head: venue.walletPositionsOf ? (
-      <section aria-label="Wallet positions">
-        <p>This browser has no trade receipt for this Loan. Any positions below belong to your wallet.</p>
-        <PmWalletPositions owner={venue.walletPositionsOf} payoutHere={false} />
-      </section>
-    ) : (
-      OPEN_TEXT
-    ),
-    tiles: { arrangement: "trade" },
   }),
 };
 
@@ -267,13 +170,10 @@ export function OpenLoan({
 
   const offer = (exit: ExitKind) => screen.exits.find((o) => o.exit === exit);
   const shut = (exit: ExitKind) => !offer(exit)?.open || actions.busy !== undefined;
-  const claim = offer("claim-winnings");
-  const claimWords = claim && parts.claimWords?.(formatUsdc(claim.amount));
 
-  const owedTile = (wide: boolean) => (
+  const owedTile = (
     <Tile
       label={isPlayer ? "You owe" : "Loan balance"}
-      wide={wide}
       value={formatOwed(owed)}
       info={
         <ExplorerLink signature={receipt?.signature} network={receipt?.network ?? "devnet"} what="borrow" />
@@ -296,18 +196,8 @@ export function OpenLoan({
   const ExitBar = parts.tiles.arrangement === "position" ? "div" : PinnedBar;
   const exits = (
     <ExitBar className="action-bar">
-      {claimWords ? (
-        <Button
-          variant="primary"
-          disabled={shut("claim-winnings")}
-          onClick={actions.claimWinnings}
-          pending={actions.busy === "claim"}
-        >
-          {actions.busy === "claim" ? "Claiming" : claimWords}
-        </Button>
-      ) : null}
       <Button
-        variant={claimWords ? "secondary" : "primary"}
+        variant="primary"
         disabled={shut("repay")}
         onClick={actions.repay}
         pending={actions.busy === "reclaim"}
@@ -353,18 +243,8 @@ export function OpenLoan({
   );
   const debt = (
     <div className="stat-row">
-      {parts.tiles.arrangement !== "bet" ? (
-        <>
-          {owedTile(false)}
-          {deadlineTile}
-        </>
-      ) : (
-        <>
-          {parts.tiles.lead}
-          {deadlineTile}
-          {owedTile(true)}
-        </>
-      )}
+      {owedTile}
+      {deadlineTile}
     </div>
   );
   if (parts.tiles.arrangement === "position") {

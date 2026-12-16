@@ -1,8 +1,7 @@
-import { notFound } from "next/navigation";
-import { BetScreen } from "@/components/BetScreen";
+import { redirect } from "next/navigation";
+import { cardPath } from "@/lib/routes";
 
 export default async function Page({ params }: { params: Promise<{ card: string; loan: string }> }) {
-  const { card, loan } = await params;
-  if (!/^\d{1,20}$/.test(loan)) notFound();
-  return <BetScreen card={decodeURIComponent(card)} loanNumber={loan} />;
+  const { card } = await params;
+  redirect(cardPath(decodeURIComponent(card)));
 }

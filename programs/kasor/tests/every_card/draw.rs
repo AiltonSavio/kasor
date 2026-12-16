@@ -148,7 +148,55 @@ fn an_older_draw_is_refused<C: CardUnderTest>(removed: std::ops::Range<usize>, w
     );
 }
 
+/// The Player's wallet as a wallet that carries data: the System program debits no such account.
+fn carry_data<C: CardUnderTest>(c: &mut C) {
+    let player = c.player().pubkey();
+    let mut account = c.world().h.svm.get_account(&player).unwrap();
+    account.data = vec![1, 2, 3];
+    c.world_mut().h.svm.set_account(player, account).unwrap();
+}
+
+fn draw_paid_by_another<C: CardUnderTest>(c: &mut C) -> Result<Vec<String>, String> {
+    let fee_payer = c.funded(1_000_000_000);
+    let (player, attestor) = (c.player(), copy_keypair(&c.world().attestor_key));
+    let ixs = c.draw_ixs(&CardDraw::valid());
+    c.world_mut()
+        .h
+        .send_logs(&fee_payer, &[&player, &attestor], &ixs)
+}
+
 for_every_standard! {
+    fn a_draw_with_no_claim_account_from_a_wallet_that_carries_data_is_refused<C>() {
+        let mut c = C::deposited();
+        assert!(is_closed(&c, &claim_token_address(&c.player().pubkey())), "no Claim account yet");
+        carry_data(&mut c);
+        let result = draw_paid_by_another(&mut c);
+        draw_refused(&mut c, result, "PayerNotPlainWallet");
+    }
+
+    fn a_wallet_that_carries_data_draws_when_its_claim_account_is_there<C>() {
+        let mut c = C::deposited();
+        let player = c.player().pubkey();
+        set_token_account(
+            &mut c.world_mut().h.svm,
+            &claim_token_address(&player),
+            &pk(USDC_MINT),
+            &claim_authority_address(&player),
+            0,
+        );
+        carry_data(&mut c);
+        draw_paid_by_another(&mut c).expect("nothing is debited from the Player");
+        assert_eq!(c.loan().unwrap().state, LoanState::Drawn);
+    }
+
+    fn a_memo_at_the_standards_limit_is_accepted_and_one_byte_more_is_refused<C>() {
+        let mut c = C::deposited();
+        let with_memo = |len| CardDraw { memo_len: Some(len), ..CardDraw::valid() };
+        refused_draw(&mut c, &with_memo(C::MEMO_LIMIT + 1), "MemoTooLong");
+        c.draw(&with_memo(C::MEMO_LIMIT)).expect("a memo at the limit");
+        assert_eq!(c.loan().unwrap().state, LoanState::Drawn);
+    }
+
     fn a_quote_signed_by_another_key_is_refused<C>() {
         let mut c = C::deposited();
         let message = digest(&c, &CardDraw::valid(), &honest(&c));

@@ -1,13 +1,10 @@
 import { PRODUCT_NAME } from "./brand";
 import { formatCents } from "./money";
-import type { BetRead } from "./predict/betRead";
-import { betOutcome } from "./predict/outcome";
-import { betSummary, type StoredBet } from "./predict/store";
 import { resultTone, signedResult, tradeResult, tradeTitle } from "./receiptText";
 import type { SimulatedTrade } from "./trade";
 
 export type ShareVenue = {
-  kind: "trade" | "bet";
+  kind: "trade";
   title: string;
   result: bigint | undefined;
   practice: boolean;
@@ -38,51 +35,21 @@ function signed(text: string, negative: boolean, zero: boolean): string {
   return zero ? text : `${negative ? "−" : "+"}${text}`;
 }
 
-export function venueOf(input: {
-  trade?: SimulatedTrade;
-  bet?: StoredBet;
-  read?: BetRead;
-  devnet: boolean;
-}): ShareVenue | undefined {
-  const { trade, bet } = input;
-  if (trade)
-    return {
-      kind: "trade",
-      title: tradeTitle(trade),
-      result: tradeResult(trade),
-      practice: true,
-      heading: `${trade.market} Perpetual`,
-      side: trade.side === "long" ? { label: "Long", tone: "profit" } : { label: "Short", tone: "loss" },
-      leverage: trade.leverage,
-      base: trade.collateral,
-      columns: [
-        { label: "Entry Price", value: trade.entryPrice === undefined ? "—" : plain(trade.entryPrice) },
-        { label: "Exit Price", value: trade.exitPrice === undefined ? "—" : plain(trade.exitPrice) },
-      ],
-    };
-  if (!bet || bet.kind === "failed") return undefined;
-  const { amount, title } = betSummary(bet);
-  const state = input.read?.state;
-  const result =
-    state?.kind === "won"
-      ? state.payoutMicro - amount
-      : state?.kind === "lost"
-        ? -amount
-        : state?.kind === "cancelled"
-          ? 0n
-          : undefined;
-  const outcome = betOutcome(bet);
+export function venueOf(input: { trade?: SimulatedTrade }): ShareVenue | undefined {
+  const { trade } = input;
+  if (!trade) return undefined;
   return {
-    kind: "bet",
-    title: `${outcome.label} · ${title}`,
-    result,
-    practice: input.devnet && bet.kind === "stand-in",
-    heading: title,
-    side: { label: outcome.label, tone: outcome.tone === "loss" ? "loss" : "profit" },
-    base: amount,
+    kind: "trade",
+    title: tradeTitle(trade),
+    result: tradeResult(trade),
+    practice: true,
+    heading: `${trade.market} Perpetual`,
+    side: trade.side === "long" ? { label: "Long", tone: "profit" } : { label: "Short", tone: "loss" },
+    leverage: trade.leverage,
+    base: trade.collateral,
     columns: [
-      { label: "Stake", value: plain(amount) },
-      { label: "Payout", value: result === undefined ? "—" : plain(amount + result) },
+      { label: "Entry Price", value: trade.entryPrice === undefined ? "—" : plain(trade.entryPrice) },
+      { label: "Exit Price", value: trade.exitPrice === undefined ? "—" : plain(trade.exitPrice) },
     ],
   };
 }
@@ -131,7 +98,7 @@ export function shareLines(facts: ShareFacts): ShareLines {
   }
 
   const tags: string[] = [];
-  if (venue?.practice) tags.push(venue.kind === "trade" ? "Practice trade" : "Practice bet");
+  if (venue?.practice) tags.push("Practice trade");
   if (facts.devnet) tags.push("Devnet");
   return {
     headline: gain ? `${lead} ${gain}` : lead,

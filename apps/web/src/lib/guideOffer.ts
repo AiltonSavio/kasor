@@ -5,20 +5,10 @@ import { parseRoute } from "./routes";
  * The stories that have steps (their steps live in `guideStories`, loaded with the story). Kept as names so the
  * offer on arrival does not load every story's steps; a test keeps it equal to `STORIES`.
  */
-export const WRITTEN_STORIES: readonly StoryId[] = [
-  "token",
-  "borrow",
-  "predictions",
-  "split",
-  "rip",
-  "rip-again",
-];
+export const WRITTEN_STORIES: readonly StoryId[] = ["token", "borrow", "split", "rip", "rip-again"];
 
 function featureAt(path: string): StoryId {
   switch (parseRoute(path).name) {
-    case "predictions":
-    case "bet":
-      return "predictions";
     case "split":
     case "split-pack":
       return "split";

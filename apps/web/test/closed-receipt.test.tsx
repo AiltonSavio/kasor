@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { ClosedLoan } from "../src/components/ClosedLoan";
 import { receiptTail } from "../src/components/Receipt";
 import { SoldView } from "../src/components/SoldView";
-import type { StoredBet } from "../src/lib/predict/store";
 import { ofLoan, shortName } from "../src/lib/receiptText";
 import { closeTrade, openSimulatedTrade } from "../src/lib/trade";
 import { withData } from "./helpers/dataRoot";
@@ -31,20 +30,6 @@ const closed = (exit = 73_400_000n) =>
     exit,
     1,
   );
-
-const bet = {
-  kind: "stand-in",
-  card: "c",
-  loanNumber: 1n,
-  owner: "P",
-  title: "BTC above $100k on Friday?",
-  label: "Yes",
-  isYes: true,
-  amount: 30_000_000n,
-  closeTime: 0n,
-  placedAt: 0n,
-  bet: { isYes: true, closeTime: 0n, placedAt: 0n },
-} as unknown as StoredBet;
 
 const reclaimed = {
   kind: "reclaimed",
@@ -83,7 +68,7 @@ const returned = (steps: ReturnType<typeof receiptTail>) =>
 
 describe("Card returned", () => {
   it("states what was repaid, then the trade as rows with a signed result", () => {
-    const words = returned(receiptTail({ trade: closed(), devnet: true }));
+    const words = returned(receiptTail({ trade: closed() }));
     expect(words).toContain("Card returned");
     expect(words).toContain("You repaid $30.30");
     expect(words).toContain("View transaction");
@@ -95,24 +80,13 @@ describe("Card returned", () => {
   });
 
   it("shows a loss with a minus sign", () => {
-    expect(returned(receiptTail({ trade: closed(68_100_000n), devnet: true }))).toContain("Result −$4.87");
+    expect(returned(receiptTail({ trade: closed(68_100_000n) }))).toContain("Result −$4.87");
   });
 
-  it("marks a trade as practice and says it is not paid or taken, on every network", () => {
-    for (const devnet of [true, false]) {
-      const words = returned(receiptTail({ trade: closed(), devnet }));
-      expect(words).toContain("Your trade PRACTICE");
-      expect(words).toContain("Practice result: not paid or taken from your wallet.");
-    }
-  });
-
-  it("a bet is practice on devnet only: a real bet has no tag and no line", () => {
-    const real = returned(
-      receiptTail({ bet: { ...(bet as object), kind: "order" } as unknown as StoredBet, devnet: false }),
-    );
-    expect(real).toContain("Your bet");
-    expect(real).not.toContain("PRACTICE");
-    expect(real).not.toContain("Practice bet");
+  it("marks a trade as practice and says it is not paid or taken", () => {
+    const words = returned(receiptTail({ trade: closed() }));
+    expect(words).toContain("Your trade PRACTICE");
+    expect(words).toContain("Practice result: not paid or taken from your wallet.");
   });
 
   it("a result that rounds to zero has no sign and no colour", () => {
@@ -121,7 +95,7 @@ describe("Card returned", () => {
         <ClosedLoan
           card="c"
           screen={closedScreen({ exit: reclaimed as never, mine: true })}
-          tail={receiptTail({ trade: closed(72_000_100n), devnet: true })}
+          tail={receiptTail({ trade: closed(72_000_100n) })}
           busy={false}
           onCollect={() => {}}
         />,
@@ -130,28 +104,6 @@ describe("Card returned", () => {
     expect(text(html)).toContain("Result $0.00");
     expect(html).not.toContain("rcpt-value profit");
     expect(html).not.toContain("rcpt-value loss");
-  });
-
-  it("a lost practice bet says nothing was taken", () => {
-    const words = returned(
-      receiptTail({
-        bet,
-        devnet: true,
-        read: {
-          state: { kind: "lost" },
-          canClaim: false,
-          announcedContractsMicro: null,
-          figures: {
-            entryPriceUsd: null,
-            markPriceUsd: null,
-            valueUsd: null,
-            pnlUsd: null,
-            paysIfRightUsd: null,
-          },
-        },
-      }),
-    );
-    expect(words).toContain("Practice bet: nothing was taken from your wallet.");
   });
 
   it("a Loan that owed nothing says so instead of repaying $0", () => {
@@ -169,34 +121,6 @@ describe("Card returned", () => {
     );
     expect(words).toContain("Nothing was owed");
     expect(words).not.toContain("You repaid");
-  });
-
-  it("a closed bet is rows: the bet, Stake, Entry price, Result and the way to follow it", () => {
-    const words = returned(
-      receiptTail({
-        bet,
-        devnet: true,
-        read: {
-          state: { kind: "won", payoutMicro: 48_390_000n, claim: "claimed" },
-          canClaim: false,
-          announcedContractsMicro: null,
-          figures: {
-            entryPriceUsd: 620_000n,
-            markPriceUsd: null,
-            valueUsd: null,
-            pnlUsd: null,
-            paysIfRightUsd: null,
-          },
-        },
-      }),
-    );
-    expect(words).toContain("Your bet PRACTICE");
-    expect(words).toContain("Yes BTC above $100k on Friday?");
-    expect(words).toContain("Stake $30");
-    expect(words).toContain("Entry price 62¢");
-    expect(words).toContain("Result Won $48.39 (practice)");
-    expect(words).toContain("Follow your bet");
-    expect(words).toContain("Practice bet: not paid to your wallet.");
   });
 
   it("links the transaction as its own row", () => {
@@ -242,7 +166,7 @@ describe("the borrow fee of a Loan read from the chain", () => {
   });
 });
 
-describe("a trade or bet from another Loan is never shown on this receipt", () => {
+describe("a trade from another Loan is never shown on this receipt", () => {
   it("is kept only when it belongs to the Loan the exit closed", () => {
     const loan3 = { loanNumber: 3n };
     expect(ofLoan(loan3, { loanNumber: 4n })).toBeUndefined();
@@ -392,7 +316,7 @@ describe("Card sold", () => {
           <ClosedLoan
             card="c"
             screen={closedScreen({ exit: settled as never, mine: false, name: "Glimmer Otter" })}
-            tail={receiptTail({ trade: closed(68_100_000n), devnet: true })}
+            tail={receiptTail({ trade: closed(68_100_000n) })}
             busy={false}
             onCollect={() => {}}
           />,
@@ -415,7 +339,7 @@ describe("Card sold", () => {
             name="Glimmer Otter"
             price={51_000_000n}
             received={20_700_000n}
-            tail={receiptTail({ trade: closed(), devnet: true })}
+            tail={receiptTail({ trade: closed() })}
           />,
         ),
       ),

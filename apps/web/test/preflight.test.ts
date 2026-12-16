@@ -4,7 +4,6 @@ import { BORROWING_UNAVAILABLE } from "../src/lib/borrowSession/run";
 import { openBorrowSession } from "../src/lib/borrowSession/session";
 import { fetchCapabilities, parseCapabilities } from "../src/lib/capabilities";
 import { askPreflight } from "../src/lib/draw";
-import { predict } from "../src/lib/followUps/predict";
 import type { TicketChoice } from "../src/lib/ticketChoice";
 import { ANA, CARD, fakePorts, fakeWallet, LIMITS, REVEAL, TRADE, until } from "./helpers/borrow-ports";
 
@@ -458,39 +457,6 @@ describe("the Deposit follows what the Card is", () => {
       { wallet: ANA, card: CARD, standard: { standard: "pnft", ruleSet: RULE_SET } },
     ]);
     expect(f.log).toContain("deposit");
-    session.close();
-  });
-
-  it("a Predictions borrow on a pNFT takes the same path: deposited as a pNFT, with the rule set its Metadata names", async () => {
-    const rainPrice = { yesPriceUsd: 500_000n, noPriceUsd: 500_000n };
-    const rainYes = { marketId: "RAIN", label: "Yes", closeTime: NOW + 3600n, ...rainPrice };
-    const rain = {
-      eventId: "rain",
-      title: "Will it rain?",
-      kind: "crypto",
-      closeTime: NOW + 3600n,
-      fill: "keeper",
-      minOrder: 5_000_000n,
-      maxOrder: null,
-    };
-    const { f, deposits } = recording({ standard: "pnft", borrowable: true, ruleSet: RULE_SET });
-    f.adapters.predict = predict({
-      now: () => NOW,
-      getMarket: async () => ({ open: true, closeTime: NOW + 3600n, ...rainPrice, result: null }),
-    });
-    const session = await pressBorrow(f, {
-      kind: "predict",
-      principal: 20_000_000n,
-      minDeadline: 0n,
-      pick: { choice: { ...rain, options: [rainYes] }, option: rainYes, side: "yes", amount: 20_000_000n },
-      title: "Will it rain?",
-    } as never);
-    await until(session, (s) => s.at === "asking");
-    session.act("yes");
-    await until(session, () => deposits.length === 1);
-    expect(deposits).toEqual([
-      { wallet: ANA, card: CARD, standard: { standard: "pnft", ruleSet: RULE_SET } },
-    ]);
     session.close();
   });
 

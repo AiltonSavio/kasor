@@ -51,7 +51,7 @@ describe("the sliding indicator", () => {
     );
   });
 
-  it("Perps and Predictions: the old panel fades out under the switch before the new one comes in", () => {
+  it("Perps and Rip again: the old panel fades out under the switch before the new one comes in", () => {
     const ticket = readFileSync(new URL("../src/components/TradeTicket.tsx", import.meta.url), "utf8");
     expect(css).toMatch(/\.ticket-controls\.panel-out > :not\(:first-child\) \{\s*opacity: 0/);
     expect(ticket).toContain("value={chosenTab}");

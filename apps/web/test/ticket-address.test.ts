@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MARKET_KEYS } from "../src/lib/markets";
 import { parseTicketSelection, type TicketSelection, ticketPath } from "../src/lib/ticketAddress";
 
-const pm = "So11111111111111111111111111111111111111112";
+const splitAddress = "So11111111111111111111111111111111111111112";
 const parse = (query: string) => parseTicketSelection(new URLSearchParams(query));
 
 describe("the Borrow ticket address", () => {
@@ -16,16 +16,6 @@ describe("the Borrow ticket address", () => {
       it(`remembers ${side} ${market}`, () => roundTrip({ tab: "perps", market, side }));
     }
   }
-  for (const side of ["yes", "no"] as const) {
-    it(`remembers the prediction market and ${side}`, () =>
-      roundTrip({ tab: "predictions", market: pm, side }));
-  }
-  it("opens Predictions without a market while the open markets are being read", () => {
-    roundTrip({ tab: "predictions", side: "yes" });
-  });
-  it("remembers an opened market before a side is chosen", () => {
-    roundTrip({ tab: "predictions", market: pm });
-  });
   it("remembers Rip again and the pack picked", () => {
     roundTrip({ tab: "rip", pack: "eipokemon_50" });
   });
@@ -64,18 +54,25 @@ describe("the Borrow ticket address", () => {
   });
   it("opens Perps for a seat whose split or answer cannot be read", () => {
     expect(parse("tab=seat&split=nope&answer=1")).toEqual({ tab: "perps", market: "SOL", side: "long" });
-    expect(parse(`tab=seat&split=${pm}&answer=9`)).toEqual({ tab: "perps", market: "SOL", side: "long" });
-    expect(parse(`tab=seat&split=${pm}`)).toEqual({ tab: "perps", market: "SOL", side: "long" });
-    expect(parse(`tab=seat&split=${pm}&answer=`)).toEqual({ tab: "perps", market: "SOL", side: "long" });
+    expect(parse(`tab=seat&split=${splitAddress}&answer=9`)).toEqual({
+      tab: "perps",
+      market: "SOL",
+      side: "long",
+    });
+    expect(parse(`tab=seat&split=${splitAddress}`)).toEqual({ tab: "perps", market: "SOL", side: "long" });
+    expect(parse(`tab=seat&split=${splitAddress}&answer=`)).toEqual({
+      tab: "perps",
+      market: "SOL",
+      side: "long",
+    });
   });
   it("defaults each unknown choice independently", () => {
     expect(parse("tab=nope&market=BTC&side=short")).toEqual({ tab: "perps", market: "BTC", side: "short" });
     expect(parse("market=constructor&side=yes")).toEqual({ tab: "perps", market: "SOL", side: "long" });
-    expect(parse("tab=predictions&market=SOL&side=short")).toEqual({ tab: "predictions", side: "yes" });
-    expect(parse(`tab=predictions&market=${pm}&side=long`)).toEqual({
-      tab: "predictions",
-      market: pm,
-      side: "yes",
+    expect(parse("tab=predictions&market=SOL&side=short")).toEqual({
+      tab: "perps",
+      market: "SOL",
+      side: "short",
     });
   });
 });

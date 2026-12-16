@@ -1,3 +1,4 @@
+// @ts-check
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { openTab, STORIES_SEEN, startChromium } from "./cdp.mjs";
@@ -34,7 +35,7 @@ try {
       found: "Wrapped SOL",
       "found-no-logo": "Bonk",
     })) {
-      const path = state.startsWith("creator-") ? "/dev/screens/" + state : "/dev/creator-entry/" + state;
+      const path = state.startsWith("creator-") ? `/dev/screens/${state}` : `/dev/creator-entry/${state}`;
       await tab.send("Page.navigate", { url: base + path });
       assert(
         await tab.waitFor(
@@ -43,7 +44,7 @@ try {
         ),
         state,
       );
-      if (process.env.SHOT_DIR) await tab.shot(join(process.env.SHOT_DIR, state + "-" + width + ".png"));
+      if (process.env.SHOT_DIR) await tab.shot(join(process.env.SHOT_DIR, `${state}-${width}.png`));
       if (state === "creator-no-wallet") {
         assert(
           await tab.js(
@@ -62,7 +63,11 @@ try {
         ),
         state,
       );
-      assert(await tab.js('document.querySelector(".creator-entry h1 + .creator-intro")?.innerText==="Give your community its own Pack page. Holders rip trading card Packs and can sell their Cards for your token."'));
+      assert(
+        await tab.js(
+          'document.querySelector(".creator-entry h1 + .creator-intro")?.innerText==="Give your community its own Pack page. Holders rip trading card Packs and can sell their Cards for your token."',
+        ),
+      );
       assert(await tab.js('document.querySelector("[name=mint]").getBoundingClientRect().height>=44'), state);
       if (state === "creator-denied") {
         assert(
@@ -106,7 +111,7 @@ try {
       }
     }
     for (const state of ["your-pages", "your-pages-one", "your-pages-empty", "your-pages-declined"]) {
-      await tab.send("Page.navigate", { url: base + "/dev/screens/" + state });
+      await tab.send("Page.navigate", { url: `${base}/dev/screens/${state}` });
       const count = state === "your-pages" ? 2 : state === "your-pages-empty" ? 0 : 1;
       assert(
         await tab.waitFor(
@@ -114,7 +119,9 @@ try {
         ),
       );
       assert.equal(
-        await tab.js(`document.querySelector('.header-nav a[href="/token-pack/pages"]')?.textContent.trim()==="Your tokens"`),
+        await tab.js(
+          `document.querySelector('.header-nav a[href="/token-pack/pages"]')?.textContent.trim()==="Your tokens"`,
+        ),
         !!count,
       );
       assert(await tab.js('document.querySelectorAll(".tabbar-item").length===2'));
@@ -124,39 +131,70 @@ try {
         ),
       );
       if (width < 500) {
-        assert(await tab.js(`[...document.querySelectorAll(".page-options,.page-actions button,.token-card-head a")].every(el=>{
+        assert(
+          await tab.js(`[...document.querySelectorAll(".page-options,.page-actions button,.token-card-head a")].every(el=>{
           const box=el.getBoundingClientRect();
           return box.width>=44 && box.height>=44;
-        })`), state);
+        })`),
+          state,
+        );
       }
       if (state === "your-pages-declined") {
-        assert(await tab.js(`document.querySelector(".draft-signin")?.innerText.includes("Sign in your wallet to see drafts.") &&
+        assert(
+          await tab.js(`document.querySelector(".draft-signin")?.innerText.includes("Sign in your wallet to see drafts.") &&
           document.querySelector(".draft-signin button.text")?.textContent==="Try again" &&
-          !document.querySelector(".my-pages button.primary,.draft-note,.draft-skeleton")`));
+          !document.querySelector(".my-pages button.primary,.draft-note,.draft-skeleton")`),
+        );
       }
       if (count) {
-        assert.deepEqual(await tab.js('[...document.querySelectorAll(".page-stats dd")].map(n=>n.textContent)'),["128","9","14","$350.00"]);
-        assert(await tab.js('document.querySelector(".tokens-title .page-options").textContent.startsWith("+")&&!document.body.innerText.includes("Old title")'));
-        assert(await tab.waitFor(`document.querySelectorAll(".token-card .token-pouch .pack-face").length===${count}`));
-        assert(await tab.js(`(()=>{
+        assert.deepEqual(
+          await tab.js('[...document.querySelectorAll(".page-stats dd")].map(n=>n.textContent)'),
+          ["128", "9", "14", "$350.00"],
+        );
+        assert(
+          await tab.js(
+            'document.querySelector(".tokens-title .page-options").textContent.startsWith("+")&&!document.body.innerText.includes("Old title")',
+          ),
+        );
+        assert(
+          await tab.waitFor(
+            `document.querySelectorAll(".token-card .token-pouch .pack-face").length===${count}`,
+          ),
+        );
+        assert(
+          await tab.js(`(()=>{
           const cards=[...document.querySelectorAll(".token-card")];
           const [first,second]=cards.map(c=>c.getBoundingClientRect());
           const fits=cards.every(c=>{const pack=c.querySelector(".pack-face").getBoundingClientRect(),actions=c.querySelector(".page-actions").getBoundingClientRect();
           return pack.width>80&&pack.left>=c.querySelector(".token-card-info").getBoundingClientRect().right-2&&(pack.bottom<=actions.top+2||pack.left>=actions.right-2)&&pack.right<=c.getBoundingClientRect().right&&actions.right<=c.getBoundingClientRect().right});
           return fits&&(second?(innerWidth>960?second.left>first.right:second.top>first.bottom):first.width>=document.querySelector(".my-pages ul").clientWidth-1);
-        })()`));
-        if(count===2) assert(await tab.js('document.querySelector(".draft-note").textContent==="Not published yet"&&!document.querySelector(".token-card[data-live=false] .page-stats")&&!!document.querySelector(".token-card[data-live=false] .btn.primary")'));
+        })()`),
+        );
+        if (count === 2)
+          assert(
+            await tab.js(
+              'document.querySelector(".draft-note").textContent==="Not published yet"&&!document.querySelector(".token-card[data-live=false] .page-stats")&&!!document.querySelector(".token-card[data-live=false] .btn.primary")',
+            ),
+          );
         assert(
           await tab.js(
             `document.querySelector('.my-pages a[href^="https://kasor.app/?token="]')?.textContent==='kasor.app/?token=DezX…B263'`,
           ),
         );
-        assert.equal(await tab.js('document.querySelectorAll(".page-actions button").length'),count*2);
+        assert.equal(await tab.js('document.querySelectorAll(".page-actions button").length'), count * 2);
       } else {
-        assert(await tab.js('!!document.querySelector(".tokens-empty .btn.primary")&&!document.querySelector(".page-options")'));
+        assert(
+          await tab.js(
+            '!!document.querySelector(".tokens-empty .btn.primary")&&!document.querySelector(".page-options")',
+          ),
+        );
       }
       await tab.js('document.querySelector(".account-menu button").click()');
-      assert(await tab.waitFor(`document.querySelector('.account-menu a[href="/token-pack/pages"]')?.textContent.trim()==="Your tokens"`));
+      assert(
+        await tab.waitFor(
+          `document.querySelector('.account-menu a[href="/token-pack/pages"]')?.textContent.trim()==="Your tokens"`,
+        ),
+      );
     }
     console.log(width, "PASS entry states, stage placement and access on selection");
   }
@@ -165,47 +203,76 @@ try {
   browser.stop();
 }
 
+/**
+ * @param {import("./cdp.mjs").Tab} tab
+ * @param {number} width
+ */
 async function compareScale(tab, width) {
   const measure = () => {
+    /** @param {string} selector */
     const find = (selector) => document.querySelector(selector);
-    const css = (selector) => find(selector) && getComputedStyle(find(selector));
+    /** @param {string} selector */
+    const css = (selector) => {
+      const element = find(selector);
+      return element && getComputedStyle(element);
+    };
+    /** @param {string} selector */
+    const requiredCss = (selector) => {
+      const style = css(selector);
+      if (!style) throw new Error(`Missing ${selector}`);
+      return style;
+    };
     const header = ".site-header";
     const box = find(header)?.getBoundingClientRect();
     const content = ".token-studio, .page, .packs-screen, .card-page";
     return {
       header: box && {
-        left: box.left, width: box.width,
-        rule: css(header).borderBottomWidth,
-        padding: css(header).paddingBlock,
-        logo: css(".site-header .wordmark").fontSize,
+        left: box.left,
+        width: box.width,
+        rule: requiredCss(header).borderBottomWidth,
+        padding: requiredCss(header).paddingBlock,
+        logo: requiredCss(".site-header .wordmark").fontSize,
         link: css(".header-link")?.fontSize,
         wallet: css(".site-header .btn")?.fontSize,
       },
       maxWidth: css(content)?.maxWidth,
       pad: css(content)?.paddingInline,
       title: css("h1")?.fontSize,
-      body: css(".creator-intro, .studio-panel, .my-pages, .cards-screen, .pack-info, .card-page-body")?.fontSize,
-      buttons: [...new Set([...document.querySelectorAll("main .btn, .token-studio .btn")]
-        .filter(b => !b.closest(header) && b.getClientRects().length)
-        .map(b => b.className + " " + getComputedStyle(b).fontSize + "/" + getComputedStyle(b).minHeight))],
+      body: css(
+        ".creator-intro, .studio-panel, .my-pages, .cards-screen, .tk-home .tk-hero > .tk-note, .card-page-body",
+      )?.fontSize,
+      buttons: [
+        ...new Set(
+          [...document.querySelectorAll("main .btn, .token-studio .btn")]
+            .filter((b) => !b.closest(header) && b.getClientRects().length)
+            .map((b) => `${b.className} ${getComputedStyle(b).fontSize}/${getComputedStyle(b).minHeight}`),
+        ),
+      ],
     };
   };
   let cards;
   for (const [path, ready] of [
     ["/cards", ".cards-head h1"],
-    ["/dev/screens/home", ".pack-info .rip"],
+    ["/", "#tk-q"],
     ["/dev/screens/owned", ".card-page h1"],
     ["/dev/screens/creator-tokens", ".creator-list button"],
     ["/dev/screens/studio-sheet", ".studio-heading h1"],
     ["/dev/screens/your-pages", ".token-card .page-actions"],
   ]) {
     await tab.send("Page.navigate", { url: base + path });
-    assert(await tab.waitFor(`location.pathname===${JSON.stringify(path)} && document.querySelector('${ready}') && document.fonts.status==="loaded"`, 45000), path);
+    assert(
+      await tab.waitFor(
+        `location.pathname===${JSON.stringify(path)} && document.querySelector('${ready}') && document.fonts.status==="loaded"`,
+        45000,
+      ),
+      path,
+    );
     const result = await tab.js(`(${measure})()`);
+    if (path === "/") assert(result.body, "Discovery body text must have a measured font size");
     console.log(width, path, JSON.stringify(result));
     if (path === "/cards") cards = result;
     if (process.env.MEASURE_ONLY || !/creator-tokens|studio-sheet|your-pages/.test(path)) continue;
-    assert.deepEqual(result.header, cards.header, path + " header");
+    assert.deepEqual(result.header, cards.header, `${path} header`);
     assert.equal(result.maxWidth, cards.maxWidth);
     assert.equal(result.pad, cards.pad);
     assert.equal(result.body, cards.body);

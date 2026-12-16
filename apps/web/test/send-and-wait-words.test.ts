@@ -12,9 +12,16 @@ describe("a send that may have landed", () => {
   });
 });
 
-describe("what the wait says after a swap that was not made", () => {
+describe("what the wait says after a trade that was not opened", () => {
   const about = {
-    choice: { kind: "pm", principal: 5_000_000n, minDeadline: 0n, pm: { side: "yes" } } as never,
+    choice: {
+      kind: "perps",
+      principal: 5_000_000n,
+      minDeadline: 0n,
+      market: "SOL",
+      side: "long",
+      leverage: 3,
+    } as const,
     owed: 5_050_000n,
   };
   const failed = (words?: { line?: string; hint: string }) => {
@@ -37,7 +44,7 @@ describe("what the wait says after a swap that was not made", () => {
 
   it("says where the money is when nothing else is known", () => {
     expect(failed()).toEqual({
-      line: "The bet was not placed",
+      line: "The trade was not opened",
       hint: "The $5 you borrowed is in your wallet.",
     });
   });

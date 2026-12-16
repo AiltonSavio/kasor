@@ -351,8 +351,8 @@ run_mutant pnft-draw-custody-record-unchecked test $S/instructions/draw_pnft.rs 
 run_mutant pnft-deposit-custody-record-unchecked test $S/instructions/deposit_pnft.rs "    require_clean_record(&a.custody_record, &mint, &a.custody_token.key())?;" ""
 run_mutant pnft-metadata-utf8-unchecked test $S/pnft_asset.rs "        std::str::from_utf8(self.take(len)?).ok().map(|_| ())" "        self.take(len).map(|_| ())"
 run_mutant pnft-creator-flag-unchecked test $S/pnft_asset.rs "            r.flag()?; // verified" "            r.u8()?; // verified"
-run_mutant pnft-settle-memo-bound-removed test $S/instructions/settle_pnft.rs "        quote.memo.len() <= PNFT_SETTLE_MEMO_MAX_LEN," "        true,"
-run_mutant pnft-settle-memo-bound-off-by-one test $S/quote.rs "pub const PNFT_SETTLE_MEMO_MAX_LEN: usize = 100;" "pub const PNFT_SETTLE_MEMO_MAX_LEN: usize = 101;"
+run_mutant pnft-settle-memo-bound-removed test $S/instructions/settle_pnft.rs "        quote.memo.len() <= SHARED_PACKET_MEMO_MAX_LEN," "        true,"
+run_mutant pnft-settle-memo-bound-off-by-one test $S/quote.rs "pub const SHARED_PACKET_MEMO_MAX_LEN: usize = 100;" "pub const SHARED_PACKET_MEMO_MAX_LEN: usize = 101;"
 run_mutant pnft-transfer-owner-flagged-signer test $S/pnft_asset.rs "            meta(k.token_owner, false, false)," "            meta(k.token_owner, false, true),"
 run_mutant pnft-transfer-payer-not-writable test $S/pnft_asset.rs "            meta(k.payer, true, true)," "            meta(k.payer, false, true),"
 run_mutant pnft-mint-owner-unchecked test $S/pnft_asset.rs "    require_keys_eq!(*mint.owner, token::ID, KasorError::WrongPnftAccount);
@@ -469,19 +469,17 @@ run_mutant pnft-settle-stranger-payer-unchecked test $S/instructions/settle_pnft
         );
     }
 " ""
-run_mutant pnft-draw-claim-payer-unchecked test $S/instructions/draw_pnft.rs "    if a.claim_token.data_is_empty() {
-        require_plain_wallet(&a.player)?;
+run_mutant draw-claim-payer-unchecked test $S/engine.rs "    if p.claim_token.data_is_empty() {
+        tokens::require_plain_wallet(&p.player)?;
     }
 " ""
-run_mutant pnft-draw-memo-bound-removed test $S/instructions/draw_pnft.rs "    require!(
-        quote.memo.len() <= PNFT_SETTLE_MEMO_MAX_LEN,
+run_mutant pnft-draw-memo-bound-removed test $S/instructions/draw_pnft.rs "    check!(
+        quote.memo.len() <= SHARED_PACKET_MEMO_MAX_LEN,
         KasorError::MemoTooLong
     );
 " ""
-run_mutant pnft-plain-wallet-data-unchecked test $S/pnft_asset.rs "        && !account.executable
-        && account.data_is_empty()
-}" "        && !account.executable
-}"
+run_mutant plain-wallet-data-unchecked test $S/tokens.rs "            && !account.executable
+            && account.data_is_empty()," "            && !account.executable,"
 run_mutant pnft-exit-token-standard-width-assumed test $S/pnft_asset.rs "    if r.some()? && r.u8()? > MAX_TOKEN_STANDARD {
         return None;
     }
