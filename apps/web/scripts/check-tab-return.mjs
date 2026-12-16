@@ -211,8 +211,12 @@ try {
         await press(tab, "Try with a demo wallet", { wait });
         connected = true;
       }
-      // The starter funds arrive after connecting; until then Rip is off and says what she is short of.
-      await wait(`${rip} && !${rip}.disabled && !document.querySelector("main .tk-note")`, 120_000);
+      // Rip stays the connect button until the chosen wallet is in and its chooser has closed; then it is off while
+      // the starter funds arrive, and says what she is short of.
+      await wait(
+        `document.querySelector(".account-menu") && !document.querySelector("dialog[open]") && ${rip} && !${rip}.disabled && !document.querySelector("main .tk-note")`,
+        120_000,
+      );
       console.log("Ripping", pack.code, "with a devnet demo wallet");
       await tab.js(`${rip}.click()`);
       await wait(`location.pathname.startsWith("/cards/") || ${refusal}`, 180_000);
