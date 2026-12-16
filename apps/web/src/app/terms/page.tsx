@@ -70,7 +70,20 @@ export default async function Page() {
               level="h2"
               rows={sections.map((section) => ({
                 title: section.heading,
-                words: section.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>),
+                words: (
+                  <>
+                    {section.paragraphs.map((paragraph) => (
+                      <p key={paragraph}>{paragraph}</p>
+                    ))}
+                    {section.link ? (
+                      <p>
+                        <a href={section.link.href} target="_blank" rel="noopener noreferrer">
+                          {section.link.text}
+                        </a>
+                      </p>
+                    ) : null}
+                  </>
+                ),
               }))}
             />
             <section aria-labelledby={TERMS_RISKS_ID}>

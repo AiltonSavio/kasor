@@ -1,10 +1,6 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { NEVER_SHOWN, showsNeverShown } from "./helpers/playerWords";
-import { files, SRC_ROOT, withoutComments } from "./helpers/source-words";
-
-const STRINGS = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g;
-const JSX_TEXT = />([^<>{}\n]*[A-Za-z][^<>{}\n]*)</g;
+import { playerTexts } from "./helpers/source-words";
 
 const NOT_SHOWN = new Set([
   '"drawn"',
@@ -26,16 +22,6 @@ const NOT_SHOWN = new Set([
 ]);
 
 const OPERATOR_ONLY = /^"PNFT_LOOKUP_TABLE is required when /;
-
-function playerTextsIn(file: string): { where: string; text: string }[] {
-  const source = withoutComments(readFileSync(file, "utf8"));
-  const found = [...source.matchAll(STRINGS), ...source.matchAll(JSX_TEXT)];
-  return found.map((m) => ({ where: file.replace(SRC_ROOT, "src/"), text: m[1] ?? m[0] }));
-}
-
-function playerTexts(): { where: string; text: string }[] {
-  return files(SRC_ROOT).flatMap(playerTextsIn);
-}
 
 describe("a Player never reads a word the app keeps for itself", () => {
   it("no string or JSX text in the app's source holds one", () => {

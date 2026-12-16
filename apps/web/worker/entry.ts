@@ -8,6 +8,8 @@ export type Front = {
   shared?: (request: Request, read: () => Promise<Response>) => Promise<Response>;
   network: "devnet" | "mainnet";
   country: string | undefined;
+  /** Cloudflare's region code within `country` (ISO 3166-2 without the country). */
+  region?: string;
   visitor: string | undefined;
   /** The Next app, in this Worker. */
   app(request: Request): Promise<Response>;
@@ -52,7 +54,12 @@ export async function serve(request: Request, front: Front): Promise<Response> {
   }
   // Routes one of our servers calls on the other; a visitor has no business there.
   if (url.pathname.startsWith("/api/internal/")) return new Response(null, { status: 404 });
-  const verdict = countryVerdict({ network: front.network, country: front.country, pathname: url.pathname });
+  const verdict = countryVerdict({
+    network: front.network,
+    country: front.country,
+    region: front.region,
+    pathname: url.pathname,
+  });
   if (verdict.kind === "refuse") return refusal(url.pathname, verdict.sentence);
 
   const headers = new Headers(request.headers);

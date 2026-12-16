@@ -76,7 +76,7 @@ export class PublicReads extends DurableObject {
 
 export default {
   async fetch(
-    request: Request & { cf?: { country?: string | null } },
+    request: Request & { cf?: { country?: string | null; regionCode?: string | null } },
     env: Env,
     ctx: { waitUntil(work: Promise<unknown>): void },
   ) {
@@ -89,6 +89,7 @@ export default {
     const response = await serve(request, {
       network,
       country: request.cf?.country ?? undefined,
+      region: request.cf?.regionCode ?? undefined,
       visitor: request.headers.get("cf-connecting-ip") ?? undefined,
       app: (forwarded) => {
         const path = new URL(forwarded.url).pathname;
