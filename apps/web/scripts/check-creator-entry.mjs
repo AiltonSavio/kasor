@@ -118,13 +118,13 @@ try {
           `location.pathname.endsWith("/${state}")&&!!document.querySelector(".my-pages")&&document.querySelectorAll(".my-pages li").length===${count}`,
         ),
       );
-      assert.equal(
+      assert(
         await tab.js(
           `document.querySelector('.header-nav a[href="/token-pack/pages"]')?.textContent.trim()==="Your tokens"`,
         ),
-        !!count,
+        `${state}: the header names Your tokens`,
       );
-      assert(await tab.js('document.querySelectorAll(".tabbar-item").length===2'));
+      assert(await tab.js('document.querySelectorAll(".tabbar-item").length===3'), `${state}: three tabs`);
       assert(
         await tab.js(
           'document.querySelector(".my-pages h1").textContent==="Your tokens"&&document.querySelector(".my-pages a[href*=preview]").textContent.endsWith("Set up a token")&&!/Load my tokens|\\bpages?\\b/i.test(document.querySelector(".my-pages").innerText)',
@@ -149,7 +149,7 @@ try {
       if (count) {
         assert.deepEqual(
           await tab.js('[...document.querySelectorAll(".page-stats dd")].map(n=>n.textContent)'),
-          ["128", "9", "14", "$350.00"],
+          ["128", "9", "14", "$350.00", "$3.50"],
         );
         assert(
           await tab.js(

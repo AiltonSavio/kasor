@@ -8,9 +8,16 @@
 // token is named once.
 // Against a live site: PAGE=/cards with DEMO_KEY_FILE naming a throwaway demo wallet that holds a Card there.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { openTab, reporter, requireBaseUrl, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
+import {
+  demoWalletSeed,
+  openTab,
+  reporter,
+  requireBaseUrl,
+  STORIES_SEEN,
+  sleep,
+  startChromium,
+} from "./cdp.mjs";
 
 const origin = new URL(requireBaseUrl(process.env.BASE_URL)).origin;
 const PAGE = process.env.PAGE ?? "/dev/screens/yours-load";
@@ -22,7 +29,7 @@ const SIZES = [
 ];
 
 const wallet = process.env.DEMO_KEY_FILE
-  ? `localStorage.setItem("kasor:demo-wallet", ${JSON.stringify(JSON.stringify(JSON.parse(readFileSync(process.env.DEMO_KEY_FILE, "utf8"))))}); localStorage.setItem("kasor:wallet", "demo");`
+  ? `localStorage.setItem("kasor:demo-wallet", ${JSON.stringify(demoWalletSeed(process.env.DEMO_KEY_FILE))}); localStorage.setItem("kasor:wallet", "demo");`
   : "";
 
 // Runs before the page's own code: every layout shift, and each frame what stands above the first Card.
