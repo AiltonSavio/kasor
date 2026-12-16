@@ -17,7 +17,6 @@ import { type BulkBuyback, fetchOwnedCards, type OwnedCard, ownedCardReaders, se
 import type { Reveal } from "../flow";
 import { fetchLoanForCard, fetchPlayerLoans, type OpenLoan } from "../loans";
 import { fetchSalesOnChain } from "../soldOnChain";
-import { lendingReaders } from "./capabilities";
 import { SHOWN_FOR, walletRead } from "./client";
 import { readShowsSavedCopy } from "./savedVisit";
 
@@ -35,9 +34,7 @@ export const loansRead = (owner: string | undefined) =>
 export const ownedCardsRead = (owner: string | undefined) =>
   queryOptions({
     queryKey: walletRead(owner ?? "", "owned"),
-    queryFn: owner
-      ? ({ client }) => fetchOwnedCards(address(owner), ownedCardReaders(lendingReaders(client)))
-      : skipToken,
+    queryFn: owner ? () => fetchOwnedCards(address(owner), ownedCardReaders()) : skipToken,
     staleTime: SHOWN_FOR.yours,
   });
 
@@ -66,8 +63,7 @@ export const buybacksRead = (cards: readonly string[]) =>
 export const cardInfoRead = (card: string, viewer?: string) =>
   queryOptions({
     queryKey: ["card", card, "info", viewer ?? ""],
-    queryFn: ({ client }) =>
-      fetchCardInfo(address(card), viewer ? address(viewer) : undefined, lendingReaders(client)),
+    queryFn: () => fetchCardInfo(address(card), viewer ? address(viewer) : undefined),
     staleTime: SHOWN_FOR.cardRecord,
   });
 

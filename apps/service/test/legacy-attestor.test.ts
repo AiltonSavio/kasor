@@ -23,10 +23,10 @@ import {
   type AttestorAlert,
   type AttestRequest,
   attestDraw,
-  legacyLendable,
   preflightDraw,
   resetProgramHashCacheForTests,
 } from "../src/attestor";
+import { standardLending } from "../src/card-lendability";
 import { QUOTE_STANDARD_LEGACY } from "../src/legacy-asset";
 import { UPGRADEABLE_LOADER } from "../src/program-hash";
 import { expectedQuote, parseQuote } from "../src/quote";
@@ -532,19 +532,21 @@ describe("whether legacy NFTs can be lent against right now, for the capabilitie
   const ELF = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 1, 2, 3, 4]);
 
   it("is yes when the gate is on, with no hash to compare", async () => {
-    expect(await legacyLendable((await setup()).deps)).toBe("yes");
+    expect(await standardLending("legacy", (await setup()).deps)).toBe("yes");
   });
 
   it("is no, which can be kept, when legacy is off", async () => {
-    expect(await legacyLendable((await setup({ legacy: "off" })).deps)).toBe("no");
+    expect(await standardLending("legacy", (await setup({ legacy: "off" })).deps)).toBe("no");
   });
 
   it("says unknown, to be asked again, when a read fails: the chain or the program", async () => {
     const down = await setup();
     down.state.failWith = new Error("rpc down");
-    expect(await legacyLendable(down.deps)).toBe("unknown");
+    expect(await standardLending("legacy", down.deps)).toBe("unknown");
     const t = await setup();
-    expect(await legacyLendable({ ...t.deps, legacy: { ccBuybackHash: "00".repeat(32) } })).toBe("unknown");
+    expect(await standardLending("legacy", { ...t.deps, legacy: { ccBuybackHash: "00".repeat(32) } })).toBe(
+      "unknown",
+    );
   });
 
   it("says no while the deployed cc_buyback is a different program, yes when it is the tested one, and raises no alert", async () => {
@@ -559,8 +561,8 @@ describe("whether legacy NFTs can be lent against right now, for the capabilitie
     t.state.accounts.set(CC_PROGRAM, { address: CC_PROGRAM, owner: UPGRADEABLE_LOADER, data: program });
     t.state.accounts.set(data, { address: data, owner: UPGRADEABLE_LOADER, data: programData });
     const gate = (hash: string): AttestDeps => ({ ...t.deps, legacy: { ccBuybackHash: hash } });
-    expect(await legacyLendable(gate(createHash("sha256").update(ELF).digest("hex")))).toBe("yes");
-    expect(await legacyLendable(gate("00".repeat(32)))).toBe("no");
+    expect(await standardLending("legacy", gate(createHash("sha256").update(ELF).digest("hex")))).toBe("yes");
+    expect(await standardLending("legacy", gate("00".repeat(32)))).toBe("no");
     await settle();
     expect(t.alerts).toEqual([]);
   });
