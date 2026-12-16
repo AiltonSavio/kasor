@@ -2,6 +2,7 @@
 import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PHYSICAL_CARD_GUIDE } from "../src/lib/vaultPartner";
 import { createRoot, withData } from "./helpers/dataRoot";
 
 const NAMES = {
@@ -119,7 +120,7 @@ describe("a mainnet build", () => {
     ]);
     expect(risks.map((r) => `${r.number} ${r.title}`)).toEqual([
       "01 The buyback is a promise",
-      "02 Our vault partner can move or freeze a Card",
+      "02 The vault can move or freeze a Card",
       "03 Most Cards are worth less than the Pack",
       "04 A refund for an unopened Pack is slow",
       "05 A token's price moves",
@@ -127,7 +128,7 @@ describe("a mainnet build", () => {
       "07 A creator's page can change",
     ]);
     expect([...terms, ...risks].every((r) => r.hasWords)).toBe(true);
-    const shipped = doc.querySelector('a[href="https://docs.collectorcrypt.com/vault/withdraw"]');
+    const shipped = doc.querySelector(`a[href="${PHYSICAL_CARD_GUIDE}"]`);
     expect(shipped?.textContent).toBe("How to have a Card shipped");
     expect(shipped?.closest("li.def")?.querySelector(".def-title")?.textContent).toBe("What a token Pack is");
     expect(doc.querySelector("h1")?.textContent).toBe("Terms");

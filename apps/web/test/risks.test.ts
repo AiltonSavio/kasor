@@ -19,7 +19,7 @@ describe("Risks for token Packs", () => {
     expect(groups.map((g) => g.id)).toEqual(["packs"]);
     expect(groups[0]?.risks.map((r) => r.title)).toEqual([
       "The buyback is a promise",
-      "Our vault partner can move or freeze a Card",
+      "The vault can move or freeze a Card",
       "Most Cards are worth less than the Pack",
       "A refund for an unopened Pack is slow",
       "A token's price moves",
@@ -30,9 +30,9 @@ describe("Risks for token Packs", () => {
 
   it("says what can go wrong in plain words, by role", () => {
     const text = all(groups);
-    expect(text).toContain("Our vault partner, which holds the Cards, pays the buyback.");
+    expect(text).toContain("The vault, our partner that holds the Cards, pays the buyback.");
     expect(text).toMatch(/The Card you pull can be worth much less than you paid/);
-    expect(text).toMatch(/comes from our vault partner, not from Kasor, more than two hours after you paid/);
+    expect(text).toMatch(/comes from the vault, not from Kasor, more than two hours after you paid/);
     expect(text).toMatch(/pause it, run short of money or refuse a Card/);
     expect(text).toMatch(/move, burn or freeze any Card it issued, including one in your wallet/);
     expect(text).toMatch(/spending up to 1% more of the token or receiving up to 1% less/);

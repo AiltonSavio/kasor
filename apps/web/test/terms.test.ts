@@ -77,7 +77,7 @@ describe("the mainnet Terms with lending on say what the ticket lists", () => {
   it("says the 1% Draw fee beside the 2% fee inside the Pack's price", () => {
     expect(all).toContain("A fee of 1% of the amount you borrow");
     expect(all).toContain(
-      "a Pack's Cards are worth 98% of its price on average, and the other 2% is the fee",
+      "The Pack Fee, the operator's share, is inside that price: a Pack's Cards are worth 98% of its price on average, and the other 2% is the fee.",
     );
     expect(all).not.toMatch(/paid again/);
   });
@@ -95,7 +95,7 @@ describe("the mainnet Terms with lending on say what the ticket lists", () => {
   });
   it("says the venues' own terms apply, and that Loans are capped", () => {
     expect(all).toMatch(/Phoenix/);
-    expect(all).toMatch(/Our vault partner's own terms/);
+    expect(all).toMatch(/The vault's own terms/);
     expect(all).toMatch(/\$500/);
     expect(all).toMatch(/\$1,000/);
   });
@@ -108,11 +108,12 @@ describe("the mainnet Terms with lending on say what the ticket lists", () => {
   it("has none of the devnet lines", () => {
     expect(all).not.toMatch(/15-minute|simulated|sandbox|devnet|mainnet/i);
   });
-  it("names the product only through the name it is given, and the vault only as our vault partner", () => {
+  it("names the product only through the name it is given, and the vault only by its role", () => {
     const renamed = text({ ...names, product: "Pledge" });
     expect(renamed).toContain("Pledge");
     expect(renamed).not.toContain("Kasor");
     expect(renamed).toContain("our vault partner");
+    expect(renamed).toContain("the vault");
     expect(renamed).toContain("Pledge is operated independently.");
   });
 });
@@ -138,7 +139,7 @@ describe("the mainnet Terms while Kasor is token-first: no Loan, no trade", () =
   });
   it("says our vault partner, an independent company and not Kasor, holds the Cards and buys them back", () => {
     expect(all).toContain(
-      "The Cards are held by our vault partner, an independent company that is not Kasor and not the operator.",
+      'The Cards are held by our vault partner, an independent company that is not Kasor and not the operator ("the vault").',
     );
     expect(all).toMatch(/keeps the physical graded Card in its vault and pays the buyback/);
     expect(all).toContain("Kasor never holds a Card or your payment.");
@@ -151,32 +152,37 @@ describe("the mainnet Terms while Kasor is token-first: no Loan, no trade", () =
   it("says the Pack's average value is 98% of its price because the 2% fee is inside it, nothing on top", () => {
     expect(all).toContain("Nothing is added on top.");
     expect(all).toContain(
-      "a Pack's Cards are worth 98% of its price on average, and the other 2% is the fee",
+      "The Pack Fee, the operator's share, is inside that price: a Pack's Cards are worth 98% of its price on average, and the other 2% is the fee.",
     );
     expect(all).toContain("On a $25 Pack the Cards average $24.50 and the fee is $0.50.");
-    expect(all).toMatch(/half when the Pack is opened, the other half only if its Card is sold back/);
-    expect(all).toMatch(/If the token's page has a manager, half of what the operator receives goes to them/);
+    expect(all).toContain(
+      "The vault owes the operator half of the fee once the Pack is opened, and the other half only if its Card is sold back.",
+    );
+    expect(all).toMatch(
+      /opened from a token's page that has an owner, half of what the operator is owed goes to that owner/,
+    );
+    expect(all).toContain("Selling a Card back adds no fee of ours: the sale pays the buyback price shown.");
     expect(all).not.toMatch(/another \$0\.50 if the Card is sold back/);
   });
   it("says how a paid Pack that is not opened is refunded, and what to do if that account was closed", () => {
     expect(all).toMatch(/keeps trying to open it for two hours/);
     expect(all).toContain(
-      "our vault partner refunds the payment automatically: from 2 hours 10 minutes after the Pack was created, on its next hourly run, to the token account that paid.",
+      "the vault refunds the payment automatically: from 2 hours 10 minutes after the Pack was created, on its next hourly run, to the token account that paid.",
     );
     expect(all).toMatch(/If you closed that account, the refund is not automatic: write to ana@example\.com/);
   });
-  it("names the countries not served: the United States, and anyone barred by sanctions", () => {
+  it("names the country not served, the United States, and bars anyone on a sanctions list", () => {
     expect(all).toContain("People in the United States may not use Kasor, and the app is closed there.");
-    expect(all).toMatch(/sanctions/);
+    expect(all).toContain(
+      "Nor may anyone on a sanctions list, or anyone for whom using Kasor would break the law where they live.",
+    );
   });
-  it("says Kasor is operated independently and our vault partner neither endorses it nor answers for it", () => {
+  it("says Kasor is operated independently and the vault neither endorses it nor answers for it", () => {
     expect(all).toContain("Kasor is operated independently.");
     expect(all).toContain(
-      "It is not endorsed, audited or guaranteed by our vault partner or by any token's team, and neither is responsible for it.",
+      "It is not endorsed, audited or guaranteed by the vault or by any token's team, and neither is responsible for it.",
     );
-    expect(all).toContain(
-      "Our vault partner's own terms apply to the Pack, the Card, its buyback and its shipping",
-    );
+    expect(all).toContain("The vault's own terms apply to the Pack, the Card, its buyback and its shipping");
   });
   it("is what the Terms say by default, as the site lends nothing", () => {
     expect(mainnetTerms(names)).toEqual(sections);

@@ -1,4 +1,4 @@
-/** The names the Terms use. The vault that holds the Cards is "our vault partner", never named (its partner terms). */
+/** The names the Terms use. The vault that holds the Cards is described by its role, never named (its partner terms). */
 export type TermsNames = {
   product: string;
   operator: string;
@@ -8,7 +8,7 @@ export type TermsNames = {
 
 export type TermsSection = { heading: string; paragraphs: string[]; link?: { text: string; href: string } };
 
-import { PACK_FEE_BPS } from "../server/checkout/fees";
+import { feeOf, PACK_FEE_BPS } from "../server/checkout/fees";
 import { DECLARED_LIMITS, type LoanTerms } from "./borrow";
 import { EMAIL_ON } from "./emailOn";
 import { formatUsdc } from "./money";
@@ -18,7 +18,7 @@ import { PHYSICAL_CARD_GUIDE } from "./vaultPartner";
 /** The fee inside every Pack's price, and the worked example the Terms give for it. */
 const FEE_PCT = PACK_FEE_BPS / 100;
 const EXAMPLE_PRICE = 25_000_000n;
-const EXAMPLE_FEE = (EXAMPLE_PRICE * BigInt(PACK_FEE_BPS)) / 10_000n;
+const EXAMPLE_FEE = feeOf(EXAMPLE_PRICE, PACK_FEE_BPS).packFee;
 
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -42,7 +42,7 @@ export function mainnetTerms(
   }: { offered?: Offered; emailOn?: boolean; limits?: LoanTerms } = {},
 ): TermsSection[] {
   const lending = offered.lending;
-  const unbacked = ["our vault partner", "any token's team", ...(offered.perps ? [n.venue] : [])];
+  const unbacked = ["the vault", "any token's team", ...(offered.perps ? [n.venue] : [])];
   return [
     {
       heading: "Who runs this",
@@ -54,9 +54,9 @@ export function mainnetTerms(
     {
       heading: "What a token Pack is",
       paragraphs: [
-        `The Cards are held by our vault partner, an independent company that is not ${n.product} and not the operator. It sells each Pack, opens it, keeps the physical graded Card in its vault and pays the buyback when a Card is sold back.${lending ? "" : ` ${n.product} never holds a Card or your payment.`}`,
-        "The Card you pull is sent to your wallet as a token that stands for the physical Card. Our vault partner keeps the powers over it listed under Risks.",
-        "To have the physical Card shipped to you, follow our vault partner's guide: it burns the token and ships the Card, and you pay the shipping.",
+        `The Cards are held by our vault partner, an independent company that is not ${n.product} and not the operator ("the vault"). It sells each Pack, opens it, keeps the physical graded Card in its vault and pays the buyback when a Card is sold back.${lending ? "" : ` ${n.product} never holds a Card or your payment.`}`,
+        "The Card you pull is sent to your wallet as a token that stands for the physical Card. The vault keeps the powers over it listed under Risks.",
+        "To have the physical Card shipped to you, follow the vault's guide: it burns the token and ships the Card, and you pay the shipping.",
         `A token's page is set up by whoever manages it. They choose its Packs and its look; ${n.product} runs the Packs.`,
       ],
       link: { text: "How to have a Card shipped", href: PHYSICAL_CARD_GUIDE },
@@ -66,7 +66,7 @@ export function mainnetTerms(
           {
             heading: "What a Loan is",
             paragraphs: [
-              `When you borrow, you borrow USDC from a pool against your Card. The lender is ${n.operator}, not our vault partner${offered.perps ? ` and not ${n.venue}` : ""}.`,
+              `When you borrow, you borrow USDC from a pool against your Card. The lender is ${n.operator}, not the vault${offered.perps ? ` and not ${n.venue}` : ""}.`,
               "Your Card moves into a custody account that only the program can move. While you owe nothing you can take it back at any time.",
               `You can borrow at most ${limits.maxDrawBps / 100}% of the buyback price shown to you, and the Loan is capped.`,
             ],
@@ -77,8 +77,8 @@ export function mainnetTerms(
       heading: "What it costs",
       paragraphs: [
         "You pay the Pack's price shown on Rip. Nothing is added on top.",
-        `The operator's fee is inside that price: a Pack's Cards are worth ${100 - FEE_PCT}% of its price on average, and the other ${FEE_PCT}% is the fee. On a ${formatUsdc(EXAMPLE_PRICE)} Pack the Cards average ${formatUsdc(EXAMPLE_PRICE - EXAMPLE_FEE)} and the fee is ${formatUsdc(EXAMPLE_FEE)}.`,
-        "Our vault partner pays the fee to the operator: half when the Pack is opened, the other half only if its Card is sold back. If the token's page has a manager, half of what the operator receives goes to them. Selling a Card back costs you nothing more: you receive the buyback price shown.",
+        `The Pack Fee, the operator's share, is inside that price: a Pack's Cards are worth ${100 - FEE_PCT}% of its price on average, and the other ${FEE_PCT}% is the fee. On a ${formatUsdc(EXAMPLE_PRICE)} Pack the Cards average ${formatUsdc(EXAMPLE_PRICE - EXAMPLE_FEE)} and the fee is ${formatUsdc(EXAMPLE_FEE)}.`,
+        "The vault owes the operator half of the fee once the Pack is opened, and the other half only if its Card is sold back. If the Pack was opened from a token's page that has an owner, half of what the operator is owed goes to that owner. Selling a Card back adds no fee of ours: the sale pays the buyback price shown.",
         ...(lending
           ? [`A fee of ${limits.feeBps / 100}% of the amount you borrow, charged when you borrow.`]
           : []),
@@ -104,7 +104,7 @@ export function mainnetTerms(
       heading: "If a Pack is not opened",
       paragraphs: [
         `Paying and opening are two steps. If your payment goes through and the Pack is not opened, ${n.product}'s server keeps trying to open it for two hours, and the app shows where it stands.`,
-        `If it is still not opened, our vault partner refunds the payment automatically: from 2 hours 10 minutes after the Pack was created, on its next hourly run, to the token account that paid. If you closed that account, the refund is not automatic: write to ${n.email} with your payment's link.`,
+        `If it is still not opened, the vault refunds the payment automatically: from 2 hours 10 minutes after the Pack was created, on its next hourly run, to the token account that paid. If you closed that account, the refund is not automatic: write to ${n.email} with your payment's link.`,
       ],
     },
     {
@@ -119,7 +119,7 @@ export function mainnetTerms(
     {
       heading: "Other terms that apply",
       paragraphs: [
-        `Our vault partner's own terms apply to the Pack, the Card, its buyback and its shipping, and a swap route's own terms apply to a swap${offered.perps ? `. ${n.venue}'s own terms apply to your trade` : ""}. Read them. Nothing here changes them.`,
+        `The vault's own terms apply to the Pack, the Card, its buyback and its shipping, and a swap route's own terms apply to a swap${offered.perps ? `. ${n.venue}'s own terms apply to your trade` : ""}. Read them. Nothing here changes them.`,
       ],
     },
     ...(lending
@@ -158,10 +158,10 @@ export function riskGroups(n: TermsNames, offered: Offered): RiskGroup[] {
     risks: [
       {
         title: "The buyback is a promise",
-        text: "Our vault partner, which holds the Cards, pays the buyback. It can pause it, run short of money or refuse a Card, and then you cannot sell that Card back at the price shown.",
+        text: "The vault, our partner that holds the Cards, pays the buyback. It can pause it, run short of money or refuse a Card, and then you cannot sell that Card back at the price shown.",
       },
       {
-        title: "Our vault partner can move or freeze a Card",
+        title: "The vault can move or freeze a Card",
         text: `It can move, burn or freeze any Card it issued, including one in your wallet. Nothing in ${n.product} can stop or undo that.`,
       },
       {
@@ -170,7 +170,7 @@ export function riskGroups(n: TermsNames, offered: Offered): RiskGroup[] {
       },
       {
         title: "A refund for an unopened Pack is slow",
-        text: `If a paid Pack is not opened, its refund comes from our vault partner, not from ${n.product}, more than two hours after you paid.`,
+        text: `If a paid Pack is not opened, its refund comes from the vault, not from ${n.product}, more than two hours after you paid.`,
       },
       {
         title: "A token's price moves",
