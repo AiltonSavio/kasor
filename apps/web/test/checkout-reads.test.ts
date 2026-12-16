@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { CheckoutRefused } from "../src/lib/checkout/api";
-import { checkoutDepositRead, checkoutSessionRead } from "../src/lib/data/checkout";
+import {
+  checkoutDepositRead,
+  checkoutSessionRead,
+  sessionInterval,
+  tokenCheckoutRead,
+} from "../src/lib/data/checkout";
 
 const retryOf = (options: { retry?: unknown }) =>
   options.retry as (failures: number, error: unknown) => boolean;
@@ -32,4 +37,15 @@ describe("the checkout window's reads", () => {
     expect(session(0, new CheckoutRefused("No such session.", 404, "NOT_FOUND"))).toBe(false);
     expect(deposit(3, new CheckoutRefused("busy", 503, "PRICES_OFF"))).toBe(false);
   });
+});
+
+it.each([checkoutSessionRead, tokenCheckoutRead])("backs off on a session read limit", (read) => {
+  const options = read("pack");
+  const limited = new CheckoutRefused("Too many requests.", 429, "TOO_MANY");
+  expect(retryOf(options)(0, limited)).toBe(true);
+  const delay = options.retryDelay as (count: number, error: Error) => number;
+  expect(delay(0, limited)).toBeGreaterThan(3000);
+  expect(sessionInterval(true, limited)).toBe(60000);
+  for (const status of [403, 404, 410])
+    expect(retryOf(options)(0, new CheckoutRefused("Gone", status, undefined))).toBe(false);
 });

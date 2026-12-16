@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { sessionRefused } from "@/lib/checkout/api";
 import { cardFacts, checkoutScene } from "@/lib/checkout/look";
 import { checkoutError, offeredPacks, packListShown } from "@/lib/checkout/offer";
 import { type AppRun, openAppCheckout } from "@/lib/checkoutRun/app";
@@ -14,6 +15,7 @@ import {
   checkoutDepositRead,
   checkoutSessionRead,
   checkoutWaitingRead,
+  sessionInterval,
   sessionSettling,
 } from "@/lib/data/checkout";
 import { SHOWN_FOR } from "@/lib/data/client";
@@ -117,9 +119,13 @@ export function CheckoutWindow() {
   const read = useQuery({
     ...checkoutSessionRead(id),
     refetchInterval: (q) =>
-      sessionSettling(q.state.data, !!stillOpening) ? SHOWN_FOR.checkoutSettling : false,
+      sessionInterval(
+        sessionSettling(q.state.data, !!stillOpening),
+        q.state.fetchFailureReason ?? q.state.error,
+      ),
   });
   const s = read.data;
+  const problem = read.failureReason ?? read.error;
   const packList = usePackList(undefined, { live: true });
   const listed = packListShown(packList.packs, packList.failed);
   const packs = listed.kind === "read" ? offeredPacks(s?.packs ?? [], listed.packs) : undefined;
@@ -167,9 +173,10 @@ export function CheckoutWindow() {
     cardFacts: showFacts ? cardFacts(record) : undefined,
     failed: !id
       ? "This checkout link names no session. Open it again from the app."
-      : !s && read.error
-        ? checkoutError(read.error)
+      : sessionRefused(problem)
+        ? checkoutError(problem)
         : undefined,
+    readProblem: problem ? checkoutError(problem) : undefined,
     packs,
     packError: listed.kind === "failed" ? listed.error : undefined,
     wallet: wallet ? { name: wallet.name, balance, adding: starterOnItsWay } : undefined,

@@ -147,3 +147,13 @@ it("requires the wordmark when measuring a creator header", () => {
   };
   expect(() => measure(page, () => ({}))).toThrow(/wordmark/);
 });
+
+it("limits both checkout demo hosts before launch and approves the sale before checking the return", () => {
+  const script = readScript("check-checkout-demo.mjs");
+  const beforeLaunch = script.slice(0, script.indexOf("await startChromium"));
+  expect(beforeLaunch).toContain("for (const url of [demo, kasor])");
+  expect(beforeLaunch).toContain('["localhost", "127.0.0.1", "beta.kasor.app"].includes(url.hostname)');
+  expect(script).toMatch(
+    /await press\(tab, "Sell and deposit"\);\s+await press\(tab, "Approve sale"\);[\s\S]*One approval must return to the SOL demo/,
+  );
+});

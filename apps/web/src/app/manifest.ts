@@ -1,9 +1,14 @@
 import type { MetadataRoute } from "next";
 import { PRODUCT_LINE, PRODUCT_NAME } from "@/lib/brand";
+import { NETWORK } from "@/lib/config";
+import { networkHides } from "@/lib/hidden";
 
 const phoneShot = { sizes: "780x1688", type: "image/webp", form_factor: "narrow" } as const;
 
 export default function manifest(): MetadataRoute.Manifest {
+  // Every install image shows Pack Split. The three Pack views also show Borrow.
+  const split = networkHides(NETWORK, "split");
+  const borrow = networkHides(NETWORK, "borrow");
   return {
     id: "/",
     name: PRODUCT_NAME,
@@ -32,9 +37,9 @@ export default function manifest(): MetadataRoute.Manifest {
         src: "/install/packs-wide.webp",
         sizes: "1440x900",
         type: "image/webp",
-        form_factor: "wide",
+        form_factor: "wide" as const,
         label: "Kasor on a wide screen",
       },
-    ],
+    ].filter(({ src }) => !split && (!borrow || src === "/install/split-phone.webp")),
   };
 }

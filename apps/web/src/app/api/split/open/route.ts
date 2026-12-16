@@ -1,5 +1,6 @@
 import { usdcBalance } from "@/lib/chain";
 import { NETWORK } from "@/lib/config";
+import { networkHides } from "@/lib/hidden";
 import { currentTokenPage } from "@/server/checkout/runtime";
 import { createLimiter, limitMessage } from "@/server/limiter";
 import { openSplitDeps } from "@/server/packSplit/runtime";
@@ -15,6 +16,7 @@ const reply = (status: number, body: unknown) =>
 const limited = (seconds: number) =>
   reply(429, { ok: false, reason: "rate-limited", message: limitMessage(seconds) });
 export async function POST(request: Request) {
+  if (networkHides(NETWORK, "split")) return new Response(null, { status: 404 });
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") return reply(400, { ok: false, reason: "bad-request" });
   const ip = (body.preview === true ? previews : perIp).hit(visitorAddress(request));

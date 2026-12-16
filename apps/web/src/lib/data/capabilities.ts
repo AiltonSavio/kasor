@@ -39,9 +39,10 @@ export const capabilitiesRead = () =>
   });
 
 /** A failed refresh leaves the last answer in the cache, but cannot authorize a Loan. */
-export function useCapabilities() {
+export function useCapabilities(enabled = true) {
   const result = useQuery({
     ...capabilitiesRead(),
+    enabled,
     refetchInterval: SHOWN_FOR.capabilities,
   });
   return result.isError ? undefined : result.data;

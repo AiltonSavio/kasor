@@ -14,6 +14,7 @@ import type {
 } from "@/lib/checkout/session";
 import { depositOf, rehearsedSwap } from "@/lib/checkout/swapMode";
 import { NETWORKS, type Network } from "@/lib/config";
+import { networkHides } from "@/lib/hidden";
 import { USDC_DECIMALS } from "@/lib/money";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
 import { definiteCache } from "@/server/definiteCache";
@@ -51,6 +52,7 @@ export type CheckoutPurchase = {
   createdAt?: number;
   /** The reservation's hold; a pack never paid for whose hold is gone can be replaced. */
   hold?: Hold;
+  holdUntil?: number;
   signature: string | null;
   card: { address: string; name: string; imageUrl: string | null } | null;
 };
@@ -268,6 +270,9 @@ const paidFor = (
   p.payment !== "expired" &&
   (p.payment === "paid" || p.card !== null);
 
+const earnsShare = (p: CheckoutPurchase | undefined): p is CheckoutPurchase & { price: bigint } =>
+  p?.payment === "paid" && p.delivered === true && p.price !== null;
+
 /** A chain read may outlive the Purchase it was checking. */
 const sameReveal = (before: CheckoutPurchase, current: CheckoutPurchase | undefined) =>
   paidFor(current) &&
@@ -362,7 +367,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       .sort((a, b) => b.count - a.count || a.mint.localeCompare(b.mint))
       .slice(0, 6);
   }
-  const appOf = (id: string) => deps.apps().find((a) => a.id === id);
+  const appOf = (id: string) =>
+    networkHides(deps.network, "checkout") ? undefined : deps.apps().find((a) => a.id === id);
 
   /**
    * A sale may still end this checkout: it has not ended, or it is a Player's own token checkout whose Card she kept,
@@ -549,7 +555,12 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     const paid = paidFor(purchase);
     return {
       ...(state === "opened" && purchase?.packType && !replaceable(purchase)
-        ? { confirming: { code: purchase.packType } }
+        ? {
+            confirming: {
+              code: purchase.packType,
+              holdUntil: purchase.payment === "unsigned" ? purchase.holdUntil : undefined,
+            },
+          }
         : {}),
       ...(s.pendingSwap && s.ended === "sold" ? { swapPending: s.pendingSwap.signature } : {}),
       ...(s.unverifiedSwap ? { swapUnverified: true as const } : {}),
@@ -1098,7 +1109,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
   }
 
   /**
-   * The paid rips of one app, or of every app, newest first: each Pack its sessions were bound to, with its Pack Fee
+   * The paid and delivered rips of one app, or of every app, newest first: each Pack its sessions were bound to, with its Pack Fee
    * and the app's share. A Pack whose payment landed after the session took another owes the rip's part: its Card was
    * not sold through the checkout.
    */
@@ -1106,7 +1117,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     const rows: RipRecord[] = [];
     for (const { session: s, purchaseId, packFeeBps } of store.appPurchases(appId)) {
       const purchase = await deps.purchaseOf(purchaseId);
-      if (!paidFor(purchase) || purchase.price === null) continue;
+      if (!earnsShare(purchase)) continue;
       // A rip bound before the fee record carries no rate: it owes nothing.
       if (packFeeBps === null) continue;
       const fee = feeOf(purchase.price, packFeeBps);
@@ -1137,7 +1148,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     const rows: OwnerRipRecord[] = [];
     for (const { session: s, purchase: purchaseId, boundAt, fee } of store.ownerFees(owner)) {
       const purchase = await deps.purchaseOf(purchaseId);
-      if (purchase?.payment !== "paid" || !purchase.delivered || purchase.price === null) continue;
+      if (!earnsShare(purchase)) continue;
       if (!fee || !s.page || s.source === "direct") continue;
       const sold = soldThrough(s, purchaseId);
       const owed = feeOf(purchase.price, fee.packFeeBps, PAGE_OWNER_SHARE_BPS);

@@ -5,7 +5,7 @@ import { depositOf } from "../checkout/swapMode";
 import type { shortSwap } from "./afterSale";
 import type { AppNotice, AppState } from "./app";
 import { journeyScreen } from "./journey";
-import { CHECKING_PAYMENT, PACK_OPENING } from "./words";
+import { CHECKING_PAYMENT, declinedHold, PACK_OPENING } from "./words";
 
 export type ApprovalTerms = {
   amount: bigint;
@@ -19,6 +19,7 @@ export type SwapShown = { busy?: string; error?: AppNotice; done?: { amount: big
 export type AppFacts = {
   cardFacts?: ReturnType<typeof cardFacts>;
   failed?: string;
+  readProblem?: string;
   packs?: OfferedPack[];
   packError?: string;
   wallet?: { name: string; balance: bigint | undefined; adding: boolean };
@@ -75,6 +76,8 @@ export function appJourney(session: AppState["session"], swapsLive: boolean) {
 export function appScreen(state: AppState, f: AppFacts, live: boolean): CheckoutScreen {
   const { session: s, notice, busy, quote } = state;
   if (f.failed) return { kind: "failed", message: f.failed };
+  if (f.readProblem && (!s || s.state === "paid" || s.state === "opened"))
+    return { kind: "opening", message: f.readProblem };
   if (!s) return { kind: "loading" };
   if (s.swapUnverified) return { kind: "opening", message: REVIEW };
   if (state.checkAgain)
@@ -125,7 +128,7 @@ export function appScreen(state: AppState, f: AppFacts, live: boolean): Checkout
           : undefined,
       };
     case "confirming":
-      return { kind: "opening", message: CHECKING_PAYMENT };
+      return { kind: "opening", message: declinedHold(notice, s.confirming?.holdUntil) ?? CHECKING_PAYMENT };
     case "opening":
       return { kind: "opening", message: PACK_OPENING };
     case "selling":

@@ -43,3 +43,17 @@ it.each(["mainnet", "devnet"])("refuses bet fields before forwarding a Draw on %
     vi.unstubAllEnvs();
   }
 });
+
+it("mainnet never forwards an ordinary Borrow request to the signer", async () => {
+  vi.stubEnv("NEXT_PUBLIC_NETWORK", "mainnet");
+  vi.resetModules();
+  try {
+    const { POST } = await import("@/app/api/attest/route");
+    const response = await POST(draw({}));
+    expect.soft(attested.calls).toBe(0);
+    expect(response.status).toBe(404);
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+});

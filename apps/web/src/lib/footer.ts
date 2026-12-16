@@ -1,4 +1,5 @@
 import { PRODUCT_NAME } from "./brand";
+import type { Hidden } from "./hidden";
 import { DESTINATIONS } from "./navigation";
 import { DEVELOPERS_CHECKOUT, TERMS, TERMS_RISKS } from "./routes";
 
@@ -17,7 +18,7 @@ export type FooterGroup = { id: "product" | "learn" | "network"; title: string; 
 /** How it works, in the footer and on the Terms page: it opens the overview of every story the Player can see. */
 export const GUIDE_LINK = { kind: "guide", label: "How it works" } as const satisfies FooterItem;
 
-export function footerGroups({ terms }: { terms: boolean }): FooterGroup[] {
+export function footerGroups({ terms, hidden = [] }: { terms: boolean; hidden?: Hidden[] }): FooterGroup[] {
   return [
     {
       id: "product",
@@ -35,7 +36,9 @@ export function footerGroups({ terms }: { terms: boolean }): FooterGroup[] {
               { kind: "screen", label: "Terms", href: TERMS },
             ] satisfies FooterItem[])
           : []),
-        { kind: "screen", label: "Developers", href: DEVELOPERS_CHECKOUT },
+        ...(hidden.includes("checkout")
+          ? []
+          : [{ kind: "screen", label: "Developers", href: DEVELOPERS_CHECKOUT } satisfies FooterItem]),
       ],
     },
     {

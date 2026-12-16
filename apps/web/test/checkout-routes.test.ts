@@ -450,6 +450,38 @@ describe("refusals at opening", () => {
     expect(await reply.json()).toMatchObject({ code: "CHECKOUT_OFF" });
   });
 
+  it("mainnet refuses a registered App but opens a public token checkout", async () => {
+    const mainnet = createCheckoutRoutes({
+      network: "mainnet",
+      apps: () => registry,
+      store: openCheckoutStore({ file: join(dir, "mainnet.sqlite"), network: "mainnet" }),
+      now: () => w.now,
+      newId: () => "f".repeat(32),
+      purchaseOf: async () => undefined,
+      purchaseWithCard: async () => undefined,
+      readSale: async () => undefined,
+      readSwap: async () => undefined,
+      depositQuote: () => undefined,
+      buybackPayers: [CC_PAYER],
+      packsOnSale: async () => ["onepiece_25"],
+    });
+    const reply = await mainnet.handle(
+      new Request(`${BASE}/api/checkout/sessions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${KEY}` },
+        body: JSON.stringify({ app: "ben-perps", returnUrl: "https://perps.example/deposit" }),
+      }),
+    );
+    expect(reply.status).toBe(404);
+    const token = await mainnet.handle(
+      new Request(`${BASE}/api/checkout/sessions`, {
+        method: "POST",
+        body: JSON.stringify({ destination: FROG, wallet: ANA }),
+      }),
+    );
+    expect(token.status).toBe(201);
+  });
+
   it("refuses a return address the app did not register, even on the app's own host", async () => {
     for (const returnUrl of [
       "https://evil.example/deposit",
@@ -513,9 +545,25 @@ it("opens a session for its own customer with its key, and reads its reference b
 const paidRip = async (app: string, purchaseId: string) => {
   const id = await open(app);
   await reserve(id, "pokemon_25", purchaseId);
-  w.purchases.set(purchaseId, purchase({ payment: "paid" }));
+  w.purchases.set(
+    purchaseId,
+    purchase({
+      payment: "paid",
+      hold: "used",
+      signature: `Pay-${purchaseId}`,
+      card: delivered,
+      delivered: true,
+    }),
+  );
 };
 const rips = (key = KEY, app = "ben-perps") => call("GET", `/api/checkout/rips?app=${app}`, undefined, key);
+it("returns no App share for a paid Pack without delivery", async () => {
+  const id = await open("ben-perps");
+  expect(await reserve(id, "pokemon_25", "p1")).toBeUndefined();
+  w.purchases.set("p1", purchase({ payment: "paid", hold: "used", signature: "Pay-p1", delivered: false }));
+  expect(await rips()).toMatchObject({ status: 200, body: { app: "ben-perps", rips: [], share: "0" } });
+});
+
 it("gives each app its own rips only, with its own key", async () => {
   await paidRip("ben-perps", "p1");
   await paidRip("carla-casino", "p2");

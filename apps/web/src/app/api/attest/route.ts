@@ -1,4 +1,6 @@
 import { hasUnexpectedDrawField } from "@kasor/service";
+import { NETWORK } from "@/lib/config";
+import { networkHides } from "@/lib/hidden";
 import { attestBody, unexpectedField } from "@/server/attestBody";
 import { type AttestInput, attestDraw } from "@/server/attestor";
 import { limitMessage, sharedLimiter } from "@/server/limiter";
@@ -47,6 +49,7 @@ export async function POST(request: Request) {
       },
       { status: 422 },
     );
+  if (networkHides(NETWORK, "borrow")) return new Response(null, { status: 404 });
   const byPlayer = await perPlayer.hit(String(input.player));
   if (!byPlayer.ok) return refused(byPlayer.retryAfterSecs);
   const result = await attestDraw(asked as AttestInput);

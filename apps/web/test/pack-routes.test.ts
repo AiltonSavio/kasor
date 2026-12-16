@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { SALES_PAUSED } from "@/lib/salePaused";
 import { createPackRoutes } from "@/server/purchases/routes";
 import type { PurchaseService, Reply } from "@/server/purchases/service";
+import { vaultApi } from "@/server/vaultApi";
 import { MEMO, newPlayer, packFactory, signAs } from "./support/packs";
 
 const asSale = <T extends { programAddress: unknown }>(ixs: T[]): T[] =>
@@ -23,10 +25,14 @@ type CheckoutGate = {
 function setup(
   options: {
     paused?: string;
+    /** Why new Packs alone are off, as the purchase server says it for a reservation. */
+    newPacksOff?: string;
     configured?: boolean;
     upstream?: (url: string, body: string) => Response | Promise<Response>;
     reserveReply?: Reply;
     checkout?: "off" | CheckoutGate;
+    /** What the buyback's allowance reads as: absent, this server reads none. */
+    allowance?: bigint | "unknown";
   } = {},
 ) {
   const calls: Call[] = [];
@@ -59,24 +65,38 @@ function setup(
   } as unknown as PurchaseService;
   const bound: { ref: unknown; wallet: string; purchaseId: string }[] = [];
   const routes = createPackRoutes({
+    ...(options.allowance === undefined
+      ? {}
+      : {
+          salePaused: async (price: bigint) =>
+            options.allowance !== "unknown" && price > (options.allowance as bigint),
+        }),
     bindReferral: (input) => bound.push(input),
     checkout:
       options.checkout === undefined
         ? undefined
         : () => (options.checkout === "off" ? undefined : (options.checkout as CheckoutGate)),
     network: "devnet",
-    ccApi: "https://cc.example",
-    purchases: () =>
-      options.paused ? { paused: options.paused, configured: options.configured } : { service },
-    fetchFn: (async (url: string | URL | Request, init?: RequestInit) => {
-      upstreamCalls.push({ url: String(url), body: String(init?.body ?? "") });
-      return options.upstream
-        ? options.upstream(String(url), String(init?.body ?? ""))
-        : new Response(JSON.stringify({ ok: true }), {
-            status: 200,
-            headers: { "content-type": "application/json" },
-          });
-    }) as typeof fetch,
+    purchases: (use) =>
+      options.paused
+        ? { paused: options.paused, configured: options.configured }
+        : options.newPacksOff && use === "reserve"
+          ? { paused: options.newPacksOff, configured: true }
+          : { service },
+    vault: vaultApi({
+      api: "https://cc.example",
+      network: "devnet",
+      partnerKey: async () => undefined,
+      fetchFn: (async (url: string | URL | Request, init?: RequestInit) => {
+        upstreamCalls.push({ url: String(url), body: String(init?.body ?? "") });
+        return options.upstream
+          ? options.upstream(String(url), String(init?.body ?? ""))
+          : new Response(JSON.stringify({ ok: true }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+      }) as typeof fetch,
+    }),
   });
   return { routes, calls, upstreamCalls, service, bound };
 }
@@ -290,6 +310,20 @@ describe("the pack routes", () => {
     expect(upstreamCalls).toEqual([]);
   });
 
+  it("makes no new Pack while new Packs are off, and still takes a reserved Pack's payment and its reads", async () => {
+    const { routes, calls } = setup({ newPacksOff: "CC_PARTNER_KEY is not set" });
+    const reserve = await routes.cc("generatePack", post({ checkout: "s1", playerAddress: "Ana" }));
+    expect(reserve.status).toBe(503);
+    expect(await reserve.json()).toMatchObject({ code: "PACKS_PAUSED" });
+    const submit = await routes.cc(
+      "submitTransaction",
+      post({ signedTransaction: "AAAA", network: "devnet" }),
+    );
+    expect(submit.status).toBe(202);
+    expect((await routes.list(get("/api/purchases?wallet=Ana&network=devnet"))).status).toBe(200);
+    expect(calls.map((c) => c.method)).toEqual(["submit", "list"]);
+  });
+
   it("hands a submitted transaction to the service, which decides", async () => {
     const { routes, calls, upstreamCalls } = setup();
     const res = await routes.cc("submitTransaction", post({ signedTransaction: "AAAA", network: "devnet" }));
@@ -356,6 +390,56 @@ describe("sales and Quotes through the same proxy", () => {
       url: "https://cc.example/api/buyback/available/bulk",
       body: '{"nfts":["Card"]}',
     });
+  });
+
+  it("marks each Card the buyback's allowance cannot pay as paused, and leaves the rest as Collector Crypt sent them", async () => {
+    const results = {
+      results: [
+        { nftAddress: "Cheap", available: true, amount: 40_000_000 },
+        { nftAddress: "Dear", available: true, amount: "40000001" },
+        { nftAddress: "Gone", available: false },
+      ],
+    };
+    const { routes } = setup({
+      allowance: 40_000_000n,
+      upstream: () => new Response(JSON.stringify(results), { status: 200 }),
+    });
+    const res = await routes.cc("buyback/available/bulk", post('{"nftAddresses":["Cheap","Dear","Gone"]}'));
+    expect(await res.json()).toEqual({
+      results: [
+        { nftAddress: "Cheap", available: true, amount: 40_000_000 },
+        { nftAddress: "Dear", available: true, amount: "40000001", salePaused: true },
+        { nftAddress: "Gone", available: false },
+      ],
+    });
+    const unknown = setup({
+      allowance: "unknown",
+      upstream: () => new Response(JSON.stringify(results), { status: 200 }),
+    });
+    const unread = await unknown.routes.cc("buyback/available/bulk", post("{}"));
+    expect(await unread.json()).toEqual(results);
+  });
+
+  it("refuses a holder's sale the allowance cannot pay, and still hands out a Custody Quote", async () => {
+    const sale = { success: true, serializedTransaction: "AAAA", refundAmount: "40000001" };
+    const { routes } = setup({
+      allowance: 40_000_000n,
+      upstream: () => new Response(JSON.stringify(sale), { status: 200 }),
+    });
+    const refused = await routes.cc("buyback", post({ playerAddress: "Ana", nftAddress: "Dear" }));
+    expect(refused.status).toBe(503);
+    expect(await refused.json()).toEqual({ code: "SALES_PAUSED", error: SALES_PAUSED });
+    const custody = await routes.cc(
+      "buyback",
+      post({ playerAddress: "Custody", nftAddress: "Dear", sellerProgram: "kasor" }),
+    );
+    expect(custody.status).toBe(200);
+    const affordable = setup({
+      allowance: 40_000_001n,
+      upstream: () => new Response(JSON.stringify(sale), { status: 200 }),
+    });
+    const paid = await affordable.routes.cc("buyback", post({ playerAddress: "Ana", nftAddress: "Dear" }));
+    expect(await paid.json()).toEqual(sale);
   });
 
   it("forwards a signed sale only when this server issued it and every signature verifies", async () => {

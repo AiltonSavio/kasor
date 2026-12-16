@@ -1,11 +1,12 @@
-import { formatOdds, formatRange, type Pack } from "@/lib/packs";
+import { averageWorth, formatOdds, formatRange, type Pack } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
 
 export function PackDetails({ pack }: { pack: Pack }) {
   return (
     <div>
       <p className="muted">
-        Every pack holds one collectible card. Its value is the insured value the vault records.
+        Every pack holds one collectible card{averageWorth(pack) ? `, ${averageWorth(pack)}` : ""}. Its value
+        is the insured value the vault records.
       </p>
       <ul className="tiers">
         {pack.tiers.map((tier) => (

@@ -22,7 +22,6 @@ import { readSalePayout } from "@/lib/salePayout";
 import { useScrollTopOnChange } from "@/lib/scrollTop";
 import { preloadTreasury } from "@/lib/stageArt";
 import { parseTicketSelection } from "@/lib/ticketAddress";
-
 import { Button } from "./Button";
 import { borrowWords } from "./borrowWords";
 import { CardData } from "./CardData";
@@ -32,6 +31,7 @@ import { preloadable } from "./preloadable";
 import { SiteHeader } from "./SiteHeader";
 import { CardScreenSkeleton, SoldSkeleton } from "./Skeletons";
 import { useCardSale } from "./tokens/CardCheckout";
+import { useHidden } from "./useHidden";
 import { useViewer } from "./useViewer";
 import { useWallet } from "./WalletContext";
 
@@ -327,7 +327,9 @@ function CardForViewer({
 
   // One answer for the whole screen: the Borrow it draws and the ticket address it lets open.
   const inCustody = loaded?.kind === "owned" && loaded.resume;
-  const lending = lendingOn({ loan: inCustody, from: origin.from });
+  const lending = useHidden().includes("borrow")
+    ? LENDING_OFF
+    : lendingOn({ loan: inCustody, from: origin.from });
   // OwnedCard follows the purchase until delivery is final. Share its read without starting a second poll.
   const purchases = useQuery({ ...purchasesRead(viewer), enabled: false }).data?.purchases;
   const arriving = catchingUp || cardArriving(purchases, card);

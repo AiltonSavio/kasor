@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CoreVerdict } from "../src/lib/coreShare";
 import { candidates, parseMachines } from "../src/lib/packs";
 import type { StockValues } from "../src/server/packSplit/pricing";
@@ -16,6 +16,7 @@ import {
 } from "../src/server/packs";
 import { readStoredProbes, recordStoredProbe, type SharedProbes } from "../src/server/probeStore";
 import machines from "./fixtures/machines-devnet-2026-11-22.json";
+import { ownMachineAnswer } from "./helpers/ownMachines";
 
 type Options = Parameters<typeof listPacksFor>[0];
 const free = { acquire: async () => undefined };
@@ -107,34 +108,118 @@ describe("probeMachine", () => {
   });
 });
 
-describe("listPacks on mainnet", () => {
-  it("never sends a pack request to Collector Crypt: it reads the list and decides by stock", async () => {
-    const cc = fakeCc(new Set());
-    const packs = await listPacks({ fetchFn: cc.fetchFn, now: () => 5_000_000_000, network: "mainnet" });
-    expect(cc.probed).toEqual([]);
-    expect(packs.length).toBeGreaterThan(0);
-    expect(packs.every((p) => p.isPublic)).toBe(true);
+/** The vault on mainnet: its public house list (which mainnet must never sell from) and our keyed list. */
+function fakeVault(ours: unknown[]) {
+  const asked: { path: string; key: string | null }[] = [];
+  const fetchFn = (async (url: string, init?: RequestInit) => {
+    const path = new URL(String(url)).pathname;
+    asked.push({ path, key: new Headers(init?.headers).get("x-api-key") });
+    if (path === "/api/v1/machines") return Response.json({ machines: ours });
+    if (path === "/api/machines") return Response.json(machines);
+    if (path === "/api/status") return Response.json({ gachas: [] });
+    return Response.json({ error: "not faked" }, { status: 500 });
+  }) as unknown as typeof fetch;
+  return { fetchFn, asked };
+}
+
+describe("listPacks on mainnet: Kasor's own machines only", () => {
+  beforeEach(() => {
+    vi.stubEnv("CC_PARTNER_KEY", "test-partner-key");
+    return () => vi.unstubAllEnvs();
+  });
+  const mainnet = (vault: ReturnType<typeof fakeVault>, now = 5_000_000_000) =>
+    listPacks({ fetchFn: vault.fetchFn, now: () => now, network: "mainnet" });
+
+  it("lists our machines with their own value and odds, read with our key, and no vault machine", async () => {
+    const vault = fakeVault([
+      ownMachineAnswer("yu07w_vortex_25", 25, {
+        odds: { common: 0.7, uncommon: 0.25, rare: 0.04, epic: 0.01 },
+      }),
+      ownMachineAnswer("yu07w_amber_50", 50),
+    ]);
+    const packs = await mainnet(vault);
+    expect(packs.map((p) => [p.code, p.name, p.category.id, p.price])).toEqual([
+      ["yu07w_vortex_25", "Pokémon Meadow", "pokemon", 25],
+      ["yu07w_amber_50", "Pokémon Storm Peak", "pokemon", 50],
+    ]);
+    const vortex = packs[0];
+    expect(vortex?.ev).toBe(24.5);
+    expect(vortex?.buybackPct).toBe(90);
+    expect(vortex?.tiers.map((t) => [t.key, t.odds, t.stock])).toEqual([
+      ["common", 0.7, 1845],
+      ["uncommon", 0.25, 5015],
+      ["rare", 0.04, 3252],
+      ["epic", 0.01, 1944],
+    ]);
+    expect(vault.asked.filter((a) => a.path === "/api/v1/machines").every((a) => a.key)).toBe(true);
+    expect(vault.asked.map((a) => a.path)).not.toContain("/api/machines");
+  });
+
+  it("offers no machine that is off, cannot sell, archived, out of Cards or not ours, and still offers the rest", async () => {
+    const vault = fakeVault([
+      ownMachineAnswer("yu07w_vortex_25", 25),
+      ownMachineAnswer("yu07w_amber_50", 50, { enabled: false, sells: false, blockedCode: "MACHINE_OFF" }),
+      ownMachineAnswer("yu07w_delta_100", 100, { low: true, sells: false, blockedCode: "MACHINE_LOW" }),
+      ownMachineAnswer("yu07w_willow_250", 250, {
+        stock: { common: 0, uncommon: 0, rare: 0, epic: 0 },
+        odds: null,
+        sells: false,
+        blockedCode: "OFF_BALANCE",
+      }),
+      ownMachineAnswer("yu07w_quartz_500", 500, { stock: { common: 61, uncommon: 41, rare: 0, epic: 40 } }),
+      ownMachineAnswer("yu07w_amber_25", 25),
+      { code: "yu07w_dune_50", price: "fifty" },
+    ]);
+    const packs = await mainnet(vault);
+    expect(packs.map((p) => p.code)).toEqual(["yu07w_vortex_25"]);
+  });
+
+  it("offers no machine the sale cannot serve: no buyback, or more than one Card a Pack", async () => {
+    const vault = fakeVault([
+      ownMachineAnswer("yu07w_vortex_25", 25),
+      ownMachineAnswer("yu07w_amber_50", 50, { instantBuyback: 0 }),
+      ownMachineAnswer("yu07w_delta_100", 100, { contains: 2 }),
+      ownMachineAnswer("yu07w_comet_250", 250, {
+        odds: { common: 0.7, uncommon: 0.2, rare: 0.04, epic: 0.01, bonus: 0.05 },
+      }),
+    ]);
+    expect((await mainnet(vault)).map((p) => p.code)).toEqual(["yu07w_vortex_25"]);
+  });
+
+  it("never sends a pack request: it decides by the machine's own state", async () => {
+    const vault = fakeVault([ownMachineAnswer("yu07w_vortex_25", 25)]);
+    await mainnet(vault);
+    expect(vault.asked.map((a) => a.path)).not.toContain("/api/generatePack");
   });
 
   it("drops a machine a rip found empty, then offers it again once the short memory has run out", async () => {
-    const cc = fakeCc(new Set());
+    const vault = fakeVault([
+      ownMachineAnswer("yu07w_vortex_25", 25),
+      ownMachineAnswer("yu07w_amber_50", 50),
+    ]);
     const t = 6_000_000_000;
-    const before = await listPacks({ fetchFn: cc.fetchFn, now: () => t, network: "mainnet" });
-    const code = before[0]?.code as string;
-    markEmpty(code, t + 100);
-    const during = await listPacks({ fetchFn: cc.fetchFn, now: () => t + 1000, network: "mainnet" });
-    expect(during.map((p) => p.code)).not.toContain(code);
-    const after = await listPacks({
-      fetchFn: cc.fetchFn,
-      limiter: free,
-      now: () => t + 6 * 3_600_000 + 1000,
-      network: "mainnet",
-    });
-    expect(after.map((p) => p.code)).toContain(code);
-    expect(cc.probed).toEqual([]);
+    markEmpty("yu07w_vortex_25", t + 100);
+    expect((await mainnet(vault, t + 1000)).map((p) => p.code)).toEqual(["yu07w_amber_50"]);
+    expect((await mainnet(vault, t + 6 * 3_600_000 + 1000)).map((p) => p.code)).toContain("yu07w_vortex_25");
   });
 
-  it("devnet still probes", async () => {
+  it("fails the list, rather than offering anything else, when the vault refuses our key", async () => {
+    const fetchFn = (async () =>
+      Response.json(
+        { error: "Missing or invalid API key", code: "UNAUTHORIZED" },
+        { status: 401 },
+      )) as unknown as typeof fetch;
+    await expect(
+      evaluatePacks({
+        fetchFn,
+        now: () => 7_000_000_000,
+        network: "mainnet",
+        isCoreMachine: async () => true,
+      }),
+    ).rejects.toThrow(/401/);
+  });
+
+  it("devnet still probes the vault's machines", async () => {
     const cc = fakeCc(new Set());
     await listPacks({ fetchFn: cc.fetchFn, now: () => 7_000_000_000, network: "devnet" });
     expect(cc.probed.length).toBeGreaterThan(0);
@@ -771,4 +856,28 @@ describe("a pack's name follows its whole stock", () => {
     expect(await asked(counted)).not.toContain("pokemon_1000");
     expect(await asked(uncounted)).toContain("pokemon_1000");
   });
+});
+
+it("lists open mainnet Packs with an empty verdict file", async () => {
+  forgetPackList();
+  vi.stubEnv("CC_PARTNER_KEY", "test-partner-key");
+  const { checkedInVerdict } = await import("../src/server/packCoreVerdicts");
+  const table = { devnet: {}, mainnet: {} };
+  const options = {
+    network: "mainnet" as const,
+    fetchFn: fakeVault([ownMachineAnswer("yu07w_vortex_25", 25), ownMachineAnswer("yu07w_amber_50", 50)])
+      .fetchFn,
+    coreVerdict: async (pack: { code: string }) => checkedInVerdict("mainnet", pack.code, false, table),
+  };
+  try {
+    for (const list of [currentPacks, completePacks]) {
+      expect((await list(options)).map((pack) => pack.code).sort()).toEqual([
+        "yu07w_amber_50",
+        "yu07w_vortex_25",
+      ]);
+    }
+  } finally {
+    forgetPackList();
+    vi.unstubAllEnvs();
+  }
 });

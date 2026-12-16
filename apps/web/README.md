@@ -11,6 +11,12 @@ A split link from a published token page includes the token and page context and
 
 A mainnet build has no public RPC to fall back to, because the public endpoint rate-limits a real app's traffic. `next build` and `next start` stop with an error naming `RPC_UPSTREAM_URL` when neither it nor `NEXT_PUBLIC_RPC_URL` is set. Devnet keeps its public endpoint.
 
+## The partner key
+
+Collector Crypt credits our Pack Fee only when the request that creates the Pack carries our partner key in the `x-api-key` header. Every request the server sends to Collector Crypt's gacha API goes through `vaultApi` (`src/server/vaultApi.ts`), which adds the key when one is configured: the secret `CC_PARTNER_KEY` on the Worker, else the file `CC_PARTNER_KEY_FILE` names on a Node server (read once; restart the server after changing it). The one exception is the Attestor's buyback quote for a Borrow, which creates no Pack. `test/vault-requests-carry-the-key.test.ts` fails when other server code reaches the gacha API itself.
+
+On mainnet with no key, the purchase server makes no new Pack (`new-packs-off`, "CC_PARTNER_KEY is not set", logged once at start) and still takes the payment for, opens and refunds the Packs already reserved; `vaultApi` also refuses to create a Pack before the request leaves, logging `partner-key-missing` once. Devnet works without a key and sends one when it is configured. The key is never in a client chunk: `check-client-secrets.mjs` and `scripts/cloudflare.sh … scan` search the build for it.
+
 ## Terms on mainnet
 
 A mainnet build has no Terms page (it answers 404), and the borrow sheet shows no link to it, until `TERMS_APPROVED` is true in `src/lib/operator.ts` and the operator's name and email are set there. The draft line "Draft: not yet read by the operator." appears only while `TERMS_APPROVED` is false.
@@ -81,8 +87,8 @@ holds the keys and the browser never sees them:
   CoinGecko's on-chain endpoints refuse requests with no key, so with neither key the route answers 503.
 
 Answers are kept a minute (prices, markets) or five (safety checks); a failed read is never kept. After a production
-build, `RPC_UPSTREAM_URL=… COINGECKO_PRO_API_KEY=… COINGECKO_DEMO_API_KEY=… node scripts/check-client-secrets.mjs` fails
-if a client chunk holds either key, its variable's name or CoinGecko's key headers.
+build, `RPC_UPSTREAM_URL=… COINGECKO_PRO_API_KEY=… COINGECKO_DEMO_API_KEY=… CC_PARTNER_KEY_FILE=… node scripts/check-client-secrets.mjs` fails
+if a client chunk holds any of the keys, their variables' names or the key headers.
 
 Amounts in dollars are USDC at face value (12.20 USDC short reads $12.20); other currencies convert at USDC's price in
 them; `dueLocal` is the whole amount due in the Player's currency. A wallet's first 90 tokens are priced, SOL first, in the order RPC lists them; `notListed` counts the rest.
@@ -132,6 +138,13 @@ Older `/tokens/<mint>` and published `/token-pack/<id>` links resolve to the sam
 - `GET /api/tokens/<mint>/packs`: the token, its price for display and every Pack on sale (`readTokenPacks` in
   `src/server/tokenPack/read.ts`). The Packs are the same for every token. `creatorCan` says what the
   token's creator can still do to it (below); it is shown beside a Card's sale and stops nothing.
+
+On mainnet the Packs on sale are our own machines only (`OWN_MACHINES` in `src/lib/ownMachines.ts`, one line each: our
+code and the builder machine it sells from), read with the partner key from the vault's `/api/v1/machines`. A machine is
+offered when it is on and selling, has odds, holds Cards in every tier it can pull from, buys back and gives one Card;
+its value and odds are its own. `CC_PARTNER_KEY_FILE=<key file> pnpm exec tsx scripts/check-own-machines.ts` prints
+each one as the vault states it now and whether mainnet offers it, without buying anything (exit 1 when the list cannot
+be read or a machine in the table is missing from it). Devnet still offers the vault's own machines.
 
 All three return `503 PRICES_UNAVAILABLE` when CoinGecko cannot be read, the server has no key, or a known mint
 lacks decimals, and `503 NO_PRICE` when CoinGecko lists the mint with no price (nothing has traded it lately); the
@@ -198,6 +211,19 @@ token's creator can still mint more of it or freeze it, the Sell row says so on 
 still mint more of it."), unless it is SOL or USDT or CoinGecko scores it 70 or more (`creatorPowers` in
 `src/lib/tokenVerdict.ts`). Selling into it is the Player's choice. The check reads CoinGecko's token info, kept five
 minutes; a failed read says nothing.
+
+**A sale the buyback cannot pay is not offered.** Collector Crypt pays every sale out of one USDC account through its
+buyback policy's allowance (it ran down to 34 USDC once). The server that sells Packs reads that allowance
+(`src/server/saleAllowance.ts`: at most every 30 s, and every ten minutes by itself where `PURCHASE_DB_FILE` is set; an
+unreadable account keeps the last reading ten minutes, then pauses nothing, since the chain still refuses a sale it
+cannot pay). A Card priced above it comes back from `POST /api/cc/buyback/available/bulk` with `salePaused: true`: its
+screen turns every Sell off with one line ("Selling is paused for now…") and keeps Keep. A holder's own sale Quote
+(`POST /api/cc/buyback` without `sellerProgram`) and a server-built sale and swap above it are refused with
+`503 SALES_PAUSED`. Under `SALE_ALLOWANCE_ALERT_USDC` (whole USDC, default 2000) the server alerts
+`buyback-allowance-low` once a day through `ALERT_WEBHOOK_URL`, naming the allowance. Read-only check:
+`[NETWORK=devnet] [MAINNET_RPC_URL=<url>] pnpm exec tsx scripts/check-sale-allowance.ts` prints the allowance and the
+alert level. After a swap that failed the sold screen says the USDC is in the wallet; after one that landed but cannot
+be proven it names no token amount and says no other swap is made.
 
 The server asks Jupiter for ExactIn quotes from USDC to the selected mint. A usable answer must match both mints
 and the input amount, carry a route, have a positive minimum no greater than the output and report a finite impact.
@@ -346,6 +372,7 @@ is deleted (`wrangler delete kasor-apex`). Mail to `hello@kasor.app`, the contac
 | On a Node server | On the Worker |
 |---|---|
 | The Attestor's key and the drip funder's key are files (`ATTESTOR_KEY_FILE`, `DRIP_FUNDER_KEY_FILE`) | Secrets holding the files' contents (`ATTESTOR_KEY`, `DRIP_FUNDER_KEY`) |
+| The partner key is a file (`CC_PARTNER_KEY_FILE`) | The secret `CC_PARTNER_KEY`, holding the file's text |
 | The Attestor's rate limits are counted in the process | One `RateLimit` Durable Object per limiter key, so they hold across instances |
 | The drip's record of funded wallets is a file (`DRIP_STATE_FILE`) | The `DripLedger` Durable Object, which outlives every deploy |
 | Collector Crypt's reads and the pack probes (three an hour) are counted in the process | The same `RateLimit` objects; no probe is sent when they cannot be reached |
@@ -423,8 +450,8 @@ median and high only. The better, equal and worse probabilities require every qu
 no swap. Quotes include route impact, exclude network costs and expire after a minute.
 
 On the Node purchase server set `CHECKOUT_DB_FILE` and configure CoinGecko as above. The registered
-App registry is optional for personal checkouts. Mainnet checkouts remain off until an authorized
-buyback payer is known. Devnet sales end in USDC. No lending pool is needed.
+App registry is optional for personal checkouts. Mainnet's buyback payer is read from real mainnet sales, so a
+mainnet server opens checkouts once it sets `CHECKOUT_DB_FILE`. Devnet sales end in USDC. No lending pool is needed.
 
 At `/token-pack/preview`, enter the mint, open Edit page, then choose Packs and publish.
 Use a wallet that can sign messages to save, publish, unpublish or reopen Your tokens to see

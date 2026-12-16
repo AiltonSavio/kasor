@@ -2,15 +2,18 @@ import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import { address, getTransactionDecoder } from "@solana/kit";
-import { CC_API, NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
+import { NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
+import { networkHides } from "@/lib/hidden";
 import { quoteBuy, swapsOn, swapTransaction } from "@/lib/tokenSwap";
 import { type CoinGecko, coinGeckoKeys, createCoinGecko } from "@/server/coingecko";
 import { readDepositQuote } from "@/server/depositQuote";
 import { jsonRpc } from "@/server/purchases/clients";
 import { PACK_TEMPLATES, purchaseStore } from "@/server/purchases/runtime";
-import { effectiveHold, type PurchaseStore } from "@/server/purchases/store";
+import { effectiveHold, HOLD_MS, type PurchaseStore } from "@/server/purchases/store";
 import { openCommunity } from "@/server/tokenPack/community";
 import { packsOnSale } from "@/server/tokenPack/runtime";
+import { vaultApi } from "@/server/vaultApi";
+import { runningSaleAllowance } from "../saleAllowanceRuntime";
 import { type CheckoutApp, readAppsFile } from "./apps";
 import { createDemoRoutes } from "./demo";
 import { settleAttempt } from "./issuedTransaction";
@@ -29,13 +32,17 @@ import { saleIssuer } from "./saleIssue";
 import { openCheckoutStore } from "./store";
 
 /**
- * Collector Crypt's buyback payer per network: on devnet the gacha's fee payer, which co-signs a held Card's sale and
- * pays its USDC (seen in every sale since 2026-11). Mainnet's has not been read from a real sale yet, so no session
- * opens there until it is written here.
+ * Collector Crypt's buyback payer per network: the gacha's fee payer, which co-signs a held Card's sale and pays its
+ * USDC (devnet: every sale since 2026-11). Mainnet's is read from three finalized buybacks by other wallets
+ * (2026-12-16), each paid from the gacha wallet's USDC account `D9CE…uzQZk`:
+ * `2vZSz1FBEVRuMey9To7c1PFYue7KeFdT7NxhQNVKKVYPoxVaDANUasEZvN2zgCqrypUWSGV35LF2aLi3cnEEEfJU`,
+ * `V7B2D57YMdcVQfsSUBUaPf7fBSZ37Y4HNByrD6rak9rXduh3Vf6TUxAZvPj7G1e9x1d8yKMWD85FFUCNxXY2mDD`,
+ * `GtYPPosSZBAx1fE9LQ8h14VM86m4WVgk8FudWJZsi6Fi1hfJy49xzMetH8kMtCe6nuNQKHmL7bQpX8FhSQymFcY`
+ * (test/fixtures/mainnet-pack-cycles.json).
  */
 export const BUYBACK_PAYERS: Record<Network, readonly string[]> = {
   devnet: [PACK_TEMPLATES.devnet.feePayer],
-  mainnet: [],
+  mainnet: [PACK_TEMPLATES.mainnet.feePayer],
 };
 
 const APPS_CHECK_MS = 5000;
@@ -99,8 +106,9 @@ function jupiterSwaps(rpc: Rpc, env: NodeJS.ProcessEnv): CheckoutSwaps {
     network: NETWORK,
     rpc,
     saleTable: env.SALE_LOOKUP_TABLE,
+    salePaused: (price) => runningSaleAllowance(env).pauses(price),
     buybackQuote: async (seller, card) => {
-      const res = await fetch(`${CC_API}/api/buyback`, {
+      const res = await vaultApi()("/api/buyback", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ playerAddress: seller, nftAddress: card, sellerProgram: "kasor" }),
@@ -170,6 +178,7 @@ function checkoutPurchase(store: PurchaseStore | undefined, id: string): Checkou
     delivered: p.card === "delivered" && !p.resolution,
     createdAt: p.createdAt,
     hold: effectiveHold(p, Date.now()),
+    holdUntil: p.hold === "live" && p.handedAt !== null ? p.handedAt + HOLD_MS : undefined,
     signature: p.signature,
     card,
   };
@@ -274,6 +283,8 @@ export async function handleCheckoutRecord(request: Request): Promise<Response> 
 const DEMO_ROOT = "/api/checkout/demo/";
 
 export async function handleCheckout(request: Request): Promise<Response> {
+  const demo = new URL(request.url).pathname.startsWith(DEMO_ROOT);
+  if (demo && networkHides(NETWORK, "checkout")) return new Response(null, { status: 404 });
   const running = checkoutRoutes();
   // With no checkout here, no Card came from a token page: the ribbon reads that, not a refusal.
   if ("off" in running && request.method === "GET" && CARD_ORIGIN_PATH.test(new URL(request.url).pathname))
@@ -286,7 +297,7 @@ export async function handleCheckout(request: Request): Promise<Response> {
   if (new URL(request.url).pathname === "/api/checkout/pages" && slot[KEY]?.community)
     return slot[KEY].community.handle(request);
   // The demo app on this site: registered like any app (CHECKOUT_DEMO_APP, default kasor-demo), its key in CHECKOUT_DEMO_KEY.
-  if (new URL(request.url).pathname.startsWith(DEMO_ROOT))
+  if (demo)
     return createDemoRoutes({
       checkout: running.routes,
       app: process.env.CHECKOUT_DEMO_APP ?? "kasor-demo",

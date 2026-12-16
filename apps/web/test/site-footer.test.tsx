@@ -26,8 +26,13 @@ const { SiteFooter } = await import("../src/components/SiteFooter");
 const { navState } = await import("../src/lib/navigation");
 const { PRICE_CREDIT } = await import("../src/lib/coingeckoCredit");
 
+vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+const roots: ReturnType<typeof createRoot>[] = [];
 let leave: (() => void) | undefined;
 afterEach(() => {
+  act(() => {
+    for (const root of roots.splice(0)) root.unmount();
+  });
   leave?.();
   leave = undefined;
   opened.length = 0;
@@ -37,7 +42,9 @@ afterEach(() => {
 function footer(): HTMLElement {
   const host = document.createElement("div");
   document.body.append(host);
-  act(() => createRoot(host).render(<SiteFooter />));
+  const root = createRoot(host);
+  roots.push(root);
+  act(() => root.render(<SiteFooter />));
   return host;
 }
 
@@ -57,6 +64,7 @@ describe("the footer", () => {
 
   it("links the Terms on devnet, whatever the operator has approved", () => {
     const host = footer();
+    expect(link(host, "Developers")?.getAttribute("href")).toBe("/developers/checkout");
     expect(link(host, "Terms")?.getAttribute("href")).toBe("/terms");
     expect(link(host, "Risks")?.getAttribute("href")).toBe("/terms#risks");
   });
@@ -67,6 +75,7 @@ describe("the footer", () => {
     expect(words).toContain("How it works");
     expect(words).not.toContain("Terms");
     expect(words).not.toContain("Risks");
+    expect(words).not.toContain("Developers");
   });
 
   it("says what Kasor is and that it is independent", () => {
@@ -77,12 +86,14 @@ describe("the footer", () => {
 
   it("the Network group is Solana's logo alone, on devnet and drawn as on mainnet: no network is named", () => {
     for (const network of [undefined, "mainnet"] as const) {
-      leave = navState.standFor("/", network);
+      act(() => {
+        leave = navState.standFor("/", network);
+      });
       const host = footer();
       expect(host.querySelector('.foot-network [role="img"]')?.getAttribute("aria-label")).toBe("Solana");
       expect(host.querySelector(".foot-network .foot-links")?.textContent).toBe("");
       expect(host.textContent).not.toMatch(/devnet|mainnet|Test money/);
-      leave();
+      act(() => leave?.());
     }
   });
 

@@ -16,7 +16,8 @@ import {
 } from "@kasor/service";
 import { type Address, address } from "@solana/kit";
 import type { CustodyQuote } from "@/lib/cc";
-import { NET, serverRpcUrl } from "@/lib/config";
+import { NET, NETWORK, serverRpcUrl } from "@/lib/config";
+import { networkHides } from "@/lib/hidden";
 import { createAttestorDeps, createPreflightDeps } from "./attestor-deps";
 import { definiteCache } from "./definiteCache";
 import { type KeySource, keySource, signerOf } from "./serverKey";
@@ -306,6 +307,13 @@ export async function attestorCapabilities(): Promise<{
 }
 
 export async function attestDraw(input: AttestInput): Promise<AttestResult> {
+  if (networkHides(NETWORK, "borrow"))
+    return {
+      ok: false,
+      kind: "refused",
+      reason: "borrowing-unavailable",
+      message: "Borrowing is unavailable.",
+    };
   const resolved = await signingDeps();
   if ("ok" in resolved) return resolved;
   const outcome = await serviceAttestDraw(input, resolved);

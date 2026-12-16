@@ -19,3 +19,16 @@ it("mounts the sale run only through one Card screen in the Card layout", () => 
   expect(calls(/useCheckoutChoices\(\{[^}]*offersSale:\s*false/g)).toEqual([shelf]);
   expect(calls(/(?<!function )\buseCheckoutRun\s*\(/g)).toEqual([choices]);
 });
+
+it("describes the delivery requirement in the App record documentation", () => {
+  for (const path of [
+    "../../../docs/adr/0015-pack-checkout-ends-on-a-sale-read-from-the-chain.md",
+    "../../../packages/checkout/README.md",
+    "../src/lib/developers/checkoutGuide.ts",
+  ]) {
+    const record = readFileSync(join(import.meta.dirname, path), "utf8")
+      .split("\n")
+      .find((line) => line.includes("/api/checkout/rips?app="));
+    expect(record, path).toMatch(/paid and delivered/i);
+  }
+});

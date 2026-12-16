@@ -113,7 +113,7 @@ describe("a pack whose cards are mostly something else is a Mixed Pack", () => {
 });
 
 describe("the two $25 Pokémon packs (QA P13)", () => {
-  const list = candidates(withContents(packs, share, "devnet"), {}, true);
+  const list = candidates(withContents(packs, share, "devnet"));
 
   it("both sit under the Pokémon chip, each with its own name (ticket 71)", () => {
     const shown = filterPacks(list, "pokemon").filter((p) => p.price === 25);
