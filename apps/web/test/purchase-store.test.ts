@@ -11,6 +11,7 @@ import {
   openPurchaseStore,
   type PurchaseStore,
 } from "@/server/purchases/store";
+import { beforeAlerts } from "./helpers/purchaseReaderV1";
 
 const ANA = "AnaAnaAnaAnaAnaAnaAnaAnaAnaAnaAnaAnaAnaAna11";
 const BEN = "BenBenBenBenBenBenBenBenBenBenBenBenBenBen11";
@@ -344,10 +345,16 @@ describe("review round 2", () => {
   });
 
   it("N4: a file made by older code gets today's rules when it is opened", () => {
-    const h = accepted();
-    store.unsafeExec("DROP TRIGGER payment_moves; DROP TRIGGER purchases_never_deleted;");
     store.close();
+    file = join(dir, "before-alerts.sqlite");
+    const db = new DatabaseSync(file);
+    try {
+      db.exec(beforeAlerts);
+    } finally {
+      db.close();
+    }
     store = openPurchaseStore({ file, network: "devnet" });
+    const h = accepted();
     expect(
       raw(`UPDATE purchases SET payment='unsigned', holds_lock=0, version=version+1 WHERE id='${h.id}'`),
     ).toMatch(/payment|lock/);
