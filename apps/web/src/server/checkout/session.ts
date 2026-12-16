@@ -17,6 +17,7 @@ import { USDC_DECIMALS } from "@/lib/money";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
 import { definiteCache } from "@/server/definiteCache";
 import type { Hold } from "@/server/purchases/store";
+import type { WalletAction, WalletProof } from "@/server/walletProof";
 import { type CheckoutApp, returnAllowed } from "./apps";
 import { feeOf, owedOf, PACK_FEE_BPS, PAGE_OWNER_SHARE_BPS } from "./fees";
 import {
@@ -248,6 +249,7 @@ const saleOf = (s: StoredSession) =>
 // An abandoned checkout can be idle (still payable) or explicitly continued into another.
 // A replay of a completed move is answered before checking the states for a new move.
 const allowed = {
+  recover: "any",
   reserve: ["opened", "abandoned"],
   bind: ["opened", "abandoned"],
   keep: ["revealed"],
@@ -259,9 +261,11 @@ const allowed = {
   claim: ["sold"],
   continueInto: ["opened", "abandoned"],
   waiting: ["paid", "revealed"],
-} satisfies Record<string, SessionState[]>;
-const permits = (move: keyof typeof allowed, state: SessionState) =>
-  allowed[move].some((tag) => tag === state);
+} satisfies Record<string, SessionState[] | "any">;
+const permits = (move: keyof typeof allowed, state: SessionState | null) => {
+  const states = allowed[move];
+  return states === "any" || states.some((tag) => tag === state);
+};
 
 export type Loaded = {
   s: StoredSession;
@@ -285,6 +289,23 @@ const refused = <T extends Refusal>(reason: T): T & Refused => ({ ...reason, out
 
 export function queryOutcome<T extends Record<string, unknown> & { status?: never }>(result: T | Refusal) {
   return result.status === undefined ? done(result) : refused(result);
+}
+
+/** Recovery is independent of the Purchase, including while payment or a sale is pending. */
+export function pageCheckout({ store, now }: Pick<CheckoutDeps, "store" | "now">) {
+  async function recover(proof: WalletProof, request: WalletAction, message: unknown, signature: unknown) {
+    const denied = refused(refusal(403, "WALLET_REQUIRED", "The checkout wallet must sign a fresh request."));
+    if (request.action !== "recover" || !(await proof.verify(request, message, signature))) return denied;
+    const session = request.id ? store.get(request.id) : undefined;
+    if (session?.kind !== "public" || session.wallet !== request.wallet || !permits("recover", session.ended))
+      return denied;
+    const secret = randomBytes(32).toString("hex");
+    return store.rotateSecret(session, sha256(secret), now())
+      ? done({ secret })
+      : refused(refusal(409, "SESSION_CHANGED", "This checkout changed during recovery."));
+  }
+
+  return { recover, pagePurchases: store.pagePurchases };
 }
 
 export function createCheckoutSessions(deps: CheckoutDeps) {
@@ -1187,6 +1208,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
 
   return {
     available,
+    recover: pageCheckout(deps).recover,
     lookup,
     openApp,
     openPublic,
