@@ -31,9 +31,19 @@ export const shortSol = (solNeedLamports: number) => ({
   ),
   solNeedLamports,
 });
-export class InsufficientSol extends Error {
-  constructor(readonly need: number) {
-    super(shortSol(need).error);
+export const solUnavailable = refusal(
+  503,
+  "BALANCE_UNAVAILABLE",
+  "Could not check the SOL in your wallet. Try again.",
+);
+export type SolInputs = { bytes: Uint8Array; fee: number };
+
+export class SolCheckFailed extends Error {
+  constructor(
+    readonly inputs: SolInputs,
+    readonly need?: number,
+  ) {
+    super(need === undefined ? solUnavailable.error : shortSol(need).error);
   }
 }
 

@@ -13,7 +13,7 @@ import {
 import { dirname, join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { Network } from "@/lib/config";
-import { applicationId, stamp } from "./recordStamp";
+import { applicationId, networkId, stamp } from "./recordStamp";
 
 export type Row = Record<string, SQLInputValue>;
 export const big = (v: SQLInputValue) =>
@@ -55,7 +55,11 @@ function transaction<T>(db: DatabaseSync, body: () => T, exclusive = false): T {
 }
 
 // Reserving the partial name serializes publishers even when their clocks agree.
-function backup(db: DatabaseSync, file: string, version: number, matchingStamp: number, sync = fsyncSync) {
+function backup(db: DatabaseSync, options: Options, version: number, beforeStamp = false) {
+  const { file, network, syncBackup: sync = fsyncSync } = options;
+  if (file === ":memory:") return;
+  const sourceId = applicationId(db);
+  if (sourceId && sourceId !== networkId(network)) throw new Error(`Invalid backup for schema ${version}`);
   function flush(path: string) {
     const fd = openSync(path, "r");
     try {
@@ -78,23 +82,19 @@ function backup(db: DatabaseSync, file: string, version: number, matchingStamp: 
     try {
       if (existsSync(path)) continue;
       db.prepare("VACUUM INTO ?").run(partial);
-      // A retry may find a matching header on the source. Its rollback copy must be unstamped.
-      if (matchingStamp) {
-        const copy = new DatabaseSync(partial);
-        try {
-          if (applicationId(copy) !== matchingStamp) throw new Error("The snapshot's network changed");
-          copy.exec("PRAGMA application_id = 0");
-        } finally {
-          copy.close();
-        }
-      }
-      const snapshot = new DatabaseSync(partial, { readOnly: true });
+      // A retry of the stamp step needs a rollback copy readable as the pre-stamp schema.
+      const clearStamp = beforeStamp && sourceId !== 0;
+      const snapshot = new DatabaseSync(partial, { readOnly: !clearStamp });
       try {
         if (
           Number(snapshot.prepare("PRAGMA user_version").get()?.user_version) !== version ||
-          applicationId(snapshot) !== 0
+          applicationId(snapshot) !== sourceId
         )
           throw new Error(`Invalid backup for schema ${version}`);
+        if (clearStamp) {
+          snapshot.exec("PRAGMA application_id = 0");
+          if (applicationId(snapshot) !== 0) throw new Error(`Invalid backup for schema ${version}`);
+        }
       } finally {
         snapshot.close();
       }
@@ -211,7 +211,7 @@ export function openRecordFile(options: Options) {
         const complete = adoption.complete(db);
         if (!complete || !id) {
           // Another build can accept payments between attempts without changing user_version.
-          if (file !== ":memory:") backup(db, file, version, id, options.syncBackup);
+          backup(db, options, version);
           start(() => {
             if (!complete) {
               adoption.prepare(db, network);
@@ -224,8 +224,7 @@ export function openRecordFile(options: Options) {
       for (let from = version; from < latest; from++) {
         const step = from === 0 ? options.adopt : migrations[from];
         if (!step) throw new Error(`The ${name} file has no migration from schema ${from}`);
-        if (file !== ":memory:")
-          backup(db, file, from, adoption ? applicationId(db) : step === stamp ? id : 0, options.syncBackup);
+        backup(db, options, from, step === stamp);
         apply(step, from + 1);
       }
     }
