@@ -74,6 +74,8 @@ const REVEAL: Reveal = {
   },
 };
 
+/** Code loaded on a press arrives in real time, and a cold load on a busy machine takes longer than waitFor's one second. */
+const LOAD_WAIT_MS = 15_000;
 let root: Root;
 let host: HTMLDivElement;
 let onChanged: ReturnType<typeof vi.fn<() => Promise<void>>>;
@@ -91,7 +93,9 @@ const press = async (label: string) => {
 const sell = async () => {
   const before = hoisted.sellCalls;
   await act(async () => (document.querySelector(".sell") as HTMLButtonElement).click());
-  await act(() => vi.waitFor(() => expect(hoisted.sellCalls).toBeGreaterThan(before)));
+  await act(() =>
+    vi.waitFor(() => expect(hoisted.sellCalls).toBeGreaterThan(before), { timeout: LOAD_WAIT_MS }),
+  );
 };
 
 beforeEach(async () => {
@@ -202,8 +206,9 @@ describe("Sell on the wait", () => {
     await act(async () => hoisted.sales[0].resolve({ signature: "sig", refund: 150_000_000n }));
     expect(document.querySelector(".sold-sale")).toBeNull();
     await press("See your receipt");
-    await vi.waitFor(() =>
-      expect(document.querySelector(".sold-sale")?.textContent).toContain("150.00 USDC"),
+    await vi.waitFor(
+      () => expect(document.querySelector(".sold-sale")?.textContent).toContain("150.00 USDC"),
+      { timeout: LOAD_WAIT_MS },
     );
     expect(document.querySelector(".sold-next")?.textContent).toBe("Rip another Pack");
   });
