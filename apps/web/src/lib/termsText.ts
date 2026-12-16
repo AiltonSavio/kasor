@@ -1,4 +1,4 @@
-/** The names the Terms use. The vault that holds the Cards is described by its role, never named. */
+/** The names the Terms use. The vault that holds the Cards is described by its role, never named (its partner terms). */
 export type TermsNames = {
   product: string;
   operator: string;
@@ -6,12 +6,20 @@ export type TermsNames = {
   venue: string;
 };
 
-export type TermsSection = { heading: string; paragraphs: string[] };
+export type TermsSection = { heading: string; paragraphs: string[]; link?: { text: string; href: string } };
 
+import { feeOf, PACK_FEE_BPS } from "../server/checkout/fees";
+import { blockedPlacesInWords } from "./blockedPlaces";
 import { DECLARED_LIMITS, type LoanTerms } from "./borrow";
 import { EMAIL_ON } from "./emailOn";
 import { formatUsdc } from "./money";
 import { type Offered, offeredOn } from "./siteOffers";
+import { PHYSICAL_CARD_GUIDE } from "./vaultPartner";
+
+/** The fee inside every Pack's price, and the worked example the Terms give for it. */
+const FEE_PCT = PACK_FEE_BPS / 100;
+const EXAMPLE_PRICE = 25_000_000n;
+const EXAMPLE_FEE = feeOf(EXAMPLE_PRICE, PACK_FEE_BPS).packFee;
 
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -35,25 +43,24 @@ export function mainnetTerms(
   }: { offered?: Offered; emailOn?: boolean; limits?: LoanTerms } = {},
 ): TermsSection[] {
   const lending = offered.lending;
-  const unbacked = [
-    "the vault that holds the Cards",
-    "any token's team",
-    ...(offered.perps ? [n.venue] : []),
-  ];
+  const unbacked = ["the vault", "any token's team", ...(offered.perps ? [n.venue] : [])];
   return [
     {
       heading: "Who runs this",
       paragraphs: [
         `${n.product} is run by ${n.operator}, an individual ("the operator"). There is no company behind it. You can write to ${n.email}.`,
-        `${n.product} is operated independently. It is not endorsed, audited or guaranteed by ${unbacked.slice(0, -1).join(", ")} or by ${unbacked.at(-1)}.`,
+        `${n.product} is operated independently. It is not endorsed, audited or guaranteed by ${unbacked.slice(0, -1).join(", ")} or by ${unbacked.at(-1)}, and ${unbacked.length > 2 ? "none" : "neither"} is responsible for it.`,
       ],
     },
     {
       heading: "What a token Pack is",
       paragraphs: [
-        "A Pack is bought from the vault that holds the Cards and pays their buyback. The Card you pull is sent to your wallet, and the vault keeps the powers over it listed under Risks.",
+        `The Cards are held by our vault partner, an independent company that is not ${n.product} and not the operator ("the vault"). It sells each Pack, opens it, keeps the physical graded Card in its vault and pays the buyback when a Card is sold back.${lending ? "" : ` ${n.product} never holds a Card or your payment.`}`,
+        "The Card you pull is sent to your wallet as a token that stands for the physical Card. The vault keeps the powers over it listed under Risks.",
+        "To have the physical Card shipped to you, follow the vault's guide: it burns the token and ships the Card, and you pay the shipping.",
         `A token's page is set up by whoever manages it. They choose its Packs and its look; ${n.product} runs the Packs.`,
       ],
+      link: { text: "How to have a Card shipped", href: PHYSICAL_CARD_GUIDE },
     },
     ...(lending
       ? [
@@ -70,11 +77,12 @@ export function mainnetTerms(
     {
       heading: "What it costs",
       paragraphs: [
-        "You pay the Pack's price shown on Rip.",
+        "You pay the Pack's price shown on Rip. Nothing is added on top.",
+        `The Pack Fee, the operator's share, is inside that price: a Pack's Cards are worth ${100 - FEE_PCT}% of its price on average, and the other ${FEE_PCT}% is the fee. On a ${formatUsdc(EXAMPLE_PRICE)} Pack the Cards average ${formatUsdc(EXAMPLE_PRICE - EXAMPLE_FEE)} and the fee is ${formatUsdc(EXAMPLE_FEE)}.`,
+        "The vault owes the operator half of the fee once the Pack is opened, and the other half only if its Card is sold back. If the Pack was opened from a token's page that has an owner, half of what the operator is owed goes to that owner. Selling a Card back adds no fee of ours: the sale pays the buyback price shown.",
         ...(lending
           ? [`A fee of ${limits.feeBps / 100}% of the amount you borrow, charged when you borrow.`]
           : []),
-        "On Packs from machines the operator has adopted, there is a Pack Fee of 2% of the pack's price in total: half is taken when the pack is bought, and the other half only if its Card is sold back. On a $50 pack that is $0.50 when you buy it, and another $0.50 if the Card is sold back.",
         "A swap pays its route's own fees.",
         ...(offered.perps ? [`${n.venue} charges its own trading fees on your trade.`] : []),
         "The amounts on screen when you approve are the ones that apply; if they are not what you expect, do not approve.",
@@ -94,17 +102,24 @@ export function mainnetTerms(
         ]
       : []),
     {
+      heading: "If a Pack is not opened",
+      paragraphs: [
+        `Paying and opening are two steps. If your payment goes through and the Pack is not opened, ${n.product}'s server keeps trying to open it for two hours, and the app shows where it stands.`,
+        `If it is still not opened, the vault refunds the payment automatically: from 2 hours 10 minutes after the Pack was created, on its next hourly run, to the token account that paid. If you closed that account, the refund is not automatic: write to ${n.email} with your payment's link.`,
+      ],
+    },
+    {
       heading: "Who may not use it",
       paragraphs: [
-        offered.perps
-          ? `People in the United States may not use ${n.product}: ${n.venue}'s terms prohibit people there, and the whole app is closed to the United States.`
-          : `People in the United States may not use ${n.product}.`,
+        `People in these places may not use ${n.product}, and the app is closed there: ${blockedPlacesInWords()}.`,
+        ...(offered.perps ? [`${n.venue}'s terms also prohibit people in the United States.`] : []),
+        `Nor may anyone on a sanctions list, or anyone for whom using ${n.product} would break the law where they live.`,
       ],
     },
     {
       heading: "Other terms that apply",
       paragraphs: [
-        `The vault's own terms apply to the Pack, the Card and its buyback, and a swap route's own terms apply to a swap${offered.perps ? `. ${n.venue}'s own terms apply to your trade` : ""}. Read them. Nothing here changes them.`,
+        `The vault's own terms apply to the Pack, the Card, its buyback and its shipping, and a swap route's own terms apply to a swap${offered.perps ? `. ${n.venue}'s own terms apply to your trade` : ""}. Read them. Nothing here changes them.`,
       ],
     },
     ...(lending
@@ -143,11 +158,19 @@ export function riskGroups(n: TermsNames, offered: Offered): RiskGroup[] {
     risks: [
       {
         title: "The buyback is a promise",
-        text: "The vault that holds the Cards pays the buyback. It can pause it, run short of money or refuse a Card, and then you cannot sell that Card back at the price shown.",
+        text: "The vault, our partner that holds the Cards, pays the buyback. It can pause it, run short of money or refuse a Card, and then you cannot sell that Card back at the price shown.",
       },
       {
         title: "The vault can move or freeze a Card",
         text: `It can move, burn or freeze any Card it issued, including one in your wallet. Nothing in ${n.product} can stop or undo that.`,
+      },
+      {
+        title: "Most Cards are worth less than the Pack",
+        text: "A Pack's price is above what most of its Cards are worth: a few rare Cards lift the average. The Card you pull can be worth much less than you paid.",
+      },
+      {
+        title: "A refund for an unopened Pack is slow",
+        text: `If a paid Pack is not opened, its refund comes from the vault, not from ${n.product}, more than two hours after you paid.`,
       },
       {
         title: "A token's price moves",
