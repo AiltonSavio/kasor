@@ -1,10 +1,10 @@
 import type { Source, Totals } from "@/lib/tokenPack/community";
 import { feeOf, PAGE_OWNER_SHARE_BPS } from "../checkout/fees";
-import type { CheckoutStore } from "../checkout/store";
+import type { pageCheckout } from "../checkout/session";
 
 export type Delivery = (id: string) => { price: bigint; createdAt: number } | undefined;
 export function report(
-  store: CheckoutStore,
+  checkout: Pick<ReturnType<typeof pageCheckout>, "pagePurchases">,
   id: string,
   /** The page's owner: `earned` counts what this wallet is owed, for each pack and for each Card sold. */
   owner: string,
@@ -14,7 +14,7 @@ export function report(
   visits: (source: Source) => number,
 ) {
   // The reservation can precede binding by a UTC day boundary. Read each delivery once.
-  const purchases = store.pagePurchases(id, start).flatMap((row) => {
+  const purchases = checkout.pagePurchases(id, start).flatMap((row) => {
     const value = delivered(row.purchase);
     return value && value.createdAt >= start && value.createdAt < end
       ? [{ ...row, amount: value.price }]

@@ -294,11 +294,11 @@ describe("the preflight of a compressed Card before its Deposit", () => {
     expect(await ask(t)).toMatchObject({ ok: true });
   });
 
-  it("checks a Deposited Loan's Card in its Custody, and still refuses an address that is no Card at all", async () => {
+  it("checks a Deposited Loan's Card in Custody and refuses it when its leaf cannot be found", async () => {
     const t = await setup();
     expect(await ask(t)).toMatchObject({ ok: true });
     t.state.compressed?.clear();
-    expect(await ask(t)).toMatchObject({ ok: false, reason: "unsupported-standard" });
+    expect(await ask(t)).toMatchObject({ ok: false, reason: "card-not-in-custody" });
   });
 });
 
