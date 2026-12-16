@@ -27,3 +27,19 @@ it("refuses a direct attempt to finance a Split seat while lending on token page
   expect(response.status).toBe(422);
   expect(attested.calls).toBe(0);
 });
+
+it.each(["mainnet", "devnet"])("refuses bet fields before forwarding a Draw on %s", async (network) => {
+  vi.stubEnv("NEXT_PUBLIC_NETWORK", network);
+  vi.resetModules();
+  try {
+    const { POST } = await import("@/app/api/attest/route");
+    for (const extra of [{ swap: { market: "M", side: "yes", minOutput: "1" } }, { bet: null }]) {
+      const response = await POST(draw(extra));
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({ ok: false, kind: "refused", reason: "invalid-request" });
+      expect(attested.calls).toBe(0);
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

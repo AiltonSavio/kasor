@@ -1,3 +1,4 @@
+import { hasUnexpectedDrawField } from "@kasor/service";
 import { type AttestInput, attestDraw } from "@/server/attestor";
 import { limitMessage, sharedLimiter } from "@/server/limiter";
 import { bindAttestedDraw } from "@/server/referrals/bindAttested";
@@ -20,7 +21,9 @@ export async function POST(request: Request) {
   const byIp = await perIp.hit(visitorAddress(request));
   if (!byIp.ok) return refused(byIp.retryAfterSecs);
 
-  const input = (await request.json().catch(() => undefined)) as Partial<AttestInput> | undefined;
+  const input = (await request.json().catch(() => undefined)) as
+    | (Partial<AttestInput> & { ref?: unknown })
+    | undefined;
   if (!input?.card || !input.player || !input.principal || !input.quote) {
     return Response.json(
       {
@@ -32,6 +35,12 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+  const { ref, ...draw } = input;
+  if (hasUnexpectedDrawField(draw))
+    return Response.json(
+      { ok: false, kind: "refused", reason: "invalid-request", message: "Unexpected Draw request field." },
+      { status: 422 },
+    );
   if (input.split !== undefined)
     return Response.json(
       {
@@ -44,10 +53,10 @@ export async function POST(request: Request) {
     );
   const byPlayer = await perPlayer.hit(String(input.player));
   if (!byPlayer.ok) return refused(byPlayer.retryAfterSecs);
-  const result = await attestDraw(input as AttestInput);
+  const result = await attestDraw(draw as AttestInput);
   if (result.ok) {
     try {
-      await bindAttestedDraw({ ref: (input as { ref?: unknown }).ref, outcome: result });
+      await bindAttestedDraw({ ref, outcome: result });
     } catch (error) {
       console.error(JSON.stringify({ level: "error", msg: "referral-bind", error: String(error) }));
     }

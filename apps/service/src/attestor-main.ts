@@ -59,7 +59,6 @@ try {
         maxQueue: config.ccMaxQueue,
       }),
       quoteMinLifetimeSecs: config.quoteMinLifetimeSecs,
-      ...(config.pm ? { pm: config.pm } : {}),
     },
     logger,
     { rateLimitPerMinute: config.rateLimitPerMinute },

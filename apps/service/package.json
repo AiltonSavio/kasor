@@ -20,8 +20,7 @@
     "read-program-hash": "tsx scripts/read-program-hash.ts",
     "create-pnft-lookup-table": "tsx scripts/create-lookup-table.ts pnft",
     "create-compressed-lookup-table": "tsx scripts/create-lookup-table.ts compressed",
-    "create-sale-lookup-table": "tsx scripts/create-lookup-table.ts sale",
-    "pm-lookup-table": "tsx scripts/pm-lookup-table.ts"
+    "create-sale-lookup-table": "tsx scripts/create-lookup-table.ts sale"
   },
   "dependencies": {
     "@kasor/sdk": "workspace:*",
