@@ -1,7 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { type CheckoutApp, registerApp } from "@/server/checkout/apps";
@@ -14,6 +13,7 @@ import {
 } from "@/server/checkout/session";
 import { openCheckoutStore } from "@/server/checkout/store";
 import { ANA, BEN, CARD, CC_PAYER, CORE, casino, current, ok, perps, SALE_1, T0 } from "./helpers/checkout";
+import { loadFixture } from "./helpers/recordBackups";
 
 const SALE_2 = `${"6".repeat(87)}2`;
 const SOL = "So11111111111111111111111111111111111111112";
@@ -654,22 +654,7 @@ describe("swapping the sale into the deposit token", () => {
 describe("a checkout file from before the deposit token and the fee record", () => {
   it("opens a version 1 file, keeps its sessions and records Pack Fees from then on", async () => {
     const file = join(dir, "v1.sqlite");
-    const v1 = new DatabaseSync(file);
-    v1.exec(`
-      CREATE TABLE sessions (
-        id TEXT PRIMARY KEY, network TEXT NOT NULL, app TEXT NOT NULL, reference TEXT, return_url TEXT NOT NULL,
-        packs TEXT NOT NULL, always_sell INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
-        purchase_id TEXT, ended TEXT CHECK (ended IN ('sold','kept','abandoned')), ended_at INTEGER,
-        sale_signature TEXT UNIQUE, sale_amount INTEGER, pending_sale TEXT, continued_in TEXT, claimed_at INTEGER
-      );
-      CREATE UNIQUE INDEX one_session_per_purchase ON sessions (purchase_id) WHERE purchase_id IS NOT NULL;
-      CREATE INDEX sessions_by_app ON sessions (app, created_at);
-      INSERT INTO sessions (id, network, app, return_url, packs, always_sell, created_at, updated_at, purchase_id)
-        VALUES ('${"a".repeat(32)}', 'devnet', 'ben-perps', 'https://perps.example/deposit', '["pokemon_25"]', 0,
-        ${T0}, ${T0}, 'old');
-      PRAGMA user_version = 1;
-    `);
-    v1.close();
+    loadFixture(file, "checkout-v1");
     const store = openCheckoutStore({ file, network: "devnet" });
     expect(store.get("a".repeat(32))).toMatchObject({
       purchaseId: "old",
