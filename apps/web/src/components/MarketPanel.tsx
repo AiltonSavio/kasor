@@ -8,16 +8,7 @@ import { PLAY_MONEY_LABEL, SIMULATED_BET } from "@/lib/pm/outside";
 import { Button } from "./Button";
 import { MarketPicture, wholeCents } from "./MarketCard";
 import { QuickBets } from "./QuickBets";
-import {
-  type BetFunding,
-  BetPays,
-  BetPayWith,
-  type BetResult,
-  BorrowLine,
-  CheckLine,
-  PlaceBet,
-  useBet,
-} from "./useBet";
+import { BetPays, type BetResult, CheckLine, PlaceBet, useBet } from "./useBet";
 
 export function MarketPanel({
   market,
@@ -30,8 +21,6 @@ export function MarketPanel({
   getUsdc,
   onBet,
   onPlaced,
-  funding,
-  fundingReading = false,
 }: {
   market: Market;
   side: PmSide;
@@ -43,11 +32,8 @@ export function MarketPanel({
   getUsdc?: () => void;
   onBet: (pick: PmPick, amount: bigint) => Promise<BetResult>;
   onPlaced: (signature: string) => void;
-  funding?: BetFunding;
-  /** The Player's Cards are still being read: their tiles show as placeholders. */
-  fundingReading?: boolean;
 }) {
-  const bet = useBet({ market, side, now, wallet, balance, onBet, onPlaced, funding });
+  const bet = useBet({ market, side, now, wallet, balance, onBet, onPlaced });
   const { short, category, art } = marketDisplay(market, now);
   return (
     <div className="bet-panel">
@@ -70,7 +56,6 @@ export function MarketPanel({
           </Button>
         ))}
       </fieldset>
-      <BetPayWith bet={bet} funding={funding} reading={fundingReading} balance={balance} />
       <div className="bp-amount">
         <p className="bp-amount-top">
           <span>Amount</span>
@@ -105,7 +90,6 @@ export function MarketPanel({
         />
       </div>
       <BetPays bet={bet} side={side} />
-      <BorrowLine bet={bet} funding={funding} />
       <CheckLine check={bet.check} getUsdc={getUsdc} play={market.outside !== undefined} />
       <PlaceBet bet={bet} connect={connect} />
     </div>

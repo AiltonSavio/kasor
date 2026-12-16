@@ -2,8 +2,6 @@ import type { CardInfo } from "../cardInfo";
 import type { Network } from "../config";
 import type { LoanExit } from "../exit";
 import type { OpenLoan } from "../loans";
-import type { PositionRead } from "../pm/positionRead";
-import type { BetRead } from "../predict/betRead";
 import type { Candle } from "../priceHistory";
 import type { Clock, KeyValue, LoanPorts } from "./ports";
 
@@ -68,24 +66,11 @@ export type FixtureWorld = {
   lastExit?: LoanExit;
   price?: bigint;
   candles?: Candle[];
-  bet?: BetRead;
-  pmRead?: PositionRead;
   /** Phoenix's trader state, as its API answers it. */
   phoenixTrader?: unknown;
 };
 
-const COUNTED = [
-  "loan",
-  "card",
-  "claim",
-  "usdc",
-  "lastExit",
-  "price",
-  "candles",
-  "phoenix",
-  "bet",
-  "pm",
-] as const;
+const COUNTED = ["loan", "card", "claim", "usdc", "lastExit", "price", "candles", "phoenix"] as const;
 type Counted = (typeof COUNTED)[number];
 
 /**
@@ -135,11 +120,6 @@ export function fixturePorts(input: FixtureWorld & { clock: Clock; network?: Net
         fills: () => ask("phoenix", () => []),
       },
       usdc: () => ask("usdc", () => known(world.usdc, "USDC balance")),
-      bet: () => ask("bet", () => known(world.bet, "bet")),
-      pm: {
-        read: () => ask("pm", () => known(world.pmRead, "market")),
-        settle: (_ref, kept) => ask("pm", () => kept),
-      },
     },
   };
   return {

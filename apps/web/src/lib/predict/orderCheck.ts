@@ -181,35 +181,3 @@ export function checkClaimTransaction(transactionBase64: string, owner: string):
     return stop("transaction", "The claim the server prepared could not be read, so it was not trusted.");
   }
 }
-
-export function checkRoundTransaction(transactionBase64: string, shown: ShownOrder): OrderCheck {
-  try {
-    const { message } = decode(transactionBase64);
-    const accounts = message.staticAccounts;
-    if (accounts[0] !== shown.owner || message.header.numSignerAccounts !== 1) {
-      return stop("signers", "The bet the server prepared is not paid and signed by your wallet alone.");
-    }
-    const allowed: string[] = [
-      PROGRAMS.computeBudget,
-      PROGRAMS.associatedToken,
-      PROGRAMS.swapRouter,
-      ...TOKEN_PROGRAMS,
-    ];
-    if (
-      message.instructions.length > MAX_INSTRUCTIONS ||
-      message.instructions.some((ix) => !allowed.includes(accounts[ix.programAddressIndex]))
-    ) {
-      return stop("instructions", "The bet the server prepared does more than place a bet.");
-    }
-    const swaps = message.instructions.filter(
-      (ix) => accounts[ix.programAddressIndex] === PROGRAMS.swapRouter,
-    );
-    const sold = swaps.length === 1 ? u64(swaps[0].data as Uint8Array, 8) : undefined;
-    if (sold === undefined || sold === 0n || sold > shown.amount) {
-      return stop("spend", "The bet the server prepared would spend more than the amount you were shown.");
-    }
-    return { ok: true };
-  } catch {
-    return stop("transaction", "The bet the server prepared could not be read, so it was not trusted.");
-  }
-}

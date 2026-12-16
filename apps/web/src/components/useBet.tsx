@@ -2,30 +2,16 @@
 
 import { useState } from "react";
 import { parseAmount } from "@/lib/amount";
-import type { Limits } from "@/lib/borrow";
 import { formatCents, formatOwed, formatUsdc } from "@/lib/money";
-import type { PaySource } from "@/lib/packSplit/pay";
 import { type BetCheck, betCheck, MIN_BET, pressKey, QUICK_TOP } from "@/lib/pm/betSheet";
-import type { BetCard } from "@/lib/pm/borrowToBet";
 import { type Market, marketQuote, type PmPick, type PmSide } from "@/lib/pm/market";
 import { SIMULATED_SHORT } from "@/lib/pm/outside";
 import { WORLD_MIN_BET } from "@/lib/pm/worldBets";
 import { formatContracts } from "@/lib/predict/view";
 import { Button } from "./Button";
 import { Info } from "./Info";
-import { BorrowTerms, PayWith } from "./PayWith";
 
 export type BetResult = { placed: true; signature: string } | { placed: false; maybe: boolean };
-
-/** What can pay for a bet beside the wallet: the Player's Cards that can borrow for this market, and the one chosen. */
-export type BetFunding = {
-  cards: BetCard[];
-  chosen: BetCard | undefined;
-  pick: (source: PaySource) => void;
-  limits: Limits;
-  /** Opens the chosen Card's ticket on this market and side, where the Borrow places the bet. */
-  borrow: (card: BetCard, pick: PmPick, amount: bigint) => void;
-};
 
 const NOT_PLACED = "Your bet was not placed, and nothing was spent.";
 const UNCONFIRMED = "We could not confirm your bet. Check your bet on this market before betting again.";
@@ -38,7 +24,6 @@ export function useBet({
   balance,
   onBet,
   onPlaced,
-  funding,
 }: {
   market: Market;
   side: PmSide;
@@ -47,23 +32,20 @@ export function useBet({
   balance: bigint | undefined;
   onBet: (pick: PmPick, amount: bigint) => Promise<BetResult>;
   onPlaced: (signature: string) => void;
-  funding?: BetFunding;
 }) {
   const [text, setText] = useState("5");
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string>();
   const amount = parseAmount(text);
-  const card = funding?.chosen;
-  const lends = card?.range;
   const min = market.outside ? WORLD_MIN_BET : MIN_BET;
-  const check = betCheck({ wallet, balance, amount, min, lends });
+  const check = betCheck({ wallet, balance, amount, min });
   let terms: ReturnType<typeof marketQuote> | undefined;
   if (amount !== undefined && amount > 0n) {
     try {
       terms = marketQuote(market, side, Number(amount), now);
     } catch {}
   }
-  const hasBalance = lends !== undefined || (balance !== undefined && balance >= min);
+  const hasBalance = balance !== undefined && balance >= min;
   const write = (next: (text: string) => string) => {
     if (busy) return;
     setSaid(undefined);
@@ -77,8 +59,7 @@ export function useBet({
     busy,
     said,
     hasBalance,
-    card,
-    range: lends ?? { min, max: balance !== undefined && hasBalance ? balance : QUICK_TOP },
+    range: { min, max: balance !== undefined && hasBalance ? balance : QUICK_TOP },
     press: (key: string) => write((t) => pressKey(t, key)),
     type: (typed: string) => write(() => [...typed].reduce(pressKey, "")),
     pick: (dollars: string) => write(() => dollars),
@@ -91,11 +72,6 @@ export function useBet({
         title: market.title,
         end: market.end,
       };
-      if (card && funding) {
-        setBusy(true);
-        funding.borrow(card, pick, amount ?? 0n);
-        return;
-      }
       setBusy(true);
       setSaid(undefined);
       try {
@@ -146,8 +122,6 @@ export function CheckLine({
 }) {
   if (check.kind === "under")
     return <p className="bs-check muted">The smallest bet is {formatUsdc(check.min)}.</p>;
-  if (check.kind === "over")
-    return <p className="bs-check">This Card can borrow up to {formatUsdc(check.max)}.</p>;
   if (check.kind !== "short") return null;
   if (play)
     return (
@@ -181,7 +155,7 @@ export function PlaceBet({
   sweep?: boolean;
 }) {
   const { check, amount } = bet;
-  const words = bet.card ? "Borrow & bet" : "Place bet";
+  const words = "Place bet";
   const label = amount !== undefined && amount > 0n ? `${words} · ${formatUsdc(amount)}` : words;
   const place = {
     className: "bs-place",
@@ -211,58 +185,4 @@ export function PlaceBet({
       )}
     </>
   );
-}
-
-/** The wallet and the Cards that can pay for the bet; nothing when no Card can borrow for this market. */
-export function BetPayWith({
-  bet,
-  funding,
-  reading = false,
-  balance,
-}: {
-  bet: Bet;
-  funding: BetFunding | undefined;
-  reading?: boolean;
-  balance: bigint | undefined;
-}) {
-  if (reading)
-    return (
-      <div className="bs-pay">
-        <PayWith
-          pay={undefined}
-          balance={balance}
-          failed={undefined}
-          onRetry={() => undefined}
-          reading
-          disabled
-          onPick={() => undefined}
-        />
-      </div>
-    );
-  if (!funding || funding.cards.length === 0) return null;
-  const chosen = funding.chosen;
-  return (
-    <div className="bs-pay">
-      <PayWith
-        pay={{
-          wallet: { balance, enough: true },
-          cards: funding.cards.map((c) => ({ reveal: c.reveal, max: c.range.max })),
-          chosen: chosen ? { kind: "card", card: chosen.reveal.card.address } : { kind: "wallet" },
-        }}
-        balance={balance}
-        failed={undefined}
-        onRetry={() => undefined}
-        reading={false}
-        disabled={bet.busy}
-        onPick={funding.pick}
-      />
-    </div>
-  );
-}
-
-/** With a Card paying: the amount borrowed, its fee and when the Loan is due. */
-export function BorrowLine({ bet, funding }: { bet: Bet; funding: BetFunding | undefined }) {
-  const chosen = funding?.chosen;
-  if (!funding || !chosen || bet.amount === undefined || bet.check.kind !== "ok") return null;
-  return <BorrowTerms reveal={chosen.reveal} limits={funding.limits} price={bet.amount} />;
 }

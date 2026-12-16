@@ -8,9 +8,8 @@ import { files, SRC_ROOT, withoutComments } from "./helpers/source-words";
 function waitLines(): { file: string; text: string }[] {
   const out: string[] = [];
   const choices = [
-    { kind: "pm", principal: 15_610_000n, minDeadline: 0n, pm: { side: "yes" } },
     { kind: "perps", principal: 15_610_000n, minDeadline: 0n, market: "SOL", side: "long", leverage: 3 },
-  ] as never[];
+  ] as const;
   for (const choice of choices) {
     const about = { choice, owed: 15_760_000n };
     for (const walletName of ["Phantom", "Demo wallet"]) {

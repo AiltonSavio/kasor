@@ -3,7 +3,6 @@ import type { AttestResult } from "@/server/attestor";
 import { type CustodyQuote, parseCustodyQuote } from "./cc";
 import { fromBase64, sendAndConfirm } from "./chain";
 import { CC_API } from "./config";
-import type { SwapAsk } from "./pm/bundle";
 import { keepCustodyQuote, noteServerClock } from "./quoteWait";
 import { currentReferral } from "./referral";
 import { custodyOf } from "./txs";
@@ -35,7 +34,6 @@ export async function requestAttestedDraw(input: {
   quote: CustodyQuote;
   shown: { termsVersion: number; maxFee: bigint; minDeadline: bigint };
   email?: string;
-  swap?: SwapAsk;
   split?: { split: string; answer: number };
 }): Promise<AttestResult> {
   const { shown, email, ...rest } = input;

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { act } from "react";
+import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RipAgainPanel } from "../src/components/RipAgainPanel";
-import { TradeTicket } from "../src/components/TradeTicket";
+import { type TradeSelection, TradeTicket } from "../src/components/TradeTicket";
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import type { Reveal } from "../src/lib/flow";
 import type { Hidden } from "../src/lib/hidden";
@@ -51,21 +51,34 @@ const tile = (name: string) =>
     b.querySelector(".rip-pack-name")?.textContent?.startsWith(name),
   );
 const ripButton = () => host.querySelector<HTMLButtonElement>(".ticket-bar button");
+function Ticket({
+  walletUsdc,
+  buyback,
+  onBorrow,
+}: {
+  walletUsdc: bigint;
+  buyback: bigint;
+  onBorrow: (choice: TicketChoice) => void;
+}) {
+  const [selection, onSelect] = useState<TradeSelection>({ tab: "rip" });
+  return (
+    <TradeTicket
+      reveal={{ ...ana, buyback }}
+      limits={SPEC_LIMITS}
+      busy={false}
+      error={undefined}
+      onBorrow={onBorrow}
+      onBack={() => {}}
+      selection={selection}
+      onSelect={onSelect}
+      ripFixture={{ packs: PACKS, walletUsdc }}
+    />
+  );
+}
 const show = async ({ walletUsdc, buyback = usdc(38) }: { walletUsdc: bigint; buyback?: bigint }) => {
   const onBorrow = vi.fn<(choice: TicketChoice) => void>();
   await act(async () =>
-    root.render(
-      <TradeTicket
-        reveal={{ ...ana, buyback }}
-        limits={SPEC_LIMITS}
-        busy={false}
-        error={undefined}
-        onBorrow={onBorrow}
-        onBack={() => {}}
-        preview={{ tab: "rip", feed: "ready", choices: [] }}
-        ripFixture={{ packs: PACKS, walletUsdc }}
-      />,
-    ),
+    root.render(<Ticket buyback={buyback} walletUsdc={walletUsdc} onBorrow={onBorrow} />),
   );
   return onBorrow;
 };
@@ -145,12 +158,38 @@ describe("Rip again on the Borrow sheet", () => {
     expect(button("Rip again · $25")?.disabled).toBe(false);
   });
 
-  it("sits beside Perps and Predictions as the switch's third part", async () => {
+  it("restores a valid Perps amount after clearing it and visiting Rip again", async () => {
+    await show({ walletUsdc: usdc(40) });
+    const switchTo = async (label: string) => {
+      await act(async () => button(label)?.click());
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 160));
+      });
+    };
+    const amount = () => host.querySelector<HTMLInputElement>(".amount-input");
+    await switchTo("Perps");
+    const input = amount();
+    if (!input) throw new Error("Missing Perps amount");
+    const initial = input.value;
+    expect(initial).not.toBe("");
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    await switchTo("Rip again");
+    expect(amount()).toBeNull();
+    await switchTo("Perps");
+    expect(amount()?.value).toBe(initial);
+    expect(amount()?.getAttribute("aria-invalid")).toBe("false");
+  });
+
+  it("sits beside Perps", async () => {
     await show({ walletUsdc: usdc(40) });
     const options = [...host.querySelectorAll('[aria-label="What to borrow for"] button')].map(
       (o) => o.textContent,
     );
-    expect(options).toEqual(["Perps", "Predictions", "Rip again"]);
+    expect(options).toEqual(["Perps", "Rip again"]);
   });
 });
 

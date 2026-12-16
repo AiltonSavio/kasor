@@ -6,11 +6,8 @@ import { STORIES } from "../src/lib/guideStories";
 const allWritten: StoryId[] = ["borrow", "predictions", "split"];
 
 describe("which story How it works opens (ticket 103)", () => {
-  it("on a Predictions screen, the Predictions story: the list and a bet's own screen", () => {
+  it("on a Predictions screen, the Predictions story", () => {
     expect(storyForPath("/predictions", allWritten)).toBe("predictions");
-    expect(storyForPath("/bets/BYbbpywfd3AuB98Djq1zqz2rbCHYiLKM6hG84pNoCe1z/3", allWritten)).toBe(
-      "predictions",
-    );
   });
   it("on a Pack Split screen, the Pack Split story: splitting a pack and a split's own screen", () => {
     expect(storyForPath("/packs/pokemon_50/split", allWritten)).toBe("split");
@@ -47,9 +44,8 @@ describe("which story How it works opens (ticket 103)", () => {
 
 describe("the story offered the first time a feature is opened (ticket 104)", () => {
   const none = () => false;
-  it("Predictions on the Predictions list or a bet's screen, until it has been seen", () => {
+  it("Predictions on the Predictions list, until it has been seen", () => {
     expect(storyToOffer("/predictions", none)).toBe("predictions");
-    expect(storyToOffer("/bets/BYbbpywfd3AuB98Djq1zqz2rbCHYiLKM6hG84pNoCe1z/3", none)).toBe("predictions");
     expect(storyToOffer("/predictions", (s) => s === "predictions")).toBeUndefined();
   });
   it("Pack Split on splitting a pack or a split's own screen, until it has been seen", () => {

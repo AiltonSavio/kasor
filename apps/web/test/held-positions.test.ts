@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OVER_BET_SHOWN_SECONDS } from "../src/lib/looseBets";
-import { groupPositions, heldPositions } from "../src/lib/pm/holdings";
+import { groupPositions, heldPositions, OVER_BET_SHOWN_SECONDS } from "../src/lib/pm/holdings";
 
 const NOW = 1_800_000_000;
 const market = (

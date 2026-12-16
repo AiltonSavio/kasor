@@ -123,8 +123,8 @@ describe("what the Player still has depends on when the refusal came", () => {
   });
 });
 
-describe("a bet that cannot ride with its borrow (ticket 46)", () => {
-  it("refuses that bet only: the Card can still borrow for a perp or another market, as the sentence says", () => {
+describe("an unsupported action in a loan request", () => {
+  it("keeps the Card eligible to borrow and says nothing was borrowed", () => {
     for (const reason of [
       "swap-unavailable",
       "swap-too-large",

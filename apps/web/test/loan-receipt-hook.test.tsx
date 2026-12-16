@@ -10,8 +10,8 @@ const ref = { card: "card", loanNumber: 237n };
 let root: Root;
 let host: HTMLDivElement;
 let seen: string | undefined;
-function Probe({ version }: { version?: string }) {
-  seen = useLoanReceipt(ref, "borrow", version)?.signature;
+function Probe() {
+  seen = useLoanReceipt(ref, "borrow")?.signature;
   return null;
 }
 beforeEach(() => {
@@ -27,14 +27,6 @@ afterEach(() => {
 });
 
 describe("a Loan's borrow receipt on its open screen", () => {
-  it("is read again when the bet it came with settles here", () => {
-    act(() => root.render(<Probe />));
-    expect(seen).toBeUndefined();
-    saveLoanReceipt(ref, "borrow", SIG);
-    act(() => root.render(<Probe version={SIG} />));
-    expect(seen).toBe(SIG);
-  });
-
   it("is read again when another tab saves it", () => {
     act(() => root.render(<Probe />));
     saveLoanReceipt(ref, "borrow", SIG);

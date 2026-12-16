@@ -162,7 +162,6 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
   await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 600 });
   const viewport = `${width}x${height}`;
   await checkInfoBoxes("perps", "/dev/screens/ticket", viewport, { nearBar: true });
-  await checkInfoBoxes("predictions", "/dev/screens/predict-event", viewport, { nearBar: true });
   await checkInfoBoxes("card", "/dev/screens/owned", viewport, { expectBelow: true });
   await checkInfoBoxes("loan", "/dev/forfeit/live", viewport, { actions: ".loan-summary .action-bar" });
   await checkInfoBoxes("loan-overdue", "/dev/forfeit/overdue", viewport, { actions: ".loan-summary .action-bar", expectBelow: true });
@@ -537,7 +536,7 @@ if (process.env.WITH_WALLET) {
         await sleep(800);
         const t = JSON.parse(await js(`JSON.stringify({
           perps: !![...document.querySelectorAll(".ticket .seg-c")].find((b) => b.textContent === "Perps" && b.getAttribute("aria-pressed") === "true"),
-          predictions: !![...document.querySelectorAll(".ticket .seg-c")].find((b) => b.textContent === "Predictions" && !b.disabled && b.getAttribute("aria-pressed") === "false"),
+          predictions: !![...document.querySelectorAll(".ticket .seg-c")].find((b) => b.textContent === "Predictions"),
           markets: document.querySelectorAll(".ticket .market-chip").length,
           leverage: [...document.querySelectorAll('.ticket fieldset[aria-label="Leverage"] .seg-c[aria-pressed="true"]')].map((b) => b.textContent).join(),
           labels: [...document.querySelectorAll(".ticket .stat-label")].map((l) => l.firstChild?.textContent ?? ""),
@@ -547,7 +546,7 @@ if (process.env.WITH_WALLET) {
           vh: innerHeight,
           caps: !!document.querySelector(".ticket .stat-label .info-btn")
         })`));
-        ok(`${label} trade ticket: Perps chosen by default and Predictions offered, not marked Soon`, t.perps && t.predictions);
+        ok(`${label} trade ticket: Perps chosen by default without Predictions`, t.perps && !t.predictions);
         ok(`${label} trade ticket: three markets with live prices, a chart and the order's numbers`, live && t.markets === 3 && t.chart && ["Size", "Entry price", "Liquidation price", "Fee", "Repay by"].every((l) => t.labels.includes(l)), t.labels.join(", "));
         ok(`${label} trade ticket: opens on 3x`, t.leverage === "3x", t.leverage);
         ok(`${label} trade ticket: Long and Short are the two actions, pinned inside the window on a phone and ending the panel on a wide window`, t.actions.join() === "Long,Short" && (t.barBottom <= t.vh || (await js(`getComputedStyle(document.querySelector(".ticket-bar")).position`)) === "static"), `bar bottom ${t.barBottom} of ${t.vh}`);

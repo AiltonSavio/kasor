@@ -22,9 +22,8 @@ export function buildOrderRequest(input: {
   const { choice, option, side, amount } = input;
   if (!choice.options.some((o) => o.marketId === option.marketId))
     throw new Error("That market is not one of this choice's options");
-  if (side === "no" && (choice.kind === "round" || option.noPriceUsd === null))
-    throw new Error("This market has no side to buy for NO");
-  if (side === "yes" && choice.kind !== "round" && option.yesPriceUsd === null)
+  if (side === "no" && option.noPriceUsd === null) throw new Error("This market has no side to buy for NO");
+  if (side === "yes" && option.yesPriceUsd === null)
     throw new Error("This market has no side to buy for YES");
   if (amount < choice.minOrder)
     throw new Error(`The amount is below the smallest order (${choice.minOrder})`);
@@ -105,7 +104,6 @@ export type OrderRefusal = {
     | "not-enough-usdc"
     | "market-unavailable"
     | "no-liquidity"
-    | "market-closed"
     | "try-again"
     | "region-blocked"
     | "rate-limited"
@@ -125,8 +123,6 @@ export function classifyOrderError(status: number, body: unknown): OrderRefusal 
     if (message && /minimum order/i.test(message)) return "below-minimum";
     if (apiCode === "kalshi_buys_disabled") return "market-unavailable";
     if (apiCode === "no_shares_available" || apiCode === "no_route") return "no-liquidity";
-    if (apiCode === "bisonfi_market_not_tradable") return "market-closed";
-    if (apiCode === "bisonfi_transaction_build_failed") return "try-again";
     return "unknown";
   })();
   return { kind, apiCode, message };

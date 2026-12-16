@@ -3,9 +3,6 @@ import type { BorrowState, Move } from "@/lib/borrowSession/session";
 import type { Placed } from "@/lib/followUps/port";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { perpResultLines } from "@/lib/perpWords";
-import { type OutcomeTone, outcomeTone } from "@/lib/predict/outcome";
-import { paysLine } from "@/lib/predict/question";
-import { SIMULATED_RESULT_LINE } from "@/lib/simulated";
 import { BORROW_STEP_WORDS, type BorrowKind, placeWords } from "@/lib/stepWords";
 import type { TicketChoice } from "@/lib/ticketChoice";
 import { type DotState, WAIT_STEPS, type WaitStep } from "@/lib/wait";
@@ -21,7 +18,7 @@ export type BorrowView = {
   line: string;
   hint?: string;
   plate: string;
-  tone: OutcomeTone;
+  tone: "neutral";
   figures: string[];
   owedSplit?: string;
   approving: boolean;
@@ -40,26 +37,18 @@ const KIND: Record<TicketChoice["kind"], BorrowKind> = {
   seat: "seat",
   newSplit: "seat",
   perps: "trade",
-  predict: "bet",
-  pm: "bet",
   pack: "pack",
 };
 
 const kindOf = (choice: TicketChoice): BorrowKind => KIND[choice.kind];
 
-function plateOf(choice: TicketChoice, amount: string): { plate: string; tone: OutcomeTone } {
+function plateOf(choice: TicketChoice, amount: string): { plate: string; tone: "neutral" } {
   switch (choice.kind) {
     case "seat":
     case "newSplit":
       return { plate: `${choice.label} · ${amount}`, tone: "neutral" };
     case "pack":
       return { plate: `${choice.pack.name} · ${amount}`, tone: "neutral" };
-    case "pm":
-      return { plate: `${choice.pm.side.toUpperCase()} · ${amount}`, tone: outcomeTone(choice.pm.side) };
-    case "predict": {
-      const label = choice.pick.outcomeLabel ?? choice.pick.option.label;
-      return { plate: `${label} · ${amount}`, tone: outcomeTone(label) };
-    }
     case "perps":
       return {
         plate: `${choice.side === "long" ? "Long" : "Short"} ${choice.market} · ${choice.leverage}x · ${amount}`,
@@ -75,11 +64,6 @@ const BORROW_UNCONFIRMED = {
 
 const UNCONFIRMED: Record<TicketChoice["kind"], { line: string; hint: string }> = {
   perps: BORROW_UNCONFIRMED,
-  predict: BORROW_UNCONFIRMED,
-  pm: {
-    line: "We could not confirm your borrow and bet",
-    hint: "We could not confirm your borrow and bet. They may have gone through: your Card checks with Solana and shows what happened.",
-  },
   seat: {
     line: "We could not confirm your borrow and seat",
     hint: "We could not confirm your borrow and seat. They may have gone through: your Card checks with Solana and shows what happened.",
@@ -92,7 +76,6 @@ const UNCONFIRMED: Record<TicketChoice["kind"], { line: string; hint: string }> 
 };
 
 const RETRY: Partial<Record<TicketChoice["kind"], string>> = {
-  predict: "Try the bet again",
   perps: "Try the trade again",
   newSplit: "Open the split again",
   pack: "Rip the pack again",
@@ -118,17 +101,9 @@ function dotsAt(step: WaitStep, now: "now" | "failed"): DotState[] {
   return WAIT_STEPS.map((_, i) => (i < at ? "done" : i > at ? "todo" : now));
 }
 
-export function resultFigures(result: Placed, now: number): string[] {
+export function resultFigures(result: Placed): string[] {
   if (result.trade?.entryPrice !== undefined) return perpResultLines(result.trade);
-  const b = result.bet;
-  if (!b || b.kind === "failed") return [];
-  const pays = b.kind === "order" ? b.contractsMicro : b.bet.contractsMicro;
-  const waiting = b.kind === "stand-in" && b.bet.fillsAt > BigInt(Math.floor(now / 1000));
-  return [
-    ...(pays ? [paysLine(b.label, formatUsdc(pays))] : []),
-    ...(waiting ? ["Waiting for the order to fill"] : []),
-    ...(b.kind === "stand-in" ? [SIMULATED_RESULT_LINE] : []),
-  ];
+  return [];
 }
 
 /** The Borrow wait's words, dots and buttons for one state: a pure function, so a fixture screen is a state literal. */
@@ -146,10 +121,9 @@ export function borrowWords(s: WaitingState, ctx: { walletName: string; now: num
   };
   const leave = (label: string, link = false): BorrowButton => ({ label, move: "leave", link });
   switch (s.at) {
-    case "running":
-    case "asking": {
-      const approving = s.at === "running" && s.wallet;
-      const freshPriceAt = s.at === "running" ? s.freshPriceAt : undefined;
+    case "running": {
+      const approving = s.wallet;
+      const freshPriceAt = s.freshPriceAt;
       const doing =
         s.step === "secure"
           ? BORROW_STEP_WORDS.secure.doing(amount)
@@ -181,7 +155,7 @@ export function borrowWords(s: WaitingState, ctx: { walletName: string; now: num
         phase: "done",
         dots: ["done", "done", "done"],
         line: place.done(amount),
-        figures: resultFigures(s.result, ctx.now),
+        figures: resultFigures(s.result),
         buttons: [leave("See your Card")],
       };
     case "unconfirmed":

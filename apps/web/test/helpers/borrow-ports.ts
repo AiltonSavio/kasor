@@ -146,7 +146,7 @@ export function fakePorts(over: { followUps?: Partial<FollowUps>; loan?: OpenLoa
     attestor: {
       preflight: async () => ({ refused: false }),
       attest: async (ask) => {
-        log.push(`attest${ask.split ? " with seat" : ""}${ask.swap ? " with bet" : ""}`);
+        log.push(`attest${ask.split ? " with seat" : ""}`);
         return answers.shift() ?? attestOk();
       },
     },

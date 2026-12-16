@@ -10,7 +10,7 @@ type Choice = PerpChoiceTerms;
 
 export type PerpOpenOutcome =
   | { ok: true; trade: SimulatedTrade }
-  | { ok: true; betFailed: string; retryTrade?: { loanNumber: bigint; choice: Choice } };
+  | { ok: true; tradeFailed: string; retryTrade?: { loanNumber: bigint; choice: Choice } };
 
 export async function openPerpTrade(input: {
   wallet: Address;
@@ -33,7 +33,7 @@ export async function openPerpTrade(input: {
     const placed = await input.place({ wallet: input.wallet, ...choice });
     if (!placed.ok) {
       if (!placed.maybe) {
-        return { ok: true, betFailed: placed.message, retryTrade: { loanNumber: ref.loanNumber, choice } };
+        return { ok: true, tradeFailed: placed.message, retryTrade: { loanNumber: ref.loanNumber, choice } };
       }
       saveTrade({
         ...requested,
@@ -44,7 +44,7 @@ export async function openPerpTrade(input: {
           collateralBefore: placed.collateralBefore.toString(),
         },
       });
-      return { ok: true, betFailed: placed.message };
+      return { ok: true, tradeFailed: placed.message };
     }
     const trade: FilledTrade = {
       ...fillTrade(requested, placed.position.entry, now),

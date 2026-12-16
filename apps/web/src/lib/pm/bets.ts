@@ -1,7 +1,6 @@
 import { formatAmount } from "../amount";
-import { pmGapSecondsFor } from "../predict/switches";
 import type { Order } from "./client";
-import type { Market, Network, PmPick } from "./market";
+import type { PmPick } from "./market";
 import { isWorldAddress } from "./outside";
 
 const QUICK_DOLLARS = [5n, 10n, 15n] as const;
@@ -21,15 +20,6 @@ export function quickBets(
     disabled: !range || q.amount < range.min || q.amount > range.max,
     selected: q.amount > 0n && current === q.amount,
   }));
-}
-
-export function offeredOnLoan(
-  market: Pick<Market, "end">,
-  deadline: bigint | undefined,
-  network: Network,
-): boolean {
-  if (deadline === undefined || network !== "mainnet") return true;
-  return BigInt(market.end) + pmGapSecondsFor(network) <= deadline;
 }
 
 export function closesCountdown(end: number, now: number): string {

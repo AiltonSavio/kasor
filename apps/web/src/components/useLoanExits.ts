@@ -14,8 +14,6 @@ import { refOf } from "@/lib/loanRef";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { phoenixCloseDeps } from "@/lib/phoenixDeps";
 import { closePhoenixTrade } from "@/lib/phoenixTrade";
-import { remember as rememberPosition } from "@/lib/pm/position";
-import { runClaim } from "@/lib/predictRun";
 import { saveLoanReceipt } from "@/lib/receipts";
 import { SendMaybeLanded } from "@/lib/rpcRetry";
 import { offerExpired, prepareSale } from "@/lib/sale";
@@ -50,7 +48,7 @@ const offerOf = (screen: LoanScreen, exit: ExitKind): Offer | undefined =>
   screen.kind === "open" || screen.kind === "closed" ? screen.exits.find((o) => o.exit === exit) : undefined;
 
 /** The Exit running, as the Loan screens name it. */
-export type ExitBusy = "reclaim" | "settle" | "claim" | undefined;
+export type ExitBusy = "reclaim" | "settle" | undefined;
 
 /** The open Loan's Exits, each run through `useActionRun`; the model hears what each one changed. */
 export function useLoanExits(model: LoanModel, screen: LoanScreen, ports: LoanPorts) {
@@ -58,14 +56,7 @@ export function useLoanExits(model: LoanModel, screen: LoanScreen, ports: LoanPo
   const action = useActionRun();
   const [sale, setSale] = useState<SaleAsk>();
   const running = action.wait?.state.phase === "running" ? action.wait.state.run : undefined;
-  const busy: ExitBusy =
-    running === "repay"
-      ? "reclaim"
-      : running === "giveup"
-        ? "settle"
-        : running === "claim"
-          ? "claim"
-          : undefined;
+  const busy: ExitBusy = running === "repay" ? "reclaim" : running === "giveup" ? "settle" : undefined;
   const now = () => ports.clock.now();
   const open = screen.kind === "open" ? screen : undefined;
 
@@ -109,11 +100,9 @@ export function useLoanExits(model: LoanModel, screen: LoanScreen, ports: LoanPo
     return e instanceof SendMaybeLanded ? e : new RunStopped(LOAN_CLOSED);
   };
 
-  const runRepay = (winnings?: bigint, swap?: SwapQuote) => {
+  const runRepay = (swap?: SwapQuote) => {
     if (!wallet || !open || action.wait) return;
     const { loan, owed } = open;
-    const pm = open.venue.key === "pm" ? open.venue : undefined;
-    const bet = winnings !== undefined && pm ? { position: pm.position, ref: pm.ref, winnings } : undefined;
     let ended: EndedHere | undefined;
     void action.begin({
       run: "repay",
@@ -123,26 +112,11 @@ export function useLoanExits(model: LoanModel, screen: LoanScreen, ports: LoanPo
       work: async (report) => {
         try {
           const balance = await ports.chain.usdc(wallet.address);
-          if (balance + (bet?.winnings ?? 0n) + (swap?.receiveMin ?? 0n) < owed) {
-            throw new Error(
-              bet
-                ? `You need ${formatOwed(owed - bet.winnings)} of USDC in this wallet besides the winnings to take the Card back. Or sell the Card: the winnings stay yours to take once its Loan is closed.`
-                : `You need ${formatOwed(owed)} of USDC in this wallet to take the Card back.`,
-            );
+          if (balance + (swap?.receiveMin ?? 0n) < owed) {
+            throw new Error(`You need ${formatOwed(owed)} of USDC in this wallet to take the Card back.`);
           }
           let signature: string;
-          if (bet) {
-            const [{ readPmMarket }, { collectAndRepay }] = await Promise.all([
-              import("@/lib/pm/bundle"),
-              import("@/lib/pm/winExit"),
-            ]);
-            const market = await readPmMarket(bet.position.market);
-            signature = await collectAndRepay(watchApproval(wallet, report), loan, {
-              market,
-              shown: bet.winnings,
-            });
-            rememberPosition(bet.ref, { ...bet.position, claim: signature });
-          } else if (swap) {
+          if (swap) {
             signature = await repayWithSwap(watchApproval(wallet, report), loan, swap);
           } else {
             signature = await reclaimWithDebt(watchApproval(wallet, report), loan);
@@ -172,7 +146,7 @@ export function useLoanExits(model: LoanModel, screen: LoanScreen, ports: LoanPo
       });
       return fitted.quote;
     },
-    confirm: (quote) => runRepay(undefined, quote),
+    confirm: (quote) => runRepay(quote),
   });
 
   const repay = () => (open?.repay.plan === "token" ? tokenPay.show(open.owed) : runRepay());
@@ -260,31 +234,6 @@ export function useLoanExits(model: LoanModel, screen: LoanScreen, ports: LoanPo
     });
   };
 
-  const claimWinnings = () => {
-    if (!wallet || open?.venue.key !== "predict" || action.wait) return;
-    const { bet, read } = open.venue;
-    if (!read) return;
-    const reread = () => void model.readNow("venue:read");
-    void action.begin({
-      run: "claim",
-      amount: formatUsdc(offerOf(open, "claim-winnings")?.amount ?? 0n),
-      walletName: wallet.name,
-      describe: describeError,
-      work: async (report) => {
-        const out = await runClaim({
-          wallet: watchApproval(wallet, report),
-          stored: bet,
-          state: read.state,
-          onProgress: () => undefined,
-        });
-        if (!out.ok) throw new Error(out.message);
-        report.step(1);
-      },
-      finish: reread,
-      back: reread,
-    });
-  };
-
   const collect = () => {
     if (!wallet || screen.kind !== "closed" || action.wait) return;
     void action.begin(
@@ -358,10 +307,8 @@ export function useLoanExits(model: LoanModel, screen: LoanScreen, ports: LoanPo
     closeSale: () => setSale(undefined),
     tokenPay,
     repay,
-    takeWinnings: (winnings: bigint) => runRepay(winnings),
     openSale,
     confirmSale,
-    claimWinnings,
     collect,
     closeTrade,
     readThen,

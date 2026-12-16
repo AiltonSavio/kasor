@@ -31,23 +31,10 @@ describe("the time rule: a market closes at least 24 hours before the Loan's Dea
     ).toBe(true);
   });
 
-  it("shows a round at any time, including one that closes after the Deadline", () => {
-    expect(shownForLoan({ kind: "round", closeTime: NOW + 10n * 60n, now: NOW, deadline: DEADLINE })).toBe(
-      true,
-    );
-    expect(shownForLoan({ kind: "round", closeTime: DEADLINE - 60n, now: NOW, deadline: DEADLINE })).toBe(
-      true,
-    );
-    expect(
-      shownForLoan({ kind: "round", closeTime: DEADLINE + 10n * 60n, now: NOW, deadline: DEADLINE }),
-    ).toBe(true);
-  });
-
-  it("with under 24 hours to the Deadline shows only rounds", () => {
+  it("with under 24 hours to the Deadline shows no market", () => {
     const deadline = NOW + 23n * HOUR + 59n * 60n;
     expect(shownForLoan({ kind: "sports", closeTime: NOW + 1n * HOUR, now: NOW, deadline })).toBe(false);
     expect(shownForLoan({ kind: "crypto", closeTime: NOW + 60n, now: NOW, deadline })).toBe(false);
-    expect(shownForLoan({ kind: "round", closeTime: NOW + 15n * 60n, now: NOW, deadline })).toBe(true);
   });
 
   it("with exactly 24 hours to the Deadline a market must close this second, so none is shown", () => {
@@ -59,7 +46,6 @@ describe("the time rule: a market closes at least 24 hours before the Loan's Dea
   it("never shows a market whose close time has passed or is this second, whatever the kind", () => {
     expect(shownForLoan({ kind: "sports", closeTime: NOW, now: NOW, deadline: DEADLINE })).toBe(false);
     expect(shownForLoan({ kind: "crypto", closeTime: NOW - 1n, now: NOW, deadline: DEADLINE })).toBe(false);
-    expect(shownForLoan({ kind: "round", closeTime: NOW, now: NOW, deadline: DEADLINE })).toBe(false);
   });
 
   it("counts the gap from each Loan's own Deadline, so a Card borrowed against on its second day sees fewer markets", () => {

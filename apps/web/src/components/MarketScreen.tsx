@@ -26,7 +26,6 @@ import { SimulatedBets } from "./SimulatedPositionCard";
 import { SiteHeader } from "./SiteHeader";
 import { Skeleton, SkLine } from "./Skeletons";
 import { SweepText } from "./SweepText";
-import { useBetFunding } from "./useBetFunding";
 import { MAINNET } from "./useFunds";
 import { useSecondTick } from "./useSecondTick";
 import { useWorldBets } from "./useWorldBets";
@@ -383,17 +382,6 @@ function MarketSkeleton({ back }: { back: ReactNode }) {
 }
 
 /** Whether the bet panel sits beside the market, where a Card could be chosen without opening the sheet. */
-function useWide() {
-  const [wide, setWide] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia(WIDE);
-    const update = () => setWide(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  return wide;
-}
 
 export function MarketScreen({ address, side: arrivedWith }: { address: string; side?: PmSide }) {
   const { wallet, openConnect, openAccount, notifyFunded } = useWallet();
@@ -416,17 +404,9 @@ export function MarketScreen({ address, side: arrivedWith }: { address: string; 
   useEffect(() => {
     if (arrivedWith && !window.matchMedia(WIDE).matches) setSheet({ side: arrivedWith, open: true });
   }, [arrivedWith]);
-  const wide = useWide();
-  const { funding, reading: fundingReading } = useBetFunding(
-    world ? undefined : market,
-    now,
-    wide || sheet?.open === true,
-  );
   const simulated = useWorldBets(world ? wallet?.address : undefined);
   const betting = {
     now,
-    funding,
-    fundingReading,
     wallet: wallet !== undefined,
     balance: wallet ? (world ? simulated.playMoney : balance) : undefined,
     connect: openConnect,

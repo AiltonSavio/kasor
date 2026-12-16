@@ -11,16 +11,7 @@ import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { wholeCents } from "./MarketCard";
 import { QuickBets } from "./QuickBets";
-import {
-  type BetFunding,
-  BetPays,
-  BetPayWith,
-  type BetResult,
-  BorrowLine,
-  CheckLine,
-  PlaceBet,
-  useBet,
-} from "./useBet";
+import { BetPays, type BetResult, CheckLine, PlaceBet, useBet } from "./useBet";
 
 export type { BetResult } from "./useBet";
 
@@ -43,8 +34,6 @@ export function BetSheet({
   onBet,
   onPlaced,
   onClose,
-  funding,
-  fundingReading = false,
 }: {
   open?: boolean;
   market: Market;
@@ -56,12 +45,9 @@ export function BetSheet({
   getUsdc?: () => void;
   onBet: (pick: PmPick, amount: bigint) => Promise<BetResult>;
   onPlaced: (signature: string) => void;
-  funding?: BetFunding;
-  /** The Player's Cards are still being read: their tiles show as placeholders. */
-  fundingReading?: boolean;
   onClose: () => void;
 }) {
-  const bet = useBet({ market, side, now, wallet, balance, onBet, onPlaced, funding });
+  const bet = useBet({ market, side, now, wallet, balance, onBet, onPlaced });
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key === "Backspace" ? "back" : e.key === "," ? "." : e.key;
@@ -78,19 +64,14 @@ export function BetSheet({
             <span className={`bs-side-word ${side}`}>{side === "yes" ? "Yes" : "No"}</span> ·{" "}
             {wholeCents(sidePrice(market, side, now))}
           </p>
-          {market.outside ? (
-            balance !== undefined && (
-              <p className="bs-balance">
-                {PLAY_MONEY_LABEL} {formatUsdc(balance)}
-              </p>
-            )
-          ) : funding?.cards.length ? (
-            <p className="bs-balance">Or borrow from a Card</p>
-          ) : (
-            wallet && balance !== undefined && <p className="bs-balance">Balance {formatUsdc(balance)}</p>
-          )}
+          {market.outside
+            ? balance !== undefined && (
+                <p className="bs-balance">
+                  {PLAY_MONEY_LABEL} {formatUsdc(balance)}
+                </p>
+              )
+            : wallet && balance !== undefined && <p className="bs-balance">Balance {formatUsdc(balance)}</p>}
         </div>
-        <BetPayWith bet={bet} funding={funding} reading={fundingReading} balance={balance} />
         <output className="bs-amount" aria-live="polite" aria-label="Amount to bet">
           ${bet.text || "0"}
         </output>
@@ -117,7 +98,6 @@ export function BetSheet({
           ))}
         </div>
         <BetPays bet={bet} side={side} />
-        <BorrowLine bet={bet} funding={funding} />
         <CheckLine check={bet.check} getUsdc={getUsdc} play={market.outside !== undefined} />
         <PlaceBet bet={bet} connect={connect} sweep />
       </div>

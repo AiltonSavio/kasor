@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { inBand, PRICE_BAND } from "../src/lib/predict/band";
 import { MAX_CHOICES, selectChoices } from "../src/lib/predict/markets";
 import { MIN_GAP_SECONDS } from "../src/lib/predict/rule";
-import { ROUNDS_ENABLED } from "../src/lib/predict/switches";
 import { type FixtureMarket as Market, real, rounds } from "./helpers/predict-fixtures";
 
 const HOUR = 3600;
@@ -204,7 +203,7 @@ describe("the price band: nothing priced at 97 cents or above, or 3 cents or bel
   });
 });
 
-describe("the BTC rounds (switched on for these tests)", () => {
+describe("market providers", () => {
   const first = rounds.events[0];
   const open = BigInt(first.markets[0].openTime);
   const live = (at: bigint) =>
@@ -216,53 +215,6 @@ describe("the BTC rounds (switched on for these tests)", () => {
       })),
     }));
 
-  it("are offered while open, one choice per round with an Up and a Down side, whatever the Deadline", () => {
-    const at = open + 60n;
-    const choices = selectChoices(live(at), { now: at, deadline: at + 3n * 3600n, rounds: true });
-    expect(choices).toHaveLength(1);
-    expect(choices[0].kind).toBe("round");
-    expect(choices[0].options.map((o) => o.marketId).sort()).toEqual(
-      first.markets.map((m) => m.marketId).sort(),
-    );
-    expect(choices[0].options.map((o) => o.label).sort()).toEqual(["Down", "Up"]);
-  });
-
-  it("are not offered before they open or after they close", () => {
-    const before = open - 60n;
-    expect(
-      selectChoices(live(before), { now: before, deadline: before + 64n * 3600n, rounds: true }),
-    ).toEqual([]);
-    const closeAt = BigInt(first.markets[0].closeTime);
-    expect(
-      ids(selectChoices(live(closeAt), { now: closeAt, deadline: closeAt + 64n * 3600n, rounds: true })),
-    ).not.toContain(first.eventId);
-  });
-
-  it("are not offered when the API says the round is not tradable, even inside its window", () => {
-    const at = open + 60n;
-    const events = live(at).map((e) => ({
-      ...e,
-      markets: e.markets.map((m) => ({ ...m, tradable: false })),
-    }));
-    expect(selectChoices(events, { now: at, deadline: at + 64n * 3600n, rounds: true })).toEqual([]);
-  });
-
-  it("come first when they close soonest, and share the six places with the other markets", () => {
-    const at = open + 60n;
-    const mixed = [...live(at), event("g", "sports", two(market("m", 10)))];
-    const choices = selectChoices(mixed, { now: at, deadline: at + 64n * 3600n, rounds: true });
-    expect(choices[0].kind).toBe("round");
-    expect(choices.length).toBeLessThanOrEqual(MAX_CHOICES);
-  });
-
-  it("settle in the wallet at once: no keeper fill to wait for, USDC from 5 to 250", () => {
-    const at = open + 60n;
-    const [round] = selectChoices(live(at), { now: at, deadline: at + 3n * 3600n, rounds: true });
-    expect(round.fill).toBe("instant");
-    expect(round.minOrder).toBe(5_000_000n);
-    expect(round.maxOrder).toBe(250_000_000n);
-  });
-
   it("the other markets are filled later by a keeper and have a $5 minimum with no cap", () => {
     const [choice] = selectChoices([event("g", "sports", two(market("m", 5)))], {
       now: NOW,
@@ -273,9 +225,8 @@ describe("the BTC rounds (switched on for these tests)", () => {
     expect(choice.maxOrder).toBeNull();
   });
 
-  it("are left out unless the switch is on, which it is not in this version", () => {
+  it("leaves out BTC rounds", () => {
     const at = open + 60n;
-    expect(ROUNDS_ENABLED).toBe(false);
     expect(selectChoices(live(at), { now: at, deadline: at + 3n * 3600n })).toEqual([]);
   });
 });
@@ -292,7 +243,6 @@ describe("short series are rounds by another name", () => {
     expect(m.status).toBe("open");
     expect(BigInt(m.closeTime)).toBeGreaterThan(asked.now);
     expect(selectChoices(listed, asked)).toEqual([]);
-    expect(selectChoices(listed, { ...asked, rounds: true })).toEqual([]);
   });
   it("is told by its duration tag, not by its title", () => {
     const retitled = [

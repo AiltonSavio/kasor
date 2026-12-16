@@ -1,6 +1,5 @@
 import type { Network } from "@/lib/config";
 import {
-  betPath,
   CARDS,
   CHECK_WALLET,
   CHECKOUT,
@@ -24,7 +23,6 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (group === "creator-entry") return "/token-pack/preview";
   if (group === "token-page") return HOME;
   if (group === "guide" || group === "rip3d" || group === "token-seal") return undefined;
-  if (group === "predict") return betPath({ card: "fixture", loanNumber: 1n });
   if (group !== "screens") return cardPath("fixture");
   if (name.startsWith("your-pages")) return CREATOR_PAGES;
   if (name.startsWith("creator-") || name.startsWith("studio-")) return "/token-pack/preview";

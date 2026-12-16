@@ -1,7 +1,8 @@
 import type { LoanRef } from "../loanRef";
-import { OVER_BET_SHOWN_SECONDS } from "../looseBets";
 import { showsNeverShown } from "../playerWords";
 import { type PmSide, sideWon } from "./market";
+
+export const OVER_BET_SHOWN_SECONDS = 3n * 86_400n;
 
 export type Holding = { market: string; title: string; side: PmSide };
 export type ClosedSides = Record<string, "Lost" | "No winning tokens left">;

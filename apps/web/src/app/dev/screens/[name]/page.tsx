@@ -25,7 +25,7 @@ import { SaleConfirm } from "@/components/SaleConfirm";
 import { ShareCardButton } from "@/components/ShareCardButton";
 import { SiteHeader } from "@/components/SiteHeader";
 import { TokenPaySheet } from "@/components/TokenPaySheet";
-import { type TradeSelection, TradeTicket } from "@/components/TradeTicket";
+import { TradeTicket } from "@/components/TradeTicket";
 import { YoursBanner } from "@/components/YoursBanner";
 import { YoursCollection } from "@/components/YoursCollection";
 import { SPEC_LIMITS } from "@/lib/borrow";
@@ -35,14 +35,12 @@ import { emptyCardsInvite } from "@/lib/emptyCards";
 import type { Reveal } from "@/lib/flow";
 import type { SoldRecord } from "@/lib/history";
 import { accentFor, CATEGORIES, categoryOf, MIXED, type Pack, packName } from "@/lib/packs";
-import { LIST_MARKETS, PM_NOW, pmMarket } from "@/lib/pm/fixtureMarkets";
+import { LIST_MARKETS, PM_NOW } from "@/lib/pm/fixtureMarkets";
 import { historyOf, type Trade } from "@/lib/pm/history";
 import { yesPrice } from "@/lib/pm/market";
 import { buildTitle } from "@/lib/pm/rules";
 import { POUCH_PRICES } from "@/lib/pouches";
 import { SCENE_CATEGORIES } from "@/lib/pouchFace";
-import { devChoices } from "@/lib/predict/devData";
-import type { StoredBet } from "@/lib/predict/store";
 import { saleOffer } from "@/lib/sale";
 import { closedFacts, venueOf } from "@/lib/shareCard";
 import { DEMO_WALLET_NAME } from "@/lib/wallet/names";
@@ -50,7 +48,7 @@ import type { AppWallet } from "@/lib/wallet/types";
 import type { OwnedRow, YoursRow } from "@/lib/yoursSections";
 import homePacks from "../../../../../test/fixtures/home/packs.json";
 import { STATES as TOKEN_PAY } from "../../../../../test/fixtures/token-pay";
-import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
+import { longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
 import { HERON, PUNCH, SOLD_FOX, TOKEN_NOW, TOKENS, TWELVE } from "../../../../../test/fixtures/yours-token";
 import { Connected, EntryFixture, PagesFixture, studioDesign } from "../../creator-fixtures";
 import { answerFetch } from "../../fixtureFetch";
@@ -139,69 +137,6 @@ function ownedInEveryState(now: Date): OwnedRow[] {
       windowEndsAt: after(-3600),
     },
   ];
-}
-
-const devBet: StoredBet = {
-  kind: "stand-in",
-  card: "LooseBetCard1111111111111111111111111111111",
-  loanNumber: 3n,
-  owner: "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR",
-  title: "Bitcoin Up or Down - November 26, 7:40PM-7:45PM ET",
-  label: "Down",
-  amount: 5_000_000n,
-  bet: {
-    simulated: true,
-    marketId: "m",
-    isYes: true,
-    placedAt: 0n,
-    fillsAt: 0n,
-    closeTime: 0n,
-    priceUsd: 460_000n,
-    contractsMicro: 10_830_000n,
-    costMicro: 4_980_000n,
-    feeMicro: 130_000n,
-    claimedAt: 0n,
-  },
-  resolvedAt: 0n,
-  result: "yes",
-};
-
-const PM_MARKETS = [
-  pmMarket(
-    "So11111111111111111111111111111111111111112",
-    buildTitle({ kind: "volume", day: "2026-11-27", threshold: 50000 }),
-    12 * 3600,
-  ),
-  pmMarket("fixture-count", buildTitle({ kind: "count", day: "2026-11-27", threshold: 900 }), 12 * 3600),
-];
-
-function PmTicketFixture() {
-  const [selection, onSelect] = useState<TradeSelection>({ tab: "predictions" });
-  return (
-    <TradeTicket
-      reveal={{
-        ...reveal,
-        buyback: 26_350_000n,
-        buybackEndsAt: new Date((PM_NOW + 12 * 3600) * 1000),
-      }}
-      limits={SPEC_LIMITS}
-      busy={false}
-      error={undefined}
-      onBorrow={() => {}}
-      onBack={() => {}}
-      pmFixture={{
-        markets: PM_MARKETS,
-        now: BigInt(PM_NOW),
-        history: historyOf(FIXTURE_TRADES, {
-          start: PM_NOW - 4 * 3600,
-          seed: 0.5,
-          now: { at: PM_NOW, yes: PM_MARKETS[0] ? yesPrice(PM_MARKETS[0], PM_NOW) : 0.5 },
-        }),
-      }}
-      selection={selection}
-      onSelect={onSelect}
-    />
-  );
 }
 
 const FIXTURE_POSITIONS = [
@@ -558,7 +493,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (name === "held") {
     return <HeldCard reveal={otter} busy={false} onBorrow={() => {}} onTakeBack={() => {}} />;
   }
-  if (name === "pm-markets") return <PmTicketFixture />;
   if (name === "direct-bets-no-wallet") return <PredictionsFixture opened="markets" />;
   if (name === "market") return <MarketFixture view="open" />;
   if (name === "market-sheet") return <MarketFixture view="sheet" />;
@@ -586,26 +520,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       />
     );
   }
-  if (name === "predict-list" || name === "predict-event") {
-    const nowSec = BigInt(Math.floor(Date.now() / 1000));
-    const choices = devChoices(nowSec);
-    const common = {
-      reveal,
-      limits: SPEC_LIMITS,
-      busy: false,
-      error: undefined,
-      onBorrow: () => {},
-      onBack: () => {},
-    };
-    const base = { tab: "predictions" as const, now: nowSec };
-    const preview = {
-      ...base,
-      feed: "ready" as const,
-      choices,
-      ...(name === "predict-event" ? { eventId: "g1", outcomeKey: "g1-a:yes" } : {}),
-    };
-    return <TradeTicket {...common} preview={preview} />;
-  }
   if (name === "share") {
     const q = new URLSearchParams(window.location.search);
     const trade = {
@@ -621,26 +535,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       entryPrice: 71_370_000n,
       exitPrice: 73_750_000n,
     };
-    const venue = q.has("none")
-      ? undefined
-      : q.has("bet")
-        ? venueOf({
-            bet: devBet,
-            read: {
-              state: { kind: "won", payoutMicro: 10_830_000n, claim: "claimed" },
-              canClaim: false,
-              announcedContractsMicro: 10_830_000n,
-              figures: {
-                entryPriceUsd: 460_000n,
-                markPriceUsd: null,
-                valueUsd: null,
-                pnlUsd: 5_720_000n,
-                paysIfRightUsd: 10_830_000n,
-              },
-            },
-            devnet: true,
-          })
-        : venueOf({ trade, devnet: true });
+    const venue = q.has("none") ? undefined : venueOf({ trade });
     return (
       <div className="page">
         <SiteHeader />
@@ -845,32 +740,12 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
             { ...longRow, imageUrl: "/slab-heron.webp" },
             { ...shortRow, imageUrl: "/slab-beetle.webp" },
             {
-              ...betRow,
-              name: "Glimmer Otter PSA 10",
-              imageUrl: "/slab-glimmer-otter.webp",
-              deadline: BigInt(Math.floor(now.getTime() / 1000)) + 3600n,
-            },
-            {
               ...owned,
               card: "Whale11111111111111111111111111111111111111",
               name: "Tidal Whale PSA 10",
               imageUrl: "/slab-whale.webp",
               borrowable: true,
               windowEndsAt: new Date(now.getTime() + 86400000),
-            },
-            {
-              kind: "loose-bet",
-              reading: false,
-              card: "LooseBetCard1111111111111111111111111111111",
-              loanNumber: 9n,
-              name: "2023 #080 Slowbro PSA 10 Japanese Sv2a- 151 Pokemon",
-              imageUrl: "/slab-glimmer-otter.webp",
-              value: 0n,
-              question: "Jacksonville State Gamecocks vs. UC Davis Aggies",
-              outcome: { label: "UC Davis Aggies", tone: "neutral" },
-              pnl: -350_000n,
-              status: "Open",
-              over: false,
             },
             ...ownedInEveryState(now).map((row) => ({
               ...row,

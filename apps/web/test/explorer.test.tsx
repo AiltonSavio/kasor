@@ -128,53 +128,6 @@ describe("each screen shows the link with the right signature and network", () =
     drawnAt: 1_789_000_100n,
     recoveryAt: 1_799_000_000n,
   } as never;
-  const standIn = {
-    kind: "stand-in",
-    card: "CARD",
-    owner: "PLAYER",
-    title: "A vs B",
-    label: "A",
-    amount: 10_000_000n,
-    bet: {
-      simulated: true,
-      marketId: "m",
-      isYes: true,
-      placedAt: 1n,
-      fillsAt: 2n,
-      closeTime: 3n,
-      priceUsd: 500_000n,
-      contractsMicro: 1n,
-      costMicro: 1n,
-      feeMicro: 1n,
-      claimedAt: null,
-    },
-    resolvedAt: null,
-    result: null,
-  } as never;
-  const BET_SIG = SIG.replace("5UJF", "6VKG");
-  const order = {
-    kind: "order",
-    card: "CARD",
-    owner: "PLAYER",
-    marketId: "m",
-    title: "A vs B",
-    label: "A",
-    isYes: true,
-    amount: 10_000_000n,
-    closeTime: 3n,
-    placedAt: 1n,
-    orderPubkey: null,
-    positionPubkey: null,
-    contractsMicro: null,
-    feeUsd: null,
-    signature: BET_SIG,
-  } as never;
-  const read = {
-    state: { kind: "open", contractsMicro: 1n },
-    canClaim: false,
-    announcedContractsMicro: null,
-    figures: { entryPriceUsd: null, markPriceUsd: null, valueUsd: null, pnlUsd: null, paysIfRightUsd: null },
-  } as never;
   const noop = () => {};
 
   it("the sale receipt", () => {
@@ -219,34 +172,6 @@ describe("each screen shows the link with the right signature and network", () =
     expect(out).toContain("View the borrow on the explorer");
     expect(out).not.toContain("Your borrowed money is in your wallet.");
     expect(renderToStaticMarkup(withData(<OpenLoan {...props} />))).not.toContain("explorer.solana.com");
-  });
-  const betProps = (bet: object) => ({
-    screen: openScreen({
-      loan,
-      now,
-      venue: { key: "predict", stored: bet },
-      looks: [{ look: "read", value: { stored: bet, read } }],
-    }),
-    actions: IDLE_ACTIONS,
-  });
-  it("a sandbox stand-in bet has no transaction of its own: only the borrow shows, and nothing without it", () => {
-    const out = renderToStaticMarkup(
-      withData(<OpenLoan {...betProps(standIn)} receipt={{ signature: SIG, network: "devnet" }} />),
-    );
-    expect(out).toContain(`https://explorer.solana.com/tx/${SIG}?cluster=devnet`);
-    expect(out.match(/explorer\.solana\.com/g)).toHaveLength(1);
-    expect(renderToStaticMarkup(withData(<OpenLoan {...betProps(standIn)} />))).not.toContain(
-      "explorer.solana.com",
-    );
-  });
-  it("a bet placed through the API shows two links, each named by what it is", () => {
-    const out = renderToStaticMarkup(
-      withData(<OpenLoan {...betProps(order)} receipt={{ signature: SIG, network: "devnet" }} />),
-    );
-    expect(out).toContain("View the borrow on the explorer");
-    expect(out).toContain("View the bet on the explorer");
-    expect(out).toContain(`tx/${BET_SIG}`);
-    expect(out.match(/explorer\.solana\.com/g)).toHaveLength(2);
   });
 });
 

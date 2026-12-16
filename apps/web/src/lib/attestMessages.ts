@@ -33,8 +33,7 @@ export const TERMS_CHANGED = new Set(["deadline-below-min", "fee-above-max"]);
 
 export const cannotBorrowReason = (reason: string): boolean => CANNOT_BORROW.has(reason);
 
-const NOT_IN_ONE =
-  "This bet cannot go in one approval with the borrow right now, so nothing was borrowed. Pick another market, or borrow for a perp.";
+const UNEXPECTED_FOLLOW_UP = "The loan request included an unsupported action, so nothing was borrowed.";
 
 export const PLAIN: Record<string, string> = {
   "attestor-not-configured": "Borrowing is not switched on on this server.",
@@ -95,11 +94,10 @@ export const PLAIN: Record<string, string> = {
   "rule-set-not-allowed": "This Card's transfer rules are not ones we accept, so we cannot lend against it.",
   "rule-set-revision-unreviewed":
     "The rules for this kind of Card changed and we have not checked them yet, so we cannot lend against it right now.",
-  "swap-market-closed": "This market stopped taking bets, so nothing was borrowed. Go back and pick another.",
-  "swap-market-invalid":
-    "We cannot lend for a bet on this market, so nothing was borrowed. Go back and pick another.",
-  "swap-unavailable": NOT_IN_ONE,
-  "swap-too-large": NOT_IN_ONE,
+  "swap-market-closed": UNEXPECTED_FOLLOW_UP,
+  "swap-market-invalid": UNEXPECTED_FOLLOW_UP,
+  "swap-unavailable": UNEXPECTED_FOLLOW_UP,
+  "swap-too-large": UNEXPECTED_FOLLOW_UP,
   "split-seat-taken": "Someone took this answer first, so nothing was borrowed. Go back and pick another.",
   "split-unavailable": "This split stopped taking Players, so nothing was borrowed.",
   "split-price":

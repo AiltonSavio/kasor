@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { outcomeIcon, paysLine, questionOf, roundWindow, sublineOf } from "../src/lib/predict/question";
+import { outcomeIcon, paysLine, questionOf, sublineOf } from "../src/lib/predict/question";
 
 describe("the market is asked as a question", () => {
-  it("an Up or Down round asks about its end time", () => {
-    expect(questionOf("Bitcoin Up or Down - November 26, 9:00AM-9:15AM ET")).toBe(
-      "Bitcoin up or down by 9:15 AM ET?",
-    );
-    expect(questionOf("Ethereum Up or Down - November 26, 10AM ET")).toBe("Ethereum up or down by 10 AM ET?");
-  });
-
   it("a title that is already a question stays, with a strike in place of its blank", () => {
     expect(questionOf("Bitcoin above $100k on Friday?")).toBe("Bitcoin above $100k on Friday?");
     expect(questionOf("Bitcoin above ___ on November 27?", "54,000")).toBe(
@@ -29,19 +22,11 @@ describe("the market is asked as a question", () => {
 
 describe("the line under the question", () => {
   it("names the series or the kind, and when it closes", () => {
-    expect(sublineOf("Bitcoin Up or Down - November 26, 9:00AM-9:15AM ET", "round", "closes in 5 min")).toBe(
-      "Bitcoin Up or Down · Closes in 5 min",
-    );
     expect(sublineOf("SHL: Timrå vs. Färjestad", "sports", "closes in 3 h")).toBe("SHL · Closes in 3 h");
     expect(sublineOf("Harbor Gulls vs Ridge Wolves", "sports", "closes in 5 h")).toBe("Game · Closes in 5 h");
     expect(sublineOf("Bitcoin above $100k on Friday?", "crypto", "closes in 1 d")).toBe(
       "Crypto · Closes in 1 d",
     );
-  });
-
-  it("a round shows its window", () => {
-    expect(roundWindow("Bitcoin Up or Down - November 26, 9:00AM-9:15AM ET")).toBe("9:00–9:15 AM ET");
-    expect(roundWindow("Harbor Gulls vs Ridge Wolves")).toBeUndefined();
   });
 });
 

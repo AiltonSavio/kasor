@@ -155,7 +155,7 @@ function assembleYours(parts: {
   };
 }
 
-/** A wallet's Cards with every detail and picture read: for what needs them all at once (paying a bet with a Card). */
+/** A wallet's Cards with every detail and picture read. */
 export const yoursRead = (owner: string | undefined) =>
   queryOptions({
     queryKey: walletRead(owner ?? "", "yours"),

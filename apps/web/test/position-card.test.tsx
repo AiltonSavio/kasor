@@ -92,7 +92,7 @@ describe("a position, drawn as a market card", () => {
   it("names the Loan that bought it, linking to that bet", async () => {
     const node = await mount({ loan: { card: "pikachu", loanNumber: 3n } });
     const link = [...node.querySelectorAll("a")].find((a) => a.textContent === "From a Loan");
-    expect(link?.getAttribute("href")).toBe("/bets/pikachu/3");
+    expect(link?.getAttribute("href")).toBe("/cards/pikachu");
   });
   it("draws its place until the chain answers", async () => {
     const node = await mount({ read: undefined });

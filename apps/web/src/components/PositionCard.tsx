@@ -7,7 +7,7 @@ import { marketDisplay } from "@/lib/pm/display";
 import { type PmSide, sideWon } from "@/lib/pm/market";
 import type { SubjectKind } from "@/lib/pm/outside";
 import type { PositionRead } from "@/lib/pm/positionRead";
-import { betPath, marketPath } from "@/lib/routes";
+import { cardPath, marketPath } from "@/lib/routes";
 import { Button } from "./Button";
 import { ExplorerLink } from "./ExplorerLink";
 import { chancePercent, MarketPicture, VenueChip } from "./MarketCard";
@@ -45,7 +45,7 @@ export function PositionCard({
   busy: boolean;
   canClaim: boolean;
   error?: string;
-  /** Absent where the winnings are not taken here (a Loan's bet, collected with the Repay). */
+  /** Absent where the winnings are not taken here (a Loan's bet). */
   onClaim?: () => void;
   loan?: LoanRef;
   /** A win still to claim: drawn as the lead market card, with Claim under it. */
@@ -108,7 +108,7 @@ export function PositionCard({
         )}
       </span>
       {loan && (
-        <Link className="pos-card-loan" href={betPath(loan)}>
+        <Link className="pos-card-loan" href={cardPath(loan.card)}>
           From a Loan
         </Link>
       )}

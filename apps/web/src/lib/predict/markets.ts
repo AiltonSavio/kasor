@@ -1,13 +1,11 @@
 import { feedText, showsNeverShown } from "../playerWords";
 import { inBand } from "./band";
 import { type PredictKind, shownForLoan } from "./rule";
-import { ROUNDS_ENABLED } from "./switches";
 
 export const MAX_CHOICES = 6;
 
 const MIN_OPTIONS = 2;
 const MIN_ORDER = 5_000_000n;
-const ROUND_MAX_ORDER = 250_000_000n;
 
 export type PredictOption = {
   marketId: string;
@@ -23,7 +21,7 @@ export type PredictChoice = {
   kind: PredictKind;
   closeTime: bigint;
   options: PredictOption[];
-  fill: "keeper" | "instant";
+  fill: "keeper";
   minOrder: bigint;
   maxOrder: bigint | null;
 };
@@ -41,16 +39,16 @@ const price = (v: unknown): bigint | null => {
   return n !== undefined && n > 0n ? n : null;
 };
 
-function optionOf(market: Raw, kind: PredictKind): PredictOption | undefined {
+function optionOf(market: Raw): PredictOption | undefined {
   const marketId = str(market.marketId);
   const closeTime = int(market.closeTime);
   if (!marketId || closeTime === undefined) return undefined;
   const pricing = obj(market.pricing);
   const yes = price(pricing?.buyYesPriceUsd);
   const no = price(pricing?.buyNoPriceUsd);
-  const yesPriceUsd = kind === "round" ? yes : yes !== null && inBand(yes) ? yes : null;
-  const noPriceUsd = kind === "round" ? no : no !== null && inBand(no) ? no : null;
-  if (kind !== "round" && yesPriceUsd === null && noPriceUsd === null) return undefined;
+  const yesPriceUsd = yes !== null && inBand(yes) ? yes : null;
+  const noPriceUsd = no !== null && inBand(no) ? no : null;
+  if (yesPriceUsd === null && noPriceUsd === null) return undefined;
   return { marketId, label: feedText(str(market.title) ?? marketId), yesPriceUsd, noPriceUsd, closeTime };
 }
 
@@ -82,19 +80,8 @@ export function isCryptoPriceEvent(event: Raw): boolean {
   return PRICE_TITLE.test((str(obj(event.metadata)?.title) ?? "").trim());
 }
 
-function kindOf(
-  event: Raw,
-  market: Raw,
-  now: bigint,
-  rounds: boolean,
-  shortSeries: boolean,
-): PredictKind | undefined {
+function kindOf(event: Raw, market: Raw, shortSeries: boolean): PredictKind | undefined {
   if (market.status !== "open") return undefined;
-  if (market.provider === "bisonfi") {
-    if (!rounds) return undefined;
-    const openTime = int(market.openTime);
-    return market.tradable === true && openTime !== undefined && openTime <= now ? "round" : undefined;
-  }
   if (market.provider !== "polymarket" || (isShortSeries(event) && !shortSeries)) return undefined;
   if (event.category === "sports") return market.sportsMarketType === "moneyline" ? "sports" : undefined;
   if (event.category === "crypto")
@@ -104,7 +91,7 @@ function kindOf(
 
 export function selectChoices(
   events: unknown[],
-  input: { now: bigint; deadline: bigint; rounds?: boolean; gap?: bigint; shortSeries?: boolean },
+  input: { now: bigint; deadline: bigint; gap?: bigint; shortSeries?: boolean },
 ): PredictChoice[] {
   const choices: PredictChoice[] = [];
   for (const raw of events) {
@@ -117,15 +104,9 @@ export function selectChoices(
     for (const m of markets) {
       const market = obj(m);
       if (!market) continue;
-      const kind = kindOf(
-        event,
-        market,
-        input.now,
-        input.rounds ?? ROUNDS_ENABLED,
-        input.shortSeries ?? false,
-      );
+      const kind = kindOf(event, market, input.shortSeries ?? false);
       if (!kind) continue;
-      const option = optionOf(market, kind);
+      const option = optionOf(market);
       if (!option) continue;
       if (
         !shownForLoan({
@@ -150,9 +131,9 @@ export function selectChoices(
         kind,
         closeTime,
         options,
-        fill: kind === "round" ? "instant" : "keeper",
+        fill: "keeper",
         minOrder: MIN_ORDER,
-        maxOrder: kind === "round" ? ROUND_MAX_ORDER : null,
+        maxOrder: null,
       });
     }
   }

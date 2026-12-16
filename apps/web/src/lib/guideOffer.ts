@@ -17,7 +17,6 @@ export const WRITTEN_STORIES: readonly StoryId[] = [
 function featureAt(path: string): StoryId {
   switch (parseRoute(path).name) {
     case "predictions":
-    case "bet":
       return "predictions";
     case "split":
     case "split-pack":
