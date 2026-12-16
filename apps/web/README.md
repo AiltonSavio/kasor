@@ -614,7 +614,9 @@ No creator has App credentials or authority over a buyer’s wallet.
 
 Keep the checkout file, its adjacent `.pages` database and the purchase file together across
 backups and restores. One Node origin owns writes and short-lived challenges. Set
-`TOKEN_PACK_ORIGIN` to the public site origin to enable creator pages and signed recovery.
+`TOKEN_PACK_ORIGIN` to the site's public addresses, comma-separated (the first is the main
+one), to enable creator pages and signed recovery: a signed message names the address the
+wallet is on, so a site served at several addresses lists each.
 Each wallet can manage up to 16 pages. Reports span up to 92 days. The pages file is limited
 to 131,072 SQLite pages (512 MiB at the default page size). Set
 `TOKEN_PACK_DISABLED` to comma-separated page IDs, owner addresses or mints and restart to
