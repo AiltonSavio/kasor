@@ -277,7 +277,7 @@ export function Editor({
               ),
             }))}
           />
-          <TryRip pack={shown[0]} seal={tokenSeal(token.image, token.symbol, draft)} mint={mint} />
+          <TryRip pack={shown[0]} seal={tokenSeal(token, draft)} mint={mint} />
         </div>
       </aside>
       <div className="studio-display">

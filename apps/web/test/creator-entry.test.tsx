@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CreatorEntryView, type MintLookup, mintLookup } from "@/components/tokens/CreatorEntryView";
+import { KASOR_SEAL } from "@/lib/pouchFace";
+import { NEUTRAL_SEAL } from "@/lib/tokenMedallion";
 import { mintFromText } from "@/lib/tokenPack/mintFromText";
 
 // Ben runs BONK. He copies its mint from wherever he keeps it: the bare address, an explorer link or Kasor's own page.
@@ -204,6 +206,32 @@ describe("CreatorEntryView", () => {
     expect(text({ state: "unavailable", mint: BONK })).toContain(
       "Token details are unavailable right now. You can still design its page.",
     );
+  });
+
+  it("keeps Kasor's seal on the Pack until the token is known, and the plain seal only for a token with no logo", () => {
+    const pack = (lookup: MintLookup) =>
+      renderToStaticMarkup(
+        <CreatorEntryView
+          ready
+          text={BONK}
+          onText={() => {}}
+          lookup={lookup}
+          invalid={false}
+          onPreview={() => {}}
+        />,
+      );
+    for (const lookup of [
+      { state: "looking", mint: BONK },
+      { state: "unknown", mint: BONK },
+      { state: "unavailable", mint: BONK },
+    ] as const) {
+      const markup = pack(lookup);
+      expect(markup, lookup.state).toContain(`d="${KASOR_SEAL.k}"`);
+      expect(markup, lookup.state).not.toContain(`d="${NEUTRAL_SEAL}"`);
+    }
+    const noLogo = pack({ state: "found", mint: BONK, token: { name: "Bonk", symbol: "bonk" } });
+    expect(noLogo).toContain(`d="${NEUTRAL_SEAL}"`);
+    expect(noLogo).not.toContain(`d="${KASOR_SEAL.k}"`);
   });
 
   it("refuses words that hold no mint", () => {

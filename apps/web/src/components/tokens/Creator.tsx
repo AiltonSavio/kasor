@@ -197,7 +197,7 @@ function TokenCard({
   const draft = page.published?.draft ?? owned?.draft;
   const { data: packs } = useQuery({ ...packListRead(), enabled: !!draft && !fixture });
   const pack = packs?.find((p) => draft?.packs.includes(p.code));
-  const seal = tokenSeal(data?.image, data?.symbol, draft);
+  const seal = tokenSeal(data, draft);
   return (
     <li className="token-card" data-live={live}>
       <div className="token-card-info">

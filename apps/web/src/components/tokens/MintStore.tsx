@@ -105,7 +105,7 @@ export function MintStore({ mint }: { mint: string }) {
             <Shelf
               key={`${page?.id}.${page?.revision}`}
               page={page}
-              seal={tokenSeal(read.data.image, read.data.symbol, page?.draft)}
+              seal={tokenSeal(read.data, page?.draft)}
               logo={read.data.image}
               packs={packs}
               mint={mint}
@@ -430,7 +430,7 @@ function useShelf(packs: Pack[], selected?: string, details = false) {
 
 export function StudioPage({ token, page, packs }: { token: TokenNames; page: Published; packs: Pack[] }) {
   const accent = pageAccent(page.draft.color);
-  const seal = tokenSeal(token.image, token.symbol, page.draft);
+  const seal = tokenSeal(token, page.draft);
   const shelf = useShelf(packs);
   const { pack } = shelf;
   return (

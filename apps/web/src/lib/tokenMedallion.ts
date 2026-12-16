@@ -1,3 +1,4 @@
+import type { PackMark } from "./pouchFace";
 import { SEAL_DISC } from "./seal";
 
 /**
@@ -12,7 +13,16 @@ export const MEDALLION = {
 /** The plain seal: printed for a token with no logo, and wherever its logo cannot be drawn. */
 export const NEUTRAL_SEAL = `${SEAL_DISC}M32 12L48 32 32 52 16 32Z`;
 
-/** A token's mark on a Pack: its logo and name for the token's Pack, with the plain seal as the fallback. */
-export function tokenSeal(image?: string, name?: string, design?: { logo: string; title: string }) {
-  return { sealPath: NEUTRAL_SEAL, sealImage: design?.logo || image, sealName: design?.title.trim() || name };
+/**
+ * A token's mark on a Pack: its logo and name for the token's Pack, with the plain seal for a token known to have no
+ * logo. A token not known yet (still being looked up, or not found) keeps Kasor's own seal, unless its page's design
+ * gives a logo.
+ */
+export function tokenSeal(
+  token: { image?: string; symbol?: string } | undefined,
+  design?: { logo: string; title: string },
+): PackMark {
+  const image = design?.logo || token?.image;
+  if (!token && !image) return {};
+  return { sealPath: NEUTRAL_SEAL, sealImage: image, sealName: design?.title.trim() || token?.symbol };
 }

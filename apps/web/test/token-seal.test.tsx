@@ -9,7 +9,7 @@ import { NEUTRAL_SEAL, tokenSeal } from "@/lib/tokenMedallion";
 import { createRoot, type Root } from "./helpers/dataRoot";
 
 function Wrapper({ image, price = 25 }: { image?: string; price?: number }) {
-  const seal = tokenSeal(image, "Bonk");
+  const seal = tokenSeal({ image, symbol: "Bonk" });
   return <PackFace price={price} category="One Piece" {...seal} />;
 }
 

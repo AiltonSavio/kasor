@@ -183,7 +183,7 @@ export function TokenPacksView({
       {row ? (
         <>
           <PackCarousel
-            {...tokenSeal(report.token.image, report.token.symbol)}
+            {...tokenSeal(report.token)}
             key={rows.map((r) => r.code).join(",")}
             packs={faces}
             index={index}

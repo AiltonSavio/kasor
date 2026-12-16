@@ -51,7 +51,7 @@ it("uses the base Pouch for a legacy Poster with the saved mark and name", async
   const { pouchFace } = await import("@/lib/pouchFace");
   const design = { finish: "Poster", wrapper: "", title: "Test", logo: "/mark.webp" };
   const face = pouchFace(
-    { price: 25, category: "Mixed", ...tokenSeal("/token.webp", "ABC", design) },
+    { price: 25, category: "Mixed", ...tokenSeal({ image: "/token.webp", symbol: "ABC" }, design) },
     "ready",
   );
   expect(face.art).toBe("/packs/token/mixed-25.webp");

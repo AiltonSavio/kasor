@@ -10,7 +10,7 @@ const PRICES = [5000, 50, 2500] as const;
 
 function Row({ logo }: { logo: (typeof TOKEN_LOGOS)[number] }) {
   const src = `/dev/token-logos/${logo}.png`;
-  const seal = tokenSeal(src, logo);
+  const seal = tokenSeal({ image: src, symbol: logo });
   return (
     <section
       data-logo={logo}
