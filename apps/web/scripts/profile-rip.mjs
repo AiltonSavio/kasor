@@ -1,3 +1,4 @@
+// @ts-check
 //   adb forward tcp:9444 localabstract:chrome_devtools_remote
 //   [PHONE=1] CDP_URL=http://localhost:9444 BASE_URL=https://<host>:<port> [PACK=eionepiece_25] [OUT=<file.json>] [SHOT=<file.png>] \
 //     [HOW=tap|swipe|skip] node scripts/profile-rip.mjs
@@ -5,10 +6,13 @@
 // HOW is how the pack is opened once it asks to be: a tap on it (the default), a swipe along its dotted line, or Skip;
 // TEAR_AFTER_MS (default 300) is how long after it asks.
 import { writeFileSync } from "node:fs";
-import { openTab, sleep } from "./cdp.mjs";
+import { openTab, requireBaseUrl, sleep } from "./cdp.mjs";
 
+const BASE = requireBaseUrl(process.env.BASE_URL);
 if (!process.env.CDP_URL) {
-  console.error("profile-rip: set CDP_URL to the DevTools address of the browser to drive (see the header of this file)");
+  console.error(
+    "profile-rip: set CDP_URL to the DevTools address of the browser to drive (see the header of this file)",
+  );
   process.exit(2);
 }
 const CDP = process.env.CDP_URL;
@@ -20,25 +24,35 @@ const CDP = process.env.CDP_URL;
     process.exit(2);
   }
 }
-const BASE = process.env.BASE_URL ?? "http://localhost:3111";
 const PACK = process.env.PACK ?? "eionepiece_25";
 const TEAR = process.env.TEAR !== "0";
 const HOW = process.env.HOW ?? "tap";
 
 const tab = await openTab(CDP, `${BASE}/packs/${PACK}`);
-const { js, waitFor, tap, button, shot } = tab;
+const { js, waitFor, tap, shot } = tab;
 const RIP = `[...document.querySelectorAll(".btn.primary.rip")].find((b) => b.getBoundingClientRect().width > 0)`;
+/** @param {string} why */
 const fail = async (why) => {
   console.error(`profile-rip: ${why}`);
   await tab.close();
   process.exit(1);
 };
 
-if (!(await waitFor(`(() => { const b = ${RIP}; return !!b && !b.disabled && /^Rip/.test(b.textContent.trim()); })()`, 90_000))) {
+if (
+  !(await waitFor(
+    `(() => { const b = ${RIP}; return !!b && !b.disabled && /^Rip/.test(b.textContent.trim()); })()`,
+    90_000,
+  ))
+) {
   await fail("the pack's page did not offer Rip (is a funded demo wallet connected in this browser?)");
 }
 await js(`localStorage.setItem("kasor:guide-seen", "1")`);
-if (!(await waitFor(`(() => { const b = ${RIP}; return b && !b.disabled && /Rip/.test(b.textContent); })()`, 30_000))) {
+if (
+  !(await waitFor(
+    `(() => { const b = ${RIP}; return b && !b.disabled && /Rip/.test(b.textContent); })()`,
+    30_000,
+  ))
+) {
   await fail(`Rip cannot be pressed: ${await js(`${RIP}?.textContent`)}`);
 }
 await sleep(4000);
@@ -98,8 +112,15 @@ if (TEAR) {
     else if (HOW === "swipe") {
       const line = await js(`window.__rip3d?.scene?.tearLineOnScreen() ?? { left: 0.2, right: 0.8, y: 0.4 }`);
       const y = line.y * h + 12;
+      /**
+       * @param {string} type
+       * @param {number} [x]
+       */
       const touch = (type, x) =>
-        tab.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }] });
+        tab.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }],
+        });
       await touch("touchStart", line.left * w + 8);
       for (let i = 1; i <= 20; i++) {
         await touch("touchMove", line.left * w + 8 + ((line.right - line.left) * w - 16) * (i / 20));
@@ -109,7 +130,11 @@ if (TEAR) {
     } else await tab.tapAt(w / 2, h * 0.45);
   }
 }
-const landed = await waitFor(`window.__prof.seen.some((s) => s.overlay) && !document.querySelector(".rip3d") && location.pathname.startsWith("/cards/")`, 180_000, 100);
+const landed = await waitFor(
+  `window.__prof.seen.some((s) => s.overlay) && !document.querySelector(".rip3d") && location.pathname.startsWith("/cards/")`,
+  180_000,
+  100,
+);
 if (!landed) {
   console.error(await js(`JSON.stringify(window.__prof.seen.slice(-5))`));
   await fail(`the rip did not land on a Card: ${await js(`document.body.innerText.slice(0, 300)`)}`);
@@ -117,13 +142,28 @@ if (!landed) {
 await sleep(1500);
 if (process.env.SHOT) await shot(process.env.SHOT);
 
-const prof = JSON.parse(await js(`JSON.stringify({ ...window.__prof, marks: window.__ripTiming ?? null, scene: window.__ripScene ?? null, card: location.pathname.split("/").pop(), name: document.querySelector(".card-title")?.textContent, ua: navigator.userAgent, w: innerWidth, h: innerHeight })`));
+/** @typedef {{url:string,method:string,start:number,end?:number,status?:number,body?:string}} RequestTiming */
+/** @typedef {{at:number,path:string,slab:boolean,overlay:boolean,hint:boolean,phase?:string}} Seen */
+/** @type {{tap:number,fetches:RequestTiming[],seen:Seen[],frames:{at:number,ms:number,overlay:boolean}[],card:string,name:string,ua:string,w:number,h:number,marks:Record<string,number>|null,scene:unknown}} */
+const prof = JSON.parse(
+  await js(
+    `JSON.stringify({ ...window.__prof, marks: window.__ripTiming ?? null, scene: window.__ripScene ?? null, card: location.pathname.split("/").pop(), name: document.querySelector(".card-title")?.textContent, ua: navigator.userAgent, w: innerWidth, h: innerHeight })`,
+  ),
+);
 await tab.close();
 
 const t0 = prof.tap;
+/** @param {number|undefined} t */
 const rel = (t) => (t === undefined ? undefined : Math.round(t - t0));
-const ends = (re, method) => prof.fetches.filter((f) => re.test(f.url) && (!method || f.method === method) && f.end !== undefined);
+/**
+ * @param {RegExp} re
+ * @param {string} [method]
+ */
+const ends = (re, method) =>
+  prof.fetches.filter((f) => re.test(f.url) && (!method || f.method === method) && f.end !== undefined);
+/** @param {(state:Seen)=>boolean} test */
 const firstSeen = (test) => prof.seen.find(test)?.at;
+/** @param {RequestTiming[]} list */
 const lastOf = (list) => list[list.length - 1];
 
 const generate = lastOf(ends(/\/generatePack/));
@@ -162,14 +202,28 @@ const points = {
   "slab at rest (hand-over starts)": rel(done),
   "opening screen gone": rel(gone),
 };
-const between = (a, b) => (points[a] === undefined || points[b] === undefined ? undefined : points[b] - points[a]);
+/**
+ * @param {keyof typeof points} a
+ * @param {keyof typeof points} b
+ */
+const between = (a, b) =>
+  points[a] === undefined || points[b] === undefined ? undefined : points[b] - points[a];
 const stages = {
   "purchase built": between("Rip pressed", "purchase built (generatePack)"),
   "signed and sent": between("purchase built (generatePack)", "purchase sent (submitTransaction)"),
-  "transaction confirmation": between("purchase sent (submitTransaction)", "payment confirmed (first openPack asked)"),
-  "pack opened (Card data)": between("payment confirmed (first openPack asked)", "pack opened: Card known (last openPack)"),
+  "transaction confirmation": between(
+    "purchase sent (submitTransaction)",
+    "payment confirmed (first openPack asked)",
+  ),
+  "pack opened (Card data)": between(
+    "payment confirmed (first openPack asked)",
+    "pack opened: Card known (last openPack)",
+  ),
   "Buyback Price": between("pack opened: Card known (last openPack)", "Buyback Price known"),
-  "Card's screen reads and draws its slab": between("Buyback Price known", "slab image drawn on the Card's screen"),
+  "Card's screen reads and draws its slab": between(
+    "Buyback Price known",
+    "slab image drawn on the Card's screen",
+  ),
   "slab drawn to burst (facts, texture)": between("slab image drawn on the Card's screen", "pack bursts"),
   "burst to slab at rest (animation)": between("pack bursts", "slab at rest (hand-over starts)"),
   "hand-over fade": between("slab at rest (hand-over starts)", "opening screen gone"),
@@ -178,7 +232,11 @@ const stages = {
 
 const frames = prof.frames.filter((f) => f.overlay).map((f) => f.ms);
 const sorted = [...frames].sort((a, b) => a - b);
-const q = (p) => (sorted.length ? Math.round(sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] * 10) / 10 : undefined);
+/** @param {number} p */
+const q = (p) =>
+  sorted.length
+    ? Math.round(sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] * 10) / 10
+    : undefined;
 const gaps = prof.frames
   .filter((f) => f.overlay && f.ms > 50)
   .map((f) => ({ atMs: rel(f.at), gapMs: Math.round(f.ms) }));
@@ -192,11 +250,41 @@ const report = {
   viewport: `${prof.w}x${prof.h}`,
   pointsMsAfterRip: points,
   stagesMs: stages,
-  appMarksMsAfterRip: prof.marks ? Object.fromEntries(Object.entries(prof.marks).map(([k, v]) => [k, rel(v)])) : null,
+  appMarksMsAfterRip: prof.marks
+    ? Object.fromEntries(Object.entries(prof.marks).map(([k, v]) => [k, rel(v)]))
+    : null,
   sceneStartMs: prof.scene,
   polls: { openPack: opens.length, buybackAvailable: prices.length },
-  frames: { count: frames.length, p50: q(0.5), p95: q(0.95), p99: q(0.99), max: q(1), over50: gaps.length, gaps },
-  requests: prof.fetches.map((f) => ({ url: f.url.replace(/\?.*/, ""), method: f.method, startMs: rel(f.start), ms: f.end === undefined ? undefined : Math.round(f.end - f.start), status: f.status, body: /solana/.test(f.url) ? /"method":"(\w+)"/.exec(f.body ?? "")?.[1] : undefined })),
+  frames: {
+    count: frames.length,
+    p50: q(0.5),
+    p95: q(0.95),
+    p99: q(0.99),
+    max: q(1),
+    over50: gaps.length,
+    gaps,
+  },
+  requests: prof.fetches.map((f) => ({
+    url: f.url.replace(/\?.*/, ""),
+    method: f.method,
+    startMs: rel(f.start),
+    ms: f.end === undefined ? undefined : Math.round(f.end - f.start),
+    status: f.status,
+    body: /solana/.test(f.url) ? /"method":"(\w+)"/.exec(f.body ?? "")?.[1] : undefined,
+  })),
 };
 if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify(report, null, 2));
-console.log(JSON.stringify({ card: report.name, stagesMs: stages, frames: { ...report.frames, gaps: report.frames.gaps.slice(0, 12) }, polls: report.polls, appMarksMsAfterRip: report.appMarksMsAfterRip, sceneStartMs: report.sceneStartMs }, null, 2));
+console.log(
+  JSON.stringify(
+    {
+      card: report.name,
+      stagesMs: stages,
+      frames: { ...report.frames, gaps: report.frames.gaps.slice(0, 12) },
+      polls: report.polls,
+      appMarksMsAfterRip: report.appMarksMsAfterRip,
+      sceneStartMs: report.sceneStartMs,
+    },
+    null,
+    2,
+  ),
+);

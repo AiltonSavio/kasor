@@ -1,10 +1,24 @@
+// @ts-check
 // BASE_URL=https://devnet.kasor.app [ONLY=home,pack] node scripts/measure-loads.mjs [--routes | --public-only | --wallet-only]
 // JSON lines. One throwaway demo wallet buys a $25 pack, borrows, and repays at the end.
 import assert from "node:assert/strict";
-import { BORROW_BUTTON, openTab, sleep, startChromium, STORIES_SEEN } from "./cdp.mjs";
+import {
+  BORROW_BUTTON,
+  connectDemoWallet,
+  openTab,
+  press,
+  requireBaseUrl,
+  STORIES_SEEN,
+  setPhoneMetrics,
+  sleep,
+  startChromium,
+} from "./cdp.mjs";
 import { measureRoutes } from "./measure-routes.mjs";
 import { readPackTargets } from "./token-pack-targets.mjs";
 
+/** @typedef {"home"|"pack"|"cards"|"card"|"loan"|"split"} Screen */
+/** @typedef {{path:string,at:number,ms:number,raw:number,compressed:number,transfer:number,type:string}} Resource */
+/** @type {Record<Screen,Partial<Record<"first"|"later"|"back"|"fresh"|"js",number>>> & {sharedMs:number}} */
 const budgets = {
   // Milliseconds, bytes. The spec gives no time target for Loan or Split.
   home: { first: 1500, back: 200, js: 2_520_781 },
@@ -16,10 +30,11 @@ const budgets = {
   split: {},
   sharedMs: 500,
 };
-const origin = new URL(process.env.BASE_URL).origin;
+const origin = new URL(requireBaseUrl(process.env.BASE_URL)).origin;
+/** @param {string} path */
 const json = async (path) => {
   const answer = await fetch(origin + path);
-  assert(answer.ok, path + " " + answer.status);
+  assert(answer.ok, `${path} ${answer.status}`);
   return answer.json();
 };
 if (process.argv.includes("--routes")) {
@@ -33,38 +48,46 @@ if (process.argv.includes("--routes")) {
   await run();
 }
 
-async function press(tab, label) {
-  const control = tab.button(label);
-  assert(
-    await tab.waitFor(`Boolean(${control})`, 60000),
-    "Missing " + label + " at " + (await tab.js("location.pathname")),
-  );
-  await tab.js(`(${control}).click()`);
-}
-
 async function run() {
   const browser = await startChromium({ name: "measure-loads" });
-  let setup,
-    cardPath,
+  /** @type {import("./cdp.mjs").Tab|undefined} */
+  let setup;
+  let cardPath,
     borrowStarted = false;
+  /** @param {string} what */
   const receipt = async (what) => {
+    assert(setup);
     const link = `document.querySelector('a[title="View the ${what} on the explorer"]')`;
     return (await setup.waitFor(`Boolean(${link})`, 8000)) ? setup.js(`${link}.href`) : undefined;
   };
   try {
+    /** @param {string} name */
     const wanted = (name) => !process.env.ONLY || process.env.ONLY.split(",").includes(name);
     const publicScreens = !process.argv.includes("--wallet-only");
     const wallet = !process.argv.includes("--public-only");
-    const targets = wallet || (publicScreens && (wanted("pack") || wanted("split")))
-      ? await readPackTargets(origin)
-      : undefined;
+    const targets =
+      wallet || (publicScreens && (wanted("pack") || wanted("split")))
+        ? await readPackTargets(origin)
+        : undefined;
+    /**
+     * @param {Screen} name
+     * @param {string|undefined} path
+     * @param {string} ready
+     */
     const measure = async (name, path, ready) => {
       if (!wanted(name)) return;
       if (name === "split" && !path) {
-        console.log(JSON.stringify({ name, fail: true, error: "Set MINT to a published token page offering Pack Split" }));
+        console.log(
+          JSON.stringify({
+            name,
+            fail: true,
+            error: "Set MINT to a published token page offering Pack Split",
+          }),
+        );
         process.exitCode = 1;
         return;
       }
+      assert(path);
       const arrived = path.includes("?")
         ? `location.pathname + location.search === ${JSON.stringify(path)}`
         : `location.pathname === ${JSON.stringify(path)}`;
@@ -74,11 +97,19 @@ async function run() {
           const pending = new Set();
           let lastActivity = performance.now();
           // Every chain read through the RPC proxy, by method and account, to find one read twice on arrival.
-          tab.rpcLog = [];
+          /** @type {{at:number,key:string}[]} */
+          const rpcLog = [];
           tab.on(({ method, params }) => {
-            if (method === "Network.requestWillBeSent" && new URL(params.request.url).pathname === "/api/rpc") {
+            if (
+              method === "Network.requestWillBeSent" &&
+              new URL(params.request.url).pathname === "/api/rpc"
+            ) {
               for (const call of [JSON.parse(params.request.postData ?? "null")].flat())
-                if (call) tab.rpcLog.push({ at: Date.now(), key: `${call.method} ${typeof call.params?.[0] === "string" ? call.params[0] : ""}`.trim() });
+                if (call)
+                  rpcLog.push({
+                    at: Date.now(),
+                    key: `${call.method} ${typeof call.params?.[0] === "string" ? call.params[0] : ""}`.trim(),
+                  });
             }
             if (
               method === "Network.requestWillBeSent" &&
@@ -94,7 +125,7 @@ async function run() {
             )
               lastActivity = performance.now();
           });
-          tab.settleAssets = async () => {
+          const settleAssets = async () => {
             const begin = performance.now();
             while (performance.now() - begin < 45000) {
               if (!pending.size && performance.now() - Math.max(begin, lastActivity) >= 2000) return true;
@@ -103,12 +134,8 @@ async function run() {
             return false;
           };
           await tab.send("Network.enable");
-          await tab.send("Emulation.setDeviceMetricsOverride", {
-            width: 390,
-            height: 844,
-            deviceScaleFactor: 2,
-            mobile: true,
-          });
+          await setPhoneMetrics(tab, 2);
+
           if (speed === "4g") {
             await tab.send("Network.emulateNetworkConditions", {
               offline: false,
@@ -118,23 +145,26 @@ async function run() {
             });
             await tab.send("Emulation.setCPUThrottlingRate", { rate: 4 });
           }
+
           await tab.send("Page.addScriptToEvaluateOnNewDocument", {
-            source: STORIES_SEEN + ";performance.setResourceTimingBufferSize(2000);",
+            source: `${STORIES_SEEN};performance.setResourceTimingBufferSize(2000);`,
           });
-          return tab;
+          return { ...tab, rpcLog, settleAssets };
         };
         let tab = await open();
         try {
           if (!["card", "loan", "cards"].includes(name))
             await tab.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
           await tab.send("Network.clearBrowserCache");
-          for (const visit of ["first", "back", "later"]) {
+          for (const visit of /** @type {const} */ (["first", "back", "later"])) {
             const visitWall = Date.now();
             let start = 0,
               documentStart;
             let packTapMs;
             if (visit === "first" && name === "pack") {
+              assert(targets);
               await tab.send("Page.navigate", { url: origin + targets.shelf });
+              /** @type {string} */
               const link = `document.querySelector('a.pack-title-link[href="${path}"]')`;
               assert(await tab.waitFor(`!!${link}`, 30000), "The token shelf did not offer the Pack");
               await tab.settleAssets();
@@ -152,9 +182,11 @@ async function run() {
               await tab.send("Network.clearBrowserCache");
             }
             if (visit === "back") {
+              /** @type {string} */
               const away = path.startsWith("/?") || path === "/" ? "/cards" : "/";
+              /** @type {string} */
               const link = `document.querySelector('a[href="${away}"]')`;
-              assert(await tab.js(`!!${link}`), "Missing navigation to " + away);
+              assert(await tab.js(`!!${link}`), `Missing navigation to ${away}`);
               documentStart = await tab.js("performance.timeOrigin");
               await tab.js(`(${link}).click()`);
               assert(
@@ -170,10 +202,7 @@ async function run() {
               }
               await tab.send("Page.navigate", { url: origin + path });
             }
-            assert(
-              await tab.waitFor(arrived, 30000, 25),
-              "Did not reach " + path,
-            );
+            assert(await tab.waitFor(arrived, 30000, 25), `Did not reach ${path}`);
             if (documentStart) assert.equal(await tab.js("performance.timeOrigin"), documentStart);
             const documentDrawnMs = await tab.js(`new Promise(resolve=>{
               const end=performance.now()+30000;
@@ -185,7 +214,8 @@ async function run() {
               frame();
             })`);
             // Your Cards drawn from the last visit's saved copy: when this visit's read replaces it.
-            const fromLastVisit = name === "cards" && (await tab.js("!!document.querySelector('[data-last-visit]')"));
+            const fromLastVisit =
+              name === "cards" && (await tab.js("!!document.querySelector('[data-last-visit]')"));
             const freshMs = fromLastVisit
               ? await tab.js(`new Promise(resolve=>{
                   const end=performance.now()+30000;
@@ -200,6 +230,7 @@ async function run() {
             // Include late scripts and images; exclude subsequent ten-second polls.
             const drawnMs = packTapMs ?? documentDrawnMs;
             const assetsSettled = await tab.settleAssets();
+            /** @type {Resource[]} */
             const resources =
               await tab.js(`performance.getEntriesByType('resource').filter(r=>r.startTime>=${start}).map(r=>({
               path:new URL(r.name).pathname+new URL(r.name).search, at:Math.round(r.startTime-${start}), ms:Math.round(r.duration), raw:r.decodedBodySize,
@@ -209,20 +240,32 @@ async function run() {
             const images = resources.filter(
               (r) => r.type === "img" || /\.(webp|png|avif|jpg|svg)(?:\?|$)/.test(r.path),
             );
+            /**
+             * @param {Resource[]} rows
+             * @param {"raw"|"compressed"|"transfer"} key
+             */
             const sum = (rows, key) => rows.reduce((n, r) => n + r[key], 0);
             const limit = budgets[name][visit] ?? (visit === "later" ? budgets[name].first : undefined);
             // The screen's own JavaScript: what started before its data was drawn. What starts after is the next
-            // screens' code, preloaded (ticket 170), and is reported apart.
+            // screens' code, preloaded, and is reported apart.
             const ownScripts = drawnMs === null ? scripts : scripts.filter((r) => r.at <= drawnMs);
             const jsRaw = sum(ownScripts, "raw");
             const jsPreloaded = sum(scripts, "raw") - jsRaw;
             const failures = [];
             if (!assetsSettled) failures.push("assets still downloading after 45 s");
             if (drawnMs === null) failures.push("screen data never drawn");
-            else if (drawnMs > limit) failures.push(`draw ${drawnMs} > ${limit} ms`);
-            if (fromLastVisit && (freshMs === null || freshMs > budgets[name].fresh))
+            else if (limit !== undefined && drawnMs > limit) failures.push(`draw ${drawnMs} > ${limit} ms`);
+            if (
+              budgets[name].fresh !== undefined &&
+              fromLastVisit &&
+              (freshMs === null || freshMs > budgets[name].fresh)
+            )
               failures.push(`fresh list ${freshMs} > ${budgets[name].fresh} ms`);
-            if (visit === "first" && (name === "home" ? jsRaw > budgets[name].js : jsRaw >= budgets[name].js))
+            if (
+              budgets[name].js !== undefined &&
+              visit === "first" &&
+              (name === "home" ? jsRaw > budgets[name].js : jsRaw >= budgets[name].js)
+            )
               failures.push(`JavaScript ${jsRaw} exceeds ${budgets[name].js} raw bytes`);
             const arrival = tab.rpcLog.filter(
               (r) => r.at >= visitWall && drawnMs !== null && r.at <= visitWall + drawnMs + 3000,
@@ -269,29 +312,22 @@ async function run() {
         }
       }
     };
+    /** @param {string} selector */
     const has = (selector) =>
       `document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect().height > 0`;
-    for (const [name, path, selector] of [
+    for (const [name, path, selector] of /** @type {const} */ ([
       ["home", "/", '.tk-home[data-ready="true"] #tk-q'],
       ["pack", targets?.details, ".mint-pack .pack-page-art .pack-face"],
       ["split", targets?.split, ".split-answer-price"],
-    ])
+    ]))
       if (publicScreens) await measure(name, path, has(selector));
 
     if (!wallet) return;
-    assert(targets.purchase, "No $25 Pack on sale for this token");
+    assert(targets?.purchase, "No $25 Pack on sale for this token");
     setup = await openTab(browser.cdpUrl, "about:blank");
     await setup.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
     await setup.send("Page.navigate", { url: origin + targets.purchase });
-    await press(setup, "Connect wallet");
-    await press(setup, "Try with a demo wallet");
-    assert(
-      await setup.waitFor(
-        "!!document.querySelector('.account-menu') && performance.getEntriesByType('resource').some(r=>new URL(r.name).pathname==='/api/drip' && r.responseStatus===200)",
-        60000,
-      ),
-      "Starter drip did not fund the wallet",
-    );
+    await connectDemoWallet(setup);
     await press(setup, "Rip · $25");
     assert(
       await setup.waitFor("location.pathname.startsWith('/cards/')", 90000),
@@ -313,6 +349,7 @@ async function run() {
   } finally {
     try {
       if (borrowStarted) {
+        assert(setup);
         if ((await setup.js("location.pathname")) !== cardPath)
           await setup.send("Page.navigate", { url: origin + cardPath });
         await press(setup, "Repay (");

@@ -25,7 +25,9 @@ if (Number.isNaN(from) || Number.isNaN(to)) {
 const store = openReferralStore({ file, network: NETWORK as Network });
 const all = store.list();
 const count = (status: ReferralStatus) => all.filter((r) => r.status === status).length;
-console.log(`${NETWORK}: ${count("credited")} credited, ${count("pending")} pending, ${count("void")} dropped.`);
+console.log(
+  `${NETWORK}: ${count("credited")} credited, ${count("pending")} pending, ${count("void")} dropped.`,
+);
 console.log(`Completed from ${new Date(from).toISOString()} to ${new Date(to).toISOString()}:`);
 const totals = referralTotals(all, { from, to });
 if (totals.length === 0) console.log("  nothing");

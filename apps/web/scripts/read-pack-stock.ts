@@ -15,7 +15,8 @@ import { listingPages, readPackStock } from "../src/server/packSplit/stockRead";
 
 const network = process.argv[2] === "mainnet" ? "mainnet" : "devnet";
 const only = process.argv.slice(3);
-const api = network === "mainnet" ? "https://gacha.collectorcrypt.com" : "https://dev-gacha.collectorcrypt.com";
+const api =
+  network === "mainnet" ? "https://gacha.collectorcrypt.com" : "https://dev-gacha.collectorcrypt.com";
 const site = process.env.BASE_URL ?? "https://devnet.kasor.app";
 const file = new URL("../src/server/packSplit/pack-stock.json", import.meta.url);
 
@@ -46,7 +47,8 @@ const stated = (machine: Machine): Pick<Pack, "code" | "tiers" | "ev"> => ({
   })),
 });
 const pages = listingPages(api);
-const read = (machine: Machine) => readPackStock(stated(machine), pages, new Date().toISOString().slice(0, 10));
+const read = (machine: Machine) =>
+  readPackStock(stated(machine), pages, new Date().toISOString().slice(0, 10));
 
 const offered = ((await get(`${site}/api/packs`)).packs as { code: string }[]).map((p) => p.code);
 const machines = new Map(((await get(`${api}/api/machines`)).machines as Machine[]).map((m) => [m.code, m]));

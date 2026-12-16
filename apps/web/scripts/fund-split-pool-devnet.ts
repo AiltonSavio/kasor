@@ -1,6 +1,7 @@
 // Tops the Pack Split reimbursement pool up to TARGET_USDC on devnet, minting what the payer lacks through the faucet
 // the Collector Crypt docs name. The pool backs every pot in flight, so fund it before raising the in-flight cap.
 //   PAYER_KEY_FILE=<key file> TARGET_USDC=10000 pnpm exec tsx scripts/fund-split-pool-devnet.ts
+
 import { findReimburseAuthorityPda } from "@kasor/sdk";
 import { loadSigner } from "@kasor/service";
 import {
@@ -14,11 +15,7 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
   signTransactionMessageWithSigners,
 } from "@solana/kit";
-import {
-  findAssociatedTokenPda,
-  getTransferInstruction,
-  TOKEN_PROGRAM_ADDRESS,
-} from "@solana-program/token";
+import { findAssociatedTokenPda, getTransferInstruction, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { USDC_MINT } from "../src/lib/config";
 import { faucetAirdrop } from "../src/server/drip-chain";
 
@@ -44,8 +41,11 @@ const need = target - held;
 const have = await balanceOf(from);
 
 const instructions: Instruction[] = [];
-if (have < need) instructions.push(await faucetAirdrop(payer, payer.address, (need - have + 999_999n) / 1_000_000n));
-instructions.push(getTransferInstruction({ source: from, destination: pool, authority: payer, amount: need }));
+if (have < need)
+  instructions.push(await faucetAirdrop(payer, payer.address, (need - have + 999_999n) / 1_000_000n));
+instructions.push(
+  getTransferInstruction({ source: from, destination: pool, authority: payer, amount: need }),
+);
 const { value: blockhash } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
 const signed = await signTransactionMessageWithSigners(
   pipe(
@@ -56,11 +56,17 @@ const signed = await signTransactionMessageWithSigners(
   ),
 );
 const signature = await rpc
-  .sendTransaction(getBase64EncodedWireTransaction(signed), { encoding: "base64", preflightCommitment: "confirmed" })
+  .sendTransaction(getBase64EncodedWireTransaction(signed), {
+    encoding: "base64",
+    preflightCommitment: "confirmed",
+  })
   .send();
 for (let i = 0; i < 40; i++) {
   const [status] = (await rpc.getSignatureStatuses([signature]).send()).value;
-  if (status?.err) throw new Error(`the transfer failed: ${JSON.stringify(status.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`);
+  if (status?.err)
+    throw new Error(
+      `the transfer failed: ${JSON.stringify(status.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
+    );
   if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") break;
   await new Promise((r) => setTimeout(r, 1000));
 }

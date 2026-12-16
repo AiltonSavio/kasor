@@ -54,7 +54,9 @@ const now = () => Math.floor(Date.now() / 1000);
 /** A Core Card its winner still holds, whose holder can pay the fee and a token account's rent. */
 async function findCard(): Promise<{ card: Address; holder: Address }> {
   const listed = (await http(`${CC}/api/machines`)).body;
-  const machines = (Array.isArray(listed) ? listed : (listed.data ?? listed.machines ?? [])) as { code: string }[];
+  const machines = (Array.isArray(listed) ? listed : (listed.data ?? listed.machines ?? [])) as {
+    code: string;
+  }[];
   for (const { code } of machines) {
     const winners = await http(`${CC}/api/getAllWinners?packType=${code}&count=40`);
     for (const w of winners.body.data ?? []) {
@@ -105,7 +107,11 @@ const deps: SaleSwapDeps = {
 
 const { card, holder } = await findCard();
 console.log(`Card ${card}, held by ${holder}${saleTable ? `, sale table ${saleTable}` : ", no sale table"}`);
-const [usdc] = await findAssociatedTokenPda({ owner: holder, tokenProgram: TOKEN_PROGRAM_ADDRESS, mint: address(USDC) });
+const [usdc] = await findAssociatedTokenPda({
+  owner: holder,
+  tokenProgram: TOKEN_PROGRAM_ADDRESS,
+  mint: address(USDC),
+});
 const amount = (a: { data?: [string, string] } | null | undefined) => {
   const data = Buffer.from(a?.data?.[0] ?? "", "base64");
   return data.length >= 72 ? data.readBigUInt64LE(64) : 0n;
@@ -126,7 +132,11 @@ for (const [name, mint, expected] of TOKENS) {
     continue;
   }
   const program = (await rpc("getAccountInfo", [mint, { encoding: "base64" }])).value.owner as string;
-  const [out] = await findAssociatedTokenPda({ owner: holder, tokenProgram: address(program), mint: address(mint) });
+  const [out] = await findAssociatedTokenPda({
+    owner: holder,
+    tokenProgram: address(program),
+    mint: address(mint),
+  });
   const before = (await rpc("getMultipleAccounts", [[usdc, out], { encoding: "base64" }])).value;
   const lamportsBefore = (await rpc("getBalance", [holder])).value as number;
   const sim = (
@@ -162,7 +172,8 @@ for (const [name, mint, expected] of TOKENS) {
     `${ok ? "one approval" : "FAIL"}  ${name}: sale ${built.sale}, ${built.bytes.length} bytes, ${sim.unitsConsumed} units, ` +
       `quoted ${built.outAmount}, least ${built.minOut}, received ${received}`,
   );
-  if (!ok) console.log(JSON.stringify({ checks, err: sim.err, logTail: (sim.logs ?? []).slice(-6) }, null, 1));
+  if (!ok)
+    console.log(JSON.stringify({ checks, err: sim.err, logTail: (sim.logs ?? []).slice(-6) }, null, 1));
 }
 console.log(failed ? "FAIL" : "PASS");
 process.exit(failed ? 1 : 0);

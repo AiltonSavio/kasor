@@ -3,6 +3,7 @@
   "files": {
     "includes": [
       "bombadil/**/*.ts",
+      "scripts/**",
       "src/**",
       "test/**",
       "worker/**",
