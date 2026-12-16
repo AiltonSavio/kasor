@@ -23,10 +23,20 @@ import type { Hold } from "@/server/purchases/store";
 import { visitorAddress } from "@/server/visitor";
 import { type CheckoutApp, keyMatches, returnAllowed } from "./apps";
 import { feeOf, owedOf, PACK_FEE_BPS, PAGE_OWNER_SHARE_BPS } from "./fees";
+import {
+  BLOCKHASH_LIFE,
+  expired,
+  issuedTransactions,
+  NO_SWAP,
+  quoteSeconds,
+  SWAP_EXPIRED,
+  SWAP_PENDING,
+  type SwapAttempt,
+  type Swappable,
+} from "./issuedTransaction";
 import { CHECKOUT_OFF, type Refusal, refusal } from "./refusal";
 import { messageHashOf, signedByWallet } from "./signed";
 import type { AppSession, CheckoutStore, Pending, PublicSession, StoredSession } from "./store";
-import type { SwapAttempt } from "./swapAttempt";
 
 /** What the checkout needs from the purchase record: the payment and the Card are judged there, never by the window. */
 export type CheckoutPurchase = {
@@ -206,16 +216,7 @@ const NOT_REVEALED = refusal(409, "NOT_REVEALED", "This checkout's Card has not 
 const NOT_SOLD = refusal(409, "NOT_SOLD", "This checkout's Card has not been sold.");
 const NO_DEPOSIT_TOKEN = refusal(409, "NO_DEPOSIT_TOKEN", "This app takes its deposits in USDC.");
 const BAD_WALLET = refusal(400, "BAD_WALLET", "wallet must be a Solana address.");
-const SWAP_PENDING = refusal(409, "SWAP_PENDING", "A swap of this sale is on its way.");
 const SWAPPED = refusal(409, "SWAPPED", "This checkout's sale was swapped already.");
-const NO_SWAP = refusal(503, "NO_SWAP", "No swap can be built right now.");
-/**
- * How many blocks a blockhash can still land a transaction after the block it names. A sale's blockhash already exists
- * when its signature reaches Kasor, so the sale lands by the height read then plus this, or never.
- */
-const BLOCKHASH_LIFE = 151n;
-/** About how long a number of blocks takes to pass, at Solana's 400 ms slots: what a quote shows as its time left. */
-const SWAP_LIFETIME_MS = 60_000;
 const SALE_ON_ITS_WAY = refusal(409, "SALE_PENDING", "A sale of this Card is on its way.");
 const SALE_UNVERIFIED = refusal(
   409,
@@ -227,8 +228,6 @@ const SALE_SWAP_UNFIT = refusal(
   "SALE_SWAP_UNFIT",
   "This sale and its swap do not fit one transaction: it takes two approvals.",
 );
-const SWAP_EXPIRED = refusal(409, "SWAP_EXPIRED", "This quote has expired. Ask for a fresh one.");
-const secondsOfBlocks = (blocks: bigint) => (blocks > 0n ? Math.floor((Number(blocks) * 400) / 1000) : 0);
 const WRONG_SECRET = refusal(401, "WRONG_SECRET", "This is not the secret this checkout was opened with.");
 /** How many of a wallet's checkouts the recovery list returns. */
 const RECOVERY_LIST = 20;
@@ -290,6 +289,7 @@ const bearer = (request: Request) =>
 
 export function createCheckoutRoutes(deps: CheckoutDeps) {
   const { store, now } = deps;
+  const transactions = issuedTransactions(deps);
   const mint = NETWORKS[deps.network].usdcMint;
   const openLimit = createLimiter({ windowMs: 60_000, max: 20, now });
   const changeLimit = createLimiter({ windowMs: 60_000, max: 60, now });
@@ -407,9 +407,17 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
    * but cannot be proven, forgotten when the chain refused it or let it expire, and sent again while undecided.
    */
   async function settleSwap(s: StoredSession, purchase: CheckoutPurchase): Promise<StoredSession> {
+    if (!s.issuedSwap?.sale) {
+      return transactions.settle(s, async (signature, mint) => {
+        const read = await deps.readSwap(signature, { wallet: purchase.wallet, mint });
+        if (!read) return undefined;
+        if (read === "invalid") return { reason: "its finalized token balances are inconsistent" };
+        const reason = swapProofFails(s, read, purchase.wallet);
+        return reason ? { reason } : { amount: read.received, decimals: read.decimals };
+      });
+    }
     const pending = s.pendingSwap;
     if (!deps.chain || !deps.swaps || !pending?.validUntil || !s.issuedSwap || !s.depositToken) return s;
-    const withSale = s.issuedSwap.sale !== undefined;
     let outcome: SwapAttempt;
     try {
       outcome = await deps.chain.attempt(pending.signature, pending.validUntil);
@@ -425,48 +433,29 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     }
     const read = await deps.readSwap(pending.signature, { wallet: purchase.wallet, mint: s.depositToken });
     if (!read) return s;
-    if (withSale) {
-      const sale = await deps.readSale(pending.signature);
-      if (!sale) return s;
-      // One transaction: if it failed, neither the sale nor the swap happened.
-      if (sale.failed || (read !== "invalid" && read.failed)) return reread(store.swapNotLanded(s, at));
-      const wrong =
-        read === "invalid"
-          ? "its finalized token balances are inconsistent"
-          : saleSwapProofFails(s.issuedSwap, sale, read, purchase);
-      if (wrong) return reread(store.swapUnverified(s, { signature: pending.signature, reason: wrong }, at));
-      if (read === "invalid") return s;
-      return reread(
-        store.soldAndSwapped(
-          s,
-          { amount: s.issuedSwap.inAmount, slot: sale.slot ?? null },
-          {
-            signature: pending.signature,
-            mint: s.depositToken,
-            amount: read.received,
-            decimals: read.decimals,
-          },
-          at,
-        ),
-      );
-    }
-    if (read === "invalid")
-      return reread(
-        store.swapUnverified(
-          s,
-          { signature: pending.signature, reason: "its finalized token balances are inconsistent" },
-          at,
-        ),
-      );
-    const wrong = swapProofFails(s, read, purchase.wallet);
+    const sale = await deps.readSale(pending.signature);
+    if (!sale) return s;
+    // One transaction: if it failed, neither the sale nor the swap happened.
+    if (sale.failed || (read !== "invalid" && read.failed)) return reread(store.swapNotLanded(s, at));
+    const wrong =
+      read === "invalid"
+        ? "its finalized token balances are inconsistent"
+        : saleSwapProofFails(s.issuedSwap, sale, read, purchase);
     if (wrong) return reread(store.swapUnverified(s, { signature: pending.signature, reason: wrong }, at));
-    const swap = {
-      signature: pending.signature,
-      mint: s.depositToken,
-      amount: read.received,
-      decimals: read.decimals,
-    };
-    return reread(store.swapped(s, swap, at));
+    if (read === "invalid") return s;
+    return reread(
+      store.soldAndSwapped(
+        s,
+        { amount: s.issuedSwap.inAmount, slot: sale.slot ?? null },
+        {
+          signature: pending.signature,
+          mint: s.depositToken,
+          amount: read.received,
+          decimals: read.decimals,
+        },
+        at,
+      ),
+    );
   }
 
   /**
@@ -813,140 +802,36 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     return json(200, { cards });
   }
 
-  type Swappable = Loaded & {
-    s: PublicSession & { saleAmount: bigint; depositToken: string };
-    swaps: CheckoutSwaps;
-    chain: ChainAttempts;
-  };
-
   /** The sold checkout a swap is asked of: the Player's own, with its secret, sold, with a token to swap into and none swapped. */
-  async function swappable(id: string, secret: unknown): Promise<Swappable | Response> {
+  async function swappable(id: string, secret: unknown): Promise<(Loaded & Swappable) | Refusal> {
     const found = await load(id);
-    if (found?.s.kind !== "public") return refuse(NOT_FOUND);
+    if (found?.s.kind !== "public") return NOT_FOUND;
     const s = found.s;
-    if (!secretMatches(s, secret)) return refuse(WRONG_SECRET);
-    if (found.state !== "sold" || s.saleAmount === null) return refuse(NOT_SOLD);
-    if (!s.depositToken) return refuse(NO_DEPOSIT_TOKEN);
+    if (!secretMatches(s, secret)) return WRONG_SECRET;
+    if (found.state !== "sold" || s.saleAmount === null) return NOT_SOLD;
+    if (!s.depositToken) return NO_DEPOSIT_TOKEN;
     const { swaps, chain } = deps;
     if (!swaps || !chain)
-      return refuse(
-        refusal(409, "SWAPS_OFF", "Swaps do not run on this network: the USDC stays in the wallet."),
-      );
-    if (s.swap) return refuse(SWAPPED);
+      return refusal(409, "SWAPS_OFF", "Swaps do not run on this network: the USDC stays in the wallet.");
+    if (s.swap) return SWAPPED;
     if (s.unverifiedSwap)
-      return refuse(
-        refusal(409, "SWAP_UNVERIFIED", "A swap of this sale landed and is being checked by Kasor."),
-      );
+      return refusal(409, "SWAP_UNVERIFIED", "A swap of this sale landed and is being checked by Kasor.");
     const { saleAmount, depositToken } = s;
     return { ...found, s: { ...s, saleAmount, depositToken }, swaps, chain };
   }
 
-  /** Check before issuing and again after approval. An already sent attempt must be reconciled first. */
-  async function swapBlocked({ s, swaps }: Swappable): Promise<Response | undefined> {
-    const usdc = s.saleAmount;
-    const funds = await swaps.balance(s.wallet).catch(() => undefined);
-    if (funds === undefined)
-      return refuse(
-        refusal(503, "BALANCE_UNAVAILABLE", "Could not check the USDC in your wallet. Try again."),
-      );
-    if (funds < usdc)
-      return refuse(
-        refusal(
-          409,
-          "SALE_FUNDS_SHORT",
-          "Your wallet no longer holds the full sale amount. No swap was made.",
-        ),
-      );
-    return undefined;
-  }
-
   async function swapQuote(id: string, secret: unknown): Promise<Response> {
-    const found = await swappable(id, secret);
-    if (found instanceof Response) return found;
-    const { s, swaps, chain } = found;
-    if (s.pendingSwap) return refuse(SWAP_PENDING);
-    const usdc = s.saleAmount;
-    const blocked = await swapBlocked(found);
-    if (blocked) return blocked;
-    const issuedAt = now();
-    let issued: Awaited<ReturnType<CheckoutSwaps["issue"]>>;
-    try {
-      issued = await swaps.issue({ wallet: s.wallet, mint: s.depositToken, usdc });
-    } catch (error) {
-      return refuse(error instanceof SwapRefused ? refusal(503, "NO_SWAP", error.message) : NO_SWAP);
-    }
-    const messageHash = messageHashOf(issued.transaction);
-    if (!messageHash) return refuse(NO_SWAP);
-    const terms = {
-      messageHash,
-      validUntil: issued.validUntil,
-      inAmount: usdc,
-      minOut: issued.minOut,
-      issuedAt,
-    };
-    const height = await chain.blockHeight().catch(() => undefined);
-    if (height === undefined) return refuse(NO_SWAP);
-    const remaining = Math.floor((issuedAt + SWAP_LIFETIME_MS - now()) / 1000);
-    const validForSecs = Math.min(remaining, secondsOfBlocks(issued.validUntil - height));
-    if (validForSecs <= 0) return refuse(SWAP_EXPIRED);
-    if (!store.issueSwap(s, terms, now())) return swapQuote(id, secret);
-    return json(200, {
-      transaction: Buffer.from(issued.transaction).toString("base64"),
-      quote: {
-        inAmount: usdc.toString(),
-        outAmount: issued.outAmount.toString(),
-        minOut: issued.minOut.toString(),
-        validUntil: issued.validUntil.toString(),
-        impact: issued.impact,
-        feeLamports: issued.feeLamports,
-        validForSecs,
-      },
-      session: viewOf(await reload(id)),
-    });
+    const result = await transactions.issue(() => swappable(id, secret));
+    if ("code" in result) return refuse(result);
+    return json(200, { ...result, session: viewOf(await reload(id)) });
   }
 
-  /** Ana's signed swap: only the message Kasor issued, signed by her wallet, kept before it is sent. */
   async function sendSwap(id: string, secret: unknown, signed: unknown): Promise<Response> {
     if (typeof signed !== "string" || signed.length > MAX_BODY_BYTES)
       return refuse(refusal(400, "BAD_REQUEST", "signedTransaction must be the signed swap, in base64."));
-    const found = await swappable(id, secret);
-    if (found instanceof Response) return found;
-    const { s, swaps, chain } = found;
-    const bytes = new Uint8Array(Buffer.from(signed, "base64"));
-    const proof = await signedByWallet(bytes, s.wallet);
-    if (!proof)
-      return refuse(refusal(400, "NOT_SIGNED", "The swap is not signed by this checkout's wallet."));
-    if (s.pendingSwap?.signature === proof.signature)
-      return json(202, { code: "SWAP_SENT", session: viewOf(found) });
-    if (s.pendingSwap) return refuse(SWAP_PENDING);
-    const issued = s.issuedSwap;
-    if (!issued || issued.sale || issued.messageHash !== proof.messageHash)
-      return refuse(
-        refusal(
-          400,
-          "SWAP_NOT_ISSUED",
-          "This is not the swap Kasor issued for this sale. Ask for a fresh quote.",
-        ),
-      );
-    const blocked = await swapBlocked(found);
-    if (blocked) return blocked;
-    let height: bigint;
-    try {
-      height = await chain.blockHeight();
-    } catch {
-      return refuse(
-        refusal(503, "CHAIN_UNREACHABLE", "The chain can't be read right now. Try again in a moment."),
-      );
-    }
-    if (height > issued.validUntil || now() - issued.issuedAt >= SWAP_LIFETIME_MS)
-      return refuse(SWAP_EXPIRED);
-    if (store.signatureUsed(proof.signature))
-      return refuse(refusal(409, "SWAP_USED", "This transaction is another checkout's."));
-    const attempt = { signature: proof.signature, validUntil: issued.validUntil, bytes: signed };
-    if (!store.swapSent(s, attempt, now())) return sendSwap(id, secret, signed);
-    await swaps.send(bytes).catch(() => undefined);
-    // Drawn from the stored row: a read through `load` would settle the swap, and send it again, at once.
-    return json(202, { code: "SWAP_SENT", session: viewOf({ ...found, s: store.get(id) as PublicSession }) });
+    const result = await transactions.accept(() => swappable(id, secret), signed);
+    if ("code" in result) return refuse(result);
+    return json(202, { code: "SWAP_SENT", session: viewOf(result) });
   }
 
   type Sale = Loaded & {
@@ -1002,8 +887,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     const height = await chain.blockHeight().catch(() => undefined);
     if (!messageHash || height === undefined) return refuse(NO_SWAP);
     const validForSecs = Math.min(
-      Math.floor((issuedAt + SWAP_LIFETIME_MS - now()) / 1000),
-      secondsOfBlocks(issued.validUntil - height),
+      quoteSeconds(issuedAt, now(), issued.validUntil - height),
       Math.floor(issued.quoteExpiresAt - now() / 1000),
     );
     if (!(validForSecs > 0)) return refuse(SWAP_EXPIRED);
@@ -1069,11 +953,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         refusal(503, "CHAIN_UNREACHABLE", "The chain can't be read right now. Try again in a moment."),
       );
     }
-    if (
-      height > issued.validUntil ||
-      now() - issued.issuedAt >= SWAP_LIFETIME_MS ||
-      !(now() / 1000 < issued.sale.quoteExpiresAt)
-    )
+    if (expired(issued, height, now()) || !(now() / 1000 < issued.sale.quoteExpiresAt))
       return refuse(SWAP_EXPIRED);
     if (store.signatureUsed(proof.signature))
       return refuse(refusal(409, "SALE_USED", "This transaction is another checkout's."));
