@@ -14,14 +14,10 @@ export function publicJson(body: unknown, seconds: number) {
 }
 
 export function splitPriceLifetime(
-  answer: { available?: boolean; questions?: { id?: string }[]; stock?: unknown } | undefined,
+  answer: { available?: boolean; questions?: unknown; stock?: unknown } | undefined,
 ) {
   const questions = answer?.questions;
-  return answer?.available === true &&
-    answer.stock &&
-    Array.isArray(questions) &&
-    questions.some((q) => q?.id === "tier") &&
-    questions.some((q) => q?.id && q.id !== "tier")
+  return answer?.available === true && answer.stock && Array.isArray(questions) && questions.length > 0
     ? 60
     : 0;
 }
