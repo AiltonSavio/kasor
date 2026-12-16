@@ -222,6 +222,9 @@ export function checkoutRoutes(
               ? { price: BigInt(p.price), createdAt: p.createdAt }
               : undefined;
           },
+          // The same rows the operator board pays from; the routes exist by the time a request asks.
+          earnedBy: async (owner) =>
+            (await routes.ownerRecord(owner)).reduce((sum, r) => sum + BigInt(r.share), 0n),
         });
     } catch (error) {
       console.warn(

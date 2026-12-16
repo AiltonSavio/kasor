@@ -48,7 +48,7 @@ const purchase = (over: Partial<CheckoutPurchase> = {}): CheckoutPurchase => ({
 const paid = (over: Partial<CheckoutPurchase> = {}) =>
   purchase({ payment: "paid", hold: "used", signature: "Pay", delivered: true, createdAt: T0, ...over });
 
-function world() {
+function world(pack = "pokemon_25") {
   const store = openCheckoutStore({ file, network: "devnet" });
   const routes = createCheckoutRoutes({
     network: "devnet",
@@ -62,10 +62,9 @@ function world() {
     readSwap: async () => undefined,
     depositQuote: () => undefined,
     buybackPayers: ["A4ahkivAG4NoZAE8Sy4qv8nn2DU9yoXRQcttuCeGtTJv"],
-    packsOnSale: async () => ["pokemon_25", "pokemon_50"],
+    packsOnSale: async () => [pack, "pokemon_50"],
     chain: { attempt: async () => "unknown", blockHeight: async () => 1_000n },
-    published: (id) =>
-      owner && id === PAGE ? { revision: 3, mint: FROG, packs: ["pokemon_25"], owner } : undefined,
+    published: (id) => (owner && id === PAGE ? { revision: 3, mint: FROG, packs: [pack], owner } : undefined),
   });
   const open = async (body: Record<string, unknown>) => {
     const response = await routes.handle(
@@ -80,10 +79,10 @@ function world() {
     return String(reply.session.id);
   };
   const rip = async (session: string, purchaseId: string, wallet = ANA) => {
-    expect(await routes.beforeReserve(session, "pokemon_25", wallet)).toBeUndefined();
-    purchases.set(purchaseId, purchase({ wallet }));
-    expect(await routes.bindPurchase(session, purchaseId, true, "pokemon_25")).toBeUndefined();
-    purchases.set(purchaseId, paid({ wallet }));
+    expect(await routes.beforeReserve(session, pack, wallet)).toBeUndefined();
+    purchases.set(purchaseId, purchase({ wallet, packType: pack }));
+    expect(await routes.bindPurchase(session, purchaseId, true, pack)).toBeUndefined();
+    purchases.set(purchaseId, paid({ wallet, packType: pack }));
   };
   /** The session's Card sold through the checkout, as the store records it once the sale is read from the chain. */
   const sell = (session: string) => {
@@ -124,6 +123,19 @@ describe("the share of the Pack Fee", () => {
 });
 
 describe("a paid rip opened from a published token page", () => {
+  it("records $0.125 at the rip and $0.125 at the sale of a $25 Pack from one of our machines, as each half is paid", async () => {
+    const { routes, rip, sell, fromPage } = world("yu07w_vortex_25");
+    const session = await fromPage();
+    await rip(session, "vortex");
+    expect((await routes.ownerRecord(BEN)).map((r) => [r.pack, r.packFee, r.share])).toEqual([
+      ["yu07w_vortex_25", "500000", "125000"],
+    ]);
+    sell(session);
+    expect((await routes.ownerRecord(BEN)).map((r) => [r.pack, r.packFee, r.share])).toEqual([
+      ["yu07w_vortex_25", "500000", "250000"],
+    ]);
+  });
+
   it("owes the page's owner $0.25 on a $25 Pack whose Card is sold, from the page or from its button", async () => {
     const { routes, ripAndSell, fromPage } = world();
     const sale = await ripAndSell(await fromPage("page"), "p1");

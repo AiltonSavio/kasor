@@ -152,6 +152,8 @@ Each migration takes a verified snapshot at `<file>.vN.<UTC timestamp>.bak`.
 The v6 snapshot precedes the network stamp. The developer branch's stamped v6
 with v5 tables is incompatible and the server refuses it without migration.
 
+A file at version 8 first drops the two payout tables of ADR 0019, keeping their rows (`apps/web/README.md`).
+
 To return to main's version 6, [drain issued transactions](#rolling-back-issued-app-transactions)
 through step 3, stop the origin and back up the live files together. Run this
 statement by hand on the current checkout database before starting main.

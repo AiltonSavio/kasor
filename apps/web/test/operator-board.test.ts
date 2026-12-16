@@ -115,6 +115,24 @@ describe("a row of the record checked against the chain", () => {
     expect(check({ ...row, saleSignature: "sale" }, read({}), sale)).toEqual({ ok: true });
   });
 
+  it("holds a Card sold with its swap in one transaction: the buyback's USDC goes straight into the swap", () => {
+    // ADR 0017: Ana signs the sale and the swap together, so her USDC rises and falls by the same amount.
+    const POOL = "Poo1555555555555555555555555555555555555555";
+    const withSwap = read({
+      signers: [ANA, VAULT],
+      usdcChange: { [VAULT]: -21_000_000n, [POOL]: 21_000_000n },
+    });
+    expect(check({ ...row, saleSignature: "sale" }, read({}), withSwap)).toEqual({ ok: true });
+    const nobodyPaid = read({
+      signers: [ANA, VAULT],
+      usdcChange: { [POOL]: 21_000_000n, [ANA]: -21_000_000n },
+    });
+    expect(check({ ...row, saleSignature: "sale" }, read({}), nobodyPaid)).toEqual({
+      ok: false,
+      fault: "the sale was not paid by the vault's buyback",
+    });
+  });
+
   it("names the fault of a payment the chain does not bear out", () => {
     const faults = [
       check(row, undefined),
@@ -286,9 +304,23 @@ describe("what became of a payout that was sent", () => {
     );
   });
 
+  // The older payment the RPC must still show before an unseen payout is called dead.
+  const witness = "older-payment";
+  const finalized = { confirmationStatus: "finalized", err: null };
+  const withHistory = (statuses: ChainStatus[], height: bigint) => {
+    const c = chain(statuses, height);
+    return { ...c, status: async (sig: string) => (sig === witness ? finalized : c.status()) };
+  };
+
   it("stays open while unseen until the finalized height has passed its last valid block", async () => {
-    expect(await payoutFate(sent, chain([null], 100n))).toBe("open");
-    expect(await payoutFate(sent, chain([null], 101n))).toBe("never");
+    expect(await payoutFate(sent, withHistory([null], 100n), witness)).toBe("open");
+    expect(await payoutFate(sent, withHistory([null], 101n), witness)).toBe("never");
+  });
+
+  it("stays open while unseen when the RPC cannot show an older finalized payment either", async () => {
+    // A node that keeps no history answers null for every old signature: a payout that landed would look dead.
+    expect(await payoutFate(sent, chain([null], 101n), witness)).toBe("open");
+    expect(await payoutFate(sent, chain([null], 101n))).toBe("open");
   });
 
   it("is not called dead when it shows up on the read after its blockhash expired", async () => {

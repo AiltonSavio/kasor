@@ -23,6 +23,8 @@ type Deps = Pick<CheckoutDeps, "store" | "now"> & {
   lending?: boolean;
   blocked?: () => string[];
   delivered: Delivery;
+  /** An owner's whole share by the operator's record (ADR 0018), in USDC base units: what payouts are made from. */
+  earnedBy: (owner: string) => Promise<bigint>;
 };
 type Page = { id: string; owner: string; mint: string; revision: number; draft: string; live: string | null };
 const reply = (body: unknown, status = 200) =>
@@ -118,7 +120,9 @@ export function openCommunity(deps: Deps) {
             },
           ];
         });
-        return reply({ pages, paid: String(deps.store.paidTo(publisher)) });
+        const paid = deps.store.paidTo(publisher);
+        const earned = await deps.earnedBy(publisher);
+        return reply({ pages, paid: String(paid), owed: String(earned > paid ? earned - paid : 0n) });
       }
       const viewer = url.searchParams.get("wallet");
       if (viewer !== null) {

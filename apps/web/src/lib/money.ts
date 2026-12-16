@@ -38,6 +38,13 @@ export function formatExact(baseUnits: bigint): string {
   return `${fraction ? `${grouped}.${fraction}` : grouped} USDC`;
 }
 
+/** Dollars to the base unit, for a partner's share: $0.125 stays $0.125, and a whole cent reads as cents ($0.25). */
+export function formatShareDollars(baseUnits: bigint): string {
+  return baseUnits % CENT === 0n
+    ? formatCents(baseUnits)
+    : `$${formatExact(baseUnits).slice(0, -" USDC".length)}`;
+}
+
 export function parseUsdc(text: string): bigint {
   const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(text.trim());
   if (!match) throw new Error(`Not a USDC amount: ${text}`);

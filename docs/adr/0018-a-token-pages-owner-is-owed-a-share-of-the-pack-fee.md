@@ -28,8 +28,8 @@ directly for a token, with no published page, owes nobody. The rate is one const
 the App's.
 
 **The record stands.** The rate and the owner are written with the reservation, so unpublishing the page, editing it
-or a new owner taking it over changes nothing already recorded. An owner who rips from their own page is owed their
-share like anyone's rip: it is part of Kasor's fee, never more than it.
+or a new owner taking it over changes nothing already recorded. The share is part of Kasor's fee, never more than it.
+An owner who rips from their own page is owed nothing for that Pack (ADR 0019, decided 2026-12-15).
 
 **Per reserved pack, not per session.** A session whose pack expired may reserve another, and the first may still be
 paid late. The fee is kept on each row of `session_purchases`, so each pack owes the owner it was reserved under.

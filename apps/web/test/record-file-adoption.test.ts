@@ -49,6 +49,7 @@ function pages(network: Network) {
       origins: ["https://kasor.test"],
       now: Date.now,
       delivered: () => undefined,
+      earnedBy: async () => 0n,
     });
   } finally {
     store.close();

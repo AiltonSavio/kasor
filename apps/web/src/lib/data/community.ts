@@ -60,8 +60,11 @@ export type SavedPage = {
   owned?: Owned;
   published?: Published;
 };
-/** `paid` is what Kasor has paid this wallet of its share so far, in USDC base units. */
-type PageList = { pages: SavedPage[]; paid?: string };
+/**
+ * `paid` is what Kasor has paid this wallet of its share so far, and `owed` what it still owes, both in USDC base units
+ * and both by the operator's record.
+ */
+type PageList = { pages: SavedPage[]; paid?: string; owed?: string };
 const communityKey = (address: string, action: string, ...details: unknown[]) =>
   walletRead(address, "community", action, ...details);
 /** Where a wallet's saved pages are kept once it signed for them. */
@@ -127,6 +130,7 @@ export function useCreatorLists(wallet: AppWallet | undefined, fixture: boolean)
   return {
     pages,
     paid: BigInt(published.data?.paid ?? 0),
+    owed: BigInt(published.data?.owed ?? 0),
     held: !!held,
     failed: !held && signed.isError && !signed.isFetching,
     retry: () => signed.refetch(),

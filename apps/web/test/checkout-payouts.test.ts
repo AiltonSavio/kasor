@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { operatorReply, type PaidPurchase } from "@/server/checkout/operator";
 import { MEMO_PROGRAM, PAYOUT_MEMO, payoutFromTransaction, payoutReply } from "@/server/checkout/payouts";
 import { recordReply } from "@/server/checkout/record";
-import { openCheckoutStore } from "@/server/checkout/store";
+import { openCheckoutStore, validateCheckout } from "@/server/checkout/store";
 import { backup } from "./helpers/recordBackups";
 
 // Kasor owes Ben $0.75 and Carla $0.25. The operator signs one transaction from Kasor's wallet that pays both and
@@ -318,5 +318,29 @@ describe("a version 7 checkout file opened by version 8", () => {
     const reopened = new DatabaseSync(file);
     expect(reopened.prepare("PRAGMA user_version").get()).toEqual({ user_version: 8 });
     reopened.close();
+  });
+
+  it("rolls back to the version 7 build by dropping the two tables, and gets its rows back going forward", () => {
+    const store = openCheckoutStore({ file, network: "devnet" });
+    store.recordPayout(SIG, [{ payee: BEN, amount: 125_000n }], 7n, T0);
+    store.setBlocked(BEN, true, T0);
+    store.close();
+    // The README's rollback: keep the rows, drop the two tables, write version 7.
+    const db = new DatabaseSync(file);
+    const payouts = db.prepare("SELECT * FROM payouts").all();
+    const blocked = db.prepare("SELECT * FROM blocked").all();
+    db.exec("DROP TABLE payouts; DROP TABLE blocked; PRAGMA user_version = 7;");
+    expect(() => validateCheckout(db, 7)).not.toThrow();
+    db.close();
+    // Going forward recreates them empty; the kept rows go back in.
+    openCheckoutStore({ file, network: "devnet" }).close();
+    const back = new DatabaseSync(file);
+    for (const r of payouts)
+      back.prepare("INSERT INTO payouts VALUES (?, ?, ?, ?, ?, ?)").run(...Object.values(r));
+    for (const r of blocked) back.prepare("INSERT INTO blocked VALUES (?, ?, ?)").run(...Object.values(r));
+    back.close();
+    const forward = openCheckoutStore({ file, network: "devnet" });
+    expect([forward.paidTo(BEN), forward.blocked()]).toEqual([125_000n, [BEN]]);
+    forward.close();
   });
 });

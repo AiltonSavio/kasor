@@ -14,6 +14,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  rmSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
@@ -72,8 +73,8 @@ const chain = {
 };
 
 // One board for one state folder: two would each plan from a journal the other is writing.
+// The lock file is created exclusively, so two boards started at once cannot both take it.
 const LOCK = join(STATE, "board.pid");
-const holder = existsSync(LOCK) ? Number(readFileSync(LOCK, "utf8")) : 0;
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
@@ -82,11 +83,21 @@ const alive = (pid: number) => {
     return false;
   }
 };
-if (holder && holder !== process.pid && alive(holder)) {
-  console.error(`Another operator board (process ${holder}) is using ${STATE}.`);
-  process.exit(1);
+for (;;) {
+  try {
+    writeFileSync(LOCK, String(process.pid), { flag: "wx" });
+    break;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
+  const holder = Number(readFileSync(LOCK, "utf8"));
+  if (holder && alive(holder)) {
+    console.error(`Another operator board (process ${holder}) is using ${STATE}.`);
+    process.exit(1);
+  }
+  // A board that died left its lock: take it over only if no other board removed and retook it meanwhile.
+  if (Number(readFileSync(LOCK, "utf8")) === holder) rmSync(LOCK, { force: true });
 }
-writeFileSync(LOCK, String(process.pid));
 
 /** Planning, building and sending run one at a time, so no round is built from a record another round is changing. */
 let turn: Promise<unknown> = Promise.resolve();
@@ -183,7 +194,10 @@ async function faultsOf(rows: OwnerRipRecord[]): Promise<Map<string, string>> {
  * Payouts sent from this board the server has not recorded. One finalized is reported again; one that can never pay is
  * dropped; anything else stays open, and its wallets are not paid again. `reported` says the server's record changed.
  */
-async function unsettled(recorded: Set<string>): Promise<{ open: Sent[]; reported: boolean }> {
+async function unsettled(
+  recorded: Set<string>,
+  witness: string | undefined,
+): Promise<{ open: Sent[]; reported: boolean }> {
   const open: Sent[] = [];
   let reported = false;
   for (const s of sent()) {
@@ -191,6 +205,7 @@ async function unsettled(recorded: Set<string>): Promise<{ open: Sent[]; reporte
     const fate = await payoutFate(
       { signature: s.signature, lastValidBlockHeight: BigInt(s.lastValidBlockHeight) },
       chain,
+      witness,
     );
     if (fate === "never") {
       markDead(s.signature);
@@ -230,12 +245,14 @@ async function board(payer?: string) {
       );
     return { ...record.body, ...feed.body };
   };
+  // The oldest payment in the record: an RPC that cannot show it cannot be trusted to say a payout never landed.
+  const witnessOf = (r: Record_) => r.ownerRips.at(-1)?.paymentSignature ?? undefined;
   let now = await read();
-  let settling = await unsettled(new Set(now.payouts.map((p) => p.signature)));
+  let settling = await unsettled(new Set(now.payouts.map((p) => p.signature)), witnessOf(now));
   // A payout just reported changed what the server has recorded as paid: plan from the record as it now stands.
   if (settling.reported) {
     now = await read();
-    settling = await unsettled(new Set(now.payouts.map((p) => p.signature)));
+    settling = await unsettled(new Set(now.payouts.map((p) => p.signature)), witnessOf(now));
   }
   const { ownerRips, payouts, paid, owed: owedApps, sales, pages, blocked } = now;
   const inFlight = settling.open;
@@ -274,7 +291,7 @@ async function board(payer?: string) {
         switchedOff:
           off.has(wallet) ||
           rows.some((r) => off.has(r.page)) ||
-          pages.some((p) => p.owner === wallet && off.has(p.mint)),
+          pages.some((p) => p.owner === wallet && (off.has(p.id) || off.has(p.mint))),
         pages: [...byPage].map(([id, p]) => ({
           id,
           title: nameOf(id),

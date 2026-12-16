@@ -41,11 +41,12 @@ second wallet gets around it, and which page a buyer came from is never on chain
 (`POST /api/internal/operator { target, blocked }`: a page, an owner's wallet or a token's mint) closes a page and
 leaves its owner out of payouts.
 
-## Schema version 6
+## Schema version 8
 
 Two tables are added and nothing else changes: `payouts` (one row for each wallet a payout transaction paid) and
-`blocked`. The build before this one refuses a version-6 file; the copy at `<file>.v5.bak` is the way back until the
-first write.
+`blocked`. The step from version 7 takes a copy at `<file>.v7.<UTC time>.bak` first, as every step of the checkout
+file does (ADR 0016). The version 7 build refuses a version-8 file; the way back keeps the two tables' rows, drops the
+tables and writes version 7 (`apps/web/README.md`), so a later return to version 8 loses no payout.
 
 ## Consequences
 
