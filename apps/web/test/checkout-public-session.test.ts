@@ -101,6 +101,25 @@ describe("paying for a Pack in Ana's checkout", () => {
     expect(await read(id)).toMatchObject({ state: "revealed", card: delivered });
   });
 
+  it("says why a paid Pack has not opened and when the money comes back, from the purchase record", async () => {
+    const { id } = await openFor();
+    await reserve(id, "pokemon_25", "p1");
+    const stuck = { kind: "not-covered" as const, tryUntil: T0 + 7_200_000, refundBy: T0 + 11_400_000 };
+    w.purchases.set("p1", purchase({ payment: "paid", hold: "used", signature: "Pay1", stuck }));
+    expect(await read(id)).toMatchObject({ state: "paid", pack: { signature: "Pay1" }, stuck });
+    expect(ok(await sessions.ofWallet(ANA)).sessions[0]).toMatchObject({ id, stuck });
+    w.purchases.set("p1", purchase({ payment: "paid", hold: "used", card: delivered }));
+    expect(await read(id)).not.toHaveProperty("stuck");
+  });
+
+  it("names a refunded Pack's refund instead of opening it again", async () => {
+    const { id } = await openFor();
+    await reserve(id, "pokemon_25", "p1");
+    const stuck = { kind: "refunded" as const, refund: "Refund1" };
+    w.purchases.set("p1", purchase({ payment: "paid", hold: "used", signature: "Pay1", stuck }));
+    expect(await read(id)).toMatchObject({ state: "paid", stuck });
+  });
+
   it("keeps a reloaded checkout off Pay until a live hold is resolved", async () => {
     const { id } = await openFor();
     await reserve(id, "pokemon_25", "only");
@@ -417,7 +436,8 @@ describe("a Card remembers the token page it was bought through", () => {
     const page = "b".repeat(32);
     sessions = createCheckoutSessions({
       ...depsOf(),
-      published: () => ({ revision: 2, mint: FROG, packs: ["pokemon_25"], owner: BEN }),
+      published: () => ({ revision: 2, mint: FROG, packs: ["pokemon_25"] }),
+      owedOwner: async () => BEN,
     });
     const body = await sessions.openPublic({
       wallet: ANA,
@@ -508,7 +528,8 @@ describe("Ana's Cards remember the token page their Pack came from", () => {
     const page = "b".repeat(32);
     sessions = createCheckoutSessions({
       ...depsOf(),
-      published: () => ({ revision: 2, mint: FROG, packs: ["pokemon_25"], owner: BEN }),
+      published: () => ({ revision: 2, mint: FROG, packs: ["pokemon_25"] }),
+      owedOwner: async () => BEN,
     });
     const body = await sessions.openPublic({
       wallet: ANA,
@@ -634,7 +655,8 @@ it("a reserved payment finishes through reset and the same receipt survives Keep
   const page = "a".repeat(32);
   sessions = createCheckoutSessions({
     ...depsOf(),
-    published: () => (live ? { revision: 4, mint: FROG, packs: ["pokemon_25"], owner: BEN } : undefined),
+    published: () => (live ? { revision: 4, mint: FROG, packs: ["pokemon_25"] } : undefined),
+    owedOwner: async () => (live ? BEN : undefined),
   });
   const body = await sessions.openPublic({
     wallet: ANA,

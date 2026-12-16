@@ -101,7 +101,7 @@ it("counts each delivered Purchase by its reservation date and its verified conv
 it("shows the owner what the page earned: their share of each pack and each Card sold, not one owed to an earlier owner", async () => {
   const { service, act, store, now, delivered } = fixture();
   const { id } = await (await act({ action: "publish", draft })).json();
-  expect(service.ownerOf(id)).toBe(address(ben));
+  expect(await service.owedOwner(id)).toBe(address(ben));
   for (const [purchase, owner] of [
     ["mine", address(ben)],
     ["theirs", address(ana)],
@@ -148,7 +148,7 @@ it("shows the owner what the page earned: their share of each pack and each Card
   });
   expect((await act({ action: "report", id, from: "2026-12-12", to: "2026-12-12" }, ana)).status).toBe(403);
   await act({ action: "unpublish", id, revision: 1 });
-  expect(service.ownerOf(id)).toBeUndefined();
+  expect(await service.owedOwner(id)).toBeUndefined();
 });
 it("only the buying wallet can resume a public session on another device", async () => {
   const { act, store, now } = fixture();
@@ -553,7 +553,7 @@ it("rechecks access without another signature and never exposes a staged change"
         new Request(`https://kasor.test/api/checkout/pages?wallet=${address(ana)}&mint=${draft.mint}`),
       )
     ).json();
-  expect(await get()).toEqual({ verified: false });
+  expect(await get()).toMatchObject({ verified: false, refusal: { reason: "not-controller" } });
   owner = address(ana);
   expect(await get()).toMatchObject({
     verified: true,
@@ -601,7 +601,7 @@ it("lists only live snapshots and the five public totals by wallet without signi
   const read = (owner: string) =>
     service.handle(new Request(`https://kasor.test/api/checkout/pages?publishedBy=${owner}`));
   expect((await read("bad")).status).toBe(400);
-  expect(await (await read(address(ana))).json()).toEqual({ pages: [] });
+  expect(await (await read(address(ana))).json()).toEqual({ pages: [], paid: "0", owed: "0" });
   const result = await (await read(address(ben))).json();
   expect(result.pages).toHaveLength(1);
   expect(result.pages[0]).toMatchObject({
@@ -613,5 +613,16 @@ it("lists only live snapshots and the five public totals by wallet without signi
   expect(result.pages[0].stats).toEqual({ visits: 1, packs: 0, buyers: 0, volume: "0", earned: "0" });
   expect(JSON.stringify(result)).not.toMatch(/Secret edit|Private draft|owned/);
   await act({ action: "unpublish", id, revision: edit.revision });
-  expect(await (await read(address(ben))).json()).toEqual({ pages: [] });
+  expect(await (await read(address(ben))).json()).toEqual({ pages: [], paid: "0", owed: "0" });
+});
+
+it("tells an owner what Kasor still owes them: their share by the operator's record, less what Kasor has paid", async () => {
+  // Ben earned $0.125 on each of three rips from his page and was paid for one.
+  const { service, store, earned } = fixture();
+  earned.set(address(ben), 375_000n);
+  store.recordPayout("PayoutSig", [{ payee: address(ben), amount: 125_000n }], 1n, 1);
+  const read = async (owner: string) =>
+    (await service.handle(new Request(`https://kasor.test/api/checkout/pages?publishedBy=${owner}`))).json();
+  expect(await read(address(ben))).toEqual({ pages: [], paid: "125000", owed: "250000" });
+  expect(await read(address(ana))).toEqual({ pages: [], paid: "0", owed: "0" });
 });

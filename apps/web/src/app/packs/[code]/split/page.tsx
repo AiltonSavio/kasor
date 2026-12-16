@@ -13,13 +13,13 @@ export default async function Page({
   params: Promise<{ code: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  if (!supportsTokenSplit(NETWORK)) redirect(HOME);
   const { code } = await params;
   const query = await searchParams;
   if (typeof query.token !== "string" || mintProblem(query)) redirect(HOME);
   const mint = query.token;
   const page = await canonicalPage(mint);
   if (
-    !supportsTokenSplit(NETWORK) ||
     !page?.draft.actions?.split ||
     !page.draft.packs.includes(code) ||
     query.design !== `${page.id}.${page.revision}` ||

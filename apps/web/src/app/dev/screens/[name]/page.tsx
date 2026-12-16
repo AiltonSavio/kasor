@@ -20,6 +20,7 @@ import { ShareCardButton } from "@/components/ShareCardButton";
 import { SiteHeader } from "@/components/SiteHeader";
 import { TokenPaySheet } from "@/components/TokenPaySheet";
 import { TradeTicket } from "@/components/TradeTicket";
+import { useHidden } from "@/components/useHidden";
 import { YoursBanner } from "@/components/YoursBanner";
 import { YoursCollection } from "@/components/YoursCollection";
 import { SPEC_LIMITS } from "@/lib/borrow";
@@ -132,6 +133,7 @@ function ownedInEveryState(now: Date): OwnedRow[] {
 export default function Page({ params }: { params: Promise<{ name: string }> }) {
   const { name } = use(params);
   if (process.env.NODE_ENV === "production") notFound();
+  const hidden = useHidden();
   const router = useRouter();
   const rip = useRip();
   const search = useSearchParams();
@@ -145,7 +147,13 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       fields.scrollTop = heading.getBoundingClientRect().top - fields.getBoundingClientRect().top;
   }, [mounted, name]);
   if (!mounted) return null;
-  if (isSplitFixture(name)) return <SplitFixture name={name} />;
+  if (isSplitFixture(name)) {
+    if (hidden.includes("split")) notFound();
+    return <SplitFixture name={name} />;
+  }
+  if (name === "ticket" && hidden.includes("perps")) notFound();
+  if (name === "held" && hidden.includes("borrow")) notFound();
+  const lending = !hidden.includes("borrow");
   if (isRibbonFixture(name)) return <RibbonFixture name={name} />;
   if (["your-pages", "your-pages-one", "your-pages-empty", "your-pages-declined"].includes(name))
     return (
@@ -162,6 +170,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       "creator-loading",
       "creator-empty",
       "creator-denied",
+      "creator-squads",
       "creator-failed",
     ].includes(name)
   )
@@ -284,7 +293,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           pack={pack}
           canAct
           onSell={() => {}}
-          lending={{ borrow: true, ripAgain: true }}
+          lending={{ borrow: lending, ripAgain: lending }}
           onBorrow={() => {}}
           onKeep={() => router.push("/cards")}
           justRipped={search.has("ripped")}
@@ -300,7 +309,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           pack={pack}
           canAct
           onSell={() => {}}
-          lending={{ borrow: true, ripAgain: true }}
+          lending={{ borrow: lending, ripAgain: lending }}
           onBorrow={() => {}}
         />
       </InspectionFixture>

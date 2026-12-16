@@ -3,6 +3,8 @@
 import { notFound } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { TokenPaySheet } from "@/components/TokenPaySheet";
+import { NETWORK } from "@/lib/config";
+import { networkHides } from "@/lib/hidden";
 import type { SheetState } from "@/lib/tokenPay";
 import { forfeitWorld } from "../../../../../test/fixtures/loan-worlds";
 import { STATES as TOKEN_PAY } from "../../../../../test/fixtures/token-pay";
@@ -49,7 +51,7 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
   }, []);
   if (!mounted) return null;
   const world = forfeitWorld(state, Date.now());
-  if (!world) notFound();
+  if (!world || (world.trade && networkHides(NETWORK, "perps"))) notFound();
   return (
     <>
       {repaySheet(state)}

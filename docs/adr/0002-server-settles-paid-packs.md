@@ -16,7 +16,7 @@ The record is one SQLite file per network (`node:sqlite`), opened in exclusive m
 
 ## Consequences
 
-- A server with no `PURCHASE_DB_FILE` sells no packs (`503 PACKS_PAUSED`); Cards can still be sold. Mainnet also needs `PURCHASE_RPC_URL`, a second independent `PURCHASE_RPC_URL_2`, `PURCHASE_BACKUP_DIR`, and a captured treasury account in `PACK_TEMPLATES` (empty until the first mainnet pack is captured and reviewed).
+- A server with no `PURCHASE_DB_FILE` sells no packs (`503 PACKS_PAUSED`); Cards can still be sold. Mainnet also needs `PURCHASE_RPC_URL`, a second independent `PURCHASE_RPC_URL_2`, and `PURCHASE_BACKUP_DIR`. The account a mainnet pack must pay, in `PACK_TEMPLATES`, is read from real finalized mainnet pack payments (`apps/web/test/fixtures/mainnet-pack-cycles.json`).
 - "Nothing was paid" is said only when a complete run of finalized blocks shows the payment did not land and cannot: about 190 RPC requests per provider, a few seconds on a paid RPC, minutes on a public one. Until then the wallet cannot buy another pack. If no proof is possible, a person must look.
 - A stranger who knows a wallet's address can read that it has a pack opening and which Card it gave. Reads are not signed, so a new device needs no wallet prompt to see the Card.
 - Collector Crypt gives no promise that a repeated `openPack` awards once. It did in every case we tried on devnet; the server waits 30 seconds before repeating a call it never heard back from.
@@ -45,6 +45,29 @@ file and network. No SQL is needed. That build refreshes its triggers and ignore
 the stamp, so verify the configured network even for an empty file. Keep the
 current file. Restoring the snapshot could discard payments accepted since
 adoption. Restarting the current build checks the stamp and rows again.
+
+## Version 2: the open refusal
+
+Version 2 adds `purchases.open_refusal`: what Collector Crypt's last open answer refused
+with (`PACK_NOT_COVERED`, the machine is out of cards), so the buyer is told why the Pack
+has not opened. Opening a version 1 file adopts it as above, then saves another snapshot
+at `<file>.v1.<UTC timestamp>.bak` and adds the column. A new file is made the same way,
+so both have the same schema.
+
+A version 1 build refuses a version 2 file. To roll back, stop the server, back up the
+live file and run, in one transaction with a client that stops on the first error
+(`sqlite3 -bail`):
+
+```sql
+BEGIN EXCLUSIVE;
+ALTER TABLE purchases DROP COLUMN open_refusal;
+PRAGMA user_version = 1;
+COMMIT;
+```
+
+Then start the previous build. Run apart, a crash between the two statements leaves a
+file neither build opens. Only the refusals are lost: a Pack still
+out of cards shows as opening until its two hours end, then as not opened.
 
 ## How to verify
 

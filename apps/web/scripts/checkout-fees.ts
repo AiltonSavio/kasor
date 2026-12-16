@@ -1,6 +1,6 @@
 // The fee record of the pack checkout: every paid rip through an app's checkout, with its pack, Kasor's Pack Fee and the
 // app's share (half of it), and each app's total; then every paid, delivered pack reserved from a published token page,
-// with its owner's share (half the Pack Fee) by owner and page. Shares are paid by hand from it. It asks the running server, which
+// with its owner's share (half the Pack Fee) by owner and page. Shares are paid from the operator board (scripts/operator-board.ts). It asks the running server, which
 // alone can read the purchase records, with the key that server was given as CHECKOUT_RECORD_KEY.
 //   KASOR_URL=http://localhost:<the server's port> CHECKOUT_RECORD_KEY=<key> \
 //     pnpm exec tsx scripts/checkout-fees.ts [--app <id>] [--owner <wallet>] [--from 2026-12-01] [--to 2027-01-01] [--json]

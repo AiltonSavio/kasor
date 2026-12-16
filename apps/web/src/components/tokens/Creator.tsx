@@ -6,6 +6,7 @@ import { shortAddress } from "@/lib/accountMenu";
 import { appearanceRead } from "@/lib/data/appearance";
 import {
   type Access,
+  accessWords,
   checkAccess,
   clearPublishedDraft,
   creatorRequest,
@@ -15,7 +16,7 @@ import {
   useCreatorLists,
 } from "@/lib/data/community";
 import { packListRead } from "@/lib/data/packs";
-import { formatCents } from "@/lib/money";
+import { formatCents, formatShareDollars } from "@/lib/money";
 import { accentFor } from "@/lib/packs";
 import { CREATOR_PAGES } from "@/lib/routes";
 import { tokenSeal } from "@/lib/tokenMedallion";
@@ -112,7 +113,7 @@ export function MyPages({
           else if (result === "failed") {
             setMessage("Couldn't check access");
             setRetry(row);
-          } else setMessage("This wallet doesn't own this token.");
+          } else setMessage(accessWords(result));
         })
         .finally(() => setChecking(false));
     }
@@ -127,6 +128,17 @@ export function MyPages({
           </Button>
         )}
       </div>
+      {(list.owed > 0n || list.paid > 0n) && (
+        <p className="paid-so-far">
+          {[
+            list.owed > 0n && `Kasor owes you ${formatShareDollars(list.owed)}.`,
+            list.paid > 0n &&
+              `${list.owed > 0n ? "It" : "Kasor"} has paid you ${formatShareDollars(list.paid)} so far.`,
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        </p>
+      )}
       {list.publicError && <p role="status">Couldn't load published tokens.</p>}
       {list.failed && (
         <p className="draft-signin">
@@ -197,7 +209,7 @@ function TokenCard({
   const draft = page.published?.draft ?? owned?.draft;
   const { data: packs } = useQuery({ ...packListRead(), enabled: !!draft && !fixture });
   const pack = packs?.find((p) => draft?.packs.includes(p.code));
-  const seal = tokenSeal(data?.image, data?.symbol, draft);
+  const seal = tokenSeal(data, draft);
   return (
     <li className="token-card" data-live={live}>
       <div className="token-card-info">
@@ -218,7 +230,7 @@ function TokenCard({
               ["Buyers", stats?.buyers ?? 0],
               ["Packs sold", stats?.packs ?? 0],
               ["Volume", formatCents(BigInt(stats?.volume ?? 0))],
-              ["Earned", formatCents(BigInt(stats?.earned ?? 0))],
+              ["Earned", formatShareDollars(BigInt(stats?.earned ?? 0))],
             ].map(([title, value]) => (
               <div key={title}>
                 <dt>{title}</dt>

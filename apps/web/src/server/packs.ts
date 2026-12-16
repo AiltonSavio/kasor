@@ -1,6 +1,14 @@
-import { CC_API, NETWORK, type Network, PROBE_ADDRESS } from "../lib/config";
+import { NETWORK, type Network, PROBE_ADDRESS } from "../lib/config";
 import type { CoreVerdict } from "../lib/coreShare";
-import { listableMachines, offeredPacks, type Pack, packMix, packPolicy } from "../lib/packs";
+import { networkHides } from "../lib/hidden";
+import {
+  listableMachines,
+  listableOwnMachines,
+  offeredPacks,
+  type Pack,
+  packMix,
+  packPolicy,
+} from "../lib/packs";
 import { attestorCapabilities } from "./attestor";
 import { sharedObjects } from "./host";
 import { type Limiter, machineVerdict, probeLimiter } from "./packCards";
@@ -15,6 +23,7 @@ import {
   startingProbes,
 } from "./probeStore";
 import { type StockSource, stockSource } from "./stockSource";
+import { vaultApi } from "./vaultApi";
 
 let cache: Map<string, Probe> = startingProbes(NETWORK);
 let persist = NETWORK === "devnet";
@@ -37,7 +46,7 @@ export async function probeMachine(
 ): Promise<boolean | undefined> {
   try {
     await limiter.acquire(maxWaitMs);
-    const res = await fetchFn(`${CC_API}/api/generatePack`, {
+    const res = await vaultApi({ fetchFn })("/api/generatePack", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ playerAddress: PROBE_ADDRESS, packType: code, turbo: false }),
@@ -59,7 +68,7 @@ export async function probeMachine(
 
 export async function readClosed(fetchFn: typeof fetch = fetch): Promise<Set<string> | undefined> {
   try {
-    const res = await fetchFn(`${CC_API}/api/status`, { cache: "no-store" });
+    const res = await vaultApi({ fetchFn })("/api/status", { cache: "no-store" });
     if (!res.ok) return undefined;
     const body = (await res.json()) as { gachas?: { code?: unknown; status?: unknown }[] };
     if (!Array.isArray(body.gachas)) return undefined;
@@ -94,11 +103,15 @@ export async function evaluatePacks(
   const shared = policy.probe ? (options.probes ?? (() => sharedObjects()?.probes))() : undefined;
   if (shared) learn(options.requireStatus ? await shared.read() : await shared.read().catch(() => undefined));
   const fetchFn = options.fetchFn ?? fetch;
-  const res = await fetchFn(`${CC_API}/api/machines`, { cache: "no-store" });
+  const own = policy.machines === "own";
+  const res = await vaultApi({ fetchFn, network })(own ? "/api/v1/machines" : "/api/machines", {
+    cache: "no-store",
+  });
   if (!res.ok) throw new Error(`The vault's machine list answered ${res.status}`);
   const body = await res.json();
   const stock = options.stock ?? (await stockSource());
-  const list = listableMachines(body, network, (code) => stock.stock(code));
+  const stockOf = (code: string) => stock.stock(code);
+  const list = own ? listableOwnMachines(body, stockOf) : listableMachines(body, network, stockOf);
   let capabilities: ReturnType<typeof attestorCapabilities> | undefined;
   const verdictOf =
     options.coreVerdict ??
@@ -124,13 +137,14 @@ export async function evaluatePacks(
             )
           );
         });
-  const closed = await readClosed(fetchFn);
+  // The vault's open switch covers its own machines; ours say whether they sell in their own list.
+  const closed = own ? new Set<string>() : await readClosed(fetchFn);
   const verdicts = new Map<string, CoreVerdict>();
   if (!closed && options.requireStatus) throw new Error("The vault's machine status is unavailable");
   let complete = true;
   const rippable = new Set<string>();
   const check = async (pack: Pack) => {
-    const verdict = await verdictOf(pack);
+    const verdict = networkHides(network, "borrow") ? EVERY_CARD : await verdictOf(pack);
     if (verdict === undefined || verdict.shown === undefined) {
       if (options.requireStatus) console.warn("Pack eligibility unavailable", pack.code);
       complete = false;
@@ -202,10 +216,10 @@ type CachedList = {
 };
 const FRESH_MS = 60_000;
 
-/** A pack this server takes as handed over whatever it can lend against: it is the screens' list that is about lending. */
+/** No standard restriction or share estimate when listing every open Pack. */
 const EVERY_CARD: CoreVerdict = { shown: true, method: "unknown" };
 
-/** The packs the screens show: those whose Cards Kasor can lend against. */
+/** The screens apply the lending requirement only where Borrow is offered. */
 const lending: CachedList = { over: {} };
 /** Every pack that is open, for the server's own work (Pack Split, the price of a paid pack). */
 const open: CachedList = { over: { coreVerdict: async () => EVERY_CARD } };

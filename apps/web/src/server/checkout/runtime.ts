@@ -2,19 +2,26 @@ import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import { address, getTransactionDecoder } from "@solana/kit";
-import { CC_API, NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
+import { NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
+import { networkHides } from "@/lib/hidden";
 import { quoteBuy, swapsOn, swapTransaction } from "@/lib/tokenSwap";
 import { type CoinGecko, coinGeckoKeys, createCoinGecko } from "@/server/coingecko";
 import { readDepositQuote } from "@/server/depositQuote";
 import { jsonRpc } from "@/server/purchases/clients";
 import { PACK_TEMPLATES, purchaseStore } from "@/server/purchases/runtime";
+import { stuckOf } from "@/server/purchases/service";
 import { effectiveHold, HOLD_MS, type PurchaseStore } from "@/server/purchases/store";
+import { READ_TX } from "@/server/readTx";
 import { openCommunity } from "@/server/tokenPack/community";
 import { packsOnSale } from "@/server/tokenPack/runtime";
+import { vaultApi } from "@/server/vaultApi";
+import { runningSaleAllowance } from "../saleAllowanceRuntime";
 import { type CheckoutApp, readAppsFile } from "./apps";
 import { createDemoRoutes } from "./demo";
 import { settleAttempt } from "./issuedTransaction";
 import { solCheck } from "./issueFunds";
+import { operatorReply } from "./operator";
+import { payoutFromTransaction, payoutReply } from "./payouts";
 import { recordReply } from "./record";
 import { CHECKOUT_OFF } from "./refusal";
 import {
@@ -26,29 +33,30 @@ import {
 } from "./routes";
 import { saleFromTransaction, swapFromTransaction } from "./sale";
 import { saleIssuer } from "./saleIssue";
-import { openCheckoutStore } from "./store";
+import { type CheckoutStore, openCheckoutStore } from "./store";
 
 /**
- * Collector Crypt's buyback payer per network: on devnet the gacha's fee payer, which co-signs a held Card's sale and
- * pays its USDC (seen in every sale since 2026-11). Mainnet's has not been read from a real sale yet, so no session
- * opens there until it is written here.
+ * Collector Crypt's buyback payer per network: the gacha's fee payer, which co-signs a held Card's sale and pays its
+ * USDC (devnet: every sale since 2026-11). Mainnet's is read from three finalized buybacks by other wallets
+ * (2026-12-16), each paid from the gacha wallet's USDC account `D9CE…uzQZk`:
+ * `2vZSz1FBEVRuMey9To7c1PFYue7KeFdT7NxhQNVKKVYPoxVaDANUasEZvN2zgCqrypUWSGV35LF2aLi3cnEEEfJU`,
+ * `V7B2D57YMdcVQfsSUBUaPf7fBSZ37Y4HNByrD6rak9rXduh3Vf6TUxAZvPj7G1e9x1d8yKMWD85FFUCNxXY2mDD`,
+ * `GtYPPosSZBAx1fE9LQ8h14VM86m4WVgk8FudWJZsi6Fi1hfJy49xzMetH8kMtCe6nuNQKHmL7bQpX8FhSQymFcY`
+ * (test/fixtures/mainnet-pack-cycles.json).
  */
 export const BUYBACK_PAYERS: Record<Network, readonly string[]> = {
   devnet: [PACK_TEMPLATES.devnet.feePayer],
-  mainnet: [],
+  mainnet: [PACK_TEMPLATES.mainnet.feePayer],
 };
 
 const APPS_CHECK_MS = 5000;
-/** Version 1 transactions are on mainnet (seen 2026-12-10); asking for them also returns legacy and version 0 ones. */
-export const READ_TX = {
-  encoding: "json",
-  commitment: "finalized",
-  maxSupportedTransactionVersion: 1,
-} as const;
+
 const KEY = Symbol.for("kasor.checkout");
 type Running = {
   community?: ReturnType<typeof openCommunity>;
   routes?: ReturnType<typeof createCheckoutRoutes>;
+  store?: CheckoutStore;
+  readTransaction?: (signature: string) => Promise<unknown>;
   off?: string;
 };
 const slot = globalThis as unknown as { [KEY]?: Running };
@@ -99,8 +107,9 @@ function jupiterSwaps(rpc: Rpc, env: NodeJS.ProcessEnv): CheckoutSwaps {
     network: NETWORK,
     rpc,
     saleTable: env.SALE_LOOKUP_TABLE,
+    salePaused: (price) => runningSaleAllowance(env).pauses(price),
     buybackQuote: async (seller, card) => {
-      const res = await fetch(`${CC_API}/api/buyback`, {
+      const res = await vaultApi()("/api/buyback", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ playerAddress: seller, nftAddress: card, sellerProgram: "kasor" }),
@@ -158,6 +167,7 @@ function jupiterSwaps(rpc: Rpc, env: NodeJS.ProcessEnv): CheckoutSwaps {
 function checkoutPurchase(store: PurchaseStore | undefined, id: string): CheckoutPurchase | undefined {
   const p = store?.get(id);
   if (!p) return undefined;
+  const stuck = stuckOf(p, Date.now());
   const card =
     p.card !== "none" && p.cardAddress && p.cardName && !p.resolution
       ? { address: p.cardAddress, name: p.cardName, imageUrl: p.cardImage }
@@ -173,8 +183,14 @@ function checkoutPurchase(store: PurchaseStore | undefined, id: string): Checkou
     holdUntil: p.hold === "live" && p.handedAt !== null ? p.handedAt + HOLD_MS : undefined,
     signature: p.signature,
     card,
+    ...(stuck ? { stuck } : {}),
   };
 }
+
+const blockedBySetting = (env: NodeJS.ProcessEnv) =>
+  env.TOKEN_PACK_DISABLED?.split(",")
+    .map((v) => v.trim())
+    .filter(Boolean) ?? [];
 
 /** The checkout's routes on the Node server, beside the purchase record; undefined with the reason when it is off. */
 export function checkoutRoutes(
@@ -206,13 +222,16 @@ export function checkoutRoutes(
           file: `${env.CHECKOUT_DB_FILE}.pages`,
           now: Date.now,
           store,
-          blocked: () => env.TOKEN_PACK_DISABLED?.split(",").map((v) => v.trim()) ?? [],
+          blocked: () => [...blockedBySetting(env), ...store.blocked()],
           delivered: (id) => {
             const p = purchaseStore()?.get(id);
             return p?.card === "delivered" && p.payment === "paid" && !p.resolution && p.price !== null
               ? { price: BigInt(p.price), createdAt: p.createdAt }
               : undefined;
           },
+          // The same rows the operator board pays from; the routes exist by the time a request asks.
+          earnedBy: async (owner) =>
+            (await routes.ownerRecord(owner)).reduce((sum, r) => sum + BigInt(r.share), 0n),
         });
     } catch (error) {
       console.warn(
@@ -228,10 +247,9 @@ export function checkoutRoutes(
       customized: (mint) => !!community?.current(mint),
       published: (id) => {
         const page = community?.published(id);
-        const owner = community?.ownerOf(id);
-        if (page && owner)
-          return { revision: page.revision, mint: page.draft.mint, packs: page.draft.packs, owner };
+        if (page) return { revision: page.revision, mint: page.draft.mint, packs: page.draft.packs };
       },
+      owedOwner: async (id) => community?.owedOwner(id),
       network: NETWORK,
       apps: env.CHECKOUT_APPS_FILE ? appsFrom(env.CHECKOUT_APPS_FILE) : () => [],
       store,
@@ -254,7 +272,12 @@ export function checkoutRoutes(
       chain: chainAttempts(rpc),
       packsOnSale,
     });
-    slot[KEY] = { routes, community };
+    slot[KEY] = {
+      routes,
+      community,
+      store,
+      readTransaction: (signature) => rpc("getTransaction", [signature, READ_TX]),
+    };
     return { routes };
   } catch (error) {
     return off(error instanceof Error ? error.message : "the checkout file could not be opened");
@@ -269,12 +292,55 @@ export async function handleCheckoutRecord(request: Request): Promise<Response> 
     key: process.env.CHECKOUT_RECORD_KEY,
     record: running.routes.record,
     ownerRecord: running.routes.ownerRecord,
+    payouts: slot[KEY]?.store?.payouts,
+  });
+}
+
+/** Records a payout the operator sent, read from the chain by this server. */
+export async function handleCheckoutPayout(request: Request): Promise<Response> {
+  const running = checkoutRoutes();
+  const { store, readTransaction } = slot[KEY] ?? {};
+  if ("off" in running || !store || !readTransaction)
+    return Response.json({ error: "Not found." }, { status: 404 });
+  return payoutReply(request, {
+    key: process.env.CHECKOUT_RECORD_KEY,
+    store,
+    readPayout: async (signature) =>
+      payoutFromTransaction(await readTransaction(signature), NETWORKS[NETWORK].usdcMint),
+    now: Date.now,
+  });
+}
+
+/** The operator's view of sales and pages, and the switch that turns a page, an owner or a token off. */
+export async function handleOperator(request: Request): Promise<Response> {
+  const running = checkoutRoutes();
+  const { store, community } = slot[KEY] ?? {};
+  if ("off" in running || !store) return Response.json({ error: "Not found." }, { status: 404 });
+  return operatorReply(request, {
+    key: process.env.CHECKOUT_RECORD_KEY,
+    store,
+    paid: () =>
+      (purchaseStore()?.paid() ?? []).map((p) => ({
+        id: p.id,
+        createdAt: p.createdAt,
+        wallet: p.wallet,
+        packType: p.packType,
+        price: p.price,
+        signature: p.signature,
+        delivered: p.card === "delivered" && !p.resolution,
+        resolved: !!p.resolution,
+      })),
+    pages: () => community?.pages() ?? [],
+    blockedBySetting: () => blockedBySetting(process.env),
+    now: Date.now,
   });
 }
 
 const DEMO_ROOT = "/api/checkout/demo/";
 
 export async function handleCheckout(request: Request): Promise<Response> {
+  const demo = new URL(request.url).pathname.startsWith(DEMO_ROOT);
+  if (demo && networkHides(NETWORK, "checkout")) return new Response(null, { status: 404 });
   const running = checkoutRoutes();
   // With no checkout here, no Card came from a token page: the ribbon reads that, not a refusal.
   if ("off" in running && request.method === "GET" && CARD_ORIGIN_PATH.test(new URL(request.url).pathname))
@@ -295,7 +361,7 @@ export async function handleCheckout(request: Request): Promise<Response> {
   )
     return Response.json(null, { headers: { "cache-control": "no-store" } });
   // The demo app on this site: registered like any app (CHECKOUT_DEMO_APP, default kasor-demo), its key in CHECKOUT_DEMO_KEY.
-  if (new URL(request.url).pathname.startsWith(DEMO_ROOT))
+  if (demo)
     return createDemoRoutes({
       checkout: running.routes,
       app: process.env.CHECKOUT_DEMO_APP ?? "kasor-demo",

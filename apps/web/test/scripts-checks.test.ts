@@ -120,7 +120,7 @@ it("keeps local defaults only for the non-spending modes", () => {
   const community = readScript("check-token-community.mjs");
   expect(community).toContain('const buy = process.env.BUY_DEVNET === "1"');
   expect(community).toMatch(
-    /buy\s*\?\s*requireBaseUrl\(process\.env\.BASE_URL\)\s*:\s*\(?process\.env\.BASE_URL \?\? "http:\/\/127\.0\.0\.1:3196"/,
+    /buy\s*\?\s*requireBaseUrl\(process\.env\.BASE_URL\)\s*:\s*\(?process\.env\.BASE_URL \?\? "http:\/\/localhost:3196"/,
   );
 });
 

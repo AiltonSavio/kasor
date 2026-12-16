@@ -63,3 +63,23 @@ describe("the client bundle check for the CoinGecko keys", () => {
     expect(JSON.stringify(found)).not.toContain("CG-demo-key-value-111");
   });
 });
+
+describe("the client bundle check for the partner key", () => {
+  const PARTNER = "pk-partner-value-222";
+
+  it("fails a chunk with the key's variable name, the vault's key header or the key", () => {
+    for (const source of [
+      "process.env.CC_PARTNER_KEY",
+      "process.env.CC_PARTNER_KEY_FILE",
+      'h={"x-api-key":k}',
+      'k="pk-partner-value-222"',
+    ])
+      expect(findSecrets(bundle({ "bad.js": source }), undefined, [], PARTNER), source).not.toEqual([]);
+  });
+
+  it("names the chunk and never the key", () => {
+    const found = findSecrets(bundle({ "bad.js": 'k="pk-partner-value-222"' }), undefined, [], PARTNER);
+    expect(found.map((f) => f.what)).toEqual(["the partner key"]);
+    expect(JSON.stringify(found)).not.toContain(PARTNER);
+  });
+});

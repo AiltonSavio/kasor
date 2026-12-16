@@ -1,7 +1,25 @@
-import { BUBBLEGUM_PROGRAM_ADDRESS } from "@kasor/sdk";
+import {
+  BUBBLEGUM_PROGRAM_ADDRESS,
+  MPL_CORE_PROGRAM_ADDRESS,
+  TOKEN_METADATA_PROGRAM_ADDRESS,
+} from "@kasor/sdk";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
 import { compressedCardOf } from "../purchases/delivery";
 import type { SaleRead, SwapRead } from "./routes";
+
+/** Programs that include the Card address in their accounts. */
+const CARD_PROGRAMS: readonly string[] = [MPL_CORE_PROGRAM_ADDRESS, TOKEN_METADATA_PROGRAM_ADDRESS];
+
+/** Whether the transaction moves `card` out of `wallet`: a Core or Token Metadata transfer, or a compressed one. */
+export const movesCard = (read: SaleRead, card: string, wallet: string) =>
+  read.instructions.some((ix) =>
+    ix.program === BUBBLEGUM_PROGRAM_ADDRESS
+      ? ix.compressedCard === card &&
+        ix.accounts[3] === wallet &&
+        !!ix.accounts[5] &&
+        ix.accounts[5] !== wallet
+      : CARD_PROGRAMS.includes(ix.program) && ix.accounts.includes(card),
+  );
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json | undefined =>
@@ -10,8 +28,8 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => ty
 
 type TokenBalance = { owner?: string; mint?: string; uiTokenAmount?: { amount?: string; decimals?: number } };
 
-/** The parts of `getTransaction`'s `json` answer both checks read; undefined for an empty or malformed answer. */
-function readTransaction(result: unknown) {
+/** The parts of `getTransaction`'s `json` answer every check reads; undefined for an empty or malformed answer. */
+export function readTransaction(result: unknown) {
   const tx = obj(result);
   const meta = obj(tx?.meta);
   const message = obj(obj(tx?.transaction)?.message);

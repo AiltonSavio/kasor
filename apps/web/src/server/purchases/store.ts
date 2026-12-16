@@ -1,11 +1,12 @@
 import { randomBytes } from "node:crypto";
 import type { SQLInputValue } from "node:sqlite";
 import type { Network } from "@/lib/config";
+import { OPEN_WINDOW_MS } from "@/lib/packWait";
 import { num, openRecordFile, type Row, str } from "../recordFile";
 import { purchaseFile } from "./file";
 
 export const HOLD_MS = 120_000;
-export const OVERDUE_MS = (2 * 60 + 15) * 60_000;
+export const OVERDUE_MS = OPEN_WINDOW_MS + 15 * 60_000;
 export const MAX_HOLDS = 50;
 export const OPEN_FOR_MS = 7 * 86_400_000;
 export const UNHEARD_WAIT_MS = 30_000;
@@ -74,6 +75,8 @@ export type Purchase = {
   resolution: Resolution | null;
   resolutionSignature: string | null;
   lastError: string | null;
+  /** Collector Crypt's last answer refused to open the Pack for a reason the buyer is told (`PACK_NOT_COVERED`). */
+  openRefusal: string | null;
 };
 
 export type Issued = {
@@ -183,6 +186,7 @@ function toPurchase(r: Row): Purchase {
     resolution: r.resolution as Resolution | null,
     resolutionSignature: str(r.resolution_signature),
     lastError: str(r.last_error),
+    openRefusal: str(r.open_refusal),
   };
 }
 
@@ -216,6 +220,27 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     const names = Object.keys(set);
     const sql = `UPDATE purchases SET ${names.map((k) => `${k} = ?`).join(", ")}${names.length ? ", " : ""}version = version + 1, updated_at = ?, cause = ? WHERE id = ? AND (${where})`;
     return run(sql, ...names.map((k) => set[k] as SQLInputValue), now, cause, id, ...whereParams) === 1;
+  }
+
+  /** Queues an alert about a Purchase unless one of the same event was ever queued for it: sent once, restarts included. */
+  function queueAlertOnce(
+    purchaseId: string,
+    event: string,
+    detail: Record<string, unknown>,
+    now: number,
+  ): boolean {
+    return tx(() => {
+      if (one("SELECT 1 AS x FROM pending_alerts WHERE purchase_id = ? AND event = ?", purchaseId, event))
+        return false;
+      run(
+        "INSERT INTO pending_alerts (purchase_id, event, detail, created_at) VALUES (?, ?, ?, ?)",
+        purchaseId,
+        event,
+        JSON.stringify({ purchase: purchaseId, ...detail }),
+        now,
+      );
+      return true;
+    });
   }
 
   const lapse = (now: number) => {
@@ -612,11 +637,10 @@ export function openPurchaseStore(options: { file: string; network: Network; now
           if (
             update(String(row.id), { overdue_at: now, holds_lock: 0 }, "overdue_at IS NULL", "overdue", now)
           ) {
-            const p = get(String(row.id));
-            run(
-              "INSERT INTO pending_alerts (purchase_id, event, detail, created_at) VALUES (?, 'paid-overdue', ?, ?)",
+            queueAlertOnce(
               String(row.id),
-              JSON.stringify({ purchase: String(row.id), signature: p?.signature ?? null }),
+              "paid-overdue",
+              { signature: get(String(row.id))?.signature ?? null },
               now,
             );
             count++;
@@ -625,6 +649,8 @@ export function openPurchaseStore(options: { file: string; network: Network; now
         return count;
       });
     },
+
+    queueAlertOnce,
 
     pendingAlerts(): { id: number; purchaseId: string; event: string; detail: Record<string, unknown> }[] {
       return all("SELECT * FROM pending_alerts WHERE sent_at IS NULL ORDER BY id").map((r) => ({
@@ -715,7 +741,12 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       return tx(() => update(id, { origin_slot: slot }, "origin_slot IS NULL", "origin", now));
     },
 
-    opened(id: string, outcome: { nextAt: number; error?: string; unheard?: boolean }, now: number): boolean {
+    /** `refusal`: what the answer refused with, null when it refused nothing; left out when no answer was read. */
+    opened(
+      id: string,
+      outcome: { nextAt: number; error?: string; unheard?: boolean; refusal?: string | null },
+      now: number,
+    ): boolean {
       return tx(() => {
         const p = get(id);
         if (!p) return false;
@@ -726,6 +757,7 @@ export function openPurchaseStore(options: { file: string; network: Network; now
             open_next_at: outcome.nextAt,
             open_inflight_at: outcome.unheard ? p.openInflightAt : null,
             last_error: outcome.error ?? p.lastError,
+            open_refusal: outcome.refusal === undefined ? p.openRefusal : outcome.refusal,
           },
           "1 = 1",
           "open-try",
@@ -782,6 +814,11 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     },
 
     count: () => Number(one("SELECT count(*) AS c FROM purchases")?.c ?? 0),
+
+    /** Every pack paid for, oldest first: the operator's sales. */
+    paid(): Purchase[] {
+      return all("SELECT * FROM purchases WHERE payment = 'paid' ORDER BY created_at, rowid").map(toPurchase);
+    },
 
     startedSince(since: number): number {
       return Number(one("SELECT count(*) AS c FROM purchases WHERE created_at >= ?", since)?.c ?? 0);

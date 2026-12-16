@@ -1,3 +1,5 @@
+import { NETWORK } from "@/lib/config";
+import { networkHides } from "@/lib/hidden";
 import { attestBody } from "@/server/attestBody";
 import { type PreflightInput, preflight } from "@/server/attestor";
 import { limitMessage, sharedLimiter } from "@/server/limiter";
@@ -17,6 +19,7 @@ const refused = (retryAfterSecs: number) =>
   );
 
 export async function POST(request: Request) {
+  if (networkHides(NETWORK, "borrow")) return new Response(null, { status: 404 });
   const byIp = await perIp.hit(visitorAddress(request));
   if (!byIp.ok) return refused(byIp.retryAfterSecs);
 

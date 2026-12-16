@@ -8,7 +8,7 @@ export function pendingIssues(file: string) {
   try {
     // Inspect the live file without upgrading it, including during rollback to main.
     const version = Number(db.prepare("PRAGMA user_version").get()?.user_version);
-    if (version < 3 || version > 7) throw Error(`Cannot check pending issues in checkout schema ${version}`);
+    if (version < 3 || version > 8) throw Error(`Cannot check pending issues in checkout schema ${version}`);
     validateCheckout(db, version);
     return db
       .prepare(`SELECT id AS session,

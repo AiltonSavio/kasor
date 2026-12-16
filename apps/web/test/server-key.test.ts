@@ -6,7 +6,7 @@ describe("where a server key comes from", () => {
     expect(keySource({ ATTESTOR_KEY: "[1]" }, "ATTESTOR_KEY")).toEqual({
       kind: "secret",
       name: "ATTESTOR_KEY",
-      json: "[1]",
+      value: "[1]",
     });
   });
 

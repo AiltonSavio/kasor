@@ -57,3 +57,15 @@ export function wordHits(word: RegExp, notShown: NotShown[]): string[] {
       .map((h) => `${h.file.replace(SRC_ROOT, "src/")}:${h.n}: ${h.line.trim().slice(0, 90)}`),
   );
 }
+
+const STRINGS = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g;
+const JSX_TEXT = />([^<>{}\n]*[A-Za-z][^<>{}\n]*)</g;
+
+/** Every string literal and JSX text in the app's source, comments left out: what a Player could read. */
+export function playerTexts(): { where: string; text: string }[] {
+  return files(SRC_ROOT).flatMap((file) => {
+    const source = withoutComments(readFileSync(file, "utf8"));
+    const found = [...source.matchAll(STRINGS), ...source.matchAll(JSX_TEXT)];
+    return found.map((m) => ({ where: file.replace(SRC_ROOT, "src/"), text: m[1] ?? m[0] }));
+  });
+}

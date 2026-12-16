@@ -264,3 +264,19 @@ it.each([
   f.advance(240000);
   expect(shelf().notice).toBe(message);
 });
+
+it("a paid Pack that cannot open now is not waited on, and nothing on the shelf calls it opening", async () => {
+  const f = shelfPorts({ ...paid, stuck: { kind: "not-opened", tryUntil: 1, refundBy: 2 } });
+  const run = openCheckout(f.ports);
+  run.subscribe(() => {});
+  const shelf = () => run.shelf(f.facts, f.io);
+  await shelf().sync();
+  await shelf().sync();
+  expect(f.log).toEqual([]);
+  expect(shelf().ripButton).toMatchObject({ disabled: true, hint: undefined });
+  f.io.rip = async () => {
+    throw new PackStillOpening("order");
+  };
+  await shelf().rip();
+  expect(shelf().notice).toBeUndefined();
+});

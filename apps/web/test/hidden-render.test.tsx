@@ -4,6 +4,8 @@ import type { createRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
   useSearchParams: () => new URLSearchParams(),
@@ -50,4 +52,25 @@ describe("the navigation on a page the Worker marked", () => {
   it("has the same destinations on a page with no mark", async () => {
     expect((await labels()).shown).toEqual(["Packs", "Your Cards", "Your tokens"]);
   });
+});
+
+function Choices({ useHidden }: { useHidden: () => string[] }) {
+  return <span>{useHidden().join(" ")}</span>;
+}
+
+it("a mainnet fixture hides the same choices in its guide and footer", async () => {
+  const { fixtureNetwork } = await import("../src/app/dev/devScreens");
+  const { navState } = await import("../src/lib/navigation");
+  const { useHidden } = await import("../src/components/useHidden");
+  const { createRoot } = await import("react-dom/client");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const leave = navState.standFor("/", fixtureNetwork("/dev/screens/owned-mainnet"));
+  try {
+    await act(async () => root.render(<Choices useHidden={useHidden} />));
+    expect(host.textContent).toBe("perps predictions borrow split checkout");
+  } finally {
+    act(() => root.unmount());
+    leave();
+  }
 });

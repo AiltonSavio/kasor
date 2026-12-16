@@ -11,10 +11,17 @@ import {
   type MintLookup,
   mintLookup,
 } from "@/components/tokens/CreatorEntryView";
+import { SquadsDelegation } from "@/components/tokens/SquadsDelegation";
 import { useWallet } from "@/components/WalletContext";
-
 import { appearanceRead } from "@/lib/data/appearance";
-import { type Access, cachedAccess, checkAccess, checkedDesign } from "@/lib/data/community";
+import {
+  type Access,
+  accessWords,
+  cachedAccess,
+  checkAccess,
+  checkedDesign,
+  delegateWithSquads,
+} from "@/lib/data/community";
 import { creatorHoldingsRead } from "@/lib/data/tokenVerdicts";
 import { mintFromText } from "@/lib/tokenPack/mintFromText";
 import type { AppWallet } from "@/lib/wallet/types";
@@ -84,14 +91,21 @@ function Connected({ wallet }: { wallet: AppWallet }) {
             if (!candidate) setText(next);
             if (!access || access === "approved") void verify(next, false, true);
           }}
-          access={
-            access &&
-            {
-              approved: "You can publish",
-              denied: "This wallet doesn't own this token.",
-              checking: "Checking access…",
-              failed: "Couldn't check access",
-            }[access]
+          access={access && accessWords(access)}
+          after={
+            typeof access === "object" && access.vault && candidate ? (
+              <SquadsDelegation
+                key={candidate}
+                mint={candidate}
+                wallet={wallet.address}
+                vault={access.vault}
+                onClaim={async (squads) => {
+                  const result = await delegateWithSquads(client, wallet, candidate, squads);
+                  if (result === "approved") setAccess(result);
+                  else return accessWords(result);
+                }}
+              />
+            ) : undefined
           }
           retryAccess={access === "failed" && candidate ? () => void verify(candidate, true) : undefined}
           tokens={tokens}

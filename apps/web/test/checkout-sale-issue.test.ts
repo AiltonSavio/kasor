@@ -11,7 +11,9 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
 import { describe, expect, it } from "vitest";
+import { SALES_PAUSED } from "@/lib/salePaused";
 import { SaleSwapUnfit, type saleSwapBytes } from "@/lib/saleSwap";
+import { SwapRefused } from "@/lib/tokenSwap";
 import { saleIssuer } from "@/server/checkout/saleIssue";
 import { MEMO, newPlayer } from "./support/packs";
 
@@ -38,7 +40,11 @@ function unsignedMemo(payer: Address, words: string): Uint8Array {
   return new Uint8Array(getTransactionEncoder().encode(compileTransaction(message)));
 }
 
-async function issuer(simulated: { err: unknown; logs?: string[] }, fee: number | null = 15_000) {
+async function issuer(
+  simulated: { err: unknown; logs?: string[] },
+  fee: number | null = 15_000,
+  allowance?: bigint,
+) {
   const ana = await newPlayer();
   const bytes = unsignedMemo(ana.address, "sale and swap");
   const asked: { method: string; params: unknown[] }[] = [];
@@ -65,6 +71,7 @@ async function issuer(simulated: { err: unknown; logs?: string[] }, fee: number 
     buybackQuote: async () => ({ status: 200, body: {} }),
     build,
     log: (line) => logged.push(line),
+    ...(allowance === undefined ? {} : { salePaused: async (price: bigint) => price > allowance }),
   });
   return { ana, issue, asked, logged, built, bytes };
 }
@@ -107,6 +114,18 @@ describe("the sale-with-swap Kasor hands to a wallet", () => {
         logs: ["Program log: slippage"],
       }),
     ]);
+  });
+
+  it("hands over nothing the buyback's allowance cannot pay, and says selling is paused", async () => {
+    const short = await issuer({ err: null }, 15_000, 30_999_999n);
+    const refused = short.issue({ wallet: short.ana.address, card: CARD, mint: FROG });
+    await expect(refused).rejects.toBeInstanceOf(SwapRefused);
+    await expect(refused).rejects.toThrow(SALES_PAUSED);
+    expect(short.asked).toEqual([]);
+    const enough = await issuer({ err: null }, 15_000, 31_000_000n);
+    await expect(
+      enough.issue({ wallet: enough.ana.address, card: CARD, mint: FROG }),
+    ).resolves.toHaveProperty("sale", 31_000_000n);
   });
 
   it("hands over nothing when the fee cannot be read", async () => {

@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { backupNow, missingSetting as missing } from "@/server/purchases/runtime";
+import { backupNow, missingSetting as missing, newPacksOff } from "@/server/purchases/runtime";
 import { openPurchaseStore } from "@/server/purchases/store";
 
 const missingSetting = (env: Record<string, string | undefined>, network: "devnet" | "mainnet") =>
@@ -37,7 +37,7 @@ describe("the settings a sale needs", () => {
     ).toMatch(/same provider/);
   });
 
-  it("mainnet needs two providers, a backup folder, no test switch, and a captured treasury", () => {
+  it("mainnet needs two providers, a backup folder and no test switch, and starts with them", () => {
     const base = {
       PURCHASE_DB_FILE: "/nowhere/purchases.sqlite",
       PURCHASE_RPC_URL: "https://a.example",
@@ -55,7 +55,22 @@ describe("the settings a sale needs", () => {
     expect(missingSetting({ ...base, PURCHASE_OPENER: "off" }, "mainnet")).toMatch(/test switch/);
     expect(missingSetting({ ...base, PURCHASE_PROVER: "off" }, "mainnet")).toMatch(/test switch/);
     expect(missingSetting({ ...base, PURCHASE_DB_INIT: undefined }, "mainnet")).toMatch(/does not exist/);
-    expect(missingSetting(base, "mainnet")).toMatch(/treasury/);
+    expect(missingSetting(base, "mainnet")).toBeUndefined();
+  });
+
+  it("mainnet makes no new Pack without the partner key, and still runs the Packs already paid", () => {
+    const base = {
+      PURCHASE_DB_FILE: "/nowhere/purchases.sqlite",
+      PURCHASE_RPC_URL: "https://a.example",
+      PURCHASE_RPC_URL_2: "https://b.example",
+      PURCHASE_BACKUP_DIR: "/nowhere/backups",
+      PURCHASE_DB_INIT: "1",
+    };
+    expect(newPacksOff(base, "mainnet")).toBe("CC_PARTNER_KEY is not set");
+    expect(missingSetting(base, "mainnet")).toBeUndefined();
+    expect(newPacksOff({ ...base, CC_PARTNER_KEY: "k" }, "mainnet")).toBeUndefined();
+    expect(newPacksOff({ ...base, CC_PARTNER_KEY_FILE: "/k" }, "mainnet")).toBeUndefined();
+    expect(newPacksOff(devnet, "devnet")).toBeUndefined();
   });
 });
 

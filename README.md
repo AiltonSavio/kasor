@@ -116,8 +116,8 @@ Both public sites run on **Solana devnet** today. Kasor has sent **no mainnet tr
 
 | Feature | Devnet today | Mainnet code, not live |
 |---|---|---|
-| Token pages and checkout | Mainnet market data. Devnet USDC payments, NFT delivery and buybacks. Token receipts simulate the swap. | Checkout stays off until a buyback payer is configured. |
-| Publishing | Any signing wallet can try the editor. | The signer must be the metadata update authority or the creator recorded on the pump.fun bonding curve. |
+| Token pages and checkout | Mainnet market data. Devnet USDC payments, NFT delivery and buybacks. Token receipts simulate the swap. | Checkout opens on a server that sets its checkout file; the buyback payer is read from real mainnet sales. |
+| Publishing | Any signing wallet can try the editor. | The signer must be the token's controller: its update authority, its pump.fun creator or fee-sharing admin, or the wallet a Squads multisig named with a memo ([ADR 0021](docs/adr/0021-who-may-claim-a-tokens-page.md)). |
 | Jupiter swaps | No swap is sent. | Sell for a token, pay with a token or repay a Loan with one where a route exists. |
 | Loans and Pack Split | Run on devnet. | No live deployment. |
 | Trading | Practice perps. | Phoenix integration. |

@@ -10,8 +10,10 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { CC_API, fallbackRpc, NET, NETWORK, NETWORKS, type Network, WINDOW_SECS } from "@/lib/config";
+import { fallbackRpc, NETWORK, NETWORKS, type Network, WINDOW_SECS } from "@/lib/config";
 import { openPacks } from "@/server/packs";
+import { keySource } from "@/server/serverKey";
+import { partnerKeyRequired } from "@/server/vaultApi";
 import { applyCommandFiles } from "./adminFolder";
 import { collectorCrypt, proofRpc, solanaChain } from "./clients";
 import type { PackTemplate } from "./packTx";
@@ -23,16 +25,23 @@ const GENESIS: Record<Network, string> = {
   mainnet: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
 };
 
+/**
+ * Mainnet's fee payer and the account a pack pays are read from three finalized pack payments by other wallets (2026-12-16):
+ * `8vUE8aLbdQwHC5tQp9Xye7tTYUBLrLtGQtQERkoKZKkt2FB2rrBpYQe51atcQGBTrzS5tQ43APVSkvuADjJVfsr`,
+ * `2zdhNHP4GZv4i6KZgNQPRgjk9cW3cnPapc7z3MWZTrGmFCL9AkXZ927bWAyAUEutonmWcTtPTWsJNZS3CKx9jT5D`,
+ * `4E3vjA2rFzkVXCjGPusPrgUfmeMuMprh6fqPBzrQduVxQYepBto1DnyR7EJfTvNqX24T21sNnCrZjD6hhfB9KYjU`
+ * (test/fixtures/mainnet-pack-cycles.json). Each pays `D9CE…uzQZk`, Collector Crypt's USDC account, owned by the gacha wallet.
+ */
 export const PACK_TEMPLATES: Record<Network, PackTemplate> = {
   devnet: {
     feePayer: "A4ahkivAG4NoZAE8Sy4qv8nn2DU9yoXRQcttuCeGtTJv",
-    usdcMint: NET.usdcMint,
+    usdcMint: NETWORKS.devnet.usdcMint,
     treasuries: ["9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq"],
   },
   mainnet: {
     feePayer: "GachaNgyXTU3zFogQ8Z5jR2BLXs8215X2AtEH18VxJq3",
-    usdcMint: NET.usdcMint,
-    treasuries: [],
+    usdcMint: NETWORKS.mainnet.usdcMint,
+    treasuries: ["D9CEogjHA6CpS12F8St9zpSco7pQKJB5uR1RqDsuzQZk"],
   },
 };
 
@@ -43,6 +52,7 @@ type Running = {
   service?: PurchaseService;
   store?: PurchaseStore;
   paused?: string;
+  newPacksOff?: string;
   readerOk?: boolean;
   timers: ReturnType<typeof setInterval>[];
 };
@@ -125,6 +135,16 @@ function sameHost(a: string, b: string): boolean {
   }
 }
 
+/**
+ * Why no new Pack may be made, while the Packs already paid still settle: a Pack the vault creates without our partner
+ * key carries no Pack Fee.
+ */
+export function newPacksOff(env: Record<string, string | undefined>, network: Network): string | undefined {
+  return partnerKeyRequired(network) && !keySource(env, "CC_PARTNER_KEY")
+    ? "CC_PARTNER_KEY is not set"
+    : undefined;
+}
+
 export function missingSetting(env: NodeJS.ProcessEnv, network: Network): string | undefined {
   if (!env.PURCHASE_DB_FILE) return "PURCHASE_DB_FILE is not set";
   const first = env.PURCHASE_RPC_URL ?? env.RPC_UPSTREAM_URL ?? NETWORKS[network].rpc;
@@ -141,7 +161,6 @@ export function missingSetting(env: NodeJS.ProcessEnv, network: Network): string
     if (!existsSync(env.PURCHASE_DB_FILE) && env.PURCHASE_DB_INIT !== "1") {
       return "the purchase file does not exist and PURCHASE_DB_INIT is not 1";
     }
-    if (PACK_TEMPLATES.mainnet.treasuries.length === 0) return "no mainnet treasury has been captured";
   }
   return undefined;
 }
@@ -189,6 +208,9 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
     console.warn(JSON.stringify({ level: "warn", msg: "packs-paused", reason: missing }));
     return;
   }
+  running.newPacksOff = newPacksOff(env, NETWORK);
+  if (running.newPacksOff)
+    console.warn(JSON.stringify({ level: "warn", msg: "new-packs-off", reason: running.newPacksOff }));
   try {
     const store = openPurchaseStore({ file: env.PURCHASE_DB_FILE as string, network: NETWORK });
     running.store = store;
@@ -234,7 +256,7 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
       forwardOff: env.PURCHASE_FORWARD === "off",
       openerOff: env.PURCHASE_OPENER === "off",
       proverOff: env.PURCHASE_PROVER === "off",
-      cc: collectorCrypt(CC_API),
+      cc: collectorCrypt(),
       chain,
     });
     running.service = service;
@@ -283,13 +305,14 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
 }
 
 export function purchases(
-  use: "sell" | "read" = "sell",
+  use: "reserve" | "sell" | "read" = "sell",
 ): { service: PurchaseService } | { paused: string; configured: boolean } {
   const running = slot[KEY];
   const configured = Boolean(process.env.PURCHASE_DB_FILE);
   if (!running) return { paused: "the purchase service has not started", configured };
-  if (!running.service || (running.paused && use === "sell"))
+  if (!running.service || (running.paused && use !== "read"))
     return { paused: running.paused ?? "the purchase service is not running", configured };
+  if (running.newPacksOff && use === "reserve") return { paused: running.newPacksOff, configured };
   return { service: running.service };
 }
 

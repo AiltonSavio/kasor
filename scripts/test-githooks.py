@@ -148,6 +148,44 @@ class CommitMessage(HookCase):
         self.assertNotEqual(self.git("rev-parse", "HEAD"), self.base)
 
 
+class StagedSecrets(HookCase):
+    """The secret scan lives outside the repo with the push scan's reviewed list; git config names it. Here a stand-in
+    scanner refuses any staged line holding NOT_PUBLISHABLE."""
+
+    def scanner(self):
+        path = self.repo.parent / f"{self.repo.name}-scan.py"
+        path.write_text(
+            "import subprocess, sys\n"
+            "diff = subprocess.run(['git', '-C', sys.argv[1], 'diff', '--cached'], capture_output=True, text=True).stdout\n"
+            "hit = [l for l in diff.splitlines() if l.startswith('+') and 'NOT_PUBLISHABLE' in l]\n"
+            "print(*hit, sep='\\n')\n"
+            "sys.exit(1 if hit else 0)\n"
+        )
+        self.addCleanup(path.unlink)
+        return path
+
+    def test_without_a_scanner_named_nothing_is_scanned(self):
+        self.stage("apps/web/test/a.test.ts", 'const NOT_PUBLISHABLE = 1;\n')
+        result = self.run_hook("pre-commit")
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_a_match_the_named_scanner_refuses_refuses_the_commit_with_the_fix(self):
+        self.git("config", "kasor.stagedSecretScan", str(self.scanner()))
+        self.stage("docs/notes.md", "NOT_PUBLISHABLE\n")
+        result = self.run_hook("pre-commit")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("_WALLET", result.stdout)
+        self.stage("docs/notes.md", "fine\n")
+        self.assertEqual(self.run_hook("pre-commit").returncode, 0)
+
+    def test_a_scanner_that_cannot_be_read_refuses_the_commit(self):
+        self.git("config", "kasor.stagedSecretScan", str(self.repo.parent / "missing-scan.py"))
+        self.stage("docs/notes.md", "fine\n")
+        result = self.run_hook("pre-commit")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("cannot be read", result.stdout)
+
+
 class PreCommit(HookCase):
     def test_without_lefthook_the_commit_is_refused_with_the_install_page(self):
         self.stage("docs/notes.md", "hello\n")

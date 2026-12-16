@@ -126,8 +126,15 @@ try {
           .observe(stage, { attributes: true, attributeFilter: ["data-phase"] });
       })()`);
     }
+    // The keyDown's text is what makes Chromium press a focused button, as a real Enter does.
     for (const type of ["keyDown", "keyUp"])
-      await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+      await send("Input.dispatchKeyEvent", {
+        type,
+        key: "Enter",
+        code: "Enter",
+        windowsVirtualKeyCode: 13,
+        ...(type === "keyDown" ? { text: "\r" } : {}),
+      });
     await check(
       '!document.querySelector("dialog[open]") && !!document.querySelector(".studio-grid") && !/No Card was purchased|Sample Reveal ·|Try again/.test(document.body.innerText)',
     );

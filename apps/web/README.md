@@ -11,6 +11,12 @@ A split link from a published token page includes the token and page context and
 
 A mainnet build has no public RPC to fall back to, because the public endpoint rate-limits a real app's traffic. `next build` and `next start` stop with an error naming `RPC_UPSTREAM_URL` when neither it nor `NEXT_PUBLIC_RPC_URL` is set. Devnet keeps its public endpoint.
 
+## The partner key
+
+Collector Crypt credits our Pack Fee only when the request that creates the Pack carries our partner key in the `x-api-key` header. Every request the server sends to Collector Crypt's gacha API goes through `vaultApi` (`src/server/vaultApi.ts`), which adds the key when one is configured: the secret `CC_PARTNER_KEY` on the Worker, else the file `CC_PARTNER_KEY_FILE` names on a Node server (read once; restart the server after changing it). The one exception is the Attestor's buyback quote for a Borrow, which creates no Pack. `test/vault-requests-carry-the-key.test.ts` fails when other server code reaches the gacha API itself.
+
+On mainnet with no key, the purchase server makes no new Pack (`new-packs-off`, "CC_PARTNER_KEY is not set", logged once at start) and still takes the payment for, opens and refunds the Packs already reserved; `vaultApi` also refuses to create a Pack before the request leaves, logging `partner-key-missing` once. Devnet works without a key and sends one when it is configured. The key is never in a client chunk: `check-client-secrets.mjs` and `scripts/cloudflare.sh … scan` search the build for it.
+
 ## Terms on mainnet
 
 A mainnet build has no Terms page (it answers 404), and the borrow sheet shows no link to it, until `TERMS_APPROVED` is true in `src/lib/operator.ts` and the operator's name and email are set there. The draft line "Draft: not yet read by the operator." appears only while `TERMS_APPROVED` is false.
@@ -81,8 +87,8 @@ holds the keys and the browser never sees them:
   CoinGecko's on-chain endpoints refuse requests with no key, so with neither key the route answers 503.
 
 Answers are kept a minute (prices, markets) or five (safety checks); a failed read is never kept. After a production
-build, `RPC_UPSTREAM_URL=… COINGECKO_PRO_API_KEY=… COINGECKO_DEMO_API_KEY=… node scripts/check-client-secrets.mjs` fails
-if a client chunk holds either key, its variable's name or CoinGecko's key headers.
+build, `RPC_UPSTREAM_URL=… COINGECKO_PRO_API_KEY=… COINGECKO_DEMO_API_KEY=… CC_PARTNER_KEY_FILE=… node scripts/check-client-secrets.mjs` fails
+if a client chunk holds any of the keys, their variables' names or the key headers.
 
 Amounts in dollars are USDC at face value (12.20 USDC short reads $12.20); other currencies convert at USDC's price in
 them; `dueLocal` is the whole amount due in the Player's currency. A wallet's first 90 tokens are priced, SOL first, in the order RPC lists them; `notListed` counts the rest.
@@ -132,6 +138,13 @@ Older `/tokens/<mint>` and published `/token-pack/<id>` links resolve to the sam
 - `GET /api/tokens/<mint>/packs`: the token, its price for display and every Pack on sale (`readTokenPacks` in
   `src/server/tokenPack/read.ts`). The Packs are the same for every token. `creatorCan` says what the
   token's creator can still do to it (below); it is shown beside a Card's sale and stops nothing.
+
+On mainnet the Packs on sale are our own machines only (`OWN_MACHINES` in `src/lib/ownMachines.ts`, one line each: our
+code and the builder machine it sells from), read with the partner key from the vault's `/api/v1/machines`. A machine is
+offered when it is on and selling, has odds, holds Cards in every tier it can pull from, buys back and gives one Card;
+its value and odds are its own. `CC_PARTNER_KEY_FILE=<key file> pnpm exec tsx scripts/check-own-machines.ts` prints
+each one as the vault states it now and whether mainnet offers it, without buying anything (exit 1 when the list cannot
+be read or a machine in the table is missing from it). Devnet still offers the vault's own machines.
 
 All three return `503 PRICES_UNAVAILABLE` when CoinGecko cannot be read, the server has no key, or a known mint
 lacks decimals, and `503 NO_PRICE` when CoinGecko lists the mint with no price (nothing has traded it lately); the
@@ -198,6 +211,19 @@ token's creator can still mint more of it or freeze it, the Sell row says so on 
 still mint more of it."), unless it is SOL or USDT or CoinGecko scores it 70 or more (`creatorPowers` in
 `src/lib/tokenVerdict.ts`). Selling into it is the Player's choice. The check reads CoinGecko's token info, kept five
 minutes; a failed read says nothing.
+
+**A sale the buyback cannot pay is not offered.** Collector Crypt pays every sale out of one USDC account through its
+buyback policy's allowance (it ran down to 34 USDC once). The server that sells Packs reads that allowance
+(`src/server/saleAllowance.ts`: at most every 30 s, and every ten minutes by itself where `PURCHASE_DB_FILE` is set; an
+unreadable account keeps the last reading ten minutes, then pauses nothing, since the chain still refuses a sale it
+cannot pay). A Card priced above it comes back from `POST /api/cc/buyback/available/bulk` with `salePaused: true`: its
+screen turns every Sell off with one line ("Selling is paused for now…") and keeps Keep. A holder's own sale Quote
+(`POST /api/cc/buyback` without `sellerProgram`) and a server-built sale and swap above it are refused with
+`503 SALES_PAUSED`. Under `SALE_ALLOWANCE_ALERT_USDC` (whole USDC, default 2000) the server alerts
+`buyback-allowance-low` once a day through `ALERT_WEBHOOK_URL`, naming the allowance. Read-only check:
+`[NETWORK=devnet] [MAINNET_RPC_URL=<url>] pnpm exec tsx scripts/check-sale-allowance.ts` prints the allowance and the
+alert level. After a swap that failed the sold screen says the USDC is in the wallet; after one that landed but cannot
+be proven it names no token amount and says no other swap is made.
 
 The server asks Jupiter for ExactIn quotes from USDC to the selected mint. A usable answer must match both mints
 and the input amount, carry a route, have a positive minimum no greater than the output and report a finite impact.
@@ -318,18 +344,26 @@ on the fixture `/dev/screens/yours-load` (the real screen, the reads arriving la
 
 Other apps open Kasor's window to let their players deposit with a Pack ([ADR 0015](../../docs/adr/0015-pack-checkout-ends-on-a-sale-read-from-the-chain.md), the package in [`packages/checkout`](../../packages/checkout)). The server runs it only with `CHECKOUT_DB_FILE` (the sessions) and `CHECKOUT_APPS_FILE` (the registry), beside `PURCHASE_DB_FILE`. Register an app with `pnpm exec tsx scripts/checkout-app.ts <registry> <entry.json> > <key file>`; the key prints once.
 
-Checkout file version 6 stores the App's look. Version 7 adds the network stamp after a backup.
-To roll back to main, [drain pending transactions](../../docs/adr/0016-a-token-pack-purchase-is-a-checkout-session-without-an-app.md#rolling-back-issued-app-transactions),
-stop the origin, back up the live files and run `PRAGMA user_version = 6;` by hand on the checkout file.
+Checkout file version 6 stores the App's look. Version 7 adds the network stamp after a backup. Version 8 adds the
+`payouts` and `blocked` tables of [ADR 0019](../../docs/adr/0019-partner-payouts-are-signed-by-the-operator-and-recorded-from-the-chain.md) after a backup.
+To roll back to the version 7 build, stop the origin, back up the live files, keep the two tables' rows as inserts
+(`sqlite3 <file> -cmd ".mode insert payouts" "SELECT * FROM payouts" > payouts.sql`, then the same for `blocked`
+appended to the file) and run `DROP TABLE payouts; DROP TABLE blocked; PRAGMA user_version = 7;` on the checkout file.
+Going forward again recreates both tables empty: load the rows back with `sqlite3 <file> < payouts.sql` before the
+next payout round.
+To roll back further, to main before the stamp, [drain pending transactions](../../docs/adr/0016-a-token-pack-purchase-is-a-checkout-session-without-an-app.md#rolling-back-issued-app-transactions),
+then do the same with `PRAGMA user_version = 6;` in place of 7.
 Main ignores the stamp. Leave it in place and verify the network before restarting.
 Earlier code requires the [version 5 backup](../../docs/adr/0016-a-token-pack-purchase-is-a-checkout-session-without-an-app.md#network-stamps-and-checkout-rollback).
 Preserve and reconcile writes made after that snapshot.
 
 - `/developers/checkout` is the guide, `/developers/checkout.md` its Markdown for coding agents and `/llms.txt` the index; each names the host it is read from. The package's source is served at `/developers/checkout/package/<file>` from `src/lib/developers/packageSource.ts`: after changing `packages/checkout/src`, rerun `pnpm exec tsx scripts/checkout-package-source.ts` (a test fails until then).
 - `/developers/checkout/demo` is a pretend app on Kasor's own site. Register `scripts/checkout-demo-app.json` and give the server its key as `CHECKOUT_DEMO_KEY` (its id as `CHECKOUT_DEMO_APP` if not `kasor-demo`); its server half is `src/server/checkout/demo.ts`.
-- The App share: `KASOR_URL=<the running server> CHECKOUT_RECORD_KEY=<key> pnpm exec tsx scripts/checkout-fees.ts [--app <id>] [--from <date>] [--to <date>]` lists the paid rips and what each app is owed, then every paid, delivered pack reserved from a published token page and what each page's owner is owed, by owner and page. Either share is half the Pack Fee in two parts: half of it for the rip, half once the Card is sold through the checkout (`--owner <wallet>` for one). The server answers it only when started with the same `CHECKOUT_RECORD_KEY`. An owner sees the same sum as "Earned" on Your tokens (ADR 0018).
+- The App share: `KASOR_URL=<the running server> CHECKOUT_RECORD_KEY=<key> pnpm exec tsx scripts/checkout-fees.ts [--app <id>] [--from <date>] [--to <date>]` lists the paid rips and what each app is owed, then every paid, delivered pack reserved from a published token page and what each page's owner is owed, by owner and page. Either share is half the Pack Fee in two parts: half of it for the rip, half once the Card is sold through the checkout (`--owner <wallet>` for one). The server answers it only when started with the same `CHECKOUT_RECORD_KEY`. An owner sees the same sum as "Earned" on Your tokens (ADR 0018), and above their pages what Kasor still owes them and has paid them.
+- The operator board ([ADR 0019](../../docs/adr/0019-partner-payouts-are-signed-by-the-operator-and-recorded-from-the-chain.md)): `KASOR_URL=<the running server> CHECKOUT_RECORD_KEY_FILE=<key file> BOARD_RPC_URL=<an RPC of the same network that serves transaction history> NEXT_PUBLIC_NETWORK=<network> pnpm exec tsx scripts/operator-board.ts [--port 4750]` serves a private page on this machine only: sales by day, Pack, door, page and app; what each page's owner has earned and been paid; the token pages with a switch that turns one off. Its Payouts view checks every row against the chain, then builds a round the operator signs in a browser wallet; the server records it from the chain (`POST /api/internal/checkout-payouts`). `BOARD_MIN_PAYOUT_USDC` (default 1) is the least a wallet is paid in a round; a wallet with no USDC account is left for a later round. It keeps the payouts it sent under `BOARD_STATE_DIR`, so one whose answer was lost is not paid again, and only one board runs per state folder (Linux only: the lock is an abstract socket that goes when its board exits). A sent payout the chain does not show stays spoken for: no read from an RPC behind a load balancer proves a transaction absent, and calling a landed payout dead would pay its wallets twice. After a few minutes the board marks it "not on chain yet"; once an explorer finds no such transaction, the operator runs the board once with `--not-landed <signature>` and its wallets are paid in the next round. The server needs `CHECKOUT_RECORD_KEY` set to the same key.
+- The monthly fee reconciliation: The operator reads each of our machines' figures since launch from Collector Crypt's Earnings tab into a file, with the moment they read it (`{ "readAt": "2027-01-31T18:00:00Z", "machines": { "yu07w_vortex_25": { "packs": 1, "packFees": "0.25", "buybackFees": "0.25", "boughtBack": 1 } } }`), then `KASOR_URL=<the running server> CHECKOUT_RECORD_KEY_FILE=<key file> pnpm exec tsx scripts/fee-reconcile.ts <file>` prints Kasor's record for each machine beside the tab's, what token page owners have earned and are still owed, and every difference with its likely cause (a pack request without the partner key, a Card sold on Kasor's own screens or on Collector Crypt's own site, a fee that is not 2%). It exits 1 on any difference. Kasor's record counts a pack reserved before the reading once it is paid and delivered, and the sale's half once a checkout saw the Card sold: Kasor's own Rip screen keeps no record of a sale, so Cards from packs bought there always show as a buyback gap.
 - A public checkout session (ADR 0016) has no App: `POST /api/checkout/sessions` with `{ destination, wallet }` opens one for the Packs on sale now and answers its secret once; Keep, `/sold`, `/sell-quote`, `/sell`, `/swap-quote` and `/swap` need that secret. Where swaps run, `/sell-quote` builds the Card's sale and its swap as one transaction for the wallet alone to sign and `/sell` takes it signed ([ADR 0017](../../docs/adr/0017-a-sale-and-its-swap-are-one-transaction-the-player-signs.md)); `SALE_SWAP_UNFIT` means the sale takes two approvals. The server reads Kasor's sale lookup table from `SALE_LOOKUP_TABLE` (made with `pnpm create-sale-lookup-table` in `apps/service`, its addresses from `scripts/sale-table-entries.ts`); without it only one-pool routes fit. Checks: `scripts/check-sale-one-transaction-devnet.ts` (devnet, through the routes) and `scripts/check-sale-one-transaction.ts` (mainnet, simulated, nothing sent). `GET /api/checkout/sessions?wallet=` lists a wallet's paid, unfinished public sessions; `GET /api/checkout/cards?wallet=` names, for each of the wallet's delivered Cards, the session, token and creator's page it was bought through (a Card it does not name came from Kasor's own Packs). The Card's screen and Your Cards decide Borrow and Rip again from it with `lendingOn` (`src/lib/lendingOn.ts`). It runs only when the server is given the Packs on sale (`packsOnSale`); without it a public open answers `CHECKOUT_OFF`. The swap is issued by the server, signed by the wallet, sent by the server and settled from finalized answers only; swaps run on mainnet only, and SOL is not offered as a destination.
-- An unfinished public checkout resumes where its Purchase stands (`checkoutReturnPath` in `src/lib/checkout/tokenJourney.ts`): once its Card is known, on the Card's screen with `?session=`, where it offers the checkout's choices or shows the receipt; before that, on the token page with the Pack chosen and `&session=`, where `shelfStep` (`src/lib/checkout/shelfStep.ts`) puts the rip's wait over the page until the Pack opens and then lands on the Card. The old address `/tokens/<mint>/buy/<pack>` only redirects to the token page.
+- An unfinished public checkout resumes where its Purchase stands (`checkoutReturnPath` in `src/lib/checkout/tokenJourney.ts`): once its Card is known, on the Card's screen with `?session=`, where it offers the checkout's choices or shows the receipt; before that, on the token page with the Pack chosen and `&session=`, where `shelfStep` (`src/lib/checkout/shelfStep.ts`) puts the rip's wait over the page until the Pack opens and then lands on the Card. A paid Pack that cannot open now (the machine is out of Cards, its two hours are over, or it was refunded) gets no wait: the Purchase carries `stuck` (`packStuck` in `src/lib/packWait.ts`, from Collector Crypt's rules: two hours to open, a refund from 2 h 10 min on the next hourly run), and the token page and Your Cards say why with `stuckNotice` (`src/lib/purchaseWords.ts`) and the payment's or the refund's link. The old address `/tokens/<mint>/buy/<pack>` only redirects to the token page.
 - A deposit token's price and checks use the CoinGecko keys above. The swap into it runs on mainnet only: `SIM_WALLET=<a mainnet wallet holding USDC> [OUTPUT_MINT=<mint>] [USDC=<base units>] pnpm exec tsx scripts/check-deposit-swap.ts` quotes, builds and simulates it without signing.
 
 ## Hosting on Cloudflare
@@ -346,6 +380,7 @@ is deleted (`wrangler delete kasor-apex`). Mail to `hello@kasor.app`, the contac
 | On a Node server | On the Worker |
 |---|---|
 | The Attestor's key and the drip funder's key are files (`ATTESTOR_KEY_FILE`, `DRIP_FUNDER_KEY_FILE`) | Secrets holding the files' contents (`ATTESTOR_KEY`, `DRIP_FUNDER_KEY`) |
+| The partner key is a file (`CC_PARTNER_KEY_FILE`) | The secret `CC_PARTNER_KEY`, holding the file's text |
 | The Attestor's rate limits are counted in the process | One `RateLimit` Durable Object per limiter key, so they hold across instances |
 | The drip's record of funded wallets is a file (`DRIP_STATE_FILE`) | The `DripLedger` Durable Object, which outlives every deploy |
 | Collector Crypt's reads and the pack probes (three an hour) are counted in the process | The same `RateLimit` objects; no probe is sent when they cannot be reached |
@@ -359,8 +394,10 @@ server, and hands it each attested Draw that came with a referral code (`/api/in
 sells no packs and records no referral. That server runs with `KASOR_HOST=origin` and must be reachable only through
 the Worker.
 
-**Country blocks**, on mainnet only (`src/server/country.ts`): a visitor from the United States is refused every file of
-the app with one sentence (HTTP 451). Visitors from Canada and the United
+**Country blocks**, on mainnet only (`src/server/country.ts`): a visitor from a place in `src/lib/blockedPlaces.ts` is
+refused every file of the app with one sentence (HTTP 451). The list is the places Jupiter's terms bar, as every token
+sale swaps through Jupiter: 19 countries by Cloudflare's country code and four regions of Ukraine by its region code.
+The Terms print the same list. Visitors from Canada and the United
 Kingdom get no perps trade (Phoenix's terms bar them). The devnet sandbox is open to everyone.
 
 Where perps are unavailable, the Borrow sheet still offers Rip again.
@@ -423,8 +460,8 @@ median and high only. The better, equal and worse probabilities require every qu
 no swap. Quotes include route impact, exclude network costs and expire after a minute.
 
 On the Node purchase server set `CHECKOUT_DB_FILE` and configure CoinGecko as above. The registered
-App registry is optional for personal checkouts. Mainnet checkouts remain off until an authorized
-buyback payer is known. Devnet sales end in USDC. No lending pool is needed.
+App registry is optional for personal checkouts. Mainnet's buyback payer is read from real mainnet sales, so a
+mainnet server opens checkouts once it sets `CHECKOUT_DB_FILE`. Devnet sales end in USDC. No lending pool is needed.
 
 At `/token-pack/preview`, enter the mint, open Edit page, then choose Packs and publish.
 Use a wallet that can sign messages to save, publish, unpublish or reopen Your tokens to see
@@ -455,7 +492,7 @@ after restarting.
 
 From apps/web run `pnpm exec vitest run test/token-community.test.ts test/token-comparison.test.ts
 test/checkout-public-session.test.ts test/checkout-public-swap.test.ts`. On an isolated local devnet
-server, `BASE_URL=http://127.0.0.1:3196 node scripts/check-token-community.mjs` publishes a test
+server, `BASE_URL=http://localhost:3196 node scripts/check-token-community.mjs` publishes a test
 page, opens it in a clean browser and unpublishes it. Add `BUY_DEVNET=1` to buy one devnet Pack through the button, unpublish, reload and Keep.
 For a connected Android device, forward a local port to the test browser’s DevTools socket and
 reverse-forward the dev server port and a spare local port for the static button host over USB.
@@ -465,4 +502,6 @@ mode uses a separate desktop demo buyer. The script checks all six visits on the
 before any purchase. Allow the one-minute request window to clear between runs on a shared IP.
 
 ### Who may manage a mint
-Devnet accepts any signing wallet. Mainnet checks the metadata update authority or the pump.fun bonding curve creator on every signed write. Only the entry list caches ownership, for one minute.
+Devnet accepts any signing wallet. Mainnet checks on every signed write that the wallet is the token's controller (`tokenAccess` in `src/server/tokenPack/ownership.ts`, ADR 0021): its update authority, its pump.fun creator (the PumpSwap pool's once graduated) or its fee-sharing admin, or the wallet its Squads v4 vault named with the memo `kasor:claim:v1:<mint>:<wallet>`. A refusal says why on the entry screen; a vault-held token also shows the memo to execute. A pack reserved from a page owes its owner only while they still pass the rule. Only the entry list and the reservation reuse a check, for one minute.
+
+The rule's tests replay mainnet accounts recorded for each case (`test/fixtures/control/`, re-record with `MAINNET_RPC_URL=<mainnet RPC> pnpm exec tsx scripts/record-control-fixtures.ts [case…]`) and Squads memo transactions recorded on devnet (`test/fixtures/control/squads-memo/`, `scripts/record-squads-memo-fixtures.ts`).

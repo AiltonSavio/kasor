@@ -6,11 +6,11 @@ import { pouchPriceFor } from "../src/lib/pouches";
 import { pouchFace, SCENE_CATEGORIES } from "../src/lib/pouchFace";
 import { checkedInStock } from "../src/server/packSplit/packStock";
 import devnet from "./fixtures/machines-devnet-2026-11-30.json";
-import mainnet from "./fixtures/machines-mainnet-2026-11-30.json";
+import { everyOwnMachine } from "./helpers/ownMachines";
 
 const LISTED = {
   devnet: listableMachines(devnet, "devnet", (code) => checkedInStock("devnet", code)),
-  mainnet: listableMachines(mainnet, "mainnet", (code) => checkedInStock("mainnet", code)),
+  mainnet: everyOwnMachine(),
 };
 
 const LISTED_PACKS = [...LISTED.devnet, ...LISTED.mainnet];
@@ -38,13 +38,11 @@ describe("Pouches across the catalogue", () => {
       if (!found) throw new Error(`${code} is not in the saved machine list`);
       return found;
     };
-    expect(artOf(pack(LISTED.devnet, "eipokemon_100"))).toBe(artOf(pack(LISTED.mainnet, "pokemon_100")));
-    expect(artOf(pack(LISTED.devnet, "eiriftbound_50"))).toBe(artOf(pack(LISTED.mainnet, "riftbound_50")));
-    expect(artOf(pack(LISTED.devnet, "eibaseball_250"))).toBe(artOf(pack(LISTED.mainnet, "baseball_250")));
-    expect(artOf(pack(LISTED.devnet, "eilorcana_50"))).toBe(artOf(pack(LISTED.mainnet, "lorcana_50")));
-    expect(artOf(pack(LISTED.devnet, "eidragonball_250"))).toBe(
-      artOf(pack(LISTED.mainnet, "dragonball_250")),
+    expect(artOf(pack(LISTED.devnet, "eipokemon_100"))).toBe(artOf(pack(LISTED.mainnet, "yu07w_delta_100")));
+    expect(artOf(pack(LISTED.devnet, "eibaseball_250"))).toBe(
+      artOf(pack(LISTED.mainnet, "yu07w_willow_250")),
     );
+    expect(artOf(pack(LISTED.devnet, "eionepiece_50"))).toBe(artOf(pack(LISTED.mainnet, "yu07w_dune_50")));
   });
 
   it("keeps the Pack type at the nearest price below", () => {

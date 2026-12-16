@@ -277,7 +277,7 @@ export function Editor({
               ),
             }))}
           />
-          <TryRip pack={shown[0]} seal={tokenSeal(token.image, token.symbol, draft)} mint={mint} />
+          <TryRip pack={shown[0]} seal={tokenSeal(metadata, draft)} mint={mint} />
         </div>
       </aside>
       <div className="studio-display">
@@ -318,7 +318,7 @@ export function Draft({
       initial={initial}
       onSaved={onSaved}
       mint={mint}
-      metadata={{ ...token, ...data }}
+      metadata={data || token ? { ...token, ...data } : undefined}
       packs={packs ?? []}
       approved={approved}
     />

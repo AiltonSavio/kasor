@@ -9,6 +9,17 @@ import { join } from "node:path";
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
+ * The demo wallet's stored value for a throwaway key file: the 32-byte seed, as `kasor:demo-wallet` holds it. A Solana
+ * keypair file (seed then public key, 64 bytes) and a bare seed both work.
+ * @param {string} file
+ */
+export function demoWalletSeed(file) {
+  const bytes = JSON.parse(readFileSync(file, "utf8"));
+  assert(Array.isArray(bytes) && bytes.length >= 32, `${file} holds no key`);
+  return JSON.stringify(bytes.slice(0, 32));
+}
+
+/**
  * Mark every story as seen before checking Pack Split or buying a pack. Run with `js` or
  * `Page.addScriptToEvaluateOnNewDocument`.
  */

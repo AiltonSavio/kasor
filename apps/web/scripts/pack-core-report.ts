@@ -13,7 +13,7 @@ import { findPnftMetadataAddress } from "@kasor/sdk";
 import { address } from "@solana/kit";
 import { PROBE_ADDRESS } from "../src/lib/config";
 import { coreVerdict } from "../src/lib/coreShare";
-import { candidates, packPolicy, parseMachines } from "../src/lib/packs";
+import { candidates, parseMachines } from "../src/lib/packs";
 import { readPnftCard } from "../src/lib/pnftCards";
 import type { CheckedInVerdicts } from "../src/server/packCoreVerdicts";
 
@@ -161,7 +161,7 @@ for (const net of (Object.keys(NETWORKS) as Net[]).filter((n) => ONLY.has(n))) {
       m.code && m.name ? [[m.code, m.name]] : [],
     ),
   );
-  for (const pack of candidates(list, names, packPolicy(net).partnerMachines)) {
+  for (const pack of candidates(list, names)) {
     if (MACHINES && !MACHINES.has(pack.code)) continue;
     const oddsOf = Object.fromEntries(pack.tiers.map((t) => [t.key, t.odds]));
     const row: Row = {

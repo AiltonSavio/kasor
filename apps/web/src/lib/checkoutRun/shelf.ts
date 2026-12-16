@@ -104,7 +104,9 @@ export function checkoutShelf(
     });
   }
   function shelf(f: ShelfFacts, io: ShelfPorts) {
-    const { session, queued, rechecking, busy, notice, waitTimedOut } = state();
+    const { session, queued, rechecking, busy, notice, waitTimedOut, stillOpening } = state();
+    /** A paid Pack that cannot open now says why itself (`session.stuck`): nothing here calls it opening. */
+    const stuck = !!session?.stuck;
     const id = cache.id();
     const refused = !!id && sessionRefused(f.error);
     const problem = id && f.error && !waitTimedOut ? checkoutError(f.error) : undefined;
@@ -413,8 +415,10 @@ export function checkoutShelf(
       pay: () => pay(),
       notice:
         problem ??
-        declinedHold(notice, session?.confirming?.holdUntil) ??
-        (typeof notice === "string" ? notice : undefined),
+        (stuck && (stillOpening || waitTimedOut)
+          ? undefined
+          : (declinedHold(notice, session?.confirming?.holdUntil) ??
+            (typeof notice === "string" ? notice : undefined))),
       pending: busy === "checking" || queued || rechecking,
       showSheet: (!session || session.wallet === f.wallet) && screen.kind === "pay",
       ripButton: {
@@ -422,7 +426,9 @@ export function checkoutShelf(
         disabled: !!wait || (!retryWait && !!action.note && !action.offer),
         hint:
           wait && !notice
-            ? wait
+            ? stuck
+              ? undefined
+              : wait
             : !wait && !retryWait && action.note === "short" && !action.offer && pack
               ? shortHint({ price: pack.price, balance: f.balance, starterRefusal: f.starterRefusal })
               : undefined,

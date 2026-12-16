@@ -5,13 +5,14 @@ import { DatabaseSync } from "node:sqlite";
 import { fetchSplitConfig, findSplitConfigPda } from "@kasor/sdk";
 import { address, createKeyPairSignerFromBytes, createSolanaRpc } from "@solana/kit";
 import { rpc } from "@/lib/chain";
-import { CC_API, COLLECTION, NET, NETWORK, serverRpcUrl, USDC_MINT } from "@/lib/config";
+import { COLLECTION, NET, NETWORK, serverRpcUrl, USDC_MINT } from "@/lib/config";
 import type { QuestionPrices, SeatedSplit, SplitSummary } from "@/lib/packSplit/types";
 import { splitHandoverShare } from "../packCoreVerdicts";
 import { openPacks } from "../packs";
 import { cardRecord, collectorCrypt } from "../purchases/clients";
 import { alertTo, every } from "../purchases/runtime";
 import { servedKeeper, serveStockFrom } from "../stockSource";
+import { vaultApi } from "../vaultApi";
 import { splitChain } from "./chain";
 import { mainnetPulls } from "./feed";
 import { type OpenSplitDeps, offeredQuestions } from "./open";
@@ -81,7 +82,7 @@ function laneStock(recordsFile: string) {
 }
 
 function createOriginKeeper(stockFile: string) {
-  const pages = listingPages(CC_API);
+  const pages = listingPages(vaultApi());
   return createStockKeeper({
     checkedIn: (code) => checkedInStock(NETWORK, code),
     read: async (pack) => {
@@ -168,7 +169,7 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
   try {
     // The lock belongs to the signer identified before acquisition.
     if (!Buffer.from(secret).equals(secretOf(s.keyFile))) throw new Error("server key changed while locking");
-    const cc = collectorCrypt(CC_API);
+    const cc = collectorCrypt();
     const records = splitRecords(s.recordsFile, alert);
     const outcomes = splitOutcomes(`${s.recordsFile}.outcomes.jsonl`);
     const chain = splitChain({
@@ -190,7 +191,7 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
         generatePack: cc.generatePack,
         openPack: cc.openPack,
         quote: async (seller, card) => {
-          const res = await fetch(`${CC_API}/api/buyback`, {
+          const res = await vaultApi()("/api/buyback", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ playerAddress: seller, nftAddress: card, sellerProgram: "kasor" }),

@@ -23,13 +23,13 @@ $0.125. Neither is ever owed a share of a half Kasor was not paid.
 ## Decision
 
 **Who is owed.** The page's owner at the moment the pack is reserved: the wallet the page then belongs to, which is
-the wallet that published it unless a later wallet proved it owns the token and took the page over. A session opened
+the wallet that published it unless a later wallet proved it owns the token and took the page over. Since ADR 0021, only while that owner still controls the token. A session opened
 directly for a token, with no published page, owes nobody. The rate is one constant, `PAGE_OWNER_SHARE_BPS`, beside
 the App's.
 
 **The record stands.** The rate and the owner are written with the reservation, so unpublishing the page, editing it
-or a new owner taking it over changes nothing already recorded. An owner who rips from their own page is owed their
-share like anyone's rip: it is part of Kasor's fee, never more than it.
+or a new owner taking it over changes nothing already recorded. The share is part of Kasor's fee, never more than it.
+An owner who rips from their own page is owed nothing for that Pack (ADR 0019, decided 2026-12-15).
 
 **Per reserved pack, not per session.** A session whose pack expired may reserve another, and the first may still be
 paid late. The fee is kept on each row of `session_purchases`, so each pack owes the owner it was reserved under.
@@ -40,8 +40,9 @@ chain (ADR 0015). A Card kept and sold back elsewhere later is not seen by the c
 own report counts by the same rules and both date a pack by its reservation, so the "Earned" figure an owner sees is
 the sum of the operator's record for that owner and page.
 
-**Paid by hand**, as an App's share is, from the operator's record (`scripts/checkout-fees.ts`), which lists each
-pack and totals by owner and page.
+**Paid by the operator**, from the operator's record (`scripts/checkout-fees.ts`), which lists each pack and totals by
+owner and page: [ADR 0019](0019-partner-payouts-are-signed-by-the-operator-and-recorded-from-the-chain.md) says how a
+payout is sent and recorded, and that an owner is owed nothing for a Pack bought from their own page.
 
 ## Schema version 5
 

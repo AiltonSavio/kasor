@@ -30,7 +30,7 @@ The migration copies the file to `<file>.v3.bak` first. Version-3 code refuses a
 
 - Devnet, 2026-12-15, through the server's own routes with a stand-in for Jupiter (a transfer of exactly the sale's USDC and a mint of a throwaway token): `apps/web/scripts/check-sale-one-transaction-devnet.ts`. Sale and swap are signature `5DJ1JH6bg2G2RVyRFhs1T2a4B2eeyyeRgoubAxNaDwoEc9PEs1imYZUyhb5NekRi69CZ5y9tCMaXK8Ra7EEHifJM`: 975 bytes with the devnet table `7auedErfSfxD9Qx78tghzqFyDq6RiM9gn1vv7BCLLjC5`, 84,221 compute units, the wallet the only signer.
 - Mainnet, read-only: `apps/web/scripts/check-sale-one-transaction.ts` builds the transaction for a real Card its winner holds with Jupiter's real routes and simulates it without signatures.
-- Not checked: a signed sale on mainnet. Mainnet checkout is closed until a buyback payer is listed, and no mainnet transaction was sent.
+- Not checked: a signed sale on mainnet. Mainnet's buyback payer is listed from real mainnet sales (ADR 0015), but no Kasor sale has been sent there.
 
 ## Considered and not chosen
 

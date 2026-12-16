@@ -26,7 +26,8 @@
   font-size: 1.3em;
   line-height: 1;
 }
-.draft-signin {
+.draft-signin,
+.paid-so-far {
   color: var(--muted);
   margin: 0 0 22px;
 }

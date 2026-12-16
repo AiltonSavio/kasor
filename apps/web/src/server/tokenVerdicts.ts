@@ -12,7 +12,7 @@ import {
 } from "@/lib/tokenVerdict";
 import { previewAmount } from "@/lib/walletPreview";
 import type { CoinGecko } from "./coingecko";
-import { ownsToken } from "./tokenPack/ownership";
+import { tokenAccess } from "./tokenPack/ownership";
 
 export type Rpc = (method: string, params: unknown[]) => Promise<unknown>;
 
@@ -254,7 +254,11 @@ export async function readCreatorHoldings(
   for (let i = 0; i < sorted.length && tokens.length < 3; i += 4) {
     const batch = sorted.slice(i, i + 4);
     const allowed = await Promise.all(
-      batch.map((t) => ownsToken(deps.network ?? NETWORK, deps.rpc, request.wallet, t.mint, true)),
+      batch.map(
+        async (t) =>
+          (await tokenAccess(deps.network ?? NETWORK, deps.rpc, request.wallet, t.mint, { entry: true }))
+            .allowed,
+      ),
     );
     tokens.push(...batch.filter((_, i) => allowed[i]));
   }

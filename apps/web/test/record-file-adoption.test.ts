@@ -49,6 +49,7 @@ function pages(network: Network) {
       origins: ["https://kasor.test"],
       now: Date.now,
       delivered: () => undefined,
+      earnedBy: async () => 0n,
     });
   } finally {
     store.close();
@@ -79,7 +80,7 @@ test.each(["1", "2", "3", "4", "5", "5-from-v3"])(
     } finally {
       store.close();
     }
-    expect(version(file)).toBe(7);
+    expect(version(file)).toBe(8);
     expect(rows(file, "sessions")).toMatchObject(before);
     if (from <= 2) {
       expect(rows(file, "sessions")).toEqual(
@@ -133,21 +134,22 @@ test.each(["1", "2", "3", "4", "5", "5-from-v3"])(
       expect(rows(file, "session_purchases")).toMatchObject(bindings);
       expect(rows(file, "chain_signatures")).toEqual(signatures);
     }
-    for (let v = from; v <= 6; v++) {
+    for (let v = from; v <= 7; v++) {
       const copy = backup(file, v);
-      expect(stamp(copy)).toBe(0);
+      // The copy before the payout tables is the stamped version 7.
+      expect(stamp(copy)).toBe(v === 7 ? 1262572356 : 0);
       expect(version(copy)).toBe(v);
       expect(rows(copy, "sessions")).toMatchObject(before);
     }
     const fresh = join(dir, "fresh");
     openCheckoutStore({ file: fresh, network: "devnet" }).close();
-    expect(version(fresh)).toBe(7);
+    expect(version(fresh)).toBe(8);
     expect(stamp(fresh)).toBe(1262572356);
     expect(stamp(file)).toBe(stamp(fresh));
     expect(shape(file)).toEqual(shape(fresh));
     const copies = () => readdirSync(dir).filter((name) => name.endsWith(".bak"));
     const files = copies();
-    expect(files).toHaveLength(7 - from);
+    expect(files).toHaveLength(8 - from);
     const migrated = readFileSync(file);
     checkout("devnet");
     expect(readFileSync(file).equals(migrated)).toBe(true);
@@ -156,13 +158,15 @@ test.each(["1", "2", "3", "4", "5", "5-from-v3"])(
   },
 );
 
-test("creator pages from 6087c35d keep drafts, owners, publications and visits", () => {
+test("creator pages from 6087c35d keep drafts, owners, publications and visits", async () => {
   load("creator-pages-v0");
   const before = rows(file, "pages");
   expect(before.map((row) => row.owner)).toEqual(["Ben", "Carla"]);
-  expect(pages("devnet").ownerOf("frog")).toBe("Ben");
-  expect(version(file)).toBe(1);
+  expect(pages("devnet").published("frog")).toBeDefined();
+  expect(version(file)).toBe(2);
+  expect(rows(file, "delegations")).toEqual([]);
   expect(version(backup(file, 0))).toBe(0);
+  expect(version(backup(file, 1))).toBe(1);
   for (const path of [file, backup(file, 0)]) {
     expect(rows(path, "pages")).toEqual(before);
     expect(rows(path, "visits")).toEqual([{ page: "frog", day: "2026-12-15", source: "page", n: 42 }]);
@@ -186,15 +190,16 @@ test.each([
   expect(readFileSync(file).equals(original)).toBe(true);
 });
 
-for (const [name, open, fixture, latest] of [
-  ["checkout", checkout, "checkout-v6", 7],
-  ["creator page", pages, "creator-pages-v0", 1],
+// `stamped` is the version the stamp step reaches; each file has one more step after it.
+for (const [name, open, fixture, stamped, latest] of [
+  ["checkout", checkout, "checkout-v6", 7, 8],
+  ["creator page", pages, "creator-pages-v0", 1, 2],
 ] as const) {
   test(`${name} refuses an unknown application_id without changing the file`, () => {
     load(fixture);
     edit("PRAGMA application_id=123456");
     refused(() => open("devnet"), `The ${name} file has an unknown network stamp`);
-    expect(backups(file, latest - 1)).toEqual([]);
+    expect(backups(file, stamped - 1)).toEqual([]);
   });
   test(`${name} stamp step only sets the two header fields`, () => {
     load(fixture);
@@ -203,11 +208,14 @@ for (const [name, open, fixture, latest] of [
     try {
       open("devnet");
       const statements = exec.mock.calls.map(([sql]) => sql);
-      const begin = statements.lastIndexOf("BEGIN IMMEDIATE");
+      const begin = statements.lastIndexOf(
+        "BEGIN IMMEDIATE",
+        statements.indexOf(`PRAGMA user_version = ${stamped}`),
+      );
       expect(begin).toBeGreaterThanOrEqual(0);
       expect(statements.slice(begin + 1, statements.indexOf("COMMIT", begin))).toEqual([
         "PRAGMA application_id = 1262572356",
-        `PRAGMA user_version = ${latest}`,
+        `PRAGMA user_version = ${stamped}`,
       ]);
       expect(
         prepare.mock.calls.map(([sql]) => sql).filter((sql) => !/^\s*(SELECT|PRAGMA|VACUUM)\b/i.test(sql)),
@@ -220,7 +228,7 @@ for (const [name, open, fixture, latest] of [
   test(`${name} refuses foreign rows before adoption`, () => {
     load(fixture);
     refused(() => open("mainnet"), `${name} file holds devnet`);
-    expect(backups(file, latest - 1)).toEqual([]);
+    expect(backups(file, stamped - 1)).toEqual([]);
   });
   test(`${name} refuses mixed rows on both networks`, () => {
     load(fixture);
@@ -237,11 +245,14 @@ for (const [name, open, fixture, latest] of [
     open("devnet");
     const id = stamp(file);
     expect(id).not.toBe(0);
-    edit(`PRAGMA user_version = ${latest - 1}`);
+    // Back at the stamp step with the stamp kept, as the rollback leaves the file.
+    edit(
+      `${name === "checkout" ? ROLL_BACK_PAYOUTS : "DROP TABLE delegations;"} PRAGMA user_version = ${stamped - 1}`,
+    );
     open("devnet");
     expect(stamp(file)).toBe(id);
     expect(version(file)).toBe(latest);
-    expect(backups(file, latest - 1).map(stamp)).toEqual([0, 0]);
+    expect(backups(file, stamped - 1).map(stamp)).toEqual([0, 0]);
   });
   test(`${name} remembers the network even with no rows`, () => {
     open("mainnet");
@@ -255,6 +266,9 @@ for (const [name, open, fixture, latest] of [
     refused(() => open("mainnet"), `${name} file has schema ${latest + 1}`);
   });
 }
+
+/** What the checkout rollback drops before it writes an older version: the two tables version 8 adds. */
+const ROLL_BACK_PAYOUTS = "DROP TABLE payouts; DROP TABLE blocked;";
 
 function stamp(path: string) {
   return inspect(path, (db) => db.prepare("PRAGMA application_id").get()?.application_id);
@@ -317,11 +331,11 @@ test("rolling back the stamp keeps new sessions and taking the step again preser
     123,
   );
   store.close();
-  const withLooks = shape(file);
+  const withLooks = shape(backup(file, 7));
   const first = backup(file, 6);
   const bytes = readFileSync(first);
-  expect(() => lastReaderBeforeStamp({ file })).toThrow("checkout file has schema 7, not 6");
-  edit("PRAGMA user_version = 6;");
+  expect(() => lastReaderBeforeStamp({ file })).toThrow("checkout file has schema 8, not 6");
+  edit(`${ROLL_BACK_PAYOUTS} PRAGMA user_version = 6;`);
   expect(lastReaderBeforeStamp({ file })).toContainEqual(
     expect.objectContaining({ id: "after", app: "app" }),
   );
@@ -332,7 +346,7 @@ test("rolling back the stamp keeps new sessions and taking the step again preser
   const again = openCheckoutStore({ file, network: "devnet" });
   expect(again.get("after")).toMatchObject({ app: "app" });
   again.close();
-  expect(version(file)).toBe(7);
+  expect(version(file)).toBe(8);
   expect(readFileSync(first).equals(bytes)).toBe(true);
   expect(
     backups(file, 6)
@@ -369,7 +383,7 @@ test("an unstamped checkout in DELETE mode migrates and opens in WAL mode", () =
 
 test("a foreign stamp is refused even at the stamp step", () => {
   checkout("mainnet");
-  edit("PRAGMA journal_mode=DELETE; PRAGMA user_version=6");
+  edit(`PRAGMA journal_mode=DELETE; ${ROLL_BACK_PAYOUTS} PRAGMA user_version=6`);
   refused(() => checkout("devnet"), "checkout file holds mainnet");
   expect(backups(file, 6)).toEqual([]);
 });
@@ -436,7 +450,7 @@ test("version 7 requires its network stamp", () => {
   refused(() => checkout("devnet"), /lacks its network stamp/);
 });
 
-test("main's v6 gains only a stamp and version after a backup, keeping the App's look and image", () => {
+test("main's v6 gains only a stamp and version after a backup, then the payout tables, keeping the App's look and image", () => {
   loadMainCheckout(file);
   const look = {
     colors: { accent: "#bbbbbb", text: "#ffffff", background: "#000000" },
@@ -469,15 +483,21 @@ test("main's v6 gains only a stamp and version after a backup, keeping the App's
   const copy = backup(file, 6);
   expect(version(copy)).toBe(6);
   expect(stamp(copy)).toBe(0);
-  for (const path of [copy, file]) {
-    expect(shape(path)).toEqual(schema);
+  const stamped = backup(file, 7);
+  expect(version(stamped)).toBe(7);
+  expect(stamp(stamped)).toBe(1262572356);
+  for (const path of [copy, stamped, file]) {
     expect(rows(path, "sessions")).toEqual(sessions);
     expect(rows(path, "look_images")).toEqual(images);
   }
-  expect(version(file)).toBe(7);
+  expect(shape(copy)).toEqual(schema);
+  expect(shape(stamped)).toEqual(schema);
+  // Version 8 adds the payout and switch tables and changes nothing else.
+  expect(shape(file).filter(({ name }) => !/payouts|blocked/.test(String(name)))).toEqual(schema);
+  expect(version(file)).toBe(8);
   expect(stamp(file)).toBe(1262572356);
   const bytes = readFileSync(file);
   checkout("devnet");
   expect(readFileSync(file).equals(bytes)).toBe(true);
-  expect(readdirSync(dir).filter((name) => name.endsWith(".bak"))).toHaveLength(1);
+  expect(readdirSync(dir).filter((name) => name.endsWith(".bak"))).toHaveLength(2);
 });

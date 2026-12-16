@@ -35,6 +35,8 @@ export type CreatorEntryProps = {
   pack?: PackArtwork | "live";
   access?: string;
   retryAccess?: () => void;
+  /** Shown below the form: how a refused wallet can still be named, when it can. */
+  after?: ReactNode;
   tokens?: Holding[];
   status?: "ready" | "loading" | "failed";
   retry?: () => void;
@@ -63,6 +65,7 @@ export function CreatorEntryView({
   onPreview,
   access,
   retryAccess,
+  after,
   tokens = [],
   status = "ready",
   retry,
@@ -86,14 +89,9 @@ export function CreatorEntryView({
           pack === "live" ? (
             <LivePouch mint={mint} token={token} />
           ) : pack ? (
-            <PackArt
-              key={mint}
-              pack={pack}
-              {...tokenSeal(token?.image, token?.symbol)}
-              accent="var(--brass-pale)"
-            />
+            <PackArt key={mint} pack={pack} {...tokenSeal(token)} accent="var(--brass-pale)" />
           ) : (
-            <PackFace price={5000} category="Mixed" {...tokenSeal(token?.image, token?.symbol)} />
+            <PackFace price={5000} category="Mixed" {...tokenSeal(token)} />
           )
         ) : undefined
       }
@@ -231,6 +229,7 @@ export function CreatorEntryView({
           <p role="alert">Paste one Solana token mint address, or a link that names only that mint.</p>
         )}
       </form>
+      {after}
     </EntryLayout>
   );
 }
@@ -313,7 +312,11 @@ function LivePouch({ mint, token }: { mint: string; token?: TokenAppearance }) {
   const { data: identity } = useQuery(mintIdentityRead(mint));
   const pack = catalogue.packs?.find((p) => !page || page.draft.packs.includes(p.code));
 
-  const seal = tokenSeal(identity?.image ?? token?.image, identity?.symbol ?? token?.symbol, page?.draft);
+  const known = identity ?? token;
+  const seal = tokenSeal(
+    known && { image: identity?.image ?? token?.image, symbol: identity?.symbol ?? token?.symbol },
+    page?.draft,
+  );
   if (catalogue.saved || !pack || isPending) return null;
   return <PackArt key={mint} pack={pack} accent={page?.draft.color ?? "var(--brass-pale)"} {...seal} />;
 }

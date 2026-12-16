@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { use, useEffect, useMemo, useState } from "react";
 import { centreOffset, guideEdges } from "@/app/dev/guide/guideCentre";
 import { GuideStory } from "@/components/GuideStory";
+import { useHidden } from "@/components/useHidden";
 import { DECLARED_LIMITS } from "@/lib/borrow";
 import type { GuideEnd, StoryId } from "@/lib/guideState";
 import { storySteps } from "@/lib/guideStories";
@@ -61,6 +62,7 @@ async function measureStep(step: number): Promise<Measured | undefined> {
 
 export function DevGuide({ story, params }: { story: StoryId; params: Promise<{ step: string }> }) {
   if (process.env.NODE_ENV === "production") notFound();
+  const hidden = useHidden();
   const at = Number(use(params).step) - 1;
   const total = useMemo(() => storySteps(story)(DECLARED_LIMITS).length, [story]);
   useEffect(() => {
@@ -111,6 +113,7 @@ export function DevGuide({ story, params }: { story: StoryId; params: Promise<{ 
     };
   }, [measure, at, total]);
 
+  if (hidden.includes(story === "split" ? "split" : "borrow")) notFound();
   if (!(at >= 0 && at < total)) notFound();
   if (results)
     return (

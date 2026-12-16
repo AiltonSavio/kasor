@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { describeError } from "../src/lib/errorWords";
-import { awaitVerdict, NOT_SENT, NOTHING_PAID, ripPack, UNCONFIRMED } from "../src/lib/flow";
+import {
+  awaitVerdict,
+  NOT_SENT,
+  NOTHING_PAID,
+  PackStillOpening,
+  ripPack,
+  UNCONFIRMED,
+} from "../src/lib/flow";
 import { CARD, stubPackServer, view, withCard } from "./support/packServer";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -100,6 +107,13 @@ describe("a rip through the server", () => {
     expect(describeError(error)).not.toMatch(/not bought|nothing was paid/i);
     await vi.waitFor(() => expect(urls(server)).toContain("POST /api/purchases/cancel"));
   });
+
+  it("stops following a Pack the server says cannot open now, so its words show at once", async () => {
+    const stuck = { kind: "not-covered" as const, tryUntil: 7_200_000, refundBy: 11_400_000 };
+    stubPackServer({ views: [view({ payment: "paid", signature: "sig", stuck })] });
+    const error = await ripPack(wallet, PACK, () => undefined).catch((e) => e);
+    expect(error).toBeInstanceOf(PackStillOpening);
+  }, 5000);
 
   it("when the submit gets no answer, asks the server what it holds instead of guessing", async () => {
     const server = stubPackServer({

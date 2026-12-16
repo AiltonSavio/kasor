@@ -11,7 +11,7 @@ import {
   openPurchaseStore,
   type PurchaseStore,
 } from "@/server/purchases/store";
-import { beforeAlerts } from "./helpers/purchaseReaderV1";
+import { beforeAlerts, openPurchaseStore as openPrevious } from "./helpers/purchaseReaderV1";
 
 const ANA = "AnaAnaAnaAnaAnaAnaAnaAnaAnaAnaAnaAnaAnaAna11";
 const BEN = "BenBenBenBenBenBenBenBenBenBenBenBenBenBen11";
@@ -155,6 +155,32 @@ describe("Holds", () => {
     store.close();
     store = openPurchaseStore({ file, network: "devnet" });
     expect(store.get(r.purchase.id)?.hold).toBe("void");
+  });
+});
+
+describe("a purchase file from before the open refusal was kept", () => {
+  it("gains the column on opening and keeps its purchases; the previous build then refuses it", () => {
+    const old = join(dir, "v1.sqlite");
+    const previous = openPrevious({ file: old, network: "devnet" });
+    const r = previous.reserve({
+      wallet: "Ana",
+      holderHash: "phone",
+      attempt: "one",
+      packType: "onepiece_50",
+      price: 50_000_000,
+      now: T0,
+    });
+    previous.close();
+    if (r.kind !== "created") throw new Error(r.kind);
+    const current = openPurchaseStore({ file: old, network: "devnet" });
+    try {
+      expect(current.get(r.purchase.id)).toMatchObject({ packType: "onepiece_50", openRefusal: null });
+      current.opened(r.purchase.id, { nextAt: T0, refusal: "PACK_NOT_COVERED" }, T0);
+      expect(current.get(r.purchase.id)?.openRefusal).toBe("PACK_NOT_COVERED");
+    } finally {
+      current.close();
+    }
+    expect(() => openPrevious({ file: old, network: "devnet" })).toThrow(/newer/);
   });
 });
 
@@ -665,7 +691,7 @@ describe("the file", () => {
     db.close();
     expect(() => openPurchaseStore({ file, network: "devnet" })).toThrow(/newer/);
     const fix = new DatabaseSync(file);
-    fix.exec("PRAGMA user_version = 1");
+    fix.exec("PRAGMA user_version = 2");
     fix.close();
     store = openPurchaseStore({ file, network: "devnet" });
   });

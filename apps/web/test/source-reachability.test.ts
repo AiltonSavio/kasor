@@ -48,6 +48,12 @@ const KEPT: Record<string, string> = {
     "Pack Split will be embedded in the token product (decided 2026-12-15); its link gains the token context then",
   "src/lib/loanModel/fixtures.ts": "in-memory ports and clock for Loan model tests",
   "src/server/referrals/totals.ts": "operator report in scripts/referrals-report.ts",
+  "src/server/operator/analytics.ts": "operator board in scripts/operator-board.ts",
+  "src/server/operator/payoutTx.ts": "operator board in scripts/operator-board.ts",
+  "src/server/operator/plan.ts": "operator board in scripts/operator-board.ts",
+  "src/server/operator/reconcile.ts": "monthly fee reconciliation in scripts/fee-reconcile.ts",
+  "src/server/operator/payoutFate.ts": "operator board in scripts/operator-board.ts",
+  "src/server/operator/verify.ts": "operator board in scripts/operator-board.ts",
 };
 
 const extensions = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
@@ -129,7 +135,8 @@ it.each([
   expect(route.test(`src/app/${name}.tsx`)).toBe(true);
 });
 
-it("every source file is reachable from a live entry or kept for a named reason", () => {
+// It parses every source file: about 9 s alone, past the 20 s default while the merge check runs two suites at once.
+it("every source file is reachable from a live entry or kept for a named reason", { timeout: 60_000 }, () => {
   const files = new Set(["public/sw.js"]);
   for (const root of ["src", "worker"]) {
     for (const file of readdirSync(root, { recursive: true, encoding: "utf8" })) {

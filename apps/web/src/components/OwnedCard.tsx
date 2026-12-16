@@ -21,7 +21,7 @@ import { browserStore, recordSalePayout, recordSold } from "@/lib/history";
 import { justRippedPurchase, takeJustRipped } from "@/lib/justRipped";
 import { keepRipped } from "@/lib/keepRipped";
 import { withKeptPull } from "@/lib/keptPull";
-import type { Lending } from "@/lib/lendingOn";
+import { LENDING_OFF, type Lending } from "@/lib/lendingOn";
 import { refOf } from "@/lib/loanRef";
 import { formatUsdc } from "@/lib/money";
 import { borrowUses, offeredSelection } from "@/lib/offers";
@@ -59,7 +59,7 @@ const SoldCard = lazy(() => import("./SoldCard").then((m) => ({ default: m.SoldC
 
 export function OwnedCard({
   reveal,
-  selection,
+  selection: requested,
   pressedAt,
   onPressUsed,
   checkingTicket,
@@ -71,7 +71,7 @@ export function OwnedCard({
   onLoanOpen,
   onWaiting,
   checkout,
-  lending,
+  lending: offered,
   origin,
 }: {
   reveal: Reveal;
@@ -94,6 +94,10 @@ export function OwnedCard({
   /** Where the Card was bought: the token page it links back to and its worth there. */
   origin: Pick<CardOriginView, "token" | "worth" | "destination">;
 }) {
+  const hidden = useHidden();
+  const noBorrow = hidden.includes("borrow");
+  const selection = noBorrow ? undefined : requested;
+  const lending = noBorrow ? LENDING_OFF : offered;
   const { wallet, openConnect } = useWallet();
   const { purchases } = usePurchases(wallet?.address);
 
@@ -168,8 +172,7 @@ export function OwnedCard({
   const pack = packList && rippedFrom(packList, reveal.packType || packOf(reveal.card.address));
 
   const [readingTerms, setReadingTerms] = useState(false);
-  const hidden = useHidden();
-  const borrowingOff = useCapabilities()?.borrowing !== true;
+  const borrowingOff = useCapabilities(!noBorrow)?.borrowing !== true;
   const openTicket = async (choice?: TicketSelection, replace = false) => {
     if (!wallet) return openConnect();
     if (readingTerms) return;
@@ -452,11 +455,13 @@ export function OwnedCard({
         busy={busy}
         message={
           error ??
-          cannotBorrow ??
-          liveRefusal ??
-          (borrowingOff ? "Borrowing is unavailable. You can take your Card back." : undefined)
+          (noBorrow
+            ? undefined
+            : (cannotBorrow ??
+              liveRefusal ??
+              (borrowingOff ? "Borrowing is unavailable. You can take your Card back." : undefined)))
         }
-        onBorrow={borrowingOff || !borrowable ? undefined : () => void openTicket()}
+        onBorrow={noBorrow || borrowingOff || !borrowable ? undefined : () => void openTicket()}
         onTakeBack={giveBack}
       />
     );
@@ -489,7 +494,7 @@ export function OwnedCard({
             : undefined
         }
         borrowRefusal={borrowRefusal}
-        liveRefusal={liveRefusal}
+        liveRefusal={noBorrow ? undefined : liveRefusal}
         borrowFor={borrowUses(hidden, lending.ripAgain)}
         checkout={checkout}
       />

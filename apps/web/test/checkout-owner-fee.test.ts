@@ -7,6 +7,7 @@ import { feeOf, owedOf, PACK_FEE_BPS, PAGE_OWNER_SHARE_BPS } from "@/server/chec
 import { recordReply } from "@/server/checkout/record";
 import { type CheckoutPurchase, createCheckoutRoutes, type OwnerRipRecord } from "@/server/checkout/routes";
 import { openCheckoutStore } from "@/server/checkout/store";
+import { report } from "@/server/tokenPack/report";
 import { loadFixture, backup as snapshot } from "./helpers/recordBackups";
 
 // Ben published a page for FROG. Ana opens it and rips a $25 Pack: Ben is owed $0.125 for the rip and another
@@ -24,12 +25,15 @@ let dir: string;
 let file: string;
 let purchases: Map<string, CheckoutPurchase>;
 let owner: string | undefined;
+/** Whether the page's owner still controls its token, as the claim rule reads it at each reservation. */
+let controls: boolean;
 let ids: number;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "checkout-owner-fee-"));
   file = join(dir, "checkout.sqlite");
   purchases = new Map();
   owner = BEN;
+  controls = true;
   ids = 0;
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -47,7 +51,7 @@ const purchase = (over: Partial<CheckoutPurchase> = {}): CheckoutPurchase => ({
 const paid = (over: Partial<CheckoutPurchase> = {}) =>
   purchase({ payment: "paid", hold: "used", signature: "Pay", delivered: true, createdAt: T0, ...over });
 
-function world() {
+function world(pack = "pokemon_25") {
   const store = openCheckoutStore({ file, network: "devnet" });
   const routes = createCheckoutRoutes({
     network: "devnet",
@@ -61,10 +65,10 @@ function world() {
     readSwap: async () => undefined,
     depositQuote: () => undefined,
     buybackPayers: ["A4ahkivAG4NoZAE8Sy4qv8nn2DU9yoXRQcttuCeGtTJv"],
-    packsOnSale: async () => ["pokemon_25", "pokemon_50"],
+    packsOnSale: async () => [pack, "pokemon_50"],
     chain: { attempt: async () => "unknown", blockHeight: async () => 1_000n },
-    published: (id) =>
-      owner && id === PAGE ? { revision: 3, mint: FROG, packs: ["pokemon_25"], owner } : undefined,
+    published: (id) => (owner && id === PAGE ? { revision: 3, mint: FROG, packs: [pack] } : undefined),
+    owedOwner: async (id) => (id === PAGE && controls ? owner : undefined),
   });
   const open = async (body: Record<string, unknown>) => {
     const response = await routes.handle(
@@ -79,10 +83,10 @@ function world() {
     return String(reply.session.id);
   };
   const rip = async (session: string, purchaseId: string, wallet = ANA) => {
-    expect(await routes.beforeReserve(session, "pokemon_25", wallet)).toBeUndefined();
-    purchases.set(purchaseId, purchase({ wallet }));
-    expect(await routes.bindPurchase(session, purchaseId, true, "pokemon_25")).toBeUndefined();
-    purchases.set(purchaseId, paid({ wallet }));
+    expect(await routes.beforeReserve(session, pack, wallet)).toBeUndefined();
+    purchases.set(purchaseId, purchase({ wallet, packType: pack }));
+    expect(await routes.bindPurchase(session, purchaseId, true, pack)).toBeUndefined();
+    purchases.set(purchaseId, paid({ wallet, packType: pack }));
   };
   /** The session's Card sold through the checkout, as the store records it once the sale is read from the chain. */
   const sell = (session: string) => {
@@ -123,6 +127,19 @@ describe("the share of the Pack Fee", () => {
 });
 
 describe("a paid rip opened from a published token page", () => {
+  it("records $0.125 at the rip and $0.125 at the sale of a $25 Pack from one of our machines, as each half is paid", async () => {
+    const { routes, rip, sell, fromPage } = world("yu07w_vortex_25");
+    const session = await fromPage();
+    await rip(session, "vortex");
+    expect((await routes.ownerRecord(BEN)).map((r) => [r.pack, r.packFee, r.share])).toEqual([
+      ["yu07w_vortex_25", "500000", "125000"],
+    ]);
+    sell(session);
+    expect((await routes.ownerRecord(BEN)).map((r) => [r.pack, r.packFee, r.share])).toEqual([
+      ["yu07w_vortex_25", "500000", "250000"],
+    ]);
+  });
+
   it("owes the page's owner $0.25 on a $25 Pack whose Card is sold, from the page or from its button", async () => {
     const { routes, ripAndSell, fromPage } = world();
     const sale = await ripAndSell(await fromPage("page"), "p1");
@@ -259,6 +276,16 @@ describe("a paid rip opened from a published token page", () => {
     expect((await routes.ownerRecord(BEN)).map((r) => r.owner)).toEqual([BEN]);
   });
 
+  it("owes the owner only while they control the token: a pack reserved after they lose it owes nobody", async () => {
+    const { routes, ripAndSell, fromPage } = world();
+    await ripAndSell(await fromPage(), "p1");
+    controls = false;
+    await ripAndSell(await fromPage(), "p2");
+    expect((await routes.ownerRecord()).map((r) => [r.purchase, r.owner, r.share])).toEqual([
+      ["p1", BEN, "250000"],
+    ]);
+  });
+
   it("is refused by the file when a session with no page, or an App's, names an owner", async () => {
     const { store, open } = world();
     owner = undefined;
@@ -297,6 +324,7 @@ describe("the operator's record of what page owners are owed", () => {
     pack: "pokemon_25",
     price: "25000000",
     paymentSignature: "sig",
+    card: null,
     saleSignature: "sale",
     packFeeBps: 200,
     packFee: "500000",
@@ -367,7 +395,7 @@ describe("a version 4 checkout file opened by version 5", () => {
     expect((await routes.ownerRecord()).map((r) => [r.owner, r.share])).toEqual([[BEN, "250000"]]);
     store.close();
     const after = new DatabaseSync(file);
-    expect(after.prepare("PRAGMA user_version").get()).toEqual({ user_version: 7 });
+    expect(after.prepare("PRAGMA user_version").get()).toEqual({ user_version: 8 });
     expect(
       after.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name").all(),
     ).toEqual(
@@ -427,4 +455,40 @@ it("credits only the delivered replacement when the first payment lands late and
   const owners = (await routes.ownerRecord()).map(parts);
   expect(owners).toEqual([["Pay-p2", "125000"]]);
   expect((await routes.record()).map(parts)).toEqual(owners);
+});
+
+describe("an owner buying from their own page", () => {
+  it("is owed nothing for their own pack, and is still owed for the next buyer's", async () => {
+    const { routes, open, rip, sell } = world();
+    const own = await open({ wallet: BEN, page: PAGE, source: "page", revision: 3 });
+    await rip(own, "bens-own", BEN);
+    sell(own);
+    expect(await routes.ownerRecord(BEN)).toEqual([]);
+    const anas = await open({ page: PAGE, source: "page", revision: 3 });
+    await rip(anas, "anas", ANA);
+    expect((await routes.ownerRecord(BEN)).map((r) => [r.wallet, r.share])).toEqual([[ANA, "125000"]]);
+  });
+});
+
+describe("an owner's own pack recorded before the rule", () => {
+  it("owes nothing in the record or on the owner's own report, as a pack reserved today", async () => {
+    const { store, routes, open } = world();
+    const own = await open({ wallet: BEN, page: PAGE, source: "page", revision: 3 });
+    const s = store.get(own);
+    if (!s) throw new Error("no session");
+    purchases.set("old-own", paid({ wallet: BEN }));
+    expect(store.bind(s, "old-own", { packFeeBps: PACK_FEE_BPS, owner: BEN }, T0)).toBe(true);
+    expect(store.ownerFees(BEN)).toHaveLength(1);
+    expect(await routes.ownerRecord(BEN)).toEqual([]);
+    const totals = report(
+      store,
+      PAGE,
+      BEN,
+      0,
+      Number.MAX_SAFE_INTEGER,
+      () => ({ price: 25_000_000n, createdAt: T0 }),
+      () => 0,
+    )[0];
+    expect([totals.packs, totals.earned]).toEqual([1, "0"]);
+  });
 });

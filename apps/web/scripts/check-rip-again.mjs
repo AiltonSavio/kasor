@@ -9,11 +9,12 @@
 // devnet USDC only. When the drip refuses (a few starter wallets an hour from one address), DEMO_KEY_FILE=<a throwaway
 // devnet keypair file holding SOL and devnet USDC> opens that key as the browser's demo wallet instead.
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   attachTab,
   BORROW_BUTTON,
+  demoWalletSeed,
   press,
   requireBaseUrl,
   STORIES_SEEN,
@@ -36,9 +37,8 @@ try {
   await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
   const keyFile = process.env.DEMO_KEY_FILE;
   if (keyFile) {
-    const seed = JSON.parse(readFileSync(keyFile, "utf8")).slice(0, 32);
     await tab.send("Page.addScriptToEvaluateOnNewDocument", {
-      source: `if (!localStorage.getItem("kasor:demo-wallet")) { localStorage.setItem("kasor:demo-wallet", ${JSON.stringify(JSON.stringify(seed))}); localStorage.setItem("kasor:wallet", "demo"); }`,
+      source: `if (!localStorage.getItem("kasor:demo-wallet")) { localStorage.setItem("kasor:demo-wallet", ${JSON.stringify(demoWalletSeed(keyFile))}); localStorage.setItem("kasor:wallet", "demo"); }`,
     });
   }
   await setPhoneMetrics(tab);
