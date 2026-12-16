@@ -70,3 +70,25 @@ button {
 button:disabled {
   opacity: 0.5;
 }
+
+#look {
+  display: grid;
+  gap: 12px;
+}
+
+#look fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #262636;
+  border-radius: 10px;
+}
+
+#look label {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

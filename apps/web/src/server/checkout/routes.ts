@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { colorsProblem, IMAGE_FIELDS, LOOK_VALUES, readLook } from "@kasor/checkout";
 import {
   BUBBLEGUM_PROGRAM_ADDRESS,
   MPL_CORE_PROGRAM_ADDRESS,
@@ -25,7 +26,7 @@ import { type CheckoutApp, keyMatches, returnAllowed } from "./apps";
 import { feeOf, owedOf, PACK_FEE_BPS, PAGE_OWNER_SHARE_BPS } from "./fees";
 import { CHECKOUT_OFF, type Refusal, refusal } from "./refusal";
 import { messageHashOf, signedByWallet } from "./signed";
-import type { AppSession, CheckoutStore, Pending, PublicSession, StoredSession } from "./store";
+import type { AppSession, CheckoutStore, Pending, PublicSession, StoredLook, StoredSession } from "./store";
 import type { SwapAttempt } from "./swapAttempt";
 
 /** What the checkout needs from the purchase record: the payment and the Card are judged there, never by the window. */
@@ -180,6 +181,8 @@ const ID = /^[0-9a-f]{32}$/;
 const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{32,90}$/;
 const WALLET = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const MAX_BODY_BYTES = 8 * 1024;
+/** An App's open carries its look: two images of at most 64 KiB each, as base64, with room for the rest. */
+const MAX_OPEN_BYTES = 192 * 1024;
 /** The most USDC a deposit-token price is asked for: a $1,000 pack's best Card sells for well under it. */
 const MAX_QUOTE_USDC = 100_000_000_000n;
 /** A session whose pack was not paid for reads abandoned after this long without a change. */
@@ -248,9 +251,54 @@ const replaceable = (p: CheckoutPurchase | undefined) =>
   p.payment === "expired" ||
   (p.payment === "unsigned" && GONE_HOLDS.includes(p.hold));
 
-async function readJson(request: Request): Promise<Record<string, unknown> | undefined> {
+const TOO_LARGE = refusal(
+  413,
+  "TOO_LARGE",
+  `A request with no App's key is at most ${MAX_BODY_BYTES / 1024} KiB.`,
+);
+const OPEN_TOO_LARGE = refusal(
+  413,
+  "TOO_LARGE",
+  `An open request is at most ${MAX_OPEN_BYTES / 1024} KiB: give each image at most 64 KiB.`,
+);
+
+/**
+ * The look a new session keeps: the App's own, checked as the package checks it, with every colour it leaves out
+ * taken from the registration and checked together, and each image by its hash.
+ */
+function lookOf(
+  app: CheckoutApp,
+  raw: unknown,
+): { look: StoredLook; images: { hash: string; data: string }[] } | { error: string } {
+  const read = readLook(raw);
+  if (!read.ok) return { error: read.error };
+  const colors = { ...app.theme, ...read.look.colors };
+  // Colours the look leaves alone were the registration's choice, and are not the look's to answer for.
+  const problem = Object.keys(read.look.colors ?? {}).length > 0 && colorsProblem(colors);
+  if (problem) return { error: `look.colors, with the registration's for those it leaves out: ${problem}` };
+  const images = IMAGE_FIELDS.flatMap((field) => {
+    const data = read.look[field];
+    return data ? [{ field, hash: createHash("sha256").update(data).digest("hex"), data }] : [];
+  });
+  return {
+    look: {
+      colors,
+      ribbon: read.look.ribbon ?? LOOK_VALUES.ribbon[0],
+      reveal: read.look.reveal ?? LOOK_VALUES.reveal[0],
+      ...Object.fromEntries(images.map((i) => [i.field, i.hash])),
+    },
+    images: images.map(({ hash, data }) => ({ hash, data })),
+  };
+}
+
+/** A JSON object of at most `max` characters; "too large" past it, nothing for anything else. */
+async function readBody(
+  request: Request,
+  max: number,
+): Promise<Record<string, unknown> | "too large" | undefined> {
+  if (Number(request.headers.get("content-length") ?? 0) > max) return "too large";
   const text = await request.text().catch(() => "");
-  if (text.length > MAX_BODY_BYTES) return undefined;
+  if (text.length > max) return "too large";
   try {
     const value = JSON.parse(text || "{}") as unknown;
     return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -259,6 +307,11 @@ async function readJson(request: Request): Promise<Record<string, unknown> | und
   } catch {
     return undefined;
   }
+}
+
+async function readJson(request: Request): Promise<Record<string, unknown> | undefined> {
+  const body = await readBody(request, MAX_BODY_BYTES);
+  return body === "too large" ? undefined : body;
 }
 
 /** Paid by the purchase record's word: its payment proven, or its Card delivered (which only a paid pack gets). */
@@ -547,11 +600,22 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       app: {
         id: app.id,
         name: app.name,
-        theme: app.theme,
+        theme: s.look?.colors ?? app.theme,
         ...(s.depositToken ? { depositToken: s.depositToken } : {}),
       },
       packs: s.packs,
       alwaysSell: s.alwaysSell,
+      look: {
+        ribbon: s.look?.ribbon ?? LOOK_VALUES.ribbon[0],
+        reveal: s.look?.reveal ?? LOOK_VALUES.reveal[0],
+        ...Object.fromEntries(
+          IMAGE_FIELDS.flatMap((field) => {
+            const hash = s.look?.[field];
+            const data = hash ? store.lookImage(hash) : undefined;
+            return data ? [[field, data]] : [];
+          }),
+        ),
+      },
       returnUrl: s.returnUrl,
       ...paidPart(loaded),
     };
@@ -667,7 +731,10 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     if (tooMany) return tooMany;
     // A sale is checked against the buyback's payers: where none is known, no session could end sold.
     if (deps.buybackPayers.length === 0) return refuse(CHECKOUT_OFF);
-    const body = await readJson(request);
+    // Only an App's server, with its key, sends a look and its images; anything else is read as small as before.
+    const keyed = request.headers.has("authorization");
+    const body = await readBody(request, keyed ? MAX_OPEN_BYTES : MAX_BODY_BYTES);
+    if (body === "too large") return refuse(keyed ? OPEN_TOO_LARGE : TOO_LARGE);
     if (!body) return refuse(refusal(400, "BAD_REQUEST", "The request is not JSON."));
     if ("destination" in body || "wallet" in body) {
       if ("app" in body || "returnUrl" in body || request.headers.has("authorization"))
@@ -689,6 +756,8 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     const reference = body.reference ?? null;
     if (reference !== null && (typeof reference !== "string" || reference.length > 128))
       return refuse(refusal(400, "BAD_REFERENCE", "reference must be text of at most 128 characters."));
+    const looked = lookOf(app, body.look);
+    if ("error" in looked) return refuse(refusal(400, "BAD_LOOK", looked.error));
     const s = store.open(
       {
         id: deps.newId(),
@@ -698,8 +767,10 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         packs: app.packs,
         alwaysSell: app.alwaysSell,
         depositToken: app.depositToken ?? null,
+        look: looked.look,
       },
       now(),
+      looked.images,
     );
     return json(201, { session: windowView(await reloadApp(s.id)) });
   }

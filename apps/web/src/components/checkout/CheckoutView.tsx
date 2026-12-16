@@ -1,6 +1,7 @@
 "use client";
 
 import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
+import type { RipDetail } from "@/lib/checkout/look";
 import type { OfferedPack } from "@/lib/checkout/offer";
 import type { CheckoutCard, CheckoutTheme, DepositQuote } from "@/lib/checkout/session";
 import { PRICE_CREDIT } from "@/lib/coingeckoCredit";
@@ -19,6 +20,8 @@ import "./checkout.css";
 /** The sale in the app's deposit token: being read, or CoinGecko's price and verdict. Absent when the app takes USDC. */
 export type DepositShown = DepositQuote | "reading";
 
+/** A Card's fact as the rip shows it: Year, Condition (its grade), Rarity. */
+
 /** The swap of the sale's USDC into the deposit token, on mainnet. */
 export type SwapShown = { busy?: string; error?: string; done?: { amount: bigint; decimals: number } };
 
@@ -30,6 +33,8 @@ export type CheckoutScreen =
       kind: "packs";
       packs: OfferedPack[];
       wallet: { name: string; balance: bigint | undefined; adding: boolean } | undefined;
+      /** The look's image as the Packs' main mark, with the App's name above it, in place of Kasor's seal. */
+      seal?: { image: string; name: string };
       error?: string;
       hint?: string;
     }
@@ -43,7 +48,13 @@ export type CheckoutScreen =
       busy?: "selling" | "keeping";
       error?: string;
       deposit?: DepositShown;
+      /**
+       * The look played no rip, so this screen says what the rip would have, the Card's grade above all, before Sell:
+       * "reading" holds Sell until they are read, "unread" says they could not be.
+       */
+      facts?: readonly RipDetail[] | "reading" | "unread";
     }
+  | { kind: "review"; card: CheckoutCard; facts: readonly RipDetail[] | "reading" }
   | { kind: "sold"; card: CheckoutCard; amount: bigint; deposit?: DepositShown; swap?: SwapShown }
   | { kind: "kept"; card: CheckoutCard };
 
@@ -57,6 +68,7 @@ export type CheckoutMoves = {
   keep: () => void;
   continueWaiting: () => void;
   skipWaiting: () => void;
+  skipReview: () => void;
   done: () => void;
 };
 
@@ -70,6 +82,7 @@ const NO_MOVES: CheckoutMoves = {
   keep: () => {},
   continueWaiting: () => {},
   skipWaiting: () => {},
+  skipReview: () => {},
   done: () => {},
 };
 
@@ -85,6 +98,24 @@ function Slab({ card }: { card: CheckoutCard }) {
         <div className="slab-empty" />
       )}
     </div>
+  );
+}
+
+const factOf = (facts: readonly RipDetail[], label: RipDetail["label"]) =>
+  facts.find((f) => f.label === label)?.value;
+
+/** The Card's facts in one row under its name. */
+function Facts({ facts }: { facts: readonly RipDetail[] }) {
+  if (facts.length === 0) return null;
+  return (
+    <dl className="checkout-facts">
+      {facts.map((f) => (
+        <div key={f.label}>
+          <dt>{f.label}</dt>
+          <dd>{f.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -205,6 +236,7 @@ function SoldInToken({
 function PackChoice({
   offers,
   wallet,
+  seal,
   swaps,
   onPay,
   onPayWithToken,
@@ -212,6 +244,7 @@ function PackChoice({
 }: {
   offers: readonly OfferedPack[];
   wallet: ChoiceWallet;
+  seal: { image: string; name: string } | undefined;
   /** Mainnet: short of a pack's price, Rip opens the token sheet. Devnet: a link shows the sheet's verdicts only. */
   swaps: boolean;
   onPay: (code: string) => void;
@@ -246,6 +279,8 @@ function PackChoice({
         onIndex={setIndex}
         onOpen={setIndex}
         leaving={false}
+        sealImage={seal?.image}
+        sealName={seal?.name}
       />
       <h2 className="checkout-pack-name">{pack.name}</h2>
       <p className="checkout-pack-price">{formatPrice(pack.price)}</p>
@@ -322,6 +357,7 @@ function Body({
             <PackChoice
               offers={screen.packs}
               wallet={wallet}
+              seal={screen.seal}
               swaps={swapsOn(network)}
               onPay={on.pay}
               onPayWithToken={on.payWithToken}
@@ -372,6 +408,15 @@ function Body({
         <>
           <h2 className="checkout-title">{screen.card.name}</h2>
           <Slab card={screen.card} />
+          {screen.facts === "reading" ? (
+            <p className="checkout-note" aria-live="polite">
+              Reading the Card's grade…
+            </p>
+          ) : screen.facts === "unread" ? (
+            <p className="checkout-note">Its grade could not be read: it shows on the Card's label.</p>
+          ) : screen.facts ? (
+            <Facts facts={screen.facts} />
+          ) : null}
           <p className="checkout-lead">
             {price ? `It sells for ${price} right now.` : "Reading what it sells for…"} Sell it to deposit in{" "}
             {appName}.
@@ -386,7 +431,7 @@ function Body({
             variant="primary"
             onClick={on.sell}
             pending={screen.busy === "selling"}
-            disabled={screen.busy !== undefined || price === undefined}
+            disabled={screen.busy !== undefined || price === undefined || screen.facts === "reading"}
           >
             {screen.busy === "selling"
               ? "Selling…"
@@ -405,6 +450,29 @@ function Body({
             </Button>
           )}
         </>
+      );
+    }
+    case "review": {
+      const reading = screen.facts === "reading";
+      const facts = screen.facts === "reading" ? [] : screen.facts;
+      const grade = factOf(facts, "Condition");
+      const year = factOf(facts, "Year");
+      const name =
+        year && !screen.card.name.startsWith(year) ? `${year} ${screen.card.name}` : screen.card.name;
+      return (
+        <div className="checkout-review" aria-live="polite">
+          <Button variant="quiet" size="text" className="checkout-review-skip" onClick={on.skipReview}>
+            Skip
+          </Button>
+          {grade || reading ? (
+            <p className="checkout-review-grade" aria-busy={reading}>
+              <span>Condition</span>
+              <strong>{grade ?? "…"}</strong>
+            </p>
+          ) : null}
+          <Slab card={screen.card} />
+          <h2 className="checkout-title">{name}</h2>
+        </div>
       );
     }
     case "sold":

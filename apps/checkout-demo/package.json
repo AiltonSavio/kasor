@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --configLoader runner",
     "lint": "biome check . && tsc --noEmit",
     "test": "vitest run"
   },

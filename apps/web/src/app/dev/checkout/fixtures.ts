@@ -25,6 +25,10 @@ const CARD: CheckoutCard = {
   name: "Glimmer Otter PSA 9",
   imageUrl: "/slab-glimmer-otter.webp",
 };
+const FACTS = [
+  { label: "Year", value: "2026" },
+  { label: "Condition", value: "PSA 9" },
+] as const;
 const WALLET = { name: "Phantom", balance: 120_000_000n, adding: false };
 const SHORT = { ...WALLET, balance: 12_800_000n };
 
@@ -85,6 +89,20 @@ export const CHECKOUT_FIXTURES: Record<string, CheckoutFixture> = {
     screen: { kind: "opening", message: "Your pack is still opening. Your Card shows here once it lands." },
   },
   reveal: { app: PERPS, screen: { kind: "reveal", card: CARD, buyback: 31_000_000n, alwaysSell: false } },
+  /** No rip played, and the Card's facts are still being read: Sell waits for its grade. */
+  "reveal-no-rip-reading": {
+    app: PERPS,
+    screen: { kind: "reveal", card: CARD, buyback: 31_000_000n, alwaysSell: false, facts: "reading" },
+  },
+  /** The look played no rip: the Card's screen lists the facts the rip would have shown. */
+  "reveal-no-rip": {
+    app: PERPS,
+    screen: { kind: "reveal", card: CARD, buyback: 31_000_000n, alwaysSell: false, facts: FACTS },
+  },
+  /** The look asked for a short review in place of the rip: the grade first, then the Card. */
+  review: { app: PERPS, screen: { kind: "review", card: CARD, facts: FACTS } },
+  /** The review waits for the Card's grade before its time starts. */
+  "review-reading": { app: PERPS, screen: { kind: "review", card: CARD, facts: "reading" } },
   "reveal-selling": {
     app: PERPS,
     screen: { kind: "reveal", card: CARD, buyback: 31_000_000n, alwaysSell: false, busy: "selling" },
@@ -96,6 +114,16 @@ export const CHECKOUT_FIXTURES: Record<string, CheckoutFixture> = {
   sold: { app: PERPS, screen: { kind: "sold", card: CARD, amount: 31_000_000n } },
   kept: { app: PERPS, screen: { kind: "kept", card: CARD } },
   "packs-light": { app: CASINO, screen: { kind: "packs", packs: PACKS, wallet: WALLET } },
+  /** The look gives the App's image as the Packs' mark, with its name above it. */
+  "packs-app-image": {
+    app: PERPS,
+    screen: {
+      kind: "packs",
+      packs: PACKS,
+      wallet: WALLET,
+      seal: { image: "/dev/token-logos/round.png", name: "BEN" },
+    },
+  },
   "packs-token": { app: PERPS, network: "mainnet", screen: { kind: "packs", packs: PACKS, wallet: SHORT } },
   "packs-token-devnet": { app: PERPS, screen: { kind: "packs", packs: PACKS, wallet: SHORT } },
   "token-list-devnet": {

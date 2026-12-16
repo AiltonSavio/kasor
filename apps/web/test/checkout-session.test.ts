@@ -172,7 +172,113 @@ describe("registering an app by hand", () => {
   });
 });
 
+/** A 1x1 PNG, the smallest image a look takes. */
+const LOGO =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/eL9GtQAAAABJRU5ErkJggg==";
+/** The same PNG padded to the largest an image may be: 64 KiB. */
+const LOGO_BYTES = Buffer.from(LOGO.split(",")[1], "base64");
+const padded = (bytes: number) =>
+  `data:image/png;base64,${Buffer.concat([LOGO_BYTES, Buffer.alloc(bytes - LOGO_BYTES.length)]).toString("base64")}`;
+const LARGEST = padded(64 * 1024);
+
+describe("an App's server sets how its window looks", () => {
+  const ask = (look: unknown, extra: Record<string, unknown> = {}) =>
+    call(
+      "POST",
+      "/api/checkout/sessions",
+      { app: "ben-perps", returnUrl: "https://perps.example/deposit", look, ...extra },
+      KEY,
+    );
+  const windowOf = async (id: string) => (await call("GET", `/api/checkout/sessions/${id}`)).body.session;
+
+  it("without a look, draws the window as registered: its colours, the rip, the ribbon, no images", async () => {
+    const shown = await windowOf(await open());
+    expect(shown.app).toMatchObject({ theme: perps.theme });
+    expect(shown.look).toEqual({ ribbon: "show", reveal: "rip" });
+  });
+
+  it("draws the look the App's server opened the session with, the colours it leaves out as registered", async () => {
+    const id = await open("ben-perps", {
+      look: {
+        colors: { accent: "#9b87ff" },
+        packImage: LOGO,
+        cardBack: LOGO,
+        ribbon: "hide",
+        reveal: "review",
+      },
+    });
+    const shown = await windowOf(id);
+    expect(shown.app).toMatchObject({ theme: { ...perps.theme, accent: "#9b87ff" } });
+    expect(shown.look).toEqual({ ribbon: "hide", reveal: "review", packImage: LOGO, cardBack: LOGO });
+  });
+
+  it("refuses a look it cannot draw, saying what the field takes", async () => {
+    expect(await ask({ reveal: "fade" })).toMatchObject({
+      status: 400,
+      body: { code: "BAD_LOOK", error: 'look.reveal must be "rip", "review" or "none", not "fade"' },
+    });
+    expect(await ask({ packImage: "https://perps.example/logo.png" })).toMatchObject({
+      status: 400,
+      body: {
+        code: "BAD_LOOK",
+        error: "look.packImage must be a PNG, WebP or JPEG data URL (data:image/png;base64,...)",
+      },
+    });
+    expect(await ask({ font: "serif" })).toMatchObject({ status: 400, body: { code: "BAD_LOOK" } });
+  });
+
+  it("refuses colours that, with the registration's, would hide the words or the Sell button", async () => {
+    expect(await ask({ colors: { accent: perps.theme.background } })).toMatchObject({
+      status: 400,
+      body: {
+        code: "BAD_LOOK",
+        error:
+          "look.colors, with the registration's for those it leaves out: accent against background is 1:1: the Sell button's words need 4.5:1",
+      },
+    });
+    expect(await ask({ colors: { background: "#ffffff" } })).toMatchObject({
+      status: 400,
+      body: { error: expect.stringMatching(/^look\.colors, .*: text on background is 1:1/) },
+    });
+    registry = [{ ...perps, theme: { accent: "#777777", background: "#777777", text: "#777777" } }, casino];
+    expect((await ask({ colors: {} })).status).toBe(201);
+  });
+
+  it("takes two images of the largest size in one request, and refuses a request past 192 KiB", async () => {
+    expect((await ask({ packImage: LARGEST, cardBack: LARGEST })).status).toBe(201);
+    expect(await ask({ packImage: padded(64 * 1024 + 1) })).toMatchObject({
+      status: 400,
+      body: { error: "look.packImage is 65537 bytes: at most 65536" },
+    });
+    expect(await ask({ packImage: LARGEST }, { padding: "x".repeat(192 * 1024) })).toMatchObject({
+      status: 413,
+      body: { code: "TOO_LARGE" },
+    });
+  });
+
+  it("keeps a session's look as it was opened when the registration's colours change", async () => {
+    const id = await open();
+    registry = [{ ...perps, theme: { accent: "#ff5c5c", background: "#ffffff", text: "#111111" } }, casino];
+    expect((await windowOf(id)).app).toMatchObject({ theme: perps.theme });
+  });
+
+  it("keeps one copy of an image however many sessions are opened with it", async () => {
+    for (let i = 0; i < 3; i += 1) await open("ben-perps", { look: { packImage: LOGO, cardBack: LOGO } });
+    const db = new DatabaseSync(join(dir, "checkout.sqlite"));
+    expect(db.prepare("SELECT COUNT(*) AS n FROM look_images").get()).toEqual({ n: 1 });
+    db.close();
+  });
+});
+
 describe("refusals at opening", () => {
+  it("reads a request with no App's key at 8 KiB: only an App's server sends images", async () => {
+    const reply = await call("POST", "/api/checkout/sessions", {
+      wallet: "x",
+      padding: "x".repeat(9 * 1024),
+    });
+    expect(reply).toMatchObject({ status: 413, body: { code: "TOO_LARGE" } });
+  });
+
   it("refuses an app nobody registered", async () => {
     const reply = await call("POST", "/api/checkout/sessions", {
       app: "mallory-dex",

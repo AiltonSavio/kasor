@@ -73,6 +73,12 @@ type BeginOptions = {
   sealPath?: string;
   sealImage?: string;
   sealName?: string;
+  /** False plays no scene: the payment's dialog shows its steps, then the page shows the Card itself. */
+  scene?: boolean;
+  /** False winds no ribbon round the Card. */
+  ribbon?: boolean;
+  /** The picture on the Card's back; null leaves it plain. Unset, the seal's picture is used. */
+  back?: string | null;
 };
 type Ctx = { begin: (pack: Pack, options?: BeginOptions) => RipController };
 const RipContext = createContext<Ctx | undefined>(undefined);
@@ -103,6 +109,8 @@ export type Active = {
   sealPath?: string;
   sealImage?: string;
   sealName?: string;
+  ribbon?: boolean;
+  back?: string | null;
 };
 
 export function RipProvider({ children }: { children: ReactNode }) {
@@ -129,11 +137,19 @@ export function RipProvider({ children }: { children: ReactNode }) {
       sealPath: options.sealPath,
       sealImage: options.sealImage,
       sealName: options.sealName,
+      ribbon: options.ribbon,
+      back: options.back,
     });
+    const scene = options.scene !== false;
     const mine = (fn: (a: Active) => Active) => setActive((a) => (a?.id === id ? fn(a) : a));
     /** Moves the rip on; the first stage past payment opens the scene from where the pack stands now. */
     const to = (a: Active, stage: PurchaseStage): Active =>
       isPaymentStage(stage) ? { ...a, stage } : { ...a, stage, from: a.from ?? measured(a.pressed) };
+    /** With no scene the rip ends once the payment is taken: the page shows the Card itself. */
+    const past = (stage: PurchaseStage) =>
+      scene
+        ? mine((a) => to(a, stage))
+        : setActive((a) => (a?.id !== id ? a : isPaymentStage(stage) ? { ...a, stage } : undefined));
     let asked: string | undefined;
     const askFacts = (card: string) => {
       if (asked === card) return;
@@ -144,12 +160,14 @@ export function RipProvider({ children }: { children: ReactNode }) {
       });
     };
     return {
-      setStage: (stage) => mine((a) => to(a, stage)),
+      setStage: past,
       expect: (card) => {
+        if (!scene) return;
         mine((a) => ({ ...a, image: card.imageUrl }));
         askFacts(card.address);
       },
       deliver: (reveal, open) => {
+        if (!scene) return open();
         mine((a) => ({ ...to(a, "delivered"), reveal }));
         askFacts(reveal.card.address);
         open();

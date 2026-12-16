@@ -177,6 +177,7 @@ describe("a paid rip opened from a published token page", () => {
         packs: ["pokemon_25"],
         alwaysSell: false,
         depositToken: null,
+        look: null,
       },
       T0,
     );
@@ -270,6 +271,7 @@ describe("a paid rip opened from a published token page", () => {
         packs: ["pokemon_25"],
         alwaysSell: false,
         depositToken: null,
+        look: null,
       },
       T0,
     );
@@ -379,7 +381,7 @@ describe("a version 4 checkout file opened by version 5", () => {
     expect((await routes.ownerRecord()).map((r) => [r.owner, r.share])).toEqual([[BEN, "250000"]]);
     store.close();
     const after = new DatabaseSync(file);
-    expect(after.prepare("PRAGMA user_version").get()).toEqual({ user_version: 5 });
+    expect(after.prepare("PRAGMA user_version").get()).toEqual({ user_version: 6 });
     expect(
       after.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name").all(),
     ).toEqual(

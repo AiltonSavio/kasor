@@ -68,6 +68,7 @@ it.each(["token", "usdc", "reload", "pricing", "mismatch", "offline"])(
         depositToken: token ? "sol" : undefined,
       },
       returnUrl: "https://app.test/",
+      look: { ribbon: "show", reveal: "rip" },
       alwaysSell: false,
       packs: [],
       card: { name: "Zoro", address: "card", imageUrl: null },

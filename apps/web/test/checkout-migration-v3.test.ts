@@ -325,3 +325,19 @@ describe("the version 3 file's own rules", () => {
     store.close();
   });
 });
+
+describe("a checkout file from before looks", () => {
+  it("opens every older App session with no look, keeps a copy, and fixes the look like the other terms", () => {
+    writeV2(insert({ id: id("a"), reference: "ana-17" }));
+    const store = openCheckoutStore({ file, network: "devnet" });
+    expect(store.get(id("a"))).toMatchObject({ kind: "app", look: null });
+    store.close();
+    expect(existsSync(`${file}.v5.bak`)).toBe(true);
+    const db = new DatabaseSync(file);
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 6 });
+    expect(() =>
+      db.prepare("UPDATE sessions SET look = ? WHERE id = ?").run('{"reveal":"none"}', id("a")),
+    ).toThrow(/keeps what it was opened with/);
+    db.close();
+  });
+});

@@ -3,6 +3,9 @@ import { createDemoServer } from "../src/server";
 
 const KASOR = "http://kasor.test";
 const KEY = "demo-key";
+/** A one-pixel PNG: the app's logo as the look takes it. */
+const LOGO =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABAQMAAAAl21bKAAAAA1BMVEV8XP/BnVE7AAAACklEQVQI12NgAAAAAgAB4iG8MwAAAABJRU5ErkJggg==";
 
 type Session = { state: string; sale?: { amount: string }; claimed: boolean };
 
@@ -42,15 +45,16 @@ function fakeKasor() {
 
 let kasor: ReturnType<typeof fakeKasor>;
 let demo: ReturnType<typeof createDemoServer>;
+const CONFIG = {
+  kasorUrl: KASOR,
+  app: "demo-perps",
+  key: KEY,
+  returnUrl: "http://localhost:5174/",
+  logo: LOGO,
+};
 beforeEach(() => {
   kasor = fakeKasor();
-  demo = createDemoServer({
-    kasorUrl: KASOR,
-    app: "demo-perps",
-    key: KEY,
-    returnUrl: "http://localhost:5174/",
-    fetch: kasor.fetch,
-  });
+  demo = createDemoServer({ ...CONFIG, fetch: kasor.fetch });
 });
 
 const post = async (path: string, body: unknown = {}) => {
@@ -70,6 +74,32 @@ describe("the demo perps app's server", () => {
       key: KEY,
       body: { app: "demo-perps", returnUrl: "http://localhost:5174/", reference: "demo-account" },
     });
+  });
+
+  it("opens the session in the look its page's switches set, with the app's own logo", async () => {
+    const { body } = await post("/api/session", {
+      look: { reveal: "none", ribbon: "hide", packImage: "logo" },
+    });
+    expect(body).toEqual({ session: "s1" });
+    expect(kasor.seen[0]?.body).toMatchObject({ look: { reveal: "none", ribbon: "hide", packImage: LOGO } });
+    expect(kasor.seen[0]?.body).not.toHaveProperty("look.cardBack");
+    await post("/api/session", { look: { reveal: "fade" } });
+    expect(kasor.seen[1]?.body).toMatchObject({ look: {} });
+  });
+
+  it("checks its look before Kasor does: a logo that is no image never leaves the app", async () => {
+    const broken = createDemoServer({ ...CONFIG, logo: "https://demo.test/logo.png", fetch: kasor.fetch });
+    const res = await broken.handle(
+      new Request("http://demo.test/api/session", {
+        method: "POST",
+        body: JSON.stringify({ look: { cardBack: "logo" } }),
+      }),
+    );
+    expect(res?.status).toBe(500);
+    expect(await res?.json()).toEqual({
+      error: "look.cardBack must be a PNG, WebP or JPEG data URL (data:image/png;base64,...)",
+    });
+    expect(kasor.seen).toHaveLength(0);
   });
 
   it("credits a sold session by the amount Kasor verified, once", async () => {

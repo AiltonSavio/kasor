@@ -1,8 +1,43 @@
 import { type CheckoutResult, type Deposit, openPackCheckout, readCheckoutReturn } from "@kasor/checkout";
+import { readSwitches, SWITCH_NAMES, SWITCHES, type Switches } from "./look";
 
 const balanceEl = document.getElementById("balance") as HTMLElement;
 const noteEl = document.getElementById("note") as HTMLElement;
 const button = document.getElementById("pack") as HTMLButtonElement;
+const lookEl = document.getElementById("look") as HTMLElement;
+const LOOK_KEY = "demo-perps:look";
+
+/** The switches as this browser left them, one radio group each; the server turns them into the session's look. */
+const switches: Switches = readSwitches(saved());
+
+function saved(): unknown {
+  try {
+    return JSON.parse(localStorage.getItem(LOOK_KEY) ?? "null");
+  } catch {
+    return null;
+  }
+}
+for (const name of SWITCH_NAMES) {
+  const group = document.createElement("fieldset");
+  const legend = document.createElement("legend");
+  legend.textContent = name;
+  group.append(legend);
+  for (const value of SWITCHES[name]) {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = name;
+    input.value = value;
+    input.checked = switches[name] === value;
+    input.addEventListener("change", () => {
+      (switches as Record<string, string>)[name] = value;
+      localStorage.setItem(LOOK_KEY, JSON.stringify(switches));
+    });
+    label.append(input, ` ${value}`);
+    group.append(label);
+  }
+  lookEl.append(group);
+}
 
 const usd = (baseUnits: string) =>
   `$${(Number(BigInt(baseUnits)) / 1_000_000).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -64,7 +99,10 @@ button.addEventListener("click", () => {
   void openPackCheckout({
     kasorUrl: config.kasorUrl,
     session: async () => {
-      const res = await fetch("/api/session", { method: "POST" });
+      const res = await fetch("/api/session", {
+        method: "POST",
+        body: JSON.stringify({ look: switches }),
+      });
       const answer = (await res.json()) as { session?: string; error?: string };
       if (!answer.session) throw new Error(answer.error ?? "The checkout could not open.");
       return answer.session;

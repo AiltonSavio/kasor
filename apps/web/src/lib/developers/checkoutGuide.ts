@@ -1,3 +1,4 @@
+import { LOOK_VALUES, MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MIN_CONTRAST } from "@kasor/checkout";
 import { PRODUCT_LINE, PRODUCT_NAME } from "@/lib/brand";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { CHECKOUT_DEMO, DEVELOPERS_CHECKOUT_MD, LLMS_TXT } from "@/lib/routes";
@@ -64,7 +65,9 @@ button.onclick = async () => {
 const returned = readCheckoutReturn();
 if (returned) post("/api/kasor-credit", returned);`;
 
-export const serverCode = (site: string) => `const kasor = async (path, body) => {
+export const serverCode = (site: string) => `import { readFileSync } from "node:fs";
+
+const kasor = async (path, body) => {
   const r = await fetch(
     \`${site}/api/checkout/sessions\${path}\`,
     {
@@ -79,12 +82,26 @@ export const serverCode = (site: string) => `const kasor = async (path, body) =>
   return { ok: r.ok, body: await r.json() };
 };
 
+// A still PNG, WebP or JPEG: at most 64 KiB, 1024 px a side.
+const LOGO = \`data:image/png;base64,\${readFileSync(
+  "logo.png",
+).toString("base64")}\`;
+
 // POST /api/kasor-session, for the signed-in player.
 async function kasorSession(player) {
   const { ok, body } = await kasor("", {
     app: "your-app",
     returnUrl: "https://your.app/deposit",
     reference: player.id,
+    // How Kasor's window looks: leave out any field.
+    look: {
+      // Any of accent, background, text; else as registered.
+      colors: { accent: "#7c5cff" },
+      packImage: LOGO, // the Pack's mark; else Kasor's seal
+      cardBack: LOGO, // the Card's back; else a plain circle
+      ribbon: "show", // or "hide"
+      reveal: "rip", // or "review", or "none"
+    },
   });
   if (!ok) throw new Error(body.code);
   return { id: body.session.id };
@@ -105,6 +122,53 @@ async function kasorCredit(result) {
   // player named by reference to deposit them.
   return { credited: sale.amount, reference, wallet };
 }`;
+
+const values = (field: keyof typeof LOOK_VALUES) => LOOK_VALUES[field].map((v) => `\`"${v}"\``).join(", ");
+
+/** Every field of a look: what it changes, what it takes, and the window without it. */
+export const LOOK_ROWS = [
+  {
+    field: "colors",
+    does: `The window's \`accent\`, \`background\` and \`text\`. The words need ${MIN_CONTRAST}:1 against the background, and so does the accent, which fills Sell under words in the background colour.`,
+    takes: "Any of the three, as `#rrggbb`",
+    without: "Your registration's colours",
+  },
+  {
+    field: "packImage",
+    does: "The Pack's main mark, with your app's name above it.",
+    takes: "An image",
+    without: "Kasor's seal",
+  },
+  {
+    field: "cardBack",
+    does: "The picture in the circle on the Card's back as it turns.",
+    takes: "An image",
+    without: "A plain circle",
+  },
+  {
+    field: "ribbon",
+    does: "The band that winds round the Card in the rip.",
+    takes: values("ribbon"),
+    without: '`"show"`',
+  },
+  {
+    field: "reveal",
+    does: "What plays between the payment and the Card: the rip, a short review of the Card with its grade first, or nothing.",
+    takes: values("reveal"),
+    without: '`"rip"`',
+  },
+] as const;
+
+/** Each field's default in one sentence, for llms.txt. */
+function lookDefaults(): string {
+  return `Each field it leaves out keeps its default: ${LOOK_ROWS.map((row) => `\`${row.field}\`: ${row.without}`).join("; ")}.`;
+}
+
+/** The look's fields as a Markdown table. */
+export function lookTable(): string {
+  const rows = LOOK_ROWS.map((row) => `| \`${row.field}\` | ${row.does} | ${row.takes} | ${row.without} |`);
+  return ["| Field | What it changes | Takes | Without it |", "|---|---|---|---|", ...rows].join("\n");
+}
 
 /** The whole guide as Markdown: `checkout.md` for coding agents, and the source of llms.txt. */
 export function checkoutGuideMarkdown(site: string): string {
@@ -141,6 +205,16 @@ Kasor registers apps by hand. Send Kasor:
 
 You get your app id and a server key, shown once. Keep the key on your server: never in a page.
 
+## How the window looks
+
+Your server sets it in code, in \`look\` when it opens a session; the session keeps it until it ends, on a phone's redirect and on a return visit too. Leave out a field, or the whole \`look\`, and the window keeps Kasor's own for it.
+
+${lookTable()}
+
+An image is a data URL of a still PNG, WebP or JPEG (\`data:image/png;base64,...\`) of at most ${MAX_IMAGE_BYTES / 1024} KiB and ${MAX_IMAGE_SIDE} by ${MAX_IMAGE_SIDE} pixels; Kasor reads its size from its own bytes. With \`reveal\` set to \`"review"\` or \`"none"\`, the Card's screen still shows its name, grade and sale price before the player can sell. The window's header always names your app, and its foot says Kasor sells the packs.
+
+\`readLook(look)\` in the package runs the same checks before you send it, apart from colours you leave to your registration.
+
 ## 2. Open a session on your server
 
 \`\`\`http
@@ -148,10 +222,12 @@ POST ${site}/api/checkout/sessions
 Authorization: Bearer <your key>
 Content-Type: application/json
 
-{"app": "<your app id>", "returnUrl": "<one of your return addresses>", "reference": "<your player's id, optional>"}
+{"app": "<your app id>", "returnUrl": "<one of your return addresses>", "reference": "<your player's id, optional>", "look": {"reveal": "review"}}
 \`\`\`
 
-The answer is \`201\` with \`session.id\`. Refusals carry a \`code\`: \`UNKNOWN_APP\` (404), \`WRONG_KEY\` (401), \`RETURN_NOT_ALLOWED\` (400), \`BAD_REFERENCE\` (400), \`CHECKOUT_OFF\` (503, on a server that cannot check a sale, such as mainnet for now).
+\`look\` is optional: see "How the window looks". The request is at most 192 KiB.
+
+The answer is \`201\` with \`session.id\`. Refusals carry a \`code\`: \`UNKNOWN_APP\` (404), \`WRONG_KEY\` (401), \`RETURN_NOT_ALLOWED\` (400), \`BAD_REFERENCE\` (400), \`BAD_LOOK\` (400, its \`error\` names the field and what it takes), \`TOO_LARGE\` (413), \`CHECKOUT_OFF\` (503, on a server that cannot check a sale, such as mainnet for now).
 
 ## 3. Open the window from your page
 
@@ -211,7 +287,7 @@ export function llmsTxt(site: string): string {
 
 ## Docs
 
-- [Pack checkout](${site}${DEVELOPERS_CHECKOUT_MD}): let your app's players deposit by ripping a pack. One package, two server calls. Your share is ${GUIDE.share} Token prices and checks: ${ATTRIBUTION.text} (${ATTRIBUTION.url}).
+- [Pack checkout](${site}${DEVELOPERS_CHECKOUT_MD}): let your app's players deposit by ripping a pack. One package, two server calls. Your server sets how the window looks in code: its colours, any image as the Pack's mark and the Card's back, the ribbon, and what plays after payment (the rip, a review or nothing). ${lookDefaults()} Your share is ${GUIDE.share} Token prices and checks: ${ATTRIBUTION.text} (${ATTRIBUTION.url}).
 
 ## Try it
 

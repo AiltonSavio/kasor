@@ -1,10 +1,11 @@
 import { existsSync, renameSync, rmSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { CheckoutColors, CheckoutLook } from "@kasor/checkout";
 import type { RehearsedSwap } from "@/lib/checkout/session";
 import { rehearsedSwap, rehearses } from "@/lib/checkout/swapMode";
 import type { Network } from "@/lib/config";
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 export type Ending = "sold" | "kept" | "abandoned";
 
@@ -73,6 +74,18 @@ type SessionBase = {
   unverifiedSwap: UnverifiedSwap | null;
 };
 
+/**
+ * A look as a session keeps it: every colour as it was at opening (a look's own, else the registration's), and each
+ * image by the SHA-256 it is kept under, so a session opened with the same image as many others stores it once.
+ */
+export type StoredLook = {
+  colors: CheckoutColors;
+  packImage?: string;
+  cardBack?: string;
+  ribbon: NonNullable<CheckoutLook["ribbon"]>;
+  reveal: NonNullable<CheckoutLook["reveal"]>;
+};
+
 /** One App's checkout: the App opened it with its key, and only that key reads its receipt. */
 export type AppSession = SessionBase & {
   kind: "app";
@@ -80,6 +93,8 @@ export type AppSession = SessionBase & {
   reference: string | null;
   returnUrl: string;
   alwaysSell: boolean;
+  /** How the window looks, fixed at opening; null for a session opened before looks, drawn as it was then. */
+  look: StoredLook | null;
   /** Kasor's Pack Fee in basis points when the pack was reserved: the app's share is half of it. */
   packFeeBps: number | null;
   continuedIn: string | null;
@@ -280,6 +295,25 @@ ${V4_SWAP_ONCE}
 ${V5_PURCHASES}
 `;
 
+/**
+ * Version 6: an App session keeps the look its App's server opened it with, null on older rows, which keep the window
+ * they were opened in; the trigger that fixes a session's terms covers it. A look's images are kept once each, by hash.
+ */
+const TO_V6 = `
+ALTER TABLE sessions ADD COLUMN look TEXT CHECK (look IS NULL OR kind = 'app');
+CREATE TABLE look_images (hash TEXT PRIMARY KEY, data TEXT NOT NULL, created_at INTEGER NOT NULL);
+DROP TRIGGER sessions_terms_fixed;
+CREATE TRIGGER sessions_terms_fixed BEFORE UPDATE OF network, kind, app, reference, return_url, wallet, source,
+  page_id, page_revision, packs, always_sell, deposit_token, created_at, look ON sessions
+WHEN NEW.network IS NOT OLD.network OR NEW.kind IS NOT OLD.kind OR NEW.app IS NOT OLD.app
+  OR NEW.reference IS NOT OLD.reference OR NEW.return_url IS NOT OLD.return_url OR NEW.wallet IS NOT OLD.wallet
+  OR NEW.source IS NOT OLD.source OR NEW.page_id IS NOT OLD.page_id OR NEW.page_revision IS NOT OLD.page_revision
+  OR NEW.packs IS NOT OLD.packs OR NEW.always_sell IS NOT OLD.always_sell
+  OR NEW.deposit_token IS NOT OLD.deposit_token OR NEW.created_at IS NOT OLD.created_at
+  OR NEW.look IS NOT OLD.look
+BEGIN SELECT RAISE(ABORT, 'a checkout session keeps what it was opened with'); END;
+`;
+
 const V2_COLUMNS =
   "id, network, app, reference, return_url, packs, always_sell, created_at, updated_at, purchase_id, ended, ended_at, " +
   "sale_signature, sale_amount, pending_sale, continued_in, claimed_at, deposit_token, pack_fee_bps, swap_signature, " +
@@ -405,6 +439,7 @@ function toSession(r: Row): StoredSession {
     reference: str(r.reference),
     returnUrl: String(r.return_url),
     alwaysSell: Number(r.always_sell) === 1,
+    look: fromJson(r.look, (l) => l as StoredLook),
     packFeeBps: num(r.pack_fee_bps),
     continuedIn: str(r.continued_in),
     claimedAt: num(r.claimed_at),
@@ -455,7 +490,13 @@ function migrateToV5(db: DatabaseSync, file: string): void {
   const before = count();
   db.exec(`BEGIN; ${TO_V5}`);
   if (count() !== before) throw new Error("checkout file: version 5 did not keep every session");
-  db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`);
+  db.exec("PRAGMA user_version = 5; COMMIT;");
+}
+
+/** Moves a version-5 file to version 6 in one transaction, after a copy: the look's column, its images and the trigger. */
+function migrateToV6(db: DatabaseSync, file: string): void {
+  backUp(db, `${file}.v5.bak`);
+  db.exec(`BEGIN; ${TO_V6} PRAGMA user_version = 6; COMMIT;`);
 }
 
 export type CheckoutStore = ReturnType<typeof openCheckoutStore>;
@@ -479,7 +520,7 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
     if (version === 0)
       db.exec(
         `BEGIN; ${SESSIONS_TABLE("sessions", V5_FEE)} ${V3_REST} ${TO_V4}
-         ${V5_PURCHASES}
+         ${V5_PURCHASES} ${TO_V6}
          PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`,
       );
     else if (version > SCHEMA_VERSION)
@@ -489,6 +530,7 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
       if (version <= 2) migrateToV3(db, options.file);
       if (version <= 3) migrateToV4(db, options.file);
       if (version <= 4) migrateToV5(db, options.file);
+      if (version <= 5) migrateToV6(db, options.file);
     }
   } catch (error) {
     if (db.isTransaction) db.exec("ROLLBACK");
@@ -565,25 +607,46 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
       );
     },
     open(
-      s: Pick<AppSession, "id" | "app" | "reference" | "returnUrl" | "packs" | "alwaysSell" | "depositToken">,
+      s: Pick<
+        AppSession,
+        "id" | "app" | "reference" | "returnUrl" | "packs" | "alwaysSell" | "depositToken" | "look"
+      >,
       now: number,
+      images: { hash: string; data: string }[] = [],
     ): AppSession {
-      db.prepare(
-        `INSERT INTO sessions (id, network, kind, source, app, reference, return_url, packs, always_sell, deposit_token,
-         created_at, updated_at) VALUES (?, ?, 'app', 'app', ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        s.id,
-        network,
-        s.app,
-        s.reference,
-        s.returnUrl,
-        JSON.stringify(s.packs),
-        s.alwaysSell ? 1 : 0,
-        s.depositToken,
-        now,
-        now,
-      );
+      db.exec("BEGIN");
+      try {
+        const keep = db.prepare(
+          "INSERT OR IGNORE INTO look_images (hash, data, created_at) VALUES (?, ?, ?)",
+        );
+        for (const image of images) keep.run(image.hash, image.data, now);
+        db.prepare(
+          `INSERT INTO sessions (id, network, kind, source, app, reference, return_url, packs, always_sell, deposit_token,
+         look, created_at, updated_at) VALUES (?, ?, 'app', 'app', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(
+          s.id,
+          network,
+          s.app,
+          s.reference,
+          s.returnUrl,
+          JSON.stringify(s.packs),
+          s.alwaysSell ? 1 : 0,
+          s.depositToken,
+          s.look === null ? null : JSON.stringify(s.look),
+          now,
+          now,
+        );
+        db.exec("COMMIT");
+      } catch (error) {
+        if (db.isTransaction) db.exec("ROLLBACK");
+        throw error;
+      }
       return get(s.id) as AppSession;
+    },
+    /** An image a look keeps, as the data URL it was given in. */
+    lookImage(hash: string): string | undefined {
+      const row = db.prepare("SELECT data FROM look_images WHERE hash = ?").get(hash);
+      return row ? String(row.data) : undefined;
     },
     openPublic(
       s: {

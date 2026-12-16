@@ -3,6 +3,7 @@
  * the demo app's key, as an integrating app's server does, through the checkout's routes in this same process. Its
  * balance lives in the visitor's browser; this side only says what a claim verified.
  */
+import { demoLook, readSwitches } from "@/lib/checkout/demoLook";
 import type { Deposit, RehearsedSwap } from "@/lib/checkout/session";
 import { depositOf } from "@/lib/checkout/swapMode";
 
@@ -23,11 +24,16 @@ export function createDemoRoutes(deps: { checkout: Checkout; app: string; key: s
     return deps.checkout.handle(new Request(url, { method: "POST", headers, body: JSON.stringify(body) }));
   };
   const read = async (request: Request) =>
-    (await request.json().catch(() => ({}))) as { returnUrl?: unknown; session?: unknown };
+    (await request.json().catch(() => ({}))) as { returnUrl?: unknown; session?: unknown; look?: unknown };
 
   async function open(request: Request): Promise<Response> {
-    const { returnUrl } = await read(request);
-    const res = await ask(request, "", { app: deps.app, returnUrl, reference: "demo" });
+    const { returnUrl, look } = await read(request);
+    const res = await ask(request, "", {
+      app: deps.app,
+      returnUrl,
+      reference: "demo",
+      look: demoLook(readSwitches(look)),
+    });
     const answer = (await res.json()) as { session?: { id: string }; error?: string; code?: string };
     return answer.session
       ? json(200, { session: answer.session.id })

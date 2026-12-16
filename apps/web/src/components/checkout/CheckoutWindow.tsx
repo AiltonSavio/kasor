@@ -7,12 +7,13 @@ import { shortAddress } from "@/lib/accountMenu";
 import type { BulkBuyback } from "@/lib/cards";
 import { sendAndConfirm } from "@/lib/chain";
 import { CheckoutRefused, checkoutApi, reportSale, reportSwap } from "@/lib/checkout/api";
+import { cardFacts, checkoutScene } from "@/lib/checkout/look";
 import { checkoutError, offeredPacks, packListShown } from "@/lib/checkout/offer";
 import type { CheckoutCard, WindowSession } from "@/lib/checkout/session";
 import { depositOf } from "@/lib/checkout/swapMode";
 import { announceOpened, outcomeOf, tellApp, type WindowContext } from "@/lib/checkout/tellApp";
 import { NETWORK } from "@/lib/config";
-import { buybackRead } from "@/lib/data/cards";
+import { buybackRead, cardDataRead } from "@/lib/data/cards";
 import {
   checkoutDepositRead,
   checkoutSessionRead,
@@ -37,6 +38,8 @@ const swappingInto = (symbol = "the deposit token") => `Swapping into ${symbol}.
 const SWAP_DECLINED = "You declined in your wallet. Your USDC is still in it.";
 const SWAP_NOT_DONE = "The swap did not go through. Your USDC is still in your wallet.";
 const SWAP_UNSURE = "We could not confirm the swap yet. Check your wallet before swapping again.";
+/** How long an App's short review of the Card stands before its screen with Sell. */
+export const REVIEW_MS = 2400;
 
 /** Runs one checkout window: reads its session, rips with the site's own rip, sells or keeps, tells the app. */
 export function CheckoutWindow() {
@@ -63,6 +66,8 @@ export function CheckoutWindow() {
   const [saleError, setSaleError] = useState<string>();
   const [skipped, setSkipped] = useState(false);
   const [swap, setSwap] = useState<SwapShown>();
+  /** The Card a review is showing, until it gives way to the Card's screen. */
+  const [reviewing, setReviewing] = useState<string>();
   const announced = useRef<string>(undefined);
   const swapFor = useRef<string>(undefined);
 
@@ -84,6 +89,8 @@ export function CheckoutWindow() {
     handedBack.current = session.id;
     tellApp(ctx, outcomeOf(session), session.returnUrl);
   }, [finished, session, ctx]);
+  const look = session ? checkoutScene(session.look, session.app) : undefined;
+
   const failed = !id ? NO_SESSION : !session && read.error ? checkoutError(read.error) : undefined;
   const state = session?.state;
   const card = session?.card;
@@ -117,6 +124,19 @@ export function CheckoutWindow() {
     refetchInterval: (query) => (query.state.data?.available === false ? SHOWN_FOR.buybackWaiting : false),
   });
   const buyback = price.data?.available ? price.data.price : undefined;
+  // With no rip to show them, the Card's screen lists its year and grade.
+  const record = useQuery({
+    ...cardDataRead(card?.address ?? ""),
+    enabled: look?.facts === true && state === "revealed" && card !== undefined,
+  });
+  const facts = look?.facts ? cardFacts(record) : undefined;
+  // The review is about the grade: its time starts once the facts are read, or known not to be.
+  const factsSettled = facts !== undefined && facts !== "reading";
+  useEffect(() => {
+    if (!reviewing || !factsSettled) return;
+    const timer = setTimeout(() => setReviewing(undefined), REVIEW_MS);
+    return () => clearTimeout(timer);
+  }, [reviewing, factsSettled]);
 
   // A returning Player is offered the pack an earlier checkout of this app sold them, before a new one.
   const waiting = useQuery({
@@ -147,13 +167,21 @@ export function CheckoutWindow() {
   /** Rips one of the app's packs; answers whether it was bought, as the token sheet asks after its swap. */
   const ripNow = async (code: string): Promise<boolean> => {
     const pack = onSale?.find((p) => p.code === code);
-    if (!session || !pack) return false;
+    if (!session || !look || !pack) return false;
     if (!wallet) {
       openConnect();
       return false;
     }
     setNotice(undefined);
-    const rip = ripper.begin(pack, { walletName: wallet.name, stayOnPage: true });
+    const rip = ripper.begin(pack, {
+      walletName: wallet.name,
+      stayOnPage: true,
+      scene: look.scene,
+      ribbon: look.ribbon,
+      back: look.back,
+      sealImage: look.seal?.image,
+      sealName: look.seal?.name,
+    });
     return ripPack(wallet, pack, rip.setStage, {
       onCard: (c) => rip.expect(c),
       checkout: { id: session.id, kind: "app" },
@@ -165,7 +193,7 @@ export function CheckoutWindow() {
           expiresAt: reveal.buybackEndsAt,
         };
         data.setQueryData(buybackRead(reveal.card.address).queryKey, priced);
-        const shown: CheckoutCard = {
+        const landed: CheckoutCard = {
           address: reveal.card.address,
           name: reveal.card.name,
           imageUrl: reveal.card.imageUrl ?? null,
@@ -176,8 +204,9 @@ export function CheckoutWindow() {
         put(
           fresh?.state === "revealed"
             ? fresh
-            : { ...session, state: "revealed", card: shown, wallet: wallet.address },
+            : { ...session, state: "revealed", card: landed, wallet: wallet.address },
         );
+        if (look.review) setReviewing(reveal.card.address);
         rip.deliver(reveal, () => undefined);
         return true;
       })
@@ -300,6 +329,7 @@ export function CheckoutWindow() {
         .catch((error: unknown) => setNotice(checkoutError(error)));
     },
     skipWaiting: () => setSkipped(true),
+    skipReview: () => setReviewing(undefined),
     done: () => tellApp(ctx, outcomeOf(session), session?.returnUrl),
   };
 
@@ -329,6 +359,12 @@ export function CheckoutWindow() {
           : { kind: "failed", message: `This checkout timed out. Open it again from ${session.app.name}.` };
       case "revealed":
         if (session.salePending) return { kind: "opening", message: "Checking the sale of your Card…" };
+        if (card && reviewing === card.address)
+          return {
+            kind: "review",
+            card,
+            facts: facts === "reading" ? "reading" : Array.isArray(facts) ? facts : [],
+          };
         return card
           ? {
               kind: "reveal",
@@ -338,6 +374,7 @@ export function CheckoutWindow() {
               busy,
               error: saleError ?? (price.error ? checkoutError(price.error) : undefined),
               deposit: depositShown,
+              ...(facts ? { facts } : {}),
             }
           : { kind: "loading" };
       case "paid":
@@ -357,6 +394,7 @@ export function CheckoutWindow() {
           kind: "packs",
           packs: offered,
           wallet: wallet ? { name: wallet.name, balance, adding: starterOnItsWay } : undefined,
+          ...(look?.seal ? { seal: look.seal } : {}),
           error: notice ?? (listed.kind === "failed" ? listed.error : undefined),
           hint: tokenPay.swappedOnly
             ? "Your swap went through, so the USDC is in your wallet. Rip pays with it."

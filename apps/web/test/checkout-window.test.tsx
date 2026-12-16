@@ -197,3 +197,55 @@ it.each(["sold", "sold-swapped", "sold-deposit-devnet", "kept"])(
     if (name !== "kept") expect(text).toContain("Back to Ben's Perps to finish your deposit.");
   },
 );
+
+describe("the look's Pack image", () => {
+  it("is the Packs' main mark in the window's carousel, with the App's name above it", () => {
+    render("packs-app-image");
+    const marks = [...(host?.querySelectorAll(".checkout-choice image") ?? [])].map((i) =>
+      i.getAttribute("href"),
+    );
+    expect(marks).toContain("/dev/token-logos/round.png");
+    const faces = [...(host?.querySelectorAll(".checkout-choice svg") ?? [])]
+      .map((f) => f.textContent)
+      .join(" ");
+    expect(faces).toContain("BEN");
+    render("packs");
+    expect(host?.querySelector('.checkout-choice image[href="/dev/token-logos/round.png"]')).toBeNull();
+  });
+});
+
+describe("what plays between the payment and the Card, when the look plays no rip", () => {
+  it("the Card's screen still says its name, grade and sale price before the sale", () => {
+    const { text } = render("reveal-no-rip");
+    expect(text).toContain("Glimmer Otter PSA 9");
+    expect(text).toContain("ConditionPSA 9");
+    expect(text).toContain("It sells for $31 right now.");
+    expect(button("Sell and deposit $31")?.disabled).toBe(false);
+  });
+
+  it("holds Sell until the grade is read, and lets the Player sell when it cannot be", () => {
+    expect(render("reveal-no-rip-reading").text).toContain("Reading the Card's grade…");
+    expect(button("Sell and deposit $31")?.disabled).toBe(true);
+    const fixture = CHECKOUT_FIXTURES["reveal-no-rip"];
+    if (fixture?.screen.kind !== "reveal") throw new Error("no reveal fixture");
+    const { text } = render({ ...fixture, screen: { ...fixture.screen, facts: "unread" } });
+    expect(text).toContain("Its grade could not be read: it shows on the Card's label.");
+    expect(button("Sell and deposit $31")?.disabled).toBe(false);
+  });
+
+  it("the review leads with the grade, then the Card, its year and name, and Skip goes on to the Card", () => {
+    const { text, buttons } = render("review");
+    expect(text).toContain("ConditionPSA 9");
+    expect(text.indexOf("PSA 9")).toBeLessThan(text.indexOf("2026 Glimmer Otter"));
+    expect(buttons.map((b) => b.text)).toEqual(["×", "Skip"]);
+    press("Skip");
+    expect(pressed).toEqual(["skipReview"]);
+  });
+
+  it("the review keeps the grade's place while it is read, and can still be skipped", () => {
+    const { text, buttons } = render("review-reading");
+    expect(text).toContain("Condition…");
+    expect(host?.querySelector(".checkout-review-grade")?.getAttribute("aria-busy")).toBe("true");
+    expect(buttons.map((b) => b.text)).toEqual(["×", "Skip"]);
+  });
+});
