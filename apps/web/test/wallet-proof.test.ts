@@ -14,7 +14,7 @@ const request = { wallet, payload, action: "list" };
 
 function fixture() {
   let now = Date.UTC(2026, 11, 12);
-  const proof = walletProof({ origin, network: "devnet", now: () => now });
+  const proof = walletProof({ origins: [origin], network: "devnet", now: () => now });
   const message = proof.challenge(request);
   const verify = (who = ana) =>
     proof.verify(request, message, sign(null, Buffer.from(message), who.privateKey).toString("base64"));
@@ -67,7 +67,7 @@ it.each([
   "signs the exact $action message after preparing the payload",
   ({ action, input, expectedId, expectedMint }) => {
     let now = Date.UTC(2026, 11, 12);
-    const proof = walletProof({ origin, network: "devnet", now: () => now });
+    const proof = walletProof({ origins: [origin], network: "devnet", now: () => now });
     const body = JSON.stringify({ action, ...input });
     const digest = createHash("sha256").update(body).digest("hex");
     const message = proof.challenge({

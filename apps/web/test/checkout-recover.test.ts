@@ -10,7 +10,7 @@ import { ana, fixture, address as walletOf } from "./helpers/tokenCreator";
 it("rotates only a public session secret and consumes the proof even for a refused move", async () => {
   const deps = publicWorld().depsOf();
   const sessions = createCheckoutSessions(deps);
-  const proof = walletProof({ ...deps, origin: "https://kasor.test" });
+  const proof = walletProof({ ...deps, origins: ["https://kasor.test"] });
   const wallet = address(walletOf(ana));
   const opened = ok(await sessions.openPublic({ wallet, destination: FROG }));
   const app = ok(await sessions.openApp(perps, { returnUrl: perps.returnUrls[0] }));

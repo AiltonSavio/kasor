@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -105,5 +105,12 @@ describe("the search of a build for a secret", () => {
       { name: "ATTESTOR_KEY", file: join(out, "a.js") },
       { name: "RPC_UPSTREAM_URL", file: join(out, "b.js") },
     ]);
+  });
+
+  it("searches a build that holds a link to a file that is not there, and still finds a key beside it", () => {
+    const d = dir();
+    symlinkSync(join(d, "absent-optional-package"), join(d, "sharp-link"));
+    writeFileSync(join(d, "chunk.js"), "const k = 'sk-value-0123456789abcdef';");
+    expect(findValues([d], { A_KEY: "sk-value-0123456789abcdef" }).map((f) => f.name)).toEqual(["A_KEY"]);
   });
 });
