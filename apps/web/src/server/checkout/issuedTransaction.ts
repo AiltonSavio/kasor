@@ -2,7 +2,7 @@ import { type AttemptChain, resolveAttempt, seenStatus } from "@kasor/sdk";
 import { SaleSwapUnfit } from "@/lib/saleSwap";
 import { SwapRefused } from "@/lib/tokenSwap";
 import { type Refusal, refusal } from "./refusal";
-import type { ChainAttempts, CheckoutDeps, CheckoutSwaps } from "./routes";
+import type { ChainAttempts, CheckoutDeps, CheckoutSwaps } from "./session";
 import { messageHashOf, signedByWallet } from "./signed";
 import type { CheckoutStore, IssuedSwap, Pending, PublicSession, StoredSession, Swap } from "./store";
 
@@ -288,13 +288,10 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
     load: Load<T>,
     prepare: (loaded: T) => Promise<SaleWithSwap | Refusal>,
     signed: string,
-    authorize: (s: PublicSession) => Refusal | undefined,
   ) {
     return retry(load, async (loaded) => {
       const { s } = loaded;
       const proof = await signedCopy(signed, s.wallet);
-      const denied = authorize(s);
-      if (denied) return denied;
       // A repeat can arrive after finalization, when the Card has already sold.
       if (proof && s.pendingSwap?.signature === proof.signature) return { done: false, session: loaded };
       if (proof && s.ended === "sold" && s.saleSignature === proof.signature)
@@ -389,7 +386,11 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
       const entry = await prepare(loaded);
       if ("code" in entry) return entry;
       const conflict = used(signature, saleUsed);
-      if (conflict) return conflict;
+      if (conflict) {
+        // A concurrent report on this checkout is a repeat. Retry against its finished row.
+        if (store.get(s.id)?.saleSignature === signature) return undefined;
+        return conflict;
+      }
       const proof = await entry.prove(signature);
       if ("code" in proof) return proof;
       const repeat = s.pendingSale?.signature === signature;
@@ -400,8 +401,7 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
         if (pending && !store.saleReported(s, pending, now(), token)) return undefined;
         return { pending: true };
       }
-      if (!store.end(s, "sold", now(), { signature, ...proof, forToken: token }))
-        return used(signature, saleUsed);
+      if (!store.end(s, "sold", now(), { signature, ...proof, forToken: token })) return undefined;
       return { pending: false };
     });
   }
