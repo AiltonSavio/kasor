@@ -66,10 +66,10 @@ const rows: [string, JourneyScreen, "token" | "usdc" | undefined, SoldSale | und
   ],
   ["the swap on its way", { kind: "swapping", ...receipt }, "token", { ...sold, got: { kind: "swapping" } }],
   [
-    "a swap Kasor still checks",
+    "a swap that landed but cannot be proven",
     { kind: "done", ending: "swap-checking", ...receipt },
     "token",
-    { ...sold, got: { kind: "swapping" } },
+    { ...sold, got: { kind: "swap-unconfirmed" } },
   ],
   ["not sold", { kind: "reveal", card, buyback: 11_900_000n, canDecide: true }, "token", undefined],
 ];
@@ -120,7 +120,19 @@ describe("soldWords: what the sold screen says she got", () => {
     [
       "a swap that waits",
       { kind: "swap-offered" },
-      { headline: { usdc: "11.90 USDC" }, under: "The swap into PENGUIN waits for you." },
+      {
+        headline: { usdc: "11.90 USDC" },
+        under: "Your USDC is in your wallet. The swap into PENGUIN waits for you.",
+      },
+    ],
+    [
+      "a swap that cannot be confirmed: the USDC and no token amount",
+      { kind: "swap-unconfirmed" },
+      {
+        headline: { usdc: "11.90 USDC" },
+        under:
+          "The swap into PENGUIN could not be confirmed. Check your wallet; no other swap is made for this sale.",
+      },
     ],
     [
       "a swap on its way",

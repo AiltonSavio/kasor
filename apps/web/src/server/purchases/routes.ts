@@ -1,4 +1,5 @@
 import type { Network } from "@/lib/config";
+import { SALES_PAUSED } from "@/lib/salePaused";
 import { CHECKOUT_OFF, type Refusal } from "@/server/checkout/refusal";
 import { createLimiter, limitMessage } from "@/server/limiter";
 import { visitorAddress } from "@/server/visitor";
@@ -18,6 +19,8 @@ export type PackRouteDeps = {
   fetchFn?: typeof fetch;
   now?: () => number;
   bindReferral?: (input: { ref: unknown; wallet: string; purchaseId: string }) => void;
+  /** What the buyback's allowance can still pay, in USDC base units; undefined while it cannot be read. */
+  saleAllowance?: () => Promise<bigint | undefined>;
   /** The pack checkout, asked about a reservation a checkout window makes; undefined when it is off on this server. */
   checkout?: () => CheckoutGate | undefined;
 };
@@ -66,6 +69,26 @@ function parse(text: string): Record<string, unknown> | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** A USDC figure in base units as Collector Crypt writes it, a whole number or its digits; undefined otherwise. */
+const units = (v: unknown) =>
+  (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) || (typeof v === "string" && /^\d+$/.test(v))
+    ? BigInt(v)
+    : undefined;
+
+/** Collector Crypt's bulk price read, each Card the allowance cannot pay marked `salePaused`. */
+function markPausedSales(text: string, allowance: bigint): string {
+  const results = parse(text)?.results;
+  if (!Array.isArray(results)) return text;
+  return JSON.stringify({
+    ...parse(text),
+    results: results.map((entry) => {
+      const r = entry as Record<string, unknown>;
+      const price = r?.available === true ? units(r.amount) : undefined;
+      return price !== undefined && price > allowance ? { ...r, salePaused: true } : entry;
+    }),
+  });
 }
 
 export function createPackRoutes(deps: PackRouteDeps) {
@@ -209,7 +232,19 @@ export function createPackRoutes(deps: PackRouteDeps) {
       }
       if (endpoint === "submitTransaction") return submit(request);
       if (endpoint === "buyback" || endpoint === "buyback/available/bulk") {
-        const answer = await forward(endpoint, await request.text());
+        const asked = await request.text();
+        const answer = await forward(endpoint, asked);
+        const allowance = answer.status === 200 ? await deps.saleAllowance?.() : undefined;
+        if (endpoint === "buyback/available/bulk")
+          return passOn(
+            allowance === undefined ? answer : { ...answer, text: markPausedSales(answer.text, allowance) },
+          );
+        // A Custody Quote is checked against the allowance by the Attestor; a holder's own sale is checked here.
+        if (allowance !== undefined && parse(asked)?.sellerProgram === undefined) {
+          const refund = units(parse(answer.text)?.refundAmount);
+          if (refund !== undefined && refund > allowance)
+            return json(503, { code: "SALES_PAUSED", error: SALES_PAUSED });
+        }
         if (endpoint === "buyback" && answer.status === 200) rememberSale(answer.text);
         return passOn(answer);
       }

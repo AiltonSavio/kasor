@@ -7,7 +7,7 @@ import { CoinGeckoWords } from "@/components/tokens/CoinGeckoLink";
 import { tokenPacksName } from "@/lib/brand";
 import { borrowInfo, buybackInfo, shareFigures } from "@/lib/buybackShare";
 import { displayName, titleSize } from "@/lib/cardName";
-import { cardDataRead } from "@/lib/data/cards";
+import { buybackRead, cardDataRead } from "@/lib/data/cards";
 import { loanLimitsRead } from "@/lib/data/limits";
 import type { Reveal } from "@/lib/flow";
 import { insuredOf } from "@/lib/keptPull";
@@ -17,6 +17,7 @@ import { formatRange, type Pack } from "@/lib/packs";
 import { cardRarity, TIERS, tierStyle } from "@/lib/rarity";
 import type { Receipt } from "@/lib/receipts";
 import { tokenPath } from "@/lib/routes";
+import { SALES_PAUSED } from "@/lib/salePaused";
 import { BackToCards } from "./BackToCards";
 import { Button } from "./Button";
 import { CardZoom } from "./CardZoom";
@@ -81,6 +82,9 @@ export function OwnedScreen({
   const limits = terms.data;
   const limitsFailed = terms.isError && !limits;
   const { end, expired } = useBuybackExpiry(reveal.buybackEndsAt);
+  // The Card's screen reads its price; the server marks it when the buyback's allowance cannot pay it now.
+  const offer = useQuery({ ...buybackRead(reveal.card.address), enabled: false }).data;
+  const paused = offer?.available === true && offer.paused === true;
   const name = displayName(reveal.card.name, details?.fullName);
   const fact = (label: string) => details?.facts.find((f) => f.label === label);
   const setAndYear = [fact("Set")?.value, fact("Year")?.value].filter(Boolean).join(" ");
@@ -102,7 +106,7 @@ export function OwnedScreen({
     setTimeout(() => onKeep?.(), 700);
   };
   const tier = rarity?.tier;
-  const disabled = selling || checkout?.busy !== undefined || !canAct || kept || expired;
+  const disabled = selling || checkout?.busy !== undefined || !canAct || kept || expired || paused;
   const pop = details?.population;
   const figures = shareFigures({ buyback: reveal.buyback, insured });
   const price = figures.buyback;
@@ -174,6 +178,11 @@ export function OwnedScreen({
                 {error}
               </p>
             ) : null}
+            {paused ? (
+              <p className="owned-checkout-notice" role="status">
+                {SALES_PAUSED}
+              </p>
+            ) : null}
             {lending.borrow ? (
               <Button
                 variant="primary"
@@ -192,7 +201,7 @@ export function OwnedScreen({
               <CheckoutChoices
                 checkout={checkout}
                 price={price}
-                expired={expired}
+                expired={expired || paused}
                 about={about}
                 borrowShown={lending.borrow}
               />
