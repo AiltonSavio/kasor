@@ -89,7 +89,7 @@ export function useTokenCheckout({
       input: input.data,
       inputFailed: input.isError,
       loading: read.isFetching && !read.isFetchedAfterMount,
-      error: read.error,
+      error: read.failureReason ?? read.error,
     },
     {
       ...paymentPorts(data, checkedWallet),

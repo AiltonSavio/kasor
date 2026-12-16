@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { SaleSwapUnfit } from "@/lib/saleSwap";
-import { APP_BUILDS, SESSION_BUILDS } from "@/server/checkout/issueBudget";
+import { APP_BUILDS, WALLET_BUILDS } from "@/server/checkout/issueBudget";
 import { createCheckoutRoutes } from "@/server/checkout/routes";
 import { saleIssuer } from "@/server/checkout/saleIssue";
 import { createCheckoutSessions, isApp, type SwapRead } from "@/server/checkout/session";
@@ -398,10 +398,13 @@ it("reports the actual sale destination on repeat and accepts no token choice fr
   const q = await t.call(id, "sell-quote", { mint: USDC, wallet: CARD });
   expect(q).toMatchObject({ status: 200, sellFor: "token" });
   expect(t.build).toHaveBeenCalledWith({ wallet: t.wallet, card: CARD, mint: FROG });
+  t.w.now += 30000;
   const cash = await t.call(id, "sell-quote", { sellFor: "usdc" });
   expect(cash.sellFor).toBe("usdc");
   expect(cash.transaction).not.toBe(q.transaction);
   expect((await t.call(id, "sell-quote", { sellFor: "usdc" })).transaction).toBe(cash.transaction);
+  // The first build leaves the rolling minute while the cash offer is still live.
+  t.w.now += 30000;
   const token = await t.call(id, "sell-quote");
   expect(token.sellFor).toBe("token");
   expect(token.transaction).not.toBe(cash.transaction);
@@ -455,15 +458,15 @@ it.each(["NO_SWAP", "SALE_SWAP_UNFIT", "NOT_ENOUGH_SOL"])(
   },
 );
 
-it("charges choice changes against the session limit before the App limit", async () => {
+it("charges choice changes against the wallet limit before the App limit", async () => {
   const t = await setup();
   const id = await t.paid();
-  for (const sellFor of ["token", "usdc", "token", "usdc"])
+  for (const sellFor of ["token", "usdc"])
     expect((await t.call(id, "sell-quote", { sellFor })).sellFor).toBe(sellFor);
   for (let i = 0; i < 20; i++)
-    expect(await t.call(id, "sell-quote")).toMatchObject({ status: 429, code: "SESSION_ISSUE_LIMIT" });
+    expect(await t.call(id, "sell-quote")).toMatchObject({ status: 429, code: "WALLET_ISSUE_LIMIT" });
   expect((await t.call(id, "sell-quote", { sellFor: "usdc" })).status).toBe(200);
-  for (let i = SESSION_BUILDS; i < APP_BUILDS; i++)
+  for (let i = WALLET_BUILDS; i < APP_BUILDS; i++)
     expect((await t.call(await t.paid("", await another()), "sell-quote")).status).toBe(200);
   expect(await t.call(await t.paid("", await another()), "sell-quote")).toMatchObject({
     status: 429,
@@ -575,6 +578,7 @@ it("honors the last choice while a different sale is still building", async () =
     await wait;
     return original(input);
   };
+  t.w.now += 60000;
   const cash = t.sessions.sellQuote(await t.read(id), true);
   await started;
   const token = t.quote(id);
@@ -598,11 +602,17 @@ it("checks SOL again before another build and quotes immediately after a top-up"
   expect(ok(await t.quote(id)).transaction).toBeTruthy();
 });
 
-it("retries an unavailable SOL read and an expired quote without waiting", async () => {
+it("retries an unavailable SOL read without waiting", async () => {
   const t = await setup();
   const id = await t.paid();
   vi.spyOn(t.deps.swaps ?? expect.fail(), "sol").mockRejectedValueOnce(Error("offline"));
   expect(await t.quote(id)).toMatchObject({ code: "BALANCE_UNAVAILABLE" });
+  expect(ok(await t.quote(id)).transaction).toBeTruthy();
+});
+
+it("retries an expired quote without waiting", async () => {
+  const t = await setup();
+  const id = await t.paid();
   t.funds.life = 0;
   expect(await t.quote(id)).toMatchObject({ code: "SWAP_EXPIRED" });
   t.funds.life = 120;
@@ -655,9 +665,11 @@ it("charges concurrent asks once when a revision changes during the build and bo
   expect(a.status).toBe(200);
   expect(b.transaction).toBe(a.transaction);
   expect(t.build).toHaveBeenCalledTimes(3);
+  expect(await ask(false)).toMatchObject({ status: 429, code: "WALLET_ISSUE_LIMIT" });
+  t.w.now += 60000;
   expect((await ask(false)).status).toBe(200);
   expect((await ask(true)).status).toBe(200);
-  expect(await ask(false)).toMatchObject({ status: 429, code: "SESSION_ISSUE_LIMIT" });
+  expect(await ask(false)).toMatchObject({ status: 429, code: "WALLET_ISSUE_LIMIT" });
   expect(t.build).toHaveBeenCalledTimes(5);
 });
 

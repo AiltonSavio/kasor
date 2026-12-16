@@ -9,7 +9,6 @@ const PARTNER_HEADER = "x-api-key";
 const CREATES_A_PACK = "/api/generatePack";
 
 export class PartnerKeyMissing extends Error {
-  readonly code = "PARTNER_KEY_MISSING";
   constructor() {
     super("No partner key is configured (CC_PARTNER_KEY): a Pack made now would carry no Pack Fee.");
   }

@@ -513,9 +513,25 @@ it("opens a session for its own customer with its key, and reads its reference b
 const paidRip = async (app: string, purchaseId: string) => {
   const id = await open(app);
   await reserve(id, "pokemon_25", purchaseId);
-  w.purchases.set(purchaseId, purchase({ payment: "paid" }));
+  w.purchases.set(
+    purchaseId,
+    purchase({
+      payment: "paid",
+      hold: "used",
+      signature: `Pay-${purchaseId}`,
+      card: delivered,
+      delivered: true,
+    }),
+  );
 };
 const rips = (key = KEY, app = "ben-perps") => call("GET", `/api/checkout/rips?app=${app}`, undefined, key);
+it("returns no App share for a paid Pack without delivery", async () => {
+  const id = await open("ben-perps");
+  expect(await reserve(id, "pokemon_25", "p1")).toBeUndefined();
+  w.purchases.set("p1", purchase({ payment: "paid", hold: "used", signature: "Pay-p1", delivered: false }));
+  expect(await rips()).toMatchObject({ status: 200, body: { app: "ben-perps", rips: [], share: "0" } });
+});
+
 it("gives each app its own rips only, with its own key", async () => {
   await paidRip("ben-perps", "p1");
   await paidRip("carla-casino", "p2");

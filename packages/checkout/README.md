@@ -46,7 +46,7 @@ The window opens only a session your server opened: the return address comes fro
 | `POST /api/checkout/sessions` | yes | Opens a session for the app. |
 | `GET /api/checkout/sessions/<id>/result` | yes | The receipt, at any state. |
 | `POST /api/checkout/sessions/<id>/claim` | yes | The receipt, once, for a sold session: `ALREADY_CLAIMED` (409) after that, `NOT_SOLD` (409) before. |
-| `GET /api/checkout/rips?app=<id>` | yes | Every paid rip through the app's checkout, with its pack, Kasor's Pack Fee and the app's share (half of it), and the total. |
+| `GET /api/checkout/rips?app=<id>` | yes | Every paid and delivered Pack through the app's checkout, with Kasor's Pack Fee, the app's share and the total. Half the share is earned on delivery and half when the Card sells through checkout. Refunded Packs earn nothing. |
 
 ## How the window looks
 

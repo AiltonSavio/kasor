@@ -94,6 +94,7 @@ export function RipOverlay({
         landingReady={target !== "waiting"}
         expectImage={active.reveal?.card.imageUrl ?? active.image}
         stage={active.stage}
+        problem={active.reveal ? undefined : active.problem}
         walletName={active.walletName}
         from={active.from?.rect}
         reducedMotion={reduced}
