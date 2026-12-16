@@ -28,7 +28,7 @@ export function PackPaymentModal({
         ) : (
           <div className="pack-payment">
             <p className="muted" role="status" aria-live="polite">
-              {paymentLine(payment.stage, walletName)}
+              {payment.problem ?? paymentLine(payment.stage, walletName)}
             </p>
           </div>
         )

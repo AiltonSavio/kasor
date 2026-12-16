@@ -8,6 +8,7 @@ import { buybackRead, cardInfoRead } from "@/lib/data/cards";
 import {
   checkoutDepositRead,
   saleRouteRead,
+  sessionInterval,
   tokenCheckoutRead,
   tokenCheckoutSettling,
 } from "@/lib/data/checkout";
@@ -37,13 +38,15 @@ export function useCheckoutChoices({
   const read = useQuery({
     ...tokenCheckoutRead(id),
     refetchInterval: (q) =>
-      tokenCheckoutSettling(q.state.data, {
-        error: q.state.error,
-        waitTimedOut: state.waitTimedOut,
-        stillOpening: state.stillOpening,
-      })
-        ? SHOWN_FOR.checkoutSettling
-        : false,
+      !state.waitTimedOut &&
+      sessionInterval(
+        tokenCheckoutSettling(q.state.data, {
+          error: q.state.error,
+          waitTimedOut: state.waitTimedOut,
+          stillOpening: state.stillOpening,
+        }),
+        q.state.fetchFailureReason ?? q.state.error,
+      ),
   });
   const secret = ports.cache.secret();
   const card = session?.card;

@@ -474,6 +474,10 @@ export function openAppCheckout(ports: AppPorts) {
           await ports.rip(s, pack);
         } catch (error) {
           change({ reviewing: false });
+          if (walletDeclined(error)) {
+            // Cancellation races this read. The window follows a live hold until the server releases it.
+            await Promise.resolve(cache.refresh()).catch(() => undefined);
+          }
           throw error;
         }
       }),

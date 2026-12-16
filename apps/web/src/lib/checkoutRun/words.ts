@@ -1,6 +1,12 @@
 import type { CardChoices } from "../checkout/cardChoices";
 import { type SellFor, saleNote, type TokenSaleOffer } from "../checkout/sellFor";
+import { DECLINED } from "../rpcRetry";
 import type { CheckoutState } from "./session";
+
+export function declinedHold(notice: unknown, until?: number) {
+  if (notice === DECLINED && until !== undefined)
+    return `${DECLINED} Your Pack is held for you until ${new Date(until).toLocaleTimeString()}. Try again then.`;
+}
 
 export const CHECKING_PAYMENT = "Checking your Pack payment. Your Card shows here once it lands.";
 export const PACK_OPENING = "Your pack is paid for and opening. Your Card shows here in a moment.";

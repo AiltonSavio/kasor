@@ -4,7 +4,7 @@ import { checkoutSaleAttempts, checkoutSecrets, checkoutSellFor } from "../check
 import type { PublicSessionView } from "../checkout/session";
 import { NETWORK } from "../config";
 import { cardInfoRead } from "../data/cards";
-import { tokenCheckoutRead } from "../data/checkout";
+import { checkoutInputRead, readSessionNow, tokenCheckoutRead } from "../data/checkout";
 import { walletChanged } from "../data/client";
 import { signedAction } from "../data/community";
 import { sellCard } from "../flow";
@@ -59,6 +59,7 @@ export function browserPorts(
   wallet: AppWallet | undefined,
 ): CheckoutPorts {
   const key = () => tokenCheckoutRead(id).queryKey;
+  const read = () => readSessionNow(data, tokenCheckoutRead(id));
   return {
     swapsLive: swapsOn(NETWORK),
     server: tokenCheckoutApi,
@@ -119,10 +120,15 @@ export function browserPorts(
           )
             changed();
         }),
-      read: () => data.fetchQuery({ ...tokenCheckoutRead(id), staleTime: 0 }),
+      read,
       cancel: () => data.cancelQueries({ queryKey: key() }),
       put: (s) => data.setQueryData(tokenCheckoutRead(s.id).queryKey, s),
-      refresh: () => data.invalidateQueries({ queryKey: key() }),
+      async refresh() {
+        if (!id) return;
+        void data.invalidateQueries({ queryKey: checkoutInputRead(id).queryKey });
+        // The poll keeps the cached session and follows an uncertain payment or sale.
+        await read().catch(() => undefined);
+      },
       changed: (address) => void walletChanged(data, address),
       secret: () => (id ? checkoutSecrets.of(id) : undefined),
       forgetSecret: () => {

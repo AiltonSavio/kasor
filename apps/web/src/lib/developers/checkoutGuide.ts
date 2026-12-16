@@ -259,7 +259,7 @@ A refusal's body carries \`code\` and \`error\`, and a claim refused with \`NOT_
 | \`POST /api/checkout/sessions\` | yes | Opens a session. |
 | \`GET /api/checkout/sessions/<id>/result\` | yes | The receipt, at any state. |
 | \`POST /api/checkout/sessions/<id>/claim\` | yes | The receipt, once, for a sold session: \`ALREADY_CLAIMED\` (409) after that, \`NOT_SOLD\` (409) before. |
-| \`GET /api/checkout/rips?app=<id>\` | yes | Every paid rip through your button, with its pack, Kasor's Pack Fee and your share. |
+| \`GET /api/checkout/rips?app=<id>\` | yes | Every paid and delivered Pack through your button, with Kasor's Pack Fee and your share. Refunded Packs earn nothing. |
 
 The receipt is version 1; fields are added, never renamed. Amounts are base units as strings: USDC has 6 decimals. Its fields: \`state\` (\`opened\`, \`paid\`, \`revealed\`, \`sold\`, \`kept\` or \`abandoned\`), \`reference\`, \`wallet\`, \`payment\` (\`pack\`, \`amount\`, \`signature\`), \`card\`, \`sale\` (\`amount\`, \`signature\`), \`depositToken\`, \`swap\` and \`claimedAt\`. A paid pack whose Card was neither sold nor kept is offered again the next time the player opens a checkout from your app.
 

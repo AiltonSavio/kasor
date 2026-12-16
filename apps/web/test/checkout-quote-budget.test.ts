@@ -233,13 +233,13 @@ it("bounds an App's sales by its share but not the swaps that finish them", () =
 it("bounds a public checkout's builds and remembers its failed build, as an App's", async () => {
   const t = await setup();
   const one = await t.revealed(t.ana, "10.0.0.3");
-  for (let i = 0; i < SESSION_BUILDS; i++) {
+  for (let i = 0; i < WALLET_BUILDS; i++) {
     expect((await one.ask("sell-quote")).status).toBe(200);
     // A quote past its last block is built again.
     t.w.height += 200n;
   }
-  expect(await one.ask("sell-quote")).toMatchObject({ status: 429, code: "SESSION_ISSUE_LIMIT" });
-  expect(t.built).toHaveLength(SESSION_BUILDS);
+  expect(await one.ask("sell-quote")).toMatchObject({ status: 429, code: "WALLET_ISSUE_LIMIT" });
+  expect(t.built).toHaveLength(WALLET_BUILDS);
 
   const other = await t.revealed(await newPlayer(), "10.0.0.4");
   t.fail(new SwapRefused("No swap route can buy it with USDC right now."));
@@ -248,7 +248,44 @@ it("bounds a public checkout's builds and remembers its failed build, as an App'
   t.fail(undefined);
   t.w.now += 19_999;
   expect(await other.ask("sell-quote")).toEqual(first);
-  expect(t.built).toHaveLength(SESSION_BUILDS + 1);
+  expect(t.built).toHaveLength(WALLET_BUILDS + 1);
   t.w.now++;
   expect((await other.ask("sell-quote")).status).toBe(200);
+});
+
+it("leaves Ana room to sell after two wallets ask again for six kept Cards", async () => {
+  const t = await setup();
+  const cards: Awaited<ReturnType<typeof t.revealed>>[] = [];
+  for (const wallet of [mallory, (await newPlayer()).address]) {
+    for (let i = 0; i < 3; i++) {
+      const card = await t.revealed(wallet, `10.1.3.${cards.length}`);
+      expect((await card.ask("keep")).status).toBe(200);
+      cards.push(card);
+    }
+  }
+  const ask = async () => {
+    const answers = [];
+    for (const card of cards) answers.push(await card.ask("sell-quote"));
+    return answers;
+  };
+  const first = await ask();
+  t.w.now += 41000;
+  t.w.height += 103n;
+  const again = await ask();
+  const ana = await t.revealed(t.ana, "10.0.0.1");
+  expect((await ana.ask("sell-quote")).status).toBe(200);
+  expect(refusedWith(first, "WALLET_ISSUE_LIMIT")).toBe(2);
+  expect(refusedWith(again, "WALLET_ISSUE_LIMIT")).toBe(6);
+  expect(t.built).toHaveLength(5);
+});
+
+it("allows finishing swaps after two sales and still caps a session at four builds", () => {
+  const budget = issueBudget(() => 1000);
+  const session = { id: "pack", kind: "public", wallet: "Ana" } as never;
+  expect(budget.start(session, false)).toBeTypeOf("function");
+  expect(budget.start(session, false)).toBeTypeOf("function");
+  expect(budget.start(session, false)).toMatchObject({ code: "WALLET_ISSUE_LIMIT" });
+  expect(budget.start(session, true)).toBeTypeOf("function");
+  expect(budget.start(session, true)).toBeTypeOf("function");
+  expect(budget.start(session, true)).toMatchObject({ code: "SESSION_ISSUE_LIMIT" });
 });
