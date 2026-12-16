@@ -1,0 +1,247 @@
+import { expect, it } from "vitest";
+import { openCheckout } from "@/lib/checkoutRun/session";
+import { PackStillOpening } from "@/lib/flow";
+import { revealed } from "./helpers/checkout-ports";
+import { opened, paid, shelfPorts } from "./helpers/shelf-ports";
+
+it("opens one direct checkout and delivers one paid Card on a double tap", async () => {
+  const f = shelfPorts();
+  const run = openCheckout(f.ports);
+  const shelf = run.shelf(f.facts, f.io);
+  await Promise.all([shelf.rip(), shelf.rip()]);
+  expect(f.requests).toEqual([
+    ["POST", "/api/checkout/sessions", { wallet: "Ana", destination: "mint", source: "direct" }],
+    ["GET", "/api/checkout/sessions/pack"],
+  ]);
+  expect(f.log).toEqual([
+    "address pack",
+    "begin pay",
+    "sign payment pack",
+    "confirming",
+    "save",
+    "land pack otter",
+    "refresh",
+  ]);
+});
+it("resumes the paid Pack across reload and never pays again", async () => {
+  const f = shelfPorts({ ...opened, confirming: { code: "one" } });
+  const first = openCheckout(f.ports);
+  const leave = first.subscribe(() => {});
+  first.shelf(f.facts, f.io).sync();
+  f.put(paid);
+  first.shelf(f.facts, f.io).sync();
+  leave();
+  const run = openCheckout(f.ports);
+  run.subscribe(() => {});
+  const shelf = run.shelf(f.facts, f.io);
+  shelf.sync();
+  shelf.sync();
+  await shelf.rip();
+  f.put(revealed);
+  await run.shelf(f.facts, f.io).sync();
+  await run.shelf(f.facts, f.io).sync();
+  expect(f.log).toEqual(["begin confirming", "opening", "begin opening", "land pack otter"]);
+  expect(f.requests).toEqual([]);
+});
+
+it("checks the community revision and the shortfall, then pays only from settled USDC", async () => {
+  const f = shelfPorts();
+  f.facts.community = { page: "frog", revision: 3, source: "button" };
+  f.facts.balance = 12800000n;
+  const run = openCheckout(f.ports);
+  const view = () => run.shelf(f.facts, f.io);
+  await view().rip();
+  expect(f.log).toEqual(["address pack", "sheet 25000000 false"]);
+  await view().check(25000000n, 12200000n);
+  await view().send(Uint8Array.of(1), 42n);
+  f.facts.input = "pending";
+  await view().rip();
+  expect(view().notice).toContain("Checking your last swap");
+  f.facts.input = "swapped";
+  f.facts.balance = 25000000n;
+  await view().sync();
+  await view().rip();
+  expect(f.requests).toEqual([
+    ["POST", "/api/checkout/sessions", { wallet: "Ana", page: "frog", revision: 3, source: "button" }],
+    ["GET", "/api/checkout/sessions/pack"],
+    ["GET", "/api/checkout/sessions/pack"],
+    ["GET", "/api/checkout/sessions/pack"],
+  ]);
+  expect(f.log.filter((x) => x.startsWith("sign") || x.startsWith("send"))).toEqual([
+    "send input",
+    "sign payment pack",
+  ]);
+});
+it("rechecks the shortfall before approval and refuses a pending or settled input swap", async () => {
+  const f = shelfPorts(opened);
+  const run = openCheckout(f.ports);
+  const shelf = run.shelf(f.facts, f.io);
+  await expect(shelf.check(25000000n, 100n)).rejects.toThrow("balance changed");
+  for (const input of ["swapped", "pending"] as const) {
+    f.facts.input = input;
+    await expect(shelf.check(25000000n, 25000000n)).rejects.toThrow("previous swap");
+  }
+  expect(f.log).toEqual(["read", "read", "read"]);
+});
+it.each(["kept", "sold", "revealed"] as const)("resumes a cached %s Card once", async (state) => {
+  const f = shelfPorts({ ...revealed, state });
+  const run = openCheckout(f.ports);
+  await run.shelf(f.facts, f.io).sync();
+  await run.shelf(f.facts, f.io).sync();
+  expect(f.log).toEqual(["resume pack otter"]);
+  expect(f.requests).toEqual([]);
+});
+it.each(["another tab", "another wallet", "no secret", "kept without a card"] as const)(
+  "drops an address for %s before opening a fresh checkout",
+  async (reason) => {
+    const f = shelfPorts(reason === "kept without a card" ? { ...opened, state: "kept" } : opened);
+    if (reason === "another tab") f.facts.heldElsewhere = true;
+    if (reason === "another wallet") f.facts.wallet = "Ben";
+    if (reason === "no secret") f.ports.cache.forgetSecret();
+    const run = openCheckout(f.ports);
+    await run.shelf(f.facts, f.io).sync();
+    expect(f.log).toEqual(["drop"]);
+    expect(run.state().session).toBeUndefined();
+    f.facts.wallet = "Ana";
+    f.facts.heldElsewhere = false;
+    f.put(opened);
+    await run.shelf(f.facts, f.io).rip();
+    expect(f.requests[0]).toEqual([
+      "POST",
+      "/api/checkout/sessions",
+      { wallet: "Ana", destination: "mint", source: "direct" },
+    ]);
+  },
+);
+it("closes a timed out wait and resumes delivery without a second payment", async () => {
+  const f = shelfPorts(paid);
+  const run = openCheckout(f.ports);
+  run.subscribe(() => {});
+  await run.shelf(f.facts, f.io).sync();
+  f.advance(240000);
+  expect(run.state().notice).toContain("still opening");
+  await run.shelf(f.facts, f.io).rip();
+  f.put(revealed);
+  await run.shelf(f.facts, f.io).sync();
+  expect(f.log).toEqual(["begin opening", "fail", "resume pack otter"]);
+  expect(f.requests).toEqual([]);
+});
+it("queues the balance read and rechecks an unread answer once", async () => {
+  const f = shelfPorts();
+  const run = openCheckout(f.ports);
+  const view = () => run.shelf(f.facts, f.io);
+  f.facts.balance = undefined;
+  await view().rip();
+  expect(view().pending).toBe(true);
+  f.facts.balanceFailed = true;
+  await view().sync();
+  await view().sync();
+  expect(view().notice).toContain("can't read your USDC balance");
+  expect(f.log).toEqual(["retry"]);
+  expect(f.requests).toEqual([]);
+});
+it("reuses a failed checkout and checks price again before signing", async () => {
+  const f = shelfPorts();
+  const run = openCheckout(f.ports);
+  const live = f.io.live;
+  let reads = 0;
+  f.io.live = async () => {
+    const result = await live();
+    if (++reads === 2) result.packs = result.packs.map((p) => ({ ...p, price: 26 }));
+    return result;
+  };
+  await run.shelf(f.facts, f.io).rip();
+  expect(run.state().notice).toContain("terms changed");
+  expect(f.log).not.toContain("sign payment pack");
+  await run.shelf(f.facts, f.io).rip();
+  expect(f.log.filter((x) => x.startsWith("sign"))).toEqual(["sign payment pack"]);
+  expect(f.requests).toEqual([
+    ["POST", "/api/checkout/sessions", { wallet: "Ana", destination: "mint", source: "direct" }],
+    ["GET", "/api/checkout/sessions/pack"],
+    ["GET", "/api/checkout/sessions/pack"],
+    ["GET", "/api/checkout/sessions/pack"],
+  ]);
+});
+it("will not approve a payment on a stale sheet after dropping the checkout", async () => {
+  const f = shelfPorts(opened);
+  const run = openCheckout(f.ports);
+  const sheet = run.shelf(f.facts, f.io);
+  f.facts.heldElsewhere = true;
+  await run.shelf(f.facts, f.io).sync();
+  expect(await sheet.pay()).toBe(false);
+  expect(f.requests).toEqual([]);
+  expect(f.log).toEqual(["drop"]);
+});
+it("keeps an uncertain Pack payment in the wait across another tap", async () => {
+  const f = shelfPorts();
+  const run = openCheckout(f.ports);
+  run.subscribe(() => {});
+  const rip = f.io.rip;
+  f.io.rip = async (...args) => {
+    await rip(...args);
+    throw new PackStillOpening("order", true);
+  };
+  await run.shelf(f.facts, f.io).rip();
+  expect(run.state().stillOpening).toBe(true);
+  await run.shelf(f.facts, f.io).rip();
+  f.put(paid);
+  await run.shelf(f.facts, f.io).sync();
+  f.put(revealed);
+  await run.shelf(f.facts, f.io).sync();
+  expect(f.log).toEqual([
+    "address pack",
+    "begin pay",
+    "sign payment pack",
+    "confirming",
+    "fail",
+    "refresh",
+    "resume pack otter",
+  ]);
+});
+
+it("closes the paid Pack's layer at its original deadline after leaving", async () => {
+  const f = shelfPorts(paid);
+  const run = openCheckout(f.ports);
+  const leave = run.subscribe(() => {});
+  await run.shelf(f.facts, f.io).sync();
+  f.advance(60000);
+  leave();
+  f.advance(179999);
+  expect(f.log).toEqual(["begin opening"]);
+  f.advance(1);
+  f.advance(240000);
+  expect(f.log).toEqual(["begin opening", "fail"]);
+});
+it.each(["priced", "offline"])(
+  "lands a delivered Pack after leaving during a %s buyback read",
+  async (outcome) => {
+    const f = shelfPorts(paid);
+    const run = openCheckout(f.ports);
+    const leave = run.subscribe(() => {});
+    const price = Promise.withResolvers<Awaited<ReturnType<typeof f.io.price>>>();
+    f.io.price = () => price.promise;
+    await run.shelf(f.facts, f.io).sync();
+    f.put(revealed);
+    const landing = run.shelf(f.facts, f.io).sync();
+    leave();
+    f.advance(240000);
+    if (outcome === "priced") price.resolve({ available: true, price: 31000000n, expiresAt: undefined });
+    else price.reject(new Error("Offline"));
+    await landing;
+    expect(f.log).toEqual(["begin opening", ...(outcome === "priced" ? ["save"] : []), "land pack otter"]);
+  },
+);
+it("finishes the signed rip after the shelf leaves", async () => {
+  const f = shelfPorts();
+  const run = openCheckout(f.ports);
+  const leave = run.subscribe(() => {});
+  const rip = f.io.rip;
+  f.io.rip = async (...args) => {
+    const result = await rip(...args);
+    leave();
+    f.advance(240000);
+    return result;
+  };
+  await run.shelf(f.facts, f.io).rip();
+  expect(f.log.slice(-3)).toEqual(["save", "land pack otter", "refresh"]);
+});
