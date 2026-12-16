@@ -436,7 +436,8 @@ describe("a Card remembers the token page it was bought through", () => {
     const page = "b".repeat(32);
     sessions = createCheckoutSessions({
       ...depsOf(),
-      published: () => ({ revision: 2, mint: FROG, packs: ["pokemon_25"], owner: BEN }),
+      published: () => ({ revision: 2, mint: FROG, packs: ["pokemon_25"] }),
+      owedOwner: async () => BEN,
     });
     const body = await sessions.openPublic({
       wallet: ANA,
@@ -527,7 +528,8 @@ describe("Ana's Cards remember the token page their Pack came from", () => {
     const page = "b".repeat(32);
     sessions = createCheckoutSessions({
       ...depsOf(),
-      published: () => ({ revision: 2, mint: FROG, packs: ["pokemon_25"], owner: BEN }),
+      published: () => ({ revision: 2, mint: FROG, packs: ["pokemon_25"] }),
+      owedOwner: async () => BEN,
     });
     const body = await sessions.openPublic({
       wallet: ANA,
@@ -653,7 +655,8 @@ it("a reserved payment finishes through reset and the same receipt survives Keep
   const page = "a".repeat(32);
   sessions = createCheckoutSessions({
     ...depsOf(),
-    published: () => (live ? { revision: 4, mint: FROG, packs: ["pokemon_25"], owner: BEN } : undefined),
+    published: () => (live ? { revision: 4, mint: FROG, packs: ["pokemon_25"] } : undefined),
+    owedOwner: async () => (live ? BEN : undefined),
   });
   const body = await sessions.openPublic({
     wallet: ANA,

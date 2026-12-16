@@ -1,0 +1,141 @@
+{
+  "case": "failed",
+  "signature": "5mMHyfjRGAhsahyycq2MxjbBGSGWtFBz2EagLB4jBennhrpC8kzLMFu3m3H6Ny5GHkjK4UaDXtnWoCBjgZpwhnhZ",
+  "transaction": {
+    "blockTime": 1797458300,
+    "meta": {
+      "computeUnitsConsumed": 74875,
+      "costUnits": 77253,
+      "err": {
+        "InstructionError": [
+          0,
+          {
+            "Custom": 1
+          }
+        ]
+      },
+      "fee": 5000,
+      "innerInstructions": [
+        {
+          "index": 0,
+          "instructions": [
+            {
+              "accounts": [
+                2
+              ],
+              "data": "UJtHUEg5vnTAhnHo8NiKUr4X1FtWpt9Fv6mwV7ioufH12bvx3bUhkuBCtGxCQcmxVrJUmcZpceUSU2fmTW3ezWyu8Wb9rzMDXFbSxdJrhb3M5gA9NuTD3UojYtMCqBNJLsB3B2EufaquKT",
+              "programIdIndex": 7,
+              "stackHeight": 2
+            },
+            {
+              "accounts": [
+                2,
+                1
+              ],
+              "data": "3Bxs3zsHqk67sK2o",
+              "programIdIndex": 4,
+              "stackHeight": 2
+            }
+          ]
+        }
+      ],
+      "loadedAddresses": {
+        "readonly": [],
+        "writable": []
+      },
+      "logMessages": [
+        "Program SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf invoke [1]",
+        "Program log: Instruction: VaultTransactionExecute",
+        "Program MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr invoke [2]",
+        "Program log: Signed by 7xJGXUg6iVEfJNstVsTiFEukNzpcc2q3fuiZTeWEL1wj",
+        "Program log: Memo (len 104): \"kasor:claim:v1:2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv:5V3qpSuw3XmjuZzy2qP54nBeTo8osceL7ki9QuSyPAFN\"",
+        "Program MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr consumed 51761 of 178430 compute units",
+        "Program MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr success",
+        "Program 11111111111111111111111111111111 invoke [2]",
+        "Transfer: insufficient lamports 10000000, need 1000000000000",
+        "Program 11111111111111111111111111111111 failed: custom program error: 0x1",
+        "Program SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf consumed 74875 of 200000 compute units",
+        "Program SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf failed: custom program error: 0x1"
+      ],
+      "postBalances": [
+        89595925,
+        0,
+        10000000,
+        1251450,
+        1,
+        924425,
+        1274625,
+        41509631334,
+        7001141440
+      ],
+      "postTokenBalances": [],
+      "preBalances": [
+        89600925,
+        0,
+        10000000,
+        1251450,
+        1,
+        924425,
+        1274625,
+        41509631334,
+        7001141440
+      ],
+      "preTokenBalances": [],
+      "rewards": [],
+      "status": {
+        "Err": {
+          "InstructionError": [
+            0,
+            {
+              "Custom": 1
+            }
+          ]
+        }
+      }
+    },
+    "slot": 533842732,
+    "transaction": {
+      "message": {
+        "accountKeys": [
+          "5vRGSv78H7YtLijD2xYPSnoerB5rUAgsjffjPvGYvx3P",
+          "5V3qpSuw3XmjuZzy2qP54nBeTo8osceL7ki9QuSyPAFN",
+          "7xJGXUg6iVEfJNstVsTiFEukNzpcc2q3fuiZTeWEL1wj",
+          "BMmYwVptY7TY4kEbJc44Lpx9rXqs6vePjGd3ct3C2cyd",
+          "11111111111111111111111111111111",
+          "9GuX9XPzQP1P2urJw7xa3aMBt2nnByXYxQscCdNFEaZg",
+          "GHSXwwtVNmdnrH7NuT7oYBJDwwvzy5nojKPuM3CRYmST",
+          "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+          "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
+        ],
+        "header": {
+          "numReadonlySignedAccounts": 0,
+          "numReadonlyUnsignedAccounts": 5,
+          "numRequiredSignatures": 1
+        },
+        "instructions": [
+          {
+            "accounts": [
+              5,
+              3,
+              6,
+              0,
+              2,
+              1,
+              7,
+              4
+            ],
+            "data": "ZTNTtVtnvbC",
+            "programIdIndex": 8,
+            "stackHeight": 1
+          }
+        ],
+        "recentBlockhash": "8DAFkgs2hWM78MB41k628KYQG1Qzi8Q2wDPHiigmrKvA"
+      },
+      "signatures": [
+        "5mMHyfjRGAhsahyycq2MxjbBGSGWtFBz2EagLB4jBennhrpC8kzLMFu3m3H6Ny5GHkjK4UaDXtnWoCBjgZpwhnhZ"
+      ]
+    },
+    "transactionIndex": 47,
+    "version": "legacy"
+  }
+}

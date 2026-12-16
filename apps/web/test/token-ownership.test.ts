@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { ownsToken } from "@/server/tokenPack/ownership";
+import { tokenAccess } from "@/server/tokenPack/ownership";
+import type { Rpc } from "@/server/tokenVerdicts";
 import {
   account,
   bytes,
@@ -14,8 +15,15 @@ import { address, ana, ben, draft } from "./helpers/tokenCreator";
 const owner = address(ben),
   mint = draft.mint;
 const rows = () => syntheticClassic(mint, owner);
-const check = (value: unknown[], wallet = owner) =>
-  ownsToken("mainnet", async () => ({ value }), wallet, mint);
+/** Answers the first read with `value` and any second read (the pool) with nothing. */
+const answer =
+  (value: unknown[]): Rpc =>
+  async (_, params) => ({
+    value: (params[0] as string[]).length === value.length ? value : (params[0] as string[]).map(() => null),
+  });
+const ownsToken = async (rpc: Rpc, wallet: string, m: string, entry = false) =>
+  (await tokenAccess("mainnet", rpc, wallet, m, { entry })).allowed;
+const check = (value: unknown[], wallet = owner) => ownsToken(answer(value), wallet, mint);
 it("reads synthetic Metaplex authority only on the correct classic mint", async () => {
   expect(await check(rows())).toBe(true);
   expect(await check(rows(), address(ana))).toBe(false);
@@ -80,10 +88,9 @@ it("derives fixture addresses", async () => {
     "CzLSujWBLFsSjncfkh59rUFqvafWcY5tzedWJSuypump",
   ])
     await ownsToken(
-      "mainnet",
       async (_, p) => {
-        output.push((p[0] as string[]).slice(2));
-        return { value: [null, null, null, null] };
+        output.push((p[0] as string[]).slice(2, 4));
+        return { value: (p[0] as string[]).map(() => null) };
       },
       owner,
       m,
@@ -98,10 +105,10 @@ it("derives fixture addresses", async () => {
 it("caches the entry only and rejects a PDA", async () => {
   let current = owner;
   const rpc = async () => ({ value: syntheticClassic(mint, current) });
-  expect(await ownsToken("mainnet", rpc, owner, mint, true)).toBe(true);
+  expect(await ownsToken(rpc, owner, mint, true)).toBe(true);
   current = mint;
-  expect(await ownsToken("mainnet", rpc, owner, mint, true)).toBe(true);
-  expect(await ownsToken("mainnet", rpc, owner, mint)).toBe(false);
+  expect(await ownsToken(rpc, owner, mint, true)).toBe(true);
+  expect(await ownsToken(rpc, owner, mint)).toBe(false);
   const pda = "7MGA7X5irivK4gTJVNbHwrSS31jYtRwC8ybW6Q2utTAd";
   expect(await check(syntheticClassic(mint, pda), pda)).toBe(false);
 });

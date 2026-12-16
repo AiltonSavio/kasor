@@ -100,7 +100,7 @@ it("counts each delivered Purchase by its reservation date and its verified conv
 it("shows the owner what the page earned: their share of each pack and each Card sold, not one owed to an earlier owner", async () => {
   const { service, act, store, now, delivered } = fixture();
   const { id } = await (await act({ action: "publish", draft })).json();
-  expect(service.ownerOf(id)).toBe(address(ben));
+  expect(await service.owedOwner(id)).toBe(address(ben));
   for (const [purchase, owner] of [
     ["mine", address(ben)],
     ["theirs", address(ana)],
@@ -147,7 +147,7 @@ it("shows the owner what the page earned: their share of each pack and each Card
   });
   expect((await act({ action: "report", id, from: "2026-12-12", to: "2026-12-12" }, ana)).status).toBe(403);
   await act({ action: "unpublish", id, revision: 1 });
-  expect(service.ownerOf(id)).toBeUndefined();
+  expect(await service.owedOwner(id)).toBeUndefined();
 });
 it("only the buying wallet can resume a public session on another device", async () => {
   const { act, store, now } = fixture();
@@ -551,7 +551,7 @@ it("rechecks access without another signature and never exposes a staged change"
         new Request(`https://kasor.test/api/checkout/pages?wallet=${address(ana)}&mint=${draft.mint}`),
       )
     ).json();
-  expect(await get()).toEqual({ verified: false });
+  expect(await get()).toMatchObject({ verified: false, refusal: { reason: "not-controller" } });
   owner = address(ana);
   expect(await get()).toMatchObject({
     verified: true,

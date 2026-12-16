@@ -1,0 +1,104 @@
+{
+  "case": "memo-without-vault",
+  "signature": "4QSZWFZNQg2jA9SxDJvQtVVx75RFVTjY524LYSLXyK7oYMyrr39QRjwUw9eK54q89bMyfXPm4RgtuAYic9xdMXM4",
+  "transaction": {
+    "blockTime": 1797458295,
+    "meta": {
+      "computeUnitsConsumed": 57226,
+      "costUnits": 59304,
+      "err": null,
+      "fee": 5000,
+      "innerInstructions": [
+        {
+          "index": 0,
+          "instructions": [
+            {
+              "accounts": [],
+              "data": "UJtHUEg5vnTAhnHo8NiKUr4X1FtWpt9Fv6mwV7ioufH12bvx3bUhkuBCtGxCQcmxVrJUmcZpceUSU2fmTW3ezWyu8Wb9rzMDXFbSxdJrhb3M5gA9NuTD3UojYtMCqBNJLsB3B2EufaquKT",
+              "programIdIndex": 5,
+              "stackHeight": 2
+            }
+          ]
+        }
+      ],
+      "loadedAddresses": {
+        "readonly": [],
+        "writable": []
+      },
+      "logMessages": [
+        "Program SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf invoke [1]",
+        "Program log: Instruction: VaultTransactionExecute",
+        "Program MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr invoke [2]",
+        "Program log: Memo (len 104): \"kasor:claim:v1:2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv:5V3qpSuw3XmjuZzy2qP54nBeTo8osceL7ki9QuSyPAFN\"",
+        "Program MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr consumed 38273 of 182257 compute units",
+        "Program MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr success",
+        "Program SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf consumed 57226 of 200000 compute units",
+        "Program SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf success"
+      ],
+      "postBalances": [
+        92132000,
+        10000000,
+        1251450,
+        1048025,
+        924425,
+        41509631334,
+        7001141440
+      ],
+      "postTokenBalances": [],
+      "preBalances": [
+        92137000,
+        10000000,
+        1251450,
+        1048025,
+        924425,
+        41509631334,
+        7001141440
+      ],
+      "preTokenBalances": [],
+      "rewards": [],
+      "status": {
+        "Ok": null
+      }
+    },
+    "slot": 533842713,
+    "transaction": {
+      "message": {
+        "accountKeys": [
+          "5vRGSv78H7YtLijD2xYPSnoerB5rUAgsjffjPvGYvx3P",
+          "7xJGXUg6iVEfJNstVsTiFEukNzpcc2q3fuiZTeWEL1wj",
+          "8cvhNfmk2dtNvU9YTWeoUZ7Pw9VWHsrsjPhT8JU6UEhL",
+          "6nPEeRno678bocXvQVJxhTbpwbpBGFXpHugvbVk4pK2N",
+          "9GuX9XPzQP1P2urJw7xa3aMBt2nnByXYxQscCdNFEaZg",
+          "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+          "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
+        ],
+        "header": {
+          "numReadonlySignedAccounts": 0,
+          "numReadonlyUnsignedAccounts": 4,
+          "numRequiredSignatures": 1
+        },
+        "instructions": [
+          {
+            "accounts": [
+              4,
+              2,
+              3,
+              0,
+              1,
+              5
+            ],
+            "data": "ZTNTtVtnvbC",
+            "programIdIndex": 6,
+            "stackHeight": 1
+          }
+        ],
+        "recentBlockhash": "8RQC7LKdboRwTSyfB2CwvCoRJfNuH5WohLLCBhwMY8wF"
+      },
+      "signatures": [
+        "4QSZWFZNQg2jA9SxDJvQtVVx75RFVTjY524LYSLXyK7oYMyrr39QRjwUw9eK54q89bMyfXPm4RgtuAYic9xdMXM4"
+      ]
+    },
+    "transactionIndex": 11,
+    "version": "legacy"
+  }
+}

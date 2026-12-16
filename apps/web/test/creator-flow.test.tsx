@@ -30,7 +30,8 @@ vi.mock("@/lib/data/packs", () => ({
     ],
   }),
 }));
-vi.mock("@/lib/data/community", () => ({
+vi.mock("@/lib/data/community", async (original) => ({
+  accessWords: (await original<typeof import("@/lib/data/community")>()).accessWords,
   usePublicPage: (mint: string) => ({
     data: mint === frog ? { draft: { title: "Frog", logo: "/custom.webp", packs: ["onepiece_50"] } } : null,
   }),
@@ -86,10 +87,10 @@ it("gates entry, verifies only the selected mint, ignores a late approval and fo
   await type("");
   expect(state.request).not.toHaveBeenCalled();
   const late = Promise.withResolvers<string>();
-  state.request
-    .mockReturnValueOnce(late.promise)
-    .mockResolvedValueOnce("failed")
-    .mockResolvedValueOnce("denied");
+  state.request.mockReturnValueOnce(late.promise).mockResolvedValueOnce("failed").mockResolvedValueOnce({
+    reason: "not-controller",
+    words: "Only the token's pump.fun creator GpTX…WAc4 can set up its page.",
+  });
   const rows = host.querySelectorAll<HTMLButtonElement>(".creator-list button");
   await act(async () => rows[0].click());
   expect(stage()?.innerHTML).toContain("pokemon-25.webp");
@@ -109,7 +110,7 @@ it("gates entry, verifies only the selected mint, ignores a late approval and fo
   await act(async () => late.resolve("approved"));
   expect(rows[1].textContent).toContain("Couldn't check access");
   await act(async () => host.querySelector<HTMLButtonElement>(".creator-retry")?.click());
-  expect(rows[1].textContent).toContain("doesn't own");
+  expect(rows[1].textContent).toContain("Only the token's pump.fun creator GpTX…WAc4 can set up its page.");
   await act(async () => {
     host.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   });

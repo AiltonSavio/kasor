@@ -34,13 +34,14 @@ import { PACK_FEE_BPS } from "../src/server/checkout/fees";
 import type { OperatorPage, OperatorSale } from "../src/server/checkout/operator";
 import type { OwnerRipRecord, RipRecord } from "../src/server/checkout/routes";
 import { BUYBACK_PAYERS } from "../src/server/checkout/runtime";
-import { READ_TX, saleFromTransaction } from "../src/server/checkout/sale";
+import { saleFromTransaction } from "../src/server/checkout/sale";
 import { analyse, type Tally } from "../src/server/operator/analytics";
 import { type ChainStatus, payoutFate } from "../src/server/operator/payoutFate";
 import { buildPayout, signedPayout, usdcAccountOf } from "../src/server/operator/payoutTx";
 import { inRounds, type Line, type Partner, payoutPlan } from "../src/server/operator/plan";
 import { checkRow, repeated } from "../src/server/operator/verify";
 import { jsonRpc } from "../src/server/purchases/clients";
+import { READ_TX } from "../src/server/readTx";
 
 const env = process.env;
 const flag = (name: string) => {

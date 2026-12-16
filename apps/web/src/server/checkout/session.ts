@@ -141,7 +141,9 @@ export type CheckoutDeps = {
   packsOnSale?: () => Promise<string[]>;
   pagesUnavailable?: boolean;
   customized?: (mint: string) => boolean;
-  published?: (id: string) => { mint: string; revision: number; packs: string[]; owner: string } | undefined;
+  published?: (id: string) => { mint: string; revision: number; packs: string[] } | undefined;
+  /** The wallet owed the page's share on a pack reserved from it now: its owner while they still control the token. */
+  owedOwner?: (id: string) => Promise<string | undefined>;
   /** Swaps of a sale into its destination, where they run (mainnet): elsewhere a sold public checkout is finished. */
   swaps?: CheckoutSwaps;
   /** Where a signed transaction stands, read through the SDK's attempt rule; swaps need it. */
@@ -1266,9 +1268,10 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     const held = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
     if (!replaceable(held))
       return refusal(409, "SESSION_HOLDS_A_PACK", "This checkout holds a pack that may still be paid for.");
+    // The owner is the page's at this reservation, if they still control its token: a page unpublished or taken over
+    // later changes nothing recorded. Read before the page is checked, so no wait falls between the check and the bind.
+    const owner = s.kind === "public" && s.page ? await deps.owedOwner?.(s.page.id) : undefined;
     if (!stillPublished(s)) return pageChanged;
-    // The owner is the page's at this reservation: a page unpublished or taken over later changes nothing recorded.
-    const owner = s.kind === "public" && s.page ? deps.published?.(s.page.id)?.owner : undefined;
     // An owner buying from their own page is owed nothing: the share is for the buyers a page brings.
     const fee =
       s.kind === "app"

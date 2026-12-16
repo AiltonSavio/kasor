@@ -11,6 +11,7 @@ import { jsonRpc } from "@/server/purchases/clients";
 import { PACK_TEMPLATES, purchaseStore } from "@/server/purchases/runtime";
 import { stuckOf } from "@/server/purchases/service";
 import { effectiveHold, HOLD_MS, type PurchaseStore } from "@/server/purchases/store";
+import { READ_TX } from "@/server/readTx";
 import { openCommunity } from "@/server/tokenPack/community";
 import { packsOnSale } from "@/server/tokenPack/runtime";
 import { vaultApi } from "@/server/vaultApi";
@@ -30,7 +31,7 @@ import {
   type CheckoutSwaps,
   createCheckoutRoutes,
 } from "./routes";
-import { READ_TX, saleFromTransaction, swapFromTransaction } from "./sale";
+import { saleFromTransaction, swapFromTransaction } from "./sale";
 import { saleIssuer } from "./saleIssue";
 import { type CheckoutStore, openCheckoutStore } from "./store";
 
@@ -246,10 +247,9 @@ export function checkoutRoutes(
       customized: (mint) => !!community?.current(mint),
       published: (id) => {
         const page = community?.published(id);
-        const owner = community?.ownerOf(id);
-        if (page && owner)
-          return { revision: page.revision, mint: page.draft.mint, packs: page.draft.packs, owner };
+        if (page) return { revision: page.revision, mint: page.draft.mint, packs: page.draft.packs };
       },
+      owedOwner: async (id) => community?.owedOwner(id),
       network: NETWORK,
       apps: env.CHECKOUT_APPS_FILE ? appsFrom(env.CHECKOUT_APPS_FILE) : () => [],
       store,

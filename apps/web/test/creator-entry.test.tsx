@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CreatorEntryView, type MintLookup, mintLookup } from "@/components/tokens/CreatorEntryView";
+import { SquadsDelegation } from "@/components/tokens/SquadsDelegation";
+import { accessWords } from "@/lib/data/community";
 import { KASOR_SEAL } from "@/lib/pouchFace";
 import { NEUTRAL_SEAL } from "@/lib/tokenMedallion";
 import { mintFromText } from "@/lib/tokenPack/mintFromText";
@@ -324,4 +326,45 @@ it("captures the full studio catalogue at both target sizes without expanding ev
   const { screens } = await import("../ui-baseline.json");
   expect(catalogue.viewports).toEqual(["1440x900", "390x844"]);
   expect(catalogue.screens).toEqual(screens.filter((s) => s.name === "studio-catalogue"));
+});
+
+describe("a refused wallet on the entry", () => {
+  const PENGU = "2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv";
+  const ANA = "5V3qpSuw3XmjuZzy2qP54nBeTo8osceL7ki9QuSyPAFN";
+  const VAULT = "GziA3ZgkmnUcK9vuscnDpzLTcpHTSnmyQ6JwPKP5oSkR";
+  const refusal = {
+    reason: "multisig" as const,
+    words: "This token's update authority GziA…oSkR is a program address.",
+    vault: VAULT,
+  };
+  it("says why in the server's words, and keeps Design page shut", () => {
+    expect(accessWords(refusal)).toBe(refusal.words);
+    expect(accessWords("approved")).toBe("You can publish");
+    expect(accessWords("checking")).toBe("Checking access…");
+    expect(accessWords("failed")).toBe("Couldn't check access");
+    const markup = renderToStaticMarkup(
+      <CreatorEntryView
+        ready
+        text={PENGU}
+        lookup={{ state: "found", mint: PENGU, token: { name: "Pudgy Penguins", symbol: "PENGU" } }}
+        onText={() => {}}
+        onPreview={() => {}}
+        invalid={false}
+        access={accessWords(refusal)}
+        after={<SquadsDelegation mint={PENGU} wallet={ANA} vault={VAULT} onClaim={async () => undefined} />}
+      />,
+    );
+    expect(markup).toContain("GziA…oSkR is a program address.");
+    expect(markup).toMatch(/<button[^>]*type="submit"[^>]*disabled/);
+  });
+  it("shows a Squads multisig the exact memo that names this wallet, and asks for the multisig and the signature", () => {
+    const markup = renderToStaticMarkup(
+      <SquadsDelegation mint={PENGU} wallet={ANA} vault={VAULT} onClaim={async () => undefined} />,
+    );
+    expect(markup).toContain(`kasor:claim:v1:${PENGU}:${ANA}`);
+    expect(markup).toContain("Memo");
+    expect(markup).toContain("GziA…oSkR");
+    expect(markup).toMatch(/Multisig address/);
+    expect(markup).toMatch(/Transaction signature/);
+  });
 });
