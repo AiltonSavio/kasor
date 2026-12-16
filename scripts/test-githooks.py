@@ -242,8 +242,16 @@ class PreCommit(HookCase):
 
 
 class Merge(HookCase):
-    LINT = "pnpm -r lint"
-    TESTS = "pnpm --filter @kasor/web --filter @kasor/service --filter @kasor/checkout --filter @kasor/checkout-demo test"
+    @staticmethod
+    def lint(*packages):
+        return "pnpm " + " ".join(f"--filter @kasor/{p}" for p in packages) + " lint"
+
+    @staticmethod
+    def tests(*packages):
+        return "pnpm " + " ".join(f"--filter @kasor/{p}" for p in packages) + " test"
+
+    ALL_LINT = "pnpm -r lint"
+    ALL_TESTS = "pnpm --filter @kasor/web --filter @kasor/service --filter @kasor/checkout --filter @kasor/checkout-demo test"
 
     def branch(self, name, rel, text):
         self.git("switch", "-q", "-c", name, self.base)
@@ -252,25 +260,88 @@ class Merge(HookCase):
         self.git("commit", "-q", "--no-verify", "-m", name)
         self.git("switch", "-q", "main")
 
-    def test_a_merge_runs_lint_then_the_tests(self):
-        self.branch("work", "apps/web/src/lib/money.ts", "export const a = 1;\n")
+    def merge(self, rel, **env):
+        self.branch("work", rel, "export const a = 1;\n")
+        return self.run_git("merge", "--no-ff", "-m", "merge work", "work", **env)
+
+    def test_a_web_merge_checks_the_web_app_only(self):
+        result = self.merge("apps/web/src/lib/money.ts")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), sorted([self.lint("web"), self.tests("web")]))
+
+    def test_a_service_merge_checks_the_service_and_the_web_app_that_imports_it(self):
+        result = self.merge("apps/service/src/bot.ts")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), sorted([self.lint("web", "service"), self.tests("web", "service")]))
+
+    def test_a_checkout_package_merge_checks_it_and_the_apps_that_import_it(self):
+        result = self.merge("packages/checkout/src/index.ts")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        packages = ("web", "checkout", "checkout-demo")
+        self.assertEqual(self.calls(), sorted([self.lint(*packages), self.tests(*packages)]))
+
+    def test_a_demo_app_merge_checks_only_the_demo(self):
+        result = self.merge("apps/checkout-demo/src/main.ts")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), sorted([self.lint("checkout-demo"), self.tests("checkout-demo")]))
+
+    def test_an_sdk_merge_checks_every_package(self):
+        result = self.merge("packages/sdk/src/exit.ts")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), sorted([self.ALL_LINT, self.ALL_TESTS]))
+
+    def test_a_program_merge_checks_every_package(self):
+        result = self.merge("programs/kasor/src/lib.rs")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), sorted([self.ALL_LINT, self.ALL_TESTS]))
+
+    def test_a_merge_of_a_file_no_rule_names_checks_every_package(self):
+        result = self.merge("pnpm-lock.yaml")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), sorted([self.ALL_LINT, self.ALL_TESTS]))
+
+    def test_a_merge_of_documents_and_pictures_runs_no_package_check(self):
+        self.git("switch", "-q", "-c", "work", self.base)
+        self.write("README.md", "new words\n")
+        self.write("docs/images/banner.png", "picture\n")
+        self.write("docs/adr/0001-a-decision.md", "decided\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "--no-verify", "-m", "work")
+        self.git("switch", "-q", "main")
         result = self.run_git("merge", "--no-ff", "-m", "merge work", "work")
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertEqual(self.calls(), sorted([self.LINT, self.TESTS]))
+        self.assertEqual(self.calls(), [])
+        self.assertIn("no package", result.stdout)
+
+    def test_a_document_merged_with_code_still_checks_the_code(self):
+        self.git("switch", "-q", "-c", "work", self.base)
+        self.write("README.md", "new words\n")
+        self.write("apps/web/src/lib/money.ts", "export const a = 1;\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "--no-verify", "-m", "work")
+        self.git("switch", "-q", "main")
+        result = self.run_git("merge", "--no-ff", "-m", "merge work", "work")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), sorted([self.lint("web"), self.tests("web")]))
+
+    def test_a_document_merge_with_a_broken_link_is_refused(self):
+        self.branch("work", "README.md", "[gone](docs/missing.md)\n")
+        result = self.run_git("merge", "--no-ff", "-m", "merge work", "work")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("docs/missing.md", result.stdout)
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.base)
 
     def test_failing_tests_block_the_merge(self):
-        self.branch("work", "apps/web/src/lib/money.ts", "export const a = 1;\n")
-        result = self.run_git("merge", "--no-ff", "-m", "merge work", "work", PNPM_FAIL="checkout-demo test")
+        result = self.merge("apps/web/src/lib/money.ts", PNPM_FAIL="web test")
         self.assertEqual(result.returncode, 1)
         self.assertIn("the merged tree fails its tests", result.stdout)
         self.assertEqual(self.git("rev-parse", "HEAD"), self.base)
 
     def test_a_lint_failure_blocks_the_merge_before_the_tests_run(self):
-        self.branch("work", "apps/web/src/lib/money.ts", "export const a = 1;\n")
-        result = self.run_git("merge", "--no-ff", "-m", "merge work", "work", PNPM_FAIL="-r lint")
+        result = self.merge("apps/web/src/lib/money.ts", PNPM_FAIL="web lint")
         self.assertEqual(result.returncode, 1)
         self.assertIn("does not pass lint or the type check", result.stdout)
-        self.assertEqual(self.calls(), [self.LINT])
+        self.assertEqual(self.calls(), [self.lint("web")])
 
     def test_a_file_beside_the_merge_blocks_it(self):
         self.branch("work", "apps/web/src/lib/money.ts", "export const a = 1;\n")
@@ -281,16 +352,16 @@ class Merge(HookCase):
         self.assertEqual(self.calls(), [])
 
     def test_a_merge_with_conflicts_runs_the_same_checks_when_it_is_committed(self):
-        self.branch("work", "README.md", "theirs\n")
-        self.write("README.md", "ours\n")
+        self.branch("work", "apps/web/src/lib/old.ts", "export const old = 3;\n")
+        self.write("apps/web/src/lib/old.ts", "export const old = 2;\n")
         self.git("commit", "-q", "--no-verify", "-am", "ours")
         self.assertEqual(self.run_git("merge", "--no-ff", "work").returncode, 1)
-        self.write("README.md", "both\n")
-        self.git("add", "README.md")
-        result = self.run_git("commit", "--no-edit", PNPM_FAIL="checkout-demo test")
+        self.write("apps/web/src/lib/old.ts", "export const old = 4;\n")
+        self.git("add", "apps/web/src/lib/old.ts")
+        result = self.run_git("commit", "--no-edit", PNPM_FAIL="web test")
         self.assertEqual(result.returncode, 1)
         self.assertIn("the merged tree fails its tests", result.stdout)
-        self.assertEqual(self.calls(), sorted([self.LINT, self.TESTS]))
+        self.assertEqual(self.calls(), sorted([self.lint("web"), self.tests("web")]))
 
 
 class Prepare(HookCase):
