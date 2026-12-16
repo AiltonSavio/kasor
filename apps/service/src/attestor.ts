@@ -47,7 +47,7 @@ import { type EmailStore, isEmail } from "./email";
 import { QUOTE_STANDARD_LEGACY } from "./legacy-asset";
 import { decodeTokenAccount } from "./pnft-asset";
 
-export { resetProgramHashCacheForTests } from "./card-lendability";
+export { resetProgramHashCacheForTests } from "./program-hash";
 
 import { expectedQuote, parseQuote, QUOTE_MIN_LIFETIME_SECS, quoteIsForCustody } from "./quote";
 import { checkSeat, parseSeat, type SeatRequest } from "./split-seat";

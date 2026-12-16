@@ -30,7 +30,7 @@ import {
   readCustodyHolding,
   readPnftMetadata,
 } from "./pnft-asset";
-import { readProgramHash } from "./program-hash";
+import { ccBuybackState } from "./program-hash";
 
 type Refusal = { reason: RefusalReason; message: string };
 const PNFT_REFUSALS: Record<PnftProblem, Refusal> = {
@@ -74,47 +74,18 @@ const COMPRESSED_OFF = refuse(
 
 type Holding = { card: Address; holder: Address; deposited: boolean };
 
-const HASH_KEPT_SECS = 300;
-const programHashes = new Map<string, { at: number; hash: string }>();
-
-export function resetProgramHashCacheForTests() {
-  programHashes.clear();
-}
-
-async function ccBuybackState(
-  deps: Pick<AttestDeps, "chain" | "hashClock">,
-  ccProgram: Address,
-  expectedHash: string | undefined,
-): Promise<"yes" | "no" | "unknown"> {
-  if (expectedHash === undefined) return "yes";
-  const now = deps.hashClock?.() ?? Date.now() / 1_000;
-  const cacheKey = `${ccProgram}:${expectedHash}`;
-  let kept: { at: number; hash: string } | undefined = programHashes.get(cacheKey);
-  if (kept && !(now - kept.at >= 0 && now - kept.at <= HASH_KEPT_SECS)) kept = undefined;
-  if (!kept) {
-    try {
-      kept = { at: now, hash: await readProgramHash((a) => deps.chain.getAccount(a), ccProgram) };
-      programHashes.set(cacheKey, kept);
-    } catch {
-      return "unknown";
-    }
-  }
-  return kept.hash === expectedHash ? "yes" : "no";
-}
-
 async function ccBuybackAsTested(
   deps: Pick<AttestDeps, "chain" | "alert" | "hashClock">,
   ccProgram: Address,
   setting: { ccBuybackHash?: string },
   kind: "pNFT" | "legacy NFT" | "compressed",
 ): Promise<boolean> {
-  const state = await ccBuybackState(deps, ccProgram, setting.ccBuybackHash);
-  if (state === "yes") return true;
-  const kept = state === "no" ? programHashes.get(`${ccProgram}:${setting.ccBuybackHash}`) : undefined;
+  const result = await ccBuybackState(deps, ccProgram, setting.ccBuybackHash);
+  if (result.state === "yes") return true;
   const text =
-    kept === undefined
+    result.state === "unknown"
       ? `Kasor: the deployed cc_buyback program could not be read, so no ${kind} Draw is signed: the Bot would not be known to sell it.`
-      : `Kasor: the deployed cc_buyback program (SHA-256 ${kept?.hash}) is not the one the ${kind} Settle was tested against (${setting.ccBuybackHash}). No new ${kind} Draw is signed until the layout is re-checked and CC_BUYBACK_PROGRAM_HASH is updated.`;
+      : `Kasor: the deployed cc_buyback program (SHA-256 ${result.hash}) is not the one the ${kind} Settle was tested against (${setting.ccBuybackHash}). No new ${kind} Draw is signed until the layout is re-checked and CC_BUYBACK_PROGRAM_HASH is updated.`;
   Promise.resolve()
     .then(() => deps.alert?.({ event: "cc-buyback-changed", text }))
     .catch(() => undefined);
@@ -303,7 +274,7 @@ export async function standardLending(
   if (enabled.standard === "compressed" && !deps.chain.compressedCard) return "no";
   try {
     const config = await deps.chain.getConfig();
-    const hash = await ccBuybackState(deps, config.ccProgram, enabled.setting.ccBuybackHash);
+    const { state: hash } = await ccBuybackState(deps, config.ccProgram, enabled.setting.ccBuybackHash);
     if (hash === "no" || enabled.standard !== "pnft") return hash;
     const account = await deps.chain.getAccount(FOUNDATION_RULE_SET_ADDRESS);
     const revision = checkRuleSetRevision(
