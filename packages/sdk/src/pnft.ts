@@ -21,6 +21,7 @@ import {
   getSettlePnftInstructionAsync,
   KASOR_PROGRAM_ADDRESS,
 } from "./generated";
+import { SHARED_PACKET_MEMO_MAX_LEN } from "./memo";
 import { findClaimTokenAddress, findKasorPda, findPoolTokenAddress } from "./pool";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "./tokenAccount";
 
@@ -38,14 +39,11 @@ export const PNFT_RECLAIM_COMPUTE_UNIT_LIMIT = 400_000;
 export const PNFT_SETTLE_COMPUTE_UNIT_LIMIT = 600_000;
 export const PNFT_FORFEIT_COMPUTE_UNIT_LIMIT = 400_000;
 
-/** The longest Quote memo, in bytes, that `settle_pnft` accepts; the program's `PNFT_SETTLE_MEMO_MAX_LEN`. */
-export const PNFT_SETTLE_MEMO_MAX_LEN = 100;
-
 function assertPnftSettleMemo(memo: string): void {
   const length = new TextEncoder().encode(memo).length;
-  if (length > PNFT_SETTLE_MEMO_MAX_LEN) {
+  if (length > SHARED_PACKET_MEMO_MAX_LEN) {
     throw new Error(
-      `the Quote's memo is ${length} bytes, over the ${PNFT_SETTLE_MEMO_MAX_LEN}-byte limit of a pNFT Settle: the Card could not be sold`,
+      `the Quote's memo is ${length} bytes, over the ${SHARED_PACKET_MEMO_MAX_LEN}-byte limit of a pNFT Settle: the Card could not be sold`,
     );
   }
 }
@@ -271,7 +269,7 @@ export async function getReclaimPnftInstructions(input: {
  * direct children `TransferV1`, SPL `CloseAccount` (to `rentDestination`, the key at bytes 1676..1708 of the policy) and
  * `authorize_and_pay`. `caller` signs; `payer` signs, pays for the receipt account, the destination's token account and
  * TokenRecord, and receives what closes (the receipt account's rent, the Custody's TokenRecord). `payer` must be the
- * `caller` unless the caller is the Loan's own Player. The Quote's memo is at most `PNFT_SETTLE_MEMO_MAX_LEN` bytes: a
+ * `caller` unless the caller is the Loan's own Player. The Quote's memo is at most `SHARED_PACKET_MEMO_MAX_LEN` bytes: a
  * longer one throws here, before anything is signed.
  */
 export async function getSettlePnftInstructions(input: {

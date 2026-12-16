@@ -3,8 +3,7 @@ use crate::compressed_asset::{
 };
 use crate::engine::{self, DrawRequest, LendParts};
 use crate::errors::{check, KasorError};
-use crate::pnft_asset::require_plain_wallet;
-use crate::quote::{SaleQuote, PNFT_SETTLE_MEMO_MAX_LEN};
+use crate::quote::{SaleQuote, SHARED_PACKET_MEMO_MAX_LEN};
 use crate::state::{
     Config, Loan, CLAIM_SEED, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, POOL_SEED, STANDARD_COMPRESSED,
 };
@@ -92,13 +91,9 @@ pub fn draw_compressed_handler<'info>(
     let a = &ctx.accounts;
     engine::require_standard(&a.loan, STANDARD_COMPRESSED)?;
     check!(
-        quote.memo.len() <= PNFT_SETTLE_MEMO_MAX_LEN,
+        quote.memo.len() <= SHARED_PACKET_MEMO_MAX_LEN,
         KasorError::MemoTooLong
     );
-    // The Player pays for the Claim account when it is missing, and a System transfer from a wallet that carries data fails.
-    if a.claim_token.data_is_empty() {
-        require_plain_wallet(&a.player)?;
-    }
     let config = &a.config;
     let request = DrawRequest {
         expected_loan_number,

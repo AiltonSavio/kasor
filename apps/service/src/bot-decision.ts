@@ -7,8 +7,8 @@ import {
   forfeitStart,
   type Loan,
   LoanState,
-  PNFT_SETTLE_MEMO_MAX_LEN,
   quoteStandardName,
+  SHARED_PACKET_MEMO_MAX_LEN,
   settleRule,
 } from "@kasor/sdk";
 import type { Address } from "@solana/kit";
@@ -503,7 +503,7 @@ export function decide(known: Known): Decision {
         });
         alert(
           "settle-failed",
-          `Kasor: the Settle of Loan ${address} cannot be built: Collector Crypt's Quote has a memo over ${PNFT_SETTLE_MEMO_MAX_LEN} bytes, which a pNFT or legacy Settle refuses. Nothing is sent and it is not forfeited for that; it needs a look.`,
+          `Kasor: the Settle of Loan ${address} cannot be built: Collector Crypt's Quote has a memo over ${SHARED_PACKET_MEMO_MAX_LEN} bytes, which a pNFT or legacy Settle refuses. Nothing is sent and it is not forfeited for that; it needs a look.`,
         );
         return conclude({ kind: "failed", reason: "quote-memo-too-long" });
       case "ready":

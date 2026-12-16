@@ -23,7 +23,7 @@ const USDC_MINT = address("Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr");
 const POLICY = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
 const MINT = address("5GXuBChccmJww2w4P5L89yfETRrojWjWXgSxqP3dNmMa");
 const FOUNDATION = address("eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9");
-/** The longest memo the program lets a Quote carry (`MEMO_MAX_LEN`), and a compressed confirmation's (`PNFT_SETTLE_MEMO_MAX_LEN`). */
+/** The longest memo the program lets a Quote carry (`MEMO_MAX_LEN`), and a compressed confirmation's (`SHARED_PACKET_MEMO_MAX_LEN`). */
 const LONGEST_MEMO = "m".repeat(256);
 const LONGEST_COMPRESSED_MEMO = "m".repeat(100);
 /** Collector Crypt's Ed25519 verification of a Quote: its 16-byte header, key, signature and 32-byte digest. */

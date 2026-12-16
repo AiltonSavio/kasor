@@ -216,6 +216,10 @@ pub struct LendParts<'info> {
 }
 
 pub fn lend(p: &LendParts<'_>, pool_bump: u8, principal: u64) -> Result<()> {
+    // The Player pays for the Claim account when it is missing, and a System transfer from a wallet that carries data fails.
+    if p.claim_token.data_is_empty() {
+        tokens::require_plain_wallet(&p.player)?;
+    }
     tokens::create_idempotent(CpiContext::new(
         p.associated_token_program.clone(),
         Create {

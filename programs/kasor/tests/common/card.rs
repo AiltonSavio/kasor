@@ -150,6 +150,9 @@ pub trait CardUnderTest: Sized {
     /// How a Settle refuses a destination other than the Quote's. A compressed Settle takes the destination from its
     /// account, so it is the signature that no longer matches, and `cc_buyback` refuses it.
     const WRONG_DESTINATION: &'static str = "WrongDestination";
+    /// The longest Quote memo, in bytes, a Draw of this standard accepts. Core's Settle carries 256 bytes within one
+    /// packet; a Settle that shares its packet with a Token Metadata or Bubblegum transfer has room for 100.
+    const MEMO_LIMIT: usize;
 
     fn held() -> Self;
     fn world(&self) -> &World;
@@ -328,6 +331,7 @@ pub struct CoreCard(pub Setup);
 
 impl CardUnderTest for CoreCard {
     const STANDARD: u8 = kasor::state::STANDARD_CORE;
+    const MEMO_LIMIT: usize = 256;
 
     fn held() -> Self {
         CoreCard(held_with_player(Keypair::new()))
@@ -478,6 +482,7 @@ pub struct PnftCard(pub PnftSetup);
 
 impl CardUnderTest for PnftCard {
     const STANDARD: u8 = kasor::state::STANDARD_PNFT;
+    const MEMO_LIMIT: usize = 100;
 
     fn held() -> Self {
         PnftCard(pnft_setup())
@@ -566,6 +571,7 @@ pub struct LegacyCard(pub LegacySetup);
 
 impl CardUnderTest for LegacyCard {
     const STANDARD: u8 = kasor::state::STANDARD_LEGACY;
+    const MEMO_LIMIT: usize = 100;
 
     fn held() -> Self {
         LegacyCard(legacy_setup())
@@ -653,6 +659,7 @@ pub struct CompressedCard(pub CompressedSetup);
 
 impl CardUnderTest for CompressedCard {
     const STANDARD: u8 = kasor::state::STANDARD_COMPRESSED;
+    const MEMO_LIMIT: usize = 100;
     const NAMES_PLAYER_DESTINATION_APART: bool = false;
     const WRONG_DESTINATION: &'static str = "DestinationNotAllowed";
 

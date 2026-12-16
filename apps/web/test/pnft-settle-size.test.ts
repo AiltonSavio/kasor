@@ -6,7 +6,7 @@ import {
   FOUNDATION_RULE_SET_ADDRESS,
   getPnftLookupTableAddresses,
   PACKET_LIMIT,
-  PNFT_SETTLE_MEMO_MAX_LEN,
+  SHARED_PACKET_MEMO_MAX_LEN,
   transactionSize,
 } from "@kasor/sdk";
 import { address } from "@solana/kit";
@@ -93,11 +93,11 @@ describe("the Player's own pNFT Settle, as the app sends it", () => {
   });
 
   it("fits one packet with the longest memo the program's pNFT Settle accepts, 100 bytes", async () => {
-    expect(await size("m".repeat(PNFT_SETTLE_MEMO_MAX_LEN))).toBeLessThanOrEqual(LIMIT);
+    expect(await size("m".repeat(SHARED_PACKET_MEMO_MAX_LEN))).toBeLessThanOrEqual(LIMIT);
   });
 
   it("is refused by the SDK before it is built when the memo is over 100 bytes, so a 256-byte memo (1,264 bytes) never reaches the wallet", async () => {
-    const built = await build("m".repeat(PNFT_SETTLE_MEMO_MAX_LEN + 1));
+    const built = await build("m".repeat(SHARED_PACKET_MEMO_MAX_LEN + 1));
     expect(built).toMatchObject({ ok: false, reason: "memo-too-long" });
     expect(!built.ok && built.detail).toMatch(/over the 100-byte limit/);
   });

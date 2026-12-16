@@ -46,7 +46,7 @@ The constraint that shaped the interface. Measured through the SDK with the real
 | Reclaim of a drawn Loan | 758 |
 | Forfeiture | 854 |
 
-The Draw has one byte to spare at the 100-byte memo cap (`PNFT_SETTLE_MEMO_MAX_LEN`; Collector Crypt's real memo is 47 to 53 bytes), so nothing can be bundled with a compressed Draw.
+The Draw has one byte to spare at the 100-byte memo cap (`SHARED_PACKET_MEMO_MAX_LEN`; Collector Crypt's real memo is 47 to 53 bytes), so nothing can be bundled with a compressed Draw.
 
 ## Options considered
 

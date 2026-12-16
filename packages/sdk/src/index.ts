@@ -14,6 +14,7 @@ export * from "./generated";
 export * from "./hardBounds";
 export * from "./legacy";
 export * from "./lookupTable";
+export * from "./memo";
 export * from "./pmAmm";
 export * from "./pnft";
 export * from "./pool";

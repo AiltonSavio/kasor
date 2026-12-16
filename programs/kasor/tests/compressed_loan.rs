@@ -588,20 +588,11 @@ fn a_destination_the_quote_was_not_signed_for_is_refused_even_when_collector_cry
 }
 
 #[test]
-fn a_quote_memo_longer_than_a_compressed_transaction_fits_is_refused() {
-    let mut s = compressed_deposited();
-    let d = CardDraw {
-        memo_len: Some(kasor::quote::PNFT_SETTLE_MEMO_MAX_LEN + 1),
-        ..CardDraw::valid()
-    };
-    let ixs = s.draw_ixs(&d);
-    assert_refused(send_draw(&mut s, &ixs), "MemoTooLong", "Draw");
-
-    let ixs = s.draw_ixs(&CardDraw::valid());
-    send_draw(&mut s, &ixs).unwrap();
+fn a_settle_quote_memo_longer_than_a_compressed_transaction_fits_is_refused() {
+    let mut s = compressed_drawn();
     let player = s.player_key();
     let mut sale = CardSale::new(copy_keypair(&player), copy_keypair(&player), 50 * USDC);
-    sale.memo_len = Some(kasor::quote::PNFT_SETTLE_MEMO_MAX_LEN + 1);
+    sale.memo_len = Some(101);
     let ixs = s.sale_ixs(&sale, s.leaf());
     assert_refused(s.w.h.send_logs(&player, &[], &ixs), "MemoTooLong", "Settle");
 }
