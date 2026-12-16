@@ -33,12 +33,12 @@ jobs:
             exit 0
           fi
           changed=$(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.sha }}")
-          if printf '%s\n' "$changed" | grep -qE '^(programs/|Cargo\.toml|Cargo\.lock|Anchor\.toml|scripts/(build|test|lint)\.sh|\.github/workflows/ci\.yml|\.sss-baseline\.json)'; then
+          if printf '%s\n' "$changed" | grep -qE '^(programs/|Cargo\.toml|Cargo\.lock|Anchor\.toml|scripts/(build|test|lint|size)\.sh|\.github/workflows/ci\.yml|\.sss-baseline\.json)'; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
           else
             echo "rust=false" >> "$GITHUB_OUTPUT"
           fi
-          if printf '%s\n' "$changed" | grep -qE '^(programs/|packages/sdk/|Cargo\.toml|Cargo\.lock|Anchor\.toml|scripts/(build|test)\.sh|\.github/workflows/ci\.yml)'; then
+          if printf '%s\n' "$changed" | grep -qE '^(programs/|packages/sdk/|Cargo\.toml|Cargo\.lock|Anchor\.toml|scripts/(build|test|size)\.sh|\.github/workflows/ci\.yml)'; then
             echo "sbf_or_sdk=true" >> "$GITHUB_OUTPUT"
           else
             echo "sbf_or_sdk=false" >> "$GITHUB_OUTPUT"
@@ -111,7 +111,7 @@ jobs:
     if: needs.changes.outputs.sbf_or_sdk == 'true'
     runs-on: ubuntu-latest
     env:
-      AGAVE_VERSION: v3.1.12
+      AGAVE_VERSION: v2.3.11
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.97.1
@@ -136,17 +136,12 @@ jobs:
               | tar -xj -C "$AGAVE_DIR"
           fi
           echo "$AGAVE_DIR/solana-release/bin" >> "$GITHUB_PATH"
-      - name: Build kasor, cc_stub & cpi_relay SBF binaries
-        run: |
-          cargo build-sbf --tools-version v1.58 --manifest-path programs/kasor/Cargo.toml --sbf-out-dir target/deploy
-          cargo build-sbf --tools-version v1.58 --manifest-path programs/cc_stub/Cargo.toml --sbf-out-dir target/deploy
-          cargo build-sbf --tools-version v1.58 --manifest-path programs/cpi_relay/Cargo.toml --sbf-out-dir target/deploy
-      - name: Run full Rust LiteSVM suite
-        run: cargo test -p kasor
+      - name: Install the Anchor CLI
+        run: npm install --global @coral-xyz/anchor-cli@0.31.1
+      - name: Build, check the IDL and run the Rust and SDK suites
+        run: ./scripts/test.sh
+      - name: The program's size, hash and sBPF version
+        run: ./scripts/size.sh
       - name: Disk left on the runner
         if: always()
         run: df -h / && du -sh target
-      - name: Run SDK LiteSVM suite
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm --filter @kasor/sdk test
