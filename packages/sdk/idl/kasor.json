@@ -8,7 +8,7 @@
   },
   "instructions": [
     {
-      "name": "cancel_split",
+      "name": "cancel_split_stale",
       "discriminator": [
         162,
         115,
