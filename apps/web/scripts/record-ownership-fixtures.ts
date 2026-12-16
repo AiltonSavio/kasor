@@ -9,7 +9,11 @@ const authority = "9AhKqLR67hwapvG8SA2JFXaCshXc9nALJjpKaHZrsbkw";
 const classic = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const token22 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const pump = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
+// Each creator signed its token's pump.fun Create: TwoStrangers at slot 479388303, GOAT in
+// 3pMFUaD2…GKF1vV (slot 294880886, before the curve recorded a creator), Just memecoin in
+// 4J2rhAy7…ZRsg (slot 360000003).
 const twoStrangersCreator = "2ukWGyTkmnE5M1ZBJky4NPc2BH2F4rQ51hy6wgHNbNtV";
+const goatCreator = "EZX7c1hARBCiVTY62EJLEPwVsUaZWhmvKkuW3nxexidY";
 const justMemecoinCreator = "GpTXmkdvrTajqkzX1fBmC4BUjSboF9dHgfnqPqj8WAc4";
 
 export type OwnershipCase = {
@@ -37,7 +41,7 @@ export const ownershipCases = {
   },
   goat: {
     mint: "CzLSujWBLFsSjncfkh59rUFqvafWcY5tzedWJSuypump",
-    wallet: authority,
+    wallet: goatCreator,
     expected: false,
     program: classic,
     curve: { size: 150, complete: true, creator: null },
@@ -51,16 +55,22 @@ export const ownershipCases = {
   },
 } satisfies Record<string, OwnershipCase>;
 
-function matchesCurve(name: string, account: Account, curve: NonNullable<OwnershipCase["curve"]>) {
+/** Throws unless the curve account still reads as the case records it. */
+export function assertCurveAsRecorded(
+  name: string,
+  account: Account,
+  curve: NonNullable<OwnershipCase["curve"]>,
+) {
   const data = Buffer.from(account?.data[0] ?? "", "base64");
-  const creator = curve.creator ? Buffer.from(getAddressEncoder().encode(address(curve.creator))) : Buffer.alloc(32);
-  if (
-    account?.owner !== pump ||
-    data.length !== curve.size ||
-    data[48] !== (curve.complete ? 1 : 0) ||
-    !data.subarray(49, 81).equals(creator)
-  )
-    throw Error(`The chain no longer shows ${name}'s curve as recorded: ${JSON.stringify(curve)}`);
+  const creator = curve.creator
+    ? Buffer.from(getAddressEncoder().encode(address(curve.creator)))
+    : Buffer.alloc(32);
+  if (account?.owner !== pump) throw Error(`${name}'s curve is not a pump.fun account`);
+  if (data.length !== curve.size) throw Error(`${name}'s curve is ${data.length} bytes, not ${curve.size}`);
+  if (data[48] !== (curve.complete ? 1 : 0))
+    throw Error(`${name}'s curve is ${curve.complete ? "not complete" : "complete"}, unlike its record`);
+  if (!data.subarray(49, 81).equals(creator))
+    throw Error(`${name}'s curve names ${curve.creator ? "another creator" : "a creator"}`);
 }
 
 type Account = { owner: string; executable: boolean; data: [string, "base64"] } | null;
@@ -88,9 +98,9 @@ export async function recordOwnershipFixture(
         throw Error("Invalid ownership account");
       return { data, owner, executable };
     });
-    if (accounts[1]?.owner !== probe.program || !accounts[probe.curve ? 3 : 2])
-      throw Error("Missing ownership evidence");
-    if (probe.curve) matchesCurve(name, accounts[3], probe.curve);
+    if (accounts[1]?.owner !== probe.program) throw Error(`${name}'s mint is not owned by ${probe.program}`);
+    if (!accounts[probe.curve ? 3 : 2]) throw Error("Missing ownership evidence");
+    if (probe.curve) assertCurveAsRecorded(name, accounts[3], probe.curve);
     recording = { slot: context.slot, addresses: params[0] as string[], accounts };
     return { value: accounts };
   };
