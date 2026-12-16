@@ -17,9 +17,11 @@ const facts = [
 export function TryRip({ pack, seal, mint }: { pack?: Pack; seal: PackMark; mint: string }) {
   const [step, setStep] = useState<"idle" | "loading" | "rip" | "handover">("idle");
   const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   return (
     <>
       <Button
+        ref={trigger}
         size="small"
         disabled={!pack}
         pending={step === "loading"}
@@ -35,7 +37,16 @@ export function TryRip({ pack, seal, mint }: { pack?: Pack; seal: PackMark; mint
       >
         Try the rip
       </Button>
-      <dialog ref={dialog} className="studio-rip" aria-label="Sample Reveal" onClose={() => setStep("idle")}>
+      <dialog
+        ref={dialog}
+        className="studio-rip"
+        aria-label="Sample Reveal"
+        onClose={() => {
+          setStep("idle");
+          // The busy button lost the focus while the scene loaded, so the dialog has none to give back.
+          trigger.current?.focus();
+        }}
+      >
         {(step === "rip" || step === "handover") && pack && (
           <>
             <div
