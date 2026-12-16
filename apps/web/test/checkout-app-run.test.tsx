@@ -1,0 +1,596 @@
+// @vitest-environment happy-dom
+import { act, StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, expect, it, vi } from "vitest";
+import { CheckoutView } from "@/components/checkout/CheckoutView";
+import { AppWindow } from "@/components/checkout/CheckoutWindow";
+import { checkoutApi } from "@/lib/checkout/api";
+import type { WindowSession } from "@/lib/checkout/session";
+import { type AppPorts, openAppCheckout } from "@/lib/checkoutRun/app";
+import { appScreen } from "@/lib/checkoutRun/appScreen";
+import { ATTRIBUTION } from "@/lib/coingeckoCredit";
+import { sessionSettling } from "@/lib/data/checkout";
+
+const revealed: WindowSession = {
+  id: "one",
+  wallet: "Ana",
+  state: "revealed",
+  packs: [],
+  alwaysSell: false,
+  returnUrl: "https://app.test",
+  app: {
+    id: "ben",
+    name: "Ben",
+    theme: { accent: "red", text: "white", background: "black" },
+    depositToken: "mint",
+  },
+  card: { address: "otter", name: "Otter", imageUrl: null },
+};
+const sold: WindowSession = { ...revealed, state: "sold", sale: { signature: "sale", amount: "31000000" } };
+const facts = {
+  buyback: 31000000n,
+  deposit: {
+    mint: "mint",
+    amount: "41000000",
+    symbol: "FROG",
+    decimals: 6,
+    value: "$31",
+    verdict: "can-pay",
+    reason: "",
+    attribution: ATTRIBUTION,
+  },
+} as const;
+afterEach(() => vi.unstubAllGlobals());
+function setup(initial = revealed) {
+  let current = initial;
+  const listeners = new Set<() => void>();
+  const put = (s: WindowSession) => {
+    current = s;
+    for (const f of listeners) f();
+  };
+  const log: unknown[] = [];
+  const refusal = { code: "", mismatch: false, unfit: false };
+  const tell = vi.fn(),
+    announce = vi.fn();
+  const ports: AppPorts = {
+    server: { ...checkoutApi },
+    swapsLive: true,
+    wallet: {
+      address: "Ana",
+      current: () => true,
+      sign: async (bytes) => {
+        log.push(["sign", bytes[0]]);
+        return Uint8Array.of(bytes[0] + 1);
+      },
+    },
+    cache: {
+      current: () => current,
+      watch: (f) => {
+        listeners.add(f);
+        return () => listeners.delete(f);
+      },
+      put,
+      cancel: async () => {},
+      refresh: () => {},
+      changed: () => {},
+    },
+    clock: { now: () => 1000 },
+    tell,
+    announce,
+    select: vi.fn(),
+    rip: vi.fn(),
+    report: vi.fn(async () => ({
+      refund: 31000000n,
+      transaction: Uint8Array.of(7),
+      signature: () => "sig",
+      submit: async () => "sig",
+    })),
+  };
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    log.push([init.method, path, body]);
+    if (refusal.code)
+      return Response.json(
+        { code: refusal.code, error: "Unavailable", solNeedLamports: 900000 },
+        { status: 409 },
+      );
+    if (refusal.unfit && body.sellFor === "token")
+      return Response.json({ code: "SALE_SWAP_UNFIT" }, { status: 409 });
+    if (path.endsWith("-quote")) {
+      const sellFor = refusal.mismatch ? "usdc" : body.sellFor;
+      refusal.mismatch = false;
+      return Response.json({
+        session: current,
+        transaction: sellFor === "usdc" ? "Aw==" : sellFor ? "AQ==" : "BQ==",
+        sellFor,
+        solNeedLamports: 900000,
+        quote: {
+          inAmount: "31000000",
+          outAmount: "41000000",
+          minOut: sellFor === "usdc" ? "31000000" : "40123456",
+          validUntil: "120",
+          validForSecs: 60,
+          feeLamports: 5000,
+        },
+      });
+    }
+    return Response.json(
+      {
+        session: path.endsWith("/sell")
+          ? { ...current, salePending: "sale" }
+          : { ...current, swapPending: "swap" },
+      },
+      { status: 202 },
+    );
+  });
+  const run = openAppCheckout(ports);
+  return { run, ports, put, log, refusal, tell, announce };
+}
+function rendered(screen: ReturnType<typeof appScreen>, network: "devnet" | "mainnet" = "mainnet") {
+  const host = document.createElement("div");
+  host.innerHTML = renderToStaticMarkup(
+    <CheckoutView app={revealed.app} screen={screen} network={network} />,
+  );
+  return host;
+}
+const rootPath = "/api/checkout/sessions/one/";
+const ask = ["POST", `${rootPath}sell-quote`, { sellFor: "token" }];
+it("shows the minimum and total SOL before one approval per issue in StrictMode", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const f = setup();
+  f.refusal.unfit = true;
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const click = async (words: string) => {
+    const button = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes(words));
+    expect(button?.disabled, host.textContent ?? "").toBe(false);
+    await act(async () => button?.click());
+  };
+  try {
+    await act(async () =>
+      root.render(
+        <StrictMode>
+          <AppWindow run={f.run} facts={facts} network="mainnet" />
+        </StrictMode>,
+      ),
+    );
+    await click("Sell and deposit");
+    expect(host.textContent).toMatch(/31 USDC.*0.0009 SOL/);
+    expect(f.log).toEqual([ask, ["POST", `${rootPath}sell-quote`, { sellFor: "usdc" }]]);
+    await click("Approve");
+    await act(async () => f.put(sold));
+    expect(f.run.state().quote).toMatchObject({
+      quote: { minOut: 40123456n },
+      symbol: "FROG",
+      decimals: 6,
+      solNeedLamports: 900000,
+    });
+    expect(host.textContent).toContain(
+      "You receive at least 40.123456 FROG. You need 0.0009 SOL for fees and account creation.",
+    );
+    await click("Approve");
+    expect(f.log).toEqual([
+      ask,
+      ["POST", `${rootPath}sell-quote`, { sellFor: "usdc" }],
+      ["sign", 3],
+      ["POST", `${rootPath}sell`, { signedTransaction: "BA==" }],
+      ["POST", `${rootPath}swap-quote`, {}],
+      ["sign", 5],
+      ["POST", `${rootPath}swap`, { signedTransaction: "Bg==" }],
+    ]);
+    expect(f.tell).not.toHaveBeenCalled();
+    await act(async () =>
+      f.put({ ...sold, swap: { signature: "swap", mint: "mint", amount: "41000000", decimals: 6 } }),
+    );
+    expect(f.tell).toHaveBeenCalledTimes(1);
+    expect(f.announce).toHaveBeenCalledTimes(1);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+it("asks again with the chosen destination and signs only the matching transaction", async () => {
+  const f = setup();
+  f.refusal.mismatch = true;
+  await f.run.sell(facts);
+  expect(f.log).toEqual([ask, ask]);
+  await Promise.all([f.run.sell(facts), f.run.sell(facts)]);
+  expect(f.log).toEqual([ask, ask, ["sign", 1], ["POST", `${rootPath}sell`, { signedTransaction: "Ag==" }]]);
+});
+it.each(["NOT_ENOUGH_SOL", "APP_ISSUE_LIMIT", "SESSION_ISSUE_LIMIT"])(
+  "keeps the choice after %s",
+  async (code) => {
+    const f = setup();
+    f.refusal.code = code;
+    await f.run.sell(facts);
+    const alert = rendered(appScreen(f.run.state(), facts, true)).querySelector('[role="alert"]');
+    if (code === "NOT_ENOUGH_SOL") {
+      expect(f.run.state().notice).toEqual({ solNeedLamports: 900000 });
+      expect(alert?.textContent).toBe("Not enough SOL. You need 0.0009 SOL for fees and account creation.");
+      expect(alert?.querySelector(".token-amount")?.textContent).toBe("0.0009 SOL");
+    } else expect(alert?.textContent).toMatch(/try again/i);
+    expect(f.run.state().intent).toBe("token");
+    f.refusal.code = "";
+    await f.run.sell(facts);
+    expect(f.log).toEqual([ask, ask]);
+  },
+);
+it.each([
+  { ...revealed, salePending: "s" },
+  { ...sold, swapPending: "s" },
+  { ...sold, swapUnverified: true as const },
+  { ...revealed, swapUnverified: true as const },
+])("resumes without approval %o", (session) => {
+  const f = setup(session);
+  const leave = f.run.subscribe(() => {});
+  leave();
+  f.run.subscribe(() => {});
+  expect(sessionSettling(session, false)).toBe(!session.swapUnverified);
+  expect(
+    JSON.stringify(appScreen(f.run.state(), facts, true), (_, v) => (typeof v === "bigint" ? String(v) : v)),
+  ).toMatch(session.swapUnverified ? /checking.*by hand/i : /checking|swapping/i);
+  expect(f.log).toEqual([]);
+  expect(f.tell).not.toHaveBeenCalled();
+});
+it("finishes a paid Pack after unsubscribe and observes its Card on remount", async () => {
+  const f = setup({ ...revealed, state: "opened", card: undefined });
+  const paid = Promise.withResolvers<void>();
+  const delivered = vi.fn();
+  f.ports.rip = async () => {
+    await paid.promise;
+    f.put(revealed);
+    delivered();
+  };
+  const leave = f.run.subscribe(() => {});
+  const payment = f.run.pay({ code: "one" } as import("@/lib/packs").Pack);
+  leave();
+  paid.resolve();
+  expect(await payment).toBe(true);
+  expect(delivered).toHaveBeenCalledOnce();
+  f.run.subscribe(() => {});
+  expect(f.run.state().session).toBe(revealed);
+});
+it("continues the paid session once across a replay", async () => {
+  const start: WindowSession = { ...revealed, state: "opened", card: undefined };
+  const f = setup(start);
+  f.ports.server = {
+    ...f.ports.server,
+    continueInto: async () => ({ ...start, state: "abandoned", continuedIn: "older" }),
+  };
+  const leave = f.run.subscribe(() => {});
+  await f.run.continueInto("older");
+  leave();
+  f.run.subscribe(() => {});
+  expect(f.ports.select).toHaveBeenCalledExactlyOnceWith("older");
+});
+
+it("requires fresh terms if another Card replaces the quoted one", async () => {
+  const f = setup();
+  f.run.subscribe(() => {});
+  await f.run.sell(facts);
+  f.put({ ...revealed, card: { address: "new", name: "New", imageUrl: null } });
+  await f.run.sell(facts);
+  expect(f.log).toEqual([ask, ask]);
+});
+it("reads the accepted sale after a lost response without signing twice", async () => {
+  const f = setup();
+  f.ports.server.sendSale = vi.fn(async () => {
+    throw Error("lost response");
+  });
+  f.ports.cache.refresh = () => f.put({ ...revealed, salePending: "sig" });
+  f.run.subscribe(() => {});
+  await f.run.sell(facts);
+  await f.run.sell(facts);
+  await f.run.sell(facts);
+  expect(f.log).toEqual([ask, ["sign", 1]]);
+});
+it("leaves an expired offer unsigned and asks for new terms", async () => {
+  const f = setup();
+  await f.run.sell(facts);
+  f.ports.clock.now = () => 62000;
+  await f.run.sell(facts);
+  expect(f.log).toEqual([ask, ask]);
+});
+it("uses a plain sale only when neither issued sale fits", async () => {
+  const f = setup();
+  f.refusal.code = "SALE_SWAP_UNFIT";
+  await f.run.sell(facts);
+  expect(f.log).toEqual([ask, ["POST", `${rootPath}sell-quote`, { sellFor: "usdc" }]]);
+  expect(f.ports.report).toHaveBeenCalledExactlyOnceWith(revealed, facts.buyback);
+});
+it("offers a fresh swap after a refused send and never repeats the sale", async () => {
+  const f = setup(sold);
+  f.run.subscribe(() => {});
+  await f.run.swap(facts);
+  f.refusal.code = "NOT_ENOUGH_SOL";
+  await f.run.swap(facts);
+  expect(f.run.state().notice).toEqual({ solNeedLamports: 900000 });
+  expect(
+    rendered(appScreen(f.run.state(), facts, true)).querySelector('[role="alert"] .token-amount')
+      ?.textContent,
+  ).toBe("0.0009 SOL");
+  expect(f.run.state().intent).toBe("token");
+  f.refusal.code = "";
+  await f.run.swap(facts);
+  const quote = ["POST", `${rootPath}swap-quote`, {}];
+  expect(f.log).toEqual([
+    quote,
+    ["sign", 5],
+    ["POST", `${rootPath}swap`, { signedTransaction: "Bg==" }],
+    quote,
+  ]);
+});
+it("keeps a Card in one request without asking the wallet to sign", async () => {
+  const f = setup();
+  const keep = vi.fn(async () => ({ ...revealed, state: "kept" as const }));
+  f.ports.server.keep = keep;
+  await Promise.all([f.run.keep(), f.run.keep()]);
+  expect(keep).toHaveBeenCalledExactlyOnceWith("one");
+  expect(f.run.state().session?.state).toBe("kept");
+  expect(f.log).toEqual([]);
+});
+
+it.each([true, false])("requests an issued USDC sale on devnet, deposit token %s", async (token) => {
+  const initial = token ? revealed : { ...revealed, app: { ...revealed.app, depositToken: undefined } };
+  const f = setup(initial);
+  const run = openAppCheckout({ ...f.ports, swapsLive: false });
+  run.subscribe(() => {});
+  await run.sell(facts);
+  const screen = appScreen(run.state(), facts, false);
+  expect(run.state().quote).toMatchObject({
+    quote: { minOut: 31000000n },
+    symbol: "USDC",
+    decimals: 6,
+    solNeedLamports: 900000,
+  });
+  expect(screen.kind).toBe("reveal");
+  const terms = rendered(screen, "devnet").querySelector('[role="status"]');
+  expect(terms?.textContent).toBe(
+    "You receive at least 31 USDC. You need 0.0009 SOL for fees and account creation.",
+  );
+  expect(Array.from(terms?.querySelectorAll(".token-amount") ?? [], (el) => el.textContent)).toEqual([
+    "31 USDC",
+    "0.0009 SOL",
+  ]);
+  await run.sell(facts);
+  expect(f.log).toEqual([
+    ["POST", `${rootPath}sell-quote`, { sellFor: "usdc" }],
+    ["sign", 3],
+    ["POST", `${rootPath}sell`, { signedTransaction: "BA==" }],
+  ]);
+  const receipt: WindowSession = { ...initial, state: "sold", sale: sold.sale };
+  if (token) {
+    f.put({ ...receipt, rehearsalPending: true });
+    expect(f.tell).not.toHaveBeenCalled();
+    receipt.rehearsedSwap = { mint: "mint", amount: "41000000", decimals: 6, rehearsed: true };
+  }
+  f.put(receipt);
+  expect(f.tell).toHaveBeenCalledExactlyOnceWith(receipt, undefined);
+  expect(f.ports.report).not.toHaveBeenCalled();
+});
+it("offers the USDC sale when the deposit token cannot be bought", async () => {
+  const f = setup();
+  const refused = { ...facts, deposit: { ...facts.deposit, verdict: "cant-pay" as const } };
+  await f.run.sell(refused);
+  expect(f.log).toEqual([["POST", `${rootPath}sell-quote`, { sellFor: "usdc" }]]);
+  const screen = appScreen(f.run.state(), refused, true);
+  expect(screen.kind).toBe("reveal");
+  expect(f.run.state().quote).toMatchObject({ quote: { minOut: 31000000n }, symbol: "USDC", decimals: 6 });
+  expect(rendered(screen).querySelector('[role="status"] .token-amount')?.textContent).toBe("31 USDC");
+});
+
+it("requires a fresh press at 28 when Ana saw 31 before an issued sale", async () => {
+  const f = setup();
+  const issue = f.ports.server.sellQuote;
+  f.ports.server.sellQuote = async (...args) => {
+    const q = await issue(...args);
+    return { ...q, quote: { ...q.quote, inAmount: 28000000n } };
+  };
+  expect(appScreen(f.run.state(), facts, true)).toMatchObject({ buyback: 31000000n });
+  await f.run.sell(facts);
+  expect(appScreen(f.run.state(), facts, true)).toMatchObject({
+    buyback: 28000000n,
+    terms: undefined,
+    error: expect.stringMatching(/price/i),
+  });
+  await f.run.sell(facts);
+  expect(f.log).toEqual([ask, ask]);
+  await f.run.sell(facts);
+  expect(f.log[2]).toEqual(["sign", 1]);
+});
+it("rechecks a higher displayed price before signing an outstanding sale", async () => {
+  const f = setup();
+  await f.run.sell(facts);
+  const higher = { ...facts, buyback: 32000000n };
+  await f.run.sell(higher);
+  expect(f.log).toEqual([ask]);
+  expect(appScreen(f.run.state(), higher, true)).toMatchObject({ buyback: 31000000n, terms: undefined });
+});
+it("polls an accepted Pack after reload until the Card arrives", async () => {
+  const f = setup({ ...revealed, state: "opened", card: undefined, confirming: { code: "pokemon_25" } });
+  f.run.subscribe(() => {});
+  expect(sessionSettling(f.run.state().session, false)).toBe(true);
+  expect(appScreen(f.run.state(), { packs: [] }, true).kind).toBe("opening");
+  expect(await f.run.pay({ code: "pokemon_25" } as import("@/lib/packs").Pack)).toBe(false);
+  f.put(revealed);
+  expect(appScreen(f.run.state(), facts, true).kind).toBe("reveal");
+});
+it.each([undefined, "reading"] as const)("shows a swap refusal with price %s", async (deposit) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const f = setup(sold);
+  f.refusal.code = "NOT_ENOUGH_SOL";
+  await f.run.swap(facts);
+  const host = document.createElement("div"),
+    root = createRoot(host);
+  try {
+    await act(async () => root.render(<AppWindow run={f.run} facts={{ deposit }} network="mainnet" />));
+    expect(host.textContent).toContain("0.0009 SOL");
+  } finally {
+    act(() => root.unmount());
+  }
+});
+it("offers a retry when the sold Card's token price fails", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const f = setup(sold);
+  const host = document.createElement("div"),
+    root = createRoot(host);
+  const retryDeposit = vi.fn();
+  try {
+    await act(async () => root.render(<AppWindow run={f.run} facts={{ retryDeposit }} network="mainnet" />));
+    expect(host.textContent).toMatch(/could not read.*price/i);
+    const button = Array.from(host.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Try again"),
+    );
+    await act(async () => button?.click());
+    expect(retryDeposit).toHaveBeenCalledOnce();
+    expect(f.tell).not.toHaveBeenCalled();
+  } finally {
+    act(() => root.unmount());
+  }
+});
+it("stays on an ended checkout after Back until the Player presses the return button or ×", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const f = setup({ ...sold, app: { ...sold.app, depositToken: undefined } });
+  const leave = vi.fn();
+  f.ports.leave = leave;
+  const host = document.createElement("div"),
+    root = createRoot(host);
+  try {
+    await act(async () => root.render(<AppWindow run={f.run} facts={{}} network="mainnet" />));
+    expect(f.tell).toHaveBeenCalledOnce();
+    const event = Object.assign(new Event("pageshow"), { persisted: true });
+    await act(async () => {
+      window.dispatchEvent(event);
+    });
+    expect(leave).not.toHaveBeenCalled();
+    const back = Array.from(host.querySelectorAll("button")).find((b) => b.textContent === "Back to Ben");
+    expect(back).toBeDefined();
+    await act(async () => back?.click());
+    expect(leave).toHaveBeenCalledOnce();
+    await act(async () => host.querySelector<HTMLButtonElement>(".checkout-close")?.click());
+    expect(leave).toHaveBeenCalledTimes(2);
+    expect(f.tell).toHaveBeenCalledOnce();
+  } finally {
+    act(() => root.unmount());
+  }
+});
+it("requires a wallet check before any swap on a reported sale, including an automatic quote", async () => {
+  const f = setup();
+  f.run.subscribe(() => {});
+  await f.run.sell(facts);
+  f.put({ ...sold, saleReported: true });
+  await f.run.swap(facts);
+  expect(f.log).toEqual([ask]);
+  expect(appScreen(f.run.state(), facts, true)).toMatchObject({ kind: "walletCheck", amount: 31000000n });
+  await f.run.confirmUnswapped(facts);
+  expect(f.log).toEqual([ask, ["POST", `${rootPath}swap-quote`, {}]]);
+  expect(f.tell).not.toHaveBeenCalled();
+});
+it.each([true, false])(
+  "shows the earlier window notice only on a reported sale (%s)",
+  async (saleReported) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const f = setup({ ...sold, saleReported });
+    const host = document.createElement("div"),
+      root = createRoot(host);
+    try {
+      await act(async () => root.render(<AppWindow run={f.run} facts={facts} network="mainnet" />));
+      const button = (text: string) =>
+        Array.from(host.querySelectorAll("button")).find((b) => b.textContent === text);
+      if (saleReported) {
+        expect(host.textContent).toContain("Check your wallet first");
+        expect(host.textContent).toContain(
+          "This Card was sold in an earlier window. If you already swapped the 31.00 USDC there, swapping again will spend 31.00 USDC more.",
+        );
+        expect(button("Back to Ben")).toBeDefined();
+        expect(button("Swap into FROG and deposit")).toBeUndefined();
+        expect(f.log).toEqual([]);
+        await act(async () => button("I have not swapped yet")?.click());
+        expect(f.log).toEqual([["POST", `${rootPath}swap-quote`, {}]]);
+        expect(button("Approve swap")).toBeDefined();
+      } else {
+        expect(host.textContent).not.toContain("Check your wallet first");
+        expect(button("Swap into FROG and deposit")).toBeDefined();
+      }
+    } finally {
+      act(() => root.unmount());
+    }
+  },
+);
+it("discloses two approvals and the exact plain sale before signing a token choice", async () => {
+  const f = setup();
+  f.refusal.code = "SALE_SWAP_UNFIT";
+  const submit = vi.fn(async () => "sig");
+  f.ports.report = vi.fn(async () => ({
+    transaction: Uint8Array.of(7),
+    refund: 31000000n,
+    signature: () => "sig",
+    submit,
+  }));
+  f.ports.server.sold = async () => ({ pending: true, session: { ...revealed, salePending: "sig" } });
+  await f.run.sell(facts);
+  expect(f.log).toHaveLength(2);
+  expect(f.run.state().plainRefund).toBe(31000000n);
+  const terms = rendered(appScreen(f.run.state(), facts, true)).querySelector('[role="status"]');
+  expect(terms?.textContent).toBe(
+    "Two approvals: the sale, then the swap. If the swap fails you hold the USDC and can swap again. You receive at least 31 USDC.",
+  );
+  expect(terms?.querySelector(".token-amount")?.textContent).toBe("31 USDC");
+  await f.run.sell(facts);
+  expect(f.log.slice(2)).toEqual([["sign", 7]]);
+  expect(submit).toHaveBeenCalledOnce();
+  expect(f.ports.report).toHaveBeenCalledOnce();
+});
+it.each(["combined", "swap", "boundary", "after sale"])(
+  "compares the minimum to the shown amount for %s",
+  async (kind) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const f = setup(kind === "swap" ? sold : revealed);
+    const { server } = f.ports;
+    const minimum = kind === "boundary" ? 38950000n : 38000000n;
+    const lower = async (p: ReturnType<typeof server.sellQuote>) => {
+      const issue = await p;
+      return { ...issue, quote: { ...issue.quote, minOut: minimum } };
+    };
+    const { sellQuote, swapQuote } = server;
+    server.sellQuote = (...args) => lower(sellQuote(...args));
+    server.swapQuote = (...args) => lower(swapQuote(...args));
+    f.refusal.unfit = kind === "after sale";
+    const host = document.createElement("div"),
+      root = createRoot(host);
+    try {
+      await act(async () => root.render(<AppWindow run={f.run} facts={facts} network="mainnet" />));
+      await act(async () => (kind === "swap" ? f.run.swap(facts) : f.run.sell(facts)));
+      if (kind === "after sale") {
+        await act(async () => f.run.sell(facts));
+        await act(async () => f.put(sold));
+      }
+      if (kind === "boundary") expect(host.textContent).not.toContain("less than the");
+      else
+        expect(host.textContent).toContain(
+          "This swap pays about 38 FROG, less than the 41 FROG shown. Approve it or keep your USDC.",
+        );
+      expect(f.log.filter((entry) => Array.isArray(entry) && entry[0] === "sign")).toHaveLength(
+        kind === "after sale" ? 1 : 0,
+      );
+    } finally {
+      act(() => root.unmount());
+    }
+  },
+);
+it("leaves a returned token sale on its ended screen even when the price is missing", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const f = setup({ ...sold, saleReported: true });
+  f.ports.returned = () => true;
+  const host = document.createElement("div"),
+    root = createRoot(host);
+  try {
+    await act(async () => root.render(<AppWindow run={f.run} facts={{}} network="mainnet" />));
+    expect(host.textContent).toContain("Back to Ben");
+    expect(host.textContent).not.toMatch(/Try again|Check your wallet first|Deposit in Ben/);
+    expect(f.tell).not.toHaveBeenCalled();
+    expect(f.log).toEqual([]);
+  } finally {
+    act(() => root.unmount());
+  }
+});

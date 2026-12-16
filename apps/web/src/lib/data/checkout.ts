@@ -65,8 +65,9 @@ export const sessionSettling = (s: WindowSession | undefined, stillOpening: bool
   s !== undefined &&
   (s.rehearsalPending === true ||
     s.state === "paid" ||
-    (s.state === "opened" && stillOpening) ||
-    s.salePending !== undefined);
+    (s.state === "opened" && (stillOpening || !!s.confirming)) ||
+    s.salePending !== undefined ||
+    s.swapPending !== undefined);
 
 /** A Player's own token checkout (ADR 0016). Each read also settles a sale or a swap on its way. */
 export const tokenCheckoutRead = (id: string | undefined) =>

@@ -2,13 +2,16 @@
 import type { DepositQuote } from "@/lib/checkout/session";
 import type { CardOrigin, PublicSessionView, Waiting, WindowSession } from "./session";
 
-type Answer = {
+type Answer<Q = DepositQuote> = {
   status: number;
   session?: WindowSession;
   waiting?: Waiting[];
-  quote?: DepositQuote;
+  quote?: Q;
   error?: string;
   code?: string;
+  solNeedLamports?: number;
+  transaction?: string;
+  sellFor?: "token" | "usdc";
 };
 
 export class CheckoutRefused extends Error {
@@ -16,13 +19,14 @@ export class CheckoutRefused extends Error {
     message: string,
     readonly status: number,
     readonly code: string | undefined,
+    readonly solNeedLamports?: number,
   ) {
     super(message);
     this.name = "CheckoutRefused";
   }
 }
 
-async function call(path: string, body?: unknown): Promise<Answer> {
+async function call<Q = DepositQuote>(path: string, body?: unknown): Promise<Answer<Q>> {
   const res = await fetch(`/api/checkout/sessions${path}`, {
     method: body === undefined ? "GET" : "POST",
     headers: { "content-type": "application/json" },
@@ -30,36 +34,39 @@ async function call(path: string, body?: unknown): Promise<Answer> {
     cache: "no-store",
     signal: AbortSignal.timeout(20_000),
   });
-  const json = (await res.json().catch(() => ({}))) as Omit<Answer, "status">;
+  const json = (await res.json().catch(() => ({}))) as Omit<Answer<Q>, "status">;
   return { status: res.status, ...json };
 }
 
-const sessionOf = (a: Answer): WindowSession => {
+const sessionOf = (a: Answer, id?: string): WindowSession => {
+  if (id && a.session && a.session.id !== id)
+    throw Error("The server returned a different checkout. Check again.");
   if (a.session && a.status < 300) return a.session;
-  throw new CheckoutRefused(a.error ?? "The checkout did not answer properly.", a.status, a.code);
+  throw refused(a);
 };
 
 export const checkoutApi = {
   open: async (query: { app: string; returnUrl: string; reference?: string }) =>
     sessionOf(await call("", query)),
-  read: async (id: string) => sessionOf(await call(`/${id}`)),
-  keep: async (id: string) => sessionOf(await call(`/${id}/keep`, {})),
+  read: async (id: string) => sessionOf(await call(`/${id}`), id),
+  keep: async (id: string) => sessionOf(await call(`/${id}/keep`, {}), id),
   continueInto: async (id: string, into: string) => sessionOf(await call(`/${id}/continue`, { into })),
   /** 200: sold. 202: the chain does not have the sale yet; it is held and checked again on every read. */
   sold: async (id: string, signature: string) => {
     const a = await call(`/${id}/sold`, { signature });
-    return { pending: a.status === 202, session: sessionOf(a) };
+    return { pending: a.status === 202, session: sessionOf(a, id) };
   },
   depositToken: async (id: string, amount: bigint): Promise<DepositQuote> => {
     const a = await call(`/${id}/deposit-token?amount=${amount}`);
     if (a.status !== 200 || !a.quote) throw new CheckoutRefused(a.error ?? "", a.status, a.code);
     return a.quote;
   },
-  /** 200: the swap is recorded. 202: the chain does not have it yet; report it again. */
-  swapped: async (id: string, signature: string) => {
-    const a = await call(`/${id}/swapped`, { signature });
-    return { pending: a.status === 202, session: sessionOf(a) };
-  },
+  sellQuote: async (id: string, sellFor: "token" | "usdc") => appIssue(id, "sell-quote", { sellFor }),
+  swapQuote: async (id: string) => appIssue(id, "swap-quote", {}),
+  sendSale: async (id: string, signed: Uint8Array) =>
+    sessionOf(await call(`/${id}/sell`, { signedTransaction: base64Of(signed) }), id),
+  sendSwap: async (id: string, signed: Uint8Array) =>
+    sessionOf(await call(`/${id}/swap`, { signedTransaction: base64Of(signed) }), id),
   waiting: async (id: string, wallet: string) => {
     const a = await call(`/${id}/waiting?wallet=${encodeURIComponent(wallet)}`);
     if (a.status !== 200 || !a.waiting) throw new CheckoutRefused(a.error ?? "", a.status, a.code);
@@ -68,7 +75,7 @@ export const checkoutApi = {
 };
 
 /** A swap Kasor issued for a sold token checkout: the transaction to sign and its terms, in base units. */
-export type IssuedSwap = {
+export type IssuedSwap<S = PublicSessionView> = {
   transaction: Uint8Array;
   quote: {
     inAmount: bigint;
@@ -79,7 +86,7 @@ export type IssuedSwap = {
     feeLamports: number;
     validForSecs: number;
   };
-  session: PublicSessionView;
+  session: S;
 };
 
 type PublicAnswer = {
@@ -95,8 +102,13 @@ type PublicAnswer = {
 
 const publicCall = (path: string, body?: unknown) => call(path, body) as Promise<PublicAnswer>;
 
-const refused = (a: { error?: string; status: number; code?: string }) =>
-  new CheckoutRefused(a.error ?? "The checkout did not answer properly.", a.status, a.code);
+const refused = (a: { error?: string; status: number; code?: string; solNeedLamports?: number }) =>
+  new CheckoutRefused(
+    a.error ?? "The checkout did not answer properly.",
+    a.status,
+    a.code,
+    a.solNeedLamports,
+  );
 
 const publicOf = (a: PublicAnswer): PublicSessionView => {
   if (a.session && a.status < 300) return a.session;
@@ -161,7 +173,26 @@ const base64Of = (bytes: Uint8Array) => {
 
 /** A transaction Kasor built for the wallet to sign, with its terms. */
 function issuedOf(a: PublicAnswer): IssuedSwap {
-  const session = publicOf(a);
+  return decodeIssue(a, publicOf(a));
+}
+export type AppIssue = IssuedSwap<WindowSession> & { solNeedLamports: number; sellFor?: "token" | "usdc" };
+async function appIssue(id: string, action: "sell-quote" | "swap-quote", body: object): Promise<AppIssue> {
+  const a = await call<PublicAnswer["quote"]>(`/${id}/${action}`, body);
+  if (
+    !a.session ||
+    a.status !== 200 ||
+    a.solNeedLamports === undefined ||
+    !Number.isSafeInteger(a.solNeedLamports) ||
+    a.solNeedLamports < 0 ||
+    !a.quote?.minOut
+  )
+    throw refused(a);
+  return { ...decodeIssue(a, a.session), sellFor: a.sellFor, solNeedLamports: a.solNeedLamports };
+}
+function decodeIssue<S>(
+  a: Pick<PublicAnswer, "quote" | "transaction" | "status" | "error" | "code">,
+  session: S,
+): IssuedSwap<S> {
   const q = a.quote;
   if (!a.transaction || !q) throw refused(a);
   return {
@@ -178,40 +209,3 @@ function issuedOf(a: PublicAnswer): IssuedSwap {
     session,
   };
 }
-
-/**
- * Reports a transaction the server reads from the chain until the chain has it: the session it changed. A refusal (4xx)
- * ends it; a busy server or a pending answer is asked again every 3 s, until `unconfirmed` is said.
- */
-export async function reportUntilSeen<S>(
-  ask: () => Promise<{ session: S; pending: boolean }>,
-  unconfirmed: string,
-  forMs: number,
-): Promise<S> {
-  const until = Date.now() + forMs;
-  for (;;) {
-    const answer = await ask().catch((error: unknown) => {
-      if (error instanceof CheckoutRefused && error.status >= 400 && error.status < 500) throw error;
-      return undefined;
-    });
-    if (answer && !answer.pending) return answer.session;
-    if (Date.now() > until) throw new Error(unconfirmed);
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-  }
-}
-
-/** Reports a sale until the chain has it: its session, sold. */
-export const reportSale = (id: string, signature: string, forMs = 120_000) =>
-  reportUntilSeen(
-    () => checkoutApi.sold(id, signature),
-    "Your sale was sent but is not confirmed yet. It will show here once it is.",
-    forMs,
-  );
-
-/** Reports a swap into the deposit token until the chain has it: its session, with the swap. */
-export const reportSwap = (id: string, signature: string, forMs = 120_000) =>
-  reportUntilSeen(
-    () => checkoutApi.swapped(id, signature),
-    "Your swap was sent but is not confirmed yet. Check your wallet before swapping again.",
-    forMs,
-  );
