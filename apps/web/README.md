@@ -11,6 +11,12 @@ A split link from a published token page includes the token and page context and
 
 A mainnet build has no public RPC to fall back to, because the public endpoint rate-limits a real app's traffic. `next build` and `next start` stop with an error naming `RPC_UPSTREAM_URL` when neither it nor `NEXT_PUBLIC_RPC_URL` is set. Devnet keeps its public endpoint.
 
+## The partner key
+
+Collector Crypt credits our Pack Fee only when the request that creates the Pack carries our partner key in the `x-api-key` header. Every request the server sends to Collector Crypt's gacha API goes through `vaultApi` (`src/server/vaultApi.ts`), which adds the key when one is configured: the secret `CC_PARTNER_KEY` on the Worker, else the file `CC_PARTNER_KEY_FILE` names on a Node server (read once; restart the server after changing it). The one exception is the Attestor's buyback quote for a Borrow, which creates no Pack. `test/vault-requests-carry-the-key.test.ts` fails when other server code reaches the gacha API itself.
+
+On mainnet with no key, the purchase server makes no new Pack (`new-packs-off`, "CC_PARTNER_KEY is not set", logged once at start) and still takes the payment for, opens and refunds the Packs already reserved; `vaultApi` also refuses to create a Pack before the request leaves, logging `partner-key-missing` once. Devnet works without a key and sends one when it is configured. The key is never in a client chunk: `check-client-secrets.mjs` and `scripts/cloudflare.sh … scan` search the build for it.
+
 ## Terms on mainnet
 
 A mainnet build has no Terms page (it answers 404), and the borrow sheet shows no link to it, until `TERMS_APPROVED` is true in `src/lib/operator.ts` and the operator's name and email are set there. The draft line "Draft: not yet read by the operator." appears only while `TERMS_APPROVED` is false.
@@ -81,8 +87,8 @@ holds the keys and the browser never sees them:
   CoinGecko's on-chain endpoints refuse requests with no key, so with neither key the route answers 503.
 
 Answers are kept a minute (prices, markets) or five (safety checks); a failed read is never kept. After a production
-build, `RPC_UPSTREAM_URL=… COINGECKO_PRO_API_KEY=… COINGECKO_DEMO_API_KEY=… node scripts/check-client-secrets.mjs` fails
-if a client chunk holds either key, its variable's name or CoinGecko's key headers.
+build, `RPC_UPSTREAM_URL=… COINGECKO_PRO_API_KEY=… COINGECKO_DEMO_API_KEY=… CC_PARTNER_KEY_FILE=… node scripts/check-client-secrets.mjs` fails
+if a client chunk holds any of the keys, their variables' names or the key headers.
 
 Amounts in dollars are USDC at face value (12.20 USDC short reads $12.20); other currencies convert at USDC's price in
 them; `dueLocal` is the whole amount due in the Player's currency. A wallet's first 90 tokens are priced, SOL first, in the order RPC lists them; `notListed` counts the rest.
@@ -346,6 +352,7 @@ is deleted (`wrangler delete kasor-apex`). Mail to `hello@kasor.app`, the contac
 | On a Node server | On the Worker |
 |---|---|
 | The Attestor's key and the drip funder's key are files (`ATTESTOR_KEY_FILE`, `DRIP_FUNDER_KEY_FILE`) | Secrets holding the files' contents (`ATTESTOR_KEY`, `DRIP_FUNDER_KEY`) |
+| The partner key is a file (`CC_PARTNER_KEY_FILE`) | The secret `CC_PARTNER_KEY`, holding the file's text |
 | The Attestor's rate limits are counted in the process | One `RateLimit` Durable Object per limiter key, so they hold across instances |
 | The drip's record of funded wallets is a file (`DRIP_STATE_FILE`) | The `DripLedger` Durable Object, which outlives every deploy |
 | Collector Crypt's reads and the pack probes (three an hour) are counted in the process | The same `RateLimit` objects; no probe is sent when they cannot be reached |

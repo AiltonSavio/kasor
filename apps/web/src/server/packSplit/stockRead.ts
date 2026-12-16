@@ -1,4 +1,5 @@
 import { type Pack, TIER_KEYS } from "@/lib/packs";
+import type { VaultApi } from "../vaultApi";
 import { cardFacts } from "./answers";
 import { STOCK_TOLERANCE, type StockValues, stockMatchesEv } from "./pricing";
 import { FACTS, type Fact, factKeys, type Tally } from "./questions";
@@ -90,12 +91,12 @@ export async function readPackStock(
 }
 
 /** Collector Crypt's listing, 100 Cards a page, one request every `paceMs`. */
-export function listingPages(api: string, paceMs = 1_000): StockPageRead {
+export function listingPages(vault: VaultApi, paceMs = 1_000): StockPageRead {
   return async (code, tier, cursor) => {
     const after = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
-    const url = `${api}/api/getNfts?code=${encodeURIComponent(code)}&rarity=${tier}&limit=100${after}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-    if (!res.ok) throw new Error(`${url} answered ${res.status}`);
+    const path = `/api/getNfts?code=${encodeURIComponent(code)}&rarity=${tier}&limit=100${after}`;
+    const res = await vault(path, { signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) throw new Error(`${path} answered ${res.status}`);
     const body = (await res.json()) as { nfts?: StockPage["nfts"]; hasMore?: unknown; nextCursor?: unknown };
     await new Promise((done) => setTimeout(done, paceMs));
     const more = body.hasMore === true && typeof body.nextCursor === "string";
