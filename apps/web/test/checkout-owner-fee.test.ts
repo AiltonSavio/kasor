@@ -230,6 +230,11 @@ describe("a paid rip opened from a published token page", () => {
       ["p1", BEN, "125000"],
       ["p2", CARLA, "250000"],
     ]);
+    // The late Pack's Card is Ana's to hold: only the session's own Pack was sold through it.
+    expect((await routes.ownerRecord()).map((r) => [r.purchase, r.state]).sort()).toEqual([
+      ["p1", "paid"],
+      ["p2", "sold"],
+    ]);
   });
 
   it("owes nobody when the token has no published page", async () => {

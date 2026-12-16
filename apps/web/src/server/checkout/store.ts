@@ -111,6 +111,14 @@ export type StoredSession = AppSession | PublicSession;
 
 /** The Pack Fee in basis points when a pack was reserved from a published page, and the page's owner then. */
 export type OwnerFee = { packFeeBps: number; owner: string };
+/** One Purchase an App session was bound to. */
+export type AppPurchase = {
+  session: AppSession;
+  purchaseId: string;
+  /** The Pack Fee the rip was bound at; null for one bound before the fee record. */
+  packFeeBps: number | null;
+};
+
 /** One purchase a public session reserved, with the share recorded for it, if any. */
 export type BoundPurchase = {
   session: PublicSession;
@@ -522,7 +530,8 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
   };
   const list = (sql: string, ...values: SQLInputValue[]) =>
     (db.prepare(sql).all(...values) as Row[]).map(toSession);
-  const bound = (where: string, ...values: SQLInputValue[]): BoundPurchase[] =>
+  /** Every Purchase bound to the sessions `where` picks, with the Pack Fee and owner it was bound under. */
+  const bindings = (where: string, ...values: SQLInputValue[]) =>
     db
       .prepare(
         `SELECT s.*, p.purchase_id AS bound_purchase, p.bound_at AS bound_at, p.pack_fee_bps AS bound_bps,
@@ -531,14 +540,19 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
       )
       .all(network, ...values)
       .map((row) => ({
-        session: toSession(row as Row) as PublicSession,
-        purchase: String(row.bound_purchase),
+        session: toSession(row as Row),
+        purchaseId: String(row.bound_purchase),
         boundAt: Number(row.bound_at),
-        fee:
-          row.bound_owner === null
-            ? null
-            : { packFeeBps: Number(row.bound_bps), owner: String(row.bound_owner) },
+        packFeeBps: row.bound_bps === null ? null : Number(row.bound_bps),
+        owner: row.bound_owner === null ? null : String(row.bound_owner),
       }));
+  const bound = (where: string, ...values: SQLInputValue[]): BoundPurchase[] =>
+    bindings(where, ...values).map(({ session, purchaseId, boundAt, packFeeBps, owner }) => ({
+      session: session as PublicSession,
+      purchase: purchaseId,
+      boundAt,
+      fee: owner === null ? null : { packFeeBps: Number(packFeeBps), owner },
+    }));
   /**
    * One change, kept only if the session still has the revision it was read at and meets `when`: two requests that read
    * the same revision cannot both write. A write that breaks a uniqueness rule changes nothing and answers false.
@@ -641,11 +655,24 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
     signatureUsed(signature: string): boolean {
       return db.prepare("SELECT 1 FROM chain_signatures WHERE signature = ?").get(signature) !== undefined;
     },
-    /** App sessions holding a purchase, newest first, of one app or of every app: the fee record is read from them. */
-    withPurchase(app?: string): AppSession[] {
-      const sql = `SELECT * FROM sessions WHERE network = ? AND kind = 'app' AND purchase_id IS NOT NULL
-        ${app ? "AND app = ?" : ""} ORDER BY created_at DESC, rowid DESC`;
-      return list(sql, network, ...(app ? [app] : [])) as AppSession[];
+    /**
+     * Every Purchase an App session was bound to, of one app or of every app, newest session first and its newest
+     * Purchase first: the fee record is read from them. A replaced Purchase paid late after all is the App's rip too.
+     */
+    appPurchases(app?: string): AppPurchase[] {
+      return bindings(
+        `s.kind = 'app' ${app ? "AND s.app = ?" : ""}
+         ORDER BY s.created_at DESC, s.rowid DESC, p.bound_at DESC, p.rowid DESC`,
+        ...(app ? [app] : []),
+      ).map(({ session, purchaseId, packFeeBps }) => {
+        const s = session as AppSession;
+        // A binding copied in before each kept its own rate has the session's, which is the held Pack's alone.
+        return {
+          session: s,
+          purchaseId,
+          packFeeBps: packFeeBps ?? (s.purchaseId === purchaseId ? s.packFeeBps : null),
+        };
+      });
     },
     /** The app's sessions holding a purchase and not ended, newest first: the ones a returning Player may continue. */
     unfinished(app: string, since: number): AppSession[] {

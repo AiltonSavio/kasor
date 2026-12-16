@@ -501,6 +501,48 @@ describe("the fee record", () => {
     });
   });
 
+  it("credits the app on both Packs when the first payment lands after a replacement was paid", async () => {
+    // Ana's first payment is slow, the window offers again and she pays for a second Pack; then the first lands.
+    const id = await open();
+    await reserve(id, "pokemon_25", "p1");
+    w.purchases.set("p1", paidPurchase({ payment: "expired", signature: "Pay-p1" }));
+    w.now += MINUTE;
+    expect(await reserve(id, "pokemon_25", "p2")).toBeUndefined();
+    w.purchases.set("p2", paidPurchase({ card: delivered, signature: "Pay-p2" }));
+    w.purchases.set("p1", paidPurchase({ card: { ...delivered, address: SOL }, signature: "Pay-p1" }));
+    expect((await rips()).rips.map((r) => [r.paymentSignature, r.share, r.state])).toEqual([
+      ["Pay-p2", "125000", "revealed"],
+      ["Pay-p1", "125000", "revealed"],
+    ]);
+
+    // Only the session's own Card is sold through it: the other Pack owes the rip's part alone.
+    w.sales.set(SALE_1, sale());
+    ok(await reportSale(id, SALE_1));
+    expect(await rips()).toMatchObject({
+      rips: [
+        { session: id, paymentSignature: "Pay-p2", share: "250000", state: "sold" },
+        { session: id, paymentSignature: "Pay-p1", share: "125000", state: "revealed" },
+      ],
+      share: "375000",
+    });
+  });
+
+  it("owes nothing for a replaced Pack whose payment never landed, nor for one bound before the fee record", async () => {
+    const id = await open();
+    await reserve(id, "pokemon_25", "p1");
+    w.purchases.set("p1", paidPurchase({ payment: "expired", signature: "Pay-p1" }));
+    await reserve(id, "pokemon_25", "p2");
+    w.purchases.set("p2", paidPurchase({ signature: "Pay-p2" }));
+    expect((await rips()).rips.map((r) => r.paymentSignature)).toEqual(["Pay-p2"]);
+
+    // A binding copied in before each kept its own rate carries none: only the Pack the session holds takes its rate.
+    const db = new DatabaseSync(join(dir, "checkout.sqlite"));
+    db.exec("UPDATE session_purchases SET pack_fee_bps = NULL");
+    db.close();
+    w.purchases.set("p1", paidPurchase({ signature: "Pay-p1" }));
+    expect((await rips()).rips.map((r) => [r.paymentSignature, r.share])).toEqual([["Pay-p2", "125000"]]);
+  });
+
   it("leaves out a session whose payment failed and one that never paid", async () => {
     await open();
     const failed = await open();
@@ -585,7 +627,7 @@ describe("a checkout file from before the deposit token and the fee record", () 
       depositToken: null,
       swap: null,
     });
-    expect(store.withPurchase("ben-perps")).toHaveLength(1);
+    expect(store.appPurchases("ben-perps")).toHaveLength(1);
     const older = createCheckoutSessions({
       network: "devnet",
       apps: () => registry,
