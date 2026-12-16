@@ -25,6 +25,9 @@ import {
   splitPath,
   TERMS,
 } from "../src/lib/routes";
+import { mintPath } from "../src/lib/tokenPack/mintPath";
+
+const TOKEN_PAGE = mintPath("DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263");
 
 describe("the destinations", () => {
   it("are Packs, Your Cards and Your tokens, in that order, each with its own screen", () => {
@@ -36,16 +39,20 @@ describe("the destinations", () => {
     expect(DESTINATIONS.filter((d) => d.needsWallet).map((d) => d.tab)).toEqual(["tokens"]);
   });
 
-  it("each open in their own tab", () => {
-    for (const d of DESTINATIONS) expect(tabOf(d.href)).toBe(d.tab);
+  it("Your Cards and Your tokens open in their own tab; Packs opens the home screen, which is in none", () => {
+    for (const d of DESTINATIONS) expect(tabOf(d.href), d.label).toBe(d.tab === "packs" ? undefined : d.tab);
   });
 });
 
 describe("every route maps to its tab or to no tab", () => {
-  it("Packs holds the main page, a pack, splitting it and a Pack Split", () => {
+  it("the home screen is in no tab: it finds a token and shows no Packs", () => {
+    for (const path of [HOME, "/?c=onepiece", "/#top", "/tokens"]) expect(tabOf(path), path).toBeUndefined();
+  });
+
+  it("Packs holds a token's page, a pack, splitting it and a Pack Split", () => {
     for (const path of [
-      HOME,
-      "/?c=onepiece",
+      TOKEN_PAGE,
+      `${TOKEN_PAGE}&pack=onepiece_50#odds`,
       packPath("pokemon_50"),
       splitPackPath("pokemon_50"),
       splitPath("abc"),
@@ -98,7 +105,8 @@ describe("the current tab is marked", () => {
   const marks = (path: string) => navItems(path).map((i) => i.current);
 
   it("as the page on the tab's own screen, and as the section on a screen under it", () => {
-    expect(marks(HOME)).toEqual(["page", undefined, undefined]);
+    expect(marks(HOME)).toEqual([undefined, undefined, undefined]);
+    expect(marks(TOKEN_PAGE)).toEqual(["page", undefined, undefined]);
     expect(marks(PREDICTIONS)).toEqual([undefined, undefined, undefined]);
     expect(marks(CARDS)).toEqual([undefined, "page", undefined]);
     expect(marks(cardPath("abc"))).toEqual([undefined, "true", undefined]);
@@ -122,7 +130,7 @@ describe("a tap on a tab", () => {
 
   it("scrolls the tab's own screen to the top when the Player is already on it", () => {
     expect(tap(CARDS, "cards")).toBe("top");
-    expect(tap("/?c=onepiece", "packs")).toBe("top");
+    expect(tap(`${TOKEN_PAGE}&pack=onepiece_50`, "packs")).toBe("top");
   });
 
   it("opens the tab's screen from anywhere else, a screen under the same tab included", () => {
@@ -206,9 +214,14 @@ describe("a fixture screen stands in for a real one", () => {
     expect(tab("/dev/creator-entry/found")).toBe("tokens");
   });
 
+  it("a token's page fixtures and the pack carousel's stand for a token's page, so Packs is marked on them", () => {
+    for (const path of ["/dev/token-page/no-price", "/dev/screens/home", "/dev/screens/packs-share"])
+      expect(tabOf(fixtureStandsFor(path) ?? ""), path).toBe("packs");
+  });
+
   it("the first screen's fixtures stand for it, and one shows it as on mainnet, so the footer is drawn for that network", () => {
     for (const name of ["home", "home-markets-loading", "home-markets-none", "home-mainnet"])
-      expect(fixtureStandsFor(`/dev/screens/${name}`), name).toBe(HOME);
+      expect(fixtureStandsFor(`/dev/screens/${name}`), name).toBe("/?token=fixture");
     expect(fixtureNetwork("/dev/screens/home-mainnet")).toBe("mainnet");
     expect(fixtureNetwork("/dev/screens/home")).toBeUndefined();
     expect(fixtureNetwork("/cards")).toBeUndefined();
