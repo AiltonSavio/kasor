@@ -5,6 +5,7 @@
 //
 // Collector Crypt builds and sends each payment; the Card stays in the wallet. Stops at the first compressed Card, at
 // MAX pulls, or when the wallet cannot pay for the next pack.
+
 import { appendFileSync, readFileSync } from "node:fs";
 import {
   createKeyPairSignerFromBytes,
@@ -21,7 +22,9 @@ const need = (name: string) => {
   if (!value) throw new Error(`${name} is missing`);
   return value;
 };
-const signer = await createKeyPairSignerFromBytes(new Uint8Array(JSON.parse(readFileSync(need("KEY_FILE"), "utf8"))));
+const signer = await createKeyPairSignerFromBytes(
+  new Uint8Array(JSON.parse(readFileSync(need("KEY_FILE"), "utf8"))),
+);
 const das = need("DAS_URL");
 const records = need("RECORDS");
 const pack = process.env.PACK ?? "eipokemon_250";
@@ -47,11 +50,17 @@ async function getAsset(id: string): Promise<Record<string, unknown> | undefined
 }
 
 for (let pull = 1; pull <= max; pull++) {
-  const generated = await post("generatePack", { playerAddress: signer.address, packType: pack, turbo: false });
+  const generated = await post("generatePack", {
+    playerAddress: signer.address,
+    packType: pack,
+    turbo: false,
+  });
   const memo = generated.json.memo;
   const transaction = generated.json.transaction;
   if (typeof memo !== "string" || typeof transaction !== "string") {
-    console.error(`pull ${pull}: generatePack answered ${generated.status} ${JSON.stringify(generated.json)}`);
+    console.error(
+      `pull ${pull}: generatePack answered ${generated.status} ${JSON.stringify(generated.json)}`,
+    );
     process.exit(1);
   }
   const tx = getTransactionDecoder().decode(new Uint8Array(getBase64Encoder().encode(transaction)));
@@ -61,7 +70,9 @@ for (let pull = 1; pull <= max; pull++) {
     network: "devnet",
   });
   if (typeof submitted.json.signature !== "string") {
-    console.error(`pull ${pull}: submitTransaction answered ${submitted.status} ${JSON.stringify(submitted.json)}`);
+    console.error(
+      `pull ${pull}: submitTransaction answered ${submitted.status} ${JSON.stringify(submitted.json)}`,
+    );
     process.exit(1);
   }
   let card: string | undefined;
@@ -80,8 +91,19 @@ for (let pull = 1; pull <= max; pull++) {
   const asset = await getAsset(card);
   const compression = asset?.compression as { compressed?: boolean } | undefined;
   const standard = compression?.compressed ? "compressed" : String(asset?.interface ?? "unknown");
-  const name = ((asset?.content as { metadata?: { name?: string } } | undefined)?.metadata?.name ?? "").trim();
-  const record = { at: new Date().toISOString(), pull, pack, card, standard, rarity, name, payment: submitted.json.signature };
+  const name = (
+    (asset?.content as { metadata?: { name?: string } } | undefined)?.metadata?.name ?? ""
+  ).trim();
+  const record = {
+    at: new Date().toISOString(),
+    pull,
+    pack,
+    card,
+    standard,
+    rarity,
+    name,
+    payment: submitted.json.signature,
+  };
   appendFileSync(records, `${JSON.stringify(record)}\n`);
   console.log(`pull ${pull}: ${standard} ${card} ${name}`);
   if (standard === "compressed") process.exit(0);

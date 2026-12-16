@@ -1,3 +1,4 @@
+// @ts-check
 // BASE_URL=http://localhost:3111 node scripts/install-screenshots.mjs   (from apps/web, with a dev server up)
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -13,10 +14,38 @@ const { packs } = await (await fetch(new URL("/api/packs", base))).json();
 assert.ok(packs?.length, "the catalogue is empty: the pack screen needs a pack");
 
 const shots = [
-  { file: "packs-phone.webp", path: "/", width: 390, height: 844, scale: 2, ready: ".pack-lift.selected img" },
-  { file: "pack-phone.webp", path: `/packs/${packs[0].code}`, width: 390, height: 844, scale: 2, ready: "main img" },
-  { file: "split-phone.webp", path: `/packs/${packs[0].code}/split`, width: 390, height: 844, scale: 2, ready: "main img" },
-  { file: "packs-wide.webp", path: "/", width: 1440, height: 900, scale: 1, ready: ".pack-lift.selected img" },
+  {
+    file: "packs-phone.webp",
+    path: "/",
+    width: 390,
+    height: 844,
+    scale: 2,
+    ready: ".pack-lift.selected img",
+  },
+  {
+    file: "pack-phone.webp",
+    path: `/packs/${packs[0].code}`,
+    width: 390,
+    height: 844,
+    scale: 2,
+    ready: "main img",
+  },
+  {
+    file: "split-phone.webp",
+    path: `/packs/${packs[0].code}/split`,
+    width: 390,
+    height: 844,
+    scale: 2,
+    ready: "main img",
+  },
+  {
+    file: "packs-wide.webp",
+    path: "/",
+    width: 1440,
+    height: 900,
+    scale: 1,
+    ready: ".pack-lift.selected img",
+  },
 ];
 
 const chromium = await startChromium({ name: "install-shots" });
@@ -26,7 +55,12 @@ try {
   await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
   for (const { file, path, width, height, scale, ready } of shots) {
     const phone = width < 600;
-    await tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: phone });
+    await tab.send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: scale,
+      mobile: phone,
+    });
     await tab.send("Emulation.setTouchEmulationEnabled", { enabled: phone });
     await tab.send("Page.navigate", { url: new URL(path, base).href });
     const shown = await tab.waitFor(

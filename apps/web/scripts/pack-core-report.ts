@@ -13,8 +13,8 @@ import { findPnftMetadataAddress } from "@kasor/sdk";
 import { address } from "@solana/kit";
 import { PROBE_ADDRESS } from "../src/lib/config";
 import { coreVerdict } from "../src/lib/coreShare";
-import { readPnftCard } from "../src/lib/pnftCards";
 import { candidates, packPolicy, parseMachines } from "../src/lib/packs";
+import { readPnftCard } from "../src/lib/pnftCards";
 import type { CheckedInVerdicts } from "../src/server/packCoreVerdicts";
 
 const CORE = "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d";
@@ -34,14 +34,21 @@ const VERDICTS_FILE = new URL("../src/server/pack-core.json", import.meta.url);
 const ONLY = new Set((process.env.NETWORKS ?? "devnet,mainnet").split(","));
 const MACHINES = process.env.MACHINES ? new Set(process.env.MACHINES.split(",")) : undefined;
 const CACHE = process.env.CACHE;
-const cache: Record<string, unknown> = CACHE && existsSync(CACHE) ? JSON.parse(readFileSync(CACHE, "utf8")) : {};
+const cache: Record<string, unknown> =
+  CACHE && existsSync(CACHE) ? JSON.parse(readFileSync(CACHE, "utf8")) : {};
 const save = () => CACHE && writeFileSync(CACHE, JSON.stringify(cache));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 let requests = 0;
-async function cc(net: Net, path: string): Promise<any> {
+type ReportPage = {
+  machines?: { code?: string; name?: string }[];
+  nfts?: ({ nft_address: string } | { nft_address?: undefined; id: string })[];
+  data?: { nft?: { nft_standard?: string } }[];
+};
+
+async function cc(net: Net, path: string): Promise<ReportPage> {
   const key = `${net}|${path}`;
-  if (key in cache) return cache[key];
+  if (key in cache) return cache[key] as ReportPage;
   // A refusal (the app's own probes share the limit) is waited out and asked again, never cached as an answer.
   for (let attempt = 0; ; attempt++) {
     await sleep(attempt === 0 ? SPACING_MS : 60_000);
@@ -75,14 +82,18 @@ async function owners(net: Net, addresses: string[]): Promise<Map<string, string
           params: [batch, { encoding: "base64", dataSlice: { offset: 0, length: 0 } }],
         }),
       });
-      const json = (await res.json().catch(() => ({}))) as { result?: { value: ({ owner: string } | null)[] } };
+      const json = (await res.json().catch(() => ({}))) as {
+        result?: { value: ({ owner: string } | null)[] };
+      };
       if (json.result) value = json.result.value.map((a) => a?.owner ?? null);
       else await sleep(2000 * (attempt + 1));
     }
     if (!value) throw new Error("RPC would not answer");
     cache[key] = value;
     save();
-    batch.forEach((a, j) => out.set(a, value?.[j] ?? "missing"));
+    batch.forEach((a, j) => {
+      out.set(a, value?.[j] ?? "missing");
+    });
     if (!fromCache) await sleep(1000);
   }
   return out;
@@ -100,9 +111,16 @@ async function pnftMints(net: Net, mints: string[]): Promise<Set<string>> {
       const res = await fetch(NETWORKS[net].rpc, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getMultipleAccounts", params: [metadata, { encoding: "base64" }] }),
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "getMultipleAccounts",
+          params: [metadata, { encoding: "base64" }],
+        }),
       });
-      const json = (await res.json().catch(() => ({}))) as { result?: { value: ({ data: [string, string] } | null)[] } };
+      const json = (await res.json().catch(() => ({}))) as {
+        result?: { value: ({ data: [string, string] } | null)[] };
+      };
       if (json.result) value = json.result.value.map((a) => a?.data[0] ?? null);
       else await sleep(2000 * (attempt + 1));
     }
@@ -132,25 +150,39 @@ const rows: Record<Net, Row[]> = { devnet: [], mainnet: [] };
 for (const net of (Object.keys(NETWORKS) as Net[]).filter((n) => ONLY.has(n))) {
   const body = await cc(net, "/api/machines");
   if (net === "devnet" && !MACHINES) {
-    writeFileSync(new URL("../test/fixtures/pack-core-machines-devnet.json", import.meta.url), `${JSON.stringify(body, null, 1)}\n`);
+    writeFileSync(
+      new URL("../test/fixtures/pack-core-machines-devnet.json", import.meta.url),
+      `${JSON.stringify(body, null, 1)}\n`,
+    );
   }
   const list = parseMachines(body);
   const names = Object.fromEntries(
-    (body.machines ?? []).flatMap((m: { code?: string; name?: string }) => (m.code && m.name ? [[m.code, m.name]] : [])),
+    (body.machines ?? []).flatMap((m: { code?: string; name?: string }) =>
+      m.code && m.name ? [[m.code, m.name]] : [],
+    ),
   );
   for (const pack of candidates(list, names, packPolicy(net).partnerMachines)) {
     if (MACHINES && !MACHINES.has(pack.code)) continue;
     const oddsOf = Object.fromEntries(pack.tiers.map((t) => [t.key, t.odds]));
-    const row: Row = { code: pack.code, price: pack.price, odds: oddsOf, tiers: {}, pulls: { core: 0, pnft: 0, n: 0, other: {}, unknown: 0 } };
+    const row: Row = {
+      code: pack.code,
+      price: pack.price,
+      odds: oddsOf,
+      tiers: {},
+      pulls: { core: 0, pnft: 0, n: 0, other: {}, unknown: 0 },
+    };
     for (const tier of TIERS) {
       const page = await cc(net, `/api/getNfts?code=${pack.code}&rarity=${tier}&limit=${SAMPLE}`);
-      const addrs: string[] = (page.nfts ?? []).map((n: { nft_address?: string; id?: string }) => n.nft_address ?? n.id);
+      const addrs: string[] = (page.nfts ?? []).map((n) => n.nft_address ?? n.id);
       if (addrs.length === 0) {
         row.tiers[tier] = { core: 0, pnft: 0, n: 0 };
         continue;
       }
       const o = await owners(net, addrs);
-      const pnfts = await pnftMints(net, addrs.filter((a) => o.get(a) === TOKEN));
+      const pnfts = await pnftMints(
+        net,
+        addrs.filter((a) => o.get(a) === TOKEN),
+      );
       row.tiers[tier] = {
         core: addrs.filter((a) => o.get(a) === CORE || pnfts.has(a)).length,
         pnft: addrs.filter((a) => pnfts.has(a)).length,
@@ -165,8 +197,7 @@ for (const net of (Object.keys(NETWORKS) as Net[]).filter((n) => ONLY.has(n))) {
       else if (standard === "core" || standard === "pnft") {
         row.pulls.core++;
         if (standard === "pnft") row.pulls.pnft++;
-      }
-      else row.pulls.other[standard] = (row.pulls.other[standard] ?? 0) + 1;
+      } else row.pulls.other[standard] = (row.pulls.other[standard] ?? 0) + 1;
     }
     rows[net].push(row);
     console.log(net, pack.code, JSON.stringify(row.tiers), `pulls ${row.pulls.core}/${row.pulls.n}`);
@@ -183,7 +214,12 @@ const lines: string[] = [
   "",
 ];
 for (const net of (Object.keys(NETWORKS) as Net[]).filter((n) => ONLY.has(n))) {
-  lines.push(`## ${net}`, "", "| Machine | Price | Common | Uncommon | Rare | Epic | Expected supported | Last 50 pulls supported | Pulls not supported | The rule (shown at 90%) |", "|---|---|---|---|---|---|---|---|---|---|");
+  lines.push(
+    `## ${net}`,
+    "",
+    "| Machine | Price | Common | Uncommon | Rare | Epic | Expected supported | Last 50 pulls supported | Pulls not supported | The rule (shown at 90%) |",
+    "|---|---|---|---|---|---|---|---|---|---|",
+  );
   for (const r of rows[net]) {
     let expected = 0;
     let weight = 0;
@@ -195,11 +231,15 @@ for (const net of (Object.keys(NETWORKS) as Net[]).filter((n) => ONLY.has(n))) {
       }
     }
     const cell = (t: string) => (r.tiers[t]?.n ? `${r.tiers[t].core}/${r.tiers[t].n}` : "none");
-    const other = Object.entries(r.pulls.other).map(([k, v]) => `${k} ${v}`).join(", ") || "-";
+    const other =
+      Object.entries(r.pulls.other)
+        .map(([k, v]) => `${k} ${v}`)
+        .join(", ") || "-";
     const v = verdictsOf(r).pnft;
     let rule = "unknown";
     if (v?.unsupportedObserved) rule = "SHOWN by odds; unsupported pull observed, rate unknown";
-    else if (v?.share !== undefined) rule = `${v.shown ? "SHOWN" : "hidden"} ${pct(v.share, 1)} by ${v.method}`;
+    else if (v?.share !== undefined)
+      rule = `${v.shown ? "SHOWN" : "hidden"} ${pct(v.share, 1)} by ${v.method}`;
     lines.push(
       `| ${r.code} | $${r.price} | ${cell("common")} | ${cell("uncommon")} | ${cell("rare")} | ${cell("epic")} | ${weight ? pct(expected, weight) : "-"} | ${r.pulls.core}/${r.pulls.n} (${pct(r.pulls.core, r.pulls.n)}) | ${other} | ${rule} |`,
     );
@@ -208,7 +248,10 @@ for (const net of (Object.keys(NETWORKS) as Net[]).filter((n) => ONLY.has(n))) {
 }
 function verdictsOf(r: Row) {
   const notCore = Object.values(r.pulls.other).reduce((a, b) => a + b, 0);
-  const compressed = Object.entries(r.pulls.other).reduce((a, [k, v]) => a + (k.startsWith("cnft") ? v : 0), 0);
+  const compressed = Object.entries(r.pulls.other).reduce(
+    (a, [k, v]) => a + (k.startsWith("cnft") ? v : 0),
+    0,
+  );
   const tierKeys = Object.keys(r.tiers) as ("common" | "uncommon" | "rare" | "epic")[];
   const confirmed = tierKeys.some((t) => (r.tiers[t]?.pnft ?? 0) > 0);
   // `compressedOn`: a split hands a compressed pull over too. The tier sample cannot tell a compressed Card (no account)
@@ -261,7 +304,9 @@ if (ONLY.has("devnet") && !MACHINES) {
   const probes: { devnet: Record<string, { rippable: boolean; at: number }> } = existsSync(PROBES_FILE)
     ? JSON.parse(readFileSync(PROBES_FILE, "utf8"))
     : { devnet: {} };
-  const status = (await (await fetch(`${NETWORKS.devnet.cc}/api/status`)).json()) as { gachas?: { code: string; status: string }[] };
+  const status = (await (await fetch(`${NETWORKS.devnet.cc}/api/status`)).json()) as {
+    gachas?: { code: string; status: string }[];
+  };
   const closed = new Set((status.gachas ?? []).filter((g) => g.status === "closed").map((g) => g.code));
   for (const r of rows.devnet) {
     if (closed.has(r.code)) {
@@ -276,9 +321,14 @@ if (ONLY.has("devnet") && !MACHINES) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ playerAddress: PROBE_ADDRESS, packType: r.code, turbo: false }),
     });
-    const body = (await res.json().catch(() => ({}))) as { memo?: unknown; details?: unknown; error?: unknown };
+    const body = (await res.json().catch(() => ({}))) as {
+      memo?: unknown;
+      details?: unknown;
+      error?: unknown;
+    };
     const said = `${String(body.details ?? "")} ${String(body.error ?? "")}`;
-    const rippable = typeof body.memo === "string" ? true : /machine is (empty|low|off)/i.test(said) ? false : undefined;
+    const rippable =
+      typeof body.memo === "string" ? true : /machine is (empty|low|off)/i.test(said) ? false : undefined;
     console.log("probe", r.code, rippable ?? said.trim());
     if (rippable !== undefined) probes.devnet[r.code] = { rippable, at: Date.now() };
   }

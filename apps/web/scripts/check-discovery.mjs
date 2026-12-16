@@ -1,3 +1,4 @@
+// @ts-check
 // Local browser journey. Market responses are fixtures. No wallet or purchase is needed.
 import assert from "node:assert/strict";
 import { openTab, startChromium } from "./cdp.mjs";
@@ -22,8 +23,9 @@ try {
     [360, 640],
   ]) {
     const { send, js, waitFor, close, read } = await openTab(browser.cdpUrl, "about:blank");
+    /** @param {string} test */
     const expectPage = async (test) => {
-      if (!(await waitFor(test, 45000))) throw Error(test + " " + JSON.stringify(await read()));
+      if (!(await waitFor(test, 45000))) throw Error(`${test} ${JSON.stringify(await read())}`);
     };
     await send("Emulation.setDeviceMetricsOverride", {
       width,
@@ -49,11 +51,13 @@ try {
       };
     `,
     });
-    await send("Page.navigate", { url: base + "/" });
+    await send("Page.navigate", { url: `${base}/` });
     await expectPage(
       'document.querySelector("input[type=search]") && document.body.innerText.includes("Find a token")',
     );
-    await expectPage('document.body.innerText.includes("Packs for token communities") && !document.querySelector(".tk-strip")');
+    await expectPage(
+      'document.body.innerText.includes("Packs for token communities") && !document.querySelector(".tk-strip")',
+    );
     assert(
       await js(
         "!!document.querySelector('a[href=\"/token-pack/preview\"]') && !document.querySelector('a[href^=\"/packs/\"]')",
@@ -63,6 +67,7 @@ try {
       'document.querySelector("input[type=search]").value="EX"; document.querySelector("input[type=search]").form.requestSubmit()',
     );
     await expectPage("document.querySelectorAll(\"main a[href^='/?token=']\").length===2");
+    /** @type {{mint:string,path:string,x:number}[]} */
     const rows = await js(
       `[...document.querySelectorAll('main a[href^="/?token="]')].map(a=>({mint:a.querySelector("code").textContent,path:a.pathname,x:a.getBoundingClientRect().left}))`,
     );
@@ -100,11 +105,13 @@ try {
     await expectPage(
       'location.pathname==="/" && !location.search && document.querySelector("input[type=search]")?.value===""',
     );
-    await expectPage('!/most opened/i.test(document.body.innerText)');
+    await expectPage("!/most opened/i.test(document.body.innerText)");
     await js('location.href="/?q=EX"');
     await expectPage(`!!document.querySelector('main a[href="/?token=${mints[0]}"]')`);
     await js(`document.querySelector('main a[href="/?token=${mints[0]}"]').click()`);
-    await expectPage(`location.search.includes("token=${mints[0]}") && document.body.innerText.includes("Rip · $25")`);
+    await expectPage(
+      `location.search.includes("token=${mints[0]}") && document.body.innerText.includes("Rip · $25")`,
+    );
     for (const path of [
       "/?c=pokemon&pack=pokemon_25",
       "/packs/pokemon_25",
@@ -124,7 +131,12 @@ try {
     // The finder arrives whole: hidden while its trends are still on the way, then title, strip and Card photos at once,
     // and each visit draws other Cards.
     const { send, js, waitFor, close } = await openTab(browser.cdpUrl, "about:blank");
-    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, mobile: false, deviceScaleFactor: 1 });
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 900,
+      mobile: false,
+      deviceScaleFactor: 1,
+    });
     await send("Page.addScriptToEvaluateOnNewDocument", {
       source: `
       const realFetch = window.fetch;
@@ -149,12 +161,16 @@ try {
     });
     const seen = new Set();
     for (let visit = 0; visit < 6; visit++) {
-      await send("Page.navigate", { url: base + "/" });
+      await send("Page.navigate", { url: `${base}/` });
       assert(await waitFor('!!document.querySelector(".tk-home")', 45000), "the finder never drew");
       const held = await js(
         `(() => { const home = document.querySelector(".tk-home"); return { ready: home.dataset.ready, opacity: getComputedStyle(document.body).opacity, strip: !!document.querySelector(".tk-strip") }; })()`,
       );
-      assert.deepEqual(held, { ready: "false", opacity: "0", strip: false }, "the finder showed before its trends");
+      assert.deepEqual(
+        held,
+        { ready: "false", opacity: "0", strip: false },
+        "the finder showed before its trends",
+      );
       assert(await waitFor('document.querySelector(".tk-home").dataset.ready === "true"', 10000));
       const shown = await js(
         `(() => ({ strip: document.querySelector(".tk-strip")?.innerText ?? "", slabs: [...document.querySelectorAll(".tk-slab")].map((i) => i.complete && i.naturalWidth > 0 ? i.src : "not loaded") }))()`,
@@ -176,13 +192,27 @@ try {
         const kept = await js(
           `(() => ({ top: document.querySelector(".tk-title").getBoundingClientRect().top, slabs: [...document.querySelectorAll(".tk-slab")].map((i) => i.src), strip: !!document.querySelector(".tk-strip") }))()`,
         );
-        assert.deepEqual(kept, { top, slabs: shown.slabs, strip: true }, "a search moved or redrew the finder");
-        await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, mobile: true, deviceScaleFactor: 1 });
+        assert.deepEqual(
+          kept,
+          { top, slabs: shown.slabs, strip: true },
+          "a search moved or redrew the finder",
+        );
+        await send("Emulation.setDeviceMetricsOverride", {
+          width: 390,
+          height: 844,
+          mobile: true,
+          deviceScaleFactor: 1,
+        });
         const phone = await js(
           `(() => ({ runs: getComputedStyle(document.querySelector(".tk-strip-track")).animationName, slabs: [...document.querySelectorAll(".tk-slab")].filter((i) => i.getClientRects().length).length, wide: document.documentElement.scrollWidth <= innerWidth }))()`,
         );
         assert.deepEqual(phone, { runs: "tk-strip-run", slabs: 2, wide: true });
-        await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, mobile: false, deviceScaleFactor: 1 });
+        await send("Emulation.setDeviceMetricsOverride", {
+          width: 1440,
+          height: 900,
+          mobile: false,
+          deviceScaleFactor: 1,
+        });
       }
       seen.add(shown.slabs.join());
     }
