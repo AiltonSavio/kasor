@@ -9,11 +9,10 @@ import {
   buildSignedTransaction,
   fetchMaybePackSplit,
   fetchSplitConfig,
-  findConfigPda,
-  findReimburseAuthorityPda,
   findSplitConfigPda,
-  getCreateLookupTableInstructions,
   getJoinSplitInstructionAsync,
+  rpcAttemptChain,
+  waitForAttempt,
 } from "@kasor/sdk";
 import {
   type Address,
@@ -29,7 +28,6 @@ import {
   type Signature,
   type Transaction,
 } from "@solana/kit";
-import { PublicKey } from "@solana/web3.js";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { COLLECTION, NETWORKS } from "../src/lib/config";
 import { parseMachines } from "../src/lib/packs";
@@ -38,12 +36,12 @@ import { splitChain } from "../src/server/packSplit/chain";
 import { mainnetPulls } from "../src/server/packSplit/feed";
 import { type OpenSplitReply, openSplit } from "../src/server/packSplit/open";
 import { checkedInStock } from "../src/server/packSplit/packStock";
-import { sharedAddresses } from "../src/server/packSplit/payPack";
 import type { QuestionId } from "../src/server/packSplit/pricing";
 import { splitRecords } from "../src/server/packSplit/records";
 import { createSplitRunner } from "../src/server/packSplit/runner";
 import { holdRunnerLock } from "../src/server/packSplit/runtime";
 import { cardRecord, collectorCrypt } from "../src/server/purchases/clients";
+import { splitTable, devnetUsdcMint as usdcMint } from "./pack-split-table";
 
 const CC_API = "https://dev-gacha.collectorcrypt.com";
 const rpcUrl = process.env.RPC ?? "https://api.devnet.solana.com";
@@ -74,13 +72,12 @@ const anaAnswer = Number(process.env.ANA_ANSWER ?? 0);
 const records = splitRecords(join(stateDir, "records.jsonl"));
 
 async function confirmed(signature: Signature) {
-  for (let i = 0; i < 60; i++) {
-    const [status] = (await rpc.getSignatureStatuses([signature]).send()).value;
-    if (status?.err) throw new Error(`${signature} failed: ${JSON.stringify(status.err)}`);
-    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized")
-      return signature;
-    await new Promise((r) => setTimeout(r, 1_000));
-  }
+  const decided = await waitForAttempt({ signature }, rpcAttemptChain(rpc, "recent"), {
+    more: (looks) => looks < 60,
+  });
+  if (decided.outcome === "landed") return signature;
+  if (decided.outcome === "not-landed" && decided.why === "refused")
+    throw new Error(`${signature} failed: ${JSON.stringify(decided.err)}`);
   throw new Error(`${signature} was not confirmed`);
 }
 const sendSigned = async (tx: Transaction) =>
@@ -97,11 +94,8 @@ async function send(feePayer: KeyPairSigner, instructions: Instruction[]) {
   return sendSigned(await buildSignedTransaction({ feePayer, instructions, blockhash }));
 }
 
-const [configAddress] = await findConfigPda();
 const [splitConfigAddress] = await findSplitConfigPda();
-const [reimburseAuthority] = await findReimburseAuthorityPda();
 const splitConfig = (await fetchSplitConfig(rpc, splitConfigAddress)).data;
-const usdcMint = address("Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr");
 const ata = async (owner: Address) =>
   (await findAssociatedTokenPda({ owner, mint: usdcMint, tokenProgram: TOKEN_PROGRAM_ADDRESS }))[0];
 const tableFile = join(stateDir, "lookup-table.txt");
@@ -109,25 +103,8 @@ let lookupTable: Address;
 if (existsSync(tableFile)) {
   lookupTable = address(readFileSync(tableFile, "utf8").trim());
 } else {
-  const pk = (a: Address) => new PublicKey(a);
-  const shared = sharedAddresses({
-    config: pk(configAddress),
-    splitConfig: pk(splitConfigAddress),
-    reimburseAuthority: pk(reimburseAuthority),
-    reimbursePool: pk(await ata(reimburseAuthority)),
-    ccTreasury: pk(splitConfig.ccTreasury),
-    usdcMint: pk(usdcMint),
-    split: pk(configAddress),
-    escrow: pk(configAddress),
-    reserve: pk(configAddress),
-  }).map((k) => address(k.toBase58()));
   const recentSlot = (await rpc.getSlot({ commitment: "finalized" }).send()) - 1n;
-  const made = await getCreateLookupTableInstructions({
-    authority: server,
-    payer: server,
-    recentSlot,
-    addresses: shared,
-  });
+  const made = await splitTable(server, splitConfig.ccTreasury, recentSlot);
   const sig = await send(server, made.instructions);
   lookupTable = made.lookupTable;
   writeFileSync(tableFile, lookupTable);
@@ -214,7 +191,6 @@ const chain = splitChain({
   rpc,
   rpcUrl,
   server,
-  serverSecret: secretOf(serverFile),
   lookupTable,
   collection: COLLECTION,
   records,
