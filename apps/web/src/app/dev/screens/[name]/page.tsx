@@ -4,11 +4,9 @@ const DEV_SIGNATURE =
   "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
 
 import { address } from "@solana/kit";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { notFound, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { Editor } from "@/app/token-pack/preview/Editor";
-import { App } from "@/components/App";
 import { BetConfirm } from "@/components/BetConfirm";
 import { BetPositionView } from "@/components/BetScreen";
 import { BetSheet } from "@/components/BetSheet";
@@ -23,9 +21,7 @@ import { MarketPanel } from "@/components/MarketPanel";
 import { MarketView } from "@/components/MarketScreen";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { PackArt } from "@/components/PackArt";
-import { PackDetailScreen } from "@/components/PackDetailScreen";
-import { PackScreen } from "@/components/PackScreen";
-import { PacksSkeleton } from "@/components/PackSkeletons";
+import { TokenPacksSkeleton } from "@/components/PackSkeletons";
 import { PendingPacks } from "@/components/PendingPacks";
 import { PositionCard } from "@/components/PositionCard";
 import { NoPositions, PositionGroups, PositionsSkeleton, YourPositions } from "@/components/PositionsScreen";
@@ -40,7 +36,6 @@ import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { SaleConfirm } from "@/components/SaleConfirm";
 import { ScreenUnderWait } from "@/components/ScreenUnderWait";
 import { ShareCardButton } from "@/components/ShareCardButton";
-import { ShareNotice } from "@/components/ShareNotice";
 import { SimulatedPositionCard } from "@/components/SimulatedPositionCard";
 import { SiteHeader } from "@/components/SiteHeader";
 import {
@@ -52,10 +47,9 @@ import {
 } from "@/components/Skeletons";
 import { SoldView } from "@/components/SoldView";
 import { SweepText } from "@/components/SweepText";
-import { AnyTokenLine, TokenPaySheet } from "@/components/TokenPaySheet";
+import { TokenPaySheet } from "@/components/TokenPaySheet";
 import { type TradeSelection, TradeTicket } from "@/components/TradeTicket";
 import type { BetFunding } from "@/components/useBet";
-import { useWallet } from "@/components/WalletContext";
 import { YoursBanner } from "@/components/YoursBanner";
 import { YoursCollection } from "@/components/YoursCollection";
 import { SkeletonFromLastVisit, useListSizes } from "@/components/YoursSizes";
@@ -64,31 +58,15 @@ import { SPEC_LIMITS } from "@/lib/borrow";
 import type { About } from "@/lib/borrowSession/session";
 import type { CustodyQuote } from "@/lib/cc";
 import { unfinishedCheckout } from "@/lib/checkout/tokenJourney";
-import { cardDataRead } from "@/lib/data/cards";
-import { newDataClient } from "@/lib/data/client";
-import { loanLimitsRead } from "@/lib/data/limits";
-import { usePackList } from "@/lib/data/packs";
 import { emptyCardsInvite } from "@/lib/emptyCards";
-import { COLLECTOR_TROUBLE } from "@/lib/errorWords";
 import type { Reveal } from "@/lib/flow";
-import { refusalMessage } from "@/lib/flow";
 import { BET_MOVED } from "@/lib/followUps/pm";
 import type { SoldRecord } from "@/lib/history";
 import { browserStore } from "@/lib/history";
-import { answerFetch, type FixtureMarkets, type HomeFixture, homeFixtureAnswer } from "@/lib/homeFixture";
-import { rememberPack } from "@/lib/lastPack";
-import { chipsFor } from "@/lib/packFilter";
 import type { PaySource } from "@/lib/packSplit/pay";
 import { accentFor, CATEGORIES, categoryOf, MIXED, type Pack, packName, TIER_KEYS } from "@/lib/packs";
 import type { BetCard } from "@/lib/pm/borrowToBet";
-import {
-  HOME_MARKETS,
-  LIST_MARKETS,
-  PM_NOW,
-  pmMarket,
-  WORLD_LIST_MARKETS,
-  WORLD_SPURS,
-} from "@/lib/pm/fixtureMarkets";
+import { LIST_MARKETS, PM_NOW, pmMarket, WORLD_LIST_MARKETS, WORLD_SPURS } from "@/lib/pm/fixtureMarkets";
 import { historyOf, type Trade } from "@/lib/pm/history";
 import { yesPrice } from "@/lib/pm/market";
 import { buildTitle } from "@/lib/pm/rules";
@@ -98,7 +76,6 @@ import { SCENE_CATEGORIES } from "@/lib/pouchFace";
 import { devChoices, devUpDown } from "@/lib/predict/devData";
 import type { StoredBet } from "@/lib/predict/store";
 import { TIERS, tierStyle } from "@/lib/rarity";
-import { CONNECTION_LOST, GENERIC_FAILURE, NETWORK_BUSY } from "@/lib/rpcRetry";
 import { type RunEvent, type RunKind, runReduce, startRun } from "@/lib/runWait";
 import { saleOffer } from "@/lib/sale";
 import { closedFacts, venueOf } from "@/lib/shareCard";
@@ -109,12 +86,13 @@ import type { AppWallet } from "@/lib/wallet/types";
 import type { Run } from "@/lib/yoursRuns";
 import type { OwnedRow, YoursRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
-import homeOnePiece from "../../../../../test/fixtures/home/onepiece_50.json";
 import homePacks from "../../../../../test/fixtures/home/packs.json";
 import { STATES as TOKEN_PAY } from "../../../../../test/fixtures/token-pay";
 import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
 import { HERON, PUNCH, SOLD_FOX, TOKEN_NOW, TOKENS, TWELVE } from "../../../../../test/fixtures/yours-token";
 import { Connected, EntryFixture, PagesFixture, studioDesign } from "../../creator-fixtures";
+import { answerFetch } from "../../fixtureFetch";
+import { InspectionFixture } from "../../InspectionFixture";
 import { YoursLoad } from "../../YoursLoad";
 import { CARD_CHECKOUT_FIXTURES, CardCheckoutFixture } from "./card-checkout-fixtures";
 import { fixtureCardAddress, screenFixtureAnswer } from "./fixtureReads";
@@ -151,46 +129,9 @@ const recordedHigher = {
   } satisfies Reveal,
   recorded: 250,
 };
-function InspectionFixture({
-  children,
-  reveal = otter,
-  recorded = reveal.card.insuredValue,
-}: {
-  children: ReactNode;
-  reveal?: Reveal;
-  recorded?: number;
-}) {
-  const [client] = useState(() => {
-    const cache = newDataClient();
-    cache.setQueryData(cardDataRead(reveal.card.address).queryKey, () => ({
-      facts: [{ label: "Grade", value: "GEM MT 10", source: "Fixture" }],
-      insuredValue: recorded,
-    }));
-    cache.setQueryData(loanLimitsRead().queryKey, {
-      limits: { ...SPEC_LIMITS, maxDrawBps: 9000 },
-      source: "chain",
-    });
-    return cache;
-  });
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-}
-
-const LONGEST_PACK_PAGE_ERROR = [CONNECTION_LOST, NETWORK_BUSY, COLLECTOR_TROUBLE, GENERIC_FAILURE].reduce(
-  (a, b) => (b.length > a.length ? b : a),
-);
-
 if (typeof window !== "undefined" && !(window as { __fixturePackFetch?: boolean }).__fixturePackFetch) {
   (window as { __fixturePackFetch?: boolean }).__fixturePackFetch = true;
-  answerFetch((url) => {
-    if (url.includes("/api/packs/dev_fixture_pack") && !url.includes("?")) {
-      return { json: { cards: [], pulls: [] } };
-    }
-    if (url.includes("dev_fixture_pack")) {
-      const contents = location.pathname === "/dev/screens/pack-page" ? PACK_PAGE_CONTENTS : {};
-      return homeFixtureAnswer(url, { packs: [], contents, markets: { state: "none" } });
-    }
-    return screenFixtureAnswer(location.pathname, url);
-  });
+  answerFetch((url) => screenFixtureAnswer(location.pathname, url));
 }
 
 const pack: Pack = {
@@ -756,91 +697,20 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   const tokenPayState = name.startsWith("token-pay-")
     ? TOKEN_PAY[name.slice("token-pay-".length)]
     : undefined;
-  if (name === "pack-page-other-token" || tokenPayState) {
-    const state = tokenPayState;
-    const pokemon = {
-      ...pack,
-      code: "dev_fixture_pack",
-      name: packName({ code: "pokemon_25", category: categoryOf("pokemon_25"), price: 25 }),
-      category: categoryOf("pokemon_25"),
-      price: 25,
-    };
+  if (tokenPayState)
     return (
-      <>
-        {state ? (
-          <TokenPaySheet
-            open
-            state={state}
-            onPick={() => {}}
-            onBack={() => {}}
-            onSwap={() => {}}
-            onRetry={() => {}}
-            onClose={() => {}}
-          />
-        ) : null}
-        <PackDetailScreen
-          pack={pokemon}
-          loading={false}
-          rip={{
-            label: "Rip · $25",
-            disabled: false,
-            footnote: <AnyTokenLine held={12_800_000n} />,
-            onRip: () => {},
-          }}
-        />
-      </>
-    );
-  }
-  if (PACK_OR_PUMP_FIXTURES.includes(name)) return <PackOrPumpFixture name={name} />;
-  if (CARD_CHECKOUT_FIXTURES.includes(name))
-    return <CardCheckoutFixture name={name} reveal={otter} Wrap={InspectionFixture} />;
-  if (name === "pack-page" || name === "pack-page-error" || name === "pack-page-offer") {
-    const pokemon = {
-      ...pack,
-      code: "dev_fixture_pack",
-      name: packName({ code: "pokemon_250", category: categoryOf("pokemon_250"), price: 250 }),
-      category: categoryOf("pokemon_250"),
-      price: 250,
-      mix: search.has("mix")
-        ? [
-            { id: "onepiece", label: "One Piece", share: 1 / 30 },
-            { id: "riftbound", label: "Riftbound", share: 1 / 74 },
-          ]
-        : undefined,
-    };
-    return (
-      <PackDetailScreen
-        pack={pokemon}
-        loading={false}
-        rip={{
-          label: "Need $200 more",
-          disabled: true,
-          hint: <p className="muted pack-hint">This pack costs $250. Your balance is $50.</p>,
-          onRip: () => {},
-        }}
-        error={
-          name === "pack-page-error"
-            ? LONGEST_PACK_PAGE_ERROR
-            : name === "pack-page-offer"
-              ? refusalMessage("empty", pokemon.name)
-              : undefined
-        }
-        offer={
-          name === "pack-page-offer"
-            ? {
-                pack: {
-                  ...pokemon,
-                  price: 100,
-                  name: packName({ code: "pokemon_100", category: pokemon.category, price: 100 }),
-                },
-                onTake: () => {},
-              }
-            : undefined
-        }
+      <TokenPaySheet
+        open
+        state={tokenPayState}
+        onPick={() => {}}
+        onBack={() => {}}
+        onSwap={() => {}}
+        onRetry={() => {}}
+        onClose={() => {}}
       />
     );
-  }
-
+  if (PACK_OR_PUMP_FIXTURES.includes(name)) return <PackOrPumpFixture name={name} />;
+  if (CARD_CHECKOUT_FIXTURES.includes(name)) return <CardCheckoutFixture name={name} reveal={otter} />;
   if (name === "owned" && search.has("open")) {
     return (
       <Button
@@ -857,7 +727,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
 
   if (name === "owned") {
     return (
-      <InspectionFixture>
+      <InspectionFixture reveal={otter}>
         <OwnedScreen
           reveal={otter}
           receipt={{ signature: DEV_SIGNATURE, network: "devnet" }}
@@ -1431,15 +1301,12 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       </main>
     );
   }
-  if (name === "packs-share") return <PacksWithShare />;
-  const home = HOME_SCREENS[name];
-  if (home) return <HomeFixtureScreen {...home} />;
   if (name === "skeletons") {
     return (
       <div className="page">
         <SiteHeader />
         <main className="cards-screen">
-          <PacksSkeleton />
+          <TokenPacksSkeleton label="Reading Packs" />
           <ChartSkeleton />
           <GridSkeleton />
           <YoursSkeleton />
@@ -1664,82 +1531,13 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   notFound();
 }
 
-const HOME_PACK = "onepiece_50";
 const HOME_PACKS = homePacks.packs as Pack[];
-const PACK_PAGE_CONTENTS: HomeFixture["contents"] = {
-  dev_fixture_pack: {
-    cards: { items: [] },
-    pulls: { items: homeOnePiece.pulls.items.slice(0, 3) },
-    splitPrices: {
-      questions: [
-        {
-          id: "grade",
-          title: "What grade?",
-          answers: [
-            { label: "PSA 10", price: "150000000", odds: 60 },
-            { label: "PSA 9", price: "75000000", odds: 30 },
-            { label: "Other", price: "25000000", odds: 10 },
-          ],
-        },
-      ],
-    },
-  },
-};
-const HOME_CONTENTS = { [HOME_PACK]: homeOnePiece } as HomeFixture["contents"];
 
 const FIXTURE_WALLET: AppWallet = {
   name: DEMO_WALLET_NAME,
   address: address("FEyMaoeTEPFw9ouWDqXzQs5BqRzmmJdXRsGpbaqsFTLB"),
   signTransaction: () => Promise.reject(new Error("The fixture wallet signs nothing.")),
 };
-
-const HOME_SCREENS: Record<string, { markets: FixtureMarkets; wallet?: true }> = {
-  home: { markets: { state: "loaded", list: HOME_MARKETS } },
-  "home-markets-loading": { markets: { state: "loading" } },
-  "home-markets-none": { markets: { state: "none" } },
-  "home-markets-error": { markets: { state: "error" } },
-  "home-wallet": { markets: { state: "loaded", list: HOME_MARKETS }, wallet: true },
-  "home-mainnet": { markets: { state: "loaded", list: HOME_MARKETS } },
-};
-
-function HomeFixtureScreen({ markets, wallet }: { markets: FixtureMarkets; wallet?: true }) {
-  const { chooseWallet } = useWallet();
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    const fixture: HomeFixture = { packs: HOME_PACKS, contents: HOME_CONTENTS, markets };
-    rememberPack(HOME_PACK);
-    const stop = answerFetch((url, body) => homeFixtureAnswer(url, fixture, body));
-    if (wallet) chooseWallet(FIXTURE_WALLET);
-    setReady(true);
-    return () => {
-      if (wallet) chooseWallet(undefined);
-      stop();
-    };
-  }, [markets, wallet, chooseWallet]);
-  return ready ? <App initialPacks={HOME_PACKS} initialPackCode={HOME_PACK} /> : null;
-}
-
-function PacksWithShare() {
-  const { packs } = usePackList();
-  const [index, setIndex] = useState(1);
-  return (
-    <PackScreen
-      packs={packs}
-      total={packs?.length ?? 0}
-      chips={chipsFor(packs ?? [])}
-      chip="all"
-      onChip={() => {}}
-      packsError={false}
-      onRetryPacks={() => {}}
-      index={index}
-      onIndex={setIndex}
-      onOpen={() => {}}
-      collect={<ShareNotice amount={3_730_000n} />}
-      rip={{ label: "Rip", disabled: false, onRip: () => {} }}
-      leaving={false}
-    />
-  );
-}
 
 function YoursReload({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState(false);

@@ -189,6 +189,38 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("retries a failed catalogue on Pack details and only reports a missing Pack after a successful read", async () => {
+  window.history.replaceState(null, "", `/?token=${mint}&pack=onepiece_50&details=1`);
+  const request = fetch;
+  let unavailable = true;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+    url === "/api/packs" && unavailable ? Response.json({}, { status: 503 }) : request(url, init),
+  );
+
+  const retry = "Retry loading Packs";
+  const missing = "This Pack is no longer on sale.";
+  vi.useFakeTimers();
+  try {
+    await mount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4500);
+    });
+    expect(button(retry)).toBeTruthy();
+    expect(host.textContent).not.toContain(missing);
+
+    unavailable = false;
+    await act(async () => button(retry)?.click());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(host.textContent).toContain(missing);
+    expect(host.textContent).not.toContain(retry);
+    expect(button(retry)).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("opens Connect from Rip without a wallet and stays on the token page", async () => {
   wallet = undefined;
   await mount();

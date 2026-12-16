@@ -51,7 +51,6 @@ export function PackCarousel({
   sealPath,
   sealImage,
   sealName,
-  onIntent,
   leaving,
   sizes = "min(41.44vw, clamp(99px, calc((100svh - 480px) * 0.3864), 246px), 246px)",
 }: {
@@ -62,7 +61,6 @@ export function PackCarousel({
   sealPath?: string;
   sealImage?: string;
   sealName?: string;
-  onIntent?: (index: number) => void;
   leaving: boolean;
   /** How wide the Pack's picture is drawn, for the browser to pick a file: a screen that sizes the Pack its own way says so. */
   sizes?: string;
@@ -210,8 +208,6 @@ export function PackCarousel({
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (drag.current || leaving || (e.pointerType === "mouse" && e.button !== 0)) return;
     lightWrapper(e);
-    const under = (e.target as Element).closest<HTMLElement>("[data-pack]");
-    if (under && onIntent) onIntent(Number(under.dataset.pack));
     e.currentTarget.setPointerCapture(e.pointerId);
     step.current = stepProbe.current?.getBoundingClientRect().width || step.current;
     drag.current = {

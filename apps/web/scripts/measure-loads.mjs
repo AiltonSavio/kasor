@@ -3,10 +3,10 @@
 import assert from "node:assert/strict";
 import { BORROW_BUTTON, openTab, sleep, startChromium, STORIES_SEEN } from "./cdp.mjs";
 import { measureRoutes } from "./measure-routes.mjs";
+import { readPackTargets } from "./token-pack-targets.mjs";
 
 const budgets = {
   // Milliseconds, bytes. The spec gives no time target for Loan or Split.
-  // Fully settled hosted devnet home in the baseline, including its automatic 3D warm-up.
   home: { first: 1500, back: 200, js: 2_520_781 },
   pack: { first: 1000, back: 200 },
   predictions: { first: 1500, back: 200, js: 700_000 },
@@ -58,8 +58,21 @@ async function run() {
   };
   try {
     const wanted = (name) => !process.env.ONLY || process.env.ONLY.split(",").includes(name);
+    const publicScreens = !process.argv.includes("--wallet-only");
+    const wallet = !process.argv.includes("--public-only");
+    const targets = wallet || (publicScreens && (wanted("pack") || wanted("split")))
+      ? await readPackTargets(origin)
+      : undefined;
     const measure = async (name, path, ready) => {
       if (!wanted(name)) return;
+      if (name === "split" && !path) {
+        console.log(JSON.stringify({ name, fail: true, error: "Set MINT to a published token page offering Pack Split" }));
+        process.exitCode = 1;
+        return;
+      }
+      const arrived = path.includes("?")
+        ? `location.pathname + location.search === ${JSON.stringify(path)}`
+        : `location.pathname === ${JSON.stringify(path)}`;
       for (const speed of ["full", "4g"]) {
         const open = async () => {
           const tab = await openTab(browser.cdpUrl, "about:blank");
@@ -125,19 +138,14 @@ async function run() {
             let start = 0,
               documentStart;
             let packTapMs;
-            let preloadedBeforeTap;
             if (visit === "first" && name === "pack") {
-              await tab.send("Page.navigate", { url: origin + "/?c=pokemon" });
+              await tab.send("Page.navigate", { url: origin + targets.shelf });
               const link = `document.querySelector('a.pack-title-link[href="${path}"]')`;
-              assert(await tab.waitFor(`!!${link}`, 30000), "Home did not offer the pack");
+              assert(await tab.waitFor(`!!${link}`, 30000), "The token shelf did not offer the Pack");
               await tab.settleAssets();
-              // The pack in the middle of the carousel preloads its Cards before the tap.
-              preloadedBeforeTap = await tab.js(
-                `performance.getEntriesByType('resource').some(r => r.name.includes('/api/packs/${path.split("/").pop()}?view=cards'))`,
-              );
               const tapped = await tab.js(`(() => {const at = Date.now(); ${link}.click(); return at;})()`);
               assert(
-                await tab.waitFor(`location.pathname===${JSON.stringify(path)} && (${ready})`, 30000, 20),
+                await tab.waitFor(`${arrived} && (${ready})`, 30000, 20),
                 "Pack tap did not draw its data",
               );
               packTapMs = await tab.js(
@@ -149,7 +157,7 @@ async function run() {
               await tab.send("Network.clearBrowserCache");
             }
             if (visit === "back") {
-              const away = path === "/" ? "/cards" : "/";
+              const away = path.startsWith("/?") || path === "/" ? "/cards" : "/";
               const link = `document.querySelector('a[href="${away}"]')`;
               assert(await tab.js(`!!${link}`), "Missing navigation to " + away);
               documentStart = await tab.js("performance.timeOrigin");
@@ -168,7 +176,7 @@ async function run() {
               await tab.send("Page.navigate", { url: origin + path });
             }
             assert(
-              await tab.waitFor(`location.pathname === ${JSON.stringify(path)}`, 30000, 25),
+              await tab.waitFor(arrived, 30000, 25),
               "Did not reach " + path,
             );
             if (documentStart) assert.equal(await tab.js("performance.timeOrigin"), documentStart);
@@ -219,8 +227,6 @@ async function run() {
             else if (drawnMs > limit) failures.push(`draw ${drawnMs} > ${limit} ms`);
             if (fromLastVisit && (freshMs === null || freshMs > budgets[name].fresh))
               failures.push(`fresh list ${freshMs} > ${budgets[name].fresh} ms`);
-            if (name === "pack" && visit === "first" && !preloadedBeforeTap)
-              failures.push("the pack's Cards were not fetched before the tap");
             if (visit === "first" && (name === "home" ? jsRaw > budgets[name].js : jsRaw >= budgets[name].js))
               failures.push(`JavaScript ${jsRaw} exceeds ${budgets[name].js} raw bytes`);
             const arrival = tab.rpcLog.filter(
@@ -239,7 +245,6 @@ async function run() {
                 drawnMs,
                 documentDrawnMs,
                 packTapMs,
-                preloadedBeforeTap,
                 fromLastVisit,
                 freshMs,
                 limit,
@@ -272,18 +277,19 @@ async function run() {
     const has = (selector) =>
       `document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect().height > 0`;
     for (const [name, path, selector] of [
-      ["home", "/", ".pack-title-link"],
-      ["pack", "/packs/pokemon_25", ".pack-page-art"],
+      ["home", "/", '.tk-home[data-ready="true"] #tk-q'],
+      ["pack", targets?.details, ".mint-pack .pack-page-art .pack-face"],
       ["predictions", "/predictions", "a.mk-open, .mk-empty .empty-line"],
       ["market", "/predictions/" + market, ".market-screen:not([aria-busy]) .ms-title"],
-      ["split", "/packs/pokemon_25/split", ".split-answer-price"],
+      ["split", targets?.split, ".split-answer-price"],
     ])
-      if (!process.argv.includes("--wallet-only")) await measure(name, path, has(selector));
+      if (publicScreens) await measure(name, path, has(selector));
 
-    if (process.argv.includes("--public-only")) return;
+    if (!wallet) return;
+    assert(targets.purchase, "No $25 Pack on sale for this token");
     setup = await openTab(browser.cdpUrl, "about:blank");
     await setup.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
-    await setup.send("Page.navigate", { url: origin + "/?c=onepiece" });
+    await setup.send("Page.navigate", { url: origin + targets.purchase });
     await press(setup, "Connect wallet");
     await press(setup, "Try with a demo wallet");
     assert(
