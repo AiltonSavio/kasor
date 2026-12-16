@@ -1,10 +1,11 @@
-// Pack or Pump against one coin: what $1 held three days did, from every start hour of the coin's last 30 days. The rule
-// and the reads of CoinGecko's answers it needs, in one place.
-
 import { NETWORKS } from "@/lib/config";
 import { ESTABLISHED } from "@/lib/tokenVerdict";
 import { tokenImage } from "../coingecko";
-import { HOLD_HOURS, HOUR, MIN_HOLDS, RANGE_HOURS } from "./rule";
+
+const HOUR = 3600;
+const HOLD_HOURS = 72;
+const RANGE_HOURS = 720;
+const MIN_HOLDS = 6;
 
 /** Chips for the coins trending on Solana. */
 export const TRENDING_CHIPS = 6;

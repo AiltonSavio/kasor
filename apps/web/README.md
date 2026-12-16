@@ -336,54 +336,6 @@ on the next check. These requests contain no wallet or private quote.
 `swapsLive: false` ("Prices and swap routes are read from Solana mainnet. On devnet no sale is swapped."). The screens
 carry CoinGecko's lockup, as below.
 
-## Pack or Pump (ticket 178)
-
-The read-only fixture at `/dev/screens/pack-or-pump` compares $25 in a Pack with $25 in new Solana coins.
-
-- **The coins** (`src/server/packOrPump/rule.ts`, one function per step, tested on CoinGecko answers recorded on
-  2026-12-10): every Solana coin that traded at least $10,000 in its launch hour, bought at the close of that hour and sold
-  at the close of the hour 72 hours later, priced from its launch pool or, once it moved, from the pool it trades in now. A
-  coin whose token has under $1,000 of liquidity left across its pools is gone: $0. A new pool of an older coin is left
-  out. The board reads the coins launched in the week before the newest it could measure, shows the middle result
-  ("typically back", never an average: one coin moves an average by thousands of percent) and up to three real coins a
-  band.
-- **The pack** (`packSide.ts`): every Card the pack holds, weighted by its tier's stated odds, at its instant buyback.
-- **The job** (`scripts/pack-or-pump-job.ts`, a round every five minutes from a timer): it keeps a recording of new coins
-  in `PACK_OR_PUMP_DIR` and the board in `board.json` there, so the screen never waits on CoinGecko. Its recorder reads
-  `new_pools` (about the last five minutes of launches) once in each hour, each four hours on the Demo plan's 10,000
-  credits a month, at a minute drawn at random, so its slices fall evenly across the hour and a coin is bought as long
-  after launch as the rule's average. It keeps a pool once its launch hour is over if it traded the floor in its first
-  six hours, and measures it 73 hours after launch. With the Analyst key (`COINGECKO_PRO_API_KEY`, until 2026-12-31) it
-  also reads the megafilter's newest launches of each hour 73 to 168 hours old and measures them at once: they fill the
-  board until the recorder holds 100 coins of the window, never beside them (the screen says which). Once the Analyst
-  key is refused, the read is asked again with the Demo key, and rounds stay on the Demo key for a day before trying the
-  Analyst key again. A token CoinGecko leaves out of its answer is asked again later, never counted as gone (CoinGecko
-  answers a gone token with its drained pools). Once a day it reads each offered pack's listing from Collector Crypt
-  (one page every two seconds).
-- **One coin** (`src/server/packOrPump/coinRange.ts`, `src/server/coinRangeRoute.ts`): chips for the coins of
-  CoinGecko's trending Solana pools and an address field set the pack beside one coin (`?coin=<mint>` on the screen's address). `GET /api/coins/<mint>/range`
-  reads the token with its top pools, takes the deepest, reads its last 721 hourly candles in dollars (the newest is the hour still open, never measured) and measures
-  every hold of 72 hours: in at an hour's close, out at the close 72 hours later, an hour with no trade keeping the last
-  close. It answers the worst, the middle and the best, how many holds and how many hours they came from (under 720: the
-  screen says how many days), or `too-new` under 78 hours (fewer than six holds, no figures), `unknown` (CoinGecko knows
-  no token there), `no-pool`; CoinGecko down is a 503 with its own sentence. A range is kept an hour (an address with no coin
-  or no pool ten minutes), each visitor is limited to 10 range reads a minute like the token verdicts, and the edge
-  shares both answers. `GET /api/coins/trending` (kept ten minutes) offers only coins it can measure: one per coin, a
-  pool open at least 79 hours, at most ten measured (each kept like any range), the first six that are, each answered
-  with its range so a chip draws at once. The pack side adds its top pull (`best`). Moving between packs and coins
-  changes the address in place (`history.replaceState`), never the screen; with a server up,
-  `BASE_URL=<server> node scripts/check-pack-or-pump-moves.mjs` checks that at 1440x900 and 390x844. From 1024 px wide
-  the screen sets the pack and every trending coin in one table (`CoinTable`: worst, typical and best for the pack's
-  price, a strip per row on one scale, Rip in the pack's row, a pasted coin that is not trending first among the coins);
-  a coin's row is the link that compares it, and its full comparison follows the table. A phone keeps the chips. On mainnet,
-  a compared coin the wallet holds with a "can pay" verdict makes Rip open the token sheet on it, paying the whole pack.
-- **The server** that holds the board answers `GET /api/pack-or-pump` from `PACK_OR_PUMP_FILE`; the Worker passes the route
-  to it. The board is dated at CoinGecko's last answer: over 26 hours old it is shown as stale with its date. No board,
-  or under 30 coins, shows the pack side alone.
-
-The screen never says a pack is safer: both are bets, and a pack has a floor. CoinGecko's attribution is the same lockup
-as below.
-
 ## Rip with a token you hold (ticket 112, mainnet only)
 
 A Player whose USDC is short of a Pack's price still sees **Rip · $25** (Ailton, 2026-12-02: the button always says Rip), with

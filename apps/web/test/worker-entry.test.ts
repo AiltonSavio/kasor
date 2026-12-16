@@ -80,9 +80,9 @@ describe("the Worker's front door", () => {
     expect(later[0]?.request.headers.get(VISITOR_HEADER)).toBeNull();
   });
 
-  it("passes the pack, Purchase, Pack Split, checkout and Pack or Pump routes to the server that owns their records", async () => {
+  it("passes the pack, Purchase, Pack Split and checkout routes to the server that owns their records", async () => {
     const { f, seen } = front();
-    for (const path of [
+    const originPaths = [
       "/api/cc/generatePack",
       "/api/purchases",
       "/api/purchases/12",
@@ -91,26 +91,12 @@ describe("the Worker's front door", () => {
       "/api/split/list",
       "/api/checkout/sessions",
       "/api/checkout/sessions/0123/result",
-      "/api/pack-or-pump",
-    ])
-      await serve(get(path), f);
+    ];
+    for (const path of originPaths) await serve(get(path), f);
     await serve(get("/api/packs"), f);
     await serve(get("/api/purchasesx"), f);
     await serve(get("/"), f);
-    expect(seen.map((s) => s.by)).toEqual([
-      "origin",
-      "origin",
-      "origin",
-      "origin",
-      "origin",
-      "origin",
-      "origin",
-      "origin",
-      "origin",
-      "app",
-      "app",
-      "app",
-    ]);
+    expect(seen.map((s) => s.by)).toEqual([...originPaths.map(() => "origin"), "app", "app", "app"]);
     expect(seen[0]?.request.headers.get(VISITOR_HEADER)).toBe("203.0.113.7");
   });
 
