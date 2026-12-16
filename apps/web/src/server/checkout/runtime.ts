@@ -13,6 +13,7 @@ import { effectiveHold, HOLD_MS, type PurchaseStore } from "@/server/purchases/s
 import { openCommunity } from "@/server/tokenPack/community";
 import { packsOnSale } from "@/server/tokenPack/runtime";
 import { vaultApi } from "@/server/vaultApi";
+import { runningSaleAllowance } from "../saleAllowanceRuntime";
 import { type CheckoutApp, readAppsFile } from "./apps";
 import { createDemoRoutes } from "./demo";
 import { settleAttempt } from "./issuedTransaction";
@@ -101,6 +102,7 @@ function jupiterSwaps(rpc: Rpc, env: NodeJS.ProcessEnv): CheckoutSwaps {
     network: NETWORK,
     rpc,
     saleTable: env.SALE_LOOKUP_TABLE,
+    salePaused: (price) => runningSaleAllowance(env).pauses(price),
     buybackQuote: async (seller, card) => {
       const res = await vaultApi()("/api/buyback", {
         method: "POST",

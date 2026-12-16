@@ -1,8 +1,10 @@
 import { type Address, address, getTransactionDecoder } from "@solana/kit";
 import { NETWORKS, type Network } from "@/lib/config";
 import { parseLookupTable } from "@/lib/lookupTable";
+import { SALES_PAUSED } from "@/lib/salePaused";
 import { parseSaleQuote, type SaleSwapDeps, SaleSwapUnfit, saleSwapBytes } from "@/lib/saleSwap";
-import { quoteBuy, swapInstructions } from "@/lib/tokenSwap";
+import { quoteBuy, SwapRefused, swapInstructions } from "@/lib/tokenSwap";
+import type { SalePaused } from "../saleAllowance";
 import { type SolCheck, SolCheckFailed } from "./issueFunds";
 import type { CheckoutSwaps } from "./routes";
 
@@ -21,6 +23,8 @@ export type SaleIssueDeps = {
   /** The swap behind the sale: Jupiter's on mainnet unless a rehearsal names its own. */
   swap?: Pick<SaleSwapDeps, "swapNetwork" | "quoteBuy" | "swapInstructions">;
   build?: typeof saleSwapBytes;
+  /** Whether the buyback's allowance cannot pay a sale at this price now (`saleAllowance`'s `pauses`). */
+  salePaused?: SalePaused;
   log?: (line: Record<string, unknown>) => void;
 };
 
@@ -98,6 +102,7 @@ export function saleIssuer(deps: SaleIssueDeps) {
       { card: address(card), seller: address(wallet), mint },
       mint === NETWORKS[network].usdcMint ? usdc : chain,
     );
+    if (await deps.salePaused?.(built.sale)) throw new SwapRefused(SALES_PAUSED);
     const wire = Buffer.from(built.bytes).toString("base64");
     const [fee, run] = await Promise.all([
       rpc<{ value: number | null }>("getFeeForMessage", [
