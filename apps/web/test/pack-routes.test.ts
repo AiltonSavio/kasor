@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SALES_PAUSED } from "@/lib/salePaused";
 import { createPackRoutes } from "@/server/purchases/routes";
 import type { PurchaseService, Reply } from "@/server/purchases/service";
 import { vaultApi } from "@/server/vaultApi";
@@ -30,6 +31,8 @@ function setup(
     upstream?: (url: string, body: string) => Response | Promise<Response>;
     reserveReply?: Reply;
     checkout?: "off" | CheckoutGate;
+    /** What the buyback's allowance reads as: absent, this server reads none. */
+    allowance?: bigint | "unknown";
   } = {},
 ) {
   const calls: Call[] = [];
@@ -62,6 +65,12 @@ function setup(
   } as unknown as PurchaseService;
   const bound: { ref: unknown; wallet: string; purchaseId: string }[] = [];
   const routes = createPackRoutes({
+    ...(options.allowance === undefined
+      ? {}
+      : {
+          salePaused: async (price: bigint) =>
+            options.allowance !== "unknown" && price > (options.allowance as bigint),
+        }),
     bindReferral: (input) => bound.push(input),
     checkout:
       options.checkout === undefined
@@ -381,6 +390,56 @@ describe("sales and Quotes through the same proxy", () => {
       url: "https://cc.example/api/buyback/available/bulk",
       body: '{"nfts":["Card"]}',
     });
+  });
+
+  it("marks each Card the buyback's allowance cannot pay as paused, and leaves the rest as Collector Crypt sent them", async () => {
+    const results = {
+      results: [
+        { nftAddress: "Cheap", available: true, amount: 40_000_000 },
+        { nftAddress: "Dear", available: true, amount: "40000001" },
+        { nftAddress: "Gone", available: false },
+      ],
+    };
+    const { routes } = setup({
+      allowance: 40_000_000n,
+      upstream: () => new Response(JSON.stringify(results), { status: 200 }),
+    });
+    const res = await routes.cc("buyback/available/bulk", post('{"nftAddresses":["Cheap","Dear","Gone"]}'));
+    expect(await res.json()).toEqual({
+      results: [
+        { nftAddress: "Cheap", available: true, amount: 40_000_000 },
+        { nftAddress: "Dear", available: true, amount: "40000001", salePaused: true },
+        { nftAddress: "Gone", available: false },
+      ],
+    });
+    const unknown = setup({
+      allowance: "unknown",
+      upstream: () => new Response(JSON.stringify(results), { status: 200 }),
+    });
+    const unread = await unknown.routes.cc("buyback/available/bulk", post("{}"));
+    expect(await unread.json()).toEqual(results);
+  });
+
+  it("refuses a holder's sale the allowance cannot pay, and still hands out a Custody Quote", async () => {
+    const sale = { success: true, serializedTransaction: "AAAA", refundAmount: "40000001" };
+    const { routes } = setup({
+      allowance: 40_000_000n,
+      upstream: () => new Response(JSON.stringify(sale), { status: 200 }),
+    });
+    const refused = await routes.cc("buyback", post({ playerAddress: "Ana", nftAddress: "Dear" }));
+    expect(refused.status).toBe(503);
+    expect(await refused.json()).toEqual({ code: "SALES_PAUSED", error: SALES_PAUSED });
+    const custody = await routes.cc(
+      "buyback",
+      post({ playerAddress: "Custody", nftAddress: "Dear", sellerProgram: "kasor" }),
+    );
+    expect(custody.status).toBe(200);
+    const affordable = setup({
+      allowance: 40_000_001n,
+      upstream: () => new Response(JSON.stringify(sale), { status: 200 }),
+    });
+    const paid = await affordable.routes.cc("buyback", post({ playerAddress: "Ana", nftAddress: "Dear" }));
+    expect(await paid.json()).toEqual(sale);
   });
 
   it("forwards a signed sale only when this server issued it and every signature verifies", async () => {

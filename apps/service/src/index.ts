@@ -1,4 +1,5 @@
 export { createAttestorAlerts } from "./alerts";
+export { readTokenAllowance } from "./allowance";
 export {
   type AttestDeps,
   type AttestOutcome,
