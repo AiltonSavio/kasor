@@ -47,21 +47,6 @@ const KEPT: Record<string, string> = {
   "src/components/SplitCard.tsx":
     "Pack Split will be embedded in the token product (decided 2026-12-15); its link gains the token context then",
   "src/lib/loanModel/fixtures.ts": "in-memory ports and clock for Loan model tests",
-  "src/lib/pm/fixtureMarkets.ts": "prediction market fixtures for dev screens and tests",
-  "src/lib/pm/operate.ts": "market operator in scripts/pm-operator.ts",
-  "src/lib/pm/rpc.ts": "market operator in scripts/pm-operator.ts",
-  "src/lib/pm/sources.ts": "market operator in scripts/pm-operator.ts",
-  "src/server/pm-funds.ts": "market operator in scripts/pm-operator.ts",
-  "src/lib/pm/pending.ts": "goes with prediction markets",
-  "src/lib/predict/client.ts": "goes with prediction markets",
-  "src/lib/predict/figures.ts": "goes with prediction markets",
-  "src/lib/predict/livePrices.ts": "goes with prediction markets",
-  "src/lib/predict/orderCheck.ts": "goes with prediction markets",
-  "src/lib/predict/outcome.ts": "goes with prediction markets",
-  "src/lib/predict/question.ts": "goes with prediction markets",
-  "src/lib/predict/terms.ts": "goes with prediction markets",
-  "src/lib/predict/words.ts": "goes with prediction markets",
-  "src/lib/predict/recover.ts": "goes with prediction markets",
   "src/server/referrals/totals.ts": "operator report in scripts/referrals-report.ts",
 };
 

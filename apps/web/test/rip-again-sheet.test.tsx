@@ -151,7 +151,7 @@ describe("Rip again on the Borrow sheet", () => {
   });
 
   it("where no kind of trade is offered, Rip again is the whole sheet, with no switch, and says trading is not offered", async () => {
-    hidden.now = ["perps", "predictions"];
+    hidden.now = ["perps"];
     await show({ walletUsdc: usdc(40) });
     expect(text()).not.toMatch(/Perps|Predictions/);
     expect(text()).toContain("Borrowing to trade is not offered in your country.");

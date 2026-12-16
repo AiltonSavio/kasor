@@ -1,5 +1,4 @@
 import { type AttestInput, attestDraw } from "@/server/attestor";
-import { hiddenFrom } from "@/server/country";
 import { limitMessage, sharedLimiter } from "@/server/limiter";
 import { bindAttestedDraw } from "@/server/referrals/bindAttested";
 import { visitorAddress } from "@/server/visitor";
@@ -43,17 +42,6 @@ export async function POST(request: Request) {
       },
       { status: 422 },
     );
-  if (input.swap && hiddenFrom(request).includes("predictions")) {
-    return Response.json(
-      {
-        ok: false,
-        kind: "refused",
-        reason: "predictions-not-offered",
-        message: "Prediction markets are not offered where you are.",
-      },
-      { status: 422 },
-    );
-  }
   const byPlayer = await perPlayer.hit(String(input.player));
   if (!byPlayer.ok) return refused(byPlayer.retryAfterSecs);
   const result = await attestDraw(input as AttestInput);

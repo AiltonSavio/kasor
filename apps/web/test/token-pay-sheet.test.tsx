@@ -1,9 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AnyTokenLine, type Purpose, TokenPaySheet } from "../src/components/TokenPaySheet";
-import { showsNeverShown } from "../src/lib/playerWords";
 import { type SheetState, SWAP_FAILED, SWAP_UNKNOWN } from "../src/lib/tokenPay";
 import { SEAT_STATES, STATES } from "./fixtures/token-pay";
+import { showsNeverShown } from "./helpers/playerWords";
 
 const render = (state: SheetState, purpose: Purpose = "pack", payable = true, swaps = true) =>
   renderToStaticMarkup(

@@ -20,7 +20,6 @@ export function fixtureAnswer(url: string, packs: Pack[], body?: string): Fixtur
   if (/^\/api\/packs\/[^/]+$/.test(pathname)) return { json: { items: [] } };
   if (pathname === "/api/split/prices") return { json: { questions: [] } };
   if (pathname === "/api/split/list") return { json: { splits: [] } };
-  if (pathname === "/api/pm/markets") return { json: { markets: [] } };
   if (pathname === "/api/purchases") {
     const json = {
       network: searchParams.get("network"),

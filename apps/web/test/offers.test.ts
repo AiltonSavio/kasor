@@ -9,23 +9,19 @@ const page = (hide: string | null) => ({ getAttribute: () => hide });
 
 describe("what a page hides", () => {
   it("on devnet is read from the mark the Worker left on the page", () => {
-    expect(hiddenOn("devnet", page("predictions"))).toEqual(["predictions"]);
     expect(hiddenOn("devnet", page(null))).toEqual([]);
     expect(hiddenOn("devnet", page("perps"))).toEqual(["perps"]);
     expect(hiddenOn("devnet", page("something-else"))).toEqual([]);
     expect(hiddenOn("devnet", undefined)).toEqual([]);
   });
 
-  it("on mainnet always holds prediction markets, with the country's mark beside them", () => {
-    expect(hiddenOn("mainnet", page(null))).toEqual(["predictions"]);
-    expect(hiddenOn("mainnet", page("predictions"))).toEqual(["predictions"]);
-    expect(hiddenOn("mainnet", page("perps"))).toEqual(["predictions", "perps"]);
+  it("on mainnet uses the country mark alone", () => {
+    expect(hiddenOn("mainnet", page(null))).toEqual([]);
+    expect(hiddenOn("mainnet", page("perps"))).toEqual(["perps"]);
   });
 });
 
-describe("where prediction markets are hidden", () => {
-  const hidden = ["predictions"] as const;
-
+describe("where perps trades are offered", () => {
   it("the navigation has no Predictions destination", () => {
     expect(navItems("/").map((i) => i.label)).toEqual(["Packs", "Your Cards", "Your tokens"]);
   });
@@ -37,9 +33,8 @@ describe("where prediction markets are hidden", () => {
   });
 
   it("the Borrow sheet offers Perps only, whatever the address asked for", () => {
-    expect(ticketKinds([...hidden])).toEqual(["perps"]);
     expect(ticketKinds([])).toEqual(["perps"]);
-    expect(offeredSelection(defaultPerps, [...hidden])).toBe(defaultPerps);
+    expect(offeredSelection(defaultPerps, [])).toBe(defaultPerps);
   });
 });
 
@@ -59,7 +54,7 @@ describe("where perps trades are hidden", () => {
 });
 
 describe("where no kind of trade is left (Canada and the UK on mainnet)", () => {
-  const none = ["perps", "predictions"] as const;
+  const none = ["perps"] as const;
 
   it("the Borrow sheet opens on Rip again, whatever trade the address asked for", () => {
     expect(ticketKinds([...none])).toEqual([]);
@@ -74,8 +69,6 @@ describe("where no kind of trade is left (Canada and the UK on mainnet)", () => 
 describe("what the Card's Borrow button says it is for", () => {
   it("names each use left to the visitor, Rip again always last", () => {
     expect(borrowUses([])).toBe("to trade or rip again");
-    expect(borrowUses(["predictions"])).toBe("to trade or rip again");
     expect(borrowUses(["perps"])).toBe("to rip again");
-    expect(borrowUses(["perps", "predictions"])).toBe("to rip again");
   });
 });

@@ -7,19 +7,13 @@ import { address } from "@solana/kit";
 import { notFound, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, use, useEffect, useState } from "react";
 import { Editor } from "@/app/token-pack/preview/Editor";
-import { BetSheet } from "@/components/BetSheet";
 import { Button } from "@/components/Button";
 import { NoCards } from "@/components/CardsScreen";
 import { EmptyCards, SoldHistoryChip } from "@/components/EmptyCards";
 import { HeldCard } from "@/components/HeldCard";
-import { MarketPanel } from "@/components/MarketPanel";
-import { MarketView } from "@/components/MarketScreen";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { PackArt } from "@/components/PackArt";
 import { PendingPacks } from "@/components/PendingPacks";
-import { PositionCard } from "@/components/PositionCard";
-import { PositionGroups, YourPositions } from "@/components/PositionsScreen";
-import { MarketFeed, PredictionsHead, type PredictionsView } from "@/components/PredictionsBoard";
 import { useRip } from "@/components/RipProvider";
 import { SaleConfirm } from "@/components/SaleConfirm";
 import { ShareCardButton } from "@/components/ShareCardButton";
@@ -35,10 +29,6 @@ import { emptyCardsInvite } from "@/lib/emptyCards";
 import type { Reveal } from "@/lib/flow";
 import type { SoldRecord } from "@/lib/history";
 import { accentFor, CATEGORIES, categoryOf, MIXED, type Pack, packName } from "@/lib/packs";
-import { LIST_MARKETS, PM_NOW } from "@/lib/pm/fixtureMarkets";
-import { historyOf, type Trade } from "@/lib/pm/history";
-import { yesPrice } from "@/lib/pm/market";
-import { buildTitle } from "@/lib/pm/rules";
 import { POUCH_PRICES } from "@/lib/pouches";
 import { SCENE_CATEGORIES } from "@/lib/pouchFace";
 import { saleOffer } from "@/lib/sale";
@@ -137,180 +127,6 @@ function ownedInEveryState(now: Date): OwnedRow[] {
       windowEndsAt: after(-3600),
     },
   ];
-}
-
-const FIXTURE_POSITIONS = [
-  {
-    market: "fixture-280",
-    title: buildTitle({ kind: "count", day: "2026-11-26", threshold: 280 }),
-    side: "yes" as const,
-    winner: 1,
-    read: {
-      title: "Packs bought on 2026-11-26 UTC: more than 280?",
-      amount: 24_390_000,
-      worth: 24_390_000,
-      winner: 1,
-      end: PM_NOW - 3600,
-    },
-  },
-  {
-    market: "fixture-300",
-    title: buildTitle({ kind: "count", day: "2026-11-27", threshold: 300 }),
-    side: "no" as const,
-    winner: 0,
-    read: {
-      title: "Packs bought on 2026-11-27 UTC: more than 300?",
-      amount: 16_950_000,
-      worth: 3_220_000,
-      winner: 0,
-      end: PM_NOW + 12 * 3600,
-    },
-  },
-  {
-    market: "fixture-250k",
-    title: buildTitle({ kind: "volume", day: "2026-11-27", threshold: 250000 }),
-    side: "yes" as const,
-    winner: 0,
-    loan: { card: reveal.card.address, loanNumber: 2n },
-    read: {
-      title: "Pack sales on 2026-11-27 UTC above $250000?",
-      amount: 17_030_000,
-      worth: 9_060_000,
-      winner: 0,
-      end: PM_NOW + 11 * 3600 + 46 * 60,
-    },
-  },
-];
-
-function FixturePositionCard({
-  position,
-  lead,
-}: {
-  position: (typeof FIXTURE_POSITIONS)[number];
-  lead?: boolean;
-}) {
-  return (
-    <PositionCard
-      key={position.market}
-      market={position.market}
-      title={position.title}
-      side={position.side}
-      now={PM_NOW}
-      read={position.read}
-      busy={false}
-      canClaim
-      onClaim={() => {}}
-      loan={"loan" in position ? position.loan : undefined}
-      lead={lead}
-    />
-  );
-}
-
-function FixtureYourBet({ only }: { only: string }) {
-  const rows = FIXTURE_POSITIONS.filter((r) => r.market === only);
-  if (rows.length === 0) return null;
-  return (
-    <section className="pos-section" aria-labelledby="pos-heading">
-      <h2 id="pos-heading" className="predict-heading">
-        Your bet
-      </h2>
-      <ul className="pb-list pos-list">
-        {rows.map((r) => (
-          <FixturePositionCard key={r.market} position={r} />
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function PredictionsFixture({ opened }: { opened: PredictionsView }) {
-  const [view, setView] = useState(opened);
-  return (
-    <div className="page">
-      <SiteHeader />
-      <main className="cards-screen predictions-screen">
-        <PredictionsHead view={view} positions={opened === "positions" ? 2 : undefined} onView={setView} />
-        {view === "markets" ? (
-          <MarketFeed fixture={{ markets: LIST_MARKETS, now: PM_NOW }} />
-        ) : opened === "markets" ? (
-          <YourPositions owner={undefined} restoring={false} holdings={undefined} connect={() => {}} />
-        ) : (
-          <PositionGroups
-            held={FIXTURE_POSITIONS}
-            card={(p, lead) => <FixturePositionCard key={p.market} position={p} lead={lead} />}
-          />
-        )}
-      </main>
-    </div>
-  );
-}
-
-const FIXTURE_TRADES: Trade[] = [
-  [-10_800, "yes", 5_000_000, 0.53, "7xKpQ2b7M1aT8yW3cVnR5dS9fG4hJ6kL0pZx3mQa"],
-  [-9_000, "yes", 12_000_000, 0.6, "RghiL4nB8vC2xZ5mQ1wE7rT3yU9iO6pAs0dFAidu"],
-  [-7_200, "no", 8_000_000, 0.55, "9mNBq3Lk7Jh2Gf5Ds8Ap1Zx4Cv6Bn0Mq9Wr3eZ1k"],
-  [-5_400, "yes", 15_000_000, 0.66, "7xKpQ2b7M1aT8yW3cVnR5dS9fG4hJ6kL0pZx3mQa"],
-  [-3_000, "yes", 10_000_000, 0.73, "4tYu8Io2Pa6Sd3Fg7Hj1Kl5Zx9Cv0Bn4Mq8We2Rr"],
-  [-900, "yes", 6_000_000, 0.79, "RghiL4nB8vC2xZ5mQ1wE7rT3yU9iO6pAs0dFAidu"],
-].map(([dt, side, usdc, yes, trader]) => ({
-  signature: `fixture${dt}`,
-  at: PM_NOW + Number(dt),
-  trader: String(trader),
-  side: side as "yes" | "no",
-  kind: "buy" as const,
-  usdc: Number(usdc),
-  shares: Number(usdc) * 1.4,
-  yes: Number(yes),
-}));
-
-function MarketFixture({ view }: { view: "open" | "sheet" }) {
-  const [sheet, setSheet] = useState<{ side: "yes" | "no"; open: boolean } | undefined>(
-    view === "open" ? undefined : { side: "yes", open: true },
-  );
-  const [panelSide, setPanelSide] = useState<"yes" | "no">("yes");
-  const close = () => setSheet((s) => s && { ...s, open: false });
-  const market = LIST_MARKETS[1];
-  if (!market) return null;
-  const history = historyOf(FIXTURE_TRADES, {
-    start: PM_NOW - 4 * 3600,
-    seed: 0.5,
-    now: { at: PM_NOW, yes: yesPrice(market, PM_NOW) },
-  });
-  const betting = {
-    now: PM_NOW,
-    wallet: true,
-    balance: 48_200_000n,
-    connect: () => {},
-    getUsdc: () => {},
-    onBet: async () => ({ placed: false as const, maybe: false }),
-    onPlaced: close,
-    fundingReading: false,
-  };
-  const state = { kind: "open" as const, market };
-  return (
-    <div className="page">
-      <SiteHeader />
-      <MarketView
-        state={state}
-        now={PM_NOW}
-        others={LIST_MARKETS}
-        onSide={(side) => setSheet({ side, open: true })}
-        history={history}
-        panel={<MarketPanel market={market} side={panelSide} onSide={setPanelSide} {...betting} />}
-        yours={view === "open" ? <FixtureYourBet only={market.market} /> : undefined}
-      />
-      {sheet && (
-        <BetSheet
-          key={sheet.side}
-          open={sheet.open}
-          market={market}
-          side={sheet.side}
-          onClose={close}
-          {...betting}
-        />
-      )}
-    </div>
-  );
 }
 
 export default function Page({ params }: { params: Promise<{ name: string }> }) {
@@ -493,10 +309,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (name === "held") {
     return <HeldCard reveal={otter} busy={false} onBorrow={() => {}} onTakeBack={() => {}} />;
   }
-  if (name === "direct-bets-no-wallet") return <PredictionsFixture opened="markets" />;
-  if (name === "market") return <MarketFixture view="open" />;
-  if (name === "market-sheet") return <MarketFixture view="sheet" />;
-  if (name === "positions") return <PredictionsFixture opened="positions" />;
   if (name === "yours-no-wallet") {
     return (
       <div className="page">

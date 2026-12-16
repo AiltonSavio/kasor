@@ -10,7 +10,6 @@ import { usdcChange } from "../src/lib/claimRead";
 import { SalePriceChanged } from "../src/lib/errorWords";
 import { sellCard } from "../src/lib/flow";
 import { formatOwed, owedToTheCent } from "../src/lib/money";
-import { describeBet } from "../src/lib/predict/words";
 import { SIMULATED_RESULT_LINE, simulatedTicketNote } from "../src/lib/simulated";
 import { buildSections, type PerpRow } from "../src/lib/yoursSections";
 import { factsFromRecords, trustedParts } from "../src/server/cardData";
@@ -208,14 +207,5 @@ describe("a Card's picture never holds its row back", () => {
     expect(await fetchCardImage(URI, { fetch: down as never, storage })).toBeUndefined();
     const up = vi.fn(async () => json({ image: "https://x/y.png" }));
     expect(await fetchCardImage(URI, { fetch: up as never, storage })).toBe("https://x/y.png");
-  });
-});
-
-describe("a simulated bet that has not filled holds no money", () => {
-  it("says so only for a real order", () => {
-    expect(describeBet({ kind: "unfilled" }, null, { simulated: true }).line).toBe(
-      "Your bet is placed and has not filled yet.",
-    );
-    expect(describeBet({ kind: "unfilled" }, null).line).toContain("The money is held for it, not lost.");
   });
 });

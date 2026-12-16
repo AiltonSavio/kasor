@@ -26,29 +26,6 @@ describe("the country blocks", () => {
     });
   });
 
-  it("hide the prediction market choice from a South Korea visitor on mainnet", () => {
-    expect(countryVerdict({ network: "mainnet", country: "KR", pathname: "/" })).toEqual({
-      kind: "serve",
-      hide: ["predictions"],
-    });
-    expect(countryVerdict({ network: "mainnet", country: "KR", pathname: "/api/attest" })).toEqual({
-      kind: "serve",
-      hide: ["predictions"],
-    });
-  });
-
-  it("send a South Korea visitor who asks for a Predictions screen to the first screen", () => {
-    for (const pathname of ["/predictions", "/predictions/7xKX"]) {
-      expect(countryVerdict({ network: "mainnet", country: "KR", pathname })).toEqual({
-        kind: "redirect",
-        to: "/",
-      });
-    }
-    expect(countryVerdict({ network: "mainnet", country: "KR", pathname: "/predictions-x" }).kind).toBe(
-      "serve",
-    );
-  });
-
   it("hide the perps trade from a Canada or United Kingdom visitor on mainnet, and nothing else", () => {
     for (const country of ["CA", "GB"]) {
       for (const pathname of ["/", "/predictions", "/cards", "/api/attest"]) {
@@ -64,13 +41,9 @@ describe("the country blocks", () => {
     }
   });
 
-  it("leave South Korea's sandbox, every other country and an unknown country alone", () => {
-    expect(countryVerdict({ network: "devnet", country: "KR", pathname: "/predictions" })).toEqual({
-      kind: "serve",
-      hide: [],
-    });
-    for (const country of ["BR", "DE", "XX", "T1", undefined]) {
-      expect(countryVerdict({ network: "mainnet", country, pathname: "/predictions" })).toEqual({
+  it("serve other countries and unknown visitors", () => {
+    for (const country of ["KR", "BR", "DE", "XX", "T1", undefined]) {
+      expect(countryVerdict({ network: "mainnet", country, pathname: "/cards" })).toEqual({
         kind: "serve",
         hide: [],
       });

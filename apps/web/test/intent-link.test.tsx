@@ -2,15 +2,15 @@
 
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { TabBar } from "../src/components/Navigation";
 import { SiteFooter } from "../src/components/SiteFooter";
 import { SiteHeader } from "../src/components/SiteHeader";
+import { createRoot } from "./helpers/dataRoot";
 
 const router = vi.hoisted(() => ({ prefetch: vi.fn() }));
 const linkProps = vi.hoisted(() => [] as { href: string; prefetch?: boolean | null }[]);
-vi.mock("next/navigation", () => ({ usePathname: () => "/predictions" }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/terms" }));
 vi.mock("next/link", () => ({
   default: ({
     href,

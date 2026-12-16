@@ -37,24 +37,14 @@ async function labels() {
 }
 
 describe("the navigation on a page the Worker marked", () => {
-  it("omits Predictions before and after hydration", async () => {
-    document.documentElement.setAttribute("data-hide", "predictions");
+  it("keeps the same destinations before and after hydration when perps are hidden", async () => {
+    document.documentElement.setAttribute("data-hide", "perps");
     const { server, shown } = await labels();
-    expect(server).not.toContain("Predictions");
+    expect(server).toContain("Your Cards");
     expect(shown).toEqual(["Packs", "Your Cards", "Your tokens"]);
   });
 
-  it("omits Predictions on a page with no mark", async () => {
+  it("has the same destinations on a page with no mark", async () => {
     expect((await labels()).shown).toEqual(["Packs", "Your Cards", "Your tokens"]);
-  });
-});
-
-describe("the stylesheet", () => {
-  it("hides the marked page's links to Predictions and its markets before the app has run", async () => {
-    const { readFileSync } = await import("node:fs");
-    const css = readFileSync(`${process.cwd()}/src/app/globals.css`, "utf8");
-    expect(css).toMatch(
-      /html\[data-hide~="predictions"\] a\[href="\/predictions"\],\s*html\[data-hide~="predictions"\] \.home-markets \{\s*display: none;/,
-    );
   });
 });

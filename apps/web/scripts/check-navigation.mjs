@@ -5,7 +5,7 @@ import { openTab, startChromium, STORIES_SEEN } from "./cdp.mjs";
 const base = process.env.BASE_URL ?? "http://localhost:3112";
 const browser = await startChromium({ name: "navigation" });
 try {
-  for (const hidden of ["", "predictions"]) {
+  for (const hidden of ["", "perps"]) {
     const tab = await openTab(browser.cdpUrl, "about:blank");
     const { send, js, waitFor } = tab;
     await send("Page.addScriptToEvaluateOnNewDocument", {
@@ -20,11 +20,11 @@ try {
       await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 900 });
       const nav = width < 900 ? ".tabbar" : ".header-nav";
       const links = `[...document.querySelectorAll('${nav} a')]`;
-      const positions = `location.pathname === '/predictions/positions' && document.body.innerText.includes('Connect a wallet to see your positions')`;
+      const home = `location.pathname === "/" && ${links}[0]?.ariaCurrent === "page"`;
       await send("Page.navigate", { url: base + "/predictions/positions" });
-      assert(await waitFor(positions), "positions bookmark");
+      assert(await waitFor(home), "positions bookmark redirects to Discovery");
       assert.equal(await js('document.documentElement.getAttribute("data-hide")'), hidden);
-      assert.deepEqual(await js(`${links}.map(a => [a.pathname, a.ariaCurrent, a.checkVisibility()])`), [["/", null, true], ["/cards", null, true], ["/token-pack/pages", null, true]]);
+      assert.deepEqual(await js(`${links}.map(a => [a.pathname, a.ariaCurrent, a.checkVisibility()])`), [["/", "page", true], ["/cards", null, true], ["/token-pack/pages", null, true]]);
       if (width < 900) {
         assert.deepEqual(await js(`${links}.map(a => a.getBoundingClientRect().width)`), [width / 3, width / 3, width / 3]);
       }
@@ -35,7 +35,7 @@ try {
       await js("document.activeElement.click()");
       assert(await waitFor(`location.pathname === '/cards' && ${links}[1]?.ariaCurrent === 'page'`), "Your Cards");
       await js("history.back()");
-      assert(await waitFor(`${positions} && ${links}.every(a => !a.ariaCurrent)`), "Back to positions");
+      assert(await waitFor(home), "Back to Discovery");
       await send("Page.navigate", { url: base + "/" });
       assert(await waitFor(`document.querySelector('#tk-q') && ${links}[0]?.ariaCurrent === 'page'`), "Packs");
       assert.equal(await js('document.querySelectorAll(".home-markets, a[href=\'/predictions\']").length'), 0);

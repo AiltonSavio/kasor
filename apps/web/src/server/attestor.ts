@@ -18,7 +18,6 @@ import {
 import { type Address, address } from "@solana/kit";
 import type { CustodyQuote } from "@/lib/cc";
 import { NET, serverRpcUrl } from "@/lib/config";
-import type { SwapAsk } from "@/lib/pm/bundle";
 import { createAttestorDeps, createPreflightDeps } from "./attestor-deps";
 import { definiteCache } from "./definiteCache";
 import { type KeySource, keySource, signerOf } from "./serverKey";
@@ -34,7 +33,7 @@ export type AttestInput = {
   maxFee: string;
   minDeadline: string;
   email?: string;
-  swap?: SwapAsk;
+  swap?: { market: string; side: "yes" | "no"; minOutput: string };
   split?: { split: string; answer: number };
 };
 

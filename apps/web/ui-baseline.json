@@ -203,15 +203,6 @@
       "waitFor": ".sold-sale"
     },
     {
-      "name": "positions",
-      "path": "/dev/screens/positions",
-      "waitFor": ".pos-card"
-    },
-    {
-      "name": "market",
-      "path": "/dev/screens/market"
-    },
-    {
       "name": "card-live",
       "path": "/dev/forfeit/live"
     },

@@ -54,7 +54,6 @@ export async function serve(request: Request, front: Front): Promise<Response> {
   if (url.pathname.startsWith("/api/internal/")) return new Response(null, { status: 404 });
   const verdict = countryVerdict({ network: front.network, country: front.country, pathname: url.pathname });
   if (verdict.kind === "refuse") return refusal(url.pathname, verdict.sentence);
-  if (verdict.kind === "redirect") return Response.redirect(new URL(verdict.to, url).href, 302);
 
   const headers = new Headers(request.headers);
   headers.delete(VISITOR_HEADER);

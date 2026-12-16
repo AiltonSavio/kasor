@@ -18,9 +18,6 @@ const THE_FORMATTER = "src/lib/tokenAmount.ts";
 /** A figure with no ticker beside it, in a row its token's mark and ticker already name: the pay sheet's wallet list. */
 const FIGURE_ALONE = '<span className="tp-amount">{tokenFigure(';
 
-/** The market operator's log of what its wallet holds: read in a terminal, never drawn on a screen. */
-const NOT_A_SCREEN = ["src/server/pm-funds.ts"];
-
 /** Files still going around the component, each with what clears it. Empty once they are cleared. */
 const KEPT: { file: string; why: string }[] = [];
 
@@ -45,7 +42,7 @@ describe("an amount of a token is shown through TokenAmount", () => {
   const kept = KEPT.map((k) => k.file);
 
   it("no source writes a ticker after a figure", () => {
-    expect(hits(FIGURE_THEN_TICKER, [...NOT_A_SCREEN, ...kept])).toEqual([]);
+    expect(hits(FIGURE_THEN_TICKER, kept)).toEqual([]);
   });
 
   it("only the component formats a token figure", () => {

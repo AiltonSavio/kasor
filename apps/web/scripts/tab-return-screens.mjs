@@ -16,8 +16,6 @@ export const TAB_RETURN_SCREENS = [
   { page: "token-pack/pages/page.tsx", name: "Your tokens", path: () => "/token-pack/pages" },
   { page: "tokens/page.tsx", name: "token finder", path: () => "/tokens" },
   { page: "packs/[code]/pack-or-pump/page.tsx", name: "Pack comparison redirect", path: (w) => `/packs/${w.code}/pack-or-pump` },
-  { page: "predictions/page.tsx", name: "Predictions", path: () => "/predictions" },
-  { page: "predictions/positions/page.tsx", name: "Your positions", path: () => "/predictions/positions" },
   { page: "terms/page.tsx", name: "Terms", path: () => "/terms" },
 ];
 
@@ -28,7 +26,7 @@ export const NOT_RETURNED_TO = {
   "cards/[card]/trade/page.tsx": "the trade ticket of a Card that can borrow; Borrow is off on the token path",
   "packs/[code]/split/page.tsx": "Pack Split runs only on the server that holds its key",
   "splits/[address]/page.tsx": "Pack Split runs only on the server that holds its key",
-  "predictions/[market]/page.tsx": "a bettable market exists only between 00:00 and 12:00 UTC",
+  "predictions/[[...path]]/page.tsx": "redirects to Discovery",
   "token-pack/[id]/page.tsx": "a published creator page, which needs the creator's approval on the server",
   "checkout/page.tsx": "another app's window, opened by a registered app's session",
   "developers/checkout/page.tsx": "documentation, drawn from the server with no read",

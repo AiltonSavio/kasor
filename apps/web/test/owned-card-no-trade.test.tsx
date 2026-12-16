@@ -7,7 +7,7 @@ import { fakePorts } from "./helpers/borrow-ports";
 import { createRoot, type Root } from "./helpers/dataRoot";
 import { navigate, RoutedOwnedCard } from "./helpers/routed-owned-card";
 
-vi.mock("../src/components/useHidden", () => ({ useHidden: () => ["predictions", "perps"] }));
+vi.mock("../src/components/useHidden", () => ({ useHidden: () => ["perps"] }));
 vi.mock("../src/lib/data/purchases", () => ({
   usePurchases: () => ({ purchases: [{ card: { address: REVEAL.card.address, final: true } }] }),
 }));
@@ -88,7 +88,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("where neither perps nor prediction markets are offered, the Card still offers Borrow, to rip again", async () => {
+it("where perps are unavailable, the Card still offers Borrow, to rip again", async () => {
   navigate("/");
   await show();
   const buttons = [...document.querySelectorAll("button")].map((b) => b.textContent ?? "");
@@ -99,8 +99,8 @@ it("where neither perps nor prediction markets are offered, the Card still offer
   expect(document.body.textContent).not.toContain("Borrowing to trade is not offered in your country.");
 });
 
-it("where neither is offered, an address that asks for a trade opens the Borrow sheet, which offers Rip again", async () => {
-  navigate("/cards/Shanks/trade?tab=predictions");
+it("where perps are unavailable, an address that asks for a trade opens the Borrow sheet, which offers Rip again", async () => {
+  navigate("/cards/Shanks/trade?tab=perps");
   await show();
   expect(document.body.textContent).toContain("the Borrow sheet");
 });

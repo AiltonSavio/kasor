@@ -9,7 +9,3 @@ export const NEVER_SHOWN: readonly RegExp[] = [
 export function showsNeverShown(text: string): boolean {
   return NEVER_SHOWN.some((word) => word.test(text));
 }
-
-export function feedText(text: string): string {
-  return text.replace(/\bdraw\b/gi, (w) => (w === w.toUpperCase() ? "TIE" : w[0] === "D" ? "Tie" : "tie"));
-}

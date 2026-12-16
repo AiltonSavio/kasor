@@ -17,8 +17,6 @@ import {
   cardPath,
   DEVELOPERS_CHECKOUT,
   HOME,
-  marketPath,
-  PREDICTIONS,
   packPath,
   splitPackPath,
   splitPath,
@@ -50,13 +48,6 @@ describe("every route maps to its tab or to no tab", () => {
       splitPath("abc"),
     ])
       expect(tabOf(path), path).toBe("packs");
-  });
-
-  it("legacy bookmarks leave both tabs unselected", () => {
-    expect(tabOf(PREDICTIONS)).toBeUndefined();
-    expect(tabOf("/predictions/positions")).toBeUndefined();
-    expect(tabOf("/predictions/")).toBeUndefined();
-    expect(tabOf(marketPath("63o6Jd6w2jLgHk97hx2Ly5F8WxpKVt1WfAEEXqv5W3Yp"))).toBeUndefined();
   });
 
   it("Your Cards holds the list, a Card, its trade", () => {
@@ -93,7 +84,6 @@ describe("the current tab is marked", () => {
 
   it("as the page on the tab's own screen, and as the section on a screen under it", () => {
     expect(marks(HOME)).toEqual(["page", undefined, undefined]);
-    expect(marks(PREDICTIONS)).toEqual([undefined, undefined, undefined]);
     expect(marks(CARDS)).toEqual([undefined, "page", undefined]);
     expect(marks(cardPath("abc"))).toEqual([undefined, "true", undefined]);
     expect(marks(packPath("pokemon_50"))).toEqual(["page", undefined, undefined]);
@@ -122,7 +112,6 @@ describe("a tap on a tab", () => {
   it("opens the tab's screen from anywhere else, a screen under the same tab included", () => {
     expect(tap(cardPath("abc"), "cards")).toBe("go");
     expect(tap(CARDS, "packs")).toBe("go");
-    expect(tap(PREDICTIONS, "cards")).toBe("go");
   });
 });
 
@@ -179,17 +168,15 @@ describe("a fixture screen stands in for a real one", () => {
     expect(nav.standIn()).toBeUndefined();
   });
 
-  it("each fixture shows its screen's tab: a pack, the markets, the list, a Card", () => {
+  it("each fixture shows its screen's tab: a pack, the list, a Card", () => {
     const tab = (path: string) => {
       const real = fixtureStandsFor(path);
       return real === undefined ? undefined : tabOf(real);
     };
     expect(tab("/dev/token-page/logo-orange")).toBe("packs");
-    expect(tab("/dev/screens/market-sheet")).toBeUndefined();
     expect(tab("/dev/screens/yours")).toBe("cards");
     expect(tab("/dev/screens/owned")).toBe("cards");
     expect(tab("/dev/forfeit/live")).toBe("cards");
-    expect(tab("/dev/screens/direct-bets-no-wallet")).toBeUndefined();
     expect(tab("/dev/screens/yours-no-wallet")).toBe("cards");
     expect(tab("/dev/screens/split-choose")).toBe("packs");
     expect(tab("/dev/screens/split-filling")).toBe("packs");

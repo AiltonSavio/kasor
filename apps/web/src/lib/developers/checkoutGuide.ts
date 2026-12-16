@@ -28,7 +28,7 @@ const detail = `That's half of Kasor's Pack Fee on every Pack ripped through you
 export const GUIDE = {
   title: "Deposit with a Pack",
   lead: "A player opens a $25 Pack and pulls a graded Card. If they sell it for $31, they can deposit $31 in USDC in your app.",
-  suits: "Apps that earn on what players do after they deposit: perps, games, prediction markets.",
+  suits: "Apps that earn on what players do after they deposit: perps and games.",
   notSuits:
     "Apps that sell a fixed-price item. A player deposits what the Card sold for: often less than the Pack's price, sometimes more.",
   share: `${percentage} ${basis} ${detail}`,

@@ -16,7 +16,6 @@ export type PublicReadsStub = {
   catalogue(): Promise<CatalogueRead & { objectMs?: number }>;
   catalogueBuilt(list: Catalogue): Promise<void>;
   catalogueFailed(): Promise<void>;
-  market(path: string): Promise<Response>;
 };
 export type Namespace<T> = { idFromName(name: string): unknown; get(id: unknown): T };
 export type Bindings = {

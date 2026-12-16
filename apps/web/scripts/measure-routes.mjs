@@ -1,15 +1,12 @@
 // Sample each shared GET on the same ten-minute schedule. Keep errors in the sample.
 import { setTimeout as sleep } from "node:timers/promises";
 
-export async function measureRoutes(origin, market, card, maxMs) {
+export async function measureRoutes(origin, card, maxMs) {
   const machine = "pokemon_25";
   const paths = [
     "/api/packs",
     ...["cards", "pulls"].map((view) => `/api/packs/${machine}?view=${view}`),
     `/api/split/prices?machine=${machine}`,
-    "/api/pm/markets",
-    `/api/pm/markets/${market}`,
-    `/api/pm/markets/${market}/history`,
     `/api/cards/${card}/data`,
     `/api/cards/${card}/picture`,
   ];

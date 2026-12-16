@@ -19,9 +19,6 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
   tokens: "packs",
   token: "packs",
   "token-buy": "packs",
-  predictions: undefined,
-  positions: undefined,
-  market: undefined,
   cards: "cards",
   card: "cards",
   ticket: "cards",
@@ -52,13 +49,7 @@ export function showsSiteChrome(path: string): boolean {
 
 export function showsDevnetFunds(path: string): boolean {
   const route = parseRoute(path).name;
-  return (
-    showsSiteChrome(path) &&
-    route !== "check-wallet" &&
-    route !== "predictions" &&
-    route !== "positions" &&
-    route !== "market"
-  );
+  return showsSiteChrome(path) && route !== "check-wallet";
 }
 
 export type NavItem = Destination & { current: "page" | "true" | undefined };

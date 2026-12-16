@@ -36,13 +36,13 @@ describe("the pieces of direction C", () => {
         onChange={() => undefined}
         options={[
           { value: "perps", label: "Perps" },
-          { value: "predictions", label: "Predictions", disabled: true, note: "Soon" },
+          { value: "rip", label: "Rip again", disabled: true, note: "Soon" },
         ]}
       />,
     );
     expect(html).toContain("<fieldset");
     expect(html).toMatch(/aria-pressed="true"[^>]*>Perps/);
-    expect(html).toMatch(/aria-pressed="false"[^>]*disabled[^>]*>Predictions/);
+    expect(html).toMatch(/aria-pressed="false"[^>]*disabled[^>]*>Rip again/);
     expect(html).toContain("Soon");
   });
 });

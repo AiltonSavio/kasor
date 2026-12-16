@@ -11,75 +11,13 @@ A split link from a published token page includes the token and page context and
 
 A mainnet build has no public RPC to fall back to, because the public endpoint rate-limits a real app's traffic. `next build` and `next start` stop with an error naming `RPC_UPSTREAM_URL` when neither it nor `NEXT_PUBLIC_RPC_URL` is set. Devnet keeps its public endpoint.
 
+The web Attestor reads `NEXT_PUBLIC_PM_CREATOR` and `PM_LOOKUP_TABLE` together when both are set.
+
 ## Terms on mainnet
 
 A mainnet build has no Terms page (it answers 404), and the borrow sheet shows no link to it, until `TERMS_APPROVED` is true in `src/lib/operator.ts` and the operator's name and email are set there. The draft line "Draft: not yet read by the operator." appears only while `TERMS_APPROVED` is false.
 
 To preview the draft on a mainnet build, build with `NEXT_PUBLIC_NETWORK=mainnet NEXT_PUBLIC_TERMS_PREVIEW=1`. Never ship that build.
-
-## Prediction markets
-
-Borrow lists funded, standalone 12–48 hour markets from the wallet in
-`NEXT_PUBLIC_PM_CREATOR`. Set it at build time. The creator signs the result after
-the market closes. Publish the observation time, data source and tie rule before
-opening a market. A winning outcome token claims one unit of market collateral.
-Claims go to the wallet. Repayment and automatic sale keep their own Loan deadline.
-
-Run the following in `apps/web`, with `PM_CREATOR_KEY_FILE` pointing at the
-operator wallet and `PM_LOOKUP_TABLE` at our market table (see below). The
-optional `PM_RPC_URL` must belong to the named cluster. Creation seeds the
-market's reserves in the same transaction, then adds the market to the table: a
-market not in the table takes no bets. Additional funding is optional.
-
-```sh
-node scripts/pm-market.cjs devnet create 24 25 'Will the first finalized slot after close be even?'
-node scripts/pm-market.cjs devnet fund "$MARKET" 5
-```
-
-On devnet, fund the creator with Kasor's devnet USDC. For an independent sponsor
-test, set `PM_SPONSOR_MUSDC=yes` and fund it with sponsor mUSDC instead. The Borrow
-list only offers markets payable with the Loan currency. On mainnet use native
-Circle USDC, substitute `mainnet` in the commands and set
-`PM_AUTHORIZE_MAINNET=yes` for each approved operation.
-
-### The borrow and the bet in one approval (ticket 46)
-
-The Attestor puts the bet in the Draw's own transaction when the web server has
-`PM_LOOKUP_TABLE` (our market table) beside `NEXT_PUBLIC_PM_CREATOR`. The Player
-approves once: if the swap would pay less than the minimum the ticket showed,
-the whole transaction fails and nothing is borrowed. A bet is borrowed for in one
-approval or not at all: without the table, for a market not added to it, or for a
-Card whose Draw leaves no room, the Borrow for that bet is refused with nothing
-borrowed, since nothing on chain could tie a later swap to the Loan. Create the
-table once per cluster and add every market after creating it, from
-`apps/service` with the creator's key:
-
-```sh
-PM_CREATOR_KEY=creator.json pnpm pm-lookup-table devnet create --send
-PM_CREATOR_KEY=creator.json PM_LOOKUP_TABLE=<table> pnpm pm-lookup-table devnet add "$MARKET" --send
-```
-
-Creating a market (`pm-market.cjs create`, or `pm-operator.ts create`) runs `add`
-itself; run it by hand only for a market created before ticket 46. `add` also creates the market's two fee accounts if
-missing. A market's entries are usable from the next finalized slot.
-
-On an open Loan whose market has a result, the Card shows it with one button: a
-win takes the winnings and repays in one transaction; a loss opens the sale
-now, so the change is the Player's the same day.
-
-Budget 25 or 50 USDC for the market's starting reserves and about 0.05 SOL for creation.
-The Player needs SOL for swap fees and token account rent. A separate Player's
-5 USDC purchase sends 0.05 USDC to the creator, 0.05 to the protocol, and 4.90
-into the curve. The creator funds the market's reserves at risk and can lose liquidity when
-the market resolves.
-
-### World preview on devnet
-
-On devnet the Predictions list also shows a few markets World lists (single NBA and NFL games closing within two days, one
-crypto round), marked "World · Simulated". World gives Kasor no key yet, so a bet on one is play money ($100 per wallet, kept
-in the browser) and signs nothing. Prices and results are read from the same market on Polymarket through Jupiter's keyless
-API (`src/server/worldSource.ts`, cached and spaced inside its limit); `src/lib/pm/worldSelect.ts` chooses the markets.
-World's own API later replaces `worldSource.ts` and the chooser it calls. Mainnet shows none of this.
 
 ## Pack Split (ticket 77, devnet only)
 
@@ -111,70 +49,6 @@ On mainnet both the route and the runner stay off. One runner per server key on 
 `~/.local/state/kasor`). Checks on devnet with two funded throwaway keys:
 `scripts/pack-split-devnet.ts` (the whole split from a script, `BASE_URL` to go through a running server) and
 `scripts/check-pack-split.sh` (two browsers: one Player must see Yours and the other Not this time).
-
-## Daily operator workflow
-
-A market's title holds its whole rule, and `src/lib/pm/rules.ts` turns a title back into the rule text, data source and a link to check it (the markets route puts it on each market as `rule`). Two templates exist: pack sales in USD over a UTC day, and packs bought over a UTC day. The data is read by `src/lib/pm/sources.ts`, so the answer is never typed in. The words: a market's outcome is *resolved*; *Settle* is only the Card sale (see `GLOSSARY.md`).
-
-Run in `apps/web` with `PM_CREATOR_KEY_FILE` and `PM_LOOKUP_TABLE` set (mainnet also needs `PM_AUTHORIZE_MAINNET=yes`; mainnet markets wait for ticket 16):
-
-```sh
-# open a market 12 to 24 hours before its data is complete (25 USDC seed by default): a day's market opens between 00:00 and 12:00 UTC of that day
-pnpm exec tsx scripts/pm-operator.ts devnet create volume 2026-12-05 250000
-pnpm exec tsx scripts/pm-operator.ts devnet create count 2026-12-05 3000
-
-# resolve one market, or every closed market of the creator (safe to run from a timer every few minutes)
-pnpm exec tsx scripts/pm-operator.ts devnet resolve "$MARKET"
-pnpm exec tsx scripts/pm-operator.ts devnet resolve-due
-```
-
-- Pack sales and pack counts read Collector Crypt's USDC treasury account (mainnet `D9CEog…uzQZk`, devnet `9ZSgA3…t7Jq`). A pack purchase is a successful transaction with a memo ending in `:open` that raises the account's USDC balance by at least $25, the cheapest pack the app lists (`MIN_PACK_USDC`); a transaction that only names the account, adds nothing, adds dust or pays out (`:buyback`) is not a purchase and is skipped. Sales and count use the same rule. A day is 00:00 to 24:00 UTC by block time, finalized, and "more than" means strictly more. A day holds tens of thousands of transactions on mainnet: the data calls are paced 350 ms apart and retried up to 30 times (waits grow to 15 s), which gets a devnet day through the public endpoint, but a full mainnet day (tens of thousands of `getTransaction` calls) needs `PM_DATA_RPC_URL` set to a dedicated RPC.
-- To check a day by hand: the market's "Check it" link goes to Solscan with that account's USDC transfers for that UTC day asked for (`activity_type=ACTIVITY_SPL_TRANSFER`, `token_address` the USDC mint, `block_time[]` the day's start and end). The exact reproducing query is printed by `resolve`: `getSignaturesForAddress <account>` (finalized, newest first, paged with `before` until a block time before the day starts), keep each transaction without an error whose memo ends in `:open`, then `getTransaction` (jsonParsed, finalized) and compare the account's USDC `postTokenBalances` and `preTokenBalances`; keep the ones that rose by 25 USDC or more.
-- The list shows each market by a short title and category (`src/lib/pm/display.ts`): a template market's come from its template, and `create` prints them. A market no template wrote shows its question cut short unless it has an entry in `SHORT_TITLES_BY_ADDRESS` there; add one when opening such a market (an event market's come from `events.json`). The on-chain question and rule never change.
-- To test a bet and its Claim without waiting a day (devnet only): open a QA market on a day whose data is complete, `create volume <yesterday> <threshold> --qa-minutes 15`, and run the app with `NEXT_PUBLIC_PM_QA_MARKETS=on`, which lets the list, the market's screen and the bet take a market of ten minutes or more. Pick a threshold whose answer is certain (sales above $10,000,000 is No) so the test bet wins. After it closes, `resolve-due` resolves it (set `PM_DATA_RPC_URL` to a dedicated endpoint; the public one rate-limits), and Your bet offers Claim. Never on mainnet: the setting is ignored there.
-- `create` takes the market's length from the chain's clock and refuses a laptop clock more than 60 s away from it (the SDK dates the end by the laptop's clock). A template market lasts 12 to 24 hours.
-- `resolve` waits until the chain's finalized clock is 120 s past both the market's end and the moment its data is complete (it never refuses a market for closing early; it waits), prints the numbers and the exact query before it signs, and skips a resolved market. `--manual yes|no --evidence "<https url> <what it shows>"` is only for a title no template wrote; a template market always resolves from its data.
-- Event markets (devnet only): a market on a dated official event (a banlist change, a tournament's winner, a set's first previews) is opened with `create event` and lasts 12 hours to 31 days. It is listed only once its address is in `src/lib/pm/events.json`, which holds its short title, rule, the official page's name and its link (the screen's "Check it"); a market not in that table and over 48 hours is not listed. `create event` prints the line to add. When it closes, read the official page and answer with `--manual`, naming the page and what it shows; the JSON output keeps it as `evidence`:
-
-  ```sh
-  pnpm exec tsx scripts/pm-operator.ts devnet create event --until 2026-12-31T00:00:00Z \
-    --short "One Piece banlist changes by Dec 31?" \
-    --rule "Yes if Bandai's site shows a new list change announced from 2026-12-08 to 2026-12-30 ... Otherwise No." \
-    --source "Bandai's official One Piece Card Game banned and restricted list" \
-    --url https://en.onepiece-cardgame.com/rules/restriction/ \
-    "Will One Piece's banned or restricted list change before Dec 31?"
-  pnpm exec tsx scripts/pm-operator.ts devnet resolve "$MARKET" --manual no \
-    --evidence "https://en.onepiece-cardgame.com/rules/restriction/ latest change announced November 17, 2026; none announced Dec 8 to 30"
-  ```
-- `resolve-due` resolves what it can, prints why it skipped the rest, and exits non-zero if any market failed. The signature is printed before the transaction is sent, so check it before repeating a command that stopped half way.
-- `create ... --qa-minutes 12` (devnet only) opens a short market for testing the resolve path. It needs a day that is already complete, and the program takes nothing shorter than 10 minutes. The app does not list it (a market under 12 hours is not offered).
-- Not built: a SOL price template (no price source that needs no API key) and a Grail or Epic pull template. Its only source is Collector Crypt's own API, not data anyone can check on chain.
-
-Devnet keeps a market open with two systemd user timers (ticket 153); mainnet markets stay a step Ailton authorizes (ticket 16).
-
-- `pm-operator.ts devnet daily` opens today's markets (UTC day of the chain clock) from both templates, one per template that has none, with the median of the last 7 days rounded to two figures (fixed 100 USD and 5 packs when no recent day sold anything), seeded with 25 USDC each. It runs hourly and is safe to repeat: a template that already has a market today is skipped. A day's market lasts 12 to 24 hours, so it cannot open before 00:00 UTC, and the first run after midnight leaves a gap of at most a few minutes after the previous day's market closes; after 12:00 UTC it opens nothing. If the recent days cannot be read it warns and uses the fixed thresholds. A failed creation prints `DAILY FAILED <kind> <day>: <reason>` and exits 1, so the unit shows as failed (`systemctl --user --failed`) and the line is in `journalctl --user -u pm-daily`.
-- `resolve-due` runs every 5 minutes.
-- The creator spends 50 USDC (two 25 USDC seeds) and about 0.07 SOL of rent a day. Each `daily` run first logs `FUNDS <creator> holds … USDC (N days) and … SOL (N days)`. On devnet, under 3 days of USDC, it mints itself up to 10 days from the devnet USDC faucet (`src/server/pm-funds.ts`); mainnet, and the sponsor's devnet currency, never mint. SOL cannot be minted (devnet's RPC airdrop is closed), so under 7 days of SOL, or USDC the faucet could not top up, it logs `LOW FUNDS: … Send SOL to <creator>.` and goes on. A daily cloud check reads the same balances and today's markets from public endpoints and leaves Ailton a Gmail draft when either is short (ticket 172).
-
-```ini
-# pm-daily.service (pm-resolve-due.service is the same with `resolve-due` and its own Description)
-[Unit]
-Description=Open today's devnet prediction markets
-
-[Service]
-Type=oneshot
-WorkingDirectory=%h/kasor-origin/apps/web
-Environment=PM_CREATOR_KEY_FILE=%h/.local/state/kasor-sandbox/pm-creator.json
-EnvironmentFile=%h/.config/kasor/pm-operator.env
-ExecStart=/usr/bin/env pnpm exec tsx scripts/pm-operator.ts devnet daily
-
-# pm-daily.timer (pm-resolve-due.timer: OnCalendar=*:0/5)
-[Timer]
-OnCalendar=*-*-* *:01:00
-Persistent=true
-```
-
-`pm-operator.env` holds `PM_LOOKUP_TABLE`, `PM_RPC_URL` and `PM_DATA_RPC_URL` (no key). The key file is passed by path and never printed.
 
 ## Sharing and referrals
 
@@ -423,8 +297,8 @@ with their price (`splitInvite` in `src/lib/packSplit/invite.ts`, drawn by `comp
 
 ## Rip again with a Card
 
-A Card's Borrow can pay for another pack: Rip again is the third part of the Borrow sheet, beside Perps and
-Predictions (`components/RipAgainPanel.tsx`). It shows the three cheapest packs of the Card's franchise
+A Card’s Borrow can pay for another pack. Choose Rip again beside Perps
+(`components/RipAgainPanel.tsx`). It shows the three cheapest packs of the Card's franchise
 (`ripAgainPacks`), and one rule, `ripAgainOffer` in `src/lib/ripAgain.ts`, decides what the Card borrows towards each,
 what the wallet adds, the fee and the repayment, or why no pack can be ripped. The Borrow follow-up `pack`
 (`src/lib/followUps/pack.ts`) reads the pack's price and the wallet's USDC afresh before the Deposit, rips the pack once
@@ -481,20 +355,10 @@ sells no packs and records no referral. That server runs with `KASOR_HOST=origin
 the Worker.
 
 **Country blocks**, on mainnet only (`src/server/country.ts`): a visitor from the United States is refused every file of
-the app with one sentence (HTTP 451). A visitor from South Korea is not offered prediction markets: the Worker marks the
-page (`data-hide` on `<html>`), the app leaves the Predictions tab, the story and the Borrow sheet's
-choice out, the Predictions screens go to the first screen, and the Attestor refuses a Draw that carries a pm-AMM bet.
-The market and quote APIs still answer, so a bet placed elsewhere can be followed and claimed. Canada and the United
+the app with one sentence (HTTP 451). Visitors from Canada and the United
 Kingdom get no perps trade (Phoenix's terms bar them). The devnet sandbox is open to everyone.
 
-**Mainnet hides prediction markets** for every visitor until World's markets can be offered: `HIDDEN_ON` in
-`src/lib/hidden.ts` is the one rule. The app leaves out the same choices as for South Korea, from the server's first
-HTML on; the Predictions and bet screens send the Player to the first screen (`src/server/hiddenScreens.ts`), the
-pm-AMM creator setting is ignored and the Attestor refuses a Draw that carries a bet. In Canada and the United Kingdom
-that leaves no kind to trade: the Card's Borrow stays open for Rip again, which is always offered, and its Borrow sheet
-says why there is no trade (`borrowUses`, `offeredSelection` and `NO_TRADE_OFFERED` in `src/lib/offers.ts`: the refusal
-is the trade's alone, and a Borrow that is not a trade, such as a seat or Rip again, stays open). A devnet build is
-unchanged.
+Where perps are unavailable, the Borrow sheet still offers Rip again.
 
 **The visitor's address** (`src/server/visitor.ts`): with `KASOR_HOST` set (`cloudflare` in the Worker, `origin` on
 the server behind it) every limit counts a visitor by the address the Worker took from Cloudflare, and by nothing the

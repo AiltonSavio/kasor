@@ -220,7 +220,7 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
   },
   "components/SplitPanel.tsx split-answer": {
     count: 1,
-    reason: "an answer key of a Pack Split, its price and odds in columns, like a bet's outcome key",
+    reason: "an answer key of a Pack Split, its price and odds in columns",
   },
   "components/PayWith.tsx split-pay-source": {
     count: 2,
@@ -241,10 +241,6 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     reason: "the ticket's icon-only back arrow, disabled while it loads",
   },
   "components/TradeTicket.tsx back-arrow": { count: 1, reason: "the ticket's icon-only back arrow" },
-  "components/MarketCard.tsx mk-open": {
-    count: 1,
-    reason: "the market card's face: picture, title and time, in the market list",
-  },
   "components/SeatTicket.tsx back-arrow": { count: 1, reason: "the seat ticket's icon-only back arrow" },
   "components/TradeTicket.tsx market-chip": {
     count: 1,

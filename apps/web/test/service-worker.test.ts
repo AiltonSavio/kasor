@@ -141,16 +141,9 @@ function apiRoutes(): string[] {
 }
 
 describe("the service worker's caching rule", () => {
-  it("finds the app's API routes, including the quote, signing and wallet ones", () => {
+  it("finds the app's API routes, including signing and wallet ones", () => {
     const routes = apiRoutes();
-    for (const route of [
-      "/api/predict/quote",
-      "/api/attest",
-      "/api/purchases",
-      "/api/rpc",
-      "/api/dev-wallet",
-      "/api/split/open",
-    ]) {
+    for (const route of ["/api/attest", "/api/purchases", "/api/rpc", "/api/dev-wallet", "/api/split/open"]) {
       expect(routes).toContain(route);
     }
   });
@@ -177,7 +170,7 @@ describe("the service worker's caching rule", () => {
     await worker.lifecycle("install");
     await worker.lifecycle("activate");
     network = offline;
-    for (const screen of ["/", "/packs/onepiece", "/predictions", "/cards/x1", "/splits/x1"]) {
+    for (const screen of ["/", "/packs/onepiece", "/cards", "/cards/x1", "/splits/x1"]) {
       const answer = await worker.fetchEvent(new FakeRequest(screen, { mode: "navigate" }));
       expect(answer?.body, screen).toBe("network:/offline.html");
     }
@@ -188,7 +181,7 @@ describe("the service worker's caching rule", () => {
     await worker.lifecycle("install");
     await worker.lifecycle("activate");
     expect(worker.writes).toEqual(OFFLINE_FILES.map((path) => `${ORIGIN}${path}`));
-    for (const screen of ["/", "/packs/onepiece", "/predictions"]) {
+    for (const screen of ["/", "/packs/onepiece", "/cards"]) {
       expect((await worker.fetchEvent(new FakeRequest(screen, { mode: "navigate" })))?.body).toBe(
         `network:${screen}`,
       );
@@ -205,7 +198,7 @@ describe("the service worker's caching rule", () => {
     await worker.lifecycle("install");
     const before = asked;
     const answer = await worker.fetchEvent(
-      new FakeRequest("/predictions", { mode: "navigate" }),
+      new FakeRequest("/cards", { mode: "navigate" }),
       new FakeResponse("preloaded"),
     );
     expect(answer?.body).toBe("preloaded");
