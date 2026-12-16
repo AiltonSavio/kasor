@@ -303,6 +303,7 @@ export function checkoutShelf(
         refreshed = id;
         cache.changed(session.wallet);
       }
+      let endedMessage: string | undefined;
       if (waiting && session && !refused) {
         const step = openingStep(session);
         const { tear, stage } = waiting;
@@ -317,7 +318,8 @@ export function checkoutShelf(
         waiting = undefined;
         if (step.kind === "ended") {
           ripping = false;
-          tear?.fail(step.message);
+          if (tear) tear.fail(step.message);
+          else endedMessage = step.message;
         } else if (!tear) {
           io.resume(session.id, step.card.address);
           return;
@@ -371,12 +373,13 @@ export function checkoutShelf(
           session: undefined,
           stillOpening: false,
           waitTimedOut: false,
-          notice: refused ? checkoutError(f.error) : undefined,
+          notice: refused ? checkoutError(f.error) : endedMessage,
           queued: false,
         });
         io.drop();
         return;
       }
+      if (endedMessage) change({ notice: endedMessage });
       if (next === "resume" && session?.card) {
         ripping = true;
         io.resume(session.id, session.card.address);

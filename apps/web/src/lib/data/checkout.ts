@@ -1,5 +1,11 @@
 import { rpcAttemptChain } from "@kasor/sdk";
-import { queryOptions, skipToken } from "@tanstack/react-query";
+import {
+  type FetchQueryOptions,
+  type QueryClient,
+  type QueryKey,
+  queryOptions,
+  skipToken,
+} from "@tanstack/react-query";
 import { CheckoutRefused, checkoutApi, sessionRefused, tokenCheckoutApi } from "../checkout/api";
 import { inputPayment } from "../checkout/inputPayment";
 import type { PublicSessionView, WindowSession } from "../checkout/session";
@@ -22,6 +28,15 @@ export function sessionInterval(settling: boolean, error: unknown) {
   if (sessionRefused(error)) return false;
   if (limited(error)) return READ_LIMIT_MS;
   return settling || error ? SHOWN_FOR.checkoutSettling : false;
+}
+
+/** An action needs one fresh answer. Joining a poll in its retry delay would hold the wallet or the reveal. */
+export async function readSessionNow<T, K extends QueryKey>(
+  data: QueryClient,
+  options: FetchQueryOptions<T, unknown, T, K>,
+) {
+  await data.cancelQueries({ queryKey: options.queryKey, exact: true });
+  return data.fetchQuery({ ...options, staleTime: 0, retry: false });
 }
 
 /** One checkout session, as the window draws it. */

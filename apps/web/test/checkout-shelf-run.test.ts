@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
+import { TIMED_OUT } from "@/lib/checkoutRun/journey";
 import { openCheckout } from "@/lib/checkoutRun/session";
-import { PackStillOpening } from "@/lib/flow";
+import { PackStillOpening, UNCONFIRMED } from "@/lib/flow";
 import { revealed } from "./helpers/checkout-ports";
 import { opened, paid, shelfPorts } from "./helpers/shelf-ports";
 
@@ -244,4 +245,22 @@ it("finishes the signed rip after the shelf leaves", async () => {
   };
   await run.shelf(f.facts, f.io).rip();
   expect(f.log.slice(-3)).toEqual(["save", "land pack otter", "refresh"]);
+});
+
+it.each([
+  ["opened", UNCONFIRMED],
+  ["abandoned", TIMED_OUT],
+] as const)("shows why a missing Pack's wait ended as %s without a rip layer", async (state, message) => {
+  const f = shelfPorts(paid);
+  f.facts.packs = [];
+  const run = openCheckout(f.ports);
+  run.subscribe(() => {});
+  const shelf = () => run.shelf(f.facts, f.io);
+  await shelf().sync();
+  f.put({ ...opened, state });
+  await shelf().sync();
+  expect(shelf().notice).toBe(message);
+  expect(f.log).toEqual(state === "abandoned" ? ["drop"] : []);
+  f.advance(240000);
+  expect(shelf().notice).toBe(message);
 });
