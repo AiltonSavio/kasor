@@ -170,6 +170,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       "creator-loading",
       "creator-empty",
       "creator-denied",
+      "creator-squads",
       "creator-failed",
     ].includes(name)
   )

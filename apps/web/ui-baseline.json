@@ -40,6 +40,11 @@
       "path": "/dev/screens/creator-denied",
       "waitFor": ".mint-line button[type=submit]:disabled"
     },
+    {
+      "name": "creator-squads",
+      "path": "/dev/screens/creator-squads",
+      "waitFor": ".squads-delegation button[type=submit]:disabled"
+    },
     { "name": "creator-loading", "path": "/dev/screens/creator-loading", "waitFor": ".creator-holdings" },
     { "name": "creator-empty", "path": "/dev/screens/creator-empty", "waitFor": ".creator-holdings" },
     {

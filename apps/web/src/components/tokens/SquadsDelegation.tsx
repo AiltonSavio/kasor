@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
-import { claimMemo } from "@/lib/tokenPack/claimMemo";
+import { delegationMemo, type SquadsProof } from "@/lib/tokenPack/control";
 import { Button } from "../Button";
 import { CopyButton } from "../developers/CopyButton";
 
@@ -9,7 +9,7 @@ import { CopyButton } from "../developers/CopyButton";
  * A token whose update authority is a Squads v4 vault: the multisig names the wallet that manages the page with one
  * memo, approved like any other Squads transaction. The wallet then hands Kasor the multisig and the signature.
  */
-export function SquadsClaim({
+export function SquadsDelegation({
   mint,
   wallet,
   vault,
@@ -19,16 +19,16 @@ export function SquadsClaim({
   wallet: string;
   vault: string;
   /** Resolves to the words to show when Kasor refuses the memo; undefined once it accepts it. */
-  onClaim: (squads: { multisig: string; signature: string }) => Promise<string | undefined>;
+  onClaim: (squads: SquadsProof) => Promise<string | undefined>;
 }) {
-  const memo = claimMemo(mint, wallet);
+  const memo = delegationMemo(mint, wallet);
   const [multisig, setMultisig] = useState("");
   const [signature, setSignature] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   return (
-    <section className="squads-claim" aria-labelledby="squads-claim-title">
-      <h2 id="squads-claim-title">Run by a Squads multisig?</h2>
+    <section className="squads-delegation" aria-labelledby="squads-delegation-title">
+      <h2 id="squads-delegation-title">Run by a Squads multisig?</h2>
       <ol>
         <li>
           In Squads, propose a transaction from the vault {shortAddress(vault)} with one Memo instruction

@@ -3,6 +3,7 @@ import { isAddress } from "@solana/kit";
 import type { Network } from "@/lib/config";
 import type { Draft, Published } from "@/lib/tokenPack/community";
 import { actionsOff } from "@/lib/tokenPack/community";
+import type { AccessRefusal } from "@/lib/tokenPack/control";
 import { type CheckoutDeps, pageCheckout } from "../checkout/session";
 import { createLimiter } from "../limiter";
 import { openRecordFile } from "../recordFile";
@@ -70,14 +71,17 @@ export function openCommunity(deps: Deps) {
       )
       .all(network, mint) as Delegation[];
   /** Keeps the newest delegation per (mint, vault); an older one, or another wallet in the same slot, is refused. */
-  function delegate(d: Delegation, signature: string): string | undefined {
+  function storeDelegation(d: Delegation, signature: string): Omit<AccessRefusal, "vault"> | undefined {
     const held = db
       .prepare("SELECT delegate,slot FROM delegations WHERE network=? AND mint=? AND vault=?")
       .get(network, d.mint, d.vault) as { delegate: string; slot: number } | undefined;
     if (held && held.slot > d.slot && held.delegate !== d.delegate)
-      return "A newer memo from this multisig names another wallet.";
+      return { reason: "older-memo", words: "A newer memo from this multisig names another wallet." };
     if (held && held.slot === d.slot && held.delegate !== d.delegate)
-      return "Another memo in the same slot names another wallet: ask the multisig for a fresh one.";
+      return {
+        reason: "same-slot",
+        words: "Another memo in the same slot names another wallet: ask the multisig for a fresh one.",
+      };
     if (held && held.slot >= d.slot) return;
     db.prepare("INSERT OR REPLACE INTO delegations VALUES(?,?,?,?,?,?,?,?)").run(
       network,
@@ -307,8 +311,8 @@ export function openCommunity(deps: Deps) {
                 multisig,
                 signature,
               });
-              const words = "words" in read ? read.words : delegate(read.delegation, signature);
-              if (words) return refuse({ reason: "multisig", words, vault: before.vault });
+              const refused = "reason" in read ? read : storeDelegation(read.delegation, signature);
+              if (refused) return refuse({ ...refused, vault: before.vault });
             }
           } catch {
             return reply({ error: "Couldn't check access" }, 503);

@@ -11,7 +11,7 @@ import {
   type MintLookup,
   mintLookup,
 } from "@/components/tokens/CreatorEntryView";
-import { SquadsClaim } from "@/components/tokens/SquadsClaim";
+import { SquadsDelegation } from "@/components/tokens/SquadsDelegation";
 import { useWallet } from "@/components/WalletContext";
 import { appearanceRead } from "@/lib/data/appearance";
 import {
@@ -20,7 +20,7 @@ import {
   cachedAccess,
   checkAccess,
   checkedDesign,
-  claimWithSquads,
+  delegateWithSquads,
 } from "@/lib/data/community";
 import { creatorHoldingsRead } from "@/lib/data/tokenVerdicts";
 import { mintFromText } from "@/lib/tokenPack/mintFromText";
@@ -94,13 +94,13 @@ function Connected({ wallet }: { wallet: AppWallet }) {
           access={access && accessWords(access)}
           after={
             typeof access === "object" && access.vault && candidate ? (
-              <SquadsClaim
+              <SquadsDelegation
                 key={candidate}
                 mint={candidate}
                 wallet={wallet.address}
                 vault={access.vault}
                 onClaim={async (squads) => {
-                  const result = await claimWithSquads(client, wallet, candidate, squads);
+                  const result = await delegateWithSquads(client, wallet, candidate, squads);
                   if (result === "approved") setAccess(result);
                   else return accessWords(result);
                 }}

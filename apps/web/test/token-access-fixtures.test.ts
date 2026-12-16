@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { tokenAccess } from "@/server/tokenPack/ownership";
 import { type ControlCase, controlCases, type Recording } from "../scripts/record-control-fixtures";
+import { bytes } from "./helpers/chainOwnership";
 import { replay } from "./helpers/replayRecording";
 
 // Ticket 298's cases, recorded on mainnet, replayed through the production rule: the stated controller may claim, a
@@ -125,7 +126,7 @@ it.each([
 });
 it("a look-alike fee-sharing config owned by another program names no admin", async () => {
   const lookalike = variant("pumpcade", sharing, () => {}, "11111111111111111111111111111111");
-  expect(await lookalike(pumpcadeAdmin)).toMatchObject({ allowed: false });
+  expect(await lookalike(pumpcadeAdmin)).toMatchObject({ allowed: false, reason: "no-controller" });
 });
 it("a pool for another mint is not the coin's: the curve's creator decides", async () => {
   const curveCreator = "AB5EUPJjBSAoGqWCAQ3EHPSTbBarsAMEf6TJi7tibo2D";
@@ -133,7 +134,10 @@ it("a pool for another mint is not the coin's: the curve's creator decides", asy
     d[43] ^= 1;
   });
   expect(await access(curveCreator)).toMatchObject({ allowed: true });
-  expect(await access(controlCases.troll.controller.address)).toMatchObject({ allowed: false });
+  expect(await access(controlCases.troll.controller.address)).toMatchObject({
+    allowed: false,
+    reason: "not-controller",
+  });
 });
 it("reads the pool at the quote mint the curve names, in a second read", async () => {
   const record: Recording = JSON.parse(readFileSync(join(dir, "brok.json"), "utf8"));
@@ -150,4 +154,18 @@ it("pump.fun's mint authority, the update authority of its coins, controls none 
     reason: "not-a-wallet",
   });
   expect(rpc.reads).toEqual([]);
+});
+
+it("nobody may claim a coin whose pump.fun creator is a program address but not its fee-sharing config", async () => {
+  const program = "7MGA7X5irivK4gTJVNbHwrSS31jYtRwC8ybW6Q2utTAd";
+  const access = variant("justmemecoin", curve, (d) => d.set(bytes(program), 49));
+  expect(await access(stranger)).toMatchObject({
+    allowed: false,
+    reason: "no-controller",
+    words: expect.stringContaining("program address"),
+  });
+});
+it("an update authority burned to the incinerator controls nothing", async () => {
+  const access = variant("bonk", 1, (d) => d.set(bytes("1nc1nerator11111111111111111111111111111111"), 1));
+  expect(await access(stranger)).toMatchObject({ allowed: false, reason: "no-controller" });
 });

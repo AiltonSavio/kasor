@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CreatorEntryView, type MintLookup, mintLookup } from "@/components/tokens/CreatorEntryView";
-import { SquadsClaim } from "@/components/tokens/SquadsClaim";
+import { SquadsDelegation } from "@/components/tokens/SquadsDelegation";
 import { accessWords } from "@/lib/data/community";
 import { mintFromText } from "@/lib/tokenPack/mintFromText";
 
@@ -305,7 +305,7 @@ describe("a refused wallet on the entry", () => {
   const ANA = "5V3qpSuw3XmjuZzy2qP54nBeTo8osceL7ki9QuSyPAFN";
   const VAULT = "GziA3ZgkmnUcK9vuscnDpzLTcpHTSnmyQ6JwPKP5oSkR";
   const refusal = {
-    reason: "multisig",
+    reason: "multisig" as const,
     words: "This token's update authority GziA…oSkR is a program address.",
     vault: VAULT,
   };
@@ -323,7 +323,7 @@ describe("a refused wallet on the entry", () => {
         onPreview={() => {}}
         invalid={false}
         access={accessWords(refusal)}
-        after={<SquadsClaim mint={PENGU} wallet={ANA} vault={VAULT} onClaim={async () => undefined} />}
+        after={<SquadsDelegation mint={PENGU} wallet={ANA} vault={VAULT} onClaim={async () => undefined} />}
       />,
     );
     expect(markup).toContain("GziA…oSkR is a program address.");
@@ -331,7 +331,7 @@ describe("a refused wallet on the entry", () => {
   });
   it("shows a Squads multisig the exact memo that names this wallet, and asks for the multisig and the signature", () => {
     const markup = renderToStaticMarkup(
-      <SquadsClaim mint={PENGU} wallet={ANA} vault={VAULT} onClaim={async () => undefined} />,
+      <SquadsDelegation mint={PENGU} wallet={ANA} vault={VAULT} onClaim={async () => undefined} />,
     );
     expect(markup).toContain(`kasor:claim:v1:${PENGU}:${ANA}`);
     expect(markup).toContain("Memo");

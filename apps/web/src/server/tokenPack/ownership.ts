@@ -7,8 +7,10 @@ import {
   isAddress,
   isOffCurveAddress,
 } from "@solana/kit";
+import { shortAddress } from "@/lib/accountMenu";
 import type { Network } from "@/lib/config";
-import { claimMemo } from "@/lib/tokenPack/claimMemo";
+import { type AccessRefusal, delegationMemo } from "@/lib/tokenPack/control";
+import { READ_TX } from "../readTx";
 import type { Rpc } from "../tokenVerdicts";
 
 // Who may design a token's page and is owed its Owner share (docs/adr/0021): a wallet that one of the token's
@@ -18,7 +20,7 @@ const metadata = "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s";
 const pump = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
 const pumpSwap = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA";
 const pumpFees = "pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ";
-export const SQUADS = "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf";
+const SQUADS = "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf";
 const system = "11111111111111111111111111111111";
 const classic = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const extended = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
@@ -52,14 +54,7 @@ export type Delegation = {
   delegate: string;
   slot: number;
 };
-export type Refusal = {
-  allowed: false;
-  reason: "not-a-token" | "not-a-wallet" | "no-controller" | "holder-rewards" | "not-controller" | "multisig";
-  /** What the entry screen says. */
-  words: string;
-  /** The Squads vault that may name a wallet, when the reason is "multisig". */
-  vault?: string;
-};
+export type Refusal = AccessRefusal & { allowed: false };
 export type Access = { allowed: true; controller: Controller } | Refusal;
 
 type Account = { owner: string; executable: boolean; data: [string, string] } | null;
@@ -67,7 +62,6 @@ const encode = (key: string) => Buffer.from(getAddressEncoder().encode(address(k
 const decode = (data: Buffer, at: number) => getAddressDecoder().decode(data.subarray(at, at + 32)) as string;
 const pda = async (program: string, seeds: (string | Uint8Array)[]) =>
   (await getProgramDerivedAddress({ programAddress: address(program), seeds }))[0] as string;
-const short = (key: string) => `${key.slice(0, 4)}…${key.slice(-4)}`;
 /** The account's bytes when the program owns it (and it opens with the discriminator); empty otherwise. */
 function bytesOf(a: Account | undefined, program: string, kind?: keyof typeof discriminator) {
   const data =
@@ -99,10 +93,11 @@ function extensionAuthority(data: Buffer, mint: Buffer) {
   return null;
 }
 
+const incinerator = "1nc1nerator11111111111111111111111111111111";
 /** A plain wallet: on the curve, not a program's or a burn address, with no account or a system-owned one. */
 const plainWallet = (key: string, account: Account | undefined) =>
   key !== system &&
-  key !== "1nc1nerator11111111111111111111111111111111" &&
+  key !== incinerator &&
   !isOffCurveAddress(address(key)) &&
   (!account || (account.owner === system && !account.executable));
 
@@ -152,7 +147,7 @@ async function readControl(rpc: Rpc, wallet: string, mint: string, multisigs: st
       ? decode(md, 1)
       : null
     : extensionAuthority(data, m);
-  if (authority && authority !== system && authority !== pumpMintAuthority)
+  if (authority && ![system, incinerator, pumpMintAuthority].includes(authority))
     controllers.push({
       rule: "update authority",
       address: authority,
@@ -195,7 +190,7 @@ async function readControl(rpc: Rpc, wallet: string, mint: string, multisigs: st
 }
 
 /** The vault index `index` of Squads v4 multisig `multisig`. */
-export const squadsVault = (multisig: string, index: number) =>
+const squadsVault = (multisig: string, index: number) =>
   pda(SQUADS, ["multisig", encode(multisig), "vault", Uint8Array.of(index)]);
 const isMultisig = (a: Account | undefined) => bytesOf(a, SQUADS, "multisig").length > 0;
 
@@ -222,10 +217,11 @@ export async function tokenAccess(
     return { allowed: true, controller: { rule: "update authority", address: wallet, proof: "wallet" } };
   if (!plainWallet(wallet, undefined)) return notWallet;
   if (!rpc) throw Error("Ownership unavailable");
-  const key = `${wallet}:${mint}`,
+  const delegations = (options.delegations?.(mint) ?? []).filter((d) => d.delegate === wallet);
+  // An answer is reused only for the same delegations: one read without them must not stand in for one with them.
+  const key = JSON.stringify([wallet, mint, delegations.map((d) => [d.vault, d.multisig, d.index, d.slot])]),
     hit = options.entry && cache.get(key);
   if (hit && hit.expires > Date.now()) return hit.access;
-  const delegations = (options.delegations?.(mint) ?? []).filter((d) => d.delegate === wallet);
   const read = await readControl(rpc, wallet, mint, [...new Set(delegations.map((d) => d.multisig))]);
   let access: Access;
   if (!read.token)
@@ -255,13 +251,13 @@ export async function tokenAccess(
                 allowed: false,
                 reason: "multisig",
                 vault: vault.address,
-                words: `This token's ${vault.rule} ${short(vault.address)} is a program address. If it is a Squads v4 multisig vault, the multisig names who manages this page with one memo.`,
+                words: `This token's ${vault.rule} ${shortAddress(vault.address)} is a program address. If it is a Squads v4 multisig vault, the multisig names who manages this page with one memo.`,
               }
             : {
                 allowed: false,
                 reason: "not-controller",
                 ...(vault && { vault: vault.address }),
-                words: `Only the token's ${controllers.map((c) => `${c.rule} ${short(c.address)}`).join(" or ")} can set up its page.`,
+                words: `Only the token's ${controllers.map((c) => `${c.rule} ${shortAddress(c.address)}`).join(" or ")} can set up its page.`,
               };
   }
   if (options.entry) {
@@ -279,36 +275,38 @@ const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /**
  * Reads the delegation a Squads v4 vault made: a finalized, successful transaction in which Memo v2 ran, at the top
- * level or inside another instruction, with `vault` among its accounts and the text `claimMemo(mint, wallet)`. Memo v2
+ * level or inside another instruction, with `vault` among its accounts and the text `delegationMemo(mint, wallet)`. Memo v2
  * fails unless every account given to it signed, and Squads v4 signs for a vault only in an approved, executed vault
  * transaction (or a spending limit's fixed transfer), so success means the multisig's threshold named `wallet`.
  */
 export async function squadsDelegation(
   rpc: Rpc,
   request: { mint: string; wallet: string; vault: string; multisig: string; signature: string },
-): Promise<{ delegation: Delegation } | { words: string }> {
+): Promise<{ delegation: Delegation } | Omit<AccessRefusal, "vault">> {
   const { mint, wallet, vault, multisig, signature } = request;
-  if (!isAddress(multisig)) return { words: "Enter the Squads multisig's address." };
+  if (!isAddress(multisig)) return { reason: "bad-proof", words: "Enter the Squads multisig's address." };
   if (!/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(signature))
-    return { words: "Enter the memo transaction's signature." };
+    return { reason: "bad-proof", words: "Enter the memo transaction's signature." };
   let index = -1;
   for (let i = 0; i < 256 && index < 0; i++) if ((await squadsVault(multisig, i)) === vault) index = i;
   if (index < 0)
-    return { words: `None of this multisig's vaults is ${short(vault)}, the token's controller.` };
+    return {
+      reason: "not-the-vault",
+      words: `None of this multisig's vaults is ${shortAddress(vault)}, the token's controller.`,
+    };
   const [account] = await accounts(rpc, [multisig]);
-  if (!isMultisig(account)) return { words: "This address isn't a Squads v4 multisig." };
-  // Version 1 transactions are on mainnet (seen 2026-12-10); asking for them also returns legacy and version 0 ones.
-  const tx = obj(
-    await rpc("getTransaction", [
-      signature,
-      { encoding: "json", commitment: "finalized", maxSupportedTransactionVersion: 1 },
-    ]),
-  );
+  if (!isMultisig(account))
+    return { reason: "not-squads", words: "This address isn't a Squads v4 multisig." };
+  const tx = obj(await rpc("getTransaction", [signature, READ_TX]));
   const meta = obj(tx?.meta);
   const message = obj(obj(tx?.transaction)?.message);
   if (!tx || !meta || !message || typeof tx.slot !== "number")
-    return { words: "Kasor can't find this transaction finalized yet. Try again in a minute." };
-  if (meta.err !== null) return { words: "This transaction failed, so it named nobody." };
+    return {
+      reason: "not-finalized",
+      words: "Kasor can't find this transaction finalized yet. Try again in a minute.",
+    };
+  if (meta.err !== null)
+    return { reason: "transaction-failed", words: "This transaction failed, so it named nobody." };
   const loaded = obj(meta.loadedAddresses);
   const keys = [...list(message.accountKeys), ...list(loaded?.writable), ...list(loaded?.readonly)].map(
     String,
@@ -317,7 +315,7 @@ export async function squadsDelegation(
     ...list(message.instructions),
     ...list(meta.innerInstructions).flatMap((inner) => list(obj(inner)?.instructions)),
   ].map(obj);
-  const text = Buffer.from(claimMemo(mint, wallet));
+  const text = Buffer.from(delegationMemo(mint, wallet));
   const named = instructions.some(
     (ix) =>
       ix &&
@@ -328,7 +326,8 @@ export async function squadsDelegation(
   );
   if (!named)
     return {
-      words: `This transaction has no Memo v2 signed by the vault ${short(vault)} with the text ${claimMemo(mint, wallet)}.`,
+      reason: "no-memo",
+      words: `This transaction has no Memo v2 signed by the vault ${shortAddress(vault)} with the text ${delegationMemo(mint, wallet)}.`,
     };
   return { delegation: { mint, vault, multisig, index, delegate: wallet, slot: tx.slot } };
 }

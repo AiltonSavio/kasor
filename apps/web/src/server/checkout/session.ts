@@ -1276,10 +1276,10 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     const held = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
     if (!replaceable(held))
       return refusal(409, "SESSION_HOLDS_A_PACK", "This checkout holds a pack that may still be paid for.");
-    if (!stillPublished(s)) return pageChanged;
     // The owner is the page's at this reservation, if they still control its token: a page unpublished or taken over
-    // later changes nothing recorded.
+    // later changes nothing recorded. Read before the page is checked, so no wait falls between the check and the bind.
     const owner = s.kind === "public" && s.page ? await deps.owedOwner?.(s.page.id) : undefined;
+    if (!stillPublished(s)) return pageChanged;
     const fee =
       s.kind === "app" ? { packFeeBps: PACK_FEE_BPS } : owner ? { packFeeBps: PACK_FEE_BPS, owner } : null;
     if (!s.ended && permits("bind", stateOf(s, held)) && store.bind(s, purchaseId, fee, now()))

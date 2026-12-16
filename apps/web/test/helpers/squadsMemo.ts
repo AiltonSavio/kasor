@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getBase58Decoder } from "@solana/kit";
-import { claimMemo } from "@/lib/tokenPack/claimMemo";
+import { delegationMemo } from "@/lib/tokenPack/control";
 import type { Rpc } from "@/server/tokenVerdicts";
 import { syntheticClassic } from "./chainOwnership";
 import { draft } from "./tokenCreator";
@@ -13,7 +13,7 @@ const recorded = JSON.parse(readFileSync(join(memoDir, "delegation.json"), "utf8
 /** The recorded delegation with its memo text rewritten to name `who` for the test's mint, at `slot`. */
 export function memo(who: string, slot: number) {
   const tx = structuredClone(recorded);
-  const data = getBase58Decoder().decode(Buffer.from(claimMemo(draft.mint, who)));
+  const data = getBase58Decoder().decode(Buffer.from(delegationMemo(draft.mint, who)));
   tx.meta.innerInstructions[0].instructions[0].data = data;
   tx.slot = slot;
   return tx;

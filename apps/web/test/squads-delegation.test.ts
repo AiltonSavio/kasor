@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { claimMemo } from "@/lib/tokenPack/claimMemo";
+import { delegationMemo } from "@/lib/tokenPack/control";
 import { type Delegation, squadsDelegation, tokenAccess } from "@/server/tokenPack/ownership";
 import type { Rpc } from "@/server/tokenVerdicts";
 import { controlCases, type Recording } from "../scripts/record-control-fixtures";
@@ -43,7 +43,7 @@ const submit = (name: string, wallet = delegate, rpc = chain(name)) =>
   squadsDelegation(rpc, { mint, wallet, vault, multisig, signature: load(name).signature });
 
 it("the memo names the mint and the delegate", () => {
-  expect(claimMemo(mint, delegate)).toBe(`kasor:claim:v1:${mint}:${delegate}`);
+  expect(delegationMemo(mint, delegate)).toBe(`kasor:claim:v1:${mint}:${delegate}`);
 });
 
 it("reads a delegation from the vault's executed Memo v2", async () => {
@@ -54,18 +54,18 @@ it("reads a delegation from the vault's executed Memo v2", async () => {
 });
 
 it.each([
-  ["memo-v1", "Memo v1 does not check that the vault signed"],
-  ["memo-without-vault", "the vault is not among the memo's accounts"],
-  ["member-signed", "one member signed the memo alone"],
-  ["failed", "the transaction failed"],
-])("refuses %s: %s", async (name) => {
+  ["memo-v1", "no-memo", "Memo v1 does not check that the vault signed"],
+  ["memo-without-vault", "no-memo", "the vault is not among the memo's accounts"],
+  ["member-signed", "no-memo", "one member signed the memo alone"],
+  ["failed", "transaction-failed", "the transaction failed"],
+])("refuses %s as %s: %s", async (name, reason) => {
   const answer = await submit(name);
   expect(answer).not.toHaveProperty("delegation");
-  expect(answer).toMatchObject({ words: expect.any(String) });
+  expect(answer).toMatchObject({ reason, words: expect.any(String) });
 });
 
 it("grants only the delegate the memo names, from a multisig whose vault is the controller", async () => {
-  expect(await submit("delegation", stranger)).not.toHaveProperty("delegation");
+  expect(await submit("delegation", stranger)).toMatchObject({ reason: "no-memo" });
   const otherMultisig = await squadsDelegation(chain("delegation"), {
     mint,
     wallet: delegate,
@@ -73,14 +73,16 @@ it("grants only the delegate the memo names, from a multisig whose vault is the 
     multisig,
     signature: load("delegation").signature,
   });
-  expect(otherMultisig).toMatchObject({ words: expect.stringContaining("vault") });
+  expect(otherMultisig).toMatchObject({ reason: "not-the-vault", words: expect.stringContaining("vault") });
   const notSquads = { ...squads.account, owner: "11111111111111111111111111111111" };
   expect(await submit("delegation", delegate, chain("delegation", notSquads))).toMatchObject({
+    reason: "not-squads",
     words: expect.stringContaining("Squads"),
   });
   const unseen: Rpc = async (method, params) =>
     method === "getTransaction" ? null : chain("delegation")(method, params);
   expect(await submit("delegation", delegate, unseen)).toMatchObject({
+    reason: "not-finalized",
     words: expect.stringContaining("finalized"),
   });
 });
@@ -124,5 +126,33 @@ it("a delegation holds nothing once the vault hands the update authority on, or 
   const closed = pengu();
   closed.accounts[5] = null;
   expect(await access(delegate, closed)).toMatchObject({ allowed: false, reason: "multisig" });
-  expect(await access(delegate, pengu(), [{ ...delegation, index: 1 }])).toMatchObject({ allowed: false });
+  expect(await access(delegate, pengu(), [{ ...delegation, index: 1 }])).toMatchObject({
+    allowed: false,
+    reason: "multisig",
+  });
+});
+
+it("an entry check made without delegations is never reused for one made with them", async () => {
+  const record = pengu();
+  const check = (delegations: Delegation[]) =>
+    tokenAccess("mainnet", replay(record, delegate), delegate, controlCases.pengu.mint, {
+      entry: true,
+      delegations: () => delegations,
+    });
+  expect(await check([])).toMatchObject({ allowed: false, reason: "multisig" });
+  expect(await check([delegation])).toMatchObject({ allowed: true });
+});
+
+it("reads the vault from accounts a lookup table loaded", async () => {
+  const { signature, transaction } = load("delegation");
+  const tx = structuredClone(transaction);
+  const keys: string[] = tx.transaction.message.accountKeys;
+  tx.meta.loadedAddresses = { writable: [], readonly: [vault] };
+  tx.transaction.message.accountKeys = keys.map((k) => (k === vault ? stranger : k));
+  tx.meta.innerInstructions[0].instructions[0].accounts = [keys.length];
+  const rpc: Rpc = async (method, params) =>
+    method === "getTransaction" ? tx : chain("delegation")(method, params);
+  expect(await squadsDelegation(rpc, { mint, wallet: delegate, vault, multisig, signature })).toHaveProperty(
+    "delegation",
+  );
 });

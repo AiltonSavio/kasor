@@ -45,10 +45,10 @@ it("a Squads vault names the page's manager with a memo, and the newest memo win
 
   const older = await claim(sig(2), ana);
   expect(older.status).toBe(403);
-  expect((await older.json()).error).toContain("newer memo");
+  expect((await older.json()).refusal).toMatchObject({ reason: "older-memo", vault: squads.vault });
   const sameSlot = await claim(sig(3), ana);
   expect(sameSlot.status).toBe(403);
-  expect((await sameSlot.json()).error).toContain("same slot");
+  expect((await sameSlot.json()).refusal).toMatchObject({ reason: "same-slot" });
   expect((await claim(sig(1), ana)).status).toBe(403);
 
   expect((await claim(sig(4), ana)).status).toBe(200);
@@ -64,5 +64,5 @@ it("a memo transaction Kasor cannot find is not read as a claim", async () => {
     squads: { multisig: squads.multisig, signature: sig(5) },
   });
   expect(answer.status).toBe(403);
-  expect((await answer.json()).error).toContain("finalized");
+  expect((await answer.json()).refusal).toMatchObject({ reason: "not-finalized" });
 });

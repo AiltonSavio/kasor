@@ -10,6 +10,7 @@ import { readDepositQuote } from "@/server/depositQuote";
 import { jsonRpc } from "@/server/purchases/clients";
 import { PACK_TEMPLATES, purchaseStore } from "@/server/purchases/runtime";
 import { effectiveHold, HOLD_MS, type PurchaseStore } from "@/server/purchases/store";
+import { READ_TX } from "@/server/readTx";
 import { openCommunity } from "@/server/tokenPack/community";
 import { packsOnSale } from "@/server/tokenPack/runtime";
 import { vaultApi } from "@/server/vaultApi";
@@ -46,12 +47,6 @@ export const BUYBACK_PAYERS: Record<Network, readonly string[]> = {
 };
 
 const APPS_CHECK_MS = 5000;
-/** Version 1 transactions are on mainnet (seen 2026-12-10); asking for them also returns legacy and version 0 ones. */
-export const READ_TX = {
-  encoding: "json",
-  commitment: "finalized",
-  maxSupportedTransactionVersion: 1,
-} as const;
 const KEY = Symbol.for("kasor.checkout");
 type Running = {
   community?: ReturnType<typeof openCommunity>;

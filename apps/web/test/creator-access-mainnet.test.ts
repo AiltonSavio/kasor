@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { newDataClient } from "@/lib/data/client";
-import { checkAccess, claimWithSquads } from "@/lib/data/community";
+import { checkAccess, delegateWithSquads } from "@/lib/data/community";
 import { chain } from "./helpers/chainOwnership";
 import { setup } from "./helpers/creatorClient";
 import { memo, squads, vaultChain } from "./helpers/squadsMemo";
@@ -28,12 +28,12 @@ it("is approved once the token's Squads vault names the wallet with a memo", asy
     reason: "multisig",
     vault: squads.vault,
   });
-  const wrong = await claimWithSquads(client, wallet, draft.mint, {
+  const wrong = await delegateWithSquads(client, wallet, draft.mint, {
     multisig: squads.multisig,
     signature: "5".repeat(88),
   });
-  expect(wrong).toMatchObject({ reason: "multisig", words: expect.stringContaining("finalized") });
-  expect(await claimWithSquads(client, wallet, draft.mint, { multisig: squads.multisig, signature })).toBe(
+  expect(wrong).toMatchObject({ reason: "not-finalized", words: expect.stringContaining("finalized") });
+  expect(await delegateWithSquads(client, wallet, draft.mint, { multisig: squads.multisig, signature })).toBe(
     "approved",
   );
   expect(await checkAccess(client, wallet, draft.mint)).toBe("approved");
