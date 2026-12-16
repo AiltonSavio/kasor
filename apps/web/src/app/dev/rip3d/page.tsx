@@ -21,6 +21,7 @@ import { ripDetails } from "@/lib/ripDetails";
 import { useRibbonForScene } from "@/lib/useRibbonTape";
 import { DEMO_WALLET_NAME } from "@/lib/wallet/names";
 import { InspectionFixture } from "../InspectionFixture";
+import "./controls.css";
 
 const Cinema = process.env.NODE_ENV === "development" ? lazy(() => import("./Cinema")) : null;
 const Archive = process.env.NODE_ENV === "development" ? lazy(() => import("./Study")) : null;

@@ -283,7 +283,6 @@
   color: var(--steel);
   text-wrap: pretty;
 }
-.mint-unavailable > .btn-primary,
 .mint-unavailable > a.btn {
   width: 100%;
 }
