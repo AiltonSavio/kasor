@@ -112,18 +112,24 @@ describe("a mainnet build", () => {
       "Who runs this",
       "What a token Pack is",
       "What it costs",
+      "If a Pack is not opened",
       "Who may not use it",
       "Other terms that apply",
       "Privacy",
     ]);
     expect(risks.map((r) => `${r.number} ${r.title}`)).toEqual([
       "01 The buyback is a promise",
-      "02 The vault can move or freeze a Card",
-      "03 A token's price moves",
-      "04 A swap can fail",
-      "05 A creator's page can change",
+      "02 Our vault partner can move or freeze a Card",
+      "03 Most Cards are worth less than the Pack",
+      "04 A refund for an unopened Pack is slow",
+      "05 A token's price moves",
+      "06 A swap can fail",
+      "07 A creator's page can change",
     ]);
     expect([...terms, ...risks].every((r) => r.hasWords)).toBe(true);
+    const shipped = doc.querySelector('a[href="https://docs.collectorcrypt.com/vault/withdraw"]');
+    expect(shipped?.textContent).toBe("How to have a Card shipped");
+    expect(shipped?.closest("li.def")?.querySelector(".def-title")?.textContent).toBe("What a token Pack is");
     expect(doc.querySelector("h1")?.textContent).toBe("Terms");
     expect(doc.querySelector('a[href="#risks"]')?.textContent).toMatch(/Jump to Risks/);
     expect(doc.getElementById("risks")?.textContent).toBe("Risks");
@@ -141,7 +147,7 @@ describe("a mainnet build", () => {
     expect(title?.textContent).toBe("Risks");
     expect(title?.id).toBe("risks");
     expect(doc.querySelector('a[href="#risks"]')).toBeNull();
-    expect(doc.querySelectorAll("li.def")).toHaveLength(5);
+    expect(doc.querySelectorAll("li.def")).toHaveLength(7);
   });
 
   it("How it works opens on 90%, $35 a Loan", async () => {

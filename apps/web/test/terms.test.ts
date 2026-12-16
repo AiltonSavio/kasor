@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { EMAIL_ON } from "../src/lib/emailOn";
 import { mainnetTerms, riskGroups, type TermsNames, termsAvailable } from "../src/lib/termsText";
+import { PHYSICAL_CARD_GUIDE } from "../src/lib/vaultPartner";
 
 const names: TermsNames = {
   product: "Kasor",
@@ -73,12 +74,11 @@ describe("the mainnet Terms with lending on say what the ticket lists", () => {
     expect(all).toMatch(/lender is Ana Example Silva/);
     expect(all.split("Ana Example Silva").length - 1).toBeLessThanOrEqual(3);
   });
-  it("says the 1% Draw fee and the 2% Pack Fee in total, half at purchase and half if the Card is sold back", () => {
-    expect(all).toContain("1%");
-    expect(all).toMatch(/Pack Fee of 2% of the pack's price in total/);
-    expect(all).toMatch(/half is taken when the pack is bought/);
-    expect(all).toMatch(/only if its Card is sold back/);
-    expect(all).toContain("$0.50 when you buy it, and another $0.50 if the Card is sold back");
+  it("says the 1% Draw fee beside the 2% fee inside the Pack's price", () => {
+    expect(all).toContain("A fee of 1% of the amount you borrow");
+    expect(all).toContain(
+      "a Pack's Cards are worth 98% of its price on average, and the other 2% is the fee",
+    );
     expect(all).not.toMatch(/paid again/);
   });
   it("states forfeiture: seven days after the window ends, ten days after the Draw, nothing more", () => {
@@ -95,7 +95,7 @@ describe("the mainnet Terms with lending on say what the ticket lists", () => {
   });
   it("says the venues' own terms apply, and that Loans are capped", () => {
     expect(all).toMatch(/Phoenix/);
-    expect(all).toMatch(/The vault's own terms/);
+    expect(all).toMatch(/Our vault partner's own terms/);
     expect(all).toMatch(/\$500/);
     expect(all).toMatch(/\$1,000/);
   });
@@ -108,11 +108,12 @@ describe("the mainnet Terms with lending on say what the ticket lists", () => {
   it("has none of the devnet lines", () => {
     expect(all).not.toMatch(/15-minute|simulated|sandbox|devnet|mainnet/i);
   });
-  it("names the product only through the name it is given, and the vault only by its role", () => {
+  it("names the product only through the name it is given, and the vault only as our vault partner", () => {
     const renamed = text({ ...names, product: "Pledge" });
     expect(renamed).toContain("Pledge");
     expect(renamed).not.toContain("Kasor");
-    expect(renamed).toContain("the vault that holds the Cards");
+    expect(renamed).toContain("our vault partner");
+    expect(renamed).toContain("Pledge is operated independently.");
   });
 });
 
@@ -125,6 +126,7 @@ describe("the mainnet Terms while Kasor is token-first: no Loan, no trade", () =
       "Who runs this",
       "What a token Pack is",
       "What it costs",
+      "If a Pack is not opened",
       "Who may not use it",
       "Other terms that apply",
       "Privacy",
@@ -134,11 +136,46 @@ describe("the mainnet Terms while Kasor is token-first: no Loan, no trade", () =
     expect(all).not.toMatch(/\b(borrow|loan|deadline|pool|forfeit)\w*/i);
     expect(all).not.toContain("Phoenix");
   });
-  it("describes the vault by its role, and keeps the Pack Fee", () => {
-    expect(all).toContain("A Pack is bought from the vault that holds the Cards and pays their buyback.");
-    expect(all).toContain("$0.50 when you buy it, and another $0.50 if the Card is sold back");
+  it("says our vault partner, an independent company and not Kasor, holds the Cards and buys them back", () => {
     expect(all).toContain(
-      "not endorsed, audited or guaranteed by the vault that holds the Cards or by any token's team.",
+      "The Cards are held by our vault partner, an independent company that is not Kasor and not the operator.",
+    );
+    expect(all).toMatch(/keeps the physical graded Card in its vault and pays the buyback/);
+    expect(all).toContain("Kasor never holds a Card or your payment.");
+  });
+  it("links the one guide a holder needs to have the physical Card shipped", () => {
+    const pack = sections.find((s) => s.heading === "What a token Pack is");
+    expect(pack?.link).toEqual({ text: "How to have a Card shipped", href: PHYSICAL_CARD_GUIDE });
+    expect(pack?.paragraphs.join(" ")).toMatch(/burns the token and ships the Card/);
+  });
+  it("says the Pack's average value is 98% of its price because the 2% fee is inside it, nothing on top", () => {
+    expect(all).toContain("Nothing is added on top.");
+    expect(all).toContain(
+      "a Pack's Cards are worth 98% of its price on average, and the other 2% is the fee",
+    );
+    expect(all).toContain("On a $25 Pack the Cards average $24.50 and the fee is $0.50.");
+    expect(all).toMatch(/half when the Pack is opened, the other half only if its Card is sold back/);
+    expect(all).toMatch(/If the token's page has a manager, half of what the operator receives goes to them/);
+    expect(all).not.toMatch(/another \$0\.50 if the Card is sold back/);
+  });
+  it("says how a paid Pack that is not opened is refunded, and what to do if that account was closed", () => {
+    expect(all).toMatch(/keeps trying to open it for two hours/);
+    expect(all).toContain(
+      "our vault partner refunds the payment automatically: from 2 hours 10 minutes after the Pack was created, on its next hourly run, to the token account that paid.",
+    );
+    expect(all).toMatch(/If you closed that account, the refund is not automatic: write to ana@example\.com/);
+  });
+  it("names the countries not served: the United States, and anyone barred by sanctions", () => {
+    expect(all).toContain("People in the United States may not use Kasor, and the app is closed there.");
+    expect(all).toMatch(/sanctions/);
+  });
+  it("says Kasor is operated independently and our vault partner neither endorses it nor answers for it", () => {
+    expect(all).toContain("Kasor is operated independently.");
+    expect(all).toContain(
+      "It is not endorsed, audited or guaranteed by our vault partner or by any token's team, and neither is responsible for it.",
+    );
+    expect(all).toContain(
+      "Our vault partner's own terms apply to the Pack, the Card, its buyback and its shipping",
     );
   });
   it("is what the Terms say by default, as the site lends nothing", () => {
