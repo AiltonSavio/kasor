@@ -30,9 +30,12 @@ export type PackCheck = PackMessage | { ok: false; reason: string };
 
 const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
 const MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
-/** A pack's memo: its id, `:open`, and since December 2026 on devnet a version and a hash (`:open:v22142:cd6d…`). */
+/**
+ * A pack's memo: its id, `:open`, and since December 2026 on devnet a version and a hash (`:open:v22142:cd6d…`). The id's
+ * prefix names who sold the pack: `cc-` on Collector Crypt's own site, a partner's own on mainnet (`jupiter-`, `trust-`).
+ */
 const MEMO_OPEN =
-  /^(cc-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):open(?::v\d+:[0-9a-f]+)?$/;
+  /^([a-z0-9]+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):open(?::v\d+:[0-9a-f]+)?$/;
 const TRANSFER_CHECKED = 12;
 const USDC_DECIMALS = 6;
 const ED25519_SPKI = Buffer.from("302a300506032b6570032100", "hex");

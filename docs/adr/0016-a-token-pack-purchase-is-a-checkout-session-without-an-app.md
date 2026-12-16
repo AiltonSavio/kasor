@@ -85,7 +85,7 @@ The preceding build cannot settle an issued sale for USDC alone. Keep the curren
 ## Consequences
 
 - The window signs swaps and lets the server send them, as the pack payment already works (ADR 0002). A wallet that can only sign-and-send cannot swap in the checkout.
-- Swaps run on mainnet only, and mainnet lists no buyback payer yet (ADR 0015). So a public session opens on devnet, where the sale is proven and no swap is offered, and nowhere on mainnet until both are in place. Live conversion stays unverified until then.
+- Swaps run on mainnet only. Mainnet's buyback payer is listed from real mainnet sales (ADR 0015), so a public session can open there on a server that sets `CHECKOUT_DB_FILE`. A live conversion has not run yet: until it does, it is unverified.
 - A public checkout takes USDC for the Pack. Ana can explicitly choose to convert the selected token first. If she has 12.80 USDC for a $25 Pack, the swap covers the 12.20 gap. If she already has $25 or more and chooses the token, the swap covers the full $25. She sees both the token spend and the existing USDC contribution before approval. After a completed input swap, only the Pack payment remains. This browser checks the saved signature on reload. Converted USDC remains in the wallet if payment fails. Another device can read the balance but does not have that local signature.
 - A referral whose binding failed at reservation stays unbound, as before (ADR 0010).
 - Existing App sessions keep their receipts and fee records. Three behaviours change for them as fixes: a second claim in the same millisecond is refused, a sale must now be co-signed by the payer and carry a block time, and a failed pending sale no longer blocks Keep.
