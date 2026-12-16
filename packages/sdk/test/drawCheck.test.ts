@@ -10,8 +10,14 @@ import {
   createNoopSigner,
   createTransactionMessage,
   generateKeyPairSigner,
+  getCompiledTransactionMessageDecoder,
+  getCompiledTransactionMessageEncoder,
+  getTransactionDecoder,
+  getTransactionEncoder,
   type Instruction,
   pipe,
+  type SignatureBytes,
+  SOLANA_ERROR__TRANSACTION__MESSAGE_SIGNATURES_MISMATCH,
   setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
@@ -145,7 +151,125 @@ beforeAll(async () => {
   });
 });
 
+function padded(ix: Instruction): Instruction {
+  return { ...ix, data: new Uint8Array([...(ix.data ?? []), 0]) };
+}
+
+function plainDrawChecks(fixture: () => [Instruction[], ExpectedDraw]) {
+  it("refuses a byte after the Draw arguments", async () => {
+    const [[budget, verification, last], shown] = fixture();
+    const tx = await build([budget, verification, padded(last)]);
+    expect(await verifyDrawTransaction(tx, shown)).toMatchObject({
+      ok: false,
+      field: "instructions",
+      detail: expect.stringContaining("trailing"),
+    });
+  });
+
+  it.each([200_001, BUNDLE_COMPUTE_UNIT_LIMIT])("refuses %i units without a seat", async (units) => {
+    const [[, verification, last], shown] = fixture();
+    const tx = await build([getSetComputeUnitLimitInstruction({ units }), verification, last]);
+    expect(await verifyDrawTransaction(tx, shown)).toMatchObject({ ok: false, field: "computeBudget" });
+  });
+
+  it("refuses a writable buyback policy", async () => {
+    const [[budget, verification, last], shown] = fixture();
+    const accounts = last.accounts?.map((meta) =>
+      meta.address === shown.ccPolicy ? { ...meta, role: AccountRole.WRITABLE } : meta,
+    );
+    const tx = await build([budget, verification, { ...last, accounts }]);
+    expect(await verifyDrawTransaction(tx, shown)).toMatchObject({
+      ok: false,
+      field: "accounts",
+      detail: expect.stringContaining(`${shown.ccPolicy} is writable`),
+    });
+  });
+}
+
+describe("Draw transaction boundaries", () => {
+  it.each([
+    [0, "computeBudget"],
+    [1, "verification"],
+  ] as const)("refuses trailing data in instruction %i", async (index, field) => {
+    const tx = await build(draw.map((ix, i) => (i === index ? padded(ix) : ix)));
+    expect(await verifyDrawTransaction(tx, expected)).toMatchObject({ ok: false, field });
+  });
+
+  it("refuses a trailing Draw account index", async () => {
+    const [budget, verification, last] = draw;
+    const accounts = [...(last.accounts ?? []), { address: ccPolicy, role: AccountRole.READONLY }];
+    const tx = await build([budget, verification, { ...last, accounts }]);
+    expect(await verifyDrawTransaction(tx, expected)).toMatchObject({ ok: false, field: "accounts" });
+  });
+
+  it("refuses an unused read-only account in the message", async () => {
+    const tx = await build(draw);
+    const message = getCompiledTransactionMessageDecoder().decode(tx.messageBytes);
+    const messageBytes = getCompiledTransactionMessageEncoder().encode({
+      ...message,
+      header: {
+        ...message.header,
+        numReadonlyNonSignerAccounts: message.header.numReadonlyNonSignerAccounts + 1,
+      },
+      staticAccounts: [...message.staticAccounts, stranger],
+    }) as typeof tx.messageBytes;
+    expect(await verifyDrawTransaction({ ...tx, messageBytes }, expected)).toMatchObject({
+      ok: false,
+      field: "accounts",
+    });
+  });
+
+  it("refuses a byte after the compiled message", async () => {
+    const wire = getTransactionEncoder().encode(await build(draw));
+    const tx = getTransactionDecoder().decode(new Uint8Array([...wire, 0]));
+    expect(await verifyDrawTransaction(tx, expected)).toMatchObject({ ok: false, field: "transaction" });
+  });
+
+  it("refuses a third signature slot in the decoded transaction", async () => {
+    const tx = await build(draw);
+    const signatures = { ...tx.signatures, [stranger]: null };
+    expect(await verifyDrawTransaction({ ...tx, signatures }, expected)).toMatchObject({
+      ok: false,
+      field: "signers",
+    });
+  });
+
+  it("refuses a signature with a trailing byte", async () => {
+    const tx = await build(draw);
+    const signatures = { ...tx.signatures, [attestor]: new Uint8Array(65) as SignatureBytes };
+    expect(await verifyDrawTransaction({ ...tx, signatures }, expected)).toMatchObject({
+      ok: false,
+      field: "signers",
+    });
+  });
+
+  it("refuses a byte between the two signature slots and the message", async () => {
+    const tx = await build(draw);
+    const wire = getTransactionEncoder().encode(tx);
+    const start = wire.length - tx.messageBytes.length;
+    const extra = new Uint8Array([...wire.slice(0, start), 0, ...tx.messageBytes]);
+    expect(() => getTransactionDecoder().decode(extra)).toThrow(
+      expect.objectContaining({
+        context: expect.objectContaining({ __code: SOLANA_ERROR__TRANSACTION__MESSAGE_SIGNATURES_MISMATCH }),
+      }),
+    );
+  });
+
+  it("refuses an extra signature on the wire before the Draw check", async () => {
+    const wire = getTransactionEncoder().encode(await build(draw));
+    expect(wire[0]).toBe(2);
+    const extra = new Uint8Array([3, ...new Uint8Array(64), ...wire.slice(1)]);
+    expect(() => getTransactionDecoder().decode(extra)).toThrow(
+      expect.objectContaining({
+        context: expect.objectContaining({ __code: SOLANA_ERROR__TRANSACTION__MESSAGE_SIGNATURES_MISMATCH }),
+      }),
+    );
+  });
+});
+
 describe("a Draw is checked as exactly a Draw, before anything is signed", () => {
+  plainDrawChecks(() => [draw, expected]);
+
   it("accepts the Draw the SDK builds for these inputs", async () => {
     expect(await verifyDrawTransaction(await build(draw), expected)).toEqual({ ok: true });
   });
@@ -374,6 +498,8 @@ describe("a pNFT Draw is checked by the same function", () => {
     } as Instruction;
   };
 
+  plainDrawChecks(() => [pnftDraw, pnftExpected]);
+
   it("accepts the draw_pnft the SDK builds, and refuses it when a Core Draw was expected", async () => {
     expect(await verifyDrawTransaction(await build(pnftDraw), pnftExpected)).toEqual({ ok: true });
     expect(await verifyDrawTransaction(await build(pnftDraw), expected)).toMatchObject({
@@ -478,6 +604,11 @@ describe("a Draw with the Pack Split seat it pays for, checked as exactly that D
     ] as Instruction[];
   });
 
+  it("refuses trailing data in the seat instruction", async () => {
+    const tx = await build([...bundled, padded(await joinFor())]);
+    expect(await verifyDrawTransaction(tx, withSplit)).toMatchObject({ ok: false, field: "split" });
+  });
+
   it("accepts the Draw followed by taking the chosen answer of that split for the whole principal", async () => {
     const tx = await build([...bundled, await joinFor()]);
     expect(await verifyDrawTransaction(tx, withSplit)).toEqual({ ok: true });
@@ -579,6 +710,8 @@ describe("a legacy NFT Draw is checked by the same function", () => {
     });
   });
 
+  plainDrawChecks(() => [legacyDraw, legacyExpected]);
+
   it("accepts the draw_legacy the SDK builds, and refuses it when a Core or a pNFT Draw was expected", async () => {
     expect(await verifyDrawTransaction(await build(legacyDraw), legacyExpected)).toEqual({ ok: true });
     const { collection: _c, ...rest } = expected;
@@ -664,6 +797,8 @@ describe("a compressed Card's Draw is checked by the same function", () => {
     cnftExpected = { ...rest, card: leafCard.card, standard: STANDARD_COMPRESSED };
     cnftDraw = await drawWith();
   });
+
+  plainDrawChecks(() => [cnftDraw, cnftExpected]);
 
   it("accepts the draw_compressed the SDK builds, its proof's nodes after it, and refuses it as any other Draw", async () => {
     expect(await verifyDrawTransaction(await build(cnftDraw), cnftExpected)).toEqual({ ok: true });
