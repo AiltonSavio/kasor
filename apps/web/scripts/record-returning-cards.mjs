@@ -28,7 +28,7 @@ try {
   assert(await first.waitFor("location.pathname.startsWith('/cards/')", 90000), "The pack purchase failed");
   const card = await first.js("location.pathname");
   await first.send("Page.navigate", { url: `${origin}/cards` });
-  const row = `document.querySelector('a.yours-row[href="${card}"]')`;
+  const row = `document.querySelector('a[data-yours-card][href="${card}"]')`;
   assert(
     await first.waitFor(`!!${row} && !document.querySelector('[data-last-visit]')`, 60000),
     "Your Cards never listed the Card",
