@@ -1,10 +1,14 @@
 import { type AttemptChain, resolveAttempt, seenStatus } from "@kasor/sdk";
+import { NETWORKS } from "@/lib/config";
 import { SaleSwapUnfit } from "@/lib/saleSwap";
 import { SwapRefused } from "@/lib/tokenSwap";
+import { issueBudget } from "./issueBudget";
+import { differs } from "./issueContext";
+import { InsufficientSol, shortSol } from "./issueFunds";
 import { type Refusal, refusal } from "./refusal";
 import type { ChainAttempts, CheckoutDeps, CheckoutSwaps } from "./session";
 import { messageHashOf, signedByWallet } from "./signed";
-import type { CheckoutStore, IssuedSwap, Pending, PublicSession, StoredSession, Swap } from "./store";
+import type { CheckoutStore, IssueContext, IssuedSwap, Pending, StoredSession, Swap } from "./store";
 
 /** What the chain answers for one signature, its history searched; null when it has never seen it. */
 type Seen = { confirmationStatus: string | null; err: unknown } | null;
@@ -55,6 +59,7 @@ const NO_SWAP = refusal(503, "NO_SWAP", "No swap can be built right now.");
 const BLOCKHASH_LIFE = 151n;
 /** Building the transaction counts against the minute the Player has to approve it. */
 const SWAP_LIFETIME_MS = 60_000;
+const REUSE_MIN_SECONDS = 20;
 const SWAP_EXPIRED = refusal(409, "SWAP_EXPIRED", "This quote has expired. Ask for a fresh one.");
 /** A slot takes about 400 ms. The quote shows only whole seconds left. */
 const secondsOfBlocks = (blocks: bigint) => (blocks > 0n ? Math.floor((Number(blocks) * 400) / 1000) : 0);
@@ -66,11 +71,17 @@ function quoteSeconds(issuedAt: number, now: number, blocksLeft: bigint) {
 }
 
 function expired(issued: IssuedSwap, height: bigint, now: number) {
-  return height > issued.validUntil || now >= expiresAt(issued.issuedAt);
+  return (
+    height > issued.validUntil ||
+    now >= expiresAt(issued.issuedAt) ||
+    !!(issued.sale && !(now / 1000 < issued.sale.quoteExpiresAt))
+  );
 }
 
-export type Swappable = {
-  s: PublicSession & { saleAmount: bigint; depositToken: string };
+type PlayerSession = StoredSession & { wallet: string };
+type Binding = { context?: IssueContext; check?: () => Promise<Refusal | undefined> };
+export type Swappable = Binding & {
+  s: PlayerSession & { saleAmount: bigint; depositToken: string };
   swaps: CheckoutSwaps;
   chain: ChainAttempts;
 };
@@ -114,8 +125,9 @@ async function swapBlocked({ s, swaps }: Swappable): Promise<Refusal | undefined
   return undefined;
 }
 
-export type SaleWithSwap = {
-  s: PublicSession & { depositToken: string };
+export type SaleWithSwap = Binding & {
+  s: PlayerSession;
+  usdcMint?: string;
   card: string;
   issueSale: NonNullable<CheckoutSwaps["issueSale"]>;
   swaps: CheckoutSwaps;
@@ -150,14 +162,23 @@ const combinedUsed = refusal(409, "SALE_USED", "This transaction is another chec
 /** Only a separate swap spends USDC already in the wallet. A combined sale brings its own Quote and proceeds. */
 function entryFor(found: Entry, store: CheckoutStore) {
   const { s } = found;
-  const { wallet, depositToken: mint } = s;
+  const { wallet } = s;
   if ("issueSale" in found) {
+    const mint = found.usdcMint ?? s.depositToken;
+    if (!mint) throw Error("Missing sale destination");
     return {
       combined: true,
       pending: s.pendingSale || s.pendingSwap ? SALE_ON_ITS_WAY : undefined,
       build: async () => {
         const issued = await found.issueSale({ wallet, card: found.card, mint });
-        return { issued, inAmount: issued.sale, sale: { quoteExpiresAt: issued.quoteExpiresAt } };
+        return {
+          issued,
+          inAmount: issued.sale,
+          sale: {
+            quoteExpiresAt: issued.quoteExpiresAt,
+            ...(found.usdcMint ? { usdcOnly: true as const } : {}),
+          },
+        };
       },
       notIssued: refusal(
         400,
@@ -168,7 +189,7 @@ function entryFor(found: Entry, store: CheckoutStore) {
       keep: store.saleSwapSent,
     };
   }
-  const usdc = found.s.saleAmount;
+  const { saleAmount: usdc, depositToken: mint } = found.s;
   return {
     combined: false,
     pending: s.pendingSwap ? SWAP_PENDING : undefined,
@@ -193,48 +214,140 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
   const used = (signature: string, error: Refusal) => (store.signatureUsed(signature) ? error : undefined);
   const swapSignatureUsed = (signature: string) => used(signature, swapUsed);
 
+  const budget = issueBudget(now);
+  const building = new Map<string, Promise<unknown>>();
+
+  function remaining(i: IssuedSwap, height: bigint) {
+    const secs = quoteSeconds(i.issuedAt, now(), i.validUntil - height);
+    return i.sale ? Math.min(secs, Math.floor(i.sale.quoteExpiresAt - now() / 1000)) : secs;
+  }
+
+  async function funds(found: Entry, bytes: Uint8Array, fee: number) {
+    const sol = found.swaps.sol;
+    if (!sol) return { solNeedLamports: fee };
+    const result = await sol(found.s.wallet, bytes, fee).catch(() => undefined);
+    if (!result)
+      return refusal(503, "BALANCE_UNAVAILABLE", "Could not check the SOL in your wallet. Try again.");
+    return result.balance < result.need ? shortSol(result.need) : { solNeedLamports: result.need };
+  }
+
+  async function offer(found: Entry, i: IssuedSwap, fresh: boolean) {
+    const { s, chain } = found;
+    if (!i.offer) return NO_SWAP;
+    const { transaction, feeLamports, outAmount, impact } = i.offer;
+    const bytes = Buffer.from(transaction, "base64");
+    const cost = await funds(found, bytes, feeLamports);
+    if ("code" in cost) return cost;
+    const height = await chain.blockHeight().catch(() => undefined);
+    if (height === undefined) return NO_SWAP;
+    const problem = await found.check?.();
+    if (problem) return problem;
+    const validForSecs = remaining(i, height);
+    if (expired(i, height, now()) || !(validForSecs >= (fresh ? 1 : REUSE_MIN_SECONDS))) return SWAP_EXPIRED;
+    if (fresh) {
+      const stored = i.sale
+        ? store.issueSaleSwap(s, { ...i, sale: i.sale }, now())
+        : store.issueSwap(s, i, now());
+      if (!stored) return undefined;
+    } else if (store.get(s.id)?.revision !== s.revision) return undefined;
+    return {
+      transaction,
+      ...(s.kind === "app" && i.sale ? { sellFor: i.sale.usdcOnly ? "usdc" : "token" } : {}),
+      ...cost,
+      quote: {
+        inAmount: String(i.inAmount),
+        outAmount,
+        minOut: String(i.minOut),
+        validUntil: String(i.validUntil),
+        impact,
+        feeLamports,
+        validForSecs,
+      },
+    };
+  }
+
+  async function build(found: Entry, entry: ReturnType<typeof entryFor>) {
+    const issuedAt = now();
+    let built: Awaited<ReturnType<typeof entry.build>>;
+    try {
+      built = await entry.build();
+    } catch (error) {
+      if (error instanceof InsufficientSol) return shortSol(error.need);
+      if (entry.combined && error instanceof SaleSwapUnfit) return SALE_SWAP_UNFIT;
+      return error instanceof SwapRefused ? refusal(503, "NO_SWAP", error.message) : NO_SWAP;
+    }
+    const { issued, inAmount, sale } = built;
+    const messageHash = messageHashOf(issued.transaction);
+    if (!messageHash) return NO_SWAP;
+    const offerTerms = {
+      transaction: Buffer.from(issued.transaction).toString("base64"),
+      outAmount: String(sale?.usdcOnly ? inAmount : issued.outAmount),
+      impact: sale?.usdcOnly ? 0 : issued.impact,
+      feeLamports: issued.feeLamports,
+    };
+    return offer(
+      found,
+      {
+        messageHash,
+        issuedAt,
+        validUntil: issued.validUntil,
+        minOut: sale?.usdcOnly ? inAmount : issued.minOut,
+        inAmount,
+        sale,
+        context: found.context,
+        offer: offerTerms,
+      },
+      true,
+    );
+  }
+
+  async function quote(found: Entry, entry: ReturnType<typeof entryFor>) {
+    const { s } = found;
+    const usdcOnly = "issueSale" in found && !!found.usdcMint;
+    const choice = entry.combined ? (usdcOnly ? "usdc" : "token") : "swap";
+    const key = s.kind === "app" ? budget.key(s, choice, found.context) : undefined;
+    const previous = key ? budget.previous(key) : undefined;
+    if (previous) return previous;
+    const blocked = await entry.balance?.();
+    if (blocked) return blocked;
+    const i = s.issuedSwap;
+    if (
+      i?.offer &&
+      !!i.sale === entry.combined &&
+      !!i.sale?.usdcOnly === usdcOnly &&
+      !(found.context && differs(s, found.context))
+    ) {
+      const existing = await offer(found, i, false);
+      if (existing !== SWAP_EXPIRED) return existing;
+    }
+    if (store.get(s.id)?.revision !== s.revision) return undefined;
+    if (s.kind === "app") {
+      const limited = budget.start(s);
+      if (limited) return limited;
+    }
+    const answer = await build(found, entry);
+    if (key && answer && "code" in answer) budget.failed(key, answer);
+    return answer;
+  }
+
   function issueEntry(load: Load<Entry>) {
     return retry(load, async (found) => {
-      const { s, chain } = found;
+      const { s } = found;
       const entry = entryFor(found, store);
       if (entry.pending) return entry.pending;
-      if (entry.balance) {
-        const blocked = await entry.balance();
-        if (blocked) return blocked;
+      // Serialize choice and reuse together. A waiter must reload and authorize the winning revision.
+      const busy = building.get(s.id);
+      if (busy) {
+        await busy;
+        return undefined;
       }
-      const issuedAt = now();
-      let built: Awaited<ReturnType<typeof entry.build>>;
+      const result = quote(found, entry);
+      building.set(s.id, result);
       try {
-        built = await entry.build();
-      } catch (error) {
-        if (entry.combined && error instanceof SaleSwapUnfit) return SALE_SWAP_UNFIT;
-        return error instanceof SwapRefused ? refusal(503, "NO_SWAP", error.message) : NO_SWAP;
+        return await result;
+      } finally {
+        building.delete(s.id);
       }
-      const { issued, inAmount, sale } = built;
-      const messageHash = messageHashOf(issued.transaction);
-      if (!messageHash && !entry.combined) return NO_SWAP;
-      const height = await chain.blockHeight().catch(() => undefined);
-      if (!messageHash || height === undefined) return NO_SWAP;
-      let validForSecs = quoteSeconds(issuedAt, now(), issued.validUntil - height);
-      if (sale) validForSecs = Math.min(validForSecs, Math.floor(sale.quoteExpiresAt - now() / 1000));
-      if (sale ? !(validForSecs > 0) : validForSecs <= 0) return SWAP_EXPIRED;
-      const terms = { messageHash, validUntil: issued.validUntil, inAmount, minOut: issued.minOut, issuedAt };
-      const stored = sale
-        ? store.issueSaleSwap(s, { ...terms, sale }, now())
-        : store.issueSwap(s, terms, now());
-      if (!stored) return undefined;
-      return {
-        transaction: Buffer.from(issued.transaction).toString("base64"),
-        quote: {
-          inAmount: inAmount.toString(),
-          outAmount: issued.outAmount.toString(),
-          minOut: issued.minOut.toString(),
-          validUntil: issued.validUntil.toString(),
-          impact: issued.impact,
-          feeLamports: issued.feeLamports,
-          validForSecs,
-        },
-      };
     });
   }
 
@@ -255,9 +368,12 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
     const issued = s.issuedSwap;
     if (!issued || !!issued.sale !== entry.combined || issued.messageHash !== proof.messageHash)
       return entry.notIssued;
-    if (entry.balance) {
-      const blocked = await entry.balance();
-      if (blocked) return blocked;
+    const discard = (why: Refusal) => (store.discardIssue(s) ? why : undefined);
+    const blocked = await entry.balance?.();
+    if (blocked) return blocked.code === "SALE_FUNDS_SHORT" ? discard(blocked) : blocked;
+    if (issued.offer) {
+      const cost = await funds(found, proof.bytes, issued.offer.feeLamports);
+      if ("code" in cost) return cost.code === "NOT_ENOUGH_SOL" ? discard(cost) : cost;
     }
     let height: bigint;
     try {
@@ -265,15 +381,16 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
     } catch {
       return refusal(503, "CHAIN_UNREACHABLE", "The chain can't be read right now. Try again in a moment.");
     }
-    if (expired(issued, height, now()) || (issued.sale && !(now() / 1000 < issued.sale.quoteExpiresAt)))
-      return SWAP_EXPIRED;
+    const problem = await found.check?.();
+    if (expired(issued, height, now())) return discard(SWAP_EXPIRED);
+    if (problem) return problem.code === "CONTEXT_CHANGED" ? discard(problem) : problem;
     const conflict = used(proof.signature, entry.used);
-    if (conflict) return conflict;
+    if (conflict) return discard(conflict);
     const attempt = { signature: proof.signature, validUntil: issued.validUntil, bytes: signed };
     if (!entry.keep(s, attempt, now())) return undefined;
     await send(swaps, proof.bytes);
     // Refresh would settle and resend at once. Read only the stored row here.
-    return { ...found, s: store.get(s.id) as PublicSession };
+    return { ...found, s: { ...(store.get(s.id) as StoredSession), wallet: s.wallet } };
   }
 
   function accept<T extends Swappable>(load: Load<T>, signed: string) {
@@ -284,7 +401,7 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
     });
   }
 
-  function acceptSale<T extends { s: PublicSession }>(
+  function acceptSale<T extends { s: PlayerSession }>(
     load: Load<T>,
     prepare: (loaded: T) => Promise<SaleWithSwap | Refusal>,
     signed: string,
@@ -315,8 +432,18 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
     const { chain, swaps } = deps;
     const { pendingSwap: pending, issuedSwap: issued, depositToken: mint } = s;
     const combined = "sale" in kind;
-    if (!chain || !swaps || !pending?.validUntil || !issued || !mint || !!issued.sale !== combined) return s;
+    if (
+      !chain ||
+      !swaps ||
+      !pending?.validUntil ||
+      !issued ||
+      (!mint && !issued.sale?.usdcOnly) ||
+      !!issued.sale !== combined
+    )
+      return s;
     const { signature, validUntil, bytes } = pending;
+    const destination = issued.sale?.usdcOnly ? NETWORKS[s.network].usdcMint : mint;
+    if (!destination) return s;
     let outcome: SwapAttempt | undefined;
     try {
       outcome = await attempt(chain, signature, validUntil);
@@ -334,14 +461,21 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
       return s;
     }
     if (outcome !== "landed") return reread(store.swapNotLanded(s, at));
-    const proof = combined ? await kind.sale(signature, mint, issued) : await kind.swap(signature, mint);
+    const proof = combined
+      ? await kind.sale(signature, destination, issued)
+      : await kind.swap(signature, destination);
     if (!proof) return s;
     if ("failed" in proof) return reread(store.swapNotLanded(s, at));
     if ("reason" in proof) return reread(store.swapUnverified(s, { signature, reason: proof.reason }, at));
-    const swap = { signature, mint, amount: proof.amount, decimals: proof.decimals };
+    const swap = { signature, mint: destination, amount: proof.amount, decimals: proof.decimals };
     return reread(
       proof.slot !== undefined
-        ? store.soldAndSwapped(s, { amount: issued.inAmount, slot: proof.slot }, swap, at)
+        ? store.soldAndSwapped(
+            s,
+            { signature, amount: issued.inAmount, slot: proof.slot },
+            issued.sale?.usdcOnly ? null : swap,
+            at,
+          )
         : store.swapped(s, swap, at),
     );
   }

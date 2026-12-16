@@ -139,6 +139,15 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         return refuse(WRONG_SECRET);
       const move = parse(body);
       if (typeof move !== "function") return refuse(move);
+      if (["sell-quote", "sell", "swap-quote", "swap"].includes(action)) {
+        if (!checkout) return refuse(await sessions.reconcileRevoked(id));
+        if (
+          checkout.app &&
+          request.headers.has("authorization") &&
+          !appKeyMatches(checkout.app, bearer(request))
+        )
+          return refuse(WRONG_KEY);
+      }
       if (!checkout) return refuse(NOT_FOUND);
       return reply(await move(await checkout.refresh()));
     };
@@ -162,7 +171,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       case "swap-quote":
         return authorized(() => sessions.swapQuote);
       case "sell-quote":
-        return authorized(() => sessions.sellQuote);
+        return authorized((body) => (found) => sessions.sellQuote(found, body?.sellFor === "usdc"));
       case "swapped": {
         const signature = signatureOf((await readJson(request))?.signature);
         if (typeof signature !== "string") return refuse(signature);
