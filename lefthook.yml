@@ -49,6 +49,12 @@ pre-commit:
       run: python3 scripts/check-doc-links.py
       fail_text: "A Markdown link points at a path that does not exist. Fix the link or the path, stage it, then commit again."
 
+    # A merge brings in commits already scanned when they were made.
+    - name: staged-secrets
+      skip:
+        - merge
+      run: .githooks/checks/staged-secrets.sh
+
     - name: rust-format
       glob: "programs/**/*.rs"
       run: .githooks/checks/rust-format.sh {staged_files}
