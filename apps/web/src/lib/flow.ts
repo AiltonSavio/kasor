@@ -60,6 +60,10 @@ async function signAndSubmit(
   const signed = await wallet.signTransaction(fromBase64(transactionBase64));
   ripMark("signed");
   await onSigned(signed);
+  return submitSigned(signed);
+}
+
+export async function submitSigned(signed: Uint8Array): Promise<string> {
   try {
     const { status, body } = await ccPost("submitTransaction", {
       signedTransaction: toBase64(signed),
@@ -352,6 +356,16 @@ export async function ripPackDirect(
   };
 }
 
+export async function prepareCardSale(wallet: AppWallet, cardAddress: string, atLeast?: bigint) {
+  const { status, body } = await ccPost("buyback", {
+    playerAddress: wallet.address,
+    nftAddress: cardAddress,
+  });
+  const { transaction, refund } = parseBuyback(status, body);
+  if (atLeast !== undefined && refund < atLeast) throw new SalePriceChanged(refund);
+  return { transaction, refund };
+}
+
 export async function sellCard(
   wallet: AppWallet,
   cardAddress: string,
@@ -359,12 +373,7 @@ export async function sellCard(
   /** Told the sale's signature once it is signed, before it is sent: a checkout window reports it then. */
   onSigned?: (signature: string) => void | Promise<void>,
 ): Promise<{ signature: string; refund: bigint }> {
-  const { status, body } = await ccPost("buyback", {
-    playerAddress: wallet.address,
-    nftAddress: cardAddress,
-  });
-  const { transaction, refund } = parseBuyback(status, body);
-  if (atLeast !== undefined && refund < atLeast) throw new SalePriceChanged(refund);
+  const { transaction, refund } = await prepareCardSale(wallet, cardAddress, atLeast);
   const signature = await signAndSubmit(wallet, transaction, (signed) =>
     onSigned?.(transactionSignature(signed)),
   );

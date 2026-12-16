@@ -53,3 +53,45 @@ it("lists only pending issued transactions in a live checkout file without chang
   expect(() => pendingIssues(missing)).toThrow();
   expect(existsSync(missing)).toBe(false);
 });
+
+it("flags a sold App session awaiting a possible swap report, even after claim", () => {
+  const { dir, depsOf } = publicWorld();
+  const { store } = depsOf();
+  for (const id of ["waiting", "usdc", "converted", "rehearsed"]) {
+    const app = store.open(
+      {
+        id,
+        app: "ben",
+        reference: null,
+        returnUrl: "https://app.test",
+        packs: [],
+        alwaysSell: false,
+        depositToken: id === "usdc" ? null : FROG,
+      },
+      T0,
+    );
+    expect(
+      store.end(app, "sold", T0, {
+        signature: id,
+        amount: 31000000n,
+        slot: 1n,
+        forToken: id === "rehearsed",
+      }),
+    ).toBe(true);
+    const sold = store.get(id) ?? expect.fail();
+    if (id === "converted")
+      expect(
+        store.swapped(sold, { signature: "converted-swap", mint: FROG, amount: 10n, decimals: 6 }, T0),
+      ).toBe(true);
+    if (sold.kind !== "app") expect.fail();
+    if (id === "waiting") expect(store.claim(sold, T0)).toBe(true);
+    if (id === "rehearsed")
+      expect(
+        store.resolveRehearsal(sold, { mint: FROG, amount: "10", decimals: 6, rehearsed: true }, T0),
+      ).toBe(true);
+  }
+  expect(pendingIssues(join(dir, "checkout.sqlite"))).toEqual([
+    { session: "waiting", kind: "possible-swap-report", signature: null },
+  ]);
+  store.close();
+});

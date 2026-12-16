@@ -36,6 +36,11 @@ export function afterSale({
   if (intent === "usdc") return "keep-usdc";
   if (!quote) return quoted ? "wait" : "quote";
   if (approved === quote.id || !shown || shown.usdc === 0n) return "wait";
-  const promised = (shown.amount * quote.inAmount) / shown.usdc;
-  return quote.outAmount * 10_000n >= promised * (10_000n - SHORT_BPS) ? "approve" : "short";
+  return shortSwap(shown, quote.inAmount, quote.outAmount) ? "short" : "approve";
+}
+export function shortSwap(shown: TokenUnits & { usdc: bigint }, input: bigint, pays: bigint) {
+  if (shown.usdc <= 0n) return;
+  const promised = (shown.amount * input) / shown.usdc;
+  if (pays * 10000n < promised * (10000n - SHORT_BPS))
+    return { pays, shown: promised, decimals: shown.decimals };
 }

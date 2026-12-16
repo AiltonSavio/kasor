@@ -506,9 +506,12 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     return found;
   }
 
-  function paidPart({ s, purchase }: Loaded) {
+  function paidPart({ s, purchase, state }: Loaded) {
     const paid = paidFor(purchase);
     return {
+      ...(state === "opened" && purchase?.packType && !replaceable(purchase)
+        ? { confirming: { code: purchase.packType } }
+        : {}),
       ...(s.pendingSwap && s.ended === "sold" ? { swapPending: s.pendingSwap.signature } : {}),
       ...(s.unverifiedSwap ? { swapUnverified: true as const } : {}),
       wallet: paid ? purchase.wallet : undefined,
@@ -544,17 +547,14 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       packs: s.packs,
       alwaysSell: s.alwaysSell,
       returnUrl: s.returnUrl,
+      ...(s.saleSignature ? { saleReported: s.saleReported } : {}),
       ...paidPart(loaded),
     };
   }
 
   /** What Ana's screen and her recovery list read of her own checkout: never its secret. */
   function publicView(loaded: Loaded & { s: PublicSession }): PublicSessionView {
-    const { s, state, purchase } = loaded;
-    const confirming =
-      state === "opened" && purchase?.packType && !replaceable(purchase)
-        ? { confirming: { code: purchase.packType } }
-        : {};
+    const { s, state } = loaded;
     const { wallet: _paidBy, continuedIn: _never, ...paid } = paidPart(loaded);
     return {
       id: s.id,
@@ -565,7 +565,6 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       source: s.source,
       packs: s.packs,
       ...paid,
-      ...confirming,
       ...(s.usdcKeptAt !== null ? { usdcKept: true as const } : {}),
     };
   }

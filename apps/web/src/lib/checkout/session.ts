@@ -19,10 +19,14 @@ export type WindowSession = {
   alwaysSell: boolean;
   returnUrl: string;
   wallet?: string;
+  confirming?: { code: string };
   pack?: { code: string; price?: string; signature: string | null };
   card?: CheckoutCard;
   sale?: { signature: string; amount: string };
+  saleReported?: boolean;
   salePending?: string;
+  swapPending?: string;
+  swapUnverified?: true;
   /** The sale's USDC swapped into the app's deposit token, as read from the chain. */
   swap?: Deposit & { signature: string };
   rehearsalPending?: true;

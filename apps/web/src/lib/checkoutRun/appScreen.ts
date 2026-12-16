@@ -1,0 +1,175 @@
+import type { OfferedPack } from "../checkout/offer";
+import { TWO_APPROVALS } from "../checkout/sellFor";
+import type { CheckoutCard, DepositQuote, Waiting } from "../checkout/session";
+import { depositOf } from "../checkout/swapMode";
+import { tokenFigure } from "../tokenAmount";
+import type { shortSwap } from "./afterSale";
+import type { AppState } from "./app";
+import { journeyScreen } from "./journey";
+
+export type DepositShown = DepositQuote | "reading";
+export type SwapShown = { busy?: string; error?: string; done?: { amount: bigint; decimals: number } };
+export type AppFacts = {
+  failed?: string;
+  packs?: OfferedPack[];
+  packError?: string;
+  wallet?: { name: string; balance: bigint | undefined; adding: boolean };
+  waiting?: Waiting;
+  swappedOnly?: boolean;
+  buyback?: bigint;
+  priceError?: string;
+  retryDeposit?: () => void;
+  deposit?: DepositShown;
+};
+export type CheckoutScreen =
+  | { kind: "loading" }
+  | { kind: "walletCheck"; amount: bigint }
+  | { kind: "retry"; busy: boolean; message?: string }
+  | { kind: "failed"; message: string }
+  | {
+      kind: "packs";
+      packs: OfferedPack[];
+      wallet: { name: string; balance: bigint | undefined; adding: boolean } | undefined;
+      error?: string;
+      hint?: string;
+    }
+  | { kind: "waiting"; error?: string; card: CheckoutCard | undefined }
+  | { kind: "opening"; message: string }
+  | {
+      kind: "reveal";
+      card: CheckoutCard;
+      buyback: bigint | undefined;
+      alwaysSell: boolean;
+      short?: ReturnType<typeof shortSwap>;
+      terms?: string;
+      busy?: "selling" | "keeping";
+      error?: string;
+      deposit?: DepositShown;
+    }
+  | {
+      kind: "sold";
+      card: CheckoutCard;
+      amount: bigint;
+      terms?: string;
+      deposit?: DepositShown;
+      priceFailed?: boolean;
+      returned?: boolean;
+      short?: ReturnType<typeof shortSwap>;
+      swap?: SwapShown;
+    }
+  | { kind: "kept"; card: CheckoutCard };
+
+export const solAmount = (lamports: number) => `${tokenFigure(BigInt(lamports), 9, "exact")} SOL`;
+const REVIEW = "We are checking this transaction by hand. You do not need to approve it again.";
+export function appJourney(session: AppState["session"], swapsLive: boolean) {
+  return journeyScreen({ session, holdsSecret: false, swapsLive, cardHeld: true });
+}
+export function needsWalletCheck(state: AppState, live: boolean) {
+  const s = state.session;
+  return !!(
+    s?.saleReported &&
+    s.sale &&
+    s.sale.signature !== state.checkedSale &&
+    !state.returned &&
+    appJourney(s, live).kind === "swap"
+  );
+}
+export function appScreen(state: AppState, f: AppFacts, live: boolean): CheckoutScreen {
+  const { session: s, notice, busy, quote } = state;
+  if (f.failed) return { kind: "failed", message: f.failed };
+  if (!s) return { kind: "loading" };
+  if (s.swapUnverified) return { kind: "opening", message: REVIEW };
+  if (state.checkAgain)
+    return { kind: "retry", busy: !!busy, message: state.checkAgain === "register" ? notice : undefined };
+  const step = appJourney(s, live);
+  if (step.kind === "swap" && needsWalletCheck(state, live))
+    return { kind: "walletCheck", amount: step.sale };
+  const deposit = f.deposit;
+  const short = busy ? undefined : quote?.short;
+  const terms =
+    state.plainRefund !== undefined && !busy
+      ? `${TWO_APPROVALS} You receive at least ${tokenFigure(state.plainRefund, 6, "exact")} USDC.`
+      : quote && !busy
+        ? `${state.twoApprovals && quote.action === "sell" ? `${TWO_APPROVALS} ` : ""}You receive at least ${tokenFigure(quote.quote.minOut, quote.decimals, "exact")} ${quote.symbol}. You need ${solAmount(quote.solNeedLamports)} for fees and account creation.`
+        : undefined;
+  switch (step.kind) {
+    case "loading":
+      return step;
+    case "failed":
+      return s.continuedIn
+        ? { kind: "loading" }
+        : { kind: "failed", message: `This checkout timed out. Open it again from ${s.app.name}.` };
+    case "pay":
+      if (state.stillOpening)
+        return {
+          kind: "opening",
+          message: "Your pack is still opening. Your Card shows here once it lands.",
+        };
+      if (f.waiting && !state.skipped) return { kind: "waiting", card: f.waiting.card, error: notice };
+      if (!f.packs && !f.packError) return { kind: "loading" };
+      return {
+        kind: "packs",
+        packs: f.packs ?? [],
+        wallet: f.wallet,
+        error: notice ?? f.packError,
+        hint: f.swappedOnly
+          ? "Your swap went through, so the USDC is in your wallet. Rip pays with it."
+          : undefined,
+      };
+    case "confirming":
+      return { kind: "opening", message: "Checking your Pack payment. Your Card shows here once it lands." };
+    case "opening":
+      return {
+        kind: "opening",
+        message: "Your pack is paid for and opening. Your Card shows here in a moment.",
+      };
+    case "selling":
+      return { kind: "opening", message: "Checking the sale of your Card…" };
+    case "kept":
+      return { kind: "kept", card: step.card };
+    case "reveal":
+      return {
+        kind: "reveal",
+        card: step.card,
+        buyback: state.revisedPrice ?? f.buyback,
+        alwaysSell: s.alwaysSell,
+        short,
+        busy: busy === "keeping" || busy === "selling" ? busy : undefined,
+        error: notice ?? f.priceError,
+        deposit,
+        terms,
+      };
+    case "swap":
+    case "swapping":
+    case "done": {
+      const result = depositOf(s);
+      const symbol = deposit && deposit !== "reading" ? deposit.symbol : "the deposit token";
+      const swap =
+        step.kind === "swapping" || s.swapPending
+          ? { busy: `Swapping into ${symbol}. This takes a few seconds.` }
+          : result
+            ? { done: { amount: BigInt(result.amount), decimals: result.decimals } }
+            : busy
+              ? {
+                  busy:
+                    busy === "swapping"
+                      ? "Approve the swap in your wallet."
+                      : "Getting a quote for the swap.",
+                }
+              : notice && !state.returned
+                ? { error: notice }
+                : undefined;
+      return {
+        kind: "sold",
+        card: step.card,
+        amount: step.sale,
+        short,
+        returned: state.returned,
+        priceFailed: !state.returned && step.kind === "swap" && !deposit,
+        deposit: (step.kind === "done" || state.returned) && !result ? undefined : deposit,
+        swap,
+        terms,
+      };
+    }
+  }
+}

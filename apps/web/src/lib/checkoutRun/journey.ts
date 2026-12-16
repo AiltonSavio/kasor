@@ -1,4 +1,4 @@
-import type { CheckoutCard, PublicSessionView, SwapProof } from "../checkout/session";
+import type { CheckoutCard, PublicSessionView, SwapProof, WindowSession } from "../checkout/session";
 import { rehearses } from "../checkout/swapMode";
 
 /** How a sold checkout ends with no swap to offer, or with the one that ran. */
@@ -29,7 +29,7 @@ export type JourneyScreen =
   | ({ kind: "kept"; card: CheckoutCard; buyback?: bigint; sell?: { canDecide: boolean } } & Payment);
 
 export type JourneyInput = {
-  session: PublicSessionView | undefined;
+  session: PublicSessionView | WindowSession | undefined;
   /** This device holds the session's secret: only it may sell, keep or swap. */
   holdsSecret: boolean;
   /** This visit's ownership read found the revealed Card in the checkout wallet (Sell reads it again before signing). */
@@ -55,6 +55,8 @@ export function journeyScreen({
   if (failed) return { kind: "failed", message: failed };
   if (!session) return { kind: "loading" };
   const { card, pack } = session;
+  const authorized = "app" in session || holdsSecret;
+  const destination = "app" in session ? (session.app.depositToken ?? null) : session.destination;
   const payment = pack?.price ? { paid: { amount: BigInt(pack.price), signature: pack.signature } } : {};
   switch (session.state) {
     case "opened":
@@ -71,12 +73,14 @@ export function journeyScreen({
         card,
         buyback,
         ...payment,
-        ...(session.destination !== null ? { sell: { canDecide: holdsSecret && cardHeld === true } } : {}),
+        ...(!("app" in session) && destination !== null
+          ? { sell: { canDecide: authorized && cardHeld === true } }
+          : {}),
       };
     case "revealed":
       if (!card) return { kind: "loading" };
       if (session.salePending) return { kind: "selling", card, signature: session.salePending };
-      return { kind: "reveal", card, buyback, canDecide: holdsSecret && cardHeld === true };
+      return { kind: "reveal", card, buyback, canDecide: authorized && cardHeld === true };
     case "sold": {
       if (!card || !session.sale) return { kind: "loading" };
       const sale = BigInt(session.sale.amount);
@@ -92,9 +96,9 @@ export function journeyScreen({
             decimals: session.swap.decimals,
           },
         };
-      if (session.destination === null) return done("usdc");
+      if (destination === null) return done("usdc");
       const recorded = session.rehearsedSwap;
-      if (!swapsLive && rehearses() && recorded?.rehearsed && recorded.mint === session.destination)
+      if (!swapsLive && rehearses() && recorded?.rehearsed && recorded.mint === destination)
         return {
           ...done("swapped"),
           swap: { rehearsed: true, amount: BigInt(recorded.amount), decimals: recorded.decimals },
@@ -103,7 +107,12 @@ export function journeyScreen({
       if (!swapsLive) return done("no-swaps-here");
       if (session.swapUnverified) return done("swap-checking");
       if (session.swapPending) return { kind: "swapping", ...receipt };
-      return { kind: "swap", ...receipt, canDecide: holdsSecret, usdcKept: session.usdcKept === true };
+      return {
+        kind: "swap",
+        ...receipt,
+        canDecide: authorized,
+        usdcKept: "usdcKept" in session && session.usdcKept === true,
+      };
     }
   }
 }
