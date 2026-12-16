@@ -260,7 +260,12 @@ describe("sales at a glance", () => {
     const a = analyse(
       [
         sale({}),
-        sale({ channel: "page", page: "frog", wallet: BEN, sold: { amount: "21000000", signature: "s" } }),
+        sale({
+          channel: "page",
+          page: "frog",
+          wallet: BEN,
+          sold: { amount: "21000000", signature: "s", at: 1 },
+        }),
         sale({
           channel: "app",
           app: "ben-perps",
@@ -291,11 +296,16 @@ describe("sales at a glance", () => {
 
 describe("what became of a payout that was sent", () => {
   const sent = { signature: "sig", lastValidBlockHeight: 100n };
-  // `history` answers from the RPC's whole ledger, `recent` from its status cache of the last 300 blocks only.
-  const chain = (history: ChainStatus, height: bigint, recent: ChainStatus = null) => ({
+  // `history` answers from the RPC's whole ledger; `recent` from the status cache of the node that answered, at its
+  // slot; `tip` is the finalized height and the slot it was read at, from one response.
+  const chain = (
+    history: ChainStatus,
+    height: bigint,
+    recent: { status: ChainStatus; slot: bigint } = { status: null, slot: 5_000n },
+  ) => ({
     status: async () => history,
     recentStatus: async () => recent,
-    finalizedHeight: async () => height,
+    finalized: async () => ({ height, slot: 5_000n }),
   });
   const finalized = { confirmationStatus: "finalized", err: null };
 
@@ -321,10 +331,18 @@ describe("what became of a payout that was sent", () => {
     expect(await payoutFate(sent, chain(null, 201n))).toBe("open");
   });
 
+  it("stays open when the node that answered the status read had not reached the finalized slot", async () => {
+    // Behind a load balancer, a lagging node that has not seen the block Ben's payout landed in answers nothing.
+    expect(await payoutFate(sent, chain(null, 101n, { status: null, slot: 4_999n }))).toBe("open");
+  });
+
   it("is not called dead when the status cache shows it after the history missed it", async () => {
-    expect(await payoutFate(sent, chain(null, 101n, finalized))).toBe("paid");
-    expect(await payoutFate(sent, chain(null, 101n, { confirmationStatus: "confirmed", err: null }))).toBe(
-      "open",
-    );
+    expect(await payoutFate(sent, chain(null, 101n, { status: finalized, slot: 5_000n }))).toBe("paid");
+    expect(
+      await payoutFate(
+        sent,
+        chain(null, 101n, { status: { confirmationStatus: "confirmed", err: null }, slot: 5_000n }),
+      ),
+    ).toBe("open");
   });
 });

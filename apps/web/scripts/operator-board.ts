@@ -73,14 +73,22 @@ const chain = {
         { searchTransactionHistory: true },
       ])
     ).value[0],
-  recentStatus: async (signature: string) =>
-    (
-      await rpc<{ value: ChainStatus[] }>("getSignatureStatuses", [
-        [signature],
-        { searchTransactionHistory: false },
-      ])
-    ).value[0],
-  finalizedHeight: async () => BigInt(await rpc<number>("getBlockHeight", [{ commitment: "finalized" }])),
+  recentStatus: async (signature: string) => {
+    const answer = await rpc<{ context: { slot: number }; value: ChainStatus[] }>("getSignatureStatuses", [
+      [signature],
+      { searchTransactionHistory: false },
+    ]);
+    return { status: answer.value[0], slot: BigInt(answer.context.slot) };
+  },
+  // A finalized blockhash is valid for 150 more blocks, so its last valid height names the finalized height, and the
+  // answer's slot is that block's: both from one node.
+  finalized: async () => {
+    const answer = await rpc<{ context: { slot: number }; value: { lastValidBlockHeight: number } }>(
+      "getLatestBlockhash",
+      [{ commitment: "finalized" }],
+    );
+    return { height: BigInt(answer.value.lastValidBlockHeight) - 150n, slot: BigInt(answer.context.slot) };
+  },
 };
 
 // One board for one state folder: two would each plan from a journal the other is writing. The lock is a Linux abstract
@@ -141,8 +149,8 @@ if (notLanded) {
     process.exit(1);
   }
   if (
-    (await chain.status(notLanded)) ||
-    (await chain.finalizedHeight()) <= BigInt(payout.lastValidBlockHeight)
+    (await chain.finalized()).height <= BigInt(payout.lastValidBlockHeight) ||
+    (await chain.status(notLanded))
   ) {
     console.error("The chain shows this payout, or it can still land: nothing changed.");
     process.exit(1);

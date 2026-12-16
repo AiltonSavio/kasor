@@ -24,7 +24,7 @@ const sale = (over: Partial<OperatorSale> = {}): OperatorSale => ({
   ...over,
 });
 const sold = (over: Partial<OperatorSale> = {}) =>
-  sale({ sold: { amount: "22050000", signature: `Sale${n}` }, ...over });
+  sale({ sold: { amount: "22050000", signature: `Sale${n}`, at: 1_800_000_600_000 }, ...over });
 
 describe("the monthly fee reconciliation", () => {
   it("finds no difference when the tab shows the $0.25 of a rip and the $0.25 of its sale", () => {
@@ -73,6 +73,18 @@ describe("the monthly fee reconciliation", () => {
     });
     const later = sale({ reservedAt: Date.parse("2027-02-02T09:00:00Z") });
     expect(reconcile([sale(), later], reading).differences).toEqual([]);
+  });
+
+  it("counts a pack reserved before the reading but sold after it as not yet bought back", () => {
+    // Ana reserved at 17:00, the tab was read at 18:00, and she sold the Card at 19:00.
+    const reading = readEarnings({
+      readAt: READ_AT,
+      machines: { [VORTEX]: { packs: 1, packFees: "0.25", buybackFees: "0", boughtBack: 0 } },
+    });
+    const soldLater = sold({
+      sold: { amount: "22050000", signature: "S", at: Date.parse("2027-01-31T19:00:00Z") },
+    });
+    expect(reconcile([soldLater], reading).differences).toEqual([]);
   });
 
   it("names packs Kasor delivered that the tab does not count", () => {

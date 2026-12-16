@@ -16,23 +16,27 @@ export const STATUS_CACHE_REACH = 100n;
  * What became of a payout that was sent, judged for money: only finalized history decides. A confirmed success or
  * failure may sit on a fork that is dropped, so it stays open. A signature the chain does not show can never pay only
  * once the finalized height has passed its last valid block and the status cache, which still covers every block it
- * could have landed in, does not show it either. History alone cannot prove it absent: an RPC can miss a transaction
- * and still show older ones, and calling a landed payout dead pays the debt twice. Later, only the operator can decide.
+ * could have landed in, does not show it either, read from a node that had reached that finalized slot: behind a load
+ * balancer a lagging node has not seen the block a payout landed in. History alone cannot prove it absent: an RPC can
+ * miss a transaction and still show older ones, and calling a landed payout dead pays the debt twice. Later, only the
+ * operator can decide.
  */
 export async function payoutFate(
   sent: { signature: string; lastValidBlockHeight: bigint },
   chain: {
     status: (signature: string) => Promise<ChainStatus>;
-    /** The status from the RPC's status cache alone (`searchTransactionHistory: false`). */
-    recentStatus: (signature: string) => Promise<ChainStatus>;
-    finalizedHeight: () => Promise<bigint>;
+    /** The finalized block height and the slot of that block, from one response so they agree. */
+    finalized: () => Promise<{ height: bigint; slot: bigint }>;
+    /** The status from the answering node's status cache alone (`searchTransactionHistory: false`), and its slot. */
+    recentStatus: (signature: string) => Promise<{ status: ChainStatus; slot: bigint }>;
   },
 ): Promise<PayoutFate> {
   const seen = await chain.status(sent.signature);
   if (seen) return finalOf(seen) ?? "open";
-  const height = await chain.finalizedHeight();
-  if (height <= sent.lastValidBlockHeight || height - sent.lastValidBlockHeight > STATUS_CACHE_REACH)
+  const tip = await chain.finalized();
+  if (tip.height <= sent.lastValidBlockHeight || tip.height - sent.lastValidBlockHeight > STATUS_CACHE_REACH)
     return "open";
   const recent = await chain.recentStatus(sent.signature);
-  return recent ? (finalOf(recent) ?? "open") : "never";
+  if (recent.status) return finalOf(recent.status) ?? "open";
+  return recent.slot >= tip.slot ? "never" : "open";
 }

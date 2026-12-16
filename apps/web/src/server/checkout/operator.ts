@@ -21,8 +21,8 @@ export type OperatorSale = {
   channel: "kasor" | "page" | "button" | "app";
   app?: string;
   page?: string;
-  /** The Card's sale through the checkout, when the checkout saw it. */
-  sold?: { amount: string; signature: string };
+  /** The Card's sale through the checkout, when the checkout saw it; `at` is when Kasor recorded it (ms). */
+  sold?: { amount: string; signature: string; at: number };
 };
 export type OperatorPage = { id: string; owner: string; mint: string; title: string; live: boolean };
 export type PaidPurchase = {
@@ -87,7 +87,9 @@ export async function operatorReply(
         delivered: p.delivered,
         resolved: p.resolved,
         ...channelOf(s),
-        ...(sold ? { sold: { amount: String(s.saleAmount), signature: String(s.saleSignature) } } : {}),
+        ...(sold
+          ? { sold: { amount: String(s.saleAmount), signature: String(s.saleSignature), at: s.endedAt ?? 0 } }
+          : {}),
       },
     ];
   });

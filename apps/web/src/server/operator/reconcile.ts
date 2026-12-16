@@ -60,8 +60,8 @@ export function readEarnings(raw: unknown): EarningsReading {
 }
 
 /**
- * Kasor's record beside the tab's, machine by machine. A pack reserved after the tab was read is left out: the tab could
- * not count it yet. Kasor has no time for a Card's sale, so one sold after the reading still counts as sold.
+ * Kasor's record beside the tab's, machine by machine, as it stood when the tab was read: a pack reserved after the
+ * reading is left out, and a Card whose sale Kasor recorded after it counts as not yet bought back.
  */
 export function reconcile(sales: OperatorSale[], reading: EarningsReading): Reconciliation {
   const kasor: Record<string, Figures> = {};
@@ -75,7 +75,7 @@ export function reconcile(sales: OperatorSale[], reading: EarningsReading): Reco
     if (s.channel === "kasor") ownScreens[s.pack] = (ownScreens[s.pack] ?? 0) + 1;
     f.packs++;
     f.packFees += fee.atRip;
-    if (s.sold) {
+    if (s.sold && s.sold.at <= reading.readAt) {
       f.boughtBack++;
       f.buybackFees += fee.atSale;
     }
