@@ -1,12 +1,20 @@
+// @ts-check
 // BASE_URL=<local devnet server with CHECKOUT_DB_FILE> [MINT=<token>] node scripts/check-sell-stays-busy.mjs
 // Uses a fresh demo wallet and spends one devnet Pack. Rips on the token page, taps the gold Sell on the Card's screen
 // and looks at every frame until the sold screen is drawn: each must show the busy Sell button ("Selling your Card"),
-// a full-screen wait or the sold screen. A frame with none of them is the fault of ticket 255 (the button gone for a
-// second before the sold screen), and fails the check.
+// a full-screen wait or the sold screen. A frame with none of them fails the check.
 import assert from "node:assert/strict";
-import { attachTab, STORIES_SEEN, sleep, startChromium, TOKEN_SALE, USDC_SALE_WORDS } from "./cdp.mjs";
+import {
+  fundDemoWallet,
+  phoneTab,
+  requireBaseUrl,
+  sleep,
+  startChromium,
+  TOKEN_SALE,
+  USDC_SALE_WORDS,
+} from "./cdp.mjs";
 
-const origin = new URL(process.env.BASE_URL).origin;
+const origin = new URL(requireBaseUrl(process.env.BASE_URL)).origin;
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const mint = process.env.MINT ?? USDC;
 // The Pack list is built after a deploy's first read: none may be listed for a few minutes.
@@ -17,15 +25,16 @@ for (let n = 0; n < 30 && !pack; n++) {
   report = await (await fetch(`${origin}/api/tokens/${mint}/packs`)).json();
   assert.equal(report.swapsLive, false);
   pack = report.packs
-    .filter((p) => p.price <= 50)
-    .sort((a, b) => a.price - b.price)[0];
+    .filter(/** @param {{price:number}} p */ (p) => p.price <= 50)
+    .sort(
+      /** @param {{price:number}} a
+       * @param {{price:number}} b */ (a, b) => a.price - b.price,
+    )[0];
 }
 assert(pack, "No devnet Pack up to $50 on sale within five minutes");
 const chromium = await startChromium({ name: "sell-stays-busy" });
 try {
-  const tab = await attachTab(chromium.cdpUrl, "about:blank");
-  await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-  await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
+  const tab = await phoneTab(chromium, { attach: true });
   await tab.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `
       const request = window.fetch;
@@ -36,20 +45,16 @@ try {
       };`,
   });
   await tab.send("Page.navigate", { url: `${origin}/?token=${mint}&pack=${pack.code}` });
+  /** @param {string} expr */
   const wait = async (expr, ms = 60000) => {
     if (!(await tab.waitFor(`Boolean(${expr})`, ms)))
       throw new Error(`Waiting for ${expr}: ${(await tab.read()).text.slice(0, 600)}`);
-  };
-  const press = async (text) => {
-    await wait(tab.button(text));
-    await tab.js(`(${tab.button(text)}).click()`);
   };
   const rip = 'document.querySelector("main button.rip")';
   const refusal = 'document.querySelector("main .tk-problem[role=alert]")';
   await wait(`${rip}?.innerText.includes("Rip · $${pack.price}")`);
   await tab.js(`${rip}.click()`);
-  await press("Try with a demo wallet");
-  await wait("window.dripped === 200", 120000);
+  await fundDemoWallet(tab, wait);
   console.log("Funded devnet demo wallet, buying", pack.code);
   // The starter funds can land after the drip answers: a refusal for USDC is tried again.
   for (let n = 0; ; n++) {
@@ -91,7 +96,9 @@ try {
     requestAnimationFrame(look);
   }`);
   await wait(`window.sellFrames.at(-1)?.shows === "sold"`, 180000);
+  /** @type {{shows:string,at:number,words:string,gold:boolean,others:number}[]} */
   const frames = await tab.js("window.sellFrames");
+  /** @type {{shows:string,from:number,to:number}[]} */
   const runs = [];
   for (const f of frames) {
     const last = runs.at(-1);
@@ -103,10 +110,21 @@ try {
   assert.equal(gaps.length, 0, `Frames with no busy Sell button and no sold screen: ${JSON.stringify(gaps)}`);
   const busy = frames.filter((f) => f.shows === "busy");
   assert(busy.length > 0, "The Sell button was never busy");
-  assert(busy.every((f) => f.words === "Selling your Card"), `Busy words: ${[...new Set(busy.map((f) => f.words))]}`);
-  assert(busy.every((f) => f.gold), "The busy button is not the gold one she tapped");
-  assert(busy.every((f) => f.others === 0), "An action beside the busy Sell could still be pressed");
-  console.log("PASS every frame from the tap to the sold screen shows the busy Sell, with nothing else pressable");
+  assert(
+    busy.every((f) => f.words === "Selling your Card"),
+    `Busy words: ${[...new Set(busy.map((f) => f.words))]}`,
+  );
+  assert(
+    busy.every((f) => f.gold),
+    "The busy button is not the gold one she tapped",
+  );
+  assert(
+    busy.every((f) => f.others === 0),
+    "An action beside the busy Sell could still be pressed",
+  );
+  console.log(
+    "PASS every frame from the tap to the sold screen shows the busy Sell, with nothing else pressable",
+  );
 } finally {
   chromium.stop();
 }

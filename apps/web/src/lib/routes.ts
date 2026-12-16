@@ -26,6 +26,8 @@ export const splitPath = (split: string) => `/splits/${encodeURIComponent(split)
 
 export type Route =
   | { name: "home" }
+  /** A token's page, where its Packs are: the home address with `?token=`. */
+  | { name: "token-page"; mint: string }
   | { name: "cards" }
   | { name: "card"; card: string }
   | { name: "ticket"; card: string }
@@ -48,7 +50,10 @@ export function parseRoute(path: string): Route {
   const clean = (path.split(/[?#]/)[0] ?? "").replace(/\/+$/, "") || "/";
   const parts = clean.split("/").filter(Boolean).map(decodeURIComponent);
   const [first, second, third] = parts;
-  if (parts.length === 0) return { name: "home" };
+  if (parts.length === 0) {
+    const mint = new URLSearchParams(path.split("#")[0]?.split("?")[1] ?? "").get("token");
+    return mint === null ? { name: "home" } : { name: "token-page", mint };
+  }
   if (clean === CREATOR_PAGES) return { name: "creator-pages" };
   if (clean === CREATOR_STUDIO) return { name: "creator-studio" };
   if (clean === CHECK_WALLET) return { name: "check-wallet" };

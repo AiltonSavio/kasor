@@ -56,7 +56,7 @@ const builds = async (build: () => Promise<{ ok: boolean }>) => {
 console.log(`RPC ${RPC_URL}, Card ${loan.card} (${loan.state}), ${SAMPLES} samples, ${PAUSE_MS} ms apart`);
 
 const cases: Record<string, () => Promise<number>> = {
-  "blockhash only (before ticket 135)": () => timed(() => rpc.getLatestBlockhash({ commitment: "confirmed" }).send()),
+  "blockhash only": () => timed(() => rpc.getLatestBlockhash({ commitment: "confirmed" }).send()),
   "cold build (nothing kept)": () => timed(() => builds(() => buildExit(browserExitChain, exit))),
   "warm build (after the Loan screen's warm-up)": async () => {
     await warmExit(loan.card, "core");

@@ -1,3 +1,4 @@
+// @ts-check
 //   RPC_UPSTREAM_URL=<value> COINGECKO_PRO_API_KEY=<value> COINGECKO_DEMO_API_KEY=<value> \
 //     node scripts/check-client-secrets.mjs [.next/static]
 // A chunk fails if it holds the text `api-key` (CoinGecko's headers `x-cg-pro-api-key` and `x-cg-demo-api-key` contain it),
@@ -7,6 +8,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** @param {string} dir
+@returns {Generator<string>} */
 function* chunks(dir) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
@@ -15,6 +18,10 @@ function* chunks(dir) {
   }
 }
 
+/**
+ * @param {string} [upstream]
+ * @param {(string|undefined)[]} [coingeckoKeys]
+ */
 export function forbidden(upstream, coingeckoKeys = []) {
   const list = [
     ["the text api-key", "api-key"],
@@ -35,6 +42,11 @@ export function forbidden(upstream, coingeckoKeys = []) {
   return list;
 }
 
+/**
+ * @param {string} dir
+ * @param {string} [upstream]
+ * @param {(string|undefined)[]} [coingeckoKeys]
+ */
 export function findSecrets(dir, upstream, coingeckoKeys = []) {
   const found = [];
   for (const file of chunks(dir)) {
@@ -48,8 +60,11 @@ export function findSecrets(dir, upstream, coingeckoKeys = []) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = process.argv[2] ?? ".next/static";
   const upstream = process.env.RPC_UPSTREAM_URL;
-  if (!upstream) console.warn("WARN  RPC_UPSTREAM_URL is not set: only `api-key` and the variable's name are checked");
-  const coingeckoKeys = [process.env.COINGECKO_PRO_API_KEY, process.env.COINGECKO_DEMO_API_KEY].filter(Boolean);
+  if (!upstream)
+    console.warn("WARN  RPC_UPSTREAM_URL is not set: only `api-key` and the variable's name are checked");
+  const coingeckoKeys = [process.env.COINGECKO_PRO_API_KEY, process.env.COINGECKO_DEMO_API_KEY].filter(
+    Boolean,
+  );
   if (coingeckoKeys.length === 0)
     console.warn("WARN  no COINGECKO_*_API_KEY is set: only their names and the header names are checked");
   const found = findSecrets(dir, upstream, coingeckoKeys);

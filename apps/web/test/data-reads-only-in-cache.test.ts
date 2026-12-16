@@ -26,6 +26,7 @@ const READS: Record<string, { pattern: RegExp; use: string }> = {
     use: "useUsdcBalance, or fetchQuery(usdcRead) for an action",
   },
   "SOL balance": { pattern: /\bsolBalance\(/, use: "useSol, or fetchQuery(solRead) for an action" },
+  "Attestor capabilities": { pattern: /\/api\/attest\/capabilities/, use: "capabilitiesRead" },
   "loan limits": { pattern: /\breadLimits\(/, use: "loanLimitsRead / useLoanLimits" },
   "claim balance": { pattern: /\breadClaimBalance\(/, use: "useClaimBalance" },
   "a Card's checkout": { pattern: /\bgetCardOrigin\(|\/api\/checkout\/cards\//, use: "useRibbon" },
@@ -77,9 +78,14 @@ function files(dir: string): string[] {
 
 const found = files(join(root, "src")).flatMap((path) => {
   const file = relative(root, path);
-  if (NOT_SCREENS.some((p) => file.startsWith(p))) return [];
+  const screen = !NOT_SCREENS.some((p) => file.startsWith(p));
   const text = readFileSync(path, "utf8");
   return Object.entries(READS)
+    .filter(([read]) =>
+      read === "Attestor capabilities"
+        ? file !== "src/lib/data/capabilities.ts" && !file.startsWith("src/app/dev/")
+        : screen,
+    )
     .filter(([, { pattern }]) => pattern.test(text))
     .map(([read]) => ({ file, read }));
 });

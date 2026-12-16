@@ -1,28 +1,44 @@
 //   pnpm exec tsx scripts/decode-draw.ts <card address> [out.json]
 import { writeFileSync } from "node:fs";
 import {
-  KASOR_PROGRAM_ADDRESS,
   DRAW_DISCRIMINATOR,
   findLoanPda,
   getDrawInstructionDataDecoder,
   getLoanDecoder,
+  KASOR_PROGRAM_ADDRESS,
 } from "@kasor/sdk";
-import { address, getBase64Encoder, getCompiledTransactionMessageDecoder, getTransactionDecoder, type Signature } from "@solana/kit";
+import {
+  address,
+  getBase64Encoder,
+  getCompiledTransactionMessageDecoder,
+  getTransactionDecoder,
+  type Signature,
+} from "@solana/kit";
 import { rpc } from "../src/lib/chain";
 
 const card = address(process.argv[2] ?? "");
 const [loanAddress] = await findLoanPda({ card });
 const account = await rpc.getAccountInfo(loanAddress, { encoding: "base64", commitment: "confirmed" }).send();
-const loan = account.value ? getLoanDecoder().decode(new Uint8Array(getBase64Encoder().encode(account.value.data[0]))) : undefined;
+const loan = account.value
+  ? getLoanDecoder().decode(new Uint8Array(getBase64Encoder().encode(account.value.data[0])))
+  : undefined;
 
 const history = await rpc.getSignaturesForAddress(loanAddress, { limit: 20, commitment: "confirmed" }).send();
 let found: Record<string, unknown> | undefined;
 for (const entry of history) {
   if (entry.err) continue;
-  const tx = await rpc.getTransaction(entry.signature as Signature, { maxSupportedTransactionVersion: 0, encoding: "base64", commitment: "confirmed" }).send();
+  const tx = await rpc
+    .getTransaction(entry.signature as Signature, {
+      maxSupportedTransactionVersion: 0,
+      encoding: "base64",
+      commitment: "confirmed",
+    })
+    .send();
   if (!tx) continue;
   const raw = new Uint8Array(getBase64Encoder().encode(tx.transaction[0] as string));
-  const message = getCompiledTransactionMessageDecoder().decode(getTransactionDecoder().decode(raw).messageBytes);
+  const message = getCompiledTransactionMessageDecoder().decode(
+    getTransactionDecoder().decode(raw).messageBytes,
+  );
   if (message.version !== 0) continue;
   for (const ix of message.instructions) {
     if (message.staticAccounts[ix.programAddressIndex] !== KASOR_PROGRAM_ADDRESS) continue;
@@ -43,7 +59,11 @@ for (const entry of history) {
         expectedLoanNumber: String(d.expectedLoanNumber),
         windowEnd: String(d.windowEnd),
         ed25519IxIndex: d.ed25519IxIndex,
-        quote: { price: String(d.quote.price), expiresAt: String(d.quote.expiresAt), quoteId: String(d.quote.quoteId) },
+        quote: {
+          price: String(d.quote.price),
+          expiresAt: String(d.quote.expiresAt),
+          quoteId: String(d.quote.quoteId),
+        },
       },
     };
   }

@@ -1,3 +1,4 @@
+// @ts-check
 // A member takes a Pack Split seat with a token, on a phone-sized screen, up to the wallet's approval. Run against a
 // MAINNET dev server (token seats are mainnet only), read-only: nothing is signed or sent. The fixture wallet keeps the
 // transaction it was asked to sign and declines it; this script then checks that transaction.
@@ -12,7 +13,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { getCompiledTransactionMessageDecoder, getTransactionDecoder } from "@solana/kit";
-import { openTab, STORIES_SEEN, startChromium } from "./cdp.mjs";
+import { openTab, STORIES_SEEN, setPhoneMetrics, startChromium } from "./cdp.mjs";
 
 const base = process.env.BASE_URL ?? "http://localhost:3111";
 const wallet = process.env.SIM_WALLET;
@@ -28,19 +29,28 @@ try {
   const tab = await openTab(browser.cdpUrl, "about:blank");
   await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
   await tab.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
-  await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await setPhoneMetrics(tab, 2);
   await tab.send("Page.navigate", { url: `${base}/dev/screens/split-token-take?wallet=${wallet}` });
+  /** @param {string} name */
   const shot = async (name) => (shots ? tab.shot(join(shots, `${name}.png`)) : undefined);
 
-  assert(await tab.waitFor("!!document.querySelector('.split-token-link')", 120_000), "the token link is drawn");
   assert(
-    await tab.js("[...document.querySelectorAll('.split-joining')].some((p) => p.textContent.includes('2 of 4 taken'))"),
+    await tab.waitFor("!!document.querySelector('.split-token-link')", 120_000),
+    "the token link is drawn",
+  );
+  assert(
+    await tab.js(
+      "[...document.querySelectorAll('.split-joining')].some((p) => p.textContent.includes('2 of 4 taken'))",
+    ),
     "the panel joins the filling split",
   );
   await shot("1-link");
   await tab.tap("document.querySelector('.split-token-link')");
   assert(await tab.waitFor("!!document.querySelector('dialog[open] .token-pay')"), "the sheet opens");
-  assert(await tab.waitFor("!!document.querySelector('dialog[open] button.tp-row')", 60_000), "a token can pay");
+  assert(
+    await tab.waitFor("!!document.querySelector('dialog[open] button.tp-row')", 60_000),
+    "a token can pay",
+  );
   const sheet = await tab.js("document.querySelector('dialog[open]').innerText");
   assert.match(sheet, /Pay your seat with a token/);
   assert.match(sheet, /USDC seat · its price stays in USDC/);
@@ -61,12 +71,17 @@ try {
 
   await tab.tap(swap);
   assert(await tab.waitFor("!!window.seatToSign", 60_000), "the wallet is asked to approve");
-  assert(await tab.waitFor("document.querySelector('dialog[open]')?.innerText.includes('You declined in your wallet')"));
+  assert(
+    await tab.waitFor(
+      "document.querySelector('dialog[open]')?.innerText.includes('You declined in your wallet')",
+    ),
+  );
   await shot("4-declined");
 
   const bytes = Buffer.from(await tab.js("window.seatToSign"), "base64");
   const tx = getTransactionDecoder().decode(bytes);
   const message = getCompiledTransactionMessageDecoder().decode(tx.messageBytes);
+  assert("instructions" in message);
   const programs = message.instructions.map((ix) => message.staticAccounts[ix.programAddressIndex]);
   const last = message.instructions.at(-1);
   assert(bytes.length <= PACKET, `${bytes.length} bytes fits ${PACKET}`);
@@ -74,7 +89,10 @@ try {
   assert.equal(Object.keys(tx.signatures)[0], wallet);
   assert.equal(programs.at(-1), KASOR, "the seat is the last instruction");
   assert.deepEqual([...(last?.data ?? []).slice(0, 8)], JOIN_SPLIT, "it is join_split");
-  assert(programs.includes("JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"), "Jupiter's swap comes before it");
+  assert(
+    programs.some((program) => program === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"),
+    "Jupiter's swap comes before it",
+  );
   console.log(
     `PASS: one approval asked for one transaction of ${bytes.length} bytes: ${programs.length} instructions, the swap then join_split`,
   );

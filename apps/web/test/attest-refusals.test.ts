@@ -122,19 +122,3 @@ describe("what the Player still has depends on when the refusal came", () => {
     expect(BEFORE_DEPOSIT_TAIL).toBe(" Keep and Sell still work.");
   });
 });
-
-describe("an unsupported action in a loan request", () => {
-  it("keeps the Card eligible to borrow and says nothing was borrowed", () => {
-    for (const reason of [
-      "swap-unavailable",
-      "swap-too-large",
-      "swap-market-closed",
-      "swap-market-invalid",
-    ]) {
-      expect(cannotBorrowReason(reason), reason).toBe(false);
-      expect(plainAttestMessage({ ok: false, kind: "refused", reason, message: "" }), reason).toMatch(
-        /nothing was borrowed/,
-      );
-    }
-  });
-});

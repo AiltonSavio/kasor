@@ -7,7 +7,7 @@ does, and names the read to use.
 ## Where a read is defined
 
 One file per subject in this folder (`packs.ts`, `packPages.ts`, `splits.ts`, `positions.ts`,
-`cards.ts`, `limits.ts`, `wallet.ts`, `purchases.ts`, `coinRange.ts`, `tokenPacks.ts`,
+`cards.ts`, `capabilities.ts`, `limits.ts`, `wallet.ts`, `purchases.ts`, `coinRange.ts`, `tokenPacks.ts`,
 `tokenTicker.ts`, `ribbon.ts`). Each read is a `queryOptions` (or `infiniteQueryOptions`)
 factory named `<thing>Read`, holding its key, its fetch and its lifetime. A hook beside it (`use<Thing>`) gives
 screens the shape they draw; a screen with other needs calls `useQuery(<thing>Read(...))` itself. The fetch function
@@ -17,7 +17,7 @@ stays a plain async function so the server and tests can call it too.
 
 - A read every visitor shares: its subject, then what picks it out. `["packs"]`, `["pack", code, "cards"]`,
   `["split-prices", code]`, `["splits", code, "filling"]`, `["split", address]`,
-  `["loan-limits"]`, `["coins", "trending"]`, one coin's
+  `["attestor-capabilities"]`, `["loan-limits"]`, `["coins", "trending"]`, one coin's
   `["coin", mint, "range"]`, a token's Packs `["token", mint, "packs"]`, a token's price line
   `["token", mint, "ticker"]` and the tokens found by name `["token-find", words]` (case preserved for pasted mints),
   one token checkout `["token-checkout", id]` and the colour a token's page takes from its logo
@@ -53,6 +53,9 @@ window's focus, `DataProvider`) asks again every read on screen older than its l
   `isStale`. An answer older than its lifetime stays drawn until the new one lands.
 - A read that could not be answered (no network, a time limit, a 5xx) throws; it never answers "nothing". An empty
   answer replaces what is drawn, a failure does not. Only a real "there is none" (a 404) answers `null`.
+- The Attestor must explicitly allow borrowing. A failed capabilities refresh leaves the previous answer in the
+  cache, but disables Borrow on the Card until the next yes. Each trade ticket, Draw and Exit makes an
+  independent request and puts its successful answer in the cache. The ticket keeps its own answer until closed.
 - That is safe because no action decides from what is drawn: what it signs or quotes it reads fresh (below).
 - `scripts/check-tab-return.mjs` holds the rule in a browser: every screen in `scripts/tab-return-screens.mjs` comes back
   three times with slow reads and fails if a skeleton shows or something drawn leaves. A new page goes in that list, or

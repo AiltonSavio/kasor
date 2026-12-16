@@ -1,6 +1,12 @@
+// @ts-check
 // Sample each shared GET on the same ten-minute schedule. Keep errors in the sample.
 import { setTimeout as sleep } from "node:timers/promises";
 
+/**
+ * @param {string} origin
+ * @param {string} card
+ * @param {number} maxMs
+ */
 export async function measureRoutes(origin, card, maxMs) {
   const machine = "pokemon_25";
   const paths = [
@@ -24,7 +30,10 @@ export async function measureRoutes(origin, card, maxMs) {
           const answer = await fetch(new URL(path, origin), { signal: AbortSignal.timeout(10000) });
           status = answer.status;
           headers = Object.fromEntries(
-            ["cache-control", "cf-cache-status", "server-timing"].map((key) => [key, answer.headers.get(key)]),
+            ["cache-control", "cf-cache-status", "server-timing"].map((key) => [
+              key,
+              answer.headers.get(key),
+            ]),
           );
           await answer.arrayBuffer();
         } catch {}

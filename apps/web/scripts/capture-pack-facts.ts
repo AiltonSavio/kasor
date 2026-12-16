@@ -1,4 +1,5 @@
 //   FUNDER_KEY_FILE=<key file with devnet SOL> pnpm exec tsx scripts/capture-pack-facts.ts <step> [...]
+
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -40,7 +41,10 @@ const unb64 = (text: string) => new Uint8Array(getBase64Encoder().encode(text));
 
 let rpcCalls = 0;
 let rpcBytes = 0;
-async function rpc<T = unknown>(method: string, params: unknown[] = []): Promise<{ result?: T; error?: Json }> {
+async function rpc<T = unknown>(
+  method: string,
+  params: unknown[] = [],
+): Promise<{ result?: T; error?: Json }> {
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(RPC, {
       method: "POST",
@@ -99,7 +103,8 @@ function decode(transactionBase64: string) {
   const bytes = unb64(transactionBase64);
   const tx = getTransactionDecoder().decode(bytes);
   const message = getCompiledTransactionMessageDecoder().decode(tx.messageBytes);
-  if (message.version !== "legacy" && message.version !== 0) throw new Error(`message version ${message.version}`);
+  if (message.version !== "legacy" && message.version !== 0)
+    throw new Error(`message version ${message.version}`);
   const accounts = message.staticAccounts as readonly string[];
   const lookups = "addressTableLookups" in message ? message.addressTableLookups : [];
   return {
@@ -114,7 +119,9 @@ function decode(transactionBase64: string) {
       program: accounts[ix.programAddressIndex],
       accounts: (ix.accountIndices ?? []).map((i) => accounts[i]),
       dataHex: Buffer.from(ix.data ?? new Uint8Array()).toString("hex"),
-      dataText: Buffer.from(ix.data ?? new Uint8Array()).toString("utf8").replace(/[^\x20-\x7e]/g, "."),
+      dataText: Buffer.from(ix.data ?? new Uint8Array())
+        .toString("utf8")
+        .replace(/[^\x20-\x7e]/g, "."),
     })),
     messageHash: createHash("sha256").update(new Uint8Array(tx.messageBytes)).digest("hex"),
   };
@@ -127,7 +134,10 @@ async function wallet() {
   return {
     address: state.wallet,
     async sign(transactionBase64: string): Promise<string> {
-      const signed = await partiallySignTransaction([keyPair], getTransactionDecoder().decode(unb64(transactionBase64)));
+      const signed = await partiallySignTransaction(
+        [keyPair],
+        getTransactionDecoder().decode(unb64(transactionBase64)),
+      );
       return b64(new Uint8Array(getTransactionEncoder().encode(signed)));
     },
   };
@@ -172,7 +182,8 @@ async function waitFinal(signature: string, seconds = 90) {
     const s = await status(signature);
     const v = s.value as { confirmationStatus?: string; err?: unknown } | null;
     if (v && seen.at(-1) !== v.confirmationStatus) seen.push(v.confirmationStatus);
-    if (v?.confirmationStatus === "finalized") return { finalized: true, err: v.err ?? null, seen, seconds: i };
+    if (v?.confirmationStatus === "finalized")
+      return { finalized: true, err: v.err ?? null, seen, seconds: i };
     await sleep(1000);
   }
   return { finalized: false, seen, seconds };
@@ -201,15 +212,13 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
     const keyPair = await createKeyPairFromPrivateKeyBytes(seed, true);
     const address = await getAddressFromPublicKey(keyPair.publicKey);
     const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", keyPair.publicKey));
-    state.keyFile = saveKeyFile(
-      keyDir(),
-      address,
-      seed,
-      publicKey,
-    );
+    state.keyFile = saveKeyFile(keyDir(), address, seed, publicKey);
     state.wallet = address;
     saveState();
-    const signature = await createDripChain({ rpcUrl: RPC, funderKey: { kind: "file", path: funderKeyFile } }).send(address, {
+    const signature = await createDripChain({
+      rpcUrl: RPC,
+      funderKey: { kind: "file", path: funderKeyFile },
+    }).send(address, {
       ...DEFAULT_DRIP,
       usdc: 400n,
     });
@@ -249,10 +258,19 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
       ]);
       transfers.push({ entry, tx: tx.result });
     }
-    const open = process.argv.includes("--no-open") ? "skipped" : trimOpen(await cc("openPack", { memo: pack.memo }));
+    const open = process.argv.includes("--no-open")
+      ? "skipped"
+      : trimOpen(await cc("openPack", { memo: pack.memo }));
     await sleep(20_000);
     const balanceAfter = await rpc("getTokenAccountBalance", [token]);
-    save(`e5b-check-${Math.round(minutes)}min`, { minutes, token, balanceBefore, transfers, open, balanceAfter });
+    save(`e5b-check-${Math.round(minutes)}min`, {
+      minutes,
+      token,
+      balanceBefore,
+      transfers,
+      open,
+      balanceAfter,
+    });
   },
 
   async e1() {
@@ -264,10 +282,18 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
         let origin: Json | undefined;
         if (g.decoded && typeof g.tipSlot === "number") {
           for (let slot = g.tipSlot + 4; slot > g.tipSlot - 200 && !origin; slot--) {
-            const block = await rpc<{ blockhash: string; blockHeight: number; parentSlot: number }>("getBlock", [
-              slot,
-              { commitment: "confirmed", transactionDetails: "none", rewards: false, maxSupportedTransactionVersion: 0 },
-            ]);
+            const block = await rpc<{ blockhash: string; blockHeight: number; parentSlot: number }>(
+              "getBlock",
+              [
+                slot,
+                {
+                  commitment: "confirmed",
+                  transactionDetails: "none",
+                  rewards: false,
+                  maxSupportedTransactionVersion: 0,
+                },
+              ],
+            );
             if (block.result?.blockhash === g.decoded.blockhash) {
               origin = { slot, height: block.result.blockHeight, slotsBehindTip: g.tipSlot - slot };
             }
@@ -296,7 +322,11 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
     });
     const firstUnpaid = out.find((p) => p.memo && p.decoded);
     if (firstUnpaid) {
-      state.packs.e1 = { memo: firstUnpaid.memo, blockhash: firstUnpaid.decoded?.blockhash, origin: firstUnpaid.origin };
+      state.packs.e1 = {
+        memo: firstUnpaid.memo,
+        blockhash: firstUnpaid.decoded?.blockhash,
+        origin: firstUnpaid.origin,
+      };
       state.packs.e1signature = { signature: firstUnpaid.decoded?.signers[0]?.[1] };
       saveState();
     }
@@ -319,7 +349,7 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
       if ((again.body as Json | undefined)?.success === true) break;
       await sleep(1500);
     }
-    const cardsA = [...both, ...retries.map((r) => r as typeof both[0])]
+    const cardsA = [...both, ...retries.map((r) => r as (typeof both)[0])]
       .map((r) => (r.body as Json | undefined)?.nft_address)
       .filter((x): x is string => typeof x === "string");
     const ownersA = Object.fromEntries(
@@ -357,12 +387,24 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
     const answers = [];
     for (let i = 0; i < 120; i++) {
       const a = await cc("openPack", { memo: pack.memo });
-      answers.push({ i, status: a.status, ms: a.ms, retryAfter: a.retryAfter, rateHeaders: a.rateHeaders, body: a.body });
+      answers.push({
+        i,
+        status: a.status,
+        ms: a.ms,
+        retryAfter: a.retryAfter,
+        rateHeaders: a.rateHeaders,
+        body: a.body,
+      });
       await sleep(1500);
     }
     const counts: Record<string, number> = {};
     for (const a of answers) counts[String(a.status)] = (counts[String(a.status)] ?? 0) + 1;
-    save("e3d", { counts, first: answers[0], last: answers.at(-1), not200: answers.filter((a) => a.status !== 200).slice(0, 5) });
+    save("e3d", {
+      counts,
+      first: answers[0],
+      last: answers.at(-1),
+      not200: answers.filter((a) => a.status !== 200).slice(0, 5),
+    });
   },
 
   async e4() {
@@ -397,7 +439,15 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
       await sleep(1500);
     }
     save("e4", {
-      direct: { memo: g.memo, signature, sent, final, opens: [opens[0], opens.at(-1)], openTries: opens.length, submitAfterLanded },
+      direct: {
+        memo: g.memo,
+        signature,
+        sent,
+        final,
+        opens: [opens[0], opens.at(-1)],
+        openTries: opens.length,
+        submitAfterLanded,
+      },
       twice: { memo: g2.memo, signature: signature2, twice, final: final2, open: open2.at(-1) },
     });
   },
@@ -431,7 +481,11 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
       memo: g.memo,
       signature,
       openWhileLive,
-      validity: [validity[0], ...validity.filter((v, i) => i > 0 && v.valid !== validity[i - 1]?.valid), validity.at(-1)],
+      validity: [
+        validity[0],
+        ...validity.filter((v, i) => i > 0 && v.valid !== validity[i - 1]?.valid),
+        validity.at(-1),
+      ],
       dead,
       openAfterDead,
       submitAfterDead,
@@ -446,14 +500,27 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
     rpcCalls = 0;
     rpcBytes = 0;
     const started = Date.now();
-    type Block = { blockhash: string; previousBlockhash: string; blockHeight: number; parentSlot: number; signatures?: string[] };
+    type Block = {
+      blockhash: string;
+      previousBlockhash: string;
+      blockHeight: number;
+      parentSlot: number;
+      signatures?: string[];
+    };
     const errors: Record<string, number> = {};
     const getBlock = async (slot: number, details: "none" | "signatures") => {
       const r = await rpc<Block>("getBlock", [
         slot,
-        { commitment: "finalized", transactionDetails: details, rewards: false, maxSupportedTransactionVersion: 0 },
+        {
+          commitment: "finalized",
+          transactionDetails: details,
+          rewards: false,
+          maxSupportedTransactionVersion: 0,
+        },
       ]);
-      if (r.error) errors[`${r.error.code}: ${String(r.error.message).replace(/\d+/g, "N")}`] = (errors[String(r.error.code)] ?? 0) + 1;
+      if (r.error)
+        errors[`${r.error.code}: ${String(r.error.message).replace(/\d+/g, "N")}`] =
+          (errors[String(r.error.code)] ?? 0) + 1;
       return r.result;
     };
     let origin: (Block & { slot: number }) | undefined;
@@ -488,7 +555,10 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
           broken = { slot, why: "block not returned" };
           break;
         }
-        if (block.previousBlockhash !== previous.blockhash || block.blockHeight !== previous.blockHeight + 1) {
+        if (
+          block.previousBlockhash !== previous.blockhash ||
+          block.blockHeight !== previous.blockHeight + 1
+        ) {
           broken = { slot, why: "link", previous: previous.slot, parentSlot: block.parentSlot };
           break;
         }
@@ -549,7 +619,9 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
 
   async e2(args) {
     const fromRuns = ["e3a", "e3b"].flatMap((k) => (state.packs[k] ? [state.packs[k] as Json] : []));
-    const e3 = existsSync(join(DIR, "e3.json")) ? JSON.parse(readFileSync(join(DIR, "e3.json"), "utf8")) : undefined;
+    const e3 = existsSync(join(DIR, "e3.json"))
+      ? JSON.parse(readFileSync(join(DIR, "e3.json"), "utf8"))
+      : undefined;
     const sends = new Set<string>(args);
     for (const r of [...(e3?.a.simultaneous ?? []), ...(e3?.a.retries ?? []), ...(e3?.b.afterAbort ?? [])]) {
       if (typeof r?.body?.transactionSignature === "string") sends.add(r.body.transactionSignature);
@@ -563,7 +635,8 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
       out.push({ signature, tx: tx.result ?? tx.error });
     }
     const payments = [];
-    for (const p of fromRuns) payments.push({ memo: p.memo, signature: p.signature, status: await status(String(p.signature)) });
+    for (const p of fromRuns)
+      payments.push({ memo: p.memo, signature: p.signature, status: await status(String(p.signature)) });
     save("e2", { sends: out, payments });
   },
 };

@@ -20,6 +20,8 @@ export const SHOWN_FOR = {
   balance: 0,
   /** The Config's limits come with the Pool's funds and what is lent, which every Loan moves. */
   loanLimits: 60_000,
+  /** The Attestor keeps its lending checks for 30 seconds. */
+  capabilities: 30_000,
   fillingSplits: 10_000,
   /** A running Pack Split's own page, at the pace it was read before. */
   split: 4_000,
@@ -97,6 +99,15 @@ export function newDataClient() {
       },
     },
   });
+}
+
+let browserClient: QueryClient | undefined;
+
+/** Non-React actions and the page provider share a cache. Server renders stay isolated. */
+export function pageDataClient() {
+  if (typeof window === "undefined") return newDataClient();
+  browserClient ??= newDataClient();
+  return browserClient;
 }
 
 /** Every read of one wallet's state starts with this, so an action can refresh them together. */

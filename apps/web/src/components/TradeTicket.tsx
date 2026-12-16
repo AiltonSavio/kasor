@@ -27,10 +27,10 @@ import {
   tooLittleToBorrow,
 } from "@/lib/borrow";
 import { BORROWING_UNAVAILABLE } from "@/lib/borrowSession/run";
-import { type Capabilities, fetchCapabilities, UNASKED } from "@/lib/capabilities";
 import { packOf } from "@/lib/cardData";
 import { CHART_LOADING, type ChartLoad, chartAfterRead, chartLoadingFrom } from "@/lib/chartLoad";
 import { NETWORK } from "@/lib/config";
+import { useTicketCapabilities } from "@/lib/data/capabilities";
 import { usePackList } from "@/lib/data/packs";
 import { useUsdcBalance } from "@/lib/data/wallet";
 import { readEmail } from "@/lib/emailField";
@@ -156,17 +156,7 @@ export function TradeTicket({
   const typingAmount = useRef(false);
   const amountShown = useGlidingText(amountText, typingAmount);
   const [emailText, setEmailText] = useState("");
-  const [capabilities, setCapabilities] = useState<Capabilities>(UNASKED);
-  useEffect(() => {
-    let cancelled = false;
-    fetchCapabilities().then(
-      (c) => !cancelled && setCapabilities(c),
-      () => undefined,
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const capabilities = useTicketCapabilities();
   const [now, setNow] = useState(() => BigInt(Math.floor(Date.now() / 1000)));
   const [chart, setChart] = useState<ChartLoad>(CHART_LOADING);
   const [switched, setSwitched] = useState(false);
@@ -203,7 +193,7 @@ export function TradeTicket({
     };
   }, [market, chartRange]);
 
-  const cannotBorrow = refused ?? (capabilities.borrowing ? undefined : BORROWING_UNAVAILABLE);
+  const cannotBorrow = refused ?? (capabilities?.borrowing ? undefined : BORROWING_UNAVAILABLE);
   const canBorrow = cannotBorrow === undefined;
   const typed = parseAmount(amountText);
   const principal = canBorrow && range && typed !== undefined ? clampAmount(typed, range) : undefined;
@@ -221,7 +211,7 @@ export function TradeTicket({
     principal === undefined ? undefined : tradeQuote({ side: "long", leverage, principal, price });
   const quoteShort =
     principal === undefined ? undefined : tradeQuote({ side: "short", leverage, principal, price });
-  const emailEntry = capabilities.email ? readEmail(emailText) : ({ kind: "none" } as const);
+  const emailEntry = capabilities?.email ? readEmail(emailText) : ({ kind: "none" } as const);
   const canAct =
     !busy &&
     canBorrow &&
@@ -263,7 +253,7 @@ export function TradeTicket({
       ) : null}
     </Info>
   );
-  const emailField = capabilities.email ? (
+  const emailField = capabilities?.email ? (
     <div className="email-field">
       <div className="email-head">
         <label className="email-label" htmlFor="ticket-email">

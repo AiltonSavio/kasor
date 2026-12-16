@@ -102,7 +102,8 @@ let deps: Promise<OpenSplitDeps> | undefined;
 export function openSplitDeps(env: NodeJS.ProcessEnv = process.env): Promise<OpenSplitDeps> | undefined {
   const s = settings(env);
   if (!s || "off" in s || !slot[KEY]) return undefined;
-  deps ??= (async () => {
+  if (deps) return deps;
+  deps = (async () => {
     const server = await createKeyPairSignerFromBytes(secretOf(s.keyFile));
     const records = splitRecords(s.recordsFile, alert);
     const [splitConfig] = await findSplitConfigPda();
@@ -123,6 +124,10 @@ export function openSplitDeps(env: NodeJS.ProcessEnv = process.env): Promise<Ope
       putRecord: records.put,
     };
   })();
+  deps.catch((error) => {
+    deps = undefined;
+    console.error(JSON.stringify({ level: "error", msg: "pack-split-open-failed", reason: String(error) }));
+  });
   return deps;
 }
 

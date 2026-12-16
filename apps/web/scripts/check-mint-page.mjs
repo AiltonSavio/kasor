@@ -1,20 +1,25 @@
+// @ts-check
 // Local fixture journey. No creator, wallet or transaction endpoint.
 import assert from "node:assert/strict";
-import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { address, createKeyPairSignerFromPrivateKeyBytes, getAddressEncoder } from "@solana/kit";
-import { openTab, startChromium } from "./cdp.mjs";
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import { openTab, phoneTab, startChromium } from "./cdp.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3198";
 assert.match(base, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
 const first = "So11111111111111111111111111111111111111112";
 const second = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const browser = await startChromium({ name: "mint-page" });
+/**
+ * @param {import("./cdp.mjs").Tab} tab
+ * @param {string} expression
+ */
 async function expectPage(tab, expression) {
   if (!(await tab.waitFor(expression, 45000)))
-    assert.fail(expression + " " + JSON.stringify(await tab.read()).slice(0, 500));
+    assert.fail(`${expression} ${JSON.stringify(await tab.read()).slice(0, 500)}`);
 }
 const packs = [25, 50].map((price) => ({
-  code: "pokemon_" + price,
+  code: `pokemon_${price}`,
   name: price === 25 ? "Pokémon Meadow" : "Pokémon Creek",
   price,
   category: { id: "pokemon", chip: "pokemon", label: "Pokémon", order: 10 },
@@ -25,11 +30,19 @@ const packs = [25, 50].map((price) => ({
     { key: "rare", odds: 0.25, from: 31, to: 500, stock: 5 },
   ],
 }));
+/** @type {string[]} */
 const unexpected = [];
+/** @type {Promise<{error:Error,networkId:string,cancelled:Set<string>,url:string}|{error?:never}>[]} */
 const replies = [];
 let pagesDown = false;
+/** @type {Promise<void>|undefined} */
 let packsHeld;
 let tokenDown = false;
+/**
+ * @param {string} mint
+ * @param {number} width
+ * @param {number} height
+ */
 async function visit(mint, width, height) {
   const tab = await openTab(browser.cdpUrl, "about:blank");
   const { send, on } = tab;
@@ -54,6 +67,7 @@ async function visit(mint, width, height) {
     if (method !== "Fetch.requestPaused") return;
     const { requestId, request } = params;
     const url = new URL(request.url);
+    /** @type {unknown} */
     let body;
     const identity = {
       image: mint === first ? logo : undefined,
@@ -64,8 +78,8 @@ async function visit(mint, width, height) {
       decimals: 6,
     };
     if (url.pathname === "/api/packs") body = { packs };
-    else if (url.pathname === "/api/tokens/" + mint) body = identity;
-    else if (url.pathname === "/api/tokens/" + second)
+    else if (url.pathname === `/api/tokens/${mint}`) body = identity;
+    else if (url.pathname === `/api/tokens/${second}`)
       body = { ...identity, mint: second, name: "Forest", image: undefined };
     else if (url.pathname === "/api/coins/trending") body = { coins: [] };
     else if (url.pathname === "/api/checkout/pages") body = undefined;
@@ -73,9 +87,11 @@ async function visit(mint, width, height) {
     else if (url.pathname.startsWith("/api/packs/"))
       body = { items: [{ address: first, name: "Meadow Card" }] };
     // The shelf reads a token's Packs to check a Rip; a tab that switches tokens reads the other one too.
-    else if (url.pathname === "/api/tokens/" + mint + "/packs" || url.pathname === "/api/tokens/" + second + "/packs")
+    else if (url.pathname === `/api/tokens/${mint}/packs` || url.pathname === `/api/tokens/${second}/packs`)
       body = {
-        token: url.pathname.includes(second) ? { ...identity, mint: second, name: "Forest", image: undefined } : identity,
+        token: url.pathname.includes(second)
+          ? { ...identity, mint: second, name: "Forest", image: undefined }
+          : identity,
         checkedAt: Date.now() - 120000,
         packs,
       };
@@ -83,21 +99,25 @@ async function visit(mint, width, height) {
     if (request.method !== "GET") unexpected.push(request.method);
     const held = url.pathname === "/api/packs" ? packsHeld : undefined;
     replies.push(
-      (held ?? Promise.resolve()).then(() => send("Fetch.fulfillRequest", {
-        requestId,
-        responseCode:
-          (pagesDown && url.pathname === "/api/checkout/pages") ||
-          (tokenDown && url.pathname === "/api/tokens/" + mint)
-            ? 503
-            : body
-              ? 200
-              : 404,
-        responseHeaders: [{ name: "content-type", value: "application/json" }],
-        body: Buffer.from(JSON.stringify(body ?? {})).toString("base64"),
-      })).catch((error) => ({ error, networkId: params.networkId, cancelled, url: request.url })),
+      (held ?? Promise.resolve())
+        .then(() =>
+          send("Fetch.fulfillRequest", {
+            requestId,
+            responseCode:
+              (pagesDown && url.pathname === "/api/checkout/pages") ||
+              (tokenDown && url.pathname === `/api/tokens/${mint}`)
+                ? 503
+                : body
+                  ? 200
+                  : 404,
+            responseHeaders: [{ name: "content-type", value: "application/json" }],
+            body: Buffer.from(JSON.stringify(body ?? {})).toString("base64"),
+          }),
+        )
+        .catch((error) => ({ error, networkId: params.networkId, cancelled, url: request.url })),
     );
   });
-  await send("Page.navigate", { url: base + "/?token=" + mint + "&ref=test" });
+  await send("Page.navigate", { url: `${base}/?token=${mint}&ref=test` });
   await expectPage(tab, 'document.body.innerText.includes("Rip · $25")');
   assert.doesNotMatch(await tab.js('document.querySelector(".tk-pack").innerText'), /^\$[\d,.]+$/m);
   if (process.env.SHOT_DIR) {
@@ -105,34 +125,34 @@ async function visit(mint, width, height) {
       tab,
       'document.fonts.status==="loaded" && document.querySelector(".selected .pack-face img")?.naturalWidth>0',
     );
-    await tab.shot(process.env.SHOT_DIR + "/" + width + ".png");
+    await tab.shot(`${process.env.SHOT_DIR}/${width}.png`);
   }
   return tab;
 }
 try {
   const tab = await openTab(browser.cdpUrl, "about:blank");
-  await tab.send("Page.navigate", { url: base + "/?token=" + first + "&token=" + second });
+  await tab.send("Page.navigate", { url: `${base}/?token=${first}&token=${second}` });
   await expectPage(tab, 'document.body.innerText.includes("Conflicting")');
   console.log("PASS conflicting mints");
   for (const [input, problem] of [
     ["bad", "not a Solana"],
-    [first + "&network=eth", "Unsupported network"],
+    [`${first}&network=eth`, "Unsupported network"],
     ["", "not a Solana"],
   ]) {
-    await tab.send("Page.navigate", { url: base + "/?token=" + input });
-    await expectPage(tab, 'document.body.innerText.includes("' + problem + '")');
+    await tab.send("Page.navigate", { url: `${base}/?token=${input}` });
+    await expectPage(tab, `document.body.innerText.includes("${problem}")`);
     assert.doesNotMatch((await tab.read()).text, /Rip ·/);
   }
   console.log("PASS invalid and unsupported links");
   const a = await visit(first, 1440, 900);
   const b = await visit(second, 390, 844);
-  for (const [t, mint, name] of [
+  for (const [t, mint, name] of /** @type {const} */ ([
     [a, first, "River"],
     [b, second, "Forest"],
-  ]) {
-    await expectPage(t, 'document.body.innerText.includes("' + name + '")');
-    await t.js(t.button("Copy link") + ".click()");
-    assert.equal(await t.js("window.copied"), base + "/?token=" + mint);
+  ])) {
+    await expectPage(t, `document.body.innerText.includes("${name}")`);
+    await t.js(`${t.button("Copy link")}.click()`);
+    assert.equal(await t.js("window.copied"), `${base}/?token=${mint}`);
     assert.doesNotMatch(
       (await t.read()).text,
       /Borrow|Pack Split|Rip again|Pack or Pump|Swap quote expired/i,
@@ -172,9 +192,7 @@ try {
       true,
     );
     assert.equal(
-      await t.js(
-        '[...document.querySelectorAll(".mint-address code")].filter((c) => c.offsetParent).length',
-      ),
+      await t.js('[...document.querySelectorAll(".mint-address code")].filter((c) => c.offsetParent).length'),
       1,
     );
     const contrast = await t.js(`(()=>{
@@ -186,7 +204,7 @@ try {
       return Math.min(...[".tk-name",".mint-address code"].map(selector=>
       (luminance(getComputedStyle(document.querySelector(selector)).color.match(/\\d+/g).map(Number))+.05)/(ground+.05)));
     })()`);
-    assert(contrast >= 4.5, "Header contrast " + contrast);
+    assert(contrast >= 4.5, `Header contrast ${contrast}`);
     console.log("PASS minimum header contrast", width, contrast.toFixed(2));
     assert.equal(await t.js("document.documentElement.scrollWidth<=innerWidth"), true);
     await t.js('document.querySelector(".price-filter-open").click()');
@@ -195,7 +213,10 @@ try {
       '[...document.querySelectorAll("dialog[open] .price-filter-row")].find((b) => b.firstElementChild.textContent === "$50").click()',
     );
     await expectPage(t, 'document.body.innerText.includes("Rip · $50")');
-    await expectPage(t, '!document.querySelector("dialog[open]") && Boolean(document.querySelector(".price-filter-dot"))');
+    await expectPage(
+      t,
+      '!document.querySelector("dialog[open]") && Boolean(document.querySelector(".price-filter-dot"))',
+    );
     assert.doesNotMatch(await t.js('document.querySelector(".tk-pack").innerText'), /^\$[\d,.]+$/m);
     await t.js('document.querySelector(".pack-title a").click()');
     await expectPage(t, 'document.body.innerText.includes("Latest pulls")');
@@ -234,7 +255,10 @@ try {
         second +
         '"))',
     );
-    console.log("PASS details, reload, pulls and the checkout restriction in place", await t.js("innerWidth"));
+    console.log(
+      "PASS details, reload, pulls and the checkout restriction in place",
+      await t.js("innerWidth"),
+    );
   }
   pagesDown = true;
   await a.send("Page.bringToFront");
@@ -257,12 +281,15 @@ try {
     [1440, 900],
     [390, 844],
   ]) {
-    await a.send("Emulation.setDeviceMetricsOverride", { width, height, mobile: width < 500, deviceScaleFactor: 1 });
-    let release;
-    packsHeld = new Promise((resolve) => {
-      release = resolve;
+    await a.send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      mobile: width < 500,
+      deviceScaleFactor: 1,
     });
-    await a.send("Page.navigate", { url: base + "/?token=" + first + "&pack=pokemon_50&details=1" });
+    const { promise, resolve: release } = /** @type {PromiseWithResolvers<void>} */ (Promise.withResolvers());
+    packsHeld = promise;
+    await a.send("Page.navigate", { url: `${base}/?token=${first}&pack=pokemon_50&details=1` });
     await expectPage(a, 'Boolean(document.querySelector(".sk-token-packs .mint-pack .pack-stage"))');
     const parts = `(() => {
       const box = (selector) => {
@@ -279,9 +306,16 @@ try {
     const waiting = await a.js(parts);
     release();
     packsHeld = undefined;
-    await expectPage(a, 'document.body.innerText.includes("Rip · $50") && !document.querySelector(".sk-token-packs")');
+    await expectPage(
+      a,
+      'document.body.innerText.includes("Rip · $50") && !document.querySelector(".sk-token-packs")',
+    );
     await new Promise((resolve) => setTimeout(resolve, 400));
-    assert.deepEqual(waiting, await a.js(parts), "the wait for a Pack's screen is laid out differently at " + width);
+    assert.deepEqual(
+      waiting,
+      await a.js(parts),
+      `the wait for a Pack's screen is laid out differently at ${width}`,
+    );
     console.log("PASS a Pack's screen waits in its own layout", width);
   }
   // A token that cannot be read says so and keeps saying so: coming back to the tab asks again without a skeleton.
@@ -324,8 +358,13 @@ async function ripInPlace() {
   const seed = JSON.stringify(Array.from(seedBytes));
   const owner = (await createKeyPairSignerFromPrivateKeyBytes(seedBytes)).address;
   const devnetUsdc = address("Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr");
-  const [usdcAccount] = await findAssociatedTokenPda({ owner, mint: devnetUsdc, tokenProgram: TOKEN_PROGRAM_ADDRESS });
+  const [usdcAccount] = await findAssociatedTokenPda({
+    owner,
+    mint: devnetUsdc,
+    tokenProgram: TOKEN_PROGRAM_ADDRESS,
+  });
   /** The wallet's USDC account as the RPC answers it, holding `amount` base units. */
+  /** @param {bigint} amount */
   const usdcAccountData = (amount) => {
     const data = new Uint8Array(165);
     data.set(getAddressEncoder().encode(devnetUsdc), 0);
@@ -335,9 +374,15 @@ async function ripInPlace() {
     return Buffer.from(data).toString("base64");
   };
   const sessions = new Map();
+  /** @type {string[]} */
   const opened = [];
   const identity = { mint: third, network: "mainnet", symbol: "TEST", name: "Third", decimals: 6 };
   const STALE = "This Pack is not on sale.";
+  /**
+   * @param {import("./cdp.mjs").Tab["send"]} send
+   * @param {string} requestId
+   * @param {unknown} body
+   */
   const answer = (send, requestId, body, status = 200) =>
     send("Fetch.fulfillRequest", {
       requestId,
@@ -353,16 +398,17 @@ async function ripInPlace() {
    * A phone-sized tab with the demo wallet. `usdc` is what its USDC account holds; `staleFirst` makes the first read of
    * the token's Packs list none (the Pack list not built yet), and the reads after it list them.
    */
+  /** @param {string} url */
   const tabWithWallet = async (url, { usdc = 0n, staleFirst = false } = {}) => {
-    const tab = await openTab(browser.cdpUrl, "about:blank");
-    const { send, on } = tab;
-    let reports = 0;
-    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, mobile: true, deviceScaleFactor: 1 });
-    await send("Page.addScriptToEvaluateOnNewDocument", {
+    const tab = await phoneTab(browser, {
       source: `localStorage.setItem("kasor:wallet", "demo"); localStorage.setItem("kasor:demo-wallet", '${seed}');`,
     });
+    const { send, on } = tab;
+    let reports = 0;
     // The page reads the chain through Kasor's proxy or straight from devnet's RPC, as the build is set.
-    await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/*" }, { urlPattern: "*api.devnet.solana.com*" }] });
+    await send("Fetch.enable", {
+      patterns: [{ urlPattern: "*/api/*" }, { urlPattern: "*api.devnet.solana.com*" }],
+    });
     on(({ method, params }) => {
       if (method !== "Fetch.requestPaused") return;
       const { requestId, request } = params;
@@ -390,8 +436,8 @@ async function ripInPlace() {
         return send("Fetch.continueRequest", { requestId }).catch(() => undefined);
       }
       if (path === "/api/packs") return answer(send, requestId, { packs });
-      if (path === "/api/tokens/" + third) return answer(send, requestId, identity);
-      if (path === "/api/tokens/" + third + "/packs") {
+      if (path === `/api/tokens/${third}`) return answer(send, requestId, identity);
+      if (path === `/api/tokens/${third}/packs`) {
         const stale = staleFirst && reports++ === 0;
         return answer(send, requestId, {
           token: identity,
@@ -416,28 +462,28 @@ async function ripInPlace() {
         };
         sessions.set(id, session);
         opened.push(id);
-        return answer(send, requestId, { session, secret: "secret-" + id });
+        return answer(send, requestId, { session, secret: `secret-${id}` });
       }
       const session = sessions.get(path.split("/")[4]);
-      if (path.startsWith("/api/checkout/sessions/") && session)
-        return answer(send, requestId, { session });
+      if (path.startsWith("/api/checkout/sessions/") && session) return answer(send, requestId, { session });
       return answer(send, requestId, {}, 404);
     });
     await send("Page.navigate", { url: base + url });
     return tab;
   };
+  /** @param {import("./cdp.mjs").Tab} tab */
   const query = (tab) => tab.js("Object.fromEntries(new URLSearchParams(location.search))");
   const funded = { usdc: 100_000_000n };
   // The remembered demo wallet reconnects after the page draws: until then Rip opens Connect.
   const connected = 'document.querySelector("header")?.innerText.includes("…")';
-  const ready = connected + ' && document.querySelector("main button.rip")?.innerText.includes("Rip · $25")';
-  const shelf = "/?token=" + third + "&pack=pokemon_25";
+  const ready = `${connected} && document.querySelector("main button.rip")?.innerText.includes("Rip · $25")`;
+  const shelf = `/?token=${third}&pack=pokemon_25`;
 
   // Ben's case on devnet: short of the price, Rip says by how much, is off, and opens nothing.
-  const short = await tabWithWallet("/?token=" + third + "&pack=pokemon_50");
+  const short = await tabWithWallet(`/?token=${third}&pack=pokemon_50`);
   await expectPage(
     short,
-    connected + ' && document.querySelector("main button.rip")?.innerText === "Need $50 more"',
+    `${connected} && document.querySelector("main button.rip")?.innerText === "Need $50 more"`,
   );
   assert.equal(await short.js('document.querySelector("main button.rip").disabled'), true);
   assert.match((await short.read()).text, /This pack costs \$50\. Your balance is \$0\./);
@@ -473,8 +519,8 @@ async function ripInPlace() {
   console.log("PASS two token tabs hold separate checkouts");
 
   // A duplicated tab copies the address: the tab that shows the checkout keeps it, the copy opens its own.
-  const c = await tabWithWallet(shelf + "&session=" + opened[0], funded);
-  await expectPage(c, ready + ' && !new URLSearchParams(location.search).get("session")');
+  const c = await tabWithWallet(`${shelf}&session=${opened[0]}`, funded);
+  await expectPage(c, `${ready} && !new URLSearchParams(location.search).get("session")`);
   await c.js('document.querySelector("main button.rip").click()');
   await expectPage(c, "new URLSearchParams(location.search).get('session')");
   assert.equal(opened.length, 3);
@@ -498,7 +544,11 @@ async function ripInPlace() {
   console.log("PASS a Rip opens its checkout whatever the token's report says");
 
   const paid = sessions.get(opened[0]);
-  sessions.set(opened[0], { ...paid, state: "paid", pack: { code: "pokemon_25", price: "25000000", signature: null } });
+  sessions.set(opened[0], {
+    ...paid,
+    state: "paid",
+    pack: { code: "pokemon_25", price: "25000000", signature: null },
+  });
   // The Player watches the wait: a tab in the background asks for its checkout only when it comes back.
   await a.send("Page.bringToFront");
   await a.send("Page.reload");
@@ -508,7 +558,11 @@ async function ripInPlace() {
   assert.equal(opened.length, 4, "a reload opens no checkout");
   console.log("PASS reload while paid waits for the same Purchase on the token page");
 
-  const card = { address: "Card1111111111111111111111111111111111111111", name: "Glimmer Otter PSA 9", imageUrl: null };
+  const card = {
+    address: "Card1111111111111111111111111111111111111111",
+    name: "Glimmer Otter PSA 9",
+    imageUrl: null,
+  };
   sessions.set(opened[0], { ...sessions.get(opened[0]), state: "revealed", card });
   await expectPage(a, `location.pathname === "/cards/${card.address}"`);
   assert.equal((await query(a)).session, opened[0]);
@@ -516,7 +570,10 @@ async function ripInPlace() {
   console.log("PASS the waited-for Pack lands on its Card's screen with the checkout");
 
   const old = await tabWithWallet(`/tokens/${third}/buy/pokemon_50?from=mint`, funded);
-  await expectPage(old, `location.pathname === "/" && new URLSearchParams(location.search).get("pack") === "pokemon_50"`);
+  await expectPage(
+    old,
+    `location.pathname === "/" && new URLSearchParams(location.search).get("pack") === "pokemon_50"`,
+  );
   assert.equal((await query(old)).token, third);
   await old.close();
   console.log("PASS an old checkout link opens the token page with its Pack chosen");

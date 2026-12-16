@@ -10,13 +10,14 @@
 //   sell:  WALLET_KEY_FILE=<that file> CARD=<that Card> [SALE_TABLE=<Kasor's sale table on devnet>] [RPC_URL=...]
 //            pnpm exec tsx scripts/check-sale-one-transaction-devnet.ts sell
 // Each prints PASS or FAIL lines and exits 1 on a FAIL.
+
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadSigner } from "@kasor/service";
 import {
-  type Address,
   AccountRole,
+  type Address,
   address,
   appendTransactionMessageInstructions,
   createKeyPairFromPrivateKeyBytes,
@@ -41,8 +42,8 @@ import {
   getTransferInstruction,
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
-import { CcError } from "../src/lib/cc";
 import { fetchCardInfo } from "../src/lib/cardInfo";
+import { CcError } from "../src/lib/cc";
 import { usdcBalance } from "../src/lib/chain";
 import { CC_API, PACK_TYPES, USDC_MINT } from "../src/lib/config";
 import { ripPackDirect } from "../src/lib/flow";
@@ -78,7 +79,10 @@ const buybackQuote = async (seller: string, card: string) => {
     body: JSON.stringify({ playerAddress: seller, nftAddress: card, sellerProgram: "kasor" }),
     signal: AbortSignal.timeout(20_000),
   });
-  return { status: res.status, body: (await res.json().catch(() => ({}))) as { quote?: { standard?: string } } };
+  return {
+    status: res.status,
+    body: (await res.json().catch(() => ({}))) as { quote?: { standard?: string } },
+  };
 };
 
 if (mode === "fund") {
@@ -104,14 +108,20 @@ if (mode === "fund") {
   log("fresh wallet", wallet.address);
   log(
     "starter funds",
-    await createDripChain({ rpcUrl, funderKey: { kind: "file", path: funder } }).send(wallet.address, DEFAULT_DRIP),
+    await createDripChain({ rpcUrl, funderKey: { kind: "file", path: funder } }).send(
+      wallet.address,
+      DEFAULT_DRIP,
+    ),
   );
   for (let pulls = 0; pulls < 4; pulls++) {
     let card: string | undefined;
     for (const code of PACK_TYPES) {
       try {
         const reveal = await ripPackDirect(wallet, code, () => {});
-        log("pulled", `${reveal.card.name} (${reveal.card.address}) from ${code}, pack payment ${reveal.paymentSignature}`);
+        log(
+          "pulled",
+          `${reveal.card.name} (${reveal.card.address}) from ${code}, pack payment ${reveal.paymentSignature}`,
+        );
         card = reveal.card.address;
         break;
       } catch (e) {
@@ -124,7 +134,10 @@ if (mode === "fund") {
       console.log(`\nWALLET_KEY_FILE=${keyPath}\nCARD=${card}`);
       process.exit(0);
     }
-    log("not a Core Card", `Collector Crypt answered ${answer.status}, standard ${answer.body.quote?.standard}`);
+    log(
+      "not a Core Card",
+      `Collector Crypt answered ${answer.status}, standard ${answer.body.quote?.standard}`,
+    );
   }
   throw new Error("No Core Card in four pulls");
 }
@@ -208,7 +221,12 @@ await sendAndWait(
       owner: ana.address,
       mint: mint.address,
     }),
-    getCreateAssociatedTokenIdempotentInstruction({ payer: ana, ata: poolUsdc, owner: pool, mint: USDC_MINT }),
+    getCreateAssociatedTokenIdempotentInstruction({
+      payer: ana,
+      ata: poolUsdc,
+      owner: pool,
+      mint: USDC_MINT,
+    }),
   ],
   "stand-in token and pool",
 );
@@ -233,7 +251,8 @@ const routes = createCheckoutRoutes({
   newId: () => crypto.randomUUID().replaceAll("-", ""),
   purchaseOf: async (id) => (id === purchaseId ? purchase : undefined),
   purchaseWithCard: async () => purchaseId,
-  readSale: async (signature) => saleFromTransaction(await rpc("getTransaction", [signature, READ_TX]), USDC_MINT),
+  readSale: async (signature) =>
+    saleFromTransaction(await rpc("getTransaction", [signature, READ_TX]), USDC_MINT),
   readSwap: async (signature, of) =>
     swapFromTransaction(await rpc("getTransaction", [signature, READ_TX]), { ...of, usdcMint: USDC_MINT }),
   depositQuote: () => undefined,
@@ -317,7 +336,8 @@ try {
   const secret = opened.body.secret as string;
   if (!id || !secret) throw new Error(`the checkout did not open: ${JSON.stringify(opened.body)}`);
   if (await routes.beforeReserve(id, purchase.packType, ana.address)) throw new Error("reservation refused");
-  if (await routes.bindPurchase(id, purchaseId, true, purchase.packType)) throw new Error("purchase not bound");
+  if (await routes.bindPurchase(id, purchaseId, true, purchase.packType))
+    throw new Error("purchase not bound");
   const info = await fetchCardInfo(address(CARD), ana.address);
   Object.assign(purchase, {
     payment: "paid",
@@ -332,14 +352,21 @@ try {
     throw new Error(`sell-quote answered ${quoted.status}: ${JSON.stringify(quoted.body)}`);
   const bytes = new Uint8Array(Buffer.from(quoted.body.transaction, "base64"));
   const decoded = getTransactionDecoder().decode(bytes);
-  log("sale", `${formatUsdc(BigInt(quoted.body.quote.inAmount))}, least ${quoted.body.quote.minOut} of the token`);
+  log(
+    "sale",
+    `${formatUsdc(BigInt(quoted.body.quote.inAmount))}, least ${quoted.body.quote.minOut} of the token`,
+  );
   log("transaction", `${bytes.length} bytes, fee ${quoted.body.quote.feeLamports} lamports`);
   check(
     "the wallet is the only signer",
     Object.keys(decoded.signatures).length === 1 && Object.keys(decoded.signatures)[0] === ana.address,
     Object.keys(decoded.signatures).join(", "),
   );
-  check("it was run unsigned before the wallet saw it", true, "sell-quote answers only after simulateTransaction passes");
+  check(
+    "it was run unsigned before the wallet saw it",
+    true,
+    "sell-quote answers only after simulateTransaction passes",
+  );
 
   const signed = new Uint8Array(
     getTransactionEncoder().encode(await partiallySignTransaction([ana.keyPair], decoded)),
@@ -348,7 +375,11 @@ try {
     secret,
     signedTransaction: Buffer.from(signed).toString("base64"),
   });
-  check("Kasor kept and sent it", sell.status === 202 && sell.body.code === "SALE_SENT", `${sell.status} ${sell.body.code ?? sell.body.error}`);
+  check(
+    "Kasor kept and sent it",
+    sell.status === 202 && sell.body.code === "SALE_SENT",
+    `${sell.status} ${sell.body.code ?? sell.body.error}`,
+  );
   const signature = sell.body.session?.salePending as string;
   log("signature", signature);
   check("the chain took the bytes Kasor sent", sent[0] === signature, String(sent[0]));
@@ -367,7 +398,11 @@ try {
     !!sale && sale.signature === signature && swap?.signature === signature,
     `sale ${sale?.signature}, swap ${swap?.signature}`,
   );
-  check("the sale is the Quote's price", sale?.amount === String(quoted.body.quote.inAmount), String(sale?.amount));
+  check(
+    "the sale is the Quote's price",
+    sale?.amount === String(quoted.body.quote.inAmount),
+    String(sale?.amount),
+  );
   check(
     "the token arrived at the least or more",
     !!swap && swap.mint === mint.address && BigInt(swap.amount) >= BigInt(quoted.body.quote.minOut),
@@ -376,7 +411,11 @@ try {
   const after = await fetchCardInfo(address(CARD), ana.address);
   check("the Card left the wallet", after.owner !== ana.address, `owner ${after.owner}`);
   const usdcAfter = await usdcBalance(ana.address);
-  check("the wallet's USDC is unchanged: all of the sale was spent", usdcAfter === usdcBefore, `${formatUsdc(usdcBefore)} before, ${formatUsdc(usdcAfter)} after`);
+  check(
+    "the wallet's USDC is unchanged: all of the sale was spent",
+    usdcAfter === usdcBefore,
+    `${formatUsdc(usdcBefore)} before, ${formatUsdc(usdcAfter)} after`,
+  );
   const tx = await rpc<{ meta?: { computeUnitsConsumed?: number; fee?: number } } | null>("getTransaction", [
     signature,
     READ_TX,

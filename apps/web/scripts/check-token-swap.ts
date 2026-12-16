@@ -4,8 +4,8 @@ import { address } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { toBase64 } from "../src/lib/chain";
 import { NETWORKS } from "../src/lib/config";
-import { WSOL_MINT } from "../src/lib/tokenVerdict";
 import { quoteSwap, swapTransaction } from "../src/lib/tokenSwap";
+import { WSOL_MINT } from "../src/lib/tokenVerdict";
 
 const RPC = process.env.MAINNET_RPC_URL ?? "https://api.mainnet-beta.solana.com";
 const wallet = process.env.SIM_WALLET;

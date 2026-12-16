@@ -16,8 +16,10 @@ vi.mock("../src/lib/chain", async (importActual) => ({
   readDrawConfig: async () => ({}),
 }));
 
-import { parseCapabilities } from "../src/lib/capabilities";
+import { capabilitiesRead, lendingReaders, parseCapabilities } from "../src/lib/data/capabilities";
+import { pageDataClient } from "../src/lib/data/client";
 import { loadDrawCheckDeps } from "../src/lib/drawCheck";
+import { browserExitChain } from "../src/lib/exitChain";
 import { loadPnftLookupTable } from "../src/lib/lookupTable";
 
 const SERVER_TABLE = "HKv5pvGESQB7EQyzrypGyhJvP1YSn74uVx9mQWqEH9B8";
@@ -71,3 +73,40 @@ describe("the table address comes from the server", () => {
     expect(hoisted.asked).toEqual([]);
   });
 });
+
+it.each(["Exit", "Draw", "Card check"] as const)(
+  "%s asks independently while a screen request is failing",
+  async (action) => {
+    vi.stubGlobal("window", {});
+    const client = pageDataClient();
+    const read = capabilitiesRead();
+    const answer = { borrowing: action !== "Exit", legacy: true, pnftTable: SERVER_TABLE };
+    let fail!: () => void;
+    const pending = new Promise<Response>((resolve) => {
+      fail = () => resolve(new Response(null, { status: 503 }));
+    });
+    const ask = vi.fn(async () => Response.json(answer)).mockReturnValueOnce(pending);
+    vi.stubGlobal("fetch", ask);
+    try {
+      const screen = client.prefetchQuery(read);
+      const result =
+        action === "Exit"
+          ? browserExitChain.lookupTableFor("pnft")
+          : action === "Draw"
+            ? loadDrawCheckDeps(address("D99iUG9n5xhP35KE6mNDyfPzKXzyidT3D3q64iu4WfZx"), "pnft").then(
+                (deps) => deps.lookupTables,
+              )
+            : lendingReaders().legacyLending();
+      fail();
+      await screen;
+      await expect(result).resolves.toEqual(
+        action === "Card check" ? true : { [SERVER_TABLE]: expect.any(Array) },
+      );
+      expect(ask).toHaveBeenCalledTimes(2);
+      expect(client.getQueryData(read.queryKey)).toMatchObject(answer);
+    } finally {
+      client.clear();
+      vi.unstubAllGlobals();
+    }
+  },
+);
