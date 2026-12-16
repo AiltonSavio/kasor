@@ -3,6 +3,7 @@ import { statSync } from "node:fs";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import { address, getTransactionDecoder } from "@solana/kit";
 import { CC_API, NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
+import { networkHides } from "@/lib/hidden";
 import { quoteBuy, swapsOn, swapTransaction } from "@/lib/tokenSwap";
 import { type CoinGecko, coinGeckoKeys, createCoinGecko } from "@/server/coingecko";
 import { readDepositQuote } from "@/server/depositQuote";
@@ -275,6 +276,8 @@ export async function handleCheckoutRecord(request: Request): Promise<Response> 
 const DEMO_ROOT = "/api/checkout/demo/";
 
 export async function handleCheckout(request: Request): Promise<Response> {
+  const demo = new URL(request.url).pathname.startsWith(DEMO_ROOT);
+  if (demo && networkHides(NETWORK, "checkout")) return new Response(null, { status: 404 });
   const running = checkoutRoutes();
   // With no checkout here, no Card came from a token page: the ribbon reads that, not a refusal.
   if ("off" in running && request.method === "GET" && CARD_ORIGIN_PATH.test(new URL(request.url).pathname))
@@ -287,7 +290,7 @@ export async function handleCheckout(request: Request): Promise<Response> {
   if (new URL(request.url).pathname === "/api/checkout/pages" && slot[KEY]?.community)
     return slot[KEY].community.handle(request);
   // The demo app on this site: registered like any app (CHECKOUT_DEMO_APP, default kasor-demo), its key in CHECKOUT_DEMO_KEY.
-  if (new URL(request.url).pathname.startsWith(DEMO_ROOT))
+  if (demo)
     return createDemoRoutes({
       checkout: running.routes,
       app: process.env.CHECKOUT_DEMO_APP ?? "kasor-demo",

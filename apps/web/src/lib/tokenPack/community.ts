@@ -1,3 +1,5 @@
+import { networkHides } from "../hidden";
+
 type Finish = "Foil" | "Poster" | "Classic";
 export const layouts = ["Default", "Gallery", "Compare", "Showcase"] as const;
 export type Layout = (typeof layouts)[number];
@@ -41,7 +43,7 @@ export const communityPath = (id: string) => `/token-pack/${id}`;
 export const pageApi = "/api/checkout/pages";
 
 export const suggestedPayment = (prefer: string) => (prefer ? "Community token where supported" : "USDC");
-export const supportsTokenSplit = (network: import("../config").Network) => network === "devnet";
+export const supportsTokenSplit = (network: import("../config").Network) => !networkHides(network, "split");
 export type SplitContext = {
   network: import("../config").Network;
   mint: string;

@@ -14,6 +14,7 @@ import type {
 } from "@/lib/checkout/session";
 import { depositOf, rehearsedSwap } from "@/lib/checkout/swapMode";
 import { NETWORKS, type Network } from "@/lib/config";
+import { networkHides } from "@/lib/hidden";
 import { USDC_DECIMALS } from "@/lib/money";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
 import { definiteCache } from "@/server/definiteCache";
@@ -366,7 +367,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       .sort((a, b) => b.count - a.count || a.mint.localeCompare(b.mint))
       .slice(0, 6);
   }
-  const appOf = (id: string) => deps.apps().find((a) => a.id === id);
+  const appOf = (id: string) =>
+    networkHides(deps.network, "checkout") ? undefined : deps.apps().find((a) => a.id === id);
 
   /**
    * A sale may still end this checkout: it has not ended, or it is a Player's own token checkout whose Card she kept,

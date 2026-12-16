@@ -1,9 +1,12 @@
 import { isAddress } from "@solana/kit";
+import { NETWORK } from "@/lib/config";
+import { networkHides } from "@/lib/hidden";
 import { splitReads } from "@/server/packSplit/runtime";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ address: string }> }) {
+  if (networkHides(NETWORK, "split")) return new Response(null, { status: 404 });
   const { address } = await params;
   if (!isAddress(address)) return Response.json({ error: "not an address" }, { status: 400 });
   const reads = splitReads();

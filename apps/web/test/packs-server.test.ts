@@ -16,6 +16,7 @@ import {
 } from "../src/server/packs";
 import { readStoredProbes, recordStoredProbe, type SharedProbes } from "../src/server/probeStore";
 import machines from "./fixtures/machines-devnet-2026-11-22.json";
+import mainnetMachines from "./fixtures/machines-mainnet-2026-11-30.json";
 
 type Options = Parameters<typeof listPacksFor>[0];
 const free = { acquire: async () => undefined };
@@ -771,4 +772,58 @@ describe("a pack's name follows its whole stock", () => {
     expect(await asked(counted)).not.toContain("pokemon_1000");
     expect(await asked(uncounted)).toContain("pokemon_1000");
   });
+});
+
+it("lists open mainnet Packs with an empty verdict file", async () => {
+  forgetPackList();
+  const { checkedInVerdict } = await import("../src/server/packCoreVerdicts");
+  const table = { devnet: {}, mainnet: {} };
+  const options = {
+    network: "mainnet" as const,
+    fetchFn: fakeCc(new Set(), mainnetMachines).fetchFn,
+    coreVerdict: async (pack: { code: string }) => checkedInVerdict("mainnet", pack.code, false, table),
+  };
+  const codes = [
+    "anime_75",
+    "baseball_100",
+    "baseball_250",
+    "basketball_100",
+    "basketball_250",
+    "dragonball_100",
+    "dragonball_250",
+    "dragonball_50",
+    "e10_10",
+    "ewatch_250",
+    "ewatch_500",
+    "football_100",
+    "football_250",
+    "lorcana_100",
+    "lorcana_50",
+    "onepiece_1000",
+    "onepiece_250",
+    "onepiece_50",
+    "pokemon_100",
+    "pokemon_1000",
+    "pokemon_25",
+    "pokemon_250",
+    "pokemon_2500",
+    "pokemon_50",
+    "pokemon_500",
+    "pokemon_5000",
+    "riftbound_100",
+    "riftbound_250",
+    "riftbound_50",
+    "soccer_100",
+    "soccer_250",
+    "soccer_50",
+    "sports_100",
+    "sports_500",
+  ];
+  try {
+    for (const list of [currentPacks, completePacks]) {
+      expect((await list(options)).map((pack) => pack.code).sort()).toEqual(codes);
+    }
+  } finally {
+    forgetPackList();
+  }
 });

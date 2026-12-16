@@ -31,6 +31,7 @@ import { PackFace } from "./PackArt";
 import { SiteHeader } from "./SiteHeader";
 import { SplitSeats } from "./SplitSeats";
 import { UnfinishedCheckouts } from "./tokens/UnfinishedCheckouts";
+import { useHidden } from "./useHidden";
 import { useViewer } from "./useViewer";
 import { useWallet } from "./WalletContext";
 import { YoursCollection } from "./YoursCollection";
@@ -151,6 +152,7 @@ export function CardsScreen() {
   }, [marketsInUse]);
 
   const owner = wallet?.address;
+  const hidden = useHidden();
 
   const rows: YoursRow[] = useMemo(() => {
     if (!yours) return [];
@@ -325,7 +327,7 @@ export function CardsScreen() {
           <h1 className="screen-title">Your Cards</h1>
           {viewer !== undefined && <SoldHistoryChip key={viewer} sold={sold} shown={emptyShown} />}
         </div>
-        {owner && <SplitSeats owner={owner} />}
+        {owner && !hidden.includes("split") && <SplitSeats owner={owner} />}
         {!collectionShown && yours !== undefined && banners}
         {wallet && (
           <CollectWhenDue key={wallet.address} wallet={wallet} balance={claimable} refresh={claim.refresh} />

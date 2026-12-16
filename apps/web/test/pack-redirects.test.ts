@@ -22,3 +22,10 @@ it("redirects a bet link to its Card's Loan", async () => {
     digest: expect.stringMatching(/^NEXT_REDIRECT;[^;]+;\/cards\/otter;/),
   });
 });
+
+it("redirects an old Loan link to its Card on devnet", async () => {
+  const { default: Loan } = await import("@/app/loan/[card]/page");
+  await expect(Loan({ params: Promise.resolve({ card: "otter" }) })).rejects.toMatchObject({
+    digest: expect.stringMatching(/^NEXT_REDIRECT;[^;]+;\/cards\/otter;/),
+  });
+});

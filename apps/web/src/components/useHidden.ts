@@ -1,17 +1,21 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { NETWORK } from "@/lib/config";
 import { type Hidden, hiddenFor, hiddenOn } from "@/lib/hidden";
+import { useShownNetwork } from "./useNav";
 
-const ON_NETWORK: Hidden[] = hiddenFor(NETWORK);
-let read: Hidden[] | undefined;
-const onPage = () => {
-  // The page's list always holds the network's, so the same length means nothing more: keep the server's snapshot.
-  const page = hiddenOn(NETWORK, document.documentElement);
-  read ??= page.length > ON_NETWORK.length ? page : ON_NETWORK;
-  return read;
-};
+function snapshots(network: import("@/lib/config").Network) {
+  const onNetwork = hiddenFor(network);
+  let read: Hidden[] | undefined;
+  const onPage = () => {
+    // The page's list always holds the network's, so the same length means nothing more: keep the server's snapshot.
+    const page = hiddenOn(network, document.documentElement);
+    read ??= page.length > onNetwork.length ? page : onNetwork;
+    return read;
+  };
+  return { onPage, onServer: () => onNetwork };
+}
+const byNetwork = { devnet: snapshots("devnet"), mainnet: snapshots("mainnet") };
 const never = () => () => undefined;
 
 /**
@@ -19,5 +23,6 @@ const never = () => () => undefined;
  * country's, which CSS keeps unseen until this reads.
  */
 export function useHidden(): Hidden[] {
-  return useSyncExternalStore(never, onPage, () => ON_NETWORK);
+  const { onPage, onServer } = byNetwork[useShownNetwork()];
+  return useSyncExternalStore(never, onPage, onServer);
 }

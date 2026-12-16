@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import manifest from "@/app/manifest";
 
 const PUBLIC = join(import.meta.dirname, "../public");
@@ -55,3 +55,29 @@ describe("the web app manifest", () => {
     expect(m.icons?.some((icon) => icon.purpose === "maskable" && icon.sizes === "512x512")).toBe(true);
   });
 });
+
+it.each(["devnet", "mainnet"] as const)(
+  "the %s install screenshots and labels show only available choices",
+  async (network) => {
+    vi.stubEnv("NEXT_PUBLIC_NETWORK", network);
+    vi.resetModules();
+    try {
+      const { default: read } = await import("@/app/manifest");
+      const { screenshots = [] } = read();
+      expect(screenshots.map((s) => s.src)).toEqual(
+        network === "mainnet"
+          ? []
+          : [
+              "/install/packs-phone.webp",
+              "/install/pack-phone.webp",
+              "/install/split-phone.webp",
+              "/install/packs-wide.webp",
+            ],
+      );
+      if (network === "mainnet") expect(JSON.stringify(read())).not.toMatch(/borrow|split/i);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  },
+);
