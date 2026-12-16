@@ -43,19 +43,6 @@ export const LIST_MARKETS = [
   ),
 ];
 
-export const HOME_MARKETS = [
-  atChance("fixture-later", buildTitle({ kind: "count", day: "2026-11-29", threshold: 600 }), 0.64, 183600),
-  ...LIST_MARKETS,
-  atChance("fixture-ended", buildTitle({ kind: "count", day: "2026-11-26", threshold: 280 }), 0.9, -3600),
-  atChance(
-    "fixture-sales-tomorrow",
-    buildTitle({ kind: "volume", day: "2026-11-28", threshold: 9000 }),
-    0.27,
-    97200,
-  ),
-  atChance("fixture-500", buildTitle({ kind: "count", day: "2026-11-27", threshold: 500 }), 0.45, 13020),
-];
-
 const world = (
   id: string,
   title: string,
@@ -94,12 +81,3 @@ export const WORLD_BITCOIN = world(
   500_000,
   2820,
 );
-
-/** Kasor's own markets with two World preview markets among them, as the Predictions list shows them on devnet. */
-export const WORLD_LIST_MARKETS = [
-  WORLD_SPURS,
-  ...LIST_MARKETS.slice(1, 2),
-  WORLD_BITCOIN,
-  ...LIST_MARKETS.slice(0, 1),
-  ...LIST_MARKETS.slice(2),
-];

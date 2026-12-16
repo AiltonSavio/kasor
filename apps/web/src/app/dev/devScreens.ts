@@ -32,20 +32,12 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (name.startsWith("pack-or-pump")) return packOrPumpPath("fixture");
   if (name.startsWith("token-pay")) return HOME;
   if (name.startsWith("split-choose") || name.startsWith("split-token")) return splitPackPath("fixture");
-  if (name === "bet-position") return betPath({ card: "fixture", loanNumber: 1n });
   if (name.startsWith("split-")) return splitPath("fixture");
   if (name.startsWith("direct-bets")) return PREDICTIONS;
   if (name.startsWith("market")) return marketPath("fixture");
   if (name.startsWith("positions")) return POSITIONS;
   if (name.startsWith("yours") || name.startsWith("owned-empty")) return CARDS;
-  if (
-    name === "pouches" ||
-    name === "rarity" ||
-    name === "skeletons" ||
-    name === "sweep" ||
-    name === "busy-buttons"
-  )
-    return undefined;
+  if (name === "pouches" || name === "busy-buttons") return undefined;
   return cardPath("fixture");
 }
 
