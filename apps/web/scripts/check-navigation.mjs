@@ -86,6 +86,26 @@ try {
   await send("Page.navigate", { url: `${base}/dev/screens/your-pages` });
   assert(await waitFor(`${hydrated(header)} && ${header}[2].ariaCurrent === 'page'`), "the header marks Your tokens on its screen");
   console.log("PASS", 1440, 900, "Your tokens link");
+  // The home screen and a token's page share a path: Packs is lit on the token's page only, read from `?token=`.
+  const bonk = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+  const tokenPage = `/?${new URLSearchParams({ token: bonk })}`;
+  for (const [width, height] of [[390, 844], [1440, 900]]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 900 });
+    const links = width < 900 ? tabs : header;
+    const marks = (want) => `${hydrated(links)} && JSON.stringify(${links}.map(a => a.ariaCurrent)) === ${JSON.stringify(JSON.stringify(want))}`;
+    await send("Page.navigate", { url: base + "/" });
+    assert(await waitFor(marks([null, null, null])), "the home screen lights no tab");
+    await send("Page.navigate", { url: base + tokenPage });
+    assert(await waitFor(marks(["page", null, null])), "a token's page lights Packs");
+    await js(`${links}[1].click()`);
+    assert(await waitFor(`location.pathname === '/cards' && ${marks([null, "page", null])}`), "Your Cards from a token's page");
+    await js(`${links}[0].click()`);
+    assert(await waitFor(`location.pathname === '/' && location.search === '' && ${marks([null, null, null])}`), "Packs opens the home screen, unlit");
+    await js("history.back()");
+    await js("history.back()");
+    assert(await waitFor(`location.search.startsWith('?token=') && ${marks(["page", null, null])}`), "Back on the token's page lights Packs again");
+    console.log("PASS", width, height, "home and a token's page");
+  }
   await tab.close();
 } finally {
   browser.stop();

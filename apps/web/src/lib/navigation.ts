@@ -13,12 +13,13 @@ export const DESTINATIONS: readonly Destination[] = [
 ];
 
 const TAB_OF: Record<Route["name"], Tab | undefined> = {
-  home: "packs",
+  home: undefined,
+  "token-page": "packs",
   pack: "packs",
   "split-pack": "packs",
   "pack-or-pump": "packs",
   split: "packs",
-  tokens: "packs",
+  tokens: undefined,
   token: "packs",
   "token-buy": "packs",
   predictions: undefined,
@@ -38,7 +39,7 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
   unknown: undefined,
 };
 
-const ROOT_OF: Record<Tab, Route["name"]> = { packs: "home", cards: "cards", tokens: "creator-pages" };
+const ROOT_OF: Record<Tab, Route["name"]> = { packs: "token-page", cards: "cards", tokens: "creator-pages" };
 
 export function tabOf(path: string): Tab | undefined {
   return TAB_OF[parseRoute(path).name];

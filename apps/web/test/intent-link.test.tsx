@@ -10,7 +10,10 @@ import { SiteHeader } from "../src/components/SiteHeader";
 
 const router = vi.hoisted(() => ({ prefetch: vi.fn() }));
 const linkProps = vi.hoisted(() => [] as { href: string; prefetch?: boolean | null }[]);
-vi.mock("next/navigation", () => ({ usePathname: () => "/predictions" }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/predictions",
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("next/link", () => ({
   default: ({
     href,

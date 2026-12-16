@@ -11,10 +11,14 @@ import {
   TOKENS,
   tokenPath,
 } from "../src/lib/routes";
+import { mintPath } from "../src/lib/tokenPack/mintPath";
 
 describe("the app's addresses", () => {
   it("name every screen", () => {
     expect(parseRoute("/")).toEqual({ name: "home" });
+    expect(parseRoute("/?c=onepiece")).toEqual({ name: "home" });
+    const bonk = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+    expect(parseRoute(`${mintPath(bonk, "onepiece_50")}#odds`)).toEqual({ name: "token-page", mint: bonk });
     expect(parseRoute("/packs/onepiece_50")).toEqual({ name: "pack", code: "onepiece_50" });
     expect(parseRoute("/cards")).toEqual({ name: "cards" });
     expect(parseRoute("/cards/9QDAc9bM9n2BuPgTakaE9yTXQZ1Tmkicnfck2MsxUEWu")).toEqual({
@@ -46,7 +50,7 @@ describe("the app's addresses", () => {
     expect(parseRoute(`${tokenPath(mint)}?q=x`)).toEqual({ name: "token", mint });
     expect(parseRoute(TOKENS)).toEqual({ name: "tokens" });
     expect(tabOf(tokenPath(mint))).toBe("packs");
-    expect(tabOf(TOKENS)).toBe("packs");
+    expect(tabOf(TOKENS)).toBeUndefined();
   });
 
   it("still reads the old checkout page's address, which sends an old link on to the token page", () => {

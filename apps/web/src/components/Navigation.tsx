@@ -1,13 +1,13 @@
 "use client";
 
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
-import { type MouseEvent, type ReactNode, useContext, useEffect } from "react";
+import { type MouseEvent, type ReactNode, Suspense, useContext, useEffect } from "react";
 import { NAV_ICON } from "@/lib/navIcons";
 import { type NavItem, navState, tapOn } from "@/lib/navigation";
 import { scrollToTop } from "@/lib/scrollTop";
 import { IconSvg } from "./CategoryGlyph";
 import { IntentLink } from "./IntentLink";
-import { useBarHidden, useNavItems, useScreenPath } from "./useNav";
+import { useBarHidden, useNavItems, usePathNavItems, useScreenPath } from "./useNav";
 import { useWallet } from "./WalletContext";
 
 function NavLink({ item, className, children }: { item: NavItem; className: string; children: ReactNode }) {
@@ -33,8 +33,28 @@ function NavLink({ item, className, children }: { item: NavItem; className: stri
   );
 }
 
+/** Draws `Bar` with the tabs for this address; while the query is not known yet, with the tabs for its path. */
+function WithNavItems({ Bar }: { Bar: (props: { items: NavItem[] }) => ReactNode }) {
+  return (
+    <Suspense fallback={<PathItems Bar={Bar} />}>
+      <AddressItems Bar={Bar} />
+    </Suspense>
+  );
+}
+
+function AddressItems({ Bar }: { Bar: (props: { items: NavItem[] }) => ReactNode }) {
+  return <Bar items={useNavItems()} />;
+}
+
+function PathItems({ Bar }: { Bar: (props: { items: NavItem[] }) => ReactNode }) {
+  return <Bar items={usePathNavItems()} />;
+}
+
 export function TabBar() {
-  const items = useNavItems();
+  return <WithNavItems Bar={TabBarItems} />;
+}
+
+function TabBarItems({ items }: { items: NavItem[] }) {
   const hidden = useBarHidden();
   return (
     <nav className="tabbar" aria-label="Main" inert={hidden}>
@@ -54,7 +74,10 @@ export function TabBar() {
 }
 
 export function HeaderLinks() {
-  const items = useNavItems();
+  return <WithNavItems Bar={HeaderLinkItems} />;
+}
+
+function HeaderLinkItems({ items }: { items: NavItem[] }) {
   return (
     <nav className="links header-nav" aria-label="Main">
       {items.map((item) => (

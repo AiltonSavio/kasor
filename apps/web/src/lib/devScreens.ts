@@ -17,6 +17,8 @@ import {
   splitPath,
 } from "./routes";
 
+const TOKEN_PAGE = `${HOME}?token=fixture`;
+
 export function fixtureStandsFor(path: string): string | undefined {
   const [, dev, group, name = ""] = path.split("/");
   if (dev !== "dev") return undefined;
@@ -24,7 +26,7 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (group === "checkout") return CHECKOUT;
   if (group === "developers") return DEVELOPERS_CHECKOUT;
   if (group === "creator-entry") return "/token-pack/preview";
-  if (group === "token-page") return HOME;
+  if (group === "token-page") return TOKEN_PAGE;
   if (group === "guide" || group === "rip3d" || group === "token-seal") return undefined;
   if (group === "predict") return betPath({ card: "fixture", loanNumber: 1n });
   if (group !== "screens") return cardPath("fixture");
@@ -32,7 +34,7 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (name.startsWith("creator-") || name.startsWith("studio-")) return "/token-pack/preview";
   if (name.startsWith("pack-page") || name.startsWith("token-pay")) return packPath("fixture");
   if (name.startsWith("pack-or-pump")) return packOrPumpPath("fixture");
-  if (name === "packs-share" || name.startsWith("home")) return HOME;
+  if (name === "packs-share" || name.startsWith("home")) return TOKEN_PAGE;
   if (name.startsWith("split-choose") || name.startsWith("split-token")) return splitPackPath("fixture");
   if (name === "bet-position") return betPath({ card: "fixture", loanNumber: 1n });
   if (name.startsWith("split-")) return splitPath("fixture");

@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 import { NETWORK, type Network } from "@/lib/config";
 import {
@@ -18,7 +18,18 @@ export function useScreenPath(): string {
   return standIn ?? path;
 }
 
+/**
+ * The tabs for the screen at this address, its query included: a token's page and the home screen share a path.
+ * It reads the query, so whoever draws it stands under a Suspense with `usePathNavItems` as the fallback.
+ */
 export function useNavItems(): NavItem[] {
+  const path = usePathname() ?? "/";
+  const query = useSearchParams()?.toString() ?? "";
+  const standIn = useSyncExternalStore(navState.subscribe, navState.standIn, () => undefined);
+  return navItems(standIn ?? (query ? `${path}?${query}` : path));
+}
+
+export function usePathNavItems(): NavItem[] {
   return navItems(useScreenPath());
 }
 
