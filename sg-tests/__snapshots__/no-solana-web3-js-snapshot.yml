@@ -1,0 +1,20 @@
+id: no-solana-web3-js
+snapshots:
+  await import("@solana/web3.js/lib/index.js");:
+    labels:
+    - source: "@solana/web3.js/lib/index.js"
+      style: primary
+      start: 14
+      end: 42
+  const client = require("@solana/web3.js");:
+    labels:
+    - source: "@solana/web3.js"
+      style: primary
+      start: 24
+      end: 39
+  "import { PublicKey } from \"@solana/web3.js\";":
+    labels:
+    - source: "@solana/web3.js"
+      style: primary
+      start: 27
+      end: 42

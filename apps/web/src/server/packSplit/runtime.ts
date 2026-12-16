@@ -159,12 +159,15 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
     return;
   }
   if ("off" in s) return off(s.off);
-  const server = await createKeyPairSignerFromBytes(secretOf(s.keyFile));
+  const secret = secretOf(s.keyFile);
+  const server = await createKeyPairSignerFromBytes(secret);
   const lock = holdRunnerLock(server.address);
   if (!lock) return off("another process runs the splits of this server key");
 
   const running: Lane = { timers: [], lock };
   try {
+    // The lock belongs to the signer identified before acquisition.
+    if (!Buffer.from(secret).equals(secretOf(s.keyFile))) throw new Error("server key changed while locking");
     const cc = collectorCrypt(CC_API);
     const records = splitRecords(s.recordsFile, alert);
     const outcomes = splitOutcomes(`${s.recordsFile}.outcomes.jsonl`);
@@ -172,7 +175,6 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
       rpc: createSolanaRpc(serverRpcUrl()),
       rpcUrl: serverRpcUrl(),
       server,
-      serverSecret: secretOf(s.keyFile),
       lookupTable: address(s.table),
       collection: COLLECTION,
       records,
