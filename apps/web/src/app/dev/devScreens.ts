@@ -11,7 +11,6 @@ import {
   marketPath,
   POSITIONS,
   PREDICTIONS,
-  packOrPumpPath,
   splitPackPath,
   splitPath,
 } from "@/lib/routes";
@@ -29,23 +28,14 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (group !== "screens") return cardPath("fixture");
   if (name.startsWith("your-pages")) return CREATOR_PAGES;
   if (name.startsWith("creator-") || name.startsWith("studio-")) return "/token-pack/preview";
-  if (name.startsWith("pack-or-pump")) return packOrPumpPath("fixture");
   if (name.startsWith("token-pay")) return HOME;
   if (name.startsWith("split-choose") || name.startsWith("split-token")) return splitPackPath("fixture");
-  if (name === "bet-position") return betPath({ card: "fixture", loanNumber: 1n });
   if (name.startsWith("split-")) return splitPath("fixture");
   if (name.startsWith("direct-bets")) return PREDICTIONS;
   if (name.startsWith("market")) return marketPath("fixture");
   if (name.startsWith("positions")) return POSITIONS;
   if (name.startsWith("yours") || name.startsWith("owned-empty")) return CARDS;
-  if (
-    name === "pouches" ||
-    name === "rarity" ||
-    name === "skeletons" ||
-    name === "sweep" ||
-    name === "busy-buttons"
-  )
-    return undefined;
+  if (name === "pouches" || name === "busy-buttons") return undefined;
   return cardPath("fixture");
 }
 

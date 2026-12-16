@@ -4,8 +4,8 @@ use crate::compressed_asset::{
 };
 use crate::engine;
 use crate::errors::KasorError;
-use crate::pnft_asset::require_plain_wallet;
 use crate::state::{Config, Loan, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, STANDARD_COMPRESSED};
+use crate::tokens::require_plain_wallet;
 use anchor_lang::prelude::*;
 
 /// A compressed Card has no account: it is leaf `leaf.nonce` of Collector Crypt's tree, and `card` is its asset id.

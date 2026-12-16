@@ -2,12 +2,9 @@
 
 import { address } from "@solana/kit";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
-import { SiteHeader } from "@/components/SiteHeader";
 import { SplitPackFrame, SplitPackView } from "@/components/SplitPackScreen";
-import { SplitPage, SplitResult, SplitRunning, SplitRunningWithToken } from "@/components/SplitPage";
+import { SplitResult, SplitRunning } from "@/components/SplitPage";
 import type { SplitPayFixture } from "@/components/SplitPanel";
-import { SplitSeatRows } from "@/components/SplitSeats";
 import { TokenPaySheet } from "@/components/TokenPaySheet";
 import { useWallet, WalletContext } from "@/components/WalletContext";
 import { SPEC_LIMITS } from "@/lib/borrow";
@@ -28,8 +25,6 @@ const TOKEN_SEAT = {
 
 const SPLIT_FIXTURES = [
   "split-choose",
-  "split-choose-pay",
-  "split-choose-reading",
   "split-token-list",
   "split-token-can-pay",
   "split-token-thin",
@@ -37,22 +32,7 @@ const SPLIT_FIXTURES = [
   "split-token-mainnet-only",
   "split-token-take",
   "split-filling",
-  "split-filling-visitor",
-  "split-filling-token",
-  "split-buying",
-  "split-opening",
-  "split-reimbursing",
-  "split-reimbursed",
-  "split-refunding",
-  "split-live",
-  "split-live-ben",
-  "split-rip",
-  "split-rip-lost",
-  "split-refunded",
   "split-won",
-  "split-lost",
-  "split-decided",
-  "yours-split-seats",
 ] as const;
 type SplitFixtureName = (typeof SPLIT_FIXTURES)[number];
 
@@ -206,14 +186,7 @@ export function SplitFixture({ name }: { name: SplitFixtureName }) {
 
 function SplitFixtureWithViewer({ name }: { name: SplitFixtureName }) {
   const context = useWallet();
-  const viewer =
-    name === "split-choose" || name === "split-decided"
-      ? undefined
-      : name === "split-live-ben" || name === "split-lost" || name === "split-rip-lost"
-        ? BEN
-        : name === "split-filling-visitor" || name === "split-filling-token"
-          ? "FEyMaoeTEPFw9ouWDqXzQs5BqRzmmJdXRsGpbaqsFTLB"
-          : ME;
+  const viewer = name === "split-choose" ? undefined : ME;
   const wallet = viewer
     ? {
         name: "Fixture wallet",
@@ -230,33 +203,6 @@ function SplitFixtureWithViewer({ name }: { name: SplitFixtureName }) {
 
 function SplitFixtureView({ name, viewer }: { name: SplitFixtureName; viewer?: string }) {
   const rarity = useSearchParams().get("rarity") ?? "Rare";
-  const play = name === "split-rip" || name === "split-rip-lost";
-  const [rip, setRip] = useState<"on" | "handed" | "done">(play ? "on" : "done");
-  if (name === "split-live" || name === "split-live-ben") return <SplitPage split={gradeSplit().address} />;
-  if (name === "yours-split-seats") {
-    const decided = gradeSplit({
-      address: "Split2222222222222222222222222222222222222",
-      state: "Closed",
-      outcome: { card: CARD, answer: 1 },
-    });
-    return (
-      <div className="page">
-        <SiteHeader />
-        <main className="cards-screen">
-          <h1 className="terms-title">Your Cards</h1>
-          <SplitSeatRows
-            splits={[
-              { split: gradeSplit(), pack: PACK },
-              { split: decided, pack: PACK },
-            ]}
-            owner={ME}
-            now={NOW}
-            watched={() => false}
-          />
-        </main>
-      </div>
-    );
-  }
   if (name in TOKEN_SEAT) {
     const { state, payable } = TOKEN_SEAT[name as keyof typeof TOKEN_SEAT];
     const sheet = SEAT_STATES[state];
@@ -285,26 +231,14 @@ function SplitFixtureView({ name, viewer }: { name: SplitFixtureName; viewer?: s
       </SplitPackFrame>
     );
   }
-  if (name === "split-choose" || name === "split-choose-pay" || name === "split-choose-reading") {
+  if (name === "split-choose") {
     return (
       <SplitPackFrame code={PACK.code}>
-        <SplitPackView
-          pack={PACK}
-          questions={QUESTIONS}
-          filling={[]}
-          now={NOW}
-          payFixture={
-            name === "split-choose-pay"
-              ? PAY
-              : name === "split-choose-reading"
-                ? { ...PAY, held: undefined }
-                : undefined
-          }
-        />
+        <SplitPackView pack={PACK} questions={QUESTIONS} filling={[]} now={NOW} />
       </SplitPackFrame>
     );
   }
-  if (play || name === "split-won" || name === "split-lost" || name === "split-decided") {
+  if (name === "split-won") {
     const decided = gradeSplit({ state: "Closed", outcome: { card: CARD, answer: 0 } });
     const screen = splitScreen(decided, viewer, NOW);
     if (screen.card === undefined || screen.winner === undefined) throw new Error("Missing fixture outcome");
@@ -323,51 +257,13 @@ function SplitFixtureView({ name, viewer }: { name: SplitFixtureName; viewer?: s
           imageUrl: "/slab-glimmer-otter.webp",
           owner: ME,
         }}
-        rip={rip}
-        onHandOver={() => setRip("handed")}
-        onRipDone={() => setRip("done")}
-      />
-    );
-  }
-  if (name === "split-filling-token" && viewer) {
-    const split = gradeSplit();
-    return (
-      <SplitRunningWithToken
-        wallet={{
-          name: "Fixture wallet",
-          address: address(viewer),
-          signTransaction: () => Promise.reject(new Error("The fixture wallet signs nothing.")),
-        }}
-        split={split}
-        screen={splitScreen(split, viewer, NOW)}
-        pack={PACK}
-        error={undefined}
-        copied={false}
-        taking={undefined}
-        hasWallet
-        onTake={ignore}
-        onTaken={ignore}
-        onInvite={ignore}
-        onConnect={ignore}
+        rip="done"
+        onHandOver={ignore}
+        onRipDone={ignore}
       />
     );
   }
   const split = gradeSplit();
-  if (name === "split-refunding" || name === "split-refunded") {
-    split.state = "Refunding";
-    for (const seat of split.answers) seat.refunded = name === "split-refunded";
-  } else if (
-    name === "split-buying" ||
-    name === "split-opening" ||
-    name === "split-reimbursing" ||
-    name === "split-reimbursed"
-  ) {
-    split.state = name === "split-buying" ? "Full" : name === "split-reimbursed" ? "Reimbursed" : "Paid";
-    if (name === "split-reimbursing") split.decideDeadline = NOW - 1;
-    split.answers.forEach((seat, i) => {
-      seat.holder ??= `Seat${i}${BEN.slice(5)}`;
-    });
-  }
   return (
     <SplitRunning
       screen={splitScreen(split, viewer, NOW)}

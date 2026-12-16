@@ -493,7 +493,7 @@ export function useTokenPay(options: TokenPayOptions) {
   const [swappedOnly, setSwappedOnly] = useState(false);
   const reads = useRef(0);
   const due = useRef(0n);
-  /** Pack or Pump's coin: the token pays the whole pack, and the sheet opens on it once the wallet's tokens are read. */
+  /** Open on the preferred token once the wallet's tokens are read. */
   const prefer = useRef<string>(undefined);
   const whole = useRef(false);
   const seat = options.purpose === "seat" || options.purpose === "seat-open";

@@ -15,7 +15,6 @@ export const DESTINATIONS: readonly Destination[] = [
 const TAB_OF: Record<Route["name"], Tab | undefined> = {
   home: "packs",
   "split-pack": "packs",
-  "pack-or-pump": "packs",
   split: "packs",
   tokens: "packs",
   token: "packs",

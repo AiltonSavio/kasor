@@ -442,19 +442,6 @@ pub fn require_rule_set_passed(facts: &MetadataFacts, passed: Option<&AccountInf
     Ok(())
 }
 
-/// Token Metadata and the System program refuse any other payer, but only when something is debited and only after other
-/// work is done.
-pub fn require_plain_wallet(account: &AccountInfo) -> Result<()> {
-    ensure(is_plain_wallet(account), KasorError::PayerNotPlainWallet)
-}
-
-fn is_plain_wallet(account: &AccountInfo) -> bool {
-    account.is_signer
-        && *account.owner == anchor_lang::system_program::ID
-        && !account.executable
-        && account.data_is_empty()
-}
-
 fn ensure(condition: bool, error: KasorError) -> Result<()> {
     if condition {
         Ok(())
