@@ -1,4 +1,4 @@
-use crate::errors::{fail, KasorError};
+use crate::errors::{check, fail, KasorError};
 use crate::state::{CLAIM_SEED, POOL_SEED};
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::instruction::Instruction;
@@ -118,6 +118,19 @@ pub fn read_token_account(account: &AccountInfo) -> Option<TokenView> {
         amount: u64::from_le_bytes(data.get(64..72)?.try_into().ok()?),
         frozen: state == 2,
     })
+}
+
+/// Token Metadata and the System program refuse any other payer, but only when something is debited and only after other
+/// work is done.
+pub fn require_plain_wallet(account: &AccountInfo) -> Result<()> {
+    check!(
+        account.is_signer
+            && *account.owner == system_program::ID
+            && !account.executable
+            && account.data_is_empty(),
+        KasorError::PayerNotPlainWallet
+    );
+    Ok(())
 }
 
 #[cfg(kani)]

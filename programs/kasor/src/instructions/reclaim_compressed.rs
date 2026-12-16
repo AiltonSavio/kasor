@@ -4,11 +4,11 @@ use crate::compressed_asset::{
 use crate::engine::{self, RepayParts};
 use crate::errors::{check, KasorError};
 use crate::events::Reclaimed;
-use crate::pnft_asset::require_plain_wallet;
 use crate::state::{
     require_known_version, Config, Loan, LoanState, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED,
     STANDARD_COMPRESSED,
 };
+use crate::tokens::require_plain_wallet;
 use anchor_lang::prelude::*;
 use anchor_spl::token::{Mint, Token, TokenAccount};
 

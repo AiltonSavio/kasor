@@ -6,12 +6,13 @@ use crate::legacy_asset::{
     require_legacy_destination, require_legacy_held_by, require_legacy_metadata_address,
     verify_legacy, LegacyTransfer,
 };
-use crate::pnft_asset::{close_custody_token, require_plain_wallet, TOKEN_METADATA};
+use crate::pnft_asset::{close_custody_token, TOKEN_METADATA};
 use crate::quote::QuoteArgs;
 use crate::state::{
     Config, PackSplit, SplitConfig, CONFIG_SEED, PACK_SPLIT_SEED, SPLIT_CONFIG_SEED,
     SPLIT_RESERVE_SEED,
 };
+use crate::tokens::require_plain_wallet;
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::sysvar::instructions as instructions_sysvar;
 use anchor_spl::associated_token::AssociatedToken;

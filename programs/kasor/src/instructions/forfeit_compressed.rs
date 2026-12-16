@@ -3,9 +3,8 @@ use crate::compressed_asset::{
 };
 use crate::engine::{self, SweepParts};
 use crate::errors::KasorError;
-use crate::pnft_asset::require_plain_wallet;
 use crate::state::{Config, Loan, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, STANDARD_COMPRESSED};
-use crate::tokens::claim_authority;
+use crate::tokens::{claim_authority, require_plain_wallet};
 use anchor_lang::prelude::*;
 use anchor_spl::associated_token::get_associated_token_address;
 use anchor_spl::token::{Mint, Token};

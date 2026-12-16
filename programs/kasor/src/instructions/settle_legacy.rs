@@ -4,10 +4,10 @@ use crate::legacy_asset::{
     require_legacy_destination, require_legacy_held_by, require_legacy_metadata_address,
     LegacyTransfer,
 };
-use crate::pnft_asset::{close_custody_token, require_plain_wallet, TOKEN_METADATA};
-use crate::quote::{policy_rent_destination, QuoteArgs, PNFT_SETTLE_MEMO_MAX_LEN};
+use crate::pnft_asset::{close_custody_token, TOKEN_METADATA};
+use crate::quote::{policy_rent_destination, QuoteArgs, SHARED_PACKET_MEMO_MAX_LEN};
 use crate::state::{Config, Loan, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, STANDARD_LEGACY};
-use crate::tokens::{claim_authority, pool_authority};
+use crate::tokens::{claim_authority, pool_authority, require_plain_wallet};
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::sysvar::instructions as instructions_sysvar;
 use anchor_spl::associated_token::{get_associated_token_address, AssociatedToken};
@@ -122,7 +122,7 @@ pub fn settle_legacy_handler(
         check_keys_eq!(a.payer.key(), a.caller.key(), KasorError::PayerNotCaller);
     }
     check!(
-        quote.memo.len() <= PNFT_SETTLE_MEMO_MAX_LEN,
+        quote.memo.len() <= SHARED_PACKET_MEMO_MAX_LEN,
         KasorError::MemoTooLong
     );
     let check = engine::check_settle(
