@@ -74,7 +74,11 @@ function refusal(error: unknown) {
   if (error instanceof CheckoutRefused) {
     if (error.code === "NOT_ENOUGH_SOL" && error.solNeedLamports !== undefined)
       return { solNeedLamports: error.solNeedLamports };
-    if (error.code === "APP_ISSUE_LIMIT" || error.code === "SESSION_ISSUE_LIMIT")
+    if (
+      ["SESSION_ISSUE_LIMIT", "WALLET_ISSUE_LIMIT", "APP_ISSUE_LIMIT", "QUOTES_BUSY"].includes(
+        error.code ?? "",
+      )
+    )
       return "Too many quotes right now. Wait a minute and try again.";
   }
   return checkoutError(error);

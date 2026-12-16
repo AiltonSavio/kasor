@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { SaleSwapUnfit } from "@/lib/saleSwap";
+import { APP_BUILDS, SESSION_BUILDS } from "@/server/checkout/issueBudget";
 import { createCheckoutRoutes } from "@/server/checkout/routes";
 import { saleIssuer } from "@/server/checkout/saleIssue";
 import { createCheckoutSessions, isApp, type SwapRead } from "@/server/checkout/session";
@@ -60,9 +61,9 @@ async function setup(token: string | undefined = FROG) {
   const sessions = createCheckoutSessions(deps);
   const routes = createCheckoutRoutes(deps);
   const open = async () => ok(await sessions.openApp(app, { returnUrl: app.returnUrls[0] })).session.id;
-  const paid = async (id = "") => {
+  const paid = async (id = "", owner = wallet) => {
     id ||= await open();
-    w.purchases.set(id, purchase({ wallet, payment: "paid", card: delivered, delivered: true }));
+    w.purchases.set(id, purchase({ wallet: owner, payment: "paid", card: delivered, delivered: true }));
     expect(await sessions.bindPurchase(id, id, true, "pokemon_25")).toBeUndefined();
     return id;
   };
@@ -127,6 +128,9 @@ async function setup(token: string | undefined = FROG) {
     swaps,
   };
 }
+
+/** Another Player of the same App: the App's share, not one wallet's, is what these sessions spend. */
+const another = async () => (await newPlayer()).address;
 
 it("uses the paid wallet and frozen token, and records the same receipt amount and App share as a reported sale", async () => {
   const t = await setup();
@@ -286,13 +290,13 @@ it("charges only upstream builds across the App's sessions, including failed bui
   const first = await t.call(id, "sell-quote");
   expect(first.status).toBe(200);
   t.funds.sol = 0;
-  for (let i = 1; i < 20; i++)
-    expect((await t.call(await t.paid(), "sell-quote")).code).toBe("NOT_ENOUGH_SOL");
+  for (let i = 1; i < APP_BUILDS; i++)
+    expect((await t.call(await t.paid("", await another()), "sell-quote")).code).toBe("NOT_ENOUGH_SOL");
   t.funds.sol = 900000;
   expect((await t.call(id, "sell-quote")).transaction).toBe(first.transaction);
-  const last = await t.paid();
+  const last = await t.paid("", await another());
   expect(await t.call(last, "sell-quote")).toMatchObject({ status: 429, code: "APP_ISSUE_LIMIT" });
-  expect(t.build).toHaveBeenCalledTimes(20);
+  expect(t.build).toHaveBeenCalledTimes(APP_BUILDS);
   t.w.now += 60000;
   expect((await t.call(last, "sell-quote")).status).toBe(200);
 });
@@ -459,8 +463,13 @@ it("charges choice changes against the session limit before the App limit", asyn
   for (let i = 0; i < 20; i++)
     expect(await t.call(id, "sell-quote")).toMatchObject({ status: 429, code: "SESSION_ISSUE_LIMIT" });
   expect((await t.call(id, "sell-quote", { sellFor: "usdc" })).status).toBe(200);
-  for (let i = 0; i < 16; i++) expect((await t.call(await t.paid(), "sell-quote")).status).toBe(200);
-  expect(t.build).toHaveBeenCalledTimes(20);
+  for (let i = SESSION_BUILDS; i < APP_BUILDS; i++)
+    expect((await t.call(await t.paid("", await another()), "sell-quote")).status).toBe(200);
+  expect(await t.call(await t.paid("", await another()), "sell-quote")).toMatchObject({
+    status: 429,
+    code: "APP_ISSUE_LIMIT",
+  });
+  expect(t.build).toHaveBeenCalledTimes(APP_BUILDS);
   t.w.now += 60000;
   expect((await t.call(id, "sell-quote")).status).toBe(200);
 });
