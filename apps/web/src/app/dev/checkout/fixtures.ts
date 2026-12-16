@@ -65,10 +65,9 @@ const opened: WindowSession = {
   state: "opened",
   app: { ...PERPS, id: "ben" },
   returnUrl: "https://ben.example",
-  alwaysSell: false,
   packs: PACKS.map((p) => p.pack.code),
 };
-const casino = { ...opened, app: { ...CASINO, id: "carla" }, alwaysSell: true };
+const light = { ...opened, app: { ...CASINO, id: "carla" } };
 const revealed: WindowSession = { ...opened, state: "revealed", wallet: "Ana", card: CARD };
 const sold: WindowSession = { ...revealed, state: "sold", sale: { amount: "31000000", signature: "sale" } };
 const price = { buyback: 31000000n };
@@ -107,10 +106,9 @@ export const CHECKOUT_FIXTURES: Record<string, CheckoutFixture> = {
   opening: fixture({ session: opened, stillOpening: true }),
   reveal: fixture({ session: revealed }, price),
   "reveal-selling": fixture({ session: revealed, busy: "selling" }, price),
-  "always-sell": fixture({ session: { ...revealed, app: casino.app, alwaysSell: true } }, price),
   sold: fixture({ session: sold }),
   kept: fixture({ session: { ...revealed, state: "kept" } }),
-  "packs-light": fixture({ session: casino }, { packs: PACKS, wallet: WALLET }),
+  "packs-light": fixture({ session: light }, { packs: PACKS, wallet: WALLET }),
   "packs-token": packs(SHORT, "mainnet"),
   "packs-token-devnet": packs(SHORT),
   "token-list-devnet": packs(SHORT, "devnet", TOKEN_SHEET.list),

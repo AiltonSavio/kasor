@@ -136,7 +136,7 @@ Kasor registers apps by hand. Send Kasor:
 - your app's name and an id (2 to 40 lowercase letters, digits or dashes);
 - the return addresses your players come back to (https; http only on localhost);
 - your colours: accent, background and text, as \`#rrggbb\`;
-- the packs to offer, and whether the Card is always sold (no "Keep the Card");
+- the packs to offer;
 - the token your deposits are in, if not USDC (its mint address).
 
 You get your app id and a server key, shown once. Keep the key on your server: never in a page.

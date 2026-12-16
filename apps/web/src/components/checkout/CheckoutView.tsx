@@ -460,16 +460,14 @@ function Body({
                   ? `Sell and deposit ${price}`
                   : "Sell and deposit"}
           </Button>
-          {screen.alwaysSell ? null : (
-            <Button
-              variant="secondary"
-              onClick={on.keep}
-              pending={screen.busy === "keeping"}
-              disabled={screen.busy !== undefined}
-            >
-              {screen.busy === "keeping" ? "Keeping…" : "Keep the Card"}
-            </Button>
-          )}
+          <Button
+            variant="secondary"
+            onClick={on.keep}
+            pending={screen.busy === "keeping"}
+            disabled={screen.busy !== undefined}
+          >
+            {screen.busy === "keeping" ? "Keeping…" : "Keep the Card"}
+          </Button>
         </>
       );
     }

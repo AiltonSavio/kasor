@@ -99,13 +99,12 @@ describe("the checkout window", () => {
     expect(button("Rip · $50")?.disabled).toBe(true);
   });
 
-  it("offers Sell and deposit with the amount, and Keep, unless the app always sells", () => {
+  it("offers Sell and deposit with the amount, and Keep", () => {
     expect(render("reveal").buttons.map((b) => b.text)).toEqual([
       "×",
       "Sell and deposit $31",
       "Keep the Card",
     ]);
-    expect(render("always-sell").buttons.map((b) => b.text)).toEqual(["×", "Sell and deposit $31"]);
   });
 
   it("leaves the deposit to the app and confirms a kept Card", () => {

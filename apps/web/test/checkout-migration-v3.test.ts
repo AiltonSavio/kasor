@@ -32,7 +32,6 @@ describe("a version 2 checkout file opened by version 3", () => {
       reference: "ana-17",
       returnUrl: "https://perps.example/deposit",
       packs: ["pokemon_25"],
-      alwaysSell: false,
       purchaseId: null,
       packFeeBps: null,
       ended: null,

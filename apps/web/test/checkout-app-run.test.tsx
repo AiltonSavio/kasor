@@ -17,7 +17,6 @@ const revealed: WindowSession = {
   wallet: "Ana",
   state: "revealed",
   packs: [],
-  alwaysSell: false,
   returnUrl: "https://app.test",
   app: {
     id: "ben",
