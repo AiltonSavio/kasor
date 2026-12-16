@@ -2,6 +2,13 @@ import { CheckoutRefused } from "../checkout/api";
 import type { PublicSessionView, WindowSession } from "../checkout/session";
 import type { CheckoutPorts } from "./ports";
 
+export function issueExpired(error: unknown) {
+  return (
+    error instanceof CheckoutRefused &&
+    (error.code === "SWAP_EXPIRED" || error.code === "SALE_NOT_ISSUED" || error.code === "SWAP_NOT_ISSUED")
+  );
+}
+
 type Session = PublicSessionView | WindowSession;
 export type RunCache<S extends Session> = Pick<
   CheckoutPorts["cache"],

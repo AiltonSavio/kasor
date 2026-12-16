@@ -383,6 +383,7 @@ function CheckoutChoices({
   if (checkout.tokenSale) offered.current = checkout.tokenSale;
   const tokenSale = checkout.tokenSale ?? (selling ? offered.current : undefined);
   const forTheToken = tokenSale !== undefined || sellingForToken;
+  const salePrice = tokenSale?.buyback === undefined ? price : formatUsdc(tokenSale.buyback);
   return (
     <>
       {checkout.notice ? (
@@ -413,7 +414,7 @@ function CheckoutChoices({
                 "Sell for the token"
               )
             }
-            detail={`about ${price}`}
+            detail={`about ${salePrice}`}
             disabled={off || expired}
             pending={sellingForToken}
             onClick={checkout.onSellForToken}
@@ -427,7 +428,7 @@ function CheckoutChoices({
             pendingLabel="Selling your Card"
             onClick={checkout.onSell}
           >
-            or sell for {price} USDC
+            or sell for {salePrice} USDC
           </Button>
         </>
       ) : (

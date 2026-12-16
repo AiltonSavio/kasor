@@ -14,7 +14,7 @@ import { useCheckoutChoices } from "./useCheckoutChoices";
 import "./token-checkout.css";
 
 /** The gold Sell for the token: the amount of the token the sale is worth, which the button names. */
-export type TokenSaleButton = { token: AmountToken; amount: bigint; decimals: number };
+export type TokenSaleButton = { token: AmountToken; amount: bigint; decimals: number; buyback?: bigint };
 
 /** What the Card's pinned bar offers for its checkout: Sell for the token in gold, Keep and Sell for USDC quiet. */
 export type CheckoutBar = {

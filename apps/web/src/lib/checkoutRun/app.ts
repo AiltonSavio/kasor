@@ -8,9 +8,9 @@ import { PackStillOpening } from "../flow";
 import { walletDeclined } from "../rpcRetry";
 import { afterSale, shortSwap } from "./afterSale";
 import { type AppFacts, appJourney } from "./appScreen";
-import { type RunCache, saleIssue, sessionRun, submitIssued } from "./lifecycle";
+import { issueExpired, type RunCache, saleIssue, sessionRun, submitIssued } from "./lifecycle";
 import type { CheckoutPorts } from "./ports";
-import { SALE_DECLINED, SWAP_DECLINED, SWAP_NOT_LANDED } from "./words";
+import { PRICE_RENEWED, SALE_DECLINED, SWAP_DECLINED, SWAP_NOT_LANDED } from "./words";
 
 export type AppPorts = {
   server: Pick<
@@ -45,6 +45,7 @@ export type AppState = {
   intent?: SellFor;
   revisedPrice?: bigint;
   quoted?: boolean;
+  expired?: boolean;
   twoApprovals?: boolean;
   checkAgain?: "confirm" | "register";
   busy?: "checking" | "keeping" | "selling" | "quoting" | "swapping" | "paying" | "continuing";
@@ -124,6 +125,7 @@ export function openAppCheckout(ports: AppPorts) {
           ? {
               plainRefund: undefined,
               revisedPrice: undefined,
+              expired: false,
               checkAgain: undefined,
               quote: undefined,
               notice: undefined,
@@ -230,6 +232,7 @@ export function openAppCheckout(ports: AppPorts) {
       intent,
       quoted: !sale,
     });
+    let renewed = state().expired;
     let sending = false;
     try {
       if (sale && prepared && shown !== undefined) {
@@ -252,6 +255,7 @@ export function openAppCheckout(ports: AppPorts) {
         return;
       }
       change({ quote: undefined });
+      if (quote) renewed = true;
       let choice = state().twoApprovals ? "usdc" : intent;
       const ask = async () => {
         const issue = await saleIssue(() => server.sellQuote(s.id, choice));
@@ -286,6 +290,9 @@ export function openAppCheckout(ports: AppPorts) {
       const units = sale && choice === "usdc" ? { symbol: "USDC", decimals: 6 } : token;
       if (!units) return;
       change({
+        ...(renewed && sale ? { revisedPrice: issued.quote.inAmount } : {}),
+        expired: false,
+        notice: renewed ? PRICE_RENEWED : undefined,
         quote: {
           ...issued,
           short:
@@ -302,6 +309,7 @@ export function openAppCheckout(ports: AppPorts) {
       if (error instanceof SalePriceChanged && current()) change({ revisedPrice: error.offered });
       change({
         quote: undefined,
+        expired: (sending && issueExpired(error)) || renewed,
         notice: walletDeclined(error) ? (sale ? SALE_DECLINED : SWAP_DECLINED) : refusal(error),
       });
       if (sending) await reconcile();

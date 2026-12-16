@@ -1,9 +1,9 @@
 import type { CheckoutCard, PublicSessionView } from "../checkout/session";
 import { walletDeclined } from "../rpcRetry";
-import { registerSale, saleIssue, submitIssued } from "./lifecycle";
+import { issueExpired, registerSale, saleIssue, submitIssued } from "./lifecycle";
 import type { CheckoutPorts } from "./ports";
 import type { CheckoutState, Offer } from "./session";
-import { SALE_DECLINED } from "./words";
+import { PRICE_RENEWED, SALE_DECLINED } from "./words";
 
 export function canChoose(
   session: PublicSessionView | undefined,
@@ -19,7 +19,7 @@ type TokenTap = {
   active: () => boolean;
   offer: Offer;
   twoApprovals: boolean;
-  warned: boolean;
+  reviewedSale: CheckoutState["reviewedSale"];
   change: (next: Partial<CheckoutState>) => void;
 };
 
@@ -60,20 +60,31 @@ async function combinedSale(
   ports: CheckoutPorts,
   id: string,
   secret: string,
-  { offer, warned, change, active }: TokenTap,
+  { offer, reviewedSale, change, active }: TokenTap,
 ): Promise<"sent" | "stop" | "two"> {
   const { server, cache, wallet } = ports;
   if (!wallet) return "stop";
   const issued = await saleIssue(() => server.sellQuote(id, secret));
   if (!issued) {
-    change({ twoApprovals: true });
-    return "two";
+    change({ twoApprovals: true, reviewedSale: undefined });
+    return reviewedSale ? "stop" : "two";
   }
   if (!active()) return "stop";
   const pays = issued.quote.outAmount;
   const shown = (offer.about.amount * issued.quote.inAmount) / offer.buyback;
-  if (!warned && pays * 100n < shown * 95n) {
-    change({ warned: true, notice: { pays, shown, decimals: offer.about.decimals } });
+  const reviewed = { transaction: issued.transaction, amount: pays, buyback: issued.quote.inAmount };
+  if (
+    reviewedSale &&
+    (reviewedSale.amount !== pays ||
+      reviewedSale.buyback !== issued.quote.inAmount ||
+      reviewedSale.transaction.length !== issued.transaction.length ||
+      reviewedSale.transaction.some((byte, i) => byte !== issued.transaction[i]))
+  ) {
+    change({ reviewedSale: reviewed, notice: PRICE_RENEWED });
+    return "stop";
+  }
+  if (!reviewedSale && pays * 100n < shown * 95n) {
+    change({ reviewedSale: reviewed, notice: { pays, shown, decimals: offer.about.decimals } });
     return "stop";
   }
   let sent: PublicSessionView | undefined;
@@ -82,6 +93,7 @@ async function combinedSale(
       server.sendSale(id, secret, signed),
     );
   } catch (error) {
+    if (issueExpired(error)) change({ reviewedSale: reviewed });
     if (!walletDeclined(error)) throw error;
     change({ notice: SALE_DECLINED });
     return "stop";

@@ -53,6 +53,12 @@
   width: min(57%, 25svh, 260px);
 }
 @media (max-width: 899px) {
+  /* The three choices flow below the Card. Reserve the tab bar and a gap in the slab's height. */
+  .owned-page:has(.owned-sell-usdc):has(.owned-keep):not(:has(.owned-sale > .two-line))
+    .treasury
+    > .inspect-slab {
+    width: calc(min(57%, 25svh, 260px) - (var(--floor) + 12px) * 0.6);
+  }
   .card-page .treasury:has(.has-ring) {
     padding-top: 7svh;
   }

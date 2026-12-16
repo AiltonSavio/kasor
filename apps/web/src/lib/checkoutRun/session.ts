@@ -6,11 +6,11 @@ import { walletDeclined } from "../rpcRetry";
 import { afterSale } from "./afterSale";
 import { type CardReads, cardView } from "./card";
 import { journeyScreen } from "./journey";
-import { sessionRun, submitIssued } from "./lifecycle";
+import { issueExpired, sessionRun, submitIssued } from "./lifecycle";
 import type { CheckoutPorts } from "./ports";
 import { canChoose, submitSale } from "./run";
 import { checkoutShelf } from "./shelf";
-import { QUOTE_EXPIRED, RESUMED, SWAP_DECLINED, SWAP_NOT_LANDED, USDC_STAYS } from "./words";
+import { PRICE_RENEWED, QUOTE_EXPIRED, RESUMED, SWAP_DECLINED, SWAP_NOT_LANDED, USDC_STAYS } from "./words";
 
 export type Offer = TokenSaleOffer & { buyback: bigint };
 export type CheckoutState = {
@@ -18,12 +18,14 @@ export type CheckoutState = {
   queued?: boolean;
   rechecking?: boolean;
   stillOpening?: boolean;
+  waitTimedOut?: boolean;
   busy?: "checking" | "keeping" | "keeping-usdc" | "recovering" | "selling" | "quoting" | "swapping";
   notice?: string | { pays: bigint; shown: bigint; decimals: number };
   /** Present only after a tap on this visit. A saved choice belongs to the receipt alone. */
   pressed?: Offer;
   twoApprovals: boolean;
-  warned?: boolean;
+  reviewedSale?: { transaction: Uint8Array; amount: bigint; buyback: bigint };
+  expiredSwap?: boolean;
   quoted: boolean;
   approved?: number;
   quote?: IssuedSwap & { expires: number; id: number };
@@ -61,7 +63,7 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
     const state = core.state();
     if (!state.quote) return;
     const seconds = Math.ceil((state.quote.expires - clock.now()) / 1000);
-    if (seconds <= 0) change({ quote: undefined, notice: QUOTE_EXPIRED });
+    if (seconds <= 0) change({ quote: undefined, expiredSwap: true, notice: QUOTE_EXPIRED });
     else if (seconds !== state.seconds) change({ seconds });
   }
   const journey = (facts?: { cardHeld?: boolean; buyback?: bigint; failed?: string }) =>
@@ -123,7 +125,12 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
       const seconds = issued.quote.validForSecs;
       const expires = clock.now() + seconds * 1000;
       cache.put(issued.session);
-      change({ quote: { ...issued, id: ++sequence, expires }, seconds });
+      const id = ++sequence;
+      change({
+        quote: { ...issued, id, expires },
+        seconds,
+        ...(core.state().expiredSwap ? { expiredSwap: false, approved: id, notice: PRICE_RENEWED } : {}),
+      });
       tick();
       if (core.state().quote && core.watching() && !stopTimer) stopTimer = clock.everySecond(tick);
     } catch (error) {
@@ -159,8 +166,7 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
     } catch (error) {
       if (walletDeclined(error)) return change({ notice: SWAP_DECLINED });
       change({ quote: undefined });
-      if (error instanceof CheckoutRefused && error.code === "SWAP_EXPIRED")
-        change({ notice: QUOTE_EXPIRED });
+      if (issueExpired(error)) change({ expiredSwap: true, notice: QUOTE_EXPIRED });
       else fail(error, true);
       void cache.refresh();
     } finally {
@@ -232,7 +238,7 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
       const secret = cache.secret();
       if (!canChoose(session) || !secret) return;
       cache.chooseUsdc();
-      change({ busy: "selling", pressed: undefined, notice: undefined });
+      change({ busy: "selling", reviewedSale: undefined, pressed: undefined, notice: undefined });
       try {
         await submitSale(ports, session, secret, buyback);
       } catch (error) {
@@ -263,7 +269,7 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
       );
     },
     async sell(offer: Offer) {
-      const { session, busy, twoApprovals, warned } = core.state();
+      const { session, busy, twoApprovals, reviewedSale } = core.state();
       const secret = cache.secret();
       if (
         !core.active() ||
@@ -281,7 +287,7 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
         return await submitSale(ports, session, secret, offer.buyback, {
           offer,
           twoApprovals,
-          warned: !!warned,
+          reviewedSale,
           change,
           active: core.active,
         });
@@ -305,7 +311,8 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
       const state = core.state();
       const view = cardView(state, ports, facts);
       const { choices, held, offer, sold } = view;
-      const { card, buyback } = facts;
+      const { card } = facts;
+      const buyback = view.words.bar.tokenSale?.buyback ?? facts.buyback;
       const { session } = state;
       return {
         ...view,

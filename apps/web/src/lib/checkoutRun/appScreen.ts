@@ -4,6 +4,7 @@ import { depositOf } from "../checkout/swapMode";
 import type { shortSwap } from "./afterSale";
 import type { AppNotice, AppState } from "./app";
 import { journeyScreen } from "./journey";
+import { CHECKING_PAYMENT, PACK_OPENING } from "./words";
 
 export type ApprovalTerms = {
   amount: bigint;
@@ -118,12 +119,9 @@ export function appScreen(state: AppState, f: AppFacts, live: boolean): Checkout
           : undefined,
       };
     case "confirming":
-      return { kind: "opening", message: "Checking your Pack payment. Your Card shows here once it lands." };
+      return { kind: "opening", message: CHECKING_PAYMENT };
     case "opening":
-      return {
-        kind: "opening",
-        message: "Your pack is paid for and opening. Your Card shows here in a moment.",
-      };
+      return { kind: "opening", message: PACK_OPENING };
     case "selling":
       return { kind: "opening", message: "Checking the sale of your Card…" };
     case "kept":
