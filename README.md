@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner.png" alt="Kasor. Trading card Packs for every token. A graded Charizard rises from a torn green $25 Pokémon Pack bearing the BONK logo." width="100%">
+  <img src="docs/images/banner.png" alt="Kasor. Trading card Packs for every token. A graded Charizard rises from a torn green $25 Pokémon Pack bearing the dogwifhat logo." width="100%">
 </p>
 
 <p align="center">
@@ -18,22 +18,22 @@
 
 ## Find a token and rip a Pack
 
-Ana holds BONK. She searches by name, ticker or Solana mint. CoinGecko’s on-chain data fills the results. She picks Bonk on Solana and sees its name, logo and colour on the page. Each Pack wears the BONK logo on its foil.
+Ana holds WIF. She searches by name, ticker or Solana mint. CoinGecko’s on-chain data fills the results. She picks dogwifhat on Solana and sees its name, logo and colour on the page. Each Pack wears the WIF logo on its foil.
 
-Ana pays 25 USDC and rips a Pokémon Pack. She pulls a PSA 10 Oricorio EX. Collector Crypt vaults the physical Cards. Ownership is represented by an NFT delivered to the buyer’s Solana wallet. The devnet demo uses test assets.
+Ana pays 25 USDC and rips a Pokémon Pack. She pulls a PSA 5 Zapdos Holo from 1999. Collector Crypt vaults the physical Cards. Ownership is represented by an NFT delivered to the buyer’s Solana wallet. The devnet demo uses test assets.
 
-On the Reveal, the ribbon shows BONK’s price and its change over the past day. The **Buyback Price** is 25.25 USDC, about 14.35 million BONK at CoinGecko’s price. Ana can keep the Card or sell it back while the offer is open.
+On the Reveal, the ribbon shows WIF’s price and its change over the past day. The **Buyback Price** is 89.25 USDC, about 889 WIF at CoinGecko’s price. Ana can keep the Card or sell it back while the offer is open.
 
 <p align="center">
   <img src="docs/images/token-find.webp" width="24%" alt="Find a token with Trending on Solana, search by name, ticker or mint, and the CoinGecko API credit">
-  <img src="docs/images/token-page.webp" width="24%" alt="Bonk on Solana with its logo on a green $25 Pokémon Meadow Pack">
-  <img src="docs/images/reveal.webp" width="24%" alt="PSA 10 Oricorio EX with a buyback estimate of 14,346,409 BONK, about $25.25">
-  <img src="docs/images/sold.webp" width="24%" alt="Sold stamp and devnet receipt showing a simulated 14,308,779 BONK from 25.25 USDC">
+  <img src="docs/images/token-page.webp" width="24%" alt="dogwifhat on Solana with its logo on a green $25 Pokémon Meadow Pack">
+  <img src="docs/images/reveal.webp" width="24%" alt="PSA 5 Zapdos Holo with a Sell button for 888.95 WIF, about $89.25, and a Keep button">
+  <img src="docs/images/sold.webp" width="24%" alt="Sold stamp and devnet receipt showing 888.95 WIF received from 89.25 USDC">
 </p>
 
-**Every Card sold for BONK is a market buy of BONK.** Where a swap is available, Jupiter swaps the buyback’s USDC into BONK. The amount can change between the Reveal and the sale.
+**Every Card sold for WIF is a market buy of WIF.** Where a swap is available, Jupiter swaps the buyback’s USDC into WIF. The amount can change between the Reveal and the sale.
 
-**On devnet, Ana receives 25.25 USDC.** Jupiter does not run there. Kasor checks the sale on Solana and simulates the swap at CoinGecko’s price. That’s the BONK amount on the receipt.
+**On devnet, Ana receives 89.25 USDC.** Jupiter does not run there. Kasor checks the sale on Solana and simulates the swap at CoinGecko’s price. That’s the WIF amount on the receipt.
 
 ## Design a token page
 
@@ -41,7 +41,7 @@ Ben created a token. He connects the wallet he used to create it and opens **You
 
 Anyone can share the same link. Ben can track visits, buyers, Packs sold and earnings in **Your tokens**.
 
-![Edit page with a pink accent, site and social links, six Pack choices and a phone preview of Bonk’s page](docs/images/your-tokens.webp)
+![Edit page with a pink accent, link fields, the Packs offered and a phone preview of dogwifhat’s page](docs/images/your-tokens.webp)
 
 ## Deposit with a Pack
 
@@ -166,7 +166,7 @@ export TOKEN_PACK_ORIGIN="http://127.0.0.1:3000"
 pnpm --filter @kasor/web dev
 ```
 
-Open the configured origin. Search for **BONK**, choose Solana and compare Packs. A paid Rip needs a wallet funded with devnet USDC. To publish, use a wallet that can sign messages. If the server picks another port, update `TOKEN_PACK_ORIGIN` and restart.
+Open the configured origin. Search for **WIF**, choose Solana and compare Packs. A paid Rip needs a wallet funded with devnet USDC. To publish, use a wallet that can sign messages. If the server picks another port, update `TOKEN_PACK_ORIGIN` and restart.
 
 Without a key, open `/dev/screens/card-checkout-kept-token` for a recorded example. See [the environment settings](.env.example) for optional services. Borrow requires a configured Attestor.
 
