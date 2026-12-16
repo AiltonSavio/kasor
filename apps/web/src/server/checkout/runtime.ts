@@ -9,6 +9,7 @@ import { type CoinGecko, coinGeckoKeys, createCoinGecko } from "@/server/coingec
 import { readDepositQuote } from "@/server/depositQuote";
 import { jsonRpc } from "@/server/purchases/clients";
 import { PACK_TEMPLATES, purchaseStore } from "@/server/purchases/runtime";
+import { stuckOf } from "@/server/purchases/service";
 import { effectiveHold, HOLD_MS, type PurchaseStore } from "@/server/purchases/store";
 import { openCommunity } from "@/server/tokenPack/community";
 import { packsOnSale } from "@/server/tokenPack/runtime";
@@ -166,6 +167,7 @@ function jupiterSwaps(rpc: Rpc, env: NodeJS.ProcessEnv): CheckoutSwaps {
 function checkoutPurchase(store: PurchaseStore | undefined, id: string): CheckoutPurchase | undefined {
   const p = store?.get(id);
   if (!p) return undefined;
+  const stuck = stuckOf(p, Date.now());
   const card =
     p.card !== "none" && p.cardAddress && p.cardName && !p.resolution
       ? { address: p.cardAddress, name: p.cardName, imageUrl: p.cardImage }
@@ -181,6 +183,7 @@ function checkoutPurchase(store: PurchaseStore | undefined, id: string): Checkou
     holdUntil: p.hold === "live" && p.handedAt !== null ? p.handedAt + HOLD_MS : undefined,
     signature: p.signature,
     card,
+    ...(stuck ? { stuck } : {}),
   };
 }
 

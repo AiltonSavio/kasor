@@ -26,6 +26,8 @@ export function checkoutReturnPath(s: PublicSessionView, code: string): string {
 /** One unfinished checkout on Your Cards: what it waits for, and the way back into it. */
 export function unfinishedCheckout(s: PublicSessionView): { text: string; href: string } | undefined {
   if (s.state === "sold" && depositOf(s)) return undefined;
+  // Its Purchase's own notice says why it has not opened, when the money comes back and links the payment.
+  if (s.state === "paid" && s.stuck) return undefined;
   const code = s.pack?.code ?? s.confirming?.code;
   if (!code) return undefined;
   const href = checkoutReturnPath(s, code);

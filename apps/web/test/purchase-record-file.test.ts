@@ -30,6 +30,21 @@ function access<T>(path: string, fn: (db: DatabaseSync) => T) {
   }
 }
 const open = (network: "devnet" | "mainnet" = "devnet") => openPurchaseStore({ file, network });
+const stampOf = (path: string) =>
+  access(path, (db) => db.prepare("PRAGMA application_id").get()?.application_id);
+/** Opening a version 1 file backs it up twice: as it was, then stamped, before schema 2 adds its column. */
+function unstamped(copies: string[]) {
+  expect(copies.map(stampOf).sort()).toEqual([0, 0x4b415344]);
+  return copies.find((path) => stampOf(path) === 0) as string;
+}
+/** The build that adopted version 1 files, before schema 2. */
+const openV1 = () =>
+  openRecordFile({
+    ...purchaseFile,
+    file,
+    network: "devnet",
+    migrations: [purchaseFile.migrations[0]],
+  }).db.close();
 const edit = (sql: string) => access(file, (db) => db.exec(sql));
 const paid = `INSERT INTO purchases(id,network,wallet,created_at,updated_at,hold,payment,signature,memo,signed_tx,cause,seen)
 VALUES ('ana','devnet','Ana',1,1,'void','paid','sig','memo','bytes','adopted','finalized')`;
@@ -57,7 +72,7 @@ test("a valid stamp cannot override a foreign payment", () => {
 
 test.each([
   "PRAGMA application_id=123",
-  "PRAGMA user_version=2",
+  "PRAGMA user_version=3",
   "ALTER TABLE funded_by ADD COLUMN extra TEXT",
   "DROP INDEX by_wallet",
 ])("a foreign file stays untouched in DELETE mode (%s)", (sql) => {
@@ -168,15 +183,15 @@ test.each(revisions)("v1 from %s keeps the payment and reaches the fresh catalog
   const sales = (row: { name: unknown }) => String(row.name).includes("issued_sales");
   expect(actual.filter(sales)).toEqual(original.filter(sales));
   expect(actual.filter((row) => !sales(row))).toEqual(shape(fresh));
-  expect(access(file, (db) => db.prepare("PRAGMA user_version").get()?.user_version)).toBe(1);
+  expect(access(file, (db) => db.prepare("PRAGMA user_version").get()?.user_version)).toBe(2);
   expect(access(file, (db) => db.prepare("SELECT loan_number FROM funded_by").all())).toEqual(
     revisions.indexOf(revision) >= 5 ? [{ loan_number: "42" }] : [],
   );
-  const copy = backup(file, 1);
+  const copies = backups(file, 1);
+  const copy = unstamped(copies);
   expect(shape(copy)).toEqual(original);
-  expect(access(copy, (db) => db.prepare("PRAGMA application_id").get()?.application_id)).toBe(0);
   open().close();
-  expect(backups(file, 1)).toEqual([copy]);
+  expect(backups(file, 1)).toEqual(copies);
 });
 
 function interrupted(sql: string) {
@@ -206,17 +221,21 @@ test("an interrupted WAL is part of the network check and stays byte-identical o
   interrupted(paid);
   refused(/devnet/, "mainnet");
   open().close();
-  expect(access(backup(file, 1), (db) => db.prepare("SELECT signed_tx FROM purchases").get())).toEqual({
+  expect(
+    access(unstamped(backups(file, 1)), (db) => db.prepare("SELECT signed_tx FROM purchases").get()),
+  ).toEqual({
     signed_tx: "bytes",
   });
 });
 
-test("the previous store accepts and finalizes a payment on a stamped file", () => {
+test("the previous store accepts and finalizes a payment on a stamped version 1 file", () => {
   purchaseReaderV1(file);
-  open().close();
+  openV1();
   const first = backup(file, 1);
   const bytes = readFileSync(first);
-  refused(/devnet/, "mainnet");
+  expect(() =>
+    openRecordFile({ ...purchaseFile, file, network: "mainnet", migrations: [purchaseFile.migrations[0]] }),
+  ).toThrow(/devnet/);
   const header = () => access(file, (db) => db.prepare("PRAGMA application_id").get()?.application_id);
   expect(header()).toBe(0x4b415344);
   const before = shape(file);
@@ -278,8 +297,10 @@ test("the previous store accepts and finalizes a payment on a stamped file", () 
   } finally {
     current.close();
   }
-  expect(backups(file, 1)).toEqual([first]);
+  expect(backups(file, 1)).toHaveLength(2);
+  expect(backups(file, 1)).toContain(first);
   expect(readFileSync(first).equals(bytes)).toBe(true);
+  expect(() => openPrevious({ file, network: "devnet" })).toThrow(/newer/);
 });
 
 test.each(["before", "after"])("failure %s writing the stamp rolls back schema preparation too", (point) => {
@@ -310,7 +331,8 @@ test.each(["before", "after"])("failure %s writing the stamp rolls back schema p
     restarted.close();
   }
   expect(readFileSync(first).equals(snapshot)).toBe(true);
-  expect(backups(file, 1)).toHaveLength(2);
+  // The retried adoption's copy, and the stamped file's before schema 2.
+  expect(backups(file, 1)).toHaveLength(3);
   refused(/devnet/, "mainnet");
 });
 
@@ -359,10 +381,10 @@ test("the snapshot is synced before publication and its directory before adoptio
         fsyncSync(fd);
       },
       migrations: [
-        ...purchaseFile.migrations,
+        purchaseFile.migrations[0],
         (db) => {
           order.push("migration");
-          db.exec("ALTER TABLE purchases ADD COLUMN test_only TEXT");
+          purchaseFile.migrations[1](db);
         },
       ],
     });
@@ -384,7 +406,7 @@ test("a future purchase migration backs up the live record before adding a colum
   purchaseReaderV1(file);
   edit(paid);
   open().close();
-  const old = backup(file, 1);
+  const old = backups(file, 1);
   const { db } = openRecordFile({
     ...purchaseFile,
     file,
@@ -405,10 +427,11 @@ test("a future purchase migration backs up the live record before adding a colum
   } finally {
     db.close();
   }
-  const snapshots = backups(file, 1).filter((path) => path !== old);
+  expect(backups(file, 1)).toEqual(old);
+  const snapshots = backups(file, 2);
   expect(snapshots).toHaveLength(1);
   access(snapshots[0], (copy) => {
-    expect(copy.prepare("PRAGMA user_version").get()?.user_version).toBe(1);
+    expect(copy.prepare("PRAGMA user_version").get()?.user_version).toBe(2);
     expect(copy.prepare("SELECT signed_tx FROM purchases").get()?.signed_tx).toBe("bytes");
     expect(() => copy.prepare("SELECT test_only FROM purchases")).toThrow(/no such column/);
   });
@@ -460,4 +483,23 @@ test("a migration after purchase adoption backs up the stamped version one file"
     access(path, (db) => db.prepare("PRAGMA application_id").get()?.application_id),
   );
   expect(headers.sort()).toEqual([0, 0x4b415344]);
+});
+
+test("rolls back to the version 1 build by dropping the open refusal by hand", () => {
+  purchaseReaderV1(file);
+  edit(paid);
+  open().close();
+  edit("BEGIN EXCLUSIVE; ALTER TABLE purchases DROP COLUMN open_refusal; PRAGMA user_version = 1; COMMIT;");
+  const previous = openPrevious({ file, network: "devnet" });
+  try {
+    expect(previous.get("ana")).toMatchObject({ payment: "paid", signedTx: "bytes" });
+  } finally {
+    previous.close();
+  }
+  const current = open();
+  try {
+    expect(current.get("ana")).toMatchObject({ payment: "paid", openRefusal: null });
+  } finally {
+    current.close();
+  }
 });

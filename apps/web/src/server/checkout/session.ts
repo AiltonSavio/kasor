@@ -16,6 +16,7 @@ import { depositOf, rehearsedSwap } from "@/lib/checkout/swapMode";
 import { NETWORKS, type Network } from "@/lib/config";
 import { networkHides } from "@/lib/hidden";
 import { USDC_DECIMALS } from "@/lib/money";
+import type { PackStuck } from "@/lib/packWait";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
 import { definiteCache } from "@/server/definiteCache";
 import type { Hold } from "@/server/purchases/store";
@@ -55,6 +56,8 @@ export type CheckoutPurchase = {
   holdUntil?: number;
   signature: string | null;
   card: { address: string; name: string; imageUrl: string | null } | null;
+  /** Paid and not opened for a reason the buyer is told (`packStuck`). */
+  stuck?: PackStuck;
 };
 
 /** One finalized transaction as the sale check reads it (`saleFromTransaction`). */
@@ -613,7 +616,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
 
   /** What Ana's screen and her recovery list read of her own checkout: never its secret. */
   function publicView(loaded: Loaded & { s: PublicSession }): PublicSessionView {
-    const { s, state } = loaded;
+    const { s, state, purchase } = loaded;
     const { wallet: _paidBy, continuedIn: _never, ...paid } = paidPart(loaded);
     return {
       id: s.id,
@@ -624,6 +627,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       source: s.source,
       packs: s.packs,
       ...paid,
+      ...(state === "paid" && purchase?.stuck ? { stuck: purchase.stuck } : {}),
       ...(s.usdcKeptAt !== null ? { usdcKept: true as const } : {}),
     };
   }
