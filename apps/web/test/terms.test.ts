@@ -171,8 +171,10 @@ describe("the mainnet Terms while Kasor is token-first: no Loan, no trade", () =
     );
     expect(all).toMatch(/If you closed that account, the refund is not automatic: write to ana@example\.com/);
   });
-  it("names the country not served, the United States, and bars anyone on a sanctions list", () => {
-    expect(all).toContain("People in the United States may not use Kasor, and the app is closed there.");
+  it("names every place not served, as the block refuses them, and bars anyone on a sanctions list", () => {
+    expect(all).toContain(
+      "People in these places may not use Kasor, and the app is closed there: the United States, China, Taiwan, Singapore, Myanmar, Côte d'Ivoire, Cuba, the Democratic Republic of the Congo, Iran, Iraq, Libya, Mali, Nicaragua, North Korea, Somalia, Sudan, Syria, Yemen and Zimbabwe, and the Crimea, Sevastopol, Donetsk and Luhansk regions of Ukraine.",
+    );
     expect(all).toContain(
       "Nor may anyone on a sanctions list, or anyone for whom using Kasor would break the law where they live.",
     );

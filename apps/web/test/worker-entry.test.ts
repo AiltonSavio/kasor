@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HIDE_HEADER, US_SENTENCE } from "../src/server/country";
+import { BLOCKED_SENTENCE, HIDE_HEADER } from "../src/server/country";
 import { VISITOR_HEADER } from "../src/server/visitor";
 import { type Front, serve } from "../worker/entry";
 
@@ -32,10 +32,10 @@ describe("the Worker's front door", () => {
     const page = await serve(get("/"), f);
     expect(page.status).toBe(451);
     expect(page.headers.get("content-type")).toMatch(/^text\/html/);
-    expect(await page.text()).toContain(US_SENTENCE);
+    expect(await page.text()).toContain(BLOCKED_SENTENCE);
     const api = await serve(get("/api/attest/capabilities"), f);
     expect(api.status).toBe(451);
-    expect(await api.json()).toEqual({ error: US_SENTENCE, code: "COUNTRY_BLOCKED" });
+    expect(await api.json()).toEqual({ error: BLOCKED_SENTENCE, code: "COUNTRY_BLOCKED" });
     expect(page.headers.get("cache-control")).toBe("no-store");
     expect(seen).toEqual([]);
   });
@@ -45,6 +45,16 @@ describe("the Worker's front door", () => {
     const page = await serve(get("/"), f);
     expect(page.status).toBe(200);
     expect(seen.map((s) => s.by)).toEqual(["app"]);
+  });
+
+  it("refuses a request from a barred region of Ukraine, read from Cloudflare's region code", async () => {
+    const { f, seen } = front({ network: "mainnet", country: "UA", region: "43" });
+    const page = await serve(get("/"), f);
+    expect(page.status).toBe(451);
+    expect(await page.text()).toContain(BLOCKED_SENTENCE);
+    expect(seen).toEqual([]);
+    const kyiv = await serve(get("/"), front({ network: "mainnet", country: "UA", region: "30" }).f);
+    expect(kyiv.status).toBe(200);
   });
 
   it.each(["CA", "GB"])("marks the page and request for perps restrictions in %s", async (country) => {

@@ -9,6 +9,7 @@ export type TermsNames = {
 export type TermsSection = { heading: string; paragraphs: string[]; link?: { text: string; href: string } };
 
 import { feeOf, PACK_FEE_BPS } from "../server/checkout/fees";
+import { blockedPlacesInWords } from "./blockedPlaces";
 import { DECLARED_LIMITS, type LoanTerms } from "./borrow";
 import { EMAIL_ON } from "./emailOn";
 import { formatUsdc } from "./money";
@@ -110,9 +111,8 @@ export function mainnetTerms(
     {
       heading: "Who may not use it",
       paragraphs: [
-        offered.perps
-          ? `People in the United States may not use ${n.product}: ${n.venue}'s terms prohibit people there, and the whole app is closed to the United States.`
-          : `People in the United States may not use ${n.product}, and the app is closed there.`,
+        `People in these places may not use ${n.product}, and the app is closed there: ${blockedPlacesInWords()}.`,
+        ...(offered.perps ? [`${n.venue}'s terms also prohibit people in the United States.`] : []),
         `Nor may anyone on a sanctions list, or anyone for whom using ${n.product} would break the law where they live.`,
       ],
     },

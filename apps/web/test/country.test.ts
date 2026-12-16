@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countryVerdict, US_SENTENCE } from "../src/server/country";
+import { BLOCKED_SENTENCE, countryVerdict } from "../src/server/country";
 
 describe("the country blocks", () => {
   it("refuse a United States visitor the whole mainnet app, with one sentence that names no feature", () => {
@@ -13,10 +13,10 @@ describe("the country blocks", () => {
     ]) {
       expect(countryVerdict({ network: "mainnet", country: "US", pathname })).toEqual({
         kind: "refuse",
-        sentence: US_SENTENCE,
+        sentence: BLOCKED_SENTENCE,
       });
     }
-    expect(US_SENTENCE).toBe("Kasor is not available in your country.");
+    expect(BLOCKED_SENTENCE).toBe("Kasor is not available where you are.");
   });
 
   it("serve a United States visitor the devnet sandbox", () => {
@@ -41,8 +41,61 @@ describe("the country blocks", () => {
     }
   });
 
+  it("refuse every place Jupiter's terms bar on mainnet, as every token sale swaps through Jupiter", () => {
+    const barred = [
+      "US",
+      "CN",
+      "TW",
+      "SG",
+      "MM",
+      "CI",
+      "CU",
+      "CD",
+      "IR",
+      "IQ",
+      "LY",
+      "ML",
+      "NI",
+      "KP",
+      "SO",
+      "SD",
+      "SY",
+      "YE",
+      "ZW",
+    ];
+    for (const country of barred) {
+      expect(countryVerdict({ network: "mainnet", country, pathname: "/" }), country).toEqual({
+        kind: "refuse",
+        sentence: BLOCKED_SENTENCE,
+      });
+      expect(countryVerdict({ network: "devnet", country, pathname: "/" }), country).toEqual({
+        kind: "serve",
+        hide: [],
+      });
+    }
+  });
+
+  it("refuse Crimea, Sevastopol, Donetsk and Luhansk by their region of Ukraine, and serve the rest of Ukraine", () => {
+    for (const region of ["43", "40", "14", "09"]) {
+      expect(countryVerdict({ network: "mainnet", country: "UA", region, pathname: "/" }), region).toEqual({
+        kind: "refuse",
+        sentence: BLOCKED_SENTENCE,
+      });
+    }
+    for (const region of ["30", "46", undefined]) {
+      expect(countryVerdict({ network: "mainnet", country: "UA", region, pathname: "/" }), region).toEqual({
+        kind: "serve",
+        hide: [],
+      });
+    }
+    expect(countryVerdict({ network: "mainnet", country: "BR", region: "43", pathname: "/" })).toEqual({
+      kind: "serve",
+      hide: [],
+    });
+  });
+
   it("serve other countries and unknown visitors", () => {
-    for (const country of ["KR", "BR", "DE", "XX", "T1", undefined]) {
+    for (const country of ["KR", "BR", "DE", "RU", "XX", "T1", undefined]) {
       expect(countryVerdict({ network: "mainnet", country, pathname: "/cards" })).toEqual({
         kind: "serve",
         hide: [],

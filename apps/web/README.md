@@ -359,8 +359,10 @@ server, and hands it each attested Draw that came with a referral code (`/api/in
 sells no packs and records no referral. That server runs with `KASOR_HOST=origin` and must be reachable only through
 the Worker.
 
-**Country blocks**, on mainnet only (`src/server/country.ts`): a visitor from the United States is refused every file of
-the app with one sentence (HTTP 451). Visitors from Canada and the United
+**Country blocks**, on mainnet only (`src/server/country.ts`): a visitor from a place in `src/lib/blockedPlaces.ts` is
+refused every file of the app with one sentence (HTTP 451). The list is the places Jupiter's terms bar, as every token
+sale swaps through Jupiter: 19 countries by Cloudflare's country code and four regions of Ukraine by its region code.
+The Terms print the same list. Visitors from Canada and the United
 Kingdom get no perps trade (Phoenix's terms bar them). The devnet sandbox is open to everyone.
 
 Where perps are unavailable, the Borrow sheet still offers Rip again.
