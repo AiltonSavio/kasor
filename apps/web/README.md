@@ -212,6 +212,19 @@ still mint more of it."), unless it is SOL or USDT or CoinGecko scores it 70 or 
 `src/lib/tokenVerdict.ts`). Selling into it is the Player's choice. The check reads CoinGecko's token info, kept five
 minutes; a failed read says nothing.
 
+**A sale the buyback cannot pay is not offered.** Collector Crypt pays every sale out of one USDC account through its
+buyback policy's allowance (it ran down to 34 USDC once). The server that sells Packs reads that allowance
+(`src/server/saleAllowance.ts`: at most every 30 s, and every ten minutes by itself where `PURCHASE_DB_FILE` is set; an
+unreadable account keeps the last reading ten minutes, then pauses nothing, since the chain still refuses a sale it
+cannot pay). A Card priced above it comes back from `POST /api/cc/buyback/available/bulk` with `salePaused: true`: its
+screen turns every Sell off with one line ("Selling is paused for now…") and keeps Keep. A holder's own sale Quote
+(`POST /api/cc/buyback` without `sellerProgram`) and a server-built sale and swap above it are refused with
+`503 SALES_PAUSED`. Under `SALE_ALLOWANCE_ALERT_USDC` (whole USDC, default 2000) the server alerts
+`buyback-allowance-low` once a day through `ALERT_WEBHOOK_URL`, naming the allowance. Read-only check:
+`[NETWORK=devnet] [MAINNET_RPC_URL=<url>] pnpm exec tsx scripts/check-sale-allowance.ts` prints the allowance and the
+alert level. After a swap that failed the sold screen says the USDC is in the wallet; after one that landed but cannot
+be proven it names no token amount and says no other swap is made.
+
 The server asks Jupiter for ExactIn quotes from USDC to the selected mint. A usable answer must match both mints
 and the input amount, carry a route, have a positive minimum no greater than the output and report a finite impact.
 The server shares concurrent checks and caches public quotes for a minute. Busy or incomplete responses are retried

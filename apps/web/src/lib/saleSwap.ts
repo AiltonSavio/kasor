@@ -34,7 +34,8 @@ import {
 import { assertFits, TransactionTooLarge } from "./txs";
 
 const CC_BUYBACK_PROGRAM = "CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF";
-const CC_POLICY = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
+/** Collector Crypt's buyback policy: the delegate that pays a sale out of its treasury. */
+export const CC_POLICY = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
 const ED25519_PROGRAM = "Ed25519SigVerify111111111111111111111111111";
 const SYSTEM_PROGRAM = address("11111111111111111111111111111111");
 const INSTRUCTIONS_SYSVAR = address("Sysvar1nstructions1111111111111111111111111");

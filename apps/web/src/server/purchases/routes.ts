@@ -1,6 +1,8 @@
 import type { Network } from "@/lib/config";
+import { SALES_PAUSED } from "@/lib/salePaused";
 import { CHECKOUT_OFF, type Refusal } from "@/server/checkout/refusal";
 import { createLimiter, limitMessage } from "@/server/limiter";
+import type { SalePaused } from "@/server/saleAllowance";
 import { type VaultApi, vaultApi } from "@/server/vaultApi";
 import { visitorAddress } from "@/server/visitor";
 import { carriesPackMemo, messageHashOf, signaturesVerify } from "./packTx";
@@ -20,6 +22,8 @@ export type PackRouteDeps = {
   vault?: VaultApi;
   now?: () => number;
   bindReferral?: (input: { ref: unknown; wallet: string; purchaseId: string }) => void;
+  /** Whether the buyback's allowance cannot pay a sale at this price now (`saleAllowance`'s `pauses`). */
+  salePaused?: SalePaused;
   /** The pack checkout, asked about a reservation a checkout window makes; undefined when it is off on this server. */
   checkout?: () => CheckoutGate | undefined;
 };
@@ -68,6 +72,26 @@ function parse(text: string): Record<string, unknown> | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** A USDC figure in base units as Collector Crypt writes it, a whole number or its digits; undefined otherwise. */
+const units = (v: unknown) =>
+  (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) || (typeof v === "string" && /^\d+$/.test(v))
+    ? BigInt(v)
+    : undefined;
+
+/** Collector Crypt's bulk price read, each Card the buyback's allowance cannot pay marked `salePaused`. */
+async function markPausedSales(text: string, paused: SalePaused): Promise<string> {
+  const body = parse(text);
+  if (!Array.isArray(body?.results)) return text;
+  const results = await Promise.all(
+    body.results.map(async (entry) => {
+      const r = entry as Record<string, unknown>;
+      const price = r?.available === true ? units(r.amount) : undefined;
+      return price !== undefined && (await paused(price)) ? { ...r, salePaused: true } : entry;
+    }),
+  );
+  return JSON.stringify({ ...body, results });
 }
 
 export function createPackRoutes(deps: PackRouteDeps) {
@@ -211,7 +235,20 @@ export function createPackRoutes(deps: PackRouteDeps) {
       }
       if (endpoint === "submitTransaction") return submit(request);
       if (endpoint === "buyback" || endpoint === "buyback/available/bulk") {
-        const answer = await forward(endpoint, await request.text());
+        const asked = await request.text();
+        const answer = await forward(endpoint, asked);
+        const paused = answer.status === 200 ? deps.salePaused : undefined;
+        if (endpoint === "buyback/available/bulk")
+          return passOn(paused ? { ...answer, text: await markPausedSales(answer.text, paused) } : answer);
+        // A Custody Quote is checked against the allowance by the Attestor; a holder's own sale is checked here.
+        const refund = units(parse(answer.text)?.refundAmount);
+        if (
+          paused &&
+          parse(asked)?.sellerProgram === undefined &&
+          refund !== undefined &&
+          (await paused(refund))
+        )
+          return json(503, { code: "SALES_PAUSED", error: SALES_PAUSED });
         if (endpoint === "buyback" && answer.status === 200) rememberSale(answer.text);
         return passOn(answer);
       }

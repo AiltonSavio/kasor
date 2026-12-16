@@ -3,7 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getBase58Decoder, type KeyPairSigner } from "@solana/kit";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { SwapAttempt } from "@/server/checkout/issuedTransaction";
+import { soldSale, soldWords } from "@/lib/checkout/soldSale";
+import { journeyScreen } from "@/lib/checkoutRun/journey";
+import { type SwapAttempt, settleAttempt } from "@/server/checkout/issuedTransaction";
 import {
   type CheckoutPurchase,
   type CheckoutSwaps,
@@ -40,6 +42,9 @@ type World = {
   time: number;
   height: bigint;
   attempts: Map<string, SwapAttempt>;
+  /** What `getSignatureStatuses` answers for each signature, for checkouts that settle through the SDK's attempt rule. */
+  statuses: Map<string, { confirmationStatus: string | null; err: unknown }>;
+  finalizedHeight: bigint;
   sent: string[];
   issued: { wallet: string; mint: string; usdc: bigint }[];
   ids: number;
@@ -71,7 +76,13 @@ const swaps = (): CheckoutSwaps => ({
   },
 });
 
-const sessionsWith = (options: { swaps?: CheckoutSwaps; file?: string; network?: "devnet" | "mainnet" }) =>
+const sessionsWith = (options: {
+  swaps?: CheckoutSwaps;
+  file?: string;
+  network?: "devnet" | "mainnet";
+  /** Settle each swap by `settleAttempt` over `w.statuses`, as the server does, instead of a stated outcome. */
+  bySdkRule?: boolean;
+}) =>
   createCheckoutSessions({
     network: options.network ?? "devnet",
     apps: () => [],
@@ -90,7 +101,13 @@ const sessionsWith = (options: { swaps?: CheckoutSwaps; file?: string; network?:
     packsOnSale: async () => w.offered,
     swaps: options.swaps,
     chain: {
-      attempt: async (signature) => w.attempts.get(signature) ?? "unknown",
+      attempt: async (signature, until) =>
+        options.bySdkRule
+          ? settleAttempt(signature, until, {
+              status: async (sig) => w.statuses.get(sig) ?? null,
+              finalizedHeight: async () => w.finalizedHeight,
+            })
+          : (w.attempts.get(signature) ?? "unknown"),
       blockHeight: async () => w.height,
     },
   });
@@ -104,6 +121,8 @@ beforeEach(async () => {
     time: T0,
     height: 900n,
     attempts: new Map(),
+    statuses: new Map(),
+    finalizedHeight: 900n,
     sent: [],
     issued: [],
     ids: 0,
@@ -432,4 +451,69 @@ it("rechecks proceeds at submission and retries only the conversion", async () =
   expect(await send(id, replacement)).toHaveProperty("code", "SWAP_SENT");
   expect(w.sent).toEqual([replacement]);
   expect(w.issued).toEqual(Array(2).fill({ wallet: ana.address, mint: FROG, usdc: SALE_USDC }));
+});
+
+describe("a swap that fails or cannot be confirmed, judged by the SDK's attempt rule", () => {
+  /** What Ana's sold screen says, having pressed Sell for FROG. */
+  async function screen(id: string) {
+    const journey = journeyScreen({ session: await read(id), holdsSecret: true, swapsLive: true });
+    const sale = soldSale({ journey, chosen: "token", token: { mint: FROG, symbol: "FROG" } });
+    return sale && soldWords(sale);
+  }
+  const WAITS = "Your USDC is in your wallet. The swap into FROG waits for you.";
+  const finalized = (err: unknown = null) => ({ confirmationStatus: "finalized", err });
+
+  it("says Ana holds the sale's USDC once the chain refuses the swap, and only then swaps again", async () => {
+    sessions = sessionsWith({ swaps: swaps(), bySdkRule: true });
+    const { id } = await sold();
+    const signature = await sent(id);
+    w.statuses.set(signature, finalized({ InstructionError: [3, { Custom: 6001 }] }));
+    expect(await screen(id)).toEqual({ headline: { usdc: "31.00 USDC" }, under: WAITS });
+    expect(await quote(id)).toHaveProperty("transaction");
+    expect(w.issued).toHaveLength(2);
+  });
+
+  it("says the same once the swap's blockhash has expired unseen, and not one block before", async () => {
+    sessions = sessionsWith({ swaps: swaps(), bySdkRule: true });
+    const { id } = await sold();
+    const signature = await sent(id);
+    w.finalizedHeight = VALID_UNTIL;
+    expect(await screen(id)).toEqual({ headline: { usdc: "31.00 USDC" }, under: "On its way into FROG." });
+    expect(await quote(id)).toMatchObject({ code: "SWAP_PENDING" });
+    w.finalizedHeight = VALID_UNTIL + 1n;
+    expect(await screen(id)).toEqual({ headline: { usdc: "31.00 USDC" }, under: WAITS });
+    expect(w.statuses.has(signature)).toBe(false);
+  });
+
+  it("sends the same signed swap again while the chain has seen it but not finalized it: never a second payment", async () => {
+    sessions = sessionsWith({ swaps: swaps(), bySdkRule: true });
+    const { id } = await sold();
+    const signature = await sent(id);
+    for (const seen of ["processed", "confirmed"]) {
+      w.statuses.set(signature, { confirmationStatus: seen, err: null });
+      w.finalizedHeight = VALID_UNTIL + 50n;
+      expect(await screen(id), seen).toEqual({
+        headline: { usdc: "31.00 USDC" },
+        under: "On its way into FROG.",
+      });
+      expect(await quote(id), seen).toMatchObject({ code: "SWAP_PENDING" });
+    }
+    expect(w.issued).toHaveLength(1);
+    expect(new Set(w.sent)).toEqual(new Set([w.sent[0]]));
+  });
+
+  it("shows the USDC and no token amount for a swap that landed but cannot be proven, and offers no other", async () => {
+    sessions = sessionsWith({ swaps: swaps(), bySdkRule: true });
+    const { id } = await sold();
+    const signature = await sent(id);
+    w.statuses.set(signature, finalized());
+    w.swaps.set(signature, proof({ received: 39_999n }));
+    expect(await screen(id)).toEqual({
+      headline: { usdc: "31.00 USDC" },
+      under:
+        "The swap into FROG could not be confirmed. Check your wallet; no other swap is made for this sale.",
+    });
+    expect(await quote(id)).toMatchObject({ code: "SWAP_UNVERIFIED" });
+    expect(w.issued).toHaveLength(1);
+  });
 });
