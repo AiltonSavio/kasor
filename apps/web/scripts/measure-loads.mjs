@@ -9,8 +9,6 @@ const budgets = {
   // Milliseconds, bytes. The spec gives no time target for Loan or Split.
   home: { first: 1500, back: 200, js: 2_520_781 },
   pack: { first: 1000, back: 200 },
-  predictions: { first: 1500, back: 200, js: 700_000 },
-  market: { first: 1500, back: 200, js: 700_000 },
   // `later` is a returning wallet's copy of its last visit, `fresh` this visit's read replacing it.
   cards: { first: 3000, later: 300, back: 200, fresh: 3000, js: 700_000 },
   card: { first: 1500, back: 200, js: 700_000 },
@@ -24,12 +22,9 @@ const json = async (path) => {
   assert(answer.ok, path + " " + answer.status);
   return answer.json();
 };
-const markets = await json("/api/pm/markets");
-const market = markets.markets[0]?.market ?? markets.closed?.[0];
-assert(market, "Provide a hosted market to measure");
 if (process.argv.includes("--routes")) {
   const pulls = await json("/api/packs/pokemon_25?view=pulls");
-  await measureRoutes(origin, market, pulls.items[0].address, budgets.sharedMs);
+  await measureRoutes(origin, pulls.items[0].address, budgets.sharedMs);
 } else {
   assert.equal(
     (await fetch(origin, { method: "HEAD", redirect: "error" })).headers.get("x-kasor-network"),
@@ -202,7 +197,7 @@ async function run() {
                   frame();
                 })`)
               : undefined;
-            // Include late scripts and images; exclude subsequent ten-second market polls.
+            // Include late scripts and images; exclude subsequent ten-second polls.
             const drawnMs = packTapMs ?? documentDrawnMs;
             const assetsSettled = await tab.settleAssets();
             const resources =
@@ -279,8 +274,6 @@ async function run() {
     for (const [name, path, selector] of [
       ["home", "/", '.tk-home[data-ready="true"] #tk-q'],
       ["pack", targets?.details, ".mint-pack .pack-page-art .pack-face"],
-      ["predictions", "/predictions", "a.mk-open, .mk-empty .empty-line"],
-      ["market", "/predictions/" + market, ".market-screen:not([aria-busy]) .ms-title"],
       ["split", targets?.split, ".split-answer-price"],
     ])
       if (publicScreens) await measure(name, path, has(selector));

@@ -6,11 +6,10 @@ import { join } from "node:path";
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * Page script that marks every story of How it works as seen, so a check that opens Predictions or Pack Split (each offers
- * its story the first time, ticket 104) or buys a pack meets the screen, not the story. Run it with `js` or before any page
- * loads with `Page.addScriptToEvaluateOnNewDocument`.
+ * Mark every story as seen before checking Pack Split or buying a pack. Run with `js` or
+ * `Page.addScriptToEvaluateOnNewDocument`.
  */
-export const STORIES_SEEN = `for (const k of ["kasor:guide-seen", "kasor:guide-seen:predictions", "kasor:guide-seen:split", "kasor:guide-seen:rip", "kasor:guide-seen:rip-again", "kasor:guide-seen:token"]) localStorage.setItem(k, "1");`;
+export const STORIES_SEEN = `for (const k of ["kasor:guide-seen", "kasor:guide-seen:split", "kasor:guide-seen:rip", "kasor:guide-seen:rip-again", "kasor:guide-seen:token"]) localStorage.setItem(k, "1");`;
 
 /**
  * Words that find a Card's USDC sale in a button's text: the gold row "Sell for $31", or the line under Sell for the

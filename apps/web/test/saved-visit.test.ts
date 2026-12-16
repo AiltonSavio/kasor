@@ -11,7 +11,6 @@ import {
   ownedCardsRead,
 } from "../src/lib/data/cards";
 import { newDataClient } from "../src/lib/data/client";
-import { marketListRead } from "../src/lib/data/markets";
 import { packListRead } from "../src/lib/data/packs";
 import { restoreSavedVisit, saveVisit, shownFromSavedCopy } from "../src/lib/data/savedVisit";
 import { claimRead, usdcRead } from "../src/lib/data/wallet";
@@ -73,12 +72,11 @@ function device() {
   };
 }
 
-/** Ana's last visit as the cache held it: the pack and market lists, her Cards, Loans and balances. */
+/** Ana's last visit as the cache held it: the pack list, her Cards, Loans and balances. */
 function anaVisit() {
   const client = newDataClient();
   const at = { updatedAt: NOW - 60_000 };
   client.setQueryData(packListRead().queryKey, [pack], at);
-  client.setQueryData(marketListRead().queryKey, { markets: [] }, at);
   client.setQueryData(loansRead(ANA).queryKey, [loan], at);
   client.setQueryData(ownedCardsRead(ANA).queryKey, [held], at);
   client.setQueryData(buybacksRead([LOANED, HELD]).queryKey, offers, at);
@@ -101,7 +99,6 @@ it("shows Ana her last visit on the next one: the lists, her Cards and Loans, an
   restoreSavedVisit(next, store, { version: "v1", owner: ANA });
 
   expect(next.getQueryData(packListRead().queryKey)).toEqual([pack]);
-  expect(next.getQueryData(marketListRead().queryKey)).toEqual({ markets: [] });
   expect(next.getQueryData(loansRead(ANA).queryKey)).toEqual([loan]);
   expect(next.getQueryData(ownedCardsRead(ANA).queryKey)).toEqual([held]);
   expect(next.getQueryData(buybacksRead([LOANED, HELD]).queryKey)).toEqual(offers);

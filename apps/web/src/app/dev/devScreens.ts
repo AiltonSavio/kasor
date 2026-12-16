@@ -7,9 +7,6 @@ import {
   cardPath,
   DEVELOPERS_CHECKOUT,
   HOME,
-  marketPath,
-  POSITIONS,
-  PREDICTIONS,
   splitPackPath,
   splitPath,
 } from "@/lib/routes";
@@ -29,9 +26,6 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (name.startsWith("token-pay")) return HOME;
   if (name.startsWith("split-choose") || name.startsWith("split-token")) return splitPackPath("fixture");
   if (name.startsWith("split-")) return splitPath("fixture");
-  if (name.startsWith("direct-bets")) return PREDICTIONS;
-  if (name.startsWith("market")) return marketPath("fixture");
-  if (name.startsWith("positions")) return POSITIONS;
   if (name.startsWith("yours") || name.startsWith("owned-empty")) return CARDS;
   if (name === "pouches" || name === "busy-buttons") return undefined;
   return cardPath("fixture");

@@ -132,6 +132,15 @@ describe("the account dialog", () => {
 });
 
 describe("the footer strip", () => {
+  it("shows the demo wallet on Your Cards", async () => {
+    const { DevnetStrip } = await import("../src/components/DevnetStrip");
+    mocks.path = "/cards";
+    try {
+      expect(renderToStaticMarkup(withData(<DevnetStrip />))).toContain("Demo wallet:");
+    } finally {
+      mocks.path = "/";
+    }
+  });
   it("offers no funding action on the read-only wallet preview, even with a remembered demo wallet", async () => {
     const { DevnetStrip } = await import("../src/components/DevnetStrip");
     mocks.path = "/check-wallet";
@@ -150,14 +159,6 @@ describe("the footer strip", () => {
     expect(html).toContain("Get 100 devnet USDC");
     expect(html).toContain("Demo wallet:");
     expect(html).toContain("Forget it");
-  });
-  it("stays away from the markets: nothing on Predictions, where the account dialog keeps the devnet USDC button", async () => {
-    const { DevnetStrip } = await import("../src/components/DevnetStrip");
-    mocks.path = "/predictions";
-    expect(renderToStaticMarkup(withData(<DevnetStrip />))).toBe("");
-    mocks.path = "/cards";
-    expect(renderToStaticMarkup(withData(<DevnetStrip />))).toContain("Demo wallet:");
-    mocks.path = "/";
   });
 });
 

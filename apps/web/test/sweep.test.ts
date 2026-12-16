@@ -26,14 +26,12 @@ describe("the light sweep (ticket 101)", () => {
     expect(new Set(properties)).toEqual(new Set(["transform"]));
   });
 
-  it("holds both the button and the words still under reduced motion", () => {
+  it("holds the button still under reduced motion", () => {
     expect(reducedBlocks).toMatch(/\.btn\.primary\.sweep::before[^{]*\{[^}]*animation:\s*none/);
-    expect(reducedBlocks).toMatch(/\.sweep-text[^{]*\{[^}]*animation:\s*none/);
   });
 
   it("is quieter than the canvas: one pass in about 9 s", () => {
     expect(css).toMatch(/animation:\s*sweep-foil 9s linear infinite/);
-    expect(css).toMatch(/animation:\s*sweep-foil-text 9s linear infinite/);
   });
 
   it("a dialog's button takes the sweep: the page's main action under an open dialog is flat, the one in the dialog is not", () => {
@@ -41,18 +39,10 @@ describe("the light sweep (ticket 101)", () => {
     expect(flat).toContain("html.dialog-open .btn.primary.sweep:not(dialog *)::before");
   });
 
-  it("waits under the rip, and the words wait under a dialog", () => {
+  it("waits under the rip", () => {
     const paused = [...css.matchAll(/([^{}]+)\{[^}]*animation-play-state:\s*paused/g)]
       .map((m) => m[1] ?? "")
       .join(",");
     expect(paused).toContain(".rip-page[inert] .btn.primary.sweep::before");
-    expect(paused).toContain(".rip-page[inert] .sweep-text");
-    expect(paused).toContain("html.dialog-open .sweep-text:not(dialog *)");
-  });
-
-  it("the words' band loops with no seam: one pass moves exactly one tile of a 260% background", () => {
-    const frames = keyframes("sweep-foil-text");
-    const [from, to] = [...frames.matchAll(/background-position:\s*(-?[\d.]+)%/g)].map((m) => Number(m[1]));
-    expect(((from ?? 0) - (to ?? 0)) * 1.6).toBeCloseTo(260, 5);
   });
 });

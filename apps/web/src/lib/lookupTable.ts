@@ -65,12 +65,6 @@ function activeTableEntries(account: { owner: string; data: readonly [string, st
   return parseLookupTable(data);
 }
 
-export async function loadMarketTable(table: string): Promise<Record<Address, Address[]>> {
-  const at = address(table);
-  const { value } = await rpc.getAccountInfo(at, { commitment: "finalized", encoding: "base64" }).send();
-  return { [at]: activeTableEntries(value) };
-}
-
 export async function loadLookupTables(tables: Address[]): Promise<Record<Address, Address[]>> {
   if (tables.length === 0) return {};
   const { value } = await rpc

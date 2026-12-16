@@ -13,7 +13,6 @@ describe("the token and wallet fixtures", () => {
       json: { questions: [] },
     });
     expect(fixtureAnswer("/api/split/list", loaded)).toEqual({ json: { splits: [] } });
-    expect(fixtureAnswer("/api/pm/markets", loaded)).toEqual({ json: { markets: [] } });
   });
 
   it("gives a wallet no purchases, no USDC, no SOL and nothing to collect", () => {

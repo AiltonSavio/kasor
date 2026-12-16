@@ -74,9 +74,9 @@ Pack battles between two holders and more ways for creators to customise their p
 
 ## Also in Kasor
 
-Our earlier **Perps & Prediction Markets** entry runs at [devnet.kasor.app](https://devnet.kasor.app).
+The devnet sandbox runs at [devnet.kasor.app](https://devnet.kasor.app).
 
-- **Borrow** puts a Card in Custody. The on-chain program lends USDC against its Buyback Price. Use it to open a practice perp trade, bet on a prediction market or rip another Pack.
+- **Borrow** puts a Card in Custody. The on-chain program lends USDC against its Buyback Price. Use it to open a practice perp trade or rip another Pack.
 - **Pack Split** lets two to six Players share one Pack. Each buys an Answer to a question about the pull. The true Answer wins the Card.
 - **Token verdicts** check the tokens in a wallet before payment and explain concerns such as shallow liquidity or a creator’s power to freeze accounts.
 
@@ -120,7 +120,7 @@ Both public sites run on **Solana devnet** today. Kasor has sent **no mainnet tr
 | Publishing | Any signing wallet can try the editor. | The signer must be the metadata update authority or the creator recorded on the pump.fun bonding curve. |
 | Jupiter swaps | No swap is sent. | Sell for a token, pay with a token or repay a Loan with one where a route exists. |
 | Loans and Pack Split | Run on devnet. | No live deployment. |
-| Trading and bets | Practice perps, devnet event markets and simulated World previews. | Phoenix integration. Prediction markets are hidden. |
+| Trading | Practice perps. | Phoenix integration. |
 
 See [swap modes](apps/web/src/lib/checkout/swapMode.ts), [checkout configuration](apps/web/src/server/checkout/runtime.ts) and [creator checks](apps/web/src/server/tokenPack/ownership.ts).
 
@@ -133,7 +133,7 @@ Kasor already let Players rip a Pack and borrow against a Card. The program, len
 - **Creator pages.** Added Your tokens, ownership checks, phone and laptop previews, sample Rips, publishing, [reports](apps/web/src/server/tokenPack/report.ts) and the Owner share.
 - **Pack checkout.** Built the browser SDK, demo trading app, developer guide, verified receipts, Deposit token pricing and the two-part App share.
 - **Token payments.** Added [wallet verdicts](apps/web/src/lib/tokenVerdict.ts) and Jupiter routes for Pack purchases, Pack Split seats and Loan repayment.
-- **Cards and Loans.** Built [Pack Split](programs/kasor/src/instructions/pack_split.rs), added Legacy NFT and Compressed Card support, shared the [Exit builder](packages/sdk/src/exit.ts) and let a Loan pay for another Pack. Expanded prediction market browsing and history.
+- **Cards and Loans.** Built [Pack Split](programs/kasor/src/instructions/pack_split.rs), added Legacy NFT and Compressed Card support, shared the [Exit builder](packages/sdk/src/exit.ts) and let a Loan pay for another Pack.
 
 To inspect this branch’s history, run `git log --since=2026-12-01 --oneline`.
 

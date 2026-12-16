@@ -1,15 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tabOf } from "../src/lib/navigation";
-import {
-  cardPath,
-  marketPath,
-  POSITIONS,
-  packPath,
-  parseRoute,
-  splitPackPath,
-  TOKENS,
-  tokenPath,
-} from "../src/lib/routes";
+import { cardPath, packPath, parseRoute, splitPackPath, TOKENS, tokenPath } from "../src/lib/routes";
 
 describe("the app's addresses", () => {
   it("name every screen", () => {
@@ -44,21 +35,6 @@ describe("the app's addresses", () => {
     const old = `/tokens/${mint}/buy/onepiece_25`;
     expect(parseRoute(`${old}?session=abc`)).toEqual({ name: "token-buy", mint, code: "onepiece_25" });
     expect(tabOf(old)).toBe("packs");
-  });
-
-  it("gives each market its own screen under Predictions, so a reload or a shared link opens it (ticket 99)", () => {
-    const market = "63o6Jd6w2jLgHk97hx2Ly5F8WxpKVt1WfAEEXqv5W3Yp";
-    expect(marketPath(market)).toBe(`/predictions/${market}`);
-    expect(parseRoute(marketPath(market))).toEqual({ name: "market", market });
-    expect(parseRoute(`/predictions/${market}/?side=no`)).toEqual({ name: "market", market });
-    expect(parseRoute(`/predictions/${market}/more`)).toEqual({ name: "unknown" });
-  });
-
-  it("gives the Player's positions their own screen under Predictions, never read as a market", () => {
-    expect(POSITIONS).toBe("/predictions/positions");
-    expect(parseRoute(POSITIONS)).toEqual({ name: "positions" });
-    expect(parseRoute(`${POSITIONS}/`)).toEqual({ name: "positions" });
-    expect(tabOf(POSITIONS)).toBeUndefined();
   });
 
   it("maps shared Pack links to home and Card links to the Card", () => {

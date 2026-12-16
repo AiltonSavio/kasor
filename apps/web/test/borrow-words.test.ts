@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { type BorrowView, borrowWords, type WaitingState } from "../src/components/borrowWords";
 import { PLAIN } from "../src/lib/attestMessages";
 import type { About } from "../src/lib/borrowSession/session";
-import { showsNeverShown } from "../src/lib/playerWords";
 import type { ChoiceOf, TicketChoice } from "../src/lib/ticketChoice";
+import { showsNeverShown } from "./helpers/playerWords";
 
 const T = 1_800_000_000_000;
 const TRADE: ChoiceOf<"perps"> = {

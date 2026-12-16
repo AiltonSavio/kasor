@@ -260,23 +260,6 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   for (const [name, opener] of Object.entries(OPENERS)) await checkDialog(`${label} ${name}`, opener, mobile);
 }
 
-{
-  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
-  await send("Page.navigate", { url: `${BASE}/dev/screens/market` });
-  if (await must("390x844 bet sheet: the market's screen hydrates", hydrated(".ms-bar button"), 45000))
-    await checkDialog("390x844 bet sheet", `document.querySelector(".ms-bar button")`, true);
-  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  await send("Page.navigate", { url: `${BASE}/dev/screens/market` });
-  if (await must("1440x900 trade panel: the market's screen hydrates", hydrated(".ms-panel .bs-place"), 45000)) {
-    const wide = JSON.parse(
-      await js(`(() => { const p = document.querySelector(".ms-panel").getBoundingClientRect(); const m = document.querySelector(".ms-main").getBoundingClientRect(); return JSON.stringify({ beside: p.left >= m.right, top: p.top, bottom: p.bottom, vh: innerHeight, bar: !!document.querySelector(".ms-bar")?.getClientRects().length, dialogs: document.querySelectorAll("dialog[open]").length }); })()`),
-    );
-    check("1440x900 trade panel: beside the market, inside the window", wide.beside && wide.top >= 0 && wide.bottom <= wide.vh, JSON.stringify(wide));
-    check("1440x900 trade panel: no Yes and No bar and no sheet", !wide.bar && wide.dialogs === 0, JSON.stringify(wide));
-    await shot("market-panel-1440x900.png");
-  }
-}
 
 const BORROW_CHOICE = 'b.querySelector(".guide-choice-title")?.textContent === "Borrow against a Card"';
 const GUIDE_COUNTER = `document.querySelector("dialog[open] .visually-hidden[aria-live]")?.textContent?.match(/^Step \\d of 6/)?.[0] ?? null`;

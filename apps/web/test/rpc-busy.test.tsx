@@ -76,14 +76,12 @@ describe("a borrow that stopped after the Deposit goes on in place", () => {
   const choice = {
     principal: 10_000_000n,
     minDeadline: 0n,
-    pm: { side: "yes" },
-    pick: { outcomeLabel: "Up" },
   };
-  const buttons = (borrowed: boolean, again: boolean, kind = "pm") =>
+  const buttons = (borrowed: boolean, again: boolean) =>
     borrowWords(
       {
         at: "stopped",
-        about: { choice: { ...choice, kind } as never, owed: 10_100_000n },
+        about: { choice: { ...choice, kind: "perps" } as never, owed: 10_100_000n },
         step: borrowed ? "place" : "borrow",
         borrowed,
         held: !borrowed,
@@ -101,7 +99,7 @@ describe("a borrow that stopped after the Deposit goes on in place", () => {
 
   it("after the Loan paid out the wait still offers the Loan's exits", () => {
     expect(buttons(true, false)).toEqual(["Repay ($10.10)", "Sell Card to repay", "Not now"]);
-    expect(buttons(true, true, "predict")).toEqual(["Try the bet again", "Repay ($10.10)", "Not now"]);
+    expect(buttons(true, true)).toEqual(["Try the trade again", "Repay ($10.10)", "Not now"]);
   });
 });
 

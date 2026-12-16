@@ -6,7 +6,7 @@ does, and names the read to use.
 
 ## Where a read is defined
 
-One file per subject in this folder (`packs.ts`, `packPages.ts`, `markets.ts`, `splits.ts`, `positions.ts`,
+One file per subject in this folder (`packs.ts`, `packPages.ts`, `splits.ts`, `positions.ts`,
 `cards.ts`, `limits.ts`, `wallet.ts`, `purchases.ts`, `coinRange.ts`, `tokenPacks.ts`,
 `tokenTicker.ts`, `ribbon.ts`). Each read is a `queryOptions` (or `infiniteQueryOptions`)
 factory named `<thing>Read`, holding its key, its fetch and its lifetime. A hook beside it (`use<Thing>`) gives
@@ -16,9 +16,8 @@ stays a plain async function so the server and tests can call it too.
 ## How a key is named
 
 - A read every visitor shares: its subject, then what picks it out. `["packs"]`, `["pack", code, "cards"]`,
-  `["split-prices", code]`, `["splits", code, "filling"]`, `["split", address]`, `["markets"]`, `["market", address]`
-  and its `["market", address, "history"]` (so invalidating a market refreshes its history), `["world-markets"]`,
-  `["world-results", ...ids]`, `["loan-limits"]`, `["coins", "trending"]`, one coin's
+  `["split-prices", code]`, `["splits", code, "filling"]`, `["split", address]`,
+  `["loan-limits"]`, `["coins", "trending"]`, one coin's
   `["coin", mint, "range"]`, a token's Packs `["token", mint, "packs"]`, a token's price line
   `["token", mint, "ticker"]` and the tokens found by name `["token-find", words]` (case preserved for pasted mints),
   one token checkout `["token-checkout", id]` and the colour a token's page takes from its logo
@@ -31,8 +30,8 @@ stays a plain async function so the server and tests can call it too.
   its delivery is finalized; an answer of none is never fresh and is asked again every 10 s for a minute); several Cards' offers in one request are
   `["buybacks", ...addresses]`, which also fills each Card's `"buyback"`.
 - A read of one wallet's state starts with `walletKey(address)`: `walletRead(address, "usdc")` is `["wallet", address,
-  "usdc"]`; likewise `"sol"`, `"claim"`, `"purchases"`, `"loans"`, `"owned"`, `"yours"`, `"sales"`, `"pm-holdings"`,
-  `"pm-position", market, side` and `"token-checkouts"` (the unfinished token checkouts Your Cards lists).
+  "usdc"]`; likewise `"sol"`, `"claim"`, `"purchases"`, `"loans"`, `"owned"`, `"yours"`, `"sales"`,
+  and `"token-checkouts"` (the unfinished token checkouts Your Cards lists).
 
 ## How stale a screen accepts a thing
 
@@ -80,7 +79,7 @@ does not read them again at once.
 
 ## The last visit, saved on the device
 
-`savedVisit.ts` saves the shared lists (`["packs"]`, `["markets"]`, `["world-markets"]`) and one wallet's Cards,
+`savedVisit.ts` saves the shared list (`["packs"]`) and one wallet's Cards,
 Loans, sales and USDC balance, with the records and pictures of that wallet's Cards and their batch of Buyback Prices.
 `DataProvider` puts them back before any screen asks, once the page has taken over the server's markup; `SaveVisit`
 saves a moment after a read lands and when the page is left. A read is saved only when `savedVisit.ts` names it: a new
@@ -91,9 +90,6 @@ read is not saved until it is added there, and nothing an action signs or decide
   cache holds came from the device and has not been read again since. A screen asks `readShowsSavedCopy(client,
   result)` with its `useQuery` result instead: a fresh read that brings the saved answer back unchanged leaves the
   result's data as it was, and only the result's time tells the screen to draw again.
-- Something that would quote or sign from a held copy waits past a saved one: a market's screen does not draw a market
-  from a saved list (`listed` in `markets.ts`), and the trade ticket's Predictions tab waits for this visit's list
-  (`useMarkets().saved`).
 - The wallet's copy belongs to one owner: the connected wallet, or the remembered address while it comes back or after
   it did not answer. It is restored only for that address, removed on Disconnect and when a wallet no longer trusts the
   site, and replaced at once when another wallet is chosen. A copy saved by another build (`NEXT_PUBLIC_APP_BUILD`, set
@@ -109,7 +105,7 @@ read is not saved until it is added there, and nothing an action signs or decide
 `src/lib/preload.ts` holds the rule, `preloadsInView`: a finger down, a pointer over or focus always preloads; being in
 view for a moment (`SEEN_AFTER_MS`), and a known wallet's Cards on the home screen, only when the Player does not save
 data and the connection is not 3G or slower. Each preload sits beside its reads, so a screen loads only what it
-preloads: `preloadMarket` (`markets.ts`), `preloadCard` and `preloadYourCards`
+preloads: `preloadCard` and `preloadYourCards`
 (`preload.ts`, loading the Card reads lazily). A link takes one with `usePreload` (`components/usePreload.ts`) and
 `prefetch={false}`; the screen itself is fetched whole (`preloadScreen`), not only its shell.
 

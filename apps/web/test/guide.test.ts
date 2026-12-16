@@ -258,18 +258,17 @@ describe("one story per feature, each offered once (ticket 103)", () => {
     const store = memory();
     createGuide(store, "borrow").markSeen();
     expect(createGuide(store, "borrow").shouldShow()).toBe(false);
-    expect(createGuide(store, "predictions").shouldShow()).toBe(true);
     expect(createGuide(store, "split").shouldShow()).toBe(true);
     createGuide(store, "split").markSeen();
     expect(createGuide(store, "split").shouldShow()).toBe(false);
-    expect(createGuide(store, "predictions").shouldShow()).toBe(true);
+    expect(createGuide(store, "token").shouldShow()).toBe(true);
   });
   it("a device that saw the guide before there were stories is not offered the Borrow story again", () => {
     const store = memory();
     store.setItem("kasor:guide-seen", "1");
     expect(createGuide(store, "borrow").shouldShow()).toBe(false);
     expect(createGuide(store).shouldShow()).toBe(false);
-    expect(createGuide(store, "predictions").shouldShow()).toBe(true);
+    expect(createGuide(store, "split").shouldShow()).toBe(true);
   });
 });
 

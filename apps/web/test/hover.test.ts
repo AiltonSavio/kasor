@@ -10,8 +10,6 @@ const hoverSelectors = [...css.matchAll(/([^{}]+)\{/g)]
 
 const PRESSABLE = [
   ".btn",
-  ".outcome-btn",
-  ".predict-row",
   ".tab",
   ".dot",
   ".seg-c",
@@ -33,7 +31,6 @@ const PRESSABLE = [
   "a:not([class])",
   ".story-x",
   ".split-card",
-  ".mk-open",
 ];
 
 const STILL = [".wordmark", ".wordmark-seal"];
@@ -65,10 +62,9 @@ describe("on a desktop, everything pressable answers the pointer", () => {
     expect(hoverSelectors).toContain(".yours-sold:has(.yours-stretch:hover)::before");
   });
 
-  it("the Pack Split card fans its three Cards out, and a market card grows its picture", () => {
+  it("the Pack Split card fans its three Cards out", () => {
     expect(hoverSelectors).toContain(".split-card:hover:not(:active) .split-card-slab:nth-child(1)");
     expect(hoverSelectors).toContain(".split-card:hover:not(:active) .split-card-slab:nth-child(3)");
-    expect(hoverSelectors).toContain(".mk:has(.mk-open:hover:not(:disabled, :active)) .mk-art");
   });
 
   it("hover lives behind a real pointer, and movement only without reduced motion", () => {
