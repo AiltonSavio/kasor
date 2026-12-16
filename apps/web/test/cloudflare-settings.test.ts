@@ -46,19 +46,19 @@ describe("a server's settings file, read for the Worker", () => {
         "PACK_SPLIT_SERVER_KEY_FILE",
         "PACK_SPLIT_RECORDS_FILE",
         "PACK_SPLIT_LOOKUP_TABLE",
-        "NEXT_PUBLIC_PM_CREATOR",
-        "PM_LOOKUP_TABLE",
+        "NEXT_PUBLIC_NETWORK",
+        "PNFT_LOOKUP_TABLE",
         "ALERT_WEBHOOK_URL",
       ],
       {
         PURCHASE_DB_FILE: "/x.sqlite",
         PACK_SPLIT_SERVER_KEY_FILE: "/k.json",
-        PM_LOOKUP_TABLE: "T",
-        NEXT_PUBLIC_PM_CREATOR: "C",
+        PNFT_LOOKUP_TABLE: "T",
+        NEXT_PUBLIC_NETWORK: "devnet",
       },
       "devnet",
     );
-    expect(secrets).toEqual({ PM_LOOKUP_TABLE: "T" });
+    expect(secrets).toEqual({ PNFT_LOOKUP_TABLE: "T" });
     expect(left).toEqual([
       "PURCHASE_DB_FILE",
       "REFERRAL_DB_FILE",
@@ -66,7 +66,7 @@ describe("a server's settings file, read for the Worker", () => {
       "PACK_SPLIT_SERVER_KEY_FILE",
       "PACK_SPLIT_RECORDS_FILE",
       "PACK_SPLIT_LOOKUP_TABLE",
-      "NEXT_PUBLIC_PM_CREATOR",
+      "NEXT_PUBLIC_NETWORK",
       "ALERT_WEBHOOK_URL",
     ]);
   });

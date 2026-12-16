@@ -38,7 +38,6 @@ export async function createAttestorDeps(input: {
   gate: GateDeps;
   pnftLookupTable?: Address;
   compressedLookupTable?: Address;
-  pm?: Deps["pm"];
   alertWebhookUrl?: string;
   alertFetch?: typeof fetch;
   loadTable?: (rpcUrl: string, table: Address) => Promise<Record<Address, Address[]>>;
@@ -87,7 +86,6 @@ export async function createAttestorDeps(input: {
         }
       : {}),
     alert: alertsFor(input.alertWebhookUrl, input.alertFetch),
-    ...(input.pm ? { pm: input.pm } : {}),
     ...input.gate,
   };
 }
