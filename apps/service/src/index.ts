@@ -4,18 +4,17 @@ export {
   type AttestOutcome,
   type AttestRequest,
   attestDraw,
-  compressedLendable,
+  checkCard,
   createAttestor,
   type DrawSummary,
   hasUnexpectedDrawField,
-  legacyLendable,
   type PreflightOutcome,
   type PreflightRequest,
-  pnftLendable,
   preflightDraw,
   type RefusalReason,
 } from "./attestor";
 export { SettleBot } from "./bot";
+export { standardLending } from "./card-lendability";
 export { type CollectorCrypt, createCollectorCrypt } from "./cc";
 export { type Chain, createChain, loadLookupTable, loadOurCompressedTable, loadOurPnftTable } from "./chain";
 export { ConfigError } from "./env";

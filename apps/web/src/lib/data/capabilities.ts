@@ -13,6 +13,7 @@ export function parseCapabilities(body: unknown) {
   return {
     borrowing: fields?.borrowing === true,
     email: fields?.email === true,
+    ...(fields?.pnft === true ? { pnft: true as const } : {}),
     legacy: fields?.legacy === true,
     compressed: fields?.compressed === true,
     ...(pnftTable && { pnftTable }),
@@ -20,7 +21,7 @@ export function parseCapabilities(body: unknown) {
   };
 }
 
-type Capabilities = ReturnType<typeof parseCapabilities>;
+export type Capabilities = ReturnType<typeof parseCapabilities>;
 
 async function requestCapabilities() {
   const response = await fetch("/api/attest/capabilities", { cache: "no-store" });

@@ -64,6 +64,8 @@ export function OwnedCard({
   onPressUsed,
   checkingTicket,
   borrowable,
+  standard,
+  liveRefusal,
   depositedWhenOpened = false,
   onChanged,
   onLoanOpen,
@@ -78,6 +80,8 @@ export function OwnedCard({
   onPressUsed?: () => void;
   checkingTicket?: boolean;
   borrowable: boolean;
+  standard?: import("@/lib/loans").CardStandard;
+  liveRefusal?: string;
   /** Whether the Card was in its Custody when the screen read it: shown until the Borrow session has read the Loan. */
   depositedWhenOpened?: boolean;
   onChanged: () => void | Promise<void>;
@@ -396,6 +400,7 @@ export function OwnedCard({
         />
       ) : (
         <TradeTicket
+          standard={standard}
           ripAgain={lending.ripAgain}
           reveal={reveal}
           limits={terms.limits}
@@ -448,9 +453,10 @@ export function OwnedCard({
         message={
           error ??
           cannotBorrow ??
+          liveRefusal ??
           (borrowingOff ? "Borrowing is unavailable. You can take your Card back." : undefined)
         }
-        onBorrow={borrowingOff ? undefined : () => void openTicket()}
+        onBorrow={borrowingOff || !borrowable ? undefined : () => void openTicket()}
         onTakeBack={giveBack}
       />
     );
@@ -483,6 +489,7 @@ export function OwnedCard({
             : undefined
         }
         borrowRefusal={borrowRefusal}
+        liveRefusal={liveRefusal}
         borrowFor={borrowUses(hidden, lending.ripAgain)}
         checkout={checkout}
       />

@@ -50,6 +50,7 @@ type Props = {
   origin?: Pick<CardOriginView, "token" | "worth" | "destination">;
   onBorrow?: () => void;
   borrowRefusal?: string;
+  liveRefusal?: string;
   /** What a Borrow is for where this visitor is, as `borrowUses` words it. */
   borrowFor?: string;
   /** The token checkout the Card was bought through: its Sell for the token, Sell and Keep take the Card's own Sell's place. */
@@ -70,6 +71,7 @@ export function OwnedScreen({
   origin,
   onBorrow,
   borrowRefusal,
+  liveRefusal,
   borrowFor = "to trade or rip again",
   checkout,
 }: Props) {
@@ -308,7 +310,11 @@ export function OwnedScreen({
             </section>
           ) : null}
 
-          {lending.borrow && borrowRefusal ? <p className="muted">{borrowRefusal}</p> : null}
+          {liveRefusal ? (
+            <p className="muted">{liveRefusal}</p>
+          ) : lending.borrow && borrowRefusal ? (
+            <p className="muted">{borrowRefusal}</p>
+          ) : null}
         </div>
       </div>
     </main>

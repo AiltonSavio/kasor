@@ -1,4 +1,5 @@
 import { hasUnexpectedDrawField } from "@kasor/service";
+import { attestBody, unexpectedField } from "@/server/attestBody";
 import { type AttestInput, attestDraw } from "@/server/attestor";
 import { limitMessage, sharedLimiter } from "@/server/limiter";
 import { bindAttestedDraw } from "@/server/referrals/bindAttested";
@@ -21,9 +22,8 @@ export async function POST(request: Request) {
   const byIp = await perIp.hit(visitorAddress(request));
   if (!byIp.ok) return refused(byIp.retryAfterSecs);
 
-  const input = (await request.json().catch(() => undefined)) as
-    | (Partial<AttestInput> & { ref?: unknown })
-    | undefined;
+  const input = await attestBody<Partial<AttestInput> & { ref?: unknown }>(request);
+  if (input instanceof Response) return input;
   if (!input?.card || !input.player || !input.principal || !input.quote) {
     return Response.json(
       {
@@ -36,16 +36,7 @@ export async function POST(request: Request) {
     );
   }
   const { ref, ...asked } = input;
-  if (hasUnexpectedDrawField(asked))
-    return Response.json(
-      {
-        ok: false,
-        kind: "refused",
-        reason: "invalid-request",
-        message: "The request carries a field that is not allowed.",
-      },
-      { status: 422 },
-    );
+  if (hasUnexpectedDrawField(asked)) return unexpectedField();
   if (input.split !== undefined)
     return Response.json(
       {

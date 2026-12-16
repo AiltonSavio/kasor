@@ -1,3 +1,4 @@
+import { attestBody } from "@/server/attestBody";
 import { type PreflightInput, preflight } from "@/server/attestor";
 import { limitMessage, sharedLimiter } from "@/server/limiter";
 import { visitorAddress } from "@/server/visitor";
@@ -19,7 +20,8 @@ export async function POST(request: Request) {
   const byIp = await perIp.hit(visitorAddress(request));
   if (!byIp.ok) return refused(byIp.retryAfterSecs);
 
-  const input = (await request.json().catch(() => undefined)) as Partial<PreflightInput> | undefined;
+  const input = await attestBody<Partial<PreflightInput>>(request);
+  if (input instanceof Response) return input;
   if (!input?.player || !input.principal) {
     return Response.json(
       { ok: false, kind: "refused", reason: "bad-request", message: "player and principal are required" },

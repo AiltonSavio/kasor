@@ -5,6 +5,8 @@ import { address, generateKeyPairSigner } from "@solana/kit";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  fakeCc,
+  fakeChain,
   NOW,
   POLICY,
   REAL_PRICE,
@@ -15,30 +17,12 @@ import {
 } from "../../service/test/support";
 
 const TREASURY = address(REAL_QUOTE.treasury);
-const hoisted = vi.hoisted(() => ({
-  state: undefined as unknown,
-  attestor: undefined as unknown,
-  window: 0n,
-  price: 0n,
-}));
-
-vi.mock("@kasor/service", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@kasor/service")>();
-  const support = await import("../../service/test/support");
-  return {
-    ...original,
-    loadSigner: async () => ({ signer: hoisted.attestor, looseMode: false }),
-    loadLookupTable: async () => ({}),
-    createChain: () => support.fakeChain(hoisted.state as never),
-    createCollectorCrypt: () =>
-      support.fakeCc({ kind: "window", windowEnd: hoisted.window, price: hoisted.price }),
-  };
-});
-
 const { POST } = await import("../src/app/api/attest/route");
 const { GET } = await import("../src/app/api/attest/capabilities/route");
 const { POST: PREFLIGHT } = await import("../src/app/api/attest/preflight/route");
-const { resetAttestorDepsForTests } = await import("../src/server/attestor");
+const { resetAttestorDepsForTests: reset } = await import("../src/server/attestor");
+let ports: Parameters<typeof reset>[0];
+const resetAttestorDepsForTests = () => reset(ports);
 
 const envKeys = [
   "ATTESTOR_KEY_FILE",
@@ -51,6 +35,7 @@ const saved: Record<string, string | undefined> = {};
 const dirs: string[] = [];
 
 beforeEach(() => {
+  ports = undefined;
   for (const key of envKeys) saved[key] = process.env[key];
   for (const key of envKeys) delete process.env[key];
   resetAttestorDepsForTests();
@@ -58,6 +43,7 @@ beforeEach(() => {
   vi.setSystemTime(Number(NOW) * 1000);
 });
 afterEach(() => {
+  reset();
   vi.useRealTimers();
   for (const key of envKeys) {
     if (saved[key] === undefined) delete process.env[key];
@@ -68,10 +54,12 @@ afterEach(() => {
 
 async function setup(delegatedAmount?: bigint) {
   const w = await world();
-  hoisted.state = w.state;
-  hoisted.attestor = w.attestor;
-  hoisted.window = REAL_WINDOW_END;
-  hoisted.price = REAL_PRICE;
+  ports = {
+    chain: fakeChain(w.state),
+    attestor: w.attestor,
+    cc: fakeCc({ kind: "window", windowEnd: REAL_WINDOW_END, price: REAL_PRICE }),
+  };
+  resetAttestorDepsForTests();
   if (delegatedAmount !== undefined) {
     const { readFileSync } = await import("node:fs");
     const real = JSON.parse(
@@ -559,4 +547,24 @@ describe("the web server's own log of what it signed and refused", () => {
     });
     expect(passed).toEqual([]);
   });
+});
+
+it("reads the Card verdict through the real gate without asking for an amount or signing", async () => {
+  const { POST: read } = await import("../src/app/api/attest/card/route");
+  const { w } = await setup();
+  process.env.ALLOWED_PLAYERS = "*";
+  process.env.CC_ALLOWANCE_CHECK = "off";
+  const ask = async (player: string) =>
+    (
+      await read(
+        new Request("http://localhost/api/attest/card", {
+          method: "POST",
+          body: JSON.stringify({ card: "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h", player }),
+        }),
+      )
+    ).json();
+  expect(await ask(w.player.address)).toEqual({ ok: true, standard: "core" });
+  expect(await ask(w.attestor.address)).toEqual({ ok: false, reason: "not-the-loans-player" });
+  expect(await ask("invalid")).toMatchObject({ ok: false });
+  expect(w.state.blockhashCalls).toBe(0);
 });

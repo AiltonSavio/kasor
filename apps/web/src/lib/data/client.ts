@@ -22,6 +22,7 @@ export const SHOWN_FOR = {
   loanLimits: 60_000,
   /** The Attestor keeps its lending checks for 30 seconds. */
   capabilities: 30_000,
+  cardLending: 30_000,
   fillingSplits: 10_000,
   /** A running Pack Split's own page, at the pace it was read before. */
   split: 4_000,

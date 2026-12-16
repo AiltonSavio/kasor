@@ -31,6 +31,7 @@ import { packOf } from "@/lib/cardData";
 import { CHART_LOADING, type ChartLoad, chartAfterRead, chartLoadingFrom } from "@/lib/chartLoad";
 import { NETWORK } from "@/lib/config";
 import { useTicketCapabilities } from "@/lib/data/capabilities";
+import { standardRefusal } from "@/lib/data/cardLending";
 import { usePackList } from "@/lib/data/packs";
 import { useUsdcBalance } from "@/lib/data/wallet";
 import { readEmail } from "@/lib/emailField";
@@ -84,6 +85,7 @@ export function TradeTicket({
   busy,
   error,
   cannotBorrow: refused,
+  standard,
   ripAgain = true,
   onBorrow,
   onBack,
@@ -96,6 +98,7 @@ export function TradeTicket({
   busy: boolean;
   error: string | undefined;
   cannotBorrow?: string;
+  standard?: import("@/lib/loans").CardStandard;
   /** Rip again is offered beside the trades: off where the Card's page leaves it out (`lendingOn`). */
   ripAgain?: boolean;
   onBorrow: (choice: TicketChoice) => void;
@@ -193,7 +196,8 @@ export function TradeTicket({
     };
   }, [market, chartRange]);
 
-  const cannotBorrow = refused ?? (capabilities?.borrowing ? undefined : BORROWING_UNAVAILABLE);
+  const cannotBorrow =
+    refused ?? (capabilities?.borrowing ? standardRefusal(standard, capabilities) : BORROWING_UNAVAILABLE);
   const canBorrow = cannotBorrow === undefined;
   const typed = parseAmount(amountText);
   const principal = canBorrow && range && typed !== undefined ? clampAmount(typed, range) : undefined;
