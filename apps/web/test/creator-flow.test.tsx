@@ -38,7 +38,7 @@ vi.mock("@/lib/data/community", () => ({
   checkedDesign: () => undefined,
   cachedAccess: () => undefined,
 }));
-const ben = "6n46Vf9rTn3D5JgqPkQx1sWm8KzH4dLyCuE7bA2Rq5r8";
+const ben = "9xBen222222222222222222222222222222222222222";
 const bonk = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const frog = "FRoG8fUkDbWexEaZ2bSL7r6yUaC2h3o3HzKvQ2kXxQ2k";
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

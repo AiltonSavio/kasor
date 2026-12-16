@@ -122,7 +122,6 @@ it.each(states)("guards the public and App moves in %s", async (state) => {
     if (state !== "sold") {
       if (isApp(found)) {
         expect(await sessions.claim(found)).toMatchObject({ code: "NOT_SOLD", receipt: { state } });
-        expect(await sessions.reportSwap(id, signature)).toMatchObject({ code: "NOT_SOLD" });
       } else {
         expect(await sessions.keepUsdc(found)).toMatchObject({ code: "NOT_SOLD" });
         expect(await sessions.swapQuote(found)).toMatchObject({ code: "NOT_SOLD" });

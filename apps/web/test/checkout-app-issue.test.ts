@@ -175,28 +175,18 @@ it.each(["", "token"])("sells for USDC without recording a swap (%s)", async (to
   const sig = loaded.s.pendingSwap?.signature ?? expect.fail("missing swap");
   expect(sentSwap.session).toMatchObject({ swapPending: sig });
   expect(t.sessions.read(loaded)).toMatchObject({ swapPending: sig });
-  expect(await t.call(id, "swapped", { signature: SALE_1 })).toMatchObject({
-    status: 409,
-    code: "SWAP_ISSUED",
-  });
   t.land(sig, "swap");
   expect((await t.read(id)).s.swap).toMatchObject({ amount: 41n, mint: FROG });
 });
 
-it("allows reports until send and refuses to quote spent proceeds", async () => {
+it("refuses to quote spent proceeds", async () => {
   const t = await setup();
   const id = await t.paid();
   ok(await t.quote(id));
   await t.sold(id);
-  const sig = "7".repeat(88);
-  t.land(sig, "swap");
   expect((await t.call(id, "swap-quote")).status).toBe(200);
   t.funds.usdc = 0n;
   expect(await t.call(id, "swap-quote")).toMatchObject({ status: 409, code: "SALE_FUNDS_SHORT" });
-  expect(await t.call(id, "swapped", { signature: sig })).toMatchObject({
-    status: 200,
-    session: { swap: { signature: sig } },
-  });
 });
 
 it("shows a landed but unverified conversion after reload", async () => {

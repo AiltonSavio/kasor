@@ -9,7 +9,6 @@ import {
   createCheckoutSessions,
   isApp,
   type SaleRead,
-  type SwapRead,
 } from "@/server/checkout/session";
 import { openCheckoutStore } from "@/server/checkout/store";
 import { ANA, BEN, CARD, CC_PAYER, CORE, casino, current, ok, perps, SALE_1, T0 } from "./helpers/checkout";
@@ -17,14 +16,12 @@ import { loadFixture } from "./helpers/recordBackups";
 
 const SALE_2 = `${"6".repeat(87)}2`;
 const SOL = "So11111111111111111111111111111111111111112";
-const SWAP_1 = `${"7".repeat(87)}3`;
 const MINUTE = 60_000;
 
 type World = {
   now: number;
   purchases: Map<string, CheckoutPurchase>;
   sales: Map<string, SaleRead>;
-  swaps: Map<string, SwapRead>;
   ids: number;
   /** Whether this server can read CoinGecko's prices. */
   prices: boolean;
@@ -37,7 +34,7 @@ let registry: CheckoutApp[];
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "checkout-"));
-  w = { now: T0, purchases: new Map(), sales: new Map(), swaps: new Map(), ids: 0, prices: true };
+  w = { now: T0, purchases: new Map(), sales: new Map(), ids: 0, prices: true };
   registry = [perps, casino];
   const store = openCheckoutStore({ file: join(dir, "checkout.sqlite"), network: "devnet" });
   sessions = createCheckoutSessions({
@@ -49,7 +46,7 @@ beforeEach(() => {
     purchaseOf: async (id) => w.purchases.get(id),
     purchaseWithCard: async () => undefined,
     readSale: async (signature) => w.sales.get(signature),
-    readSwap: async (signature) => w.swaps.get(signature),
+    readSwap: async () => undefined,
     depositQuote: () =>
       w.prices
         ? async (mint, usdc) => ({
@@ -537,117 +534,6 @@ describe("the app's deposit token", () => {
       registerApp([], { ...entry, depositToken: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" }),
     ).toThrow(/depositToken is USDC/);
     expect(() => registerApp([], { ...entry, depositToken: "not-a-mint" })).toThrow(/depositToken/);
-  });
-});
-
-describe("swapping the sale into the deposit token", () => {
-  beforeEach(() => {
-    registry = [{ ...perps, depositToken: SOL }, casino];
-  });
-
-  const soldSession = async () => {
-    const id = await revealedSession();
-    w.sales.set(SALE_1, sale());
-    await reportSale(id, SALE_1);
-    return id;
-  };
-  const swap = (over: Partial<SwapRead> = {}): SwapRead => ({
-    failed: false,
-    signers: [ANA],
-    usdcChange: -31_000_000n,
-    received: 429_000_000n,
-    decimals: 9,
-    blockTime: T0 / 1000 + 90,
-    ...over,
-  });
-  const report = (id: string, signature = SWAP_1) => sessions.reportSwap(id, signature);
-
-  it("records Ana's swap of the sale's USDC into SOL, and the receipt carries what she received", async () => {
-    const id = await soldSession();
-    w.swaps.set(SWAP_1, swap());
-    const answer = await report(id);
-    expect(answer).toMatchObject({
-      session: { state: "sold", swap: { signature: SWAP_1, mint: SOL, amount: "429000000" } },
-    });
-    const receipt = sessions.receipt(await found(id));
-    expect(receipt).toMatchObject({
-      depositToken: SOL,
-      sale: { amount: "31000000" },
-      swap: { signature: SWAP_1, mint: SOL, amount: "429000000", decimals: 9 },
-    });
-    expect(await report(id)).toHaveProperty("session");
-  });
-
-  it("refuses a swap that is not Ana's, failed, spent other than the whole sale, paid her nothing or has no time", async () => {
-    const id = await soldSession();
-    const cases: [Partial<SwapRead>, string][] = [
-      [{ signers: [BEN] }, "SWAP_NOT_THIS_WALLET"],
-      [{ failed: true }, "SWAP_FAILED"],
-      [{ usdcChange: 0n }, "SWAP_NOT_THE_SALE"],
-      [{ usdcChange: -31_000_001n }, "SWAP_NOT_THE_SALE"],
-      [{ usdcChange: -1_000_000n }, "SWAP_NOT_THE_SALE"],
-      [{ blockTime: null }, "SWAP_UNDATED"],
-      [{ received: 0n }, "SWAP_PAID_NOTHING"],
-      [{ blockTime: T0 / 1000 - 600 }, "SWAP_BEFORE_SALE"],
-    ];
-    for (const [over, code] of cases) {
-      w.swaps.set(SWAP_1, swap(over));
-      expect(await report(id)).toMatchObject({ code });
-    }
-    expect((await read(id)).swap).toBeUndefined();
-  });
-
-  it("places a swap after the sale by slot when the sale's slot is known", async () => {
-    const id = await revealedSession();
-    w.sales.set(SALE_1, sale({ slot: 500n }));
-    await reportSale(id, SALE_1);
-    w.swaps.set(SWAP_1, swap({ slot: 500n }));
-    expect(await report(id)).toMatchObject({ code: "SWAP_BEFORE_SALE" });
-    w.swaps.set(SWAP_1, swap({ slot: 501n }));
-    expect(await report(id)).toHaveProperty("session");
-  });
-
-  it("refuses as a swap a transaction that is another checkout's sale", async () => {
-    const id = await soldSession();
-    const other = await revealedSession("ben-perps", "p2");
-    w.sales.set(SALE_2, sale());
-    await reportSale(other, SALE_2);
-    w.swaps.set(SALE_2, swap());
-    expect(await report(id, SALE_2)).toMatchObject({ code: "SWAP_USED" });
-  });
-
-  it("keeps an amount above the largest signed 64-bit integer, as a token's base units can be", async () => {
-    const id = await soldSession();
-    const huge = 2n ** 64n - 1n;
-    w.swaps.set(SWAP_1, swap({ received: huge }));
-    expect(await report(id)).toHaveProperty("session");
-    const receipt = sessions.receipt(await found(id));
-    expect(receipt).toMatchObject({ swap: { amount: huge.toString() } });
-  });
-
-  it("answers pending while the chain lacks the swap, and records nothing", async () => {
-    const id = await soldSession();
-    expect(await report(id)).toMatchObject({ code: "SWAP_PENDING" });
-    expect((await read(id)).swap).toBeUndefined();
-  });
-
-  it("refuses a swap before the sale, and in an app that names no deposit token", async () => {
-    const id = await revealedSession();
-    w.swaps.set(SWAP_1, swap());
-    expect(await report(id)).toMatchObject({ code: "NOT_SOLD" });
-    const casinoSession = await revealedSession("carla-casino", "p2");
-    w.sales.set(SALE_2, sale());
-    await reportSale(casinoSession, SALE_2);
-    expect(await report(casinoSession)).toMatchObject({ code: "NO_DEPOSIT_TOKEN" });
-  });
-
-  it("counts one swap for one session, and a session's swap once", async () => {
-    const first = await soldSession();
-    w.swaps.set(SWAP_1, swap());
-    await report(first);
-    const other = `${"8".repeat(87)}4`;
-    w.swaps.set(other, swap());
-    expect(await report(first, other)).toMatchObject({ code: "SWAPPED" });
   });
 });
 

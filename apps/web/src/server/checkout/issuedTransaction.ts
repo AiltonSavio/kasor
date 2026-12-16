@@ -212,7 +212,6 @@ function entryFor(found: Entry, store: CheckoutStore) {
 export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "chain" | "swaps">) {
   const { store, now } = deps;
   const used = (signature: string, error: Refusal) => (store.signatureUsed(signature) ? error : undefined);
-  const swapSignatureUsed = (signature: string) => used(signature, swapUsed);
 
   const budget = issueBudget(now);
   const building = new Map<string, Promise<unknown>>();
@@ -564,7 +563,6 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
     acceptSale,
     report,
     settleReported,
-    swapSignatureUsed,
     settle: (s: StoredSession, swap: SwapProof) => settleIssued(s, { swap }),
     settleSale: (s: StoredSession, sale: SaleProof) => settleIssued(s, { sale }),
   };

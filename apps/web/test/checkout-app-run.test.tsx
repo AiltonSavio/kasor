@@ -474,49 +474,6 @@ it("stays on an ended checkout after Back until the Player presses the return bu
     act(() => root.unmount());
   }
 });
-it("requires a wallet check before any swap on a reported sale, including an automatic quote", async () => {
-  const f = setup();
-  f.run.subscribe(() => {});
-  await f.run.sell(facts);
-  f.put({ ...sold, saleReported: true });
-  await f.run.swap(facts);
-  expect(f.log).toEqual([ask]);
-  expect(appScreen(f.run.state(), facts, true)).toMatchObject({ kind: "walletCheck", amount: 31000000n });
-  await f.run.confirmUnswapped(facts);
-  expect(f.log).toEqual([ask, ["POST", `${rootPath}swap-quote`, {}]]);
-  expect(f.tell).not.toHaveBeenCalled();
-});
-it.each([true, false])(
-  "shows the earlier window notice only on a reported sale (%s)",
-  async (saleReported) => {
-    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    const f = setup({ ...sold, saleReported });
-    const host = document.createElement("div"),
-      root = createRoot(host);
-    try {
-      await act(async () => root.render(<AppWindow run={f.run} facts={facts} network="mainnet" />));
-      const button = (text: string) =>
-        Array.from(host.querySelectorAll("button")).find((b) => b.textContent === text);
-      if (saleReported) {
-        expect(host.textContent).toContain("Check your wallet first");
-        expect(host.textContent).toContain(
-          "This Card was sold in an earlier window. If you already swapped the 31.00 USDC there, swapping again will spend 31.00 USDC more.",
-        );
-        expect(button("Back to Ben")).toBeDefined();
-        expect(button("Swap into FROG and deposit")).toBeUndefined();
-        expect(f.log).toEqual([]);
-        await act(async () => button("I have not swapped yet")?.click());
-        expect(f.log).toEqual([["POST", `${rootPath}swap-quote`, {}]]);
-        expect(button("Approve swap")).toBeDefined();
-      } else {
-        expect(host.textContent).not.toContain("Check your wallet first");
-        expect(button("Swap into FROG and deposit")).toBeDefined();
-      }
-    } finally {
-      act(() => root.unmount());
-    }
-  },
-);
 it("discloses two approvals and the exact plain sale before signing a token choice", async () => {
   const f = setup();
   f.refusal.code = "SALE_SWAP_UNFIT";
@@ -580,14 +537,14 @@ it.each(["combined", "swap", "boundary", "after sale"])(
 );
 it("leaves a returned token sale on its ended screen even when the price is missing", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const f = setup({ ...sold, saleReported: true });
+  const f = setup(sold);
   f.ports.returned = () => true;
   const host = document.createElement("div"),
     root = createRoot(host);
   try {
     await act(async () => root.render(<AppWindow run={f.run} facts={{}} network="mainnet" />));
     expect(host.textContent).toContain("Back to Ben");
-    expect(host.textContent).not.toMatch(/Try again|Check your wallet first|Deposit in Ben/);
+    expect(host.textContent).not.toMatch(/Try again|Deposit in Ben/);
     expect(f.tell).not.toHaveBeenCalled();
     expect(f.log).toEqual([]);
   } finally {

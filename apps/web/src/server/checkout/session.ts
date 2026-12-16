@@ -264,7 +264,6 @@ const allowed = {
   reportSold: ["revealed", "kept"],
   swap: ["sold"],
   keepUsdc: ["sold"],
-  reportSwap: ["sold"],
   claim: ["sold"],
   continueInto: ["opened", "abandoned"],
   waiting: ["paid", "revealed"],
@@ -547,7 +546,6 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       packs: s.packs,
       alwaysSell: s.alwaysSell,
       returnUrl: s.returnUrl,
-      ...(s.saleSignature ? { saleReported: s.saleReported } : {}),
       ...paidPart(loaded),
     };
   }
@@ -1048,62 +1046,6 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     }
   }
 
-  /** The window's report of the sale's USDC swapped into the app's deposit token: kept only as the chain shows it. */
-
-  async function reportSwap(
-    id: string,
-    signature: string,
-  ): Promise<
-    Refused | (Done & { session: WindowSession }) | (Pending & { session: WindowSession; error: string })
-  > {
-    const found = await refreshApp(id);
-    if (!found) return refused(NOT_FOUND);
-    const { s, state, purchase } = found;
-    if (s.swap?.signature === signature) return done({ session: windowView(found) });
-    if (s.swap) return refused(SWAPPED);
-    if (!permits("reportSwap", state) || !purchase || s.saleAmount === null || s.endedAt === null)
-      return refused(NOT_SOLD);
-    if (!s.depositToken) return refused(NO_DEPOSIT_TOKEN);
-    if (s.pendingSwap || s.unverifiedSwap)
-      return refused(refusal(409, "SWAP_ISSUED", "This checkout's swap is the one Kasor issued."));
-    const used = transactions.swapSignatureUsed(signature);
-    if (used) return refused(used);
-    const read = await deps.readSwap(signature, { wallet: purchase.wallet, mint: s.depositToken });
-    if (!read)
-      return pending({
-        code: "SWAP_PENDING",
-        error: "The swap is not on chain yet. Report it again in a moment.",
-        session: windowView(found),
-      });
-    const no = (code: string, words: string) => refusal(400, code, words);
-    if (read === "invalid")
-      return refused(no("SWAP_FAILED", "The finalized token balances are inconsistent."));
-    if (read.failed) return refused(no("SWAP_FAILED", "This swap failed on chain."));
-    if (!read.signers.includes(purchase.wallet))
-      return refused(
-        no("SWAP_NOT_THIS_WALLET", "This swap was not signed by the wallet that sold the Card."),
-      );
-    // The window swaps the whole sale, exactly: anything else is another swap of the same wallet.
-    if (-read.usdcChange !== s.saleAmount)
-      return refused(no("SWAP_NOT_THE_SALE", "This swap did not spend the sale's USDC."));
-    if (read.received <= 0n)
-      return refused(no("SWAP_PAID_NOTHING", "This swap paid the wallet none of the token."));
-    if (read.blockTime === null)
-      return refused(
-        no("SWAP_UNDATED", "This swap has no time on chain, so it cannot be placed after the sale."),
-      );
-    if (read.blockTime < s.endedAt / 1000 - CLOCK_SLACK_SECS)
-      return refused(no("SWAP_BEFORE_SALE", "This swap happened before the Card was sold."));
-    if (s.saleSlot !== null && (read.slot == null || read.slot <= s.saleSlot))
-      return refused(no("SWAP_BEFORE_SALE", "This swap happened before the Card was sold."));
-    const swap = { signature, mint: s.depositToken, amount: read.received, decimals: read.decimals };
-    if (!store.swapped(s, swap, now())) {
-      const conflict = transactions.swapSignatureUsed(signature);
-      return conflict ? refused(conflict) : reportSwap(id, signature);
-    }
-    return done({ session: windowView(await refreshAppAfterWrite(id)) });
-  }
-
   /** The paid rips of one app, or of every app, newest first: each with its pack, its Pack Fee and the app's share. */
   async function record(appId?: string): Promise<RipRecord[]> {
     const rows: RipRecord[] = [];
@@ -1300,7 +1242,6 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     sendSale,
     swapQuote,
     sendSwap,
-    reportSwap,
     continueInto,
     refreshWaiting,
     depositToken,
