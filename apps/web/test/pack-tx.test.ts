@@ -62,7 +62,7 @@ describe("the pack transactions Collector Crypt really returned (E1)", () => {
       {},
       /treasury/,
     ],
-    ["an empty treasury list (mainnet before ticket 16)", { treasuries: [] }, {}, /treasury/],
+    ["an empty treasury list", { treasuries: [] }, {}, /treasury/],
     ["another price", {}, { price: 25_000_000 }, /amount/],
     ["another Player", {}, { player: "6Mv4hEyudmHQNSsPwAsgKd2amDwumto6GMjE1iWpgQX8" }, /signer|Player/],
     ["a memo that is not the answer's", {}, { memo: "cc-00000000-0000-4000-8000-000000000000" }, /memo/],
