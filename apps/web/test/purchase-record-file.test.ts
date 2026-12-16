@@ -446,3 +446,18 @@ test("the owner selects exclusive locking before WAL, full sync and the version 
     prepare.mockRestore();
   }
 });
+
+test("a migration after purchase adoption backs up the stamped version one file", () => {
+  purchaseReaderV1(file);
+  edit(paid);
+  openRecordFile({
+    ...purchaseFile,
+    file,
+    network: "devnet",
+    migrations: [...purchaseFile.migrations, (db) => db.exec("CREATE TABLE notes(note TEXT)")],
+  }).db.close();
+  const headers = backups(file, 1).map((path) =>
+    access(path, (db) => db.prepare("PRAGMA application_id").get()?.application_id),
+  );
+  expect(headers.sort()).toEqual([0, 0x4b415344]);
+});

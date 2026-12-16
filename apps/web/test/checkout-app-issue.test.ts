@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { SaleSwapUnfit } from "@/lib/saleSwap";
 import { createCheckoutRoutes } from "@/server/checkout/routes";
+import { saleIssuer } from "@/server/checkout/saleIssue";
 import { createCheckoutSessions, isApp, type SwapRead } from "@/server/checkout/session";
 import {
   CARD,
@@ -9,6 +10,7 @@ import {
   current,
   delivered,
   FROG,
+  KEY,
   OTHER_KEY,
   ok,
   perps,
@@ -583,4 +585,110 @@ it("honors the last choice while a different sale is still building", async () =
   expect(ok(await cash).transaction).not.toBe(first.transaction);
   expect(latest.transaction).not.toBe(first.transaction);
   expect(t.deps.store.get(id)?.issuedSwap?.offer?.transaction).toBe(latest.transaction);
+});
+
+it("checks SOL again before another build and quotes immediately after a top-up", async () => {
+  const t = await setup();
+  const id = await t.paid();
+  t.funds.sol = 0;
+  expect(await t.quote(id)).toMatchObject({ code: "NOT_ENOUGH_SOL" });
+  t.w.now += 1000;
+  expect(await t.quote(id)).toMatchObject({ code: "NOT_ENOUGH_SOL" });
+  expect(t.build).toHaveBeenCalledTimes(1);
+  t.funds.sol = 900000;
+  expect(ok(await t.quote(id)).transaction).toBeTruthy();
+});
+
+it("retries an unavailable SOL read and an expired quote without waiting", async () => {
+  const t = await setup();
+  const id = await t.paid();
+  vi.spyOn(t.deps.swaps ?? expect.fail(), "sol").mockRejectedValueOnce(Error("offline"));
+  expect(await t.quote(id)).toMatchObject({ code: "BALANCE_UNAVAILABLE" });
+  t.funds.life = 0;
+  expect(await t.quote(id)).toMatchObject({ code: "SWAP_EXPIRED" });
+  t.funds.life = 120;
+  expect(ok(await t.quote(id)).transaction).toBeTruthy();
+});
+
+it("matches /sold and claim for an explicit USDC sale with a devnet App deposit token", async () => {
+  const t = await setup();
+  const issued = await t.paid();
+  const reported = await t.paid();
+  const choice = { sellFor: "usdc" };
+  const q = await t.call(issued, "sell-quote", choice);
+  const sent = await t.call(issued, "sell", { signedTransaction: await signAs(t.ana, q.transaction) });
+  const sig = sent.session.salePending;
+  t.land(sig, "sale");
+  t.w.sales.set(
+    SALE_1,
+    sale({ signers: [t.wallet, CC_PAYER], usdcChange: { [t.wallet]: SALE_USDC, [CC_PAYER]: -SALE_USDC } }),
+  );
+  expect((await t.call(reported, "sold", { ...choice, signature: SALE_1 })).status).toBe(200);
+  const receipt = async (id: string) => {
+    const found = await t.read(id);
+    if (!isApp(found)) expect.fail();
+    return t.sessions.receipt(found);
+  };
+  const base = await receipt(reported);
+  expect(base).toMatchObject({ rehearsalPending: true, swap: null });
+  expect(await receipt(issued)).toStrictEqual({
+    ...base,
+    id: issued,
+    sale: { ...base.sale, signature: sig },
+  });
+  for (const id of [issued, reported])
+    expect(await t.call(id, "claim", {}, KEY)).toMatchObject({ status: 409, code: "SWAP_PENDING" });
+});
+
+it("charges concurrent asks once when a revision changes during the build and both reuse the retry", async () => {
+  const t = await setup();
+  const id = await t.paid();
+  const ask = (usdc: boolean) => t.call(id, "sell-quote", { sellFor: usdc ? "usdc" : "token" });
+  expect((await ask(false)).status).toBe(200);
+  const swaps = t.deps.swaps ?? expect.fail();
+  const issue = swaps.issueSale ?? expect.fail();
+  vi.spyOn(swaps, "issueSale").mockImplementationOnce(async (input) => {
+    const result = await issue(input);
+    expect(t.deps.store.discardIssue(t.deps.store.get(id) ?? expect.fail())).toBe(true);
+    return result;
+  });
+  const [a, b] = await Promise.all([ask(true), ask(true)]);
+  expect(a.status).toBe(200);
+  expect(b.transaction).toBe(a.transaction);
+  expect(t.build).toHaveBeenCalledTimes(3);
+  expect((await ask(false)).status).toBe(200);
+  expect((await ask(true)).status).toBe(200);
+  expect(await ask(false)).toMatchObject({ status: 429, code: "SESSION_ISSUE_LIMIT" });
+  expect(t.build).toHaveBeenCalledTimes(5);
+});
+
+it("rechecks the fee payer before repeating a sale that failed simulation", async () => {
+  const t = await setup();
+  const id = await t.paid();
+  const swaps = t.deps.swaps ?? expect.fail();
+  swaps.issueSale = saleIssuer({
+    network: "devnet",
+    sol: swaps.sol,
+    rpc: async <T>(method: string) =>
+      ({
+        value: method === "getFeeForMessage" ? 5000 : { err: t.funds.sol ? null : "InsufficientFundsForFee" },
+      }) as T,
+    buybackQuote: async () => expect.fail(),
+    build: async (input) => {
+      const built = await t.build(input);
+      return {
+        ...built,
+        bytes: built.transaction,
+        lastValidBlockHeight: built.validUntil,
+        sale: SALE_USDC,
+        quoteExpiresAt: t.w.now / 1000 + 120,
+      };
+    },
+  });
+  t.funds.sol = 0;
+  for (let i = 0; i < 5; i++) expect(await t.quote(id)).toMatchObject({ code: "NOT_ENOUGH_SOL" });
+  expect(t.build).toHaveBeenCalledTimes(1);
+  t.funds.sol = 900000;
+  expect(ok(await t.quote(id)).transaction).toBeTruthy();
+  expect(t.build).toHaveBeenCalledTimes(2);
 });
