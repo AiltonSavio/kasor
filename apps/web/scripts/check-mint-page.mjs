@@ -84,6 +84,8 @@ async function visit(mint, width, height) {
     else if (url.pathname === "/api/coins/trending") body = { coins: [] };
     else if (url.pathname === "/api/checkout/pages") body = undefined;
     else if (url.pathname === "/api/checkout/discovery") body = { mostOpened: [] };
+    // The wallet chooser asks whether a dev wallet is set up; this one has none.
+    else if (url.pathname === "/api/dev-wallet" && request.method === "GET") body = { address: null };
     else if (url.pathname.startsWith("/api/packs/"))
       body = { items: [{ address: first, name: "Meadow Card" }] };
     // The shelf reads a token's Packs to check a Rip; a tab that switches tokens reads the other one too.
@@ -159,11 +161,16 @@ try {
     );
     assert.equal(await t.js("document.documentElement.scrollWidth<=innerWidth"), true);
   }
-  const seals = '[...document.querySelectorAll(".pack-face svg path")].map(p=>p.getAttribute("d"))';
+  // Each Pack's mark: the token's logo where it has one, the plain seal (the only filled path) where it has none.
+  const seals =
+    '[...document.querySelectorAll(".pack-face svg")].map((s) => s.querySelector("image")?.getAttribute("href") ?? s.querySelector("path[fill-rule]")?.getAttribute("d") ?? "none")';
   await expectPage(a, 'document.querySelector(".tk-logo")?.naturalWidth>0');
   const art = await a.js(seals);
   assert.equal(new Set(art).size, 1);
-  assert.notEqual(art[0], (await b.js(seals))[0]);
+  assert.match(art[0], /^data:image\/png/, "River's Packs wear its logo");
+  const fallback = await b.js(seals);
+  assert.equal(new Set(fallback).size, 1);
+  assert.match(fallback[0], /^M/, "Forest, with no logo, wears the plain seal");
   console.log("PASS distinct token seal and neutral fallback");
   await a.js('document.querySelector("header a").click()');
   await expectPage(a, '!!document.querySelector("input[type=search]")');
@@ -245,7 +252,15 @@ try {
     await expectPage(t, 'document.body.innerText.includes("Meadow Card")');
     assert.equal(await t.js('document.querySelector("main a.rip")'), null);
     await t.js('document.querySelector("main button.rip").click()');
-    await expectPage(t, 'document.body.innerText.includes("Swap quote expired.")');
+    // Rip opens no checkout here: SOL (River's mint) is refused as a sale destination before any wallet is asked for;
+    // any other token asks for a wallet in place.
+    await expectPage(
+      t,
+      t === a
+        ? 'document.body.innerText.includes("SOL is not offered as a sale destination yet.")'
+        : '[...document.querySelectorAll("dialog[open] button")].some((b) => b.textContent.includes("Try with a demo wallet"))',
+    );
+    assert.equal(await t.js('new URLSearchParams(location.search).get("session")'), null);
     assert.equal(await t.js("location.pathname"), "/");
     await expectPage(
       t,
@@ -256,7 +271,7 @@ try {
         '"))',
     );
     console.log(
-      "PASS details, reload, pulls and the checkout restriction in place",
+      "PASS details, reload, pulls and Rip's refusal or wallet request in place",
       await t.js("innerWidth"),
     );
   }
@@ -302,6 +317,12 @@ try {
         art: box(".pack-page-art"), rip: box(".rip-bar .rip, .rip-bar .sk-btn"),
       };
     })()`;
+    // The server draws the wait with a phone's stage room (globals.css, `.pack-stage`); compare once the page has
+    // measured its own, as it has by the time a Pack can arrive.
+    await expectPage(
+      a,
+      'document.fonts.status === "loaded" && getComputedStyle(document.querySelector(".sk-token-packs .mint-pack")).getPropertyValue("--stage-top") !== ""',
+    );
     await new Promise((resolve) => setTimeout(resolve, 400));
     const waiting = await a.js(parts);
     release();
@@ -321,10 +342,10 @@ try {
   // A token that cannot be read says so and keeps saying so: coming back to the tab asks again without a skeleton.
   tokenDown = true;
   await a.send("Page.reload");
-  await expectPage(a, 'Boolean(document.querySelector(".tk-problem-box"))');
+  await expectPage(a, 'Boolean(document.querySelector(".mint-unavailable"))');
   await a.js(`window.blanked = 0;
     new MutationObserver(() => {
-      if (document.querySelector(".sk-token-packs") || !document.querySelector(".tk-problem-box")) window.blanked += 1;
+      if (document.querySelector(".sk-token-packs") || !document.querySelector(".mint-unavailable")) window.blanked += 1;
     }).observe(document.body, { childList: true, subtree: true })`);
   for (let i = 0; i < 3; i += 1) {
     await a.js('window.dispatchEvent(new Event("visibilitychange"))');

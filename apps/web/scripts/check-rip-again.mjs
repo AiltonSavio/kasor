@@ -1,7 +1,8 @@
 // @ts-check
 // Rip again with a Card, on devnet at phone size: from the reveal of one pack to the second Card and back to the first.
-//   BASE_URL=<a devnet server with the drip and packs> [SHOT_DIR=<folder>] node scripts/check-rip-again.mjs
-// A fresh demo wallet takes one starter drip and rips one $25 One Piece pack. On the revealed Card it presses Borrow,
+//   BASE_URL=<a devnet server with the drip and packs> [MINT=<token, USDC by default>] [SHOT_DIR=<folder>] \
+//     node scripts/check-rip-again.mjs
+// A fresh demo wallet takes one starter drip and rips one $25 One Piece pack on a token's page. On the revealed Card it presses Borrow,
 // picks Rip again, and rips the pack the sheet offers first. The run must land on the second Card, which carries no
 // Loan (Borrow and Sell, no Repay); Your Cards must show the two as one run; then the first Card's Repay must return it
 // while the second stays held. It prints the purchase, Borrow, second purchase and repayment explorer links. Spends
@@ -20,11 +21,14 @@ import {
   sleep,
   startChromium,
 } from "./cdp.mjs";
+import { readPackTargets } from "./token-pack-targets.mjs";
 
 const origin = new URL(requireBaseUrl(process.env.BASE_URL)).origin;
 const shots = process.env.SHOT_DIR;
 if (shots) mkdirSync(shots, { recursive: true });
 const SLOW = 180_000;
+const { purchase: onePiece } = await readPackTargets(origin);
+assert(onePiece, "Need a $25 Pack on sale for the token");
 
 const chromium = await startChromium({ name: "rip-again" });
 try {
@@ -72,7 +76,7 @@ try {
   };
   const text = () => tab.js("document.querySelector('main')?.innerText ?? document.body.innerText");
 
-  await tab.send("Page.navigate", { url: new URL("/?c=onepiece", origin).href });
+  await tab.send("Page.navigate", { url: origin + onePiece });
   await wait("document.readyState === 'complete' && location.pathname === '/'", "the pack screen");
   if (!keyFile) {
     await pressButton("Connect wallet");

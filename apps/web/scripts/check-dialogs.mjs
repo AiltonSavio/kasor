@@ -148,9 +148,11 @@ await send("Page.enable");
 await send("Runtime.enable");
 await send("Log.enable");
 /**
+ * `actions` is the screen's action bar, which an open info box must stay clear of; `null` for a screen without one.
  * @param {string} screen
  * @param {string} path
  * @param {string} viewport
+ * @param {{ actions?: string | null, nearBar?: boolean, expectBelow?: boolean }} [options]
  */
 async function checkInfoBoxes(
   screen,
@@ -163,7 +165,7 @@ async function checkInfoBoxes(
   const ready = [
     `location.pathname === ${JSON.stringify(path)}`,
     hydrated(".info-btn"),
-    `!!document.querySelector("${actions} button")`,
+    actions ? `!!document.querySelector("${actions} button")` : "true",
   ];
   if (screen === "perps") ready.push('!!document.getElementById("ticket-email-note")');
   if (!(await must(`${tag} has info buttons and actions`, ready.join(" && ")))) return;
@@ -197,11 +199,11 @@ async function checkInfoBoxes(
     const result = await js(`(() => {
       const pop = ${box};
       const r = pop.getBoundingClientRect(), b = ${trigger}.getBoundingClientRect();
-      const bar = document.querySelector("${actions}").getBoundingClientRect();
+      const bar = ${actions ? `document.querySelector("${actions}").getBoundingClientRect()` : "null"};
       const above = r.bottom <= b.top;
       return {
         fits: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight,
-        clear: r.bottom <= bar.top || r.top >= bar.bottom || r.right <= bar.left || r.left >= bar.right,
+        clear: !bar || r.bottom <= bar.top || r.top >= bar.bottom || r.right <= bar.left || r.left >= bar.right,
         readable: [r.top + 8, r.bottom - 8].every(y =>
           [r.left + 12, r.right - 12].every(x => pop.contains(document.elementFromPoint(x, y)))),
         below: r.top >= b.bottom,
@@ -240,7 +242,8 @@ for (const [width, height] of [
   });
   const viewport = `${width}x${height}`;
   await checkInfoBoxes("perps", "/dev/screens/ticket", viewport, { nearBar: true });
-  await checkInfoBoxes("card", "/dev/screens/owned", viewport, { expectBelow: true });
+  // The Card's choices stand in the page, with no action bar to keep clear of (the Card's screen laid out as its sales).
+  await checkInfoBoxes("card", "/dev/screens/owned", viewport, { actions: null, expectBelow: true });
   await checkInfoBoxes("loan", "/dev/forfeit/live", viewport, { actions: ".loan-summary .action-bar" });
   await checkInfoBoxes("loan-overdue", "/dev/forfeit/overdue", viewport, {
     actions: ".loan-summary .action-bar",
@@ -259,7 +262,11 @@ async function checkDialog(tag, opener, mobile) {
   const opened = await waitFor(`document.querySelectorAll("dialog[open]").length === 1`);
   check(`${tag}: opens as one modal dialog`, opened);
   if (!opened) return;
-  await sleep(500);
+  // A phone's sheet slides up: measure where it comes to rest.
+  await js(
+    `Promise.all(document.querySelector("dialog[open]").getAnimations().map((a) => a.finished)).then(() => true)`,
+  );
+  await sleep(200);
   const st = JSON.parse(
     await js(`(() => { const d = document.querySelector("dialog[open]"); const r = d.getBoundingClientRect(); const b = d.querySelector(".dialog-body");
       return JSON.stringify({ top: r.top, bottom: r.bottom, left: r.left, right: r.right, vh: innerHeight, vw: innerWidth, modal: d.matches(":modal"), inside: d.contains(document.activeElement), htmlOverflow: getComputedStyle(document.documentElement).overflow, bodyScrolls: b.scrollHeight > b.clientHeight, label: d.getAttribute("aria-label") }); })()`),
@@ -414,11 +421,18 @@ for (const [w, h, mobile, label] of /** @type {const} */ ([
   )
     continue;
   await js("document.fonts.ready.then(() => true)");
+  // The finder shows itself after FINDER_WAIT_MS even when the trends are late; a late trend strip then pushes the
+  // search down. Let it arrive first, so a move seen while the dialog is open is the dialog's.
+  await waitFor(`!!document.querySelector(".tk-strip")`, 20000);
   for (const [name, opener] of Object.entries(OPENERS)) await checkDialog(`${label} ${name}`, opener, mobile);
 }
 
-const BORROW_CHOICE = 'b.querySelector(".guide-choice-title")?.textContent === "Borrow against a Card"';
-const GUIDE_COUNTER = `document.querySelector("dialog[open] .visually-hidden[aria-live]")?.textContent?.match(/^Step \\d of 6/)?.[0] ?? null`;
+// The home page offers only Rip, so its overview holds the token story and Rip (guideChoices); the token story is the
+// longer of the two.
+const STORY_CHOICE = 'b.querySelector(".guide-choice-title")?.textContent === "Packs for your token"';
+const GUIDE_COUNTER = `document.querySelector("dialog[open] .visually-hidden[aria-live]")?.textContent?.match(/^Step \\d+ of \\d+/)?.[0] ?? null`;
+/** @param {string | null} counter */
+const stepsIn = (counter) => Number(counter?.split(" of ")[1] ?? 0);
 for (const [w, h, mobile, label] of /** @type {const} */ ([
   [1440, 900, false, "1440x900"],
   [390, 844, true, "390x844"],
@@ -450,23 +464,29 @@ for (const [w, h, mobile, label] of /** @type {const} */ ([
     full.w >= full.vw - 20 && full.h >= full.vh - 1,
     `${Math.round(full.w)}x${Math.round(full.h)} in ${full.vw}x${full.vh}`,
   );
-  await js(`[...document.querySelectorAll("dialog[open] button")].find(b => ${BORROW_CHOICE})?.click()`);
-  if (!(await must(`${label} guide: Borrow opens from the overview`, `(${GUIDE_COUNTER}) === "Step 1 of 6"`)))
+  await js(`[...document.querySelectorAll("dialog[open] button")].find(b => ${STORY_CHOICE})?.click()`);
+  if (
+    !(await must(
+      `${label} guide: Packs for your token opens from the overview`,
+      `(${GUIDE_COUNTER})?.startsWith("Step 1 of ")`,
+    ))
+  )
     continue;
-  let allSteps = true;
+  const steps = stepsIn(await js(GUIDE_COUNTER));
+  let allSteps = steps >= 2;
   let skipEverywhere = true;
-  for (let i = 1; i <= 6; i++) {
+  for (let i = 1; i <= steps; i++) {
     const st = JSON.parse(
       await js(
         `JSON.stringify({ counter: ${GUIDE_COUNTER}, skip: !!document.querySelector('dialog[open] .story-x'), top: document.querySelector("dialog[open]").getBoundingClientRect().top, bottom: document.querySelector("dialog[open]").getBoundingClientRect().bottom, vh: innerHeight, scrolls: (() => { const b = document.querySelector("dialog[open] .story-body"); return b.scrollHeight > b.clientHeight + 1; })() })`,
       ),
     );
-    allSteps &&= st.counter === `Step ${i} of 6` && st.bottom <= st.vh + 0.5 && st.top >= 0;
+    allSteps &&= st.counter === `Step ${i} of ${steps}` && st.bottom <= st.vh + 0.5 && st.top >= 0;
     skipEverywhere &&= st.skip;
-    if (i === 3) await shot(`guide-step-3-${label}.png`);
-    if (i < 6) await js(`document.querySelector("dialog[open] .story-next").click()`);
+    if (i === 2) await shot(`guide-step-2-${label}.png`);
+    if (i < steps) await js(`document.querySelector("dialog[open] .story-next").click()`);
   }
-  check(`${label} guide: six steps with a counter, each inside the window`, allSteps);
+  check(`${label} guide: ${steps} steps with a counter, each inside the window`, allSteps);
   check(`${label} guide: the X is on every step`, skipEverywhere);
   await js(`document.querySelector("dialog[open] .story-x").click()`);
   check(
@@ -523,19 +543,20 @@ for (const [w, h, mobile, label] of /** @type {const} */ ([
   }
   if (touchOpened) {
     check(
-      "390x844 guide: tap Borrow in the overview",
-      (await tap(BORROW_CHOICE)) && (await waitFor(`(${GUIDE_COUNTER}) === "Step 1 of 6"`)),
+      "390x844 guide: tap Packs for your token in the overview",
+      (await tap(STORY_CHOICE)) && (await waitFor(`(${GUIDE_COUNTER})?.startsWith("Step 1 of ")`)),
     );
+    const steps = stepsIn(await counter());
     await tap(`b.textContent === "Next"`);
     check(
       "390x844 guide, real touch: a tap on Next goes to step 2",
-      (await counter()) === "Step 2 of 6",
+      (await counter()) === `Step 2 of ${steps}`,
       String(await counter()),
     );
     await tap(`b.getAttribute("aria-label") === "Back"`);
     check(
       "390x844 guide, real touch: a tap on Back returns to step 1",
-      (await counter()) === "Step 1 of 6",
+      (await counter()) === `Step 1 of ${steps}`,
       String(await counter()),
     );
     await tap(`b.getAttribute("aria-label") === "Close"`);
@@ -561,6 +582,10 @@ await send("Emulation.setDeviceMetricsOverride", {
   deviceScaleFactor: 1,
   mobile: false,
 });
+// The guide above preloads its next step's picture; Chrome warns a few seconds later when it went unused, which can
+// land after the next navigation. Let the last page's warnings arrive before the first clean load is judged.
+await send("Page.navigate", { url: "about:blank" });
+await sleep(4000);
 for (const [name, path] of cleanScreens) {
   consoleErrors.length = 0;
   await send("Page.navigate", { url: `${BASE}${path}` });

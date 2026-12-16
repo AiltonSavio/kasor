@@ -174,11 +174,13 @@ try {
         words.every((w) => text.includes(w)),
         `${at} ${name}: the sold screen shows ${words.join(", ")}`,
       );
+      // The sold screen is a page, not a sheet: a phone scrolls to its last action (the approved pictures in
+      // ui-baselines show it below the fold), which must then stand clear of the tab bar and take the press.
       check(
         await tab.js(
-          `(() => { const b = [...document.querySelectorAll(".sold-swap button,.sold-next")].at(-1).getBoundingClientRect(); return b.bottom <= innerHeight && b.top >= 0; })()`,
+          `(() => { const b = [...document.querySelectorAll(".sold-swap button,.sold-next")].at(-1); b.scrollIntoView({ block: "center", behavior: "instant" }); const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.top >= 0 && r.bottom <= ${floor} && !!hit && b.contains(hit); })()`,
         ),
-        `${at} ${name}: the last action is on screen`,
+        `${at} ${name}: the last action scrolls into view clear of the tab bar`,
       );
     }
 

@@ -1,6 +1,6 @@
 // @ts-check
-// BASE_URL=<url> RECORD=<file.mp4> node scripts/record-returning-cards.mjs
-// A returning Player opens Your Cards: a throwaway demo wallet rips a $25 devnet pack and opens Your Cards
+// BASE_URL=<url> [MINT=<token, USDC by default>] RECORD=<file.mp4> node scripts/record-returning-cards.mjs
+// A returning Player opens Your Cards: a throwaway demo wallet rips a $25 devnet pack on a token's page and opens Your Cards
 // once, the tab is closed, and a new tab opens Your Cards again, recorded at 390 x 844. Prints when the Cards were drawn
 // from the copy saved on the last visit and when this visit's read replaced it; fails past 300 ms and 3 s.
 import assert from "node:assert/strict";
@@ -13,13 +13,16 @@ import {
   startChromium,
   startVideo,
 } from "./cdp.mjs";
+import { readPackTargets } from "./token-pack-targets.mjs";
 
 const origin = new URL(requireBaseUrl(process.env.BASE_URL)).origin;
 const RECORD = process.env.RECORD;
+const { purchase } = await readPackTargets(origin);
+assert(purchase, "Need a $25 Pack on sale for the token");
 const browser = await startChromium({ name: "record-returning-cards" });
 try {
   const first = await phoneTab(browser, { deviceScaleFactor: 2 });
-  await first.send("Page.navigate", { url: `${origin}/?c=onepiece` });
+  await first.send("Page.navigate", { url: origin + purchase });
   await connectDemoWallet(first);
   await press(first, "Rip · $25");
   assert(await first.waitFor("location.pathname.startsWith('/cards/')", 90000), "The pack purchase failed");
