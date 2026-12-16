@@ -313,3 +313,19 @@
 .mint-store .tk-stage > .tk-credit {
   margin: 8px auto 0;
 }
+
+/* The studio's preview fills its device screen, so a page with no Pack shows its line in the middle. */
+.mint-store[data-preview] {
+  display: flex;
+  flex-direction: column;
+  min-height: var(--screen-h);
+}
+
+.mint-store[data-preview] > .tk-stage {
+  flex: 1;
+}
+
+.mint-store .tk-stage > .tk-preview-empty {
+  margin-block: auto;
+  text-align: center;
+}
