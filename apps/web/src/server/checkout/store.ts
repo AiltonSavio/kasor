@@ -501,22 +501,20 @@ CREATE INDEX sessions_by_app ON sessions (app, created_at);
 const V5 = SESSIONS_TABLE("sessions", V5_FEE) + V3_REST + TO_V4 + V5_PURCHASES;
 
 const V6 = V5 + TO_V6;
-const hasLook = (db: DatabaseSync) =>
-  !!db.prepare("SELECT 1 FROM pragma_table_xinfo('sessions') WHERE name='look'").get();
 
-function validateCheckout(db: DatabaseSync, version: number) {
+export function validateCheckout(db: DatabaseSync, version: number) {
   if (version === 3 || version === 4) {
     // The releases that created v3 and v4 put the fee condition in the public-session CHECK.
     const rest = V3_REST + (version === 4 ? TO_V4 : "");
     const released = SESSIONS_TABLE("sessions", "", "AND pack_fee_bps IS NULL ");
     if (matchesSchema(db, released + rest, SESSIONS_TABLE("sessions", V3_FEE) + rest)) return;
-  } else if (version === 5) {
-    // A header rollback for the v5 reader leaves the look tables and their data in place.
-    if (matchesSchema(db, V5, V6)) return;
-  } else if (version === 6) {
-    // Main shipped looks at v6. The deepening branch stamped v5's tables at the same version.
-    if (matchesSchema(db, V6) || (applicationId(db) && matchesSchema(db, V5))) return;
-  } else if (matchesSchema(db, version === 1 ? V1 : V1 + TO_V2)) {
+  } else if (version === 6 || version === 7) {
+    if (matchesSchema(db, V6)) return;
+    if (version === 6 && applicationId(db) && matchesSchema(db, V5))
+      throw new Error(
+        "The checkout file is the developer branch's stamped version 6 with version 5 tables. This build cannot migrate it.",
+      );
+  } else if (matchesSchema(db, version === 1 ? V1 : version === 2 ? V1 + TO_V2 : V5)) {
     // Check before enabling WAL as well as inside the migration transaction.
     if (version === 2) checkSignatures(db);
     return;
@@ -561,18 +559,10 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
       migrateToV3,
       (db) => db.exec(TO_V4),
       migrateToV5,
-      (db) => {
-        if (!hasLook(db)) db.exec(TO_V6);
-      },
+      (db) => db.exec(TO_V6),
+      stamp,
     ],
-    completeVersion: {
-      version: 6,
-      step: (db) => {
-        if (!hasLook(db)) return (db) => db.exec(TO_V6);
-        return applicationId(db) ? undefined : stamp;
-      },
-    },
-    otherNetwork: networkGuard("checkout", "sessions", 6, { allowUnstamped: 6 }),
+    otherNetwork: networkGuard("checkout", "sessions", 7),
   });
 
   const get = (id: string) => {

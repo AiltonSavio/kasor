@@ -435,7 +435,7 @@ describe("a version 3 checkout file", () => {
     landed(signature);
     expect(await read(id)).toMatchObject({ state: "sold", swap: { signature } });
     const after = new DatabaseSync(file);
-    expect(after.prepare("PRAGMA user_version").get()).toEqual({ user_version: 6 });
+    expect(after.prepare("PRAGMA user_version").get()).toEqual({ user_version: 7 });
     expect(after.prepare("SELECT role FROM chain_signatures WHERE signature = ?").all(signature)).toEqual([
       { role: "sale" },
     ]);
@@ -444,12 +444,12 @@ describe("a version 3 checkout file", () => {
 });
 
 it("is refused by a file from a newer version", () => {
-  const file = join(dir, "v7.sqlite");
+  const file = join(dir, "v8.sqlite");
   openCheckoutStore({ file, network: "devnet" }).close();
   const db = new DatabaseSync(file);
-  db.exec("PRAGMA user_version = 7;");
+  db.exec("PRAGMA user_version = 8;");
   db.close();
-  expect(() => openCheckoutStore({ file, network: "devnet" })).toThrow("schema 7; this build reads 6");
+  expect(() => openCheckoutStore({ file, network: "devnet" })).toThrow("schema 8; this build reads 7");
 });
 
 it("sells a kept Card when the signed sale and swap still match its purchase", async () => {

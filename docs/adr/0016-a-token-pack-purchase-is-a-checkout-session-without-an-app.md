@@ -63,7 +63,7 @@ The preceding build cannot settle an issued sale for USDC alone. Keep the curren
 1. Stop new issues at ingress by blocking `POST` to `sell-quote` and `swap-quote` for every checkout. Also block `sell` and `swap` submissions so outstanding unsigned offers cannot become pending. Let in-flight requests finish. Keep session reads open.
 2. From `apps/web` run `pnpm exec tsx scripts/checkout-pending.ts <checkout.sqlite>` against the live checkout file. The script opens SQLite read-only. It lists session ids, transaction kinds and signatures, with exit 2 while anything is pending. An error is not clearance.
 3. Refresh each listed session through `GET /api/checkout/sessions/<id>` on the current origin. Refresh drives reconciliation and may resend stored bytes. A revoked App can return 404 even when reconciliation ran. Repeat the read-only check until no issued sale is on its way, including both `sale` and `sale-with-swap`. Drain standalone swaps too for an empty list and exit 0. Investigate unresolved attempts before proceeding.
-4. With submissions still blocked, roll back the origin using the same checkout file. Restore traffic once the preceding build is running. Keep the live records, including any unverified landings awaiting review.
+4. With submissions still blocked, follow [Network stamps and checkout rollback](#network-stamps-and-checkout-rollback) before starting the previous origin. Restore traffic once the preceding build is running. Keep the live records, including any unverified landings awaiting review.
 
 **Stronger proof for a swap.** It must land in a later slot than the sale; a session sold before ADR 0016 has no sale slot and keeps ADR 0015's block-time rule. It must spend exactly the sale's USDC from the wallet and pay that wallet the destination mint.
 
@@ -141,23 +141,30 @@ visits and reservations. Keep the original databases together. No rows need migr
 
 ## Network stamps and checkout rollback
 
-Checkout version 6 and creator pages version 1 store the network in SQLite's
-`application_id` header (KASD for devnet, KASM for mainnet). Before adoption the
-schema must match its version and every session or page must belong to the
-opening server's network. An empty file takes that server's network. A matching
-stamp is accepted at the stamp step. A mixed file is refused on both networks.
+Checkout version 6 adds the App's look, its images and the trigger that fixes the
+session's terms. Version 7 keeps those tables and stores the network in SQLite's
+`application_id` header (KASD for devnet, KASM for mainnet). Creator pages do this
+at version 1. Before adoption the schema must match its version and every row must
+belong to the opening server's network. An empty unstamped file takes that server's
+network. A foreign stamp or mixed rows prevent opening the file.
 
 Each migration takes a verified snapshot at `<file>.vN.<UTC timestamp>.bak`.
-For a rollback from checkout v6 to v5, stop the server. Run this transaction
-on the current checkout file, then start the old build.
+The v6 snapshot precedes the network stamp. The developer branch's stamped v6
+with v5 tables is incompatible and the server refuses it without migration.
+
+To return to main's version 6, [drain issued transactions](#rolling-back-issued-app-transactions)
+through step 3, stop the origin and back up the live files together. Run this
+statement by hand on the current checkout database before starting main.
 
 ```sql
-BEGIN IMMEDIATE;
-PRAGMA user_version = 5;
-PRAGMA application_id = 0;
-COMMIT;
+PRAGMA user_version = 6;
 ```
 
-Keep the current sessions. Restoring the v5 snapshot would lose writes since
-the upgrade. The next v6 start takes another snapshot and stamps the file again.
+Leave `application_id` intact. Main ignores it, so verify the configured network
+before restarting. This keeps the current sessions and looks. The next version 7
+start checks the stamp and rows and takes a new version 6 snapshot.
+
+To return to code predating looks, restore the version 5 backup. Changing the
+header to 5 leaves incompatible tables. The backup omits subsequent writes,
+so preserve the live files and reconcile later activity before restoring traffic.
 The creator page tables are unchanged and the old page reader ignores the header.

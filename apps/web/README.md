@@ -318,6 +318,13 @@ on the fixture `/dev/screens/yours-load` (the real screen, the reads arriving la
 
 Other apps open Kasor's window to let their players deposit with a Pack ([ADR 0015](../../docs/adr/0015-pack-checkout-ends-on-a-sale-read-from-the-chain.md), the package in [`packages/checkout`](../../packages/checkout)). The server runs it only with `CHECKOUT_DB_FILE` (the sessions) and `CHECKOUT_APPS_FILE` (the registry), beside `PURCHASE_DB_FILE`. Register an app with `pnpm exec tsx scripts/checkout-app.ts <registry> <entry.json> > <key file>`; the key prints once.
 
+Checkout file version 6 stores the App's look. Version 7 adds the network stamp after a backup.
+To roll back to main, [drain pending transactions](../../docs/adr/0016-a-token-pack-purchase-is-a-checkout-session-without-an-app.md#rolling-back-issued-app-transactions),
+stop the origin, back up the live files and run `PRAGMA user_version = 6;` by hand on the checkout file.
+Main ignores the stamp. Leave it in place and verify the network before restarting.
+Earlier code requires the [version 5 backup](../../docs/adr/0016-a-token-pack-purchase-is-a-checkout-session-without-an-app.md#network-stamps-and-checkout-rollback).
+Preserve and reconcile writes made after that snapshot.
+
 - `/developers/checkout` is the guide, `/developers/checkout.md` its Markdown for coding agents and `/llms.txt` the index; each names the host it is read from. The package's source is served at `/developers/checkout/package/<file>` from `src/lib/developers/packageSource.ts`: after changing `packages/checkout/src`, rerun `pnpm exec tsx scripts/checkout-package-source.ts` (a test fails until then).
 - `/developers/checkout/demo` is a pretend app on Kasor's own site. Register `scripts/checkout-demo-app.json` and give the server its key as `CHECKOUT_DEMO_KEY` (its id as `CHECKOUT_DEMO_APP` if not `kasor-demo`); its server half is `src/server/checkout/demo.ts`.
 - The App share: `KASOR_URL=<the running server> CHECKOUT_RECORD_KEY=<key> pnpm exec tsx scripts/checkout-fees.ts [--app <id>] [--from <date>] [--to <date>]` lists the paid rips and what each app is owed, then every paid, delivered pack reserved from a published token page and what each page's owner is owed, by owner and page. Either share is half the Pack Fee in two parts: half of it for the rip, half once the Card is sold through the checkout (`--owner <wallet>` for one). The server answers it only when started with the same `CHECKOUT_RECORD_KEY`. An owner sees the same sum as "Earned" on Your tokens (ADR 0018).

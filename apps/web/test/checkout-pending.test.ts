@@ -1,8 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { pendingIssues } from "../scripts/checkout-pending";
 import { ANA, FROG, publicWorld, T0 } from "./helpers/checkout";
+import { loadMainCheckout } from "./helpers/lastReaderBeforeStamp";
 
 it("lists only pending issued transactions in a live checkout file without changing its contents", () => {
   const { dir, depsOf } = publicWorld();
@@ -80,4 +82,17 @@ it("lists a pending App sale and clears it when the sale settles", () => {
   ).toBe(true);
   expect(pendingIssues(file)).toEqual([]);
   store.close();
+});
+
+it("reads main's v6 without migrating and refuses a future version instead of reporting clearance", () => {
+  const { dir } = publicWorld();
+  const file = join(dir, "main.sqlite");
+  loadMainCheckout(file);
+  const before = readFileSync(file);
+  expect(pendingIssues(file)).toContainEqual(expect.objectContaining({ signature: "pending" }));
+  expect(readFileSync(file).equals(before)).toBe(true);
+  const db = new DatabaseSync(file);
+  db.exec("PRAGMA user_version = 8");
+  db.close();
+  expect(() => pendingIssues(file)).toThrow(/schema 8/);
 });

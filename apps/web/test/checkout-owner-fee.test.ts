@@ -367,7 +367,7 @@ describe("a version 4 checkout file opened by version 5", () => {
     expect((await routes.ownerRecord()).map((r) => [r.owner, r.share])).toEqual([[BEN, "250000"]]);
     store.close();
     const after = new DatabaseSync(file);
-    expect(after.prepare("PRAGMA user_version").get()).toEqual({ user_version: 6 });
+    expect(after.prepare("PRAGMA user_version").get()).toEqual({ user_version: 7 });
     expect(
       after.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name").all(),
     ).toEqual(

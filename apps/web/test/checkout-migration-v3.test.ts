@@ -244,7 +244,7 @@ describe("a checkout file from before looks", () => {
     store.close();
     backup(file, 5);
     const db = new DatabaseSync(file);
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 6 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 7 });
     expect(() =>
       db.prepare("UPDATE sessions SET look = ? WHERE id = ?").run('{"reveal":"none"}', id("a")),
     ).toThrow(/keeps what it was opened with/);

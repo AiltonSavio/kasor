@@ -1,9 +1,15 @@
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 
+import { validateCheckout } from "../src/server/checkout/store";
+
 export function pendingIssues(file: string) {
   const db = new DatabaseSync(file, { readOnly: true });
   try {
+    // Inspect the live file without upgrading it, including during rollback to main.
+    const version = Number(db.prepare("PRAGMA user_version").get()?.user_version);
+    if (version < 3 || version > 7) throw Error(`Cannot check pending issues in checkout schema ${version}`);
+    validateCheckout(db, version);
     return db
       .prepare(`SELECT id AS session,
  CASE WHEN json_extract(swap_issued, '$.sale.usdcOnly') = 1 THEN 'sale'

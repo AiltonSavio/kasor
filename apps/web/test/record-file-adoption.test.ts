@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Network } from "@/lib/config";
 import { openCheckoutStore } from "@/server/checkout/store";
 import { openCommunity } from "@/server/tokenPack/community";
-import { lastReaderBeforeStamp } from "./helpers/lastReaderBeforeStamp";
+import { lastReaderBeforeStamp, loadMainCheckout } from "./helpers/lastReaderBeforeStamp";
 import { backup, backups, loadFixture } from "./helpers/recordBackups";
 
 let dir: string;
@@ -19,6 +19,7 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true }));
 
 function load(name: string) {
+  if (name === "checkout-v6") return loadMainCheckout(file);
   loadFixture(file, name);
 }
 function inspect<T>(path: string, read: (db: DatabaseSync) => T) {
@@ -78,7 +79,7 @@ test.each(["1", "2", "3", "4", "5", "5-from-v3"])(
     } finally {
       store.close();
     }
-    expect(version(file)).toBe(6);
+    expect(version(file)).toBe(7);
     expect(rows(file, "sessions")).toMatchObject(before);
     if (from <= 2) {
       expect(rows(file, "sessions")).toEqual(
@@ -132,7 +133,7 @@ test.each(["1", "2", "3", "4", "5", "5-from-v3"])(
       expect(rows(file, "session_purchases")).toMatchObject(bindings);
       expect(rows(file, "chain_signatures")).toEqual(signatures);
     }
-    for (let v = from; v <= 5; v++) {
+    for (let v = from; v <= 6; v++) {
       const copy = backup(file, v);
       expect(stamp(copy)).toBe(0);
       expect(version(copy)).toBe(v);
@@ -140,10 +141,16 @@ test.each(["1", "2", "3", "4", "5", "5-from-v3"])(
     }
     const fresh = join(dir, "fresh");
     openCheckoutStore({ file: fresh, network: "devnet" }).close();
+    expect(version(fresh)).toBe(7);
+    expect(stamp(fresh)).toBe(1262572356);
+    expect(stamp(file)).toBe(stamp(fresh));
     expect(shape(file)).toEqual(shape(fresh));
     const copies = () => readdirSync(dir).filter((name) => name.endsWith(".bak"));
     const files = copies();
+    expect(files).toHaveLength(7 - from);
+    const migrated = readFileSync(file);
     checkout("devnet");
+    expect(readFileSync(file).equals(migrated)).toBe(true);
     expect(copies()).toEqual(files);
     refused(() => checkout("mainnet"), /checkout file holds devnet/);
   },
@@ -180,7 +187,7 @@ test.each([
 });
 
 for (const [name, open, fixture, latest] of [
-  ["checkout", checkout, "checkout-v5", 6],
+  ["checkout", checkout, "checkout-v6", 7],
   ["creator page", pages, "creator-pages-v0", 1],
 ] as const) {
   test(`${name} refuses an unknown application_id without changing the file`, () => {
@@ -284,7 +291,7 @@ function shape(path: string) {
   );
 }
 
-test.each([1, 2, 3, 4, 5])("checkout v%i refuses schema drift before enabling WAL", (v) => {
+test.each([1, 2, 3, 4, 5, 6])("checkout v%i refuses schema drift before enabling WAL", (v) => {
   load(`checkout-v${v}`);
   edit("PRAGMA journal_mode=DELETE; DROP INDEX one_session_per_purchase");
   refused(() => checkout("devnet"), `checkout file has an unknown schema at version ${v}`);
@@ -311,24 +318,24 @@ test("rolling back the stamp keeps new sessions and taking the step again preser
   );
   store.close();
   const withLooks = shape(file);
-  const first = backup(file, 5);
+  const first = backup(file, 6);
   const bytes = readFileSync(first);
-  expect(() => lastReaderBeforeStamp({ file })).toThrow("checkout file has schema 6, not 5");
-  edit("BEGIN IMMEDIATE; PRAGMA user_version = 5; PRAGMA application_id = 0; COMMIT;");
+  expect(() => lastReaderBeforeStamp({ file })).toThrow("checkout file has schema 7, not 6");
+  edit("PRAGMA user_version = 6;");
   expect(lastReaderBeforeStamp({ file })).toContainEqual(
     expect.objectContaining({ id: "after", app: "app" }),
   );
 
-  expect(version(file)).toBe(5);
+  expect(version(file)).toBe(6);
   expect(shape(file)).toEqual(withLooks);
-  expect(stamp(file)).toBe(0);
+  expect(stamp(file)).toBe(1262572356);
   const again = openCheckoutStore({ file, network: "devnet" });
   expect(again.get("after")).toMatchObject({ app: "app" });
   again.close();
-  expect(version(file)).toBe(6);
+  expect(version(file)).toBe(7);
   expect(readFileSync(first).equals(bytes)).toBe(true);
   expect(
-    backups(file, 5)
+    backups(file, 6)
       .map((path) => rows(path, "sessions").length)
       .sort(),
   ).toEqual([2, 3]);
@@ -362,9 +369,9 @@ test("an unstamped checkout in DELETE mode migrates and opens in WAL mode", () =
 
 test("a foreign stamp is refused even at the stamp step", () => {
   checkout("mainnet");
-  edit("PRAGMA journal_mode=DELETE; PRAGMA user_version=5");
+  edit("PRAGMA journal_mode=DELETE; PRAGMA user_version=6");
   refused(() => checkout("devnet"), "checkout file holds mainnet");
-  expect(backups(file, 5)).toEqual([]);
+  expect(backups(file, 6)).toEqual([]);
 });
 
 test("a conflicting v2 signature is refused before any change of journal mode", () => {
@@ -409,46 +416,68 @@ test("refusing an interrupted WAL leaves the database, WAL and shared memory byt
   }
 });
 
-test("the stamped branch v6 gains looks once, preserving its network and existing sessions", () => {
+test("refuses the developer branch's stamped v6 with v5 tables untouched", () => {
   load("checkout-v5");
   edit("PRAGMA user_version = 6; PRAGMA application_id = 1262572356");
-  const before = rows(file, "sessions");
-  refused(() => checkout("mainnet"), /checkout file holds devnet/);
-  checkout("devnet");
-  expect(rows(file, "sessions")).toEqual(before.map((row) => ({ ...row, look: null })));
-  expect(version(file)).toBe(6);
-  expect(stamp(file)).toBe(1262572356);
-  checkout("devnet");
-  expect(rows(backup(file, 6), "sessions")).toEqual(before);
+  refused(() => checkout("devnet"), /stamped.*version 6.*version 5 tables/i);
+  expect(backups(file, 6)).toEqual([]);
 });
 
-test("main's unstamped v6 gains the network header once and keeps the App's look and image", () => {
-  const store = openCheckoutStore({ file, network: "devnet" });
+test("a version 5 header over the look tables is not a version 5 backup", () => {
+  loadMainCheckout(file);
+  edit("PRAGMA user_version = 5");
+  refused(() => checkout("devnet"), /unknown schema at version 5/);
+  expect(backups(file, 5)).toEqual([]);
+});
+
+test("version 7 requires its network stamp", () => {
+  loadMainCheckout(file);
+  edit("PRAGMA user_version = 7");
+  refused(() => checkout("devnet"), /lacks its network stamp/);
+});
+
+test("main's v6 gains only a stamp and version after a backup, keeping the App's look and image", () => {
+  loadMainCheckout(file);
   const look = {
     colors: { accent: "#bbbbbb", text: "#ffffff", background: "#000000" },
     ribbon: "hide",
     reveal: "none",
     packImage: "hash",
-  } as const;
-  store.open(
-    { id: "one", app: "ben", returnUrl: "url", reference: null, packs: [], depositToken: null, look },
-    123,
-    [{ hash: "hash", data: "image" }],
-  );
-  store.close();
-  edit("PRAGMA application_id = 0");
-  const schema = shape(file);
-  refused(() => checkout("mainnet"), /checkout file holds devnet/);
-  checkout("devnet");
-  const again = openCheckoutStore({ file, network: "devnet" });
+  };
+  const db = new DatabaseSync(file);
   try {
-    expect(again.get("one")).toMatchObject({ look });
-    expect(again.lookImage("hash")).toBe("image");
+    db.prepare("INSERT INTO look_images(hash,data,created_at) VALUES ('hash','image',123)").run();
+    db.prepare(`INSERT INTO sessions(id,network,kind,app,return_url,source,packs,always_sell,created_at,updated_at,look)
+      VALUES ('one','devnet','app','ben','url','app','[]',0,123,123,?)`).run(JSON.stringify(look));
   } finally {
-    again.close();
+    db.close();
   }
   expect(version(file)).toBe(6);
-  expect(shape(file)).toEqual(schema);
+  expect(stamp(file)).toBe(0);
+  const schema = shape(file);
+  const sessions = rows(file, "sessions");
+  const images = rows(file, "look_images");
+  refused(() => checkout("mainnet"), /checkout file holds devnet/);
+  expect(backups(file, 6)).toEqual([]);
+  const store = openCheckoutStore({ file, network: "devnet" });
+  try {
+    expect(store.get("one")).toMatchObject({ look });
+    expect(store.lookImage("hash")).toBe("image");
+  } finally {
+    store.close();
+  }
+  const copy = backup(file, 6);
+  expect(version(copy)).toBe(6);
+  expect(stamp(copy)).toBe(0);
+  for (const path of [copy, file]) {
+    expect(shape(path)).toEqual(schema);
+    expect(rows(path, "sessions")).toEqual(sessions);
+    expect(rows(path, "look_images")).toEqual(images);
+  }
+  expect(version(file)).toBe(7);
   expect(stamp(file)).toBe(1262572356);
-  expect(stamp(backup(file, 6))).toBe(0);
+  const bytes = readFileSync(file);
+  checkout("devnet");
+  expect(readFileSync(file).equals(bytes)).toBe(true);
+  expect(readdirSync(dir).filter((name) => name.endsWith(".bak"))).toHaveLength(1);
 });
