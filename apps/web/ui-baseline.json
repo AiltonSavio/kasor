@@ -203,10 +203,6 @@
       "waitFor": ".sold-sale"
     },
     {
-      "name": "pm-markets",
-      "path": "/dev/screens/pm-markets"
-    },
-    {
       "name": "positions",
       "path": "/dev/screens/positions",
       "waitFor": ".pos-card"
@@ -214,14 +210,6 @@
     {
       "name": "market",
       "path": "/dev/screens/market"
-    },
-    {
-      "name": "predict-list",
-      "path": "/dev/screens/predict-list"
-    },
-    {
-      "name": "bet-open",
-      "path": "/dev/predict/open"
     },
     {
       "name": "card-live",

@@ -1,7 +1,5 @@
 import {
   type DrawCheckField,
-  type PmMarket,
-  type PmSide,
   STANDARD_COMPRESSED,
   STANDARD_LEGACY,
   STANDARD_PNFT,
@@ -28,11 +26,6 @@ export type ShownDraw = {
   loanNumber: bigint;
   windowEnd: bigint;
   quote: CustodyQuote;
-  swap?: {
-    market: PmMarket;
-    side: PmSide;
-    minOutput: bigint;
-  };
   split?: { split: Address; answer: number };
 };
 
@@ -112,7 +105,6 @@ export async function checkDrawTransaction(
       memo: shown.quote.memo,
       ed25519Data: shown.quote.ed25519Instruction.data,
     },
-    ...(shown.swap ? { swap: shown.swap } : {}),
     ...(shown.split ? { split: shown.split } : {}),
   });
   if (result.ok) return { ok: true };
@@ -139,6 +131,6 @@ const MESSAGES: Record<DrawCheckField, (shown: ShownDraw, detail: string) => str
     "The loan the server prepared uses a different end for the buyback window than the one you were shown.",
   quote: () =>
     "The loan the server prepared uses a different price offer than the one we fetched for your Card.",
-  swap: () => "The loan the server prepared places a different bet than the one you chose.",
+  swap: () => "The loan the server prepared includes an unexpected instruction.",
   split: () => "The loan the server prepared takes a different seat than the one you chose.",
 };

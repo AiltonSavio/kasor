@@ -52,10 +52,8 @@ import { useReceipt } from "./useReceipt";
 import { useSecondTick } from "./useSecondTick";
 import { useWallet } from "./WalletContext";
 
-// Drawn only after the Player opens a ticket or confirms a bet, so a Card opens without their code.
 const TradeTicket = lazy(() => import("./TradeTicket").then((m) => ({ default: m.TradeTicket })));
 const SeatTicket = lazy(() => import("./SeatTicket").then((m) => ({ default: m.SeatTicket })));
-const BetConfirm = lazy(() => import("./BetConfirm").then((m) => ({ default: m.BetConfirm })));
 const SoldCard = lazy(() => import("./SoldCard").then((m) => ({ default: m.SoldCard })));
 
 export function OwnedCard({
@@ -69,7 +67,6 @@ export function OwnedCard({
   onChanged,
   onLoanOpen,
   onWaiting,
-  bets,
   checkout,
   lending,
   origin,
@@ -79,7 +76,6 @@ export function OwnedCard({
   pressedAt?: bigint;
   onPressUsed?: () => void;
   checkingTicket?: boolean;
-  bets?: React.ReactNode;
   borrowable: boolean;
   /** Whether the Card was in its Custody when the screen read it: shown until the Borrow session has read the Loan. */
   depositedWhenOpened?: boolean;
@@ -347,7 +343,6 @@ export function OwnedCard({
   const waiting =
     held !== undefined ||
     borrowing.at === "running" ||
-    borrowing.at === "asking" ||
     borrowing.at === "done" ||
     (borrowing.at === "stopped" && borrowing.borrowed);
   const reportWaiting = useEffectEvent((isWaiting: boolean) => onWaiting?.(isWaiting));
@@ -389,7 +384,7 @@ export function OwnedCard({
 
   const ticketBusy = busy || waiting || borrowing.at === "reading";
   const ticketOf = (shown: TicketSelection, terms: LimitsRead, back: () => void = () => undefined) => (
-    <Suspense fallback={<TicketSkeleton reveal={reveal} selection={shown} />}>
+    <Suspense fallback={<TicketSkeleton reveal={reveal} />}>
       {shown.tab === "seat" ? (
         <SeatTicket
           reveal={reveal}
@@ -415,8 +410,6 @@ export function OwnedCard({
           onSelect={select}
           onBorrow={borrow}
           onBack={back}
-          pressedAt={pressedAt}
-          onPressUsed={onPressUsed}
         />
       )}
     </Suspense>
@@ -425,34 +418,11 @@ export function OwnedCard({
   // The ticket alone and the ticket under the wait share one shape, so the wait fades in over the ticket as it stood.
   if (screen === "wait")
     return (
-      <ScreenUnderWait
-        wait={
-          <>
-            {waitLayer}
-            <Suspense fallback={null}>
-              <BetConfirm
-                confirm={
-                  borrowing.at === "asking"
-                    ? {
-                        figures: borrowing.figures,
-                        answer: (yes: boolean) => session.act(yes ? "yes" : "no"),
-                      }
-                    : undefined
-                }
-              />
-            </Suspense>
-          </>
-        }
-      >
+      <ScreenUnderWait wait={waitLayer}>
         {underWait && limits && isWaiting(borrowing) ? ticketOf(underWait, limits) : null}
       </ScreenUnderWait>
     );
-  if (screen === "checking")
-    return (
-      <CardScreenSkeleton
-        label={`Checking your borrow${hidden.includes("predictions") ? "" : " and bet"} with Solana`}
-      />
-    );
+  if (screen === "checking") return <CardScreenSkeleton label="Checking your borrow with Solana" />;
   if (screen === "ticket" && selection) {
     if (!limits || (!inCustody && arriving) || checkingTicket)
       return limitsFailed ? (
@@ -461,7 +431,7 @@ export function OwnedCard({
           <Button onClick={() => void openTicket(selection, true)}>Try again</Button>
         </main>
       ) : (
-        <TicketSkeleton reveal={reveal} selection={selection} />
+        <TicketSkeleton reveal={reveal} />
       );
     return (
       <ScreenUnderWait wait={null}>
@@ -518,7 +488,6 @@ export function OwnedCard({
         }
         borrowRefusal={borrowRefusal}
         borrowFor={borrowUses(hidden, lending.ripAgain)}
-        bets={bets}
         checkout={checkout}
       />
     </ActionWait>

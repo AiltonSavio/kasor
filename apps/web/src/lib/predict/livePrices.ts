@@ -1,15 +1,13 @@
 import { getMarket, type LiveMarket } from "./api";
 import { inBand } from "./band";
 import type { PredictChoice } from "./markets";
-import type { PredictKind } from "./rule";
 
 export const LIVE_READ_GAP_MS = 2_500;
 
 export type LivePrices = Record<string, Pick<LiveMarket, "yesPriceUsd" | "noPriceUsd">>;
 
 export function withLivePrices(choice: PredictChoice, live: LivePrices): PredictChoice {
-  const price = (kind: PredictKind, value: bigint | null) =>
-    value === null || kind === "round" || inBand(value) ? value : null;
+  const price = (value: bigint | null) => (value === null || inBand(value) ? value : null);
   return {
     ...choice,
     options: choice.options.map((o) => {
@@ -17,8 +15,8 @@ export function withLivePrices(choice: PredictChoice, live: LivePrices): Predict
       return now
         ? {
             ...o,
-            yesPriceUsd: price(choice.kind, now.yesPriceUsd),
-            noPriceUsd: price(choice.kind, now.noPriceUsd),
+            yesPriceUsd: price(now.yesPriceUsd),
+            noPriceUsd: price(now.noPriceUsd),
           }
         : o;
     }),

@@ -1,9 +1,6 @@
 import type { Side } from "./borrow";
 import type { MarketKey } from "./markets";
 import { owedToTheCent } from "./money";
-import type { OutcomeTone } from "./predict/outcome";
-
-export type RowOutcome = { label: string; tone: OutcomeTone };
 
 type Base = { card: string; name: string; imageUrl?: string; value: bigint };
 export type PerpRow = Base &
@@ -16,29 +13,6 @@ export type PerpRow = Base &
     leverage: number;
     deadline?: bigint;
   };
-export type BetRow = Base &
-  Spark & {
-    kind: "bet";
-    /** Undefined while it is being read (`reading`) or when nothing reads it. */
-    pnl: bigint | undefined;
-    reading: boolean;
-    over?: boolean;
-    owed: bigint;
-    question: string;
-    outcome: RowOutcome;
-    deadline?: bigint;
-    practiceResult?: boolean;
-  };
-export type LooseBetRow = Base & {
-  kind: "loose-bet";
-  loanNumber: bigint;
-  question: string;
-  outcome: RowOutcome;
-  pnl: bigint | undefined;
-  reading: boolean;
-  status: string;
-  over: boolean;
-};
 export type OwnedRow = Base & {
   kind: "owned";
   grade?: string;
@@ -46,12 +20,12 @@ export type OwnedRow = Base & {
   unpriced?: boolean;
   windowEndsAt?: Date;
   status?: string;
-  /** A drawn Loan with no trade or bet on it, such as one that paid for another pack: what it asks back, and by when. */
+  /** A drawn Loan with no trade on it, such as one that paid for another pack: what it asks back, and by when. */
   owed?: bigint;
   deadline?: bigint;
 };
 type Spark = { spark?: number[] };
-export type YoursRow = PerpRow | BetRow | LooseBetRow | OwnedRow;
+export type YoursRow = PerpRow | OwnedRow;
 
 export const OWNED_SORTS = [
   { key: "newest", label: "Newest first" },
@@ -87,8 +61,6 @@ export type Totals = { cards: bigint; owed: bigint; positions: bigint };
 
 const ORDER: { key: Section["key"]; title: string }[] = [
   { key: "perp", title: "On a perp" },
-  { key: "bet", title: "On a prediction market" },
-  { key: "loose-bet", title: "Bets from closed Loans" },
   { key: "owned", title: "Owned" },
 ];
 
@@ -101,13 +73,11 @@ export function buildSections(rows: YoursRow[]): { sections: Section[]; totals: 
   const totals: Totals = { cards: 0n, owed: 0n, positions: 0n };
   for (const r of rows) {
     totals.cards += r.value;
-    if (r.kind === "loose-bet") {
-      if (!r.over) totals.positions += r.pnl ?? 0n;
-    } else if (r.kind === "owned") {
+    if (r.kind === "owned") {
       if (r.owed !== undefined) totals.owed += owedToTheCent(r.owed);
     } else {
       totals.owed += owedToTheCent(r.owed);
-      if (!(r.kind === "bet" && r.practiceResult)) totals.positions += r.pnl ?? 0n;
+      totals.positions += r.pnl;
     }
   }
   return { sections, totals };

@@ -1,9 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { YoursList } from "../src/components/YoursList";
-import { withBetMark } from "../src/lib/betMarks";
-import { buildSections } from "../src/lib/yoursSections";
-import { betRow, longRow, owned, shortRow } from "./fixtures/yours-rows";
+import { longRow, owned, shortRow } from "./fixtures/yours-rows";
 import { withData } from "./helpers/dataRoot";
 
 const NOW = 1_795_448_000n;
@@ -17,20 +15,17 @@ beforeAll(() => {
 afterAll(() => vi.useRealTimers());
 
 describe("Your Cards, drawn", () => {
-  it("shows the three sections in order with their counts", () => {
-    const out = html([owned, longRow, shortRow, betRow]);
+  it("shows the two sections in order with their counts", () => {
+    const out = html([owned, longRow, shortRow]);
     const perp = out.indexOf("On a perp");
-    const bet = out.indexOf("On a prediction market");
     const own = out.indexOf("Owned");
     expect(perp).toBeGreaterThan(-1);
-    expect(perp).toBeLessThan(bet);
-    expect(bet).toBeLessThan(own);
+    expect(perp).toBeLessThan(own);
     expect(out).toContain(`On a perp<span class="yours-count">2</span>`);
-    expect(out).toContain(`On a prediction market<span class="yours-count">1</span>`);
     expect(out).toContain(`Owned<span class="yours-count">1</span>`);
   });
   it("keeps what is owed and the time left on one unbreakable line (QA P15)", () => {
-    for (const row of [longRow, betRow]) {
+    for (const row of [longRow]) {
       const out = html([row]);
       expect(out).toMatch(
         /<span class="yours-sub-line">You owe\u00a0\$[\d.,]+[\u00a0 ]·[\u00a0 ][^<]+<\/span>/,
@@ -76,41 +71,8 @@ describe("Your Cards, drawn", () => {
     expect(out).not.toContain("glow-profit");
     expect(out).not.toContain("glow-loss");
   });
-  it("shows a prediction-market position with its question and outcome (fixture only)", () => {
-    const out = html([betRow]);
-    expect(out).toContain("On a prediction market");
-    expect(out).toContain("BTC above $100k on Friday");
-    expect(out).toContain("Yes");
-    expect(out).toContain("+$4.60");
-  });
   it("links each row to its Card", () => {
     expect(html([longRow])).toContain(`href="/cards/${longRow.card}"`);
-  });
-});
-
-describe("a bet whose marks have not been read yet", () => {
-  it("shows no figure: neither a profit nor a loss, and the total does not count it", () => {
-    const unread = { ...betRow, pnl: undefined, reading: true };
-    const out = html([unread]);
-    expect(out).not.toMatch(/\$0\.00|yours-pnl tone-(profit|loss)/);
-    expect(out).toContain("Reading the marks of the bet");
-    expect(buildSections([unread]).totals.positions).toBe(0n);
-  });
-  it("shows nothing where the figure goes when no read is coming, never a lasting …", () => {
-    const out = html([{ ...betRow, pnl: undefined, reading: false }]);
-    expect(out).not.toContain("…");
-    expect(out).not.toContain("Reading the marks");
-    expect(out).toContain('<span class="yours-result"></span>');
-  });
-});
-
-describe("the marks of a bet follow the latest read", () => {
-  it("a new figure replaces the old one, and a read that finds none removes it", () => {
-    const first = withBetMark({}, "A", 10_060_000n);
-    expect(first).toEqual({ A: 10_060_000n });
-    expect(withBetMark(first, "A", -190_000n)).toEqual({ A: -190_000n });
-    expect(withBetMark(first, "A", null)).toEqual({});
-    expect(first).toEqual({ A: 10_060_000n });
   });
 });
 

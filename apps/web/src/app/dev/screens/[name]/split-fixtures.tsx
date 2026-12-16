@@ -100,7 +100,7 @@ const QUESTIONS: QuestionPrices[] = [
 
 const ignore = () => undefined;
 
-/** A wallet short of the seat's price, and two Cards that can borrow it: the B1 row of the bet sheet. */
+/** A wallet short of the seat's price, and two Cards that can borrow it. */
 const PAY: SplitPayFixture = {
   balance: 4_200_000n,
   limits: SPEC_LIMITS,

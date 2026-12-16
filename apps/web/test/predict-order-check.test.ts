@@ -196,22 +196,3 @@ describe("the order transaction the API returns, checked before the wallet is as
     );
   });
 });
-
-describe("a round's transaction, for when the rounds switch goes on (written from the docs, not from a real build)", () => {
-  it("accepts a swap alone from the Player, and refuses the order instruction of the other route", async () => {
-    const { checkRoundTransaction } = await import("../src/lib/predict/orderCheck");
-    const swapOnly = mutate((m, sigs) => {
-      m.instructions.splice(4, 1);
-      m.instructions.splice(2, 1);
-      m.header.numSignerAccounts = 1;
-      m.header.numReadonlySignerAccounts = 0;
-      delete sigs.AJooF3xRkSx1PUC5Y9dNZHy9LMHcx5xKhPxj4iW4jepf;
-    });
-    expect(checkRoundTransaction(swapOnly, shown)).toEqual({ ok: true });
-    expect(checkRoundTransaction(swapOnly, { ...shown, amount: 4_999_999n })).toMatchObject({
-      ok: false,
-      field: "spend",
-    });
-    expect(checkRoundTransaction(build.transaction, shown)).toMatchObject({ ok: false });
-  });
-});

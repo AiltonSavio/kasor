@@ -4,7 +4,6 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { POST as attest } from "../src/app/api/attest/route";
 import { GET as ownMarkets } from "../src/app/api/pm/markets/route";
-import BetsLayout from "../src/app/bets/layout";
 import manifest from "../src/app/manifest";
 import PredictionsLayout from "../src/app/predictions/layout";
 import Discovery from "../src/app/tokens/page";
@@ -92,7 +91,6 @@ const screens = {
       }}
       busy={false}
       limits={SPEC_LIMITS}
-      selection={{ tab: "predictions" }}
       error={undefined}
       onBorrow={() => {
         throw Error("unexpected borrow");
@@ -115,10 +113,7 @@ it.each(Object.entries(screens))(
   },
 );
 
-it.each([
-  ["Predictions", PredictionsLayout],
-  ["bet", BetsLayout],
-])("on mainnet sends a %s screen to the home", (_, Layout) => {
+it.each([["Predictions", PredictionsLayout]])("on mainnet sends a %s screen to the home", (_, Layout) => {
   expect(() => Layout({ children: null })).toThrow(
     expect.objectContaining({ digest: expect.stringContaining(";/;") }),
   );

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LoanScreen } from "../src/lib/loanModel";
 import { openLoanModel } from "../src/lib/loanModel/runner";
-import { CARD, forfeitWorld, type LoanWorld, PLAYER, predictWorld, worldPorts } from "./fixtures/loan-worlds";
+import { CARD, forfeitWorld, type LoanWorld, PLAYER, worldPorts } from "./fixtures/loan-worlds";
 
 /** ui-baseline's clock: the fixture pages are drawn at this instant. */
 const NOW = Date.parse("2026-11-27T12:00:00Z");
@@ -88,16 +88,6 @@ describe("the Loan fixture pages are what the real model derives from their worl
     expect(screen.venue.balance).toBe(40_000_000n);
   });
 
-  it("Ben's won bet offers Claim for what it pays", async () => {
-    const screen = await open(predictWorld("won", NOW));
-    expect(screen.exits).toContainEqual({ exit: "claim-winnings", open: true, amount: 64_520_000n });
-  });
-
-  it("a bet that has not won offers no Claim", async () => {
-    const screen = await open(predictWorld("paid", NOW));
-    expect(screen.exits.some((o) => o.exit === "claim-winnings")).toBe(false);
-  });
-
   it("the Bot sold Carla's Card: sold at the Deadline, her share in Collect", async () => {
     const screen = await closed(forfeitWorld("sold", NOW));
     expect(screen.how.kind).toBe("sold");
@@ -106,24 +96,10 @@ describe("the Loan fixture pages are what the real model derives from their worl
     expect(screen.exits).toContainEqual({ exit: "collect", open: true, amount: 20_700_000n });
   });
 
-  it("the Bot sold a Card whose Loan carried a bet: sold, with the bet as the Position", async () => {
-    const screen = await closed(forfeitWorld("sold-bet", NOW));
-    expect(screen.how.kind).toBe("sold");
-    expect(screen.venue.key).toBe("predict");
-    expect(screen.ofThisLoan).toBe(true);
-  });
-
   it("a repaid practice trade's Loan knows what was drawn, so the fee shows", async () => {
     const screen = await closed(forfeitWorld("repaid", NOW));
     expect(screen.how.kind).toBe("repaid");
     expect(screen.principal).toBe(30_000_000n);
-  });
-
-  it("a repaid bet's Loan does not know what was drawn", async () => {
-    const screen = await closed(forfeitWorld("repaid-bet", NOW));
-    expect(screen.how.kind).toBe("repaid");
-    expect(screen.venue.key).toBe("predict");
-    expect(screen.principal).toBeUndefined();
   });
 
   it("Dan's Loan was forfeited after the Grace Period", async () => {
@@ -140,6 +116,5 @@ describe("the Loan fixture pages are what the real model derives from their worl
 
   it("names no world it does not have", () => {
     expect(forfeitWorld("nope", NOW)).toBeUndefined();
-    expect(predictWorld("nope", NOW)).toBeUndefined();
   });
 });

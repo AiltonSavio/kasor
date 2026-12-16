@@ -47,7 +47,6 @@ const afterDraw = (d: ReturnType<typeof deps>, carry?: { purchaseId?: string }) 
     network: "devnet",
     wallet,
     progress: () => {},
-    confirm: async () => true,
     current: () => true,
     carry,
   } as never);
@@ -58,7 +57,6 @@ const checkFirst = (d: ReturnType<typeof deps>) =>
     player: ANA,
     network: "devnet",
     config: {} as never,
-    confirm: async () => true,
   });
 
 describe("ripping another pack with a Card's Loan", () => {

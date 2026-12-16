@@ -1,21 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { closesCountdown, offeredOnLoan, placeDirectBet, quickBets } from "../src/lib/pm/bets";
-import type { Market } from "../src/lib/pm/market";
-import { gapSecondsFor, pmGapSecondsFor } from "../src/lib/predict/switches";
-
-const at = (end: number): Market => ({
-  market: `m${end}`,
-  creator: "c",
-  mint: "u",
-  title: "t",
-  start: 0,
-  end,
-  last: 0,
-  liquidity: 1,
-  yes: 1,
-  no: 1,
-  winner: 0,
-});
+import { closesCountdown, placeDirectBet, quickBets } from "../src/lib/pm/bets";
 
 describe("quick bets of $5, $10 and $15", () => {
   const usdc = (n: number) => BigInt(n) * 1_000_000n;
@@ -35,30 +19,12 @@ describe("quick bets of $5, $10 and $15", () => {
   it("Max is off with no range", () => {
     expect(quickBets(undefined, undefined).at(-1)?.disabled).toBe(true);
   });
-  it("disable what the Card does not allow, above or below", () => {
+  it("disable what the range does not allow, above or below", () => {
     const picks = quickBets({ min: usdc(6), max: usdc(12) }, undefined);
     expect(picks.map((p) => p.disabled)).toEqual([true, false, true, false]);
   });
   it("disable everything when there is no range", () => {
     expect(quickBets(undefined, undefined).every((p) => p.disabled)).toBe(true);
-  });
-});
-
-describe("which markets a Loan may offer", () => {
-  it("mainnet needs the market to close 6 hours before the Deadline", () => {
-    expect(offeredOnLoan(at(1000), 1000n + 21600n, "mainnet")).toBe(true);
-    expect(offeredOnLoan(at(1001), 1000n + 21600n, "mainnet")).toBe(false);
-  });
-  it("devnet keeps every market, even one that closes after the Deadline", () => {
-    expect(offeredOnLoan(at(5000), 100n, "devnet")).toBe(true);
-  });
-  it("without a Loan nothing is held back", () => {
-    expect(offeredOnLoan(at(5000), undefined, "mainnet")).toBe(true);
-  });
-  it("the mainnet gap for these markets is 6 hours and the listed switch is untouched", () => {
-    expect(pmGapSecondsFor("mainnet")).toBe(21600n);
-    expect(pmGapSecondsFor("devnet")).toBe(0n);
-    expect(gapSecondsFor("mainnet")).toBe(86400n);
   });
 });
 

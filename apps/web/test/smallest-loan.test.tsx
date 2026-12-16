@@ -3,8 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import { TradeTicket } from "../src/components/TradeTicket";
 import { drawLimit, SPEC_LIMITS } from "../src/lib/borrow";
 import type { Reveal } from "../src/lib/flow";
-import { devChoices } from "../src/lib/predict/devData";
-import { betRange } from "../src/lib/predict/view";
 import { withData } from "./helpers/dataRoot";
 
 const prices = vi.hoisted(() => ({ BTC: 50_577_000_000n }));
@@ -62,10 +60,6 @@ describe("the smallest Loan is $5; a perp trade needs one lot of its market", ()
     expect(drawLimit(small.buyback, SPEC_LIMITS).range).toEqual({ min: 5_000_000n, max: 9_750_000n });
   });
 
-  it("Predictions offers $5 up to the most", () => {
-    expect(betRange({ min: 5_000_000n, max: 9_750_000n })).toEqual({ min: 5_000_000n, max: 9_750_000n });
-  });
-
   it("a Card that can borrow $9.75 trades BTC at today's price, from the smallest Loan", () => {
     const words = ticket();
     expect(words).toContain("Borrow up to $9.75");
@@ -81,35 +75,9 @@ describe("the smallest Loan is $5; a perp trade needs one lot of its market", ()
       "The smallest BTC trade is 0.0001 BTC. More leverage needs less, and another market may.",
     );
     expect(words).toContain("2x 3x 5x 10x");
-    expect(words).toContain("Bet with Predictions");
+    expect(words).not.toContain("Bet with Predictions");
     expect(words).not.toContain("Long");
     expect(words).not.toContain("too small to borrow");
     expect(words).not.toMatch(/Jupiter/);
-  });
-
-  it("the same Card on Predictions offers an amount from $5 once a side is picked (the amount sits under the answers)", () => {
-    const html = renderToStaticMarkup(
-      withData(
-        <TradeTicket
-          reveal={small}
-          limits={SPEC_LIMITS}
-          busy={false}
-          error={undefined}
-          onBorrow={() => {}}
-          onBack={() => {}}
-          preview={{
-            tab: "predictions",
-            now: BigInt(Math.floor(Date.now() / 1000)),
-            feed: "ready",
-            choices: devChoices(BigInt(Math.floor(Date.now() / 1000))),
-            eventId: "g1",
-            outcomeKey: "g1-a:yes",
-          }}
-        />,
-      ),
-    );
-    expect(html).toContain('aria-label="Amount to borrow"');
-    expect(html).toMatch(/class="amount-input"[^>]*value="5"/);
-    expect(text(html)).not.toMatch(/trade (at \dx )?needs/);
   });
 });

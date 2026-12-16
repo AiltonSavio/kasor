@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import { screenFixtureAnswer } from "@/app/dev/screens/[name]/fixtureReads";
 import { screens } from "../ui-baseline.json";
-import home from "./fixtures/home/packs.json";
 
 const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const ticker = `/api/tokens/${mint}/ticker`;
@@ -22,32 +21,16 @@ it("answers the Bonk ticker on every token checkout fixture, including sold and 
     });
   }
 });
-it("serves the recorded catalogue to the prediction ticket", () => {
-  expect(screenFixtureAnswer("/dev/screens/pm-markets", "/api/packs")).toEqual({
-    json: { packs: home.packs },
-  });
-});
 it("does not change reads after leaving the fixtures", () => {
   for (const url of [ticker, "/api/packs", "/api/coins/trending"])
     expect(screenFixtureAnswer("/", url)).toBeUndefined();
 });
 
-it("also fixes the ticket's market and Card reads and the sold Card details", () => {
-  const pm = "/dev/screens/pm-markets";
+it("also fixes the sold Card details", () => {
   const card = "/api/cards/HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V/data";
-  expect(screenFixtureAnswer(pm, card)).toMatchObject({ json: { insuredValue: 60 } });
   expect(screenFixtureAnswer("/dev/screens/card-checkout-sold-quote", card)).toMatchObject({
     json: { insuredValue: 35 },
   });
-  for (const pair of ["SOL-USD", "BTC-USD", "ETH-USD"]) {
-    const url = `https://api.exchange.coinbase.com/products/${pair}`;
-    const spot = screenFixtureAnswer(pm, `https://api.coinbase.com/v2/prices/${pair}/spot`);
-    expect(spot).toMatchObject({ json: { data: { amount: expect.any(String) } } });
-    expect(screenFixtureAnswer(pm, `${url}/stats`)).toMatchObject({ json: { last: expect.any(String) } });
-    expect(screenFixtureAnswer(pm, `${url}/candles?granularity=300`)).toMatchObject({
-      json: expect.any(Array),
-    });
-  }
 });
 
 it("supplies the same Bonk mark and ticker to the studio ribbon as the Pack", () => {

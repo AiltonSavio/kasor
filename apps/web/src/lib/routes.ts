@@ -26,15 +26,12 @@ export const cardCheckoutPath = (card: string, session: string) =>
   `${cardPath(card)}?session=${encodeURIComponent(session)}`;
 export const splitPackPath = (code: string) => `/packs/${encodeURIComponent(code)}/split`;
 export const splitPath = (split: string) => `/splits/${encodeURIComponent(split)}`;
-export const betPath = (bet: { card: string; loanNumber: bigint }) =>
-  `/bets/${encodeURIComponent(bet.card)}/${bet.loanNumber}`;
 
 export type Route =
   | { name: "home" }
   | { name: "cards" }
   | { name: "card"; card: string }
   | { name: "ticket"; card: string }
-  | { name: "bet"; card: string; loanNumber: bigint }
   | { name: "creator-pages" }
   | { name: "creator-studio" }
   | { name: "check-wallet" }
@@ -80,7 +77,5 @@ export function parseRoute(path: string): Route {
   if (first === "tokens" && second && third === "buy" && parts[3] && parts.length === 4)
     return { name: "token-buy", mint: second, code: parts[3] };
   if (first === "splits" && second && parts.length === 2) return { name: "split", split: second };
-  if (first === "bets" && second && third && parts.length === 3 && /^\d{1,20}$/.test(third))
-    return { name: "bet", card: second, loanNumber: BigInt(third) };
   return { name: "unknown" };
 }

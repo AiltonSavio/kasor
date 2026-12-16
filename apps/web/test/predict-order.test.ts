@@ -74,33 +74,6 @@ describe("the order request", () => {
     ).toBe("5000000");
   });
 
-  it("a round takes $5 to $250 and the Up or Down market itself, always as YES", () => {
-    const round = choice({
-      kind: "round",
-      fill: "instant",
-      maxOrder: 250_000_000n,
-      options: [
-        {
-          marketId: "BISON-x-UP",
-          label: "Up",
-          yesPriceUsd: null,
-          noPriceUsd: null,
-          closeTime: 2_000_000_000n,
-        },
-      ],
-    });
-    const o = round.options[0];
-    expect(
-      buildOrderRequest({ owner: OWNER, choice: round, option: o, side: "yes", amount: 250_000_000n }).isYes,
-    ).toBe(true);
-    expect(() =>
-      buildOrderRequest({ owner: OWNER, choice: round, option: o, side: "yes", amount: 250_000_001n }),
-    ).toThrow(/above/i);
-    expect(() =>
-      buildOrderRequest({ owner: OWNER, choice: round, option: o, side: "no", amount: 10_000_000n }),
-    ).toThrow(/no side/i);
-  });
-
   it("refuses an option that is not part of the choice", () => {
     const c = choice();
     const other = { marketId: "POLY-9-0", label: "x", yesPriceUsd: 1n, noPriceUsd: null, closeTime: 1n };
@@ -147,17 +120,6 @@ describe("the order response, read from a real build", () => {
     expect(() => parseOrderResponse(null)).toThrow();
     expect(() => parseOrderResponse({ ...real, transaction: 5 })).toThrow();
   });
-
-  it("does not need the order account for an instant round, which has none to wait for", () => {
-    const round = parseOrderResponse({
-      transaction: "AQ==",
-      requiredSigners: [OWNER],
-      execution: { endpoint: "/api/v1/execute", context: { type: "bisonfi_swap", ownerPubkey: OWNER } },
-    });
-    expect(round.orderPubkey).toBeNull();
-    expect(round.contractsMicro).toBeNull();
-    expect(round.execution.context.type).toBe("bisonfi_swap");
-  });
 });
 
 describe("the refusals the API gives, from real replies", () => {
@@ -179,15 +141,6 @@ describe("the refusals the API gives, from real replies", () => {
     ).toBe("market-unavailable");
     expect(e(400, { code: "no_shares_available" }).kind).toBe("no-liquidity");
     expect(e(400, { code: "no_route" }).kind).toBe("no-liquidity");
-  });
-  it("a round that has closed, and a round Jupiter could not build today", () => {
-    expect(e(400, { code: "bisonfi_market_not_tradable" }).kind).toBe("market-closed");
-    expect(
-      e(400, {
-        code: "bisonfi_transaction_build_failed",
-        message: "Jupiter could not build this Forecast transaction. Please try again.",
-      }).kind,
-    ).toBe("try-again");
   });
   it("a blocked country and the keyless rate limit", () => {
     expect(e(403, {}).kind).toBe("region-blocked");

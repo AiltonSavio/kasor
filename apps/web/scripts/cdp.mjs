@@ -22,7 +22,7 @@ export const TOKEN_SALE = `[...document.querySelectorAll(".owned-sale .sale-row.
 
 /**
  * The words that find a Card's Borrow button in its `textContent` (title and line run together, "BorrowUp to $45.90 to
- * trade, bet or rip again"). One place, so a change to the button's words is one change here.
+ * trade or rip again"). One place, so a change to the button's words is one change here.
  */
 export const BORROW_BUTTON = "BorrowUp to";
 

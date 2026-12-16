@@ -25,7 +25,6 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
   cards: "cards",
   card: "cards",
   ticket: "cards",
-  bet: "cards",
   "creator-pages": "tokens",
   "creator-studio": "tokens",
   "check-wallet": undefined,

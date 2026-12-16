@@ -81,9 +81,9 @@ describe("the simulated bet over time", () => {
     expect(simulatedState(b, market, b.fillsAt)).toEqual({ kind: "open", contractsMicro: b.contractsMicro });
   });
 
-  it("a round fills at once", () => {
+  it("a World preview order fills at once", () => {
     const b = placeSimulatedBet({
-      market: { ...market, marketId: "BISON-x-UP", yesPriceUsd: 500_000n },
+      market: { ...market, marketId: "world-preview", yesPriceUsd: 500_000n },
       side: "yes",
       amount: 5_000_000n,
       now: T0,

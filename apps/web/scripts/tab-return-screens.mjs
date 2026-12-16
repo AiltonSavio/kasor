@@ -23,7 +23,7 @@ export const TAB_RETURN_SCREENS = [
 
 /** Page files the check does not visit, each with the reason. A page in neither list fails the check. */
 export const NOT_RETURNED_TO = {
-  "bets/[card]/[loan]/page.tsx": "a bet placed with a Loan; Borrow is off on the token path",
+  "bets/[card]/[loan]/page.tsx": "redirects to the Card that holds the Loan",
   "loan/[card]/page.tsx": "an open Loan; Borrow is off on the token path",
   "cards/[card]/trade/page.tsx": "the trade ticket of a Card that can borrow; Borrow is off on the token path",
   "packs/[code]/split/page.tsx": "Pack Split runs only on the server that holds its key",

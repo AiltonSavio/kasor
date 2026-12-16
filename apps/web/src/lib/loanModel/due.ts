@@ -68,7 +68,7 @@ export function due(s: Snapshot): Partial<Record<ReaderKey, number>> {
   if (closed && s.info.known && staleSince(s.lastExit, s.closedAt)) out.lastExit = AT_ONCE;
 
   const want = storedFor(s);
-  if (want !== undefined && (s.stored?.for !== want || s.stored.stale)) out.stored = AT_ONCE;
+  if (want !== undefined && s.stored?.for !== want) out.stored = AT_ONCE;
   else if (s.stored) {
     const v = s.stored.venue;
     const looks = venueOf(v.key).due(v.stored, v.facts, v.looked, venueCtx(s));

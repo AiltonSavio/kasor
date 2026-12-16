@@ -19,6 +19,23 @@ import {
 import type { LoanPorts } from "./ports";
 import { VENUES, venueOf } from "./venues";
 
+export function recallPosition(
+  s: Snapshot,
+  store: Pick<Storage, "getItem">,
+  at: number,
+): Observation | undefined {
+  const want = storedFor(s);
+  if (want === undefined) return undefined;
+  const loan = shownLoan(s);
+  const ref = loan ? refOf(loan) : lastLoan(s.card, store);
+  if (!ref) return { of: "stored", at, for: want, venue: { key: "none", stored: {} } };
+  for (const venue of VENUES) {
+    const stored = venue.recall(ref, store);
+    if (stored !== undefined) return { of: "stored", at, for: want, ref, venue: { key: venue.key, stored } };
+  }
+  return undefined;
+}
+
 export type LoanModel = {
   /** The screen's value; the same object until an observation changes it. */
   get(): LoanScreen;
@@ -51,7 +68,7 @@ export function openLoanModel(
   let unsubscribe: (() => void) | undefined;
 
   function write(w: Write) {
-    if (w.kind === "venue") return venueOf(w.key).save?.(w.stored, store, network);
+    if (w.kind === "venue") return venueOf(w.key).save?.(w.stored, store);
     const record = saleRecordFromExit({
       exit: w.exit,
       card: w.card,
@@ -74,20 +91,6 @@ export function openLoanModel(
     for (const l of listeners) l();
   }
 
-  function recall(at: number): Observation | undefined {
-    const want = storedFor(s);
-    if (want === undefined) return undefined;
-    const loan = shownLoan(s);
-    const ref = loan ? refOf(loan) : lastLoan(s.card, store);
-    if (!ref) return { of: "stored", at, for: want, venue: { key: "none", stored: {} } };
-    for (const venue of VENUES) {
-      const stored = venue.recall(ref, store, network);
-      if (stored !== undefined)
-        return { of: "stored", at, for: want, ref, venue: { key: venue.key, stored } };
-    }
-    return undefined;
-  }
-
   function ask(reader: ReaderKey): Promise<unknown> {
     const { card, viewer } = s;
     switch (reader as CoreReader) {
@@ -106,18 +109,14 @@ export function openLoanModel(
     const name = lookOf(reader);
     const look = v && name !== undefined ? venueOf(v.key).looks[name] : undefined;
     if (!v || !look) return Promise.reject(new Error(`no reader ${reader}`));
-    return look(
-      v.stored,
-      v.facts,
-      { reads: ports.reads, store, network },
-      { ...venueCtx(s), now: clock.now() },
-    );
+    return look(v.stored, v.facts, { reads: ports.reads }, { ...venueCtx(s), now: clock.now() });
   }
 
   function run(reader: ReaderKey): Promise<void> {
     const at = clock.now();
     if (isLocal(reader)) {
-      const o: Observation | undefined = reader === "clock" ? { of: "clock", at } : recall(at);
+      const o: Observation | undefined =
+        reader === "clock" ? { of: "clock", at } : recallPosition(s, store, at);
       if (o) fold(o);
       return Promise.resolve();
     }

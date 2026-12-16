@@ -11,7 +11,6 @@ import {
   tapOn,
 } from "../src/lib/navigation";
 import {
-  betPath,
   CARDS,
   CHECKOUT,
   CHECKOUT_DEMO,
@@ -60,13 +59,8 @@ describe("every route maps to its tab or to no tab", () => {
     expect(tabOf(marketPath("63o6Jd6w2jLgHk97hx2Ly5F8WxpKVt1WfAEEXqv5W3Yp"))).toBeUndefined();
   });
 
-  it("Your Cards holds the list, a Card, its trade and its bet", () => {
-    for (const path of [
-      CARDS,
-      cardPath("abc"),
-      "/cards/abc/trade?side=short",
-      betPath({ card: "abc", loanNumber: 3n }),
-    ])
+  it("Your Cards holds the list, a Card, its trade", () => {
+    for (const path of [CARDS, cardPath("abc"), "/cards/abc/trade?side=short"])
       expect(tabOf(path), path).toBe("cards");
   });
 
@@ -185,7 +179,7 @@ describe("a fixture screen stands in for a real one", () => {
     expect(nav.standIn()).toBeUndefined();
   });
 
-  it("each fixture shows its screen's tab: a pack, the markets, the list, a Card or its bet", () => {
+  it("each fixture shows its screen's tab: a pack, the markets, the list, a Card", () => {
     const tab = (path: string) => {
       const real = fixtureStandsFor(path);
       return real === undefined ? undefined : tabOf(real);
@@ -195,7 +189,6 @@ describe("a fixture screen stands in for a real one", () => {
     expect(tab("/dev/screens/yours")).toBe("cards");
     expect(tab("/dev/screens/owned")).toBe("cards");
     expect(tab("/dev/forfeit/live")).toBe("cards");
-    expect(tab("/dev/predict/open")).toBe("cards");
     expect(tab("/dev/screens/direct-bets-no-wallet")).toBeUndefined();
     expect(tab("/dev/screens/yours-no-wallet")).toBe("cards");
     expect(tab("/dev/screens/split-choose")).toBe("packs");

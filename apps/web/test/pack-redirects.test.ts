@@ -15,3 +15,10 @@ it.each([
     page({ params: Promise.resolve({ code: "pokemon_25" }), searchParams: Promise.resolve({}) });
   await expect(open()).rejects.toMatchObject({ digest: expect.stringMatching(/^NEXT_REDIRECT;[^;]+;\/;/) });
 });
+
+it("redirects a bet link to its Card's Loan", async () => {
+  const { default: Bet } = await import("@/app/bets/[card]/[loan]/page");
+  await expect(Bet({ params: Promise.resolve({ card: "otter", loan: "7" }) })).rejects.toMatchObject({
+    digest: expect.stringMatching(/^NEXT_REDIRECT;[^;]+;\/cards\/otter;/),
+  });
+});

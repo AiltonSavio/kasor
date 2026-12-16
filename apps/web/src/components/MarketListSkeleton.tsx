@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { buttonClass } from "./Button";
 import { Skeleton, SkLine } from "./Skeletons";
 
@@ -26,30 +25,5 @@ export function MarketCardSkeleton({ lead, titleLines = 2 }: { lead?: boolean; t
         <span className={buttonClass({ size: "small", className: "sk" })} />
       </span>
     </div>
-  );
-}
-
-export function TicketMarketList({ children }: { children?: ReactNode }) {
-  const loading = children === undefined;
-  return (
-    <>
-      <h2 className="predict-heading">Choose a market</h2>
-      <ul
-        className={`pb-list pb-list-one${loading ? " mk-skeleton" : ""}`}
-        aria-busy={loading || undefined}
-        aria-label={loading ? "Loading markets" : undefined}
-      >
-        {children ?? (
-          <>
-            <li aria-hidden="true">
-              <MarketCardSkeleton lead />
-            </li>
-            <li aria-hidden="true">
-              <MarketCardSkeleton titleLines={1} />
-            </li>
-          </>
-        )}
-      </ul>
-    </>
   );
 }

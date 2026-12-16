@@ -52,7 +52,6 @@ type Props = {
   borrowRefusal?: string;
   /** What a Borrow is for where this visitor is, as `borrowUses` words it. */
   borrowFor?: string;
-  bets?: React.ReactNode;
   /** The token checkout the Card was bought through: its Sell for the token, Sell and Keep take the Card's own Sell's place. */
   checkout?: CheckoutBar;
 };
@@ -71,8 +70,7 @@ export function OwnedScreen({
   origin,
   onBorrow,
   borrowRefusal,
-  borrowFor = "to trade, bet or rip again",
-  bets,
+  borrowFor = "to trade or rip again",
   checkout,
 }: Props) {
   const { token, worth } = origin ?? {};
@@ -311,7 +309,6 @@ export function OwnedScreen({
           ) : null}
 
           {lending.borrow && borrowRefusal ? <p className="muted">{borrowRefusal}</p> : null}
-          {bets}
         </div>
       </div>
     </main>
