@@ -1,9 +1,10 @@
-import { renderToStaticMarkup } from "react-dom/server";
+// @vitest-environment happy-dom
+import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { TradeTicket } from "../src/components/TradeTicket";
 import { drawLimit, SPEC_LIMITS } from "../src/lib/borrow";
 import type { Reveal } from "../src/lib/flow";
-import { withData } from "./helpers/dataRoot";
+import { createRoot } from "./helpers/dataRoot";
 
 const prices = vi.hoisted(() => ({ BTC: 50_577_000_000n }));
 vi.mock("../src/lib/useMarketPrices", () => ({ useMarketPrices: () => ({ prices, stats: {} }) }));
@@ -26,11 +27,15 @@ const small: Reveal = {
     rarity: "Common",
   },
 };
-const ticket = (cannotBorrow?: string, reveal = small, btc = 50_577_000_000n) => {
+const ticket = async (cannotBorrow?: string, reveal = small, btc = 50_577_000_000n) => {
   prices.BTC = btc;
-  return text(
-    renderToStaticMarkup(
-      withData(
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", async () => Response.json({ borrowing: true }));
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
         <TradeTicket
           reveal={reveal}
           cannotBorrow={cannotBorrow}
@@ -42,15 +47,19 @@ const ticket = (cannotBorrow?: string, reveal = small, btc = 50_577_000_000n) =>
           onBack={() => {}}
         />,
       ),
-    ),
-  );
+    );
+    return text(host.innerHTML);
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
 };
 
 describe("the smallest Loan is $5; a perp trade needs one lot of its market", () => {
-  it("shows the allowance refusal without quoting a Draw or a trade funded by it", () => {
+  it("shows the allowance refusal without quoting a Draw or a trade funded by it", async () => {
     const refusal =
       "Collector Crypt cannot buy this Card back through our route right now, so we cannot lend against it. Keep and Sell still work.";
-    const words = ticket(refusal, { ...small, buyback: 51_000_000n });
+    const words = await ticket(refusal, { ...small, buyback: 51_000_000n });
     expect(words).toContain(refusal);
     expect(words).not.toMatch(/Borrow up to|Amount to borrow|you borrow stays in your wallet/i);
   });
@@ -60,16 +69,16 @@ describe("the smallest Loan is $5; a perp trade needs one lot of its market", ()
     expect(drawLimit(small.buyback, SPEC_LIMITS).range).toEqual({ min: 5_000_000n, max: 9_750_000n });
   });
 
-  it("a Card that can borrow $9.75 trades BTC at today's price, from the smallest Loan", () => {
-    const words = ticket();
+  it("a Card that can borrow $9.75 trades BTC at today's price, from the smallest Loan", async () => {
+    const words = await ticket();
     expect(words).toContain("Borrow up to $9.75");
     expect(words).toContain("Long");
     expect(words).toContain("Min $5");
     expect(words).not.toMatch(/trade (at \dx )?needs/);
   });
 
-  it("the same Card, when one BTC lot costs $30, is told what a trade needs and keeps the leverage choice", () => {
-    const words = ticket(undefined, small, 300_000_000_000n);
+  it("the same Card, when one BTC lot costs $30, is told what a trade needs and keeps the leverage choice", async () => {
+    const words = await ticket(undefined, small, 300_000_000_000n);
     expect(words).toContain("This Card can borrow up to $9.75. A BTC trade at 3x needs $10.50");
     expect(words).toContain(
       "The smallest BTC trade is 0.0001 BTC. More leverage needs less, and another market may.",
