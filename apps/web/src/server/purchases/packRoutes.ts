@@ -15,7 +15,7 @@ export async function packRoutes() {
     network: NETWORK,
     ccApi: CC_API,
     purchases,
-    saleAllowance: () => runningSaleAllowance().current(),
+    salePaused: (price) => runningSaleAllowance().pauses(price),
     bindReferral: (input) => bindRip(referralStore(), input),
     checkout: () => {
       const running = checkoutRoutes();

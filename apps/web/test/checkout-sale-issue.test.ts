@@ -71,7 +71,7 @@ async function issuer(
     buybackQuote: async () => ({ status: 200, body: {} }),
     build,
     log: (line) => logged.push(line),
-    ...(allowance === undefined ? {} : { saleAllowance: async () => allowance }),
+    ...(allowance === undefined ? {} : { salePaused: async (price: bigint) => price > allowance }),
   });
   return { ana, issue, asked, logged, built, bytes };
 }

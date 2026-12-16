@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
+import { address } from "@solana/kit";
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OwnedScreen } from "../src/components/OwnedScreen";
 import type { CheckoutBar } from "../src/components/tokens/CardCheckout";
 import { parseBulkAvailable } from "../src/lib/cards";
-import { buybackRead } from "../src/lib/data/cards";
+import { buybackRead, keepRevealPrice } from "../src/lib/data/cards";
+import { describeError } from "../src/lib/errorWords";
+import { prepareCardSale } from "../src/lib/flow";
 import { LENDING_OFF } from "../src/lib/lendingOn";
 import { SALES_PAUSED } from "../src/lib/salePaused";
 import { createRoot, type Root } from "./helpers/dataRoot";
@@ -108,4 +111,31 @@ it("offers Sell as before once the allowance can pay it", async () => {
   await show(bar());
   expect(host.textContent).not.toContain(SALES_PAUSED);
   for (const sell of buttons("sell")) expect(sell.disabled).toBe(false);
+});
+
+it("reads the price a rip showed again on the Card's screen, so the server's pause mark reaches it", async () => {
+  keepRevealPrice(root.client, { card: { address: card }, buyback: 51_000_000n, buybackEndsAt: undefined });
+  expect(root.client.getQueryData(buybackRead(card).queryKey)).toMatchObject({ price: 51_000_000n });
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    asked.push(url);
+    return Response.json({
+      results: [{ nftAddress: card, available: true, amount: 51_000_000, salePaused: true }],
+    });
+  });
+  expect(await root.client.fetchQuery(buybackRead(card))).toMatchObject({ paused: true });
+  expect(asked).toEqual(["/api/cc/buyback/available/bulk"]);
+});
+
+it("says selling is paused when the server refuses the sale itself", async () => {
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ code: "SALES_PAUSED", error: SALES_PAUSED }, { status: 503 }),
+  );
+  const ana = {
+    name: "Ana",
+    address: address("11111111111111111111111111111111"),
+    signTransaction: async (b: Uint8Array) => b,
+  };
+  const refused = await prepareCardSale(ana, card).catch((error: unknown) => error);
+  expect(describeError(refused)).toBe(SALES_PAUSED);
 });

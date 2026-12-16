@@ -7,7 +7,7 @@ import { CoinGeckoWords } from "@/components/tokens/CoinGeckoLink";
 import { tokenPacksName } from "@/lib/brand";
 import { borrowInfo, buybackInfo, shareFigures } from "@/lib/buybackShare";
 import { displayName, titleSize } from "@/lib/cardName";
-import { buybackRead, cardDataRead } from "@/lib/data/cards";
+import { cardDataRead, useSalePaused } from "@/lib/data/cards";
 import { loanLimitsRead } from "@/lib/data/limits";
 import type { Reveal } from "@/lib/flow";
 import { insuredOf } from "@/lib/keptPull";
@@ -82,9 +82,7 @@ export function OwnedScreen({
   const limits = terms.data;
   const limitsFailed = terms.isError && !limits;
   const { end, expired } = useBuybackExpiry(reveal.buybackEndsAt);
-  // The Card's screen reads its price; the server marks it when the buyback's allowance cannot pay it now.
-  const offer = useQuery({ ...buybackRead(reveal.card.address), enabled: false }).data;
-  const paused = offer?.available === true && offer.paused === true;
+  const paused = useSalePaused(reveal.card.address);
   const name = displayName(reveal.card.name, details?.fullName);
   const fact = (label: string) => details?.facts.find((f) => f.label === label);
   const setAndYear = [fact("Set")?.value, fact("Year")?.value].filter(Boolean).join(" ");
@@ -201,7 +199,7 @@ export function OwnedScreen({
               <CheckoutChoices
                 checkout={checkout}
                 price={price}
-                expired={expired || paused}
+                closed={expired || paused}
                 about={about}
                 borrowShown={lending.borrow}
               />
@@ -370,13 +368,14 @@ function SaleRow({
 function CheckoutChoices({
   checkout,
   price,
-  expired,
+  closed,
   about,
   borrowShown,
 }: {
   checkout: CheckoutBar;
   price: string;
-  expired: boolean;
+  /** Selling is closed: the Buyback Price's window ended, or the buyback's allowance cannot pay it now. */
+  closed: boolean;
   /** The Buyback Price's worth in the token: "about 3,714" and the token's icon. */
   about: ReactNode;
   /** Borrow stands above as the gold action. */
@@ -424,7 +423,7 @@ function CheckoutChoices({
               )
             }
             detail={`about ${salePrice}`}
-            disabled={off || expired}
+            disabled={off || closed}
             pending={sellingForToken}
             onClick={checkout.onSellForToken}
           />
@@ -432,7 +431,7 @@ function CheckoutChoices({
             variant="quiet"
             size="text"
             className="owned-sell-usdc"
-            disabled={off || expired}
+            disabled={off || closed}
             pending={selling && !sellingForToken}
             pendingLabel="Selling your Card"
             onClick={checkout.onSell}
@@ -446,7 +445,7 @@ function CheckoutChoices({
           gold={(!forToken || checkout.noTokenSale) && !borrowShown}
           label={`Sell for ${price}`}
           detail="USDC"
-          disabled={off || expired}
+          disabled={off || closed}
           pending={selling}
           onClick={checkout.onSell}
         />

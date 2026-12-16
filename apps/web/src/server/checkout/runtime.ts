@@ -100,7 +100,7 @@ function jupiterSwaps(rpc: Rpc, env: NodeJS.ProcessEnv): CheckoutSwaps {
     network: NETWORK,
     rpc,
     saleTable: env.SALE_LOOKUP_TABLE,
-    saleAllowance: () => runningSaleAllowance(env).current(),
+    salePaused: (price) => runningSaleAllowance(env).pauses(price),
     buybackQuote: async (seller, card) => {
       const res = await fetch(`${CC_API}/api/buyback`, {
         method: "POST",

@@ -22,6 +22,7 @@ One term per thing.
 | Destination | The token a public checkout session swaps the sale's USDC into, fixed at opening; none means the Player keeps USDC. The swap is issued by Kasor, signed by her wallet and sent by the server, and counts only once the finalized chain shows it. |
 | Buyback Window | The time after the gacha sent a Card during which Collector Crypt buys it back: 72 hours on mainnet, 30 days on devnet. Collector Crypt reports its end as `buybackExpiresAt`. |
 | Buyback Price | The USDC Collector Crypt pays for a Card, a set share of its insured value. |
+| Buyback Allowance | What Collector Crypt's buyback can still pay out of its USDC account: the allowance that account gives the buyback's policy. A Card whose Buyback Price is above it cannot be sold now, so Sell is paused for it. Not the Treasury, which is ours. |
 | Quote | Collector Crypt's signed offer to buy one Card from one named seller at one price. It lives 600 seconds. |
 | Player | The person who deposits a Card. |
 | Custody | The program-owned address that holds one deposited Card and receives its sale money. One per Card. |

@@ -65,8 +65,8 @@ function setup(
     ...(options.allowance === undefined
       ? {}
       : {
-          saleAllowance: async () =>
-            options.allowance === "unknown" ? undefined : (options.allowance as bigint),
+          salePaused: async (price: bigint) =>
+            options.allowance !== "unknown" && price > (options.allowance as bigint),
         }),
     bindReferral: (input) => bound.push(input),
     checkout:

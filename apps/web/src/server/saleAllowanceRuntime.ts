@@ -3,11 +3,11 @@ import { CC_POLICY } from "@/lib/saleSwap";
 import { jsonRpc } from "./purchases/clients";
 import { alertTo } from "./purchases/runtime";
 import {
-  allowanceFloor,
-  CC_TREASURY,
+  alertBelow,
+  BUYBACK_ACCOUNT,
+  buybackAccountReader,
   type SaleAllowance,
   saleAllowance,
-  treasuryReader,
 } from "./saleAllowance";
 
 const WATCH_EVERY_MS = 10 * 60_000;
@@ -17,16 +17,15 @@ const slot = globalThis as unknown as { [KEY]?: { allowance: SaleAllowance; watc
 /** This server's one reading of the buyback's allowance, shared by the Card prices it hands out and the sales it builds. */
 export function runningSaleAllowance(env: NodeJS.ProcessEnv = process.env): SaleAllowance {
   if (!slot[KEY]) {
-    const rpc = jsonRpc(env.PURCHASE_RPC_URL ?? serverRpcUrl());
-    const treasury = CC_TREASURY[NETWORK];
+    const account = BUYBACK_ACCOUNT[NETWORK];
     slot[KEY] = {
       allowance: saleAllowance({
         network: NETWORK,
-        treasury,
+        account,
         policy: CC_POLICY,
-        floor: allowanceFloor(env),
+        alertBelow: alertBelow(env),
         now: Date.now,
-        read: treasuryReader(rpc, treasury),
+        read: buybackAccountReader(jsonRpc(env.PURCHASE_RPC_URL ?? serverRpcUrl()), account),
         alert: alertTo("sale"),
       }),
     };

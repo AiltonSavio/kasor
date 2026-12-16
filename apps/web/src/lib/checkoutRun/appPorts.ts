@@ -1,12 +1,11 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { useRip } from "@/components/RipProvider";
-import type { BulkBuyback } from "../cards";
 import { fromBase64, transactionSignature } from "../chain";
 import { checkoutApi } from "../checkout/api";
 import { checkoutScene } from "../checkout/look";
 import { alreadyReturned, announceOpened, outcomeOf, tellApp, type WindowContext } from "../checkout/tellApp";
 import { NETWORK } from "../config";
-import { buybackRead } from "../data/cards";
+import { keepRevealPrice } from "../data/cards";
 import { checkoutSessionRead } from "../data/checkout";
 import { walletChanged } from "../data/client";
 import { prepareCardSale, ripPack, submitSigned } from "../flow";
@@ -96,12 +95,7 @@ export function appPorts(
           onCard: (c) => rip.expect(c),
           checkout: { id: s.id, kind: "app" },
         });
-        const priced: BulkBuyback = {
-          available: true,
-          price: reveal.buyback,
-          expiresAt: reveal.buybackEndsAt,
-        };
-        data.setQueryData(buybackRead(reveal.card.address).queryKey, priced);
+        keepRevealPrice(data, reveal);
         const fresh = await data
           .fetchQuery({ ...checkoutSessionRead(s.id), staleTime: 0 })
           .catch(() => undefined);
