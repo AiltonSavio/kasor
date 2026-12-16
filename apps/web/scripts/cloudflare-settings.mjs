@@ -4,7 +4,8 @@
 //   node scripts/cloudflare-settings.mjs put <devnet|mainnet> <settings file>    every setting becomes a Worker secret
 //   node scripts/cloudflare-settings.mjs dev-vars <devnet|mainnet> <settings file> <out file>   the same, for `wrangler dev`
 //   node scripts/cloudflare-settings.mjs scan <devnet|mainnet> <settings file> <dir>...   fails when a build holds one
-// A `<NAME>_KEY_FILE` becomes the secret `<NAME>_KEY` holding the file's contents. No value is ever printed.
+// A `<NAME>_KEY_FILE` becomes the secret `<NAME>_KEY` holding the file's contents (a keypair's JSON, or for the vault's
+// partner key its text). No value is ever printed.
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -12,6 +13,11 @@ import { fileURLToPath } from "node:url";
 
 /** @type {Record<string,string>} */
 const KEY_FILES = { ATTESTOR_KEY_FILE: "ATTESTOR_KEY", DRIP_FUNDER_KEY_FILE: "DRIP_FUNDER_KEY" };
+/**
+ * Key files that hold text, not a keypair: the secret is the file's text without surrounding white space.
+ * @type {Record<string,string>}
+ */
+const TEXT_KEY_FILES = { CC_PARTNER_KEY_FILE: "CC_PARTNER_KEY" };
 /** Read only by the Node server that owns the Purchases, the referrals and the Pack Split lane. */
 const NODE_ONLY = /^(PURCHASE_DB_FILE|REFERRAL_DB_FILE|DRIP_STATE_FILE|PACK_SPLIT_.*)$/;
 /**
@@ -58,6 +64,13 @@ function keyJson(path) {
   return JSON.stringify(bytes);
 }
 
+/** @param {string} path */
+function keyText(path) {
+  const text = readFileSync(path, "utf8").trim();
+  if (!text) throw new Error(`${path} is empty`);
+  return text;
+}
+
 /**
  * @param {string[]} names
  * @param {Record<string,string|undefined>} env
@@ -72,6 +85,7 @@ export function workerSecrets(names, env, network) {
     if (!value || NODE_ONLY.test(name) || name.startsWith("NEXT_PUBLIC_")) left.push(name);
     else if (name === "DRIP_FUNDER_KEY_FILE" && network === "mainnet") left.push(name);
     else if (KEY_FILES[name]) secrets[KEY_FILES[name]] = keyJson(value);
+    else if (TEXT_KEY_FILES[name]) secrets[TEXT_KEY_FILES[name]] = keyText(value);
     else secrets[name] = value;
   }
   return { secrets, left };

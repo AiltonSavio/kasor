@@ -12,6 +12,8 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fallbackRpc, NET, NETWORK, NETWORKS, type Network, WINDOW_SECS } from "@/lib/config";
 import { openPacks } from "@/server/packs";
+import { keySource } from "@/server/serverKey";
+import { partnerKeyRequired } from "@/server/vaultApi";
 import { applyCommandFiles } from "./adminFolder";
 import { collectorCrypt, proofRpc, solanaChain } from "./clients";
 import type { PackTemplate } from "./packTx";
@@ -131,6 +133,7 @@ export function missingSetting(env: NodeJS.ProcessEnv, network: Network): string
   if (first && env.PURCHASE_RPC_URL_2 && sameHost(first, env.PURCHASE_RPC_URL_2)) {
     return "PURCHASE_RPC_URL_2 is the same provider as the first RPC";
   }
+  if (partnerKeyRequired(network) && !keySource(env, "CC_PARTNER_KEY")) return "CC_PARTNER_KEY is not set";
   if (network === "mainnet") {
     if (!env.PURCHASE_RPC_URL) return "PURCHASE_RPC_URL is not set";
     if (!env.PURCHASE_RPC_URL_2) return "PURCHASE_RPC_URL_2 is not set";
