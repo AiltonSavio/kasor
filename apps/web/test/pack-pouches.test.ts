@@ -8,13 +8,13 @@ const plateInk = (price: number) => pouchFace({ price }).plate.ink;
 import { accentFor, listableMachines } from "../src/lib/packs";
 import { checkedInStock } from "../src/server/packSplit/packStock";
 import devnet from "./fixtures/machines-devnet-2026-11-30.json";
-import mainnet from "./fixtures/machines-mainnet-2026-11-30.json";
+import { everyOwnMachine } from "./helpers/ownMachines";
 
 const LISTED_PRICES = [
   ...new Set(
     [
       ...listableMachines(devnet, "devnet", (code) => checkedInStock("devnet", code)),
-      ...listableMachines(mainnet, "mainnet", (code) => checkedInStock("mainnet", code)),
+      ...everyOwnMachine(),
     ].map((p) => p.price),
   ),
 ].sort((a, b) => a - b);
@@ -36,7 +36,7 @@ const labDistance = (a: string, b: string): number =>
 
 describe("the pouch a price wears (ticket 72)", () => {
   it("is the price's own for every listed price", () => {
-    expect(LISTED_PRICES).toEqual([25, 50, 75, 100, 250, 500, 1000, 2500, 5000]);
+    expect(LISTED_PRICES).toEqual([25, 50, 100, 250, 500, 1000, 2500, 5000]);
     for (const price of LISTED_PRICES) {
       const src = pouchFace({ price }).art;
       expect(src).toBe(`/packs/token/mixed-${price}.webp`);

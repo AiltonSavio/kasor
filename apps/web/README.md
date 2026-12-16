@@ -133,6 +133,13 @@ Older `/tokens/<mint>` and published `/token-pack/<id>` links resolve to the sam
   `src/server/tokenPack/read.ts`). The Packs are the same for every token. `creatorCan` says what the
   token's creator can still do to it (below); it is shown beside a Card's sale and stops nothing.
 
+On mainnet the Packs on sale are our own machines only (`OWN_MACHINES` in `src/lib/ownMachines.ts`, one line each: our
+code and the builder machine it sells from), read with the partner key from the vault's `/api/v1/machines`. A machine is
+offered when it is on and selling, has odds, holds Cards in every tier it can pull from, buys back and gives one Card;
+its value and odds are its own. `CC_PARTNER_KEY_FILE=<key file> pnpm exec tsx scripts/check-own-machines.ts` prints
+each one as the vault states it now and whether mainnet offers it, without buying anything (exit 1 when the list cannot
+be read or a machine in the table is missing from it). Devnet still offers the vault's own machines.
+
 All three return `503 PRICES_UNAVAILABLE` when CoinGecko cannot be read, the server has no key, or a known mint
 lacks decimals, and `503 NO_PRICE` when CoinGecko lists the mint with no price (nothing has traded it lately); the
 identity's `NO_PRICE` carries the token's name, ticker and logo as `token`. The three share one limit of 30 requests per minute from one address across
