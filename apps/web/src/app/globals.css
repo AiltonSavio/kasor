@@ -3653,6 +3653,7 @@ body:has(.pinned-bar) {
 }
 
 .tier-tile.here {
+  position: relative;
   border-color: var(--tier, var(--ink));
   box-shadow:
     0 0 0 1px var(--tier, var(--ink)),
@@ -3676,9 +3677,32 @@ body:has(.pinned-bar) {
 }
 
 .tier-check {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
   font-weight: 800;
   font-size: 18px;
+  line-height: 1;
   color: var(--ink);
+}
+
+@media (max-width: 899px) {
+  .tier-tile {
+    container-type: inline-size;
+  }
+
+  .tier-tile-top {
+    gap: 4px 6px;
+  }
+
+  .tier-tile-name {
+    font-size: min(17px, 10.5cqi);
+  }
+
+  .tier-tile-top .pill-tag {
+    padding: 3px 8px;
+    font-size: 13px;
+  }
 }
 
 .countdown {
@@ -10665,14 +10689,10 @@ a.tk-found-row:focus-visible,
     justify-content: center;
   }
 
-  .owned-page .tier-tile {
-    position: relative;
-  }
-
   .owned-page .tier-check {
-    position: absolute;
     top: 8px;
     right: 12px;
+    bottom: auto;
   }
 }
 
