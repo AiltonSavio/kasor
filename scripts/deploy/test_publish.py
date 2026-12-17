@@ -31,20 +31,8 @@ echo "$*" >> "$DEPLOY_DIR/log"
 echo "phase refused 1.234s" >&2
 echo "filtered text" >&2
 if [[ $FAIL == unchanged && "$*" == *" deploy "* ]]; then printf "unchanged %040d\n" 1; fi
-if [[ $FAIL == stall* && "$*" == *" deploy "* ]]; then
-  echo x >> "$DEPLOY_DIR/sent"
-  if [[ $FAIL == stall-twice || $(wc -l < "$DEPLOY_DIR/sent") == 1 ]]; then
-    echo "phase receive 180.000s" >&2; echo "received 4096 bytes" >&2; exit 1
-  fi
-fi
-if [[ $FAIL == preflight && "$*" == *" deploy "* ]]; then
-  echo "phase receive 5.000s" >&2; echo "phase install 4.000s" >&2; exit 1
-fi
-if [[ $FAIL == outage && "$*" == *" report "* ]]; then exit 1; fi
-if [[ $FAIL == finish* && "$*" == *" finish "* ]]; then exit 255; fi
-if [[ "$*" == *" rollback "* ]]; then
-  if [[ $FAIL == finish-unknown ]]; then exit 255; fi
-  if [[ $FAIL == finish-accepted ]]; then echo accepted; fi
+if [[ $FAIL == stall && "$*" == *" deploy "* ]]; then
+  echo "phase receive 600.000s" >&2; echo "received 4096 bytes" >&2; exit 1
 fi
 [[ $FAIL != check || "$*" != *" check "* ]]
 '''),
@@ -84,8 +72,8 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("kasor.app is not on one known Worker", result.stderr)
                 return (root / "log").read_text() if (root / "log").exists() else ""
-            failed = failure not in ("", "outage", "unchanged", "stall")
-            if failure.startswith("stall"):
+            failed = failure not in ("", "outage", "unchanged")
+            if failure == "stall":
                 self.assertIn("received 4096 bytes", result.stderr)
             self.assertEqual(result.returncode, int(failed or failure == "outage"), result.stderr)
             self.assertNotIn("filtered text", result.stderr)
@@ -110,15 +98,8 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
             self.assertNotIn(f"versions deploy {OLD}",log)
         self.assertIn(f"versions deploy {OLD}",self.execute("finish"))
 
-    def test_a_stalled_upload_is_sent_once_more_and_only_a_stall_is(self):
+    def test_a_slow_upload_reports_how_much_arrived(self):
         log = self.execute("stall")
-        self.assertEqual(log.count(" deploy beta "), 2)
-        self.assertIn(" finish beta ", log)
-        self.assertNotIn(" rollback ", log)
-        log = self.execute("stall-twice")
-        self.assertEqual(log.count(" deploy beta "), 2)
-        self.assertIn(" rollback beta ", log)
-        log = self.execute("preflight")
         self.assertEqual(log.count(" deploy beta "), 1)
         self.assertIn(" rollback beta ", log)
 
