@@ -7,7 +7,7 @@ import { openRecordFile, type Row } from "../recordFile";
 import { matchesSchema, networkGuard, stamp } from "../recordStamp";
 import type { AwardFacts } from "./facts";
 import type { First } from "./firsts";
-import { judgeReady } from "./judge";
+import { judgeReady, WAIT_MS } from "./judge";
 import { publicPull } from "./read";
 
 const schema = `
@@ -25,16 +25,16 @@ CREATE TABLE pending (
 CREATE INDEX pending_due ON pending(retry) WHERE retry IS NOT NULL;
 CREATE INDEX unresolved ON pending(mint,delivered,purchase) WHERE retry IS NOT NULL AND alerted=0;
 CREATE TABLE exclusions (
- purchase TEXT PRIMARY KEY NOT NULL, mint TEXT, reason TEXT NOT NULL, excluded_at INTEGER NOT NULL
+ purchase TEXT PRIMARY KEY NOT NULL, seen INTEGER NOT NULL, mint TEXT, reason TEXT NOT NULL, excluded_at INTEGER NOT NULL
 );
 CREATE TABLE pulls (
-  purchase TEXT PRIMARY KEY NOT NULL, public_id TEXT NOT NULL UNIQUE,
+  purchase TEXT PRIMARY KEY NOT NULL, seen INTEGER NOT NULL, public_id TEXT NOT NULL UNIQUE,
   network TEXT NOT NULL, mint TEXT NOT NULL, page TEXT, revision INTEGER, owner TEXT,
   pack TEXT NOT NULL, address TEXT NOT NULL, name TEXT, picture TEXT,
   wallet TEXT NOT NULL, delivered INTEGER NOT NULL, insured REAL,
   backfilled INTEGER NOT NULL, catchup INTEGER, sequence INTEGER,
   grade REAL, franchise TEXT, character TEXT, facts_at INTEGER, retry INTEGER, cutoff INTEGER NOT NULL,
-  display_name TEXT, display_picture TEXT, judge_retry INTEGER, failed_at INTEGER, judge_failures INTEGER NOT NULL DEFAULT 0,
+  display_name TEXT, display_picture TEXT, judge_retry INTEGER, judge_failures INTEGER NOT NULL DEFAULT 0,
   UNIQUE(network,mint,sequence)
 );
 CREATE TABLE judgments (
@@ -54,7 +54,7 @@ CREATE TABLE notices (
   event INTEGER PRIMARY KEY, purchase TEXT NOT NULL UNIQUE REFERENCES judgments(purchase)
 );
 CREATE INDEX feed ON pulls(mint,delivered,public_id);
-CREATE INDEX failed_judgments ON pulls(failed_at) WHERE sequence IS NULL AND failed_at IS NOT NULL;
+CREATE INDEX failed_judgments ON pulls(seen) WHERE sequence IS NULL AND judge_retry IS NOT NULL;
 CREATE INDEX unjudged ON pulls(network,mint,delivered,purchase) WHERE sequence IS NULL;
 CREATE INDEX waiting ON pulls(network,mint,delivered,purchase) WHERE sequence IS NULL AND catchup IS NOT NULL;
 CREATE INDEX expiring ON pulls(cutoff) WHERE retry IS NOT NULL;
@@ -160,7 +160,12 @@ export function openSocial({
     },
     finishScan() {
       const progress = state();
-      if (progress.caught_up || !progress.backfill_complete || progress.cursor < (progress.start_cursor ?? 0))
+      if (
+        progress.caught_up ||
+        !progress.backfill_complete ||
+        progress.sweep_end !== null ||
+        progress.cursor < (progress.start_cursor ?? 0)
+      )
         return;
       const last =
         progress.last_queued ??
@@ -190,13 +195,14 @@ export function openSocial({
     ) {
       if (exclude)
         db.prepare(
-          `INSERT OR IGNORE INTO exclusions SELECT purchase,coalesce(?,mint),?,? FROM pending WHERE purchase=?`,
+          `INSERT OR IGNORE INTO exclusions SELECT purchase,seen,coalesce(?,mint),?,? FROM pending WHERE purchase=?`,
         ).run(mint ?? null, reason, at, id);
-      db.prepare(`UPDATE pending SET retry=min(?+min(3600000,10000 << min(attempts,9)), CASE WHEN ? THEN ? ELSE seen+86400000 END),
+      db.prepare(`UPDATE pending SET retry=min(?+min(3600000,10000 << min(attempts,9)), CASE WHEN ? THEN ? ELSE seen+? END),
         attempts=attempts+1,alerted=max(alerted,?),mint=coalesce(?,mint),delivered=coalesce(?,delivered) WHERE purchase=?`).run(
         at,
         Number(exclude),
         at + 3600000,
+        WAIT_MS,
         Number(exclude),
         mint ?? null,
         delivered ?? null,
@@ -225,11 +231,12 @@ export function openSocial({
       const delivered = p.deliveredAt;
       const backfilled = delivered <= boundary;
       const insert = db.prepare(`INSERT INTO pulls
- (purchase,public_id,network,mint,page,revision,owner,pack,address,name,picture,wallet,delivered,insured,backfilled,catchup,cutoff,retry)
- VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,(SELECT min(instant) FROM starts WHERE instant>?),?,0) ON CONFLICT(purchase) DO NOTHING`);
+ (purchase,seen,public_id,network,mint,page,revision,owner,pack,address,name,picture,wallet,delivered,insured,backfilled,catchup,cutoff,retry)
+ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,(SELECT min(instant) FROM starts WHERE instant>?),?,0) ON CONFLICT(purchase) DO NOTHING`);
       tx(() => {
         insert.run(
           p.id,
+          seen,
           id,
           network,
           s.depositToken,
@@ -313,13 +320,9 @@ export function openSocial({
         id,
       );
     },
-    judge(
-      at: number,
-      alert?: (event: string, detail: Record<string, unknown>) => void,
-      stopped?: Set<string>,
-    ) {
+    judge(at: number, alert?: (event: string, detail: Record<string, unknown>) => void, turn?: number) {
       tx(() => {
-        if (state().backfill_complete) judgeReady(db, clock(at), alert, stopped);
+        if (state().backfill_complete) judgeReady(db, clock(at), alert, turn);
       });
     },
     list(mint: string, before: [number, string], displayName = "") {
