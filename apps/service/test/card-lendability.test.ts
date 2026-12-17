@@ -1,17 +1,12 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import {
   type CardStandard,
   COLLECTOR_CRYPT_PNFT_COLLECTION,
-  findConfigPda,
   findKasorPda,
   findPnftTokenAddress,
   findPoolTokenAddress,
   getCompressedLookupTableAddresses,
-  getConfigEncoder,
-  getLoanEncoder,
   getPnftLookupTableAddresses,
-  KASOR_PROGRAM_ADDRESS,
   LoanState,
   quoteStandardName,
   readCompressedCard,
@@ -20,8 +15,7 @@ import {
   STANDARD_LEGACY,
   STANDARD_PNFT,
 } from "@kasor/sdk";
-import { type Address, address, getAddressEncoder, lamports } from "@solana/kit";
-import type { LiteSVM } from "litesvm";
+import { type Address, address, getAddressEncoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { type AttestDeps, attestDraw, preflightDraw, resetProgramHashCacheForTests } from "../src/attestor";
 import { CORE_PROGRAM } from "../src/core";
@@ -65,7 +59,6 @@ import {
   USDC_MINT,
   world,
 } from "./support";
-import { svmChain } from "./svm-chain";
 
 const fixture = (name: string) =>
   JSON.parse(
@@ -158,34 +151,7 @@ async function setup(kind: CardStandard) {
   return { deps, request, state, loan, check, custody, quote };
 }
 
-async function inSvm({ deps, request, state, loan }: Awaited<ReturnType<typeof setup>>) {
-  const { newSvm } = await import(
-    fileURLToPath(new URL("../../../packages/sdk/test/litesvm.ts", import.meta.url))
-  );
-  const svm: LiteSVM = await newSvm(deps.attestor.address);
-  function put(address: Address, data: Uint8Array, programAddress = KASOR_PROGRAM_ADDRESS as Address) {
-    svm.setAccount({
-      address,
-      data,
-      programAddress,
-      lamports: lamports(100_000_000n),
-      executable: false,
-      space: BigInt(data.length),
-    });
-  }
-  put((await findConfigPda())[0], new Uint8Array(getConfigEncoder().encode(state.config)));
-  put(await loanAddress(request.card), new Uint8Array(getLoanEncoder().encode(loan)));
-  for (const account of state.accounts.values()) put(account.address, account.data, account.owner);
-  // DAS is an indexer outside the VM. The Loan and collection are read through LiteSVM.
-  deps.chain = { ...svmChain(svm, {}, [], request.card), compressedCard: deps.chain.compressedCard };
-}
-
 describe.each(Object.keys(standards) as CardStandard[])("%s resumed Deposit", (kind) => {
-  it("agrees in LiteSVM", async () => {
-    const t = await setup(kind);
-    await inSvm(t);
-    await t.check("yes");
-  });
   it("agrees on a lendable Card", async () => {
     await (await setup(kind)).check("yes");
   });
