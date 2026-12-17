@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { expect, it, onTestFinished, vi } from "vitest";
 import * as notice from "@/lib/pullNotice";
 import { createCheckoutSessions } from "@/server/checkout/session";
@@ -10,7 +11,8 @@ import { readPull, readPulls } from "@/server/social/read";
 import { recorder } from "@/server/social/recorder";
 import { openSocial } from "@/server/social/store";
 import record from "./fixtures/dev-cc-mismatch-slowbro.json";
-import { ANA, CARD, FROG, ok, perps, publicWorld, reserveFor, USDC } from "./helpers/checkout";
+import { ANA, BEN, CARD, FROG, ok, perps, publicWorld, reserveFor, USDC } from "./helpers/checkout";
+import { showsNeverShown } from "./helpers/playerWords";
 import { expectWriterLocked } from "./helpers/recordLock";
 
 const T0 = Date.parse("2026-12-18T00:00:00Z");
@@ -44,19 +46,19 @@ function world() {
     deps.store.close();
   });
   let n = 0;
-  async function rip(at: number, destination?: string, app = false) {
+  async function rip(at: number, destination?: string, app = false, wallet = ANA, insuredValue = 70) {
     const { id: session } = ok(
       app
         ? await sessions.openApp({ ...perps, depositToken: FROG }, { returnUrl: perps.returnUrls[0] })
         : await sessions.openPublic({
-            wallet: ANA,
+            wallet,
             ...(destination ? { destination } : { source: "page", page: "frog", revision: 3 }),
           }),
     ).session;
     const packType = "pokemon_25";
     const token = String(++n);
     const p = purchases.reserve({
-      wallet: ANA,
+      wallet,
       packType,
       price: 25000000,
       attempt: token,
@@ -69,7 +71,7 @@ function world() {
       await reserveFor(
         () => sessions,
         () => w,
-      )(session, packType, id),
+      )(session, packType, id, { wallet }),
     ).toBeUndefined();
     const signature = `pay-signature-${token}`,
       openSignature = `delivery-signature-${token}`;
@@ -97,7 +99,7 @@ function world() {
         name: record.itemName,
         imageUrl: "https://img/1",
         rarity: "Rare",
-        insuredValue: 70,
+        insuredValue,
         openSignature,
         awardJson: "{}",
       },
@@ -179,11 +181,11 @@ it("persists unresolved bindings, alerts once after a day and retries across res
   x.w.now += 86400001;
   x.restart();
   await x.tick();
-  expect(x.alert).toHaveBeenCalledTimes(1);
+  expect(x.alert.mock.calls.map(([event]) => event)).toEqual(["scan-failed", "unresolved-binding"]);
   x.w.now += 20000;
   await x.tick();
   expect(x.read()).toMatchObject([{ wallet: "an early buyer", backfilled: true }]);
-  expect(x.alert).toHaveBeenCalledTimes(1);
+  expect(x.alert.mock.calls.map(([event]) => event)).toEqual(["scan-failed", "unresolved-binding"]);
 });
 it("reconciles an event missed behind the cursor and retries facts without delaying the Pull", async () => {
   const x = world();
@@ -328,7 +330,7 @@ it("defers a missing page and isolates a bad wallet", async () => {
   x.w.now += 60000;
   await x.tick();
   expect(x.read()).toHaveLength(2);
-  expect(x.alert).toHaveBeenCalledTimes(1);
+  expect(x.alert.mock.calls.map(([, detail]) => detail.purchase)).toEqual([bad.id, bad.id]);
 });
 it("accepts known grade formats only and stops retrying empty facts at deadline", async () => {
   for (const [gradingCompany, grade, expected] of [
@@ -396,9 +398,9 @@ it("retires overdue retries without leaving unseen backfill Cards unread", async
   expect(x.card).toHaveBeenCalledTimes(4);
   x.w.now += 120000;
   await x.tick();
-  expect(x.card).toHaveBeenCalledTimes(5);
+  expect(x.card).toHaveBeenCalledTimes(6);
   await x.tick();
-  expect(x.card).toHaveBeenCalledTimes(5);
+  expect(x.card).toHaveBeenCalledTimes(6);
 });
 
 it.each([
@@ -468,7 +470,7 @@ it("reads live facts before 500 backfilled Cards and persists completion", async
     x
       .store()
       .unread(T0)
-      .every((r) => r.deadline === null),
+      .every((r) => r.backfilled === 1),
   ).toBe(true);
   x.restart();
   expect(x.store().state().backfill_complete).toBe(1);
@@ -513,7 +515,10 @@ it("keeps the timer busy until all Card reads settle after a failed write", asyn
   every(running, "pulls", 2000, x.tick, x.alert);
   await vi.advanceTimersByTimeAsync(4000);
   expect(x.card).toHaveBeenCalledTimes(2);
-  expect(x.alert).not.toHaveBeenCalled();
+  expect(x.alert).toHaveBeenCalledWith(
+    "scan-failed",
+    expect.objectContaining({ purchase: expect.any(String) }),
+  );
   waiting.resolve(record);
   await vi.advanceTimersByTimeAsync(0);
   expect(x.alert).toHaveBeenCalledWith("lane-failed", expect.objectContaining({ lane: "pulls" }));
@@ -551,8 +556,788 @@ it("retries a thrown pages read as unresolved rather than an invalid delivery", 
   });
   await x.tick();
   expect(x.read()).toEqual([]);
-  expect(x.alert).not.toHaveBeenCalled();
+  expect(x.alert).toHaveBeenCalledWith(
+    "scan-failed",
+    expect.objectContaining({ purchase: expect.any(String) }),
+  );
   x.w.now += 10000;
   await x.tick();
   expect(x.read()).toHaveLength(1);
+});
+
+type World = ReturnType<typeof world>;
+function snapshot(x: World) {
+  const path = `${x.file}.copy`;
+  x.store().backup(path);
+  const db = new DatabaseSync(path);
+  onTestFinished(() => db.close());
+  return db;
+}
+const feedOf = (x: World) => readPulls(x.store(), FROG, undefined, "WIF");
+const awards = (x: World) => feedOf(x).map((p) => p.firsts.map((f) => f.rule));
+
+it("awards one character across concurrent reads and refuses a duplicate in SQLite", async () => {
+  const x = world();
+  x.owner.mockReturnValue(null);
+  const a = await x.rip(++x.w.now, FROG);
+  x.w.now += 4000;
+  const b = await x.rip(x.w.now, FROG, false, BEN);
+  const wait = Promise.withResolvers<unknown>();
+  x.card.mockReturnValue(wait.promise);
+  const running = x.tick();
+  expect(x.card).toHaveBeenCalledTimes(2);
+  wait.resolve(record);
+  await running;
+  expect(
+    awards(x)
+      .flat()
+      .filter((r) => r === "character"),
+  ).toHaveLength(1);
+  const first = feedOf(x).find((p) => p.firsts.length);
+  if (!first) throw Error("Missing First");
+  expect(first.headline).toBe("First Slowbro pulled on WIF's page");
+  expect(readPull(x.store(), first.id, "WIF")).toEqual(first);
+  const db = snapshot(x);
+  const winner = db.prepare("SELECT purchase FROM firsts WHERE rule='character'").get();
+  const other = winner?.purchase === a.id ? b.id : a.id;
+  expect(() =>
+    db
+      .prepare(
+        "INSERT INTO firsts SELECT network,mint,rule,subject,version,starts,rank,? FROM firsts WHERE rule='character'",
+      )
+      .run(other),
+  ).toThrow(/UNIQUE constraint failed: firsts.network, firsts.mint, firsts.rule, firsts.subject/);
+  expect(() => db.exec("UPDATE firsts SET subject=NULL")).toThrow(/NOT NULL/);
+});
+
+it("counts the owner but gives the next buyer the first Pack and record", async () => {
+  const x = world();
+  await x.rip(++x.w.now, undefined, false, ANA, 500);
+  await x.tick();
+  await x.rip(++x.w.now, undefined, false, BEN);
+  await x.tick();
+  expect(awards(x)).toEqual([
+    expect.arrayContaining(["pack", "biggest", "grade", "character", "franchise"]),
+    [],
+  ]);
+  expect(feedOf(x).map((p) => p.sequence)).toEqual([2, 1]);
+});
+
+it("freezes the deadline result while showing facts that arrived later", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  const { id } = await x.rip(++x.w.now);
+  x.card.mockResolvedValue(null);
+  await x.tick();
+  x.w.now += 119999;
+  await x.tick();
+  expect(feedOf(x)[0].sequence).toBeNull();
+  x.w.now++;
+  await x.tick();
+  expect(awards(x)).toEqual([["biggest", "pack"]]);
+  const before = feedOf(x)[0].headline;
+  x.store().facts(id, awardFacts(record, 250), ++x.w.now);
+  await x.tick();
+  expect(feedOf(x)[0]).toMatchObject({ headline: before, facts: { grade: 10, insuredValue: 70 } });
+  expect(awards(x)).toEqual([["biggest", "pack"]]);
+});
+
+it("rolls back the claim and judgment when the notice insert fails", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  await x.rip(++x.w.now);
+  const prepare = DatabaseSync.prototype.prepare;
+  let sawJudgment = false;
+  const spy = vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function (
+    this: DatabaseSync,
+    sql: string,
+  ) {
+    if (/INSERT INTO notices/i.test(sql)) {
+      sawJudgment = !!prepare.call(this, "SELECT * FROM judgments").get();
+      throw Error("notice fault");
+    }
+    return prepare.call(this, sql);
+  });
+  try {
+    await x.tick();
+    expect(x.alert).toHaveBeenCalledWith(
+      "judgment-failed",
+      expect.objectContaining({ purchase: expect.any(String) }),
+    );
+  } finally {
+    spy.mockRestore();
+  }
+  expect(sawJudgment).toBe(true);
+  const db = snapshot(x);
+  for (const table of ["judgments", "firsts", "notices"])
+    expect(db.prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
+  expect(feedOf(x)[0].sequence).toBeNull();
+  x.w.now += 10000;
+  await x.tick();
+  expect(feedOf(x)[0].sequence).toBe(1);
+});
+
+it("orders backfill by delivery and id across restart and holds live notices", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  const later = await x.rip(T0 - 600001);
+  const ties = [await x.rip(T0 - 600002), await x.rip(T0 - 600002)].map((p) => p.id).sort();
+  const live = await x.rip(++x.w.now);
+  x.card
+    .mockResolvedValueOnce(record)
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(null);
+  await x.tick();
+  expect(feedOf(x).every((p) => p.sequence === null)).toBe(true);
+  x.restart();
+  x.w.now += 30000;
+  await x.tick();
+  x.restart();
+  await x.tick();
+  const db = snapshot(x);
+  expect(db.prepare("SELECT purchase,sequence FROM pulls ORDER BY sequence").all()).toEqual(
+    [...ties, later.id, live.id].map((purchase, i) => ({ purchase, sequence: i + 1 })),
+  );
+  expect(db.prepare("SELECT purchase FROM notices").all()).toEqual([{ purchase: live.id }]);
+});
+
+it("uses the purchase value, keeps ties out and never revises earlier records", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  for (const value of [70, 70, 1250]) {
+    await x.rip(++x.w.now, undefined, false, ANA, value);
+    await x.tick();
+  }
+  expect(awards(x).map((r) => r.includes("biggest"))).toEqual([true, false, true]);
+  expect(feedOf(x)[0].headline).toBe("Biggest pull on WIF's page: $1,250.00");
+  expect(feedOf(x)[1].headline).toContain("10");
+});
+
+it("starts a rule at its declared sequence and says when counting began", async () => {
+  const { rules } = await import("@/server/social/firsts");
+  const rule = rules.find((r) => r.id === "character");
+  if (!rule) throw Error("Missing rule");
+  const original = rule.starts;
+  Object.assign(rule, { starts: 2 });
+  onTestFinished(() => {
+    Object.assign(rule, { starts: original });
+  });
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  for (let i = 0; i < 2; i++) await x.rip(++x.w.now);
+  await x.tick();
+  expect(awards(x).map((r) => r.includes("character"))).toEqual([true, false]);
+  expect(feedOf(x)[0].headline).toContain("since Pack 2");
+});
+
+it("reserves round numbers for their exact sequence and guards every headline", async () => {
+  const x = world();
+  const { id } = await x.rip(++x.w.now);
+  const p = x.purchases.get(id);
+  const s = x.publicBinding(id);
+  if (!p || !s) throw Error("Missing delivery");
+  const store = x.store();
+  store.enqueue([], { ...store.state(), backfill_complete: 1 }, x.w.now);
+  store.batch(() => {
+    for (let i = 1; i <= 2000; i++) {
+      const key = String(i);
+      store.record(
+        { ...p, id: key, deliveredAt: ++x.w.now, cardName: "Collector Crypt" },
+        s,
+        i === 500 ? ANA : BEN,
+        x.w.now,
+      );
+      store.facts(key, awardFacts(record, 70), x.w.now);
+      store.judge(x.w.now);
+    }
+  });
+  const db = snapshot(x);
+  expect(
+    db
+      .prepare("SELECT subject FROM firsts WHERE rule='round' ORDER BY CAST(subject AS INTEGER)")
+      .all()
+      .map((r) => r.subject),
+  ).toEqual(["100", "1000", "2000"]);
+  expect(feedOf(x)[0].headline).toBe("2,000th Pack on WIF's page");
+  for (const p of readPulls(store, FROG, undefined, "CollectorCrypt")) {
+    expect(showsNeverShown(p.headline)).toBe(false);
+    expect(p.headline).not.toMatch(/collector\s*crypt/i);
+  }
+});
+
+it("judges a live read before a slower sibling finishes", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  await x.rip(++x.w.now);
+  await x.rip(++x.w.now);
+  const wait = Promise.withResolvers<unknown>();
+  x.card.mockReturnValueOnce(wait.promise);
+  const running = x.tick();
+  await new Promise((resolve) => setImmediate(resolve));
+  const sequences = feedOf(x).map((p) => p.sequence);
+  wait.resolve(record);
+  await running;
+  expect(sequences).toEqual([1, null]);
+});
+
+it("holds back a partial scan, then gives up missing historical facts at the absolute cutoff", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  const old = await x.rip(T0 - 1);
+  const live = await x.rip(++x.w.now);
+  vi.spyOn(x.purchases, "deliveredIds")
+    .mockReturnValueOnce({ ids: [live.id], after: 1, until: 2, cursor: 0 })
+    .mockReturnValueOnce({ ids: [old.id], after: 2, until: 2, cursor: 0 });
+  x.card.mockResolvedValueOnce(record).mockResolvedValue(null);
+  await x.tick();
+  expect(feedOf(x)[0].sequence).toBeNull();
+  for (let i = 0; i < 4; i++) {
+    x.w.now += 30000;
+    await x.tick();
+  }
+  expect(feedOf(x)[0].sequence).toBeNull();
+  x.w.now += 1800000;
+  await x.tick();
+  expect(feedOf(x).map((p) => p.sequence)).toEqual([2, 1]);
+  expect(awards(x)[1]).toEqual(["biggest", "pack"]);
+});
+
+it("guards each rule's words including outside names", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  await x.rip(++x.w.now);
+  await x.tick();
+  const { headline } = await import("@/server/social/firsts");
+  for (const first of feedOf(x)[0].firsts) {
+    const words = headline("Collector Crypt", "Core", null, [first]);
+    expect(showsNeverShown(words)).toBe(false);
+    expect(words).not.toMatch(/collector\s*crypt/i);
+  }
+});
+
+it("keeps a timed-out purchase's insured value as the bar for the next record", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  await x.rip(++x.w.now, undefined, false, ANA, 250);
+  x.card.mockResolvedValueOnce(null);
+  await x.tick();
+  x.w.now += 120000;
+  await x.tick();
+  await x.rip(++x.w.now);
+  await x.tick();
+  expect(awards(x)[0]).not.toContain("biggest");
+  expect(awards(x)[1]).toEqual(["biggest", "pack"]);
+});
+
+it("restarts between judgments with independent, gapless community sequences", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  await x.rip(++x.w.now);
+  await x.tick();
+  const original = feedOf(x)[0];
+  x.restart();
+  const { id } = await x.rip(++x.w.now);
+  const p = x.purchases.get(id);
+  const session = x.publicBinding(id);
+  if (!p || !session) throw Error("Missing delivery");
+  x.store().record({ ...p, id: "another" }, { ...session, depositToken: "other", page: null }, null, x.w.now);
+  await x.tick();
+  x.restart();
+  await x.tick();
+  expect(feedOf(x)[1]).toEqual(original);
+  expect(feedOf(x)[0].sequence).toBe(2);
+  expect(x.read("other")[0].sequence).toBe(1);
+  expect(snapshot(x).prepare("SELECT count(*) AS n FROM notices").get()?.n).toBe(3);
+});
+
+it("rejects a stamped version one file missing the awards index", () => {
+  const x = world();
+  const path = `${x.file}.damaged`;
+  x.store().backup(path);
+  const db = new DatabaseSync(path);
+  db.exec("DROP INDEX awards");
+  db.close();
+  expect(() => x.open(path)).toThrow("does not match schema 1");
+});
+
+it("replays a restored file in delivery order even if Ben finishes first", async () => {
+  const x = world();
+  x.owner.mockReturnValue(null);
+  await x.tick();
+  const backup = x.backup();
+  const ana = await x.rip(++x.w.now, FROG);
+  const ben = await x.rip(++x.w.now, FROG, false, BEN);
+  x.w.now += 600000;
+  x.restart(backup);
+  const wait = Promise.withResolvers<unknown>();
+  x.card.mockReturnValueOnce(wait.promise);
+  const running = x.tick();
+  await new Promise((resolve) => setImmediate(resolve));
+  const before = feedOf(x).map((p) => p.sequence);
+  wait.resolve(record);
+  await running;
+  expect(before).toEqual([null, null]);
+  expect(feedOf(x).map((p) => p.sequence)).toEqual([2, 1]);
+  const db = snapshot(x);
+  expect(db.prepare("SELECT purchase FROM firsts WHERE rule='character'").get()?.purchase).toBe(ana.id);
+  expect(db.prepare("SELECT purchase FROM notices").all()).toEqual([{ purchase: ben.id }]);
+  expect(db.prepare("SELECT started,boundary FROM recorder").get()).toEqual({
+    started: x.w.now,
+    boundary: T0,
+  });
+});
+
+it("never waits on an unknown mint", async () => {
+  const x = world();
+  await x.rip(T0 - 1);
+  await x.rip(++x.w.now);
+  x.binding.mockReturnValueOnce(undefined);
+  await x.tick();
+  expect(feedOf(x)[0].sequence).toBe(1);
+});
+
+it("excludes a known unresolved purchase after one day and keeps its reason after late resolution", async () => {
+  const x = world();
+  const old = await x.rip(T0 - 1, undefined, false, ANA, 250);
+  await x.rip(++x.w.now);
+  x.owner
+    .mockReturnValueOnce(undefined)
+    .mockReturnValueOnce(BEN)
+    .mockReturnValueOnce(undefined)
+    .mockReturnValue(BEN);
+  await x.tick();
+  expect(feedOf(x)[0].sequence).toBeNull();
+  x.w.now += 86400000;
+  await x.tick();
+  expect(feedOf(x)[0].sequence).toBe(1);
+  x.restart();
+  x.w.now += 30000;
+  await x.tick();
+  expect(awards(x)[1]).toEqual(["biggest"]);
+  expect(snapshot(x).prepare("SELECT purchase,reason FROM exclusions").all()).toEqual([
+    { purchase: old.id, reason: "unresolved-page" },
+  ]);
+});
+
+it("reserves overdue pending retries and old facts under continuous live deliveries until cutoff", async () => {
+  const x = world();
+  const { id } = await x.rip(T0 - 1);
+  const p = x.purchases.get(id);
+  const s = x.publicBinding(id);
+  if (!p || !s) throw Error("missing delivery");
+  const store = x.store();
+  store.enqueue(["retry"], { ...store.state(), backfill_complete: 1 }, T0);
+  store.defer("retry", T0, false);
+  store.record(p, s, BEN, T0);
+  for (let i = 1; i <= 59; i++) {
+    const at = T0 + i * 30000;
+    store.batch(() => {
+      const ids = Array.from({ length: 500 }, (_, j) => `${i}-${j}`);
+      store.enqueue(ids, store.state(), at);
+      for (const key of ids.slice(0, 5)) store.record({ ...p, id: key, deliveredAt: at }, s, BEN, at);
+    });
+    expect(store.due(at).some((row) => row.purchase === "retry")).toBe(true);
+    expect(store.unread(at).some((row) => row.purchase === id)).toBe(true);
+    store.facts(id, null, at);
+    store.judge(at);
+    expect(readPulls(store, FROG).every((p) => p.sequence === null)).toBe(true);
+  }
+  store.judge(T0 + 1800000);
+  expect(snapshot(x).prepare("SELECT sequence FROM pulls WHERE purchase=?").get(id)?.sequence).toBe(1);
+});
+
+it("folds franchise and character keys but keeps their original spelling", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  x.card.mockResolvedValueOnce({ ...record, category: "Pokémon" });
+  await x.rip(++x.w.now);
+  await x.rip(++x.w.now);
+  await x.tick();
+  expect(awards(x)[0]).toEqual([]);
+  expect(feedOf(x)[1].firsts.find((f) => f.rule === "franchise")?.subject).toBe("pokemon");
+  expect(
+    snapshot(x).prepare("SELECT franchise FROM judgments ORDER BY judged_at LIMIT 1").get()?.franchise,
+  ).toBe("Pokémon");
+});
+
+it("keeps old words when another version comes first, and handles hostile page names and ordinals", async () => {
+  const { headline, rules, ordinal } = await import("@/server/social/firsts");
+  const first = { rule: "pack", subject: "pack", version: 1, starts: 1 };
+  const rule = rules.find((r) => r.id === "pack");
+  if (!rule) throw Error("missing rule");
+  const table = rules as (typeof rule)[];
+  table.unshift({ ...rule, version: 2, words: () => "New words" });
+  try {
+    expect(headline("WIF", "", null, [first])).toBe("First Pack on WIF's page");
+    expect(headline("WIF", "", null, [{ ...first, version: 2 }])).toBe("New words");
+  } finally {
+    table.shift();
+  }
+  const words = headline(`@WIF\n   https://bad\u0000${"a".repeat(60)}`, "", null, [first]);
+  expect(words).not.toMatch(/@|:\/\/|\s{2}|\n|\p{Cc}/u);
+  expect(Array.from(words.slice(14, -7))).toHaveLength(32);
+  expect(words).toContain("…");
+  expect([1, 2, 3, 11, 12, 13, 21, 102, 111].map(ordinal)).toEqual([
+    "1st",
+    "2nd",
+    "3rd",
+    "11th",
+    "12th",
+    "13th",
+    "21st",
+    "102nd",
+    "111th",
+  ]);
+});
+
+it("sets aside a failed scan with its purchase id and continues", async () => {
+  const x = world();
+  const bad = await x.rip(++x.w.now);
+  await x.rip(++x.w.now);
+  x.binding.mockImplementationOnce(() => {
+    throw Error("scan fault");
+  });
+  await x.tick();
+  expect(x.alert).toHaveBeenCalledWith("scan-failed", expect.objectContaining({ purchase: bad.id }));
+  expect(feedOf(x)[0].sequence).toBe(1);
+  await x.tick();
+  expect(feedOf(x)).toHaveLength(1);
+});
+
+it("uses the latest applicable rule for new awards and the saved version for old ones", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  await x.rip(++x.w.now);
+  await x.tick();
+  const { rules } = await import("@/server/social/firsts");
+  const rule = rules.find((r) => r.id === "character");
+  if (!rule) throw Error("Missing rule");
+  const table = rules as (typeof rule)[];
+  table.push({ ...rule, version: 2, starts: 2, words: () => "New character" });
+  try {
+    x.card.mockResolvedValueOnce({ ...record, itemName: "Pikachu" });
+    await x.rip(++x.w.now);
+    await x.tick();
+    expect(feedOf(x).map((p) => p.headline)).toEqual([
+      "New character since Pack 2",
+      "First Slowbro pulled on WIF's page",
+    ]);
+  } finally {
+    table.pop();
+  }
+});
+
+it("continues after a judgment failure in the same community", async () => {
+  const x = world();
+  const bad = await x.rip(++x.w.now);
+  await x.rip(++x.w.now);
+  const prepare = DatabaseSync.prototype.prepare;
+  let fail = true;
+  const spy = vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function (
+    this: DatabaseSync,
+    sql: string,
+  ) {
+    if (fail && sql.includes("INSERT INTO notices")) {
+      fail = false;
+      throw Error("broken notice");
+    }
+    return prepare.call(this, sql);
+  });
+  try {
+    await x.tick();
+  } finally {
+    spy.mockRestore();
+  }
+  expect(feedOf(x).map((p) => p.sequence)).toEqual([1, null]);
+  expect(x.alert).toHaveBeenCalledWith("judgment-failed", expect.objectContaining({ purchase: bad.id }));
+});
+
+it("classifies every purchase already queued at startup before giving out a First", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  const later = await x.rip(T0 - 1);
+  const earlier = await x.rip(T0 - 2);
+  const queue = [later.id, ...Array.from({ length: 499 }, (_, i) => String(i)), earlier.id];
+  x.store().enqueue(queue, x.store().state(), T0);
+  x.restart();
+  await x.tick();
+  expect(feedOf(x)[0].sequence).toBeNull();
+  await x.tick();
+  expect(feedOf(x).map((p) => p.sequence)).toEqual([2, 1]);
+});
+
+function noticeFault() {
+  const prepare = DatabaseSync.prototype.prepare;
+  return vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function (
+    this: DatabaseSync,
+    sql: string,
+  ) {
+    if (sql.includes("INSERT INTO notices")) throw Error("notice failed");
+    return prepare.call(this, sql);
+  });
+}
+
+it.each([false, true])(
+  "keeps catch-up order after a failed judgment, excluded after a day %s",
+  async (expired) => {
+    const x = world();
+    x.owner.mockReturnValue(null);
+    const ana = await x.rip(T0 - 2, FROG);
+    const ben = await x.rip(T0 - 1, FROG, false, BEN);
+    const spy = noticeFault();
+    try {
+      await x.tick();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(x.alert.mock.calls.map(([, detail]) => detail.purchase)).toEqual([ana.id]);
+    x.restart();
+    await x.tick();
+    expect(feedOf(x).map((p) => p.sequence)).toEqual([null, null]);
+    x.w.now += expired ? 86400000 : 10000;
+    await x.tick();
+    const db = snapshot(x);
+    expect(db.prepare("SELECT purchase FROM firsts WHERE rule='character'").get()?.purchase).toBe(
+      expired ? ben.id : ana.id,
+    );
+    if (expired)
+      expect(db.prepare("SELECT reason FROM exclusions WHERE purchase=?").get(ana.id)?.reason).toBe(
+        "judgment-failed",
+      );
+  },
+);
+
+it("never lets newer unresolved purchases extend a wait through a week", async () => {
+  const x = world();
+  const missing = new Set<string>();
+  const get = x.purchases.get;
+  vi.spyOn(x.purchases, "get").mockImplementation((id) => {
+    const p = get(id);
+    return p && missing.has(id) ? { ...p, cardName: null } : p;
+  });
+  for (let i = 0; i < 15; i++) {
+    const delivered = ++x.w.now;
+    await x.rip(delivered);
+    missing.add((await x.rip(++x.w.now)).id);
+    await x.tick();
+    const pulls = feedOf(x);
+    for (const p of pulls)
+      if (i === 0 || x.w.now - p.deliveredAt >= 86400000) expect(p.sequence).not.toBeNull();
+    x.w.now += 43200000;
+  }
+});
+it("does not block on a known mint without a readable delivery time", async () => {
+  const x = world();
+  await x.rip(++x.w.now);
+  await x.rip(++x.w.now);
+  vi.spyOn(x.purchases, "get").mockImplementationOnce(() => {
+    throw Error("no time");
+  });
+  await x.tick();
+  expect(feedOf(x)[0].sequence).toBe(1);
+});
+
+it("serves live retries in due order alongside the oldest historical read under load", async () => {
+  const x = world();
+  const { id } = await x.rip(T0 - 1);
+  const p = x.purchases.get(id),
+    s = x.publicBinding(id);
+  if (!p || !s) throw Error("delivery");
+  const store = x.store();
+  store.record(p, s, BEN, T0);
+  for (let i = 1; i <= 8; i++) {
+    const t = T0 + i * 31000;
+    const add = (key: string) => store.record({ ...p, id: key, deliveredAt: t }, s, BEN, t);
+    add(`${i}second`);
+    add(`${i}first`);
+    store.facts(`${i}first`, null, t);
+    store.facts(`${i}second`, null, t + 1);
+    for (let j = 0; j < 6; j++) add([i, j].join("-"));
+    const rows = store.unread(t + 30001);
+    expect(rows.map((r) => r.purchase)).toContain(id);
+    expect(rows.filter((r) => r.retry > 0)[0]?.purchase).toBe(`${i}first`);
+    for (const suffix of ["first", "second"]) store.facts(i + suffix, awardFacts(record, 70), t + 30001);
+  }
+});
+
+it("reads once for display after giving up, even across restart", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  await x.rip(++x.w.now);
+  x.card.mockResolvedValueOnce(null);
+  await x.tick();
+  x.w.now += 120000;
+  await x.tick();
+  const before = feedOf(x)[0];
+  x.restart();
+  x.card.mockResolvedValue({ ...record, itemName: "Updated name", frontImage: "https://img/2" });
+  x.w.now += 30000;
+  await x.tick();
+  x.w.now += 60000;
+  await x.tick();
+  expect(x.card).toHaveBeenCalledTimes(2);
+  expect(feedOf(x)[0]).toMatchObject({
+    card: { name: "Updated name", imageUrl: "https://img/2" },
+    facts: { grade: 10 },
+    firsts: before.firsts,
+    headline: before.headline,
+  });
+});
+
+it("folds spaces out of franchise identity", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  for (const category of ["One Piece", "onePIECE"]) {
+    await x.rip(++x.w.now);
+    x.card.mockResolvedValueOnce({ category });
+    await x.tick();
+  }
+  expect(awards(x)[0]).toEqual([]);
+  expect(feedOf(x)[1].firsts.find((f) => f.rule === "franchise")).toMatchObject({
+    subject: "onepiece",
+    display: "One Piece",
+  });
+});
+it("bounds and cleans every headline component and the whole line", async () => {
+  const { headline } = await import("@/server/social/firsts");
+  const danger = `@a\n https://bad\u0000${"x".repeat(400)}`;
+  for (const rule of ["", "character", "franchise"]) {
+    const words = headline(
+      danger,
+      danger,
+      10,
+      rule ? [{ rule, version: 1, starts: 12345678, subject: "ok", display: danger }] : [],
+    );
+    expect(words).not.toMatch(/@|:\/\/|\p{Cc}|\s{2}/u);
+    expect(Array.from(words).length).toBeLessThanOrEqual(120);
+    expect(words).toContain("…");
+  }
+});
+
+it("keeps the first catch-up notice window and a monotonic floor across clock rollback", async () => {
+  const x = world();
+  await x.rip(T0 - 1000);
+  x.card.mockResolvedValueOnce(null);
+  await x.tick();
+  x.w.now += 1800000;
+  x.restart();
+  const floor = x.w.now;
+  x.w.now = T0 - 900000;
+  x.restart();
+  await x.tick();
+  expect(x.store().state().started).toBe(floor);
+  expect(feedOf(x)[0].sequence).toBe(1);
+  expect(snapshot(x).prepare("SELECT count(*) AS n FROM notices").get()?.n).toBe(1);
+});
+it("keeps a startup event target across restarts as the stream grows", async () => {
+  const x = world();
+  await x.tick();
+  const { id } = await x.rip(++x.w.now);
+  const last = vi.spyOn(x.purchases, "lastEvent");
+  const events = vi.spyOn(x.purchases, "deliveryEvents");
+  for (let i = 1; i <= 3; i++) {
+    last.mockReturnValue(2 + i);
+    events.mockReturnValue({ ids: i === 1 ? [id] : [], after: i });
+    x.restart();
+    await x.tick();
+  }
+  expect(feedOf(x)[0].sequence).toBe(1);
+});
+it("uses only cutoff for expiry", () => {
+  const db = snapshot(world());
+  expect(
+    db
+      .prepare("PRAGMA table_info(pulls)")
+      .all()
+      .map((r) => r.name),
+  ).not.toContain("deadline");
+});
+
+it("does not let an unending stream of live retries crowd out fresh reads", async () => {
+  const x = world();
+  const { id } = await x.rip(++x.w.now);
+  const p = x.purchases.get(id),
+    s = x.publicBinding(id);
+  if (!p || !s) throw Error("delivery");
+  const store = x.store();
+  for (let j = 0; j < 8; j++) {
+    const key = String(j);
+    store.record({ ...p, id: key }, s, BEN, x.w.now);
+    store.facts(key, null, x.w.now);
+  }
+  store.record(p, s, BEN, x.w.now + 30001);
+  expect(store.unread(x.w.now + 30001).map((r) => r.purchase)).toContain(id);
+});
+
+it("freezes a notice's first catch-up instant through several long restarts", async () => {
+  const x = world();
+  const { id } = await x.rip(T0 - 100);
+  x.card.mockResolvedValueOnce(null);
+  await x.tick();
+  x.w.now += 700000;
+  x.restart();
+  x.w.now += 700000;
+  x.restart();
+  await x.tick();
+  expect(snapshot(x).prepare("SELECT purchase FROM notices").all()).toEqual([{ purchase: id }]);
+});
+
+it("does not keep retrying a failed display read", async () => {
+  const x = world();
+  await x.rip(++x.w.now);
+  x.card.mockResolvedValue(null);
+  await x.tick();
+  x.w.now += 120001;
+  await x.tick();
+  x.restart();
+  x.w.now += 30000;
+  await x.tick();
+  expect(x.card).toHaveBeenCalledTimes(2);
+});
+
+it("excludes a deferred catch-up judgment at one day before a late retry can overtake a waiting buyer", async () => {
+  const x = world();
+  x.owner.mockReturnValue(null);
+  const a = await x.rip(T0 - 2, FROG);
+  const b = await x.rip(T0 - 1, FROG, false, BEN);
+  const fault = noticeFault();
+  try {
+    await x.tick();
+  } finally {
+    fault.mockRestore();
+  }
+  x.w.now += 86400000;
+  x.restart();
+  await x.tick();
+  const db = snapshot(x);
+  expect(db.prepare("SELECT purchase FROM exclusions").all()).toEqual([{ purchase: a.id }]);
+  expect(db.prepare("SELECT purchase FROM firsts WHERE rule='pack'").get()?.purchase).toBe(b.id);
+});
+
+it("still schedules the display read if the final on-time request fails after cutoff", async () => {
+  const x = world();
+  await x.rip(++x.w.now);
+  const wait = Promise.withResolvers<unknown>();
+  x.card.mockReturnValueOnce(wait.promise);
+  const tick = x.tick();
+  x.w.now += 120001;
+  wait.resolve(null);
+  await tick;
+  await x.tick();
+  expect(x.card).toHaveBeenCalledTimes(2);
+  expect(feedOf(x)[0].facts.grade).toBe(10);
+});
+
+it("persists the last purchase requiring a lookup through a growing queue", async () => {
+  const x = world();
+  const { id } = await x.rip(T0 - 1);
+  const queue = (n: number) => Array.from({ length: 500 }, (_, i) => [n, i].join("-"));
+  x.store().enqueue([id, ...queue(0)], x.store().state(), T0);
+  await x.tick();
+  expect(x.store().state().last_queued).toBe("0-499");
+  x.restart();
+  x.store().enqueue(queue(1), x.store().state(), T0);
+  await x.tick();
+  expect(feedOf(x)[0].sequence).toBe(1);
 });

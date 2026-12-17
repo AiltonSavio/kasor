@@ -64,14 +64,20 @@ file is restored from a backup, posting stays off until the operator turns it on
 platform first, the bot says in each channel which token it is linked to, and an unlink made in the lost minutes has
 to be made again.
 
-**Posting.** Judging a Pull writes a notice event in the same transaction (ADR 0022). A dispatcher lane reads events
+**Posting.** Judging writes any notice due in the same transaction (ADR 0022). A dispatcher lane reads events
 past a stored cursor and writes outbox rows, unique on event and link, for links that were active when the Pull was
 judged and still are. Before each send it checks again that the link is active. Limits: one post a second and twelve
 a minute per channel; a global ceiling under each platform's, honouring the retry delay a platform returns; at most
 fifty rows waiting per channel, beyond which the oldest are folded into one "N more pulls" post. Retries, summaries
 and command replies count against the limits. A failed post is retried with backoff for an hour, then dropped and
-logged. Backfilled Pulls (ADR 0022) never produce posts. The lane does bounded work per turn and shares no queue or
-lock with the purchase lanes; with the bot switched off or a platform down, purchases, deliveries and sales carry on.
+logged. A Pull delivered within ten minutes before the first start that found it unjudged gets a notice, including
+one delivered exactly ten minutes before. Older Pulls get none. The lane does bounded work per turn and shares
+no queue or lock with the purchase lanes. With the bot switched off or a platform down, purchases, deliveries
+and sales carry on.
+
+After the Pulls file is restored, posting stays off until catch-up finishes. The dispatcher discards sends
+whose outcome is unknown and advances its cursor past the catch-up events in one write before posting resumes.
+Posts in that window may be missed. They are never repeated.
 
 **What a post says.** The Pull's picture as Kasor's own rendered image (which draws the Card's picture only through
 the app's existing checked image path; without it the post is text), one line built from the Pull, and one button.

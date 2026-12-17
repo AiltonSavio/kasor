@@ -8,6 +8,7 @@ One term per thing.
 | Card | A Collector Crypt asset (Metaplex Core) that its gacha sent out. |
 | Pack | One pull from a Collector Crypt gacha machine, bought at a fixed price. It yields one Card. |
 | Pull | One Card delivered from a Pack bought through a public Checkout session for a Destination token. It stays in that token’s history across changes to its page, with the insured value recorded at delivery. |
+| Community First | A milestone a Pull earns once for a token on one network. The page owner’s Packs count toward the total but earn no First. A later Pull can set a new record without taking an earlier First away. |
 | Pouch | The foil art a Pack wears. Its picture shows the Pack type and its colour shows the price. The disc holds a logo or seal, with the name above and the Pack type and price below. |
 | Pack Fee | Our share of a Pack's price on a machine we adopted from Collector Crypt. It comes out of the Pack's expected card value. |
 | Own machine | A machine we adopted from one of Collector Crypt's builder machines (`bf_poke25`): our own code (`yu07w_vortex_25`), the same Cards and price, our Pack Fee inside the price. Mainnet sells only these; each wears the app's name and art for its type and price. |
