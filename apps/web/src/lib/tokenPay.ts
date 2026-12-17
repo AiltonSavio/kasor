@@ -1,7 +1,9 @@
+import { plain } from "@/app/token-pack/preview/validation";
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
 import { definitelyNotLanded, NotSent } from "./chain";
 import { phoneWalletFailureWords, walletDeclined } from "./rpcRetry";
 import { type SwapQuote, SwapRefused } from "./tokenSwap";
+import { cashtag } from "./tokenTicker";
 
 export const SWAP_FAILED =
   "The swap did not go through. Nothing was paid and your tokens are still in your wallet.";
@@ -96,6 +98,7 @@ export async function swapAndSeat(deps: {
 
 export type SheetState =
   | { step: "loading" }
+  | { step: "no-funds"; ticker: string; due: bigint; held: bigint }
   | { step: "error"; words: string }
   | { step: "list"; report: VerdictsReport; refused?: { mint: string; words: string } }
   | { step: "quoting"; report: VerdictsReport; token: TokenVerdict }
@@ -114,7 +117,7 @@ export type SheetState =
 
 export type SheetEvent =
   | { type: "open" }
-  | { type: "loaded"; report: VerdictsReport }
+  | { type: "loaded"; report: VerdictsReport; pageToken?: string }
   | { type: "unreadable"; words: string }
   | { type: "pick"; mint: string }
   | { type: "quoted"; mint: string; quote: SwapQuote }
@@ -134,7 +137,16 @@ export function sheetReduce(state: SheetState, event: SheetEvent): SheetState {
     case "open":
       return state.step === "swapping" ? state : INITIAL_SHEET;
     case "loaded":
-      return state.step === "loading" ? { step: "list", report: event.report } : state;
+      if (state.step !== "loading") return state;
+      if (event.pageToken !== undefined && !event.report.tokens.length) {
+        const due = BigInt(event.report.due);
+        const held = BigInt(event.report.usdcHeld);
+        if (held < due) {
+          const ticker = cashtag(plain(event.pageToken)).slice(1).trim() || "this token";
+          return { step: "no-funds", ticker, due, held };
+        }
+      }
+      return { step: "list", report: event.report };
     case "unreadable":
       return state.step === "loading" ? { step: "error", words: event.words } : state;
     case "pick": {
