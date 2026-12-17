@@ -35,7 +35,7 @@ describe("Carla's unfinished Purchases on Your Cards", () => {
     expect(html).toContain("Your Pack is paid for and opening.");
     expect(html).toMatch(/class="yours-banner"/);
     expect(html).toContain(
-      '<a class="btn primary small" href="/?token=PunchMint1111111111111111111111111111111111&amp;pack=pokemon_25&amp;session=s1">Continue</a>',
+      '<a class="btn primary small" href="/tokens/PunchMint1111111111111111111111111111111111?pack=pokemon_25&amp;session=s1">Continue</a>',
     );
   });
 

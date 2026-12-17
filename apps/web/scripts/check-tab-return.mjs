@@ -10,9 +10,11 @@
 // It needs one demo wallet that holds a Card and the token checkout that ripped it. The first run makes them (one starter
 // drip and the cheapest Pack, about $25 of devnet USDC) and, with STATE, keeps the wallet and the checkout's
 // secret in that file (a throwaway devnet key: keep it out of the repository), so a later run comes back to the same ones.
+
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { mintPath } from "../src/lib/routes.ts";
 import { phoneTab, press, requireBaseUrl, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
 import { TAB_RETURN_SCREENS, unlisted } from "./tab-return-screens.mjs";
 
@@ -204,7 +206,7 @@ try {
         );
       const pack = offered[tries % Math.max(offered.length, 1)];
       if (!pack) continue;
-      await go(`/?token=${mint}&pack=${pack.code}`);
+      await go(mintPath(mint, pack.code));
       await wait(`${rip}?.innerText.includes("Rip · $${pack.price}")`);
       if (!connected) {
         await tab.js(`${rip}.click()`);

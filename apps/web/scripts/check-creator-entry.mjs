@@ -178,7 +178,7 @@ try {
           );
         assert(
           await tab.js(
-            `document.querySelector('.my-pages a[href^="https://kasor.app/?token="]')?.textContent==='kasor.app/?token=DezX…B263'`,
+            `document.querySelector('.my-pages a[href^="https://kasor.app/tokens/"]')?.textContent==='kasor.app/tokens/DezX…B263'`,
           ),
         );
         assert.equal(await tab.js('document.querySelectorAll(".page-actions button").length'), count * 2);

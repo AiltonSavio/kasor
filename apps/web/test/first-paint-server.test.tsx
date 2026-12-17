@@ -74,7 +74,7 @@ it("keeps the last Solana trends visible when refreshing them fails", async () =
   const view = createRoot(node);
   root = view;
   await act(async () => view.render(element));
-  const shown = () => node.querySelector(`nav a[href="/?token=${coin.mint}"]`);
+  const shown = () => node.querySelector(`nav a[href="/tokens/${coin.mint}"]`);
   await vi.waitFor(() => expect(shown()).toBeTruthy());
   await act(async () => {
     await view.client.refetchQueries({ type: "active" });
@@ -132,3 +132,20 @@ it("ranks no token by Kasor openings on the home", async () => {
   expect(node.textContent).not.toMatch(/most opened/i);
   expect(asked).not.toContain("/api/checkout/discovery");
 });
+
+it.each(["", "?pack=pokemon_25&details=1"])(
+  "paints the token wait directly on its path %s",
+  async (search) => {
+    const mint = "So11111111111111111111111111111111111111112";
+    window.history.replaceState(null, "", `/tokens/${mint}${search}`);
+    const { default: Token } = await import("../src/app/tokens/[mint]/page");
+    const element = await Token({
+      params: Promise.resolve({ mint }),
+      searchParams: Promise.resolve(Object.fromEntries(new URLSearchParams(search))),
+    });
+    host = parse(renderToString(withData(element)));
+    expect(host.querySelector(".sk-token-packs")).toBeTruthy();
+    expect(Boolean(host.querySelector(".mint-pack"))).toBe(Boolean(search));
+    expect(host.textContent).not.toContain("Find a token");
+  },
+);

@@ -39,7 +39,7 @@ On the Reveal, the ribbon shows WIF’s price and its change over the past day. 
 
 Ben created a token. He connects the wallet he used to create it and opens **Your tokens**. He chooses a colour, adds links and picks which Packs to offer. He previews the page on a phone or laptop, tries a sample Rip and publishes.
 
-Anyone can share the same link. Ben can track visits, buyers, Packs sold and earnings in **Your tokens**.
+Anyone can share `https://kasor.app/tokens/<mint>` using the full Solana mint address. Add `?pack=pokemon_25` to open that Pack. Ben can track visits, buyers, Packs sold and earnings in **Your tokens**.
 
 ![Edit page with a pink accent, link fields, the Packs offered and a phone preview of dogwifhat’s page](docs/images/your-tokens.webp)
 

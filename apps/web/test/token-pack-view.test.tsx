@@ -3,8 +3,7 @@ import { describe, expect, it } from "vitest";
 import { TokenFindView } from "@/components/tokens/TokenFindView";
 import { TokenPacksView } from "@/components/tokens/TokenPacksView";
 import { changeWords } from "@/lib/ribbon";
-import { tokenPath } from "@/lib/routes";
-import { mintPath } from "@/lib/tokenPack/mintPath";
+import { mintPath } from "@/lib/routes";
 import type { FindReport, TokenPacksReport } from "@/lib/tokenPack/token";
 import { filterRows, packFilters } from "@/lib/tokenPack/view";
 
@@ -64,7 +63,7 @@ const packs = (report = REPORT, filter = {}, chosen?: string) =>
       filter={filter}
       onFilter={() => undefined}
       onRefresh={() => undefined}
-      shareUrl={`https://devnet.kasor.app${tokenPath(FROG)}`}
+      shareUrl={`https://devnet.kasor.app${mintPath(FROG)}`}
     />,
   );
 
@@ -198,7 +197,7 @@ describe("finding a token", () => {
     expect(text(html)).toContain("Trending on Solana");
     expect(html).toContain('alt="CoinGecko API"');
     expect(text(html)).not.toMatch(/most opened|recently customized/i);
-    expect(html).toContain(`href="/?token=${FROG}"`);
+    expect(html).toContain(`href="/tokens/${FROG}"`);
   });
 
   it("separates the selectable Solana matches from other networks even when a namesake ranks first", () => {
@@ -212,7 +211,7 @@ describe("finding a token", () => {
 
   it("links a Solana match to its Packs by full mint, showing the mint", () => {
     const html = find(REPORT_FOUND);
-    expect(html).toContain(`href="/?token=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"`);
+    expect(html).toContain(`href="/tokens/DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"`);
     expect(text(html)).toContain("DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263");
   });
 
@@ -225,7 +224,7 @@ describe("finding a token", () => {
   it("shows a same-named token on another network with its reason and no link", () => {
     const html = find(REPORT_FOUND);
     expect(text(html)).toContain("This Bonk is on BNB Chain. Kasor sends Solana tokens only.");
-    expect(html).not.toContain(`href="/?token=0xa697e272a73744b343528c3bc4702f2565b2f422"`);
+    expect(html).not.toContain(`href="/tokens/0xa697e272a73744b343528c3bc4702f2565b2f422"`);
   });
 
   it("says why nothing was found", () => {

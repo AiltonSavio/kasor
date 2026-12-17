@@ -125,7 +125,7 @@ it("keeps the original token return on refund and closed receipts without offeri
     await act(async () => root.render(<SplitPage split={split.address} />));
     expect(node.textContent).not.toContain("Borrow");
     expect(
-      node.querySelector(`a[href="/?token=${CARLA}&pack=pokemon_25&source=button"]`)?.textContent,
+      node.querySelector(`a[href="/tokens/${CARLA}?pack=pokemon_25&source=button"]`)?.textContent,
     ).toContain("Back to Packs");
   }
 });

@@ -18,6 +18,7 @@ describe("mintFromText", () => {
   it("takes the mint out of an explorer or Kasor link", () => {
     expect(mintFromText(`https://solscan.io/token/${BONK}`)).toBe(BONK);
     expect(mintFromText(`https://explorer.solana.com/address/${BONK}?cluster=devnet`)).toBe(BONK);
+    expect(mintFromText(`https://kasor.app/tokens/${BONK}?pack=pokemon_25`)).toBe(BONK);
     expect(mintFromText(`https://kasor.app/?token=${BONK}&pack=pokemon_25`)).toBe(BONK);
   });
 

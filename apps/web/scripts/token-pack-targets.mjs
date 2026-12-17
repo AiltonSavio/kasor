@@ -1,5 +1,7 @@
 // @ts-check
+
 import assert from "node:assert/strict";
+import { mintPath } from "../src/lib/routes.ts";
 
 /**
  * @param {string} mint
@@ -13,11 +15,11 @@ export function packTargets(mint, packs, page) {
   const at25 = offered.filter((p) => p.price === 25);
   const purchase = at25.find((p) => p.code.includes("onepiece")) ?? at25[0];
   /** @param {string} code */
-  const path = (code) => `/?${new URLSearchParams({ token: mint, pack: code })}`;
+  const path = (code) => mintPath(mint, code);
   const shelf = path(pack.code);
   return {
     shelf,
-    details: `${shelf}&details=1`,
+    details: mintPath(mint, pack.code, { details: true }),
     purchase: purchase && path(purchase.code),
     split: page?.draft.actions?.split
       ? `/packs/${encodeURIComponent(pack.code)}/split?${new URLSearchParams({

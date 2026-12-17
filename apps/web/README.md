@@ -121,11 +121,13 @@ that show these numbers carry "Powered by CoinGecko API", linked to https://www.
 
 ## A token's Packs
 
-Search and paste open `/?token=<mint>` for the exact Solana mint. The automatic page reads CoinGecko identity
+Search and paste open `/tokens/<mint>` for the exact Solana mint. The automatic page reads CoinGecko identity
 and the ordinary Pack catalogue independently. It works without a wallet or creator. Rip opens checkout for
 the selected mint and Pack. A route expiring does not change the Pack price or remove it from the carousel.
 Checkout explains restrictions before payment and offers USDC and, where supported, the selected token.
-Older `/tokens/<mint>` and published `/token-pack/<id>` links resolve to the same mint URL.
+The Worker permanently redirects shared `/?token=<mint>` links, keeping the Pack and all other parameters.
+Published `/token-pack/<id>` links also resolve to the mint URL. The Worker renders the page in Next and
+shares the Pack catalogue across tokens. The public edge cache holds JSON only.
 
 - `GET /api/tokens/find?q=<words or mint>`: CoinGecko's pool search (`/onchain/search/pools`, first page, kept a minute),
   every token whose name or ticker holds the words, on any network. Solana's come first and only they link to their
@@ -467,7 +469,7 @@ At `/token-pack/preview`, enter the mint, open Edit page, then choose Packs and 
 Use a wallet that can sign messages to save, publish, unpublish or reopen Your tokens to see
 visits, buyers, Packs and volume. Choose Colour, Links and Packs offered and review the phone and laptop previews.
 Only one publication per mint is live. Reset restores automatic defaults and preserves the draft and reports. Copy link opens
-`/?token=<mint>`. Copy button gives a normal link that also attempts a desktop popup.
+`/tokens/<mint>`. Copy button gives a normal link that also attempts a desktop popup.
 No creator has App credentials or authority over a buyer’s wallet.
 
 Keep the checkout file, its adjacent `.pages` database and the purchase file together across

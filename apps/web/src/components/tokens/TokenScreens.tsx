@@ -8,8 +8,7 @@ import { trendingCoinsRead } from "@/lib/data/coinRange";
 import { packPhotosRead } from "@/lib/data/packPages";
 import { usePackList } from "@/lib/data/packs";
 import { canRetryTokenRead, TokenReadError, useFoundTokens, useTokenPacks } from "@/lib/data/tokenPacks";
-import { HOME, TOKENS, tokenPath } from "@/lib/routes";
-import { mintPath } from "@/lib/tokenPack/mintPath";
+import { HOME, mintPath, TOKENS } from "@/lib/routes";
 import { FINDER_WAIT_MS, seededRandom, slabPacks, slabPhotos } from "@/lib/tokenPack/slabs";
 import type { PackFilter } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
@@ -171,8 +170,8 @@ export function TokenPacksScreen({ mint }: { mint: string }) {
     if (detailsOpen && !details) setDetailsOpen(false);
   }, [detailsOpen, details]);
   const [filter, setFilter] = useState<PackFilter>({});
-  const [shareUrl, setShareUrl] = useState(tokenPath(mint));
-  useEffect(() => setShareUrl(`${window.location.origin}${tokenPath(mint)}`), [mint]);
+  const [shareUrl, setShareUrl] = useState(mintPath(mint));
+  useEffect(() => setShareUrl(`${window.location.origin}${mintPath(mint)}`), [mint]);
 
   return (
     <Frame back={{ href: HOME, label: "Find another token" }}>

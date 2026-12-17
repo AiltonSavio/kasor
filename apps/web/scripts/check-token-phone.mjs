@@ -2,8 +2,10 @@
 // A token's page on a phone: the one-row token bar, the Pack's size, Rip on screen, and a Pack's own screen with no bar.
 // Fixture pages only: no wallet, no transaction.
 //   BASE_URL=http://localhost:<port> [SHOT_DIR=<folder>] node scripts/check-token-phone.mjs
+
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { mintPath } from "../src/lib/routes.ts";
 import { openTab, phoneTab, STORIES_SEEN, startChromium } from "./cdp.mjs";
 
 const base = process.env.BASE_URL;
@@ -214,7 +216,7 @@ try {
 
     for (const [button, copied, icon] of [
       [".mint-address", MINT, ".mint-address svg"],
-      [".tk-share .btn", `${base}/?token=${MINT}`, ".tk-share svg"],
+      [".tk-share .btn", base + mintPath(MINT), ".tk-share svg"],
     ]) {
       const before = await shelf.js(`document.querySelector("${icon}").innerHTML`);
       await shelf.js(`document.querySelector("${button}").click()`);
@@ -281,7 +283,7 @@ try {
     [360, 640],
     [1440, 900],
   ]) {
-    const shelf = await waitThenLoaded(`/?token=${MINT}`, width, height, {
+    const shelf = await waitThenLoaded(mintPath(MINT), width, height, {
       bar: ".tk-token",
       chips: ".chips-row",
       stage: ".carousel",
@@ -289,7 +291,7 @@ try {
       rip: "main .rip, main .sk-btn",
     });
     samePlaces(shelf.waiting, shelf.loaded, `the shelf at ${width}x${height}`);
-    const own = await waitThenLoaded(`/?token=${MINT}&pack=${packs[0].code}&details=1`, width, height, {
+    const own = await waitThenLoaded(mintPath(MINT, packs[0].code, { details: true }), width, height, {
       bar: ".tk-token",
       back: ".mint-pack .back-arrow",
       title: ".mint-pack .pack-title",

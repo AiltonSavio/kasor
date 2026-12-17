@@ -40,13 +40,13 @@ it("shows the published link, edit for both and publish only for a draft", () =>
   expect(html.match(/class="page-stats"/g)).toHaveLength(1);
   expect(html).toContain("Not published yet");
   expect(html.indexOf("Set up a token")).toBeLessThan(html.indexOf("Published"));
-  expect(html).toContain('href="/?token=mint"');
-  expect(html).not.toContain('href="/?token=frog"');
+  expect(html).toContain('href="/tokens/mint"');
+  expect(html).not.toContain('href="/tokens/frog"');
   expect(html.match(/>Edit</g)).toHaveLength(2);
   expect(html.match(/>Publish</g)).toHaveLength(1);
   expect(html.match(/>Copy link</g)).toHaveLength(1);
   expect(html).not.toMatch(/Load my tokens|Refresh saved pages|Design page/);
-  expect(html).toContain("kasor.app/?token=mint");
+  expect(html).toContain("kasor.app/tokens/mint");
   expect(html.indexOf("Copy link")).toBeGreaterThan(html.indexOf("kasor.app"));
   expect(html.indexOf("Copy link")).toBeLessThan(html.indexOf("Edit"));
   client.setQueryData(pageListKey("ben"), { pages: [] }, { updatedAt: 1 });

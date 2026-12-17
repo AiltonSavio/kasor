@@ -8,14 +8,12 @@ import { SiteHeader } from "../src/components/SiteHeader";
 
 const state = vi.hoisted(() => ({
   path: "/",
-  query: "",
   wallet: undefined as { address: string } | undefined,
   restoring: false,
 }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => state.path,
-  useSearchParams: () => new URLSearchParams(state.query),
 }));
 vi.mock("../src/components/SiteFooter", () => ({ SiteFooter: () => <footer>site footer</footer> }));
 vi.mock("../src/components/WalletContext", () => ({
@@ -41,7 +39,6 @@ const links = (html: string) =>
 
 beforeEach(() => {
   state.path = "/";
-  state.query = "";
   state.wallet = undefined;
   state.restoring = false;
 });
@@ -57,11 +54,13 @@ describe("the phone's tab bar", () => {
     ]);
   });
 
-  it("marks Packs on a token's page and no tab on the home screen, which share a path", () => {
+  it("marks Packs on a token's page and no tab on the home screen", () => {
     const current = () => links(renderToStaticMarkup(<TabBar />)).map((l) => l.current);
     expect(current()).toEqual([undefined, undefined, undefined]);
     const bonk = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
-    state.query = new URLSearchParams({ token: bonk }).toString();
+    state.path = `/tokens/${bonk}`;
+    for (const nav of [<TabBar key="bar" />, <HeaderLinks key="header" />])
+      expect(links(renderToStaticMarkup(nav))[0]?.href).toBe(state.path);
     expect(current()).toEqual(["page", undefined, undefined]);
     expect(links(renderToStaticMarkup(<HeaderLinks />)).map((l) => l.current)).toEqual([
       "page",

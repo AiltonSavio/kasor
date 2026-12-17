@@ -1,8 +1,10 @@
 // @ts-check
 // Local fixture journey. No creator, wallet or transaction endpoint.
+
 import assert from "node:assert/strict";
 import { address, createKeyPairSignerFromPrivateKeyBytes, getAddressEncoder } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import { mintPath } from "../src/lib/routes.ts";
 import { openTab, phoneTab, startChromium } from "./cdp.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3198";
@@ -119,7 +121,7 @@ async function visit(mint, width, height) {
         .catch((error) => ({ error, networkId: params.networkId, cancelled, url: request.url })),
     );
   });
-  await send("Page.navigate", { url: `${base}/?token=${mint}&ref=test` });
+  await send("Page.navigate", { url: base + mintPath(mint, undefined, { ref: "test" }) });
   await expectPage(tab, 'document.body.innerText.includes("Rip · $25")');
   assert.doesNotMatch(await tab.js('document.querySelector(".tk-pack").innerText'), /^\$[\d,.]+$/m);
   if (process.env.SHOT_DIR) {
@@ -133,15 +135,15 @@ async function visit(mint, width, height) {
 }
 try {
   const tab = await openTab(browser.cdpUrl, "about:blank");
-  await tab.send("Page.navigate", { url: `${base}/?token=${first}&token=${second}` });
+  await tab.send("Page.navigate", { url: `${base}${mintPath(first)}?token=${second}` });
   await expectPage(tab, 'document.body.innerText.includes("Conflicting")');
   console.log("PASS conflicting mints");
   for (const [input, problem] of [
-    ["bad", "not a Solana"],
-    [`${first}&network=eth`, "Unsupported network"],
-    ["", "not a Solana"],
+    [mintPath("bad"), "not a Solana"],
+    [`${mintPath(first)}?network=eth`, "Unsupported network"],
+    ["/?token=", "not a Solana"],
   ]) {
-    await tab.send("Page.navigate", { url: `${base}/?token=${input}` });
+    await tab.send("Page.navigate", { url: base + input });
     await expectPage(tab, `document.body.innerText.includes("${problem}")`);
     assert.doesNotMatch((await tab.read()).text, /Rip ·/);
   }
@@ -154,7 +156,7 @@ try {
   ])) {
     await expectPage(t, `document.body.innerText.includes("${name}")`);
     await t.js(`${t.button("Copy link")}.click()`);
-    assert.equal(await t.js("window.copied"), `${base}/?token=${mint}`);
+    assert.equal(await t.js("window.copied"), base + mintPath(mint));
     assert.doesNotMatch(
       (await t.read()).text,
       /Borrow|Pack Split|Rip again|Pack or Pump|Swap quote expired/i,
@@ -193,9 +195,7 @@ try {
     assert.match((await t.read()).text, /Odds and value/);
     const width = await t.js("innerWidth");
     assert.equal(
-      await t.js(
-        'document.querySelector(".mint-address").title===new URL(location.href).searchParams.get("token")',
-      ),
+      await t.js('document.querySelector(".mint-address").title===location.pathname.split("/")[2]'),
       true,
     );
     assert.equal(
@@ -261,15 +261,8 @@ try {
         : '[...document.querySelectorAll("dialog[open] button")].some((b) => b.textContent.includes("Try with a demo wallet"))',
     );
     assert.equal(await t.js('new URLSearchParams(location.search).get("session")'), null);
-    assert.equal(await t.js("location.pathname"), "/");
-    await expectPage(
-      t,
-      'document.body.innerText.includes("Rip · $50") && location.search.includes("token="+(innerWidth===1440?"' +
-        first +
-        '":"' +
-        second +
-        '"))',
-    );
+    assert.equal(await t.js("location.pathname"), mintPath(t === a ? first : second));
+    await expectPage(t, 'document.body.innerText.includes("Rip · $50")');
     console.log(
       "PASS details, reload, pulls and Rip's refusal or wallet request in place",
       await t.js("innerWidth"),
@@ -304,7 +297,7 @@ try {
     });
     const { promise, resolve: release } = /** @type {PromiseWithResolvers<void>} */ (Promise.withResolvers());
     packsHeld = promise;
-    await a.send("Page.navigate", { url: `${base}/?token=${first}&pack=pokemon_50&details=1` });
+    await a.send("Page.navigate", { url: base + mintPath(first, "pokemon_50", { details: true }) });
     await expectPage(a, 'Boolean(document.querySelector(".sk-token-packs .mint-pack .pack-stage"))');
     const parts = `(() => {
       const box = (selector) => {
@@ -498,10 +491,10 @@ async function ripInPlace() {
   // The remembered demo wallet reconnects after the page draws: until then Rip opens Connect.
   const connected = 'document.querySelector("header")?.innerText.includes("…")';
   const ready = `${connected} && document.querySelector("main button.rip")?.innerText.includes("Rip · $25")`;
-  const shelf = `/?token=${third}&pack=pokemon_25`;
+  const shelf = mintPath(third, "pokemon_25");
 
   // Ben's case on devnet: short of the price, Rip says by how much, is off, and opens nothing.
-  const short = await tabWithWallet(`/?token=${third}&pack=pokemon_50`);
+  const short = await tabWithWallet(mintPath(third, "pokemon_50"));
   await expectPage(
     short,
     `${connected} && document.querySelector("main button.rip")?.innerText === "Need $50 more"`,
@@ -520,9 +513,9 @@ async function ripInPlace() {
   assert.equal((await query(a)).session, undefined);
   await a.js('document.querySelector("main button.rip").click()');
   await expectPage(a, 'document.body.innerText.includes("price has changed")');
-  assert.equal(await a.js("location.pathname"), "/");
+  assert.equal(await a.js("location.pathname"), mintPath(third));
   assert.equal(opened.length, 1);
-  assert.deepEqual(await query(a), { token: third, pack: "pokemon_25", session: opened[0] });
+  assert.deepEqual(await query(a), { pack: "pokemon_25", session: opened[0] });
   await a.js('document.querySelector("main button.rip").click()');
   await expectPage(a, 'document.body.innerText.includes("price has changed")');
   assert.equal(opened.length, 1, "a second Rip reuses the checkout");
@@ -540,7 +533,7 @@ async function ripInPlace() {
   console.log("PASS two token tabs hold separate checkouts");
 
   // A duplicated tab copies the address: the tab that shows the checkout keeps it, the copy opens its own.
-  const c = await tabWithWallet(`${shelf}&session=${opened[0]}`, funded);
+  const c = await tabWithWallet(mintPath(third, "pokemon_25", { session: opened[0] }), funded);
   await expectPage(c, `${ready} && !new URLSearchParams(location.search).get("session")`);
   await c.js('document.querySelector("main button.rip").click()');
   await expectPage(c, "new URLSearchParams(location.search).get('session')");
@@ -574,7 +567,10 @@ async function ripInPlace() {
   await a.send("Page.bringToFront");
   await a.send("Page.reload");
   // The rip's wait stands over the token page itself: the page under it is inert, the address keeps the checkout.
-  await expectPage(a, `location.pathname === "/" && Boolean(document.querySelector(".rip-page[inert]"))`);
+  await expectPage(
+    a,
+    `location.pathname === "${mintPath(third)}" && Boolean(document.querySelector(".rip-page[inert]"))`,
+  );
   assert.equal((await query(a)).session, opened[0]);
   assert.equal(opened.length, 4, "a reload opens no checkout");
   console.log("PASS reload while paid waits for the same Purchase on the token page");
@@ -593,9 +589,9 @@ async function ripInPlace() {
   const old = await tabWithWallet(`/tokens/${third}/buy/pokemon_50?from=mint`, funded);
   await expectPage(
     old,
-    `location.pathname === "/" && new URLSearchParams(location.search).get("pack") === "pokemon_50"`,
+    `location.pathname === "${mintPath(third)}" && new URLSearchParams(location.search).get("pack") === "pokemon_50"`,
   );
-  assert.equal((await query(old)).token, third);
+  assert.equal((await query(old)).token, undefined);
   await old.close();
   console.log("PASS an old checkout link opens the token page with its Pack chosen");
 }

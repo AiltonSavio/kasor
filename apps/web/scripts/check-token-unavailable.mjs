@@ -3,8 +3,10 @@
 // reason and Find another token on the first screen, not in an alert box (words that are no address, without a header); a filter with no Pack offers the nearest
 // filters, and each one pressed shows a Pack to rip. ui-baseline compares the phone sizes; this also holds the desktop.
 // BASE_URL=http://localhost:<port> [SHOT_DIR=<folder>] node scripts/check-token-unavailable.mjs
+
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { mintPath } from "../src/lib/routes.ts";
 import { openTab, startChromium } from "./cdp.mjs";
 
 const base = process.env.BASE_URL ?? "http://localhost:3111";
@@ -91,7 +93,7 @@ try {
 
     {
       const at = `not-a-mint ${width}x${height}`;
-      await tab.send("Page.navigate", { url: `${base}/?token=FROG` });
+      await tab.send("Page.navigate", { url: base + mintPath("FROG") });
       assert(await tab.waitFor('!!document.querySelector(".mint-unavailable")', 90_000), `${at} never drew`);
       const page = await tab.js(`({
         title: document.querySelector(".mint-unavailable h2").textContent,

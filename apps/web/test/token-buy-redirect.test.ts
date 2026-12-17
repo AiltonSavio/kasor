@@ -20,24 +20,24 @@ async function landsOn(code: string, query: Record<string, string>): Promise<str
 }
 
 it("sends an old link with no checkout to the token page with the Pack chosen", async () => {
-  expect(await landsOn("pokemon_25", {})).toBe(`/?token=${BONK}&pack=pokemon_25`);
+  expect(await landsOn("pokemon_25", {})).toBe(`/tokens/${BONK}?pack=pokemon_25`);
   expect(await landsOn("pokemon_25", { from: "mint", design: "page.2" })).toBe(
-    `/?token=${BONK}&pack=pokemon_25`,
+    `/tokens/${BONK}?pack=pokemon_25`,
   );
 });
 
 it("keeps the public button's source", async () => {
   expect(await landsOn("pokemon_25", { source: "button" })).toBe(
-    `/?token=${BONK}&pack=pokemon_25&source=button`,
+    `/tokens/${BONK}?pack=pokemon_25&source=button`,
   );
 });
 
 it("carries a checkout to the token page, which waits for its Pack or sends it to its Card", async () => {
   expect(await landsOn("pokemon_25", { session: ID, from: "mint" })).toBe(
-    `/?token=${BONK}&pack=pokemon_25&session=${ID}`,
+    `/tokens/${BONK}?pack=pokemon_25&session=${ID}`,
   );
 });
 
 it("drops a malformed checkout id rather than send it on", async () => {
-  expect(await landsOn("pokemon_25", { session: "nope" })).toBe(`/?token=${BONK}&pack=pokemon_25`);
+  expect(await landsOn("pokemon_25", { session: "nope" })).toBe(`/tokens/${BONK}?pack=pokemon_25`);
 });

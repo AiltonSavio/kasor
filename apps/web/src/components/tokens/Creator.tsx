@@ -219,7 +219,8 @@ function TokenCard({
           <p>{live ? "✓ Published" : "○ Draft"}</p>
           {live && (
             <a href={fixture ? origin + href : href}>
-              {host}/?token={mint.length > 8 ? shortAddress(mint) : mint}
+              {host}
+              {mint.length > 8 ? href.replace(mint, shortAddress(mint)) : href}
             </a>
           )}
         </div>
@@ -266,7 +267,8 @@ function TokenCard({
 
 function Share({ mint }: { mint: string }) {
   const href = window.location.origin + mintPath(mint);
-  const button = `<a href="${href}&amp;source=button" target="_self" onclick="if(matchMedia('(pointer:fine)').matches){const w=window.open('about:blank','_blank','popup,width=540,height=840');if(w){w.opener=null;w.location.replace(this.href);return false}}">Open a Pack on Kasor</a>`;
+  const launcher = window.location.origin + mintPath(mint, undefined, { source: "button" });
+  const button = `<a href="${launcher}" target="_self" onclick="if(matchMedia('(pointer:fine)').matches){const w=window.open('about:blank','_blank','popup,width=540,height=840');if(w){w.opener=null;w.location.replace(this.href);return false}}">Open a Pack on Kasor</a>`;
   return (
     <div className="creator-tools">
       <a href={href} target="_blank" rel="noreferrer">

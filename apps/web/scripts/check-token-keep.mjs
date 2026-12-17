@@ -2,7 +2,9 @@
 // BASE_URL=<local devnet server with CHECKOUT_DB_FILE> node scripts/check-token-keep.mjs
 // One fresh demo wallet rips on the token page, loses the payment's answer and closes the tab. Continue on Your Cards
 // takes it back: to the token page's wait while the Pack opens, then to the Card's screen, where it chooses Keep.
+
 import assert from "node:assert/strict";
+import { mintPath } from "../src/lib/routes.ts";
 import { fundDemoWallet, phoneTab, requireBaseUrl, sleep, startChromium } from "./cdp.mjs";
 
 const { origin, hostname } = new URL(requireBaseUrl(process.env.BASE_URL));
@@ -18,7 +20,7 @@ const report = await get(`/api/tokens/${mint}/packs`);
 assert.equal(report.swapsLive, false);
 const pack = report.packs.find(/** @param {{price:number}} p */ (p) => p.price <= 50);
 assert(pack, "Need a devnet Pack up to $50 on sale");
-const shelf = `/?token=${mint}&pack=${pack.code}`;
+const shelf = mintPath(mint, pack.code);
 const chrome = await startChromium({ name: "token-keep" });
 try {
   /** @param {string} url */
@@ -87,12 +89,16 @@ try {
   const atContinue = await read();
   console.log("Continue", atContinue.state, href);
   if (!atContinue.card)
-    assert.equal(href, `${shelf}&session=${id}`, "a checkout with no Card yet goes to the token page's wait");
+    assert.equal(
+      href,
+      mintPath(mint, pack.code, { session: id }),
+      "a checkout with no Card yet goes to the token page's wait",
+    );
   else assert.equal(href, `/cards/${atContinue.card.address}?session=${id}`);
   await tab.js(`${link}.click()`);
   if (!atContinue.card) {
-    await wait(`location.pathname === "/" || location.pathname.startsWith("/cards/")`);
-    if (await tab.js(`location.pathname === "/"`)) {
+    await wait(`location.pathname === "${mintPath(mint)}" || location.pathname.startsWith("/cards/")`);
+    if (await tab.js(`location.pathname === "${mintPath(mint)}"`)) {
       await wait(
         `document.querySelector(".rip-page[inert]") || location.pathname.startsWith("/cards/")`,
         60000,

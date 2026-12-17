@@ -1,6 +1,8 @@
 // @ts-check
 // Run against a local devnet server. No wallet or transactions required.
+
 import assert from "node:assert/strict";
+import { mintPath } from "../src/lib/routes.ts";
 import { openTab, STORIES_SEEN, startChromium } from "./cdp.mjs";
 
 const base = process.env.BASE_URL ?? "http://localhost:3112";
@@ -30,12 +32,12 @@ try {
       });
       const nav = width < 900 ? ".tabbar" : ".header-nav";
       const links = `[...document.querySelectorAll('${nav} a')]`;
-      const home = `location.pathname === "/" && ${links}[0]?.ariaCurrent === "page"`;
+      const home = `location.pathname === "/" && ${links}.length === 3 && ${links}[0].ariaCurrent === null`;
       await send("Page.navigate", { url: `${base}/predictions/positions` });
       assert(await waitFor(home), "positions bookmark redirects to Discovery");
       assert.equal(await js('document.documentElement.getAttribute("data-hide")'), hidden);
       assert.deepEqual(await js(`${links}.map(a => [a.pathname, a.ariaCurrent, a.checkVisibility()])`), [
-        ["/", "page", true],
+        ["/", null, true],
         ["/cards", null, true],
         ["/token-pack/pages", null, true],
       ]);
@@ -160,9 +162,9 @@ try {
     "the header marks Your tokens on its screen",
   );
   console.log("PASS", 1440, 900, "Your tokens link");
-  // The home screen and a token's page share a path: Packs is lit on the token's page only, read from `?token=`.
+  // Packs is lit on the token page only.
   const bonk = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
-  const tokenPage = `/?${new URLSearchParams({ token: bonk })}`;
+  const tokenPage = mintPath(bonk);
   for (const [width, height] of [
     [390, 844],
     [1440, 900],
@@ -176,10 +178,13 @@ try {
     const links = width < 900 ? tabs : header;
     const marks = (/** @type {(string | null)[]} */ want) =>
       `${hydrated(links)} && JSON.stringify(${links}.map(a => a.ariaCurrent)) === ${JSON.stringify(JSON.stringify(want))}`;
-    await send("Page.navigate", { url: base + "/" });
+    await send("Page.navigate", { url: `${base}/` });
     assert(await waitFor(marks([null, null, null])), "the home screen lights no tab");
     await send("Page.navigate", { url: base + tokenPage });
-    assert(await waitFor(marks(["page", null, null])), "a token's page lights Packs");
+    assert(
+      await waitFor(`${links}[0]?.pathname === "${tokenPage}" && ${marks(["page", null, null])}`),
+      "a token's page lights Packs",
+    );
     await js(`${links}[1].click()`);
     assert(
       await waitFor(`location.pathname === '/cards' && ${marks([null, "page", null])}`),
@@ -193,7 +198,7 @@ try {
     await js("history.back()");
     await js("history.back()");
     assert(
-      await waitFor(`location.search.startsWith('?token=') && ${marks(["page", null, null])}`),
+      await waitFor(`location.pathname === '${tokenPage}' && ${marks(["page", null, null])}`),
       "Back on the token's page lights Packs again",
     );
     console.log("PASS", width, height, "home and a token's page");

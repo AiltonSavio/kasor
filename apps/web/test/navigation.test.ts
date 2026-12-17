@@ -50,7 +50,7 @@ describe("every route maps to its tab or to no tab", () => {
     expect(tabOf(packPath("pokemon_50"))).toBeUndefined();
     for (const path of [
       TOKEN_PAGE,
-      `${TOKEN_PAGE}&pack=onepiece_50#odds`,
+      `${TOKEN_PAGE}?pack=onepiece_50#odds`,
       splitPackPath("pokemon_50"),
       splitPath("abc"),
     ])
@@ -92,12 +92,13 @@ describe("the current tab is marked", () => {
   it("as the page on the tab's own screen, and as the section on a screen under it", () => {
     expect(marks(HOME)).toEqual([undefined, undefined, undefined]);
     expect(marks(TOKEN_PAGE)).toEqual(["page", undefined, undefined]);
+    expect(navItems("/tokens/abc?pack=x")[0]?.href).toBe("/tokens/abc");
     expect(marks(CARDS)).toEqual([undefined, "page", undefined]);
     expect(marks(cardPath("abc"))).toEqual([undefined, "true", undefined]);
     expect(marks(packPath("pokemon_50"))).toEqual([undefined, undefined, undefined]);
     expect(marks("/token-pack/pages")).toEqual([undefined, undefined, "page"]);
     expect(marks("/token-pack/preview?mint=abc")).toEqual([undefined, undefined, "true"]);
-    expect(marks("/tokens/abc")).toEqual(["true", undefined, undefined]);
+    expect(marks("/tokens/abc")).toEqual(["page", undefined, undefined]);
   });
 
   it("no tab is marked outside the three", () => {
@@ -114,7 +115,7 @@ describe("a tap on a tab", () => {
 
   it("scrolls the tab's own screen to the top when the Player is already on it", () => {
     expect(tap(CARDS, "cards")).toBe("top");
-    expect(tap(`${TOKEN_PAGE}&pack=onepiece_50`, "packs")).toBe("top");
+    expect(tap(`${TOKEN_PAGE}?pack=onepiece_50`, "packs")).toBe("top");
   });
 
   it("opens the tab's screen from anywhere else, a screen under the same tab included", () => {

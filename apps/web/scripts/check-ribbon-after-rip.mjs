@@ -9,8 +9,10 @@
 // (HOLD_RECORD=0 lets the real answer through). It also prints what the real record said on landing.
 // The second rip must also play: the 3D scene through the tear, the burst and the flip, never a hand-over without them.
 // It spends two of the cheapest Packs of devnet funds from the starter drip.
+
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { mintPath } from "../src/lib/routes.ts";
 import { fundDemoWallet, openTab, requireBaseUrl, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
 
 const { origin, hostname } = new URL(requireBaseUrl(process.env.BASE_URL));
@@ -40,7 +42,7 @@ for (let n = 0; !pack && n < 60; n++) {
   if (!pack) await sleep(5000);
 }
 assert(pack, "Need a devnet Pack up to $50 on sale");
-const shelf = `/?token=${mint}&pack=${pack.code}`;
+const shelf = mintPath(mint, pack.code);
 
 const chrome = await startChromium({ name: "ribbon-after-rip" });
 let failed = 0;

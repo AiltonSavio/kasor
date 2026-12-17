@@ -1,5 +1,5 @@
 import type { Network } from "./config";
-import { CARDS, CREATOR_PAGES, HOME, parseRoute, type Route } from "./routes";
+import { CARDS, CREATOR_PAGES, HOME, mintPath, parseRoute, type Route } from "./routes";
 
 export type Tab = "packs" | "cards" | "tokens";
 
@@ -18,7 +18,6 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
   "split-pack": "packs",
   split: "packs",
   tokens: undefined,
-  token: "packs",
   "token-buy": "packs",
   cards: "cards",
   card: "cards",
@@ -56,10 +55,12 @@ export function showsDevnetFunds(path: string): boolean {
 export type NavItem = Destination & { current: "page" | "true" | undefined };
 
 export function navItems(path: string): NavItem[] {
-  const route = parseRoute(path).name;
+  const parsed = parseRoute(path);
+  const route = parsed.name;
   const tab = TAB_OF[route];
   return DESTINATIONS.map((d) => ({
     ...d,
+    href: d.tab === "packs" && parsed.name === "token-page" ? mintPath(parsed.mint) : d.href,
     current: d.tab !== tab ? undefined : ROOT_OF[d.tab] === route ? "page" : "true",
   }));
 }

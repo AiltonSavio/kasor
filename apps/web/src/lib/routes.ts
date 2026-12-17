@@ -16,7 +16,31 @@ export const TERMS_RISKS = `${TERMS}#${TERMS_RISKS_ID}`;
 export const packPath = (code: string) => `/packs/${encodeURIComponent(code)}`;
 export const TOKENS = "/tokens";
 /** A token's own address: its full mint, so a copied link names the same token whatever its ticker. */
-export const tokenPath = (mint: string) => `${TOKENS}/${encodeURIComponent(mint)}`;
+export function mintPath(
+  mint: string,
+  pack?: string,
+  ride: { source?: "button"; session?: string; details?: boolean; ref?: string } | URLSearchParams = {},
+) {
+  const query = new URLSearchParams(ride instanceof URLSearchParams ? ride : undefined);
+  if (pack) query.set("pack", pack);
+  if (!(ride instanceof URLSearchParams)) {
+    if (ride.source) query.set("source", ride.source);
+    if (ride.session) query.set("session", ride.session);
+    if (ride.details) query.set("details", "1");
+    if (ride.ref) query.set("ref", ride.ref);
+  }
+  return `${TOKENS}/${encodeURIComponent(mint)}${query.size ? `?${query}` : ""}`;
+}
+
+/** Only move an unambiguous mint into the path. Leave malformed links to the page's validation. */
+export function legacyMintPath(query: URLSearchParams) {
+  const tokens = query.getAll("token");
+  const mint = tokens[0];
+  if (tokens.length !== 1 || !mint || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) return;
+  const rest = new URLSearchParams(query);
+  rest.delete("token");
+  return mintPath(mint, undefined, rest);
+}
 export const cardPath = (card: string) => `/cards/${encodeURIComponent(card)}`;
 /** The Card's screen with the token checkout it was bought through, whose choices it offers. */
 export const cardCheckoutPath = (card: string, session: string) =>
@@ -26,7 +50,6 @@ export const splitPath = (split: string) => `/splits/${encodeURIComponent(split)
 
 export type Route =
   | { name: "home" }
-  /** A token's page, where its Packs are: the home address with `?token=`. */
   | { name: "token-page"; mint: string }
   | { name: "cards" }
   | { name: "card"; card: string }
@@ -41,7 +64,6 @@ export type Route =
   | { name: "split"; split: string }
   | { name: "split-pack"; code: string }
   | { name: "tokens" }
-  | { name: "token"; mint: string }
   /** The old checkout page's address: it only sends an old link on to the token page. */
   | { name: "token-buy"; mint: string; code: string }
   | { name: "unknown" };
@@ -69,7 +91,7 @@ export function parseRoute(path: string): Route {
   if (first === "packs" && second && third === "split" && parts.length === 3)
     return { name: "split-pack", code: second };
   if (first === "tokens" && parts.length === 1) return { name: "tokens" };
-  if (first === "tokens" && second && parts.length === 2) return { name: "token", mint: second };
+  if (first === "tokens" && second && parts.length === 2) return { name: "token-page", mint: second };
   if (first === "tokens" && second && third === "buy" && parts[3] && parts.length === 4)
     return { name: "token-buy", mint: second, code: parts[3] };
   if (first === "splits" && second && parts.length === 2) return { name: "split", split: second };
