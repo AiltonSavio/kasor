@@ -5,6 +5,7 @@ import { SwapRefused } from "@/lib/tokenSwap";
 import { issueBudget } from "./issueBudget";
 import { differs } from "./issueContext";
 import { SolCheckFailed, shortSol, solUnavailable } from "./issueFunds";
+import { logMessageMismatch } from "./messageMismatch";
 import { type Refusal, refusal } from "./refusal";
 import type { ChainAttempts, CheckoutDeps, CheckoutSwaps } from "./session";
 import { messageHashOf, signedByWallet } from "./signed";
@@ -383,8 +384,11 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
       );
     if (entry.pending) return entry.pending;
     const issued = s.issuedSwap;
-    if (!issued || !!issued.sale !== entry.combined || issued.messageHash !== proof.messageHash)
+    if (!issued || !!issued.sale !== entry.combined) return entry.notIssued;
+    if (issued.messageHash !== proof.messageHash) {
+      logMessageMismatch(entry.notIssued.code, s.id, issued.offer?.transaction, proof.bytes);
       return entry.notIssued;
+    }
     const discard = (why: Refusal) => (store.discardIssue(s) ? why : undefined);
     const blocked = await entry.balance?.();
     if (blocked) return blocked.code === "SALE_FUNDS_SHORT" ? discard(blocked) : blocked;
