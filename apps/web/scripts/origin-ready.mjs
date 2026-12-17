@@ -52,3 +52,17 @@ export function authenticated(secret, handle) {
     return handle(req, res);
   };
 }
+
+/**
+ * Next starts the background work without waiting for it, so what it registers on globalThis arrives after
+ * prepare() returns. Resolves with it, or with nothing when it has not arrived in time.
+ * @param {symbol} key @param {number} [timeoutMs]
+ * @returns {Promise<((requests: Promise<unknown>) => Promise<void>) | undefined>}
+ */
+export async function registered(key, timeoutMs = 60_000) {
+  for (let waited = 0; waited <= timeoutMs; waited += 50) {
+    const hook = Reflect.get(globalThis, key);
+    if (hook) return hook;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
