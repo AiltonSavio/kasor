@@ -221,22 +221,36 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
     const proofs = [proofRpc("first", rpcUrl)];
     if (env.PURCHASE_RPC_URL_2) proofs.push(proofRpc("second", env.PURCHASE_RPC_URL_2));
     const chain = solanaChain(rpcUrl, proofs);
-    let missedChecks = 0;
+    const providers = proofs.map(() => ({ confirmed: false, misses: 0 }));
+    let proofsReady = false;
     const checkCluster = async () => {
       const answers = await Promise.all(proofs.map((rpc) => rpc.genesisHash?.().catch(() => undefined)));
-      if (answers[0] !== undefined) {
-        running.readerOk = answers[0] === GENESIS[NETWORK];
-        missedChecks = 0;
-      } else if (++missedChecks >= 3) {
-        running.readerOk = false;
+      proofsReady = answers.every((hash) => hash === GENESIS[NETWORK]);
+      let mismatch = false;
+      for (const [index, hash] of answers.entries()) {
+        const provider = providers[index];
+        const role = index === 0 ? "payment" : "proof";
+        if (hash === undefined) {
+          provider.misses++;
+          if (provider.misses === 3) alertLine(`${role}-rpc-silent`, { network: NETWORK });
+          continue;
+        }
+        if (provider.misses >= 3) {
+          console.log(JSON.stringify({ level: "info", msg: `${role}-rpc-returned`, network: NETWORK }));
+        }
+        provider.misses = 0;
+        provider.confirmed = hash === GENESIS[NETWORK];
+        if (!provider.confirmed) mismatch = true;
       }
-      if (answers.some((g) => g !== undefined && g !== GENESIS[NETWORK])) {
+      const [reader] = providers;
+      running.readerOk = reader.confirmed && reader.misses < 3;
+      if (mismatch) {
         running.paused = "an RPC is not on this network's cluster";
         alertLine("genesis-mismatch", { network: NETWORK });
-      } else if (answers.some((g) => g === undefined)) {
-        running.paused = running.paused ?? "the RPC has not confirmed its cluster yet";
+      } else if (providers.some((provider) => !provider.confirmed)) {
+        running.paused = "the RPC has not confirmed its cluster yet";
       } else {
-        running.paused = undefined;
+        running.paused = running.readerOk ? undefined : "the payment RPC is not answering";
       }
     };
     await checkCluster();
@@ -279,7 +293,7 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
       );
     }
     every(running, "proof", 2000, async () => {
-      if (!running.paused) await service.tickProof();
+      if (!running.paused && proofsReady) await service.tickProof();
     });
     every(running, "housekeeping", 30_000, () => service.tickHousekeeping());
     every(running, "cluster", 60_000, checkCluster);
