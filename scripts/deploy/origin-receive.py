@@ -557,7 +557,8 @@ def change(site, action, commit, version, address):
     candidate = Path(tempfile.mkdtemp(prefix=commit + "-", dir=releases))
     try:
         preparing = time.monotonic()
-        with phase("receive", 180):
+        # Nothing is stopped yet, so a slow upload costs only time: runners have sent as little as 0.2 MB a second.
+        with phase("receive", 600):
             unpack(candidate, site, commit)
         stamp = candidate / "INPUTS"
         if (stamp.is_file() and (old / "INPUTS").is_file()
