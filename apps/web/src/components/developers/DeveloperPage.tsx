@@ -3,7 +3,7 @@ import type { CSSProperties } from "react";
 import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import { agentPrompt, GUIDE, pageCode, serverCode } from "@/lib/developers/checkoutGuide";
 import { formatUsdc } from "@/lib/money";
-import { CHECKOUT_DEMO, DEVELOPERS_CHECKOUT_MD, LLMS_TXT } from "@/lib/routes";
+import { CHECKOUT_DEMO, DEVELOPERS_CHECKOUT_MD, LLMS_TXT, mintPath } from "@/lib/routes";
 import { SAMPLE_CARD } from "@/lib/sampleCard";
 import { Button } from "../Button";
 import { CheckoutView } from "../checkout/CheckoutView";
@@ -137,6 +137,14 @@ export function DeveloperPage({ site }: { site: string }) {
           </div>
         </section>
 
+        <p className="dev-note">
+          To share a token’s Packs without opening an App checkout, use{" "}
+          <code>
+            {site}
+            {mintPath("MINT")}
+          </code>
+          . Replace MINT with the full Solana mint address.
+        </p>
         <p className="dev-credit">
           <CoinGeckoLink />
         </p>

@@ -42,8 +42,7 @@ describe("a shared Kasor link's preview", () => {
   });
 
   it("gives the home its title, description and picture on both card types", async () => {
-    const { generateMetadata } = await import("@/app/page");
-    const home = await generateMetadata({ searchParams: Promise.resolve({}) });
+    const { metadata: home } = await import("@/app/page");
     expect(home.openGraph?.title).toBe("Find a token · Kasor");
     expect(home.openGraph?.description).toBe(home.description);
     expect(home.twitter?.title).toBe("Find a token · Kasor");
@@ -52,15 +51,21 @@ describe("a shared Kasor link's preview", () => {
   });
 
   it("keeps Kasor's picture on a token with no published page", async () => {
-    const { generateMetadata } = await import("@/app/page");
-    const token = await generateMetadata({ searchParams: Promise.resolve({ token: BONK }) });
-    expect(token.openGraph?.title).toBe("Token Packs · Kasor");
+    const { generateMetadata } = await import("@/app/tokens/[mint]/page");
+    const token = await generateMetadata({
+      params: Promise.resolve({ mint: BONK }),
+      searchParams: Promise.resolve({}),
+    });
+    expect(token.openGraph).toMatchObject({ title: "Token Packs · Kasor" });
     expect(String(images(token, "openGraph")[0].url)).toBe("/brand/kasor-share.jpg");
   });
 
   it("shows a published token's own picture in both card types", async () => {
-    const { generateMetadata } = await import("@/app/page");
-    const token = await generateMetadata({ searchParams: Promise.resolve({ token: PUBLISHED }) });
+    const { generateMetadata } = await import("@/app/tokens/[mint]/page");
+    const token = await generateMetadata({
+      params: Promise.resolve({ mint: PUBLISHED }),
+      searchParams: Promise.resolve({}),
+    });
     const og = String(images(token, "openGraph")[0].url);
     expect(og).toContain("/opengraph-image?");
     expect(String(images(token, "twitter")[0].url)).toBe(og);

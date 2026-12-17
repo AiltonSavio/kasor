@@ -8,7 +8,7 @@ import { NETWORK } from "@/lib/config";
 import { cardDataRead } from "@/lib/data/cards";
 import { explorerTxUrl } from "@/lib/explorer";
 import { formatCents, soldUsdc } from "@/lib/money";
-import { HOME, tokenPath } from "@/lib/routes";
+import { HOME, mintPath } from "@/lib/routes";
 import { BackToCards } from "./BackToCards";
 import { Button } from "./Button";
 import { GlowSlab } from "./GlowSlab";
@@ -91,7 +91,7 @@ export function SoldCard({
 
         <div className="card-page-body owned-body">
           {token ? (
-            <Link className="owned-origin" href={tokenPath(token.mint)}>
+            <Link className="owned-origin" href={mintPath(token.mint)}>
               {token.image ? (
                 // biome-ignore lint/performance/noImgElement: a CoinGecko picture from an allowed host, shown small
                 <img className="owned-origin-mark" src={token.image} alt="" width={32} height={32} />
@@ -137,7 +137,7 @@ export function SoldCard({
           {swapOn ? (
             <SwapPanel step={swap} />
           ) : (
-            <Button variant="primary" href={token ? tokenPath(token.mint) : HOME} className="sold-next">
+            <Button variant="primary" href={token ? mintPath(token.mint) : HOME} className="sold-next">
               Rip another Pack
             </Button>
           )}

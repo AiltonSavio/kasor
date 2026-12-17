@@ -2,6 +2,7 @@
   margin: var(--gutter) auto 54px;
 }
 .tokens-title {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: space-between;

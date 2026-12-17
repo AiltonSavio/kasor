@@ -855,7 +855,7 @@ export function openPurchaseStore(options: { file: string; network: Network; now
 
     dueProof(now: number): Purchase[] {
       return all(
-        "SELECT * FROM purchases WHERE payment = 'accepted' AND proof_next_at <= ? ORDER BY accepted_at, rowid",
+        "SELECT * FROM purchases WHERE payment = 'accepted' AND origin_slot IS NOT NULL AND proof_next_at <= ? ORDER BY proof_next_at, accepted_at, rowid",
         now,
       ).map(toPurchase);
     },

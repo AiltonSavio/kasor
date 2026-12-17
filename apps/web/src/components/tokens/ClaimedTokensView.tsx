@@ -1,3 +1,4 @@
+import { mintPath } from "@/lib/routes";
 import {
   CLAIMED_COLUMNS,
   type ClaimedSort,
@@ -6,7 +7,6 @@ import {
   claimedLayout,
   claimedOrder,
 } from "@/lib/tokenPack/claimed";
-import { mintPath } from "@/lib/tokenPack/mintPath";
 import { IntentLink } from "../IntentLink";
 import { Segmented, type SegmentedOption } from "../Segmented";
 

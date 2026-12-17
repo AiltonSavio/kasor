@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { mintProblem } from "@/lib/tokenPack/mintPath";
+import { mintPath, mintProblem } from "@/lib/tokenPack/mintPath";
 export function LegacyMint({
   mint,
   query,
@@ -9,12 +9,14 @@ export function LegacyMint({
 }) {
   // A checkout riding along goes with it: the token page waits for its Pack or sends it to its Card.
   if (mint && query.token === undefined && !mintProblem({ ...query, token: mint })) {
-    const target = new URLSearchParams({ token: mint });
-    if (typeof query.pack === "string") target.set("pack", query.pack);
-    if (query.source === "button") target.set("source", "button");
-    if (typeof query.ref === "string") target.set("ref", query.ref);
-    if (typeof query.session === "string") target.set("session", query.session);
-    redirect(`/?${target}`);
+    redirect(
+      mintPath(mint, typeof query.pack === "string" ? query.pack : undefined, {
+        source: query.source === "button" ? "button" : undefined,
+        ref: typeof query.ref === "string" ? query.ref : undefined,
+        session: typeof query.session === "string" ? query.session : undefined,
+        details: query.details === "1",
+      }),
+    );
   }
   return <Unavailable />;
 }

@@ -1,4 +1,5 @@
 import type { Hidden } from "../src/lib/hidden";
+import { legacyMintPath } from "../src/lib/routes";
 import { countryVerdict, HIDE_HEADER } from "../src/server/country";
 import { VISITOR_HEADER } from "../src/server/visitor";
 import { sharedPath } from "./publicCache";
@@ -61,6 +62,11 @@ export async function serve(request: Request, front: Front): Promise<Response> {
     pathname: url.pathname,
   });
   if (verdict.kind === "refuse") return refusal(url.pathname, verdict.sentence);
+
+  if (url.pathname === "/" && (request.method === "GET" || request.method === "HEAD")) {
+    const target = legacyMintPath(url.searchParams);
+    if (target) return Response.redirect(new URL(target, url), 308);
+  }
 
   const headers = new Headers(request.headers);
   headers.delete(VISITOR_HEADER);

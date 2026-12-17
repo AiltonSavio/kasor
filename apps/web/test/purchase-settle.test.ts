@@ -961,7 +961,7 @@ describe("a payment that never lands", () => {
         expect(result.ok).toBe(back);
       }
       expect(view(p.id)).toMatchObject({ payment: back ? "expired" : "accepted", locksWallet: !back });
-      w.now += 30_000;
+      w.now = Math.max(w.now + 30_000, store.get(p.id)?.proofNextAt ?? 0);
     }
   });
 
@@ -1015,6 +1015,68 @@ describe("a payment that never lands", () => {
     await service.tickHousekeeping();
     expect(view(p.id)).toMatchObject({ payment: "accepted", locksWallet: true });
     expect(w.alerts.filter((a) => a === "accepted-unknown").length).toBe(1);
+  });
+
+  it("gives four unresolved purchases one attempt each per round while the second provider is slow", async () => {
+    const buyers = [ana, await newPlayer(), await newPlayer(), await newPlayer()];
+    const purchases = [];
+    for (const buyer of buyers) {
+      purchases.push(await paidFor(buyer));
+      w.now += 1000;
+    }
+    const hash = store.get(purchases[0].id)?.blockhash as string;
+    const slow = async (): Promise<never> => {
+      w.now += 20_000;
+      throw new Error("timed out");
+    };
+    w.proofs = [provider("first", hash), { host: "second", finalizedSlot: slow, blocks: slow, block: slow }];
+    for (const p of purchases) store.setOrigin(p.id, 5001, w.now);
+    w.now += 151_000;
+    const before = purchases.map((p) => store.get(p.id)?.proofNextAt);
+    for (const _ of purchases) await service.tickProof();
+    const tried = purchases.filter((p, i) => store.get(p.id)?.proofNextAt !== before[i]);
+    expect(tried.map((p) => p.id)).toEqual(purchases.map((p) => p.id));
+  });
+
+  it("backs an incomplete proof off to ten minutes and no further, and starts again at 30 s after a restart", async () => {
+    const p = await paidFor();
+    store.setOrigin(p.id, 5001, w.now);
+    w.proofs = [];
+    const waits = async (prover: PurchaseService, tries: number) => {
+      const gaps = [];
+      for (let i = 0; i < tries; i++) {
+        w.now = Math.max(w.now, store.get(p.id)?.proofNextAt as number);
+        await prover.tickProof();
+        gaps.push((store.get(p.id)?.proofNextAt as number) - w.now);
+      }
+      return gaps;
+    };
+    expect(await waits(service, 8)).toEqual([
+      30_000, 60_000, 120_000, 240_000, 480_000, 600_000, 600_000, 600_000,
+    ]);
+    const restarted = createPurchaseService(deps(w, store));
+    expect(await waits(restarted, 2)).toEqual([30_000, 60_000]);
+  });
+
+  it("proves a purchase as soon as its origin is found, however long the search took", async () => {
+    const p = await paidFor();
+    const hash = store.get(p.id)?.blockhash as string;
+    const unreachable = async (): Promise<never> => {
+      throw new Error("offline");
+    };
+    w.proofs = [{ host: "first", finalizedSlot: unreachable, blocks: unreachable, block: unreachable }];
+    const firstDue = store.get(p.id)?.proofNextAt;
+    for (let t = 0; t < 30 * 60_000; t += 5000) {
+      await service.tickProof();
+      w.now += 5000;
+    }
+    expect(store.get(p.id)).toMatchObject({ originSlot: null, proofNextAt: firstDue });
+    w.proofs = [provider("first", hash), provider("second", hash)];
+    await service.tickProof();
+    expect(store.get(p.id)?.originSlot).toBe(5001);
+    w.now += 5000;
+    await service.tickProof();
+    expect(view(p.id)).toMatchObject({ payment: "expired", locksWallet: false });
   });
 });
 

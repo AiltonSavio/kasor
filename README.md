@@ -37,9 +37,9 @@ On the Reveal, the ribbon shows WIF’s price and its change over the past day. 
 
 ## Design a token page
 
-Ben created a token. He connects the wallet he used to create it and opens **Your tokens**. He chooses a colour, adds links and picks which Packs to offer. He previews the page on a phone or laptop, tries a sample Rip and publishes.
+Ben created a token. He connects the wallet he used to create it and opens **Your communities**. He selects **Set up a token community**. He chooses a colour, adds links and picks which Packs to offer. He previews the page on a phone or laptop, tries a sample Rip and publishes.
 
-Anyone can share the same link. Ben can track visits, buyers, Packs sold and earnings in **Your tokens**.
+Anyone can share `https://kasor.app/tokens/<mint>` using the full Solana mint address. Add `?pack=pokemon_25` to open that Pack. Ben can track visits, buyers, Packs sold and earnings in **Your communities**.
 
 ![Edit page with a pink accent, link fields, the Packs offered and a phone preview of dogwifhat’s page](docs/images/your-tokens.webp)
 
@@ -54,6 +54,8 @@ Ana taps the button in a trading app. Its server opens a Checkout session. She r
 ![Demo Perps with the checkout window over the chart, offering to sell a PSA 5 Koffing for $14.45 or keep the Card](docs/images/checkout.webp)
 
 Ana sells. The app’s server claims a receipt once Kasor verifies the sale on Solana. The [demo app](apps/checkout-demo) credits her practice balance by $14.45. In a real app, the proceeds stay in Ana’s wallet until she makes the app’s usual deposit. The app credits what it receives.
+
+![Deposit with a Pack in six steps: Ana presses the button on Ben’s trading app, Ben’s server opens a session with its key, Kasor’s checkout window opens, she pays 25 USDC and sells the Card for $14.45 on Solana, Ben’s server claims the receipt once, and she makes the app’s usual deposit](docs/images/checkout-flow.webp)
 
 ## Who earns
 
@@ -90,6 +92,8 @@ The devnet sandbox runs at [devnet.kasor.app](https://devnet.kasor.app).
 We built this integration for Superteam’s Long Tail: Consumer Apps with CoinGecko Data track.
 
 Kasor makes the calls on the server and credits CoinGecko beside the data. The server tries the Pro key first and falls back to the Demo key. The browser never needs an API key. These paths are relative to API v3.
+
+![How Kasor runs: Ana’s phone opens the Worker at Cloudflare, which reaches the Origin server through a private tunnel; CoinGecko, Collector Crypt, Jupiter, Helius, Alchemy and Solana sit around them, with one $25 Pack followed in six numbered steps](docs/images/architecture.webp)
 
 | Endpoint | What it supplies |
 |---|---|
@@ -130,7 +134,7 @@ Kasor already let Players rip a Pack and borrow against a Card. The program, len
 
 - **Token discovery and Packs.** Added CoinGecko search, Trending on Solana, a page per mint and a Rip on that page. [Your Cards](apps/web/src/components/YoursShelves.tsx) groups pulls by token.
 - **Selling for a token.** Added the price ribbon, token estimates, [wallet recovery](docs/adr/0016-a-token-pack-purchase-is-a-checkout-session-without-an-app.md), sale receipts and the [combined sale and swap](apps/web/src/lib/saleSwap.ts).
-- **Creator pages.** Added Your tokens, ownership checks, phone and laptop previews, sample Rips, publishing, [reports](apps/web/src/server/tokenPack/report.ts) and the Owner share.
+- **Creator pages.** Added Your communities, ownership checks, phone and laptop previews, sample Rips, publishing, [reports](apps/web/src/server/tokenPack/report.ts) and the Owner share.
 - **Pack checkout.** Built the browser SDK, demo trading app, developer guide, verified receipts, Deposit token pricing and the two-part App share.
 - **Token payments.** Added [wallet verdicts](apps/web/src/lib/tokenVerdict.ts) and Jupiter routes for Pack purchases, Pack Split seats and Loan repayment.
 - **Cards and Loans.** Built [Pack Split](programs/kasor/src/instructions/pack_split.rs), added Legacy NFT and Compressed Card support, shared the [Exit builder](packages/sdk/src/exit.ts) and let a Loan pay for another Pack.
@@ -138,6 +142,8 @@ Kasor already let Players rip a Pack and borrow against a Card. The program, len
 To inspect this branch’s history, run `git log --since=2026-12-01 --oneline`.
 
 ## Architecture
+
+The [diagram above](#how-kasor-uses-coingeckos-api) shows how these parts and the outside services fit together.
 
 | Component | Responsibility |
 |---|---|

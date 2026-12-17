@@ -134,7 +134,7 @@ beforeEach(() => {
   document.body.appendChild(host);
   mint = SOL;
   symbol = "SOL";
-  window.history.replaceState(null, "", `/?token=${mint}&pack=${code}`);
+  window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}`);
   connected = true;
   net.swapsLive = true;
   balance = 12_800_000n;
@@ -208,7 +208,7 @@ it("swaps SOL just once for a SOL Pack and pays in USDC after a failed payment, 
 });
 
 it("refreshes USDC when the saved swap resolves after returning", async () => {
-  window.history.replaceState(null, "", `/?token=${mint}&pack=${code}&session=${id}`);
+  window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}&session=${id}`);
   checkoutSecrets.keep(id, "secret");
   stored = opened();
   await mount();
@@ -331,7 +331,7 @@ it("says a sold-out Pack is sold out on Rip and opens nothing", async () => {
 
 it("explains the SOL destination restriction before opening a checkout", async () => {
   mint = WSOL;
-  window.history.replaceState(null, "", `/?token=${mint}&pack=${code}`);
+  window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}`);
   await mount();
   await click("Rip · $");
   await wait(() => host.textContent.includes("SOL is not offered as a sale destination yet"));
@@ -343,7 +343,7 @@ it("explains the SOL destination restriction before opening a checkout", async (
 it("opens a fresh direct checkout for the exact mint and stops a changed quote before signing", async () => {
   mint = BONK;
   symbol = "BONK";
-  window.history.replaceState(null, "", `/?token=${mint}&pack=${code}`);
+  window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}`);
   quoteMoves = true;
   const [first, ...rest] = BEN_REPORT.tokens;
   verdicts = () => ({ ...BEN_REPORT, tokens: [{ ...first, mint: BONK, symbol: "BONK" }, ...rest] });

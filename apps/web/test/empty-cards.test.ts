@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { emptyCardsInvite } from "@/lib/emptyCards";
-import { HOME, tokenPath } from "@/lib/routes";
+import { HOME, mintPath } from "@/lib/routes";
 
 const BONK = "BonkFixtureMint1111111111111111111111111111";
 const WIF = "WifFixtureMint11111111111111111111111111111";
@@ -26,7 +26,7 @@ it("leads back to the token she last ripped, newest origin first, and never name
     origins: [origin("usdc", null), origin("new", BONK), origin("old", WIF)],
     tokens,
   });
-  expect(invite.action).toEqual({ label: "Open a Pack", href: tokenPath(BONK) });
+  expect(invite.action).toEqual({ label: "Open a Pack", href: mintPath(BONK) });
 });
 
 it("leads home until the token is known", () => {

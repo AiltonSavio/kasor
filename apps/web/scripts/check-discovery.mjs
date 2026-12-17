@@ -1,6 +1,8 @@
 // @ts-check
 // Local browser journey. Market responses are fixtures. No wallet or purchase is needed.
+
 import assert from "node:assert/strict";
+import { mintPath } from "../src/lib/routes.ts";
 import { openTab, startChromium } from "./cdp.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3112";
@@ -66,10 +68,10 @@ try {
     await js(
       'document.querySelector("input[type=search]").value="EX"; document.querySelector("input[type=search]").form.requestSubmit()',
     );
-    await expectPage("document.querySelectorAll(\"main a[href^='/?token=']\").length===2");
+    await expectPage("document.querySelectorAll(\"main a[href^='/tokens/']\").length===2");
     /** @type {{mint:string,path:string,x:number}[]} */
     const rows = await js(
-      `[...document.querySelectorAll('main a[href^="/?token="]')].map(a=>({mint:a.querySelector("code").textContent,path:a.pathname,x:a.getBoundingClientRect().left}))`,
+      `[...document.querySelectorAll('main a[href^="/tokens/"]')].map(a=>({mint:a.querySelector("code").textContent,path:a.pathname,x:a.getBoundingClientRect().left}))`,
     );
     assert.deepEqual(
       rows.map((r) => r.mint),
@@ -79,14 +81,14 @@ try {
     assert.equal(rows[0].x, rows[1].x);
     assert(
       await js(
-        `(() => { const hero = document.querySelector(".tk-hero"); return hero.dataset.searching === "true" && !!hero.querySelector(".tk-title") && hero.querySelectorAll('.tk-answers a[href^="/?token="]').length === 2; })()`,
+        `(() => { const hero = document.querySelector(".tk-hero"); return hero.dataset.searching === "true" && !!hero.querySelector(".tk-title") && hero.querySelectorAll('.tk-answers a[href^="/tokens/"]').length === 2; })()`,
       ),
       "the matches are not listed under the search",
     );
     assert(await js("document.documentElement.scrollWidth <= innerWidth"));
-    await js(`document.querySelector('main a[href="/?token=${mints[1]}"]').click()`);
+    await js(`document.querySelector('main a[href="${mintPath(mints[1])}"]').click()`);
     await expectPage(
-      `location.pathname==="/" && location.search==="?token=${mints[1]}" && document.body.innerText.includes("Unknown test token")`,
+      `location.pathname==="${mintPath(mints[1])}" && !location.search && document.body.innerText.includes("Unknown test token")`,
     );
     await js("history.back()");
     await expectPage('document.querySelector("input[type=search]")?.value==="EX"');
@@ -95,7 +97,7 @@ try {
       data.setData("text/plain", "${mints[1]}");
       document.querySelector("input[type=search]").dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
     }`);
-    await expectPage(`location.pathname==="/" && location.search==="?token=${mints[1]}"`);
+    await expectPage(`location.pathname==="${mintPath(mints[1])}" && !location.search`);
     await js("window.beforeReload=true");
     await send("Page.reload");
     await expectPage(
@@ -107,10 +109,10 @@ try {
     );
     await expectPage("!/most opened/i.test(document.body.innerText)");
     await js('location.href="/?q=EX"');
-    await expectPage(`!!document.querySelector('main a[href="/?token=${mints[0]}"]')`);
-    await js(`document.querySelector('main a[href="/?token=${mints[0]}"]').click()`);
+    await expectPage(`!!document.querySelector('main a[href="${mintPath(mints[0])}"]')`);
+    await js(`document.querySelector('main a[href="${mintPath(mints[0])}"]').click()`);
     await expectPage(
-      `location.search.includes("token=${mints[0]}") && document.body.innerText.includes("Rip · $25")`,
+      `location.pathname==="${mintPath(mints[0])}" && document.body.innerText.includes("Rip · $25")`,
     );
     for (const path of [
       "/?c=pokemon&pack=pokemon_25",

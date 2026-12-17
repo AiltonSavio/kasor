@@ -191,3 +191,24 @@ it("sends www.kasor.app to kasor.app, keeping the path and the query", async () 
   expect(response.headers.get("location")).toBe("https://kasor.app/t/abc?pack=pokemon_25");
   expect(seen).toEqual([]);
 });
+
+const mint = "So11111111111111111111111111111111111111112";
+it.each([
+  "",
+  "pack=pokemon_25&ref=ana&source=button&session=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&details=1&x=a%2Bb&x=b",
+])(
+  "redirects a shared link before rendering and serves its destination in the Worker (%s)",
+  async (query) => {
+    const { f, seen } = front();
+    const old = `/?token=${mint}${query && `&${query}`}`;
+    const target = `https://kasor.test/tokens/${mint}${query && `?${query}`}`;
+    for (const method of ["GET", "HEAD"]) {
+      const answer = await serve(new Request(get(old), { method }), f);
+      expect(answer.status).toBe(308);
+      expect(answer.headers.get("location")).toBe(target);
+    }
+    expect(seen).toHaveLength(0);
+    expect((await serve(new Request(target), f)).status).toBe(200);
+    expect(seen.map(({ by, request }) => [by, request.url])).toEqual([["app", target]]);
+  },
+);

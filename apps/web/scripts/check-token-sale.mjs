@@ -4,6 +4,7 @@
 // and reloads: the sale is recovered by its signature, and the chain agrees with what the checkout recorded.
 
 import assert from "node:assert/strict";
+import { mintPath } from "../src/lib/routes.ts";
 import {
   fundDemoWallet,
   phoneTab,
@@ -40,7 +41,7 @@ try {
         return response;
       };`,
   });
-  await tab.send("Page.navigate", { url: `${origin}/?token=${mint}&pack=${pack.code}` });
+  await tab.send("Page.navigate", { url: origin + mintPath(mint, pack.code) });
   /** @param {string} expr */
   const wait = async (expr, ms = 60000) => {
     if (!(await tab.waitFor(`Boolean(${expr})`, ms)))

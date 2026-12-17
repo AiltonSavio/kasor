@@ -101,6 +101,7 @@ const OLD_PAGE_EVERY_MS = 60_000;
 const IDLE_EVERY_MS = 5000;
 const CANDIDATE_RECHECK_MS = 60_000;
 const PROOF_RETRY_MS = 30_000;
+const PROOF_RETRY_MAX_MS = 10 * 60_000;
 const ORIGIN_RETRY_MS = 5000;
 const FRESH_MS = 3 * 60_000;
 const ROWS_A_DAY_ALERT = 10_000;
@@ -212,6 +213,8 @@ export function createPurchaseService(deps: PurchaseDeps) {
   const opening = { ids: new Set<string>(), fresh: 0, older: 0 };
   const alerted = new Set<string>();
   const originTried = new Map<string, number>();
+  /** How long each incomplete proof last waited. Kept in memory, so a restart starts every purchase again at `PROOF_RETRY_MS`. */
+  const proofWait = new Map<string, number>();
   let oldCursor = 0;
   let recentCursor = 0;
   let idleReadAt = Number.NEGATIVE_INFINITY;
@@ -804,7 +807,11 @@ export function createPurchaseService(deps: PurchaseDeps) {
       }
       const why =
         results.map((r) => (r.verdict === "unknown" ? r.why : r.verdict)).join("; ") || "no proof provider";
-      store.proofTried(due.id, now() + PROOF_RETRY_MS, why, now());
+      for (const id of proofWait.keys()) if (store.get(id)?.payment !== "accepted") proofWait.delete(id);
+      const waited = proofWait.get(due.id);
+      const wait = waited === undefined ? PROOF_RETRY_MS : Math.min(waited * 2, PROOF_RETRY_MAX_MS);
+      proofWait.set(due.id, wait);
+      store.proofTried(due.id, now() + wait, why, now());
     } finally {
       proving = false;
     }

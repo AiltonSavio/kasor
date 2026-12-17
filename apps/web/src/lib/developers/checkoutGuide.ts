@@ -1,7 +1,7 @@
 import { LOOK_VALUES, MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MIN_CONTRAST } from "@kasor/checkout";
 import { PRODUCT_LINE, PRODUCT_NAME } from "@/lib/brand";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
-import { CHECKOUT_DEMO, DEVELOPERS_CHECKOUT_MD, LLMS_TXT } from "@/lib/routes";
+import { CHECKOUT_DEMO, CREATOR_PAGES, DEVELOPERS_CHECKOUT_MD, LLMS_TXT, mintPath } from "@/lib/routes";
 import { feeOf, PACK_FEE_BPS } from "@/server/checkout/fees";
 
 /**
@@ -273,10 +273,18 @@ If your app names a token, the window shows the sale in it at CoinGecko's on-cha
 
 On mainnet, a player short of a pack's price pays the rest with a token they hold: the window shows CoinGecko's verdict on each one ("Can pay", "Thin market", "Can't pay") before the swap. On devnet, the wallet must hold enough USDC to pay for the Pack.
 
+## Link to a token’s Packs
+
+${tokenLinks(site)}
+
 ## Machine-readable index
 
 ${site}${LLMS_TXT}
 `;
+}
+
+function tokenLinks(site: string) {
+  return `Use \`${site}${mintPath("MINT")}\` with the full Solana mint address in place of MINT. Add \`?pack=pokemon_25\` to select a Pack. This public link opens the token’s Packs without creating an App checkout.`;
 }
 
 /** The site's llms.txt: what Kasor is for an agent, and where the checkout guide is. */
@@ -289,8 +297,13 @@ export function llmsTxt(site: string): string {
 
 - [Pack checkout](${site}${DEVELOPERS_CHECKOUT_MD}): let your app's players deposit by ripping a pack. One package, two server calls. Your server sets how the window looks in code: its colours, any image as the Pack's mark and the Card's back, the ribbon, and what plays after payment (the rip, a review or nothing). ${lookDefaults()} Your share is ${GUIDE.share} Token prices and checks: ${ATTRIBUTION.text} (${ATTRIBUTION.url}).
 
+## Token pages
+
+${tokenLinks(site)}
+
 ## Try it
 
 - [Demo app](${site}${CHECKOUT_DEMO}): a pretend perps app with the "Deposit with a pack" button, on devnet.
+- [Your communities](${site}${CREATOR_PAGES}) — Set up a token community with the wallet that controls the token, edit its Pack page and track sales.
 `;
 }

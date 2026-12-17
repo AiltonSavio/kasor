@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ClaimedTokensView } from "@/components/tokens/ClaimedTokensView";
+import { mintPath } from "@/lib/routes";
 import type { ClaimedToken } from "@/lib/tokenPack/claimed";
-import { mintPath } from "@/lib/tokenPack/mintPath";
 
 const WIF_MINT = "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm";
 const BONK_MINT = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";

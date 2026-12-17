@@ -121,10 +121,10 @@ export function MyPages({
   return (
     <section className="my-pages">
       <div className="tokens-title">
-        <h1 className="screen-title">Your tokens</h1>
+        <h1 className="screen-title">Your communities</h1>
         {(!list.held || pages.length > 0) && (
           <Button className="page-options" size="small" href="/token-pack/preview">
-            <span aria-hidden="true">+</span> Set up a token
+            <span aria-hidden="true">+</span> Set up a token community
           </Button>
         )}
       </div>
@@ -171,9 +171,9 @@ export function MyPages({
       {list.held && !pages.length && (
         <div className="tokens-empty">
           <div className="tokens-empty-stage" aria-hidden="true" />
-          <h2>You haven't set up a token yet</h2>
+          <h2>You haven't set up a token community yet</h2>
           <Button variant="primary" size="compact" href="/token-pack/preview" className="tokens-empty-action">
-            Set up a token
+            Set up a token community
           </Button>
         </div>
       )}
@@ -219,7 +219,8 @@ function TokenCard({
           <p>{live ? "✓ Published" : "○ Draft"}</p>
           {live && (
             <a href={fixture ? origin + href : href}>
-              {host}/?token={mint.length > 8 ? shortAddress(mint) : mint}
+              {host}
+              {mint.length > 8 ? href.replace(mint, shortAddress(mint)) : href}
             </a>
           )}
         </div>
@@ -266,7 +267,8 @@ function TokenCard({
 
 function Share({ mint }: { mint: string }) {
   const href = window.location.origin + mintPath(mint);
-  const button = `<a href="${href}&amp;source=button" target="_self" onclick="if(matchMedia('(pointer:fine)').matches){const w=window.open('about:blank','_blank','popup,width=540,height=840');if(w){w.opener=null;w.location.replace(this.href);return false}}">Open a Pack on Kasor</a>`;
+  const launcher = window.location.origin + mintPath(mint, undefined, { source: "button" });
+  const button = `<a href="${launcher}" target="_self" onclick="if(matchMedia('(pointer:fine)').matches){const w=window.open('about:blank','_blank','popup,width=540,height=840');if(w){w.opener=null;w.location.replace(this.href);return false}}">Open a Pack on Kasor</a>`;
   return (
     <div className="creator-tools">
       <a href={href} target="_blank" rel="noreferrer">

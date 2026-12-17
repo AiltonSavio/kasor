@@ -452,7 +452,7 @@ export function openCommunity(deps: Deps) {
         // One origin owns the file. Check after the last await, immediately before the synchronous write.
         const active = current(mint, true);
         if (active && active.id !== pageId)
-          return reply({ error: "This token is already published. Open Your tokens to edit it." }, 409);
+          return reply({ error: "This token is already published. Open Your communities to edit it." }, 409);
         live = JSON.stringify({
           canonical: true,
           id: pageId,

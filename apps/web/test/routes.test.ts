@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tabOf } from "../src/lib/navigation";
-import { cardPath, packPath, parseRoute, splitPackPath, TOKENS, tokenPath } from "../src/lib/routes";
-import { mintPath } from "../src/lib/tokenPack/mintPath";
+import { cardPath, mintPath, packPath, parseRoute, splitPackPath, TOKENS } from "../src/lib/routes";
 
 describe("the app's addresses", () => {
   it("name every screen", () => {
@@ -27,10 +26,11 @@ describe("the app's addresses", () => {
 
   it("gives a token's Packs a screen named by its full mint, under the Packs tab, so a copied link opens the same token", () => {
     const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
-    expect(tokenPath(mint)).toBe(`/tokens/${mint}`);
-    expect(parseRoute(`${tokenPath(mint)}?q=x`)).toEqual({ name: "token", mint });
+    expect(mintPath(mint)).toBe(`/tokens/${mint}`);
+    expect(parseRoute(`${mintPath(mint)}?q=x`)).toEqual({ name: "token-page", mint });
+    expect(parseRoute(`/?token=${mint}&pack=abc`)).toEqual({ name: "token-page", mint });
     expect(parseRoute(TOKENS)).toEqual({ name: "tokens" });
-    expect(tabOf(tokenPath(mint))).toBe("packs");
+    expect(tabOf(mintPath(mint))).toBe("packs");
     expect(tabOf(TOKENS)).toBeUndefined();
   });
 

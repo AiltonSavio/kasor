@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { createKeyPairFromPrivateKeyBytes, getAddressFromPublicKey } from "@solana/kit";
 import sharp from "sharp";
+import { mintPath } from "../src/lib/routes.ts";
 import {
   attachTab,
   fundDemoWallet,
@@ -252,12 +253,12 @@ try {
         );
       }`);
       await expectPage(reader, 'document.querySelector("main button.rip")');
-      assert.equal(await reader.js("location.href"), `${base}/?token=${mint}`);
+      assert.equal(await reader.js("location.href"), base + mintPath(mint));
       // Rip runs on this page: it is a button, never a link to a second page.
       assert.equal(await reader.js('document.querySelector("a.rip")'), null);
       assert.equal(
-        await reader.js('document.querySelector(".pack-title-link").search'),
-        `?token=${mint}&pack=${pack.code}&details=1`,
+        await reader.js('document.querySelector(".pack-title-link").href'),
+        base + mintPath(mint, pack.code, { details: true }),
       );
       const text = (await reader.read()).text;
       assert.match(text, /Rip · \$[0-9]/);
@@ -274,7 +275,7 @@ try {
       assert.deepEqual(previews, []);
       /** @type {string[]} */
       const promoted = await reader.js(
-        `[...document.links].map(a => new URL(a.href).searchParams.get("token")).filter(Boolean)`,
+        `[...document.links].map(a => a.pathname.startsWith("/tokens/") ? a.pathname.split("/")[2] : null).filter(Boolean)`,
       );
       assert(
         promoted.every((address) => address === mint),
@@ -302,7 +303,7 @@ try {
   const address = site.address();
   assert(address && typeof address !== "string");
   const host = `http://127.0.0.1:${address.port}`;
-  assert.equal(href, `${base}/?token=${mint}`);
+  assert.equal(href, base + mintPath(mint));
   const current = async () => (await fetch(`${base}/api/checkout/pages?mint=${mint}`)).json();
   const published = await current();
   const legacy = `${base}/token-pack/${published.id}?source=button`;
@@ -320,7 +321,9 @@ try {
       await t.send("Emulation.setEmulatedMedia", {
         features: [{ name: "prefers-reduced-motion", value: "reduce" }],
       });
-    await t.send("Page.navigate", { url: width < 500 ? `${href}&ref=riverclub` : host });
+    await t.send("Page.navigate", {
+      url: width < 500 ? base + mintPath(mint, undefined, { ref: "riverclub" }) : host,
+    });
     if (width === 1440) {
       await expectPage(t, 'document.querySelector("a")');
       await t.js('document.querySelector("a").click()');
@@ -495,13 +498,16 @@ try {
           deviceScaleFactor: 1,
         });
         await reader.send("Page.navigate", {
-          url: width === 360 ? legacy : width === 390 ? `${base}/tokens/${mint}` : href,
+          url: width === 360 ? legacy : href,
         });
         await expectPage(
           reader,
           `!document.querySelector(".community-choices,.community-head,.community-face") && document.querySelectorAll(".tk-name .token-links a").length===3 && document.querySelector("main button.rip")`,
         );
-        assert.equal(await reader.js("location.href"), width === 360 ? `${href}&source=button` : href);
+        assert.equal(
+          await reader.js("location.href"),
+          width === 360 ? new URL(mintPath(mint, undefined, { source: "button" }), href).href : href,
+        );
         assert(
           await reader.js("document.documentElement.scrollWidth<=innerWidth+1"),
           `${layout} overflow at ${width}`,
@@ -544,7 +550,7 @@ try {
   await fallback.close();
   await send("Page.navigate", { url: `${base}/token-pack/pages` });
 
-  await expectPage(tab, 'document.querySelector(".my-pages h1")?.textContent==="Your tokens"');
+  await expectPage(tab, 'document.querySelector(".my-pages h1")?.textContent==="Your communities"');
   await expectPage(
     tab,
     'document.querySelector(".draft-note")?.textContent==="Not published yet"&&!document.querySelector(".page-stats")',
@@ -552,7 +558,7 @@ try {
   const finalTotals = await totals(published.id);
   assert(finalTotals.all.visits >= 6);
   assert.equal(finalTotals.all.packs, buy ? 1 : 0);
-  console.log("PASS Your tokens draft after unpublish");
+  console.log("PASS Your communities draft after unpublish");
   await tab.close();
 } finally {
   creator.stop();
@@ -634,7 +640,7 @@ async function checkOwnerOnPhone(phone) {
  * @param {string} mobileBrowser
  */
 async function checkLaunchers(host, href, desktop, mobileBrowser) {
-  const destination = `${href}&source=button`;
+  const destination = new URL(mintPath(mint, undefined, { source: "button" }), href).href;
   for (const mode of ["popup", "no-script", "mobile"]) {
     const mobile = mode === "mobile";
     const launcher = await openTab(mobile ? mobileBrowser : desktop, "about:blank");
