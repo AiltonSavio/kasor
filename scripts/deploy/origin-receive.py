@@ -394,7 +394,9 @@ def change(site, action, commit, version, address):
             if (info.get("mode") == "held" and info.get("commit") == sha(release)
                     and info.get("id") == invocation_id(name, allow_stopped=True)):
                 unit("restart", name)
-            elif not invocation_id(name, allow_stopped=True):
+            else:
+                # A stopped unit keeps its last InvocationID, so that id cannot
+                # say whether it runs. Starting a running unit changes nothing.
                 unit("start", name)
             status = up(name, port, sha(release))
             end_pause(status)
