@@ -1,6 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { Pack } from "../src/lib/packs";
-import { type Catalogue, catalogueKeeper, readCatalogue } from "../src/server/catalogueStore";
+import {
+  type Catalogue,
+  catalogueKeeper,
+  readCatalogue,
+  readCatalogueOrBuild,
+} from "../src/server/catalogueStore";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -101,4 +106,29 @@ it("dates a rebuilt list from when its build started, so the build's own time co
   await visit();
   await runJobs();
   expect(store.write).toHaveBeenCalledWith({ packs: [], at: 60_000 });
+});
+
+it("a checkout on a server that has just started waits for the first build, shared by every checkout", async () => {
+  const keeper = catalogueKeeper(stored());
+  const build = vi.fn(async () => packs);
+  const later = vi.fn();
+  const read = () => readCatalogueOrBuild(keeper, build, later);
+  const lists = await Promise.all([read(), read(), read()]);
+  expect(lists.map((list) => list?.packs)).toEqual([packs, packs, packs]);
+  expect(build).toHaveBeenCalledOnce();
+  expect(later).not.toHaveBeenCalled();
+  expect((await read())?.packs).toEqual(packs);
+  expect(build).toHaveBeenCalledOnce();
+});
+
+it("a checkout whose first build fails answers nothing, and the next checkout builds again", async () => {
+  const keeper = catalogueKeeper(stored());
+  const build = vi
+    .fn<() => Promise<Pack[]>>()
+    .mockRejectedValueOnce(new Error("vault down"))
+    .mockResolvedValue(packs);
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  expect(await readCatalogueOrBuild(keeper, build, vi.fn())).toBeUndefined();
+  expect((await readCatalogueOrBuild(keeper, build, vi.fn()))?.packs).toEqual(packs);
+  expect(build).toHaveBeenCalledTimes(2);
 });

@@ -5,6 +5,7 @@ import {
   type CatalogueKeeper,
   catalogueKeeper,
   readCatalogue,
+  readCatalogueOrBuild,
 } from "./catalogueStore";
 import { publicCatalogue } from "./host";
 import { evaluatePacks } from "./packs";
@@ -47,6 +48,11 @@ const shared = (): CatalogueKeeper | undefined =>
 
 export async function catalogue() {
   return readCatalogue(shared() ?? local, buildCatalogue, after);
+}
+
+/** The list for a caller that sells from it: a server that has just started builds it first, and the caller waits. */
+export async function catalogueToSellFrom() {
+  return readCatalogueOrBuild(shared() ?? local, buildCatalogue, after);
 }
 
 export function packListResponse() {

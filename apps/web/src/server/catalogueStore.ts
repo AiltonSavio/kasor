@@ -99,6 +99,30 @@ export async function readCatalogue(
   return list;
 }
 
+const firstBuilds = new WeakMap<CatalogueKeeper, Promise<Catalogue | undefined>>();
+
+/**
+ * A read for a caller that acts on the list (a checkout choosing what it may sell): with nothing stored yet, as on a
+ * server that has just started, it waits for the one build every such caller shares, where a visitor's read answers nothing.
+ */
+export async function readCatalogueOrBuild(
+  keeper: CatalogueKeeper,
+  build: () => Promise<Pack[]>,
+  later: Later,
+): Promise<Catalogue | undefined> {
+  const { list, rebuild } = await keeper.read();
+  if (list) {
+    if (rebuild) later(() => rebuildNow(keeper, build));
+    return list;
+  }
+  let first = firstBuilds.get(keeper);
+  if (!first) {
+    first = rebuildNow(keeper, build).finally(() => firstBuilds.delete(keeper));
+    firstBuilds.set(keeper, first);
+  }
+  return first;
+}
+
 /**
  * The pack list's answer to a visitor: the list at once, shared at the edge for its lifetime with the point to refresh it,
  * or a 503 that is never cached. The same answer from the Worker's front door and from the Next route.
