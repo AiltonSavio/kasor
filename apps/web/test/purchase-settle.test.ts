@@ -929,6 +929,42 @@ describe("a payment that never lands", () => {
     };
   }
 
+  it.each(["automatic", "manual"])("waits for the silent second provider before %s expiry", async (mode) => {
+    const p = await paidFor();
+    const hash = store.get(p.id)?.blockhash as string;
+    const genesisHash = async () => "cluster";
+    const offline = async (): Promise<never> => {
+      throw new Error("offline");
+    };
+    w.proofs = [
+      provider("first", hash, { genesisHash }),
+      { host: "second", genesisHash: offline, finalizedSlot: offline, blocks: offline, block: offline },
+    ];
+    const settings = deps(w, store);
+    const rpcUrl = "https://a.example";
+    settings.chain.proofRpcFor = (url) => w.proofs[url === rpcUrl ? 0 : 1];
+    const prover = createPurchaseService({ ...settings, genesisHash: "cluster" });
+    await prover.tickProof();
+    w.now += 151_000;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const back = attempt === 2;
+      if (back) w.proofs[1] = provider("second", hash, { genesisHash });
+      if (mode === "automatic") await prover.tickProof();
+      else {
+        const result = await prover.command({
+          id: `prove-${attempt}`,
+          action: "prove",
+          purchase: p.id,
+          rpcUrl,
+          rpcUrl2: "https://b.example",
+        });
+        expect(result.ok).toBe(back);
+      }
+      expect(view(p.id)).toMatchObject({ payment: back ? "expired" : "accepted", locksWallet: !back });
+      w.now += 30_000;
+    }
+  });
+
   it("is called expired only when two providers complete the proof, and then Rip comes back", async () => {
     const p = await paidFor();
     const blockhash = store.get(p.id)?.blockhash as string;
