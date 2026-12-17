@@ -51,14 +51,17 @@ it("keeps sales and payment reads open but waits for the second provider before 
   const running = purchases("reserve");
   if ("paused" in running) throw new Error(running.paused);
   const proof = vi.spyOn(running.service, "tickProof");
+  const origin = vi.spyOn(running.service, "tickOrigin");
   const reader = vi.spyOn(running.service, "tickChain");
   await checks(1);
   expect(proof).not.toHaveBeenCalled();
+  expect(origin).not.toHaveBeenCalled();
   expect(reader).toHaveBeenCalled();
   answers.second = genesis;
   await checks(1);
   await vi.advanceTimersByTimeAsync(2000);
   expect(proof).toHaveBeenCalled();
+  expect(origin).toHaveBeenCalled();
 });
 
 it.each([

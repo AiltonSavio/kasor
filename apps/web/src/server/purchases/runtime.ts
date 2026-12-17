@@ -295,6 +295,9 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
     every(running, "proof", 2000, async () => {
       if (!running.paused && proofsReady) await service.tickProof();
     });
+    every(running, "origin", 2000, async () => {
+      if (!running.paused && proofsReady) await service.tickOrigin();
+    });
     every(running, "housekeeping", 30_000, () => service.tickHousekeeping());
     every(running, "cluster", 60_000, checkCluster);
     const adminDir = env.PURCHASE_ADMIN_DIR;

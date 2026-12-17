@@ -56,17 +56,55 @@ const follows = (block: Block, previous: Block) =>
   typeof previous.blockHeight === "number" &&
   block.blockHeight === previous.blockHeight + 1;
 
+/** Slots the origin search reads, down from just above the hint. */
+export const ORIGIN_LOOKUPS = 400;
+/** `resumeAt`: the slot the next turn reads first; `failed` when the read there failed, so it is read again. */
+export type OriginSearch = { found: number } | { resumeAt: number; failed: boolean } | { exhausted: true };
+
+/**
+ * Reads `lookups` slots down from just above the hint for the block with this hash, from `resumeAt` if given. It stops
+ * when `stop` says so after a read, and at a read that fails (a timeout, a refusal), so a slow provider costs a turn,
+ * not the whole search, and a slot it could not read is read again rather than passed over.
+ */
+export async function searchOrigin(
+  rpc: ProofRpc,
+  blockhash: string,
+  hintSlot: number,
+  {
+    resumeAt,
+    lookups = ORIGIN_LOOKUPS,
+    stop = () => false,
+  }: { resumeAt?: number; lookups?: number; stop?: () => boolean } = {},
+): Promise<OriginSearch> {
+  const top = hintSlot + 2;
+  const floor = Math.max(top - lookups + 1, 1);
+  for (let slot = Math.min(resumeAt ?? top, top); slot >= floor; slot--) {
+    let block: Block | undefined;
+    try {
+      block = await rpc.block(slot, false, "confirmed");
+    } catch {
+      return { resumeAt: slot, failed: true };
+    }
+    if (block?.blockhash === blockhash) return { found: slot };
+    if (slot > floor && stop()) return { resumeAt: slot - 1, failed: false };
+  }
+  return { exhausted: true };
+}
+
+/** The whole search at once, passing over a slot it cannot read: for the operator's `prove`. */
 export async function findOrigin(
   rpc: ProofRpc,
   blockhash: string,
   hintSlot: number,
-  maxLookups = 400,
+  lookups = ORIGIN_LOOKUPS,
 ): Promise<number | undefined> {
-  for (let slot = hintSlot + 2, looked = 0; slot > 0 && looked < maxLookups; slot--, looked++) {
-    const block = await rpc.block(slot, false, "confirmed").catch(() => undefined);
-    if (block?.blockhash === blockhash) return slot;
+  let resumeAt: number | undefined;
+  for (;;) {
+    const result = await searchOrigin(rpc, blockhash, hintSlot, { resumeAt, lookups });
+    if ("found" in result) return result.found;
+    if ("exhausted" in result) return undefined;
+    resumeAt = result.resumeAt - 1;
   }
-  return undefined;
 }
 
 async function proveOrphan(

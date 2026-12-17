@@ -738,7 +738,9 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     },
 
     setOrigin(id: string, slot: number, now: number): boolean {
-      return tx(() => update(id, { origin_slot: slot }, "origin_slot IS NULL", "origin", now));
+      return tx(() =>
+        update(id, { origin_slot: slot }, "payment = 'accepted' AND origin_slot IS NULL", "origin", now),
+      );
     },
 
     /** `refusal`: what the answer refused with, null when it refused nothing; left out when no answer was read. */

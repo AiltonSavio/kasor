@@ -944,7 +944,7 @@ describe("a payment that never lands", () => {
     const rpcUrl = "https://a.example";
     settings.chain.proofRpcFor = (url) => w.proofs[url === rpcUrl ? 0 : 1];
     const prover = createPurchaseService({ ...settings, genesisHash: "cluster" });
-    await prover.tickProof();
+    await prover.tickOrigin();
     w.now += 151_000;
     for (let attempt = 0; attempt < 3; attempt++) {
       const back = attempt === 2;
@@ -972,7 +972,7 @@ describe("a payment that never lands", () => {
       provider("first", blockhash),
       provider("second", blockhash, { blocks: async () => Promise.reject(new Error("429")) }),
     ];
-    await service.tickProof();
+    await service.tickOrigin();
     expect(store.get(p.id)?.originSlot).toBe(5001);
     expect(store.get(p.id)?.payment).toBe("accepted");
 
@@ -1000,7 +1000,7 @@ describe("a payment that never lands", () => {
     };
     w.proofs = [withPayment, provider("second", blockhash)];
     w.transactions.set(p.signature, { slot: 5050, meta: { err: null } });
-    await service.tickProof();
+    await service.tickOrigin();
     w.now += 151_000;
     await service.tickProof();
     expect(store.get(p.id)).toMatchObject({ payment: "paid", paidSlot: 5050 });
@@ -1067,16 +1067,146 @@ describe("a payment that never lands", () => {
     w.proofs = [{ host: "first", finalizedSlot: unreachable, blocks: unreachable, block: unreachable }];
     const firstDue = store.get(p.id)?.proofNextAt;
     for (let t = 0; t < 30 * 60_000; t += 5000) {
+      await service.tickOrigin();
       await service.tickProof();
       w.now += 5000;
     }
     expect(store.get(p.id)).toMatchObject({ originSlot: null, proofNextAt: firstDue });
     w.proofs = [provider("first", hash), provider("second", hash)];
-    await service.tickProof();
+    await service.tickOrigin();
     expect(store.get(p.id)?.originSlot).toBe(5001);
     w.now += 5000;
     await service.tickProof();
     expect(view(p.id)).toMatchObject({ payment: "expired", locksWallet: false });
+  });
+
+  it("expires Ben's payment and releases his wallet while Ana's origin search is stalled", async () => {
+    const anas = await paidFor();
+    w.now += 1000;
+    const ben = await newPlayer();
+    const bens = await paidFor(ben);
+    const hash = store.get(bens.id)?.blockhash as string;
+    const anasHash = store.get(anas.id)?.blockhash as string;
+    let answer = () => {};
+    const stalled = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const first = provider("first", hash);
+    w.proofs = [
+      {
+        ...first,
+        block: async (slot, sigs, commitment) => {
+          if (commitment !== "confirmed") return first.block(slot, sigs, commitment);
+          await stalled;
+          const block = await first.block(slot, sigs, commitment);
+          return block && slot === 5000 ? { ...block, blockhash: anasHash } : block;
+        },
+      },
+      provider("second", hash),
+    ];
+    store.setOrigin(bens.id, 5001, w.now);
+    w.now += 151_000;
+    const search = service.tickOrigin();
+    await service.tickProof();
+    expect(view(bens.id)).toMatchObject({ payment: "expired", locksWallet: false });
+    expect(store.get(anas.id)).toMatchObject({ payment: "accepted", originSlot: null });
+    answer();
+    await search;
+    expect(store.get(anas.id)?.originSlot).toBe(5000);
+  });
+
+  it("ends a slow origin search's turn after five seconds, resumes where it stopped, and reads a timed-out origin again", async () => {
+    w.contextSlot = 5010;
+    const p = await paidFor();
+    const hash = store.get(p.id)?.blockhash as string;
+    const first = provider("first", hash);
+    const asked: number[] = [];
+    let timeouts = 2;
+    w.proofs = [
+      {
+        ...first,
+        block: async (slot, sigs, commitment) => {
+          asked.push(slot);
+          if (slot === 5001 && timeouts-- > 0) {
+            w.now += 20_000;
+            throw new Error("timed out");
+          }
+          w.now += 2000;
+          return first.block(slot, sigs, commitment);
+        },
+      },
+      provider("second", hash),
+    ];
+    const turns: number[][] = [];
+    while (store.get(p.id)?.originSlot === null && turns.length < 20) {
+      const before = asked.length;
+      await service.tickOrigin();
+      turns.push(asked.slice(before));
+      if (asked.length === before) w.now += 5000;
+    }
+    expect(turns).toEqual([
+      [5012, 5011, 5010],
+      [5009, 5008, 5007],
+      [5006, 5005, 5004],
+      [5003, 5002, 5001],
+      [],
+      [5001],
+      [],
+      [5001],
+    ]);
+    expect(store.get(p.id)?.originSlot).toBe(5001);
+    w.now += 151_000;
+    await service.tickProof();
+    expect(view(p.id)).toMatchObject({ payment: "expired", locksWallet: false });
+  });
+
+  it("lets an origin search part-way through go before a purchase accepted after its last turn", async () => {
+    w.contextSlot = 5010;
+    const anas = await paidFor();
+    const first = provider("first", store.get(anas.id)?.blockhash as string);
+    const asked: number[] = [];
+    w.proofs = [
+      {
+        ...first,
+        block: async (slot, sigs, commitment) => {
+          asked.push(slot);
+          w.now += 2000;
+          return first.block(slot, sigs, commitment);
+        },
+      },
+    ];
+    await service.tickOrigin();
+    w.now += 1000;
+    w.contextSlot = 5100;
+    await paidFor(await newPlayer());
+    await service.tickOrigin();
+    expect(asked).toEqual(range(5007, 6).reverse());
+  });
+
+  it("leaves a purchase whose payment landed during its origin search as it is", async () => {
+    const p = await paidFor();
+    const first = provider("first", store.get(p.id)?.blockhash as string);
+    let answer = () => {};
+    const stalled = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    w.proofs = [
+      {
+        ...first,
+        block: async (slot, sigs, commitment) => {
+          await stalled;
+          return first.block(slot, sigs, commitment);
+        },
+      },
+    ];
+    const search = service.tickOrigin();
+    lands(p.signature);
+    await service.tickChain();
+    const paid = store.get(p.id);
+    expect(paid).toMatchObject({ payment: "paid", originSlot: null });
+    answer();
+    await search;
+    expect(store.get(p.id)).toMatchObject({ payment: "paid", originSlot: null, version: paid?.version });
   });
 });
 
@@ -1397,7 +1527,7 @@ describe("review round 1: money paths", () => {
       };
     };
     w.proofs = [chain("first", blockhash), chain("second", "some-other-hash")];
-    await service.tickProof();
+    await service.tickOrigin();
     w.now += 151_000;
     await service.tickProof();
     expect(store.get(p.id)).toMatchObject({ payment: "accepted", locksWallet: true });
@@ -1553,7 +1683,7 @@ describe("review round 2", () => {
     const p = await paidFor();
     const blockhash = store.get(p.id)?.blockhash as string;
     w.proofs = [linear("first", blockhash, "chain-a"), linear("second", blockhash, "chain-b")];
-    await service.tickProof();
+    await service.tickOrigin();
     w.now += 151_000;
     await service.tickProof();
     expect(store.get(p.id)?.payment).toBe("accepted");
@@ -1677,6 +1807,7 @@ describe("review round 2", () => {
     w.proofs = [linear("first", blockhash, "one-chain")];
     const off = createPurchaseService({ ...deps(w, store), proverOff: true });
     w.now += 200_000;
+    await off.tickOrigin();
     await off.tickProof();
     expect(store.get(p.id)).toMatchObject({ payment: "accepted", originSlot: null });
     w.operatorRpc = linear("archive", blockhash, "one-chain");
