@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { getCompiledTransactionMessageDecoder, getTransactionDecoder } from "@solana/kit";
 import { COMPUTE_BUDGET } from "@/lib/tokenSwap";
@@ -50,11 +51,25 @@ function describe(bytes: Uint8Array) {
   };
 }
 
-function difference(offer: string | undefined, bytes: Uint8Array) {
-  if (!offer) return { unavailable: "missing-offer" };
+/** Diagnostic correlation only. A wallet can add a budget program key and renumber account indexes. */
+export function saleTrace(bytes: Uint8Array) {
   try {
-    const a = describe(new Uint8Array(Buffer.from(offer, "base64")));
+    const { keys, blockhash, nonBudget, summary } = describe(bytes);
+    const signers = keys.slice(0, summary.header.numSignerAccounts);
+    const actions = nonBudget.map((ix) => [keys[ix.programAddressIndex], Array.from(ix.data ?? [])]);
+    return createHash("sha256")
+      .update(JSON.stringify([blockhash, signers, actions]))
+      .digest("hex");
+  } catch {
+    return undefined;
+  }
+}
+
+function difference(offer: string | undefined, bytes: Uint8Array) {
+  try {
     const b = describe(bytes);
+    if (!offer) return { unavailable: "missing-offer", signed: b.summary };
+    const a = describe(new Uint8Array(Buffer.from(offer, "base64")));
     const longer = a.keys.length >= b.keys.length ? a.keys : b.keys;
     const index = longer.findIndex((_, i) => a.keys[i] !== b.keys[i]);
     return {
@@ -74,7 +89,7 @@ function difference(offer: string | undefined, bytes: Uint8Array) {
 
 export function logMessageMismatch(
   code: string,
-  session: string,
+  source: string | { issuedMessageHash?: string; submittedMessageHash: string },
   offer: string | undefined,
   bytes: Uint8Array,
 ) {
@@ -83,7 +98,7 @@ export function logMessageMismatch(
       level: "warn",
       msg: "checkout-message-mismatch",
       code,
-      session,
+      ...(typeof source === "string" ? { session: source } : source),
       ...difference(offer, bytes),
     }),
   );

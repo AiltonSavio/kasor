@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { SALES_PAUSED } from "@/lib/salePaused";
+import { computeBudgetInstruction } from "@/lib/tokenSwap";
+import { messageHashOf } from "@/server/purchases/packTx";
 import { createPackRoutes } from "@/server/purchases/routes";
 import type { PurchaseService, Reply } from "@/server/purchases/service";
 import { vaultApi } from "@/server/vaultApi";
@@ -30,6 +32,8 @@ function setup(
     configured?: boolean;
     upstream?: (url: string, body: string) => Response | Promise<Response>;
     reserveReply?: Reply;
+    submitReply?: Reply;
+    now?: () => number;
     checkout?: "off" | CheckoutGate;
     /** What the buyback's allowance reads as: absent, this server reads none. */
     allowance?: bigint | "unknown";
@@ -51,7 +55,7 @@ function setup(
         options.reserveReply ?? { status: 200, body: { transaction: "tx", purchase: { id: "p1" } } },
       )(...args),
     submit: async (...args: unknown[]) =>
-      reply("submit", { status: 202, body: { purchase: { id: "p1" } } })(...args),
+      reply("submit", options.submitReply ?? { status: 202, body: { purchase: { id: "p1" } } })(...args),
     cancel: reply("cancel", { status: 200, body: { purchase: { id: "p1" } } }),
     list: (wallet: string, before: unknown) => {
       calls.push({ method: "list", args: [wallet, before] });
@@ -65,6 +69,7 @@ function setup(
   } as unknown as PurchaseService;
   const bound: { ref: unknown; wallet: string; purchaseId: string }[] = [];
   const routes = createPackRoutes({
+    now: options.now,
     ...(options.allowance === undefined
       ? {}
       : {
@@ -440,6 +445,62 @@ describe("sales and Quotes through the same proxy", () => {
     });
     const paid = await affordable.routes.cc("buyback", post({ playerAddress: "Ana", nftAddress: "Dear" }));
     expect(await paid.json()).toEqual(sale);
+  });
+
+  it("diagnoses a repriced buyback without forwarding it or changing the purchase refusal", async () => {
+    const factory = await packFactory();
+    const ana = await newPlayer();
+    const sale = await factory.build(ana.address, { change: asSale });
+    const other = await factory.build(ana.address, { change: asSale });
+    const edited = await factory.build(ana.address, {
+      blockhash: sale.blockhash,
+      change: (ixs) => [...asSale(ixs).slice(0, -1), computeBudgetInstruction(3, 40_000n)],
+    });
+    const signed = await signAs(ana, edited.transaction);
+    const body = { code: "UNKNOWN_TRANSACTION", error: "This is not a transaction this server issued." };
+    let at = 10_000_000;
+    const offers = [sale, other];
+    const { routes, upstreamCalls } = setup({
+      now: () => at,
+      submitReply: { status: 400, body },
+      upstream: () => Response.json({ serializedTransaction: offers.shift()?.transaction }),
+    });
+    await routes.cc("buyback", post({}));
+    await routes.cc("buyback", post({}));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => {
+      warn.mockRestore();
+    });
+    const submit = async () => {
+      const response = await routes.cc(
+        "submitTransaction",
+        post({ signedTransaction: signed, network: "devnet" }),
+      );
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual(body);
+      expect(upstreamCalls).toHaveLength(2);
+    };
+    await submit();
+    expect(warn).toHaveBeenCalledTimes(1);
+    const line = JSON.parse(warn.mock.calls[0][0]);
+    expect(line).toMatchObject({
+      level: "warn",
+      msg: "checkout-message-mismatch",
+      code: "UNKNOWN_TRANSACTION",
+      issuedMessageHash: messageHashOf(Buffer.from(sale.transaction, "base64")),
+      keysEqual: true,
+      blockhashEqual: true,
+      nonBudgetInstructionsEqual: true,
+    });
+    expect(line.issued.instructions.at(-1).budget.value).toBe("20000");
+    expect(line.signed.instructions.at(-1).budget.value).toBe("40000");
+    expect(warn.mock.calls[0][0]).not.toContain(ana.address);
+    at += 3_600_001;
+    await submit();
+    expect(warn).toHaveBeenCalledTimes(2);
+    const expired = JSON.parse(warn.mock.calls[1][0]);
+    expect(expired).toMatchObject({ unavailable: "missing-offer", signed: line.signed });
+    expect(expired.issued).toBeUndefined();
   });
 
   it("forwards a signed sale only when this server issued it and every signature verifies", async () => {
