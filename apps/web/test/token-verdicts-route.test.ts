@@ -163,11 +163,6 @@ it("separates empty creator holdings from an unreadable wallet without a payment
 it.each([
   ["getBalance", undefined],
   ["getTokenAccountsByOwner", undefined],
-  ["getTokenAccountsByOwner", [{}]],
-  [
-    "getTokenAccountsByOwner",
-    [{ account: { data: { parsed: { info: { mint: ANA, tokenAmount: { amount: "1" } } } } } }],
-  ],
 ] as const)("rejects incomplete payment data from %s (%j)", async (bad, value) => {
   const rpc = async (method: string) =>
     method === bad ? { context: { slot: 1 }, value } : emptyWallet(method);
@@ -206,4 +201,41 @@ it("reports SOL kept for fees on the SOL page", async () => {
     `wallet=${ANA}&due=25000000&mint=So11111111111111111111111111111111111111112`,
   );
   expect(await res.json()).toMatchObject({ solReserved: true, tokens: [] });
+});
+
+const holding = (mint: string, decimals: number) => ({
+  account: { data: { parsed: { info: { mint, tokenAmount: { amount: "1000000", decimals } } } } },
+});
+const withAccounts = (entries: unknown[]) =>
+  route({
+    rpc: async (method, params) => ({
+      context: { slot: 1 },
+      value:
+        method === "getBalance"
+          ? 0
+          : (params?.[1] as { programId: string } | undefined)?.programId.startsWith("Tokenz")
+            ? []
+            : entries,
+    }),
+  });
+it.each([{}, { account: { data: { parsed: { info: { mint: ANA, tokenAmount: { amount: "1" } } } } } }])(
+  "keeps valid payment holdings alongside an unreadable account %j",
+  async (bad) => {
+    const res = await ask(withAccounts([bad, holding(ANA, 6)]), `wallet=${ANA}&due=25000000&mint=${ANA}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      incomplete: true,
+      notListed: 0,
+      tokens: [{ mint: ANA, amount: "1000000" }],
+    });
+  },
+);
+it.each([
+  [ANA, 0],
+  ["EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", 6],
+] as const)("reports excluded page holding %s as held but unable to pay", async (mint, decimals) => {
+  const res = await ask(withAccounts([holding(mint, decimals)]), `wallet=${ANA}&due=25000000&mint=${mint}`);
+  expect(await res.json()).toMatchObject({
+    tokens: [{ mint, decimals, verdict: "cant-pay", reason: expect.any(String) }],
+  });
 });

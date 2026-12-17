@@ -32,6 +32,7 @@ const report: VerdictsReport = {
   heldLocal: "$8.00",
   currency: "usd",
   notListed: 0,
+  incomplete: false,
   attribution: ATTRIBUTION,
   tokens: [
     sol,
