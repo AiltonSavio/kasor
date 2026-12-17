@@ -55,14 +55,18 @@ if host == "www.kasor.app":
     head = "HTTP/2 308\r\nlocation: https://kasor.app/api/cc/generatePack\r\n"
 elif os.environ.get("FAIL") == "origin":
     head = "HTTP/2 503\r\n"
+elif os.environ.get("FAIL") == "transfer":
+    print(f"HTTP/2 400\r\nx-kasor-origin: {origin}\r\nx-kasor-network: {network}\r\nx-kasor-version: {version}\r\n\r\n")
+    sys.exit(18)
 else:
     head = f"HTTP/2 400\r\nx-kasor-origin: {origin}\r\n"
-print(f"{head}x-kasor-network: {network}\r\nx-kasor-version: {version}\r\n\r\n")
+proxy = "HTTP/1.1 200 Connection established\r\n\r\n" if os.environ.get("PROXY") else ""
+print(f"{proxy}{head}x-kasor-network: {network}\r\nx-kasor-version: {version}\r\n\r\n")
 '''
 
 
 class Apex(unittest.TestCase):
-    def run_apex(self, *args, workers=None, domains=None, failure=""):
+    def run_apex(self, *args, workers=None, domains=None, failure="", proxy=""):
         workers = workers or {"kasor-beta": BETA, "kasor": MAINNET}
         domains = domains or [{"hostname": h, "service": "kasor-beta"}
                               for h in ["beta.kasor.app", *APEX]] + [
@@ -77,7 +81,7 @@ class Apex(unittest.TestCase):
             result = subprocess.run(["bash", SCRIPT / "apex.sh", *args], capture_output=True, text=True,
                                     cwd=SCRIPT.parents[1], env={
                                         "PATH": f"{temp}:{os.environ['PATH']}", "STATE": temp,
-                                        "FAIL": failure, "APEX_WAIT": "0",
+                                        "FAIL": failure, "PROXY": proxy, "APEX_WAIT": "0",
                                         "CLOUDFLARE_API_TOKEN": TOKEN, "CLOUDFLARE_ACCOUNT_ID": "acct"})
             held = {d["hostname"]: d["service"] for d in json.loads((root / "domains.json").read_text())}
             self.assertNotIn(TOKEN, (root / "calls").read_text())
@@ -97,7 +101,7 @@ class Apex(unittest.TestCase):
             self.assertIn(f"kasor.app on {apex}, www.kasor.app on {www}", result.stderr)
 
     def test_mainnet_takes_both_apex_hosts_and_beta_keeps_its_own(self):
-        result, held, put = self.run_apex("mainnet")
+        result, held, put = self.run_apex("mainnet", proxy="yes")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(held, {"beta.kasor.app": "kasor-beta", "kasor.app": "kasor",
                                 "www.kasor.app": "kasor", "devnet.kasor.app": "kasor-devnet"})
@@ -115,7 +119,7 @@ class Apex(unittest.TestCase):
     def test_refuses_a_worker_that_does_not_serve_its_network_with_its_origin(self):
         for workers, failure in [({"kasor-beta": BETA}, ""),
                                  ({"kasor-beta": BETA, "kasor": ["devnet", *MAINNET[1:]]}, ""),
-                                 (None, "origin")]:
+                                 (None, "origin"), (None, "transfer")]:
             result, held, put = self.run_apex("mainnet", workers=workers, failure=failure)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("kasor.kasor.workers.dev", result.stderr)
@@ -139,7 +143,8 @@ class Apex(unittest.TestCase):
             text = path.read_text()
             config = json.loads("\n".join(line for line in text.splitlines() if not line.strip().startswith("//")))
             for name, env in [("", config), *config.get("env", {}).items()]:
-                patterns = [r["pattern"] for r in env.get("routes", [])]
+                single = [env["route"]] if "route" in env else []
+                patterns = [r if isinstance(r, str) else r["pattern"] for r in env.get("routes", []) + single]
                 self.assertFalse(set(patterns) & set(APEX), f"{path.name} {name}")
                 if name in ("beta", "mainnet"):
                     self.assertEqual(patterns, [], f"{path.name} {name}")

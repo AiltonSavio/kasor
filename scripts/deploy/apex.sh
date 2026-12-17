@@ -26,16 +26,19 @@ holder() {
 }
 # What a host answers to a malformed Pack request: the status, then the network, Worker version and origin commit
 # Kasor's Worker stamps on it (for www's 308, the redirect's target instead of the commit). A 400 carries the
-# commit only when the origin behind the Worker answered.
+# commit only when the origin behind the Worker answered. Only the last response counts (a proxy may answer first),
+# and nothing is printed unless curl finished cleanly.
 answer() {
-  curl -s -m 15 -o /dev/null -D - -X POST -H 'Content-Type: application/json' --data x \
-    "https://$1/api/cc/generatePack" | tr -d '\r' | awk -F': ' '
-      NR == 1 { s = $0; sub(/^HTTP\/[0-9.]+ /, "", s); sub(/ .*/, "", s) }
-      tolower($1) == "x-kasor-network" { n = $2 }
-      tolower($1) == "x-kasor-version" { v = $2 }
-      tolower($1) == "x-kasor-origin" { o = $2 }
-      tolower($1) == "location" { l = $2 }
-      END { if (s) print s, n, v, (s == 308 ? l : o) }'
+  local head
+  head=$(curl -s -m 15 -o /dev/null -D - -X POST -H 'Content-Type: application/json' --data x \
+    "https://$1/api/cc/generatePack") || return 1
+  tr -d '\r' <<<"$head" | awk -F': ' '
+    /^HTTP\// { s = $0; sub(/^HTTP\/[0-9.]+ /, "", s); sub(/ .*/, "", s); n = v = o = l = "" }
+    tolower($1) == "x-kasor-network" { n = $2 }
+    tolower($1) == "x-kasor-version" { v = $2 }
+    tolower($1) == "x-kasor-origin" { o = $2 }
+    tolower($1) == "location" { l = $2 }
+    END { if (s) print s, n, v, (s == 308 ? l : o) }'
 }
 
 if [[ $1 == owner ]]; then
@@ -52,7 +55,7 @@ if [[ $1 == owner ]]; then
 fi
 
 # The release both addresses must serve afterwards, read once from the Worker's own address.
-expected=$(answer "$own" || :)
+expected=$(answer "$own") || expected=
 [[ $expected =~ ^400\ $network\ [0-9a-f-]{36}\ [0-9a-f]{40}$ ]] || {
   echo "$own does not serve $network with its origin (answered '${expected:-nothing}'): kasor.app stays where it is" >&2
   exit 1
@@ -81,7 +84,7 @@ for host in "${apex[@]}"; do
   want=$expected
   [[ $host != www.kasor.app ]] || want="308 $network $version https://kasor.app/api/cc/generatePack"
   deadline=$((SECONDS + ${APEX_WAIT:-120}))
-  until [[ $(answer "$host" || :) == "$want" ]]; do
+  until [[ $(answer "$host") == "$want" ]]; do
     ((SECONDS < deadline)) || fail "$host does not answer '$want' yet"
     sleep 5
   done
