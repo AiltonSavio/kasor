@@ -3,10 +3,11 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { tokenPageTitle } from "@/lib/brand";
 import { hexToRgb } from "@/lib/carousel";
+import { type RipPayments, ripPayments } from "@/lib/checkoutRun/ripAttempt";
 import { NETWORK } from "@/lib/config";
 import { usePublicPage } from "@/lib/data/community";
 import { usePackList } from "@/lib/data/packs";
@@ -71,18 +72,20 @@ export function MintStore({ mint }: { mint: string }) {
   const packs = catalogue.saved
     ? undefined
     : catalogue.packs?.filter((p) => !page || page.draft.packs.includes(p.code));
-  const [shelfShown, setShelfShown] = useState(false);
-  const checkingMissing = !!requested && catalogue.isFetching && !packs?.some((p) => p.code === requested);
+  const [payments] = useState(ripPayments);
+  const attempt = useSyncExternalStore(payments.subscribe, payments.current, payments.current);
+  const checkingMissing =
+    catalogue.isFetching && (!packs?.length || (!!requested && !packs.some((p) => p.code === requested)));
   return (
     <TokenPage accent={accent}>
-      {read.isError && (!read.data || !canRetryTokenRead(read.error)) ? (
+      {!attempt && read.isError && (!read.data || !canRetryTokenRead(read.error)) ? (
         <TokenUnavailable
           mint={mint}
           error={read.error}
           checking={read.isFetching}
           onRetry={() => void read.refetch()}
         />
-      ) : !read.data || (design.isPending && design.errorUpdateCount === 0) || !accent ? (
+      ) : !read.data || (design.isPending && design.errorUpdateCount === 0) || (!accent && !attempt) ? (
         <TokenPacksSkeleton label="Reading token" header pack={onePack} />
       ) : (
         <>
@@ -105,20 +108,19 @@ export function MintStore({ mint }: { mint: string }) {
               </Button>
             </p>
           )}
-          {catalogue.failed || catalogue.freshFailed ? (
+          {!attempt && (catalogue.failed || catalogue.freshFailed) ? (
             <Button onClick={catalogue.retry}>Retry loading Packs</Button>
-          ) : !packs || (!shelfShown && checkingMissing) ? (
+          ) : !attempt && (!packs || (!catalogue.isFetchedAfterMount && checkingMissing)) ? (
             <TokenPacksSkeleton label="Reading Packs" pack={onePack} />
-          ) : !packs.length && !shelfShown ? (
-            <p>{requested ? MISSING_PACK : "No Packs are on sale right now."}</p>
+          ) : !packs?.length && !attempt ? (
+            !checkingMissing && <p>{requested ? MISSING_PACK : "No Packs are on sale right now."}</p>
           ) : (
             <Shelf
-              key={`${page?.id}.${page?.revision}`}
+              payments={payments}
               page={page}
               seal={tokenSeal(read.data, page?.draft)}
               logo={read.data.image}
-              packs={packs}
-              setShelfShown={setShelfShown}
+              packs={packs ?? []}
               checkingMissing={checkingMissing}
               mint={mint}
             />
@@ -316,7 +318,7 @@ function TokenUnavailable({
 }
 
 function Shelf({
-  setShelfShown,
+  payments,
   checkingMissing,
   mint,
   packs,
@@ -324,7 +326,7 @@ function Shelf({
   logo,
   page,
 }: {
-  setShelfShown: (shown: boolean) => void;
+  payments: RipPayments;
   checkingMissing: boolean;
   page?: Published;
   mint: string;
@@ -334,10 +336,6 @@ function Shelf({
   logo?: string;
 }) {
   const params = useSearchParams();
-  // Only a mounted shelf can own a queued Rip or a swap that must survive catalogue refreshes.
-  useEffect(() => {
-    setShelfShown(true);
-  }, [setShelfShown]);
   const router = useRouter();
   const entrance = parseEntrance(params.get("entrance"));
   const selected = params.get("pack") ?? undefined;
@@ -348,6 +346,7 @@ function Shelf({
   const source = params.get("source") === "button" ? "button" : undefined;
   // On a Pack's own screen the address keeps saying so, with or without a checkout riding along.
   const checkout = useTokenCheckout({
+    payments,
     mint,
     code: pack?.code ?? "",
     community: page && { page, source: source ?? "page" },
@@ -405,49 +404,48 @@ function Shelf({
       )}
     </>
   );
-  if (!packs.length)
-    return (
-      <>
-        {checkout.tokenPaySheet}
-        {!checkingMissing && <p>{selected ? MISSING_PACK : "No Packs are on sale right now."}</p>}
-      </>
-    );
-  if (details)
-    return pack ? (
-      <PackScreen
-        pack={pack}
-        back={path(pack.code)}
-        mark={<MintLogo key={logo} image={logo} size={28} />}
-        rip={rip}
-        sheet={checkout.tokenPaySheet}
-        art={
-          <VaultStage className="pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
-            <div className="pack-page-art">
-              <PackArt pack={pack} {...seal} priority="high" accent={accentFor(pack.price)} />
-            </div>
-          </VaultStage>
-        }
-      />
-    ) : (
-      <>
-        <p role="status">This Pack is no longer on sale.</p>
-        <Button variant="secondary" href={path()}>
-          Back to Packs
-        </Button>
-      </>
-    );
   return (
     <>
-      {missing && !checkingMissing && <p role="status">{MISSING_PACK}</p>}
-      <TokenShelf
-        shelf={shelf}
-        seal={seal}
-        choose={choose}
-        open={open}
-        onOpen={(code) => router.push(open(code))}
-        rip={rip}
-        sheet={checkout.tokenPaySheet}
-      />
+      {checkout.tokenPaySheet}
+      {!packs.length ? (
+        !checkingMissing && <p>{selected ? MISSING_PACK : "No Packs are on sale right now."}</p>
+      ) : details ? (
+        pack ? (
+          <PackScreen
+            pack={pack}
+            back={path(pack.code)}
+            mark={<MintLogo key={logo} image={logo} size={28} />}
+            rip={rip}
+            art={
+              <VaultStage className="pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
+                <div className="pack-page-art">
+                  <PackArt pack={pack} {...seal} priority="high" accent={accentFor(pack.price)} />
+                </div>
+              </VaultStage>
+            }
+          />
+        ) : (
+          <>
+            <p role="status">This Pack is no longer on sale.</p>
+            <Button variant="secondary" href={path()}>
+              Back to Packs
+            </Button>
+          </>
+        )
+      ) : (
+        <>
+          {missing && !checkingMissing && <p role="status">{MISSING_PACK}</p>}
+          <TokenShelf
+            key={`${page?.id}.${page?.revision}`}
+            shelf={shelf}
+            seal={seal}
+            choose={choose}
+            open={open}
+            onOpen={(code) => router.push(open(code))}
+            rip={rip}
+          />
+        </>
+      )}
     </>
   );
 }
@@ -498,7 +496,6 @@ function TokenShelf({
   seal,
   open,
   rip,
-  sheet,
   onOpen,
 }: {
   shelf: ReturnType<typeof useShelf>;
@@ -506,7 +503,6 @@ function TokenShelf({
   seal: ReturnType<typeof tokenSeal>;
   open: (code: string) => string;
   rip: ReactNode;
-  sheet?: ReactNode;
   onOpen: (code: string) => void;
 }) {
   const { packs, chip, setChip, price, setPrice, prices, inChip, shown, index, pack } = shelf;
@@ -531,7 +527,6 @@ function TokenShelf({
           }}
         />
       </div>
-      {sheet}
       {pack ? (
         <>
           <PackCarousel
@@ -581,7 +576,6 @@ function PackScreen({
   back,
   mark,
   rip,
-  sheet,
   art,
 }: {
   pack: Pack;
@@ -590,8 +584,6 @@ function PackScreen({
   mark: ReactNode;
   /** The Rip button with whatever it has to say under it. */
   rip: ReactNode;
-  /** The token payment sheet, when the Rip opened it. */
-  sheet?: ReactNode;
   art: ReactNode;
 }) {
   return (
@@ -600,7 +592,6 @@ function PackScreen({
       <PackFacts pack={pack} />
       {art}
       <PackTabs key={pack.code} pack={pack} />
-      {sheet}
       <PinnedBar className="rip-bar">{rip}</PinnedBar>
     </PackScreenShell>
   );

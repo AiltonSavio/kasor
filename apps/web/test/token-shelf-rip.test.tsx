@@ -595,3 +595,20 @@ it.each(["queued", "immediate"])(
     expect(opens).toHaveLength(1);
   },
 );
+
+it("waits for an empty cached catalogue to refresh without a Pack parameter", async () => {
+  window.history.replaceState(null, "", `/tokens/${mint}`);
+  const request = fetch;
+  const refresh = Promise.withResolvers<void>();
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url === "/api/packs") await refresh.promise;
+    return request(url, init);
+  });
+  root = createRoot(host);
+  root.client.setQueryData(["packs"], [], { updatedAt: Date.now() - 3600000 });
+  await act(async () => root?.render(<MintStore mint={mint} />));
+  await wait(() => !!host.querySelector(".tk-token"));
+  expect(host.textContent).not.toContain("No Packs are on sale right now.");
+  await act(async () => refresh.resolve());
+  await wait(() => !!button("Rip · $"));
+});
