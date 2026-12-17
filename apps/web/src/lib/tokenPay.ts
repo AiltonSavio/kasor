@@ -109,10 +109,10 @@ export type SheetState =
     }
   | { step: "failed"; report: VerdictsReport; token: TokenVerdict; words: string }
   | { step: "unknown"; words: string }
+  | { step: "paymentRequested" }
   | { step: "done" };
 
 export type SheetEvent =
-  | { type: "cancelPreparation" }
   | { type: "open" }
   | { type: "loaded"; report: VerdictsReport }
   | { type: "unreadable"; words: string }
@@ -127,12 +127,10 @@ export type SwapPhase = "preparing" | "approving" | "confirming";
 
 export const INITIAL_SHEET: SheetState = { step: "loading" };
 
-const DECLINED_SWAP = "You declined in your wallet. Nothing was paid.";
+export const DECLINED_SWAP = "You declined in your wallet. Nothing was paid.";
 
 export function sheetReduce(state: SheetState, event: SheetEvent): SheetState {
   switch (event.type) {
-    case "cancelPreparation":
-      return state.step === "swapping" && state.phase === "preparing" ? INITIAL_SHEET : state;
     case "open":
       return state.step === "swapping" ? state : INITIAL_SHEET;
     case "loaded":

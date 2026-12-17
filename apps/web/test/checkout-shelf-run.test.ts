@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { TIMED_OUT } from "@/lib/checkoutRun/journey";
+import { ripPayments } from "@/lib/checkoutRun/ripAttempt";
 import { openCheckout } from "@/lib/checkoutRun/session";
 import { PackStillOpening, UNCONFIRMED } from "@/lib/flow";
 import { revealed } from "./helpers/checkout-ports";
@@ -308,4 +309,28 @@ it("does not restore a cancelled Rip when a balance retry finishes", async () =>
   await run.shelf(f.facts, f.io).sync();
   expect(f.requests).toEqual([]);
   expect(f.log).toEqual([]);
+});
+
+it("gives only one swap approval to a Rip and never lets an old Close release the next Rip", () => {
+  const payments = ripPayments();
+  const first = payments.start(pack);
+  if (!first) throw Error("Expected a payment attempt");
+  expect(first.approve()).toBe(true);
+  expect(first.approve()).toBe(false);
+  first.select();
+  first.select(pack);
+  expect(first.canPay).toBe(false);
+  expect(first.cancelled).toBe(false);
+  first.close();
+  expect(payments.start(pack)).toBeUndefined();
+  first.finish();
+  first.close();
+  const second = payments.start(pack);
+  if (!second) throw Error("Expected a fresh payment attempt");
+  expect(second.controller).not.toBe(first.controller);
+  first.close();
+  expect(payments.current()).toBe(second);
+  second.select({ ...pack, price: 50 });
+  expect(second.cancelled).toBe(true);
+  expect(payments.current()).toBeUndefined();
 });
