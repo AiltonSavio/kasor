@@ -5,6 +5,7 @@ export function sharedPath(path: string) {
   return (
     path === "/api/split/prices" ||
     path === "/api/coins/trending" ||
+    path === "/api/tokens/claimed" ||
     /^\/api\/coins\/[1-9A-HJ-NP-Za-km-z]{32,44}\/range$/.test(path) ||
     /^\/api\/packs(?:\/[a-zA-Z0-9_]+)?$/.test(path) ||
     /^\/api\/cards\/[1-9A-HJ-NP-Za-km-z]{32,44}\/(data|picture)$/.test(path)

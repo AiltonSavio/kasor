@@ -33,6 +33,8 @@ const reply = (body: unknown, status = 200) =>
 const denied = () => reply({ error: "Sign a fresh request with the wallet that owns this token." }, 403);
 const changed = () => reply({ error: "This design changed. Open it again before editing." }, 409);
 const invalid = () => reply({ error: "Check the mint, Packs, colour and HTTPS links." }, 400);
+/** "Lately", for the claimed tokens' list: the Packs of the last seven days. */
+const RECENT_MS = 7 * 86_400_000;
 const random = () => randomBytes(16).toString("hex");
 const refusalOf = ({ reason, words, vault }: Refusal) => ({ reason, words, ...(vault && { vault }) });
 
@@ -130,6 +132,41 @@ export function openCommunity(deps: Deps) {
           ?.count ?? 0,
       ),
     )[0];
+  /** When the page went live: an edit republished keeps it. A page published before it was kept has none. */
+  const claimedAt = (row: Page): number | undefined => {
+    const at = row.live ? JSON.parse(row.live).publishedAt : undefined;
+    return typeof at === "number" ? at : undefined;
+  };
+  /** Every live page's token and its figures (`totals`, the owner's own), oldest claim first. */
+  const claimed = () =>
+    (
+      db
+        .prepare("SELECT * FROM pages WHERE network=? AND live IS NOT NULL ORDER BY rowid")
+        .all(network) as Page[]
+    ).flatMap((row) => {
+      if (!livePage(row) || disabled(row)) return [];
+      const { packs, volume, earned } = totals(row);
+      const recent = report(
+        checkout,
+        row.id,
+        row.owner,
+        now() - RECENT_MS,
+        Number.MAX_SAFE_INTEGER,
+        deps.delivered,
+        () => 0,
+      )[0];
+      const at = claimedAt(row);
+      return [
+        {
+          mint: row.mint,
+          ...(at === undefined ? {} : { claimedAt: at }),
+          packs,
+          recentPacks: recent.packs,
+          volume,
+          earned,
+        },
+      ];
+    });
   const rowsFor = (owner: string) =>
     db
       .prepare("SELECT * FROM pages WHERE network=? AND owner=? ORDER BY rowid DESC")
@@ -138,6 +175,10 @@ export function openCommunity(deps: Deps) {
   async function handle(req: Request) {
     const url = new URL(req.url);
     if (req.method === "GET") {
+      if (url.searchParams.has("claimed")) {
+        if (url.searchParams.get("claimed") !== "1" || url.searchParams.size !== 1) return invalid();
+        return reply({ tokens: claimed() });
+      }
       const publisher = url.searchParams.get("publishedBy");
       if (publisher !== null) {
         if (!isAddress(publisher) || url.searchParams.size !== 1) return invalid();
@@ -416,6 +457,7 @@ export function openCommunity(deps: Deps) {
           id: pageId,
           revision: next,
           draft,
+          publishedAt: (old && claimedAt(old)) ?? now(),
         });
       }
 

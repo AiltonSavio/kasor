@@ -7,14 +7,22 @@ import { type ReactNode, useEffect, useState } from "react";
 import { trendingCoinsRead } from "@/lib/data/coinRange";
 import { packPhotosRead } from "@/lib/data/packPages";
 import { usePackList } from "@/lib/data/packs";
-import { canRetryTokenRead, TokenReadError, useFoundTokens, useTokenPacks } from "@/lib/data/tokenPacks";
+import {
+  canRetryTokenRead,
+  claimedTokensRead,
+  TokenReadError,
+  useFoundTokens,
+  useTokenPacks,
+} from "@/lib/data/tokenPacks";
 import { HOME, TOKENS, tokenPath } from "@/lib/routes";
+import type { ClaimedSort } from "@/lib/tokenPack/claimed";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import { FINDER_WAIT_MS, seededRandom, slabPacks, slabPhotos } from "@/lib/tokenPack/slabs";
 import type { PackFilter } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
 import { IntentLink } from "../IntentLink";
 import { SiteHeader } from "../SiteHeader";
+import { ClaimedTokensView } from "./ClaimedTokensView";
 import { TokenFindView } from "./TokenFindView";
 import { TokenPackDetails, TokenPacksView } from "./TokenPacksView";
 
@@ -108,6 +116,8 @@ export function TokenFindScreen() {
   const query = useSearchParams().get("q")?.trim() ?? "";
   const trending = useQuery(trendingCoinsRead());
   const found = useFoundTokens(query);
+  const claimed = useQuery(claimedTokensRead());
+  const [order, setOrder] = useState<ClaimedSort>("hot");
   const art = useSlabs();
   const waited = useWaited(FINDER_WAIT_MS);
   // The finder shows itself whole: its trends and its Card photos arrive with its title and search, not after them.
@@ -130,6 +140,7 @@ export function TokenFindScreen() {
             else router.push(next ? `${HOME}?q=${encodeURIComponent(next)}` : HOME);
           }}
         />
+        {query ? null : <ClaimedTokensView tokens={claimed.data} sort={order} onSort={setOrder} />}
         <IntentLink className="tk-manage" href="/token-pack/preview">
           <span>Run a token?</span>
           <strong>Manage its page</strong>

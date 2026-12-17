@@ -15,6 +15,7 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
       symbol: "mihao",
       priceUsd: 0.004950286033,
       volume24hUsd: 1680016.94184404,
+      marketCapUsd: 4657208.78063985,
       change24h: 2.443,
       listed: true,
       reserveUsd: 307001.2657096747,
@@ -51,6 +52,13 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
       "javascript:alert(1)",
     ])
       expect(tokenImage(url)).toBeUndefined();
+  });
+
+  it("gives a token's market cap, or its fully diluted value when CoinGecko has no market cap for it", async () => {
+    const cg = createCoinGecko({ keys: KEYS, fetch: coinGeckoFake().fetch, now: () => RECORDED_AT });
+    const markets = await cg.markets([MINTS.mihao, MINTS.xora]);
+    expect(markets.get(MINTS.mihao)?.marketCapUsd).toBe(4657208.78063985);
+    expect(markets.get(MINTS.xora)?.marketCapUsd).toBe(10619.1873453863);
   });
 
   it("leaves out a token CoinGecko has no market for", async () => {

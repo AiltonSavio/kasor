@@ -92,12 +92,14 @@ function parseMarket(token: Raw, pools: Map<string, Raw>): Market | undefined {
   const image = tokenImage(a.image_url);
   const decimals = num(a.decimals);
   const volume24hUsd = num(obj(a.volume_usd)?.h24);
+  const marketCapUsd = num(a.market_cap_usd) ?? num(a.fdv_usd);
   const change24h = typeof a.address === "string" ? ownChange(token, a.address, pools) : undefined;
   return {
     symbol: String(a.symbol ?? ""),
     ...(typeof a.name === "string" && a.name ? { name: a.name } : {}),
     priceUsd,
     ...(volume24hUsd === undefined ? {} : { volume24hUsd }),
+    ...(marketCapUsd === undefined ? {} : { marketCapUsd }),
     ...(change24h === undefined ? {} : { change24h }),
     listed: listedCoin(a),
     reserveUsd: num(a.total_reserve_in_usd) ?? 0,

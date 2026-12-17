@@ -9848,6 +9848,203 @@ a.tk-found-row:focus-visible,
   white-space: nowrap;
 }
 
+/* The claimed tokens under the search: cards while there are few, a table from ten. */
+.tk-home:has(.tk-claimed) .tk-hero {
+  --tk-hero-h: clamp(380px, 48vh, 520px);
+}
+
+.tk-claimed {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 4px;
+}
+
+.tk-claimed-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tk-claimed-head h2 {
+  margin: 0;
+  font: 400 clamp(30px, 3.4vw, 42px) / 1.1 var(--font-display);
+  color: var(--ivory);
+}
+
+.tk-claimed-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tk-claimed-card {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 0.15s ease-out;
+}
+
+.tk-claimed-card:hover {
+  border-color: color-mix(in srgb, var(--brass-pale) 55%, var(--line));
+}
+
+.tk-claimed .seg-c {
+  white-space: nowrap;
+}
+
+.tk-claimed-card dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px 8px;
+  margin: 0;
+}
+
+.tk-claimed-label {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.tk-claimed-value {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tk-claimed [data-kasor="true"] .tk-claimed-value,
+.tk-claimed td[data-kasor="true"] {
+  color: var(--brass-pale);
+}
+
+.tk-claimed-names {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 17px;
+}
+
+.tk-claimed-names strong {
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tk-claimed-symbol {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.tk-claimed-mark {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.tk-claimed-letter {
+  display: grid;
+  place-items: center;
+  background: var(--glass);
+  color: var(--muted);
+}
+
+.tk-claimed-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.tk-claimed-table :is(th, td) {
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--hairline);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tk-claimed-table thead th {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.tk-claimed-table :is(thead th:first-child, tbody th) {
+  text-align: left;
+}
+
+.tk-claimed-table tbody tr {
+  position: relative;
+}
+
+.tk-claimed-row-link {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+/* The whole row opens the token's page. */
+.tk-claimed-row-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.tk-claimed-table tbody tr:hover {
+  background: var(--glass);
+}
+
+:is(.tk-claimed-card, .tk-claimed-row-link):focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+  .tk-claimed-table thead {
+    display: none;
+  }
+
+  .tk-claimed-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px 8px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .tk-claimed-table :is(th, td) {
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .tk-claimed-table tbody th {
+    grid-column: 1 / -1;
+  }
+
+  .tk-claimed-table td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 11px;
+  }
+}
+
 .token-pay .cg-words {
   justify-self: center;
   align-self: center;

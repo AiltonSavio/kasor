@@ -17,3 +17,6 @@ export const tokenPackApi = createTokenPackApi({
 
 /** The codes of the Packs on sale, whatever the token: what a checkout may offer and a community page may list. */
 export const packsOnSale = async () => ((await catalogue())?.packs ?? []).map((pack) => pack.code);
+
+/** This server's CoinGecko reads, shared by every token screen; undefined without a key. */
+export const tokenCoinGecko = () => coingecko;

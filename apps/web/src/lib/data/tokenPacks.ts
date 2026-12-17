@@ -3,6 +3,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { NETWORK } from "../config";
 import { readLogoAccent } from "../tokenAccent";
+import { CLAIMED_TOKENS_API, type ClaimedList, type ClaimedToken } from "../tokenPack/claimed";
 import type { FindReport, TokenIdentity, TokenNames, TokenPacksReport } from "../tokenPack/token";
 import { SHOWN_FOR } from "./client";
 
@@ -85,6 +86,17 @@ export function useTokenPacks(mint: string) {
 export function useFoundTokens(query: string) {
   return useQuery({ ...tokenFindRead(query), enabled: query.trim().length > 0 });
 }
+
+/** The tokens whose owner claimed a page on Kasor, with their prices and the pages' figures. */
+export const claimedTokensRead = () =>
+  queryOptions({
+    queryKey: ["tokens", "claimed"],
+    queryFn: async (): Promise<ClaimedToken[]> => {
+      const body = await read<Partial<ClaimedList>>(CLAIMED_TOKENS_API);
+      return Array.isArray(body.tokens) ? body.tokens : [];
+    },
+    staleTime: SHOWN_FOR.claimedTokens,
+  });
 
 export const discoveryRead = () =>
   queryOptions({
