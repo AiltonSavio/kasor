@@ -138,6 +138,13 @@ Older `/tokens/<mint>` and published `/token-pack/<id>` links resolve to the sam
 - `GET /api/tokens/<mint>/packs`: the token, its price for display and every Pack on sale (`readTokenPacks` in
   `src/server/tokenPack/read.ts`). The Packs are the same for every token. `creatorCan` says what the
   token's creator can still do to it (below); it is shown beside a Card's sale and stops nothing.
+- `GET /api/tokens/claimed`: every Claimed token (`ClaimedToken` in `src/lib/tokenPack/claimed.ts`) with CoinGecko's
+  price and market cap, read for all of them in one request (`src/server/tokenPack/claimed.ts`). It is kept and shared
+  by the edge a minute (ten seconds while CoinGecko can't be read; the figures are still listed, without prices), so a
+  visitor costs CoinGecko nothing. The figures come from the origin's `GET /api/checkout/pages?claimed=1`, the same
+  totals an owner reads for their own page, counted from delivered Packs only, kept there half a minute. An unpublished
+  or switched-off page is left out. The home's search shows them under it (`ClaimedTokensView`): tiles under ten
+  tokens, a table from ten, ordered by Packs this week, newest claim or volume (`claimedOrder`).
 
 On mainnet the Packs on sale are our own machines only (`OWN_MACHINES` in `src/lib/ownMachines.ts`, one line each: our
 code and the builder machine it sells from), read with the partner key from the vault's `/api/v1/machines`. A machine is

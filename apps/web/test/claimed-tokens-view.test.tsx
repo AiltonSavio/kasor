@@ -34,9 +34,9 @@ const draw = (tokens: ClaimedToken[]) =>
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
 describe("the claimed tokens' list", () => {
-  it("draws a short list as cards, each opening its token's page with its market and Kasor figures", () => {
+  it("draws a short list as tiles, each opening its token's page with its market and Kasor figures", () => {
     const html = draw([WIF, BONK]);
-    expect(html).toContain('data-layout="cards"');
+    expect(html).toContain('data-layout="tiles"');
     expect(html).toContain(`href="${mintPath(WIF_MINT).replace(/&/g, "&amp;")}"`);
     expect(html).toContain(`href="${mintPath(BONK_MINT).replace(/&/g, "&amp;")}"`);
     const words = text(html);

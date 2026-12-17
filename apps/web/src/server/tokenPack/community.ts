@@ -35,6 +35,7 @@ const changed = () => reply({ error: "This design changed. Open it again before 
 const invalid = () => reply({ error: "Check the mint, Packs, colour and HTTPS links." }, 400);
 /** "Lately", for the claimed tokens' list: the Packs of the last seven days. */
 const RECENT_MS = 7 * 86_400_000;
+const CLAIMED_KEPT_MS = 30_000;
 const random = () => randomBytes(16).toString("hex");
 const refusalOf = ({ reason, words, vault }: Refusal) => ({ reason, words, ...(vault && { vault }) });
 
@@ -137,7 +138,10 @@ export function openCommunity(deps: Deps) {
     const at = row.live ? JSON.parse(row.live).publishedAt : undefined;
     return typeof at === "number" ? at : undefined;
   };
-  /** Every live page's token and its figures (`totals`, the owner's own), oldest claim first. */
+  /** Delivered Packs from the page since `start`. */
+  const packsSince = (row: Page, start: number) =>
+    report(checkout, row.id, row.owner, start, Number.MAX_SAFE_INTEGER, deps.delivered, () => 0)[0].packs;
+  /** Every live page's token and its figures (`totals`, the owner's own), in the order the pages were made. */
   const claimed = () =>
     (
       db
@@ -146,27 +150,24 @@ export function openCommunity(deps: Deps) {
     ).flatMap((row) => {
       if (!livePage(row) || disabled(row)) return [];
       const { packs, volume, earned } = totals(row);
-      const recent = report(
-        checkout,
-        row.id,
-        row.owner,
-        now() - RECENT_MS,
-        Number.MAX_SAFE_INTEGER,
-        deps.delivered,
-        () => 0,
-      )[0];
       const at = claimedAt(row);
       return [
         {
           mint: row.mint,
           ...(at === undefined ? {} : { claimedAt: at }),
           packs,
-          recentPacks: recent.packs,
+          recentPacks: packsSince(row, now() - RECENT_MS),
           volume,
           earned,
         },
       ];
     });
+  // Anyone may ask: the list is read from the record at most once per `CLAIMED_KEPT_MS`, however often it is asked.
+  let kept: { at: number; tokens: ReturnType<typeof claimed> } | undefined;
+  const claimedKept = () => {
+    if (!kept || now() - kept.at >= CLAIMED_KEPT_MS) kept = { at: now(), tokens: claimed() };
+    return kept.tokens;
+  };
   const rowsFor = (owner: string) =>
     db
       .prepare("SELECT * FROM pages WHERE network=? AND owner=? ORDER BY rowid DESC")
@@ -177,7 +178,7 @@ export function openCommunity(deps: Deps) {
     if (req.method === "GET") {
       if (url.searchParams.has("claimed")) {
         if (url.searchParams.get("claimed") !== "1" || url.searchParams.size !== 1) return invalid();
-        return reply({ tokens: claimed() });
+        return reply({ tokens: claimedKept() });
       }
       const publisher = url.searchParams.get("publishedBy");
       if (publisher !== null) {
@@ -457,7 +458,8 @@ export function openCommunity(deps: Deps) {
           id: pageId,
           revision: next,
           draft,
-          publishedAt: (old && claimedAt(old)) ?? now(),
+          // A page already live keeps its claim date; one live before the date was kept stays without.
+          publishedAt: old?.live ? claimedAt(old) : now(),
         });
       }
 

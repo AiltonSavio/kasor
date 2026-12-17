@@ -16,11 +16,8 @@ export type ClaimedPage = Pick<
   "mint" | "claimedAt" | "packs" | "recentPacks" | "volume" | "earned"
 >;
 
-const KEPT_MS = 60_000;
-const EDGE_SECONDS = 60;
-
-const reply = (status: number, body: unknown) =>
-  Response.json(body, { status, headers: { "cache-control": "no-store" } });
+/** A priced list is kept and shared a minute; one CoinGecko couldn't price ten seconds, then CoinGecko is asked again. */
+const KEPT_SECONDS = { priced: 60, unpriced: 10 };
 
 function priced(pages: ClaimedPage[], markets: Map<string, Market>): ClaimedList {
   const tokens = pages.map((page): ClaimedToken => {
@@ -41,22 +38,31 @@ export function createClaimedTokens(deps: {
   coingecko: () => CoinGecko | undefined;
   now?: () => number;
 }) {
-  const kept = definiteCache<ClaimedList>(KEPT_MS, deps.now);
+  type Kept = { list: ClaimedList; seconds: number };
+  const kept = definiteCache<Kept>(({ seconds }) => seconds * 1000, deps.now);
+  async function read(): Promise<Kept> {
+    const pages = await deps.list();
+    try {
+      const coingecko = deps.coingecko();
+      if (!coingecko) throw new CoinGeckoUnavailable();
+      const markets = await coingecko.markets(pages.map((p) => p.mint));
+      return { list: priced(pages, markets), seconds: KEPT_SECONDS.priced };
+    } catch (error) {
+      if (!(error instanceof CoinGeckoUnavailable)) throw error;
+      // The figures stand without prices.
+      return { list: priced(pages, new Map()), seconds: KEPT_SECONDS.unpriced };
+    }
+  }
   return {
     async handle(_request: Request): Promise<Response> {
-      let pages: ClaimedPage[] | undefined;
       try {
-        const list = await kept.get("all", async () => {
-          pages = await deps.list();
-          const coingecko = deps.coingecko();
-          if (!coingecko) throw new CoinGeckoUnavailable();
-          return priced(pages, await coingecko.markets(pages.map((p) => p.mint)));
-        });
-        return publicJson(list, EDGE_SECONDS);
-      } catch (error) {
-        // Without prices the figures still stand, but the answer is not kept or shared.
-        if (pages && error instanceof CoinGeckoUnavailable) return reply(200, priced(pages, new Map()));
-        return reply(503, { error: "The list of tokens is away for a moment. Try again shortly." });
+        const { list, seconds } = await kept.get("all", read);
+        return publicJson(list, seconds);
+      } catch {
+        return Response.json(
+          { error: "The list of tokens is away for a moment. Try again shortly." },
+          { status: 503, headers: { "cache-control": "no-store" } },
+        );
       }
     },
   };

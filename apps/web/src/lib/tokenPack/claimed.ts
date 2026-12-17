@@ -37,9 +37,9 @@ const RULES: Record<ClaimedSort, (a: ClaimedToken, b: ClaimedToken) => number> =
 /** The tokens in the order a sort names: most ripped this week, newest claim, or most volume. */
 export const claimedOrder = (tokens: ClaimedToken[], sort: ClaimedSort) => tokens.toSorted(RULES[sort]);
 
-/** How many tokens it takes to draw a table: fewer are drawn as cards, so a short list never looks empty. */
+/** How many tokens it takes to draw a table: fewer are drawn as tiles, so a short list never looks empty. */
 const TABLE_FROM = 10;
-export const claimedLayout = (count: number) => (count < TABLE_FROM ? "cards" : "table");
+export const claimedLayout = (count: number) => (count < TABLE_FROM ? "tiles" : "table");
 
 const NONE = "–";
 const compactUsd = (usd: number) =>
@@ -47,15 +47,18 @@ const compactUsd = (usd: number) =>
 const day = (at: number) =>
   new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
-/** A token's figures as the list shows them, in its column order; the Kasor ones in the owner's own words. */
-export function claimedFigures(token: ClaimedToken): { label: string; value: string; kasor?: true }[] {
-  return [
-    { label: "Price", value: token.priceUsd === undefined ? NONE : tokenPriceWords(token.priceUsd) },
-    { label: "Market cap", value: token.marketCapUsd === undefined ? NONE : compactUsd(token.marketCapUsd) },
-    { label: "Packs 7d", value: String(token.recentPacks), kasor: true },
-    { label: "Packs", value: String(token.packs), kasor: true },
-    { label: "Volume", value: formatCents(BigInt(token.volume)), kasor: true },
-    { label: "Owner earned", value: formatShareDollars(BigInt(token.earned)), kasor: true },
-    { label: "Claimed", value: token.claimedAt === undefined ? NONE : day(token.claimedAt) },
-  ];
-}
+const COLUMNS: { label: string; kasor?: true; value: (token: ClaimedToken) => string }[] = [
+  { label: "Price", value: (t) => (t.priceUsd === undefined ? NONE : tokenPriceWords(t.priceUsd)) },
+  { label: "Market cap", value: (t) => (t.marketCapUsd === undefined ? NONE : compactUsd(t.marketCapUsd)) },
+  { label: "Packs 7d", kasor: true, value: (t) => String(t.recentPacks) },
+  { label: "Packs", kasor: true, value: (t) => String(t.packs) },
+  // Volume and earnings in the formats the owner's own page uses.
+  { label: "Volume", kasor: true, value: (t) => formatCents(BigInt(t.volume)) },
+  { label: "Owner earned", kasor: true, value: (t) => formatShareDollars(BigInt(t.earned)) },
+  { label: "Claimed", value: (t) => (t.claimedAt === undefined ? NONE : day(t.claimedAt)) },
+];
+export const CLAIMED_COLUMNS = COLUMNS.map((c) => c.label);
+
+/** A token's figures as the list shows them, in `CLAIMED_COLUMNS` order; `kasor` marks Kasor's own. */
+export const claimedFigures = (token: ClaimedToken) =>
+  COLUMNS.map(({ label, kasor, value }) => ({ label, value: value(token), kasor }));

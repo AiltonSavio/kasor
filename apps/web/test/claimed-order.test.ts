@@ -39,8 +39,8 @@ describe("the claimed tokens' order", () => {
 });
 
 describe("the claimed tokens' layout", () => {
-  it("draws cards under ten tokens, so a short list never looks empty, and a table from ten", () => {
-    expect(claimedLayout(9)).toBe("cards");
+  it("draws tiles under ten tokens, so a short list never looks empty, and a table from ten", () => {
+    expect(claimedLayout(9)).toBe("tiles");
     expect(claimedLayout(10)).toBe("table");
   });
 });

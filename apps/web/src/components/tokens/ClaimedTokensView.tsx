@@ -1,4 +1,5 @@
 import {
+  CLAIMED_COLUMNS,
   type ClaimedSort,
   type ClaimedToken,
   claimedFigures,
@@ -36,7 +37,7 @@ function Names({ token }: { token: ClaimedToken }) {
   );
 }
 
-/** The tokens whose owner claimed a page on Kasor, under the search: cards while there are few, a table after. */
+/** The tokens whose owner claimed a page on Kasor, under the search: tiles while there are few, a table after. */
 export function ClaimedTokensView({
   tokens: claimed,
   sort,
@@ -56,11 +57,11 @@ export function ClaimedTokensView({
         <h2 id="tk-claimed-title">Claimed tokens</h2>
         <Segmented label="Order" value={sort} options={ORDERS} onChange={onSort} />
       </div>
-      {layout === "cards" ? (
-        <ul className="tk-claimed-cards">
+      {layout === "tiles" ? (
+        <ul className="tk-claimed-tiles">
           {tokens.map((token) => (
             <li key={token.mint}>
-              <IntentLink className="tk-claimed-card" href={mintPath(token.mint)}>
+              <IntentLink className="tk-claimed-tile" href={mintPath(token.mint)}>
                 <Names token={token} />
                 <dl>
                   {claimedFigures(token).map(({ label, value, kasor }) => (
@@ -79,7 +80,7 @@ export function ClaimedTokensView({
           <thead>
             <tr>
               <th scope="col">Token</th>
-              {claimedFigures(tokens[0] as ClaimedToken).map(({ label }) => (
+              {CLAIMED_COLUMNS.map((label) => (
                 <th key={label} scope="col">
                   {label}
                 </th>

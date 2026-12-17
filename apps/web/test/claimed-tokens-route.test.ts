@@ -100,11 +100,13 @@ describe("the claimed tokens' list", () => {
     expect(listed()).toBe(2);
   });
 
-  it("still lists every token and its Kasor figures when CoinGecko can't be read, and keeps that answer unshared", async () => {
-    const { route } = world(PAGES, { pro: "down", demo: "down" });
+  it("still lists every token and its Kasor figures when CoinGecko can't be read, kept ten seconds so an outage costs one ask per ten seconds", async () => {
+    const { route, fake, listed, later } = world(PAGES, { pro: "down", demo: "down" });
     const answer = await route.handle(request());
     expect(answer.status).toBe(200);
-    expect(answer.headers.get("cache-control")).toBe("no-store");
+    expect(answer.headers.get("cache-control")).toBe(
+      "public, max-age=0, s-maxage=10, stale-while-revalidate=1",
+    );
     const { tokens } = await answer.json();
     expect(tokens.map((t: { mint: string; packs: number }) => [t.mint, t.packs])).toEqual([
       [MINTS.mihao, 3],
@@ -112,6 +114,14 @@ describe("the claimed tokens' list", () => {
     ]);
     expect(tokens[0]).not.toHaveProperty("priceUsd");
     expect(tokens[0].symbol).toBe("4Cxj…pump");
+    const asked = fake.asked.length;
+    for (let visitor = 0; visitor < 20; visitor++) await route.handle(request());
+    expect(fake.asked).toHaveLength(asked);
+    expect(listed()).toBe(1);
+    fake.answerAgain();
+    later(10_000);
+    const priced = await (await route.handle(request())).json();
+    expect(priced.tokens[0].priceUsd).toBe(0.004950286033);
   });
 
   it("says the list is away when the server that holds the pages can't be reached", async () => {

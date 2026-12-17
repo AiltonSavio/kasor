@@ -9848,7 +9848,7 @@ a.tk-found-row:focus-visible,
   white-space: nowrap;
 }
 
-/* The claimed tokens under the search: cards while there are few, a table from ten. */
+/* The claimed tokens under the search: tiles while there are few, a table from ten. */
 .tk-home:has(.tk-claimed) .tk-hero {
   --tk-hero-h: clamp(380px, 48vh, 520px);
 }
@@ -9875,7 +9875,7 @@ a.tk-found-row:focus-visible,
   color: var(--ivory);
 }
 
-.tk-claimed-cards {
+.tk-claimed-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 12px;
@@ -9884,7 +9884,7 @@ a.tk-found-row:focus-visible,
   list-style: none;
 }
 
-.tk-claimed-card {
+.tk-claimed-tile {
   display: grid;
   gap: 14px;
   padding: 16px;
@@ -9895,7 +9895,7 @@ a.tk-found-row:focus-visible,
   transition: border-color 0.15s ease-out;
 }
 
-.tk-claimed-card:hover {
+.tk-claimed-tile:hover {
   border-color: color-mix(in srgb, var(--brass-pale) 55%, var(--line));
 }
 
@@ -9903,7 +9903,7 @@ a.tk-found-row:focus-visible,
   white-space: nowrap;
 }
 
-.tk-claimed-card dl {
+.tk-claimed-tile dl {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   gap: 10px 8px;
@@ -10007,7 +10007,7 @@ a.tk-found-row:focus-visible,
   background: var(--glass);
 }
 
-:is(.tk-claimed-card, .tk-claimed-row-link):focus-visible {
+:is(.tk-claimed-tile, .tk-claimed-row-link):focus-visible {
   outline: 3px solid var(--amber);
   outline-offset: 2px;
 }

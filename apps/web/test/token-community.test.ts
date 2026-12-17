@@ -698,8 +698,39 @@ it("lists every published token with its Packs, its Packs this week, volume, the
   }
   await act({ action: "unpublish", id: quiet.id, revision: quiet.revision });
   blocked.add(frogs.id);
+  advance(30_000);
   expect(await list()).toEqual({ tokens: [] });
   expect(
     (await service.handle(new Request("https://kasor.test/api/checkout/pages?claimed=1&mint=x"))).status,
   ).toBe(400);
+});
+
+it("answers the claimed tokens from a copy kept half a minute, however often it is asked", async () => {
+  const { service, act, advance } = fixture();
+  await act({ action: "publish", draft });
+  const list = async () =>
+    (await (await service.handle(new Request("https://kasor.test/api/checkout/pages?claimed=1"))).json())
+      .tokens.length;
+  expect(await list()).toBe(1);
+  await act({ action: "publish", draft: { ...draft, mint: address(ben) } });
+  expect(await list()).toBe(1);
+  advance(30_000);
+  expect(await list()).toBe(2);
+});
+
+it("gives a page live before Kasor kept the claim time no claim date, even when it is republished", async () => {
+  const { service, act, advance, file } = fixture();
+  const page = await (await act({ action: "publish", draft })).json();
+  new DatabaseSync(file).exec("UPDATE pages SET live=json_remove(live,'$.publishedAt')");
+  advance();
+  await act({
+    action: "publish",
+    id: page.id,
+    revision: page.revision,
+    draft: { ...draft, title: "Frogs 2" },
+  });
+  const { tokens } = await (
+    await service.handle(new Request("https://kasor.test/api/checkout/pages?claimed=1"))
+  ).json();
+  expect(tokens[0]).not.toHaveProperty("claimedAt");
 });

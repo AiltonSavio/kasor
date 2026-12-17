@@ -93,7 +93,8 @@ export const claimedTokensRead = () =>
     queryKey: ["tokens", "claimed"],
     queryFn: async (): Promise<ClaimedToken[]> => {
       const body = await read<Partial<ClaimedList>>(CLAIMED_TOKENS_API);
-      return Array.isArray(body.tokens) ? body.tokens : [];
+      if (!Array.isArray(body.tokens)) throw new Error("The list of tokens answered without tokens");
+      return body.tokens;
     },
     staleTime: SHOWN_FOR.claimedTokens,
   });
