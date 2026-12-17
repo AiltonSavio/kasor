@@ -306,11 +306,22 @@ class Merge(HookCase):
     def tests(*packages):
         return "pnpm " + " ".join(f"--filter @kasor/{p}" for p in packages) + " test"
 
+    @staticmethod
+    def related(*files):
+        return "pnpm --filter @kasor/web exec vitest related --run " + " ".join(files)
+
     ALL_LINT = "pnpm -r lint"
     ALL_TESTS = "pnpm --filter @kasor/web --filter @kasor/service --filter @kasor/checkout --filter @kasor/checkout-demo test"
 
     def branch(self, name, rel, text):
         self.git("switch", "-q", "-c", name, self.base)
+        self.write(rel, text)
+        self.git("add", "-A")
+        self.git("commit", "-q", "--no-verify", "-m", name)
+        self.git("switch", "-q", "main")
+
+    def branch_from_head(self, name, rel, text):
+        self.git("switch", "-q", "-c", name)
         self.write(rel, text)
         self.git("add", "-A")
         self.git("commit", "-q", "--no-verify", "-m", name)
@@ -323,18 +334,43 @@ class Merge(HookCase):
     def test_a_web_merge_checks_the_web_app_only(self):
         result = self.merge("apps/web/src/lib/money.ts")
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertEqual(self.calls(), sorted([self.lint("web"), self.tests("web")]))
+        self.assertEqual(self.calls(), sorted([self.lint("web"), self.related("src/lib/money.ts")]))
+
+    def test_a_change_to_how_the_web_app_is_built_or_tested_runs_its_whole_suite(self):
+        for rel in ("apps/web/package.json", "apps/web/vitest.config.ts", "apps/web/tsconfig.json"):
+            with self.subTest(rel):
+                self.setUp()
+                result = self.merge(rel)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertEqual(self.calls(), sorted([self.lint("web"), self.tests("web")]))
+
+    def test_a_deploy_script_merge_runs_the_deploy_tests_and_no_package_check(self):
+        self.write("scripts/deploy/test_a.py", "import sys\nsys.exit(0)\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "--no-verify", "-m", "deploy test")
+        self.branch_from_head("work", "scripts/deploy/publish.sh", "echo\n")
+        result = self.run_git("merge", "--no-ff", "-m", "merge work", "work")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), [])
+        self.git("reset", "-q", "--hard", "HEAD^")
+        self.write("scripts/deploy/test_a.py", "import sys\nsys.exit(1)\n")
+        self.git("commit", "-q", "--no-verify", "-am", "failing deploy test")
+        result = self.run_git("merge", "--no-ff", "-m", "merge work", "work")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("scripts/deploy/test_a.py fails", result.stdout)
 
     def test_a_service_merge_checks_the_service_and_the_web_app_that_imports_it(self):
         result = self.merge("apps/service/src/bot.ts")
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertEqual(self.calls(), sorted([self.lint("web", "service"), self.tests("web", "service")]))
+        self.assertEqual(self.calls(), sorted([self.lint("web", "service"), self.tests("service"),
+                                               self.related("../../apps/service/src/bot.ts")]))
 
     def test_a_checkout_package_merge_checks_it_and_the_apps_that_import_it(self):
         result = self.merge("packages/checkout/src/index.ts")
         self.assertEqual(result.returncode, 0, result.stdout)
         packages = ("web", "checkout", "checkout-demo")
-        self.assertEqual(self.calls(), sorted([self.lint(*packages), self.tests(*packages)]))
+        self.assertEqual(self.calls(), sorted([self.lint(*packages), self.tests("checkout", "checkout-demo"),
+                                               self.related("../../packages/checkout/src/index.ts")]))
 
     def test_a_demo_app_merge_checks_only_the_demo(self):
         result = self.merge("apps/checkout-demo/src/main.ts")
@@ -378,7 +414,7 @@ class Merge(HookCase):
         self.git("switch", "-q", "main")
         result = self.run_git("merge", "--no-ff", "-m", "merge work", "work")
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertEqual(self.calls(), sorted([self.lint("web"), self.tests("web")]))
+        self.assertEqual(self.calls(), sorted([self.lint("web"), self.related("src/lib/money.ts")]))
 
     def test_a_document_merge_with_a_broken_link_is_refused(self):
         self.branch("work", "README.md", "[gone](docs/missing.md)\n")
@@ -388,7 +424,7 @@ class Merge(HookCase):
         self.assertEqual(self.git("rev-parse", "HEAD"), self.base)
 
     def test_failing_tests_block_the_merge(self):
-        result = self.merge("apps/web/src/lib/money.ts", PNPM_FAIL="web test")
+        result = self.merge("apps/web/src/lib/money.ts", PNPM_FAIL="vitest related")
         self.assertEqual(result.returncode, 1)
         self.assertIn("the merged tree fails its tests", result.stdout)
         self.assertEqual(self.git("rev-parse", "HEAD"), self.base)
@@ -414,10 +450,10 @@ class Merge(HookCase):
         self.assertEqual(self.run_git("merge", "--no-ff", "work").returncode, 1)
         self.write("apps/web/src/lib/old.ts", "export const old = 4;\n")
         self.git("add", "apps/web/src/lib/old.ts")
-        result = self.run_git("commit", "--no-edit", PNPM_FAIL="web test")
+        result = self.run_git("commit", "--no-edit", PNPM_FAIL="vitest related")
         self.assertEqual(result.returncode, 1)
         self.assertIn("the merged tree fails its tests", result.stdout)
-        self.assertEqual(self.calls(), sorted([self.lint("web"), self.tests("web")]))
+        self.assertEqual(self.calls(), sorted([self.lint("web"), self.related("src/lib/old.ts")]))
 
 
 class Prepare(HookCase):
