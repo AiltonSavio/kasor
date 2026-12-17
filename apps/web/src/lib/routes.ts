@@ -32,11 +32,22 @@ export function mintPath(
   return `${TOKENS}/${encodeURIComponent(mint)}${query.size ? `?${query}` : ""}`;
 }
 
-/** Only move an unambiguous mint into the path. Leave malformed links to the page's validation. */
+const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+/** Whether the text is a Solana address: base58 for exactly 32 bytes. */
+function isMint(text: string) {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(text)) return false;
+  let value = 0n;
+  for (const char of text) value = value * 58n + BigInt(BASE58.indexOf(char));
+  let bytes = text.length - text.replace(/^1+/, "").length;
+  for (; value > 0n; value >>= 8n) bytes++;
+  return bytes === 32;
+}
+
+/** Only move one valid mint into the path: a permanent redirect must never pin a link the page would refuse. */
 export function legacyMintPath(query: URLSearchParams) {
   const tokens = query.getAll("token");
   const mint = tokens[0];
-  if (tokens.length !== 1 || !mint || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) return;
+  if (tokens.length !== 1 || !mint || !isMint(mint)) return;
   const rest = new URLSearchParams(query);
   rest.delete("token");
   return mintPath(mint, undefined, rest);

@@ -137,6 +137,8 @@ try {
   const tab = await openTab(browser.cdpUrl, "about:blank");
   await tab.send("Page.navigate", { url: `${base}${mintPath(first)}?token=${second}` });
   await expectPage(tab, 'document.body.innerText.includes("Conflicting")');
+  await tab.send("Page.navigate", { url: `${base}/?token=${first}&token=${second}` });
+  await expectPage(tab, 'document.body.innerText.includes("Conflicting")');
   console.log("PASS conflicting mints");
   for (const [input, problem] of [
     [mintPath("bad"), "not a Solana"],

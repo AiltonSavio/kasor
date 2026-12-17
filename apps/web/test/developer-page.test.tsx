@@ -76,6 +76,7 @@ describe("the developer page's Markdown, for people and coding agents", () => {
     );
     expect(await llmsRoute(from("devnet.kasor.app")).text()).toBe(llmsTxt(SITE));
     expect(llmsTxt(SITE)).toContain(`[Pack checkout](${SITE}/developers/checkout.md)`);
+    expect(llmsTxt(SITE)).toContain(`[Your communities](${SITE}/token-pack/pages)`);
   });
 });
 

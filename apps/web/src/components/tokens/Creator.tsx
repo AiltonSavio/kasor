@@ -121,10 +121,10 @@ export function MyPages({
   return (
     <section className="my-pages">
       <div className="tokens-title">
-        <h1 className="screen-title">Your tokens</h1>
+        <h1 className="screen-title">Your communities</h1>
         {(!list.held || pages.length > 0) && (
           <Button className="page-options" size="small" href="/token-pack/preview">
-            <span aria-hidden="true">+</span> Set up a token
+            <span aria-hidden="true">+</span> Set up a token community
           </Button>
         )}
       </div>
@@ -171,9 +171,9 @@ export function MyPages({
       {list.held && !pages.length && (
         <div className="tokens-empty">
           <div className="tokens-empty-stage" aria-hidden="true" />
-          <h2>You haven't set up a token yet</h2>
+          <h2>You haven't set up a token community yet</h2>
           <Button variant="primary" size="compact" href="/token-pack/preview" className="tokens-empty-action">
-            Set up a token
+            Set up a token community
           </Button>
         </div>
       )}

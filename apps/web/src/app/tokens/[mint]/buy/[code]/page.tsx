@@ -13,11 +13,12 @@ export default async function Page({
   params: Promise<{ mint: string; code: string }>;
 }) {
   const { mint, code } = await params;
-  const { source, session } = await searchParams;
+  const { source, session, ref } = await searchParams;
   redirect(
     mintPath(mint, code, {
       source: source === "button" ? "button" : undefined,
       session: isCheckoutId(session) ? session : undefined,
+      ref: typeof ref === "string" ? ref : undefined,
     }),
   );
 }

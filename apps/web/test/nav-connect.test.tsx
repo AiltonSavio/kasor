@@ -65,10 +65,10 @@ afterEach(() => {
 });
 
 it.each(["bar", "header"] as const)(
-  "with no wallet, Your tokens in the %s opens the connect dialog and goes on once she connects",
+  "with no wallet, Your communities in the %s opens the connect dialog and goes on once she connects",
   async (nav) => {
     await draw(nav);
-    expect(tap("Your tokens")).toBe(false);
+    expect(tap("Your communities")).toBe(false);
     expect(state.openConnect).toHaveBeenCalledTimes(1);
     expect(push).not.toHaveBeenCalled();
     state.wallet = { address: "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR" };
@@ -80,9 +80,9 @@ it.each(["bar", "header"] as const)(
   },
 );
 
-it("does not take her to Your tokens when she left the screen before connecting", async () => {
+it("does not take her to Your communities when she left the screen before connecting", async () => {
   await draw("bar");
-  tap("Your tokens");
+  tap("Your communities");
   state.path = "/";
   await draw("bar");
   state.wallet = { address: "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR" };
@@ -98,11 +98,11 @@ it("a connected wallet, or one still being restored, goes straight there; the ot
   expect(state.openConnect).not.toHaveBeenCalled();
   state.restoring = true;
   await draw("bar");
-  expect(tap("Your tokens")).toBe(true);
+  expect(tap("Your communities")).toBe(true);
   state.restoring = false;
   state.wallet = { address: "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR" };
   await draw("bar");
-  expect(tap("Your tokens")).toBe(true);
+  expect(tap("Your communities")).toBe(true);
   expect(state.openConnect).not.toHaveBeenCalled();
   expect(push).not.toHaveBeenCalled();
 });

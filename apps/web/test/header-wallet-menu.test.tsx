@@ -38,13 +38,19 @@ describe("the header, once a wallet is connected", () => {
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain('role="menu"');
   });
-  it("opens a menu of Your Cards, Copy address, Balance and funds and Disconnect, with no prediction positions", () => {
+  it("opens the wallet menu with Your Cards and Your communities and no prediction positions", () => {
     const html = renderToStaticMarkup(<AccountMenu address={ADDRESS} defaultOpen />);
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain('role="menu"');
     expect(html).not.toContain("/predictions/positions");
     const items = [...html.matchAll(/role="menuitem"[^>]*>([^<]*)</g)].map((m) => m[1]);
-    expect(items).toEqual(["Your Cards", "Your tokens", "Copy address", "Balance and funds", "Disconnect"]);
+    expect(items).toEqual([
+      "Your Cards",
+      "Your communities",
+      "Copy address",
+      "Balance and funds",
+      "Disconnect",
+    ]);
   });
 });
 

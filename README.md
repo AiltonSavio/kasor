@@ -37,9 +37,9 @@ On the Reveal, the ribbon shows WIF’s price and its change over the past day. 
 
 ## Design a token page
 
-Ben created a token. He connects the wallet he used to create it and opens **Your tokens**. He chooses a colour, adds links and picks which Packs to offer. He previews the page on a phone or laptop, tries a sample Rip and publishes.
+Ben created a token. He connects the wallet he used to create it and opens **Your communities**. He selects **Set up a token community**. He chooses a colour, adds links and picks which Packs to offer. He previews the page on a phone or laptop, tries a sample Rip and publishes.
 
-Anyone can share `https://kasor.app/tokens/<mint>` using the full Solana mint address. Add `?pack=pokemon_25` to open that Pack. Ben can track visits, buyers, Packs sold and earnings in **Your tokens**.
+Anyone can share `https://kasor.app/tokens/<mint>` using the full Solana mint address. Add `?pack=pokemon_25` to open that Pack. Ben can track visits, buyers, Packs sold and earnings in **Your communities**.
 
 ![Edit page with a pink accent, link fields, the Packs offered and a phone preview of dogwifhat’s page](docs/images/your-tokens.webp)
 
@@ -130,7 +130,7 @@ Kasor already let Players rip a Pack and borrow against a Card. The program, len
 
 - **Token discovery and Packs.** Added CoinGecko search, Trending on Solana, a page per mint and a Rip on that page. [Your Cards](apps/web/src/components/YoursShelves.tsx) groups pulls by token.
 - **Selling for a token.** Added the price ribbon, token estimates, [wallet recovery](docs/adr/0016-a-token-pack-purchase-is-a-checkout-session-without-an-app.md), sale receipts and the [combined sale and swap](apps/web/src/lib/saleSwap.ts).
-- **Creator pages.** Added Your tokens, ownership checks, phone and laptop previews, sample Rips, publishing, [reports](apps/web/src/server/tokenPack/report.ts) and the Owner share.
+- **Creator pages.** Added Your communities, ownership checks, phone and laptop previews, sample Rips, publishing, [reports](apps/web/src/server/tokenPack/report.ts) and the Owner share.
 - **Pack checkout.** Built the browser SDK, demo trading app, developer guide, verified receipts, Deposit token pricing and the two-part App share.
 - **Token payments.** Added [wallet verdicts](apps/web/src/lib/tokenVerdict.ts) and Jupiter routes for Pack purchases, Pack Split seats and Loan repayment.
 - **Cards and Loans.** Built [Pack Split](programs/kasor/src/instructions/pack_split.rs), added Legacy NFT and Compressed Card support, shared the [Exit builder](packages/sdk/src/exit.ts) and let a Loan pay for another Pack.

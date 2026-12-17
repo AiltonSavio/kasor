@@ -18,7 +18,7 @@ vi.mock("@/components/WalletContext", () => ({
   useWallet: () => ({ wallet: state.wallet, restoring: state.restoring, openConnect: state.openConnect }),
 }));
 vi.mock("@/components/SiteHeader", () => ({ SiteHeader: () => null }));
-vi.mock("@/components/tokens/Creator", () => ({ MyPages: () => <p>Your tokens</p> }));
+vi.mock("@/components/tokens/Creator", () => ({ MyPages: () => <p>Your communities</p> }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
 const host = document.createElement("div");
@@ -47,7 +47,7 @@ it("waits for a remembered wallet to come back before deciding", async () => {
   state.wallet = { address: "ben" };
   await act(async () => root.render(<Pages />));
   expect(state.replace).not.toHaveBeenCalled();
-  expect(host.textContent).toBe("Your tokens");
+  expect(host.textContent).toBe("Your communities");
   await act(async () => root.unmount());
 });
 
@@ -55,7 +55,7 @@ it("leaves for the home screen when the wallet disconnects", async () => {
   state.wallet = { address: "ben" };
   const root = createRoot(host);
   await act(async () => root.render(<Pages />));
-  expect(host.textContent).toBe("Your tokens");
+  expect(host.textContent).toBe("Your communities");
   state.wallet = undefined;
   await act(async () => root.render(<Pages />));
   expect(state.replace).toHaveBeenCalledExactlyOnceWith("/");

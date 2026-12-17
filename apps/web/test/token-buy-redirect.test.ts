@@ -41,3 +41,7 @@ it("carries a checkout to the token page, which waits for its Pack or sends it t
 it("drops a malformed checkout id rather than send it on", async () => {
   expect(await landsOn("pokemon_25", { session: "nope" })).toBe(`/tokens/${BONK}?pack=pokemon_25`);
 });
+
+it("keeps the referral, so the first visit is still credited", async () => {
+  expect(await landsOn("pokemon_25", { ref: "ana" })).toBe(`/tokens/${BONK}?pack=pokemon_25&ref=ana`);
+});

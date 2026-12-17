@@ -550,7 +550,7 @@ try {
   await fallback.close();
   await send("Page.navigate", { url: `${base}/token-pack/pages` });
 
-  await expectPage(tab, 'document.querySelector(".my-pages h1")?.textContent==="Your tokens"');
+  await expectPage(tab, 'document.querySelector(".my-pages h1")?.textContent==="Your communities"');
   await expectPage(
     tab,
     'document.querySelector(".draft-note")?.textContent==="Not published yet"&&!document.querySelector(".page-stats")',
@@ -558,7 +558,7 @@ try {
   const finalTotals = await totals(published.id);
   assert(finalTotals.all.visits >= 6);
   assert.equal(finalTotals.all.packs, buy ? 1 : 0);
-  console.log("PASS Your tokens draft after unpublish");
+  console.log("PASS Your communities draft after unpublish");
   await tab.close();
 } finally {
   creator.stop();

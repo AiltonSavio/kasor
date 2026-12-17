@@ -61,3 +61,13 @@ it("lists the finder's mint once and documents the same path on this host", asyn
   for (const write of [checkoutGuideMarkdown, llmsTxt])
     expect(write("https://kasor.test")).toContain("https://kasor.test/tokens/MINT");
 });
+
+it("moves an old link to the path only for one valid mint", async () => {
+  const { legacyMintPath } = await import("@/lib/routes");
+  const old = (query: string) => legacyMintPath(new URLSearchParams(query));
+  expect(old(`token=${mint}&pack=pokemon_25&ref=ana`)).toBe(`/tokens/${mint}?pack=pokemon_25&ref=ana`);
+  expect(old("token=11111111111111111111111111111111")).toBe("/tokens/11111111111111111111111111111111");
+  expect(old("token=111111111111111111111111111111111")).toBeUndefined();
+  expect(old(`token=${mint}&token=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263`)).toBeUndefined();
+  expect(old("token=")).toBeUndefined();
+});

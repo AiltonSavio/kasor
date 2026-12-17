@@ -27,16 +27,16 @@ import { mintPath } from "../src/lib/tokenPack/mintPath";
 const TOKEN_PAGE = mintPath("DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263");
 
 describe("the destinations", () => {
-  it("are Packs, Your Cards and Your tokens, in that order, each with its own screen", () => {
+  it("are Packs, Your Cards and Your communities, in that order, each with its own screen", () => {
     expect(DESTINATIONS.map((d) => [d.label, d.href])).toEqual([
       ["Packs", HOME],
       ["Your Cards", CARDS],
-      ["Your tokens", "/token-pack/pages"],
+      ["Your communities", "/token-pack/pages"],
     ]);
     expect(DESTINATIONS.filter((d) => d.needsWallet).map((d) => d.tab)).toEqual(["tokens"]);
   });
 
-  it("Your Cards and Your tokens open in their own tab; Packs opens the home screen, which is in none", () => {
+  it("Your Cards and Your communities open in their own tab; Packs opens the home screen, which is in none", () => {
     for (const d of DESTINATIONS) expect(tabOf(d.href), d.label).toBe(d.tab === "packs" ? undefined : d.tab);
   });
 });
@@ -218,7 +218,7 @@ describe("a fixture screen stands in for a real one", () => {
       expect(fixtureStandsFor(path), path).toBeUndefined();
   });
 });
-it("Your tokens is always a destination, and its screens light it", async () => {
+it("Your communities is always a destination, and its screens light it", async () => {
   const { parseRoute } = await import("../src/lib/routes");
   expect(parseRoute("/token-pack/pages").name).toBe("creator-pages");
   expect(parseRoute("/token-pack/preview").name).toBe("creator-studio");
@@ -227,10 +227,10 @@ it("Your tokens is always a destination, and its screens light it", async () => 
   expect(tabOf("/token-pack/preview")).toBe("tokens");
 });
 
-describe("a tap on Your tokens", () => {
+describe("a tap on Your communities", () => {
   const tokens = (path: string) => {
     const item = navItems(path).find((i) => i.tab === "tokens");
-    if (!item) throw new Error("no Your tokens");
+    if (!item) throw new Error("no Your communities");
     return item;
   };
 

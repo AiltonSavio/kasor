@@ -120,14 +120,14 @@ try {
       );
       assert(
         await tab.js(
-          `document.querySelector('.header-nav a[href="/token-pack/pages"]')?.textContent.trim()==="Your tokens"`,
+          `document.querySelector('.header-nav a[href="/token-pack/pages"]')?.textContent.trim()==="Your communities"`,
         ),
-        `${state}: the header names Your tokens`,
+        `${state}: the header names Your communities`,
       );
       assert(await tab.js('document.querySelectorAll(".tabbar-item").length===3'), `${state}: three tabs`);
       assert(
         await tab.js(
-          'document.querySelector(".my-pages h1").textContent==="Your tokens"&&document.querySelector(".my-pages a[href*=preview]").textContent.endsWith("Set up a token")&&!/Load my tokens|\\bpages?\\b/i.test(document.querySelector(".my-pages").innerText)',
+          'document.querySelector(".my-pages h1").textContent==="Your communities"&&document.querySelector(".my-pages a[href*=preview]").textContent.endsWith("Set up a token community")&&!/Load my tokens|\\bpages?\\b/i.test(document.querySelector(".my-pages").innerText)',
         ),
       );
       if (width < 500) {
@@ -192,7 +192,7 @@ try {
       await tab.js('document.querySelector(".account-menu button").click()');
       assert(
         await tab.waitFor(
-          `document.querySelector('.account-menu a[href="/token-pack/pages"]')?.textContent.trim()==="Your tokens"`,
+          `document.querySelector('.account-menu a[href="/token-pack/pages"]')?.textContent.trim()==="Your communities"`,
         ),
       );
     }
