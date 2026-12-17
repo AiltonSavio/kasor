@@ -52,7 +52,7 @@ export type VerdictsReport = {
   currency: string;
   tokens: TokenVerdict[];
   notListed: number;
-  incomplete?: boolean;
+  incomplete: boolean;
   solReserved?: boolean;
   attribution: typeof ATTRIBUTION;
 };
@@ -70,7 +70,7 @@ async function readHoldings(
   usdc: bigint;
   holdings: Holding[];
   notListed: number;
-  incomplete?: boolean;
+  incomplete: boolean;
   solReserved?: boolean;
 }> {
   const [balance, ...accounts] = await Promise.all([
@@ -84,7 +84,8 @@ async function readHoldings(
     ),
   ]);
   const value = obj(balance)?.value;
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) throw new Error("Missing balance");
+  if (typeof value !== "number" || (!creator && (!Number.isInteger(value) || value < 0)))
+    throw new Error("Missing balance");
   const lamports = BigInt(value);
   const byMint = new Map<string, { decimals: number; free: bigint; locked: bigint }>([
     [
@@ -103,22 +104,33 @@ async function readHoldings(
     for (const entry of entries) {
       const info = obj(obj(obj(obj(obj(entry)?.account)?.data)?.parsed)?.info);
       const tokenAmount = obj(info?.tokenAmount);
-      const decimals = tokenAmount?.decimals;
-      if (
-        typeof info?.mint !== "string" ||
-        !info.mint ||
-        typeof tokenAmount?.amount !== "string" ||
-        !/^\d+$/.test(tokenAmount.amount) ||
-        typeof decimals !== "number" ||
-        !Number.isInteger(decimals) ||
-        decimals < 0 ||
-        decimals > 255
-      ) {
+      if (typeof info?.mint !== "string" || typeof tokenAmount?.amount !== "string") {
         if (creator) throw new Error("Missing token balance");
         incomplete = true;
         continue;
       }
-      const amount = BigInt(tokenAmount.amount);
+      let amount: bigint;
+      let decimals: number;
+      if (creator) {
+        amount = BigInt(tokenAmount.amount);
+        decimals = Number(tokenAmount.decimals);
+        if (!Number.isInteger(decimals) || decimals < 0) throw new Error("Missing token decimals");
+      } else {
+        const places = tokenAmount.decimals;
+        if (
+          !info.mint ||
+          !/^\d+$/.test(tokenAmount.amount) ||
+          typeof places !== "number" ||
+          !Number.isInteger(places) ||
+          places < 0 ||
+          places > 255
+        ) {
+          incomplete = true;
+          continue;
+        }
+        amount = BigInt(tokenAmount.amount);
+        decimals = places;
+      }
       if (amount === 0n || (!creator && decimals === 0 && info.mint !== mint)) continue;
       const held = byMint.get(info.mint) ?? { decimals, free: 0n, locked: 0n };
       if (info.state === "frozen") held.locked += amount;
@@ -136,7 +148,7 @@ async function readHoldings(
       amount: creator ? h.free + h.locked : h.free || h.locked,
     }))
     .filter((h) => h.amount > 0n);
-  if (creator) return { usdc, holdings: held, notListed: 0 };
+  if (creator) return { usdc, holdings: held, notListed: 0, incomplete: false };
   const preferred = held.findIndex((h) => h.mint === mint);
   if (preferred > 0) held.unshift(...held.splice(preferred, 1));
   return {
@@ -182,7 +194,7 @@ export async function readVerdicts(
     heldLocal: money(usdOf(usdc)),
     currency: request.currency,
     notListed,
-    ...(incomplete ? { incomplete } : {}),
+    incomplete,
     ...(solReserved ? { solReserved } : {}),
     attribution: ATTRIBUTION,
   };

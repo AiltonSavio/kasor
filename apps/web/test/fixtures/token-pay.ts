@@ -40,6 +40,7 @@ export const BEN_REPORT: VerdictsReport = {
     token("XORA", "cant-pay", "Its market opened 20 hours ago: too new to trust its price.", { amount: "9950000000", decimals: 6 }),
   ],
   notListed: 0,
+  incomplete: false,
   attribution: ATTRIBUTION,
 };
 const report = BEN_REPORT;
