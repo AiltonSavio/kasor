@@ -19,7 +19,7 @@ remote() {
     -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
     -o UserKnownHostsFile="$DEPLOY_DIR/hosts" -i "$DEPLOY_DIR/identity" \
     "kasor-$site@$ORIGIN_SSH_HOST" "$1" "$site" "$commit" "${@:2}" 2>"$DEPLOY_DIR/remote-log" || status=$?
-  grep -E '^phase [a-z_]+ [0-9]+\.[0-9]+s$' "$DEPLOY_DIR/remote-log" >&2 || :
+  grep -E '^(phase [a-z_]+ [0-9]+\.[0-9]+s|received [0-9]+ bytes)$' "$DEPLOY_DIR/remote-log" >&2 || :
   return "$status"
 }
 version() {
@@ -80,7 +80,13 @@ current=$(scripts/cloudflare.sh "$site" upload 2>/dev/null)
 echo "phase worker_upload $((SECONDS-started))s"
 echo "Preflight and switch origin"
 contacted=true
-reply=$(remote deploy < "$DEPLOY_DIR/origin.tar.gz")
+# An upload that stalls fails in receive, before the server installs or changes anything, so it is sent once more.
+reply=$(remote deploy < "$DEPLOY_DIR/origin.tar.gz") || {
+  grep -q '^phase receive ' "$DEPLOY_DIR/remote-log" || exit 1
+  if grep -q '^phase install ' "$DEPLOY_DIR/remote-log"; then exit 1; fi
+  echo "Upload stalled. Sending the release again."
+  reply=$(remote deploy < "$DEPLOY_DIR/origin.tar.gz")
+}
 if [[ $reply =~ ^unchanged\ ([a-f0-9]{40})$ ]]; then
   commit=${BASH_REMATCH[1]}
   mode=unchanged
