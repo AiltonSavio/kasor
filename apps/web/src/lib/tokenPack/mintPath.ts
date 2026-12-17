@@ -1,16 +1,9 @@
 import { isAddress } from "@solana/kit";
+import { mintPath } from "../routes";
 import type { SplitContext } from "./community";
-/**
- * A token's page, with a Pack chosen. `source` keeps the public button's attribution; `session` is a checkout riding
- * along: an unpaid one to pay into, a paid one the page waits for, one with a Card the page sends on to its screen.
- */
-export function mintPath(mint: string, pack?: string, ride: { source?: "button"; session?: string } = {}) {
-  const query = new URLSearchParams({ token: mint });
-  if (pack) query.set("pack", pack);
-  if (ride.source) query.set("source", ride.source);
-  if (ride.session) query.set("session", ride.session);
-  return `/?${query}`;
-}
+
+export { mintPath };
+
 const CHECKOUT_ID = /^[a-f0-9]{32}$/;
 /** A checkout's id as the server issues it: anything else in an address is not one. */
 export const isCheckoutId = (value: unknown): value is string =>

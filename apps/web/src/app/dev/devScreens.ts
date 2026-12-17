@@ -6,12 +6,12 @@ import {
   CREATOR_PAGES,
   cardPath,
   DEVELOPERS_CHECKOUT,
-  HOME,
+  mintPath,
   splitPackPath,
   splitPath,
 } from "@/lib/routes";
 
-const TOKEN_PAGE = `${HOME}?token=fixture`;
+const TOKEN_PAGE = mintPath("fixture");
 
 export function fixtureStandsFor(path: string): string | undefined {
   const [, dev, group, name = ""] = path.split("/");

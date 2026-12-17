@@ -46,11 +46,11 @@ describe("the navigation on a page the Worker marked", () => {
     document.documentElement.setAttribute("data-hide", "perps");
     const { server, shown } = await labels();
     expect(server).toContain("Your Cards");
-    expect(shown).toEqual(["Packs", "Your Cards", "Your tokens"]);
+    expect(shown).toEqual(["Packs", "Your Cards", "Your communities"]);
   });
 
   it("has the same destinations on a page with no mark", async () => {
-    expect((await labels()).shown).toEqual(["Packs", "Your Cards", "Your tokens"]);
+    expect((await labels()).shown).toEqual(["Packs", "Your Cards", "Your communities"]);
   });
 });
 

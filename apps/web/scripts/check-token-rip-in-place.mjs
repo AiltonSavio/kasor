@@ -11,6 +11,7 @@
 // until they come through.
 
 import assert from "node:assert/strict";
+import { mintPath } from "../src/lib/routes.ts";
 import {
   fundDemoWallet,
   phoneTab,
@@ -49,7 +50,7 @@ for (let n = 0; !pack && n < 40; n++) {
   if (!pack) await sleep(5000);
 }
 assert(pack, "Need a devnet Pack up to $50 on sale");
-const shelf = `/?token=${mint}&pack=${pack.code}`;
+const shelf = mintPath(mint, pack.code);
 const chrome = await startChromium({ name: "token-rip-in-place" });
 try {
   const tab = await phoneTab(chrome);
@@ -157,7 +158,7 @@ try {
       submitted?.length >= 1,
       `no payment submitted: ${JSON.stringify(await read(id))} ${(await tab.read()).text.slice(0, 500)}`,
     );
-    for (const at of submitted) assert(at.startsWith(`/?token=${mint}`) && at.includes(`session=${id}`), at);
+    for (const at of submitted) assert(at.startsWith(mintPath(mint)) && at.includes(`session=${id}`), at);
     // The checkout's choices, on the Card's own screen: the same Card the checkout revealed.
     const keep = `[...document.querySelectorAll(".owned-sale .btn")].find((b) => b.innerText.trim() === "Keep" && !b.disabled)`;
     await wait(`${tab.button("Skip")} || ${keep}`, 150000);

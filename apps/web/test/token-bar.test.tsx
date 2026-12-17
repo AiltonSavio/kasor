@@ -31,7 +31,7 @@ let root: Root;
 let written: string[];
 
 async function open(search: string) {
-  window.history.replaceState(null, "", `/${search}`);
+  window.history.replaceState(null, "", `/tokens/${mint}${search}`);
   root.client.setQueryData(mintIdentityRead(mint).queryKey, {
     network: "mainnet",
     mint,
@@ -68,7 +68,7 @@ afterEach(() => {
 });
 
 it("copies the address from an icon that says so for a moment, then offers the copy again", async () => {
-  await open(`?token=${mint}`);
+  await open("");
   const copy = named(/^Copy address/);
   expect(copy?.getAttribute("aria-label")).toBe(`Copy address ${mint}`);
   expect(copy?.querySelector("svg[data-icon=copy]")).toBeTruthy();
@@ -84,7 +84,7 @@ it("copies the address from an icon that says so for a moment, then offers the c
 });
 
 it("keeps saying Copied for a moment after the last of two copies", async () => {
-  await open(`?token=${mint}`);
+  await open("");
   const copy = named(/^Copy link$/);
   await act(async () => copy?.click());
   await act(async () => {
@@ -98,10 +98,10 @@ it("keeps saying Copied for a moment after the last of two copies", async () => 
 });
 
 it("copies the token's link from an icon that says so for a moment", async () => {
-  await open(`?token=${mint}`);
+  await open("");
   const copy = named(/^Copy link$/);
   await act(async () => copy?.click());
-  expect(written).toEqual([`${window.location.origin}/?token=${mint}`]);
+  expect(written).toEqual([`${window.location.origin}/tokens/${mint}`]);
   expect(copy?.textContent).toBe("Copied");
   await act(async () => {
     await vi.advanceTimersByTimeAsync(2500);
@@ -110,7 +110,7 @@ it("copies the token's link from an icon that says so for a moment", async () =>
 });
 
 it("puts the token's small logo beside the back arrow of a Pack's own screen", async () => {
-  await open(`?token=${mint}&pack=${packs[0].code}&details=1`);
+  await open(`?pack=${packs[0].code}&details=1`);
   const back = host.querySelector('.mint-pack a.back-arrow[aria-label="Back to Packs"]');
   expect(back).toBeTruthy();
   expect(host.querySelector(".mint-pack .pack-page-bar img.tk-logo")?.getAttribute("src")).toBe(image);
@@ -120,7 +120,7 @@ it("puts the token's small logo beside the back arrow of a Pack's own screen", a
 });
 
 it("keeps the shelf's back row free of the logo: the token bar already shows it", async () => {
-  await open(`?token=${mint}`);
+  await open("");
   expect(host.querySelectorAll("img.tk-logo")).toHaveLength(1);
   expect(host.querySelector(".tk-token img.tk-logo")).toBeTruthy();
 });

@@ -328,35 +328,29 @@ function Shelf({
   const { pack } = shelf;
   const source = params.get("source") === "button" ? "button" : undefined;
   // On a Pack's own screen the address keeps saying so, with or without a checkout riding along.
-  const screen = details ? "&details=1" : "";
   const checkout = useTokenCheckout({
     mint,
     code: pack?.code ?? "",
     community: page && { page, source: source ?? "page" },
     session: params.get("session") ?? undefined,
     place: {
-      resumeAt: (id) => window.history.replaceState(null, "", path(pack?.code, id) + screen),
+      resumeAt: (id) => window.history.replaceState(null, "", path(pack?.code, id, details)),
       land: (id, card) => {
         // The page under the Card goes back to the plain shelf; the Card's screen offers the checkout's choices.
         window.history.replaceState(null, "", path(pack?.code, null));
         router.push(cardCheckoutPath(card, id));
       },
       resume: (id, card) => router.replace(cardCheckoutPath(card, id)),
-      drop: () =>
-        window.history.replaceState(
-          null,
-          "",
-          mintPath(mint, params.get("pack") ?? undefined, { source }) + screen,
-        ),
+      drop: () => window.history.replaceState(null, "", path(params.get("pack") ?? undefined, null, details)),
       from: pressedPack,
       art: seal,
     },
   });
   /** The shelf's address; its checkout rides along, so a reload resumes it. */
-  const path = (code?: string, session: string | null | undefined = checkout.id) =>
-    mintPath(mint, code, { source, session: session ?? undefined });
+  const path = (code?: string, session: string | null | undefined = checkout.id, showDetails = false) =>
+    mintPath(mint, code, { source, session: session ?? undefined, details: showDetails });
   const choose = (code?: string) => window.history.replaceState(null, "", path(code));
-  const open = (code: string) => `${path(code, null)}&details=1`;
+  const open = (code: string) => path(code, null, true);
   const stuck = checkout.stuck;
   const rip = (
     <>

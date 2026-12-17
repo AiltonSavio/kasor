@@ -1,6 +1,8 @@
 // @ts-check
+
 import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
+import { mintPath } from "../src/lib/routes.ts";
 
 /**
  * Every Player screen `check-tab-return.mjs` comes back to, by its page file under `src/app`. `path` builds the address
@@ -10,12 +12,12 @@ import { join, relative } from "node:path";
 /** @type {{page:string,name:string,path:(world:{mint:string,code:string,checkout:string})=>string}[]} */
 export const TAB_RETURN_SCREENS = [
   { page: "page.tsx", name: "home", path: () => "/" },
-  { page: "tokens/[mint]/page.tsx", name: "token page", path: (w) => `/tokens/${w.mint}` },
+  { page: "tokens/[mint]/page.tsx", name: "token page", path: (w) => mintPath(w.mint) },
   { page: "packs/[code]/page.tsx", name: "a Pack's screen", path: (w) => `/packs/${w.code}` },
   { page: "cards/[card]/page.tsx", name: "Card", path: (w) => w.checkout },
   { page: "cards/page.tsx", name: "Your Cards", path: () => "/cards" },
   { page: "token-pack/preview/page.tsx", name: "creator entry", path: () => "/token-pack/preview" },
-  { page: "token-pack/pages/page.tsx", name: "Your tokens", path: () => "/token-pack/pages" },
+  { page: "token-pack/pages/page.tsx", name: "Your communities", path: () => "/token-pack/pages" },
   { page: "tokens/page.tsx", name: "token finder", path: () => "/tokens" },
   {
     page: "packs/[code]/pack-or-pump/page.tsx",

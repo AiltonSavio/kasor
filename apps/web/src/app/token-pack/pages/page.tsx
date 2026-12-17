@@ -9,7 +9,7 @@ import { CREATOR_PAGES, HOME } from "@/lib/routes";
 import type { Owned } from "@/lib/tokenPack/community";
 import { Draft } from "../preview/Editor";
 import "./pages.css";
-/** Your tokens belong to a wallet: with none connected, the screen sends you home. */
+/** Your communities lists pages for the connected wallet. Without one, the screen sends you home. */
 export default function Pages() {
   const { wallet, restoring } = useWallet();
   const router = useRouter();

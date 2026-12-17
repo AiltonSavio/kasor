@@ -76,6 +76,7 @@ describe("the developer page's Markdown, for people and coding agents", () => {
     );
     expect(await llmsRoute(from("devnet.kasor.app")).text()).toBe(llmsTxt(SITE));
     expect(llmsTxt(SITE)).toContain(`[Pack checkout](${SITE}/developers/checkout.md)`);
+    expect(llmsTxt(SITE)).toContain(`[Your communities](${SITE}/token-pack/pages)`);
   });
 });
 
@@ -232,6 +233,7 @@ describe("the developer page", () => {
       GUIDE.share,
     );
     expect(fit?.textContent).toContain("on a $25 Pack");
+    expect(host.textContent).toContain(`${SITE}/tokens/MINT`);
     expect(host.querySelector(".dev-credit a")?.textContent).toBe("Data powered by");
     expect(host.querySelector('.dev-credit img[alt="CoinGecko API"]')).not.toBeNull();
     expect([...host.querySelectorAll("button")].map((b) => b.textContent)).not.toContain("Copy page");

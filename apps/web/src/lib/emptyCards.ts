@@ -1,5 +1,5 @@
 import type { CardOrigin } from "./checkout/session";
-import { HOME, tokenPath } from "./routes";
+import { HOME, mintPath } from "./routes";
 import type { ShelfTokens } from "./yoursShelves";
 
 export type EmptyCardsInvite = {
@@ -22,5 +22,5 @@ export function emptyCardsInvite({
   const heading = heldBefore > 0 ? "No Cards in the vault" : "Your first Card goes here";
   const last = origins?.find((o) => o.token !== null)?.token;
   const known = last !== undefined && last !== null && tokens[last]?.name !== undefined;
-  return { heading, action: { label: "Open a Pack", href: known ? tokenPath(last) : HOME } };
+  return { heading, action: { label: "Open a Pack", href: known ? mintPath(last) : HOME } };
 }

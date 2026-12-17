@@ -4,7 +4,7 @@ import { mintPath, mintProblem } from "@/lib/tokenPack/mintPath";
 const bonk = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 
 it("takes the token page with its Pack and an unpaid checkout this tab opened", () => {
-  expect(mintPath(bonk, "pokemon_25")).toBe(`/?token=${bonk}&pack=pokemon_25`);
+  expect(mintPath(bonk, "pokemon_25")).toBe(`/tokens/${bonk}?pack=pokemon_25`);
   expect(mintProblem({ token: bonk, pack: "pokemon_25" })).toBeUndefined();
   expect(mintProblem({ token: bonk, pack: "pokemon_25", session: "a".repeat(32) })).toBeUndefined();
 });

@@ -16,7 +16,7 @@ import { formatUsdc } from "@/lib/money";
 import { formatRange, type Pack } from "@/lib/packs";
 import { cardRarity, TIERS, tierStyle } from "@/lib/rarity";
 import type { Receipt } from "@/lib/receipts";
-import { tokenPath } from "@/lib/routes";
+import { mintPath } from "@/lib/routes";
 import { SALES_PAUSED } from "@/lib/salePaused";
 import { BackToCards } from "./BackToCards";
 import { Button } from "./Button";
@@ -149,7 +149,7 @@ export function OwnedScreen({
 
         <div className="card-page-body owned-body">
           {token ? (
-            <Link className="owned-origin" href={tokenPath(token.mint)}>
+            <Link className="owned-origin" href={mintPath(token.mint)}>
               {token.image ? (
                 // biome-ignore lint/performance/noImgElement: a CoinGecko picture from an allowed host, shown small
                 <img className="owned-origin-mark" src={token.image} alt="" width={32} height={32} />

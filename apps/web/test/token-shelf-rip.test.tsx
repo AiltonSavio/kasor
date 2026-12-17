@@ -113,7 +113,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = document.createElement("div");
   document.body.appendChild(host);
-  window.history.replaceState(null, "", `/?token=${mint}&pack=${code}`);
+  window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}`);
   wallet = ben;
   balance = 40_000_000n;
   balanceRead = Promise.resolve();
@@ -179,7 +179,7 @@ afterEach(() => {
 });
 
 it("retries a failed catalogue on Pack details and only reports a missing Pack after a successful read", async () => {
-  window.history.replaceState(null, "", `/?token=${mint}&pack=onepiece_50&details=1`);
+  window.history.replaceState(null, "", `/tokens/${mint}?pack=onepiece_50&details=1`);
   const request = fetch;
   let unavailable = true;
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
@@ -218,7 +218,7 @@ it("opens Connect from Rip without a wallet and stays on the token page", async 
   expect(host.querySelector("a.rip")).toBeNull();
   expect(opens).toEqual([]);
   expect(router.push).not.toHaveBeenCalled();
-  expect(window.location.pathname).toBe("/");
+  expect(window.location.pathname).toBe(`/tokens/${mint}`);
 });
 
 it("keeps the path, seal and retry button after a failed payment", async () => {
@@ -231,7 +231,7 @@ it("keeps the path, seal and retry button after a failed payment", async () => {
   await click("Rip · $");
   await wait(() => host.textContent.includes("Pack payment failed."));
   expect(opens).toEqual([{ wallet: ben.address, destination: mint, source: "direct" }]);
-  expect(window.location.pathname).toBe("/");
+  expect(window.location.pathname).toBe(`/tokens/${mint}`);
   expect(new URLSearchParams(window.location.search).get("session")).toBe(id);
   expect(new URLSearchParams(window.location.search).get("pack")).toBe(code);
   // The opening scene draws the same Pack: the token's logo and ticker, the plain seal if the logo cannot be drawn.
@@ -260,7 +260,7 @@ it("lands on the Card's screen with the checkout once the Card is delivered and 
   );
   expect(rip.deliver).toHaveBeenCalledWith(reveal, expect.any(Function));
   expect(router.push).toHaveBeenCalledWith(`/cards/${card}?session=${id}`);
-  expect(window.location.search).toBe(`?token=${mint}&pack=${code}`);
+  expect(window.location.search).toBe(`?pack=${code}`);
 });
 
 it.each([
@@ -270,7 +270,7 @@ it.each([
   "waits on the token page for a %s checkout in the address, then lands on its Card",
   async (_, change, stage) => {
     const card = { address: "Card1111111111111111111111111111111111111111", name: "Otter", imageUrl: null };
-    window.history.replaceState(null, "", `/?token=${mint}&pack=${code}&session=${id}`);
+    window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}&session=${id}`);
     checkoutSecrets.keep(id, "secret");
     stored = { ...opened(), ...change } as PublicSessionView;
     rip.deliver.mockImplementation((_: unknown, open: () => void) => open());
@@ -298,7 +298,7 @@ it.each([
 );
 
 it("closes the wait and lets go of a checkout that timed out before its Pack was paid", async () => {
-  window.history.replaceState(null, "", `/?token=${mint}&pack=${code}&session=${id}`);
+  window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}&session=${id}`);
   checkoutSecrets.keep(id, "secret");
   stored = { ...opened(), confirming: { code } };
   await mount();
@@ -444,7 +444,7 @@ it.each(["revealed", "kept", "sold"] as const)(
   "resumes the exact Card address for %s and records finalized proceeds before navigation",
   async (state) => {
     const card = { address: "Card1111111111111111111111111111111111111111", name: "Otter", imageUrl: null };
-    window.history.replaceState(null, "", `/?token=${mint}&pack=${code}&session=${id}`);
+    window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}&session=${id}`);
     checkoutSecrets.keep(id, "secret");
     stored = {
       ...opened(),
@@ -463,7 +463,7 @@ it.each(["revealed", "kept", "sold"] as const)(
   },
 );
 it.each(["kept", "wrong wallet", "no secret"])("cleans the exact shelf address for %s", async (reason) => {
-  window.history.replaceState(null, "", `/?token=${mint}&pack=${code}&session=${id}`);
+  window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}&session=${id}`);
   if (reason !== "no secret") checkoutSecrets.keep(id, "secret");
   stored = {
     ...opened(),
@@ -472,6 +472,6 @@ it.each(["kept", "wrong wallet", "no secret"])("cleans the exact shelf address f
   };
   await mount();
   await wait(() => !window.location.search.includes("session="));
-  expect(window.location.search).toBe(`?token=${mint}&pack=${code}`);
+  expect(window.location.search).toBe(`?pack=${code}`);
   expect(router.replace).not.toHaveBeenCalled();
 });

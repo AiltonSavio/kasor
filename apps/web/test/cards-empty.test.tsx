@@ -10,7 +10,7 @@ import { newDataClient } from "@/lib/data/client";
 import { purchasesRead } from "@/lib/data/purchases";
 import { tokenTickerRead } from "@/lib/data/tokenTicker";
 import { recordSold } from "@/lib/history";
-import { CARDS, HOME, tokenPath } from "@/lib/routes";
+import { CARDS, HOME, mintPath } from "@/lib/routes";
 import { PUNCH, SOLD_FOX } from "./fixtures/yours-token";
 import { withData } from "./helpers/dataRoot";
 
@@ -104,7 +104,7 @@ it("leads back to the token she last ripped without naming it", () => {
     });
   });
   const action = host.querySelector(".vault-empty a.primary");
-  expect(action?.getAttribute("href")).toBe(tokenPath(PUNCH));
+  expect(action?.getAttribute("href")).toBe(mintPath(PUNCH));
   expect(action?.querySelector(".token-mark")).toBeNull();
   expect(action?.textContent).toBe("Open a Pack");
 });

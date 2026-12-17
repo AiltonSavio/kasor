@@ -131,9 +131,29 @@ it("uses the public host and copies the full canonical link in fixtures", async 
   root.client.setQueryData(pageListKey("ben"), { pages: [{ id: "a", mint, title: "Bonk", live: true }] });
   const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
   await act(async () => root.render(<MyPages fixture open={() => {}} />));
-  expect(host.querySelector("li a")?.textContent).toBe("kasor.app/?token=DezX…B263");
+  expect(host.querySelector("li a")?.textContent).toBe("kasor.app/tokens/DezX…B263");
   await act(async () => host.querySelector<HTMLButtonElement>("li button")?.click());
-  expect(write).toHaveBeenCalledWith(`https://kasor.app/?token=${mint}`);
+  expect(write).toHaveBeenCalledWith(`https://kasor.app/tokens/${mint}`);
+  write.mockRestore();
+  await act(async () => root.unmount());
+});
+
+it("copies the owner's plain link and an attributed button for the same mint", async () => {
+  const { Creator } = await import("@/components/tokens/Creator");
+  const root = createRoot(host);
+  const page: Owned = { id: "id", revision: 1, live: true, draft: { ...draft, packs: ["a"] } };
+  const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  await act(async () =>
+    root.render(
+      <Creator saved={page} draft={page.draft} approved invalid={false} canPublish onSaved={() => {}} />,
+    ),
+  );
+  const href = `${window.location.origin}/tokens/mint`;
+  expect(host.querySelector(".creator-tools a")?.getAttribute("href")).toBe(href);
+  for (const button of host.querySelectorAll<HTMLButtonElement>("#studio-inputs .creator-tools button"))
+    await act(async () => button.click());
+  expect(write).toHaveBeenCalledWith(href);
+  expect(write).toHaveBeenCalledWith(expect.stringContaining(`href="${href}?source=button"`));
   write.mockRestore();
   await act(async () => root.unmount());
 });
