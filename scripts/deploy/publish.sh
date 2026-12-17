@@ -80,13 +80,7 @@ current=$(scripts/cloudflare.sh "$site" upload 2>/dev/null)
 echo "phase worker_upload $((SECONDS-started))s"
 echo "Preflight and switch origin"
 contacted=true
-# An upload that stalls fails in receive, before the server installs or changes anything, so it is sent once more.
-reply=$(remote deploy < "$DEPLOY_DIR/origin.tar.gz") || {
-  grep -q '^phase receive ' "$DEPLOY_DIR/remote-log" || exit 1
-  if grep -q '^phase install ' "$DEPLOY_DIR/remote-log"; then exit 1; fi
-  echo "Upload stalled. Sending the release again."
-  reply=$(remote deploy < "$DEPLOY_DIR/origin.tar.gz")
-}
+reply=$(remote deploy < "$DEPLOY_DIR/origin.tar.gz")
 if [[ $reply =~ ^unchanged\ ([a-f0-9]{40})$ ]]; then
   commit=${BASH_REMATCH[1]}
   mode=unchanged
