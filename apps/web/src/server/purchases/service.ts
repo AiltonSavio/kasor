@@ -3,7 +3,7 @@ import { isAddress } from "@solana/kit";
 import type { Network } from "@/lib/config";
 import { OPEN_WINDOW_MS, type PackStuck, packStuck } from "@/lib/packWait";
 import { checkDelivery } from "./delivery";
-import { findOrigin, type ProofRpc, proveExpiry } from "./expiryProof";
+import { findOrigin, type ProofRpc, proveExpiry, searchOrigin } from "./expiryProof";
 import {
   checkIssuedPack,
   checkPackMessage,
@@ -103,6 +103,7 @@ const CANDIDATE_RECHECK_MS = 60_000;
 const PROOF_RETRY_MS = 30_000;
 const PROOF_RETRY_MAX_MS = 10 * 60_000;
 const ORIGIN_RETRY_MS = 5000;
+const ORIGIN_TURN_MS = 5000;
 const FRESH_MS = 3 * 60_000;
 const ROWS_A_DAY_ALERT = 10_000;
 const URGENT_AFTER_MS = OPEN_WINDOW_MS - 30 * 60_000;
@@ -213,6 +214,8 @@ export function createPurchaseService(deps: PurchaseDeps) {
   const opening = { ids: new Set<string>(), fresh: 0, older: 0 };
   const alerted = new Set<string>();
   const originTried = new Map<string, number>();
+  /** Where each unfinished origin search resumes. Kept in memory, so a restart searches from the top. */
+  const originResume = new Map<string, { slot: number; failed: boolean }>();
   /** How long each incomplete proof last waited. Kept in memory, so a restart starts every purchase again at `PROOF_RETRY_MS`. */
   const proofWait = new Map<string, number>();
   let oldCursor = 0;
@@ -220,6 +223,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
   let idleReadAt = Number.NEGATIVE_INFINITY;
   let oldPageAt = 0;
   let proving = false;
+  let searching = false;
 
   const alertOnce = (event: string, id: string, detail: Record<string, unknown> = {}) => {
     const key = `${event}:${id}`;
@@ -751,27 +755,52 @@ export function createPurchaseService(deps: PurchaseDeps) {
     }
   }
 
+  /**
+   * Looks for the origin block of one accepted payment whose origin is not recorded yet, in its own lane so a slow
+   * search never holds up a due proof. A turn ends after `ORIGIN_TURN_MS` or at a failed read, and the next resumes
+   * where it stopped: at once after the deadline, `ORIGIN_RETRY_MS` later after a failure. The purchase that has waited
+   * longest since its last turn, or since it was accepted, goes next.
+   */
+  async function tickOrigin(): Promise<void> {
+    if (searching || deps.proverOff) return;
+    searching = true;
+    try {
+      const [primary] = chain.proofRpcs();
+      const needing = store.needingOrigin();
+      const ids = new Set(needing.map((p) => p.id));
+      for (const map of [originTried, originResume])
+        for (const id of map.keys()) if (!ids.has(id)) map.delete(id);
+      if (!primary) return;
+      const at = now();
+      const waitedSince = (p: Purchase) => originTried.get(p.id) ?? p.acceptedAt ?? 0;
+      const [p] = needing
+        .filter(
+          (p) =>
+            p.blockhash &&
+            p.hintSlot !== null &&
+            (originResume.get(p.id)?.failed === false ||
+              at - (originTried.get(p.id) ?? 0) >= ORIGIN_RETRY_MS),
+        )
+        .sort((a, b) => waitedSince(a) - waitedSince(b));
+      if (!p?.blockhash || p.hintSlot === null) return;
+      const result = await searchOrigin(primary, p.blockhash, p.hintSlot, {
+        resumeAt: originResume.get(p.id)?.slot,
+        stop: () => now() - at >= ORIGIN_TURN_MS,
+      });
+      originTried.set(p.id, now());
+      if ("resumeAt" in result) originResume.set(p.id, { slot: result.resumeAt, failed: result.failed });
+      else originResume.delete(p.id);
+      if ("found" in result) store.setOrigin(p.id, result.found, now());
+    } finally {
+      searching = false;
+    }
+  }
+
   async function tickProof(): Promise<void> {
     if (proving || deps.proverOff) return;
     proving = true;
     try {
       const rpcs = chain.proofRpcs();
-      const at = now();
-      const [primary] = rpcs;
-      if (primary) {
-        const waiting = store
-          .needingOrigin()
-          .filter(
-            (p) => p.blockhash && p.hintSlot !== null && at - (originTried.get(p.id) ?? 0) >= ORIGIN_RETRY_MS,
-          )
-          .sort((a, b) => (originTried.get(a.id) ?? 0) - (originTried.get(b.id) ?? 0));
-        for (const p of waiting.slice(0, 1)) {
-          if (!p.blockhash || p.hintSlot === null) continue;
-          const slot = await findOrigin(primary, p.blockhash, p.hintSlot);
-          originTried.set(p.id, now());
-          if (slot !== undefined) store.setOrigin(p.id, slot, now());
-        }
-      }
       const [due] = store.dueProof(now());
       if (!due?.signature || !due.blockhash) return;
       const payment = {
@@ -1075,6 +1104,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
     tickForward,
     tickChain,
     tickOpen,
+    tickOrigin,
     tickProof,
     tickHousekeeping,
     list(wallet: string, before: { deliveredAt: number; id: string } | undefined) {
