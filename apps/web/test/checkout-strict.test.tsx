@@ -159,15 +159,7 @@ it.each(["pay", "input", "wait", "resume", "drop"] as const)("StrictMode shelf %
       resume: ["resume pack otter"],
       drop: ["drop"],
       pay: ["address pack", ...delivery],
-      input: [
-        "address pack",
-        "sheet 25000000 false",
-        "read",
-        "sign input",
-        "send input",
-        "read",
-        ...delivery,
-      ],
+      input: ["address pack", "sheet 25000000", "read", "sign input", "send input", "read", ...delivery],
     }[move],
   );
   expect(f.requests).toEqual(

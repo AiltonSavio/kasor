@@ -1,6 +1,7 @@
 import { shortAddress } from "../accountMenu";
 import { type AppIssue, CheckoutRefused, type checkoutApi } from "../checkout/api";
 import { checkoutError, type OfferedPack } from "../checkout/offer";
+import { CHANGED } from "../checkout/payment";
 import type { SellFor } from "../checkout/sellFor";
 import type { WindowSession } from "../checkout/session";
 import { SalePriceChanged } from "../errorWords";
@@ -26,7 +27,8 @@ export type AppPorts = {
   leave?: (s?: WindowSession) => void;
   tell: (s?: WindowSession, failed?: string) => void;
   select: (id: string) => void;
-  rip: (session: WindowSession, pack: OfferedPack["pack"]) => Promise<void>;
+  /** `check` runs again just before the wallet is asked: it throws unless the Pack is still the one pressed. */
+  rip: (session: WindowSession, pack: OfferedPack["pack"], check: () => Promise<void>) => Promise<void>;
   report: (
     session: WindowSession,
     buyback: bigint,
@@ -467,11 +469,15 @@ export function openAppCheckout(ports: AppPorts) {
         }
       }),
     skipReview: () => change({ reviewing: false }),
-    pay: (pack: OfferedPack["pack"]) =>
+    /** The Pack on screen is no longer the one a payment was started for. */
+    packChanged: () => change({ notice: CHANGED }),
+    /** `check` throws unless the Pack is still offered as the Player saw it: asked before a hold and before signing. */
+    pay: (pack: OfferedPack["pack"], check: () => Promise<void> = async () => {}) =>
       move("paying", async (s) => {
+        await check();
         if (s.look.reveal === "review") change({ reviewing: true });
         try {
-          await ports.rip(s, pack);
+          await ports.rip(s, pack, check);
         } catch (error) {
           change({ reviewing: false });
           if (walletDeclined(error)) {

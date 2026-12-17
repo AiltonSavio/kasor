@@ -11,6 +11,7 @@ import { sellCard } from "../flow";
 import { browserStore, recordSaleFacts, recordSold, soldRecord } from "../history";
 import { swapsOn } from "../tokenSwap";
 import type { AppWallet } from "../wallet/types";
+import { answering } from "../wallet/wait";
 
 type Stop = () => void;
 export type CheckoutPorts = {
@@ -181,7 +182,8 @@ export function walletVisit(wallet: AppWallet | undefined) {
         }),
       async signTransaction(transaction: Uint8Array) {
         requireWallet();
-        const signed = await wallet.signTransaction(transaction);
+        // An approval always ends, so no step of the checkout waits on a wallet for good.
+        const signed = await answering(wallet).signTransaction(transaction);
         requireWallet();
         return signed;
       },

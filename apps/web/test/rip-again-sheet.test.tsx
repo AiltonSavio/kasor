@@ -118,7 +118,13 @@ describe("Rip again on the Borrow sheet", () => {
       expect.objectContaining({
         kind: "pack",
         principal: usdc(25),
-        pack: { code: "pokemon_25", price: usdc(25), name: "Pokémon Meadow" },
+        // The Pack as the sheet showed it rides along: the purchase server holds it on no other terms.
+        pack: {
+          code: "pokemon_25",
+          price: usdc(25),
+          name: "Pokémon Meadow",
+          offer: "pokemon_25|25|0.85|common:1:0:25",
+        },
       }),
     );
   });

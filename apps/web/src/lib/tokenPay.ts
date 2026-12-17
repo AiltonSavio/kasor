@@ -4,11 +4,20 @@ import { definitelyNotLanded, NotSent } from "./chain";
 import { phoneWalletFailureWords, walletDeclined } from "./rpcRetry";
 import { type SwapQuote, SwapRefused } from "./tokenSwap";
 import { cashtag } from "./tokenTicker";
+import { ApprovalUnanswered } from "./wallet/wait";
 
 export const SWAP_FAILED =
   "The swap did not go through. Nothing was paid and your tokens are still in your wallet.";
 export const SWAP_UNKNOWN =
   "We could not confirm the swap yet. No pack was bought. Check your USDC before trying again.";
+
+export const SWAP_SLOW = "The swap could not be prepared in time. Nothing was paid. Try again.";
+
+/**
+ * How long the sheet waits on its own steps before the buyer may leave: the reads and the quote before her wallet is
+ * asked, and the swap's confirmation, which is past the life of its blockhash.
+ */
+export const SHEET_WAIT = { preparingMs: 30_000, confirmingMs: 120_000 };
 
 export const SEAT_OPEN_UNKNOWN =
   "We could not confirm the swap yet. No split was opened. Check your USDC before trying again.";
@@ -51,6 +60,8 @@ export async function sendSwap(
     signed = await deps.sign(swap.transaction);
   } catch (error) {
     if (walletDeclined(error)) return { kind: "declined" };
+    // Nothing was sent, but only her wallet can say what it did with the request: a state she leaves, not a retry.
+    if (error instanceof ApprovalUnanswered) return { kind: "unknown", words: error.message };
     return { kind: "failed", words: phoneWalletFailureWords(error) ?? SWAP_FAILED };
   }
   deps.onStep?.("confirming");

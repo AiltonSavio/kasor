@@ -63,10 +63,15 @@ describe("ripping another pack with a Card's Loan", () => {
   it("rips the pack at its price once the Draw has landed, names the Loan that paid for it, and hands back the second Card", async () => {
     const d = deps();
     expect(await afterDraw(d)).toEqual({ ok: true, placed: { ripped: SECOND } });
-    expect(d.rip).toHaveBeenCalledWith(wallet, { code: "onepiece_25", price: 25 }, expect.any(Function), {
-      fundedBy: REF,
-      onPurchase: expect.any(Function),
-    });
+    expect(d.rip).toHaveBeenCalledWith(
+      wallet,
+      { code: "onepiece_25", price: 25, offer: "as shown" },
+      expect.any(Function),
+      {
+        fundedBy: REF,
+        onPurchase: expect.any(Function),
+      },
+    );
   });
 
   it("before the Deposit, stops a wallet that cannot add the rest of the pack's price", async () => {

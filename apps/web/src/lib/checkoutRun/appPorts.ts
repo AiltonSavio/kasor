@@ -8,7 +8,8 @@ import { NETWORK } from "../config";
 import { keepRevealPrice } from "../data/cards";
 import { checkoutSessionRead, readSessionNow } from "../data/checkout";
 import { walletChanged } from "../data/client";
-import { prepareCardSale, ripPack, submitSigned } from "../flow";
+import { packListRead } from "../data/packs";
+import { PackChanged, prepareCardSale, ripPack, submitSigned } from "../flow";
 import { packOffer } from "../packs";
 import { swapsOn } from "../tokenSwap";
 import type { AppWallet } from "../wallet/types";
@@ -78,7 +79,7 @@ export function appPorts(
         submit: submitSigned,
       };
     },
-    async rip(s, pack) {
+    async rip(s, pack, check) {
       const wallet = requireWallet();
       const look = checkoutScene(s.look, s.app);
       const rip = ripper.begin(pack, {
@@ -92,7 +93,14 @@ export function appPorts(
       });
       try {
         const offer = { code: pack.code, price: pack.price, offer: packOffer(pack) };
-        const reveal = await ripPack(wallet, offer, rip.setStage, {
+        const signer = {
+          ...wallet,
+          async signTransaction(transaction: Uint8Array) {
+            await check();
+            return wallet.signTransaction(transaction);
+          },
+        };
+        const reveal = await ripPack(signer, offer, rip.setStage, {
           onCard: (c) => rip.expect(c),
           checkout: { id: s.id, kind: "app" },
         });
@@ -112,6 +120,8 @@ export function appPorts(
         rip.deliver(reveal, () => undefined);
       } catch (error) {
         rip.fail();
+        // The window shows the Pack as it is now, so the Player reviews what she is refused on.
+        if (error instanceof PackChanged) void data.invalidateQueries({ queryKey: packListRead().queryKey });
         throw error;
       } finally {
         cache.changed(wallet.address);

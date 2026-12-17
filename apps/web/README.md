@@ -270,6 +270,23 @@ held. A swap that fails, expires or is declined pays nothing (`swapThenRip` in `
 confirmation is lost may have landed, so no payment follows and the Player is told to check their USDC. If the swap lands
 and the Pack payment does not, the USDC stays in the wallet and Rip pays with it.
 
+What a payment is held to, on the token page and in an App's checkout window alike:
+
+- **The Pack as it was shown.** One press of Rip is one payment attempt (`RipAttempt` in `src/lib/checkoutRun/ripAttempt.ts`)
+  that keeps the Pack as it was on screen and the wallet that pressed. `packOffer` (`src/lib/packs.ts`) is what a buyer is
+  shown of a Pack as one string: price, each tier's odds and value range, the buyback share; stock counts are left out. The
+  page compares it with a fresh read before the swap and again before the wallet is asked, and the purchase server gives
+  a hold only when the reservation's `offer` equals its own reading (`PACK_CHANGED`, beside `PRICE_CHANGED`). A changed
+  Pack ends the attempt and says so; the page then shows the Pack as it is now.
+- **USDC already held.** When a fresh balance read covers the price, Rip pays from it: no swap is offered for money the
+  wallet holds, as after a swap whose Pack payment did not follow.
+- **A wallet that never answers.** The checkout's wallet is wrapped by `answering` (`src/lib/wallet/wait.ts`): an approval
+  ends with the wallet's answer or, 20 seconds after the buyer is back on the tab from a phone's wallet app, or three
+  minutes in any case, with "Your wallet did not answer". The page sends only what a wallet hands back, so nothing was
+  sent, and a signature that comes later is dropped. The sheet's own steps are bounded too (`SHEET_WAIT` in
+  `src/lib/tokenPay.ts`): a swap not prepared in 30 seconds paid nothing, and one not confirmed in two minutes reads as
+  unconfirmed, with its record still following the signature that was sent. Each ends on a screen with Close.
+
 Payment fixtures at `/dev/screens/token-pay-<state>` (`loading`, `no-funds`, `short-usdc`, `list`, `refused`,
 `none`, `quoting`, `quote`, `thin`, `approving`, `failed`, `unknown`, `error`), from `test/fixtures/token-pay.ts`.
 
