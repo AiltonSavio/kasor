@@ -11,6 +11,7 @@ import type { PurchaseService } from "./service";
 
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_SALE_DIAGNOSTICS = 200;
+const MAX_TRANSACTION_BYTES = 1232;
 const SALE_MS = 3_600_000;
 const ID = /^[0-9a-f]{32}$/;
 
@@ -168,6 +169,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
       const hash = messageHashOf(bytes);
       issuedSales.set(hash, at);
 
+      if (bytes.length > MAX_TRANSACTION_BYTES) return;
       const trace = saleTrace(bytes);
       if (!trace) return;
       diagnostics.delete(hash);
@@ -175,7 +177,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
         const oldest = diagnostics.keys().next();
         if (!oldest.done) diagnostics.delete(oldest.value);
       }
-      diagnostics.set(hash, { issuedAt: at, serialized, trace });
+      diagnostics.set(hash, { issuedAt: at, serialized: Buffer.from(bytes).toString("base64"), trace });
     } catch {}
   }
 
