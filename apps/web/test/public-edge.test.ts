@@ -20,7 +20,7 @@ it.each([
   ["no questions", Response.json({ available: true, questions: [], stock })],
 ])("does not store split prices for %s", async (_, answer) => {
   const cache = { match: async () => undefined, put: vi.fn() };
-  const response = await fromEdge(splitRequest, async () => answer, cache, vi.fn());
+  const response = await fromEdge(splitRequest, async () => answer, cache, vi.fn(), "mainnet");
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect(cache.put).not.toHaveBeenCalled();
 });
@@ -36,7 +36,7 @@ it("shares split prices for 60 seconds even with just one offered question", asy
   };
   const jobs: Promise<unknown>[] = [];
   const read = vi.fn(async () => Response.json({ available: true, questions: questions.slice(0, 1), stock }));
-  const visit = () => fromEdge(splitRequest, read, cache, (work) => jobs.push(work));
+  const visit = () => fromEdge(splitRequest, read, cache, (work) => jobs.push(work), "mainnet");
   expect((await visit()).headers.get("cache-control")).toContain("s-maxage=60");
   await Promise.all(jobs);
   expect((await visit()).status).toBe(200);
@@ -57,7 +57,13 @@ it("retains the shared lifetime on a hit while requiring browsers to revalidate"
     },
   );
   const read = vi.fn();
-  const response = await fromEdge(request, read, { match: async () => stored, put: vi.fn() }, vi.fn());
+  const response = await fromEdge(
+    request,
+    read,
+    { match: async () => stored, put: vi.fn() },
+    vi.fn(),
+    "mainnet",
+  );
   expect(response.headers.get("cache-control")).toBe(
     "public, max-age=0, s-maxage=52, stale-while-revalidate=1",
   );
@@ -89,7 +95,8 @@ describe("a copy that names its refresh point", () => {
     return {
       cache,
       jobs,
-      visit: (read: () => Promise<Response>) => fromEdge(request, read, cache, (work) => jobs.push(work)),
+      visit: (read: () => Promise<Response>) =>
+        fromEdge(request, read, cache, (work) => jobs.push(work), "mainnet"),
     };
   }
   afterEach(() => vi.restoreAllMocks());
@@ -129,4 +136,30 @@ describe("a copy that names its refresh point", () => {
     expect(cache.put).not.toHaveBeenCalled();
     expect(await (await visit(async () => copy({}, 0))).json()).toEqual({ packs: ["old"] });
   });
+});
+
+it("keeps each network's copy apart, as kasor.app moves between the devnet and mainnet Workers", async () => {
+  const stored = new Map<string, Response>();
+  const cache: Pick<Cache, "match" | "put"> = {
+    match: async (key) => stored.get(new Request(key).url)?.clone(),
+    put: async (key, value) => {
+      stored.set(new Request(key).url, value);
+    },
+  };
+  const request = new Request("https://kasor.test/api/packs");
+  const shared = { headers: { "cache-control": "public, max-age=0, s-maxage=60" } };
+  const jobs: Promise<unknown>[] = [];
+  const visit = (network: "devnet" | "mainnet", packs: string[]) =>
+    fromEdge(
+      request,
+      async () => Response.json({ packs }, shared),
+      cache,
+      (work) => jobs.push(work),
+      network,
+    );
+  await visit("devnet", ["devnet"]);
+  await Promise.all(jobs);
+  expect(await (await visit("mainnet", ["mainnet"])).json()).toEqual({ packs: ["mainnet"] });
+  await Promise.all(jobs);
+  expect(await (await visit("devnet", ["unread"])).json()).toEqual({ packs: ["devnet"] });
 });

@@ -109,8 +109,12 @@ export default {
         return app.fetch(forwarded, env, ctx);
       },
       shared: (forwarded, read) =>
-        fromEdge(forwarded, read, (caches as CacheStorage & { default: Cache }).default, (work) =>
-          ctx.waitUntil(work),
+        fromEdge(
+          forwarded,
+          read,
+          (caches as CacheStorage & { default: Cache }).default,
+          (work) => ctx.waitUntil(work),
+          network,
         ),
       ...(origin
         ? {

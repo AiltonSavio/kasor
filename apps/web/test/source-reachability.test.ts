@@ -145,7 +145,7 @@ it("every source file is reachable from a live entry or kept for a named reason"
     }
   }
 
-  const live = new Set(["worker/index.ts", "worker/apex.ts", "src/instrumentation.ts", "public/sw.js"]);
+  const live = new Set(["worker/index.ts", "src/instrumentation.ts", "public/sw.js"]);
   for (const file of files) {
     if (!file.startsWith(dev) && route.test(file)) live.add(file);
   }

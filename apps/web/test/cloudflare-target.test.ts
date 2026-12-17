@@ -59,7 +59,8 @@ it("keeps beta on devnet with its own Worker, secrets and storage", () => {
   expect(beta.assets).toEqual(devnet.assets);
   expect(beta.version_metadata.binding).toBe("WORKER_VERSION");
   expect(beta.vpc_services[0].service_id).toBe("01a28133-f728-7b63-8b7b-006ef6ff7642");
-  expect(beta.routes[0].pattern).toBe("beta.kasor.app");
+  // A deploy would replace the Worker's custom domains: beta.kasor.app stays attached, scripts/deploy/apex.sh moves the rest.
+  expect([beta.routes, mainnet.routes]).toEqual([undefined, undefined]);
   expect(mainnet.vpc_services[0].service_id).toBe("01a2814b-2513-7740-bf0d-4964ebc401ba");
   writeFileSync(join(dir, "wrangler.jsonc"), config.replaceAll("kasor-beta", "kasor-devnet"));
   expect(run("beta", "deploy").status).not.toBe(0);

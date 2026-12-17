@@ -39,8 +39,8 @@
       "name": "kasor-beta",
       "workers_dev": false,
       "preview_urls": false,
-      // kasor.app and www.kasor.app are in no site's routes: `scripts/deploy/apex.sh` alone moves them between Workers.
-      "routes": [{ "pattern": "beta.kasor.app", "custom_domain": true }],
+      // No routes here or in mainnet: `wrangler deploy` would replace the Worker's whole set of custom domains. beta.kasor.app
+      // stays attached, and `scripts/deploy/apex.sh` alone moves kasor.app and www.kasor.app between the two Workers.
       "version_metadata": { "binding": "WORKER_VERSION" },
       "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
       "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "kasor-beta" }],

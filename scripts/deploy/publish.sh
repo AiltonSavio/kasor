@@ -32,11 +32,11 @@ worker() {
   scripts/cloudflare.sh "$site" "$1" >/dev/null 2>&1
 }
 # Mainnet is checked where it is served: kasor.app once the apex switch gave it the address, its workers.dev one before.
-address=beta
-if [[ $site == mainnet ]]; then
-  owner=$("$here/apex.sh" owner) || { echo "cannot read which Worker holds kasor.app" >&2; exit 1; }
-  if [[ $owner == kasor ]]; then address=apex; else address=preview; fi
-fi
+where() {
+  if [[ $site == beta ]]; then echo beta; return; fi
+  case $("$here/apex.sh" owner) in kasor) echo apex ;; kasor-beta) echo preview ;; *) return 1 ;; esac
+}
+address=$(where) || { echo "kasor.app is not on one known Worker" >&2; exit 1; }
 worker scan || { echo "Worker scan failed" >&2; exit 1; }
 previous=$(version)
 echo "Previous Worker $previous"
@@ -91,6 +91,7 @@ fi
 upload=true
 timeout 90 "$WRANGLER_BIN" versions deploy "$current@100%" --env "$site" --yes >/dev/null 2>&1
 echo "Check public site"
+[[ $(where) == "$address" ]] || { echo "kasor.app moved during the deploy" >&2; exit 1; }
 remote check "$current" "$address"
 echo "Accept origin"
 remote finish

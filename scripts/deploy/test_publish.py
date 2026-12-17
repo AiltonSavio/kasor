@@ -41,7 +41,12 @@ fi
 '''),
                 (root / "curl", '''
 [[ $FAIL != owner ]] || exit 22
-printf '{"success":true,"result":[{"hostname":"kasor.app","service":"%s"}]}' "$OWNER"
+# The owner moves to kasor after the first lookups when FAIL=moved, as an apex switch during the deploy would.
+if [[ $FAIL == moved ]] && (( $(cat "$DEPLOY_DIR/lookups" 2>/dev/null || echo 0) >= 1 )); then OWNER=kasor; fi
+[[ $* != *"hostname=www.kasor.app"* ]] || echo $(( $(cat "$DEPLOY_DIR/lookups" 2>/dev/null || echo 0) + 1 )) > "$DEPLOY_DIR/lookups"
+host=${!#}
+host=${host##*hostname=}
+printf '{"success":true,"result":[{"hostname":"%s","service":"%s"}]}' "$host" "$OWNER"
 '''),
                 (root / "wrangler", '''
 if [[ $* == *"deployments status"* ]]; then
@@ -66,9 +71,9 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
                                         "UPDATE_SETTINGS": settings, "ORIGIN_SSH_HOST": "example.org",
                                         "ORIGIN_SSH_KEY": "fake", "ORIGIN_SSH_KNOWN_HOSTS": "fake",
                                         "CLOUDFLARE_API_TOKEN": "fake", "CLOUDFLARE_ACCOUNT_ID": "fake"})
-            if failure == "owner":
+            if failure in ("owner", "unknown"):
                 self.assertEqual(result.returncode, 1)
-                self.assertIn("cannot read which Worker holds kasor.app", result.stderr)
+                self.assertIn("kasor.app is not on one known Worker", result.stderr)
                 return (root / "log").read_text() if (root / "log").exists() else ""
             failed = failure not in ("", "outage", "unchanged")
             self.assertEqual(result.returncode, int(failed or failure == "outage"), result.stderr)
@@ -141,8 +146,15 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
         for owner, address in [("kasor-beta", "preview"), ("kasor", "apex")]:
             log = self.execute(site="mainnet", owner=owner)
             self.assertRegex(log, rf" check mainnet a{{40}} {NEW} {address}\n")
-        self.assertIn(f" check beta a{'a' * 39} {NEW} beta\n", self.execute(owner="kasor"))
-        self.assertEqual(self.execute("owner", site="mainnet"), "")
+        self.assertIn(f" check beta {'a' * 40} {NEW} beta\n", self.execute(owner="kasor"))
+        for failure, owner in [("owner", "kasor"), ("unknown", "kasor-apex")]:
+            self.assertEqual(self.execute(failure, site="mainnet", owner=owner), "")
+
+    def test_an_apex_switch_during_the_deploy_restores_both(self):
+        log = self.execute("moved", site="mainnet")
+        self.assertNotIn(" check mainnet ", log)
+        self.assertIn(" rollback mainnet ", log)
+        self.assertIn(f"versions deploy {OLD}@100% --env mainnet", log)
 
     def test_success(self):
         log = self.execute()

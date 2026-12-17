@@ -386,20 +386,26 @@ Push to `main` for **mainnet** (Worker `kasor`, environment `production`). The i
 devnet.kasor.app sandbox and Solana programs stay outside this workflow.
 
 **kasor.app and www.kasor.app** belong to one Worker at a time, and only
-[the apex switch](../../scripts/deploy/apex.sh) moves them: no site's `routes` in `wrangler.jsonc` name them,
-because `wrangler deploy` and `wrangler triggers deploy` replace a Worker's whole set of custom domains.
-Run it from the repository root with the deployment token's two variables set:
+[the apex switch](../../scripts/deploy/apex.sh) moves them. Neither `env.beta` nor `env.mainnet` in `wrangler.jsonc`
+has `routes`, because `wrangler deploy` and `wrangler triggers deploy` replace a Worker's whole set of custom
+domains: beta.kasor.app stays attached to `kasor-beta` on its own, and a test fails if any Wrangler config names the
+apex or gives either site a custom domain. Run the switch from the repository root with the deployment token's two
+variables set, and not while a deploy job runs:
 
 ```bash
-scripts/deploy/apex.sh owner     # which Worker holds kasor.app
+scripts/deploy/apex.sh owner     # kasor or kasor-beta; fails if the two addresses are split or on another Worker
 scripts/deploy/apex.sh mainnet   # go live: both addresses to `kasor`
-scripts/deploy/apex.sh beta      # the undo: both back to `kasor-beta` (devnet); beta.kasor.app never moves
+scripts/deploy/apex.sh beta      # the undo: both back to `kasor-beta` (devnet), which keeps beta.kasor.app
 ```
 
-It refuses to move the addresses to a Worker whose own address (kasor.kasor.workers.dev, beta.kasor.app) does not
-answer with its network, then waits until both addresses answer with that Worker's network and version. If it
-stops partway, it says so; run `apex.sh beta`. A mainnet deploy checks kasor.app while `kasor` holds it and
-its workers.dev address otherwise, so after an undo the next push to `main` needs no other change.
+Before it moves anything, the Worker's own address (kasor.kasor.workers.dev, beta.kasor.app) must answer a malformed
+Pack request with a 400 that names its network, its Worker version and the commit of the origin behind it. After the
+move it checks that all of the Worker's addresses are attached to it, then waits until kasor.app gives that same
+answer and www.kasor.app redirects to kasor.app from the same Worker. If it stops partway, it says so: check
+`apex.sh owner`, then run `apex.sh beta`. A mainnet deploy checks kasor.app while `kasor` holds it and its
+workers.dev address otherwise, and rolls back if the owner changes before its check, so after an undo the next push
+to `main` needs no other change. The public edge cache keys every entry by network, so neither Worker answers from
+the other's copies after a move.
 
 [Deploy website](../../.github/workflows/deploy.yml) installs the workspace, lints, checks types, tests
 and builds in a job with no deployment environment or secrets. Public inputs in
@@ -452,7 +458,7 @@ on records, keep those records and fix forward.
 Before stopping the old service, the publisher runs `wrangler versions upload` without moving traffic.
 The receiver installs with Corepack pnpm 10.24.0 and `--ignore-scripts` and tests migrations, the
 catalogue and payment readiness on copies. Each automatic site needs an existing Worker and no pending
-Durable Object migration. Apply route changes separately with `wrangler triggers deploy` (never kasor.app: see the apex switch above).
+Durable Object migration. Custom domains are not part of a deploy: see the apex switch above.
 
 The pause covers drain, stopped snapshot, symlink switch, held startup and probes, one
 `versions deploy` call, public verification and the enabled restart. The hold keeps a failed release

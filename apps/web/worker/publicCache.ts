@@ -17,9 +17,13 @@ export async function fromEdge(
   read: () => Promise<Response>,
   cache: Pick<Cache, "match" | "put">,
   later: (work: Promise<unknown>) => void,
+  network: "devnet" | "mainnet",
 ) {
   // Public JSON has no header variants. A request for RSC or a visitor-specific representation never fills this key.
-  const key = new Request(request.url);
+  // The zone's cache outlives a move of kasor.app between the devnet and mainnet Workers, so the key names the network.
+  const url = new URL(request.url);
+  url.searchParams.set("kasor-network", network);
+  const key = new Request(url);
   const hit = await cache.match(key);
   if (hit) {
     // Cache API hits can inherit the zone's four-hour browser TTL. Keep their edge TTL and Age.
