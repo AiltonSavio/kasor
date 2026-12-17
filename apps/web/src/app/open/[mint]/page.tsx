@@ -1,0 +1,48 @@
+import { headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+import { WalletChoices } from "@/components/WalletChoices";
+import { parseEntrance } from "@/lib/entrance";
+import { mintPath, mintProblem } from "@/lib/tokenPack/mintPath";
+import { isPhone } from "@/lib/walletLink";
+
+import { WalletRedirect } from "./WalletRedirect";
+
+export const metadata = { robots: { index: false } };
+
+type Props = {
+  params: Promise<{ mint: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+export default async function Page({ params, searchParams }: Props) {
+  const [{ mint }, query] = await Promise.all([params, searchParams]);
+  if (query.token !== undefined || mintProblem({ ...query, token: mint })) notFound();
+
+  const pack = typeof query.pack === "string" ? query.pack : undefined;
+  const path = mintPath(mint, pack, {
+    entrance: parseEntrance(query.entrance),
+    details: Boolean(pack),
+    ref: typeof query.ref === "string" ? query.ref : undefined,
+  });
+  const head = await headers();
+  const userAgent = head.get("user-agent");
+  if (userAgent && !isPhone(userAgent)) redirect(path);
+
+  const origin = walletOrigin(head.get("x-forwarded-host") ?? head.get("host"));
+  return (
+    <>
+      {userAgent && <WalletRedirect path={path} />}
+      <WalletChoices origin={origin} path={path} />
+    </>
+  );
+}
+
+const hosts = new Set(["kasor.app", "www.kasor.app", "beta.kasor.app", "devnet.kasor.app"]);
+
+function walletOrigin(host: string | null) {
+  if (process.env.NEXT_PUBLIC_SITE_URL) return new URL(process.env.NEXT_PUBLIC_SITE_URL).origin;
+  if (host && hosts.has(host)) return `https://${host}`;
+  if (process.env.NODE_ENV === "development" && host && /^localhost(:[0-9]{1,5})?$/.test(host))
+    return `https://${host}`;
+  return "https://kasor.app";
+}

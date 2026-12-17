@@ -11,6 +11,7 @@ import { NETWORK } from "@/lib/config";
 import { usePublicPage } from "@/lib/data/community";
 import { usePackList } from "@/lib/data/packs";
 import { canRetryTokenRead, logoAccentRead, mintIdentityRead, TokenReadError } from "@/lib/data/tokenPacks";
+import { parseEntrance } from "@/lib/entrance";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { accentFor, type Pack } from "@/lib/packs";
 import { cardCheckoutPath, HOME } from "@/lib/routes";
@@ -47,6 +48,8 @@ import "./mint-store.css";
 /** The shelf's Pack on a phone is 70% of its case, sized by the screen's height (`mint-store.css`); wider screens keep the carousel's own size. */
 const SHELF_PACK_SIZES =
   "(max-width: 800px) min(52vw, max(99px, calc((100svh - 485px) * 0.483))), min(41.44vw, clamp(99px, calc((100svh - 480px) * 0.3864), 246px), 246px)";
+
+const MISSING_PACK = "That Pack is no longer on this page.";
 
 export function MintStore({ mint }: { mint: string }) {
   const read = useQuery(mintIdentityRead(mint));
@@ -113,7 +116,7 @@ export function MintStore({ mint }: { mint: string }) {
               mint={mint}
             />
           ) : (
-            <p>No Packs are on sale right now.</p>
+            <p>{params.get("pack") ? MISSING_PACK : "No Packs are on sale right now."}</p>
           )}
           <CoinGeckoLink />
         </>
@@ -323,8 +326,11 @@ function Shelf({
 }) {
   const params = useSearchParams();
   const router = useRouter();
-  const details = params.get("details") === "1";
-  const shelf = useShelf(packs, params.get("pack") ?? undefined, details);
+  const entrance = parseEntrance(params.get("entrance"));
+  const selected = params.get("pack") ?? undefined;
+  const missing = selected && !packs.some((pack) => pack.code === selected);
+  const details = params.get("details") === "1" && !missing;
+  const shelf = useShelf(packs, selected, details);
   const { pack } = shelf;
   const source = params.get("source") === "button" ? "button" : undefined;
   // On a Pack's own screen the address keeps saying so, with or without a checkout riding along.
@@ -348,7 +354,7 @@ function Shelf({
   });
   /** The shelf's address; its checkout rides along, so a reload resumes it. */
   const path = (code?: string, session: string | null | undefined = checkout.id, showDetails = false) =>
-    mintPath(mint, code, { source, session: session ?? undefined, details: showDetails });
+    mintPath(mint, code, { entrance, source, session: session ?? undefined, details: showDetails });
   const choose = (code?: string) => window.history.replaceState(null, "", path(code));
   const open = (code: string) => path(code, null, true);
   const stuck = checkout.stuck;
@@ -411,15 +417,18 @@ function Shelf({
       </>
     );
   return (
-    <TokenShelf
-      shelf={shelf}
-      seal={seal}
-      choose={choose}
-      open={open}
-      onOpen={(code) => router.push(open(code))}
-      rip={rip}
-      sheet={checkout.tokenPaySheet}
-    />
+    <>
+      {missing && <p role="status">{MISSING_PACK}</p>}
+      <TokenShelf
+        shelf={shelf}
+        seal={seal}
+        choose={choose}
+        open={open}
+        onOpen={(code) => router.push(open(code))}
+        rip={rip}
+        sheet={checkout.tokenPaySheet}
+      />
+    </>
   );
 }
 

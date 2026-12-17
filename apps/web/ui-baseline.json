@@ -13,6 +13,7 @@
   "clockRuns": "^split-(filling|refunded|buying)",
   "clock": "2026-11-27T12:00:00Z",
   "screens": [
+    { "name": "wallet-link", "path": "/dev/screens/wallet-link", "waitFor": ".actions a" },
     {
       "name": "your-pages",
       "path": "/dev/screens/your-pages",

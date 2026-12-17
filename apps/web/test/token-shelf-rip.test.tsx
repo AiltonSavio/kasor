@@ -187,7 +187,7 @@ it("retries a failed catalogue on Pack details and only reports a missing Pack a
   );
 
   const retry = "Retry loading Packs";
-  const missing = "This Pack is no longer on sale.";
+  const missing = "That Pack is no longer on this page.";
   vi.useFakeTimers();
   try {
     await mount();
@@ -222,6 +222,7 @@ it("opens Connect from Rip without a wallet and stays on the token page", async 
 });
 
 it("keeps the path, seal and retry button after a failed payment", async () => {
+  window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}&entrance=telegram`);
   ripped = async () => {
     throw new Error("Pack payment failed.");
   };
@@ -232,6 +233,7 @@ it("keeps the path, seal and retry button after a failed payment", async () => {
   await wait(() => host.textContent.includes("Pack payment failed."));
   expect(opens).toEqual([{ wallet: ben.address, destination: mint, source: "direct" }]);
   expect(window.location.pathname).toBe(`/tokens/${mint}`);
+  expect(new URLSearchParams(window.location.search).get("entrance")).toBe("telegram");
   expect(new URLSearchParams(window.location.search).get("session")).toBe(id);
   expect(new URLSearchParams(window.location.search).get("pack")).toBe(code);
   // The opening scene draws the same Pack: the token's logo and ticker, the plain seal if the logo cannot be drawn.
