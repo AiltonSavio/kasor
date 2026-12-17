@@ -1,6 +1,7 @@
 import type { CheckoutStore } from "../checkout/store";
 import type { PurchaseStore } from "../purchases/store";
 import { readAwardFacts } from "./facts";
+import { WAIT_MS } from "./judge";
 import type { SocialStore } from "./store";
 
 type Sources = {
@@ -15,6 +16,7 @@ type Sources = {
 };
 
 export function recorder({ social, purchases, binding, owner, card, alert, now, signal }: Sources) {
+  social.startup(purchases.lastEvent());
   const limit = 500;
   let liveTurn = false;
   return async () => {
@@ -23,7 +25,7 @@ export function recorder({ social, purchases, binding, owner, card, alert, now, 
     social.batch(() => {
       const last = purchases.lastEvent();
       const startCursor = state.start_cursor ?? last;
-      social.startup(last, last < state.cursor || startCursor > last);
+      if (last < state.cursor || startCursor > last) social.startup(last);
       if (last < state.cursor) {
         state.watermark = 0;
         state.sweep_end = null;
@@ -60,7 +62,7 @@ export function recorder({ social, purchases, binding, owner, card, alert, now, 
         let mint: string | null | undefined;
         let delivered: number | null | undefined;
         const defer = (reason: string, error?: unknown) => {
-          const expired = at - seen >= 86400000;
+          const expired = at >= seen + WAIT_MS;
           if (error) alert("scan-failed", { purchase, error: String(error) });
           if (expired && !alerted) alert(reason, { purchase });
           social.defer(purchase, at, expired, mint, reason, delivered);
@@ -91,9 +93,7 @@ export function recorder({ social, purchases, binding, owner, card, alert, now, 
       }
       social.finishScan();
     });
-    const stopped = new Set<string>();
-    const caughtUp = !!social.state().caught_up;
-    if (caughtUp) social.judge(at, alert, stopped);
+    social.judge(at, alert);
     // No network wait inside a transaction or before publishing the delivery.
     const results = await Promise.allSettled(
       social.unread(at).map(async (row) => {
@@ -107,7 +107,7 @@ export function recorder({ social, purchases, binding, owner, card, alert, now, 
           social.retryFacts(row.purchase, readAt, at);
           throw error;
         }
-        if (caughtUp) social.judge(readAt, alert, stopped);
+        social.judge(readAt, alert, at);
       }),
     );
     const failures = results.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));

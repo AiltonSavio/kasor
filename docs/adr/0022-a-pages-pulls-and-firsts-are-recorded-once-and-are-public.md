@@ -37,19 +37,19 @@ delivered purchase ids for a slow reconciliation.
 **The recorder** is one lane on the Node origin. It follows the purchase file's delivery events, and once an hour compares every
 delivered purchase against its Pulls, so a delivery written late or behind its cursor is still found. It resolves each to its token
 through the checkout's purchase binding, and writes the Pull. A purchase whose binding cannot be read is retried.
-An unresolved purchase holds up nobody until the recorder knows both its mint and its delivery time. It then
-holds up only later Pulls of that community, in delivery time order with ties broken by purchase id. A new
-unresolved purchase cannot keep an earlier Pull waiting. The wait ends a day after the recorder first saw the
-purchase. If it is still unreadable on retry, the recorder alerts the operator and keeps the purchase id and
-the reason it was left out. A late Pull can still land on a round number or beat the biggest pull. The delay
-can cost it a First, since it cannot take one already awarded.
+A purchase can hold up only a later Pull of the same community, in delivery time order with ties broken by
+purchase id, and only until 24 hours after the recorder first saw the purchase. That same instant stays with
+the purchase through a missing binding, a wait for Card facts and a failed judgment, so changing the reason
+for waiting never starts another day. A Pull also stops waiting for any earlier purchase 24 hours after
+the recorder first saw the waiting Pull.
 
 Each turn leaves room for overdue purchase retries. Of four Card reads, one place goes to a live retry and
 one to the oldest catch-up Pull due for a read. Retries go in order of when they fell due. Fresh reads and
 reads for display each get a place when waiting. If a scan or judgment fails, the recorder alerts the operator
-with the purchase id and waits before trying it again. A failed catch-up judgment stops that community for the
-turn. Later Pulls there wait for it just as they wait for missing facts. A day after the first failure the
-recorder records the exclusion and its reason and lets them through. Other communities carry on.
+with the purchase id and waits before trying it again. A failed catch-up judgment is set aside for the rest of
+the turn. Other communities carry on. Without a mint or delivery time a purchase holds up nobody. When the
+wait ends, the recorder keeps the purchase id, the time it first saw it and the reason for any exclusion.
+A late Pull can still land on a round number or beat the biggest pull, but cannot take a First already awarded.
 
 **Award facts.** A typed reader gives the facts a First may rest on, each either known or unknown: grade (a number,
 from a grading company on a fixed list), franchise (the Card's own category in its card record, not the Pack's: a Pack can hold other franchises), character (only for Pokémon, from the
@@ -89,12 +89,14 @@ many Packs to be first is otherwise allowed: a First is a purchase record, not a
 part.
 
 **Catch-up.** The recorder keeps the latest time it has seen and uses that time if the clock goes backwards.
-Each start is recorded separately from the original backfill boundary. The recorder saves the event it must
-reach and the last queued purchase that still needs its first lookup. A restart resumes that work without
-moving the finish farther away.
+Each start is recorded separately from the original backfill boundary. Every start sets the target to the
+last event in the purchase file at that instant. The recorder keeps its place in the event stream and in any
+unfinished sweep. No community starts judging until the recorder has finished that sweep and looked up every
+delivery through the target set at the latest start.
+A delivery can come in after the sweep has already passed its purchase.
 
-A Pull delivered before a start and still unjudged belongs to the first such start. In each community these
-Pulls go before live Pulls, in delivery time order with ties broken by purchase id. If Ben's Card record comes
+A Pull delivered before a start and still unjudged belongs to the first such start. Subject to the same 24-hour limit,
+these Pulls go before live Pulls in their community, in delivery time order with ties broken by purchase id. If Ben's Card record comes
 back first but Ana's Pack was delivered first, Ana goes first. A delivery up to ten minutes before that first
 start gets a notice. An older one does not. Later restarts cannot change that decision. A Pull delivered before
 the Terms said pulls are listed is shown without its wallet ("an early buyer"). It keeps its place and its
