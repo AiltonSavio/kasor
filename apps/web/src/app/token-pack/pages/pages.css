@@ -182,12 +182,13 @@
   text-align: center;
 }
 .tokens-empty-stage {
-  width: min(calc(100% + var(--gutter)), 370px);
+  max-width: calc(100% + var(--gutter));
   height: clamp(210px, calc(var(--screen-h) - 290px), 456px);
-  background: url("/vault/empty-token.webp") center / contain no-repeat;
+  aspect-ratio: 1122 / 1402;
+  background: url("/vault/empty-token.webp") center / cover no-repeat;
   mask-image:
-    linear-gradient(to right, transparent, #000 14%, #000 86%, transparent),
-    linear-gradient(to bottom, transparent, #000 6%, #000 82%, transparent);
+    linear-gradient(to right, transparent, #000 22%, #000 78%, transparent),
+    linear-gradient(to bottom, transparent, #000 14%, #000 80%, transparent);
   mask-composite: intersect;
   pointer-events: none;
 }
