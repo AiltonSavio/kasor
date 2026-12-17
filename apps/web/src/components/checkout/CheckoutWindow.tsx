@@ -16,7 +16,7 @@ import { sessionRefused } from "@/lib/checkout/api";
 import { inputPayment } from "@/lib/checkout/inputPayment";
 import { cardFacts, checkoutScene } from "@/lib/checkout/look";
 import { checkoutError, offeredPacks, packListShown } from "@/lib/checkout/offer";
-import { BALANCE_CHANGED, CHANGED, PREVIOUS_SWAP } from "@/lib/checkout/payment";
+import { BALANCE_CHANGED, CHANGED, NOT_ENOUGH_USDC, PREVIOUS_SWAP } from "@/lib/checkout/payment";
 import { type AppRun, openAppCheckout } from "@/lib/checkoutRun/app";
 import { appPorts } from "@/lib/checkoutRun/appPorts";
 import { type AppFacts, appScreen } from "@/lib/checkoutRun/appScreen";
@@ -208,12 +208,16 @@ export function CheckoutWindow() {
     if (!attempt.canPay) throw new Error(CHANGED);
     return balance;
   };
+  /** The Pack is still the one pressed and a fresh read of the wallet's USDC covers it. */
+  const covered = async (attempt: RipAttempt) => {
+    if ((await check(attempt)) < attempt.terms.price) throw new Error(NOT_ENOUGH_USDC);
+  };
   const payAttempt = async (attempt: RipAttempt) =>
     attempt.approvePack() &&
     now.current.run.pay(attempt.pack, {
-      before: async () => void (await check(attempt)),
+      before: () => covered(attempt),
       async after() {
-        await check(attempt);
+        await covered(attempt);
         attempt.paid();
       },
     });

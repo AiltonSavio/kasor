@@ -4,7 +4,13 @@ import { address } from "@solana/kit";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CheckoutWindow } from "@/components/checkout/CheckoutWindow";
-import { BALANCE_CHANGED, CHANGED, PREPARE_SLOW, PREPARE_WAIT } from "@/lib/checkout/payment";
+import {
+  BALANCE_CHANGED,
+  CHANGED,
+  NOT_ENOUGH_USDC,
+  PREPARE_SLOW,
+  PREPARE_WAIT,
+} from "@/lib/checkout/payment";
 import type { WindowSession } from "@/lib/checkout/session";
 import type { Pack } from "@/lib/packs";
 import { MOBILE_WALLET_NAME } from "@/lib/wallet/phone";
@@ -415,4 +421,16 @@ it("ends a Rip whose earlier swap could not be read in time, and Rip starts agai
   earlierSwap = "failed";
   await click("Rip · $25");
   await wait(() => !!button("$40.00"));
+});
+
+it("asks for no Pack payment when a fresh read shows less USDC than the window does", async () => {
+  balance = 25_000_000n;
+  await mount();
+  await wait(() => !!button("Rip · $25"));
+  // Ben spent $15 elsewhere: the window still shows $25.
+  balance = 10_000_000n;
+  await click("Rip · $25");
+  await wait(() => host.textContent.includes(NOT_ENOUGH_USDC));
+  expect(reserved).toEqual([]);
+  expect(sign).not.toHaveBeenCalled();
 });
