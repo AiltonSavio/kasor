@@ -89,6 +89,9 @@ describe("a mainnet build", () => {
     expect(asked).toBe(false);
     expect(html).not.toMatch(/borrow|Loan|Phoenix/);
     expect(html).toContain("What a token Pack is");
+    expect(html).toContain("page or address");
+    expect(html).toContain("wallet is shown in short form");
+    expect(html).toContain("listed on that page for good and may be posted in that community’s groups");
     expect(html).toContain("The buyback is a promise");
     expect(html).toMatch(/A creator('|&#x27;)s page can change/);
   });

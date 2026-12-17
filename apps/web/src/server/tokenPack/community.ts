@@ -546,5 +546,30 @@ export function openCommunity(deps: Deps) {
         return { id: row.id, owner: row.owner, mint: row.mint, title: draft.title, live: !!livePage(row) };
       },
     );
-  return { handle, published, current, owedOwner, pages, close: () => db.close() };
+  return {
+    handle,
+    published,
+    current,
+    owedOwner,
+    recordedOwner(id: string | undefined, mint: string, buyer: string): string | null | undefined {
+      const page = id ?? current(mint, true)?.id;
+      if (page !== undefined) {
+        const row = find(page);
+        return row?.mint === mint ? row.owner : undefined;
+      }
+      const owners = new Set(
+        db
+          .prepare("SELECT DISTINCT owner FROM pages WHERE network=? AND mint=? AND live IS NULL")
+          .all(network, mint)
+          .map((row) => String(row.owner)),
+      );
+      for (const claim of delegations(mint)) owners.add(claim.delegate);
+      // Several wallets can hold drafts. A buyer who is none of them is not the owner, whoever is.
+      if (owners.has(buyer)) return buyer;
+      if (owners.size > 1) return null;
+      return owners.values().next().value ?? null;
+    },
+    pages,
+    close: () => db.close(),
+  };
 }
