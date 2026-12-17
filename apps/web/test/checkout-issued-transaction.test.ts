@@ -406,6 +406,7 @@ it("refuses the same used signature for a combined sale and a report", async () 
   const signature = transactionSignature(Buffer.from(w.signed, "base64"));
   w.sold("ben", signature);
   expect(await w.accept()).toMatchObject({ code: "SALE_USED" });
+  expect(await w.accept()).toMatchObject({ code: "SALE_NOT_ISSUED" });
   expect(
     await w.lifecycle.report(
       async () => ({ s: w.current() }),

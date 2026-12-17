@@ -247,10 +247,22 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
     const validForSecs = remaining(i, height);
     if (expired(i, height, now()) || !(validForSecs >= (fresh ? 1 : REUSE_MIN_SECONDS))) return SWAP_EXPIRED;
     if (fresh) {
-      const stored = i.sale
-        ? store.issueSaleSwap(s, { ...i, sale: i.sale }, now())
-        : store.issueSwap(s, i, now());
+      const at = now();
+      const stored = i.sale ? store.issueSaleSwap(s, { ...i, sale: i.sale }, at) : store.issueSwap(s, i, at);
       if (!stored) return undefined;
+      const previous = s.issuedSwap;
+      if (previous && !expired(previous, height, at)) {
+        console.warn(
+          JSON.stringify({
+            level: "warn",
+            msg: "checkout-issue-replaced",
+            session: s.id,
+            kind: i.sale ? "sale" : "swap",
+            ageMs: at - previous.issuedAt,
+            pending: !!(s.pendingSale || s.pendingSwap),
+          }),
+        );
+      }
     } else if (store.get(s.id)?.revision !== s.revision) return undefined;
     return {
       transaction,
@@ -384,7 +396,20 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
       );
     if (entry.pending) return entry.pending;
     const issued = s.issuedSwap;
-    if (!issued || !!issued.sale !== entry.combined) return entry.notIssued;
+    if (!issued || !!issued.sale !== entry.combined) {
+      console.warn(
+        JSON.stringify({
+          level: "warn",
+          msg: "checkout-issue-absent",
+          code: entry.notIssued.code,
+          session: s.id,
+          ended: s.ended,
+          revision: s.revision,
+          stored: issued ? (issued.sale ? "sale" : "swap") : "none",
+        }),
+      );
+      return entry.notIssued;
+    }
     if (issued.messageHash !== proof.messageHash) {
       logMessageMismatch(entry.notIssued.code, s.id, issued.offer?.transaction, proof.bytes);
       return entry.notIssued;

@@ -318,3 +318,21 @@ it("does not submit a locally expired swap before asking for a new quote", async
   const quote = ["POST", "/api/checkout/sessions/pack/swap-quote", { secret: "secret" }];
   expect(posts).toEqual([quote, quote]);
 });
+
+it.each(["revealed", "kept"] as const)(
+  "session refresh during %s signing does not issue a second sale",
+  async (state) => {
+    const f = visit({ ...revealed, state });
+    const wallet = f.ports.wallet ?? expect.fail();
+    const sign = wallet.sign;
+    wallet.sign = async (bytes) => {
+      f.advance(10_000);
+      f.put({ ...revealed, state });
+      await f.run.sell(offer);
+      return sign(bytes);
+    };
+    await f.run.sell(offer);
+    expect(f.log).toEqual(["read", "owner", "sell-quote", "sign combined", "sell", "refresh"]);
+    f.leave();
+  },
+);
