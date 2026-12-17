@@ -117,7 +117,8 @@ stop_legacy() {
     legacy disable --now kasor-mainnet.service
     mark stopped
   fi
-  [[ $(legacy show kasor-mainnet.service -p ActiveState --value) == inactive ]]
+  # The legacy server ends a normal stop with status 143, which systemd records as failed.
+  [[ $(legacy show kasor-mainnet.service -p ActiveState --value) =~ ^(inactive|failed)$ ]]
   if [[ ! -f $stage/final-backup ]]; then
     phase=final-backup
     as_account kasor "$old/bin/kasor-backup" "$old/state/mainnet" >/dev/null 2>&1
@@ -129,6 +130,17 @@ stop_legacy() {
     legacy stop kasor-backup@mainnet.service
     mark timer-disabled
   fi
+}
+
+seed_checkout() {
+  # A site from before token pages has neither checkout file. The server makes each as an empty database on
+  # its first start; making the same pair here lets every later step keep demanding all four record files.
+  local file
+  if [[ -e $1/checkout.sqlite || -e $1/checkout.sqlite.pages ]]; then return; fi
+  for file in checkout.sqlite checkout.sqlite.pages; do
+    as_account kasor python3 -c \
+      'import sqlite3, sys; db = sqlite3.connect(sys.argv[1]); db.execute("pragma journal_mode=wal"); db.close()' "$1/$file"
+  done
 }
 
 import_records() {
@@ -146,7 +158,8 @@ import_records() {
     done
   done
   as_site mkdir -p "$state/backup"
-  for entry in "$src/backup"/purchases-"$network"-*.sqlite "$src/backup/accepted.jsonl"; do
+  # The legacy mainnet account keeps its checked copies in purchase-backups.
+  for entry in "$src"/{backup,purchase-backups}/purchases-"$network"-*.sqlite "$src/backup/accepted.jsonl"; do
     if [[ -f $entry ]]; then
       [[ ! -L $entry ]]
       put 600 "$state/backup/${entry##*/}" < "$entry"
@@ -303,6 +316,8 @@ run_plan() {
     if [[ $site == mainnet ]]; then
       src=$old/state/mainnet
       if [[ ! -f $stage/stopped ]]; then
+        phase=seed-checkout
+        seed_checkout "$src"
         phase=baseline-preflight
         preflight
       fi

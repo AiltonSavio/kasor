@@ -435,6 +435,9 @@ owned by the unit's MainPID. The coordinator must confirm that same destination 
 record the observed host and port in the site's root-only bootstrap file `vpc-target` (one line,
 `127.0.0.1:3216` for beta or `127.0.0.1:3217` for mainnet). `--check` checks this local record.
 No other login accounts may run services on the host.
+A deploy never updates `~/bin/origin-receive.py` or the user units: root installed them from the reviewed
+checkout. After a change to either, copy the file into place as the site's account (mode 700) from a
+reviewed checkout, then run `--check`.
 Provision beta and drill rollback before authorizing mainnet. Each site owns a private Unix account,
 restricted SSH key, user units, R2 credentials, records and a release link at `~/SITE/kasor`.
 The system tunnel runs as cloudflared with access only to its own credentials and configuration.
@@ -450,6 +453,8 @@ value to new through the settings dispatch, verify a purchase probe through the 
 on the origin, restart and check again. Never put the pair into Worker settings. A 403 is not retried.
 
 Mainnet setup first starts the baseline held on copied records and checks the authenticated listener.
+A legacy site from before token pages has no `checkout.sqlite` pair; setup creates both empty in the
+legacy state first, exactly as the server would on its first start, so every later step finds four files.
 The legacy account stays available for recovery until a separate `server-setup.sh mainnet --archive`.
 For a failed cutover use `server-setup.sh mainnet --undo` only while the legacy state is authoritative.
 Stop the new service and reconcile all activity first if activation began. The script requires a
