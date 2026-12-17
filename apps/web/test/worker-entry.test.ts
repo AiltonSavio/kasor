@@ -243,7 +243,7 @@ it("returns a held answer before rendering a shared token link or its preview", 
     expect(reply.status).toBe(503);
     expect((await reply.json()).code).toBe("ORIGIN_HELD");
     expect(seen).toEqual([]);
-    expect(waits).toEqual(Array(19).fill(1000));
+    expect(waits).toEqual(Array(39).fill(1000));
   }
 });
 
