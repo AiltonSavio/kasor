@@ -218,7 +218,10 @@ def copy_for_test(state, network, dest, *, allow_flat=False):
             source = state / file
         if file == FILES[0]:
             # The live WAL owner excludes even readers. Use its checked backup.
-            source = max((state / "backup").glob(f"purchases-{network}-*.sqlite"))
+            folder = state / "backup"
+            if allow_flat and not folder.exists():
+                folder = state / "purchase-backups"  # the legacy mainnet account's name for it
+            source = max(folder.glob(f"purchases-{network}-*.sqlite"))
             require(time.time() - source.stat().st_mtime < 1800)
         require(source.is_file() and not source.is_symlink())
         with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as db, \
