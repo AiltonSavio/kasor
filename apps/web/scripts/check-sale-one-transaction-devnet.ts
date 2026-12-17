@@ -316,6 +316,7 @@ type Answer = {
   code?: string;
   error?: string;
   secret?: string;
+  approvalId?: string;
   transaction?: string;
   quote?: Record<string, string | number>;
   session?: Record<string, unknown> & { id?: string; state?: string; salePending?: string };
@@ -374,6 +375,7 @@ try {
   );
   const sell = await call("POST", `/${id}/sell`, {
     secret,
+    approvalId: quoted.body.approvalId,
     signedTransaction: Buffer.from(signed).toString("base64"),
   });
   check(

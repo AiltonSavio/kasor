@@ -15,7 +15,7 @@ import { PRICE_RENEWED, SALE_DECLINED, SWAP_DECLINED, SWAP_NOT_LANDED } from "./
 export type AppPorts = {
   server: Pick<
     typeof checkoutApi,
-    "sellQuote" | "sendSale" | "sold" | "swapQuote" | "sendSwap" | "continueInto" | "keep"
+    "cancelApproval" | "sellQuote" | "sendSale" | "sold" | "swapQuote" | "sendSwap" | "continueInto" | "keep"
   >;
   cache: RunCache<WindowSession>;
   clock: Pick<CheckoutPorts["clock"], "now">;
@@ -136,6 +136,7 @@ export function openAppCheckout(ports: AppPorts) {
               notice: undefined,
             }
           : {}),
+        ...(session?.approval && !state().quote && !state().busy ? { notice: undefined } : {}),
         ...(old?.swapPending && !session?.swapPending && !session?.swap && !session?.swapUnverified
           ? { notice: SWAP_NOT_LANDED }
           : {}),
@@ -239,6 +240,7 @@ export function openAppCheckout(ports: AppPorts) {
     });
     let renewed = state().expired;
     let sending = false;
+    let unused: string | undefined;
     try {
       if (sale && prepared && shown !== undefined) {
         const plain = prepared;
@@ -249,12 +251,22 @@ export function openAppCheckout(ports: AppPorts) {
         return;
       }
       if (quote && quote.action === action && samePurchase(quote.session, s) && clock.now() < quote.expires) {
-        if (sale && shown !== undefined && quote.quote.inAmount < shown)
+        if (sale && shown !== undefined && quote.quote.inAmount < shown) {
+          unused = quote.approvalId;
           throw new SalePriceChanged(quote.quote.inAmount);
-        const sent = await submitIssued(wallet, quote.transaction, current, (signed) => {
-          sending = true;
-          return sale ? server.sendSale(s.id, signed) : server.sendSwap(s.id, signed);
-        });
+        }
+        const sent = await submitIssued(
+          wallet,
+          quote.transaction,
+          current,
+          (signed) => {
+            sending = true;
+            return sale
+              ? server.sendSale(s.id, signed, quote.approvalId)
+              : server.sendSwap(s.id, signed, quote.approvalId);
+          },
+          () => server.cancelApproval(s.id, quote.approvalId),
+        );
         if (sent) await core.publish(sent);
         change({ quote: undefined });
         return;
@@ -265,16 +277,20 @@ export function openAppCheckout(ports: AppPorts) {
       const ask = async () => {
         const issue = await saleIssue(() => server.sellQuote(s.id, choice));
         if (!issue || issue.sellFor === choice || !current()) return issue;
+        await server.cancelApproval(s.id, issue.approvalId);
         const retry = await server.sellQuote(s.id, choice);
+        unused = retry.approvalId;
         if (retry.sellFor !== choice) throw Error("The sale changed. Check the amount and try again.");
         return retry;
       };
       let issued = sale ? await ask() : await server.swapQuote(s.id);
+      unused = issued?.approvalId;
       if (!current()) return;
       if (!issued && choice === "token") {
         choice = "usdc";
         change({ twoApprovals: true });
         issued = await ask();
+        unused = issued?.approvalId;
       }
       if (!current()) return;
       if (!issued) {
@@ -310,6 +326,7 @@ export function openAppCheckout(ports: AppPorts) {
           expires: clock.now() + issued.quote.validForSecs * 1000,
         },
       });
+      unused = undefined;
     } catch (error) {
       if (error instanceof SalePriceChanged && current()) change({ revisedPrice: error.offered });
       change({
@@ -318,7 +335,10 @@ export function openAppCheckout(ports: AppPorts) {
         notice: walletDeclined(error) ? (sale ? SALE_DECLINED : SWAP_DECLINED) : refusal(error),
       });
       if (sending) await reconcile();
+      else if ((error instanceof CheckoutRefused && error.code === "APPROVAL_PENDING") || quote)
+        await Promise.resolve(cache.refresh()).catch(() => undefined);
     } finally {
+      if (unused) await server.cancelApproval(s.id, unused).catch(() => undefined);
       change({ busy: undefined });
       if (sending) cache.changed(wallet.address);
       observe();
@@ -421,9 +441,11 @@ export function openAppCheckout(ports: AppPorts) {
       s.state !== (busy === "keeping" ? "revealed" : "opened")
     )
       return false;
+    const held = state().quote;
     prepared = undefined;
     change({ busy, notice: undefined, quote: undefined, plainRefund: undefined });
     try {
+      if (held && busy === "keeping") await server.cancelApproval(s.id, held.approvalId);
       await work(s);
       return true;
     } catch (error) {

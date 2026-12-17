@@ -13,7 +13,11 @@ it("signs only the combined transaction and waits for the server's receipt", asy
   expect(f.requests).toEqual([
     ["GET", "/api/checkout/sessions/pack"],
     ["POST", "/api/checkout/sessions/pack/sell-quote", { secret: "secret" }],
-    ["POST", "/api/checkout/sessions/pack/sell", { secret: "secret", signedTransaction: "Cg==" }],
+    [
+      "POST",
+      "/api/checkout/sessions/pack/sell",
+      { secret: "secret", approvalId: "approval", signedTransaction: "Cg==" },
+    ],
     ["GET", "/api/checkout/sessions/pack"],
   ]);
 });
@@ -57,7 +61,11 @@ it("reports a fallback sale before submitting and approves the swap once on fina
     ],
     ["GET", "/api/checkout/sessions/pack"],
     ["POST", "/api/checkout/sessions/pack/swap-quote", { secret: "secret" }],
-    ["POST", "/api/checkout/sessions/pack/swap", { secret: "secret", signedTransaction: "DA==" }],
+    [
+      "POST",
+      "/api/checkout/sessions/pack/swap",
+      { secret: "secret", approvalId: "approval", signedTransaction: "DA==" },
+    ],
   ]);
 });
 it("resumes a pending signature without signing again, and leaves the swap for a fresh tap", async () => {
@@ -81,6 +89,13 @@ it("keeps the Card on wallet refusal", async () => {
   await f.run.sell(offer);
   expect(f.run.state().notice).toBe("You declined in your wallet. You still hold the Card.");
   expect(f.log).toEqual(["read", "owner", "sell-quote", "refresh"]);
+  expect(f.requests).toContainEqual([
+    "POST",
+    "/api/checkout/sessions/pack/cancel-approval",
+    { secret: "secret", approvalId: "approval" },
+  ]);
+  await f.run.sell(offer);
+  expect(f.log.filter((entry) => entry === "sell-quote")).toHaveLength(2);
 });
 it("a short combined quote needs a second tap", async () => {
   const f = visit();
@@ -120,7 +135,7 @@ it.each([
     expect(f.log.filter((x) => x.endsWith("-quote"))).toEqual([asked]);
   },
 );
-it("keeps a declined swap available without asking twice", async () => {
+it("cancels a declined swap without asking twice", async () => {
   const f = visit();
   f.two();
   await f.run.sell(offer);
@@ -128,8 +143,13 @@ it("keeps a declined swap available without asking twice", async () => {
   f.put(sold);
   await settle();
   expect(f.run.state().notice).toBe("You declined in your wallet. Your USDC is still in it.");
-  expect(f.run.state().quote).toBeDefined();
-  expect(f.log.slice(7)).toEqual(["swap-quote"]);
+  expect(f.run.state().quote).toBeUndefined();
+  expect(f.requests).toContainEqual([
+    "POST",
+    "/api/checkout/sessions/pack/cancel-approval",
+    { secret: "secret", approvalId: "approval" },
+  ]);
+  expect(f.log.slice(7)).toEqual(["swap-quote", "refresh"]);
 });
 it("expires a quote and asks again only on request", async () => {
   const f = visit(sold);
@@ -265,6 +285,7 @@ function recordSalePosts(initial: typeof revealed, refusal?: string) {
     if (path.endsWith("-quote"))
       return Response.json({
         session: initial,
+        approvalId: "approval",
         transaction: btoa("tx"),
         quote: {
           inAmount: String(offer.buyback),
@@ -281,7 +302,7 @@ function recordSalePosts(initial: typeof revealed, refusal?: string) {
 }
 
 const sellQuotePost = ["POST", "/api/checkout/sessions/pack/sell-quote", { secret: "secret" }];
-const signedBody = { secret: "secret", signedTransaction: "fg==" };
+const signedBody = { secret: "secret", approvalId: "approval", signedTransaction: "fg==" };
 it("posts only a second quote and its signed sale after a short price", async () => {
   const { run, posts } = recordSalePosts(revealed);
   const higher = { ...offer, about: { ...offer.about, amount: 180_000_000_000n } };
@@ -290,7 +311,7 @@ it("posts only a second quote and its signed sale after a short price", async ()
   await run.sell(higher);
   expect(posts).toEqual([
     sellQuotePost,
-    sellQuotePost,
+    ["POST", "/api/checkout/sessions/pack/sell-quote", { secret: "secret", approvalId: "approval" }],
     ["POST", "/api/checkout/sessions/pack/sell", signedBody],
   ]);
 });

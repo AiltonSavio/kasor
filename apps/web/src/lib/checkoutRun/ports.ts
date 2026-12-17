@@ -17,7 +17,15 @@ export type CheckoutPorts = {
   swapsLive: boolean;
   server: Pick<
     typeof tokenCheckoutApi,
-    "open" | "keep" | "keepUsdc" | "sellQuote" | "sendSale" | "sold" | "swapQuote" | "sendSwap"
+    | "open"
+    | "keep"
+    | "keepUsdc"
+    | "cancelApproval"
+    | "sellQuote"
+    | "sendSale"
+    | "sold"
+    | "swapQuote"
+    | "sendSwap"
   >;
   wallet?: {
     recover: (id: string) => Promise<{ secret: string }>;

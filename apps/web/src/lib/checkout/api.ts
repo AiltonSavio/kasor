@@ -12,6 +12,7 @@ type Answer<Q = DepositQuote> = {
   code?: string;
   solNeedLamports?: number;
   transaction?: string;
+  approvalId?: string;
   sellFor?: "token" | "usdc";
 };
 
@@ -70,12 +71,14 @@ export const checkoutApi = {
     if (a.status !== 200 || !a.quote) throw new CheckoutRefused(a.error ?? "", a.status, a.code);
     return a.quote;
   },
-  sellQuote: async (id: string, sellFor: "token" | "usdc") => appIssue(id, "sell-quote", { sellFor }),
-  swapQuote: async (id: string) => appIssue(id, "swap-quote", {}),
-  sendSale: async (id: string, signed: Uint8Array) =>
-    sessionOf(await call(`/${id}/sell`, { signedTransaction: base64Of(signed) }), id),
-  sendSwap: async (id: string, signed: Uint8Array) =>
-    sessionOf(await call(`/${id}/swap`, { signedTransaction: base64Of(signed) }), id),
+  sellQuote: async (id: string, sellFor: "token" | "usdc", approvalId?: string) =>
+    appIssue(id, "sell-quote", { sellFor, approvalId }),
+  cancelApproval: async (id: string, approvalId: string) => cancel(id, approvalId),
+  swapQuote: async (id: string, approvalId?: string) => appIssue(id, "swap-quote", { approvalId }),
+  sendSale: async (id: string, signed: Uint8Array, approvalId: string) =>
+    sessionOf(await call(`/${id}/sell`, { approvalId, signedTransaction: base64Of(signed) }), id),
+  sendSwap: async (id: string, signed: Uint8Array, approvalId: string) =>
+    sessionOf(await call(`/${id}/swap`, { approvalId, signedTransaction: base64Of(signed) }), id),
   waiting: async (id: string, wallet: string) => {
     const a = await call(`/${id}/waiting?wallet=${encodeURIComponent(wallet)}`);
     if (a.status !== 200 || !a.waiting) throw new CheckoutRefused(a.error ?? "", a.status, a.code);
@@ -85,6 +88,7 @@ export const checkoutApi = {
 
 /** A swap Kasor issued for a sold token checkout: the transaction to sign and its terms, in base units. */
 export type IssuedSwap<S = PublicSessionView> = {
+  approvalId: string;
   transaction: Uint8Array;
   quote: {
     inAmount: bigint;
@@ -104,6 +108,7 @@ type PublicAnswer = {
   sessions?: PublicSessionView[];
   secret?: string;
   transaction?: string;
+  approvalId?: string;
   quote?: Record<string, string | number>;
   error?: string;
   code?: string;
@@ -162,16 +167,17 @@ export const tokenCheckoutApi = {
   keep: async (id: string, secret: string) => publicOf(await publicCall(`/${id}/keep`, { secret })),
   keepUsdc: async (id: string, secret: string) => publicOf(await publicCall(`/${id}/keep-usdc`, { secret })),
   /** The Card's sale and its swap as one transaction to sign; refused `SALE_SWAP_UNFIT` when they take two. */
-  sellQuote: async (id: string, secret: string): Promise<IssuedSwap> =>
-    issuedOf(await publicCall(`/${id}/sell-quote`, { secret })),
+  cancelApproval: async (id: string, secret: string, approvalId: string) => cancel(id, approvalId, secret),
+  sellQuote: async (id: string, secret: string, approvalId?: string): Promise<IssuedSwap> =>
+    issuedOf(await publicCall(`/${id}/sell-quote`, { secret, approvalId })),
   /** Hands the signed sale-with-swap to Kasor, which keeps it before sending it: the session, its sale on its way. */
-  sendSale: async (id: string, secret: string, signed: Uint8Array) =>
-    publicOf(await publicCall(`/${id}/sell`, { secret, signedTransaction: base64Of(signed) })),
-  swapQuote: async (id: string, secret: string): Promise<IssuedSwap> =>
-    issuedOf(await publicCall(`/${id}/swap-quote`, { secret })),
+  sendSale: async (id: string, secret: string, signed: Uint8Array, approvalId: string) =>
+    publicOf(await publicCall(`/${id}/sell`, { secret, approvalId, signedTransaction: base64Of(signed) })),
+  swapQuote: async (id: string, secret: string, approvalId?: string): Promise<IssuedSwap> =>
+    issuedOf(await publicCall(`/${id}/swap-quote`, { secret, approvalId })),
   /** Hands the signed swap to Kasor, which keeps it before sending it: the session, its swap on its way. */
-  sendSwap: async (id: string, secret: string, signed: Uint8Array) =>
-    publicOf(await publicCall(`/${id}/swap`, { secret, signedTransaction: base64Of(signed) })),
+  sendSwap: async (id: string, secret: string, signed: Uint8Array, approvalId: string) =>
+    publicOf(await publicCall(`/${id}/swap`, { secret, approvalId, signedTransaction: base64Of(signed) })),
 };
 
 const base64Of = (bytes: Uint8Array) => {
@@ -199,12 +205,13 @@ async function appIssue(id: string, action: "sell-quote" | "swap-quote", body: o
   return { ...decodeIssue(a, a.session), sellFor: a.sellFor, solNeedLamports: a.solNeedLamports };
 }
 function decodeIssue<S>(
-  a: Pick<PublicAnswer, "quote" | "transaction" | "status" | "error" | "code">,
+  a: Pick<PublicAnswer, "quote" | "approvalId" | "transaction" | "status" | "error" | "code">,
   session: S,
 ): IssuedSwap<S> {
   const q = a.quote;
-  if (!a.transaction || !q) throw refused(a);
+  if (!a.transaction || !q || !a.approvalId) throw refused(a);
   return {
+    approvalId: a.approvalId,
     transaction: Uint8Array.from(atob(a.transaction), (c) => c.charCodeAt(0)),
     quote: {
       inAmount: BigInt(q.inAmount ?? 0),
@@ -217,4 +224,9 @@ function decodeIssue<S>(
     },
     session,
   };
+}
+
+async function cancel(id: string, approvalId: string, secret?: string) {
+  const answer = await call(`/${id}/cancel-approval`, { approvalId, secret });
+  if (answer.status !== 200) throw refused(answer);
 }

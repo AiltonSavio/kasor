@@ -99,6 +99,7 @@ export function cardView(state: CheckoutState, ports: CheckoutPorts, f: CardRead
         })
       : undefined;
   return {
+    approval: !state.busy && !state.quote && !state.reviewedSale?.approvalId ? session?.approval : undefined,
     token,
     choices,
     words,

@@ -151,8 +151,14 @@ async function sold(on = sessions, destination: string | null = FROG) {
   expect(await on.reportSold(await current(on, id), sale)).toMatchObject({ session: { state: "sold" } });
   return { id };
 }
-const quote = async (id: string) => sessions.swapQuote(await current(sessions, id));
-const send = async (id: string, signed: string) => sessions.sendSwap(await current(sessions, id), signed);
+const approvals = new Map<string, string>();
+const quote = async (id: string) => {
+  const result = await sessions.swapQuote(await current(sessions, id));
+  if ("approvalId" in result) approvals.set(id, result.approvalId);
+  return result;
+};
+const send = async (id: string, signed: string) =>
+  sessions.sendSwap(await current(sessions, id), signed, approvals.get(id));
 /** The swap's proof as the chain would show it: exactly the sale spent, FROG received, after the sale. */
 const proof = (over: Partial<SwapRead> = {}): SwapRead => ({
   failed: false,
@@ -217,7 +223,12 @@ describe("Kasor issues the swap of Ana's whole sale into FROG", () => {
   it("sends only the issued transaction, signed by Ana, and keeps it before sending it", async () => {
     const { id } = await sold();
     const issued = ok(await quote(id)).transaction;
-    expect(await send(id, await signAs(ana, unsignedFor(ana, "another swap")))).toMatchObject({
+    expect(
+      await sessions.sendSwap(
+        await current(sessions, id),
+        await signAs(ana, unsignedFor(ana, "another swap")),
+      ),
+    ).toMatchObject({
       code: "SWAP_NOT_ISSUED",
     });
     expect(await send(id, await signAs(ben, unsignedFor(ben)))).toMatchObject({ code: "NOT_SIGNED" });
@@ -237,7 +248,7 @@ describe("Kasor issues the swap of Ana's whole sale into FROG", () => {
     const { id } = await sold();
     const issued = ok(await quote(id)).transaction;
     w.height = VALID_UNTIL + 1n;
-    expect(await send(id, await signAs(ana, issued))).toMatchObject({ code: "SWAP_EXPIRED" });
+    expect(await send(id, await signAs(ana, issued))).toMatchObject({ code: "APPROVAL_EXPIRED" });
     expect(w.sent).toEqual([]);
   });
 });
@@ -446,7 +457,9 @@ it("rechecks proceeds at submission and retries only the conversion", async () =
   expect((await read(id)).state).toBe("sold");
   balance = SALE_USDC;
   const retry = await quote(id);
-  expect(await send(id, signed)).toMatchObject({ code: "SWAP_NOT_ISSUED" });
+  expect(await sessions.sendSwap(await current(sessions, id), signed, ok(first).approvalId)).toMatchObject({
+    code: "APPROVAL_EXPIRED",
+  });
   const replacement = await signAs(ana, ok(retry).transaction);
   expect(await send(id, replacement)).toHaveProperty("code", "SWAP_SENT");
   expect(w.sent).toEqual([replacement]);
@@ -515,5 +528,22 @@ describe("a swap that fails or cannot be confirmed, judged by the SDK's attempt 
     });
     expect(await quote(id)).toMatchObject({ code: "SWAP_UNVERIFIED" });
     expect(w.issued).toHaveLength(1);
+  });
+});
+
+it("protects a swap from a second tab and Keep USDC until its owner cancels", async () => {
+  const { id } = await sold();
+  const first = ok(await quote(id));
+  expect(await quote(id)).toMatchObject({ code: "APPROVAL_PENDING" });
+  const keep = async () => sessions.keepUsdc(await current(sessions, id));
+  expect(await keep()).toMatchObject({ code: "APPROVAL_PENDING" });
+  const signed = await signAs(ana, first.transaction);
+  expect(await sessions.sendSwap(await current(sessions, id), signed, "wrong")).toMatchObject({
+    code: "SWAP_NOT_ISSUED",
+  });
+  await sessions.cancelApproval(await current(sessions, id), first.approvalId);
+  expect(await keep()).toMatchObject({ session: { usdcKept: true } });
+  expect(await sessions.sendSwap(await current(sessions, id), signed, first.approvalId)).toMatchObject({
+    code: "APPROVAL_EXPIRED",
   });
 });

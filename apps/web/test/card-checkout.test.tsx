@@ -131,6 +131,7 @@ function Screen({ session: sessionId }: { session?: string }) {
 }
 
 const quoteBody = {
+  approvalId: "approval",
   transaction: btoa("tx"),
   quote: {
     inAmount: "31000000",
@@ -229,6 +230,7 @@ beforeEach(() => {
     if (path.endsWith("/sell-quote") && !oneApproval)
       return Response.json({ code: "SALE_SWAP_UNFIT", error: "It takes two approvals." }, { status: 409 });
     if (init?.method === "POST" && path.startsWith("/api/checkout/")) posted.push({ path, body });
+    if (path.endsWith("/cancel-approval")) return Response.json({});
     if (path.endsWith("/sell-quote")) return Response.json({ session, ...quoteBody });
     if (path.endsWith("/sell")) {
       session = sold({ swap: { signature: SALE, mint: BONK, amount: "163400000000", decimals: 5 } as never });
@@ -1063,7 +1065,7 @@ async function declineSwap() {
   await tapGold();
   expect(sign.mock.calls).toEqual([[saleBytes], [Uint8Array.of(116, 120)]]);
   expect(text()).toContain("You declined in your wallet. Your USDC is still in it.");
-  expect(button("Swap into BONK")?.disabled).toBe(false);
+  expect(button("Get a quote into BONK")?.disabled).toBe(false);
   expect(button("Keep USDC")?.disabled).toBe(false);
 }
 
@@ -1167,7 +1169,11 @@ it("StrictMode subscribes again and completes the token sale with exactly one ap
       ],
       ["GET", `/api/checkout/sessions/${id}`],
       ["POST", `/api/checkout/sessions/${id}/swap-quote`, { secret: "secret" }],
-      ["POST", `/api/checkout/sessions/${id}/swap`, { secret: "secret", signedTransaction: "DA==" }],
+      [
+        "POST",
+        `/api/checkout/sessions/${id}/swap`,
+        { secret: "secret", approvalId: "approval", signedTransaction: "DA==" },
+      ],
     ]);
   } finally {
     adapter.mockRestore();
@@ -1183,7 +1189,10 @@ it("keeps all three labels after declining a combined sale", async () => {
   expect(gold()?.querySelector(".btn-label")?.textContent).toBe("Sell for 1,634,000 BONK");
   expect(button(USDC_LINK)?.textContent).toBe(USDC_LINK);
   expect(button("Keep")?.textContent).toBe("Keep");
-  expect(posted.map((p) => p.path)).toEqual([`/api/checkout/sessions/${id}/sell-quote`]);
+  expect(posted.map((p) => p.path)).toEqual([
+    `/api/checkout/sessions/${id}/sell-quote`,
+    `/api/checkout/sessions/${id}/cancel-approval`,
+  ]);
 });
 it("shows both token amounts when the combined sale pays short", async () => {
   oneApproval = true;
@@ -1239,4 +1248,30 @@ it("approves the exact sale and swap bytes from the kept Card's gold button", as
   expect(sign.mock.calls).toEqual([[saleBytes], [Uint8Array.of(116, 120)]]);
   expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold", "swap-quote", "swap"]);
   expect(posted[0]?.body).toEqual({ signature: SALE, secret: "secret", sellFor: "token" });
+});
+
+it("reloads into a waiting sale without enabling another sale or Keep", async () => {
+  session = { ...revealed, approval: { kind: "sale", expiresAt: Date.now() + 30000 } };
+  await mount();
+  expect(text()).toMatch(
+    /A sale is already waiting for your approval in your wallet. Approve it there, or wait \d+ seconds./,
+  );
+  expect(gold()?.disabled).toBe(true);
+  expect(button("Keep")?.disabled).toBe(true);
+  expect(posted).toEqual([]);
+});
+it("gets a fresh price for a stale approval before asking to sign again", async () => {
+  oneApproval = true;
+  answer("sell", () =>
+    Response.json(
+      { code: "APPROVAL_EXPIRED", error: "This approval expired or was cancelled. Get a fresh price." },
+      { status: 409 },
+    ),
+  );
+  await mount();
+  await tapGold();
+  expect(gold()?.textContent).toContain("Get a fresh price");
+  await tapGold();
+  expect(sign).toHaveBeenCalledTimes(1);
+  expect(text()).toContain("That price expired. Here is the current one.");
 });

@@ -156,6 +156,8 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     return claim ? reply(await sessions.claim(found)) : json(200, { receipt: sessions.receipt(found) });
   }
 
+  const approval = (body?: Record<string, unknown>) =>
+    typeof body?.approvalId === "string" ? body.approvalId : undefined;
   async function change(id: string, action: string, request: Request) {
     type Move = (session: Loaded) => Promise<Outcome>;
     const authorized = async (parse: (body: Record<string, unknown> | undefined) => Move | Refusal) => {
@@ -165,7 +167,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         return refuse(WRONG_SECRET);
       const move = parse(body);
       if (typeof move !== "function") return refuse(move);
-      if (["sell-quote", "sell", "swap-quote", "swap"].includes(action)) {
+      if (["cancel-approval", "sell-quote", "sell", "swap-quote", "swap"].includes(action)) {
         if (!checkout) return refuse(await sessions.reconcileRevoked(id));
         if (
           checkout.app &&
@@ -187,9 +189,13 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       case "keep-usdc":
         return authorized(() => sessions.keepUsdc);
       case "swap-quote":
-        return authorized(() => sessions.swapQuote);
+        return authorized((body) => (found) => sessions.swapQuote(found, approval(body)));
+      case "cancel-approval":
+        return authorized((body) => (found) => sessions.cancelApproval(found, approval(body)));
       case "sell-quote":
-        return authorized((body) => (found) => sessions.sellQuote(found, body?.sellFor === "usdc"));
+        return authorized(
+          (body) => (found) => sessions.sellQuote(found, body?.sellFor === "usdc", approval(body)),
+        );
       case "sold":
         return authorized((body) => {
           const signature = body?.signature;
@@ -208,7 +214,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
               `signedTransaction must be the signed ${action === "sell" ? "sale" : "swap"}, in base64.`,
             );
           const send = action === "swap" ? sessions.sendSwap : sessions.sendSale;
-          return (found) => send(found, signed);
+          return (found) => send(found, signed, approval(body));
         });
       default:
         return refuse(refusal(404, "NOT_FOUND", "Not found."));

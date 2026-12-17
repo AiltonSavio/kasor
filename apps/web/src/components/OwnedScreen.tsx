@@ -1,4 +1,5 @@
 "use client";
+
 import { largestDraw } from "@kasor/sdk";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -7,6 +8,7 @@ import { CoinGeckoWords } from "@/components/tokens/CoinGeckoLink";
 import { tokenPacksName } from "@/lib/brand";
 import { borrowInfo, buybackInfo, shareFigures } from "@/lib/buybackShare";
 import { displayName, titleSize } from "@/lib/cardName";
+import { STALE_APPROVAL } from "@/lib/checkout/session";
 import { cardDataRead, useSalePaused } from "@/lib/data/cards";
 import { loanLimitsRead } from "@/lib/data/limits";
 import type { Reveal } from "@/lib/flow";
@@ -409,7 +411,9 @@ function CheckoutChoices({
           <SaleRow
             gold
             label={
-              tokenSale ? (
+              checkout.notice === STALE_APPROVAL ? (
+                "Get a fresh price"
+              ) : tokenSale ? (
                 <>
                   Sell for{" "}
                   <TokenAmount

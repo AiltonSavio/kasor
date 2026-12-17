@@ -97,11 +97,13 @@ function setup(initial = revealed) {
       );
     if (refusal.unfit && body.sellFor === "token")
       return Response.json({ code: "SALE_SWAP_UNFIT" }, { status: 409 });
+    if (path.endsWith("/cancel-approval")) return Response.json({});
     if (path.endsWith("-quote")) {
       const sellFor = refusal.mismatch ? "usdc" : body.sellFor;
       refusal.mismatch = false;
       return Response.json({
         session: current,
+        approvalId: "approval",
         transaction: sellFor === "usdc" ? "Aw==" : sellFor ? "AQ==" : "BQ==",
         sellFor,
         solNeedLamports: 900000,
@@ -174,10 +176,10 @@ it("shows the minimum and total SOL before one approval per issue in StrictMode"
       ask,
       ["POST", `${rootPath}sell-quote`, { sellFor: "usdc" }],
       ["sign", 3],
-      ["POST", `${rootPath}sell`, { signedTransaction: "BA==" }],
+      ["POST", `${rootPath}sell`, { approvalId: "approval", signedTransaction: "BA==" }],
       ["POST", `${rootPath}swap-quote`, {}],
       ["sign", 5],
-      ["POST", `${rootPath}swap`, { signedTransaction: "Bg==" }],
+      ["POST", `${rootPath}swap`, { approvalId: "approval", signedTransaction: "Bg==" }],
     ]);
     expect(f.tell).not.toHaveBeenCalled();
     await act(async () =>
@@ -193,9 +195,15 @@ it("asks again with the chosen destination and signs only the matching transacti
   const f = setup();
   f.refusal.mismatch = true;
   await f.run.sell(facts);
-  expect(f.log).toEqual([ask, ask]);
+  expect(f.log).toEqual([ask, ["POST", `${rootPath}cancel-approval`, { approvalId: "approval" }], ask]);
   await Promise.all([f.run.sell(facts), f.run.sell(facts)]);
-  expect(f.log).toEqual([ask, ask, ["sign", 1], ["POST", `${rootPath}sell`, { signedTransaction: "Ag==" }]]);
+  expect(f.log).toEqual([
+    ask,
+    ["POST", `${rootPath}cancel-approval`, { approvalId: "approval" }],
+    ask,
+    ["sign", 1],
+    ["POST", `${rootPath}sell`, { approvalId: "approval", signedTransaction: "Ag==" }],
+  ]);
 });
 it.each(["NOT_ENOUGH_SOL", "APP_ISSUE_LIMIT", "SESSION_ISSUE_LIMIT", "WALLET_ISSUE_LIMIT", "QUOTES_BUSY"])(
   "keeps the choice after %s",
@@ -316,7 +324,7 @@ it("offers a fresh swap after a refused send and never repeats the sale", async 
   expect(f.log).toEqual([
     quote,
     ["sign", 5],
-    ["POST", `${rootPath}swap`, { signedTransaction: "Bg==" }],
+    ["POST", `${rootPath}swap`, { approvalId: "approval", signedTransaction: "Bg==" }],
     quote,
   ]);
 });
@@ -356,7 +364,7 @@ it.each([true, false])("requests an issued USDC sale on devnet, deposit token %s
   expect(f.log).toEqual([
     ["POST", `${rootPath}sell-quote`, { sellFor: "usdc" }],
     ["sign", 3],
-    ["POST", `${rootPath}sell`, { signedTransaction: "BA==" }],
+    ["POST", `${rootPath}sell`, { approvalId: "approval", signedTransaction: "BA==" }],
   ]);
   const receipt: WindowSession = { ...initial, state: "sold", sale: sold.sale };
   if (token) {
@@ -394,16 +402,16 @@ it("requires a fresh press at 28 when Ana saw 31 before an issued sale", async (
     error: expect.stringMatching(/price/i),
   });
   await f.run.sell(facts);
-  expect(f.log).toEqual([ask, ask]);
+  expect(f.log).toEqual([ask, ["POST", `${rootPath}cancel-approval`, { approvalId: "approval" }], ask]);
   await f.run.sell(facts);
-  expect(f.log[2]).toEqual(["sign", 1]);
+  expect(f.log[3]).toEqual(["sign", 1]);
 });
 it("rechecks a higher displayed price before signing an outstanding sale", async () => {
   const f = setup();
   await f.run.sell(facts);
   const higher = { ...facts, buyback: 32000000n };
   await f.run.sell(higher);
-  expect(f.log).toEqual([ask]);
+  expect(f.log).toEqual([ask, ["POST", `${rootPath}cancel-approval`, { approvalId: "approval" }]]);
   expect(appScreen(f.run.state(), higher, true)).toMatchObject({ buyback: 31000000n, terms: undefined });
 });
 it("polls an accepted Pack after reload until the Card arrives", async () => {
@@ -657,4 +665,36 @@ it("shows the retry notice through the jittered checkout wait", async () => {
     random.mockRestore();
     vi.useRealTimers();
   }
+});
+
+it("counts down a wallet approval after reload without asking again", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const f = setup({ ...revealed, approval: { kind: "sale", expiresAt: Date.now() + 2000 } });
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<AppWindow run={f.run} facts={facts} network="mainnet" />));
+    expect(host.textContent).toBe(
+      "A sale is already waiting for your approval in your wallet. Approve it there, or wait 2 seconds.",
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(host.textContent).not.toContain("waiting for your approval");
+    expect(f.log).toEqual([]);
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+  }
+});
+
+it("releases App terms when the wallet throws and allows another press", async () => {
+  const f = setup();
+  if (f.ports.wallet)
+    f.ports.wallet.sign = async () => {
+      throw Error("dismissed");
+    };
+  await f.run.sell(facts);
+  await f.run.sell(facts);
+  await f.run.sell(facts);
+  expect(f.log).toEqual([ask, ["POST", `${rootPath}cancel-approval`, { approvalId: "approval" }], ask]);
 });

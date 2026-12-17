@@ -41,6 +41,7 @@ export function checkoutPorts(initial = revealed) {
   };
   const issue = (kind: number): IssuedSwap => ({
     session,
+    approvalId: "approval",
     transaction: Uint8Array.of(kind),
     quote: {
       inAmount: offer.buyback,
@@ -150,14 +151,17 @@ export function checkoutPorts(initial = revealed) {
         post(id, "keep-usdc", { secret });
         return { ...session, usdcKept: true };
       },
+      async cancelApproval(id, secret, approvalId) {
+        post(id, "cancel-approval", { secret, approvalId });
+      },
       async sellQuote(id, secret) {
         log.push("sell-quote");
         post(id, "sell-quote", { secret });
         return issue(0);
       },
-      async sendSale(id, secret, signed) {
+      async sendSale(id, secret, signed, approvalId) {
         log.push("sell");
-        post(id, "sell", { secret, signedTransaction: btoa(String.fromCharCode(...signed)) });
+        post(id, "sell", { secret, approvalId, signedTransaction: btoa(String.fromCharCode(...signed)) });
         return { ...session, salePending: "signature" };
       },
       async sold(id, signature, secret, sellFor) {
@@ -170,9 +174,9 @@ export function checkoutPorts(initial = revealed) {
         post(id, "swap-quote", { secret });
         return issue(2);
       },
-      async sendSwap(id, secret, signed) {
+      async sendSwap(id, secret, signed, approvalId) {
         log.push("swap");
-        post(id, "swap", { secret, signedTransaction: btoa(String.fromCharCode(...signed)) });
+        post(id, "swap", { secret, approvalId, signedTransaction: btoa(String.fromCharCode(...signed)) });
         return { ...session, swapPending: "swap-signature" };
       },
     },

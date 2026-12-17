@@ -29,6 +29,7 @@ export type WindowSession = {
   pack?: { code: string; price?: string; signature: string | null };
   card?: CheckoutCard;
   sale?: { signature: string; amount: string };
+  approval?: ApprovalWait;
   salePending?: string;
   swapPending?: string;
   swapUnverified?: true;
@@ -54,6 +55,7 @@ export type PublicSessionView = {
   confirming?: { code: string; holdUntil?: number };
   card?: CheckoutCard;
   sale?: { signature: string; amount: string };
+  approval?: ApprovalWait;
   salePending?: string;
   swap?: Deposit & { signature: string };
   rehearsalPending?: true;
@@ -90,3 +92,9 @@ export type DepositQuote = {
   reason: string;
   attribution: typeof ATTRIBUTION;
 };
+
+export const STALE_APPROVAL = "This approval expired or was cancelled. Get a fresh price.";
+export type ApprovalWait = { kind: "sale" | "swap"; expiresAt: number };
+export function approvalWords(kind: ApprovalWait["kind"], seconds: number) {
+  return `A ${kind} is already waiting for your approval in your wallet. Approve it there, or wait ${seconds} seconds.`;
+}

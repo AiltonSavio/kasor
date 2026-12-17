@@ -544,6 +544,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
   function paidPart({ s, purchase, state }: Loaded) {
     const paid = paidFor(purchase);
     return {
+      approval: differs(s, contextOf({ s, purchase })) ? undefined : transactions.waiting(s),
       ...(state === "opened" && purchase?.packType && !replaceable(purchase)
         ? {
             confirming: {
@@ -922,14 +923,14 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     };
   }
 
-  async function swapQuote(first: Loaded) {
-    const result = await transactions.issue(swappable(first));
+  async function swapQuote(first: Loaded, approvalId?: string) {
+    const result = await transactions.issue(swappable(first), approvalId);
     if ("code" in result) return refused(result);
     return done({ ...result, session: read(await refreshAfterWrite(first.s.id)) });
   }
 
-  async function sendSwap(first: Loaded, signed: string) {
-    const result = await transactions.accept(swappable(first), signed);
+  async function sendSwap(first: Loaded, signed: string, approvalId?: string) {
+    const result = await transactions.accept(swappable(first), signed, approvalId);
     if ("code" in result) return refused(result);
     return pending({ code: "SWAP_SENT", session: read(result) });
   }
@@ -971,7 +972,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
   }
 
   /** Asking reserves a message for approval. Only its signed copy can start a sale. */
-  async function sellQuote(first: Loaded, usdc = false) {
+  async function sellQuote(first: Loaded, usdc = false, approvalId?: string) {
     const next = playerAttempts(first);
     const result = await transactions.issueSale(async () => {
       const found = await next();
@@ -982,13 +983,13 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       if (standard ? standard !== "core" : prepared.swaps.knownNonCore?.(prepared.card))
         return SALE_SWAP_UNFIT;
       return prepared;
-    });
+    }, approvalId);
     if ("code" in result) return refused(result);
     return done({ ...result, session: read(await refreshAfterWrite(first.s.id)) });
   }
 
-  async function sendSale(first: Loaded, signed: string) {
-    const result = await transactions.acceptSale(playerAttempts(first), saleWithSwap, signed);
+  async function sendSale(first: Loaded, signed: string, approvalId?: string) {
+    const result = await transactions.acceptSale(playerAttempts(first), saleWithSwap, signed, approvalId);
     if ("code" in result) return refused(result);
     const session = read(result.session);
     return result.done ? done({ session }) : pending({ code: "SALE_SENT", session });
@@ -1032,8 +1033,21 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       if (s.swap) return refused(SWAPPED);
       if (s.pendingSwap) return refused(SWAP_PENDING);
 
+      const blocked = await transactions.approvalBlock(s);
+      if (blocked) return refused(blocked);
       if (s.usdcKeptAt !== null || store.usdcKept(s, now()))
         return done({ session: read(await refreshAfterWrite(s.id)) });
+    }
+  }
+
+  async function cancelApproval(first: Loaded, id?: string) {
+    const next = attempts(first);
+    for (;;) {
+      const found = await next();
+      if ("code" in found) return refused(found);
+      const { s } = found;
+      if (!id || s.issuedSwap?.approval?.id !== id || s.pendingSwap || s.unverifiedSwap) return done({});
+      if (store.discardIssue(s)) return done({});
     }
   }
 
@@ -1043,6 +1057,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       const found = await next();
       if ("code" in found) return refused(found);
       const { s, state } = found;
+      const blocked = !differs(s, contextOf(found)) && (await transactions.approvalBlock(s));
+      if (blocked) return refused(blocked);
       if (s.ended === "kept") return done({ session: read(found) });
       if (s.ended) return refused(ENDED);
       if (!permits("keep", state)) return refused(NOT_REVEALED);
@@ -1303,6 +1319,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     keep,
     keepUsdc,
     reportSold,
+    cancelApproval,
     sellQuote,
     sendSale,
     swapQuote,

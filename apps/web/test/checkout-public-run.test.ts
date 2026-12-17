@@ -72,7 +72,11 @@ it("sells a kept Card and approves the swap once after finality", async () => {
     ],
     ["GET", "/api/checkout/sessions/pack"],
     ["POST", "/api/checkout/sessions/pack/swap-quote", { secret: "secret" }],
-    ["POST", "/api/checkout/sessions/pack/swap", { secret: "secret", signedTransaction: "DA==" }],
+    [
+      "POST",
+      "/api/checkout/sessions/pack/swap",
+      { secret: "secret", approvalId: "approval", signedTransaction: "DA==" },
+    ],
   ]);
   expect(f.log.filter((x) => x.startsWith("sign"))).toEqual(["sign sale", "sign swap"]);
 });

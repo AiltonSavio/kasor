@@ -5,6 +5,7 @@ import type { RipDetail } from "@/lib/checkout/look";
 import type { OfferedPack } from "@/lib/checkout/offer";
 import { TWO_APPROVALS } from "@/lib/checkout/sellFor";
 import type { CheckoutCard, CheckoutTheme } from "@/lib/checkout/session";
+import { STALE_APPROVAL } from "@/lib/checkout/session";
 import type { AppNotice } from "@/lib/checkoutRun/app";
 import { PRICE_CREDIT } from "@/lib/coingeckoCredit";
 import { formatUsdc, soldDollars, soldUsdc } from "@/lib/money";
@@ -249,7 +250,11 @@ function SoldInToken({
       ) : (
         <>
           <Button variant="primary" onClick={on.swap}>
-            {screen.terms ? "Approve swap" : `Swap into ${deposit.symbol} and deposit`}
+            {swap?.error === STALE_APPROVAL
+              ? "Get a fresh price"
+              : screen.terms
+                ? "Approve swap"
+                : `Swap into ${deposit.symbol} and deposit`}
           </Button>
           <Button variant="quiet" onClick={on.done}>
             Deposit the USDC instead
@@ -489,11 +494,13 @@ function Body({
           >
             {screen.busy === "selling"
               ? "Selling…"
-              : screen.terms
-                ? "Approve sale"
-                : price
-                  ? `Sell and deposit ${price}`
-                  : "Sell and deposit"}
+              : screen.error === STALE_APPROVAL
+                ? "Get a fresh price"
+                : screen.terms
+                  ? "Approve sale"
+                  : price
+                    ? `Sell and deposit ${price}`
+                    : "Sell and deposit"}
           </Button>
           <Button
             variant="secondary"
