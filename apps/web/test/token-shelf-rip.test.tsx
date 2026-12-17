@@ -558,3 +558,40 @@ it.each([0, 1])(
     await wait(() => host.querySelector(".mint-pack .pack-title")?.textContent === pack.name);
   },
 );
+
+it.each(["queued", "immediate"])(
+  "keeps the fallback Pack selected across catalogue refreshes (%s Rip)",
+  async (mode) => {
+    window.history.replaceState(null, "", `/tokens/${mint}?pack=gone&details=1`);
+    const held = Promise.withResolvers<void>();
+    if (mode === "queued") balanceRead = held.promise;
+    await mount();
+    await wait(() => host.textContent.includes("That Pack is no longer on this page."));
+    if (mode === "immediate")
+      await wait(() => root?.client.getQueryData(usdcRead(ben.address).queryKey) === balance);
+    const request = fetch;
+    const refresh = Promise.withResolvers<void>();
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url === "/api/packs") await refresh.promise;
+      return request(url, init);
+    });
+    await click("Rip · $");
+    if (mode === "queued") {
+      await wait(() => host.querySelector("button.rip")?.getAttribute("aria-busy") === "true");
+      await act(async () => {
+        void root?.client.invalidateQueries({ queryKey: ["packs"] });
+      });
+    }
+    await wait(() => !host.textContent.includes("That Pack is no longer on this page."));
+    expect(root?.client.isFetching({ queryKey: ["packs"] })).toBe(1);
+    expect.soft(host.querySelector(".pack-title")?.textContent).toBe(pack.name);
+    expect.soft(host.textContent).not.toContain("That Pack is no longer on this page.");
+    await act(async () => refresh.resolve());
+    if (mode === "queued")
+      await wait(() => host.textContent.includes("That Pack is no longer on this page."));
+    await act(async () => held.resolve());
+    await wait(() => sign.mock.calls.length === 1);
+    expect(paymentRequest).toHaveBeenCalledExactlyOnceWith(code);
+    expect(opens).toHaveLength(1);
+  },
+);

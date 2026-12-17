@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { tokenPageTitle } from "@/lib/brand";
 import { hexToRgb } from "@/lib/carousel";
@@ -71,6 +71,13 @@ export function MintStore({ mint }: { mint: string }) {
   const packs = catalogue.saved
     ? undefined
     : catalogue.packs?.filter((p) => !page || page.draft.packs.includes(p.code));
+  const [shelfShown, setShelfShown] = useState(false);
+  const checkingMissing = !!requested && catalogue.isFetching && !packs?.some((p) => p.code === requested);
+  // Once the shelf is available it owns any queued Rip, even during payment's own catalogue refresh.
+  const ready = !!packs && !checkingMissing;
+  useEffect(() => {
+    if (ready) setShelfShown(true);
+  }, [ready]);
   return (
     <TokenPage accent={accent}>
       {read.isError && (!read.data || !canRetryTokenRead(read.error)) ? (
@@ -105,19 +112,18 @@ export function MintStore({ mint }: { mint: string }) {
           )}
           {catalogue.failed || catalogue.freshFailed ? (
             <Button onClick={catalogue.retry}>Retry loading Packs</Button>
-          ) : !packs || (catalogue.isFetching && requested && !packs.some((p) => p.code === requested)) ? (
+          ) : !packs || (!shelfShown && checkingMissing) ? (
             <TokenPacksSkeleton label="Reading Packs" pack={onePack} />
-          ) : packs.length ? (
+          ) : (
             <Shelf
               key={`${page?.id}.${page?.revision}`}
               page={page}
               seal={tokenSeal(read.data, page?.draft)}
               logo={read.data.image}
               packs={packs}
+              checkingMissing={checkingMissing}
               mint={mint}
             />
-          ) : (
-            <p>{requested ? MISSING_PACK : "No Packs are on sale right now."}</p>
           )}
           <CoinGeckoLink />
         </>
@@ -312,12 +318,14 @@ function TokenUnavailable({
 }
 
 function Shelf({
+  checkingMissing,
   mint,
   packs,
   seal,
   logo,
   page,
 }: {
+  checkingMissing: boolean;
   page?: Published;
   mint: string;
   packs: Pack[];
@@ -393,6 +401,13 @@ function Shelf({
       )}
     </>
   );
+  if (!packs.length)
+    return (
+      <>
+        {checkout.tokenPaySheet}
+        {!checkingMissing && <p>{selected ? MISSING_PACK : "No Packs are on sale right now."}</p>}
+      </>
+    );
   if (details)
     return pack ? (
       <PackScreen
@@ -419,7 +434,7 @@ function Shelf({
     );
   return (
     <>
-      {missing && <p role="status">{MISSING_PACK}</p>}
+      {missing && !checkingMissing && <p role="status">{MISSING_PACK}</p>}
       <TokenShelf
         shelf={shelf}
         seal={seal}

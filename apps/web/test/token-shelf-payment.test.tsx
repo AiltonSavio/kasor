@@ -5,6 +5,7 @@ import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useTokenPay } from "@/components/TokenPaySheet";
 import { MintStore } from "@/components/tokens/MintStore";
+import { NotSent } from "@/lib/chain";
 import { CHANGED } from "@/lib/checkout/payment";
 import { checkoutSecrets } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
@@ -12,6 +13,7 @@ import { checkoutInputRead } from "@/lib/data/checkout";
 import type { Pack } from "@/lib/packs";
 import { NEUTRAL_SEAL } from "@/lib/tokenMedallion";
 import type { Published } from "@/lib/tokenPack/community";
+import { SWAP_FAILED, SWAP_UNKNOWN } from "@/lib/tokenPay";
 import homePacks from "./fixtures/home/packs.json";
 import { BEN_REPORT } from "./fixtures/token-pay";
 import { createRoot, type Root } from "./helpers/dataRoot";
@@ -42,6 +44,7 @@ const net = vi.hoisted(() => ({ swapsLive: true }));
 let balance: bigint;
 let balanceReads: number;
 let listed: Pack[];
+let building: Promise<void> | undefined;
 let verdicts: () => unknown;
 let page: Published | null;
 let stored: PublicSessionView | undefined;
@@ -68,12 +71,16 @@ vi.mock("@/components/RipProvider", () => ({ useRip: () => ({ begin }) }));
 vi.mock("@/components/WalletContext", () => ({ useWallet: () => ({ wallet, openConnect: vi.fn() }) }));
 vi.mock("@/lib/chain", async (original) => ({
   ...(await original<typeof import("@/lib/chain")>()),
+  rpc: {
+    getSignatureStatuses: () => ({ send: async () => ({ value: [null] }) }),
+    getBlockHeight: () => ({ send: async () => 1n }),
+  },
   usdcBalance: async () => {
     balanceReads++;
     return balance;
   },
   sendAndConfirm: async () => {
-    sent();
+    await sent();
     balance = 25_000_000n;
     return "sent";
   },
@@ -95,7 +102,10 @@ vi.mock("@/lib/tokenSwap", async (original) => ({
       raw: {},
     };
   },
-  swapTransaction: async () => ({ transaction: new Uint8Array(65), lastValidBlockHeight: 42n }),
+  swapTransaction: async () => {
+    await building;
+    return { transaction: new Uint8Array(65), lastValidBlockHeight: 42n };
+  },
 }));
 const opened = (): PublicSessionView => ({
   id,
@@ -139,6 +149,7 @@ beforeEach(() => {
   net.swapsLive = true;
   balance = 12_800_000n;
   balanceReads = 0;
+  building = undefined;
   listed = [pack];
   verdicts = () => BEN_REPORT;
   page = null;
@@ -405,4 +416,80 @@ it("hands the opening the community name and neutral seal when neither creator n
     expect.objectContaining({ code }),
     expect.objectContaining({ sealImage: undefined, sealPath: NEUTRAL_SEAL, sealName: "Solana Club" }),
   );
+});
+
+it.each(["confirmed", "failed", "unknown"])(
+  "shows the swap result when its Pack disappears during confirmation (%s)",
+  async (outcome) => {
+    const held = Promise.withResolvers<void>();
+    sent.mockImplementationOnce(() => held.promise);
+    const reserved = vi.fn();
+    reserve = reserved;
+    await mount();
+    await click("Rip · $");
+    await click("$40.00");
+    await click("Swap SOL");
+    await wait(() => sent.mock.calls.length === 1);
+    const confirming = "Swapping into USDC.";
+    await wait(() => host.textContent.includes(confirming));
+    listed = [{ ...pack, code: "other_25", name: "Other Pack" }];
+    await act(async () => {
+      await root?.client.invalidateQueries({ queryKey: ["packs"] });
+    });
+    await wait(() => host.querySelector(".pack-title")?.textContent === "Other Pack");
+    expect.soft(host.textContent).toContain(confirming);
+    expect.soft(button("Rip · $")).toBeUndefined();
+    await act(async () => {
+      if (outcome === "confirmed") held.resolve();
+      else held.reject(outcome === "failed" ? new NotSent("failed") : new Error("lost response"));
+    });
+    const message =
+      outcome === "confirmed"
+        ? "Your swap went through. No Pack was bought."
+        : outcome === "failed"
+          ? SWAP_FAILED
+          : SWAP_UNKNOWN;
+    await wait(() => !!host.querySelector(".token-pay")?.textContent?.includes(message));
+    expect(reserved).not.toHaveBeenCalled();
+    expect(begin).not.toHaveBeenCalled();
+    expect(sign).toHaveBeenCalledTimes(1);
+    await click("Close");
+    expect(host.querySelector(".token-pay")).toBeNull();
+  },
+);
+
+it("stops preparing before wallet approval if the Pack disappears", async () => {
+  const held = Promise.withResolvers<void>();
+  building = held.promise;
+  await mount();
+  await click("Rip · $");
+  await click("$40.00");
+  await click("Swap SOL");
+  await wait(() => quote.mock.calls.length === 2);
+  listed = [{ ...pack, code: "other_25", name: "Other Pack" }];
+  await act(async () => {
+    await root?.client.invalidateQueries({ queryKey: ["packs"] });
+  });
+  await wait(() => host.querySelector(".pack-title")?.textContent === "Other Pack");
+  expect(host.querySelector(".token-pay")).toBeNull();
+  await act(async () => held.resolve());
+  expect(sign).not.toHaveBeenCalled();
+  expect(sent).not.toHaveBeenCalled();
+});
+it("keeps an uncertain result visible even when the last Pack disappears", async () => {
+  const held = Promise.withResolvers<void>();
+  sent.mockImplementationOnce(() => held.promise);
+  await mount();
+  await click("Rip · $");
+  await click("$40.00");
+  await click("Swap SOL");
+  await wait(() => sent.mock.calls.length === 1);
+  listed = [];
+  await act(async () => {
+    await root?.client.invalidateQueries({ queryKey: ["packs"] });
+  });
+  await wait(() => host.textContent.includes("That Pack is no longer on this page."));
+  await act(async () => held.reject(new Error("lost response")));
+  await wait(() => host.textContent.includes(SWAP_UNKNOWN));
+  expect(sign).toHaveBeenCalledTimes(1);
 });
