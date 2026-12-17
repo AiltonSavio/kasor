@@ -52,6 +52,11 @@ host=${host##*hostname=}
 printf '{"success":true,"result":[{"hostname":"%s","service":"%s"}]}' "$host" "$OWNER"
 '''),
                 (root / "wrangler", '''
+if [[ $1 == r2 ]]; then
+  echo "$*" >> "$DEPLOY_DIR/log"
+  [[ $FAIL != storage || $3 != put ]]
+  exit
+fi
 if [[ $* == *"deployments status"* ]]; then
   printf '{"versions":[{"version_id":"%s","percentage":100}]}' "$(cat "$DEPLOY_DIR/version")"
 else
@@ -108,6 +113,17 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
         log = self.execute("stall")
         self.assertEqual(log.count(" deploy beta "), 1)
         self.assertIn(" rollback beta ", log)
+
+    def test_the_release_goes_through_storage_and_is_removed_afterwards(self):
+        for failure in ["", "stall", "unchanged"]:
+            log = self.execute(failure)
+            put = "r2 object put kasor-beta-backups/releases/" + "a" * 40 + ".tar.gz"
+            gone = "r2 object delete kasor-beta-backups/releases/" + "a" * 40 + ".tar.gz"
+            self.assertLess(log.index(put), log.index(" deploy beta "))
+            self.assertLess(log.index(" deploy beta "), log.index(gone))
+        log = self.execute("storage")
+        self.assertNotIn(" deploy beta ", log)
+        self.assertNotIn(f"versions deploy {NEW}", log)
 
     def test_scan_failure_never_switches(self):
         self.assertEqual(self.execute("scan"), "beta scan\n")

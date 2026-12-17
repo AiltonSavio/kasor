@@ -435,6 +435,9 @@ owned by the unit's MainPID. The coordinator must confirm that same destination 
 record the observed host and port in the site's root-only bootstrap file `vpc-target` (one line,
 `127.0.0.1:3216` for beta or `127.0.0.1:3217` for mainnet). `--check` checks this local record.
 No other login accounts may run services on the host.
+The runner does not send the release to the server itself: it stores `origin.tar.gz` under `releases/` in the
+site's backup bucket, sends the server its SHA-256, and deletes the object after the server has fetched and
+checked it. A runner's own link to the server has been as slow as 0.1 MB a second.
 A deploy never updates `~/bin/origin-receive.py` or the user units: root installed them from the reviewed
 checkout. After a change to either, copy the file into place as the site's account (mode 700) from a
 reviewed checkout, then run `--check`.

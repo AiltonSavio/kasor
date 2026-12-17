@@ -5,6 +5,7 @@ import json
 import socket
 import signal
 import fcntl
+import hashlib
 import http.client
 import os
 from pathlib import Path
@@ -265,27 +266,63 @@ def space(root, records, extra=0):
 
 
 class Counted:
-    """The upload, counting what arrived, so a stall reports how far it got."""
-    def __init__(self, stream):
-        self.stream, self.count = stream, 0
+    """The upload, counting what arrived, so a slow one reports how far it got."""
+    def __init__(self, stream, first=b""):
+        self.stream, self.first, self.count = stream, first, len(first)
 
     def read(self, size=-1):
+        if self.first:
+            data, self.first = self.first[:size if size >= 0 else None], self.first[size:] if size >= 0 else b""
+            return data
         data = self.stream.read(size)
         self.count += len(data)
         return data
 
 
+def fetch(site, commit, dest):
+    # The runner stored the release in this site's bucket. Only this account's own storage key reads it.
+    config = Path.home() / ".config/backup.conf"
+    require(not config.is_symlink() and config.stat().st_uid == os.getuid() and not config.stat().st_mode & 0o077)
+    subprocess.run(["/usr/bin/rclone", "--config", config, "copyto",
+                    f"r2:kasor-{site}-backups/releases/{commit}.tar.gz", dest],
+                   env={"HOME": str(Path.home())}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, check=True, timeout=240)
+
+
 def unpack(release, site, commit):
-    upload = Counted(sys.stdin.buffer)
+    # The release arrives on the connection itself, or as "sha256:<digest>" naming the copy in storage:
+    # a runner's link to this server has been as slow as 0.1 MB a second, its link to storage is not.
+    first = sys.stdin.buffer.read(7)
+    stored = None
     try:
-        with tarfile.open(fileobj=upload, mode="r|gz") as archive:
-            for item in archive:
-                require(item.isfile() or item.isdir())
-                require("node_modules" not in Path(item.name).parts)
-                archive.extract(item, release, filter="data")
-    except BaseException:
-        print(f"received {upload.count} bytes", file=sys.stderr)
-        raise
+        if first == b"sha256:":
+            digest = sys.stdin.buffer.read(65).decode("ascii", "replace").strip()
+            require(re.fullmatch("[0-9a-f]{64}", digest))
+            stored = release.with_name(release.name + ".tar.gz")
+            fetch(site, commit, stored)
+            found = hashlib.sha256()
+            with stored.open("rb") as file:
+                for block in iter(lambda: file.read(1024 * 1024), b""):
+                    found.update(block)
+            require(found.hexdigest() == digest)
+            upload = Counted(stored.open("rb"))
+        else:
+            upload = Counted(sys.stdin.buffer, first)
+        try:
+            with tarfile.open(fileobj=upload, mode="r|gz") as archive:
+                for item in archive:
+                    require(item.isfile() or item.isdir())
+                    require("node_modules" not in Path(item.name).parts)
+                    archive.extract(item, release, filter="data")
+        except BaseException:
+            print(f"received {upload.count} bytes", file=sys.stderr)
+            raise
+        finally:
+            if stored:
+                upload.stream.close()
+    finally:
+        if stored:
+            stored.unlink(missing_ok=True)
     require((release / "COMMIT").read_text().strip() == commit)
     require((release / "SITE").read_text().strip() == site)
     require((release / "apps/web/.next/BUILD_ID").is_file())
@@ -557,8 +594,7 @@ def change(site, action, commit, version, address):
     candidate = Path(tempfile.mkdtemp(prefix=commit + "-", dir=releases))
     try:
         preparing = time.monotonic()
-        # Nothing is stopped yet, so a slow upload costs only time: runners have sent as little as 0.2 MB a second.
-        with phase("receive", 600):
+        with phase("receive", 300):
             unpack(candidate, site, commit)
         stamp = candidate / "INPUTS"
         if (stamp.is_file() and (old / "INPUTS").is_file()

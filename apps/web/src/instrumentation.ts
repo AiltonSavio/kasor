@@ -8,6 +8,11 @@ export async function register() {
   watchSaleAllowance();
   startReferrals();
   await startSplitRunner();
+  const social =
+    process.env.SOCIAL_DB_FILE && process.env.KASOR_MODE !== "held"
+      ? await import("@/server/social/runtime")
+      : undefined;
+  social?.startSocial();
   const mode = process.env.KASOR_MODE;
   if (mode) {
     const { checkoutRoutes, closeCheckout } = await import("@/server/checkout/runtime");
@@ -19,10 +24,18 @@ export async function register() {
     (globalThis as unknown as { [shutdown]: (requests: Promise<void>) => Promise<void> })[shutdown] = async (
       requests,
     ) => {
-      await Promise.all([requests, drainCycles()]);
-      closeCheckout();
-      referrals.close();
-      stopPurchases();
+      social?.abortSocial();
+      try {
+        await Promise.all([requests, drainCycles()]);
+        social?.stopSocial();
+      } finally {
+        try {
+          closeCheckout();
+          referrals.close();
+        } finally {
+          stopPurchases();
+        }
+      }
     };
     console.log(
       JSON.stringify({

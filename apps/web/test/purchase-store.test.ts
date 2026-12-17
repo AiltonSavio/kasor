@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +11,7 @@ import {
   type PurchaseStore,
 } from "@/server/purchases/store";
 import { beforeAlerts, openPurchaseStore as openPrevious } from "./helpers/purchaseReaderV1";
+import { expectWriterLocked } from "./helpers/recordLock";
 
 const ANA = "AnaAnaAnaAnaAnaAnaAnaAnaAnaAnaAnaAnaAnaAna11";
 const BEN = "BenBenBenBenBenBenBenBenBenBenBenBenBenBen11";
@@ -665,9 +665,7 @@ describe("reads", () => {
 
 describe("the file", () => {
   it("is owned by one process: a second one cannot write it", () => {
-    const script = `const {DatabaseSync}=require("node:sqlite");const d=new DatabaseSync(process.argv[1]);try{d.exec("BEGIN IMMEDIATE");console.log("opened")}catch(e){console.log("refused:"+e.message)}`;
-    const out = spawnSync(process.execPath, ["-e", script, file], { encoding: "utf8" }).stdout;
-    expect(out).toMatch(/refused:.*locked/);
+    expectWriterLocked(file);
   });
 
   it("backs up a payment that was accepted a moment ago, and the backup opens", () => {
