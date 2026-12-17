@@ -131,6 +131,17 @@ stop_legacy() {
   fi
 }
 
+seed_checkout() {
+  # A site from before token pages has neither checkout file. The server makes each as an empty database on
+  # its first start; making the same pair here lets every later step keep demanding all four record files.
+  local file
+  if [[ -e $1/checkout.sqlite || -e $1/checkout.sqlite.pages ]]; then return; fi
+  for file in checkout.sqlite checkout.sqlite.pages; do
+    as_account kasor python3 -c \
+      'import sqlite3, sys; db = sqlite3.connect(sys.argv[1]); db.execute("pragma journal_mode=wal"); db.close()' "$1/$file"
+  done
+}
+
 import_records() {
   local src=$1 from=$1 file suffix entry
   local -a files=()
@@ -303,6 +314,8 @@ run_plan() {
     if [[ $site == mainnet ]]; then
       src=$old/state/mainnet
       if [[ ! -f $stage/stopped ]]; then
+        phase=seed-checkout
+        seed_checkout "$src"
         phase=baseline-preflight
         preflight
       fi

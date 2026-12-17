@@ -1,8 +1,13 @@
 """Run setup ordering with fake accounts, service manager, backup and archive."""
+import sqlite3
+from contextlib import closing
 import subprocess
 from pathlib import Path
 import tempfile
 import unittest
+
+
+REAL_SEED = '''eval "$(sed -n '/^seed_checkout() {/,/^}/p' server-setup.sh)"; as_account() { shift; "$@"; }; '''
 
 
 class Setup(unittest.TestCase):
@@ -39,6 +44,7 @@ preflight() { event preflight; }
 archive_legacy() { event archive; mark archived; }
 authorize() { event authorize; }
 import_records() { event import "$@"; }
+seed_checkout() { event seed "$@"; }
 '''
         result = subprocess.run(["bash", "-c", script + command, "test", site, self.path],
                                 cwd=Path(__file__).parent, capture_output=True, text=True)
@@ -118,7 +124,7 @@ import_records "$stage/source"
 
     def test_bad_baseline_keeps_old_writer_running(self):
         events = self.shell('preflight() { event preflight; return 1; }; run_plan', failure=True)
-        self.assertEqual(events.splitlines(), ["install","preflight"])
+        self.assertEqual(events.splitlines(), ["install","seed /example/kasor/state/mainnet","preflight"])
 
     def test_archive_only_by_explicit_command(self):
         self.shell("run_plan --archive", failure=True)
@@ -144,6 +150,23 @@ import_records "$stage/source"
         for path, reject in [("/example/kasor/x", True), ("/example/kasor", True), ("/example/kasor-mainnet/x", False)]:
             (self.path / "fixture").write_text(path)
             self.shell('check_paths "$stage/fixture"', failure=reject)
+
+    def test_a_site_without_token_pages_gets_an_empty_checkout_pair(self):
+        self.shell(REAL_SEED + 'mkdir "$stage/old"; seed_checkout "$stage/old"')
+        for file in ("checkout.sqlite", "checkout.sqlite.pages"):
+            path = self.path / "old" / file
+            self.assertGreater(path.stat().st_size, 0)
+            with closing(sqlite3.connect(path)) as db:
+                self.assertEqual(db.execute("pragma user_version").fetchone(), (0,))
+                self.assertEqual(db.execute("select count(*) from sqlite_schema").fetchone(), (0,))
+        self.assertEqual(sorted(p.name for p in (self.path / "old").iterdir()), ["checkout.sqlite", "checkout.sqlite.pages"])
+
+    def test_an_existing_checkout_file_is_never_touched(self):
+        (self.path / "old").mkdir()
+        (self.path / "old/checkout.sqlite").write_text("kept")
+        self.shell(REAL_SEED + 'seed_checkout "$stage/old"')
+        self.assertEqual((self.path / "old/checkout.sqlite").read_text(), "kept")
+        self.assertFalse((self.path / "old/checkout.sqlite.pages").exists())
 
     def test_beta_drill_guard_and_tunnel_account(self):
         source = Path(__file__).with_name("server-setup.sh").read_text()
