@@ -1,22 +1,29 @@
 #!/usr/bin/env bash
-# Kasor on Cloudflare (ticket 25): one Worker per network, `kasor-devnet` (the open sandbox) and `kasor` (mainnet).
-#   SETTINGS=<settings file> scripts/cloudflare.sh <devnet|mainnet> build     next build, the Worker bundle, then scan
-#   SETTINGS=<settings file> scripts/cloudflare.sh <devnet|mainnet> scan      no demo wallet on mainnet, no secret in the build
-#   SETTINGS=<settings file> scripts/cloudflare.sh <devnet|mainnet> preview   the built Worker in workerd on PORT (8799)
-#   SETTINGS=<settings file> scripts/cloudflare.sh <devnet|mainnet> settings  the file's settings as Worker secrets
-#   SETTINGS=<settings file> scripts/cloudflare.sh <devnet|mainnet> create    once per network: the Worker and its storage
-#   SETTINGS=<settings file> scripts/cloudflare.sh <devnet|mainnet> deploy    upload the built Worker
-# SETTINGS is the file a Node server of that network is started with (`NAME=value` lines). The build reads from it what
-# Next inlines (NEXT_PUBLIC_*, and whether RPC_UPSTREAM_URL is set); the Worker gets the rest as secrets. One argument
-# names the network for the build and for the Worker, so a devnet build cannot go out as the mainnet app.
-# To build on another machine without the secrets, give it the output of `build-settings` as its SETTINGS, copy
-# .open-next and .next/static back, and deploy from here: `deploy` scans the build with the real settings first.
+# The target selects the Worker. The network selects the Solana build.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-network=${1:-}
-step=${2:-}
-case "$network" in devnet | mainnet) ;; *) echo "usage: scripts/cloudflare.sh <devnet|mainnet> <build|scan|preview|settings|create|deploy|build-settings>" >&2; exit 2 ;; esac
+usage() {
+  echo "usage: scripts/cloudflare.sh <devnet|beta|mainnet> <build|scan|preview|settings|create|upload|deploy|build-settings>" >&2
+  exit 2
+}
+[ "$#" = 2 ] || usage
+readonly target=$1 step=$2
+case "$target" in
+  beta|devnet) readonly network=devnet ;;
+  mainnet) readonly network=mainnet ;;
+  *) usage ;;
+esac
+case "$step" in build|scan|preview|settings|create|upload|deploy|build-settings) ;; *) usage ;; esac
+node --input-type=module - "$target" "$network" <<'JS'
+import { readFileSync } from "node:fs";
+const [, , target, network] = process.argv;
+const config = JSON.parse(readFileSync("wrangler.jsonc","utf8").replace(/^\s*\/\/.*$/gm,""));
+const env = config.env[target];
+const name = target === "mainnet" ? "kasor" : "kasor-" + target;
+if (env.name !== name || env.services[0].service !== name || env.vars.NEXT_PUBLIC_NETWORK !== network ||
+    (target !== "devnet" && /kasor-devnet|devnet\.kasor\.app/.test(JSON.stringify(env)))) process.exit(1);
+JS
 : "${SETTINGS:?set SETTINGS to the settings file of the $network server}"
 [ -r "$SETTINGS" ] || { echo "cannot read $SETTINGS" >&2; exit 2; }
 
@@ -38,20 +45,25 @@ set +a
 export NEXT_PUBLIC_NETWORK=$network
 
 scan() {
-  [ "$(cat .open-next/kasor-network 2>/dev/null)" = "$network" ] || {
-    echo "no $network build here: run scripts/cloudflare.sh $network build" >&2
+  [ "$(cat .open-next/kasor-target 2>/dev/null)" = "$target" ] || {
+    echo "no $target build here: run scripts/cloudflare.sh $target build" >&2
     exit 1
   }
   if [ "$network" = mainnet ]; then node scripts/check-mainnet-bundle.mjs .open-next/assets/_next/static; fi
   node scripts/check-client-secrets.mjs .open-next/assets
-  node scripts/cloudflare-settings.mjs scan "$network" "$SETTINGS" .open-next
+  node scripts/cloudflare-settings.mjs scan "$target" "$SETTINGS" .open-next
 }
 
 case "$step" in
 build)
   rm -rf .next .open-next
-  pnpm exec opennextjs-cloudflare build --env="$network"
-  echo "$network" >.open-next/kasor-network
+  pnpm exec opennextjs-cloudflare build --env="$target"
+  if [ "$target" != devnet ]; then
+    # Resolve the TypeScript front door while workspace dependencies are present.
+    OPEN_NEXT_DEPLOY=true pnpm exec wrangler deploy --dry-run --outdir .open-next/bundle --config wrangler.jsonc --env "$target"
+    test -s .open-next/bundle/index.js
+  fi
+  echo "$target" >.open-next/kasor-target
   scan
   ;;
 scan)
@@ -62,24 +74,33 @@ build-settings)
   if [ -n "${RPC_UPSTREAM_URL:-}" ]; then echo "RPC_UPSTREAM_URL=https://set-on-the-worker.invalid"; fi
   ;;
 preview)
-  node scripts/cloudflare-settings.mjs dev-vars "$network" "$SETTINGS" .dev.vars."$network"
-  exec pnpm exec wrangler dev --env "$network" --port "${PORT:-8799}" --ip 127.0.0.1
+  node scripts/cloudflare-settings.mjs dev-vars "$target" "$SETTINGS" .dev.vars."$target"
+  exec pnpm exec wrangler dev --env "$target" --port "${PORT:-8799}" --ip 127.0.0.1
   ;;
 settings)
-  node scripts/cloudflare-settings.mjs put "$network" "$SETTINGS"
+  node scripts/cloudflare-settings.mjs put "$target" "$SETTINGS"
   ;;
 create)
-  # `deploy` fills the cache before it uploads, and the cache's storage is made when the Worker first exists. Wrangler
-  # hands an OpenNext project to that same `deploy` unless it is told the call already comes from it.
+  # Bootstrap storage once before secret rotation and versioned deployments.
   scan
-  OPEN_NEXT_DEPLOY=true pnpm exec wrangler deploy --env "$network"
+  OPEN_NEXT_DEPLOY=true pnpm exec wrangler deploy --config wrangler.jsonc --env "$target"
+  ;;
+upload)
+  [[ $target != devnet ]] || usage
+  scan >&2
+  if [[ -n ${WRANGLER_BIN:-} ]]; then cli=("$WRANGLER_BIN"); else cli=(pnpm exec wrangler); fi
+  NO_COLOR=1 OPEN_NEXT_DEPLOY=true "${cli[@]}" versions upload .open-next/bundle/index.js \
+    --no-bundle --config wrangler.jsonc --env "$target" |
+    sed -nE 's/^Worker Version ID: +([0-9a-f-]{36}) *$/\1/p'
   ;;
 deploy)
   scan
-  pnpm exec opennextjs-cloudflare deploy --env="$network"
-  ;;
-*)
-  echo "usage: scripts/cloudflare.sh <devnet|mainnet> <build|scan|preview|settings|create|deploy|build-settings>" >&2
-  exit 2
+  if [ "$target" = devnet ]; then
+    pnpm exec opennextjs-cloudflare deploy --env=devnet
+  else
+    # Both automatic sites upload the same sealed Wrangler output. KV warms on reads.
+    if [[ -n ${WRANGLER_BIN:-} ]]; then cli=("$WRANGLER_BIN"); else cli=(pnpm exec wrangler); fi
+    OPEN_NEXT_DEPLOY=true "${cli[@]}" deploy .open-next/bundle/index.js --no-bundle --config wrangler.jsonc --env "$target"
+  fi
   ;;
 esac

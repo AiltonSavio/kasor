@@ -1,0 +1,125 @@
+name: Deploy website
+on:
+  push:
+    branches: [beta, main]
+    paths-ignore:
+      - 'docs/**'
+      - 'tickets/**'
+      - '.specs/**'
+      - 'programs/**'
+      - '**/*.md'
+      - '**/test/**'
+      - '**/test_*.py'
+      - '**/tests/**'
+      - '**/__tests__/**'
+      - '**/*.test.[jt]s*'
+      - '**/*.spec.[jt]s*'
+      - Cargo.lock
+      - Cargo.toml
+      - Anchor.toml
+  workflow_dispatch:
+    inputs:
+      site:
+        required: true
+        type: choice
+        options: [beta, mainnet]
+      settings:
+        description: Replace Worker secrets from the environment file
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  SITE: ${{ github.ref == 'refs/heads/main' && 'mainnet' || 'beta' }}
+
+jobs:
+  build:
+    if: >-
+      github.repository == 'AiltonSavio/kasor' && !github.event.deleted &&
+      ((github.ref == 'refs/heads/beta' && vars.DEPLOY_BETA == 'on' &&
+        (github.event_name == 'push' || inputs.site == 'beta')) ||
+       (github.ref == 'refs/heads/main' && vars.DEPLOY_MAINNET == 'on' &&
+        (github.event_name == 'push' || inputs.site == 'mainnet')))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Install and run workspace lint, types and web tests
+        run: |
+          echo "DEPLOY_DIR=$RUNNER_TEMP/kasor-deploy" >> "$GITHUB_ENV"
+          corepack enable
+          ./scripts/lint.sh --js-only
+          pnpm --filter @kasor/web verify
+          python3 -B scripts/deploy/test_origin.py
+          python3 -B scripts/deploy/test_publish.py
+          python3 -B scripts/deploy/test_setup.py
+      - name: Build both artifacts with public inputs
+        run: |
+          mkdir "$DEPLOY_DIR"
+          scripts/deploy/build.sh "$SITE" "$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: website-${{ github.sha }}
+          path: ${{ runner.temp }}/kasor-deploy/*.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'beta' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: website-${{ github.sha }}
+          path: ${{ runner.temp }}/kasor-deploy
+      - name: Install only Wrangler and unpack the prebuilt Worker
+        run: |
+          echo "DEPLOY_DIR=$RUNNER_TEMP/kasor-deploy" >> "$GITHUB_ENV"
+          cli="$RUNNER_TEMP/kasor-deploy/cli"
+          mkdir "$cli"
+          cp scripts/deploy/cli/{package.json,package-lock.json} "$cli/"
+          npm ci --prefix "$cli" --ignore-scripts --no-audit --no-fund
+          python3 -B scripts/deploy/unpack-worker.py "$RUNNER_TEMP/kasor-deploy/worker.tar.gz"
+      - name: Refuse a superseded commit
+        run: python3 -B scripts/deploy/inputs.py superseded "refs/remotes/origin/$GITHUB_REF_NAME"
+      - name: Prepare private Worker input
+        env:
+          WORKER_SETTINGS: ${{ secrets.WORKER_SETTINGS }}
+        run: |
+          umask 077
+          printf '%s\n' "$WORKER_SETTINGS" > "$DEPLOY_DIR/settings"
+          node scripts/deploy/build-input.mjs
+      - name: Switch, verify and accept both releases
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ORIGIN_SSH_KEY: ${{ secrets.ORIGIN_SSH_KEY }}
+          ORIGIN_SSH_KNOWN_HOSTS: ${{ secrets.ORIGIN_SSH_KNOWN_HOSTS }}
+          ORIGIN_SSH_HOST: ${{ secrets.ORIGIN_SSH_HOST }}
+          UPDATE_SETTINGS: ${{ github.event_name == 'workflow_dispatch' && inputs.settings }}
+        run: scripts/deploy/publish.sh "$SITE" "$GITHUB_SHA"
+      - name: Remove private inputs and artifacts
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/kasor-deploy"

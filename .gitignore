@@ -26,3 +26,5 @@ apps/web/.vitest/
 # Keys and state a local Settle Bot or operator run leaves behind
 *-key.json
 bot-state/
+__pycache__/
+*.pyc

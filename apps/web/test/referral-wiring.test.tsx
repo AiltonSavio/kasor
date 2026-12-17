@@ -68,3 +68,49 @@ describe("the Draw's attestation", () => {
     ]);
   });
 });
+
+it("withholds the signed Draw if the referral cannot be recorded during a hold", async () => {
+  const host = await import("@/server/host");
+  const origin = vi.spyOn(host, "originServer").mockReturnValue({
+    fetch: async () => new Response(null, { status: 503, headers: { "x-kasor-held": "1" } }),
+  });
+  try {
+    const { POST } = await import("@/app/api/attest/route");
+    const res = await POST(
+      new Request("http://x/api/attest", {
+        method: "POST",
+        body: JSON.stringify({ card: "C", player: "Ana", principal: "10", quote: {}, ref: "cardsio" }),
+      }),
+    );
+    expect(res.status).toBe(503);
+    expect(res.headers.get("retry-after")).toBe("3");
+    const body = await res.json();
+    expect(body.code).toBe("ORIGIN_HELD");
+    expect(body.transaction).toBeUndefined();
+  } finally {
+    origin.mockRestore();
+  }
+});
+
+it("logs a non-held referral failure and still returns the signed Draw", async () => {
+  const host = await import("@/server/host");
+  const origin = vi.spyOn(host, "originServer").mockReturnValue({
+    fetch: async () => new Response(null, { status: 503 }),
+  });
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const { POST } = await import("@/app/api/attest/route");
+    const res = await POST(
+      new Request("http://x/api/attest", {
+        method: "POST",
+        body: JSON.stringify({ card: "C", player: "Ana", principal: "10", quote: {}, ref: "cardsio" }),
+      }),
+    );
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("referral-bind"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, transaction: "tx" });
+  } finally {
+    origin.mockRestore();
+    log.mockRestore();
+  }
+});

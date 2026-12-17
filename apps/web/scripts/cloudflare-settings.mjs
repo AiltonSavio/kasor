@@ -1,9 +1,9 @@
 // @ts-check
 // The Worker's settings come from the same settings file a Node server is started with. Run through
 // `scripts/cloudflare.sh`, which sources the file first:
-//   node scripts/cloudflare-settings.mjs put <devnet|mainnet> <settings file>    every setting becomes a Worker secret
-//   node scripts/cloudflare-settings.mjs dev-vars <devnet|mainnet> <settings file> <out file>   the same, for `wrangler dev`
-//   node scripts/cloudflare-settings.mjs scan <devnet|mainnet> <settings file> <dir>...   fails when a build holds one
+//   node scripts/cloudflare-settings.mjs put <devnet|beta|mainnet> <settings file>    every setting becomes a Worker secret
+//   node scripts/cloudflare-settings.mjs dev-vars <devnet|beta|mainnet> <settings file> <out file>   the same, for `wrangler dev`
+//   node scripts/cloudflare-settings.mjs scan <devnet|beta|mainnet> <settings file> <dir>...   fails when a build holds one
 // A `<NAME>_KEY_FILE` becomes the secret `<NAME>_KEY` holding the file's contents (a keypair's JSON, or for the vault's
 // partner key its text). No value is ever printed.
 import { spawnSync } from "node:child_process";
@@ -83,7 +83,7 @@ export function workerSecrets(names, env, network) {
   for (const name of names) {
     const value = env[name];
     if (!value || NODE_ONLY.test(name) || name.startsWith("NEXT_PUBLIC_")) left.push(name);
-    else if (name === "DRIP_FUNDER_KEY_FILE" && network === "mainnet") left.push(name);
+    else if (/^DRIP_FUNDER_KEY(_FILE)?$/.test(name) && network === "mainnet") left.push(name);
     else if (KEY_FILES[name]) secrets[KEY_FILES[name]] = keyJson(value);
     else if (TEXT_KEY_FILES[name]) secrets[TEXT_KEY_FILES[name]] = keyText(value);
     else secrets[name] = value;
@@ -133,10 +133,11 @@ export function findValues(dirs, secrets) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [command, network, file, ...dirs] = process.argv.slice(2);
+  const [command, target, file, ...dirs] = process.argv.slice(2);
+  const network = target === "beta" ? "devnet" : target;
   if (!["put", "scan", "dev-vars"].includes(command) || !["devnet", "mainnet"].includes(network) || !file) {
     console.error(
-      "usage: cloudflare-settings.mjs put|scan|dev-vars <devnet|mainnet> <settings file> [dir...|out file]",
+      "usage: cloudflare-settings.mjs put|scan|dev-vars <devnet|beta|mainnet> <settings file> [dir...|out file]",
     );
     process.exit(2);
   }
@@ -152,12 +153,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     writeFileSync(dirs[0], `${lines.join("\n")}\n`, { mode: 0o600 });
     console.log(`wrote ${Object.keys(secrets).length} settings to ${dirs[0]}`);
   } else {
-    const put = spawnSync("pnpm", ["exec", "wrangler", "secret", "bulk", "--env", network], {
+    const cli = process.env.WRANGLER_BIN;
+    const args = ["secret", "bulk", "--env", target];
+    const put = spawnSync(cli || "pnpm", cli ? args : ["exec", "wrangler", ...args], {
       input: JSON.stringify(secrets),
       stdio: ["pipe", "inherit", "inherit"],
     });
     if (put.status !== 0) process.exit(put.status ?? 1);
-    console.log(`set on the ${network} Worker: ${Object.keys(secrets).join(", ")}`);
+    console.log(`set on the ${target} Worker: ${Object.keys(secrets).join(", ")}`);
     if (left.length > 0)
       console.log(`left out (unset, inlined by the build, or the Node server's): ${left.join(", ")}`);
   }

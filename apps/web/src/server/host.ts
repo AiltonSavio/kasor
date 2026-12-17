@@ -23,6 +23,7 @@ export type Bindings = {
   RATE_LIMIT?: Namespace<{ hit(limit: Limit): Promise<LimitResult> }>;
   DRIP_LEDGER?: Namespace<DripStore>;
   PACK_PROBES?: Namespace<SharedProbes>;
+  ORIGIN_SHARED_SECRET?: string;
   ORIGIN?: { fetch(request: Request): Promise<Response> };
 };
 
@@ -70,7 +71,17 @@ export function sharedObjects(
 
 /** The Node server that owns the Purchases, the Pack Split records and the referrals, when this is the Worker. */
 export function originServer(bindings: () => Bindings | undefined = hostBindings) {
-  return bindings()?.ORIGIN;
+  const env = bindings();
+  const origin = env?.ORIGIN;
+  const secret = env?.ORIGIN_SHARED_SECRET;
+  if (!origin || !secret) return origin;
+  return {
+    fetch(request: Request) {
+      const headers = new Headers(request.headers);
+      headers.set("x-kasor-origin-auth", secret);
+      return origin.fetch(new Request(request, { headers }));
+    },
+  };
 }
 
 export function publicCatalogue() {

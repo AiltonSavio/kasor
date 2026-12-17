@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+site=$1
+commit=$2
+case "$site" in beta|mainnet) ;; *) exit 2 ;; esac
+[[ $commit =~ ^[0-9a-f]{40}$ && $ORIGIN_SSH_HOST =~ ^[a-zA-Z0-9.-]+$ ]]
+: "${DEPLOY_DIR:?}" "${CLOUDFLARE_API_TOKEN:?}" "${CLOUDFLARE_ACCOUNT_ID:?}"
+export SETTINGS="$DEPLOY_DIR/worker"
+export WRANGLER_BIN="${WRANGLER_BIN:-$DEPLOY_DIR/cli/node_modules/.bin/wrangler}"
+printf '%s\n' "$ORIGIN_SSH_KEY" > "$DEPLOY_DIR/identity"
+printf '%s\n' "$ORIGIN_SSH_KNOWN_HOSTS" > "$DEPLOY_DIR/hosts"
+unset ORIGIN_SSH_KEY ORIGIN_SSH_KNOWN_HOSTS
+cd apps/web
+remote() {
+  local status=0
+  ssh -F /dev/null -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+    -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
+    -o UserKnownHostsFile="$DEPLOY_DIR/hosts" -i "$DEPLOY_DIR/identity" \
+    "kasor-$site@$ORIGIN_SSH_HOST" "$1" "$site" "$commit" "${@:2}" 2>"$DEPLOY_DIR/remote-log" || status=$?
+  grep -E '^phase [a-z_]+ [0-9]+\.[0-9]+s$' "$DEPLOY_DIR/remote-log" >&2 || :
+  return "$status"
+}
+version() {
+  "$WRANGLER_BIN" deployments status --json --env "$site" 2>/dev/null |
+    jq -er '.versions | select(length == 1 and .[0].percentage == 100) |
+      .[0].version_id | select(test("^[0-9a-f-]{36}$"))'
+}
+worker() {
+  echo "Worker $1"
+  scripts/cloudflare.sh "$site" "$1" >/dev/null 2>&1
+}
+address=$(node --input-type=module - "$site" <<'JS'
+import {readFileSync} from "node:fs";
+const config=JSON.parse(readFileSync("wrangler.jsonc","utf8").replace(/^\s*\/\/.*$/gm,""));
+console.log(process.argv[2]==="beta" ? "beta" :
+  config.env.mainnet.routes?.some(r=>r.pattern==="kasor.app") ? "apex" : "preview");
+JS
+)
+worker scan || { echo "Worker scan failed" >&2; exit 1; }
+previous=$(version)
+echo "Previous Worker $previous"
+upload=false
+mode=unknown
+contacted=false
+rollback() {
+  trap - EXIT INT TERM
+  set +e
+  echo "Deployment failed. Restoring the previous releases." >&2
+  result=
+  status=0
+  if [[ $contacted == true ]]; then
+    result=$(remote rollback)
+    status=$?
+  fi
+  if ((status != 0)); then
+    echo "URGENT origin recovery unconfirmed. Worker left in place. Inspect the service and pending release." >&2
+    exit 1
+  fi
+  if [[ $result == accepted && $mode != unchanged ]]; then
+    echo "URGENT origin already accepted. Worker left in place. Verify both versions." >&2
+    exit 1
+  fi
+  if [[ $upload == true ]]; then
+    "$WRANGLER_BIN" versions deploy "$previous@100%" --env "$site" --yes >/dev/null 2>&1 &&
+      [[ $(version) == "$previous" ]] || echo "URGENT Worker rollback failed" >&2
+  fi
+  exit 1
+}
+trap rollback EXIT
+trap 'exit 1' INT TERM
+if [[ ${UPDATE_SETTINGS:-false} == true ]]; then
+  upload=true
+  worker settings
+fi
+echo "Stage Worker version"
+started=$SECONDS
+current=$(scripts/cloudflare.sh "$site" upload 2>/dev/null)
+[[ $current =~ ^[0-9a-f-]{36}$ && $current != "$previous" ]]
+echo "phase worker_upload $((SECONDS-started))s"
+echo "Preflight and switch origin"
+contacted=true
+reply=$(remote deploy < "$DEPLOY_DIR/origin.tar.gz")
+if [[ $reply =~ ^unchanged\ ([a-f0-9]{40})$ ]]; then
+  commit=${BASH_REMATCH[1]}
+  mode=unchanged
+  echo "Origin unchanged, phase refused 0s"
+else
+  [[ -z $reply ]]
+fi
+upload=true
+timeout 90 "$WRANGLER_BIN" versions deploy "$current@100%" --env "$site" --yes >/dev/null 2>&1
+echo "Check public site"
+remote check "$current" "$address"
+echo "Accept origin"
+remote finish
+trap - EXIT INT TERM
+status=0
+if ! remote report; then
+  echo "::error::Origin accepted. External checks failed. Inspect catalogue, RPC and SSH. No automatic rollback."
+  status=1
+fi
+echo "Worker $current / origin $commit"
+exit "$status"

@@ -13,7 +13,7 @@ type Origin = { fetch(request: Request): Promise<Response> };
 export async function bindAttestedDraw(
   input: { ref: unknown; outcome: AttestedDraw },
   origin: Origin | undefined = originServer(),
-): Promise<void> {
+): Promise<undefined | Response> {
   if (!origin) {
     bindDraw(referralStore(), input);
     return;
@@ -26,5 +26,17 @@ export async function bindAttestedDraw(
       body: JSON.stringify(input),
     }),
   );
+  if (answer.status === 503 && answer.headers.get("x-kasor-held") === "1") {
+    return Response.json(
+      {
+        ok: false,
+        kind: "unavailable",
+        reason: "referral-held",
+        code: "ORIGIN_HELD",
+        message: "Back in a moment. Please try again.",
+      },
+      { status: 503, headers: { "retry-after": "3", "cache-control": "no-store" } },
+    );
+  }
   if (!answer.ok) throw new Error(`the referral server answered ${answer.status}`);
 }

@@ -546,5 +546,5 @@ export function openCommunity(deps: Deps) {
         return { id: row.id, owner: row.owner, mint: row.mint, title: draft.title, live: !!livePage(row) };
       },
     );
-  return { handle, published, current, owedOwner, pages };
+  return { handle, published, current, owedOwner, pages, close: () => db.close() };
 }

@@ -1,9 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // One Worker per network: `kasor-devnet` is the open sandbox, `kasor` the mainnet app. Build and deploy with
-  // `scripts/cloudflare.sh <devnet|mainnet> <build|preview|deploy>`, which builds for the same network it names here.
-  // Until mainnet, `kasor.app` belongs to a third Worker, `kasor-apex` (`wrangler.apex.jsonc`).
-  // There is no name at the top on purpose: a deploy that names no network has nothing to replace.
+  // Always select a named environment. Beta and the independent sandbox both build for devnet.
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
@@ -38,8 +35,44 @@
         { "tag": "v3", "new_sqlite_classes": ["PublicReads"] }
       ]
     },
+    "beta": {
+      "name": "kasor-beta",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [
+        { "pattern": "beta.kasor.app", "custom_domain": true },
+        { "pattern": "kasor.app", "custom_domain": true },
+        { "pattern": "www.kasor.app", "custom_domain": true }
+      ],
+      "version_metadata": { "binding": "WORKER_VERSION" },
+      "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+      "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "kasor-beta" }],
+      // Judges at one event share a network address, so the starter drip allows 20 wallets an hour from one; the
+      // day's total stays the cap on what the funder gives out.
+      "vars": { "NEXT_PUBLIC_NETWORK": "devnet", "KASOR_HOST": "cloudflare", "DRIP_PER_IP_PER_HOUR": "20" },
+      // The Node server that owns the Purchases, the Pack Split records and the referrals, reached only through a
+      // Cloudflare Tunnel (a Workers VPC service; it has no public address).
+      "vpc_services": [{ "binding": "ORIGIN", "service_id": "01a28133-f728-7b63-8b7b-006ef6ff7642", "remote": true }],
+      "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV" }, { "binding": "NEXT_TAG_CACHE_KV" }],
+      "durable_objects": {
+        "bindings": [
+          { "name": "RATE_LIMIT", "class_name": "RateLimit" },
+          { "name": "PUBLIC_READS", "class_name": "PublicReads" },
+          { "name": "DRIP_LEDGER", "class_name": "DripLedger" },
+          { "name": "PACK_PROBES", "class_name": "PackProbes" }
+        ]
+      },
+      "migrations": [
+        { "tag": "v1", "new_sqlite_classes": ["RateLimit", "DripLedger"] },
+        { "tag": "v2", "new_sqlite_classes": ["PackProbes"] },
+        { "tag": "v3", "new_sqlite_classes": ["PublicReads"] }
+      ]
+    },
     "mainnet": {
       "name": "kasor",
+      "workers_dev": true,
+      "version_metadata": { "binding": "WORKER_VERSION" },
+      "vpc_services": [{ "binding": "ORIGIN", "service_id": "01a2814b-2513-7740-bf0d-4964ebc401ba", "remote": true }],
       // A United States visitor is refused every file of the mainnet app, so the Worker answers before the assets do.
       "assets": {
         "directory": ".open-next/assets",

@@ -374,3 +374,8 @@ export function currentTokenPage(mint: string) {
   checkoutRoutes();
   return slot[KEY]?.community?.current(mint);
 }
+
+export function closeCheckout() {
+  slot[KEY]?.community?.close();
+  slot[KEY]?.store?.close();
+}

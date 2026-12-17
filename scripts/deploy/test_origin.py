@@ -1,0 +1,485 @@
+"""No ports, credentials, network or system services. Real tar, SQLite and links."""
+import importlib.util
+import io
+import json
+from contextlib import redirect_stderr
+import fcntl
+import time
+import os
+from pathlib import Path
+import sqlite3
+import shutil
+import sys
+import tarfile
+import tempfile
+import unittest
+from unittest.mock import patch, Mock
+
+spec = importlib.util.spec_from_file_location("receiver", Path(__file__).with_name("origin-receive.py"))
+receiver = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(receiver)
+OLD, NEW = "a" * 40, "b" * 40
+
+
+class Origin(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        home = Path(folder.name)
+        self.enterContext(patch.dict(os.environ, HOME=str(home)))
+        self.root = home / "beta"
+        self.state = home / "state/beta"
+        self.old = self.root / "releases" / OLD
+        self.old.mkdir(parents=True)
+        for file in ("COMMIT", "ENABLED"):
+            (self.old / file).write_text(OLD)
+        self.live = self.root / "kasor"
+        self.live.symlink_to(self.old)
+        self.records = self.state / "records"
+        self.records.mkdir(parents=True)
+        (self.state / "backup").mkdir()
+        for file in receiver.FILES:
+            db = sqlite3.connect(self.records / file)
+            db.execute("create table original (n integer)")
+            db.close()
+        (self.state / "backup/purchases-devnet-1.sqlite").write_bytes(
+            (self.records / receiver.FILES[0]).read_bytes())
+        self.original = self.contents()
+        self.events = []
+        self.invocation = 1
+        self.logs = {}
+        self.suppress_enabled = False
+        self.failure = None
+        self.enterContext(patch.object(receiver, "run", self.run_command))
+        self.enterContext(patch.object(receiver, "probe", self.probe))
+        self.enterContext(patch.object(receiver, "listening"))
+        self.enterContext(patch.object(receiver.time, "sleep"))
+        self.running = {}
+        receiver.unit("start", "kasor-beta")
+        self.events.clear()
+
+    def contents(self):
+        return {p.name: p.read_bytes() for p in self.records.iterdir()}
+
+    def probe(self, host, port, commit, network, version=None):
+        self.assertEqual(network, "devnet")
+        if port == 3316:
+            self.assertEqual(self.contents(), self.original)
+        if port == self.failure and commit != OLD:
+            raise RuntimeError("failed probe")
+
+    def run_command(self, *args, **kwargs):
+        if args[0] == "corepack":
+            self.assertEqual(args[1], "pnpm@10.24.0")
+            if args[2] == "--version":
+                return "10.24.0"
+            self.assertEqual(args[2:], ("install", "--ignore-scripts", "--frozen-lockfile", "--filter", "./apps/web..."))
+            return ""
+        if args[0] == "journalctl":
+            return self.logs[args[-1].split("=")[1]]
+        action, name = args[2:4]
+        self.events.append((action, name))
+        if action == "stop":
+            self.running.pop(name, None)
+        if action == "show":
+            return self.running.get(name, "")
+        if action in ("start","restart"):
+            self.invocation += 1
+            release = self.root / "candidate" if "preflight" in name else self.live
+            commit = (release / "COMMIT").read_text().strip()
+            mode = "enabled" if "preflight" not in name and (release / "ENABLED").exists() else "held"
+            log = '{"msg":"purchases-started","network":"devnet"}'
+            self.running[name] = f"{self.invocation:032x}"
+            if not (self.suppress_enabled and mode == "enabled"):
+                receiver.marker(name).write_text(json.dumps(dict(mode=mode, id=self.running[name],
+                                                                commit=commit, at=time.time())))
+                log += f'\n{{"msg":"origin-{mode}","commit":"{commit}"}}'
+            self.logs[f"{self.invocation:032x}"] = log
+            if name == "kasor-preflight@beta":
+                root = self.root / "test/records"
+            elif self.live.resolve() == self.old:
+                return ""
+            else:
+                root = self.records
+            for file in receiver.FILES:
+                db = sqlite3.connect(root / file)
+                db.execute("create table if not exists migration (n integer)")
+                db.close()
+            (root / "extra-wal").touch()
+        return "active" if action == "is-active" else f"{self.invocation:032x}"
+
+    def send(self, action="deploy", commit=NEW, extra=None):
+        data = io.BytesIO()
+        with tarfile.open(fileobj=data, mode="w:gz") as archive:
+            for file, content in [("COMMIT", commit), ("SITE", "beta"), ("apps/web/.next/BUILD_ID", "ok")]:
+                item = tarfile.TarInfo(file)
+                item.size = len(content)
+                archive.addfile(item, io.BytesIO(content.encode()))
+            if extra:
+                archive.addfile(tarfile.TarInfo(extra))
+        data.seek(0)
+        with patch.object(sys, "stdin", Mock(buffer=data)):
+            receiver.receive("beta", f"{action} beta {commit}")
+
+    def test_timer_and_finish_refuse_wrong_pid(self):
+        self.send()
+        receiver.receive("beta", f"check beta {NEW} {'1' * 36} beta")
+        with patch.object(receiver, "listening", side_effect=RuntimeError("wrong owner")):
+            with self.assertRaises(RuntimeError):
+                self.send("finish")
+            with self.assertRaises(RuntimeError):
+                receiver.receive("beta")
+        self.assertFalse((self.live / "ENABLED").exists())
+
+    def test_baseline_trial_checks_auth_before_stopping_old_writer(self):
+        shutil.copytree(self.records, self.root / "test/records")
+        with patch.object(receiver,"authenticated_probe",side_effect=RuntimeError("auth")) as probe:
+            with self.assertRaisesRegex(RuntimeError,"auth"):
+                receiver.preflight_baseline("beta")
+        probe.assert_called_once_with("beta", "kasor-preflight@beta", 3316, OLD)
+        self.assertNotIn(("stop","kasor-beta"),self.events)
+        self.assertFalse((self.root/"test").exists())
+
+    def test_bad_key_path_prevents_baseline_start(self):
+        (self.old / "SITE").write_text("beta")
+        receiver.link(self.root / "candidate", self.old)
+        shutil.copytree(self.records, self.root / "test/records")
+        with patch.dict(os.environ, TOKEN_PACK_ORIGIN="example.org",
+                        CC_PARTNER_KEY_FILE=str(self.root / "missing")), patch.object(os, "execlp") as node:
+            with self.assertRaises(RuntimeError):
+                receiver.serve("beta", True)
+            node.assert_not_called()
+
+    def test_preflight_failure_leaves_service_running(self):
+        self.failure = 3316
+        with self.assertRaisesRegex(RuntimeError, "failed probe"):
+            self.send()
+        self.assertNotIn(("stop", "kasor-beta"), self.events)
+        self.assertEqual(self.contents(), self.original)
+
+    def test_local_failure_rolls_back_both(self):
+        self.failure = 3216
+        with self.assertRaisesRegex(RuntimeError, "failed probe"):
+            self.send()
+        self.assertEqual(self.live.resolve(), self.old)
+        self.assertEqual(self.contents(), self.original)
+        self.assertIn(("start", "kasor-beta"), self.events)
+        self.assertFalse((self.root / "pending").exists())
+
+    def test_worker_failure_restores_stopped_snapshot(self):
+        self.send()
+        self.assertNotEqual(self.contents(), self.original)
+        self.assertFalse((self.live / "ENABLED").exists())
+        self.send("rollback", "c" * 40)
+        self.assertEqual(len(list((self.state / "quarantine").glob("*/records/extra-wal"))), 1)
+        self.assertEqual(self.contents(), self.original)
+        self.assertEqual(self.live.resolve(), self.old)
+
+    def test_accept_retry_retention_and_late_rollback(self):
+        for char in "bcde":
+            self.send(commit=char * 40)
+            receiver.receive("beta", f"check beta {char * 40} {'1' * 36} beta")
+            self.send("finish", char * 40)
+            self.original = self.contents()
+        self.assertEqual(len(list((self.root / "releases").iterdir())), 3)
+        current = self.live.resolve()
+        self.events.clear()
+        self.send(commit="e" * 40)
+        self.send("rollback", "e" * 40)
+        self.assertEqual(self.live.resolve(), current)
+        self.assertEqual(self.contents(), self.original)
+        self.assertNotIn(("stop", "kasor-beta"), self.events)
+
+    def test_pending_retry_cannot_accept_without_public_check(self):
+        self.send()
+        self.events.clear()
+        self.send()
+        self.assertNotIn(("stop", "kasor-beta"), self.events)
+        with self.assertRaises(RuntimeError):
+            self.send("finish")
+        self.assertFalse((self.live / "ENABLED").exists())
+
+    def test_dropped_ssh_rollback_waits_for_switch_lock(self):
+        self.send()
+        with (self.root / "deploy.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            def release(_seconds):
+                fcntl.flock(lock, fcntl.LOCK_UN)
+            with patch.object(receiver.time, "sleep", side_effect=release) as wait:
+                self.send("rollback", "c" * 40)
+            wait.assert_called_once()
+        self.assertEqual(self.live.resolve(), self.old)
+        self.assertEqual(self.contents(), self.original)
+
+    def test_new_commit_recovers_abandoned_switch(self):
+        self.send()
+        self.send(commit="c" * 40)
+        self.assertEqual((self.live / "COMMIT").read_text(), "c" * 40)
+        self.assertEqual((self.root / "pending/old").resolve(), self.old)
+        self.assertFalse(any(p.name.startswith(NEW) for p in (self.root / "releases").iterdir()))
+
+    def interrupt_before_link(self):
+        pending = self.root / "pending"
+        pending.mkdir()
+        new = self.root / "releases" / (NEW + "-interrupted")
+        new.mkdir()
+        (new / "COMMIT").write_text(NEW)
+        receiver.link(pending / "old",self.old)
+        receiver.link(pending / "new",new)
+        (pending / "started").touch()
+        receiver.unit("stop","kasor-beta")
+        return pending
+
+    def test_reboot_before_relink_keeps_payments_on_old_origin(self):
+        pending = self.interrupt_before_link()
+        shutil.copytree(self.records,pending / "records")
+        receiver.unit("start","kasor-beta")
+        db = sqlite3.connect(self.records / "purchases.sqlite")
+        db.execute("insert into original values (77)")
+        db.commit()
+        db.close()
+        paid = self.contents()
+        self.events.clear()
+        self.send("rollback")
+        self.assertEqual(self.contents(), paid)
+        self.assertNotIn(("stop","kasor-beta"),self.events)
+        self.assertFalse((self.state / "quarantine").exists())
+
+    def test_interrupted_snapshot_does_not_replace_any_record(self):
+        pending = self.interrupt_before_link()
+        (pending / "records").mkdir()
+        self.send("rollback")
+        self.assertEqual(self.contents(),self.original)
+        self.assertIn(("start","kasor-beta"),self.events)
+
+    def test_stopped_before_snapshot_is_started_and_checked(self):
+        self.running.clear()
+        self.send("rollback")
+        self.assertIn(("start", "kasor-beta"),self.events)
+        self.assertIn(("is-active", "kasor-beta"),self.events)
+        self.assertEqual(self.contents(), self.original)
+
+    def test_timer_only_recovers_expired_pending_under_lock(self):
+        self.send()
+        receiver.receive("beta")
+        self.assertNotEqual(self.live.resolve(),self.old)
+        then = time.time() - 901
+        os.utime(self.root / "pending/started", (then,then))
+        with (self.root / "deploy.lock").open("a") as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX)
+            receiver.receive("beta")
+            self.assertNotEqual(self.live.resolve(),self.old)
+        receiver.receive("beta")
+        self.assertEqual(self.live.resolve(),self.old)
+        self.assertEqual(self.contents(),self.original)
+
+    def test_no_enabled_marker_fails_after_restart_without_restoring(self):
+        self.send()
+        receiver.receive("beta", f"check beta {NEW} {'1' * 36} beta")
+        self.suppress_enabled = True
+        with self.assertRaises(RuntimeError):
+            self.send("finish")
+        self.assertIn(("restart","kasor-beta"),self.events)
+        self.assertEqual((self.live / "ENABLED").read_text(),NEW)
+        held_records=self.contents()
+        self.suppress_enabled = False
+        receiver.unit("restart", "kasor-beta")
+        self.send("rollback")
+        self.assertEqual(self.contents(),held_records)
+        self.assertEqual((self.live / "COMMIT").read_text(), NEW)
+
+    def test_trial_has_no_webhook_and_uses_disposable_paths(self):
+        (self.old / "SITE").write_text("beta")
+        receiver.link(self.root / "candidate",self.old)
+        shutil.copytree(self.records,self.root / "test/records")
+        with patch.dict(os.environ,ALERT_WEBHOOK_URL="unused",TOKEN_PACK_ORIGIN="example.org"), \
+                patch.object(os,"chdir"),patch.object(os,"execlp"):
+            receiver.serve("beta",True)
+            self.assertNotIn("ALERT_WEBHOOK_URL",os.environ)
+            self.assertEqual(os.environ["KASOR_MODE"],"held")
+            for key in ("PURCHASE_DB_FILE","CHECKOUT_DB_FILE","REFERRAL_DB_FILE","PURCHASE_BACKUP_DIR"):
+                self.assertTrue(Path(os.environ[key]).is_relative_to(self.root / "test"))
+
+    def test_low_space_fails_before_install(self):
+        with patch.object(receiver.shutil,"disk_usage",return_value=Mock(free=0)):
+            with self.assertRaises(RuntimeError):
+                self.send()
+        self.assertNotIn(("stop","kasor-beta"),self.events)
+
+    def test_outage_after_check_does_not_restart_or_block_recovery(self):
+        self.send()
+        receiver.receive("beta", f"check beta {NEW} {'1' * 36} beta")
+        with patch.object(receiver, "probe", side_effect=RuntimeError("outage")):
+            self.send("finish")
+            with self.assertRaisesRegex(RuntimeError, "outage"):
+                self.send("report")
+            self.logs.clear()
+            self.send("rollback")
+            self.send()
+            receiver.receive("beta")
+        self.assertFalse((self.root / "pending").exists())
+        self.assertEqual(self.events.count(("restart", "kasor-beta")), 1)
+
+    def test_rollback_during_outage_without_journal(self):
+        self.send()
+        self.logs.clear()
+        with patch.object(receiver, "probe", side_effect=RuntimeError("outage")):
+            self.send("rollback")
+            self.send(commit=OLD)
+        self.assertFalse((self.root / "pending").exists())
+        self.assertEqual(self.live.resolve(), self.old)
+
+    def test_wrong_run_is_never_accepted(self):
+        self.running["kasor-beta"] = "9" * 32
+        with self.assertRaises(RuntimeError):
+            self.send(commit=OLD)
+
+    def test_phases_and_held_stock(self):
+        with redirect_stderr(io.StringIO()) as log:
+            self.send()
+            with patch.dict(os.environ, PACK_STOCK_FILE="stock", TOKEN_PACK_ORIGIN="example.org"), \
+                    patch.object(os, "chdir"), patch.object(os, "execlp"):
+                receiver.serve("beta", False)
+                self.assertEqual(Path(os.environ["PACK_STOCK_FILE"]).parent, self.root / "held")
+                self.assertTrue((self.root / "held").is_dir())
+            receiver.receive("beta", f"check beta {NEW} {'1' * 36} beta")
+            self.send("finish")
+            self.send("report")
+        self.assertFalse((self.root / "held").exists())
+        for name in "lock receive install copy_test preflight before_stop drain snapshot held_start worker_switch public enabled_local refused external_monitor".split():
+            self.assertRegex(log.getvalue(), rf"phase {name} [0-9]+\.[0-9]+s")
+
+    def test_backup_only_skips_live_held_and_never_uploads_quarantine(self):
+        config = self.root.parent / ".config"
+        config.mkdir()
+        (config / "backup.conf").touch(mode=0o600)
+        (self.state / "backup/accepted.jsonl").touch()
+        (self.state / "quarantine").mkdir()
+        (self.state / "quarantine/secret").touch()
+        def upload(cmd, **kwargs):
+            self.assertEqual(set(p.name for p in cmd[-2].iterdir()), {*receiver.FILES, "accepted.jsonl"})
+            self.assertTrue(cmd[-1].startswith("r2:kasor-beta-backups/beta/"))
+            self.assertEqual(set(kwargs["env"]), {"HOME"})
+        with patch.object(receiver.subprocess, "run", side_effect=upload) as copy:
+            self.send()
+            receiver.backup("beta")
+            copy.assert_not_called()
+            (self.live / "ENABLED").write_text(NEW)
+            receiver.backup("beta")
+            copy.assert_called_once()
+            receiver.link(self.live, self.old)
+            receiver.backup("beta")
+            self.assertEqual(copy.call_count, 2)
+
+    def test_quarantine_limit(self):
+        for i in range(4):
+            self.send()
+            self.send("rollback")
+        self.assertEqual(len(list((self.state / "quarantine").glob("*/records"))), 3)
+
+    def test_slow_prepare_aborts_before_stop(self):
+        actual = time.monotonic
+        def clock():
+            return actual() + (1201 if ("start", "kasor-preflight@beta") in self.events else 0)
+        with patch.object(receiver.time, "monotonic", clock), self.assertRaises(RuntimeError):
+            self.send()
+        self.assertNotIn(("stop", "kasor-beta"), self.events)
+        self.assertFalse((self.root / "pending").exists())
+
+    def test_same_inputs_different_commit(self):
+        (self.old / "INPUTS").write_text("1" * 64)
+        original = receiver.unpack
+        def unpack(path, *args):
+            original(path, *args)
+            (path / "INPUTS").write_text("1" * 64)
+        with patch.object(receiver, "unpack", unpack), patch.object(receiver, "install") as install:
+            self.send()
+            install.assert_not_called()
+        self.assertNotIn(("stop", "kasor-beta"), self.events)
+        self.assertEqual(self.live.resolve(), self.old)
+
+    def test_bad_input(self):
+        for command in [f"deploy mainnet {NEW}", f"deploy beta {NEW};", "deploy beta ../"]:
+            with self.assertRaises(RuntimeError):
+                receiver.receive("beta", command)
+        for extra in ["../outside", "node_modules/a", "ENABLED"]:
+            with self.assertRaises((RuntimeError, tarfile.FilterError)):
+                self.send(extra=extra)
+        self.assertNotIn(("stop","kasor-beta"), self.events)
+
+
+class Probes(unittest.TestCase):
+    def test_listener_inode_must_belong_to_main_pid(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(receiver,"run",return_value="42"):
+            proc = Path(tmp)
+            (proc/"net").mkdir()
+            (proc/"42/fd").mkdir(parents=True)
+            (proc/"net/tcp").write_text(f"header\n0: 0100007F:{3217:04X} remote 0A x x x x x 555\n")
+            (proc/"net/tcp6").write_text("header\n")
+            (proc/"42/fd/4").symlink_to("socket:[777]")
+            with self.assertRaises(RuntimeError):
+                receiver.listening("kasor-mainnet",3217,proc)
+            (proc/"42/fd/5").symlink_to("socket:[555]")
+            receiver.listening("kasor-mainnet",3217,proc)
+
+    def test_rejects_another_listener_on_any_address(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(receiver,"run",return_value="42"):
+            proc = Path(tmp)
+            (proc/"net").mkdir()
+            (proc/"42/fd").mkdir(parents=True)
+            (proc/"42/fd/5").symlink_to("socket:[555]")
+            live = f"header\n0: 0100007F:{3217:04X} remote 0A x x x x x 555\n"
+            for table, address in [("tcp6", "0"*24+"01000000"), ("tcp6", "0"*32),
+                                   ("tcp", "00000000"), ("tcp", "0200007F"), ("tcp","0100007F")]:
+                with self.subTest(address=address):
+                    (proc/"net/tcp").write_text(live)
+                    (proc/"net/tcp6").write_text("header\n")
+                    with (proc/"net"/table).open("a") as file:
+                        file.write(f"1: {address}:{3217:04X} remote 0A x x x x x 777\n")
+                    with self.assertRaises(RuntimeError):
+                        receiver.listening("kasor-mainnet",3217,proc)
+
+    def test_authentication_format_and_probe(self):
+        key = "a" * 64
+        for bad in ["","x",key+",",",".join([key]*3),key+"\nORIGIN_SHARED_SECRET="+key]:
+            with self.assertRaises(RuntimeError):
+                receiver.secrets_for_probe("ORIGIN_SHARED_SECRET="+bad)
+        with patch.object(Path, "read_text",return_value="ORIGIN_SHARED_SECRET="+key), \
+             patch.object(receiver,"listening"), patch.object(receiver.http.client,"HTTPConnection") as http:
+            response=http.return_value.getresponse.return_value
+            response.status=403
+            with self.assertRaises(RuntimeError):
+                receiver.authenticated_probe("beta","kasor-beta",3216,OLD)
+            http.return_value.request.assert_called_with("HEAD","/_kasor-ready",headers={"x-kasor-origin-auth":key})
+            response.status=204
+            response.getheader.return_value=OLD
+            receiver.authenticated_probe("beta","kasor-beta",3216,OLD)
+
+    def test_private_socket_uses_local_http_authority(self):
+        with patch.object(receiver, "LocalProbe") as http:
+            response = Mock(status=400)
+            response.getheader.return_value = NEW
+            conn = http.return_value
+            conn.getresponse.side_effect = [Mock(status=200), Mock(status=200), response]
+            receiver.probe("private.sock", 3216, NEW, "devnet")
+            for call in conn.request.call_args_list:
+                headers = call.kwargs.get("headers") or call.args[-1]
+                self.assertEqual(headers["Host"], "127.0.0.1:3216")
+
+    def test_retry_and_require_identity(self):
+        version = "1" * 36
+        with patch.object(receiver.http.client, "HTTPSConnection") as http, patch.object(receiver.time, "sleep"):
+            conn = http.return_value
+            response = Mock(status=400)
+            response.getheader.side_effect = {"x-kasor-version": version, "x-kasor-network": "devnet",
+                                              "x-kasor-origin": NEW}.get
+            conn.getresponse.side_effect = [Mock(status=200), Mock(status=503), Mock(status=200), response]
+            receiver.probe("example.org", 443, NEW, "devnet", version)
+            conn.request.assert_called_with("POST", "/api/cc/generatePack", b"x", {"Content-Type": "application/json"})
+            conn.getresponse.side_effect = [Mock(status=200), Mock(status=200)] + [response] * 8
+            with self.assertRaises(RuntimeError):
+                receiver.probe("example.org", 443, OLD, "devnet", version)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,10 +1,16 @@
 import { walletAsks } from "../approval";
 import type { RipStage } from "../flow";
+import { BACK_SOON } from "../originWait";
 import { isPaymentStage, type PaymentStage } from "../packPayment";
 
 export type PurchaseStage = RipStage | "delivered";
 
-const PAYMENT_FILL: Record<PaymentStage, number> = { reserving: 0.1, paying: 0.2, confirming: 0.4 };
+const PAYMENT_FILL: Record<PaymentStage, number> = {
+  reconnecting: 0.1,
+  reserving: 0.1,
+  paying: 0.2,
+  confirming: 0.4,
+};
 
 const inPayment = (stage: PurchaseStage | undefined): stage is PaymentStage =>
   stage !== undefined && isPaymentStage(stage);
@@ -23,6 +29,7 @@ export function ripWords(s: {
 }): { line?: string; progress?: { fill: number; label?: string } } {
   if (inPayment(s.stage)) {
     const fill = PAYMENT_FILL[s.stage];
+    if (s.stage === "reconnecting") return { line: BACK_SOON, progress: { fill } };
     if (s.stage === "paying" && s.walletName && walletAsks(s.walletName)) {
       return { line: "Approve in your wallet", progress: { fill } };
     }

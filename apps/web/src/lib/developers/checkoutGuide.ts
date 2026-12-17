@@ -170,6 +170,9 @@ export function lookTable(): string {
   return ["| Field | What it changes | Takes | Without it |", "|---|---|---|---|", ...rows].join("\n");
 }
 
+const deploymentRetry =
+  "During a deployment, HTTP 503 with code ORIGIN_HELD means the request never reached checkout. Wait at least Retry-After seconds (normally 3), add a little jitter and retry the same request. With ORIGIN_UNREACHABLE the outcome is unknown. Retry reads only and reconcile any write before repeating it.";
+
 /** The whole guide as Markdown: `checkout.md` for coding agents, and the source of llms.txt. */
 export function checkoutGuideMarkdown(site: string): string {
   return `# ${GUIDE.title}
@@ -228,6 +231,8 @@ Content-Type: application/json
 \`look\` is optional: see "How the window looks". The request is at most 192 KiB.
 
 The answer is \`201\` with \`session.id\`. Refusals carry a \`code\`: \`UNKNOWN_APP\` (404), \`WRONG_KEY\` (401), \`RETURN_NOT_ALLOWED\` (400), \`BAD_REFERENCE\` (400), \`BAD_LOOK\` (400, its \`error\` names the field and what it takes), \`TOO_LARGE\` (413), \`CHECKOUT_OFF\` (503, on a server that cannot check a sale, such as mainnet for now).
+
+${deploymentRetry}
 
 ## 3. Open the window from your page
 
@@ -296,6 +301,8 @@ export function llmsTxt(site: string): string {
 ## Docs
 
 - [Pack checkout](${site}${DEVELOPERS_CHECKOUT_MD}): let your app's players deposit by ripping a pack. One package, two server calls. Your server sets how the window looks in code: its colours, any image as the Pack's mark and the Card's back, the ribbon, and what plays after payment (the rip, a review or nothing). ${lookDefaults()} Your share is ${GUIDE.share} Token prices and checks: ${ATTRIBUTION.text} (${ATTRIBUTION.url}).
+
+${deploymentRetry}
 
 ## Token pages
 

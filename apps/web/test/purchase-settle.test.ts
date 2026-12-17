@@ -294,6 +294,87 @@ describe("reserving", () => {
     expect((await reserve()).status).toBe(200);
   });
 
+  it.each([85_000, 125_000])("replaces an expired reservation after %i ms", async (elapsed) => {
+    const input = {
+      playerAddress: ana.address,
+      packType: "onepiece_50",
+      price: 50_000_000,
+      network: "devnet",
+      attempt: "before",
+      holder: "phone",
+    };
+    const first = await service.reserve(input);
+    expect(first.status).toBe(200);
+    w.now += elapsed;
+    w.validHashes = new Set();
+    expect(await service.reserve(input)).toMatchObject({
+      status: 409,
+      body: { code: "RESERVATION_EXPIRED" },
+    });
+    w.validHashes = undefined;
+    const fresh = await service.reserve({ ...input, attempt: "after" });
+    expect(fresh.status).toBe(200);
+    expect((fresh.body as { transaction: string }).transaction).not.toBe(
+      (first.body as { transaction: string }).transaction,
+    );
+    expect(w.generateCalls).toBe(2);
+  });
+
+  it("replays the stored transaction on an RPC error and checks again at submit", async () => {
+    const tap = { attempt: "lost-response" };
+    const first = await reserve(ana, "phone", tap);
+    const { transaction } = first.body as { transaction: string };
+    w.onValidCheck = () => {
+      throw Error("RPC unavailable");
+    };
+    expect(await reserve(ana, "phone", tap)).toMatchObject({
+      status: 200,
+      replayed: true,
+      body: { transaction },
+    });
+    expect(w.generateCalls).toBe(1);
+    w.onValidCheck = undefined;
+    w.validHashes = new Set();
+    expect(
+      await service.submit({ signedTransaction: await signAs(ana, transaction), network: "devnet" }),
+    ).toMatchObject({ status: 409, body: { code: "EXPIRED_BYTES" } });
+  });
+
+  it.each([85_000, 125_000])(
+    "honours a late payment once after refreshing a hold at %i ms",
+    async (elapsed) => {
+      const tap = { attempt: "original" };
+      const first = await reserve(ana, "phone", tap);
+      const { purchase } = first.body as { purchase: { id: string } };
+      const old = store.get(purchase.id);
+      if (!old?.signature || !old.memo) throw Error("Missing original transaction");
+      w.now += elapsed;
+      w.validHashes = new Set();
+      expect(await reserve(ana, "phone", tap)).toMatchObject({
+        status: 409,
+        body: { code: "RESERVATION_EXPIRED" },
+      });
+      w.validHashes = undefined;
+      const fresh = await reserved(ana, "phone");
+      const signed = await signAs(ana, fresh.transaction);
+      lands(old.signature);
+      delivers({ ...old, memo: old.memo });
+      await service.tickChain();
+      expect(store.get(old.id)?.payment).toBe("paid");
+      expect(store.get(fresh.id)?.hold).toBe("superseded");
+      expect(await service.submit({ signedTransaction: signed, network: "devnet" })).toMatchObject({
+        status: 409,
+        body: { code: "HOLD_OVER" },
+      });
+      await tickAll();
+      await tickAll();
+      expect(view(old.id)).toMatchObject({ payment: "paid", card: { address: CARD_1, final: true } });
+      expect(w.opens).toEqual([old.memo]);
+      expect(w.submits).toEqual([]);
+      expect(w.sent).toEqual([]);
+    },
+  );
+
   it("returns the same transaction for a retry of the same tap, without a second pack upstream", async () => {
     const first = await service.reserve({
       playerAddress: ana.address,

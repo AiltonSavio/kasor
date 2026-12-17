@@ -1,5 +1,6 @@
 /** The window's calls to Kasor's checkout API, on this same site. */
 import type { DepositQuote } from "@/lib/checkout/session";
+import { duringSwitch } from "../originWait";
 import type { CardOrigin, PublicSessionView, Waiting, WindowSession } from "./session";
 
 type Answer<Q = DepositQuote> = {
@@ -32,15 +33,18 @@ export function sessionRefused(error: unknown): error is CheckoutRefused {
 }
 
 async function call<Q = DepositQuote>(path: string, body?: unknown): Promise<Answer<Q>> {
-  const res = await fetch(`/api/checkout/sessions${path}`, {
-    method: body === undefined ? "GET" : "POST",
-    headers: { "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    cache: "no-store",
-    signal: AbortSignal.timeout(20_000),
-  });
-  const json = (await res.json().catch(() => ({}))) as Omit<Answer<Q>, "status">;
-  return { status: res.status, ...json };
+  const payload = body === undefined ? undefined : JSON.stringify(body);
+  return duringSwitch(async () => {
+    const res = await fetch(`/api/checkout/sessions${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: { "content-type": "application/json" },
+      body: payload,
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    });
+    const json = (await res.json().catch(() => ({}))) as Omit<Answer<Q>, "status">;
+    return { ...json, status: res.status };
+  }, body === undefined);
 }
 
 const sessionOf = (a: Answer, id?: string): WindowSession => {

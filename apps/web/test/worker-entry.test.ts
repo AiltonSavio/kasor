@@ -131,7 +131,7 @@ describe("the Worker's front door", () => {
     const answer = await serve(get("/api/purchases"), f);
     expect(answer.status).toBe(503);
     expect(await answer.json()).toEqual({
-      error: "Packs are away for a moment. Try again shortly.",
+      error: "Back in a moment. Please try again shortly.",
       code: "ORIGIN_UNREACHABLE",
     });
   });
@@ -192,6 +192,58 @@ it("sends www.kasor.app to kasor.app, keeping the path and the query", async () 
   expect(seen).toEqual([]);
 });
 
+it("gives a held buyer a retryable answer without turning normal Pack pauses into retries", async () => {
+  for (const held of [true, false]) {
+    const { f } = front({
+      origin: async () =>
+        Response.json(
+          { code: "PACKS_PAUSED" },
+          { status: 503, headers: { "x-kasor-origin": "commit", ...(held ? { "x-kasor-held": "1" } : {}) } },
+        ),
+    });
+    const reply = await serve(get("/api/purchases"), f);
+    expect(reply.status).toBe(503);
+    expect((await reply.json()).code).toBe(held ? "ORIGIN_HELD" : "PACKS_PAUSED");
+    if (held) expect(reply.headers.get("retry-after")).toBe("3");
+  }
+});
+
+it.each([502, 503, 504, 530])(
+  "maps an unmarked gateway %s but preserves an origin response",
+  async (status) => {
+    for (const marked of [true, false]) {
+      const { f } = front({
+        origin: async () =>
+          new Response("upstream", { status, headers: marked ? { "x-kasor-origin": "commit" } : {} }),
+      });
+      const reply = await serve(get("/api/purchases"), f);
+      if (marked) expect(await reply.text()).toBe("upstream");
+      else {
+        expect(reply.status).toBe(503);
+        expect((await reply.json()).code).toBe("ORIGIN_UNREACHABLE");
+      }
+    }
+  },
+);
+
+it("returns a held answer before rendering a shared token link or its preview", async () => {
+  const id = "a".repeat(32);
+  for (const path of [
+    `/token-pack/${id}`,
+    `/token-pack/${id}/opengraph-image`,
+    `/tokens/${"1".repeat(32)}`,
+  ]) {
+    const { f, seen } = front({
+      origin: async () =>
+        new Response(null, { status: 503, headers: { "x-kasor-origin": "commit", "x-kasor-held": "1" } }),
+    });
+    const reply = await serve(get(path), f);
+    expect(reply.status).toBe(503);
+    expect((await reply.json()).code).toBe("ORIGIN_HELD");
+    expect(seen).toEqual([]);
+  }
+});
+
 const mint = "So11111111111111111111111111111111111111112";
 it.each([
   "",
@@ -209,6 +261,9 @@ it.each([
     }
     expect(seen).toHaveLength(0);
     expect((await serve(new Request(target), f)).status).toBe(200);
-    expect(seen.map(({ by, request }) => [by, request.url])).toEqual([["app", target]]);
+    expect(seen.map(({ by, request }) => [by, request.url])).toEqual([
+      ["origin", `http://origin/api/checkout/pages?mint=${mint}`],
+      ["app", target],
+    ]);
   },
 );

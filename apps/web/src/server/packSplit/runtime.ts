@@ -203,7 +203,7 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
       },
       chain,
     });
-    every(running, "pack-split", TICK_MS, runner.tick, alert);
+    if (env.KASOR_MODE !== "held") every(running, "pack-split", TICK_MS, runner.tick, alert);
   } catch (error) {
     for (const timer of running.timers) clearInterval(timer);
     lock.close();

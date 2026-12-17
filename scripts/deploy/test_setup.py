@@ -1,0 +1,158 @@
+"""Run setup ordering with fake accounts, service manager, backup and archive."""
+import subprocess
+from pathlib import Path
+import tempfile
+import unittest
+
+
+class Setup(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name)
+
+    def shell(self, command, site="mainnet", failure=False):
+        script = r'''
+source ./server-setup.sh
+site=$1
+stage=$2
+state=$stage/state
+old=/example/kasor
+user=kasor-$site
+home=$stage
+root=$stage/mainnet
+event() { echo "$*" >> "$stage/events"; }
+legacy() {
+  event legacy "$@"
+  if [[ $1 == show ]]; then echo inactive; fi
+}
+manager() { event manager "$@"; }
+as_site() {
+  if [[ $1 == test ]]; then return 1; fi
+  event verify
+}
+as_account() { event backup "$@"; }
+mark() { touch "$stage/$1"; }
+install_site() { event install; }
+protect_ports() { :; }
+preflight() { event preflight; }
+archive_legacy() { event archive; mark archived; }
+authorize() { event authorize; }
+import_records() { event import "$@"; }
+'''
+        result = subprocess.run(["bash", "-c", script + command, "test", site, self.path],
+                                cwd=Path(__file__).parent, capture_output=True, text=True)
+        self.assertEqual(result.returncode != 0, failure, result.stderr)
+        self.assertEqual(result.stdout, "")
+        events = self.path / "events"
+        return events.read_text() if events.exists() else ""
+
+    def test_check_never_modifies(self):
+        target = self.path / "vpc-target"
+        target.write_text("127.0.0.1:3217\n")
+        self.shell("run_plan --check")
+        self.assertEqual(list(self.path.iterdir()), [target])
+        self.assertEqual(target.read_text(), "127.0.0.1:3217\n")
+
+    def test_check_requires_recorded_ipv4_loopback_and_site_port(self):
+        self.shell("run_plan --check", failure=True)
+        for address in ["localhost:3217", "[::1]:3217", "127.0.0.2:3217", "127.0.0.1:3216"]:
+            (self.path / "vpc-target").write_text(address+"\n")
+            self.shell("run_plan --check", failure=True)
+        self.shell("run_plan --check", "beta")
+
+    def test_no_mainnet_operations_for_beta(self):
+        events = self.shell("run_plan", "beta")
+        for word in ("mainnet", "legacy", "archive", "kasor-backup /"):
+            self.assertNotIn(word, events)
+
+    def test_import_keeps_sidecars_and_journal_without_copying_unrelated_files(self):
+        source = self.path / "source"
+        backup = source / "backup"
+        backup.mkdir(parents=True)
+        files = ["purchases.sqlite", "checkout.sqlite", "checkout.sqlite.pages",
+                 "referrals.sqlite", "checkout.sqlite-wal", "referrals.sqlite-journal"]
+        for file in files + ["unrelated", "backup/accepted.jsonl", "backup/purchases-devnet-1.sqlite"]:
+            (source / file).write_text(file)
+        self.shell(r"""
+source ./server-setup.sh
+network=devnet
+as_site() { "$@"; }
+import_records "$stage/source"
+""", "beta")
+        state = self.path / "state"
+        self.assertEqual({file.name for file in (state / "records").iterdir()}, set(files))
+        self.assertEqual((state / "backup/accepted.jsonl").read_text(), "backup/accepted.jsonl")
+        self.assertTrue((state / "backup/purchases-devnet-1.sqlite").is_file())
+
+    def test_mainnet_order_and_resume(self):
+        events = self.shell("run_plan; run_plan")
+        expected = ["preflight", "disable --now kasor-mainnet.service", "backup kasor", "disable --now kasor-backup",
+                    "import ", "enable --now kasor-backup", "enable --now kasor-recover", "verify",
+                    "start kasor-backup", "authorize"]
+        positions = [events.index(step) for step in expected]
+        self.assertEqual(positions, sorted(positions))
+        self.assertNotIn("archive",events)
+        for step in ("backup kasor", "import ", "preflight"):
+            self.assertEqual(events.count(step), 1)
+
+    def test_failed_final_backup_keeps_timer_and_saves_progress(self):
+        events = self.shell('as_account() { return 1; }; run_plan', failure=True)
+        self.assertIn("disable --now kasor-mainnet", events)
+        self.assertTrue((self.path / "stopped").exists())
+        self.assertNotIn("kasor-backup", events)
+        self.assertNotIn("import", events)
+
+    def test_check_refuses_missing_port_guard(self):
+        (self.path / "vpc-target").write_text("127.0.0.1:3217\n")
+        self.shell('protect_ports() { return 1; }; run_plan --check', failure=True)
+        for site, port in [("beta",3216),("mainnet",3217)]:
+            self.shell(f"""
+            rules=$(bind_rules)
+            grep -qx 'SocketBindDeny=tcp:3216-3217' <<< "$rules"
+            grep -qx 'SocketBindDeny=tcp:3316-3317' <<< "$rules"
+            grep -qx 'SocketBindAllow=tcp:{port}' <<< "$rules"
+            grep -qx 'SocketBindAllow=tcp:{port+100}' <<< "$rules"
+            [[ $(grep -c SocketBindAllow <<< "$rules") == 2 ]]
+            """, site)
+
+    def test_bad_baseline_keeps_old_writer_running(self):
+        events = self.shell('preflight() { event preflight; return 1; }; run_plan', failure=True)
+        self.assertEqual(events.splitlines(), ["install","preflight"])
+
+    def test_archive_only_by_explicit_command(self):
+        self.shell("run_plan --archive", failure=True)
+        events = self.shell("run_plan; run_plan --archive")
+        self.assertGreater(events.index("archive"), events.index("authorize"))
+
+    def test_undo_before_new_start_and_never_after_archive(self):
+        start = 'old="$stage/legacy"; mkdir -p "$old/mainnet/kasor"; touch "$stage/stopped"; '
+        self.shell(start + 'touch "$stage/archived"; undo', failure=True)
+        self.shell(start + 'rm "$stage/archived"; touch "$stage/activating"; undo', failure=True)
+        events = self.shell(start + 'rm "$stage/activating"; undo')
+        self.assertLess(events.index("disable --now kasor-mainnet"),events.index("legacy enable --now"))
+        self.assertTrue((self.path/"undone").exists())
+
+    def test_settings_require_one_assignment_and_at_most_two_values(self):
+        first, second = "a" * 64, "b" * 64
+        for value, reject in [("",True),("short",True),(first,False),(first+","+second,False),
+                              (",".join([first,second,first]),True),(first+"\nORIGIN_SHARED_SECRET="+second,True)]:
+            (self.path / "fixture").write_text("ORIGIN_SHARED_SECRET=" + value)
+            self.shell('check_settings "$stage/fixture"', failure=reject)
+
+    def test_old_path_rejected_silently(self):
+        for path, reject in [("/example/kasor/x", True), ("/example/kasor", True), ("/example/kasor-mainnet/x", False)]:
+            (self.path / "fixture").write_text(path)
+            self.shell('check_paths "$stage/fixture"', failure=reject)
+
+    def test_beta_drill_guard_and_tunnel_account(self):
+        source = Path(__file__).with_name("server-setup.sh").read_text()
+        self.assertLess(source.index("$base/beta-drilled"), source.index('run_plan "${2:-}"'))
+        self.assertIn("(site=beta; user=kasor-beta; protect_ports check)", source)
+        self.assertIn("cloudflared.service -p User --value) == cloudflared", source)
+        self.assertIn('mv -T "$old" "$archive/kasor"', source)
+        self.assertIn('install -d -m700 -o root -g root "$archive"', source)
+
+
+if __name__ == "__main__":
+    unittest.main()

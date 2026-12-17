@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { describeError } from "../src/lib/errorWords";
 import {
   awaitVerdict,
+  followPurchase,
   NOT_SENT,
   NOTHING_PAID,
   PackStillOpening,
@@ -232,4 +233,89 @@ describe("a rip through the server", () => {
     expect((await rip).card.address).toBe(CARD);
     expect(calls).toBe(3);
   });
+});
+
+it("waits through a deployment without replacing the attempt, signing twice or changing signed bytes", async () => {
+  vi.useFakeTimers();
+  try {
+    const server = stubPackServer();
+    const ready = server.reserve;
+    const submitted = server.submit;
+    const held = () => json({ code: "ORIGIN_HELD" }, 503);
+    server.reserve = vi.fn(ready).mockImplementationOnce(held);
+    server.submit = vi.fn(submitted).mockImplementationOnce(held);
+    const signTransaction = vi.fn(async (tx: Uint8Array) => tx);
+    const stage = vi.fn();
+    const rip = ripPack({ ...(wallet as object), signTransaction } as never, PACK, stage);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stage).toHaveBeenCalledWith("reconnecting");
+    expect(signTransaction).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(7600);
+    expect((await rip).purchaseId).toBe("p".repeat(32));
+    expect(signTransaction).toHaveBeenCalledOnce();
+    expect(server.calls[0]).toEqual(server.calls[1]);
+    expect(server.calls[2]).toEqual(server.calls[3]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("replays an explicitly held checkout but never repeats an ambiguous checkout write", async () => {
+  const { checkoutApi } = await import("../src/lib/checkout/api");
+  vi.useFakeTimers();
+  try {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(json({ code: "ORIGIN_HELD" }, 503))
+      .mockResolvedValueOnce(json({ session: { id: "original" } }))
+      .mockResolvedValueOnce(json({ code: "ORIGIN_UNREACHABLE" }, 503));
+    vi.stubGlobal("fetch", request);
+    const kept = checkoutApi.keep("original");
+    await vi.advanceTimersByTimeAsync(3800);
+    await expect(kept).resolves.toEqual({ id: "original" });
+    await expect(checkoutApi.keep("original")).rejects.toMatchObject({ code: "ORIGIN_UNREACHABLE" });
+    expect(request).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("waits out gateway gaps and refreshes the reservation only after the server ends the hold", async () => {
+  vi.useFakeTimers();
+  try {
+    const server = stubPackServer();
+    server.reserve = vi
+      .fn(server.reserve)
+      .mockImplementationOnce(() => json({ code: "ORIGIN_UNREACHABLE" }, 503))
+      .mockImplementationOnce(() => json({ code: "RESERVATION_EXPIRED" }, 409));
+    const signTransaction = vi.fn(async (tx: Uint8Array) => tx);
+    const stage = vi.fn();
+    const rip = ripPack({ ...(wallet as object), signTransaction } as never, PACK, stage);
+    await vi.advanceTimersByTimeAsync(3800);
+    await rip;
+    expect(stage).toHaveBeenCalledWith("reconnecting");
+    expect(server.calls[0]).toEqual(server.calls[1]);
+    expect(server.calls[2]?.body?.attempt).not.toBe(server.calls[1]?.body?.attempt);
+    expect(signTransaction).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("shows a waiting message on a gateway gap while reading an existing payment", async () => {
+  vi.useFakeTimers();
+  try {
+    stubPackServer();
+    const fetch = vi
+      .mocked(globalThis.fetch)
+      .mockResolvedValueOnce(json({ code: "ORIGIN_UNREACHABLE" }, 503));
+    const stage = vi.fn();
+    const result = followPurchase("p".repeat(32), stage);
+    await vi.advanceTimersByTimeAsync(3800);
+    expect((await result).purchaseId).toBe("p".repeat(32));
+    expect(stage).toHaveBeenCalledWith("reconnecting");
+    expect(fetch.mock.calls[0]?.[0]).toBe(fetch.mock.calls[1]?.[0]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

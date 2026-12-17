@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ripPack } from "../src/lib/flow";
-import { tearableStage } from "../src/lib/rip3d/words";
+import { ripWords, tearableStage } from "../src/lib/rip3d/words";
 import { stubPackServer, view, withCard } from "./support/packServer";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -52,6 +52,7 @@ describe("the stages a purchase reports", () => {
 
 describe("which stages let the pack be torn", () => {
   it("not while the wallet is asked or the payment is unconfirmed", () => {
+    expect(tearableStage("reconnecting")).toBe(false);
     expect(tearableStage("reserving")).toBe(false);
     expect(tearableStage("paying")).toBe(false);
     expect(tearableStage("confirming")).toBe(false);
@@ -64,4 +65,10 @@ describe("which stages let the pack be torn", () => {
   it("always on the dev screen, which has no purchase", () => {
     expect(tearableStage(undefined)).toBe(true);
   });
+});
+
+it("tells a waiting buyer that the page will retry automatically", () => {
+  expect(
+    ripWords({ stage: "reconnecting", action: "preparing", cardReady: false, tornForMs: null }).line,
+  ).toBe("Back in a moment. We’ll retry automatically.");
 });

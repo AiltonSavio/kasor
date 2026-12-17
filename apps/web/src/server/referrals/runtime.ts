@@ -1,5 +1,6 @@
 import { NETWORK, type Network, serverRpcUrl } from "@/lib/config";
 import { purchaseStore } from "@/server/purchases/runtime";
+import { cycle } from "../originWork";
 import { chainReaders, purchaseReader } from "./live";
 import { reconcileReferrals } from "./reconcile";
 import { openReferralStore, type ReferralStore } from "./store";
@@ -32,20 +33,23 @@ export function startReferrals(): void {
   const held = slot[KEY];
   if (!store || !held || held.timer) return;
   const readers = { readPurchases: purchaseReader(purchaseStore), ...chainReaders(serverRpcUrl()) };
+  if (process.env.KASOR_MODE === "held") return;
   let busy = false;
   held.timer = setInterval(() => {
     if (busy) return;
     busy = true;
-    void reconcileReferrals({ store, ...readers })
-      .then(({ credited, dropped }) => {
-        if (credited || dropped)
-          console.log(JSON.stringify({ level: "info", msg: "referrals", credited, dropped }));
-      })
-      .catch((error) =>
-        console.error(JSON.stringify({ level: "error", msg: "referrals-lane", error: String(error) })),
-      )
-      .finally(() => {
-        busy = false;
-      });
+    cycle(() =>
+      reconcileReferrals({ store, ...readers })
+        .then(({ credited, dropped }) => {
+          if (credited || dropped)
+            console.log(JSON.stringify({ level: "info", msg: "referrals", credited, dropped }));
+        })
+        .catch((error) =>
+          console.error(JSON.stringify({ level: "error", msg: "referrals-lane", error: String(error) })),
+        )
+        .finally(() => {
+          busy = false;
+        }),
+    );
   }, RECONCILE_EVERY_MS);
 }

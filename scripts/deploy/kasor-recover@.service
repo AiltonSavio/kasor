@@ -1,0 +1,7 @@
+[Unit]
+Description=Recover an abandoned Kasor %i deployment
+
+[Service]
+Type=oneshot
+ExecStart=%h/bin/origin-receive.py %i recover
+TimeoutStartSec=10min

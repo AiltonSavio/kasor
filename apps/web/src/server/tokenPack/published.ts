@@ -12,6 +12,7 @@ async function ask(query: string): Promise<Response> {
 async function read<T>(query: string): Promise<T | undefined> {
   const response = await ask(query);
   if (response.ok) return response.json();
+  if (response.status >= 500) throw new Error("Token page temporarily unavailable");
 }
 /** Every published page's token and figures; throws when the server that keeps the pages doesn't answer. */
 export async function claimedPages(): Promise<ClaimedPage[]> {

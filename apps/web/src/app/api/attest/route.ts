@@ -55,9 +55,16 @@ export async function POST(request: Request) {
   const result = await attestDraw(asked as AttestInput);
   if (result.ok) {
     try {
-      await bindAttestedDraw({ ref, outcome: result });
+      const held = await bindAttestedDraw({ ref, outcome: result });
+      if (held) return held;
     } catch (error) {
-      console.error(JSON.stringify({ level: "error", msg: "referral-bind", error: String(error) }));
+      console.error(
+        JSON.stringify({
+          level: "error",
+          msg: "referral-bind",
+          error: error instanceof Error ? error.name : "unknown",
+        }),
+      );
     }
   }
   return Response.json(result, { status: result.ok ? 200 : result.kind === "unavailable" ? 503 : 422 });

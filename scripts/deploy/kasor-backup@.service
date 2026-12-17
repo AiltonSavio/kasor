@@ -1,0 +1,8 @@
+[Unit]
+Description=Back up accepted Kasor %i records
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=%h/bin/origin-receive.py %i backup
+TimeoutStartSec=10min

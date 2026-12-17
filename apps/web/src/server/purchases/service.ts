@@ -320,6 +320,12 @@ export function createPurchaseService(deps: PurchaseDeps) {
       now: now(),
     });
     if (reserved.kind === "refused") {
+      if (
+        reserved.code === "ATTEMPT_OVER" &&
+        reserved.purchase?.hold === "lapsed" &&
+        reserved.purchase.payment === "unsigned"
+      )
+        return refuse(409, "RESERVATION_EXPIRED", "Reserve again before signing.");
       return refuse(
         reserved.code === "BUSY" ? 503 : 409,
         reserved.code,
@@ -332,6 +338,17 @@ export function createPurchaseService(deps: PurchaseDeps) {
     }
     if (fundedBy) store.fund(reserved.purchase.id, fundedBy, now());
     if (reserved.kind === "same") {
+      const { blockhash, id } = reserved.purchase;
+      const validity = blockhash && (await chain.blockhashValid(blockhash).catch(() => undefined));
+      const current = store.get(id);
+      if (current?.payment !== "unsigned" || current.hold !== "live")
+        return refuse(409, "ATTEMPT_OVER", "This attempt has ended.");
+      // An RPC outage says nothing about expiry. Submit checks the blockhash again.
+      if (validity && !validity.valid) {
+        if (!store.cancel(id, sha256(holder), now()))
+          return refuse(409, "ATTEMPT_OVER", "This attempt has ended.");
+        return refuse(409, "RESERVATION_EXPIRED", "Reserve again before signing.");
+      }
       return {
         replayed: true,
         status: 200,

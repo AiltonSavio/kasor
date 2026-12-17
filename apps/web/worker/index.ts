@@ -4,7 +4,7 @@ import { HIDE_ATTRIBUTE } from "../src/lib/hidden";
 import type { Pack } from "../src/lib/packs";
 import { answerPackList, type Catalogue, catalogueKeeper, readCatalogue } from "../src/server/catalogueStore";
 import { type DripAsk, releaseDrip, reserveDrip } from "../src/server/drip";
-import type { Namespace, PublicReadsStub } from "../src/server/host";
+import { type Namespace, originServer, type PublicReadsStub } from "../src/server/host";
 import { hitStored, type Limit } from "../src/server/limiter";
 import { type Probe, readStoredProbes, recordStoredProbe } from "../src/server/probeStore";
 import { afterAnswer } from "./afterAnswer";
@@ -12,9 +12,11 @@ import { serve } from "./entry";
 import { fromEdge } from "./publicCache";
 
 type Env = {
+  WORKER_VERSION?: { id: string };
   PUBLIC_READS: Namespace<PublicReadsStub>;
   NEXT_PUBLIC_NETWORK?: string;
   /** The Node server that owns the Purchases and the Pack Split records, reached through a Cloudflare Tunnel. */
+  ORIGIN_SHARED_SECRET?: string;
   ORIGIN?: { fetch(request: Request): Promise<Response> };
 };
 
@@ -85,15 +87,25 @@ export default {
     if (network !== "devnet" && network !== "mainnet") {
       return new Response("NEXT_PUBLIC_NETWORK is not set on this Worker.", { status: 500 });
     }
-    const origin = env.ORIGIN;
+    const origin = originServer(() => env);
     const response = await serve(request, {
       network,
       country: request.cf?.country ?? undefined,
       region: request.cf?.regionCode ?? undefined,
       visitor: request.headers.get("cf-connecting-ip") ?? undefined,
-      app: (forwarded) => {
+      app: (forwarded, publication) => {
         const path = new URL(forwarded.url).pathname;
         if (forwarded.method === "GET" && path === "/api/packs") return packList(env, ctx);
+        const binding = env.ORIGIN;
+        if (publication && binding) {
+          const ORIGIN = {
+            fetch: (read: Request) =>
+              read.method === "GET" && read.url === publication.url
+                ? Promise.resolve(publication.response.clone())
+                : binding.fetch(read),
+          };
+          return app.fetch(forwarded, { ...env, ORIGIN }, ctx);
+        }
         return app.fetch(forwarded, env, ctx);
       },
       shared: (forwarded, read) =>
@@ -119,6 +131,7 @@ export default {
     });
     const answer = new Response(response.body, response);
     answer.headers.set("x-kasor-network", network);
+    if (env.WORKER_VERSION) answer.headers.set("x-kasor-version", env.WORKER_VERSION.id);
     if (new URL(request.url).pathname === "/api/packs")
       answer.headers.append("server-timing", `worker;dur=${Date.now() - started}`);
     return answer;

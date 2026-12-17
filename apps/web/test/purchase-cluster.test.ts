@@ -7,7 +7,7 @@ import { purchases, startPurchases, stopPurchases } from "@/server/purchases/run
 const genesis = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 const paused = () => "paused" in purchases("reserve");
 
-async function start(first: string | undefined, second: string | undefined) {
+async function start(first: string | undefined, second: string | undefined, mode?: string) {
   vi.useFakeTimers();
   vi.stubEnv("ALERT_WEBHOOK_URL", undefined);
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -22,6 +22,8 @@ async function start(first: string | undefined, second: string | undefined) {
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   await startPurchases({
     NODE_ENV: "test",
+    KASOR_MODE: mode,
+    KASOR_COMMIT: "candidate",
     PURCHASE_DB_FILE: join(dir, "p.sqlite"),
     PURCHASE_RPC_URL: "https://a.example",
     PURCHASE_RPC_URL_2: "https://b.example",
@@ -118,3 +120,16 @@ it.each(["first", "second"] as const)(
     expect(paused()).toBe(false);
   },
 );
+
+it("constructs the held service but starts no payment timers for its lifetime", async () => {
+  await start(genesis, genesis, "held");
+  const running = purchases("reserve");
+  if ("paused" in running) throw new Error(running.paused);
+  const ticks = (["tickForward", "tickOpen", "tickChain", "tickProof"] as const).map((name) =>
+    vi.spyOn(running.service, name),
+  );
+  vi.stubEnv("KASOR_MODE", "enabled");
+  await vi.advanceTimersByTimeAsync(900_000);
+  for (const tick of ticks) expect(tick).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+});

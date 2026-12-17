@@ -16,6 +16,7 @@ import { CC_API, NETWORK, PACK_TYPES } from "./config";
 import { SalePriceChanged } from "./errorWords";
 import { holderKey } from "./holderKey";
 import type { LoanRef } from "./loanRef";
+import { duringSwitch } from "./originWait";
 import { packInSentence } from "./packNames";
 import type { Pack } from "./packs";
 import type { PurchaseView } from "./purchaseView";
@@ -91,7 +92,7 @@ async function readBuyback(card: string): Promise<Extract<BuybackAvailability, {
   return availability;
 }
 
-export type RipStage = "reserving" | "paying" | "confirming" | "opening" | "pricing";
+export type RipStage = "reconnecting" | "reserving" | "paying" | "confirming" | "opening" | "pricing";
 
 export type Reveal = { card: Card; buyback: bigint; buybackEndsAt: Date | undefined; packType: string };
 
@@ -136,19 +137,34 @@ async function packApi(
   path: string,
   init?: { method: "POST"; body: unknown },
   timeoutMs = 15_000,
+  waiting?: () => void,
 ): Promise<{ status: number; body: Json }> {
-  const res = await fetch(path, {
-    method: init?.method ?? "GET",
-    headers: { "content-type": "application/json", "x-kasor-holder": await holderKey() },
-    body: init ? JSON.stringify(init.body) : undefined,
-    cache: "no-store",
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  return { status: res.status, body: asJson(await res.json().catch(() => ({}))) };
+  const holder = await holderKey();
+  const payload = init ? JSON.stringify(init.body) : undefined;
+  return duringSwitch(
+    async () => {
+      const res = await fetch(path, {
+        method: init?.method ?? "GET",
+        headers: { "content-type": "application/json", "x-kasor-holder": holder },
+        body: payload,
+        cache: "no-store",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const body = asJson(await res.json().catch(() => ({})));
+      return { status: res.status, body, code: body.code };
+    },
+    !init || path === "/api/cc/generatePack",
+    waiting,
+  );
 }
 
-const purchaseById = async (id: string): Promise<PurchaseView | undefined> => {
-  const { status, body } = await packApi(`/api/purchases/${id}?network=${NETWORK}`);
+const purchaseById = async (id: string, waiting?: () => void): Promise<PurchaseView | undefined> => {
+  const { status, body } = await packApi(
+    `/api/purchases/${id}?network=${NETWORK}`,
+    undefined,
+    15_000,
+    waiting,
+  );
   return status === 200 ? (body.purchase as PurchaseView) : undefined;
 };
 
@@ -195,12 +211,20 @@ export async function ripPack(
   };
   let reserved: Awaited<ReturnType<typeof packApi>> | undefined;
   await holderKey();
-  const reserveBy = Date.now() + 100_000;
+  let reserveBy = Date.now() + 100_000;
+  let refreshed = false;
   while (Date.now() < reserveBy) {
     const left = reserveBy - Date.now();
-    reserved = await packApi("/api/cc/generatePack", reservation, Math.min(45_000, left)).catch(
-      () => undefined,
-    );
+    reserved = await packApi("/api/cc/generatePack", reservation, Math.min(45_000, left), () =>
+      onStage("reconnecting"),
+    ).catch(() => undefined);
+    if (!refreshed && reserved?.status === 409 && reserved.body.code === "RESERVATION_EXPIRED") {
+      // Ending a hold says nothing about payment. A late payment still opens its Pack and supersedes a fresh hold.
+      refreshed = true;
+      reservation.body.attempt = crypto.randomUUID();
+      reserveBy = Date.now() + 100_000;
+      continue;
+    }
     const cutOff = reserved?.status === 200 && typeof reserved.body.transaction !== "string";
     const again =
       cutOff ||
@@ -235,10 +259,15 @@ export async function ripPack(
 
   const signedTransaction = toBase64(signed);
   for (let attempt = 0; ; attempt++) {
-    const sent = await packApi("/api/cc/submitTransaction", {
-      method: "POST",
-      body: { signedTransaction, network: NETWORK },
-    }).catch(() => undefined);
+    const sent = await packApi(
+      "/api/cc/submitTransaction",
+      {
+        method: "POST",
+        body: { signedTransaction, network: NETWORK },
+      },
+      15_000,
+      () => onStage("reconnecting"),
+    ).catch(() => undefined);
     if (sent && (sent.status === 200 || sent.status === 202)) break;
     const definite = sent && (sent.status === 400 || (sent.status === 409 && sent.body.retry === false));
     const known = definite ? undefined : await purchaseById(purchase.id).catch(() => undefined);
@@ -265,9 +294,17 @@ export async function followPurchase(
   let card: Card | undefined;
   let paymentSignature = "";
   let opening = false;
-  const deadline = Date.now() + FOLLOW_MS;
+  let deadline = Date.now() + FOLLOW_MS;
   while (!card) {
-    const view = await purchaseById(purchase.id).catch(() => undefined);
+    let pausedAt: number | undefined;
+    const view = await purchaseById(purchase.id, () => {
+      pausedAt = Date.now();
+      onStage("reconnecting");
+    }).catch(() => undefined);
+    if (pausedAt !== undefined) {
+      if (view) deadline += Date.now() - pausedAt;
+      onStage(opening ? "opening" : "confirming");
+    }
     if (view) {
       packType ??= view.packType ?? undefined;
       if (view.signature) paymentSignature = view.signature;

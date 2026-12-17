@@ -242,3 +242,11 @@ describe("the developer page", () => {
     host.remove();
   });
 });
+
+it("explains held checkout retries in both partner guides", () => {
+  for (const doc of [checkoutGuideMarkdown(SITE), llmsTxt(SITE)]) {
+    expect(doc).toContain("ORIGIN_HELD");
+    expect(doc).toContain("Retry-After");
+    expect(doc).toContain("ORIGIN_UNREACHABLE");
+  }
+});

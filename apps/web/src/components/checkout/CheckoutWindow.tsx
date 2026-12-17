@@ -21,6 +21,7 @@ import {
 import { SHOWN_FOR } from "@/lib/data/client";
 import { usePackList } from "@/lib/data/packs";
 import { useUsdcBalance } from "@/lib/data/wallet";
+import { BACK_SOON, originWait } from "@/lib/originWait";
 import { CHECKOUT } from "@/lib/routes";
 import { swapsOn } from "@/lib/tokenSwap";
 import { useRip } from "../RipProvider";
@@ -41,6 +42,7 @@ export function AppWindow({
   network: Network;
   payment?: Payment;
 }) {
+  const waiting = useSyncExternalStore(originWait.subscribe, originWait.active, () => false);
   const state = useSyncExternalStore(run.subscribe, run.state, run.state);
   useEffect(() => {
     const restored = (event: PageTransitionEvent) => {
@@ -57,6 +59,12 @@ export function AppWindow({
     return () => clearTimeout(timer);
   }, [reviewed, run]);
   const done = () => run.done(facts.failed);
+  if (waiting)
+    return (
+      <main className="page">
+        <p role="status">{BACK_SOON}</p>
+      </main>
+    );
   return (
     <CheckoutView
       app={state.session?.app}

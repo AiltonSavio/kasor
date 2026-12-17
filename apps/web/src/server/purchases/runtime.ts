@@ -11,6 +11,7 @@ import {
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fallbackRpc, NETWORK, NETWORKS, type Network, WINDOW_SECS } from "@/lib/config";
+import { cycle } from "@/server/originWork";
 import { openPacks } from "@/server/packs";
 import { keySource } from "@/server/serverKey";
 import { partnerKeyRequired } from "@/server/vaultApi";
@@ -186,14 +187,18 @@ export function every(
         return;
       }
       busySince = Date.now();
-      void work()
-        .catch((error) =>
-          console.error(JSON.stringify({ level: "error", msg: "purchase-lane", lane, error: String(error) })),
-        )
-        .finally(() => {
-          busySince = 0;
-          reported = false;
-        });
+      cycle(() =>
+        work()
+          .catch((error) =>
+            console.error(
+              JSON.stringify({ level: "error", msg: "purchase-lane", lane, error: String(error) }),
+            ),
+          )
+          .finally(() => {
+            busySince = 0;
+            reported = false;
+          }),
+      );
     }, ms),
   );
 }
@@ -215,6 +220,7 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
     const store = openPurchaseStore({ file: env.PURCHASE_DB_FILE as string, network: NETWORK });
     running.store = store;
     const backupDir = env.PURCHASE_BACKUP_DIR;
+    const held = env.KASOR_MODE === "held";
     if (backupDir) backupNow(store, backupDir);
 
     const rpcUrl = env.PURCHASE_RPC_URL ?? env.RPC_UPSTREAM_URL ?? fallbackRpc();
@@ -275,44 +281,50 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
     });
     running.service = service;
 
-    every(running, "chain", 1000, async () => {
-      if (running.readerOk) await service.tickChain();
-    });
-    for (const [lane, tick] of [
-      ["forward", () => service.tickForward()],
-      ["open", () => service.tickOpen()],
-    ] as const) {
-      running.timers.push(
-        setInterval(() => {
-          void tick().catch((error) =>
-            console.error(
-              JSON.stringify({ level: "error", msg: "purchase-lane", lane, error: String(error) }),
-            ),
-          );
-        }, 500),
-      );
-    }
-    every(running, "proof", 2000, async () => {
-      if (!running.paused && proofsReady) await service.tickProof();
-    });
-    every(running, "origin", 2000, async () => {
-      if (!running.paused && proofsReady) await service.tickOrigin();
-    });
-    every(running, "housekeeping", 30_000, () => service.tickHousekeeping());
-    every(running, "cluster", 60_000, checkCluster);
-    const adminDir = env.PURCHASE_ADMIN_DIR;
-    if (adminDir)
-      every(running, "commands", 5000, () =>
-        applyCommandFiles(adminDir, (command) => service.command(command)),
-      );
-    if (backupDir) {
-      every(running, "backup", BACKUP_EVERY_MS, async () => {
-        try {
-          backupNow(store, backupDir);
-        } catch (error) {
-          alertLine("backup-failed", { error: String(error) });
-        }
+    // Never forward, open or reconcile a copied Purchase or one we might restore.
+    if (!held) {
+      every(running, "chain", 1000, async () => {
+        if (running.readerOk) await service.tickChain();
       });
+      for (const [lane, tick] of [
+        ["forward", () => service.tickForward()],
+        ["open", () => service.tickOpen()],
+      ] as const) {
+        running.timers.push(
+          setInterval(() => {
+            cycle(() =>
+              tick().catch((error) =>
+                console.error(
+                  JSON.stringify({ level: "error", msg: "purchase-lane", lane, error: String(error) }),
+                ),
+              ),
+            );
+          }, 500),
+        );
+      }
+      every(running, "proof", 2000, async () => {
+        if (!running.paused && proofsReady) await service.tickProof();
+      });
+      every(running, "origin", 2000, async () => {
+        if (!running.paused && proofsReady) await service.tickOrigin();
+      });
+      every(running, "housekeeping", 30_000, () => service.tickHousekeeping());
+      every(running, "cluster", 60_000, checkCluster);
+      const adminDir = env.PURCHASE_ADMIN_DIR;
+      if (adminDir)
+        every(running, "commands", 5000, () =>
+          applyCommandFiles(adminDir, (command) => service.command(command)),
+        );
+      if (backupDir) {
+        const checkedBackup = async () => {
+          try {
+            backupNow(store, backupDir);
+          } catch (error) {
+            alertLine("backup-failed", { error: String(error) });
+          }
+        };
+        every(running, "backup", BACKUP_EVERY_MS, checkedBackup);
+      }
     }
     console.log(JSON.stringify({ level: "info", msg: "purchases-started", network: NETWORK }));
   } catch (error) {

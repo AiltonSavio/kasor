@@ -1,5 +1,6 @@
 import { NETWORK, serverRpcUrl } from "@/lib/config";
 import { CC_POLICY } from "@/lib/saleSwap";
+import { cycle } from "./originWork";
 import { jsonRpc } from "./purchases/clients";
 import { alertTo } from "./purchases/runtime";
 import {
@@ -38,8 +39,8 @@ export function watchSaleAllowance(env: NodeJS.ProcessEnv = process.env): void {
   if (!env.PURCHASE_DB_FILE) return;
   const allowance = runningSaleAllowance(env);
   const running = slot[KEY];
-  if (!running || running.watching) return;
+  if (!running || running.watching || env.KASOR_MODE === "held") return;
   running.watching = true;
-  void allowance.current();
-  setInterval(() => void allowance.current(), WATCH_EVERY_MS).unref();
+  cycle(() => allowance.current());
+  setInterval(() => cycle(() => allowance.current()), WATCH_EVERY_MS).unref();
 }

@@ -1,11 +1,34 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
-  const { startPurchases } = await import("@/server/purchases/runtime");
+  const { startPurchases, stopPurchases, purchases } = await import("@/server/purchases/runtime");
   await startPurchases();
   const { watchSaleAllowance } = await import("@/server/saleAllowanceRuntime");
-  watchSaleAllowance();
-  const { startReferrals } = await import("@/server/referrals/runtime");
-  startReferrals();
+  const { startReferrals, referralStore } = await import("@/server/referrals/runtime");
   const { startSplitRunner } = await import("@/server/packSplit/runtime");
+  watchSaleAllowance();
+  startReferrals();
   await startSplitRunner();
+  const mode = process.env.KASOR_MODE;
+  if (mode) {
+    const { checkoutRoutes, closeCheckout } = await import("@/server/checkout/runtime");
+    const { drainCycles } = await import("@/server/originWork");
+    const referrals = referralStore();
+    if ("paused" in purchases("read") || "off" in checkoutRoutes() || !referrals)
+      throw new Error("Origin records unavailable");
+    const shutdown = Symbol.for("kasor.shutdown");
+    (globalThis as unknown as { [shutdown]: (requests: Promise<void>) => Promise<void> })[shutdown] = async (
+      requests,
+    ) => {
+      await Promise.all([requests, drainCycles()]);
+      closeCheckout();
+      referrals.close();
+      stopPurchases();
+    };
+    console.log(
+      JSON.stringify({
+        msg: mode === "enabled" ? "origin-enabled" : "origin-held",
+        commit: process.env.KASOR_COMMIT,
+      }),
+    );
+  }
 }

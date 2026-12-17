@@ -624,3 +624,37 @@ it("checks whether a declined App payment is still held before offering Rip", as
   f.put(opened);
   expect(appScreen(f.run.state(), { packs: [] }, true).kind).toBe("packs");
 });
+
+it("shows the retry notice through the jittered checkout wait", async () => {
+  const { duringSwitch, BACK_SOON } = await import("@/lib/originWait");
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+  const f = setup();
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<AppWindow run={f.run} facts={facts} network="mainnet" />));
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 503, code: "ORIGIN_HELD" })
+      .mockResolvedValue({ status: 200 });
+    await act(async () => {
+      void duringSwitch(request, true);
+    });
+    expect(host.textContent).toContain(BACK_SOON);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3300);
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(host.textContent).not.toContain(BACK_SOON);
+  } finally {
+    act(() => root.unmount());
+    random.mockRestore();
+    vi.useRealTimers();
+  }
+});

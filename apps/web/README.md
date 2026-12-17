@@ -381,14 +381,101 @@ Preserve and reconcile writes made after that snapshot.
 
 ## Hosting on Cloudflare
 
-The app and the Attestor run as one Cloudflare Worker per network, built from the Next app by
-[OpenNext](https://opennext.js.org/cloudflare): `kasor-devnet` is the open sandbox and `kasor` the mainnet app
-(`wrangler.jsonc`). The Worker's entry is `worker/index.ts`; what it decides is in `worker/entry.ts`.
+Push to `beta` for **beta.kasor.app** (devnet, Worker `kasor-beta`, GitHub environment `beta`).
+Push to `main` for **mainnet** (Worker `kasor`, environment `production`). Until the domain moves, beta
+also owns kasor.app and www.kasor.app. Mainnet is checked at its workers.dev address. The independent
+devnet.kasor.app sandbox and Solana programs stay outside this workflow.
 
-The sandbox answers at `devnet.kasor.app` (and still at its `workers.dev` address). Until mainnet is live, `kasor.app`
-and `www.kasor.app` belong to a third, tiny Worker, `kasor-apex` (`wrangler.apex.jsonc`, `worker/apex.ts`), that sends
-every request to the sandbox by a 302, which no browser keeps. At mainnet the two hosts move to `kasor` and `kasor-apex`
-is deleted (`wrangler delete kasor-apex`). Mail to `hello@kasor.app`, the contact the Terms show, is forwarded by Cloudflare Email Routing.
+[Deploy website](../../.github/workflows/deploy.yml) installs the workspace, lints, checks types, tests
+and builds in a job with no deployment environment or secrets. Public inputs in
+[scripts/deploy/build.sh](../../scripts/deploy/build.sh) select the network, canonical URL and placeholder
+RPC. The job archives Next before OpenNext replaces the output, then bundles the Worker with Wrangler.
+A fresh job installs Wrangler 4.171.0 and its locked dependencies with lifecycle scripts disabled.
+The deploy job uses the npm lock in scripts/deploy/cli and scans the prebuilt Worker
+with the real settings. Both automatic sites use the same Wrangler upload with `--no-bundle`.
+KV fills on demand. The build marker names the exact target, including the distinction between the
+two devnet sites.
+
+A site deploys only while its repository variable is `on`: `DEPLOY_BETA` for `beta`, `DEPLOY_MAINNET` for `main`. With the variable unset or set to anything else, a push or a manual run does nothing for that site.
+
+Changes limited to docs, tickets, tests or Solana programs skip deployment. The origin archive
+carries a SHA-256 of tracked file names, modes and blob IDs, public build inputs and tool versions.
+[Input selection](../../scripts/deploy/inputs.py) excludes those paths and known Worker-only sources.
+Unknowns count as shared. A matching running fingerprint skips installation, migration and restart.
+The Worker still publishes and checks the actual running origin commit. A dispatch can rotate settings.
+
+Run [server setup](../../scripts/deploy/server-setup.sh) as root for one site at a time.
+Run `scripts/deploy/server-setup.sh beta` and then repeat with `--check`. The check fails until the
+account's port restrictions are installed. Setup needs cgroup v2, systemd socket bind filters and bpftool.
+Each site can bind its own live and trial ports. Its user slice denies the other site's ports.
+The receiver requires exactly one TCP listener across IPv4 and IPv6, on literal `127.0.0.1`,
+owned by the unit's MainPID. The coordinator must confirm that same destination in Cloudflare and
+record the observed host and port in the site's root-only bootstrap file `vpc-target` (one line,
+`127.0.0.1:3216` for beta or `127.0.0.1:3217` for mainnet). `--check` checks this local record.
+No other login accounts may run services on the host.
+Provision beta and drill rollback before authorizing mainnet. Each site owns a private Unix account,
+restricted SSH key, user units, R2 credentials, records and a release link at `~/SITE/kasor`.
+The system tunnel runs as cloudflared with access only to its own credentials and configuration.
+Give each site its own 32 random bytes encoded as 64 lowercase hex digits in
+`ORIGIN_SHARED_SECRET` on its Worker and origin. The Worker replaces any caller value. The loopback
+listener verifies and strips the header, including raw headers, before Next. Private Unix sockets serve local probes.
+The Workers VPC binding uses the tunnel's private HTTP destination. Public hostname ingress rules
+for Unix sockets do not establish that this private route can use one.
+
+**Rotate without interrupting purchases.** Set the origin's unquoted `ORIGIN_SHARED_SECRET=new,old`
+first, with no spaces. Restart it and run `--check` to test both values. Change the Worker's single
+value to new through the settings dispatch, verify a purchase probe through the Worker, then drop old
+on the origin, restart and check again. Never put the pair into Worker settings. A 403 is not retried.
+
+Mainnet setup first starts the baseline held on copied records and checks the authenticated listener.
+The legacy account stays available for recovery until a separate `server-setup.sh mainnet --archive`.
+For a failed cutover use `server-setup.sh mainnet --undo` only while the legacy state is authoritative.
+Stop the new service and reconcile all activity first if activation began. The script requires a
+root-owned undo-safe marker in the private setup directory for that case. If the new service acted
+on records, keep those records and fix forward.
+
+Before stopping the old service, the publisher runs `wrangler versions upload` without moving traffic.
+The receiver installs with Corepack pnpm 10.24.0 and `--ignore-scripts` and tests migrations, the
+catalogue and payment readiness on copies. Each automatic site needs an existing Worker and no pending
+Durable Object migration. Apply route changes separately with `wrangler triggers deploy`.
+
+The pause covers drain, stopped snapshot, symlink switch, held startup and probes, one
+`versions deploy` call, public verification and the enabled restart. The hold keeps a failed release
+from acting on buyer records before rollback is ruled out. Even some checkout GETs refresh sessions.
+The Worker returns an uncached 503 with `ORIGIN_HELD`, a three-second Retry-After and a “Back in a
+moment” message. The Pack page and checkout popup wait three seconds plus up to 750 ms of jitter.
+Gateway errors without an origin identity become `ORIGIN_UNREACHABLE`. Reads and reservation replays
+can retry. An ambiguous checkout write is never automatically replayed. A real Pack pause stays a refusal.
+If the blockhash check fails, a reservation replay returns the stored transaction. Submit checks again.
+An expired blockhash or lapsed hold can trigger one fresh reservation. **Ending a hold does not settle
+the payment.** Kasor cannot know whether the buyer signed elsewhere. If the original payment finalizes
+successfully, Kasor marks that Purchase paid, opens its Pack once and supersedes any fresh hold still open for the wallet.
+A held origin returns a retryable response for shared token links and referred Draws. Other referral
+failures are logged and the signed Draw is returned. Look for `phase refused` in
+Actions for the stop-to-ready time and compare it with individual phase times.
+
+The public check requires the Worker version, network and origin commit. Durable `ENABLED` commits
+the release. From then on, restart only the held process and verify the current invocation's startup
+file, active unit and listener. External checks run separately and fail the job loudly without restarting or
+restoring records. Backups run every ten minutes even if acceptance cleanup is pending. The helper
+copies the checked Purchase backup, three SQLite snapshots and the acceptance journal to the site's
+R2 bucket. It skips a held live link. Keep the newest three quarantines outside the upload.
+
+Each environment needs these six secrets. Keep the origin settings exclusively on the server.
+
+| Secret | Contents |
+|---|---|
+| `CLOUDFLARE_ACCOUNT_ID` | Account owning the site |
+| `CLOUDFLARE_API_TOKEN` | Deployment token scoped to that account and zone, including Workers versions, KV, bindings and custom domains |
+| `ORIGIN_SSH_HOST` | SSH host or IPv4 address, without user or port |
+| `ORIGIN_SSH_KEY` | Distinct private key for the forced command on `kasor-beta` or `kasor-mainnet` |
+| `ORIGIN_SSH_KNOWN_HOSTS` | Host key line verified against the server console |
+| `WORKER_SETTINGS` | Single-line dotenv entries for `NEXT_PUBLIC_NETWORK`, `NEXT_PUBLIC_SITE_URL`, `RPC_UPSTREAM_URL` and Worker-only secrets as inline values. No file references or shell expansion |
+
+Normal uploads retain the Worker's secrets and Durable Objects. To rotate secrets, run **Deploy website**
+on the matching branch with site `beta` or `mainnet` and **settings** enabled. Include all intended values,
+including the shared header secret and the beta starter funder when rotating them. Leave that key out of mainnet. Build inputs contain
+only public values and a placeholder RPC URL. Keep dotenv files outside the checkout.
 
 | On a Node server | On the Worker |
 |---|---|
@@ -419,24 +506,108 @@ Where perps are unavailable, the Borrow sheet still offers Rip again.
 the server behind it) every limit counts a visitor by the address the Worker took from Cloudflare, and by nothing the
 visitor can write. Without it, on a laptop, the local proxy's `x-real-ip` or `x-forwarded-for` is used.
 
-`SETTINGS` names the settings file a Node server of that network is started with (`NAME=value` lines):
+### Deploy from a laptop
+
+Use a clean Linux checkout of the reviewed commit, Node 22, Corepack, GNU tar, Python 3.12+, jq
+and SSH. Coordinate with Actions so only one deploy runs. Start in a shell without deployment
+credentials, at the repository root. Use an isolated build machine for untrusted dependencies.
+
+```bash
+set -euo pipefail
+umask 077
+export SITE=beta  # or mainnet
+DEPLOY_DIR=$(mktemp -d)
+export DEPLOY_DIR
+commit=$(git rev-parse HEAD)
+./scripts/lint.sh --js-only
+pnpm --filter @kasor/web verify
+python3 -B scripts/deploy/test_origin.py
+python3 -B scripts/deploy/test_publish.py
+python3 -B scripts/deploy/test_setup.py
+scripts/deploy/build.sh "$SITE" "$commit"
+```
+
+For publication, use a second clean checkout of that commit with only the two tarballs in a
+private `DEPLOY_DIR`. Export its absolute path, `SITE` and the same `commit`. Install Wrangler and
+unpack first. Then load the six variables above from a private source with tracing disabled.
+
+```bash
+mkdir "$DEPLOY_DIR/cli"
+cp scripts/deploy/cli/{package.json,package-lock.json} "$DEPLOY_DIR/cli/"
+npm ci --prefix "$DEPLOY_DIR/cli" --ignore-scripts --no-audit --no-fund
+python3 -B scripts/deploy/unpack-worker.py "$DEPLOY_DIR/worker.tar.gz"
+```
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  trap 'rm -rf -- "$DEPLOY_DIR"' EXIT
+  printf '%s\n' "$WORKER_SETTINGS" > "$DEPLOY_DIR/settings"
+  unset WORKER_SETTINGS
+  node scripts/deploy/build-input.mjs
+  scripts/deploy/publish.sh "$SITE" "$commit"
+)
+```
+
+### Manual sandbox
+
+Only for devnet.kasor.app, from apps/web, use its own settings and a separate build directory.
+The manual sandbox retains the OpenNext cache population step.
 
 ```sh
-SETTINGS=<file> scripts/cloudflare.sh devnet build      # next build, the Worker bundle, then the scan
-SETTINGS=<file> scripts/cloudflare.sh devnet scan       # no demo wallet on mainnet, no secret in the build
-SETTINGS=<file> scripts/cloudflare.sh devnet preview    # the built Worker in workerd, on PORT (8799)
-SETTINGS=<file> scripts/cloudflare.sh devnet create     # once: the Worker and its storage
-SETTINGS=<file> scripts/cloudflare.sh devnet settings   # the file's settings as Worker secrets
-SETTINGS=<file> scripts/cloudflare.sh devnet deploy     # scan again, then upload
-BASE_URL=http://127.0.0.1:8799 PACKS=none node scripts/check-worker.mjs
+export SETTINGS=/absolute/path/to/sandbox-settings
+scripts/cloudflare.sh devnet build
+scripts/cloudflare.sh devnet scan
+scripts/cloudflare.sh devnet deploy
 ```
+
+For a local preview from apps/web use `scripts/cloudflare.sh devnet preview`
+after the build. Check it with `BASE_URL=http://127.0.0.1:8799 PACKS=none node scripts/check-worker.mjs`.
+
+### Recover a release
+
+After acceptance, revert the bad change on the deployment branch and push the reviewed fix. Keep
+the current records. If an older build refuses their schema, ship a compatible fix forward.
+**Never restore a pre-deploy snapshot over purchases accepted since the deploy.**
+
+A timer checks for abandoned switches every minute. After 15 minutes, or before a different
+deployment begins, recovery restores the stopped snapshot only while the live link names the
+unaccepted candidate. It quarantines displaced databases under the site's state directory.
+If the old link is still live, recovery keeps its records. The timer has no Cloudflare credentials.
+After a lost runner check Worker traffic separately.
+
+For manual recovery, stop concurrent deployments first. Rollback acts on **any pending switch for
+that site**, even if its SHA differs. Check the live symlink and pending directory first. From
+apps/web use the site's restricted key, pinned SSH host and the failed SHA.
+
+```sh
+ssh "kasor-$SITE@$ORIGIN_SSH_HOST" rollback "$SITE" "$FAILED_SHA"
+```
+
+If SSH reports `accepted` or exits nonzero, leave the Worker in place and inspect both services.
+For a confirmed Worker-only change the origin never switched. Restore just Worker traffic in that case.
+Only after confirming the old origin is healthy, restore the previous 100% Worker version from the log.
+
+```sh
+pnpm exec wrangler versions deploy "$PREVIOUS_VERSION@100%" --env "$SITE" --yes
+pnpm exec wrangler deployments status --env "$SITE"
+```
+
+On SIGTERM the server closes admission and waits up to 45 seconds for requests and active timer
+cycles before closing the stores. A forced kill can interrupt an external operation after submission.
+SQLite recovers committed transactions on reopen. Reconcile ambiguous payment or delivery outcomes
+against the journal and chain before any retry. Never assume an interrupted payment failed.
+
+Confirm both versions and all three probes again. Version rollback does not undo domain moves,
+Durable Object migrations, KV writes or external secret rotations.
 
 `check-worker.mjs` checks a running Worker, local or hosted: the first screen, that the build is of the network the
 Worker names, the Attestor's key, that packs are sold through it (`PACKS=none` for a preview with no server behind
 it), the limit past 20 requests a minute, and that the drip funds a new wallet once. Run it
 again after a restart or a redeploy with `DRIP_WALLET=<that wallet>` (and, within the minute, `LIMIT=already-full`): the
-wallet must still be refused and the limit still full. One argument names the network for the build and for the Worker,
-and `deploy` refuses a build of the other network. A `.env` file in this folder would be copied into the Worker, so the
+wallet must still be refused and the limit still full. The target selects the Worker and its build network.
+The upload refuses a build of the other network. A `.env` file in this folder would be copied into the Worker, so the
 script stops when it finds one.
 
 The Workers Free plan cannot run this app: it stops a request after 10 ms of CPU time, and rendering a screen takes

@@ -13,7 +13,7 @@ export type Front = {
   region?: string;
   visitor: string | undefined;
   /** The Next app, in this Worker. */
-  app(request: Request): Promise<Response>;
+  app(request: Request, publication?: { url: string; response: Response }): Promise<Response>;
   /** The Node server that owns the Purchases and Pack Split records, when one is set. */
   origin?: (request: Request) => Promise<Response>;
   /** Writes what is hidden on the page's `<html>`. */
@@ -69,6 +69,7 @@ export async function serve(request: Request, front: Front): Promise<Response> {
   }
 
   const headers = new Headers(request.headers);
+  headers.delete("x-kasor-origin-auth");
   headers.delete(VISITOR_HEADER);
   headers.delete(HIDE_HEADER);
   if (front.visitor) headers.set(VISITOR_HEADER, front.visitor);
@@ -78,15 +79,46 @@ export async function serve(request: Request, front: Front): Promise<Response> {
   const read = async () => {
     // The Pack offer and the purchase must see the same stock refresh and incremental swap quotes.
     const betaOffer = TOKEN_HOSTS.has(url.hostname) && /^\/api\/tokens\/[^/]+\/packs$/.test(url.pathname);
-    if (front.origin && (ownedByOrigin(url.pathname) || betaOffer)) {
+    // Resolve shared links before Next starts streaming HTML. Reuse that
+    // exact read in the render so a hold can never become a missing link.
+    const link = /^\/token-pack\/([a-f0-9]{32})(\/opengraph-image)?\/?$/.exec(url.pathname);
+    const mint =
+      /^\/tokens\/([^/]+)\/?$/.exec(url.pathname)?.[1] ??
+      (/^\/packs\/[^/]+\/split$/.test(url.pathname) ? url.searchParams.get("token") : null);
+    const query = link
+      ? `${link[2] ? "id" : "resolve"}=${link[1]}`
+      : mint && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)
+        ? `mint=${mint}`
+        : undefined;
+    const publication =
+      query && ["GET", "HEAD"].includes(request.method)
+        ? new Request(`http://origin/api/checkout/pages?${query}`, { cache: "no-store" })
+        : undefined;
+    if (front.origin && (publication || ownedByOrigin(url.pathname) || betaOffer)) {
+      let answer: Response | undefined;
       try {
-        return await front.origin(forwarded);
+        answer = await front.origin(publication ?? forwarded);
       } catch {
+        // A missing tunnel response does not establish whether a write ran.
+      }
+      if (
+        !answer ||
+        ([502, 503, 504, 530].includes(answer.status) && !answer.headers.has("x-kasor-origin"))
+      ) {
         return Response.json(
-          { error: "Packs are away for a moment. Try again shortly.", code: "ORIGIN_UNREACHABLE" },
-          { status: 503, headers: { "cache-control": "no-store", "retry-after": "5" } },
+          { error: "Back in a moment. Please try again shortly.", code: "ORIGIN_UNREACHABLE" },
+          { status: 503, headers: { "cache-control": "no-store", "retry-after": "3" } },
         );
       }
+      if (answer.status === 503 && answer.headers.get("x-kasor-held") === "1") {
+        return Response.json(
+          { code: "ORIGIN_HELD", error: "Back in a moment. Please wait while we reconnect." },
+          { status: 503, headers: { "retry-after": "3", "cache-control": "no-store" } },
+        );
+      }
+      if (publication && (answer.ok || answer.status === 404))
+        return front.app(forwarded, { url: publication.url, response: answer });
+      return answer;
     }
     return front.app(forwarded);
   };
