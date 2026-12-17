@@ -95,7 +95,7 @@ const types: Readonly<Record<string, readonly string[]>> = typeList.types;
 const ITEM_WORDS = new Set(["doll", "bag", "phone"]);
 
 /** The first Pokémon species a Pokémon Card names, as PokéAPI names it; undefined for a trainer, an item or another game. */
-function speciesOf(card: CardFacts): string | undefined {
+export function speciesOf(card: Pick<CardFacts, "name" | "category">): string | undefined {
   if (card.category.toLowerCase() !== "pokemon") return undefined;
   const words = card.name
     .normalize("NFKD")

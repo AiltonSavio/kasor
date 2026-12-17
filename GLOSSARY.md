@@ -7,6 +7,7 @@ One term per thing.
 | Vault | Collector Crypt, as a Player reads it: the company that sells the Packs, holds the Cards' records and pays the buyback. Every screen, the Terms and the Risks name it by this role and never by its name, as its partner terms forbid its name and logo. The Terms introduce it once as our vault partner, an independent company; the one link to it is its guide to having a Card shipped. The checkout window still calls it the pack seller. |
 | Card | A Collector Crypt asset (Metaplex Core) that its gacha sent out. |
 | Pack | One pull from a Collector Crypt gacha machine, bought at a fixed price. It yields one Card. |
+| Pull | One Card delivered from a Pack bought through a public Checkout session for a Destination token. It stays in that token’s history across changes to its page, with the insured value recorded at delivery. |
 | Pouch | The foil art a Pack wears. Its picture shows the Pack type and its colour shows the price. The disc holds a logo or seal, with the name above and the Pack type and price below. |
 | Pack Fee | Our share of a Pack's price on a machine we adopted from Collector Crypt. It comes out of the Pack's expected card value. |
 | Own machine | A machine we adopted from one of Collector Crypt's builder machines (`bf_poke25`): our own code (`yu07w_vortex_25`), the same Cards and price, our Pack Fee inside the price. Mainnet sells only these; each wears the app's name and art for its type and price. |

@@ -370,6 +370,11 @@ export async function handleCheckout(request: Request): Promise<Response> {
   return running.routes.handle(request);
 }
 
+export function checkoutRecords() {
+  checkoutRoutes();
+  return slot[KEY];
+}
+
 export function currentTokenPage(mint: string) {
   checkoutRoutes();
   return slot[KEY]?.community?.current(mint);

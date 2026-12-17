@@ -3,6 +3,7 @@ import { afterAnswer } from "./afterAnswer";
 /** Only route handlers that explicitly opt in can populate the public edge cache. */
 export function sharedPath(path: string) {
   return (
+    path === "/api/pulls" ||
     path === "/api/split/prices" ||
     path === "/api/coins/trending" ||
     path === "/api/tokens/claimed" ||

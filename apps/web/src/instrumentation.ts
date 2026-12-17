@@ -8,6 +8,8 @@ export async function register() {
   watchSaleAllowance();
   startReferrals();
   await startSplitRunner();
+  const { startSocial, stopSocial } = await import("@/server/social/runtime");
+  startSocial();
   const mode = process.env.KASOR_MODE;
   if (mode) {
     const { checkoutRoutes, closeCheckout } = await import("@/server/checkout/runtime");
@@ -20,6 +22,7 @@ export async function register() {
       requests,
     ) => {
       await Promise.all([requests, drainCycles()]);
+      stopSocial();
       closeCheckout();
       referrals.close();
       stopPurchases();
