@@ -127,6 +127,18 @@ class Origin(unittest.TestCase):
         with patch.object(sys, "stdin", Mock(buffer=data)):
             receiver.receive("beta", f"{action} beta {commit}")
 
+    def test_export_reads_the_legacy_layout_and_only_the_export_does(self):
+        legacy = self.state.parent / "legacy"
+        (legacy / "purchase-backups").mkdir(parents=True)
+        for file in receiver.FILES:
+            shutil.copy(self.records / file, legacy / file)
+        shutil.copy(self.records / receiver.FILES[0], legacy / "purchase-backups/purchases-devnet-1.sqlite")
+        receiver.copy_for_test(legacy, "devnet", legacy / "out", allow_flat=True)
+        self.assertEqual(sorted(p.name for p in (legacy / "out").iterdir()), sorted(receiver.FILES))
+        (self.state / "backup").rename(self.state / "purchase-backups")
+        with self.assertRaises(ValueError):
+            receiver.copy_for_test(self.state, "devnet", self.state / "out")
+
     def test_timer_and_finish_refuse_wrong_pid(self):
         self.send()
         receiver.receive("beta", f"check beta {NEW} {'1' * 36} beta")

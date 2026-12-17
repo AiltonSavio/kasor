@@ -157,7 +157,8 @@ import_records() {
     done
   done
   as_site mkdir -p "$state/backup"
-  for entry in "$src/backup"/purchases-"$network"-*.sqlite "$src/backup/accepted.jsonl"; do
+  # The legacy mainnet account keeps its checked copies in purchase-backups.
+  for entry in "$src"/{backup,purchase-backups}/purchases-"$network"-*.sqlite "$src/backup/accepted.jsonl"; do
     if [[ -f $entry ]]; then
       [[ ! -L $entry ]]
       put 600 "$state/backup/${entry##*/}" < "$entry"
