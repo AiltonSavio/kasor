@@ -1,32 +1,34 @@
-import { createLimiter, limitMessage } from "../limiter";
-import { publicJson } from "../publicCache";
-import { visitorAddress } from "../visitor";
+import { shortAddress } from "@/lib/accountMenu";
+import { num, type Row, str } from "../recordFile";
+import type { AwardFacts } from "./facts";
 import type { SocialStore } from "./store";
 
-const limiter = createLimiter({ max: 240, windowMs: 60000 });
-export function readPulls(request: Request, store: SocialStore | undefined) {
-  const hit = limiter.hit(visitorAddress(request));
-  if (!hit.ok)
-    return Response.json(
-      { error: limitMessage(hit.retryAfterSecs), code: "TOO_MANY" },
-      { status: 429, headers: { "retry-after": String(hit.retryAfterSecs), "cache-control": "no-store" } },
-    );
-  const query = new URL(request.url).searchParams;
-  const id = query.get("id");
-  if (!store) return publicJson(id === null ? [] : null, 0);
-  if (id !== null) {
-    const pull = store.one(id);
-    return publicJson(pull, pull ? 60 : 0);
-  }
-  const cursor = query.get("before");
-  const parts = cursor === null ? null : /^(\d{1,16}),([\w-]{43})$/.exec(cursor);
-  if (cursor !== null && (!parts || !Number.isSafeInteger(Number(parts[1]))))
-    return Response.json(
-      { error: "Invalid cursor." },
-      { status: 400, headers: { "cache-control": "no-store" } },
-    );
-  return publicJson(
-    store.list(query.get("mint") ?? "", parts ? [Number(parts[1]), parts[2]] : [Number.MAX_SAFE_INTEGER, ""]),
-    15,
-  );
+export function publicPull(r: Row, notice: number) {
+  return {
+    id: String(r.public_id),
+    mint: String(r.mint),
+    pack: String(r.pack),
+    card: { address: String(r.address), name: str(r.name), imageUrl: str(r.picture) },
+    deliveredAt: Number(r.delivered),
+    backfilled: Boolean(r.backfilled),
+    wallet: Number(r.delivered) < notice ? "an early buyer" : shortAddress(String(r.wallet)),
+    facts: {
+      grade: num(r.grade),
+      franchise: str(r.franchise),
+      character: str(r.character),
+      insuredValue: num(r.insured),
+    } satisfies AwardFacts,
+  };
+}
+
+export function readPulls(store: SocialStore | undefined, mint: string, before?: string) {
+  if (!store) return [];
+  if (before === undefined) return store.list(mint, [Number.MAX_SAFE_INTEGER, ""]);
+  const parts = /^(\d{1,16}),([\w-]{43})$/.exec(before);
+  if (!parts || !Number.isSafeInteger(Number(parts[1]))) throw new RangeError("Invalid cursor.");
+  return store.list(mint, [Number(parts[1]), parts[2]]);
+}
+
+export function readPull(store: SocialStore | undefined, publicId: string) {
+  return store?.one(publicId) ?? null;
 }

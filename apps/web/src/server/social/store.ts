@@ -1,12 +1,12 @@
 import { createHmac } from "node:crypto";
-import { shortAddress } from "@/lib/accountMenu";
 import type { Network } from "@/lib/config";
 import { PULL_WALLET_NOTICE_EFFECTIVE_AT } from "@/lib/pullNotice";
 import type { PublicSession } from "../checkout/store";
 import type { Purchase } from "../purchases/store";
-import { num, openRecordFile, type Row, str } from "../recordFile";
+import { openRecordFile } from "../recordFile";
 import { matchesSchema, networkGuard, stamp } from "../recordStamp";
 import type { AwardFacts } from "./facts";
+import { publicPull } from "./read";
 
 const schema = `
 CREATE TABLE recorder (
@@ -34,24 +34,6 @@ CREATE INDEX unjudged ON pulls(network,mint,delivered,purchase) WHERE sequence I
 CREATE INDEX expiring ON pulls(deadline) WHERE retry>0 AND deadline IS NOT NULL;
 CREATE INDEX unread ON pulls(backfilled,retry) WHERE retry IS NOT NULL;
 `;
-
-function publicPull(r: Row, notice: number) {
-  return {
-    id: String(r.public_id),
-    mint: String(r.mint),
-    pack: String(r.pack),
-    card: { address: String(r.address), name: str(r.name), imageUrl: str(r.picture) },
-    deliveredAt: Number(r.delivered),
-    backfilled: Boolean(r.backfilled),
-    wallet: Number(r.delivered) < notice ? "an early buyer" : shortAddress(String(r.wallet)),
-    facts: {
-      grade: num(r.grade),
-      franchise: str(r.franchise),
-      character: str(r.character),
-      insuredValue: num(r.insured),
-    } satisfies AwardFacts,
-  };
-}
 
 export type SocialStore = ReturnType<typeof openSocial>;
 export function openSocial({

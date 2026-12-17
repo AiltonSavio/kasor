@@ -29,7 +29,7 @@ const unmarkedGateway = (answer: Response) =>
   [502, 503, 504, 530].includes(answer.status) && !answer.headers.has("x-kasor-origin");
 const held = (answer: Response) => answer.status === 503 && answer.headers.get("x-kasor-held") === "1";
 
-const ORIGIN_OWNED = ["/api/cc", "/api/purchases", "/api/pulls", "/api/split", "/api/checkout"];
+const ORIGIN_OWNED = ["/api/cc", "/api/purchases", "/api/split", "/api/checkout"];
 
 export const ownedByOrigin = (pathname: string) =>
   ORIGIN_OWNED.some((root) => pathname === root || pathname.startsWith(`${root}/`));

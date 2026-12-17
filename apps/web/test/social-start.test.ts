@@ -2,12 +2,12 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { GET } from "@/app/api/pulls/route";
 import { register } from "@/instrumentation";
 import * as config from "@/lib/config";
 import { mainnetTerms } from "@/lib/termsText";
 import { closeCheckout } from "@/server/checkout/runtime";
 import { purchases, stopPurchases } from "@/server/purchases/runtime";
+import { readPulls } from "@/server/social/read";
 import { socialStore, startSocial, stopSocial } from "@/server/social/runtime";
 import { openSocial } from "@/server/social/store";
 
@@ -75,8 +75,7 @@ it.each(["locked", "corrupt", "unwritable", "missing secret", "mainnet", "held",
       expect(Reflect.get(globalThis, Symbol.for("kasor.shutdown"))).toBeTypeOf("function");
       expect(!!socialStore()).toBe(reason === "enabled");
       if (reason === "held") expect(existsSync(file)).toBe(false);
-      if (reason !== "enabled")
-        expect(await GET(new Request("https://example.org/api/pulls?mint=abc")).json()).toEqual([]);
+      if (reason !== "enabled") expect(readPulls(socialStore(), "abc")).toEqual([]);
       expect(errors.mock.calls.filter(([s]) => s.includes("social-alert"))).toHaveLength(
         ["held", "enabled"].includes(reason) ? 0 : 1,
       );

@@ -5,10 +5,9 @@ import { createCheckoutSessions } from "@/server/checkout/session";
 import { backupNow } from "@/server/purchases/runtime";
 import { openPurchaseStore } from "@/server/purchases/store";
 import { awardFacts } from "@/server/social/facts";
-import { readPulls } from "@/server/social/read";
+import { readPull, readPulls } from "@/server/social/read";
 import { recorder } from "@/server/social/recorder";
 import { openSocial } from "@/server/social/store";
-import { sharedPath } from "../worker/publicCache";
 import record from "./fixtures/dev-cc-mismatch-slowbro.json";
 import { ANA, CARD, FROG, ok, perps, publicWorld, reserveFor, USDC } from "./helpers/checkout";
 import { expectWriterLocked } from "./helpers/recordLock";
@@ -106,8 +105,7 @@ function world() {
     expect(purchases.deliver(id, 11, at, openSignature)).toBe(true);
     return { id, session, signature, openSignature };
   }
-  const read = (query = `mint=${FROG}`) =>
-    readPulls(new Request(`https://example.org/api/pulls?${query}`), social).json();
+  const read = (mint = FROG, before?: string) => readPulls(social, mint, before);
   return {
     w,
     read,
@@ -135,7 +133,7 @@ it("shows a page delivery once with only public facts, even after a rebuild", as
   const privateFields = await x.rip(++x.w.now);
   await x.tick();
   await x.tick();
-  const feed = await x.read();
+  const feed = x.read();
   expect(feed).toHaveLength(1);
   const [pull] = feed;
   expect(pull).toMatchObject({
@@ -147,12 +145,12 @@ it("shows a page delivery once with only public facts, even after a rebuild", as
     deliveredAt: x.w.now,
     backfilled: false,
   });
-  expect(await x.read(`id=${pull.id}`)).toEqual(pull);
+  expect(readPull(x.store(), pull.id)).toEqual(pull);
   for (const value of [ANA, ...Object.values(privateFields)])
     expect(JSON.stringify(feed)).not.toContain(value);
   x.restart(`${x.file}.rebuilt`);
   await x.tick();
-  expect((await x.read())[0].id).toBe(pull.id);
+  expect(x.read()[0].id).toBe(pull.id);
 });
 it("keeps unclaimed tokens, skips USDC and catches a late mark with an earlier delivery time", async () => {
   const x = world();
@@ -162,8 +160,8 @@ it("keeps unclaimed tokens, skips USDC and catches a late mark with an earlier d
   await x.rip(T0 + 3, FROG);
   await x.rip(T0 + 7, USDC);
   await x.tick();
-  expect((await x.read()).map((p: { deliveredAt: number }) => p.deliveredAt)).toEqual([T0 + 5, T0 + 3]);
-  expect(await x.read(`mint=${USDC}`)).toEqual([]);
+  expect(x.read().map((p: { deliveredAt: number }) => p.deliveredAt)).toEqual([T0 + 5, T0 + 3]);
+  expect(x.read(USDC)).toEqual([]);
   expect(x.card).toHaveBeenCalledTimes(2);
 });
 it("persists unresolved bindings, alerts once after a day and retries across restart", async () => {
@@ -175,14 +173,14 @@ it("persists unresolved bindings, alerts once after a day and retries across res
     })
     .mockReturnValueOnce(undefined);
   await x.tick();
-  expect(await x.read()).toEqual([]);
+  expect(x.read()).toEqual([]);
   x.w.now += 86400001;
   x.restart();
   await x.tick();
   expect(x.alert).toHaveBeenCalledTimes(1);
   x.w.now += 20000;
   await x.tick();
-  expect(await x.read()).toMatchObject([{ wallet: "an early buyer", backfilled: true }]);
+  expect(x.read()).toMatchObject([{ wallet: "an early buyer", backfilled: true }]);
   expect(x.alert).toHaveBeenCalledTimes(1);
 });
 it("reconciles an event missed behind the cursor and retries facts without delaying the Pull", async () => {
@@ -192,14 +190,14 @@ it("reconciles an event missed behind the cursor and retries facts without delay
   await x.rip(++x.w.now);
   await x.tick();
   events.mockRestore();
-  expect(await x.read()).toEqual([]);
+  expect(x.read()).toEqual([]);
   x.card.mockRejectedValueOnce(Error("offline"));
   x.w.now += 3600000;
   await x.tick();
-  expect(await x.read()).toMatchObject([{ facts: { insuredValue: 70, grade: null } }]);
+  expect(x.read()).toMatchObject([{ facts: { insuredValue: 70, grade: null } }]);
   x.w.now += 60000;
   await x.tick();
-  expect(await x.read()).toMatchObject([{ facts: { grade: 10 } }]);
+  expect(x.read()).toMatchObject([{ facts: { grade: 10 } }]);
 });
 it("bounds by events scanned, even through empty pages", async () => {
   const x = world();
@@ -239,14 +237,17 @@ it("does not infer a grade or species from a substring or a mixed Pack", () => {
     character: null,
   });
 });
-it("answers empty with recording off", async () => {
-  for (const [query, result] of [
-    [`mint=${FROG}`, []],
-    ["id=abc", null],
-  ])
-    expect(await readPulls(new Request(`https://example.org/api/pulls?${query}`), undefined).json()).toEqual(
-      result,
-    );
+it("answers empty with recording off", () => {
+  expect(readPulls(undefined, FROG)).toEqual([]);
+  expect(readPull(undefined, "abc")).toBeNull();
+});
+
+it("returns no Pull for a private purchase id or another community", async () => {
+  const x = world();
+  const { id } = await x.rip(T0);
+  await x.tick();
+  expect(readPull(x.store(), id)).toBeNull();
+  expect(x.read(USDC)).toEqual([]);
 });
 
 it("restores a checked snapshot with the original boundary and catches up in order", async () => {
@@ -259,7 +260,7 @@ it("restores a checked snapshot with the original boundary and catches up in ord
   await x.rip(T0 + 20);
   x.restart(backup);
   await x.tick();
-  expect(await x.read()).toMatchObject([
+  expect(x.read()).toMatchObject([
     { deliveredAt: T0 + 20, backfilled: false, wallet: "8xAn…1111" },
     { deliveredAt: T0 - 5, backfilled: true, wallet: "an early buyer" },
     { deliveredAt: T0 - 10, backfilled: true, wallet: "an early buyer" },
@@ -279,7 +280,7 @@ it("excludes an App even when its deposit token is the same mint", async () => {
   const x = world();
   await x.rip(T0, undefined, true);
   await x.tick();
-  expect(await x.read()).toEqual([]);
+  expect(x.read()).toEqual([]);
   expect(x.card).not.toHaveBeenCalled();
 });
 it("retries a missing card record after an empty response", async () => {
@@ -289,19 +290,19 @@ it("retries a missing card record after an empty response", async () => {
   await x.tick();
   x.w.now += 30000;
   await x.tick();
-  expect(await x.read()).toMatchObject([{ facts: { grade: 10 } }]);
+  expect(x.read()).toMatchObject([{ facts: { grade: 10 } }]);
 });
 it("uses the notice instant even on rebuild", async () => {
   const x = world();
   for (const t of [T0 - 1, T0, T0 + 1]) await x.rip(t);
   await x.tick();
-  const original = await x.read();
+  const original = x.read();
   x.w.now += 500;
   x.restart(`${x.file}.new`);
   await x.tick();
   const visibility = ({ id, wallet }: { id: string; wallet: string }) => ({ id, wallet });
-  expect((await x.read()).map(visibility)).toEqual(original.map(visibility));
-  expect(await x.read()).toMatchObject([
+  expect(x.read().map(visibility)).toEqual(original.map(visibility));
+  expect(x.read()).toMatchObject([
     { wallet: "8xAn…1111" },
     { wallet: "8xAn…1111" },
     { wallet: "an early buyer" },
@@ -319,10 +320,10 @@ it("defers a missing page and isolates a bad wallet", async () => {
   });
   x.owner.mockReturnValueOnce(ANA).mockReturnValueOnce(undefined);
   await x.tick();
-  expect(await x.read()).toHaveLength(1);
+  expect(x.read()).toHaveLength(1);
   x.w.now += 60000;
   await x.tick();
-  expect(await x.read()).toHaveLength(2);
+  expect(x.read()).toHaveLength(2);
   expect(x.alert).toHaveBeenCalledTimes(1);
 });
 it("accepts known grade formats only and stops retrying empty facts at deadline", async () => {
@@ -343,27 +344,19 @@ it("accepts known grade formats only and stops retrying empty facts at deadline"
   await x.tick();
   expect(x.card).toHaveBeenCalledTimes(2);
 });
-it("paginates ties with a public cursor, caches reads and limits visitors", async () => {
+it("limits the feed to 50 and paginates ties with a public cursor", async () => {
   const x = world();
   for (let i = 0; i < 51; i++) await x.rip(T0);
   await x.tick();
-  const feed = await x.read();
+  const feed = x.read();
   expect(feed).toHaveLength(50);
   const last = feed[49];
-  const next = await x.read(`mint=${FROG}&before=${T0},${last.id}`);
+  const next = x.read(FROG, `${T0},${last.id}`);
   expect(next).toHaveLength(1);
   expect(feed).not.toContainEqual(next[0]);
-  const request = (q: string) =>
-    readPulls(
-      new Request(`https://example.org/api/pulls?${q}`, { headers: { "x-real-ip": "203.0.113.10" } }),
-      x.store(),
-    );
-  expect(sharedPath("/api/pulls")).toBe(true);
-  expect(request(`mint=${FROG}`).headers.get("cache-control")).toContain("s-maxage=15");
-  expect(request(`id=${last.id}`).headers.get("cache-control")).toContain("s-maxage=60");
-  expect(request("before=bad").status).toBe(400);
-  for (let i = 0; i < 240; i++) request("mint=abc");
-  expect(request("mint=abc").status).toBe(429);
+  for (const cursor of ["bad", `${T0},short`, `9007199254740992,${last.id}`]) {
+    expect(() => x.read(FROG, cursor)).toThrow("Invalid cursor");
+  }
 });
 it("sweeps 100,000 deliveries in bounded turns across restart and remembers exclusions", async () => {
   const x = world();
@@ -443,7 +436,7 @@ it.each([false, true])("immediately replays a restore from event 1000 to 800, mi
   await x.tick();
   expect(scan).toHaveBeenCalledWith(0, 500, undefined);
   expect(x.store().state().cursor).toBe(800);
-  expect(await x.read()).toHaveLength(1);
+  expect(x.read()).toHaveLength(1);
 });
 
 it("reads live facts before 500 backfilled Cards and persists completion", async () => {
