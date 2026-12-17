@@ -1,20 +1,20 @@
 import type { Source, Totals } from "@/lib/tokenPack/community";
 import { feeOf, PAGE_OWNER_SHARE_BPS } from "../checkout/fees";
-import type { pageCheckout } from "../checkout/session";
+import type { BoundPurchase } from "../checkout/store";
 
 export type Delivery = (id: string) => { price: bigint; createdAt: number } | undefined;
 export function report(
-  checkout: Pick<ReturnType<typeof pageCheckout>, "pagePurchases">,
-  id: string,
+  /** The purchases reserved since `start`: a page's, or every one made for a token. */
+  reserved: BoundPurchase[],
   /** The page's owner: `earned` counts what this wallet is owed, for each pack and for each Card sold. */
-  owner: string,
+  owner: string | undefined,
   start: number,
   end: number,
   delivered: Delivery,
   visits: (source: Source) => number,
 ) {
   // The reservation can precede binding by a UTC day boundary. Read each delivery once.
-  const purchases = checkout.pagePurchases(id, start).flatMap((row) => {
+  const purchases = reserved.flatMap((row) => {
     const value = delivered(row.purchase);
     return value && value.createdAt >= start && value.createdAt < end
       ? [{ ...row, amount: value.price }]
@@ -36,7 +36,7 @@ export function report(
       if (source !== "all" && s.source !== source) continue;
       volume += amount;
       const owed =
-        fee?.owner === owner && s.wallet !== owner
+        owner && fee?.owner === owner && s.wallet !== owner
           ? feeOf(amount, fee.packFeeBps, PAGE_OWNER_SHARE_BPS)
           : undefined;
       if (owed) earned += owed.atRip;

@@ -671,6 +671,7 @@ it("lists every published token with its Packs, its Packs this week, volume, the
   expect(tokens).toEqual([
     {
       mint: draft.mint,
+      claimed: true,
       claimedAt: now,
       packs: 2,
       recentPacks: 1,
@@ -679,6 +680,7 @@ it("lists every published token with its Packs, its Packs this week, volume, the
     },
     {
       mint: address(ben),
+      claimed: true,
       claimedAt: now + 3_600_000,
       packs: 0,
       recentPacks: 0,
@@ -735,4 +737,42 @@ it("gives a page live before Kasor kept the claim time no claim date, even when 
     await service.handle(new Request("https://kasor.test/api/checkout/pages?claimed=1"))
   ).json();
   expect(tokens[0]).not.toHaveProperty("claimedAt");
+});
+
+it("lists a token ripped from its unclaimed page by its own Packs and volume, with no owner, and drops it once claimed", async () => {
+  // Ana rips two $25 Packs for Ben's token before anyone claims its page, one of them nine days ago.
+  const { service, act, store, now, delivered, reserved, advance } = fixture();
+  const DAY = 86_400_000;
+  advance(10 * DAY);
+  for (const [purchase, at] of [
+    ["old", now],
+    ["new", now + 9 * DAY],
+    ["usdc", now + 9 * DAY],
+  ] as const) {
+    const s = store.openPublic(
+      {
+        id: purchase,
+        wallet: address(ana),
+        destination: purchase === "usdc" ? null : address(ben),
+        packs: draft.packs,
+        secretHash: "hash",
+        source: "direct",
+      },
+      at,
+    );
+    store.bind(s, purchase, null, at);
+    reserved.set(purchase, at);
+    delivered.add(purchase);
+  }
+  const list = async () =>
+    (await (await service.handle(new Request("https://kasor.test/api/checkout/pages?claimed=1"))).json())
+      .tokens;
+  expect(await list()).toEqual([
+    { mint: address(ben), claimed: false, packs: 2, recentPacks: 1, volume: "50000000" },
+  ]);
+  await act({ action: "publish", draft: { ...draft, mint: address(ben) } });
+  advance(30_000);
+  expect(await list()).toEqual([
+    expect.objectContaining({ mint: address(ben), claimed: true, packs: 0, earned: "0" }),
+  ]);
 });

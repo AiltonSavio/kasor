@@ -14,16 +14,17 @@ import {
   useFoundTokens,
   useTokenPacks,
 } from "@/lib/data/tokenPacks";
-import { HOME, mintPath, TOKENS } from "@/lib/routes";
-import type { ClaimedSort } from "@/lib/tokenPack/claimed";
+import { HOME, mintPath, tokensPath } from "@/lib/routes";
+import { CLAIMED_SORTS, type ClaimedSort } from "@/lib/tokenPack/claimed";
 import { FINDER_WAIT_MS, seededRandom, slabPacks, slabPhotos } from "@/lib/tokenPack/slabs";
 import type { PackFilter } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
 import { IntentLink } from "../IntentLink";
 import { SiteHeader } from "../SiteHeader";
-import { ClaimedTokensView } from "./ClaimedTokensView";
+import { CoinGeckoLink } from "./CoinGeckoLink";
 import { TokenFindView } from "./TokenFindView";
 import { TokenPackDetails, TokenPacksView } from "./TokenPacksView";
+import { TokensTable, TokenTiles } from "./TokensView";
 
 function Frame({
   back,
@@ -139,7 +140,7 @@ export function TokenFindScreen() {
             else router.push(next ? `${HOME}?q=${encodeURIComponent(next)}` : HOME);
           }}
         />
-        {query ? null : <ClaimedTokensView tokens={claimed.data} sort={order} onSort={setOrder} />}
+        {query ? null : <TokenTiles tokens={claimed.data} sort={order} onSort={setOrder} />}
         <IntentLink className="tk-manage" href="/token-pack/preview">
           <span>Run a token?</span>
           <strong>Manage its page</strong>
@@ -160,6 +161,48 @@ export function TokenFindScreen() {
             />
           </svg>
         </IntentLink>
+      </div>
+    </Frame>
+  );
+}
+
+const sortOf = (words: string | null): ClaimedSort => CLAIMED_SORTS.find((sort) => sort === words) ?? "hot";
+
+/** Kasor's tokens, twelve a page; the order and the page stay in the address, so a page can be shared. */
+export function TokensScreen() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const sort = sortOf(params.get("sort"));
+  const page = Number(params.get("page") ?? 1);
+  const tokens = useQuery(claimedTokensRead());
+  return (
+    <Frame>
+      <div className="tk-tokens">
+        {tokens.data ? (
+          <TokensTable
+            tokens={tokens.data}
+            sort={sort}
+            page={page}
+            onSort={(next) => router.replace(tokensPath(next, 1), { scroll: false })}
+          />
+        ) : (
+          <section className="tk-claimed" aria-labelledby="tk-claimed-title" aria-busy={tokens.isPending}>
+            <div className="tk-claimed-head">
+              <h1 id="tk-claimed-title">Tokens</h1>
+            </div>
+            {tokens.isError ? (
+              <div className="tk-claimed-away" role="alert">
+                <p>{"The list of tokens can't be read right now."}</p>
+                <Button variant="secondary" onClick={() => void tokens.refetch()}>
+                  Try again
+                </Button>
+              </div>
+            ) : (
+              <p className="tk-claimed-away">Reading the tokens…</p>
+            )}
+          </section>
+        )}
+        <CoinGeckoLink />
       </div>
     </Frame>
   );
@@ -254,7 +297,7 @@ export function TokenReadProblem({
         <span className="tk-label">Address</span> <code>{mint}</code>
       </p>
       {lasting ? (
-        <IntentLink href={`${TOKENS}?q=${encodeURIComponent(mint)}`} className="tk-link">
+        <IntentLink href={`${HOME}?q=${encodeURIComponent(mint)}`} className="tk-link">
           Find the token by its name
         </IntentLink>
       ) : (

@@ -1,0 +1,184 @@
+import { mintPath, tokensPath } from "@/lib/routes";
+import {
+  CLAIMED_COLUMNS,
+  type ClaimedSort,
+  type ClaimedToken,
+  claimedFigures,
+  claimedOrder,
+  tokensPage,
+} from "@/lib/tokenPack/claimed";
+import { IntentLink } from "../IntentLink";
+import { Segmented, type SegmentedOption } from "../Segmented";
+
+const ORDERS: SegmentedOption<ClaimedSort>[] = [
+  { value: "hot", label: "Hot 7d" },
+  { value: "new", label: "New" },
+  { value: "volume", label: "Volume" },
+];
+/** How many tokens the home shows under its search; the Tokens page holds them all. */
+const HOME_COUNT = 6;
+
+type Ranked = ClaimedToken & { rank: number };
+
+function Mark({ token }: { token: ClaimedToken }) {
+  return token.image ? (
+    // biome-ignore lint/performance/noImgElement: a token's picture comes from CoinGecko's hosts, not ours.
+    <img className="tk-claimed-mark" src={token.image} alt="" width={48} height={48} loading="lazy" />
+  ) : (
+    <span className="tk-claimed-mark tk-claimed-letter" aria-hidden="true">
+      {token.symbol.slice(0, 1)}
+    </span>
+  );
+}
+
+function Names({ token }: { token: Ranked }) {
+  return (
+    <span className="tk-claimed-names">
+      <span className="tk-claimed-rank">#{token.rank}</span>
+      <Mark token={token} />
+      <span className="tk-claimed-name">
+        <strong>{token.name}</strong>
+        {token.symbol !== token.name ? <span className="tk-claimed-symbol">{token.symbol}</span> : null}
+      </span>
+      <svg
+        className="tk-claimed-go"
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path d="m9 5 7 7-7 7" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+      </svg>
+    </span>
+  );
+}
+
+function Head({
+  sort,
+  onSort,
+  as: Title,
+}: {
+  sort: ClaimedSort;
+  onSort: (sort: ClaimedSort) => void;
+  as: "h1" | "h2";
+}) {
+  return (
+    <div className="tk-claimed-head">
+      <Title id="tk-claimed-title">Tokens</Title>
+      <Segmented label="Order" value={sort} options={ORDERS} onChange={onSort} />
+    </div>
+  );
+}
+
+/** The first tokens in an order, under the home's search: one tile each, leading to the Tokens page for the rest. */
+export function TokenTiles({
+  tokens,
+  sort,
+  onSort,
+}: {
+  /** CoinGecko's lockup above them, beside the search, credits their prices. */
+  tokens: ClaimedToken[] | undefined;
+  sort: ClaimedSort;
+  onSort: (sort: ClaimedSort) => void;
+}) {
+  if (!tokens?.length) return null;
+  const shown = tokensPage(claimedOrder(tokens, sort), 1).tokens.slice(0, HOME_COUNT);
+  return (
+    <section className="tk-claimed" aria-labelledby="tk-claimed-title" data-layout="tiles">
+      <Head sort={sort} onSort={onSort} as="h2" />
+      <ul className="tk-claimed-tiles">
+        {shown.map((token) => (
+          <li key={token.mint}>
+            <IntentLink className="tk-claimed-tile" href={mintPath(token.mint)}>
+              <Names token={token} />
+              <dl>
+                {claimedFigures(token).map(({ label, value, kasor }) => (
+                  <div key={label} data-label={label} data-kasor={kasor}>
+                    <dt className="tk-claimed-label">{label}</dt>
+                    <dd className="tk-claimed-value">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </IntentLink>
+          </li>
+        ))}
+      </ul>
+      <IntentLink className="tk-claimed-all" href={tokensPath(sort, 1)}>
+        See all tokens
+      </IntentLink>
+    </section>
+  );
+}
+
+function Pager({ sort, page, pages }: { sort: ClaimedSort; page: number; pages: number }) {
+  if (pages < 2) return null;
+  const step = (to: number, label: string) =>
+    to < 1 || to > pages ? (
+      <span className="tk-claimed-step" aria-disabled="true">
+        {label}
+      </span>
+    ) : (
+      <IntentLink className="tk-claimed-step" href={tokensPath(sort, to)}>
+        {label}
+      </IntentLink>
+    );
+  return (
+    <nav className="tk-claimed-pager" aria-label="Pages">
+      {step(page - 1, "Previous")}
+      <span aria-current="page">
+        Page {page} of {pages}
+      </span>
+      {step(page + 1, "Next")}
+    </nav>
+  );
+}
+
+/** Every token in an order, twelve a page: the Tokens page. */
+export function TokensTable({
+  tokens,
+  sort,
+  page: asked,
+  onSort,
+}: {
+  tokens: ClaimedToken[];
+  sort: ClaimedSort;
+  page: number;
+  onSort: (sort: ClaimedSort) => void;
+}) {
+  const { page, pages, tokens: shown } = tokensPage(claimedOrder(tokens, sort), asked);
+  return (
+    <section className="tk-claimed" aria-labelledby="tk-claimed-title" data-layout="table">
+      <Head sort={sort} onSort={onSort} as="h1" />
+      <table className="tk-claimed-table">
+        <thead>
+          <tr>
+            <th scope="col">Token</th>
+            {CLAIMED_COLUMNS.map((label) => (
+              <th key={label} scope="col">
+                {label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((token) => (
+            <tr key={token.mint}>
+              <th scope="row">
+                <IntentLink className="tk-claimed-row-link" href={mintPath(token.mint)}>
+                  <Names token={token} />
+                </IntentLink>
+              </th>
+              {claimedFigures(token).map(({ label, value, kasor }) => (
+                <td key={label} data-label={label} data-kasor={kasor}>
+                  {value}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <Pager sort={sort} page={page} pages={pages} />
+    </section>
+  );
+}

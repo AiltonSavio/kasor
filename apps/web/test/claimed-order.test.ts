@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ClaimedToken, claimedLayout, claimedOrder } from "@/lib/tokenPack/claimed";
+import { type ClaimedToken, claimedOrder, tokensPage } from "@/lib/tokenPack/claimed";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 17);
@@ -7,6 +7,7 @@ const token = (symbol: string, t: Partial<ClaimedToken>): ClaimedToken => ({
   mint: `${symbol}-mint`,
   name: symbol,
   symbol,
+  claimed: true,
   packs: 0,
   recentPacks: 0,
   volume: "0",
@@ -20,6 +21,9 @@ const CWIF = token("CWIF", { packs: 61, recentPacks: 22, volume: "3050000000", c
 const BONK = token("BONK", { claimedAt: NOW });
 const OLD = token("OLD", { packs: 5, recentPacks: 0, volume: "250000000" });
 const all = [BONK, OLD, WIF, CWIF];
+// Two of Solana's largest tokens, on Kasor with neither a page nor a Pack.
+const TRUMP = token("TRUMP", { claimed: false, earned: undefined, marketCapUsd: 1_900_000_000 });
+const PENGU = token("PENGU", { claimed: false, earned: undefined, marketCapUsd: 600_000_000 });
 const symbols = (tokens: ClaimedToken[]) => tokens.map((t) => t.symbol);
 
 describe("the claimed tokens' order", () => {
@@ -38,9 +42,28 @@ describe("the claimed tokens' order", () => {
   });
 });
 
-describe("the claimed tokens' layout", () => {
-  it("draws tiles under ten tokens, so a short list never looks empty, and a table from ten", () => {
-    expect(claimedLayout(9)).toBe("tiles");
-    expect(claimedLayout(10)).toBe("table");
+describe("tokens with nothing on Kasor yet", () => {
+  it("come after every token with a figure, largest market cap first, in every order", () => {
+    for (const sort of ["hot", "new", "volume"] as const)
+      expect(symbols(claimedOrder([PENGU, ...all, TRUMP], sort)).slice(-2)).toEqual(["TRUMP", "PENGU"]);
+  });
+});
+
+describe("a page of tokens", () => {
+  const many = Array.from({ length: 26 }, (_, n) => token(`T${n}`, {}));
+  it("holds twelve, numbered from where it starts, and says how many pages there are", () => {
+    const second = tokensPage(many, 2);
+    expect(second.pages).toBe(3);
+    expect(second.page).toBe(2);
+    expect(second.tokens.map((t) => [t.rank, t.symbol])).toEqual(
+      Array.from({ length: 12 }, (_, n) => [13 + n, `T${12 + n}`]),
+    );
+    expect(tokensPage(many, 3).tokens).toHaveLength(2);
+  });
+  it("turns a page past the end, or no page at all, into the nearest one there is", () => {
+    expect(tokensPage(many, 9).page).toBe(3);
+    expect(tokensPage(many, 0).page).toBe(1);
+    expect(tokensPage(many, Number.NaN).page).toBe(1);
+    expect(tokensPage([], 1)).toEqual({ page: 1, pages: 1, tokens: [] });
   });
 });

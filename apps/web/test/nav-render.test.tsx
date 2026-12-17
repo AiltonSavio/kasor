@@ -44,26 +44,28 @@ beforeEach(() => {
 });
 
 describe("the phone's tab bar", () => {
-  it("is a navigation of Packs, Your Cards and Your communities, each an icon with a label", () => {
+  it("is a navigation of Packs, Tokens, Your Cards and Your communities, each an icon with a label", () => {
     const html = renderToStaticMarkup(<TabBar />);
     expect(html).toMatch(/^<nav class="tabbar" aria-label="Main">/);
     expect(links(html)).toEqual([
       { label: "Packs", href: "/", current: undefined, icon: true },
+      { label: "Tokens", href: "/tokens", current: undefined, icon: true },
       { label: "Your Cards", href: "/cards", current: undefined, icon: true },
-      { label: "Your communities", href: "/token-pack/pages", current: undefined, icon: true },
+      { label: "Communities", href: "/token-pack/pages", current: undefined, icon: true },
     ]);
   });
 
   it("marks Packs on a token's page and no tab on the home screen", () => {
     const current = () => links(renderToStaticMarkup(<TabBar />)).map((l) => l.current);
-    expect(current()).toEqual([undefined, undefined, undefined]);
+    expect(current()).toEqual([undefined, undefined, undefined, undefined]);
     const bonk = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
     state.path = `/tokens/${bonk}`;
     for (const nav of [<TabBar key="bar" />, <HeaderLinks key="header" />])
       expect(links(renderToStaticMarkup(nav))[0]?.href).toBe(state.path);
-    expect(current()).toEqual(["page", undefined, undefined]);
+    expect(current()).toEqual(["page", undefined, undefined, undefined]);
     expect(links(renderToStaticMarkup(<HeaderLinks />)).map((l) => l.current)).toEqual([
       "page",
+      undefined,
       undefined,
       undefined,
     ]);
@@ -75,9 +77,18 @@ describe("the phone's tab bar", () => {
       undefined,
       undefined,
       undefined,
+      undefined,
+    ]);
+    state.path = "/tokens?page=2";
+    expect(links(renderToStaticMarkup(<TabBar />)).map((l) => l.current)).toEqual([
+      undefined,
+      "page",
+      undefined,
+      undefined,
     ]);
     state.path = "/cards/abc";
     expect(links(renderToStaticMarkup(<TabBar />)).map((l) => l.current)).toEqual([
+      undefined,
       undefined,
       "true",
       undefined,
@@ -86,21 +97,25 @@ describe("the phone's tab bar", () => {
     expect(links(renderToStaticMarkup(<TabBar />)).map((l) => l.current)).toEqual([
       undefined,
       undefined,
+      undefined,
       "true",
     ]);
   });
 
-  it("the header's links and the bar's tabs are the same destinations, with or without a wallet", () => {
+  it("the header's links and the bar's tabs are the same destinations, with or without a wallet; four share the bar, so Your communities is Communities there", () => {
     for (const wallet of [undefined, { address: ADDRESS }]) {
       state.wallet = wallet;
       state.path = "/token-pack/pages";
-      const expected = [
+      const expected = (communities: string) => [
         ["Packs", "/", undefined],
+        ["Tokens", "/tokens", undefined],
         ["Your Cards", "/cards", undefined],
-        ["Your communities", "/token-pack/pages", "page"],
+        [communities, "/token-pack/pages", "page"],
       ];
-      for (const nav of [<HeaderLinks key="h" />, <TabBar key="t" />])
-        expect(links(renderToStaticMarkup(nav)).map((l) => [l.label, l.href, l.current])).toEqual(expected);
+      const drawn = (nav: React.ReactElement) =>
+        links(renderToStaticMarkup(nav)).map((l) => [l.label, l.href, l.current]);
+      expect(drawn(<HeaderLinks />)).toEqual(expected("Your communities"));
+      expect(drawn(<TabBar />)).toEqual(expected("Communities"));
     }
   });
 
@@ -108,6 +123,7 @@ describe("the phone's tab bar", () => {
     state.path = "/cards";
     expect(links(renderToStaticMarkup(<TabBar />)).map((l) => l.href)).toEqual([
       "/",
+      "/tokens",
       "/cards",
       "/token-pack/pages",
     ]);
@@ -167,12 +183,13 @@ describe("the bar and the page on a phone", () => {
 });
 
 describe("the wide screen's header links", () => {
-  it("are the same three destinations, with or without a wallet, and the current one marked", () => {
+  it("are the same four destinations, with or without a wallet, and the current one marked", () => {
     state.path = "/terms";
     const html = renderToStaticMarkup(<HeaderLinks />);
     expect(html).toMatch(/^<nav class="links header-nav" aria-label="Main">/);
     expect(links(html).map((l) => [l.label, l.href, l.current])).toEqual([
       ["Packs", "/", undefined],
+      ["Tokens", "/tokens", undefined],
       ["Your Cards", "/cards", undefined],
       ["Your communities", "/token-pack/pages", undefined],
     ]);
@@ -190,7 +207,13 @@ describe("the wide screen's header links", () => {
   it("are real links from the first paint, while the wallet button is still held", () => {
     state.restoring = true;
     const html = renderToStaticMarkup(<SiteHeader />);
-    expect(links(html).map((l) => l.label)).toEqual(["Kasor", "Packs", "Your Cards", "Your communities"]);
+    expect(links(html).map((l) => l.label)).toEqual([
+      "Kasor",
+      "Packs",
+      "Tokens",
+      "Your Cards",
+      "Your communities",
+    ]);
     expect(html).toContain('<span class="btn secondary chip header-hold" aria-hidden="true"></span>');
   });
 });
@@ -204,14 +227,14 @@ describe("the account menu", () => {
 it("shows Your communities in the wallet menu, the header and the tab bar", () => {
   state.path = "/token-pack/pages";
   state.wallet = { address: ADDRESS };
-  expect(links(renderToStaticMarkup(<HeaderLinks />))).toHaveLength(3);
+  expect(links(renderToStaticMarkup(<HeaderLinks />))).toHaveLength(4);
   expect(links(renderToStaticMarkup(<HeaderLinks />)).at(-1)).toMatchObject({
     label: "Your communities",
     href: state.path,
     current: "page",
   });
   expect(renderToStaticMarkup(<AccountMenu address={ADDRESS} defaultOpen />)).toContain("Your communities");
-  expect(renderToStaticMarkup(<TabBar />)).toContain("Your communities");
+  expect(renderToStaticMarkup(<TabBar />)).toContain("Communities");
 });
 it("keeps the entry footer before connection and gates Your communities", () => {
   for (state.path of ["/token-pack/preview", "/dev/screens/creator-no-wallet", "/token-pack/pages"]) {

@@ -2,6 +2,8 @@
 // from GeckoTerminal's public API, which CoinGecko's `/onchain` endpoints serve under another path. It records every
 // address asked and the headers sent, and can refuse one plan's key the ways CoinGecko does.
 
+import coinsList from "../fixtures/coingecko/coins-list-platforms.json";
+import memeMarkets from "../fixtures/coingecko/coins-markets-solana-meme.json";
 import searchBonk from "../fixtures/coingecko/geckoterminal-search-pools-bonk.json";
 import searchPopcat from "../fixtures/coingecko/geckoterminal-search-pools-popcat.json";
 import infoMihao from "../fixtures/coingecko/geckoterminal-token-info-mihao.json";
@@ -83,6 +85,12 @@ function answer(url: URL): Response {
     const wanted = (url.searchParams.get("vs_currencies") ?? "").split(",");
     return json({ "usd-coin": Object.fromEntries(wanted.filter((c) => c in usdc).map((c) => [c, usdc[c]])) });
   }
+  if (path === "/coins/markets" && url.searchParams.get("category") === "solana-meme-coins") {
+    const count = Number(url.searchParams.get("per_page") ?? 100);
+    return json(memeMarkets.body.slice(0, count));
+  }
+  if (path === "/coins/list" && url.searchParams.get("include_platform") === "true")
+    return json(coinsList.body);
   return json({ error: "not recorded" }, 500);
 }
 

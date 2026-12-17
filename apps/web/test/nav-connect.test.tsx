@@ -33,7 +33,10 @@ const draw = (nav: "bar" | "header") =>
   );
 /** True when the link's own navigation went ahead (nothing stopped the click). */
 const tap = (label: string) => {
-  const link = [...node.querySelectorAll("a")].find((a) => a.textContent === label);
+  // The tab bar writes Your communities as Communities, where four tabs share the width.
+  const link = [...node.querySelectorAll("a")].find(
+    (a) => a.textContent === label || (label === "Your communities" && a.textContent === "Communities"),
+  );
   if (!link) throw new Error(`no ${label}`);
   let went = false;
   act(() => {

@@ -1,9 +1,15 @@
+import type { Metadata } from "next";
 import { permanentRedirect } from "next/navigation";
+import { Suspense } from "react";
 import { MintPage } from "@/components/tokens/MintPage";
+import { TokenFindScreen } from "@/components/tokens/TokenScreens";
+import { HOME_TITLE, PRODUCT_LINE, PRODUCT_NAME } from "@/lib/brand";
 import { legacyMintPath } from "@/lib/routes";
-import Discovery from "./tokens/page";
+import { sharePreview } from "@/lib/sharePreview";
 
-export { metadata } from "./tokens/page";
+const title = `${HOME_TITLE} · ${PRODUCT_NAME}`;
+const description = `${PRODUCT_LINE} Find a Solana token and see which Packs you could open for it.`;
+export const metadata: Metadata = { title, description, ...sharePreview(title, description) };
 export const dynamic = "force-dynamic";
 
 export default async function Page({
@@ -21,5 +27,9 @@ export default async function Page({
     if (target) permanentRedirect(target);
     return <MintPage query={query} />;
   }
-  return <Discovery />;
+  return (
+    <Suspense>
+      <TokenFindScreen />
+    </Suspense>
+  );
 }

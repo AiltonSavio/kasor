@@ -31,7 +31,7 @@ describe("the app's addresses", () => {
     expect(parseRoute(`/?token=${mint}&pack=abc`)).toEqual({ name: "token-page", mint });
     expect(parseRoute(TOKENS)).toEqual({ name: "tokens" });
     expect(tabOf(mintPath(mint))).toBe("packs");
-    expect(tabOf(TOKENS)).toBeUndefined();
+    expect(tabOf(TOKENS)).toBe("tokens");
   });
 
   it("still reads the old checkout page's address, which sends an old link on to the token page", () => {

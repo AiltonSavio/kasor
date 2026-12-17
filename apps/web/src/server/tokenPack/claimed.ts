@@ -1,27 +1,30 @@
-// The list of claimed tokens: each published page's figures from the server that keeps the pages, priced by one
-// CoinGecko read for every token, kept a minute here and shared by the edge for a minute, so a visitor costs CoinGecko
-// nothing.
+// Kasor's list of tokens: each token's figures from the server that keeps the pages, priced by one CoinGecko read for
+// every token, then filled to two pages with Solana's largest tokens that have no figures yet. It is kept a minute here
+// and shared by the edge for a minute, so a visitor costs CoinGecko nothing.
 
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
-import type { ClaimedList, ClaimedToken } from "@/lib/tokenPack/claimed";
+import type { ClaimedList, ClaimedPage, ClaimedToken } from "@/lib/tokenPack/claimed";
+
+export type { ClaimedPage };
+
 import type { Market } from "@/lib/tokenVerdict";
-import { type CoinGecko, CoinGeckoUnavailable } from "../coingecko";
+import { type CoinGecko, CoinGeckoUnavailable, type LargeToken } from "../coingecko";
 import { definiteCache } from "../definiteCache";
 import { publicJson } from "../publicCache";
 import { tokenNames } from "./read";
 
-/** A published page's token and figures, as the server that keeps the pages answers them. */
-export type ClaimedPage = Pick<
-  ClaimedToken,
-  "mint" | "claimedAt" | "packs" | "recentPacks" | "volume" | "earned"
->;
-
 /** A priced list is kept and shared a minute; one CoinGecko couldn't price ten seconds, then CoinGecko is asked again. */
 const KEPT_SECONDS = { priced: 60, unpriced: 10 };
 
-function priced(pages: ClaimedPage[], markets: Map<string, Market>): ClaimedList {
+/** While Kasor has fewer tokens, Solana's largest fill the list to this many: two pages. */
+const FILL_TO = 24;
+
+function priced(pages: ClaimedPage[], markets: Map<string, Market>, largest: LargeToken[]): ClaimedList {
+  const large = new Map(largest.map((t) => [t.mint, t]));
   const tokens = pages.map((page): ClaimedToken => {
     const market = markets.get(page.mint);
+    const known = large.get(page.mint);
+    if (!market && known) return { ...known, ...page };
     return {
       ...tokenNames(page.mint, market ?? { symbol: "" }),
       ...(market ? { priceUsd: market.priceUsd } : {}),
@@ -29,7 +32,12 @@ function priced(pages: ClaimedPage[], markets: Map<string, Market>): ClaimedList
       ...page,
     };
   });
-  return { tokens, attribution: ATTRIBUTION };
+  const listed = new Set(pages.map((p) => p.mint));
+  const fill = largest
+    .filter((t) => !listed.has(t.mint))
+    .slice(0, Math.max(0, FILL_TO - tokens.length))
+    .map((t): ClaimedToken => ({ ...t, claimed: false, packs: 0, recentPacks: 0, volume: "0" }));
+  return { tokens: [...tokens, ...fill], attribution: ATTRIBUTION };
 }
 
 export function createClaimedTokens(deps: {
@@ -45,12 +53,15 @@ export function createClaimedTokens(deps: {
     try {
       const coingecko = deps.coingecko();
       if (!coingecko) throw new CoinGeckoUnavailable();
-      const markets = await coingecko.markets(pages.map((p) => p.mint));
-      return { list: priced(pages, markets), seconds: KEPT_SECONDS.priced };
+      const [markets, largest] = await Promise.all([
+        pages.length ? coingecko.markets(pages.map((p) => p.mint)) : new Map<string, Market>(),
+        coingecko.largest(),
+      ]);
+      return { list: priced(pages, markets, largest), seconds: KEPT_SECONDS.priced };
     } catch (error) {
       if (!(error instanceof CoinGeckoUnavailable)) throw error;
       // The figures stand without prices.
-      return { list: priced(pages, new Map()), seconds: KEPT_SECONDS.unpriced };
+      return { list: priced(pages, new Map(), []), seconds: KEPT_SECONDS.unpriced };
     }
   }
   return {

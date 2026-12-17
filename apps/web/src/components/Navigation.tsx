@@ -49,7 +49,7 @@ function TabBarItems({ items }: { items: NavItem[] }) {
             id={NAV_ICON[item.tab].id}
             shapes={NAV_ICON[item.tab].shapes()}
           />
-          {item.label}
+          {item.short ?? item.label}
         </NavLink>
       ))}
     </nav>

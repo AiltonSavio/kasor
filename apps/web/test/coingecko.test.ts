@@ -133,6 +133,45 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
   });
 });
 
+describe("Solana's largest tokens", () => {
+  // Recorded 2026-12-17: CoinGecko's Solana meme coins by market cap, and the Solana mint of each.
+  const LISTED_AT = Date.parse("2026-12-17T04:16:29Z");
+  it("names each by its Solana mint, largest market cap first, with its price and picture", async () => {
+    const fake = coinGeckoFake();
+    const cg = createCoinGecko({ keys: KEYS, fetch: fake.fetch, now: () => LISTED_AT });
+    const largest = await cg.largest();
+    expect(largest).toHaveLength(50);
+    expect(largest.slice(0, 3)).toEqual([
+      {
+        mint: "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+        name: "Official Trump",
+        symbol: "TRUMP",
+        image: "https://coin-images.coingecko.com/coins/images/53746/large/trump.png?1737171561",
+        priceUsd: 0.809974,
+        marketCapUsd: 278539510,
+      },
+      expect.objectContaining({ mint: "2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv", symbol: "PENGU" }),
+      expect.objectContaining({ mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", symbol: "BONK" }),
+    ]);
+  });
+
+  it("asks for the ranking once a minute and for the mints once a day", async () => {
+    const fake = coinGeckoFake();
+    let now = LISTED_AT;
+    const cg = createCoinGecko({ keys: KEYS, fetch: fake.fetch, now: () => now });
+    await cg.largest();
+    await cg.largest();
+    const paths = () => fake.asked.map((url) => new URL(url).pathname.replace("/api/v3", ""));
+    expect(paths()).toEqual(["/coins/markets", "/coins/list"]);
+    now += 60_000;
+    await cg.largest();
+    expect(paths()).toEqual(["/coins/markets", "/coins/list", "/coins/markets"]);
+    now += 86_400_000;
+    await cg.largest();
+    expect(paths().filter((p) => p === "/coins/list")).toHaveLength(2);
+  });
+});
+
 describe("the key", () => {
   it("goes in the plan's header and never in the address", async () => {
     const fake = coinGeckoFake();

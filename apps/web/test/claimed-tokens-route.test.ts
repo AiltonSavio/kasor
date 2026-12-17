@@ -8,6 +8,7 @@ import { coinGeckoFake, MINTS } from "./support/coingeckoFake";
 
 const RECORDED_AT = Date.parse("2026-12-02T02:44:35Z");
 const KEYS = { pro: "pro-key-111", demo: "demo-key-111" };
+const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const request = () => new Request(`https://kasor.test${CLAIMED_TOKENS_API}`);
 
 // Two owners claimed pages: ni hao cat, ripped three times, and XORA, ripped never. CoinGecko prices both (recordings
@@ -15,13 +16,22 @@ const request = () => new Request(`https://kasor.test${CLAIMED_TOKENS_API}`);
 const PAGES: ClaimedPage[] = [
   {
     mint: MINTS.mihao,
+    claimed: true,
     claimedAt: RECORDED_AT - 86_400_000,
     packs: 3,
     recentPacks: 2,
     volume: "75000000",
     earned: "375000",
   },
-  { mint: MINTS.xora, claimedAt: RECORDED_AT, packs: 0, recentPacks: 0, volume: "0", earned: "0" },
+  {
+    mint: MINTS.xora,
+    claimed: true,
+    claimedAt: RECORDED_AT,
+    packs: 0,
+    recentPacks: 0,
+    volume: "0",
+    earned: "0",
+  },
 ];
 
 function world(pages: ClaimedPage[] | Error = PAGES, refusals: Parameters<typeof coinGeckoFake>[0] = {}) {
@@ -55,7 +65,7 @@ describe("the claimed tokens' list", () => {
     expect(answer.status).toBe(200);
     const body = await answer.json();
     expect(body.attribution).toEqual(ATTRIBUTION);
-    expect(body.tokens).toEqual([
+    expect(body.tokens.slice(0, 2)).toEqual([
       {
         mint: MINTS.mihao,
         name: "ni hao cat",
@@ -64,6 +74,7 @@ describe("the claimed tokens' list", () => {
           "https://coin-images.coingecko.com/coins/images/102180225/large/g1i6vgqt2s0oe4tclnb3j8zbg8jz.?1794394690",
         priceUsd: 0.004950286033,
         marketCapUsd: 4657208.78063985,
+        claimed: true,
         claimedAt: RECORDED_AT - 86_400_000,
         packs: 3,
         recentPacks: 2,
@@ -90,13 +101,16 @@ describe("the claimed tokens' list", () => {
       "public, max-age=0, s-maxage=60, stale-while-revalidate=1",
     );
     for (let visitor = 0; visitor < 20; visitor++) await route.handle(request());
-    expect(fake.asked).toEqual([
-      `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/multi/${MINTS.mihao},${MINTS.xora}?include=top_pools`,
+    expect(fake.asked.map((url) => new URL(url).pathname.replace("/api/v3", ""))).toEqual([
+      `/onchain/networks/solana/tokens/multi/${MINTS.mihao},${MINTS.xora}`,
+      "/coins/markets",
+      "/coins/list",
     ]);
     expect(listed()).toBe(1);
     later(60_000);
     await route.handle(request());
-    expect(fake.asked).toHaveLength(2);
+    // The mints of the largest tokens are kept a day.
+    expect(fake.asked).toHaveLength(5);
     expect(listed()).toBe(2);
   });
 
@@ -122,6 +136,39 @@ describe("the claimed tokens' list", () => {
     later(10_000);
     const priced = await (await route.handle(request())).json();
     expect(priced.tokens[0].priceUsd).toBe(0.004950286033);
+  });
+
+  it("fills two pages with Solana's largest tokens Kasor has no figures for, largest first, each unclaimed at zero", async () => {
+    const { route } = world([
+      ...PAGES,
+      // Packs were opened for BONK from no page.
+      { mint: BONK, claimed: false, packs: 4, recentPacks: 1, volume: "100000000" },
+    ]);
+    const { tokens } = await (await route.handle(request())).json();
+    expect(tokens).toHaveLength(24);
+    expect(tokens[2]).toMatchObject({
+      mint: BONK,
+      symbol: "BONK",
+      claimed: false,
+      packs: 4,
+      priceUsd: 0.00000185,
+    });
+    expect(tokens.slice(3, 5)).toEqual([
+      {
+        mint: "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+        name: "Official Trump",
+        symbol: "TRUMP",
+        image: "https://coin-images.coingecko.com/coins/images/53746/large/trump.png?1737171561",
+        priceUsd: 0.809974,
+        marketCapUsd: 278539510,
+        claimed: false,
+        packs: 0,
+        recentPacks: 0,
+        volume: "0",
+      },
+      expect.objectContaining({ symbol: "PENGU", claimed: false, packs: 0 }),
+    ]);
+    expect(new Set(tokens.map((t: { mint: string }) => t.mint)).size).toBe(24);
   });
 
   it("says the list is away when the server that holds the pages can't be reached", async () => {

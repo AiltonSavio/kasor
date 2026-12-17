@@ -1,10 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { isAddress } from "@solana/kit";
 import type { Network } from "@/lib/config";
+import type { ClaimedPage } from "@/lib/tokenPack/claimed";
 import type { Draft, Published } from "@/lib/tokenPack/community";
 import { actionsOff } from "@/lib/tokenPack/community";
 import type { AccessRefusal } from "@/lib/tokenPack/control";
 import { type CheckoutDeps, pageCheckout } from "../checkout/session";
+import type { BoundPurchase } from "../checkout/store";
 import { createLimiter } from "../limiter";
 import { openRecordFile } from "../recordFile";
 import { matchesSchema, networkGuard, stamp } from "../recordStamp";
@@ -127,43 +129,68 @@ export function openCommunity(deps: Deps) {
     }
   }
   const totals = (row: Page) =>
-    report(checkout, row.id, row.owner, 0, Number.MAX_SAFE_INTEGER, deps.delivered, (source) =>
-      Number(
-        db.prepare("SELECT sum(n) AS count FROM visits WHERE page=? AND source=?").get(row.id, source)
-          ?.count ?? 0,
-      ),
+    report(
+      checkout.pagePurchases(row.id, 0),
+      row.owner,
+      0,
+      Number.MAX_SAFE_INTEGER,
+      deps.delivered,
+      (source) =>
+        Number(
+          db.prepare("SELECT sum(n) AS count FROM visits WHERE page=? AND source=?").get(row.id, source)
+            ?.count ?? 0,
+        ),
     )[0];
   /** When the page went live: an edit republished keeps it. A page published before it was kept has none. */
   const claimedAt = (row: Page): number | undefined => {
     const at = row.live ? JSON.parse(row.live).publishedAt : undefined;
     return typeof at === "number" ? at : undefined;
   };
-  /** Delivered Packs from the page since `start`. */
-  const packsSince = (row: Page, start: number) =>
-    report(checkout, row.id, row.owner, start, Number.MAX_SAFE_INTEGER, deps.delivered, () => 0)[0].packs;
-  /** Every live page's token and its figures (`totals`, the owner's own), in the order the pages were made. */
-  const claimed = () =>
-    (
+  /** Delivered Packs, volume and Packs this week of `reserved`; `earned` is the owner's share, when there is an owner. */
+  const figures = (reserved: BoundPurchase[], owner: string | undefined) => {
+    const [all] = report(reserved, owner, 0, Number.MAX_SAFE_INTEGER, deps.delivered, () => 0);
+    const [recent] = report(
+      reserved,
+      owner,
+      now() - RECENT_MS,
+      Number.MAX_SAFE_INTEGER,
+      deps.delivered,
+      () => 0,
+    );
+    return { packs: all.packs, recentPacks: recent.packs, volume: all.volume, earned: all.earned };
+  };
+  /**
+   * Every token with a live page, with its page's figures (the owner's own), in the order the pages were made; then every
+   * other token a Pack was delivered for, with its Packs and volume and no owner.
+   */
+  const claimed = () => {
+    const pages = (
       db
         .prepare("SELECT * FROM pages WHERE network=? AND live IS NOT NULL ORDER BY rowid")
         .all(network) as Page[]
-    ).flatMap((row) => {
-      if (!livePage(row) || disabled(row)) return [];
-      const { packs, volume, earned } = totals(row);
+    ).filter((row) => livePage(row) && !disabled(row));
+    const tokens: ClaimedPage[] = pages.map((row) => {
       const at = claimedAt(row);
-      return [
-        {
-          mint: row.mint,
-          ...(at === undefined ? {} : { claimedAt: at }),
-          packs,
-          recentPacks: packsSince(row, now() - RECENT_MS),
-          volume,
-          earned,
-        },
-      ];
+      return {
+        mint: row.mint,
+        claimed: true,
+        ...(at === undefined ? {} : { claimedAt: at }),
+        ...figures(checkout.pagePurchases(row.id, 0), row.owner),
+      };
     });
+    const listed = new Set(tokens.map((t) => t.mint));
+    const unpaged = Map.groupBy(
+      deps.store.unpagedTokenPurchases(0).filter((p) => !listed.has(p.session.depositToken as string)),
+      (p) => p.session.depositToken as string,
+    );
+    for (const [mint, reserved] of unpaged) {
+      const { earned: _none, ...unclaimed } = figures(reserved, undefined);
+      if (unclaimed.packs > 0) tokens.push({ mint, claimed: false, ...unclaimed });
+    }
+    return tokens;
+  };
   // Anyone may ask: the list is read from the record at most once per `CLAIMED_KEPT_MS`, however often it is asked.
-  let kept: { at: number; tokens: ReturnType<typeof claimed> } | undefined;
+  let kept: { at: number; tokens: ClaimedPage[] } | undefined;
   const claimedKept = () => {
     if (!kept || now() - kept.at >= CLAIMED_KEPT_MS) kept = { at: now(), tokens: claimed() };
     return kept.tokens;
@@ -398,8 +425,7 @@ export function openCommunity(deps: Deps) {
         if (Date.parse(to) - Date.parse(from) >= 92 * 86400000)
           return reply({ error: "Choose up to 92 days per report." }, 400);
         const rows = report(
-          checkout,
-          id,
+          checkout.pagePurchases(id, 0),
           old.owner,
           Date.parse(from),
           Date.parse(to) + 86400000,
