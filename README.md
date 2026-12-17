@@ -55,6 +55,8 @@ Ana taps the button in a trading app. Its server opens a Checkout session. She r
 
 Ana sells. The app’s server claims a receipt once Kasor verifies the sale on Solana. The [demo app](apps/checkout-demo) credits her practice balance by $14.45. In a real app, the proceeds stay in Ana’s wallet until she makes the app’s usual deposit. The app credits what it receives.
 
+![Deposit with a Pack in six steps: Ana presses the button on Ben’s trading app, Ben’s server opens a session with its key, Kasor’s checkout window opens, she pays 25 USDC and sells the Card for $14.45 on Solana, Ben’s server claims the receipt once, and she makes the app’s usual deposit](docs/images/checkout-flow.webp)
+
 ## Who earns
 
 On a $25 Pack, Kasor is paid $0.25 when Ana buys it and another $0.25 only if she sells the Card back. Each payment is **1% of the Pack price**. Kasor splits each payment equally with the partner.
@@ -90,6 +92,8 @@ The devnet sandbox runs at [devnet.kasor.app](https://devnet.kasor.app).
 We built this integration for Superteam’s Long Tail: Consumer Apps with CoinGecko Data track.
 
 Kasor makes the calls on the server and credits CoinGecko beside the data. The server tries the Pro key first and falls back to the Demo key. The browser never needs an API key. These paths are relative to API v3.
+
+![How Kasor runs: Ana’s phone opens the Worker at Cloudflare, which reaches the Origin server through a private tunnel; CoinGecko, Collector Crypt, Jupiter, Helius, Alchemy and Solana sit around them, with one $25 Pack followed in six numbered steps](docs/images/architecture.webp)
 
 | Endpoint | What it supplies |
 |---|---|
@@ -138,6 +142,8 @@ Kasor already let Players rip a Pack and borrow against a Card. The program, len
 To inspect this branch’s history, run `git log --since=2026-12-01 --oneline`.
 
 ## Architecture
+
+The [diagram above](#how-kasor-uses-coingeckos-api) shows how these parts and the outside services fit together.
 
 | Component | Responsibility |
 |---|---|
