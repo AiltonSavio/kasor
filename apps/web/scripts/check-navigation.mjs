@@ -70,7 +70,7 @@ try {
     }
     await tab.close();
   }
-  // Your tokens: always the third destination, lit on the creator screens; with no wallet a tap asks for one first.
+  // Your communities: always the third destination, lit on the creator screens; with no wallet a tap asks for one first.
   const tab = await openTab(browser.cdpUrl, "about:blank");
   const { send, js, waitFor } = tab;
   await send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
@@ -91,8 +91,9 @@ try {
       await send("Page.navigate", { url: screen === "home" ? `${base}/` : `${base}/dev/screens/${screen}` });
       assert(
         await waitFor(`${hydrated(tabs)} && ${tabs}[2].ariaCurrent === ${JSON.stringify(current)}`),
-        `${screen}: Your tokens is the third tab`,
+        `${screen}: Your communities is the third tab`,
       );
+      await js("document.fonts.ready.then(() => true)");
       const bar = await js(
         `${tabs}.map(a => { const r = a.getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(a.lastChild); const text = range.getBoundingClientRect(); return { path: a.pathname, label: a.textContent, current: a.ariaCurrent, width: r.width, height: r.height, lines: range.getClientRects().length, inside: text.left >= r.left && text.right <= r.right, icon: a.querySelector('svg')?.getBoundingClientRect().width }; })`,
       );
@@ -101,7 +102,7 @@ try {
         [
           ["/", "Packs"],
           ["/cards", "Your Cards"],
-          ["/token-pack/pages", "Your tokens"],
+          ["/token-pack/pages", "Your communities"],
         ],
       );
       for (const t of bar) {
@@ -131,7 +132,7 @@ try {
       "no wallet: the tab opens the connect dialog",
     );
     assert.equal(await js("location.pathname"), "/", "and does not leave the screen");
-    console.log("PASS", width, height, "Your tokens tab");
+    console.log("PASS", width, height, "Your communities tab");
   }
   await send("Emulation.setDeviceMetricsOverride", {
     width: 1440,
@@ -143,7 +144,7 @@ try {
   const header = `[...document.querySelectorAll('.header-nav a')]`;
   assert(
     await waitFor(
-      `${hydrated(header)} && ${header}[2].textContent.trim() === 'Your tokens' && ${header}[2].pathname === '/token-pack/pages'`,
+      `${hydrated(header)} && ${header}[2].textContent.trim() === 'Your communities' && ${header}[2].pathname === '/token-pack/pages'`,
     ),
     "the header's third link",
   );
@@ -157,9 +158,9 @@ try {
   await send("Page.navigate", { url: `${base}/dev/screens/your-pages` });
   assert(
     await waitFor(`${hydrated(header)} && ${header}[2].ariaCurrent === 'page'`),
-    "the header marks Your tokens on its screen",
+    "the header marks Your communities on its screen",
   );
-  console.log("PASS", 1440, 900, "Your tokens link");
+  console.log("PASS", 1440, 900, "Your communities link");
   // The home screen and a token's page share a path: Packs is lit on the token's page only, read from `?token=`.
   const bonk = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
   const tokenPage = `/?${new URLSearchParams({ token: bonk })}`;
@@ -176,7 +177,7 @@ try {
     const links = width < 900 ? tabs : header;
     const marks = (/** @type {(string | null)[]} */ want) =>
       `${hydrated(links)} && JSON.stringify(${links}.map(a => a.ariaCurrent)) === ${JSON.stringify(JSON.stringify(want))}`;
-    await send("Page.navigate", { url: base + "/" });
+    await send("Page.navigate", { url: `${base}/` });
     assert(await waitFor(marks([null, null, null])), "the home screen lights no tab");
     await send("Page.navigate", { url: base + tokenPage });
     assert(await waitFor(marks(["page", null, null])), "a token's page lights Packs");

@@ -162,7 +162,7 @@ it("groups the recorded catalogue and lets every Pack be ticked, asking nothing 
   }
 });
 
-it.each([false, true])("returns to Your tokens after publishing (already live %s)", async (live) => {
+it.each([false, true])("returns to Your communities after publishing (already live %s)", async (live) => {
   const { Creator } = await import("@/components/tokens/Creator");
   const host = document.createElement("div");
   const root = createRoot(host);

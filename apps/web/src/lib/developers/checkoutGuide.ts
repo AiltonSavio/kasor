@@ -1,7 +1,7 @@
 import { LOOK_VALUES, MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MIN_CONTRAST } from "@kasor/checkout";
 import { PRODUCT_LINE, PRODUCT_NAME } from "@/lib/brand";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
-import { CHECKOUT_DEMO, DEVELOPERS_CHECKOUT_MD, LLMS_TXT } from "@/lib/routes";
+import { CHECKOUT_DEMO, CREATOR_PAGES, DEVELOPERS_CHECKOUT_MD, LLMS_TXT } from "@/lib/routes";
 import { feeOf, PACK_FEE_BPS } from "@/server/checkout/fees";
 
 /**
@@ -292,5 +292,6 @@ export function llmsTxt(site: string): string {
 ## Try it
 
 - [Demo app](${site}${CHECKOUT_DEMO}): a pretend perps app with the "Deposit with a pack" button, on devnet.
+- [Your communities](${site}${CREATOR_PAGES}) — Set up a token community with the wallet that controls the token, edit its Pack page and track sales.
 `;
 }

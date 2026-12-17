@@ -24,7 +24,9 @@ it("publishes one canonical page, pins the mint, preserves the live revision unt
   const first = await (await act(publish)).json();
   const duplicate = await act(publish);
   expect(duplicate.status).toBe(409);
-  expect((await duplicate.json()).error).toContain("Your tokens");
+  expect((await duplicate.json()).error).toBe(
+    "This token is already published. Open Your communities to edit it.",
+  );
   const read = () => service.handle(new Request(`https://kasor.test/api/checkout/pages?mint=${draft.mint}`));
   expect(await (await read()).json()).toEqual({ id: first.id, revision: 1, draft });
   const update = { ...publish, id: first.id, revision: 1 };

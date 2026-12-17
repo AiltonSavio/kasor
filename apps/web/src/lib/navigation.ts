@@ -9,7 +9,7 @@ export type Destination = { tab: Tab; label: string; href: string; needsWallet?:
 export const DESTINATIONS: readonly Destination[] = [
   { tab: "packs", label: "Packs", href: HOME },
   { tab: "cards", label: "Your Cards", href: CARDS },
-  { tab: "tokens", label: "Your tokens", href: CREATOR_PAGES, needsWallet: true },
+  { tab: "tokens", label: "Your communities", href: CREATOR_PAGES, needsWallet: true },
 ];
 
 const TAB_OF: Record<Route["name"], Tab | undefined> = {
