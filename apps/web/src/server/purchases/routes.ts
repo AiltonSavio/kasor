@@ -205,6 +205,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
           playerAddress: body.playerAddress,
           packType: body.packType,
           price: body.price,
+          offer: body.offer,
           network: body.network,
           attempt: body.attempt,
           holder,

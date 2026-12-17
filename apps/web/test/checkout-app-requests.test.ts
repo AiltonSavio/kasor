@@ -7,7 +7,7 @@ import { openAppCheckout } from "@/lib/checkoutRun/app";
 import { appPorts } from "@/lib/checkoutRun/appPorts";
 import { CC_API, NETWORK } from "@/lib/config";
 import { checkoutSessionRead } from "@/lib/data/checkout";
-import type { Pack } from "@/lib/packs";
+import { pack } from "./helpers/shelf-ports";
 
 it("follows the App payment through a lost reply and lands its Card without a subscriber", async () => {
   const data = new QueryClient();
@@ -50,6 +50,7 @@ it("follows the App payment through a lost reply and lands its Card without a su
         playerAddress: wallet.address,
         packType: "one",
         price: "25000000",
+        offer: "one|25|90|common:1:1:2",
         network: NETWORK,
         checkout: "pack",
         attempt: expect.any(String),
@@ -66,7 +67,7 @@ it("follows the App payment through a lost reply and lands its Card without a su
     return Response.json({ available: true, amount: 31000000 });
   });
   try {
-    expect(await run.pay({ code: "one", price: 25 } as Pack)).toBe(true);
+    expect(await run.pay(pack)).toBe(true);
     const read = `/api/purchases/order?network=${NETWORK}`;
     expect(paths).toEqual([
       "/api/cc/generatePack",
@@ -139,7 +140,7 @@ it("reveals the delivered Card immediately when the App session read returns 429
     return Response.json({ available: true, amount: 31000000 });
   });
   try {
-    const payment = run.pay({ code: "one", price: 25 } as Pack);
+    const payment = run.pay(pack);
     await vi.waitFor(() => expect(limited).toHaveBeenCalledOnce());
     await vi.waitFor(() => expect(deliver).toHaveBeenCalledOnce());
     expect(await payment).toBe(true);

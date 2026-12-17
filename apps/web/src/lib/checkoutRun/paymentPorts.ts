@@ -5,8 +5,9 @@ import { buybackRead, keepRevealPrice } from "../data/cards";
 import { checkoutInputRead } from "../data/checkout";
 import { packListRead } from "../data/packs";
 import { usdcRead } from "../data/wallet";
-import { ripPack } from "../flow";
+import { PackChanged, ripPack } from "../flow";
 import { keepRipped } from "../keepRipped";
+import { packOffer } from "../packs";
 import type { AppWallet } from "../wallet/types";
 import type { ShelfPorts } from "./shelf";
 
@@ -41,18 +42,24 @@ export function paymentPorts(
     },
     async rip(pack, checkout, tear, check) {
       if (!wallet) throw new NotSent("Checkout unavailable");
-      return ripPack(
-        {
-          ...wallet,
-          async signTransaction(transaction) {
-            await check();
-            return wallet.signTransaction(transaction);
+      try {
+        return await ripPack(
+          {
+            ...wallet,
+            async signTransaction(transaction) {
+              await check();
+              return wallet.signTransaction(transaction);
+            },
           },
-        },
-        pack,
-        tear.setStage,
-        { onCard: tear.expect, checkout },
-      );
+          { code: pack.code, price: pack.price, offer: packOffer(pack) },
+          tear.setStage,
+          { onCard: tear.expect, checkout },
+        );
+      } catch (error) {
+        // The page shows the Pack as it is now, so the buyer reviews what she is refused on.
+        if (error instanceof PackChanged) void data.invalidateQueries({ queryKey: packListRead().queryKey });
+        throw error;
+      }
     },
     price: (address) => data.fetchQuery(buybackRead(address)),
     save(reveal, address) {

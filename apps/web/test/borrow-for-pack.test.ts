@@ -21,7 +21,7 @@ const CHOICE: ChoiceOf<"pack"> = {
   kind: "pack",
   principal: usdc(15),
   minDeadline: 0n,
-  pack: { code: "onepiece_25", price: usdc(25), name: "One Piece $25" },
+  pack: { code: "onepiece_25", price: usdc(25), name: "One Piece $25", offer: "as shown" },
 };
 
 function deps(over: Record<string, unknown> = {}) {

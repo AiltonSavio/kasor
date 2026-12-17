@@ -11,6 +11,7 @@ import {
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fallbackRpc, NETWORK, NETWORKS, type Network, WINDOW_SECS } from "@/lib/config";
+import { packOffer } from "@/lib/packs";
 import { cycle } from "@/server/originWork";
 import { openPacks } from "@/server/packs";
 import { keySource } from "@/server/serverKey";
@@ -275,9 +276,9 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
       store,
       template: PACK_TEMPLATES[NETWORK],
       now: Date.now,
-      priceOf: async (packType) => {
+      offerOf: async (packType) => {
         const pack = (await openPacks()).find((p) => p.code === packType);
-        return pack ? Math.round(pack.price * 1_000_000) : undefined;
+        return pack && { price: Math.round(pack.price * 1_000_000), offer: packOffer(pack) };
       },
       alert: alertLine,
       journal: journalTo(backupDir),

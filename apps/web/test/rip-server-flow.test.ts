@@ -5,6 +5,7 @@ import {
   followPurchase,
   NOT_SENT,
   NOTHING_PAID,
+  PackChanged,
   PackStillOpening,
   ripPack,
   UNCONFIRMED,
@@ -18,7 +19,7 @@ const wallet = {
   address: "2dAL1c2HuXeMxZseLR1J7QiuP4ANCWMU3N9eMukL7zow",
   signTransaction: async (tx: Uint8Array) => tx,
 } as never;
-const PACK = { code: "pokemon_25", price: 25 };
+const PACK = { code: "pokemon_25", price: 25, offer: "pokemon_25|25|85|common:0.99:13:30|epic:0.01:125:500" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const urls = (server: ReturnType<typeof stubPackServer>) =>
   server.calls.map((c) => `${c.method} ${c.url.replace(/\?.*/, "")}`);
@@ -58,8 +59,24 @@ describe("a rip through the server", () => {
       `GET /api/purchases/${"p".repeat(32)}`,
     ]);
     expect(server.calls.some((c) => c.url.includes("openPack"))).toBe(false);
-    expect(server.calls[0]?.body).toMatchObject({ network: "devnet", price: "25000000" });
+    expect(server.calls[0]?.body).toMatchObject({
+      network: "devnet",
+      price: "25000000",
+      offer: "pokemon_25|25|85|common:0.99:13:30|epic:0.01:125:500",
+    });
     expect(server.calls[1]?.body).toMatchObject({ network: "devnet", signedTransaction: "AAAA" });
+  });
+
+  it("asks for no approval when the server says the Pack's odds or contents changed", async () => {
+    const server = stubPackServer({
+      reserve: () => json({ code: "PACK_CHANGED", error: "The pack's odds or contents have changed." }, 409),
+    });
+    const sign = vi.fn();
+    const asked = ripPack({ ...(wallet as object), signTransaction: sign } as never, PACK, () => undefined);
+    await expect(asked).rejects.toBeInstanceOf(PackChanged);
+    await expect(asked).rejects.toThrow("odds or contents changed");
+    expect(sign).not.toHaveBeenCalled();
+    expect(urls(server)).toEqual(["POST /api/cc/generatePack"]);
   });
 
   it("sends the same browser key with the reservation and with its cancel", async () => {

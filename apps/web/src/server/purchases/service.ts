@@ -27,7 +27,11 @@ export type PurchaseDeps = {
   store: PurchaseStore;
   template: PackTemplate;
   now: () => number;
-  priceOf: (packType: string) => Promise<number | undefined>;
+  /**
+   * The Pack as it is on sale now: its price in USDC base units and what a buyer is shown of it (`packOffer`), or
+   * nothing when it is not on sale.
+   */
+  offerOf: (packType: string) => Promise<{ price: number; offer: string } | undefined>;
   alert: (event: string, detail?: Record<string, unknown>) => void;
   journal: (line: string) => void;
   wait?: (ms: number) => Promise<void>;
@@ -283,6 +287,8 @@ export function createPurchaseService(deps: PurchaseDeps) {
     playerAddress: unknown;
     packType: unknown;
     price: unknown;
+    /** The Pack as the buyer's page showed it (`packOffer`). */
+    offer: unknown;
     network: unknown;
     attempt: unknown;
     holder: unknown;
@@ -306,10 +312,14 @@ export function createPurchaseService(deps: PurchaseDeps) {
     if (fundedBy === null) {
       return refuse(400, "BAD_REQUEST", "fundedBy must name a Card and a Loan number.");
     }
-    const price = await deps.priceOf(packType);
-    if (price === undefined) return refuse(400, "UNKNOWN_PACK", "This pack is not on sale.");
+    const listed = await deps.offerOf(packType);
+    if (!listed) return refuse(400, "UNKNOWN_PACK", "This pack is not on sale.");
+    const { price } = listed;
     if (Number(input.price) !== price)
       return refuse(409, "PRICE_CHANGED", "The pack's price has changed.", { price });
+    // A hold is given only on the odds, value ranges and buyback share the buyer's page showed.
+    if (input.offer !== listed.offer)
+      return refuse(409, "PACK_CHANGED", "The pack's odds or contents have changed.");
 
     const reserved = store.reserve({
       wallet: playerAddress,

@@ -9,6 +9,7 @@ import { keepRevealPrice } from "../data/cards";
 import { checkoutSessionRead, readSessionNow } from "../data/checkout";
 import { walletChanged } from "../data/client";
 import { prepareCardSale, ripPack, submitSigned } from "../flow";
+import { packOffer } from "../packs";
 import { swapsOn } from "../tokenSwap";
 import type { AppWallet } from "../wallet/types";
 import type { AppPorts } from "./app";
@@ -90,7 +91,8 @@ export function appPorts(
         sealName: look.seal?.name,
       });
       try {
-        const reveal = await ripPack(wallet, pack, rip.setStage, {
+        const offer = { code: pack.code, price: pack.price, offer: packOffer(pack) };
+        const reveal = await ripPack(wallet, offer, rip.setStage, {
           onCard: (c) => rip.expect(c),
           checkout: { id: s.id, kind: "app" },
         });

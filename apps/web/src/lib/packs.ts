@@ -165,6 +165,19 @@ export type Pack = {
   includesUnconfirmed?: true;
 };
 
+/**
+ * What a buyer is shown of a Pack before she pays, as one string: its price, each tier's odds and value range, and the
+ * buyback share. Two readings with the same string are the same offer. Stock counts are left out: every pull moves them.
+ */
+export function packOffer(pack: Pick<Pack, "code" | "price" | "buybackPct" | "tiers">): string {
+  return [
+    pack.code,
+    pack.price,
+    pack.buybackPct,
+    ...pack.tiers.map((tier) => `${tier.key}:${tier.odds}:${tier.from}:${tier.to}`),
+  ].join("|");
+}
+
 export function packName(pack: Pick<Pack, "code" | "category" | "price">): string {
   const name = pack.category.id === MIXED.id ? MIXED_NAMES[pack.price] : PACK_NAMES[vaultCodeOf(pack.code)];
   return name ?? `${pack.category.label} Pack`;

@@ -13,6 +13,8 @@ const T0 = 1_800_000_000_000;
 const CARD_1 = "97nxKhmvVzGKsUR9EyknyY97DmfQ4JHbRamdVHxqeHcf";
 const CARD_2 = "7pebbyJDA73jGcnPoxkStRpGR8GR73DMqYALXKTqZ2kt";
 const CARD_3 = "C27QaV5qwJ7Wo5Qx7Xrw9SZUAmpCBYBicay4K5K6QfZc";
+/** The $50 One Piece Pack as its page shows it: price, each tier's odds and range, the buyback share. */
+const OFFER = "onepiece_50|50|85|common:0.8:30:60|uncommon:0.15:60:110|rare:0.04:110:250|epic:0.01:250:5001";
 type Status = { status: "processed" | "confirmed" | "finalized"; err: boolean; slot: number };
 
 async function world() {
@@ -21,6 +23,7 @@ async function world() {
     factory,
     now: T0,
     price: 50_000_000 as number | undefined,
+    offer: OFFER,
     alerts: [] as string[],
     journal: [] as string[],
     generateCalls: 0,
@@ -56,7 +59,7 @@ function deps(w: World, store: PurchaseStore): PurchaseDeps {
     template: w.factory.template,
     now: () => w.now,
     wait: async () => {},
-    priceOf: async () => w.price,
+    offerOf: async () => (w.price === undefined ? undefined : { price: w.price, offer: w.offer }),
     alert: (event) => {
       w.alerts.push(event);
     },
@@ -133,6 +136,7 @@ const reserve = (player: KeyPairSigner = ana, holder = "phone", extra: Record<st
     playerAddress: player.address,
     packType: "onepiece_50",
     price: 50_000_000,
+    offer: OFFER,
     network: "devnet",
     attempt: `tap-${++taps}`,
     holder,
@@ -246,6 +250,18 @@ describe("a purchase from tap to Card, with the tab closed", () => {
 });
 
 describe("reserving", () => {
+  it("refuses a Pack whose odds or contents are not the ones the page showed", async () => {
+    // The catalogue cut the top tier from 5% to 1% with the same code, price and stock.
+    w.offer = OFFER.replace("epic:0.01", "epic:0.002");
+    expect(await reserve()).toMatchObject({ status: 409, body: { code: "PACK_CHANGED" } });
+    w.offer = OFFER;
+    expect(await reserve(ana, "phone", { offer: undefined })).toMatchObject({
+      status: 409,
+      body: { code: "PACK_CHANGED" },
+    });
+    expect(w.generateCalls).toBe(0);
+  });
+
   it("refuses a second tab of the same browser before Collector Crypt is asked", async () => {
     await reserved();
     const second = await reserve();
@@ -299,6 +315,7 @@ describe("reserving", () => {
       playerAddress: ana.address,
       packType: "onepiece_50",
       price: 50_000_000,
+      offer: OFFER,
       network: "devnet",
       attempt: "before",
       holder: "phone",
@@ -380,6 +397,7 @@ describe("reserving", () => {
       playerAddress: ana.address,
       packType: "onepiece_50",
       price: 50_000_000,
+      offer: OFFER,
       network: "devnet",
       attempt: "same-tap",
       holder: "phone",
@@ -388,6 +406,7 @@ describe("reserving", () => {
       playerAddress: ana.address,
       packType: "onepiece_50",
       price: 50_000_000,
+      offer: OFFER,
       network: "devnet",
       attempt: "same-tap",
       holder: "phone",

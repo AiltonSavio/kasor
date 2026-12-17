@@ -50,6 +50,7 @@ it("uses the public checkout in the paid rip and follows a lost submission reply
         playerAddress: wallet.address,
         packType: "one",
         price: "25000000",
+        offer: "one|25|90|common:1:1:2",
         network: NETWORK,
         attempt: expect.any(String),
         checkout: "pack",

@@ -25,7 +25,7 @@ describe("ripping the chosen pack", () => {
       }),
     );
     await expect(
-      ripPack(wallet, { code: "eipokemon_250", price: 250 }, () => undefined),
+      ripPack(wallet, { code: "eipokemon_250", price: 250, offer: "as shown" }, () => undefined),
     ).rejects.toBeInstanceOf(CcError);
     expect(bodies).toEqual([
       expect.objectContaining({ packType: "eipokemon_250", price: "250000000", network: "devnet" }),
@@ -37,9 +37,11 @@ describe("ripping the chosen pack", () => {
       async () => new Response(JSON.stringify({ details: "Machine is empty" }), { status: 500 }),
     );
     vi.stubGlobal("fetch", fetchMock);
-    const error = await ripPack(wallet, { code: "onepiece_250", price: 250 }, () => undefined).catch(
-      (e) => e,
-    );
+    const error = await ripPack(
+      wallet,
+      { code: "onepiece_250", price: 250, offer: "as shown" },
+      () => undefined,
+    ).catch((e) => e);
     expect(error).toBeInstanceOf(CcError);
     expect((error as CcError).machineEmpty).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -64,7 +66,7 @@ describe("a rip the machine refuses: no money moves, the Player reads why and is
       );
       const error = await ripPack(
         { ...(wallet as object), signTransaction } as never,
-        { code: "pokemon_250", price: 250 },
+        { code: "pokemon_250", price: 250, offer: "as shown" },
         () => undefined,
       ).catch((e) => e);
       expect(error).toBeInstanceOf(CcError);

@@ -10,7 +10,7 @@ const wallet = {
   address: "2dAL1c2HuXeMxZseLR1J7QiuP4ANCWMU3N9eMukL7zow",
   signTransaction: async (tx: Uint8Array) => tx,
 } as never;
-const PACK = { code: "pokemon_25", price: 25 };
+const PACK = { code: "pokemon_25", price: 25, offer: "as shown" };
 
 describe("the stages a purchase reports", () => {
   it("reserve the Pack, ask the wallet, confirm the payment, open the Pack and price the Card", async () => {

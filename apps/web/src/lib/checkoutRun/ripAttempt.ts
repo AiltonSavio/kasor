@@ -1,33 +1,41 @@
-import type { Pack } from "../packs";
+import { type Pack, packOffer } from "../packs";
 import { packTerms } from "../ripAgain";
 
-/** One tap owns the checkout until it hands off to the Card or the buyer closes its result. */
+/**
+ * One tap owns the checkout until it hands off to the Card or the buyer closes its result. It keeps the Pack as it was
+ * shown at the press and the wallet that pressed: nothing else may be paid for by it.
+ */
 export class RipAttempt {
   readonly pack: Pack;
   readonly terms: ReturnType<typeof packTerms>;
+  readonly offer: string;
   readonly controller = new AbortController();
   private phase: "preparing" | "swap" | "payment" | "result" = "preparing";
   private selected = true;
-  sheet?: { due: bigint; whole: boolean };
+  sheet?: { due: bigint };
 
   constructor(
     pack: Pack,
+    readonly wallet: string,
     readonly number: number,
     private discard: (attempt: RipAttempt) => void,
   ) {
     this.pack = { ...pack, tiers: pack.tiers.map((tier) => ({ ...tier })) };
     this.terms = packTerms(this.pack);
+    this.offer = packOffer(this.pack);
   }
 
-  select(pack?: Pack) {
-    if (
-      pack?.code === this.pack.code &&
-      pack.price === this.pack.price &&
-      packTerms(pack).inStock === this.terms.inStock
-    )
-      return;
+  /**
+   * Told the Pack on screen and the wallet connected now. Anything but the press's own ends its right to pay, for good;
+   * `changed` says the same Pack is still on screen for the same wallet with other terms.
+   */
+  select(pack?: Pack, wallet?: string): "changed" | undefined {
+    if (!this.selected) return;
+    const same = pack?.code === this.pack.code && wallet === this.wallet;
+    if (same && packOffer(pack) === this.offer && packTerms(pack).inStock === this.terms.inStock) return;
     this.selected = false;
     if (this.phase === "preparing") this.close();
+    return same ? "changed" : undefined;
   }
 
   get cancelled() {
@@ -72,9 +80,9 @@ export function ripPayments() {
         listeners.delete(listener);
       };
     },
-    start(pack: Pack) {
+    start(pack: Pack, wallet: string) {
       if (current) return;
-      const attempt = new RipAttempt(pack, ++number, (closed) => {
+      const attempt = new RipAttempt(pack, wallet, ++number, (closed) => {
         if (current === closed) publish();
       });
       publish(attempt);

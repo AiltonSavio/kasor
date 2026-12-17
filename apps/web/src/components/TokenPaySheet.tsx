@@ -731,7 +731,7 @@ export function AttemptSheet(
   const { sheet, show } = useTokenPay(original);
   const request = options.attempt.sheet;
   useEffect(() => {
-    if (request) show(request.due, { whole: request.whole });
+    if (request) show(request.due);
   }, [request, show]);
   return sheet;
 }

@@ -13,6 +13,7 @@ import {
   getTransactionEncoder,
   partiallySignTransaction,
 } from "@solana/kit";
+import { type Pack, packOffer } from "../src/lib/packs.ts";
 import { requireBaseUrl } from "./cdp.mjs";
 
 const BASE = requireBaseUrl(process.env.BASE_URL);
@@ -68,7 +69,7 @@ function paymentSignature(transaction: string): string {
 
 async function cheapestPack() {
   const { body } = await call("/api/packs");
-  const packs = (body.packs as { code: string; price: number }[]).slice().sort((a, b) => a.price - b.price);
+  const packs = (body.packs as Pack[]).slice().sort((a, b) => a.price - b.price);
   return packs;
 }
 
@@ -88,6 +89,7 @@ async function reserve(holder: string): Promise<Reserved> {
         playerAddress: wallet,
         packType: pack.code,
         price: String(pack.price * 1_000_000),
+        offer: packOffer(pack),
         network: "devnet",
         attempt: crypto.randomUUID(),
       }),

@@ -269,7 +269,7 @@ describe("the wait for Rip again with this Card", () => {
     kind: "pack",
     principal: 15_000_000n,
     minDeadline: 0n,
-    pack: { code: "onepiece_25", price: 25_000_000n, name: "One Piece $25" },
+    pack: { code: "onepiece_25", price: 25_000_000n, name: "One Piece $25", offer: "as shown" },
   };
 
   it("names the pack and what the Card borrows, and its last step is ripping the pack", () => {

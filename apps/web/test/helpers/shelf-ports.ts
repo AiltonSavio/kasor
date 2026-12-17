@@ -46,8 +46,8 @@ export function shelfPorts(initial?: PublicSessionView) {
       log.push("send input");
       return "input";
     },
-    show(due, whole) {
-      log.push(`sheet ${due} ${whole}`);
+    show(due) {
+      log.push(`sheet ${due}`);
     },
     resumeAt(id) {
       log.push(`address ${id}`);

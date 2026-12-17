@@ -448,7 +448,7 @@ describe("story 6: Ana rips again with the Card she just pulled", () => {
     kind: "pack",
     principal: 25_000_000n,
     minDeadline: 0n,
-    pack: { code: "onepiece_25", price: 25_000_000n, name: "One Piece $25" },
+    pack: { code: "onepiece_25", price: 25_000_000n, name: "One Piece $25", offer: "as shown" },
   };
   const SECOND = {
     card: { address: "CardB", name: "Buggy PSA 9", imageUrl: undefined },

@@ -64,7 +64,11 @@ export function pack(over: Partial<PackExternals> = {}): FollowUp<"pack"> {
           ? await x.follow(carry.purchaseId, onStage)
           : await x.rip(
               wallet,
-              { code: choice.pack.code, price: Number(choice.pack.price) / 1_000_000 },
+              {
+                code: choice.pack.code,
+                price: Number(choice.pack.price) / 1_000_000,
+                offer: choice.pack.offer,
+              },
               (s) => {
                 stage = s;
                 onStage(s);
