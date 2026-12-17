@@ -73,11 +73,6 @@ export function MintStore({ mint }: { mint: string }) {
     : catalogue.packs?.filter((p) => !page || page.draft.packs.includes(p.code));
   const [shelfShown, setShelfShown] = useState(false);
   const checkingMissing = !!requested && catalogue.isFetching && !packs?.some((p) => p.code === requested);
-  // Once the shelf is available it owns any queued Rip, even during payment's own catalogue refresh.
-  const ready = !!packs && !checkingMissing;
-  useEffect(() => {
-    if (ready) setShelfShown(true);
-  }, [ready]);
   return (
     <TokenPage accent={accent}>
       {read.isError && (!read.data || !canRetryTokenRead(read.error)) ? (
@@ -114,6 +109,8 @@ export function MintStore({ mint }: { mint: string }) {
             <Button onClick={catalogue.retry}>Retry loading Packs</Button>
           ) : !packs || (!shelfShown && checkingMissing) ? (
             <TokenPacksSkeleton label="Reading Packs" pack={onePack} />
+          ) : !packs.length && !shelfShown ? (
+            <p>{requested ? MISSING_PACK : "No Packs are on sale right now."}</p>
           ) : (
             <Shelf
               key={`${page?.id}.${page?.revision}`}
@@ -121,6 +118,7 @@ export function MintStore({ mint }: { mint: string }) {
               seal={tokenSeal(read.data, page?.draft)}
               logo={read.data.image}
               packs={packs}
+              setShelfShown={setShelfShown}
               checkingMissing={checkingMissing}
               mint={mint}
             />
@@ -318,6 +316,7 @@ function TokenUnavailable({
 }
 
 function Shelf({
+  setShelfShown,
   checkingMissing,
   mint,
   packs,
@@ -325,6 +324,7 @@ function Shelf({
   logo,
   page,
 }: {
+  setShelfShown: (shown: boolean) => void;
   checkingMissing: boolean;
   page?: Published;
   mint: string;
@@ -334,6 +334,10 @@ function Shelf({
   logo?: string;
 }) {
   const params = useSearchParams();
+  // Only a mounted shelf can own a queued Rip or a swap that must survive catalogue refreshes.
+  useEffect(() => {
+    setShelfShown(true);
+  }, [setShelfShown]);
   const router = useRouter();
   const entrance = parseEntrance(params.get("entrance"));
   const selected = params.get("pack") ?? undefined;
