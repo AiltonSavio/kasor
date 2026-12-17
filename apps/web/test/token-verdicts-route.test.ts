@@ -159,3 +159,51 @@ it("separates empty creator holdings from an unreadable wallet without a payment
     502,
   );
 });
+
+it.each([
+  ["getBalance", undefined],
+  ["getTokenAccountsByOwner", undefined],
+  ["getTokenAccountsByOwner", [{}]],
+  [
+    "getTokenAccountsByOwner",
+    [{ account: { data: { parsed: { info: { mint: ANA, tokenAmount: { amount: "1" } } } } } }],
+  ],
+] as const)("rejects incomplete payment data from %s (%j)", async (bad, value) => {
+  const rpc = async (method: string) =>
+    method === bad ? { context: { slot: 1 }, value } : emptyWallet(method);
+  const res = await ask(route({ rpc }), `wallet=${ANA}&due=25000000`);
+  expect(res.status).toBe(502);
+  expect((await res.json()).error).toContain("tokens can't be read");
+});
+
+it("includes the page mint even as the 91st holding", async () => {
+  const entries = Array.from({ length: 91 }, (_, i) => ({
+    account: {
+      data: {
+        parsed: {
+          info: { mint: i === 90 ? ANA : `other${i}`, tokenAmount: { amount: "1000000", decimals: 6 } },
+        },
+      },
+    },
+  }));
+  const rpc = async (method: string) => ({
+    context: { slot: 1 },
+    value: method === "getBalance" ? 0 : entries,
+  });
+  const res = await ask(route({ rpc }), `wallet=${ANA}&due=25000000&mint=${ANA}`);
+  expect(res.status).toBe(200);
+  const report = await res.json();
+  expect(report.tokens).toHaveLength(90);
+  expect(report.notListed).toBe(1);
+  expect(report.tokens).toContainEqual(expect.objectContaining({ mint: ANA }));
+});
+
+it("reports SOL kept for fees on the SOL page", async () => {
+  const rpc = async (method: string) =>
+    method === "getBalance" ? { context: { slot: 1 }, value: 1000000 } : emptyWallet(method);
+  const res = await ask(
+    route({ rpc }),
+    `wallet=${ANA}&due=25000000&mint=So11111111111111111111111111111111111111112`,
+  );
+  expect(await res.json()).toMatchObject({ solReserved: true, tokens: [] });
+});

@@ -185,3 +185,10 @@ it("keeps network names out of unavailable payment choices", () => {
   expect(words).not.toMatch(/mainnet|devnet/i);
   expect(words).toContain("Pay for this Pack in USDC.");
 });
+
+it("gives the no-funds sheet a single Close button and neutral text", () => {
+  const html = render(STATES["no-funds"]);
+  expect(text(html)).toContain("This wallet has no USDC or BRS");
+  expect(html.match(/<button /g)).toHaveLength(1);
+  expect(html).not.toMatch(/Try again|role="alert"|class="error"|Pay with a token you hold/);
+});
