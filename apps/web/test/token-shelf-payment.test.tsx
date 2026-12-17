@@ -265,12 +265,13 @@ it.each(["wallet", "price"])("stops before signing if the %s changes during rese
   expect(sign).not.toHaveBeenCalled();
 });
 
-function Choice() {
+function Choice({ sol = false }: { sol?: boolean }) {
   const pay = useTokenPay({
     purpose: "pack",
     wallet,
     swaps: true,
     rip: async () => false,
+    checkout: sol ? { onlyMint: WSOL, outputSymbol: "SOL", check: vi.fn(), send: vi.fn() } : undefined,
   });
   return (
     <>
@@ -646,4 +647,35 @@ it("pays directly with enough USDC even when the page token is absent", async ()
   expect(read).not.toHaveBeenCalled();
   expect(host.querySelector(".token-pay")).toBeNull();
   expect(sign.mock.calls[0]?.[0][0]).toBe(7);
+});
+
+it("asks for the page mint and offers retry if the holdings are incomplete", async () => {
+  mint = BONK;
+  symbol = "BONK";
+  window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}`);
+  verdicts = () => ({ ...BEN_REPORT, notListed: 1 });
+  const read = vi.spyOn(globalThis, "fetch");
+  await mount();
+  await click("Rip · $");
+  await wait(() => !!host.querySelector(".token-pay .actions"));
+  expect(host.textContent).toContain("tokens can't be read");
+  expect(read.mock.calls.find(([url]) => String(url).includes("verdicts?"))?.[0]).toContain(`mint=${mint}`);
+  verdicts = () => BEN_REPORT;
+  await click("Try again");
+  await wait(() => host.textContent.includes("Add either"));
+  await click("Close");
+});
+
+it("says too little SOL when the wallet holds only the reserve", async () => {
+  verdicts = () => ({ ...BEN_REPORT, usdcHeld: "0", short: "25000000", tokens: [], solReserved: true });
+  root = createRoot(host);
+  await act(async () => root?.render(<Choice sol />));
+  await click("Choose input");
+  await wait(() => !!host.querySelector(".token-pay .actions"));
+  const sheet = host.querySelector(".token-pay");
+  expect(sheet?.parentElement?.getAttribute("aria-label")).toBe("This wallet has no USDC and too little SOL");
+  expect(sheet?.textContent).toBe(
+    "A $25 Pack is paid in USDC, or in SOL. Add either to this wallet then press Rip again.Close",
+  );
+  await click("Close");
 });

@@ -212,7 +212,9 @@ export function TokenPaySheet({
     state.step !== "no-funds"
       ? WORDS[purpose].title
       : state.held === 0n
-        ? `This wallet has no USDC or ${state.ticker}`
+        ? state.solReserved
+          ? "This wallet has no USDC and too little SOL"
+          : `This wallet has no USDC or ${state.ticker}`
         : `This wallet needs ${formatShortfall(state.due - state.held)} more USDC, or ${state.ticker}`;
   return (
     <Dialog
@@ -548,10 +550,17 @@ export function useTokenPay(options: TokenPayOptions) {
   const balances = useCallback(
     async (wallet: AppWallet) => {
       const report = await data.fetchQuery(
-        tokenVerdictsRead(wallet.address, due.current, navigator.language || "en-US", seat || whole.current),
+        tokenVerdictsRead(
+          wallet.address,
+          due.current,
+          navigator.language || "en-US",
+          seat || whole.current,
+          onlyMint,
+        ),
       );
       if (!onlyMint) return report;
       const tokens = report.tokens.filter((t) => t.mint === onlyMint);
+      if (!tokens.length && report.notListed !== 0) throw new SwapRefused(UNREADABLE);
       return { ...report, tokens };
     },
     [data, seat, onlyMint],

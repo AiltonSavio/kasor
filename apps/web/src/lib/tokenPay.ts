@@ -98,7 +98,7 @@ export async function swapAndSeat(deps: {
 
 export type SheetState =
   | { step: "loading" }
-  | { step: "no-funds"; ticker: string; due: bigint; held: bigint }
+  | { step: "no-funds"; solReserved?: boolean; ticker: string; due: bigint; held: bigint }
   | { step: "error"; words: string }
   | { step: "list"; report: VerdictsReport; refused?: { mint: string; words: string } }
   | { step: "quoting"; report: VerdictsReport; token: TokenVerdict }
@@ -143,7 +143,7 @@ export function sheetReduce(state: SheetState, event: SheetEvent): SheetState {
         const held = BigInt(event.report.usdcHeld);
         if (held < due) {
           const ticker = cashtag(plain(event.pageToken)).slice(1).trim() || "this token";
-          return { step: "no-funds", ticker, due, held };
+          return { step: "no-funds", ticker, due, held, solReserved: event.report.solReserved };
         }
       }
       return { step: "list", report: event.report };
