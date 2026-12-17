@@ -66,7 +66,11 @@ it.each(["devnet", "mainnet"] as const)(
       const { screenshots = [] } = read();
       expect(screenshots.map((s) => s.src)).toEqual(
         network === "mainnet"
-          ? []
+          ? [
+              "/install/mainnet/packs-phone.webp",
+              "/install/mainnet/pack-phone.webp",
+              "/install/mainnet/packs-wide.webp",
+            ]
           : [
               "/install/packs-phone.webp",
               "/install/pack-phone.webp",
@@ -75,6 +79,10 @@ it.each(["devnet", "mainnet"] as const)(
             ],
       );
       if (network === "mainnet") expect(JSON.stringify(read())).not.toMatch(/borrow|split/i);
+      for (const shot of screenshots) {
+        const { width, height } = await sharp(join(PUBLIC, shot.src)).metadata();
+        expect(`${width}x${height}`, shot.src).toBe(shot.sizes);
+      }
     } finally {
       vi.unstubAllEnvs();
       vi.resetModules();

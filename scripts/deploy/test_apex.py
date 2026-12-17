@@ -51,6 +51,9 @@ holder = {"kasor.kasor.workers.dev": "kasor", "beta.kasor.app": "kasor-beta"}.ge
 if holder not in workers:
     print("HTTP/2 404\r\n\r\n"); sys.exit(0)
 network, version, origin = workers[holder]
+if os.environ.get("FAIL") == "busy" and not os.path.exists(f"{state}/limited"):
+    open(f"{state}/limited", "w").close()
+    print("HTTP/2 429\r\n\r\n"); sys.exit(0)
 if host == "www.kasor.app":
     head = "HTTP/2 308\r\nlocation: https://kasor.app/api/cc/generatePack\r\n"
 elif os.environ.get("FAIL") == "origin":
@@ -81,7 +84,8 @@ class Apex(unittest.TestCase):
             result = subprocess.run(["bash", SCRIPT / "apex.sh", *args], capture_output=True, text=True,
                                     cwd=SCRIPT.parents[1], env={
                                         "PATH": f"{temp}:{os.environ['PATH']}", "STATE": temp,
-                                        "FAIL": failure, "PROXY": proxy, "APEX_WAIT": "0",
+                                        "FAIL": failure, "PROXY": proxy, "APEX_WAIT": "0" if failure != "busy" else "1",
+                                        "APEX_PAUSE": "0",
                                         "CLOUDFLARE_API_TOKEN": TOKEN, "CLOUDFLARE_ACCOUNT_ID": "acct"})
             held = {d["hostname"]: d["service"] for d in json.loads((root / "domains.json").read_text())}
             self.assertNotIn(TOKEN, (root / "calls").read_text())
@@ -107,6 +111,11 @@ class Apex(unittest.TestCase):
                                 "www.kasor.app": "kasor", "devnet.kasor.app": "kasor-devnet"})
         self.assertEqual(put["origins"], [{"hostname": h} for h in APEX])
         self.assertIn(f"kasor.app serves {' '.join(MAINNET)}", result.stdout)
+
+    def test_waits_out_a_rate_limited_answer_before_moving(self):
+        result, held, _ = self.run_apex("mainnet", failure="busy")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(held["kasor.app"], "kasor")
 
     def test_beta_undoes_the_switch_and_always_keeps_its_own_address(self):
         moved = [{"hostname": h, "service": "kasor"} for h in APEX]

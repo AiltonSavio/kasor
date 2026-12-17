@@ -390,7 +390,8 @@ devnet.kasor.app sandbox and Solana programs stay outside this workflow.
 has `routes`, because `wrangler deploy` and `wrangler triggers deploy` replace a Worker's whole set of custom
 domains: beta.kasor.app stays attached to `kasor-beta` on its own, and a test fails if any Wrangler config names the
 apex or gives either site a custom domain. Run the switch from the repository root with the deployment token's two
-variables set, and not while a deploy job runs:
+variables set, not while a deploy job runs, and with nothing else probing `/api/cc/generatePack` (it rate-limits; the
+switch waits out a 429 for up to `APEX_WAIT` seconds, 120 by default):
 
 ```bash
 scripts/deploy/apex.sh owner     # kasor or kasor-beta; fails if the two addresses are split or on another Worker

@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Solana-devnet-9945FF?style=flat-square&logo=solana&logoColor=white" alt="Solana devnet">
+  <img src="https://img.shields.io/badge/Solana-mainnet-9945FF?style=flat-square&logo=solana&logoColor=white" alt="Solana mainnet">
   <img src="https://img.shields.io/badge/Anchor-0.31-1E1E1E?style=flat-square" alt="Anchor 0.31">
   <img src="https://img.shields.io/badge/Rust-sBPF%20v3-DEA584?style=flat-square&logo=rust&logoColor=black" alt="Rust, sBPF v3">
   <img src="https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js 16">
@@ -14,7 +14,7 @@
 
 **[Kasor](https://kasor.app) gives every Solana token community its own page of real graded trading card Packs.**
 
-[Try it at kasor.app](https://kasor.app) on Solana devnet. Packs cost devnet USDC. Prices come from mainnet.
+[Try it at kasor.app](https://kasor.app) on Solana mainnet. Packs cost USDC. What is still being tested runs on devnet at [beta.kasor.app](https://beta.kasor.app), with devnet USDC.
 
 ## Find a token and rip a Pack
 
@@ -33,7 +33,7 @@ On the Reveal, the ribbon shows WIF’s price and its change over the past day. 
 
 **Every Card sold for WIF is a market buy of WIF.** Where a swap is available, Jupiter swaps the buyback’s USDC into WIF. The amount can change between the Reveal and the sale.
 
-**On devnet, Ana receives 89.25 USDC.** Jupiter does not run there. Kasor checks the sale on Solana and simulates the swap at CoinGecko’s price. That’s the WIF amount on the receipt.
+**On devnet, at [beta.kasor.app](https://beta.kasor.app), Ana receives 89.25 USDC.** Jupiter does not run there. Kasor checks the sale on Solana and simulates the swap at CoinGecko’s price. That’s the WIF amount on the receipt pictured above.
 
 ## Design a token page
 
@@ -45,7 +45,7 @@ Anyone can share `https://kasor.app/tokens/<mint>` using the full Solana mint ad
 
 ## Deposit with a Pack
 
-Any app can add a **Deposit with a Pack** button with the [Pack checkout SDK](packages/checkout/README.md). [Read the integration guide](https://kasor.app/developers/checkout).
+Any app can add a **Deposit with a Pack** button with the [Pack checkout SDK](packages/checkout/README.md). [Read the integration guide](https://beta.kasor.app/developers/checkout). The checkout for other apps runs on devnet only for now.
 
 ![Kasor’s developer guide showing a sample $31 Card sale over a trading app and a link to the devnet demo](docs/images/developers.webp)
 
@@ -114,17 +114,17 @@ A page’s link identifies the token by its Solana mint. Collector Crypt’s pro
 
 For a Core Card, Kasor can combine Collector Crypt’s signed Quote and a Jupiter swap into [one transaction](docs/adr/0017-a-sale-and-its-swap-are-one-transaction-the-player-signs.md). Ana approves once. Both steps succeed together or she keeps her Card. If they can’t fit, she approves the sale and swap separately. If the second step fails, she keeps the USDC.
 
-### Devnet and mainnet
+### Mainnet and devnet
 
-Both public sites run on **Solana devnet** today. Kasor has sent **no mainnet transaction**.
+[kasor.app](https://kasor.app) runs on **Solana mainnet** and sells Packs on token pages. [beta.kasor.app](https://beta.kasor.app) runs the same app on **devnet** with every feature on. No Kasor program is deployed to mainnet.
 
-| Feature | Devnet today | Mainnet code, not live |
+| Feature | kasor.app, mainnet | beta.kasor.app, devnet |
 |---|---|---|
-| Token pages and checkout | Mainnet market data. Devnet USDC payments, NFT delivery and buybacks. Token receipts simulate the swap. | Checkout opens on a server that sets its checkout file; the buyback payer is read from real mainnet sales. |
-| Publishing | Any signing wallet can try the editor. | The signer must be the token's controller: its update authority, its pump.fun creator or fee-sharing admin, or the wallet a Squads multisig named with a memo ([ADR 0021](docs/adr/0021-who-may-claim-a-tokens-page.md)). |
-| Jupiter swaps | No swap is sent. | Sell for a token, pay with a token or repay a Loan with one where a route exists. |
-| Loans and Pack Split | Run on devnet. | No live deployment. |
-| Trading | Practice perps. | Phoenix integration. |
+| Token pages and Packs | Real USDC payments, NFT delivery and buybacks, from Kasor's own machines. | Devnet USDC, mainnet market data. |
+| Publishing | The signer must be the token's controller: its update authority, its pump.fun creator or fee-sharing admin, or the wallet a Squads multisig named with a memo ([ADR 0021](docs/adr/0021-who-may-claim-a-tokens-page.md)). | Any signing wallet can try the editor. |
+| Jupiter swaps | A Card is sold for the page's token where a route exists. | No swap is sent. Token receipts simulate it. |
+| Loans, Pack Split, Predictions and practice perps | Off. | On. |
+| Deposit with a Pack, for other apps | Off. | On. |
 
 See [swap modes](apps/web/src/lib/checkout/swapMode.ts), [checkout configuration](apps/web/src/server/checkout/runtime.ts) and [creator checks](apps/web/src/server/tokenPack/ownership.ts).
 
@@ -231,7 +231,7 @@ Artwork, logos, fonts, recordings and third-party binaries have [separate terms]
 ## Learn more
 
 - [Glossary](GLOSSARY.md) and [design decisions](docs/adr)
-- [Pack checkout guide](https://kasor.app/developers/checkout) and [receipt verification](docs/adr/0015-pack-checkout-ends-on-a-sale-read-from-the-chain.md)
+- [Pack checkout guide](https://beta.kasor.app/developers/checkout) and [receipt verification](docs/adr/0015-pack-checkout-ends-on-a-sale-read-from-the-chain.md)
 - [Web app setup and token verdicts](apps/web/README.md)
 - [Attestor and Settle Bot configuration](apps/service/README.md)
 - [Program compute costs](docs/compute-units.md) and [buyback price simulation](.riptide/assess-root/assessment.md)
