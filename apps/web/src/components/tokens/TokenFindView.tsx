@@ -122,6 +122,26 @@ export function TokenFindView({
           </div>
         </form>
         <CoinGeckoLink attribution={report?.attribution ?? ATTRIBUTION} />
+        <IntentLink className="tk-manage" href="/token-pack/preview">
+          <span>Run a token?</span>
+          <strong>Manage its page</strong>
+          <svg
+            className="tk-manage-arrow"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M4 12h16m-7-7 7 7-7 7"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </IntentLink>
         {query ? (
           <div className="tk-answers">
             {loading && query ? (

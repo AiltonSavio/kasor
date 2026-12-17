@@ -66,8 +66,10 @@ describe("the tokens under the search", () => {
     const words = text(html);
     expect(words).toContain("#1 dogwifhat");
     expect(words).toMatch(/#2 (B )?Bonk/);
-    for (const figure of ["$0.412", "$411M", "38", "214", "$10,700.00", "$267.50", "Dec 16"])
+    for (const figure of ["$0.412", "$411M", "38", "214", "$10,700.00", "$267.50"])
       expect(words).toContain(figure);
+    expect(words).not.toContain("Claimed");
+    expect(words).not.toContain("Dec 16");
   });
 
   it("show the first six, and lead to every token on the Tokens page in the same order", () => {
@@ -77,14 +79,14 @@ describe("the tokens under the search", () => {
     expect(html).toContain(href(tokensPath("volume", 1)));
   });
 
-  it("show a token with no rips as zeros, not blanks, and an unclaimed one as unclaimed with no owner", () => {
+  it("show a token with no rips as zeros, not blanks, and an unclaimed one with no owner", () => {
     const claimed = text(tiles([BONK]));
     expect(claimed).toMatch(/Packs 7d 0 /);
     expect(claimed).toMatch(/Volume \$0\.00 /);
     expect(claimed).toMatch(/Owner earned \$0\.00 /);
     const unclaimed = text(tiles([TRUMP]));
     expect(unclaimed).toMatch(/Owner earned – /);
-    expect(unclaimed).toMatch(/Claimed Unclaimed /);
+    expect(unclaimed).not.toContain("Unclaimed");
   });
 
   it("offer the three orders", () => {

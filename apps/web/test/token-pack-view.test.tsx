@@ -185,6 +185,15 @@ describe("finding a token", () => {
   const find = (report: FindReport | undefined) =>
     renderToStaticMarkup(<TokenFindView query="bonk" report={report} onQuery={() => undefined} />);
 
+  it("offers a token's team its page right under the search, where the first screen shows it", () => {
+    const html = renderToStaticMarkup(
+      <TokenFindView query="" report={undefined} onQuery={() => undefined} />,
+    );
+    const hero = html.slice(html.indexOf('class="tk-hero"'));
+    expect(hero).toMatch(/Data powered by[\s\S]*Manage its page/);
+    expect(hero).toContain('href="/token-pack/preview"');
+  });
+
   it("identifies external trends without implying any Kasor openings or creator edits", () => {
     const html = renderToStaticMarkup(
       <TokenFindView

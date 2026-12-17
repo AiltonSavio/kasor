@@ -68,8 +68,6 @@ export function tokensPage(tokens: ClaimedToken[], asked: number) {
 const NONE = "–";
 const compactUsd = (usd: number) =>
   `$${usd.toLocaleString("en-US", { notation: "compact", maximumSignificantDigits: 3 })}`;
-const day = (at: number) =>
-  new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const COLUMNS: { label: string; kasor?: true; value: (token: ClaimedToken) => string }[] = [
   { label: "Price", value: (t) => (t.priceUsd === undefined ? NONE : tokenPriceWords(t.priceUsd)) },
   { label: "Market cap", value: (t) => (t.marketCapUsd === undefined ? NONE : compactUsd(t.marketCapUsd)) },
@@ -81,10 +79,6 @@ const COLUMNS: { label: string; kasor?: true; value: (token: ClaimedToken) => st
     label: "Owner earned",
     kasor: true,
     value: (t) => (t.earned === undefined ? NONE : formatShareDollars(BigInt(t.earned))),
-  },
-  {
-    label: "Claimed",
-    value: (t) => (!t.claimed ? "Unclaimed" : t.claimedAt === undefined ? NONE : day(t.claimedAt)),
   },
 ];
 export const CLAIMED_COLUMNS = COLUMNS.map((c) => c.label);
