@@ -67,6 +67,7 @@ export function MintStore({ mint }: { mint: string }) {
   const source = params.get("source") === "button" ? "button" : "page";
   // A Pack's own screen is asked for: the wait is drawn as that screen, not as the shelf of Packs.
   const onePack = params.get("details") === "1";
+  const requested = params.get("pack");
   const packs = catalogue.saved
     ? undefined
     : catalogue.packs?.filter((p) => !page || page.draft.packs.includes(p.code));
@@ -104,7 +105,7 @@ export function MintStore({ mint }: { mint: string }) {
           )}
           {catalogue.failed || catalogue.freshFailed ? (
             <Button onClick={catalogue.retry}>Retry loading Packs</Button>
-          ) : !packs ? (
+          ) : !packs || (catalogue.isFetching && requested && !packs.some((p) => p.code === requested)) ? (
             <TokenPacksSkeleton label="Reading Packs" pack={onePack} />
           ) : packs.length ? (
             <Shelf
@@ -116,7 +117,7 @@ export function MintStore({ mint }: { mint: string }) {
               mint={mint}
             />
           ) : (
-            <p>{params.get("pack") ? MISSING_PACK : "No Packs are on sale right now."}</p>
+            <p>{requested ? MISSING_PACK : "No Packs are on sale right now."}</p>
           )}
           <CoinGeckoLink />
         </>

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MintStore } from "@/components/tokens/MintStore";
 import { checkoutSecrets } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
+import { usdcRead } from "@/lib/data/wallet";
 import { soldRecord } from "@/lib/history";
 import type { Pack } from "@/lib/packs";
 import { NEUTRAL_SEAL } from "@/lib/tokenMedallion";
@@ -17,6 +18,9 @@ import { createRoot, type Root } from "./helpers/dataRoot";
 const pack = (homePacks.packs as Pack[]).find((p) => p.code === "eionepiece_25");
 if (!pack) throw new Error("The home fixture needs the One Piece $25 Pack");
 const { code } = pack;
+const other = { ...pack, code: "other_25", name: "Other Pack" };
+let catalogue: Pack[];
+const paymentRequest = vi.fn();
 const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const id = "b".repeat(32);
 const LOGO = "/dev/token-logos/square.png";
@@ -73,7 +77,8 @@ vi.mock("@/lib/tokenSwap", async (original) => ({
 }));
 vi.mock("@/lib/flow", async (original) => ({
   ...(await original<typeof import("@/lib/flow")>()),
-  ripPack: async (payer: AppWallet) => {
+  ripPack: async (payer: AppWallet, requested: Pack) => {
+    paymentRequest(requested.code);
     await payer.signTransaction(new Uint8Array([7]));
     return ripped();
   },
@@ -122,10 +127,12 @@ beforeEach(() => {
   reportReads = 0;
   stored = undefined;
   opens = [];
+  catalogue = [pack];
   unexpected = [];
   ripped = () => new Promise(() => {});
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
-    if (url === "/api/packs") return Response.json({ packs: [pack] });
+    if (url === `/api/packs/${code}?view=cards`) return Response.json({ items: [] });
+    if (url === "/api/packs") return Response.json({ packs: catalogue });
     if (url === `/api/tokens/${mint}`)
       return Response.json({
         mint,
@@ -477,3 +484,77 @@ it.each(["kept", "wrong wallet", "no secret"])("cleans the exact shelf address f
   expect(window.location.search).toBe(`?pack=${code}`);
   expect(router.replace).not.toHaveBeenCalled();
 });
+
+it.each(["catalogue removal", "address change"])(
+  "never buys a replacement after a queued Rip and %s",
+  async (reason) => {
+    let release = () => {};
+    balanceRead = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    catalogue = [pack, other];
+    const removal = reason === "catalogue removal";
+    window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}${removal ? "&details=1" : ""}`);
+    await mount();
+    await click("Rip · $");
+    await wait(() => host.querySelector("button.rip")?.getAttribute("aria-busy") === "true");
+    if (removal) {
+      catalogue = [other];
+      await act(async () => {
+        await root?.client.invalidateQueries({ queryKey: ["packs"] });
+      });
+    } else {
+      window.history.replaceState(null, "", `/tokens/${mint}?pack=${other.code}`);
+      await act(async () => root?.render(<MintStore mint={mint} />));
+    }
+    await wait(() => host.querySelector(".pack-title")?.textContent === other.name);
+    release();
+    await wait(() => root?.client.getQueryData(usdcRead(ben.address).queryKey) === balance);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(opens).toEqual([]);
+    expect(paymentRequest).not.toHaveBeenCalled();
+    expect(sign).not.toHaveBeenCalled();
+    expect(begin).not.toHaveBeenCalled();
+    expect(button("Rip · $")).toBeTruthy();
+  },
+);
+it("closes the payment sheet when its Pack leaves the selection and keeps it closed on return", async () => {
+  balance = 10000000n;
+  catalogue = [pack, other];
+  await mount();
+  await click("Rip · $");
+  const sheet = "The selected token is unavailable in this wallet";
+  await wait(() => host.textContent.includes(sheet));
+  for (const selected of [other, pack]) {
+    window.history.replaceState(null, "", `/tokens/${mint}?pack=${selected.code}&session=${id}`);
+    await act(async () => root?.render(<MintStore mint={mint} />));
+    expect(host.textContent).not.toContain(sheet);
+  }
+  expect(sign).not.toHaveBeenCalled();
+});
+it.each([0, 1])(
+  "waits for a refresh before declaring a Pack missing from a cache with %i Packs",
+  async (count) => {
+    window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}&details=1`);
+    const request = fetch;
+    let release = () => {};
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url === "/api/packs") await pending;
+      return request(url, init);
+    });
+    root = createRoot(host);
+    root.client.setQueryData(["packs"], count ? [other] : [], { updatedAt: Date.now() - 3600000 });
+    await act(async () => root?.render(<MintStore mint={mint} />));
+    await wait(() => !!host.querySelector(".tk-token"));
+    expect(root.client.isFetching({ queryKey: ["packs"] })).toBe(1);
+    expect(host.textContent).not.toContain("That Pack is no longer on this page.");
+    expect(host.querySelector("button.rip")).toBeNull();
+    release();
+    await wait(() => host.querySelector(".mint-pack .pack-title")?.textContent === pack.name);
+  },
+);

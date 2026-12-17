@@ -458,6 +458,7 @@ type TokenPayOptions =
   /** `rip` answers whether the pack was bought. With `swaps` off (devnet) the sheet shows the verdicts only. */
   | {
       purpose: "pack";
+      packCode?: string;
       wallet: AppWallet | undefined;
       rip: () => Promise<boolean>;
       swaps?: boolean;
@@ -489,7 +490,12 @@ type TokenPayOptions =
 export function useTokenPay(options: TokenPayOptions) {
   const { wallet } = options;
   const [state, dispatch] = useReducer(sheetReduce, INITIAL_SHEET);
-  const [open, setOpen] = useState(false);
+  const packCode = options.purpose === "pack" ? options.packCode : undefined;
+  const [opened, setOpen] = useState<false | { packCode?: string }>(false);
+  const open = opened && opened.packCode === packCode;
+  useEffect(() => {
+    if (opened && !open) setOpen(false);
+  }, [opened, open]);
   const [swappedOnly, setSwappedOnly] = useState(false);
   const reads = useRef(0);
   const due = useRef(0n);
@@ -536,10 +542,10 @@ export function useTokenPay(options: TokenPayOptions) {
       prefer.current = options.prefer;
       whole.current = options.whole ?? options.prefer !== undefined;
       setSwappedOnly(false);
-      setOpen(true);
+      setOpen({ packCode });
       void load();
     },
-    [load],
+    [load, packCode],
   );
 
   const pick = useCallback(

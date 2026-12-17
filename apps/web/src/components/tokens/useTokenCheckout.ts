@@ -121,6 +121,7 @@ export function useTokenCheckout({
   const identity = useQuery({ ...mintIdentityRead(shelf.mint), enabled: false }).data;
   const tokenPay = useTokenPay({
     purpose: "pack",
+    packCode: requestedCode,
     wallet: checkedWallet,
     swaps: swapsLive,
     rip: shelf.pay,
