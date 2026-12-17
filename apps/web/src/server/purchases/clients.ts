@@ -37,10 +37,11 @@ export function collectorCrypt(vault: VaultApi = vaultApi()): PurchaseDeps["cc"]
 
 /** Collector Crypt's public record of a Card on its marketplace API (`marketApi`), which holds its graded population. */
 export function cardRecord(marketApi: string, fetchFn: typeof fetch = fetch) {
-  return async (card: string): Promise<CcAnswer> => {
+  return async (card: string, shutdown?: AbortSignal): Promise<CcAnswer> => {
+    const timeout = AbortSignal.timeout(TIMEOUT_MS);
     const res = await fetchFn(`${marketApi}/cards/publicNft/${encodeURIComponent(card)}`, {
       cache: "no-store",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: shutdown ? AbortSignal.any([timeout, shutdown]) : timeout,
     });
     return { status: res.status, body: await res.json().catch(() => ({})) };
   };

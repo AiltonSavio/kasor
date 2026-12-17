@@ -1,8 +1,9 @@
-import { join } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
 import * as notice from "@/lib/pullNotice";
 import { createCheckoutSessions } from "@/server/checkout/session";
-import { backupNow } from "@/server/purchases/runtime";
+import { backupNow, every } from "@/server/purchases/runtime";
 import { openPurchaseStore } from "@/server/purchases/store";
 import { awardFacts } from "@/server/social/facts";
 import { readPull, readPulls } from "@/server/social/read";
@@ -34,7 +35,7 @@ function world() {
   const alert = vi.fn();
   const card = vi.fn(async (_: string): Promise<unknown> => ({ ...record, insuredValue: "250" }));
   const binding = vi.fn(deps.store.purchaseBinding);
-  const owner = vi.fn((): string | undefined => ANA);
+  const owner = vi.fn((): string | null | undefined => ANA);
   const lane = () => recorder({ social, purchases, binding, owner, card, alert, now: () => w.now });
   let run = lane();
   onTestFinished(() => {
@@ -115,6 +116,7 @@ function world() {
     alert,
     card,
     binding,
+    publicBinding: deps.store.publicOfPurchase,
     purchases,
     open,
     file,
@@ -278,7 +280,9 @@ it("moves past old event history after a sweep", async () => {
 
 it("excludes an App even when its deposit token is the same mint", async () => {
   const x = world();
-  await x.rip(T0, undefined, true);
+  const { id } = await x.rip(T0, undefined, true);
+  expect(x.binding(id)?.kind).toBe("app");
+  expect(x.publicBinding(id)).toBeUndefined();
   await x.tick();
   expect(x.read()).toEqual([]);
   expect(x.card).not.toHaveBeenCalled();
@@ -477,4 +481,78 @@ it("reads live facts before 500 backfilled Cards and persists completion", async
   }
   expect(x.card).toHaveBeenCalledTimes(502);
   expect(x.store().unread(x.w.now)).toEqual([]);
+});
+
+it("defers an address purchase when pages are unavailable and records the owner on retry", async () => {
+  const x = world();
+  await x.rip(T0, FROG);
+  const recorded = vi.spyOn(x.store(), "record");
+  x.owner.mockReturnValueOnce(undefined);
+  await x.tick();
+  expect(x.read()).toEqual([]);
+  x.w.now += 10000;
+  await x.tick();
+  expect(x.owner).toHaveBeenCalledWith(undefined, FROG, ANA);
+  expect(recorded.mock.calls[0][2]).toBe(ANA);
+});
+
+it("keeps the timer busy until all Card reads settle after a failed write", async () => {
+  const x = world();
+  await x.rip(T0);
+  await x.rip(T0 + 1);
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const waiting = Promise.withResolvers<unknown>();
+  x.card.mockResolvedValueOnce(record).mockReturnValueOnce(waiting.promise);
+  vi.spyOn(x.store(), "facts").mockImplementationOnce(() => {
+    throw Error("write failed");
+  });
+  const running = { timers: [] as ReturnType<typeof setInterval>[] };
+  every(running, "pulls", 2000, x.tick, x.alert);
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(x.card).toHaveBeenCalledTimes(2);
+  expect(x.alert).not.toHaveBeenCalled();
+  waiting.resolve(record);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(x.alert).toHaveBeenCalledWith("lane-failed", expect.objectContaining({ lane: "pulls" }));
+});
+
+it("attributes unreadable social snapshots to the social lane", async () => {
+  const x = world();
+  const dir = join(dirname(x.file), "bad-snapshots");
+  mkdirSync(dir);
+  for (let i = 0; i < 24; i++) writeFileSync(join(dir, `pulls-devnet-00${i}.sqlite`), "invalid");
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  onTestFinished(() => log.mockRestore());
+  backupNow(x.store(), dir, T0, "pulls");
+  expect(log.mock.calls.map(([s]) => JSON.parse(s))).toContainEqual(
+    expect.objectContaining({ msg: "social-alert", event: "backup-unreadable" }),
+  );
+});
+
+it("records a null owner only after the pages store confirms an unclaimed mint", async () => {
+  const x = world();
+  const { id } = await x.rip(T0, FROG);
+  expect(x.publicBinding(id)).toEqual(x.binding(id));
+  x.owner.mockReturnValue(null);
+  const write = vi.spyOn(x.store(), "record");
+  await x.tick();
+  expect(x.owner).toHaveBeenCalledWith(undefined, FROG, ANA);
+  expect(write.mock.calls[0][2]).toBeNull();
+});
+
+it("retries a thrown pages read as unresolved rather than an invalid delivery", async () => {
+  const x = world();
+  await x.rip(T0, FROG);
+  x.owner.mockImplementationOnce(() => {
+    throw Error("unavailable");
+  });
+  await x.tick();
+  expect(x.read()).toEqual([]);
+  expect(x.alert).not.toHaveBeenCalled();
+  x.w.now += 10000;
+  await x.tick();
+  expect(x.read()).toHaveLength(1);
 });

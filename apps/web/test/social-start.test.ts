@@ -87,3 +87,50 @@ it.each(["locked", "corrupt", "unwritable", "missing secret", "mainnet", "held",
     }
   },
 );
+
+it("aborts the in-flight vault fetch before draining and closing social", async () => {
+  vi.useFakeTimers();
+  const dir = mkdtempSync(join(tmpdir(), "social-abort-"));
+  for (const [k, v] of Object.entries({
+    NEXT_RUNTIME: "nodejs",
+    KASOR_MODE: "enabled",
+    PURCHASE_DB_FILE: join(dir, "p"),
+    CHECKOUT_DB_FILE: join(dir, "c"),
+    SOCIAL_DB_FILE: join(dir, "s"),
+    SOCIAL_ID_SECRET: "fixture",
+    PURCHASE_RPC_URL: "https://a.example",
+    PURCHASE_RPC_URL_2: "https://b.example",
+    PURCHASE_BACKUP_DIR: undefined,
+    TOKEN_PACK_ORIGIN: undefined,
+    ALERT_WEBHOOK_URL: undefined,
+  }))
+    vi.stubEnv(k, v);
+  let signal: AbortSignal | undefined;
+  const waiting = Promise.withResolvers<Response>();
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (String(url).includes("publicNft")) {
+      signal = init.signal ?? undefined;
+      signal?.addEventListener("abort", () => waiting.reject(Error("aborted")));
+      return waiting.promise;
+    }
+    return Response.json({ result: "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG" });
+  });
+  try {
+    await register();
+    const store = socialStore();
+    if (!store) throw Error("social off");
+    vi.spyOn(store, "unread").mockReturnValue([
+      { purchase: "p", address: "card", insured: 70, deadline: null, retry: 0 },
+    ]);
+    const writes = vi.spyOn(store, "facts");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(signal?.aborted).toBe(false);
+    const closing = Reflect.get(globalThis, Symbol.for("kasor.shutdown"))(Promise.resolve());
+    expect(signal?.aborted).toBe(true);
+    await closing;
+    expect(writes).not.toHaveBeenCalled();
+  } finally {
+    waiting.resolve(Response.json({}));
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -6,7 +6,7 @@ import { recorder } from "./recorder";
 import { openSocial, type SocialStore } from "./store";
 
 const key = Symbol.for("kasor.social");
-type Running = { store: SocialStore; timers: ReturnType<typeof setInterval>[] };
+type Running = { controller: AbortController; store: SocialStore; timers: ReturnType<typeof setInterval>[] };
 const slot = globalThis as unknown as { [key]?: Running | null };
 export const socialStore = () => slot[key]?.store;
 
@@ -33,7 +33,8 @@ function launch(file: string, env: NodeJS.ProcessEnv, alert: ReturnType<typeof a
     secret: env.SOCIAL_ID_SECRET ?? "",
     now: Date.now(),
   });
-  const running: Running = { store, timers: [] };
+  const controller = new AbortController();
+  const running: Running = { controller, store, timers: [] };
   slot[key] = running;
 
   const read = cardRecord(NET.marketApi);
@@ -41,9 +42,10 @@ function launch(file: string, env: NodeJS.ProcessEnv, alert: ReturnType<typeof a
     social: store,
     purchases,
     binding: checkout.store.purchaseBinding,
-    owner: (id) => checkout.community?.recordedOwner(id),
+    owner: checkout.community?.recordedOwner ?? (() => undefined),
+    signal: controller.signal,
     card: async (address) => {
-      const { status, body } = await read(address);
+      const { status, body } = await read(address, controller.signal);
       return status === 200 ? body : null;
     },
     alert,
@@ -64,10 +66,17 @@ function launch(file: string, env: NodeJS.ProcessEnv, alert: ReturnType<typeof a
   }
 }
 
+export function abortSocial() {
+  const running = slot[key];
+  if (!running) return;
+  for (const timer of running.timers) clearInterval(timer);
+  running.controller.abort();
+}
+
 export function stopSocial() {
+  abortSocial();
   const running = slot[key];
   delete slot[key];
   if (!running) return;
-  for (const timer of running.timers) clearInterval(timer);
   running.store.close();
 }

@@ -7,13 +7,14 @@ type Sources = {
   social: SocialStore;
   purchases: Pick<PurchaseStore, "lastEvent" | "deliveryEvents" | "deliveredIds" | "get">;
   binding: CheckoutStore["purchaseBinding"];
-  owner: (page: string) => string | undefined;
+  owner: (page: string | undefined, mint: string, buyer: string) => string | null | undefined;
+  signal?: AbortSignal;
   card: (address: string) => Promise<unknown>;
   alert: (event: string, detail: Record<string, unknown>) => void;
   now: () => number;
 };
 
-export function recorder({ social, purchases, binding, owner, card, alert, now }: Sources) {
+export function recorder({ social, purchases, binding, owner, card, alert, now, signal }: Sources) {
   const limit = 500;
   let liveTurn = false;
   return async () => {
@@ -70,30 +71,42 @@ export function recorder({ social, purchases, binding, owner, card, alert, now }
           social.skip(purchase);
           continue;
         }
+        let recorded: ReturnType<typeof owner>;
         try {
-          const recorded = session.page ? owner(session.page.id) : null;
-          if (session.page && !recorded) {
-            defer("unresolved-page");
-            continue;
-          }
+          recorded = owner(session.page?.id, session.depositToken, session.wallet);
+        } catch {
+          recorded = undefined;
+        }
+        if (recorded === undefined || (session.page && !recorded)) {
+          defer("unresolved-page");
+          continue;
+        }
+        try {
           const p = purchases.get(purchase);
           if (!p || p.id !== purchase) throw new Error("Missing delivery");
-          social.record(p, session, recorded ?? null, seen);
+          social.record(p, session, recorded, seen);
         } catch {
           defer("invalid-delivery", true);
         }
       }
     });
     // No network wait inside a transaction or before publishing the delivery.
-    await Promise.all(
+    const results = await Promise.allSettled(
       social.unread(at).map(async (row) => {
         // Always allow the first read for display. Retire expired retries in this bounded page.
         const record =
           row.retry !== 0 && row.deadline !== null && at >= row.deadline
             ? null
             : await card(row.address).catch(() => null);
+        if (signal?.aborted) return;
         social.facts(row.purchase, readAwardFacts(record, row.insured), now());
       }),
     );
+    const failures = results.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));
+    if (failures.length)
+      throw new AggregateError(
+        failures,
+        `Failed to record ${failures.length} Card reads: ${String(failures[0])}`,
+      );
   };
 }

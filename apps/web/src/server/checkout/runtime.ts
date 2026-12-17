@@ -381,6 +381,11 @@ export function currentTokenPage(mint: string) {
 }
 
 export function closeCheckout() {
-  slot[KEY]?.community?.close();
-  slot[KEY]?.store?.close();
+  const running = slot[KEY];
+  delete slot[KEY];
+  try {
+    running?.community?.close();
+  } finally {
+    running?.store?.close();
+  }
 }

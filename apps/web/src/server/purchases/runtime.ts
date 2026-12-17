@@ -111,7 +111,10 @@ export function backupNow(
       held = Number((db.prepare(`SELECT count(*) AS c FROM ${table}`).get() as { c: number }).c);
       db.close();
     } catch (error) {
-      alertLine("backup-unreadable", { file: old, error: String(error) });
+      alertTo(table === "pulls" ? "social" : "purchase")("backup-unreadable", {
+        file: old,
+        error: String(error),
+      });
     }
     if (held <= newest) rmSync(join(dir, old), { force: true });
   }
@@ -178,7 +181,7 @@ export function every(
   lane: string,
   ms: number,
   work: () => Promise<void>,
-  alert: (event: string, detail?: Record<string, unknown>) => void = alertLine,
+  alert?: (event: string, detail?: Record<string, unknown>) => void,
 ) {
   let busySince = 0;
   let reported = false;
@@ -187,18 +190,20 @@ export function every(
       if (busySince) {
         if (!reported && Date.now() - busySince > LANE_LATE_MS) {
           reported = true;
-          alert("lane-late", { lane, seconds: Math.round((Date.now() - busySince) / 1000) });
+          (alert ?? alertLine)("lane-late", { lane, seconds: Math.round((Date.now() - busySince) / 1000) });
         }
         return;
       }
       busySince = Date.now();
       cycle(() =>
         work()
-          .catch((error) =>
-            console.error(
-              JSON.stringify({ level: "error", msg: "purchase-lane", lane, error: String(error) }),
-            ),
-          )
+          .catch((error) => {
+            if (alert) alert("lane-failed", { lane, error: String(error) });
+            else
+              console.error(
+                JSON.stringify({ level: "error", msg: "purchase-lane", lane, error: String(error) }),
+              );
+          })
           .finally(() => {
             busySince = 0;
             reported = false;

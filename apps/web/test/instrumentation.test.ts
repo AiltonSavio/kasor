@@ -71,3 +71,40 @@ it("refuses to publish readiness when Purchase construction stopped after openin
   vi.mocked(purchases).mockReturnValueOnce({ paused: "startup failed", configured: true });
   await expect(register()).rejects.toThrow("Origin records unavailable");
 });
+
+it("does not load social code without a file", async () => {
+  vi.stubEnv("NEXT_RUNTIME", "nodejs");
+  vi.stubEnv("SOCIAL_DB_FILE", undefined);
+  const load = vi.fn(() => ({ startSocial: vi.fn(), stopSocial: vi.fn() }));
+  vi.doMock("@/server/social/runtime", load);
+  try {
+    await register();
+    expect(load).not.toHaveBeenCalled();
+  } finally {
+    vi.doUnmock("@/server/social/runtime");
+  }
+});
+
+it("closes checkout and purchases even if social close fails", async () => {
+  vi.stubEnv("NEXT_RUNTIME", "nodejs");
+  vi.stubEnv("KASOR_MODE", "enabled");
+  vi.stubEnv("SOCIAL_DB_FILE", "configured");
+  const abortSocial = vi.fn();
+  const stopSocial = vi.fn(() => {
+    throw Error("close failed");
+  });
+  vi.doMock("@/server/social/runtime", () => ({ startSocial: vi.fn(), abortSocial, stopSocial }));
+  try {
+    const { closeCheckout } = await import("@/server/checkout/runtime");
+    const { stopPurchases } = await import("@/server/purchases/runtime");
+    await register();
+    await expect(Reflect.get(globalThis, Symbol.for("kasor.shutdown"))(Promise.resolve())).rejects.toThrow(
+      "close failed",
+    );
+    expect(closeCheckout).toHaveBeenCalledOnce();
+    expect(stopPurchases).toHaveBeenCalledOnce();
+    expect(abortSocial).toHaveBeenCalledBefore(stopSocial);
+  } finally {
+    vi.doUnmock("@/server/social/runtime");
+  }
+});

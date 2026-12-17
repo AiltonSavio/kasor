@@ -33,13 +33,14 @@ it("a Squads vault names the page's manager with a memo, and the newest memo win
     [sig(3)]: memo(address(ana), 100),
     [sig(4)]: memo(address(ana), 101),
   };
-  const { act } = fixture(false, vaultChain(memos));
+  const { act, service } = fixture(false, vaultChain(memos));
   const before = await (await act({ action: "verify", mint: draft.mint })).json();
   expect(before.refusal).toMatchObject({ reason: "multisig", vault: squads.vault });
   const claim = (signature: string, who = ben) =>
     act({ action: "verify", mint: draft.mint, squads: { multisig: squads.multisig, signature } }, who);
 
   expect((await claim(sig(1))).status).toBe(200);
+  expect(service.recordedOwner(undefined, draft.mint, address(ana))).toBe(address(ben));
   expect((await act({ action: "verify", mint: draft.mint })).status).toBe(200);
   expect((await act({ action: "publish", draft })).status).toBe(200);
 
