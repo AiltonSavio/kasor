@@ -30,7 +30,7 @@ async function start(first: string | undefined, second: string | undefined) {
   return {
     answers,
     alerts: () => errors.mock.calls.map(([line]) => JSON.parse(line).event),
-    returns: () => logs.mock.calls.filter(([line]) => JSON.parse(line).msg === "proof-rpc-returned").length,
+    returns: (msg: string) => logs.mock.calls.filter(([line]) => JSON.parse(line).msg === msg).length,
   };
 }
 
@@ -44,35 +44,47 @@ afterEach(() => {
 
 const checks = (count: number) => vi.advanceTimersByTimeAsync(count * 60_000);
 
-it("keeps selling through second provider silence and reports each outage and return once", async () => {
+it("keeps sales and payment reads open but waits for the second provider before resuming proofs", async () => {
+  const { answers } = await start(genesis, genesis);
+  answers.second = undefined;
+  await checks(1);
+  const running = purchases("reserve");
+  if ("paused" in running) throw new Error(running.paused);
+  const proof = vi.spyOn(running.service, "tickProof");
+  const reader = vi.spyOn(running.service, "tickChain");
+  await checks(1);
+  expect(proof).not.toHaveBeenCalled();
+  expect(reader).toHaveBeenCalled();
+  answers.second = genesis;
+  await checks(1);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(proof).toHaveBeenCalled();
+});
+
+it.each([
+  ["first", "payment", true],
+  ["second", "proof", false],
+] as const)("reports each %s provider outage and return once", async (key, role, shouldPause) => {
   const { answers, alerts, returns } = await start(genesis, genesis);
   expect(paused()).toBe(false);
   for (let outage = 1; outage <= 2; outage++) {
-    answers.second = undefined;
+    answers[key] = undefined;
     await checks(2);
     expect(paused()).toBe(false);
     expect(alerts()).toHaveLength(outage - 1);
     await checks(1);
-    expect(alerts()).toEqual(Array(outage).fill("proof-rpc-silent"));
+    expect(paused()).toBe(shouldPause);
+    expect(alerts()).toEqual(Array(outage).fill(`${role}-rpc-silent`));
     await checks(6);
-    expect(paused()).toBe(false);
+    expect(paused()).toBe(shouldPause);
     expect(alerts()).toHaveLength(outage);
-    answers.second = genesis;
-    await checks(2);
-    expect(returns()).toBe(outage);
+    expect(returns(`${role}-rpc-returned`)).toBe(outage - 1);
+    answers[key] = genesis;
+    await checks(1);
+    expect(paused()).toBe(false);
+    await checks(1);
+    expect(returns(`${role}-rpc-returned`)).toBe(outage);
   }
-});
-
-it("pauses only on the third consecutive reader miss and resumes on one answer", async () => {
-  const { answers } = await start(genesis, genesis);
-  answers.first = undefined;
-  await checks(2);
-  expect(paused()).toBe(false);
-  await checks(1);
-  expect(paused()).toBe(true);
-  answers.first = genesis;
-  await checks(1);
-  expect(paused()).toBe(false);
 });
 
 it.each(["first", "second"] as const)("waits for the %s provider to confirm at startup", async (key) => {

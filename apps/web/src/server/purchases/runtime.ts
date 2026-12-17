@@ -222,18 +222,21 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
     if (env.PURCHASE_RPC_URL_2) proofs.push(proofRpc("second", env.PURCHASE_RPC_URL_2));
     const chain = solanaChain(rpcUrl, proofs);
     const providers = proofs.map(() => ({ confirmed: false, misses: 0 }));
+    let proofsReady = false;
     const checkCluster = async () => {
       const answers = await Promise.all(proofs.map((rpc) => rpc.genesisHash?.().catch(() => undefined)));
+      proofsReady = answers.every((hash) => hash === GENESIS[NETWORK]);
       let mismatch = false;
       for (const [index, hash] of answers.entries()) {
         const provider = providers[index];
+        const role = index === 0 ? "payment" : "proof";
         if (hash === undefined) {
           provider.misses++;
-          if (index === 1 && provider.misses === 3) alertLine("proof-rpc-silent", { network: NETWORK });
+          if (provider.misses === 3) alertLine(`${role}-rpc-silent`, { network: NETWORK });
           continue;
         }
-        if (index === 1 && provider.misses >= 3) {
-          console.log(JSON.stringify({ level: "info", msg: "proof-rpc-returned", network: NETWORK }));
+        if (provider.misses >= 3) {
+          console.log(JSON.stringify({ level: "info", msg: `${role}-rpc-returned`, network: NETWORK }));
         }
         provider.misses = 0;
         provider.confirmed = hash === GENESIS[NETWORK];
@@ -290,7 +293,7 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
       );
     }
     every(running, "proof", 2000, async () => {
-      if (!running.paused) await service.tickProof();
+      if (!running.paused && proofsReady) await service.tickProof();
     });
     every(running, "housekeeping", 30_000, () => service.tickHousekeeping());
     every(running, "cluster", 60_000, checkCluster);
