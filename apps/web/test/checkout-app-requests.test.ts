@@ -10,7 +10,7 @@ import { checkoutSessionRead } from "@/lib/data/checkout";
 import { pack } from "./helpers/shelf-ports";
 
 /** A guard that lets every payment through: these tests are about the requests around it. */
-const OPEN = { before: async () => {}, after() {} };
+const OPEN = { before: async () => {}, after: async () => {} };
 
 it("follows the App payment through a lost reply and lands its Card without a subscriber", async () => {
   const data = new QueryClient();

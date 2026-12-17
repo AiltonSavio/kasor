@@ -77,15 +77,23 @@ export function awaitApproval<T>(
   });
 }
 
-/** The wallet with every approval, of a transaction or of a message, bounded by `awaitApproval`. */
+export const NOT_CURRENT = "Reconnect the original wallet to continue.";
+
+/**
+ * The wallet with every approval, of a transaction or of a message, bounded by `awaitApproval`. An answer that comes
+ * once the wallet no longer has this account connected is dropped.
+ */
 export function answering<W extends AppWallet>(wallet: W): W {
   const awayApp = wallet.name === MOBILE_WALLET_NAME;
   const sign = wallet.signMessage;
+  const asked = async (ask: () => Promise<Uint8Array>) => {
+    const answer = await awaitApproval(ask, { awayApp });
+    if (wallet.isCurrent?.() === false) throw new Error(NOT_CURRENT);
+    return answer;
+  };
   return {
     ...wallet,
-    signTransaction: (transaction: Uint8Array) =>
-      awaitApproval(() => wallet.signTransaction(transaction), { awayApp }),
-    signMessage:
-      sign && ((message: Uint8Array) => awaitApproval(() => sign.call(wallet, message), { awayApp })),
+    signTransaction: (transaction: Uint8Array) => asked(() => wallet.signTransaction(transaction)),
+    signMessage: sign && ((message: Uint8Array) => asked(() => sign.call(wallet, message))),
   };
 }

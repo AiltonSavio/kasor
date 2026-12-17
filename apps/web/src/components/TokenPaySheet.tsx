@@ -706,7 +706,13 @@ export function useTokenPay(options: TokenPayOptions) {
     const outcome = await swapThenRip(built, {
       async sign(tx) {
         const signed = await wallet.signTransaction(tx);
-        // The Pack or the wallet may have changed while the wallet was asked: its answer is then not sent.
+        // The Pack, the balance or the wallet may have changed while the wallet was asked, and a tab hidden behind a
+        // wallet app shows an old list: a fresh check decides whether the answer is sent.
+        try {
+          await checkout?.check(BigInt(state.report.due), BigInt(state.report.short));
+        } catch (error) {
+          throw new SwapRefused(error instanceof Error ? error.message : CHANGED);
+        }
         if (attempt && !attempt.canPay) throw new SwapRefused(CHANGED);
         return signed;
       },

@@ -78,7 +78,7 @@ export function shelfPorts(initial?: PublicSessionView) {
       await guard.before();
       log.push(`sign payment ${s.id}`);
       await answered?.();
-      guard.after();
+      await guard.after();
       rip.setStage("confirming");
       return {
         card: {

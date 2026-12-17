@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-import { PREPARE_SLOW, PREPARE_WAIT } from "@/lib/checkout/payment";
 import { TIMED_OUT } from "@/lib/checkoutRun/journey";
 import { ripPayments } from "@/lib/checkoutRun/ripAttempt";
 import { openCheckout } from "@/lib/checkoutRun/session";
@@ -397,25 +396,19 @@ it("drops the wallet's answer when another wallet was connected while it was ask
   expect(f.log).not.toContain("save");
 });
 
-it("ends a payment whose Pack could not be checked in time, and lets Rip be pressed again", async () => {
+it("drops the wallet's answer when a fresh read has other odds, before the page shows them", async () => {
   const f = shelfPorts();
   f.io.payments = ripPayments();
   const run = openCheckout(f.ports);
-  const live = f.io.live;
-  f.io.live = () => new Promise(() => {});
-  PREPARE_WAIT.ms = 20;
-  try {
-    await run.shelf(f.facts, f.io).rip();
-  } finally {
-    PREPARE_WAIT.ms = 30_000;
-  }
-  expect(run.state().notice).toBe(PREPARE_SLOW);
-  expect(run.state().busy).toBeUndefined();
-  expect(f.log).not.toContain("sign payment pack");
-  f.io.live = live;
-  f.io.payments.current()?.close();
+  // Ana's tab was hidden behind her wallet app: the list it shows is the old one, and a fresh read is not.
+  const changed = { ...pack, tiers: pack.tiers.map((tier) => ({ ...tier, odds: 0.2 })) };
+  f.whileApproving(() => {
+    f.io.live = async () => ({ packs: [changed], balance: 25000000n });
+  });
   await run.shelf(f.facts, f.io).rip();
   expect(f.log).toContain("sign payment pack");
+  expect(f.log).not.toContain("confirming");
+  expect(run.state().notice).toContain("changed");
 });
 
 it("offers no swap on a first Rip when a fresh read shows USDC the page had not seen", async () => {

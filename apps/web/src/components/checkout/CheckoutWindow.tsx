@@ -16,7 +16,7 @@ import { sessionRefused } from "@/lib/checkout/api";
 import { inputPayment } from "@/lib/checkout/inputPayment";
 import { cardFacts, checkoutScene } from "@/lib/checkout/look";
 import { checkoutError, offeredPacks, packListShown } from "@/lib/checkout/offer";
-import { CHANGED, PREVIOUS_SWAP } from "@/lib/checkout/payment";
+import { BALANCE_CHANGED, CHANGED, PREVIOUS_SWAP } from "@/lib/checkout/payment";
 import { type AppRun, openAppCheckout } from "@/lib/checkoutRun/app";
 import { appPorts } from "@/lib/checkoutRun/appPorts";
 import { type AppFacts, appScreen } from "@/lib/checkoutRun/appScreen";
@@ -212,9 +212,8 @@ export function CheckoutWindow() {
     attempt.approvePack() &&
     now.current.run.pay(attempt.pack, {
       before: async () => void (await check(attempt)),
-      after() {
-        if (now.current.wallet?.address !== attempt.wallet) attempt.select();
-        if (!attempt.canPay) throw new Error(CHANGED);
+      async after() {
+        await check(attempt);
         attempt.paid();
       },
     });
@@ -268,9 +267,10 @@ export function CheckoutWindow() {
           return paid;
         }}
         checkout={{
-          async check(due) {
+          async check(due, short) {
             if (packTerms(attempt.pack).price !== due) throw new Error(CHANGED);
-            await check(attempt);
+            const balance = await check(attempt);
+            if (balance >= due || short !== due - balance) throw new Error(BALANCE_CHANGED);
             await noSwapOnItsWay();
           },
           send: (signed, height) => {

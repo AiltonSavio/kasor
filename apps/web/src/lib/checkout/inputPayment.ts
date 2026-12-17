@@ -42,3 +42,33 @@ export function inputPayment(id: string, storage: StoragePort = localStorage) {
     },
   };
 }
+
+/**
+ * The swap a wallet last sent from any checkout on this device, kept until the chain says how it ended: a second tab or
+ * a new checkout offers no other swap while this one may still land.
+ */
+export function walletSwap(wallet: string, storage: StoragePort = localStorage) {
+  const key = `kasor:swap-sent:${NETWORK}:${wallet}`;
+  const finish = (signature: string) => {
+    const raw = storage.getItem(key);
+    if (raw && JSON.parse(raw).signature === signature) storage.removeItem(key);
+  };
+  return {
+    start({ signature, lastValidBlockHeight }: InputAttempt) {
+      storage.setItem(key, JSON.stringify({ signature, lastValidBlockHeight: String(lastValidBlockHeight) }));
+    },
+    finish,
+    async pending(chain: AttemptChain): Promise<boolean> {
+      const raw = storage.getItem(key);
+      if (!raw) return false;
+      const saved = JSON.parse(raw);
+      const { outcome } = await resolveAttempt(
+        { signature: saved.signature, lastValidBlockHeight: BigInt(saved.lastValidBlockHeight) },
+        chain,
+      );
+      if (outcome === "unknown") return true;
+      finish(saved.signature);
+      return false;
+    },
+  };
+}

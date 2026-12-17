@@ -1,14 +1,7 @@
 import type { BulkBuyback } from "../cards";
 import { sessionRefused } from "../checkout/api";
 import { checkoutError } from "../checkout/offer";
-import {
-  CHANGED,
-  checkPayment,
-  destinationOf,
-  PREPARE_SLOW,
-  PREPARE_WAIT,
-  PREVIOUS_SWAP,
-} from "../checkout/payment";
+import { BALANCE_CHANGED, CHANGED, checkPayment, destinationOf, PREVIOUS_SWAP } from "../checkout/payment";
 import type { PublicSessionView } from "../checkout/session";
 import { NETWORKS } from "../config";
 import { PackStillOpening, type Ripped, type RipStage } from "../flow";
@@ -18,7 +11,6 @@ import { ripAction, shortHint } from "../ripAction";
 import { packTerms } from "../ripAgain";
 import { DECLINED, walletDeclined } from "../rpcRetry";
 import { WSOL_MINT } from "../tokenVerdict";
-import { within } from "../within";
 import type { JourneyScreen } from "./journey";
 import type { CheckoutPorts } from "./ports";
 import type { PayGuard, RipPayments } from "./ripAttempt";
@@ -241,12 +233,7 @@ export function checkoutShelf(
       change({ busy: "checking", notice: undefined });
       const due = attempt?.terms.price ?? packTerms(pack).price;
       try {
-        // Nothing is asked of the wallet until this ends, and a read that never answers does not hold Rip for good.
-        const { s, paying, balance, check } = await within(
-          PREPARE_WAIT.ms,
-          prepare(due, input ? "offer" : "payment", attempt?.pack),
-          PREPARE_SLOW,
-        );
+        const { s, paying, balance, check } = await prepare(due, input ? "offer" : "payment", attempt?.pack);
         if (!active() || attempt?.cancelled) return false;
         if (!paying) {
           if (f.input === "swapped")
@@ -271,11 +258,13 @@ export function checkoutShelf(
             },
             {
               async before() {
-                await within(PREPARE_WAIT.ms, check(), PREPARE_SLOW);
+                await check();
                 if (attempt && !attempt.approvePack()) throw new Error(CHANGED);
               },
-              // The Pack or the wallet may have changed while the wallet was asked: its answer is then not sent.
-              after() {
+              // The Pack or the wallet may have changed while the wallet was asked, and a tab hidden behind a wallet
+              // app shows an old list: a fresh read decides whether the answer is sent.
+              async after() {
+                await check();
                 if (attempt && !attempt.canPay) throw new Error(CHANGED);
                 attempt?.paid();
               },
@@ -499,8 +488,7 @@ export function checkoutShelf(
         if (!active() || !id || id !== cache.id() || !seen || packTerms(seen).price !== due || sending)
           throw new Error(CHANGED);
         const { balance } = await prepare(due, "input", seen);
-        if (balance >= due || short !== due - balance)
-          throw new Error("Your USDC balance changed. Review the payment options again.");
+        if (balance >= due || short !== due - balance) throw new Error(BALANCE_CHANGED);
       },
       async send(signed: Uint8Array, height: bigint) {
         io.requireWallet();

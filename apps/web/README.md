@@ -279,11 +279,13 @@ What a payment is held to, on the token page and in an App's checkout window ali
   a hold only when the reservation's `offer` equals its own reading (`PACK_CHANGED`, beside `PRICE_CHANGED`). That
   reading is never more than two minutes old (`packsForPurchase` in `src/server/packs.ts`): past that the vault is read
   again first, and a vault that does not answer sells nothing. A changed Pack ends the attempt and says so; the page
-  then shows the Pack as it is now. A Pack or a wallet that changes while the wallet is asked drops its answer
-  (`guarded`): neither the swap nor the Pack payment it signed is sent. A Loan for another pack is opened only while
+  then shows the Pack as it is now. Once the wallet has answered, the Pack, the balance and the wallet are read
+  afresh again (`guarded`, and the swap's own check): if any changed while it was asked, neither the swap nor the Pack
+  payment it signed is sent. A tab hidden behind a wallet app shows an old list, so what is on screen is not trusted. A Loan for another pack is opened only while
   the pack's offer is the one its sheet showed.
-- **One swap at a time.** Both surfaces record a swap's signature before sending it (`inputPayment`), so a reload
-  while it is unconfirmed offers no second swap until the chain says how it ended. A swap that failed or was declined
+- **One swap at a time.** Both surfaces record a swap's signature before sending it, under its checkout
+  (`inputPayment`) and under its wallet (`walletSwap`), so neither a reload nor a second tab or checkout offers another
+  swap until the chain says how the first ended. A swap that failed or was declined
   ends its attempt: the sheet offers Close, and Rip starts a new one.
 - **USDC already held.** When a fresh balance read covers the price, Rip pays from it: no swap is offered for money the
   wallet holds, as after a swap whose Pack payment did not follow.

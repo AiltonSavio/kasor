@@ -13,7 +13,7 @@ import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { sessionSettling } from "@/lib/data/checkout";
 
 /** A guard that lets every payment through: these tests are about the requests around it. */
-const OPEN = { before: async () => {}, after() {} };
+const OPEN = { before: async () => {}, after: async () => {} };
 
 const revealed: WindowSession = {
   id: "one",

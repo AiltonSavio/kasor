@@ -74,7 +74,7 @@ export class RipAttempt {
  * What a Pack payment asks around its wallet approval. `before` throws unless the Pack may still be asked for; `after`
  * throws unless the wallet's answer may still be sent.
  */
-export type PayGuard = { before: () => Promise<void>; after: () => void };
+export type PayGuard = { before: () => Promise<void>; after: () => Promise<void> };
 
 /** The wallet asked only once the guard lets it, and whose answer is dropped when the guard no longer wants it. */
 export function guarded<W extends { signTransaction: (transaction: Uint8Array) => Promise<Uint8Array> }>(
@@ -86,7 +86,7 @@ export function guarded<W extends { signTransaction: (transaction: Uint8Array) =
     async signTransaction(transaction: Uint8Array) {
       await guard.before();
       const signed = await wallet.signTransaction(transaction);
-      guard.after();
+      await guard.after();
       return signed;
     },
   };

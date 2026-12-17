@@ -126,3 +126,18 @@ it("stops waiting for work that takes too long, with the words it was given", as
   await expect(within(30_000, Promise.resolve("done"), "Too slow.")).resolves.toBe("done");
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it("drops the answer of a wallet whose account was disconnected while it was asked", async () => {
+  let current = true;
+  const signed = new Uint8Array([7]);
+  const wallet = answering({
+    name: "Ana's wallet",
+    address: "Ana",
+    isCurrent: () => current,
+    signTransaction: async () => {
+      current = false;
+      return signed;
+    },
+  } as never as import("@/lib/wallet/types").AppWallet);
+  await expect(wallet.signTransaction(new Uint8Array(1))).rejects.toThrow("Reconnect the original wallet");
+});

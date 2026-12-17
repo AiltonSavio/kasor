@@ -4,7 +4,7 @@ import { address } from "@solana/kit";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CheckoutWindow } from "@/components/checkout/CheckoutWindow";
-import { CHANGED, PREPARE_SLOW, PREPARE_WAIT } from "@/lib/checkout/payment";
+import { BALANCE_CHANGED, CHANGED, PREPARE_SLOW, PREPARE_WAIT } from "@/lib/checkout/payment";
 import type { WindowSession } from "@/lib/checkout/session";
 import type { Pack } from "@/lib/packs";
 import { MOBILE_WALLET_NAME } from "@/lib/wallet/phone";
@@ -38,6 +38,7 @@ let wallet: ReturnType<typeof walletOf>;
 /** What the chain says of a swap whose confirmation the window never saw. */
 let earlierSwap: "unknown" | "landed" | "failed";
 let listHangs: boolean;
+let swapReadHangs: boolean;
 let submitted: number;
 let balance: bigint;
 let listed: Pack[];
@@ -75,7 +76,7 @@ vi.mock("@/lib/chain", async (original) => ({
 }));
 vi.mock("@kasor/sdk", async (original) => ({
   ...(await original<typeof import("@kasor/sdk")>()),
-  resolveAttempt: async () => ({ outcome: earlierSwap }),
+  resolveAttempt: () => (swapReadHangs ? new Promise(() => {}) : Promise.resolve({ outcome: earlierSwap })),
 }));
 vi.mock("@/lib/rpcRetry", async (original) => ({
   ...(await original<typeof import("@/lib/rpcRetry")>()),
@@ -131,6 +132,7 @@ beforeEach(() => {
   wallet = walletOf(BEN_REPORT.wallet);
   earlierSwap = "unknown";
   listHangs = false;
+  swapReadHangs = false;
   submitted = 0;
   balance = 12_800_000n;
   listed = [pack];
@@ -360,4 +362,57 @@ it("ends a Rip whose Pack could not be checked in time, and Rip starts again", a
   listHangs = false;
   await click("Rip · $25");
   await wait(() => reserved.length === 1);
+});
+
+it("asks for no swap when a fresh read at Swap shows USDC that covers the Pack", async () => {
+  await mount();
+  await click("Rip · $25");
+  await click("$40.00");
+  await wait(() => !!button("Swap SOL"));
+  // $12.20 arrived from elsewhere while the quote was open.
+  balance = 25_000_000n;
+  await click("Swap SOL");
+  await wait(() => host.textContent.includes(BALANCE_CHANGED));
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it("sends no Pack payment when a fresh read has other odds once the wallet answered, before the window shows them", async () => {
+  balance = 25_000_000n;
+  const answer = Promise.withResolvers<Uint8Array>();
+  sign.mockImplementationOnce(() => answer.promise);
+  await mount();
+  await click("Rip · $25");
+  await wait(() => sign.mock.calls.length === 1);
+  listed = [lessLikely];
+  await act(async () => answer.resolve(new Uint8Array(65)));
+  await wait(() => host.textContent.includes(CHANGED));
+  expect(submitted).toBe(0);
+});
+
+it("asks for no swap while a swap this wallet sent from another checkout is unconfirmed", async () => {
+  localStorage.setItem(
+    `kasor:swap-sent:mainnet:${BEN_REPORT.wallet}`,
+    JSON.stringify({ signature: "5".repeat(88), lastValidBlockHeight: "55" }),
+  );
+  await mount();
+  await click("Rip · $25");
+  await wait(() => host.textContent.includes("Check your previous swap before paying."));
+  expect(host.querySelector(".token-pay")).toBeNull();
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it("ends a Rip whose earlier swap could not be read in time, and Rip starts again", async () => {
+  localStorage.setItem(
+    `kasor:swap-sent:mainnet:${BEN_REPORT.wallet}`,
+    JSON.stringify({ signature: "5".repeat(88), lastValidBlockHeight: "55" }),
+  );
+  swapReadHangs = true;
+  PREPARE_WAIT.ms = 30;
+  await mount();
+  await click("Rip · $25");
+  await wait(() => host.textContent.includes(PREPARE_SLOW));
+  swapReadHangs = false;
+  earlierSwap = "failed";
+  await click("Rip · $25");
+  await wait(() => !!button("$40.00"));
 });

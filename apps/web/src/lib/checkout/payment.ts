@@ -21,6 +21,7 @@ export const PREPARE_SLOW = "We could not check this Pack in time. Nothing was p
 /** How long a payment's checks before the wallet is asked may take. */
 export const PREPARE_WAIT = { ms: 30_000 };
 export const PREVIOUS_SWAP = "Check your previous swap before paying.";
+export const BALANCE_CHANGED = "Your USDC balance changed. Review the payment options again.";
 
 /**
  * Check the Pack the Player saw (its price, odds, value ranges and buyback share) against the live offer, both before an
