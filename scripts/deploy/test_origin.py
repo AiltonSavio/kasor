@@ -1,4 +1,5 @@
 """No ports, credentials, network or system services. Real tar, SQLite and links."""
+import hashlib
 import importlib.util
 import io
 import json
@@ -138,6 +139,36 @@ class Origin(unittest.TestCase):
         (self.state / "backup").rename(self.state / "purchase-backups")
         with self.assertRaises(ValueError):
             receiver.copy_for_test(self.state, "devnet", self.state / "out")
+
+    def stored(self, digest=None, commit=NEW):
+        data = io.BytesIO()
+        with tarfile.open(fileobj=data, mode="w:gz") as archive:
+            for file, content in [("COMMIT", commit), ("SITE", "beta"), ("apps/web/.next/BUILD_ID", "ok")]:
+                item = tarfile.TarInfo(file)
+                item.size = len(content)
+                archive.addfile(item, io.BytesIO(content.encode()))
+        release = data.getvalue()
+        pointer = f"sha256:{digest or hashlib.sha256(release).hexdigest()}\n".encode()
+        asked = []
+
+        def fetch(site, wanted, dest):
+            asked.append((site, wanted))
+            dest.write_bytes(release)
+        with patch.object(receiver, "fetch", fetch), patch.object(sys, "stdin", Mock(buffer=io.BytesIO(pointer))):
+            receiver.receive("beta", f"deploy beta {commit}")
+        return asked
+
+    def test_a_release_named_by_its_digest_is_fetched_from_storage(self):
+        self.assertEqual(self.stored(), [("beta", NEW)])
+        self.assertEqual((self.live / "COMMIT").read_text(), NEW)
+        self.assertEqual([p.name for p in (self.root / "releases").iterdir() if p.name.endswith(".tar.gz")], [])
+
+    def test_a_stored_release_with_another_digest_is_refused_and_removed(self):
+        with self.assertRaises(RuntimeError), redirect_stderr(io.StringIO()):
+            self.stored(digest="0" * 64)
+        self.assertEqual(self.live.resolve(), self.old)
+        self.assertEqual(sorted(p.name for p in (self.root / "releases").iterdir()), [self.old.name])
+        self.assertFalse((self.root / "pending").exists())
 
     def test_timer_and_finish_refuse_wrong_pid(self):
         self.send()
