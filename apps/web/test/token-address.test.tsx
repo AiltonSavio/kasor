@@ -32,7 +32,11 @@ it("keeps the published image and canonical URL independent of Pack and referral
   expect(canonicalPage).toHaveBeenCalledWith(mint);
   const automatic = await generateMetadata(props);
   expect(automatic.alternates?.canonical).toBe(`/tokens/${mint}`);
-  expect(automatic.openGraph).toBeUndefined();
+  expect(automatic.openGraph).toMatchObject({
+    url: `/tokens/${mint}`,
+    images: [{ url: "/brand/kasor-share.jpg" }],
+  });
+  expect(automatic.twitter).toMatchObject({ card: "summary_large_image" });
 });
 
 it("redirects at Next too and refuses a second mint on the destination", async () => {

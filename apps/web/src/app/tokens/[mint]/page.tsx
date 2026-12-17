@@ -1,6 +1,7 @@
 import { MintPage } from "@/components/tokens/MintPage";
 import { tokenPageTitle } from "@/lib/brand";
 import { NETWORK } from "@/lib/config";
+import { sharePreview } from "@/lib/sharePreview";
 import { communityPath } from "@/lib/tokenPack/community";
 import { mintPath, mintProblem } from "@/lib/tokenPack/mintPath";
 import { siteUrl } from "@/server/siteUrl";
@@ -24,19 +25,17 @@ export async function generateMetadata(props: Props) {
   const mint = query.token;
   const [page, metadataBase] = await Promise.all([canonicalPage(mint), siteUrl()]);
   const title = tokenPageTitle();
+  const description = String(metadata.description);
   const url = mintPath(mint);
   const base = { ...metadata, title, metadataBase, alternates: { canonical: url } };
-  if (!page) return base;
-  return {
-    ...base,
-    openGraph: {
-      title,
-      url,
-      images: [
+  const preview = page
+    ? sharePreview(
+        title,
+        description,
         `${communityPath(page.id)}/opengraph-image?network=${NETWORK}&mint=${mint}&v=${page.revision}`,
-      ],
-    },
-  };
+      )
+    : sharePreview(title, description);
+  return { ...base, ...preview, openGraph: { ...preview.openGraph, url } };
 }
 
 export default async function Page(props: Props) {

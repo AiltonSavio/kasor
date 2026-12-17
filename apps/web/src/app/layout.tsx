@@ -13,13 +13,19 @@ import { WalletDialogs } from "@/components/WalletDialogs";
 import { PRODUCT_LINE, PRODUCT_NAME } from "@/lib/brand";
 import { BUSY_STATUS_ID } from "@/lib/busyStatus";
 import { DataProvider, RefreshWalletReads, SaveVisit } from "@/lib/data/DataProvider";
+import { SITE_ORIGIN, sharePreview } from "@/lib/sharePreview";
 import { headerHintScript } from "@/lib/walletHint";
 import "./globals.css";
 
 const sans = Inter_Tight({ subsets: ["latin"], variable: "--font-sans" });
 const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", variable: "--font-serif" });
 
-export const metadata: Metadata = { title: PRODUCT_NAME, description: PRODUCT_LINE };
+export const metadata: Metadata = {
+  metadataBase: SITE_ORIGIN,
+  title: PRODUCT_NAME,
+  description: PRODUCT_LINE,
+  ...sharePreview(PRODUCT_NAME, PRODUCT_LINE),
+};
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#07090c" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
