@@ -80,7 +80,18 @@ current=$(scripts/cloudflare.sh "$site" upload 2>/dev/null)
 echo "phase worker_upload $((SECONDS-started))s"
 echo "Preflight and switch origin"
 contacted=true
-reply=$(remote deploy < "$DEPLOY_DIR/origin.tar.gz")
+# The release goes through the site's storage bucket and the server fetches it: this runner's own link to the
+# server has been as slow as 0.1 MB a second. The server checks the digest sent here against what it fetched.
+object="kasor-$site-backups/releases/$commit.tar.gz"
+started=$SECONDS
+timeout 300 "$WRANGLER_BIN" r2 object put "$object" --file "$DEPLOY_DIR/origin.tar.gz" --remote >/dev/null 2>&1
+echo "phase release_upload $((SECONDS-started))s"
+sent=0
+printf 'sha256:%s\n' "$(sha256sum < "$DEPLOY_DIR/origin.tar.gz" | cut -d' ' -f1)" > "$DEPLOY_DIR/release"
+reply=$(remote deploy < "$DEPLOY_DIR/release") || sent=$?
+timeout 60 "$WRANGLER_BIN" r2 object delete "$object" --remote >/dev/null 2>&1 ||
+  echo "Release left in storage: $object" >&2
+((sent == 0))
 if [[ $reply =~ ^unchanged\ ([a-f0-9]{40})$ ]]; then
   commit=${BASH_REMATCH[1]}
   mode=unchanged
