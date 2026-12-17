@@ -18,7 +18,16 @@ export type Front = {
   origin?: (request: Request) => Promise<Response>;
   /** Writes what is hidden on the page's `<html>`. */
   mark(response: Response, hide: Hidden[]): Response;
+  /** Waits between tries of a page's read while the origin restarts; a timer unless a test passes its own. */
+  wait?: (ms: number) => Promise<void>;
 };
+
+/** A deploy holds the origin for seconds: a page visit waits that long instead of showing an error. */
+const PAGE_TRIES = 20;
+const PAGE_TRY_MS = 1000;
+const unmarkedGateway = (answer: Response) =>
+  [502, 503, 504, 530].includes(answer.status) && !answer.headers.has("x-kasor-origin");
+const held = (answer: Response) => answer.status === 503 && answer.headers.get("x-kasor-held") === "1";
 
 const ORIGIN_OWNED = ["/api/cc", "/api/purchases", "/api/split", "/api/checkout"];
 
@@ -96,21 +105,25 @@ export async function serve(request: Request, front: Front): Promise<Response> {
         : undefined;
     if (front.origin && (publication || ownedByOrigin(url.pathname) || betaOffer)) {
       let answer: Response | undefined;
-      try {
-        answer = await front.origin(publication ?? forwarded);
-      } catch {
-        // A missing tunnel response does not establish whether a write ran.
+      const wait = front.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+      // Only a page's own read is tried again: it changes nothing, so asking twice is safe.
+      for (let tries = publication ? PAGE_TRIES : 1; tries > 0; tries--) {
+        try {
+          answer = await front.origin(publication ? publication.clone() : forwarded);
+        } catch {
+          // A missing tunnel response does not establish whether a write ran.
+          answer = undefined;
+        }
+        if (tries === 1 || (answer && !unmarkedGateway(answer) && !held(answer))) break;
+        await wait(PAGE_TRY_MS);
       }
-      if (
-        !answer ||
-        ([502, 503, 504, 530].includes(answer.status) && !answer.headers.has("x-kasor-origin"))
-      ) {
+      if (!answer || unmarkedGateway(answer)) {
         return Response.json(
           { error: "Back in a moment. Please try again shortly.", code: "ORIGIN_UNREACHABLE" },
           { status: 503, headers: { "cache-control": "no-store", "retry-after": "3" } },
         );
       }
-      if (answer.status === 503 && answer.headers.get("x-kasor-held") === "1") {
+      if (held(answer)) {
         return Response.json(
           { code: "ORIGIN_HELD", error: "Back in a moment. Please wait while we reconnect." },
           { status: 503, headers: { "retry-after": "3", "cache-control": "no-store" } },

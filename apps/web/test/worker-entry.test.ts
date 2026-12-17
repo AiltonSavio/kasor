@@ -233,15 +233,59 @@ it("returns a held answer before rendering a shared token link or its preview", 
     `/token-pack/${id}/opengraph-image`,
     `/tokens/${"1".repeat(32)}`,
   ]) {
+    const waits: number[] = [];
     const { f, seen } = front({
       origin: async () =>
         new Response(null, { status: 503, headers: { "x-kasor-origin": "commit", "x-kasor-held": "1" } }),
+      wait: async (ms) => void waits.push(ms),
     });
     const reply = await serve(get(path), f);
     expect(reply.status).toBe(503);
     expect((await reply.json()).code).toBe("ORIGIN_HELD");
     expect(seen).toEqual([]);
+    expect(waits).toEqual(Array(19).fill(1000));
   }
+});
+
+it.each(["held", "gone", "silent"])(
+  "shows a token's page once the origin is back from a deploy (%s)",
+  async (gap) => {
+    let asked = 0;
+    const { f, seen } = front({
+      origin: async () => {
+        if (++asked > 3) return Response.json(null, { headers: { "x-kasor-origin": "commit" } });
+        if (gap === "silent") throw new Error("no tunnel");
+        return new Response(null, {
+          status: 503,
+          headers: gap === "held" ? { "x-kasor-origin": "commit", "x-kasor-held": "1" } : {},
+        });
+      },
+      wait: async () => {},
+    });
+    const reply = await serve(get(`/tokens/${"1".repeat(32)}`), f);
+    expect(reply.status).toBe(200);
+    expect(asked).toBe(4);
+    expect(seen.map(({ by }) => by)).toEqual(["app"]);
+  },
+);
+
+it("asks the origin once for a purchase request, however it answers", async () => {
+  let asked = 0;
+  const { f } = front({
+    origin: async () => {
+      asked++;
+      return new Response(null, {
+        status: 503,
+        headers: { "x-kasor-origin": "commit", "x-kasor-held": "1" },
+      });
+    },
+    wait: async () => {
+      throw new Error("a purchase request must not wait in the Worker");
+    },
+  });
+  const reply = await serve(new Request(get("/api/purchases"), { method: "POST", body: "{}" }), f);
+  expect((await reply.json()).code).toBe("ORIGIN_HELD");
+  expect(asked).toBe(1);
 });
 
 const mint = "So11111111111111111111111111111111111111112";
