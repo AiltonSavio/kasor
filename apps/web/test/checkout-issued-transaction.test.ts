@@ -11,8 +11,9 @@ import {
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { transactionSignature } from "@/lib/chain";
+import { COMPUTE_BUDGET, computeBudgetInstruction } from "@/lib/tokenSwap";
 import {
   issuedTransactions,
   type SwapAttemptChain,
@@ -58,7 +59,7 @@ async function checkout(start: "sold" | "card" | "usdc" = "sold") {
       now(),
     );
   const current = () => store.get("ana") as PublicSession;
-  const wire = (memo: number) =>
+  const wire = (memo: number, price = 1n) =>
     pipe(
       createTransactionMessage({ version: 0 }),
       (m) => setTransactionMessageFeePayer(wallet, m),
@@ -70,6 +71,7 @@ async function checkout(start: "sold" | "card" | "usdc" = "sold") {
           },
           m,
         ),
+      (m) => appendTransactionMessageInstruction(computeBudgetInstruction(3, price), m),
       (m) => appendTransactionMessageInstruction({ programAddress: MEMO, data: Uint8Array.of(memo) }, m),
       (m) => Buffer.from(getTransactionEncoder().encode(compileTransaction(m))),
     );
@@ -130,6 +132,7 @@ async function checkout(start: "sold" | "card" | "usdc" = "sold") {
     issue,
     accept,
     settle,
+    repriced: () => signAs(ana, wire(1, 40_000n).toString("base64")),
     different: () => signAs(ana, wire(2).toString("base64")),
   };
 }
@@ -416,4 +419,47 @@ it("refuses the same used signature for a combined sale and a report", async () 
     ),
   ).toMatchObject({ code: "SALE_USED" });
   expect(w.sent).toEqual([]);
+});
+
+it.each(["SALE", "SWAP"])("logs one structural difference and still refuses a repriced %s", async (kind) => {
+  const w = kind === "SALE" ? await combined() : await checkout();
+  if (kind === "SWAP") await w.issue();
+  const signed = await w.repriced();
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  onTestFinished(() => {
+    warn.mockRestore();
+  });
+  const code = `${kind}_NOT_ISSUED`;
+  expect(await w.accept(signed)).toMatchObject({ code });
+  expect(w.sent).toEqual([]);
+  expect(warn).toHaveBeenCalledTimes(1);
+  const summary = (value: string) => ({
+    version: 0,
+    header: { numSignerAccounts: 1, numReadonlySignerAccounts: 0, numReadonlyNonSignerAccounts: 2 },
+    staticKeys: 3,
+    tableCount: 0,
+    tables: [],
+    instructions: [
+      {
+        program: COMPUTE_BUDGET,
+        accounts: 0,
+        dataLength: 9,
+        budget: { kind: "unitPriceMicroLamports", value },
+      },
+      { program: MEMO, accounts: 0, dataLength: 1 },
+    ],
+  });
+  expect(JSON.parse(warn.mock.calls[0][0])).toEqual({
+    level: "warn",
+    msg: "checkout-message-mismatch",
+    code,
+    session: expect.any(String),
+    issued: summary("1"),
+    signed: summary("40000"),
+    keysEqual: true,
+    firstKeyDifference: null,
+    blockhashEqual: true,
+    lookupsEqual: true,
+    nonBudgetInstructionsEqual: true,
+  });
 });
