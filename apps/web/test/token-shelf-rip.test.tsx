@@ -367,7 +367,7 @@ it("waits for the USDC balance before choosing between the token sheet and payin
   await wait(() => host.querySelector("button.rip")?.getAttribute("aria-busy") === "true");
   expect(begin).not.toHaveBeenCalled();
   release();
-  await wait(() => host.textContent.includes("The selected token is unavailable in this wallet"));
+  await wait(() => host.textContent.includes("A $25 Pack is paid in USDC, or in BONK."));
   expect(sign).not.toHaveBeenCalled();
 });
 
@@ -394,7 +394,7 @@ it("reads the shortfall on Rip when short of USDC with no swaps, and starts noth
   await act(async () => short()?.click());
   expect(opens).toEqual([]);
   expect(begin).not.toHaveBeenCalled();
-  expect(host.textContent).not.toContain("The selected token is unavailable in this wallet");
+  expect(host.textContent).not.toContain("A $25 Pack is paid in USDC, or in BONK.");
 });
 
 it("reads an unread balance again on Rip, says so while it stays unread, and opens nothing until it is read", async () => {
@@ -525,7 +525,7 @@ it("closes the payment sheet when its Pack leaves the selection and keeps it clo
   catalogue = [pack, other];
   await mount();
   await click("Rip · $");
-  const sheet = "The selected token is unavailable in this wallet";
+  const sheet = "A $25 Pack is paid in USDC, or in BONK.";
   await wait(() => host.textContent.includes(sheet));
   for (const selected of [other, pack]) {
     window.history.replaceState(null, "", `/tokens/${mint}?pack=${selected.code}&session=${id}`);

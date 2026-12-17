@@ -11,7 +11,7 @@ const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const NFT = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin";
 
 /** A token account as `getTokenAccountsByOwner` with `jsonParsed` returns it. */
-const account = (mint: string, amount: bigint, decimals: number, state = "initialized") => ({
+const account = (mint: string, amount: bigint, decimals: number | string, state = "initialized") => ({
   pubkey: `acct-${mint.slice(0, 6)}-${state}`,
   account: {
     data: {
@@ -69,6 +69,7 @@ describe("the verdicts for Ana's wallet when she owes 20.20 USDC", () => {
   it("finds her 12.20 USDC short, R$ 68,20 at USDC's recorded R$5.59", async () => {
     const { report } = await anaReport();
     expect(report).toMatchObject({
+      incomplete: false,
       due: "20200000",
       usdcHeld: "8000000",
       short: "12200000",
@@ -299,4 +300,24 @@ it("excludes held tokens without authority before taking the mainnet top three",
       )
     ).tokens.map((t) => t.mint),
   ).toEqual([NFT]);
+});
+
+it("coerces string decimals for creator holdings but flags them in payment reads", async () => {
+  const rpc: Rpc = async (method, params) => ({
+    value:
+      method === "getBalance"
+        ? 0
+        : (params[1] as { programId: string }).programId === TOKEN
+          ? [account(MINTS.usdc, 3000000n, "6")]
+          : [],
+  });
+  const fake = coinGeckoFake();
+  const coingecko = createCoinGecko({ keys: { demo: "d" }, fetch: fake.fetch, now: () => RECORDED_AT });
+  const request = { wallet: ANA, currency: "usd", locale: "en-US" };
+  const creator = await readUnfilteredHoldings(request, { rpc, coingecko });
+  expect(creator.tokens).toMatchObject([
+    { mint: MINTS.usdc, valueUsd: 3 * (await coingecko.usdcPrice("usd")).usd },
+  ]);
+  const payment = await readVerdicts({ ...request, due: 25000000n }, { rpc, coingecko });
+  expect(payment).toMatchObject({ incomplete: true, usdcHeld: "0" });
 });

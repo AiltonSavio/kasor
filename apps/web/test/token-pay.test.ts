@@ -166,6 +166,7 @@ describe("the sheet's states", () => {
     currency: "usd",
     tokens: [token("sol", "can-pay"), token("thin", "thin-market"), token("xora", "cant-pay")],
     notListed: 0,
+    incomplete: false,
     attribution: ATTRIBUTION,
   };
   const quote = {
@@ -177,6 +178,20 @@ describe("the sheet's states", () => {
   } as const;
   const run = (...events: SheetEvent[]) => events.reduce(sheetReduce, INITIAL_SHEET);
   const listed = run({ type: "loaded", report });
+
+  it.each([
+    [" $$BRS ", "BRS"],
+    ["<bad>", "this token"],
+    ["B\u202eRS", "this token"],
+    ["$", "this token"],
+  ])("uses a plain ticker for an absent page token (%s)", (pageToken, ticker) => {
+    expect(run({ type: "loaded", report: { ...report, tokens: [] }, pageToken })).toEqual({
+      step: "no-funds",
+      ticker,
+      due: 25000000n,
+      held: 12800000n,
+    });
+  });
 
   it("opens on the wallet's tokens once their verdicts are read, or says why they can't be", () => {
     expect(INITIAL_SHEET).toEqual({ step: "loading" });

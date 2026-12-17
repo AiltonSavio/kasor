@@ -59,6 +59,7 @@ export function createVerdictsRoute(deps: {
         {
           wallet,
           due: BigInt(dueText),
+          mint: q.get("mint") ?? undefined,
           currency,
           locale: usableLocale(q.get("locale")),
           cover: q.get("cover") === "whole" ? "whole" : "gap",

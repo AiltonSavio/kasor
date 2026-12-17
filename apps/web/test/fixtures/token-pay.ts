@@ -40,6 +40,7 @@ export const BEN_REPORT: VerdictsReport = {
     token("XORA", "cant-pay", "Its market opened 20 hours ago: too new to trust its price.", { amount: "9950000000", decimals: 6 }),
   ],
   notListed: 0,
+  incomplete: false,
   attribution: ATTRIBUTION,
 };
 const report = BEN_REPORT;
@@ -63,6 +64,8 @@ const cantPay = report.tokens.map((t) => ({ ...t, verdict: "cant-pay" as const }
 
 /** The sheet in each of its states, for the tests and the fixture screens (`/dev/screens/token-pay-<state>`). */
 export const STATES: Record<string, SheetState> = {
+  "no-funds": { step: "no-funds", ticker: "BRS", due: 25_000_000n, held: 0n },
+  "short-usdc": { step: "no-funds", ticker: "BRS", due: 25_000_000n, held: 12_800_000n },
   loading: { step: "loading" },
   error: { step: "error", words: "Token prices can't be read right now. Try again in a minute." },
   list: { step: "list", report },

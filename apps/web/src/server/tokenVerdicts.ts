@@ -52,6 +52,8 @@ export type VerdictsReport = {
   currency: string;
   tokens: TokenVerdict[];
   notListed: number;
+  incomplete: boolean;
+  solReserved?: boolean;
   attribution: typeof ATTRIBUTION;
 };
 
@@ -63,7 +65,14 @@ async function readHoldings(
   wallet: string,
   rpc: Rpc,
   creator = false,
-): Promise<{ usdc: bigint; holdings: Holding[]; notListed: number }> {
+  mint?: string,
+): Promise<{
+  usdc: bigint;
+  holdings: Holding[];
+  notListed: number;
+  incomplete: boolean;
+  solReserved?: boolean;
+}> {
   const [balance, ...accounts] = await Promise.all([
     rpc("getBalance", [wallet, { commitment: "confirmed" }]),
     ...TOKEN_PROGRAMS.map((programId) =>
@@ -74,8 +83,10 @@ async function readHoldings(
       ]),
     ),
   ]);
-  if (creator && typeof obj(balance)?.value !== "number") throw new Error("Missing balance");
-  const lamports = BigInt(Number(obj(balance)?.value ?? 0));
+  const value = obj(balance)?.value;
+  if (typeof value !== "number" || (!creator && (!Number.isInteger(value) || value < 0)))
+    throw new Error("Missing balance");
+  const lamports = BigInt(value);
   const byMint = new Map<string, { decimals: number; free: bigint; locked: bigint }>([
     [
       WSOL_MINT,
@@ -86,20 +97,41 @@ async function readHoldings(
       },
     ],
   ]);
+  let incomplete = false;
   for (const list of accounts) {
     const entries = obj(list)?.value;
-    if (creator && !Array.isArray(entries)) throw new Error("Missing token accounts");
-    for (const entry of Array.isArray(entries) ? entries : []) {
+    if (!Array.isArray(entries)) throw new Error("Missing token accounts");
+    for (const entry of entries) {
       const info = obj(obj(obj(obj(obj(entry)?.account)?.data)?.parsed)?.info);
       const tokenAmount = obj(info?.tokenAmount);
       if (typeof info?.mint !== "string" || typeof tokenAmount?.amount !== "string") {
         if (creator) throw new Error("Missing token balance");
+        incomplete = true;
         continue;
       }
-      const amount = BigInt(tokenAmount.amount);
-      const decimals = Number(tokenAmount.decimals);
-      if (creator && (!Number.isInteger(decimals) || decimals < 0)) throw new Error("Missing token decimals");
-      if (amount === 0n || (!creator && !(decimals > 0))) continue;
+      let amount: bigint;
+      let decimals: number;
+      if (creator) {
+        amount = BigInt(tokenAmount.amount);
+        decimals = Number(tokenAmount.decimals);
+        if (!Number.isInteger(decimals) || decimals < 0) throw new Error("Missing token decimals");
+      } else {
+        const places = tokenAmount.decimals;
+        if (
+          !info.mint ||
+          !/^\d+$/.test(tokenAmount.amount) ||
+          typeof places !== "number" ||
+          !Number.isInteger(places) ||
+          places < 0 ||
+          places > 255
+        ) {
+          incomplete = true;
+          continue;
+        }
+        amount = BigInt(tokenAmount.amount);
+        decimals = places;
+      }
+      if (amount === 0n || (!creator && decimals === 0 && info.mint !== mint)) continue;
       const held = byMint.get(info.mint) ?? { decimals, free: 0n, locked: 0n };
       if (info.state === "frozen") held.locked += amount;
       else held.free += amount;
@@ -107,7 +139,7 @@ async function readHoldings(
     }
   }
   const usdc = byMint.get(USDC)?.free ?? 0n;
-  if (!creator) byMint.delete(USDC);
+  if (!creator && mint !== USDC) byMint.delete(USDC);
   const held = [...byMint]
     .map(([mint, h]) => ({
       mint,
@@ -116,8 +148,16 @@ async function readHoldings(
       amount: creator ? h.free + h.locked : h.free || h.locked,
     }))
     .filter((h) => h.amount > 0n);
-  if (creator) return { usdc, holdings: held, notListed: 0 };
-  return { usdc, holdings: held.slice(0, MAX_TOKENS), notListed: Math.max(0, held.length - MAX_TOKENS) };
+  if (creator) return { usdc, holdings: held, notListed: 0, incomplete: false };
+  const preferred = held.findIndex((h) => h.mint === mint);
+  if (preferred > 0) held.unshift(...held.splice(preferred, 1));
+  return {
+    usdc,
+    holdings: held.slice(0, MAX_TOKENS),
+    incomplete,
+    notListed: Math.max(0, held.length - MAX_TOKENS),
+    solReserved: mint === WSOL_MINT && lamports > 0n && lamports <= SOL_KEPT_LAMPORTS && preferred < 0,
+  };
 }
 
 const shortMint = (mint: string) => `${mint.slice(0, 4)}…${mint.slice(-4)}`;
@@ -125,12 +165,19 @@ const ORDER: Record<VerdictKind, number> = { "can-pay": 0, "thin-market": 1, "ca
 
 export async function readVerdicts(
   /** `cover: "whole"`: the token pays everything due, whatever USDC the wallet holds (a Pack Split seat). */
-  request: { wallet: string; due: bigint; currency: string; locale: string; cover?: "gap" | "whole" },
+  request: {
+    wallet: string;
+    due: bigint;
+    currency: string;
+    locale: string;
+    mint?: string;
+    cover?: "gap" | "whole";
+  },
   deps: { coingecko: CoinGecko; rpc: Rpc; now?: () => number },
 ): Promise<VerdictsReport> {
   const now = (deps.now ?? Date.now)();
-  const [{ usdc, holdings, notListed }, price] = await Promise.all([
-    readHoldings(request.wallet, deps.rpc),
+  const [{ usdc, holdings, notListed, incomplete, solReserved }, price] = await Promise.all([
+    readHoldings(request.wallet, deps.rpc, false, request.mint),
     deps.coingecko.usdcPrice(request.currency),
   ]);
   const money = localMoney({ ...request, usdcUsd: price.usd, usdcLocal: price.local });
@@ -147,6 +194,8 @@ export async function readVerdicts(
     heldLocal: money(usdOf(usdc)),
     currency: request.currency,
     notListed,
+    incomplete,
+    ...(solReserved ? { solReserved } : {}),
     attribution: ATTRIBUTION,
   };
   if (short === 0n) return { ...report, tokens: [] };
@@ -156,8 +205,10 @@ export async function readVerdicts(
     (h): VerdictInput => ({ ...h, market: markets.get(h.mint), gapUsd, now, money }),
   );
 
+  // A requested holding can be shown even when it cannot be a swap input.
+  const excluded = (input: VerdictInput) => input.decimals === 0 || input.mint === USDC;
   const toCheck = inputs
-    .filter(needsSafetyRead)
+    .filter((input) => !excluded(input) && needsSafetyRead(input))
     .map((input) => ({ input, valueUsd: verdictFor({ ...input, safety: "skipped" }).valueUsd }))
     .sort((a, b) => b.valueUsd - a.valueUsd);
   const checks = new Map<string, SafetyCheck>();
@@ -174,7 +225,18 @@ export async function readVerdicts(
 
   const tokens = inputs
     .map((input) => {
-      const v = verdictFor({ ...input, safety: checks.get(input.mint) });
+      const v = excluded(input)
+        ? {
+            kind: "cant-pay" as const,
+            reason:
+              input.mint === USDC
+                ? "There isn't enough USDC in this wallet to pay for the Pack."
+                : "This token can't be used to pay for the Pack.",
+            valueUsd: input.market
+              ? (Number(input.amount) / 10 ** input.decimals) * input.market.priceUsd
+              : 0,
+          }
+        : verdictFor({ ...input, safety: checks.get(input.mint) });
 
       return {
         mint: input.mint,
