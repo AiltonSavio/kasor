@@ -99,7 +99,7 @@ export function openSocial({
   const clock = (at: number) => Number(advance.get(at)?.time_floor);
   tx(() => {
     const started = clock(now);
-    db.prepare(`UPDATE recorder SET started=?,start_cursor=CASE WHEN caught_up=0 THEN start_cursor END,
+    db.prepare(`UPDATE recorder SET started=?,
       last_queued=CASE WHEN caught_up=0 THEN last_queued END,caught_up=0`).run(started);
     db.prepare("INSERT OR IGNORE INTO starts VALUES (?)").run(started);
     db.prepare("UPDATE pulls SET catchup=? WHERE sequence IS NULL AND catchup IS NULL AND delivered<?").run(
@@ -154,17 +154,21 @@ export function openSocial({
       });
     },
     clock,
-    startup(target: number, reset: boolean) {
-      if (reset) db.prepare("UPDATE recorder SET caught_up=0,last_queued=NULL,start_cursor=?").run(target);
-      else db.prepare("UPDATE recorder SET start_cursor=? WHERE start_cursor IS NULL").run(target);
+    startup(target: number) {
+      db.prepare(`UPDATE recorder SET caught_up=0,
+        start_cursor=CASE WHEN cursor<start_cursor AND start_cursor<=$target THEN start_cursor ELSE $target END,
+        last_queued=CASE WHEN cursor=$target THEN last_queued END`).run({ $target: target });
     },
+    // No community can judge until the interrupted sweep is finished and every delivery
+    // through the saved startup event has had its first lookup.
     finishScan() {
       const progress = state();
       if (
         progress.caught_up ||
         !progress.backfill_complete ||
         progress.sweep_end !== null ||
-        progress.cursor < (progress.start_cursor ?? 0)
+        progress.start_cursor === null ||
+        progress.cursor < progress.start_cursor
       )
         return;
       const last =
@@ -322,7 +326,7 @@ export function openSocial({
     },
     judge(at: number, alert?: (event: string, detail: Record<string, unknown>) => void, turn?: number) {
       tx(() => {
-        if (state().backfill_complete) judgeReady(db, clock(at), alert, turn);
+        if (state().caught_up) judgeReady(db, clock(at), alert, turn);
       });
     },
     list(mint: string, before: [number, string], displayName = "") {

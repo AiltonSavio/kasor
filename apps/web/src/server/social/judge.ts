@@ -13,7 +13,7 @@ function blockersForPull() {
       AND ((facts_at IS NULL AND cutoff>$now) OR judge_retry>$turn)
   ) AS earlier
   WHERE earlier.mint=p.mint AND (earlier.delivered,earlier.purchase)<(p.delivered,p.purchase)
-    AND earlier.seen>$since`;
+    AND earlier.seen>$since AND p.seen>$since`;
 }
 
 export function judgeReady(

@@ -40,7 +40,8 @@ through the checkout's purchase binding, and writes the Pull. A purchase whose b
 A purchase can hold up only a later Pull of the same community, in delivery time order with ties broken by
 purchase id, and only until 24 hours after the recorder first saw the purchase. That same instant stays with
 the purchase through a missing binding, a wait for Card facts and a failed judgment, so changing the reason
-for waiting never starts another day.
+for waiting never starts another day. A Pull also stops waiting for any earlier purchase 24 hours after
+the recorder first saw the waiting Pull.
 
 Each turn leaves room for overdue purchase retries. Of four Card reads, one place goes to a live retry and
 one to the oldest catch-up Pull due for a read. Retries go in order of when they fell due. Fresh reads and
@@ -88,10 +89,10 @@ many Packs to be first is otherwise allowed: a First is a purchase record, not a
 part.
 
 **Catch-up.** The recorder keeps the latest time it has seen and uses that time if the clock goes backwards.
-Each start is recorded separately from the original backfill boundary. The recorder saves the event it must
-reach and the last queued purchase that still needs its first lookup. A restart resumes that work without
-moving the finish farther away. If the recorder stopped partway through a reconciliation sweep, it finishes
-the sweep before judging, since an earlier delivery can be on the last page.
+Each start is recorded separately from the original backfill boundary. At startup the recorder saves the
+latest purchase event, keeping the earlier target if it has yet to reach it. No community starts judging
+until the recorder has finished any interrupted sweep and looked up every delivery through that event.
+A delivery can come in after the sweep has already passed its purchase.
 
 A Pull delivered before a start and still unjudged belongs to the first such start. Subject to the same 24-hour limit,
 these Pulls go before live Pulls in their community, in delivery time order with ties broken by purchase id. If Ben's Card record comes

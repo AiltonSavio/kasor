@@ -739,6 +739,7 @@ it("reserves round numbers for their exact sequence and guards every headline", 
   if (!p || !s) throw Error("Missing delivery");
   const store = x.store();
   store.enqueue([], { ...store.state(), backfill_complete: 1 }, x.w.now);
+  store.finishScan();
   store.batch(() => {
     for (let i = 1; i <= 2000; i++) {
       const key = String(i);
@@ -929,6 +930,7 @@ it("reserves overdue pending retries and old facts under continuous live deliver
   const store = x.store();
   store.enqueue(["retry"], { ...store.state(), backfill_complete: 1 }, T0);
   store.defer("retry", T0, false);
+  store.finishScan();
   store.record(p, s, BEN, T0);
   for (let i = 1; i <= 59; i++) {
     const at = T0 + i * 30000;
@@ -1342,12 +1344,13 @@ it("persists the last purchase requiring a lookup through a growing queue", asyn
   expect(feedOf(x)[0].sequence).toBe(1);
 });
 
-it("gives Cal a turn after one day even when Ana and Ben both fail judgment", async () => {
+it.each([0, 2000])("gives Cal a turn after his own day when Ben is seen %i ms later", async (delay) => {
   const x = world();
   x.owner.mockReturnValue(null);
   const ana = await x.rip(T0 - 3, FROG);
-  const ben = await x.rip(T0 - 2, FROG, false, BEN);
   const cal = await x.rip(T0 - 1, FROG);
+  if (delay) padPurchases(x, 498);
+  const ben = await x.rip(T0 - 2, FROG, false, BEN);
   const prepare = DatabaseSync.prototype.prepare;
   const fault = vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function (
     this: DatabaseSync,
@@ -1361,8 +1364,12 @@ it("gives Cal a turn after one day even when Ana and Ben both fail judgment", as
   });
   try {
     await x.tick();
+    if (delay) {
+      x.w.now += delay;
+      await x.tick();
+    }
     expect(feedOf(x).map((p) => p.sequence)).toEqual([null, null, null]);
-    x.w.now += 86399999;
+    x.w.now = T0 + 86399999;
     await x.tick();
     expect(feedOf(x).map((p) => p.sequence)).toEqual([null, null, null]);
     x.w.now++;
@@ -1371,10 +1378,14 @@ it("gives Cal a turn after one day even when Ana and Ben both fail judgment", as
   } finally {
     fault.mockRestore();
   }
+  if (delay) {
+    x.w.now += delay;
+    await x.tick();
+  }
   const db = snapshot(x);
   expect(db.prepare("SELECT purchase FROM firsts WHERE rule='pack'").get()?.purchase).toBe(cal.id);
   expect(db.prepare("SELECT purchase,seen FROM exclusions ORDER BY purchase").all()).toEqual(
-    [ana.id, ben.id].sort().map((purchase) => ({ purchase, seen: T0 })),
+    [ana.id, ben.id].sort().map((purchase) => ({ purchase, seen: T0 + (purchase === ben.id ? delay : 0) })),
   );
 });
 
@@ -1399,9 +1410,7 @@ it("finishes the interrupted hourly sweep before judging row 1 ahead of row 1001
   x.owner.mockReturnValue(null);
   await x.tick();
   const ben = await x.rip(T0 - 1, FROG, false, BEN);
-  x.purchases.unsafeExec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<999)
- INSERT INTO purchases(id,network,wallet,created_at,hold,payment,signed_tx,signature,memo,updated_at,cause)
- SELECT n,'devnet','buyer',1,'void','paid','signed',n,n,1,'adopted' FROM seq;`);
+  padPurchases(x, 999);
   const ana = await x.rip(T0 - 2, FROG);
   x.w.now += 3600000;
   x.card.mockResolvedValueOnce(null);
@@ -1440,4 +1449,60 @@ it("keeps a failed catch-up judgment aside until the next turn even if another r
   expect(feedOf(x).map((p) => p.sequence)).toEqual([null, null]);
   await x.tick();
   expect(feedOf(x).map((p) => p.sequence)).toEqual([2, 1]);
+});
+
+function padPurchases(x: World, count: number) {
+  x.purchases.unsafeExec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<${count})
+ INSERT INTO purchases(id,network,wallet,created_at,hold,payment,signed_tx,signature,memo,updated_at,cause)
+ SELECT n,'devnet','buyer',1,'void','paid','signed',n,n,1,'adopted' FROM seq;`);
+}
+
+it("drains deliveries behind the initial sweep on restart before awarding the first Pack", async () => {
+  const x = world();
+  x.owner.mockReturnValue(null);
+  const deliver = x.purchases.deliver;
+  const delayed = vi.spyOn(x.purchases, "deliver").mockReturnValue(true);
+  const ana = await x.rip(T0 - 2, FROG);
+  padPurchases(x, 499);
+  const ben = await x.rip(T0 - 1, FROG, false, BEN);
+  await x.tick();
+  expect(x.store().state()).toMatchObject({ watermark: 500, sweep_end: 501 });
+  const calls = delayed.mock.calls.slice();
+  delayed.mockRestore();
+  for (const args of calls) expect(deliver(...args)).toBe(true);
+  const target = x.purchases.lastEvent();
+  x.restart();
+  await x.tick();
+  expect(x.store().state().sweep_end).toBeNull();
+  expect(feedOf(x)[0].sequence).toBeNull();
+  expect(x.store().state().start_cursor).toBe(target);
+  x.store().judge(x.w.now);
+  expect(feedOf(x)[0].sequence).toBeNull();
+  await x.rip(++x.w.now, FROG);
+  x.restart();
+  expect(x.store().state().start_cursor).toBe(target);
+  await x.tick();
+  const db = snapshot(x);
+  expect(db.prepare("SELECT purchase FROM pulls ORDER BY sequence LIMIT 2").all()).toEqual([
+    { purchase: ana.id },
+    { purchase: ben.id },
+  ]);
+  expect(db.prepare("SELECT purchase FROM firsts WHERE rule='pack'").get()?.purchase).toBe(ana.id);
+});
+
+it("closes the judgment gate again when the purchase cursor rolls back during a run", async () => {
+  const x = world();
+  await x.rip(T0);
+  await x.tick();
+  expect(x.store().state().caught_up).toBe(1);
+  const restored = x.store().state().cursor - 1;
+  vi.spyOn(x.purchases, "lastEvent").mockReturnValue(restored);
+  vi.spyOn(x.purchases, "deliveredIds").mockReturnValueOnce({
+    ids: [],
+    after: 500,
+    until: 501,
+    cursor: restored,
+  });
+  await x.tick();
+  expect(x.store().state()).toMatchObject({ caught_up: 0, start_cursor: restored, sweep_end: 501 });
 });
