@@ -35,6 +35,7 @@ it("draws the credit only on the screens that are about a token's market data", 
     "components/tokens/MintStore.tsx",
     "components/tokens/TokenFindView.tsx",
     "components/tokens/TokenPacksView.tsx",
+    "components/tokens/TokenScreens.tsx",
   ]);
 });
 

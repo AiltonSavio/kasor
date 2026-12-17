@@ -15,6 +15,13 @@ export const TERMS_RISKS_ID = "risks";
 export const TERMS_RISKS = `${TERMS}#${TERMS_RISKS_ID}`;
 export const packPath = (code: string) => `/packs/${encodeURIComponent(code)}`;
 export const TOKENS = "/tokens";
+/** One page of Kasor's list of tokens in one order: the first page of the default order is the list's own address. */
+export function tokensPath(sort: "hot" | "new" | "volume", page: number) {
+  const query = new URLSearchParams();
+  if (sort !== "hot") query.set("sort", sort);
+  if (page > 1) query.set("page", String(page));
+  return query.size ? `${TOKENS}?${query}` : TOKENS;
+}
 /** A token's own address: its full mint, so a copied link names the same token whatever its ticker. */
 export function mintPath(
   mint: string,

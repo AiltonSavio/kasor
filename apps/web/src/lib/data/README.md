@@ -19,7 +19,8 @@ stays a plain async function so the server and tests can call it too.
   `["split-prices", code]`, `["splits", code, "filling"]`, `["split", address]`,
   `["attestor-capabilities"]`, `["loan-limits"]`, `["coins", "trending"]`, one coin's
   `["coin", mint, "range"]`, a token's Packs `["token", mint, "packs"]`, a token's price line
-  `["token", mint, "ticker"]` and the tokens found by name `["token-find", words]` (case preserved for pasted mints),
+  `["token", mint, "ticker"]` and the tokens found by name `["token-find", words]` (case preserved for pasted mints), the tokens whose owner claimed a
+  page `["tokens", "claimed"]`,
   one token checkout `["token-checkout", id]` and the colour a token's page takes from its logo
   `["token-logo-accent", image]` (keyed by the logo's address, not the mint: it is read from the picture, in the
   browser only).

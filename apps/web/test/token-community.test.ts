@@ -628,3 +628,151 @@ it("tells an owner what Kasor still owes them: their share by the operator's rec
   expect(await read(address(ben))).toEqual({ pages: [], paid: "125000", owed: "250000" });
   expect(await read(address(ana))).toEqual({ pages: [], paid: "0", owed: "0" });
 });
+
+it("lists every published token with its Packs, its Packs this week, volume, the owner's share and when it was claimed", async () => {
+  // Ben claims Frogs on December 12 and a second token an hour later. Ana rips a $25 Pack from Frogs that day and one
+  // nine days later; the second token sells nothing.
+  const { service, act, store, now, delivered, reserved, advance, blocked } = fixture();
+  const frogs = await (await act({ action: "publish", draft })).json();
+  advance();
+  const quiet = await (await act({ action: "publish", draft: { ...draft, mint: address(ben) } })).json();
+  const DAY = 86_400_000;
+  for (const [purchase, at] of [
+    ["first", now],
+    ["later", now + 9 * DAY],
+  ] as const) {
+    const s = store.openPublic(
+      {
+        id: purchase,
+        wallet: address(ana),
+        destination: draft.mint,
+        packs: draft.packs,
+        secretHash: "hash",
+        source: "page",
+        page: { id: frogs.id, revision: frogs.revision },
+      },
+      at,
+    );
+    store.bind(s, purchase, { packFeeBps: 200, owner: address(ben) }, at);
+    reserved.set(purchase, at);
+    delivered.add(purchase);
+  }
+  advance(10 * DAY);
+  // An edit republished later keeps the day the token was claimed.
+  await act({
+    action: "publish",
+    id: frogs.id,
+    revision: frogs.revision,
+    draft: { ...draft, title: "Frogs 2" },
+  });
+  const list = async () =>
+    (await service.handle(new Request("https://kasor.test/api/checkout/pages?claimed=1"))).json();
+  const { tokens } = await list();
+  expect(tokens).toEqual([
+    {
+      mint: draft.mint,
+      claimed: true,
+      claimedAt: now,
+      packs: 2,
+      recentPacks: 1,
+      volume: "50000000",
+      earned: "250000",
+    },
+    {
+      mint: address(ben),
+      claimed: true,
+      claimedAt: now + 3_600_000,
+      packs: 0,
+      recentPacks: 0,
+      volume: "0",
+      earned: "0",
+    },
+  ]);
+  // The same figures Ben reads for his own pages.
+  const own = await (
+    await service.handle(new Request(`https://kasor.test/api/checkout/pages?publishedBy=${address(ben)}`))
+  ).json();
+  for (const token of tokens) {
+    const { stats } = own.pages.find((p: { mint: string }) => p.mint === token.mint);
+    expect({ packs: token.packs, volume: token.volume, earned: token.earned }).toEqual({
+      packs: stats.packs,
+      volume: stats.volume,
+      earned: stats.earned,
+    });
+  }
+  await act({ action: "unpublish", id: quiet.id, revision: quiet.revision });
+  blocked.add(frogs.id);
+  advance(30_000);
+  expect(await list()).toEqual({ tokens: [] });
+  expect(
+    (await service.handle(new Request("https://kasor.test/api/checkout/pages?claimed=1&mint=x"))).status,
+  ).toBe(400);
+});
+
+it("answers the claimed tokens from a copy kept half a minute, however often it is asked", async () => {
+  const { service, act, advance } = fixture();
+  await act({ action: "publish", draft });
+  const list = async () =>
+    (await (await service.handle(new Request("https://kasor.test/api/checkout/pages?claimed=1"))).json())
+      .tokens.length;
+  expect(await list()).toBe(1);
+  await act({ action: "publish", draft: { ...draft, mint: address(ben) } });
+  expect(await list()).toBe(1);
+  advance(30_000);
+  expect(await list()).toBe(2);
+});
+
+it("gives a page live before Kasor kept the claim time no claim date, even when it is republished", async () => {
+  const { service, act, advance, file } = fixture();
+  const page = await (await act({ action: "publish", draft })).json();
+  new DatabaseSync(file).exec("UPDATE pages SET live=json_remove(live,'$.publishedAt')");
+  advance();
+  await act({
+    action: "publish",
+    id: page.id,
+    revision: page.revision,
+    draft: { ...draft, title: "Frogs 2" },
+  });
+  const { tokens } = await (
+    await service.handle(new Request("https://kasor.test/api/checkout/pages?claimed=1"))
+  ).json();
+  expect(tokens[0]).not.toHaveProperty("claimedAt");
+});
+
+it("lists a token ripped from its unclaimed page by its own Packs and volume, with no owner, and drops it once claimed", async () => {
+  // Ana rips two $25 Packs for Ben's token before anyone claims its page, one of them nine days ago.
+  const { service, act, store, now, delivered, reserved, advance } = fixture();
+  const DAY = 86_400_000;
+  advance(10 * DAY);
+  for (const [purchase, at] of [
+    ["old", now],
+    ["new", now + 9 * DAY],
+    ["usdc", now + 9 * DAY],
+  ] as const) {
+    const s = store.openPublic(
+      {
+        id: purchase,
+        wallet: address(ana),
+        destination: purchase === "usdc" ? null : address(ben),
+        packs: draft.packs,
+        secretHash: "hash",
+        source: "direct",
+      },
+      at,
+    );
+    store.bind(s, purchase, null, at);
+    reserved.set(purchase, at);
+    delivered.add(purchase);
+  }
+  const list = async () =>
+    (await (await service.handle(new Request("https://kasor.test/api/checkout/pages?claimed=1"))).json())
+      .tokens;
+  expect(await list()).toEqual([
+    { mint: address(ben), claimed: false, packs: 2, recentPacks: 1, volume: "50000000" },
+  ]);
+  await act({ action: "publish", draft: { ...draft, mint: address(ben) } });
+  advance(30_000);
+  expect(await list()).toEqual([
+    expect.objectContaining({ mint: address(ben), claimed: true, packs: 0, earned: "0" }),
+  ]);
+});

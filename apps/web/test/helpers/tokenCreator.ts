@@ -40,6 +40,8 @@ function fixture(
   const reserved = new Map<string, number>();
   /** Each owner's whole share by the operator's record, in USDC base units. */
   const earned = new Map<string, bigint>();
+  /** Pages, owners and mints the operator switched off. */
+  const blocked = new Set<string>();
   const file = join(dir, crypto.randomUUID());
   const service = openCommunity({
     lending,
@@ -49,6 +51,7 @@ function fixture(
     network: rpc ? "mainnet" : "devnet",
     now: () => now,
     store,
+    blocked: () => [...blocked],
     delivered: (id) =>
       delivered.has(id) ? { price: 25000000n, createdAt: reserved.get(id) ?? now } : undefined,
     earnedBy: async (owner) => earned.get(owner) ?? 0n,
@@ -79,14 +82,15 @@ function fixture(
     signed,
     act: async (input: object, who = ben) => post(await signed(input, who)),
     service,
-    advance: () => {
-      now += 3600000;
+    advance: (ms = 3600000) => {
+      now += ms;
     },
     store,
     now,
     delivered,
     reserved,
     earned,
+    blocked,
   };
 }
 

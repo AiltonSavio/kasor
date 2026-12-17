@@ -25,7 +25,7 @@ describe("what a page hides", () => {
 
 describe("where perps trades are offered", () => {
   it("the navigation has no Predictions destination", () => {
-    expect(navItems("/").map((i) => i.label)).toEqual(["Packs", "Your Cards", "Your communities"]);
+    expect(navItems("/").map((i) => i.label)).toEqual(["Packs", "Tokens", "Your Cards", "Your communities"]);
   });
 
   it("the footer links neither the screen nor its story", () => {

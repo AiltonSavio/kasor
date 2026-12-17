@@ -1,0 +1,507 @@
+{
+ "url": "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&category=solana-meme-coins&order=market_cap_desc&per_page=50&page=1",
+ "recordedAt": "2026-12-17T04:16:29.234Z",
+ "status": 200,
+ "body": [
+  {
+   "id": "official-trump",
+   "symbol": "trump",
+   "name": "Official Trump",
+   "image": "https://coin-images.coingecko.com/coins/images/53746/large/trump.png?1737171561",
+   "current_price": 0.809974,
+   "market_cap": 278539510,
+   "market_cap_rank": 119,
+   "fully_diluted_valuation": 810018614
+  },
+  {
+   "id": "pudgy-penguins",
+   "symbol": "pengu",
+   "name": "Pudgy Penguins",
+   "image": "https://coin-images.coingecko.com/coins/images/52622/large/PUDGY_PENGUINS_PENGU_PFP.png?1733809110",
+   "current_price": 0.00320574,
+   "market_cap": 201515691,
+   "market_cap_rank": 135,
+   "fully_diluted_valuation": 245955202
+  },
+  {
+   "id": "bonk",
+   "symbol": "bonk",
+   "name": "Bonk",
+   "image": "https://coin-images.coingecko.com/coins/images/28600/large/bonk.jpg?1696527587",
+   "current_price": 0.00000185,
+   "market_cap": 163180415,
+   "market_cap_rank": 160,
+   "fully_diluted_valuation": 163180415
+  },
+  {
+   "id": "dogwifcoin",
+   "symbol": "wif",
+   "name": "dogwifhat",
+   "image": "https://coin-images.coingecko.com/coins/images/33566/large/dogwifhat.jpg?1702499428",
+   "current_price": 0.105378,
+   "market_cap": 105263700,
+   "market_cap_rank": 221,
+   "fully_diluted_valuation": 105263700
+  },
+  {
+   "id": "useless-3",
+   "symbol": "useless",
+   "name": "Useless Coin",
+   "image": "https://coin-images.coingecko.com/coins/images/55684/large/coingeckoupdate.png?1755203747",
+   "current_price": 0.087464,
+   "market_cap": 87458010,
+   "market_cap_rank": 246,
+   "fully_diluted_valuation": 87458010
+  },
+  {
+   "id": "fartcoin",
+   "symbol": "fartcoin",
+   "name": "Fartcoin",
+   "image": "https://coin-images.coingecko.com/coins/images/50891/large/fart.jpg?1729503972",
+   "current_price": 0.067058,
+   "market_cap": 67055563,
+   "market_cap_rank": 296,
+   "fully_diluted_valuation": 67055563
+  },
+  {
+   "id": "dog-go-to-the-moon-rune",
+   "symbol": "dog",
+   "name": "Dog (Bitcoin)",
+   "image": "https://coin-images.coingecko.com/coins/images/37352/large/DOGGOTOTHEMOON.png?1714096969",
+   "current_price": 0.00059448,
+   "market_cap": 59404910,
+   "market_cap_rank": 327,
+   "fully_diluted_valuation": 59404910
+  },
+  {
+   "id": "comedian",
+   "symbol": "ban",
+   "name": "Comedian",
+   "image": "https://coin-images.coingecko.com/coins/images/51100/large/ban.jpg?1730085215",
+   "current_price": 0.04696722,
+   "market_cap": 46953297,
+   "market_cap_rank": 385,
+   "fully_diluted_valuation": 46953297
+  },
+  {
+   "id": "melania-meme",
+   "symbol": "melania",
+   "name": "Melania Meme",
+   "image": "https://coin-images.coingecko.com/coins/images/53775/large/melania-meme.png?1737329885",
+   "current_price": 0.04339341,
+   "market_cap": 43384025,
+   "market_cap_rank": 410,
+   "fully_diluted_valuation": 43384025
+  },
+  {
+   "id": "baby-doge-coin",
+   "symbol": "babydoge",
+   "name": "Baby Doge Coin",
+   "image": "https://coin-images.coingecko.com/coins/images/16125/large/babydoge.jpg?1696515731",
+   "current_price": 2.10682e-10,
+   "market_cap": 38909055,
+   "market_cap_rank": 429,
+   "fully_diluted_valuation": 88514762
+  },
+  {
+   "id": "book-of-meme",
+   "symbol": "bome",
+   "name": "BOOK OF MEME",
+   "image": "https://coin-images.coingecko.com/coins/images/36071/large/bome.png?1710407255",
+   "current_price": 0.00041944,
+   "market_cap": 28941022,
+   "market_cap_rank": 528,
+   "fully_diluted_valuation": 28941022
+  },
+  {
+   "id": "popcat",
+   "symbol": "popcat",
+   "name": "Popcat",
+   "image": "https://coin-images.coingecko.com/coins/images/33760/large/image.jpg?1702964227",
+   "current_price": 0.02358956,
+   "market_cap": 23112783,
+   "market_cap_rank": 631,
+   "fully_diluted_valuation": 23112783
+  },
+  {
+   "id": "moo-deng",
+   "symbol": "moodeng",
+   "name": "Moo Deng",
+   "image": "https://coin-images.coingecko.com/coins/images/50264/large/MOODENG.jpg?1726726975",
+   "current_price": 0.02301779,
+   "market_cap": 22778594,
+   "market_cap_rank": 637,
+   "fully_diluted_valuation": 22778594
+  },
+  {
+   "id": "cat-in-a-dogs-world",
+   "symbol": "mew",
+   "name": "cat in a dogs world",
+   "image": "https://coin-images.coingecko.com/coins/images/36440/large/MEW.png?1711442286",
+   "current_price": 0.00025139,
+   "market_cap": 22340936,
+   "market_cap_rank": 653,
+   "fully_diluted_valuation": 22340936
+  },
+  {
+   "id": "zerebro",
+   "symbol": "zerebro",
+   "name": "Zerebro",
+   "image": "https://coin-images.coingecko.com/coins/images/51289/large/zerebro_2.png?1730588883",
+   "current_price": 0.02215337,
+   "market_cap": 22151031,
+   "market_cap_rank": 656,
+   "fully_diluted_valuation": 22151031
+  },
+  {
+   "id": "moonbirds",
+   "symbol": "birb",
+   "name": "Moonbirds",
+   "image": "https://coin-images.coingecko.com/coins/images/69732/large/birb-logo.jpg?1759413928",
+   "current_price": 0.071787,
+   "market_cap": 20460131,
+   "market_cap_rank": 678,
+   "fully_diluted_valuation": 71789933
+  },
+  {
+   "id": "neet",
+   "symbol": "neet",
+   "name": "Not in Employment, Education, or Training",
+   "image": "https://coin-images.coingecko.com/coins/images/55411/large/neet.jpg?1745850587",
+   "current_price": 0.01996191,
+   "market_cap": 19957327,
+   "market_cap_rank": 694,
+   "fully_diluted_valuation": 19957327
+  },
+  {
+   "id": "troll-2",
+   "symbol": "troll",
+   "name": "TROLL",
+   "image": "https://coin-images.coingecko.com/coins/images/55282/large/Untitled_design.png?1777015928",
+   "current_price": 0.01789993,
+   "market_cap": 17884602,
+   "market_cap_rank": 738,
+   "fully_diluted_valuation": 17884602
+  },
+  {
+   "id": "jobcoin-2",
+   "symbol": "jobcoin",
+   "name": "JOBCOIN",
+   "image": "https://coin-images.coingecko.com/coins/images/55399/large/jobcoin-icon-1500.png?1796777978",
+   "current_price": 0.01276062,
+   "market_cap": 12988640,
+   "market_cap_rank": 885,
+   "fully_diluted_valuation": 12988640
+  },
+  {
+   "id": "anonymous-cat",
+   "symbol": "zcat",
+   "name": "Anonymous Cat",
+   "image": "https://coin-images.coingecko.com/coins/images/102176753/large/zcat.webp?1788637007",
+   "current_price": 0.01192942,
+   "market_cap": 11509191,
+   "market_cap_rank": 948,
+   "fully_diluted_valuation": 11509191
+  },
+  {
+   "id": "gigachad-2",
+   "symbol": "giga",
+   "name": "Gigachad",
+   "image": "https://coin-images.coingecko.com/coins/images/34755/large/IMG_0015.png?1705957165",
+   "current_price": 0.001175,
+   "market_cap": 11284353,
+   "market_cap_rank": 959,
+   "fully_diluted_valuation": 11284353
+  },
+  {
+   "id": "super-inu-2",
+   "symbol": "si",
+   "name": "Super Inu",
+   "image": "https://coin-images.coingecko.com/coins/images/102178943/large/q628w8jis4oj4kojo982rwo68rje.?1790746669",
+   "current_price": 0.01135244,
+   "market_cap": 11283265,
+   "market_cap_rank": 956,
+   "fully_diluted_valuation": 11283265
+  },
+  {
+   "id": "catwifhat-2",
+   "symbol": "$cwif",
+   "name": "catwifhat",
+   "image": "https://coin-images.coingecko.com/coins/images/35267/large/download_%283%29.png?1708021220",
+   "current_price": 1.059e-8,
+   "market_cap": 10589743,
+   "market_cap_rank": 986,
+   "fully_diluted_valuation": 10589743
+  },
+  {
+   "id": "tdccp",
+   "symbol": "tdccp",
+   "name": "TDCCP",
+   "image": "https://coin-images.coingecko.com/coins/images/55581/large/tdccp-logo.jpg?1746787823",
+   "current_price": 0.01639039,
+   "market_cap": 10490113,
+   "market_cap_rank": 993,
+   "fully_diluted_valuation": 10490113
+  },
+  {
+   "id": "peanut-the-squirrel",
+   "symbol": "pnut",
+   "name": "Peanut the Squirrel",
+   "image": "https://coin-images.coingecko.com/coins/images/51301/large/Peanut_the_Squirrel.png?1734941241",
+   "current_price": 0.01030248,
+   "market_cap": 10247485,
+   "market_cap_rank": 1006,
+   "fully_diluted_valuation": 10247485
+  },
+  {
+   "id": "theros",
+   "symbol": "theros",
+   "name": "Theros",
+   "image": "https://coin-images.coingecko.com/coins/images/102172193/large/theros.png?1772081894",
+   "current_price": 0.119519,
+   "market_cap": 10166801,
+   "market_cap_rank": 1016,
+   "fully_diluted_valuation": 24613948
+  },
+  {
+   "id": "goatseus-maximus",
+   "symbol": "goat",
+   "name": "Goatseus Maximus",
+   "image": "https://coin-images.coingecko.com/coins/images/50717/large/GOAT_LOGO_NEW.jpg?1731292759",
+   "current_price": 0.00955843,
+   "market_cap": 9558766,
+   "market_cap_rank": 1056,
+   "fully_diluted_valuation": 9558766
+  },
+  {
+   "id": "pippin",
+   "symbol": "pippin",
+   "name": "pippin",
+   "image": "https://coin-images.coingecko.com/coins/images/51589/large/pippin_logo.png?1731570163",
+   "current_price": 0.00954273,
+   "market_cap": 9540675,
+   "market_cap_rank": 1058,
+   "fully_diluted_valuation": 9540675
+  },
+  {
+   "id": "haroldonsol",
+   "symbol": "harold",
+   "name": "Harold",
+   "image": "https://coin-images.coingecko.com/coins/images/51861/large/Harold.png?1732082036",
+   "current_price": 0.00909278,
+   "market_cap": 9093954,
+   "market_cap_rank": 1085,
+   "fully_diluted_valuation": 9093954
+  },
+  {
+   "id": "fartboy",
+   "symbol": "$fartboy",
+   "name": "Fartboy",
+   "image": "https://coin-images.coingecko.com/coins/images/53829/large/91IYNhRrJBL._UF1000_1000_QL80_.jpg?1737555683",
+   "current_price": 0.00806201,
+   "market_cap": 8057262,
+   "market_cap_rank": 1161,
+   "fully_diluted_valuation": 8057262
+  },
+  {
+   "id": "act-i-the-ai-prophecy",
+   "symbol": "act",
+   "name": "Act I The AI Prophecy",
+   "image": "https://coin-images.coingecko.com/coins/images/50984/large/ai_prophecy.jpg?1729653897",
+   "current_price": 0.00772242,
+   "market_cap": 7322445,
+   "market_cap_rank": 1212,
+   "fully_diluted_valuation": 7322445
+  },
+  {
+   "id": "the-black-bull",
+   "symbol": "ansem",
+   "name": "The Black Bull",
+   "image": "https://coin-images.coingecko.com/coins/images/102174035/large/IMG_9497.jpeg?1782005339",
+   "current_price": 0.01580912,
+   "market_cap": 7070316,
+   "market_cap_rank": 1233,
+   "fully_diluted_valuation": 15770567
+  },
+  {
+   "id": "pepecoin-2",
+   "symbol": "pepecoin",
+   "name": "PepeCoin",
+   "image": "https://coin-images.coingecko.com/coins/images/30219/large/pepecoin-icon_200x200.png?1735790725",
+   "current_price": 0.069566,
+   "market_cap": 7043055,
+   "market_cap_rank": 1237,
+   "fully_diluted_valuation": 7487511
+  },
+  {
+   "id": "chill-guy",
+   "symbol": "chillguy",
+   "name": "Just a chill guy",
+   "image": "https://coin-images.coingecko.com/coins/images/51746/large/Scherm%C2%ADafbeelding_2024-11-15_om_20.57.58.png?1731926037",
+   "current_price": 0.00679863,
+   "market_cap": 6798321,
+   "market_cap_rank": 1252,
+   "fully_diluted_valuation": 6798321
+  },
+  {
+   "id": "bertram-the-pomeranian",
+   "symbol": "bert",
+   "name": "Bertram The Pomeranian",
+   "image": "https://coin-images.coingecko.com/coins/images/51480/large/photo_2025-04-22_23.04.39.png?1745405423",
+   "current_price": 0.00689143,
+   "market_cap": 6732199,
+   "market_cap_rank": 1257,
+   "fully_diluted_valuation": 6732199
+  },
+  {
+   "id": "vine",
+   "symbol": "vine",
+   "name": "Vine",
+   "image": "https://coin-images.coingecko.com/coins/images/53859/large/vine.jpg?1737613523",
+   "current_price": 0.00670144,
+   "market_cap": 6699293,
+   "market_cap_rank": 1262,
+   "fully_diluted_valuation": 6699293
+  },
+  {
+   "id": "big-dog-fink",
+   "symbol": "bink",
+   "name": "Big Dog Fink",
+   "image": "https://coin-images.coingecko.com/coins/images/51674/large/IMG_6585.png?1731774784",
+   "current_price": 0.00004164,
+   "market_cap": 6202184,
+   "market_cap_rank": 1307,
+   "fully_diluted_valuation": 6202184
+  },
+  {
+   "id": "ponke",
+   "symbol": "ponke",
+   "name": "PONKE",
+   "image": "https://coin-images.coingecko.com/coins/images/33929/large/ponke-logo.png?1747200908",
+   "current_price": 0.01091417,
+   "market_cap": 6062888,
+   "market_cap_rank": 1322,
+   "fully_diluted_valuation": 6062888
+  },
+  {
+   "id": "would",
+   "symbol": "would",
+   "name": "would",
+   "image": "https://coin-images.coingecko.com/coins/images/52316/large/QmXJR6Q2zkqpotTY2nMP6k76LykKW7z4tgfQfH1ZUo57Dt.jpeg?1733076468",
+   "current_price": 0.0057143,
+   "market_cap": 5712169,
+   "market_cap_rank": 1355,
+   "fully_diluted_valuation": 5712169
+  },
+  {
+   "id": "buttcoin-7",
+   "symbol": "buttcoin",
+   "name": "Buttcoin",
+   "image": "https://coin-images.coingecko.com/coins/images/71595/large/IMG_3410.PNG?1768472819",
+   "current_price": 0.00554919,
+   "market_cap": 5547844,
+   "market_cap_rank": 1369,
+   "fully_diluted_valuation": 5547844
+  },
+  {
+   "id": "slerf",
+   "symbol": "slerf",
+   "name": "Slerf [OLD]",
+   "image": "https://coin-images.coingecko.com/coins/images/36178/large/slerf.jpeg?1710753228",
+   "current_price": 0.0107408,
+   "market_cap": 5371316,
+   "market_cap_rank": 1384,
+   "fully_diluted_valuation": 5371316
+  },
+  {
+   "id": "georgeplaysclashroyale",
+   "symbol": "clash",
+   "name": "GeorgePlaysClashRoyale",
+   "image": "https://coin-images.coingecko.com/coins/images/69554/large/682794wqoqtox6imt9rvnkfoci27.?1758961550",
+   "current_price": 0.00428769,
+   "market_cap": 4286453,
+   "market_cap_rank": 1529,
+   "fully_diluted_valuation": 4286453
+  },
+  {
+   "id": "unicorn-fart-dust",
+   "symbol": "ufd",
+   "name": "Unicorn Fart Dust",
+   "image": "https://coin-images.coingecko.com/coins/images/52931/large/UFD_PFP_-_Token_Image.png?1765987758",
+   "current_price": 0.0041141,
+   "market_cap": 4114127,
+   "market_cap_rank": 1558,
+   "fully_diluted_valuation": 4114127
+  },
+  {
+   "id": "hodl-7",
+   "symbol": "hodl",
+   "name": "HODL",
+   "image": "https://coin-images.coingecko.com/coins/images/102172983/large/IMG_4786.jpeg?1776957585",
+   "current_price": 0.00391645,
+   "market_cap": 3915810,
+   "market_cap_rank": 1577,
+   "fully_diluted_valuation": 3915810
+  },
+  {
+   "id": "mcdull",
+   "symbol": "mcdull",
+   "name": "McDull (Meme)",
+   "image": "https://coin-images.coingecko.com/coins/images/51176/large/LNPFe2mY_400x400.jpg?1730297902",
+   "current_price": 4.25494e-7,
+   "market_cap": 3782817,
+   "market_cap_rank": 1606,
+   "fully_diluted_valuation": 3782817
+  },
+  {
+   "id": "sosana",
+   "symbol": "sosana",
+   "name": "SOSANA",
+   "image": "https://coin-images.coingecko.com/coins/images/69075/large/CB_B5hjU_400x400.jpg?1757426430",
+   "current_price": 0.03766081,
+   "market_cap": 3348213,
+   "market_cap_rank": 1680,
+   "fully_diluted_valuation": 3348213
+  },
+  {
+   "id": "wen-4",
+   "symbol": "wen",
+   "name": "Wen",
+   "image": "https://coin-images.coingecko.com/coins/images/34856/large/wen-logo-new.jpg?1741334229",
+   "current_price": 0.00000455,
+   "market_cap": 3313286,
+   "market_cap_rank": 1684,
+   "fully_diluted_valuation": 3313286
+  },
+  {
+   "id": "bobo-coin-2",
+   "symbol": "bobo",
+   "name": "Bobo",
+   "image": "https://coin-images.coingecko.com/coins/images/102173144/large/bobologo_testing123_123.png?1778035969",
+   "current_price": 0.00331392,
+   "market_cap": 3310655,
+   "market_cap_rank": 1685,
+   "fully_diluted_valuation": 3310655
+  },
+  {
+   "id": "crow-with-knife",
+   "symbol": "caw",
+   "name": "crow with knife",
+   "image": "https://coin-images.coingecko.com/coins/images/36067/large/200px.png?1710405601",
+   "current_price": 3.95e-9,
+   "market_cap": 3028717,
+   "market_cap_rank": 1746,
+   "fully_diluted_valuation": 3028717
+  },
+  {
+   "id": "pumpstop",
+   "symbol": "xcat",
+   "name": "PUMPSTOP",
+   "image": "https://coin-images.coingecko.com/coins/images/102179942/large/PUMPSTOP.jpg?1793466052",
+   "current_price": 2.92,
+   "market_cap": 2915337,
+   "market_cap_rank": 1777,
+   "fully_diluted_valuation": 2915337
+  }
+ ]
+}

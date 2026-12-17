@@ -18,7 +18,7 @@ export const TAB_RETURN_SCREENS = [
   { page: "cards/page.tsx", name: "Your Cards", path: () => "/cards" },
   { page: "token-pack/preview/page.tsx", name: "creator entry", path: () => "/token-pack/preview" },
   { page: "token-pack/pages/page.tsx", name: "Your communities", path: () => "/token-pack/pages" },
-  { page: "tokens/page.tsx", name: "token finder", path: () => "/tokens" },
+  { page: "tokens/page.tsx", name: "Tokens", path: () => "/tokens" },
   {
     page: "packs/[code]/pack-or-pump/page.tsx",
     name: "Pack comparison redirect",

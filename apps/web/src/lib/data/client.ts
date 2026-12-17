@@ -51,6 +51,8 @@ export const SHOWN_FOR = {
   tokenAppearance: 60_000,
   /** A just-delivered Card whose seller names no Buyback Price yet: asked every 2 s, as the rip asks. */
   buybackWaiting: 2000,
+  /** The claimed tokens' list: the server and the edge keep it a minute. */
+  claimedTokens: 60_000,
   /** A token's price and Packs: the server keeps CoinGecko's price a minute. */
   tokenPacks: 60_000,
   /** Creator approval or publication may change between visits. */

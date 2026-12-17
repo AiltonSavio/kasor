@@ -15,6 +15,7 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
       symbol: "mihao",
       priceUsd: 0.004950286033,
       volume24hUsd: 1680016.94184404,
+      marketCapUsd: 4657208.78063985,
       change24h: 2.443,
       listed: true,
       reserveUsd: 307001.2657096747,
@@ -51,6 +52,13 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
       "javascript:alert(1)",
     ])
       expect(tokenImage(url)).toBeUndefined();
+  });
+
+  it("gives a token's market cap, or its fully diluted value when CoinGecko has no market cap for it", async () => {
+    const cg = createCoinGecko({ keys: KEYS, fetch: coinGeckoFake().fetch, now: () => RECORDED_AT });
+    const markets = await cg.markets([MINTS.mihao, MINTS.xora]);
+    expect(markets.get(MINTS.mihao)?.marketCapUsd).toBe(4657208.78063985);
+    expect(markets.get(MINTS.xora)?.marketCapUsd).toBe(10619.1873453863);
   });
 
   it("leaves out a token CoinGecko has no market for", async () => {
@@ -122,6 +130,45 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
     expect(fake.asked).toEqual([
       "https://pro-api.coingecko.com/api/v3/simple/price?ids=usd-coin&vs_currencies=usd,brl",
     ]);
+  });
+});
+
+describe("Solana's largest tokens", () => {
+  // Recorded 2026-12-17: CoinGecko's Solana meme coins by market cap, and the Solana mint of each.
+  const LISTED_AT = Date.parse("2026-12-17T04:16:29Z");
+  it("names each by its Solana mint, largest market cap first, with its price and picture", async () => {
+    const fake = coinGeckoFake();
+    const cg = createCoinGecko({ keys: KEYS, fetch: fake.fetch, now: () => LISTED_AT });
+    const largest = await cg.largest();
+    expect(largest).toHaveLength(50);
+    expect(largest.slice(0, 3)).toEqual([
+      {
+        mint: "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+        name: "Official Trump",
+        symbol: "TRUMP",
+        image: "https://coin-images.coingecko.com/coins/images/53746/large/trump.png?1737171561",
+        priceUsd: 0.809974,
+        marketCapUsd: 278539510,
+      },
+      expect.objectContaining({ mint: "2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv", symbol: "PENGU" }),
+      expect.objectContaining({ mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", symbol: "BONK" }),
+    ]);
+  });
+
+  it("asks for the ranking once a minute and for the mints once a day", async () => {
+    const fake = coinGeckoFake();
+    let now = LISTED_AT;
+    const cg = createCoinGecko({ keys: KEYS, fetch: fake.fetch, now: () => now });
+    await cg.largest();
+    await cg.largest();
+    const paths = () => fake.asked.map((url) => new URL(url).pathname.replace("/api/v3", ""));
+    expect(paths()).toEqual(["/coins/markets", "/coins/list"]);
+    now += 60_000;
+    await cg.largest();
+    expect(paths()).toEqual(["/coins/markets", "/coins/list", "/coins/markets"]);
+    now += 86_400_000;
+    await cg.largest();
+    expect(paths().filter((p) => p === "/coins/list")).toHaveLength(2);
   });
 });
 

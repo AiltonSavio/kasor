@@ -9848,6 +9848,358 @@ a.tk-found-row:focus-visible,
   white-space: nowrap;
 }
 
+/* Kasor's tokens: six tiles under the home's search, every token twelve a page on the Tokens page. */
+.tk-claimed {
+  display: grid;
+  gap: 18px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 4px;
+}
+
+.tk-claimed-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.tk-claimed-head :is(h1, h2) {
+  margin: 0;
+  font: 400 clamp(34px, 3.6vw, 46px) / 1.05 var(--font-display);
+  color: var(--ivory);
+}
+
+.tk-claimed .seg-c {
+  white-space: nowrap;
+}
+
+.tk-claimed-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tk-claimed-tile {
+  display: grid;
+  gap: 14px;
+  padding: 16px 18px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ground) 82%, transparent);
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 0.15s ease-out;
+}
+
+.tk-claimed-tile:hover {
+  border-color: color-mix(in srgb, var(--brass-pale) 55%, var(--line));
+}
+
+.tk-claimed-tile dl {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+
+.tk-claimed-label {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.tk-claimed-value {
+  margin: 4px 0 0;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tk-claimed [data-label="Packs 7d"] .tk-claimed-value,
+.tk-claimed td[data-label="Packs 7d"] {
+  color: var(--brass-pale);
+  font-weight: 700;
+}
+
+.tk-claimed-names {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.tk-claimed-rank {
+  flex: none;
+  min-width: 2.2em;
+  color: var(--brass-pale);
+  font: 500 24px / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.tk-claimed-name {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.tk-claimed-name strong {
+  overflow: hidden;
+  font: 400 22px / 1.15 var(--font-display);
+  color: var(--ivory);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tk-claimed-symbol {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tk-claimed-go {
+  flex: none;
+  color: var(--muted);
+}
+
+.tk-claimed-mark {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border: 2px solid color-mix(in srgb, var(--brass-pale) 45%, transparent);
+  border-radius: 50%;
+  box-sizing: border-box;
+  object-fit: cover;
+}
+
+.tk-claimed-letter {
+  display: grid;
+  place-items: center;
+  background: var(--glass);
+  color: var(--muted);
+  font-size: 18px;
+}
+
+.tk-claimed-all {
+  justify-self: center;
+  padding: 10px 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--brass-pale);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tk-claimed-all::after {
+  content: " →";
+}
+
+.tk-claimed-all:hover {
+  border-color: var(--brass-pale);
+}
+
+.tk-tokens {
+  display: grid;
+  gap: 24px;
+  width: min(100%, 1180px);
+  margin: 0 auto;
+  padding: 12px 0 32px;
+}
+
+.tk-tokens .tk-credit {
+  justify-self: center;
+}
+
+.tk-claimed-away {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin: 0;
+  color: var(--muted);
+}
+
+.tk-claimed-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.tk-claimed-table :is(th, td) {
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--hairline);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tk-claimed-table td {
+  font-size: 16px;
+}
+
+.tk-claimed-table thead th {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.tk-claimed-table :is(thead th:first-child, tbody th) {
+  padding-left: 0;
+  text-align: left;
+}
+
+.tk-claimed-table tbody th {
+  width: 30%;
+  max-width: 360px;
+}
+
+.tk-claimed-table .tk-claimed-mark {
+  width: 44px;
+  height: 44px;
+}
+
+.tk-claimed-table .tk-claimed-name strong {
+  font: 600 16px / 1.2 var(--font);
+  color: var(--ink);
+}
+
+.tk-claimed-table tbody tr {
+  position: relative;
+}
+
+.tk-claimed-row-link {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+/* The whole row opens the token's page. */
+.tk-claimed-row-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.tk-claimed-table tbody tr:hover {
+  background: var(--glass);
+}
+
+:is(.tk-claimed-tile, .tk-claimed-row-link, .tk-claimed-all, .tk-claimed-step):focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.tk-claimed-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tk-claimed-step {
+  padding: 9px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tk-claimed-step[aria-disabled="true"] {
+  opacity: 0.4;
+}
+
+@media (max-width: 760px) {
+  .tk-claimed-head {
+    display: grid;
+  }
+
+  .tk-claimed-tile {
+    padding: 14px;
+  }
+
+  .tk-claimed-tile dl {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px 12px;
+  }
+
+  .tk-claimed-value {
+    font-size: 13px;
+  }
+
+  .tk-claimed-rank {
+    min-width: 1.8em;
+    font-size: 21px;
+  }
+
+  .tk-claimed-table thead {
+    display: none;
+  }
+
+  /* A row: the token across the top, its market on the left and Kasor's figures on the right, under its name. */
+  .tk-claimed-table tbody tr {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1fr);
+    gap: 3px 12px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .tk-claimed-table :is(th, td) {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    font-size: 13px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .tk-claimed-table tbody th {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    width: auto;
+    margin-bottom: 4px;
+  }
+
+  .tk-claimed-table td::before {
+    content: attr(data-label) ": ";
+    color: var(--muted);
+  }
+
+  .tk-claimed-table td:is([data-label="Price"], [data-label="Market cap"], [data-label="Volume"]) {
+    grid-column: 2;
+  }
+
+  .tk-claimed-table td:is([data-label="Packs 7d"], [data-label="Total Packs"], [data-label="Owner earned"]) {
+    grid-column: 3;
+  }
+
+  .tk-claimed-table td:is([data-label="Price"], [data-label="Packs 7d"]) {
+    grid-row: 2;
+  }
+
+  .tk-claimed-table td:is([data-label="Market cap"], [data-label="Total Packs"]) {
+    grid-row: 3;
+  }
+
+  .tk-claimed-table td:is([data-label="Volume"], [data-label="Owner earned"]) {
+    grid-row: 4;
+  }
+}
+
 .token-pay .cg-words {
   justify-self: center;
   align-self: center;

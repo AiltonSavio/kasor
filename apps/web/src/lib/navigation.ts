@@ -1,15 +1,23 @@
 import type { Network } from "./config";
-import { CARDS, CREATOR_PAGES, HOME, mintPath, parseRoute, type Route } from "./routes";
+import { CARDS, CREATOR_PAGES, HOME, mintPath, parseRoute, type Route, TOKENS } from "./routes";
 
-export type Tab = "packs" | "cards" | "tokens";
+export type Tab = "packs" | "tokens" | "cards" | "communities";
 
 /** `needsWallet`: a screen that is a wallet's own. A tap with none connected asks for one first, then goes on. */
-export type Destination = { tab: Tab; label: string; href: string; needsWallet?: true };
+/** `short`: the phone tab bar's label, where four share the width, when `label` is too long for it. */
+export type Destination = { tab: Tab; label: string; short?: string; href: string; needsWallet?: true };
 
 export const DESTINATIONS: readonly Destination[] = [
   { tab: "packs", label: "Packs", href: HOME },
+  { tab: "tokens", label: "Tokens", href: TOKENS },
   { tab: "cards", label: "Your Cards", href: CARDS },
-  { tab: "tokens", label: "Your communities", href: CREATOR_PAGES, needsWallet: true },
+  {
+    tab: "communities",
+    label: "Your communities",
+    short: "Communities",
+    href: CREATOR_PAGES,
+    needsWallet: true,
+  },
 ];
 
 const TAB_OF: Record<Route["name"], Tab | undefined> = {
@@ -17,13 +25,13 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
   "token-page": "packs",
   "split-pack": "packs",
   split: "packs",
-  tokens: undefined,
+  tokens: "tokens",
   "token-buy": "packs",
   cards: "cards",
   card: "cards",
   ticket: "cards",
-  "creator-pages": "tokens",
-  "creator-studio": "tokens",
+  "creator-pages": "communities",
+  "creator-studio": "communities",
   "check-wallet": undefined,
   checkout: undefined,
   "checkout-demo": undefined,
@@ -32,7 +40,12 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
   unknown: undefined,
 };
 
-const ROOT_OF: Record<Tab, Route["name"]> = { packs: "token-page", cards: "cards", tokens: "creator-pages" };
+const ROOT_OF: Record<Tab, Route["name"]> = {
+  packs: "token-page",
+  tokens: "tokens",
+  cards: "cards",
+  communities: "creator-pages",
+};
 
 export function tabOf(path: string): Tab | undefined {
   return TAB_OF[parseRoute(path).name];

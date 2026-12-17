@@ -662,6 +662,13 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
     pagePurchases(page: string, start: number): BoundPurchase[] {
       return bound("s.kind='public' AND s.page_id=? AND p.bound_at>=?", page, start);
     },
+    /** Every purchase reserved since `start` for a token, from no token page: its session's `depositToken` names it. */
+    unpagedTokenPurchases(start: number): BoundPurchase[] {
+      return bound(
+        "s.kind='public' AND s.page_id IS NULL AND s.deposit_token IS NOT NULL AND p.bound_at>=?",
+        start,
+      );
+    },
     /** Every purchase reserved with a share for a page's owner, newest first; of one owner when named. */
     ownerFees(owner?: string): BoundPurchase[] {
       return bound(

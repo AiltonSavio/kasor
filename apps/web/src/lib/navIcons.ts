@@ -17,8 +17,17 @@ const coinIcon = (): IconShape[] => [
   { d: circle(120, 120, 92), kind: "line" },
   { d: circle(120, 120, 40), kind: "line" },
 ];
+/** Kasor's list of tokens: three ranked rows, the first led by the brass coin. */
+const listIcon = (): IconShape[] => [
+  { d: circle(66, 62, 22), kind: "accent", colour: BRASS },
+  { d: circle(66, 62, 22), kind: "line" },
+  { d: circle(66, 120, 22), kind: "line" },
+  { d: circle(66, 178, 22), kind: "line" },
+  { d: "M114 62H198M114 120H178M114 178H158", kind: "line" },
+];
 export const NAV_ICON: Record<Tab, { id: string; shapes: () => IconShape[] }> = {
   packs: { id: "pack", shapes: packIcon },
+  tokens: { id: "list", shapes: listIcon },
   cards: { id: "slab", shapes: cardsIcon },
-  tokens: { id: "coin", shapes: coinIcon },
+  communities: { id: "coin", shapes: coinIcon },
 };

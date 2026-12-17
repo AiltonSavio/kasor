@@ -92,12 +92,14 @@ function parseMarket(token: Raw, pools: Map<string, Raw>): Market | undefined {
   const image = tokenImage(a.image_url);
   const decimals = num(a.decimals);
   const volume24hUsd = num(obj(a.volume_usd)?.h24);
+  const marketCapUsd = num(a.market_cap_usd) ?? num(a.fdv_usd);
   const change24h = typeof a.address === "string" ? ownChange(token, a.address, pools) : undefined;
   return {
     symbol: String(a.symbol ?? ""),
     ...(typeof a.name === "string" && a.name ? { name: a.name } : {}),
     priceUsd,
     ...(volume24hUsd === undefined ? {} : { volume24hUsd }),
+    ...(marketCapUsd === undefined ? {} : { marketCapUsd }),
     ...(change24h === undefined ? {} : { change24h }),
     listed: listedCoin(a),
     reserveUsd: num(a.total_reserve_in_usd) ?? 0,
@@ -187,6 +189,53 @@ function parseFound(body: unknown, words: string): FoundToken[] {
   return [...tokens.values()].sort((a, b) => b.liquidityUsd - a.liquidityUsd);
 }
 
+/** One of Solana's largest tokens, as CoinGecko's coin markets rank them. */
+export type LargeToken = {
+  mint: string;
+  name: string;
+  symbol: string;
+  image?: string;
+  priceUsd?: number;
+  marketCapUsd?: number;
+};
+/** How many of the largest are read: Kasor's list fills two pages with them while it has few tokens of its own. */
+const LARGEST_COUNT = 50;
+const MINTS_TTL_MS = 86_400_000;
+
+/** Each coin CoinGecko lists on Solana, by its CoinGecko id. */
+function parseSolanaMints(body: unknown): Map<string, string> {
+  const mints = new Map<string, string>();
+  for (const c of Array.isArray(body) ? body : []) {
+    const coin = obj(c);
+    const mint = obj(coin?.platforms)?.solana;
+    if (typeof coin?.id === "string" && typeof mint === "string" && mint) mints.set(coin.id, mint);
+  }
+  return mints;
+}
+
+function parseLargest(body: unknown, mints: Map<string, string>): LargeToken[] {
+  if (!Array.isArray(body)) throw new CoinGeckoUnavailable();
+  return body.flatMap((c) => {
+    const coin = obj(c);
+    const mint = typeof coin?.id === "string" ? mints.get(coin.id) : undefined;
+    if (!coin || !mint) return [];
+    const symbol = String(coin.symbol ?? "").toUpperCase();
+    const image = tokenImage(coin.image);
+    const priceUsd = num(coin.current_price);
+    const marketCapUsd = num(coin.market_cap) || num(coin.fully_diluted_valuation);
+    return [
+      {
+        mint,
+        name: String(coin.name ?? "") || symbol,
+        symbol,
+        ...(image ? { image } : {}),
+        ...(priceUsd === undefined ? {} : { priceUsd }),
+        ...(marketCapUsd === undefined ? {} : { marketCapUsd }),
+      },
+    ];
+  });
+}
+
 export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetch; now?: () => number }) {
   const fetchFn = deps.fetch ?? fetch;
   const now = deps.now ?? Date.now;
@@ -211,6 +260,8 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
   const safeties = definiteCache<Safety | undefined>(SAFETY_TTL_MS, now);
   const prices = definiteCache<{ usd: number; local: number; readAt: number }>(MARKET_TTL_MS, now);
   const searches = definiteCache<FoundToken[]>(MARKET_TTL_MS, now);
+  const solanaMints = definiteCache<Map<string, string>>(MINTS_TTL_MS, now);
+  const largest = definiteCache<LargeToken[]>(MARKET_TTL_MS, now);
 
   async function readMarkets(mints: string[]): Promise<Map<string, Market>> {
     const fresh = (m: string) => {
@@ -295,6 +346,26 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
         const q = new URLSearchParams({ query: words, include: "base_token,quote_token", page: "1" });
         const { body } = await ask(`/onchain/search/pools?${q}`);
         return parseFound(body, words);
+      });
+    },
+
+    /** Solana's largest meme tokens, largest market cap first: the ranking is kept a minute, the mints a day. */
+    largest(): Promise<LargeToken[]> {
+      return largest.get("solana-meme-coins", async () => {
+        const q = new URLSearchParams({
+          vs_currency: "usd",
+          category: "solana-meme-coins",
+          order: "market_cap_desc",
+          per_page: String(LARGEST_COUNT),
+          page: "1",
+        });
+        const { body } = await ask(`/coins/markets?${q}`);
+        const mints = await solanaMints.get("all", async () => {
+          const list = await ask("/coins/list?include_platform=true");
+          if (!Array.isArray(list.body)) throw new CoinGeckoUnavailable();
+          return parseSolanaMints(list.body);
+        });
+        return parseLargest(body, mints);
       });
     },
 

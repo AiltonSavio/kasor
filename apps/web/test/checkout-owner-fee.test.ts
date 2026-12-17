@@ -481,8 +481,7 @@ describe("an owner's own pack recorded before the rule", () => {
     expect(store.ownerFees(BEN)).toHaveLength(1);
     expect(await routes.ownerRecord(BEN)).toEqual([]);
     const totals = report(
-      store,
-      PAGE,
+      store.pagePurchases(PAGE, 0),
       BEN,
       0,
       Number.MAX_SAFE_INTEGER,
