@@ -166,6 +166,7 @@ describe("the sheet's states", () => {
     currency: "usd",
     tokens: [token("sol", "can-pay"), token("thin", "thin-market"), token("xora", "cant-pay")],
     notListed: 0,
+    incomplete: false,
     attribution: ATTRIBUTION,
   };
   const quote = {

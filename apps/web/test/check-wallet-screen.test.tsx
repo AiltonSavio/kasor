@@ -132,6 +132,7 @@ it("says nothing of unpriced tokens when the wallet's USDC already covers the am
     heldLocal: "$1,323.98",
     currency: "usd",
     notListed: 227,
+    incomplete: false,
     attribution: ATTRIBUTION,
     tokens: [],
   } satisfies VerdictsReport;

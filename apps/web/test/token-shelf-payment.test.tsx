@@ -560,7 +560,7 @@ it("pays directly with enough USDC even when the page token is absent", async ()
   expect(sign.mock.calls[0]?.[0][0]).toBe(7);
 });
 
-it.each([{ notListed: 1 }, { incomplete: true }])(
+it.each([{ notListed: 1 }, { incomplete: true }, { incomplete: undefined }])(
   "asks for the page mint and offers retry if the holdings are incomplete %j",
   async (partial) => {
     mint = BONK;
@@ -573,7 +573,7 @@ it.each([{ notListed: 1 }, { incomplete: true }])(
     await wait(() => !!host.querySelector(".token-pay .actions"));
     expect(host.textContent).toContain("tokens can't be read");
     expect(read.mock.calls.find(([url]) => String(url).includes("verdicts?"))?.[0]).toContain(`mint=${mint}`);
-    verdicts = () => BEN_REPORT;
+    verdicts = () => ({ ...BEN_REPORT, incomplete: false });
     await click("Try again");
     await wait(() => host.textContent.includes("Add either"));
     await click("Close");
