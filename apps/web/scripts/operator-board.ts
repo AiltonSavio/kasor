@@ -54,6 +54,8 @@ const KEY =
   env.CHECKOUT_RECORD_KEY ??
   (env.CHECKOUT_RECORD_KEY_FILE && readFileSync(env.CHECKOUT_RECORD_KEY_FILE, "utf8").trim());
 const RPC_URL = env.BOARD_RPC_URL;
+// A server behind the Worker answers only requests that carry the Worker's own secret, so the board carries it too.
+const ORIGIN_AUTH = env.BOARD_ORIGIN_AUTH;
 // One more address the page may be opened at: the HTTPS address a private network's proxy gives this machine.
 const SHARED = env.BOARD_SHARED_ORIGIN ? new URL(env.BOARD_SHARED_ORIGIN) : undefined;
 if (SHARED && (SHARED.protocol !== "https:" || SHARED.origin !== env.BOARD_SHARED_ORIGIN)) {
@@ -158,7 +160,11 @@ if (notLanded) {
 async function kasor<T>(path: string, body?: unknown): Promise<{ status: number; body: T }> {
   const response = await fetch(`${KASOR_URL}${path}`, {
     method: body ? "POST" : "GET",
-    headers: { authorization: `Bearer ${KEY}`, ...(body ? { "content-type": "application/json" } : {}) },
+    headers: {
+      authorization: `Bearer ${KEY}`,
+      ...(ORIGIN_AUTH ? { "x-kasor-origin-auth": ORIGIN_AUTH } : {}),
+      ...(body ? { "content-type": "application/json" } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(30_000),
   });
