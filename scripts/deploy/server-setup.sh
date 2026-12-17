@@ -239,12 +239,12 @@ archive_legacy() {
 
 main() {
   site=${1:-}
-  case "$site" in beta) network=devnet ;; mainnet) network=mainnet ;; *) echo 'usage: server-setup.sh beta|mainnet [--check|--undo|--archive]' >&2; exit 2 ;; esac
+  case "$site" in beta) network=devnet ;; mainnet) network=mainnet ;; *) echo 'usage: server-setup.sh beta|mainnet [--check|--undo|--archive|--logins]' >&2; exit 2 ;; esac
   phase=prerequisites
   base=$HOME/kasor-bootstrap
   stage=$base/$site
   trap state_report EXIT
-  [[ $EUID == 0 && ( $# == 1 || ( $# == 2 && $2 =~ ^--(check|undo|archive)$ ) ) ]]
+  [[ $EUID == 0 && ( $# == 1 || ( $# == 2 && $2 =~ ^--(check|undo|archive|logins)$ ) ) ]]
   cd "$(dirname "$0")"
   user=kasor-$site
   homes=$(useradd -D | sed -n 's/^HOME=//p')
@@ -279,8 +279,15 @@ main() {
   else
     check_settings "$state/origin.env"
   fi
-  [[ $(wc -l < "$stage/deploy.pub") == 1 ]]
-  grep -qE '^ssh-ed25519 [A-Za-z0-9+/=]+( .*)?$' "$stage/deploy.pub"
+  one_key "$stage/deploy.pub"
+  if [[ ${2:-} == --logins ]]; then
+    # Rewrites who may log in to a finished site, from the keys in the stage, and changes nothing else.
+    phase=authorize
+    [[ -f $stage/verified ]]
+    authorize
+    phase=complete
+    return
+  fi
   if [[ $site == beta && ! -f $stage/imported ]]; then [[ -d $stage/export ]]; fi
   run_plan "${2:-}"
 }
@@ -302,6 +309,9 @@ run_plan() {
     phase=port-protection
     protect_ports check
     if [[ -f $stage/verified ]]; then
+      phase=logins
+      cmp -s <(logins) "$home/.ssh/authorized_keys"
+      phase=port-protection
       as_site "$home/bin/origin-receive.py" "$site" check
       manager is-active --quiet "kasor-$site.service"
       manager is-active --quiet "kasor-backup@$site.timer"
@@ -332,9 +342,29 @@ run_plan() {
   phase=complete
 }
 
+site_port() {
+  if [[ $site == mainnet ]]; then echo 3217; else echo 3216; fi
+}
+
+logins() {
+  printf 'restrict,command="%s/bin/origin-receive.py %s" %s\n' "$home" "$site" "$(<"$stage/deploy.pub")"
+  # The operator board's key opens one thing: a forward to this site's own origin. It runs no command and gets no shell.
+  if [[ -f $stage/board.pub ]]; then
+    printf 'restrict,port-forwarding,permitopen="127.0.0.1:%s",command="/bin/false" %s\n' "$(site_port)" "$(<"$stage/board.pub")"
+  fi
+}
+
+one_key() {
+  [[ $(wc -l < "$1") == 1 ]]
+  grep -qE '^ssh-ed25519 [A-Za-z0-9+/=]+( [A-Za-z0-9@._-]*)?$' "$1"
+}
+
 authorize() {
-  printf 'restrict,command="%s/bin/origin-receive.py %s" %s\n' "$home" "$site" "$(<"$stage/deploy.pub")" |
-    put 600 "$home/.ssh/authorized_keys"
+  if [[ -f $stage/board.pub ]]; then
+    one_key "$stage/board.pub"
+    [[ $(cut -d' ' -f2 "$stage/board.pub") != "$(cut -d' ' -f2 "$stage/deploy.pub")" ]]
+  fi
+  logins | put 600 "$home/.ssh/authorized_keys"
 }
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi

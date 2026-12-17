@@ -16,7 +16,8 @@ server then reads that transaction from the chain and records Ben as paid $0.25.
 
 **The server holds no payout key and sends nothing.** The operator signs each payout in their own wallet, from the
 operator board (`scripts/operator-board.ts`), which runs on the operator's machine, listens on that machine only and
-holds no key either.
+holds no key either. The operator may put it behind their private network's HTTPS proxy to reach it from their
+phone; it answers that one address and its own, and a payout still needs the operator's signature.
 
 **A payout is a finalized transaction with the memo `kasor:payout`** in which one signing wallet's USDC fell and every
 other change is a rise, together exactly what that wallet paid. The server records what each wallet received from its

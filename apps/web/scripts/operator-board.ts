@@ -54,6 +54,16 @@ const KEY =
   env.CHECKOUT_RECORD_KEY ??
   (env.CHECKOUT_RECORD_KEY_FILE && readFileSync(env.CHECKOUT_RECORD_KEY_FILE, "utf8").trim());
 const RPC_URL = env.BOARD_RPC_URL;
+// A server behind the Worker answers only requests that carry the Worker's own secret, so the board carries it too.
+const ORIGIN_AUTH = env.BOARD_ORIGIN_AUTH;
+// One more address the page may be opened at: the HTTPS address a private network's proxy gives this machine.
+const SHARED = env.BOARD_SHARED_ORIGIN ? new URL(env.BOARD_SHARED_ORIGIN) : undefined;
+if (SHARED && (SHARED.protocol !== "https:" || SHARED.origin !== env.BOARD_SHARED_ORIGIN)) {
+  console.error(
+    "BOARD_SHARED_ORIGIN is an HTTPS origin with no path, such as https://laptop.example.ts.net:4753.",
+  );
+  process.exit(1);
+}
 if (!KASOR_URL || !KEY || !RPC_URL) {
   console.error("Set KASOR_URL, CHECKOUT_RECORD_KEY (or CHECKOUT_RECORD_KEY_FILE) and BOARD_RPC_URL.");
   process.exit(1);
@@ -150,7 +160,11 @@ if (notLanded) {
 async function kasor<T>(path: string, body?: unknown): Promise<{ status: number; body: T }> {
   const response = await fetch(`${KASOR_URL}${path}`, {
     method: body ? "POST" : "GET",
-    headers: { authorization: `Bearer ${KEY}`, ...(body ? { "content-type": "application/json" } : {}) },
+    headers: {
+      authorization: `Bearer ${KEY}`,
+      ...(ORIGIN_AUTH ? { "x-kasor-origin-auth": ORIGIN_AUTH } : {}),
+      ...(body ? { "content-type": "application/json" } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(30_000),
   });
@@ -487,20 +501,23 @@ const answer = (response: ServerResponse, status: number, value: unknown) => {
   response.end(JSON.stringify(value));
 };
 
-/** Only this machine's own page may ask: another site open in the same browser, or a name pointed at this address, is refused. */
+/** Only the board's own page may ask: another site open in the same browser, or a name pointed at this address, is refused. */
 const ownPage = (request: IncomingMessage) => {
-  const hosts = [`localhost:${PORT}`, `127.0.0.1:${PORT}`];
+  const origins = [
+    `http://localhost:${PORT}`,
+    `http://127.0.0.1:${PORT}`,
+    ...(SHARED ? [SHARED.origin] : []),
+  ];
   const origin = request.headers.origin;
   return (
-    hosts.includes(request.headers.host ?? "") &&
-    (origin === undefined || hosts.some((h) => origin === `http://${h}`))
+    origins.some((o) => new URL(o).host === request.headers.host) &&
+    (origin === undefined || origins.includes(origin))
   );
 };
 
 createServer(async (request, response) => {
   try {
-    if (!ownPage(request))
-      return answer(response, 403, { error: "This board answers only its own page on this machine." });
+    if (!ownPage(request)) return answer(response, 403, { error: "This board answers only its own page." });
     const url = new URL(request.url ?? "/", `http://localhost:${PORT}`);
     if (request.method === "GET" && url.pathname === "/") {
       response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });

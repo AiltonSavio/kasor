@@ -168,6 +168,27 @@ import_records "$stage/source"
         self.assertEqual((self.path / "old/checkout.sqlite").read_text(), "kept")
         self.assertFalse((self.path / "old/checkout.sqlite.pages").exists())
 
+    def test_the_board_key_only_forwards_to_its_own_site(self):
+        real = r"""eval "$(sed -n '/^site_port() {/,/^}/p;/^logins() {/,/^}/p;/^one_key() {/,/^}/p;/^authorize() {/,/^}/p' server-setup.sh)"
+put() { cat > "$stage/keys"; }
+echo "ssh-ed25519 AAAAdeploy runner" > "$stage/deploy.pub"
+"""
+        self.shell(real + "authorize")
+        deploy = 'restrict,command="%s/bin/origin-receive.py mainnet" ssh-ed25519 AAAAdeploy runner\n' % self.path
+        self.assertEqual((self.path / "keys").read_text(), deploy)
+        self.shell(real + 'echo "ssh-ed25519 AAAAboard board" > "$stage/board.pub"; authorize')
+        board = 'restrict,port-forwarding,permitopen="127.0.0.1:3217",command="/bin/false" ssh-ed25519 AAAAboard board\n'
+        self.assertEqual((self.path / "keys").read_text(), deploy + board)
+        self.shell(real + 'echo "ssh-ed25519 AAAAboard board" > "$stage/board.pub"; authorize; cat "$stage/keys" > /dev/null',
+                   site="beta")
+        self.assertIn('permitopen="127.0.0.1:3216"', (self.path / "keys").read_text())
+        for bad in ['ssh-ed25519 AAAAdeploy same', 'ssh-ed25519 AAAAboard x\nssh-ed25519 AAAAmore y',
+                    'command="/bin/sh" ssh-ed25519 AAAAboard x', 'ssh-ed25519 AAAAboard x" y']:
+            (self.path / "keys").unlink(missing_ok=True)
+            (self.path / "board.pub").write_text(bad + "\n")
+            self.shell(real + "set -e; authorize", failure=True)
+            self.assertFalse((self.path / "keys").exists())
+
     def test_beta_drill_guard_and_tunnel_account(self):
         source = Path(__file__).with_name("server-setup.sh").read_text()
         self.assertLess(source.index("$base/beta-drilled"), source.index('run_plan "${2:-}"'))
