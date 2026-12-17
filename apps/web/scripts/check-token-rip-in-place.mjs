@@ -141,7 +141,7 @@ try {
         await wait(`${rip}?.innerText.includes("Rip · $")`);
       }
     }
-    assert.equal(before.split("?")[0], "/");
+    assert.equal(before.split("?")[0], mintPath(mint).split("?")[0]);
     const id = new URLSearchParams(before.split("?")[1]).get("session");
     assert(id);
     assert.match(id, /^[a-f0-9]{32}$/);

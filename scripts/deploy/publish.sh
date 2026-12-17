@@ -19,7 +19,7 @@ remote() {
     -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
     -o UserKnownHostsFile="$DEPLOY_DIR/hosts" -i "$DEPLOY_DIR/identity" \
     "kasor-$site@$ORIGIN_SSH_HOST" "$1" "$site" "$commit" "${@:2}" 2>"$DEPLOY_DIR/remote-log" || status=$?
-  grep -E '^phase [a-z_]+ [0-9]+\.[0-9]+s$' "$DEPLOY_DIR/remote-log" >&2 || :
+  grep -E '^(phase [a-z_]+ [0-9]+\.[0-9]+s|received [0-9]+ bytes)$' "$DEPLOY_DIR/remote-log" >&2 || :
   return "$status"
 }
 version() {

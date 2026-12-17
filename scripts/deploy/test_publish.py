@@ -31,6 +31,9 @@ echo "$*" >> "$DEPLOY_DIR/log"
 echo "phase refused 1.234s" >&2
 echo "filtered text" >&2
 if [[ $FAIL == unchanged && "$*" == *" deploy "* ]]; then printf "unchanged %040d\n" 1; fi
+if [[ $FAIL == stall && "$*" == *" deploy "* ]]; then
+  echo "phase receive 600.000s" >&2; echo "received 4096 bytes" >&2; exit 1
+fi
 if [[ $FAIL == outage && "$*" == *" report "* ]]; then exit 1; fi
 if [[ $FAIL == finish* && "$*" == *" finish "* ]]; then exit 255; fi
 if [[ "$*" == *" rollback "* ]]; then
@@ -76,6 +79,8 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
                 self.assertIn("kasor.app is not on one known Worker", result.stderr)
                 return (root / "log").read_text() if (root / "log").exists() else ""
             failed = failure not in ("", "outage", "unchanged")
+            if failure == "stall":
+                self.assertIn("received 4096 bytes", result.stderr)
             self.assertEqual(result.returncode, int(failed or failure == "outage"), result.stderr)
             self.assertNotIn("filtered text", result.stderr)
             if not failed:
@@ -98,6 +103,11 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
             self.assertIn(" rollback beta ",log)
             self.assertNotIn(f"versions deploy {OLD}",log)
         self.assertIn(f"versions deploy {OLD}",self.execute("finish"))
+
+    def test_a_slow_upload_reports_how_much_arrived(self):
+        log = self.execute("stall")
+        self.assertEqual(log.count(" deploy beta "), 1)
+        self.assertIn(" rollback beta ", log)
 
     def test_scan_failure_never_switches(self):
         self.assertEqual(self.execute("scan"), "beta scan\n")

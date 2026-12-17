@@ -82,7 +82,6 @@ export function checkoutShelf(
   let ripping = false;
   let waiting: { tear?: Tear; stage: Stage; end: number; stop: () => void } | undefined;
   let refreshed: string | undefined;
-  let askedAgain = false;
   let sending = false;
   // The opening layer belongs to the paid Pack and survives navigation away from the shelf.
   function watch() {
@@ -104,7 +103,7 @@ export function checkoutShelf(
     });
   }
   function shelf(f: ShelfFacts, io: ShelfPorts) {
-    const { session, queued, rechecking, busy, notice, waitTimedOut, stillOpening } = state();
+    const { session, queued, busy, notice, waitTimedOut, stillOpening } = state();
     /** A paid Pack that cannot open now says why itself (`session.stuck`): nothing here calls it opening. */
     const stuck = !!session?.stuck;
     const id = cache.id();
@@ -161,8 +160,7 @@ export function checkoutShelf(
       starterOnItsWay: !!f.starterOnItsWay,
       swaps: swapsLive && destinationOf(mint) !== null,
     });
-    const notReady =
-      screen.kind === "loading" || rechecking || (!!f.wallet && f.balance === undefined && !f.balanceFailed);
+    const notReady = screen.kind === "loading" || (!!f.wallet && f.balance === undefined && !f.balanceFailed);
     const pendingInput = swapsLive && id && (!f.input || f.input === "pending" || f.inputFailed);
     async function opened(address: string) {
       if (cache.current()) return cache.read();
@@ -264,9 +262,9 @@ export function checkoutShelf(
         change({ busy: undefined });
       }
     }
-    async function rip() {
+    async function rip(retried = false) {
       if (wait || refused) return;
-      if (!active() || id !== cache.id() || state().busy || state().rechecking || ripping) return;
+      if (!active() || id !== cache.id() || state().busy || state().queued || ripping) return;
       if (retryWait) {
         tried = false;
         change({ waitTimedOut: false, notice: undefined });
@@ -276,29 +274,28 @@ export function checkoutShelf(
       if (screen.kind === "failed") return change({ notice: screen.message });
       if (!f.wallet) return io.connect();
       if (pendingInput) return change({ notice: CHECKING_SWAP });
-      if (notReady) return change({ queued: true });
+      if (notReady) return change({ queued: { code, phase: "waiting" } });
       if (screen.kind !== "pay") return;
       if (f.balance === undefined) {
-        if (askedAgain) {
-          askedAgain = false;
-          return change({ notice: BALANCE_UNREAD });
-        }
-        askedAgain = true;
-        change({ rechecking: true });
+        if (retried) return change({ notice: BALANCE_UNREAD });
+        const retry = { code, phase: "retrying" } as const;
+        change({ queued: retry });
         try {
           await io.retryBalance();
         } finally {
-          change({ rechecking: false, queued: true });
+          // A selection change can cancel this tap while its read is in flight.
+          if (state().queued === retry) change({ queued: { code, phase: "retried" } });
         }
         return;
       }
-      askedAgain = false;
       if (action.offer) {
         if (f.input !== "swapped") await pay(true);
       } else if (!action.note) await pay();
     }
     async function sync() {
       if (!active() || id !== cache.id() || session !== state().session) return;
+      if (queued && state().queued === queued && (queued.code !== f.code || queued.code !== pack?.code))
+        change({ queued: undefined });
       if (waitTimedOut && !retryWait) change({ waitTimedOut: false, notice: undefined });
       if (session?.sale && f.wallet) cache.receipt(session, f.wallet);
       if (f.input === "swapped" && session?.state === "opened" && refreshed !== id) {
@@ -376,7 +373,7 @@ export function checkoutShelf(
           stillOpening: false,
           waitTimedOut: false,
           notice: refused ? checkoutError(f.error) : endedMessage,
-          queued: false,
+          queued: undefined,
         });
         io.drop();
         return;
@@ -402,16 +399,16 @@ export function checkoutShelf(
         watch();
         return;
       }
-      if (state().queued && !notReady) {
-        change({ queued: false });
-        await rip();
+      if (queued && state().queued === queued && queued.phase !== "retrying" && !notReady) {
+        change({ queued: undefined });
+        await rip(queued.phase === "retried");
       }
     }
     return {
       id,
       mint,
       sync,
-      rip,
+      rip: () => rip(),
       pay: () => pay(),
       notice:
         problem ??
@@ -419,7 +416,7 @@ export function checkoutShelf(
           ? undefined
           : (declinedHold(notice, session?.confirming?.holdUntil) ??
             (typeof notice === "string" ? notice : undefined))),
-      pending: busy === "checking" || queued || rechecking,
+      pending: busy === "checking" || !!queued,
       showSheet: (!session || session.wallet === f.wallet) && screen.kind === "pay",
       ripButton: {
         label: retryWait ? "Check Pack" : action.label,

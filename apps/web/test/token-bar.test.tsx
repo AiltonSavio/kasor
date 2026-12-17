@@ -124,3 +124,42 @@ it("keeps the shelf's back row free of the logo: the token bar already shows it"
   expect(host.querySelectorAll("img.tk-logo")).toHaveLength(1);
   expect(host.querySelector(".tk-token img.tk-logo")).toBeTruthy();
 });
+
+it("keeps the entrance when choosing another Pack and opening details", async () => {
+  await open(`?pack=${packs[0].code}&entrance=telegram`);
+  expect(host.querySelector(".pack-title-link")?.getAttribute("href")).toBe(
+    `/tokens/${mint}?pack=${packs[0].code}&entrance=telegram&details=1`,
+  );
+  act(() => {
+    host
+      .querySelector("[role=slider]")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  });
+  expect(window.location.search).toBe(`?pack=${packs[1].code}&entrance=telegram`);
+});
+it("opens only the requested Pack with its entrance on the back link", async () => {
+  await open(`?pack=${packs[1].code}&entrance=discord&details=1`);
+  expect(host.querySelector(".mint-pack .pack-title")?.textContent).toBe(packs[1].name);
+  expect(host.querySelector(".mint-pack .back-arrow")?.getAttribute("href")).toBe(
+    `/tokens/${mint}?pack=${packs[1].code}&entrance=discord`,
+  );
+});
+it("puts a missing Pack notice above the normal shelf without opening a substitute", async () => {
+  await open("?pack=gone&details=1&entrance=share");
+  expect(host.querySelector(".mint-pack")).toBeNull();
+  expect(host.querySelector(".tk-filters")?.previousElementSibling?.textContent).toBe(
+    "That Pack is no longer on this page.",
+  );
+  expect(host.querySelector(".pack-title")?.textContent).toBe(packs[0].name);
+});
+
+it("explains a stale link even when the page has no Packs left", async () => {
+  const saved = packs.splice(0);
+  try {
+    await open("?pack=gone&details=1");
+    expect(host.textContent).toContain("That Pack is no longer on this page.");
+    expect(host.querySelector(".rip")).toBeNull();
+  } finally {
+    packs.push(...saved);
+  }
+});

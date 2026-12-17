@@ -4,7 +4,8 @@
 #   scripts/deploy/apex.sh mainnet    moves both to `kasor`, after its workers.dev address serves mainnet
 #   scripts/deploy/apex.sh beta       the undo: moves both back to `kasor-beta`, which always keeps beta.kasor.app
 # Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID; the token is passed to curl on stdin, never as an argument.
-# APEX_WAIT is how many seconds to wait for both addresses to answer from the new Worker (default 120).
+# APEX_WAIT is how many seconds each check waits for the expected answer (default 120), APEX_PAUSE the seconds between
+# tries (default 5). Keep other probes of /api/cc/generatePack quiet meanwhile: it rate-limits.
 set -euo pipefail
 usage() { echo "usage: scripts/deploy/apex.sh <owner|beta|mainnet>" >&2; exit 2; }
 [[ $# == 1 ]] || usage
@@ -54,12 +55,16 @@ if [[ $1 == owner ]]; then
   exit
 fi
 
-# The release both addresses must serve afterwards, read once from the Worker's own address.
-expected=$(answer "$own") || expected=
-[[ $expected =~ ^400\ $network\ [0-9a-f-]{36}\ [0-9a-f]{40}$ ]] || {
-  echo "$own does not serve $network with its origin (answered '${expected:-nothing}'): kasor.app stays where it is" >&2
-  exit 1
-}
+# The release both addresses must serve afterwards, read from the Worker's own address. The Pack route rate-limits,
+# so a refused answer (429) is waited out like a slow one.
+deadline=$((SECONDS + ${APEX_WAIT:-120}))
+until expected=$(answer "$own") && [[ $expected =~ ^400\ $network\ [0-9a-f-]{36}\ [0-9a-f]{40}$ ]]; do
+  ((SECONDS < deadline)) || {
+    echo "$own does not serve $network with its origin (answered '${expected:-nothing}'): kasor.app stays where it is" >&2
+    exit 1
+  }
+  sleep "${APEX_PAUSE:-5}"
+done
 read -r _ _ version _ <<<"$expected"
 release=${expected#400 }
 echo "$worker serves $release at $own"
@@ -86,7 +91,7 @@ for host in "${apex[@]}"; do
   deadline=$((SECONDS + ${APEX_WAIT:-120}))
   until [[ $(answer "$host") == "$want" ]]; do
     ((SECONDS < deadline)) || fail "$host does not answer '$want' yet"
-    sleep 5
+    sleep "${APEX_PAUSE:-5}"
   done
   echo "$host serves $release"
 done

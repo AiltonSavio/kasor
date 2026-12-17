@@ -1,26 +1,12 @@
 import { address } from "@solana/kit";
-import type {
-  SolanaSignMessageFeature,
-  SolanaSignTransactionFeature,
-} from "@solana/wallet-standard-features";
+import type { SolanaSignMessageFeature } from "@solana/wallet-standard-features";
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
-import type { StandardConnectFeature, StandardDisconnectFeature } from "@wallet-standard/features";
+import type { StandardDisconnectFeature } from "@wallet-standard/features";
 import { CHAIN } from "../config";
+import { isCapable } from "./capability";
 import { MOBILE_WALLET_NAME } from "./phone";
 import type { AppWallet } from "./types";
-
-type Capable = Wallet & {
-  features: StandardConnectFeature & SolanaSignTransactionFeature;
-};
-
-function isCapable(wallet: Wallet): wallet is Capable {
-  return (
-    "standard:connect" in wallet.features &&
-    "solana:signTransaction" in wallet.features &&
-    wallet.chains.some((chain) => chain.startsWith("solana:"))
-  );
-}
 
 export function listStandardWallets(): Wallet[] {
   return getWallets().get().filter(isCapable);

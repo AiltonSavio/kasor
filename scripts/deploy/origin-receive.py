@@ -264,12 +264,28 @@ def space(root, records, extra=0):
     require(shutil.disk_usage(root).free >= 2 * size + extra + 512 * 1024**2)
 
 
+class Counted:
+    """The upload, counting what arrived, so a stall reports how far it got."""
+    def __init__(self, stream):
+        self.stream, self.count = stream, 0
+
+    def read(self, size=-1):
+        data = self.stream.read(size)
+        self.count += len(data)
+        return data
+
+
 def unpack(release, site, commit):
-    with tarfile.open(fileobj=sys.stdin.buffer, mode="r|gz") as archive:
-        for item in archive:
-            require(item.isfile() or item.isdir())
-            require("node_modules" not in Path(item.name).parts)
-            archive.extract(item, release, filter="data")
+    upload = Counted(sys.stdin.buffer)
+    try:
+        with tarfile.open(fileobj=upload, mode="r|gz") as archive:
+            for item in archive:
+                require(item.isfile() or item.isdir())
+                require("node_modules" not in Path(item.name).parts)
+                archive.extract(item, release, filter="data")
+    except BaseException:
+        print(f"received {upload.count} bytes", file=sys.stderr)
+        raise
     require((release / "COMMIT").read_text().strip() == commit)
     require((release / "SITE").read_text().strip() == site)
     require((release / "apps/web/.next/BUILD_ID").is_file())
@@ -541,7 +557,8 @@ def change(site, action, commit, version, address):
     candidate = Path(tempfile.mkdtemp(prefix=commit + "-", dir=releases))
     try:
         preparing = time.monotonic()
-        with phase("receive", 180):
+        # Nothing is stopped yet, so a slow upload costs only time: runners have sent as little as 0.2 MB a second.
+        with phase("receive", 600):
             unpack(candidate, site, commit)
         stamp = candidate / "INPUTS"
         if (stamp.is_file() and (old / "INPUTS").is_file()

@@ -3,7 +3,7 @@ import { TIMED_OUT } from "@/lib/checkoutRun/journey";
 import { openCheckout } from "@/lib/checkoutRun/session";
 import { PackStillOpening, UNCONFIRMED } from "@/lib/flow";
 import { revealed } from "./helpers/checkout-ports";
-import { opened, paid, shelfPorts } from "./helpers/shelf-ports";
+import { opened, pack, paid, shelfPorts } from "./helpers/shelf-ports";
 
 it("opens one direct checkout and delivers one paid Card on a double tap", async () => {
   const f = shelfPorts();
@@ -279,4 +279,33 @@ it("a paid Pack that cannot open now is not waited on, and nothing on the shelf 
   };
   await shelf().rip();
   expect(shelf().notice).toBeUndefined();
+});
+
+it("cancels a queued Rip even if the Player returns to the original Pack before the balance arrives", async () => {
+  const f = shelfPorts();
+  const run = openCheckout(f.ports);
+  const other = { ...pack, code: "two" };
+  const view = (code: string, balance?: bigint) =>
+    run.shelf({ ...f.facts, packs: [pack, other], code, balance }, f.io);
+  await view("one").rip();
+  await view("two").sync();
+  await view("one", 25000000n).sync();
+  expect(f.requests).toEqual([]);
+  expect(f.log).toEqual([]);
+});
+it("does not restore a cancelled Rip when a balance retry finishes", async () => {
+  const f = shelfPorts();
+  const run = openCheckout(f.ports);
+  let release = () => {};
+  f.io.retryBalance = () =>
+    new Promise<void>((resolve) => {
+      release = resolve;
+    });
+  const retry = run.shelf({ ...f.facts, balance: undefined, balanceFailed: true }, f.io).rip();
+  await run.shelf({ ...f.facts, code: "two", balance: undefined }, f.io).sync();
+  release();
+  await retry;
+  await run.shelf(f.facts, f.io).sync();
+  expect(f.requests).toEqual([]);
+  expect(f.log).toEqual([]);
 });

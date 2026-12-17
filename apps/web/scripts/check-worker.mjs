@@ -7,6 +7,7 @@
 // With DRIP_WALLET the wallet must be refused as already funded, which is how a restart or a redeploy is shown to keep
 // the record. The country blocks are held by test/country.test.ts and test/worker-entry.test.ts: a request cannot choose
 // the country Cloudflare sees it from.
+import { networkHides } from "../src/lib/hidden.ts";
 import { reporter, requireBaseUrl } from "./cdp.mjs";
 
 if (!process.env.BASE_URL) {
@@ -36,6 +37,8 @@ check(
   `status ${home.status}`,
 );
 check(network === "devnet" || network === "mainnet", "the Worker names its network", String(network));
+// Every check after this one depends on the network.
+if (network !== "devnet" && network !== "mainnet") process.exit(1);
 
 const noDrip = (await post("/api/drip", { wallet: "" })).status === 404;
 check(
@@ -44,8 +47,14 @@ check(
   noDrip ? "no drip in the build" : "the build has the drip",
 );
 
-const capabilities = await (await fetch(`${base}/api/attest/capabilities`)).json();
-check(capabilities.borrowing === true, "the Attestor has its key", JSON.stringify(capabilities));
+// Where Borrow is hidden (mainnet) the Attestor's routes answer 404, and its key and limit are not checked.
+const borrow = !networkHides(network, "borrow");
+const attestor = await fetch(`${base}/api/attest/capabilities`);
+if (borrow) {
+  const capabilities = await attestor.json();
+  check(capabilities.borrowing === true, "the Attestor has its key", JSON.stringify(capabilities));
+} else
+  check(attestor.status === 404, "the Attestor is off where Borrow is hidden", `status ${attestor.status}`);
 
 // Packs are sold by the Node server behind the Worker. PACKS=none says this Worker has none (a local preview).
 const packs = await fetch(`${base}/api/purchases?wallet=11111111111111111111111111111111&network=${network}`);
@@ -91,14 +100,14 @@ if (network === "devnet") {
 
 // The Attestor's limit is 20 a minute for one address, counted before the request is read.
 const ask = () => post("/api/attest/preflight", {});
-if (process.env.LIMIT === "already-full") {
+if (borrow && process.env.LIMIT === "already-full") {
   const first = await ask();
   check(
     first.status === 429,
     "the Attestor's limit is still full after the restart",
     `status ${first.status}`,
   );
-} else {
+} else if (borrow) {
   const statuses = [];
   for (let i = 0; i < 21; i++) statuses.push((await ask()).status);
   const refusedAt = statuses.indexOf(429);

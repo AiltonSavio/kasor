@@ -21,6 +21,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { TokenPaySheet } from "@/components/TokenPaySheet";
 import { TradeTicket } from "@/components/TradeTicket";
 import { useHidden } from "@/components/useHidden";
+import { WalletChoices } from "@/components/WalletChoices";
 import { YoursBanner } from "@/components/YoursBanner";
 import { YoursCollection } from "@/components/YoursCollection";
 import { SPEC_LIMITS } from "@/lib/borrow";
@@ -32,6 +33,7 @@ import type { SoldRecord } from "@/lib/history";
 import { accentFor, CATEGORIES, categoryOf, MIXED, type Pack, packName } from "@/lib/packs";
 import { POUCH_PRICES } from "@/lib/pouches";
 import { SCENE_CATEGORIES } from "@/lib/pouchFace";
+import { mintPath } from "@/lib/routes";
 import { saleOffer } from "@/lib/sale";
 import { closedFacts, venueOf } from "@/lib/shareCard";
 import { DEMO_WALLET_NAME } from "@/lib/wallet/names";
@@ -147,6 +149,13 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       fields.scrollTop = heading.getBoundingClientRect().top - fields.getBoundingClientRect().top;
   }, [mounted, name]);
   if (!mounted) return null;
+  if (name === "wallet-link")
+    return (
+      <WalletChoices
+        origin="https://kasor.app"
+        path={mintPath(fixtureCardAddress, "yu07w_vortex_25", { details: true, entrance: "telegram" })}
+      />
+    );
   if (isSplitFixture(name)) {
     if (hidden.includes("split")) notFound();
     return <SplitFixture name={name} />;
