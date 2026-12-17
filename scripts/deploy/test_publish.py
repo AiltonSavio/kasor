@@ -34,6 +34,12 @@ if [[ $FAIL == unchanged && "$*" == *" deploy "* ]]; then printf "unchanged %040
 if [[ $FAIL == stall && "$*" == *" deploy "* ]]; then
   echo "phase receive 600.000s" >&2; echo "received 4096 bytes" >&2; exit 1
 fi
+if [[ $FAIL == outage && "$*" == *" report "* ]]; then exit 1; fi
+if [[ $FAIL == finish* && "$*" == *" finish "* ]]; then exit 255; fi
+if [[ "$*" == *" rollback "* ]]; then
+  if [[ $FAIL == finish-unknown ]]; then exit 255; fi
+  if [[ $FAIL == finish-accepted ]]; then echo accepted; fi
+fi
 [[ $FAIL != check || "$*" != *" check "* ]]
 '''),
                 (root / "curl", '''
