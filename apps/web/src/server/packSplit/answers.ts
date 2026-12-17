@@ -94,10 +94,8 @@ const generation: Readonly<Record<string, number>> = speciesList.species;
 const types: Readonly<Record<string, readonly string[]>> = typeList.types;
 const ITEM_WORDS = new Set(["doll", "bag", "phone"]);
 
-/** The first Pokémon species a Pokémon Card names, as PokéAPI names it; undefined for a trainer, an item or another game. */
-export function speciesOf(card: Pick<CardFacts, "name" | "category">): string | undefined {
-  if (card.category.toLowerCase() !== "pokemon") return undefined;
-  const words = card.name
+export function speciesWords(value: string) {
+  return value
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")
     .replace(/♀/g, " f")
@@ -106,6 +104,12 @@ export function speciesOf(card: Pick<CardFacts, "name" | "category">): string | 
     .replace(/['’]/g, "")
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
+}
+
+/** The first Pokémon species a Pokémon Card names, as PokéAPI names it; undefined for a trainer, an item or another game. */
+export function speciesOf(card: Pick<CardFacts, "name" | "category">): string | undefined {
+  if (card.category.toLowerCase() !== "pokemon") return undefined;
+  const words = speciesWords(card.name);
   for (let i = 0; i < words.length; i++) {
     for (const length of [3, 2, 1]) {
       const species = words.slice(i, i + length).join("-");

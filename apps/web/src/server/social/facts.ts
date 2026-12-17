@@ -1,4 +1,4 @@
-import { cardTitle, speciesOf } from "../packSplit/answers";
+import { cardTitle, speciesOf, speciesWords } from "../packSplit/answers";
 
 export type AwardFacts = {
   grade: number | null;
@@ -60,7 +60,7 @@ export function awardFacts(record: unknown, insuredValue: number | null): AwardF
   return {
     grade: gradeOf(gradingCompany, grade),
     franchise: category || null,
-    character: speciesOf({ name, category }) ?? null,
+    character: speciesOf({ name, category: speciesWords(category).join("-") }) ?? null,
     insuredValue,
   };
 }

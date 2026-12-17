@@ -16,12 +16,18 @@ type Sources = {
 
 export function recorder({ social, purchases, binding, owner, card, alert, now, signal }: Sources) {
   const limit = 500;
+  let startCursor: number | undefined;
+  let lastQueued: string | null | undefined;
   let liveTurn = false;
   return async () => {
     const at = now();
     const state = social.state();
     social.batch(() => {
-      if (purchases.lastEvent() < state.cursor) {
+      const last = purchases.lastEvent();
+      startCursor ??= last;
+      if (last < state.cursor) {
+        startCursor = last;
+        lastQueued = undefined;
         state.watermark = 0;
         state.sweep_end = null;
         state.reconciled = null;
@@ -29,7 +35,9 @@ export function recorder({ social, purchases, binding, owner, card, alert, now, 
         liveTurn = false;
       }
       const sweeping =
-        state.sweep_end !== null || state.reconciled === null || at - state.reconciled >= 3600000;
+        state.sweep_end !== null ||
+        state.reconciled === null ||
+        (state.cursor >= startCursor && at - state.reconciled >= 3600000);
       // Snapshot both high-water marks on the first page. Later marks stay in the event stream.
       // Finish initial backfill first, then interleave hourly pages with live events.
       if (sweeping && !liveTurn) {
@@ -52,51 +60,44 @@ export function recorder({ social, purchases, binding, owner, card, alert, now, 
         if (events.after !== state.cursor) social.enqueue(events.ids, { ...state, cursor: events.after }, at);
       }
       for (const { purchase, seen, alerted } of social.due(at)) {
-        const defer = (reason: string, immediate = false) => {
-          const report = immediate || at - seen >= 86400000;
-          if (report && !alerted) alert(reason, { purchase });
-          let delivered: number | null | undefined;
-          try {
-            delivered = purchases.get(purchase)?.deliveredAt;
-          } catch {
-            delivered = undefined;
-          }
-          social.defer(purchase, at, report || !!alerted, delivered, session?.depositToken);
+        let mint: string | null | undefined;
+        const defer = (reason: string, error?: unknown) => {
+          const expired = at - seen >= 86400000;
+          if (error) alert("scan-failed", { purchase, error: String(error) });
+          if (expired && !alerted) alert(reason, { purchase });
+          social.defer(purchase, at, expired, mint, reason);
         };
-        let session: ReturnType<typeof binding>;
         try {
-          session = binding(purchase);
-        } catch {
-          session = undefined;
-        }
-        if (!session) {
-          defer("unresolved-binding");
-          continue;
-        }
-        if (session.kind !== "public" || !session.depositToken) {
-          social.skip(purchase);
-          continue;
-        }
-        let recorded: ReturnType<typeof owner>;
-        try {
-          recorded = owner(session.page?.id, session.depositToken, session.wallet);
-        } catch {
-          recorded = undefined;
-        }
-        if (recorded === undefined || (session.page && !recorded)) {
-          defer("unresolved-page");
-          continue;
-        }
-        try {
+          const session = binding(purchase);
+          if (!session) {
+            defer("unresolved-binding");
+            continue;
+          }
+          if (session.kind !== "public" || !session.depositToken) {
+            social.skip(purchase);
+            continue;
+          }
+          mint = session.depositToken;
+          const recorded = owner(session.page?.id, mint, session.wallet);
+          if (recorded === undefined || (session.page && !recorded)) {
+            defer("unresolved-page");
+            continue;
+          }
           const p = purchases.get(purchase);
-          if (!p || p.id !== purchase) throw new Error("Missing delivery");
-          social.record(p, session, recorded, seen);
-        } catch {
-          defer("invalid-delivery", true);
+          if (!p || p.id !== purchase) throw Error("Missing delivery");
+          social.record(p, session, recorded, seen, at);
+        } catch (error) {
+          defer("scan-failed", error);
         }
       }
     });
-    social.judge(at);
+    const progress = social.state();
+    if (lastQueued === undefined && progress.backfill_complete && progress.cursor >= (startCursor ?? 0)) {
+      lastQueued = social.lastUnscanned() ?? null;
+    }
+    if (lastQueued && !social.unscanned(lastQueued)) lastQueued = null;
+    const caughtUp = lastQueued === null;
+    if (caughtUp) social.judge(at, alert);
     // No network wait inside a transaction or before publishing the delivery.
     const results = await Promise.allSettled(
       social.unread(at).map(async (row) => {
@@ -107,8 +108,14 @@ export function recorder({ social, purchases, binding, owner, card, alert, now, 
             : await card(row.address).catch(() => null);
         if (signal?.aborted) return;
         const readAt = now();
-        social.facts(row.purchase, readAwardFacts(record, row.insured), readAt);
-        social.judge(readAt);
+        try {
+          social.facts(row.purchase, readAwardFacts(record, row.insured), readAt);
+        } catch (error) {
+          alert("scan-failed", { purchase: row.purchase, error: String(error) });
+          social.retryFacts(row.purchase, readAt);
+          throw error;
+        }
+        if (caughtUp) social.judge(readAt, alert);
       }),
     );
     const failures = results.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));
