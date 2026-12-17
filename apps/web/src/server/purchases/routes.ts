@@ -1,5 +1,6 @@
 import type { Network } from "@/lib/config";
 import { SALES_PAUSED } from "@/lib/salePaused";
+import { logMessageMismatch, saleTrace } from "@/server/checkout/messageMismatch";
 import { CHECKOUT_OFF, type Refusal } from "@/server/checkout/refusal";
 import { createLimiter, limitMessage } from "@/server/limiter";
 import type { SalePaused } from "@/server/saleAllowance";
@@ -9,6 +10,8 @@ import { carriesPackMemo, messageHashOf, signaturesVerify } from "./packTx";
 import type { PurchaseService } from "./service";
 
 const MAX_BODY_BYTES = 16 * 1024;
+const MAX_SALE_DIAGNOSTICS = 200;
+const MAX_TRANSACTION_BYTES = 1232;
 const SALE_MS = 3_600_000;
 const ID = /^[0-9a-f]{32}$/;
 
@@ -101,6 +104,30 @@ export function createPackRoutes(deps: PackRouteDeps) {
   const submitLimit = createLimiter({ windowMs: 60_000, max: 30, now });
   const readLimit = createLimiter({ windowMs: 60_000, max: 120, now });
   const issuedSales = new Map<string, number>();
+  type SaleDiagnostic = { issuedAt: number; serialized: string; trace: string };
+  const diagnostics = new Map<string, SaleDiagnostic>();
+
+  // Unlike checkout, the proxy receives no session or purchase id. Never guess between two issues.
+  function diagnoseUnknown(bytes: Uint8Array, submittedMessageHash: string) {
+    const trace = saleTrace(bytes);
+    if (!trace) return;
+    const cutoff = now() - SALE_MS;
+    let match: [string, SaleDiagnostic] | undefined;
+    for (const entry of diagnostics) {
+      if (entry[1].issuedAt < cutoff || entry[1].trace !== trace) continue;
+      if (match) {
+        match = undefined;
+        break;
+      }
+      match = entry;
+    }
+    logMessageMismatch(
+      "UNKNOWN_TRANSACTION",
+      { issuedMessageHash: match?.[0], submittedMessageHash },
+      match?.[1].serialized,
+      bytes,
+    );
+  }
 
   const limited = (limiter: ReturnType<typeof createLimiter>, request: Request) => {
     const hit = limiter.hit(visitorAddress(request));
@@ -138,7 +165,19 @@ export function createPackRoutes(deps: PackRouteDeps) {
     try {
       const at = now();
       for (const [hash, issuedAt] of issuedSales) if (issuedAt < at - SALE_MS) issuedSales.delete(hash);
-      issuedSales.set(messageHashOf(new Uint8Array(Buffer.from(serialized, "base64"))), at);
+      const bytes = new Uint8Array(Buffer.from(serialized, "base64"));
+      const hash = messageHashOf(bytes);
+      issuedSales.set(hash, at);
+
+      if (bytes.length > MAX_TRANSACTION_BYTES) return;
+      const trace = saleTrace(bytes);
+      if (!trace) return;
+      diagnostics.delete(hash);
+      if (diagnostics.size >= MAX_SALE_DIAGNOSTICS) {
+        const oldest = diagnostics.keys().next();
+        if (!oldest.done) diagnostics.delete(oldest.value);
+      }
+      diagnostics.set(hash, { issuedAt: at, serialized: Buffer.from(bytes).toString("base64"), trace });
     } catch {}
   }
 
@@ -152,6 +191,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
     const signed = body.signedTransaction;
 
     let saleHash: string | undefined;
+    let unknownHash: string | undefined;
     let bytes: Uint8Array | undefined;
     if (typeof signed === "string") {
       try {
@@ -161,6 +201,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
         const isPurchase = "service" in pack && pack.service.isPurchase(hash);
         if (!isPurchase && !carriesPackMemo(bytes) && (issuedSales.get(hash) ?? 0) >= now() - SALE_MS)
           saleHash = hash;
+        else if (!isPurchase) unknownHash = hash;
       } catch {}
     }
     if (saleHash && bytes) {
@@ -176,6 +217,13 @@ export function createPackRoutes(deps: PackRouteDeps) {
     const p = deps.purchases();
     if ("paused" in p) return pausedReply(p.configured ? "unknown" : "none");
     const reply = await p.service.submit({ signedTransaction: signed, network: body.network });
+    if (
+      unknownHash &&
+      bytes &&
+      (reply.body as { code?: string } | null)?.code === "UNKNOWN_TRANSACTION" &&
+      !carriesPackMemo(bytes)
+    )
+      diagnoseUnknown(bytes, unknownHash);
     return json(reply.status, reply.body);
   }
 

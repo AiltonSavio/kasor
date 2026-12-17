@@ -703,3 +703,59 @@ it("rechecks the fee payer before repeating a sale that failed simulation", asyn
   expect(ok(await t.quote(id)).transaction).toBeTruthy();
   expect(t.build).toHaveBeenCalledTimes(2);
 });
+
+it("logs a live swap replacement once, after writing it", async () => {
+  const t = await setup();
+  const id = await t.paid();
+  await t.sold(id);
+  const q = await t.call(id, "swap-quote");
+  t.w.now += 41_000;
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const next = await t.call(id, "swap-quote");
+    expect(next.status).toBe(200);
+    expect(next.transaction).not.toBe(q.transaction);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(warn.mock.calls[0][0])).toEqual({
+      level: "warn",
+      msg: "checkout-issue-replaced",
+      session: id,
+      kind: "swap",
+      ageMs: 41_000,
+      pending: false,
+    });
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it.each(["sol", "context", "expiry", "failed attempt"] as const)(
+  "an unchanged sale is no longer issued after a previous discard for %s",
+  async (why) => {
+    const t = await setup();
+    const id = await t.paid();
+    const q = await t.call(id, "sell-quote");
+    const signedTransaction = await signAs(t.ana, q.transaction);
+    const submit = () => t.call(id, "sell", { signedTransaction });
+    if (why === "sol") {
+      t.funds.sol = 0;
+      expect((await submit()).code).toBe("NOT_ENOUGH_SOL");
+      t.funds.sol = 1_000_000;
+    } else if (why === "context") {
+      const purchase = t.w.purchases.get(id) ?? expect.fail();
+      t.w.purchases.set(id, { ...purchase, card: { ...delivered, address: FROG } });
+      expect((await t.call(id, "sell-quote")).code).toBe("CONTEXT_CHANGED");
+      t.w.purchases.set(id, purchase);
+    } else if (why === "expiry") {
+      t.w.now += 60_000;
+      expect((await submit()).code).toBe("SWAP_EXPIRED");
+    } else {
+      const sent = await submit();
+      expect(sent.code).toBe("SALE_SENT");
+      t.w.attempts.set(sent.session.salePending, "refused");
+      await t.read(id);
+    }
+    expect(t.deps.store.get(id)?.issuedSwap).toBeNull();
+    expect(await submit()).toMatchObject({ status: 400, code: "SALE_NOT_ISSUED" });
+  },
+);
