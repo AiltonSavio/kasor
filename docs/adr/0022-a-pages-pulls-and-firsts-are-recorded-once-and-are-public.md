@@ -37,31 +37,38 @@ delivered purchase ids for a slow reconciliation.
 **The recorder** is one lane on the Node origin. It follows the purchase file's delivery events, and once an hour compares every
 delivered purchase against its Pulls, so a delivery written late or behind its cursor is still found. It resolves each to its token
 through the checkout's purchase binding, and writes the Pull. A purchase whose binding cannot be read is retried.
-Until the mint is known it holds up nobody. Once the mint is known, only that community waits. After a day the
-recorder alerts the operator, records the purchase and the reason it was left out, and lets judging go on. A
-checkout file restored from an older copy can have lost the binding for good. If the purchase can be read later,
-its Pull takes the next place then. It can still land on a round number or beat the biggest pull. Waiting can cost
-it a First, since it cannot take one already awarded.
+An unresolved purchase holds up nobody until the recorder knows both its mint and its delivery time. It then
+holds up only later Pulls of that community, in delivery time order with ties broken by purchase id. A new
+unresolved purchase cannot keep an earlier Pull waiting. The wait ends a day after the recorder first saw the
+purchase. If it is still unreadable on retry, the recorder alerts the operator and keeps the purchase id and
+the reason it was left out. A late Pull can still land on a round number or beat the biggest pull. The delay
+can cost it a First, since it cannot take one already awarded.
 
-Each turn leaves room for overdue retries and one Card read for the oldest catch-up Pull still waiting for facts.
-If a scan or a judgment fails on one purchase, the recorder alerts the operator with its id, sets it aside and
-tries it again after a delay. The rest of the batch goes on.
+Each turn leaves room for overdue purchase retries. Of four Card reads, one place goes to a live retry and
+one to the oldest catch-up Pull due for a read. Retries go in order of when they fell due. Fresh reads and
+reads for display each get a place when waiting. If a scan or judgment fails, the recorder alerts the operator
+with the purchase id and waits before trying it again. A failed catch-up judgment stops that community for the
+turn. Later Pulls there wait for it just as they wait for missing facts. A day after the first failure the
+recorder records the exclusion and its reason and lets them through. Other communities carry on.
 
 **Award facts.** A typed reader gives the facts a First may rest on, each either known or unknown: grade (a number,
 from a grading company on a fixed list), franchise (the Card's own category in its card record, not the Pack's: a Pack can hold other franchises), character (only for Pokémon, from the
 species classifier Pack Split's questions already use, which matches whole names against a fixed list), and the
 purchase's insured value. An unknown fact earns no First that needs it. Nothing is matched by substring.
-Two spellings of a franchise or character that differ only in case, accents or spacing count once. The recorder
-uses the species classifier's spelling rules for the comparison and keeps the display spelling in the judgment.
+The recorder uses the species classifier's spelling rules and joins the words without spaces when comparing
+franchises and characters. OnePiece and One Piece count once. The judgment keeps the display spelling.
 
-**Judging.** A live Pull has a deadline two minutes after its delivery was seen. A backfilled Pull has a stored
-cutoff thirty minutes after it was first queued for facts, however many reads it got. A Pull is ready when its
-card record has been read or the deadline arrives, whichever comes first. A fact first seen later is stored and
-shown but earns nothing. The purchase already gives the insured value at delivery, so a Pull with no Card facts
-can still be the biggest. Among live Pulls the first judged wins.
-Judging is one write transaction that claims the unjudged Pull, takes the community's next
-sequence number, freezes a snapshot of the facts used, writes the Firsts, and, when a notice is due, writes the event that channels
-read (ADR 0023). Either all of it is written or none.
+**Judging.** The original backfill covers deliveries up to and including the time the file was created. Their
+cutoff is thirty minutes after the recorder first queued the Pull for facts. For every other Pull it is two
+minutes after the recorder first saw the delivery. A Pull is ready when its Card record has been read or its
+cutoff arrives, whichever comes first. The purchase already gives the insured value at delivery, so a Pull
+with no Card facts can still be the biggest. Among live Pulls the first judged wins.
+
+A Pull still missing its facts after the cutoff gets one more read for display. A late read can supply the
+Card's name, picture and grade. It changes no judgment, First or headline. Judging is one write transaction
+that claims the unjudged Pull, takes the community's next sequence number, freezes the facts used, writes
+the Firsts and, when a notice is due, writes the event that channels read (ADR 0023). Either all of it is
+written or none.
 
 **Community Firsts.** A table of rules, each with an id, a version and the sequence number from which it applies:
 first Pack, first grade 10, first of a character, first of a franchise, a round number of Packs (100, 500, 1,000,
@@ -69,9 +76,10 @@ then every 1,000), biggest pull so far (strictly greater than the last). A one-t
 judged that satisfies it in that community. A Pull's headline is its highest-ranked First. A rule added later applies
 only from its starting sequence and says so in its words where it matters. The rule id and version kept with
 each First give its words even after a new version is added. Headlines use the Pack number with its ordinal
-ending and show dollars with two decimal places and thousands separated by commas. A community name in a
-headline has no control characters, mentions or link prefixes. Runs of spaces become one. A name longer than
-32 characters ends with an ellipsis that counts toward the 32.
+ending and show dollars with two decimal places and thousands separated by commas. The recorder strips control characters,
+mention signs and link prefixes from community, franchise, character and Card names and reduces each run of
+spaces to one. Community, franchise and character names fit in 32 characters. A Card name and the whole headline
+each fit in 120. The ellipsis on shortened text counts toward the limit.
 
 **The owner's own Packs.** A Pull by the wallet recorded as the page's owner when the Pull is written, whether or not
 the page is published then, is shown in the feed and counted, but holds no First of any kind; a round number it lands
@@ -80,17 +88,23 @@ later keeps the Firsts it already holds. Buying
 many Packs to be first is otherwise allowed: a First is a purchase record, not a claim about how many people took
 part.
 
-**Catch-up.** Each time the recorder starts it stores the time and leaves the original backfill boundary alone.
-After downtime or a restore, every unjudged Pull delivered before that start is a catch-up Pull. In each community
-these are judged in delivery time order, breaking ties by purchase id, before any live Pull. If Ben's Card record
-comes back first but Ana's Pack was delivered first, Ana goes first. A Pull delivered more than ten minutes before
-the start makes no notice. A Pull delivered before the Terms said pulls are listed is shown without its wallet
-("an early buyer"). It keeps its place and its Firsts, but that buyer was not told.
+**Catch-up.** The recorder keeps the latest time it has seen and uses that time if the clock goes backwards.
+Each start is recorded separately from the original backfill boundary. The recorder saves the event it must
+reach and the last queued purchase that still needs its first lookup. A restart resumes that work without
+moving the finish farther away.
+
+A Pull delivered before a start and still unjudged belongs to the first such start. In each community these
+Pulls go before live Pulls, in delivery time order with ties broken by purchase id. If Ben's Card record comes
+back first but Ana's Pack was delivered first, Ana goes first. A delivery up to ten minutes before that first
+start gets a notice. An older one does not. Later restarts cannot change that decision. A Pull delivered before
+the Terms said pulls are listed is shown without its wallet ("an early buyer"). It keeps its place and its
+Firsts, but that buyer was not told.
 
 **What a First's permanence means.** Once written, a judgment is never recomputed, moved or removed by the program:
 not when facts arrive late, a rule is added, the page changes owner, or the Card is sold. A Pull's public id is
 derived from the purchase id with a server secret, so it is the same after any rebuild. The one case that can change
-a First is losing the social file itself: it is backed up with the other Record files every ten minutes, and Pulls
+a First is losing the social file itself. When a backup folder is configured, the recorder backs up the file at
+startup and every ten minutes. After a restore, Pulls
 judged after the last backup are re-judged from the purchase file in (delivery time, purchase id) order, which is
 normally, but not always, the order they were first judged in. We accept that window rather than make every
 judgment wait on an off-machine write.

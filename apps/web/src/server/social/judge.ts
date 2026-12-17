@@ -5,32 +5,52 @@ import { rulesAt } from "./firsts";
 export function judgeReady(
   db: DatabaseSync,
   at: number,
-  started: number,
   alert?: (event: string, detail: Record<string, unknown>) => void,
+  stopped = new Set<string>(),
 ) {
+  const dayAgo = at - 86400000;
+  const expired = db
+    .prepare(`INSERT INTO exclusions(purchase,mint,reason,excluded_at)
+    SELECT purchase,mint,'judgment-failed',? FROM pulls
+    WHERE sequence IS NULL AND failed_at<=? AND catchup IS NOT NULL
+    ON CONFLICT DO NOTHING RETURNING purchase`)
+    .all(at, dayAgo);
+  for (const { purchase } of expired) {
+    db.prepare("UPDATE pulls SET judge_retry=? WHERE purchase=?").run(at + 10000, purchase);
+    alert?.("judgment-excluded", { purchase });
+  }
   const ready = db
-    .prepare(`SELECT p.*,delivered < ? AS historical FROM pulls p
+    .prepare(`SELECT p.*,catchup IS NOT NULL AS historical FROM pulls p
  WHERE p.sequence IS NULL AND (p.judge_retry IS NULL OR p.judge_retry<=?)
  AND (p.facts_at IS NOT NULL OR p.cutoff<=?)
  AND NOT EXISTS (
    SELECT 1 FROM pulls b WHERE b.network=p.network AND b.mint=p.mint
-   AND b.sequence IS NULL AND b.delivered<? AND b.facts_at IS NULL AND b.cutoff>?
+   AND b.sequence IS NULL AND b.catchup IS NOT NULL
+   AND ((b.facts_at IS NULL AND b.cutoff>?) OR (b.judge_retry>? AND b.failed_at>?))
    AND (b.delivered,b.purchase)<(p.delivered,p.purchase)
  )
- AND NOT EXISTS (SELECT 1 FROM pending WHERE retry IS NOT NULL AND alerted=0 AND mint=p.mint)
+ AND NOT EXISTS (SELECT 1 FROM pending u WHERE u.retry IS NOT NULL AND u.alerted=0 AND u.mint=p.mint
+   AND u.seen>? AND (u.delivered,u.purchase)<(p.delivered,p.purchase))
  ORDER BY historical DESC, CASE WHEN historical THEN delivered ELSE min(coalesce(facts_at,cutoff),cutoff) END,
  CASE WHEN historical THEN purchase ELSE rowid END LIMIT 500`)
-    .all(started, at, at, started, at);
+    .all(at, at, at, at, dayAgo, dayAgo);
   for (const p of ready) {
+    if (stopped.has(String(p.mint))) continue;
     db.exec("SAVEPOINT judgment");
     try {
-      judge(db, p, at, started);
+      judge(db, p, at);
     } catch (error) {
       db.exec("ROLLBACK TO judgment");
       if (!alert) throw error;
-      db.prepare(
-        "UPDATE pulls SET judge_retry=?+min(3600000,10000 << min(judge_failures,9)),judge_failures=judge_failures+1 WHERE purchase=?",
-      ).run(at, p.purchase);
+      const failedAt = num(p.failed_at) ?? at;
+      if (p.historical && failedAt > dayAgo) stopped.add(String(p.mint));
+      db.prepare(`UPDATE pulls SET judge_retry=min(?+min(3600000,10000 << min(judge_failures,9)),?),
+       failed_at=?,judge_failures=judge_failures+1 WHERE purchase=?`).run(
+        at,
+        failedAt <= dayAgo ? at + 3600000 : failedAt + 86400000,
+        failedAt,
+        p.purchase,
+      );
       alert("judgment-failed", { purchase: p.purchase, error: String(error) });
     } finally {
       db.exec("RELEASE judgment");
@@ -38,7 +58,7 @@ export function judgeReady(
   }
 }
 
-function judge(db: DatabaseSync, p: Row, at: number, started: number) {
+function judge(db: DatabaseSync, p: Row, at: number) {
   const { network, mint, purchase } = p;
   const claimed = db
     .prepare(`UPDATE pulls SET sequence=(
@@ -80,6 +100,6 @@ function judge(db: DatabaseSync, p: Row, at: number, started: number) {
         award.run(network, mint, rule.id, subject, rule.version, rule.starts, rank, purchase);
     }
   }
-  if (Number(p.delivered) >= started - 600000)
+  if (p.catchup === null || Number(p.delivered) >= Number(p.catchup) - 600000)
     db.prepare("INSERT INTO notices(purchase) VALUES (?)").run(purchase);
 }

@@ -12,7 +12,11 @@ export function publicPull(r: Row, notice: number, firsts: First[], displayName:
     id: String(r.public_id),
     mint: String(r.mint),
     pack: String(r.pack),
-    card: { address: String(r.address), name: str(r.name), imageUrl: str(r.picture) },
+    card: {
+      address: String(r.address),
+      name: str(r.display_name ?? r.name),
+      imageUrl: str(r.display_picture ?? r.picture),
+    },
     deliveredAt: Number(r.delivered),
     backfilled: Boolean(r.backfilled),
     wallet: Number(r.delivered) < notice ? "an early buyer" : shortAddress(String(r.wallet)),

@@ -16,18 +16,15 @@ type Sources = {
 
 export function recorder({ social, purchases, binding, owner, card, alert, now, signal }: Sources) {
   const limit = 500;
-  let startCursor: number | undefined;
-  let lastQueued: string | null | undefined;
   let liveTurn = false;
   return async () => {
-    const at = now();
+    const at = social.clock(now());
     const state = social.state();
     social.batch(() => {
       const last = purchases.lastEvent();
-      startCursor ??= last;
+      const startCursor = state.start_cursor ?? last;
+      social.startup(last, last < state.cursor || startCursor > last);
       if (last < state.cursor) {
-        startCursor = last;
-        lastQueued = undefined;
         state.watermark = 0;
         state.sweep_end = null;
         state.reconciled = null;
@@ -61,11 +58,12 @@ export function recorder({ social, purchases, binding, owner, card, alert, now, 
       }
       for (const { purchase, seen, alerted } of social.due(at)) {
         let mint: string | null | undefined;
+        let delivered: number | null | undefined;
         const defer = (reason: string, error?: unknown) => {
           const expired = at - seen >= 86400000;
           if (error) alert("scan-failed", { purchase, error: String(error) });
           if (expired && !alerted) alert(reason, { purchase });
-          social.defer(purchase, at, expired, mint, reason);
+          social.defer(purchase, at, expired, mint, reason, delivered);
         };
         try {
           const session = binding(purchase);
@@ -78,44 +76,38 @@ export function recorder({ social, purchases, binding, owner, card, alert, now, 
             continue;
           }
           mint = session.depositToken;
+          const p = purchases.get(purchase);
+          if (!p || p.id !== purchase) throw Error("Missing delivery");
+          delivered = p.deliveredAt;
           const recorded = owner(session.page?.id, mint, session.wallet);
           if (recorded === undefined || (session.page && !recorded)) {
             defer("unresolved-page");
             continue;
           }
-          const p = purchases.get(purchase);
-          if (!p || p.id !== purchase) throw Error("Missing delivery");
           social.record(p, session, recorded, seen, at);
         } catch (error) {
           defer("scan-failed", error);
         }
       }
+      social.finishScan();
     });
-    const progress = social.state();
-    if (lastQueued === undefined && progress.backfill_complete && progress.cursor >= (startCursor ?? 0)) {
-      lastQueued = social.lastUnscanned() ?? null;
-    }
-    if (lastQueued && !social.unscanned(lastQueued)) lastQueued = null;
-    const caughtUp = lastQueued === null;
-    if (caughtUp) social.judge(at, alert);
+    const stopped = new Set<string>();
+    const caughtUp = !!social.state().caught_up;
+    if (caughtUp) social.judge(at, alert, stopped);
     // No network wait inside a transaction or before publishing the delivery.
     const results = await Promise.allSettled(
       social.unread(at).map(async (row) => {
-        // Always allow the first read for display. Retire expired retries in this bounded page.
-        const record =
-          row.retry !== 0 && row.deadline !== null && at >= row.deadline
-            ? null
-            : await card(row.address).catch(() => null);
+        const record = await card(row.address).catch(() => null);
         if (signal?.aborted) return;
-        const readAt = now();
+        const readAt = social.clock(now());
         try {
-          social.facts(row.purchase, readAwardFacts(record, row.insured), readAt);
+          social.facts(row.purchase, readAwardFacts(record, row.insured), readAt, record, at);
         } catch (error) {
           alert("scan-failed", { purchase: row.purchase, error: String(error) });
-          social.retryFacts(row.purchase, readAt);
+          social.retryFacts(row.purchase, readAt, at);
           throw error;
         }
-        if (caughtUp) social.judge(readAt, alert);
+        if (caughtUp) social.judge(readAt, alert, stopped);
       }),
     );
     const failures = results.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));

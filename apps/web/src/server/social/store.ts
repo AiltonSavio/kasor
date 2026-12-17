@@ -13,15 +13,17 @@ import { publicPull } from "./read";
 const schema = `
 CREATE TABLE recorder (
   singleton INTEGER PRIMARY KEY CHECK(singleton=1),
-  started INTEGER NOT NULL, boundary INTEGER NOT NULL, backfill_complete INTEGER NOT NULL CHECK(backfill_complete IN (0,1)), cursor INTEGER NOT NULL, reconciled INTEGER,
+  started INTEGER NOT NULL, time_floor INTEGER NOT NULL, start_cursor INTEGER, last_queued TEXT, caught_up INTEGER NOT NULL DEFAULT 0,
+  boundary INTEGER NOT NULL, backfill_complete INTEGER NOT NULL CHECK(backfill_complete IN (0,1)), cursor INTEGER NOT NULL, reconciled INTEGER,
   watermark INTEGER NOT NULL, sweep_end INTEGER
 );
+CREATE TABLE starts (instant INTEGER PRIMARY KEY);
 CREATE TABLE pending (
-  purchase TEXT PRIMARY KEY NOT NULL, seen INTEGER NOT NULL, mint TEXT,
+  purchase TEXT PRIMARY KEY NOT NULL, seen INTEGER NOT NULL, mint TEXT, delivered INTEGER,
   retry INTEGER, attempts INTEGER NOT NULL DEFAULT 0, alerted INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX pending_due ON pending(retry) WHERE retry IS NOT NULL;
-CREATE INDEX unresolved ON pending(mint) WHERE retry IS NOT NULL AND alerted=0;
+CREATE INDEX unresolved ON pending(mint,delivered,purchase) WHERE retry IS NOT NULL AND alerted=0;
 CREATE TABLE exclusions (
  purchase TEXT PRIMARY KEY NOT NULL, mint TEXT, reason TEXT NOT NULL, excluded_at INTEGER NOT NULL
 );
@@ -30,9 +32,9 @@ CREATE TABLE pulls (
   network TEXT NOT NULL, mint TEXT NOT NULL, page TEXT, revision INTEGER, owner TEXT,
   pack TEXT NOT NULL, address TEXT NOT NULL, name TEXT, picture TEXT,
   wallet TEXT NOT NULL, delivered INTEGER NOT NULL, insured REAL,
-  backfilled INTEGER NOT NULL, deadline INTEGER, sequence INTEGER,
-  grade REAL, franchise TEXT, character TEXT, facts_at INTEGER, retry INTEGER, cutoff INTEGER NOT NULL, judge_retry INTEGER, judge_failures INTEGER NOT NULL DEFAULT 0,
-  CHECK ((deadline IS NULL) = backfilled),
+  backfilled INTEGER NOT NULL, catchup INTEGER, sequence INTEGER,
+  grade REAL, franchise TEXT, character TEXT, facts_at INTEGER, retry INTEGER, cutoff INTEGER NOT NULL,
+  display_name TEXT, display_picture TEXT, judge_retry INTEGER, failed_at INTEGER, judge_failures INTEGER NOT NULL DEFAULT 0,
   UNIQUE(network,mint,sequence)
 );
 CREATE TABLE judgments (
@@ -52,10 +54,11 @@ CREATE TABLE notices (
   event INTEGER PRIMARY KEY, purchase TEXT NOT NULL UNIQUE REFERENCES judgments(purchase)
 );
 CREATE INDEX feed ON pulls(mint,delivered,public_id);
+CREATE INDEX failed_judgments ON pulls(failed_at) WHERE sequence IS NULL AND failed_at IS NOT NULL;
 CREATE INDEX unjudged ON pulls(network,mint,delivered,purchase) WHERE sequence IS NULL;
-CREATE INDEX waiting ON pulls(network,mint,delivered,purchase) WHERE sequence IS NULL AND facts_at IS NULL;
+CREATE INDEX waiting ON pulls(network,mint,delivered,purchase) WHERE sequence IS NULL AND catchup IS NOT NULL;
 CREATE INDEX expiring ON pulls(cutoff) WHERE retry IS NOT NULL;
-CREATE INDEX unread ON pulls(backfilled,retry) WHERE retry IS NOT NULL;
+CREATE INDEX unread ON pulls(retry) WHERE retry IS NOT NULL;
 `;
 
 export type SocialStore = ReturnType<typeof openSocial>;
@@ -83,7 +86,8 @@ export function openSocial({
       (db) => {
         db.exec(schema);
         stamp(db, network);
-        db.prepare("INSERT INTO recorder VALUES (1,?,?,0,0,NULL,0,NULL)").run(now, now);
+        db.prepare(`INSERT INTO recorder(singleton,started,time_floor,boundary,backfill_complete,cursor,watermark)
+         VALUES(1,?,?,?,0,0,0)`).run(now, now, now);
       },
     ],
     validate(db) {
@@ -91,10 +95,24 @@ export function openSocial({
     },
     otherNetwork: networkGuard("social", "pulls", 1),
   });
-  db.prepare("UPDATE recorder SET started=?").run(now);
+  const advance = db.prepare("UPDATE recorder SET time_floor=max(time_floor,?) RETURNING time_floor");
+  const clock = (at: number) => Number(advance.get(at)?.time_floor);
+  tx(() => {
+    const started = clock(now);
+    db.prepare(`UPDATE recorder SET started=?,start_cursor=CASE WHEN caught_up=0 THEN start_cursor END,
+      last_queued=CASE WHEN caught_up=0 THEN last_queued END,caught_up=0`).run(started);
+    db.prepare("INSERT OR IGNORE INTO starts VALUES (?)").run(started);
+    db.prepare("UPDATE pulls SET catchup=? WHERE sequence IS NULL AND catchup IS NULL AND delivered<?").run(
+      started,
+      started,
+    );
+  });
   const state = () =>
     db.prepare("SELECT * FROM recorder").get() as {
       started: number;
+      start_cursor: number | null;
+      last_queued: string | null;
+      caught_up: number;
       boundary: number;
       backfill_complete: number;
       cursor: number;
@@ -135,12 +153,21 @@ export function openSocial({
         );
       });
     },
-    lastUnscanned() {
-      return db.prepare("SELECT purchase FROM pending WHERE retry=0 ORDER BY rowid DESC LIMIT 1").get()
-        ?.purchase as string | undefined;
+    clock,
+    startup(target: number, reset: boolean) {
+      if (reset) db.prepare("UPDATE recorder SET caught_up=0,last_queued=NULL,start_cursor=?").run(target);
+      else db.prepare("UPDATE recorder SET start_cursor=? WHERE start_cursor IS NULL").run(target);
     },
-    unscanned(id: string) {
-      return !!db.prepare("SELECT 1 FROM pending WHERE purchase=? AND retry=0").get(id);
+    finishScan() {
+      const progress = state();
+      if (progress.caught_up || !progress.backfill_complete || progress.cursor < (progress.start_cursor ?? 0))
+        return;
+      const last =
+        progress.last_queued ??
+        db.prepare("SELECT purchase FROM pending WHERE retry=0 ORDER BY rowid DESC LIMIT 1").get()?.purchase;
+      const waiting =
+        last !== undefined && !!db.prepare("SELECT 1 FROM pending WHERE purchase=? AND retry=0").get(last);
+      db.prepare("UPDATE recorder SET last_queued=?,caught_up=?").run(last ?? null, Number(!waiting));
     },
     due(at: number) {
       const read = (where: string, limit: number) =>
@@ -153,18 +180,26 @@ export function openSocial({
       const fresh = read("retry=0", 500 - Math.min(100, retries.length));
       return [...retries.slice(0, 500 - fresh.length), ...fresh];
     },
-    defer(id: string, at: number, exclude: boolean, mint?: string | null, reason = "unresolved-binding") {
+    defer(
+      id: string,
+      at: number,
+      exclude: boolean,
+      mint?: string | null,
+      reason = "unresolved-binding",
+      delivered?: number | null,
+    ) {
       if (exclude)
         db.prepare(
           `INSERT OR IGNORE INTO exclusions SELECT purchase,coalesce(?,mint),?,? FROM pending WHERE purchase=?`,
         ).run(mint ?? null, reason, at, id);
       db.prepare(`UPDATE pending SET retry=min(?+min(3600000,10000 << min(attempts,9)), CASE WHEN ? THEN ? ELSE seen+86400000 END),
-        attempts=attempts+1,alerted=max(alerted,?),mint=coalesce(?,mint) WHERE purchase=?`).run(
+        attempts=attempts+1,alerted=max(alerted,?),mint=coalesce(?,mint),delivered=coalesce(?,delivered) WHERE purchase=?`).run(
         at,
         Number(exclude),
         at + 3600000,
         Number(exclude),
         mint ?? null,
+        delivered ?? null,
         id,
       );
     },
@@ -190,8 +225,8 @@ export function openSocial({
       const delivered = p.deliveredAt;
       const backfilled = delivered <= boundary;
       const insert = db.prepare(`INSERT INTO pulls
- (purchase,public_id,network,mint,page,revision,owner,pack,address,name,picture,wallet,delivered,insured,backfilled,deadline,cutoff,retry)
- VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0) ON CONFLICT(purchase) DO NOTHING`);
+ (purchase,public_id,network,mint,page,revision,owner,pack,address,name,picture,wallet,delivered,insured,backfilled,catchup,cutoff,retry)
+ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,(SELECT min(instant) FROM starts WHERE instant>?),?,0) ON CONFLICT(purchase) DO NOTHING`);
       tx(() => {
         insert.run(
           p.id,
@@ -209,52 +244,82 @@ export function openSocial({
           delivered,
           p.cardInsured,
           Number(backfilled),
-          backfilled ? null : seen + 120000,
+          delivered,
           backfilled ? queued + 1800000 : seen + 120000,
         );
         forget.run(p.id);
       });
     },
     unread(at: number) {
-      db.prepare(`UPDATE pulls SET retry=NULL WHERE rowid IN (
-        SELECT rowid FROM pulls WHERE retry IS NOT NULL AND cutoff<=? AND (backfilled=1 OR retry>0) ORDER BY cutoff LIMIT 500
-      )`).run(at);
-      const page = (historical: boolean, limit: number) =>
+      at = clock(at);
+      const page = (where: string, order = "retry,rowid") =>
         db
-          .prepare(`SELECT purchase,address,insured,retry,deadline FROM pulls
-        WHERE retry<=? AND (backfilled=0 OR cutoff>?) AND (delivered<? OR backfilled=1)=?
-        ORDER BY ${historical ? "delivered,purchase" : "retry,rowid"} LIMIT ?`)
-          .all(at, at, now, Number(historical), limit) as {
+          .prepare(`SELECT purchase,address,insured,retry,cutoff,backfilled
+        FROM pulls WHERE retry<=? AND ${where} ORDER BY ${order} LIMIT 4`)
+          .all(at, at) as {
           purchase: string;
           address: string;
           insured: number | null;
           retry: number;
-          deadline: number | null;
+          cutoff: number;
+          backfilled: number;
         }[];
-      const old = page(true, 4);
-      const live = page(false, old.length ? 3 : 4);
-      return live.concat(old.slice(0, 4 - live.length));
+      const live = page("catchup IS NULL AND backfilled=0 AND retry>0 AND cutoff>?");
+      const historical = "(catchup IS NOT NULL OR backfilled=1) AND cutoff>?";
+      const oldest = page(historical, "delivered,purchase")[0];
+      const display = page("cutoff<?", "cutoff,rowid");
+      const fresh = page("retry=0 AND catchup IS NULL AND backfilled=0 AND cutoff>=?");
+      const other = page(historical).filter((row) => row.purchase !== oldest?.purchase);
+      const reserved = [live[0], fresh[0], oldest, display[0]].filter((row) => row !== undefined);
+      const retries = [...live.slice(1), ...other.filter((row) => row.retry > 0)].sort(
+        (a, b) => a.retry - b.retry,
+      );
+      return [
+        ...reserved,
+        ...retries,
+        ...fresh.slice(1),
+        ...other.filter((row) => !row.retry),
+        ...display.slice(1),
+      ].slice(0, 4);
     },
-    retryFacts(id: string, at: number) {
+    retryFacts(id: string, at: number, requestedAt = at) {
+      at = clock(at);
       db.prepare(
-        "UPDATE pulls SET retry=CASE WHEN ? < cutoff THEN ? END WHERE purchase=? AND facts_at IS NULL",
-      ).run(at + 30000, at + 30000, id);
+        "UPDATE pulls SET retry=CASE WHEN ?<=cutoff THEN min(?,cutoff+1) END WHERE purchase=? AND facts_at IS NULL",
+      ).run(requestedAt, at + 30000, id);
     },
-    facts(id: string, facts: AwardFacts | null, at: number) {
+    facts(id: string, facts: AwardFacts | null, at: number, record?: unknown, requestedAt = at) {
+      at = clock(at);
+      const card = record as { itemName?: unknown; frontImage?: unknown } | null;
+      const name = typeof card?.itemName === "string" ? card.itemName.trim() : null;
+      const picture =
+        typeof card?.frontImage === "string" && card.frontImage.startsWith("https://")
+          ? card.frontImage
+          : null;
       db.prepare(`UPDATE pulls SET grade=?,franchise=?,character=?,facts_at=?,
-         retry=CASE WHEN ? < cutoff THEN ? END WHERE purchase=? AND facts_at IS NULL`).run(
+        display_name=CASE WHEN ?>cutoff THEN ? END,display_picture=CASE WHEN ?>cutoff THEN ? END,
+        retry=CASE WHEN ?<=cutoff AND ? THEN min(?,cutoff+1) END WHERE purchase=? AND facts_at IS NULL`).run(
         facts?.grade ?? null,
         facts?.franchise ?? null,
         facts?.character ?? null,
         facts ? at : null,
+        at,
+        name || null,
+        at,
+        picture,
+        requestedAt,
+        Number(!facts),
         at + 30000,
-        facts ? null : at + 30000,
         id,
       );
     },
-    judge(at: number, alert?: (event: string, detail: Record<string, unknown>) => void) {
+    judge(
+      at: number,
+      alert?: (event: string, detail: Record<string, unknown>) => void,
+      stopped?: Set<string>,
+    ) {
       tx(() => {
-        if (state().backfill_complete) judgeReady(db, at, now, alert);
+        if (state().backfill_complete) judgeReady(db, clock(at), alert, stopped);
       });
     },
     list(mint: string, before: [number, string], displayName = "") {

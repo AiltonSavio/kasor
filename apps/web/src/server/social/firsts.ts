@@ -21,18 +21,20 @@ export function ordinal(n: number) {
       : (({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[last % 10] ?? "th");
   return count(n) + suffix;
 }
-function community(value: string) {
-  const chars = Array.from(
-    value
-      .replace(/\s+/gu, " ")
-      .replace(/[\p{Cc}\p{Cf}@]/gu, "")
-      .replace(/:\/+/g, " ")
-      .replace(/\s+/gu, " ")
-      .trim(),
-  );
-  return chars.length > 32 ? `${chars.slice(0, 31).join("")}…` : chars.join("");
+function cap(value: string, limit: number) {
+  const chars = Array.from(value);
+  return chars.length > limit ? `${chars.slice(0, limit - 1).join("")}…` : value;
 }
-const canonical = (value: string | null) => (value ? speciesWords(value).join("-") || null : null);
+function clean(value: string, fallback: string, limit = 32) {
+  const text = value
+    .replace(/\s+/gu, " ")
+    .replace(/[\p{Cc}\p{Cf}@]/gu, "")
+    .replace(/:\/+/g, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+  return cap(safe(text, fallback), limit);
+}
+const canonical = (value: string | null) => (value ? speciesWords(value).join("") || null : null);
 const safe = (value: string, fallback: string) =>
   !value.trim() || showsNeverShown(value) || /collector(?:\s|&nbsp;)*crypt/i.test(value)
     ? fallback
@@ -94,12 +96,12 @@ export function headline(displayName: string, name: string, grade: number | null
   if (first) {
     const rule = rules.find((r) => r.id === first.rule && r.version === first.version);
     if (rule) {
-      const name = community(displayName);
-      const page = name ? `${safe(name, "This community")}'s page` : "this page";
-      const words = rule.words(first.display ?? first.subject, page);
-      return first.starts === 1 ? words : `${words} since Pack ${count(first.starts)}`;
+      const name = clean(displayName, "");
+      const page = name ? `${name}'s page` : "this page";
+      const words = rule.words(clean(first.display ?? first.subject, "Card"), page);
+      return cap(first.starts === 1 ? words : `${words} since Pack ${count(first.starts)}`, 120);
     }
   }
-  const title = safe(tileName(name).name, "Card");
-  return grade === null ? title : `${title}, grade ${grade}`;
+  const title = clean(tileName(name).name, "Card", 120);
+  return cap(grade === null ? title : `${title}, grade ${grade}`, 120);
 }

@@ -120,7 +120,7 @@ it("aborts the in-flight vault fetch before draining and closing social", async 
     const store = socialStore();
     if (!store) throw Error("social off");
     vi.spyOn(store, "unread").mockReturnValue([
-      { purchase: "p", address: "card", insured: 70, deadline: null, retry: 0 },
+      { purchase: "p", address: "card", insured: 70, cutoff: Date.now() + 1800000, backfilled: 1, retry: 0 },
     ]);
     const writes = vi.spyOn(store, "facts");
     await vi.advanceTimersByTimeAsync(2000);
