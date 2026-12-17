@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
+import * as notice from "@/lib/pullNotice";
 import { createCheckoutSessions } from "@/server/checkout/session";
 import { backupNow } from "@/server/purchases/runtime";
 import { openPurchaseStore } from "@/server/purchases/store";
@@ -9,11 +10,13 @@ import { recorder } from "@/server/social/recorder";
 import { openSocial } from "@/server/social/store";
 import { sharedPath } from "../worker/publicCache";
 import record from "./fixtures/dev-cc-mismatch-slowbro.json";
-import { ANA, CARD, FROG, ok, perps, publicWorld, reserveFor, T0, USDC } from "./helpers/checkout";
+import { ANA, CARD, FROG, ok, perps, publicWorld, reserveFor, USDC } from "./helpers/checkout";
 import { expectWriterLocked } from "./helpers/recordLock";
 
+const T0 = Date.parse("2026-12-18T00:00:00Z");
 function world() {
   const { dir, w, depsOf } = publicWorld();
+  w.now = T0;
   const deps = depsOf();
   const sessions = createCheckoutSessions({
     ...deps,
@@ -27,7 +30,6 @@ function world() {
       network: "devnet",
       secret: "stable test secret",
       now: w.now,
-      noticeFrom: new Date(T0).toISOString(),
     });
   let social = open();
   const alert = vi.fn();
@@ -210,13 +212,16 @@ it("refuses a second recorder and a different network", () => {
   expect(() => x.open()).toThrow(/locked|busy/);
   expectWriterLocked(x.file);
   x.restart(`${x.file}.other`);
+  const dates = vi
+    .spyOn(notice, "PULL_WALLET_NOTICE_EFFECTIVE_AT", "get")
+    .mockReturnValue({ mainnet: T0, devnet: T0 });
+  onTestFinished(() => dates.mockRestore());
   expect(() =>
     openSocial({
       file: x.file,
       secret: "test",
       network: "mainnet",
       now: T0,
-      noticeFrom: new Date(T0).toISOString(),
     }),
   ).toThrow(/devnet/);
 });
@@ -227,7 +232,9 @@ it("does not infer a grade or species from a substring or a mixed Pack", () => {
     character: null,
     insuredValue: null,
   });
-  expect(awardFacts({ ...record, category: "One Piece", grade: "9.5" }, 70)).toMatchObject({
+  expect(
+    awardFacts({ ...record, category: "One Piece", gradingCompany: "BGS", grade: "9.5" }, 70),
+  ).toMatchObject({
     grade: 9.5,
     character: null,
   });
@@ -287,9 +294,13 @@ it("retries a missing card record after an empty response", async () => {
 it("uses the notice instant even on rebuild", async () => {
   const x = world();
   for (const t of [T0 - 1, T0, T0 + 1]) await x.rip(t);
+  await x.tick();
+  const original = await x.read();
   x.w.now += 500;
   x.restart(`${x.file}.new`);
   await x.tick();
+  const visibility = ({ id, wallet }: { id: string; wallet: string }) => ({ id, wallet });
+  expect((await x.read()).map(visibility)).toEqual(original.map(visibility));
   expect(await x.read()).toMatchObject([
     { wallet: "8xAn…1111" },
     { wallet: "8xAn…1111" },
@@ -323,7 +334,7 @@ it("accepts known grade formats only and stops retrying empty facts at deadline"
   ])
     expect(awardFacts({ gradingCompany, grade }, 70).grade).toBe(expected);
   const x = world();
-  await x.rip(T0);
+  await x.rip(T0 + 1);
   x.card.mockResolvedValue({ grade: "unknown 10", category: " " });
   await x.tick();
   x.w.now += 30000;
@@ -382,7 +393,7 @@ it("sweeps 100,000 deliveries in bounded turns across restart and remembers excl
 
 it("retires overdue retries without leaving unseen backfill Cards unread", async () => {
   const x = world();
-  for (let i = 0; i < 5; i++) await x.rip(T0 - 1);
+  for (let i = 0; i < 5; i++) await x.rip(i === 4 ? T0 - 1 : T0 + 1);
   x.card.mockResolvedValue(null);
   await x.tick();
   expect(x.card).toHaveBeenCalledTimes(4);
@@ -391,4 +402,86 @@ it("retires overdue retries without leaving unseen backfill Cards unread", async
   expect(x.card).toHaveBeenCalledTimes(5);
   await x.tick();
   expect(x.card).toHaveBeenCalledTimes(5);
+});
+
+it.each([
+  ["PSA", "1.5", 1.5],
+  ["PSA", "8.5", 8.5],
+  ["PSA", "9.5", null],
+  ["PSA", "GEM MT 10", 10],
+  ["PSA", "PR 10", null],
+  ["PSA", "GEM MT 6", null],
+  ["PSA", "PR 1", 1],
+  ["PSA", "MINT 9", 9],
+  ["BGS", "GEM MINT 9.5", 9.5],
+  ["BGS", "GEM MINT 10", null],
+  ["BVG", "9.5", 9.5],
+  ["CGC", "9.5", 9.5],
+  ["CGC", "PRISTINE 10", 10],
+  ["SGC", "9.5", 9.5],
+  ["SGC", "1", 1],
+  ["TAG", "10", null],
+  ["PSA", "0.5", null],
+  ["BGS", "8.75", null],
+  ["CGC", "10.5", null],
+] as const)("checks %s grade %s", (gradingCompany, grade, expected) => {
+  expect(awardFacts({ gradingCompany, grade }, null).grade).toBe(expected);
+});
+
+it.each([false, true])("immediately replays a restore from event 1000 to 800, mid-sweep %s", async (mid) => {
+  const x = world();
+  await x.rip(T0);
+  const scan = vi.spyOn(x.purchases, "deliveredIds");
+  scan.mockReturnValueOnce({ ids: [], after: 500, until: mid ? 1200 : 500, cursor: 1000 });
+  await x.tick();
+  x.restart();
+  const original = x.purchases.deliveredIds.bind(x.purchases);
+  const page = original(0, 500);
+  scan.mockClear();
+  scan.mockReturnValueOnce({ ...page, cursor: 800 });
+  vi.spyOn(x.purchases, "lastEvent").mockReturnValue(800);
+  await x.tick();
+  expect(scan).toHaveBeenCalledWith(0, 500, undefined);
+  expect(x.store().state().cursor).toBe(800);
+  expect(await x.read()).toHaveLength(1);
+});
+
+it("reads live facts before 500 backfilled Cards and persists completion", async () => {
+  const x = world();
+  const { id } = await x.rip(T0 - 1);
+  const sample = x.purchases.get(id);
+  if (!sample) throw Error("missing sample");
+  const binding = x.binding(id);
+  const ids = Array.from({ length: 500 }, (_, i) => String(i));
+  vi.spyOn(x.purchases, "deliveredIds").mockReturnValueOnce({ ids, after: 500, until: 500, cursor: 0 });
+  x.binding.mockReturnValue(binding);
+  vi.spyOn(x.purchases, "get").mockImplementation((key) => ({
+    ...sample,
+    id: key,
+    cardAddress: key,
+    deliveredAt: key === "live" ? T0 + 1 : T0 - 1,
+  }));
+  vi.spyOn(x.purchases, "deliveryEvents")
+    .mockReturnValueOnce({ after: 1, ids: ["live"] })
+    .mockReturnValue({ after: 1, ids: [] });
+  expect(x.store().state().backfill_complete).toBe(0);
+  x.card.mockResolvedValueOnce(null);
+  await x.tick();
+  expect(
+    x
+      .store()
+      .unread(T0)
+      .every((r) => r.deadline === null),
+  ).toBe(true);
+  x.restart();
+  expect(x.store().state().backfill_complete).toBe(1);
+  x.w.now += 2000;
+  await x.tick();
+  expect(x.card.mock.calls[4][0]).toBe("live");
+  for (let i = 0; i < 125; i++) {
+    x.w.now += 2000;
+    await x.tick();
+  }
+  expect(x.card).toHaveBeenCalledTimes(502);
+  expect(x.store().unread(x.w.now)).toEqual([]);
 });

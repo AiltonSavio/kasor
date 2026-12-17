@@ -5,7 +5,7 @@ import type { SocialStore } from "./store";
 
 type Sources = {
   social: SocialStore;
-  purchases: Pick<PurchaseStore, "deliveryEvents" | "deliveredIds" | "get">;
+  purchases: Pick<PurchaseStore, "lastEvent" | "deliveryEvents" | "deliveredIds" | "get">;
   binding: CheckoutStore["purchaseBinding"];
   owner: (page: string) => string | undefined;
   card: (address: string) => Promise<unknown>;
@@ -19,29 +19,37 @@ export function recorder({ social, purchases, binding, owner, card, alert, now }
   return async () => {
     const at = now();
     const state = social.state();
-    const sweeping =
-      state.sweep_end !== null || state.reconciled === null || at - state.reconciled >= 3600000;
-    // Snapshot both high-water marks on the first page. Later marks stay in the event stream.
-    // Finish initial backfill first, then interleave hourly pages with live events.
-    if (sweeping && !liveTurn) {
-      const page = purchases.deliveredIds(state.watermark, limit, state.sweep_end ?? undefined);
-      if (state.sweep_end === null) state.cursor = page.cursor;
-      if (page.after >= page.until) {
-        state.reconciled = at;
+    social.batch(() => {
+      if (purchases.lastEvent() < state.cursor) {
         state.watermark = 0;
         state.sweep_end = null;
-      } else {
-        state.watermark = page.after;
-        state.sweep_end = page.until;
+        state.reconciled = null;
+        state.backfill_complete = 0;
+        liveTurn = false;
       }
-      social.enqueue(page.ids, state, at);
-      liveTurn = state.sweep_end !== null && state.reconciled !== null;
-    } else {
-      liveTurn = false;
-      const events = purchases.deliveryEvents(state.cursor, limit);
-      if (events.after !== state.cursor) social.enqueue(events.ids, { ...state, cursor: events.after }, at);
-    }
-    social.batch(() => {
+      const sweeping =
+        state.sweep_end !== null || state.reconciled === null || at - state.reconciled >= 3600000;
+      // Snapshot both high-water marks on the first page. Later marks stay in the event stream.
+      // Finish initial backfill first, then interleave hourly pages with live events.
+      if (sweeping && !liveTurn) {
+        const page = purchases.deliveredIds(state.watermark, limit, state.sweep_end ?? undefined);
+        if (state.sweep_end === null) state.cursor = page.cursor;
+        if (page.after >= page.until) {
+          state.backfill_complete = 1;
+          state.reconciled = at;
+          state.watermark = 0;
+          state.sweep_end = null;
+        } else {
+          state.watermark = page.after;
+          state.sweep_end = page.until;
+        }
+        social.enqueue(page.ids, state, at);
+        liveTurn = state.sweep_end !== null && state.reconciled !== null;
+      } else {
+        liveTurn = false;
+        const events = purchases.deliveryEvents(state.cursor, limit);
+        if (events.after !== state.cursor) social.enqueue(events.ids, { ...state, cursor: events.after }, at);
+      }
       for (const { purchase, seen, alerted } of social.due(at)) {
         const defer = (reason: string, immediate = false) => {
           const report = immediate || at - seen >= 86400000;
@@ -81,7 +89,9 @@ export function recorder({ social, purchases, binding, owner, card, alert, now }
       social.unread(at).map(async (row) => {
         // Always allow the first read for display. Retire expired retries in this bounded page.
         const record =
-          row.retry !== 0 && at >= row.deadline ? null : await card(row.address).catch(() => null);
+          row.retry !== 0 && row.deadline !== null && at >= row.deadline
+            ? null
+            : await card(row.address).catch(() => null);
         social.facts(row.purchase, readAwardFacts(record, row.insured), now());
       }),
     );

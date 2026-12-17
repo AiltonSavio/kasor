@@ -1,3 +1,4 @@
+import { PULL_NOTICE } from "./pullNotice";
 /** The names the Terms use. The vault that holds the Cards is described by its role, never named (its partner terms). */
 export type TermsNames = {
   product: string;
@@ -33,9 +34,6 @@ export function termsAvailable(input: {
   const named = input.operatorName.trim().length > 0 && EMAIL_SHAPE.test(input.operatorEmail.trim());
   return named && input.approved;
 }
-
-const PULL_NOTICE =
-  "When you open a Pack from a token’s page or address, your wallet is shown in short form and your pull is listed on that page for good and may be posted in that community’s groups.";
 
 export function mainnetTerms(
   n: TermsNames,

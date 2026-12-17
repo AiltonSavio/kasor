@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { shortAddress } from "@/lib/accountMenu";
 import type { Network } from "@/lib/config";
+import { PULL_WALLET_NOTICE_EFFECTIVE_AT } from "@/lib/pullNotice";
 import type { PublicSession } from "../checkout/store";
 import type { Purchase } from "../purchases/store";
 import { num, openRecordFile, type Row, str } from "../recordFile";
@@ -10,7 +11,7 @@ import type { AwardFacts } from "./facts";
 const schema = `
 CREATE TABLE recorder (
   singleton INTEGER PRIMARY KEY CHECK(singleton=1),
-  boundary INTEGER NOT NULL, notice INTEGER NOT NULL, cursor INTEGER NOT NULL, reconciled INTEGER,
+  boundary INTEGER NOT NULL, backfill_complete INTEGER NOT NULL CHECK(backfill_complete IN (0,1)), cursor INTEGER NOT NULL, reconciled INTEGER,
   watermark INTEGER NOT NULL, sweep_end INTEGER
 );
 CREATE TABLE pending (
@@ -23,12 +24,15 @@ CREATE TABLE pulls (
   network TEXT NOT NULL, mint TEXT NOT NULL, page TEXT, revision INTEGER, owner TEXT,
   pack TEXT NOT NULL, address TEXT NOT NULL, name TEXT, picture TEXT,
   wallet TEXT NOT NULL, delivered INTEGER NOT NULL, insured REAL,
-  backfilled INTEGER NOT NULL, deadline INTEGER NOT NULL, sequence INTEGER,
+  backfilled INTEGER NOT NULL, deadline INTEGER, sequence INTEGER,
   grade REAL, franchise TEXT, character TEXT, facts_at INTEGER, retry INTEGER,
+  CHECK ((deadline IS NULL) = backfilled),
   UNIQUE(network,mint,sequence)
 );
 CREATE INDEX feed ON pulls(mint,delivered,public_id);
-CREATE INDEX unread ON pulls(retry) WHERE retry IS NOT NULL;
+CREATE INDEX unjudged ON pulls(network,mint,delivered,purchase) WHERE sequence IS NULL;
+CREATE INDEX expiring ON pulls(deadline) WHERE retry>0 AND deadline IS NOT NULL;
+CREATE INDEX unread ON pulls(backfilled,retry) WHERE retry IS NOT NULL;
 `;
 
 function publicPull(r: Row, notice: number) {
@@ -54,23 +58,16 @@ export function openSocial({
   file,
   network,
   secret,
-  noticeFrom,
   now,
 }: {
   file: string;
   network: Network;
   secret: string;
-  noticeFrom: string;
   now: number;
 }) {
   if (!secret.trim()) throw new Error("SOCIAL_ID_SECRET is required");
-  const notice = Date.parse(noticeFrom);
-  if (
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(noticeFrom) ||
-    !Number.isFinite(notice) ||
-    new Date(noticeFrom.slice(0, 10)).toISOString().slice(0, 10) !== noticeFrom.slice(0, 10)
-  )
-    throw new Error("SOCIAL_NOTICE_FROM requires an ISO timestamp with time zone");
+  const notice = PULL_WALLET_NOTICE_EFFECTIVE_AT[network];
+  if (notice === undefined) throw new Error(`No wallet notice date for ${network}`);
   const { db, tx } = openRecordFile({
     file,
     network,
@@ -81,23 +78,18 @@ export function openSocial({
       (db) => {
         db.exec(schema);
         stamp(db, network);
-        db.prepare("INSERT INTO recorder VALUES (1,?,?,0,NULL,0,NULL)").run(now, notice);
+        db.prepare("INSERT INTO recorder VALUES (1,?,0,0,NULL,0,NULL)").run(now);
       },
     ],
     validate(db) {
       if (!matchesSchema(db, schema)) throw new Error("The social file does not match schema 1");
     },
-    otherNetwork(db, net, version) {
-      const other = networkGuard("social", "pulls", 1)(db, net, version);
-      if (other) return other;
-      if (db.prepare("SELECT notice FROM recorder").get()?.notice !== notice)
-        throw new Error("SOCIAL_NOTICE_FROM differs from the social file");
-      return undefined;
-    },
+    otherNetwork: networkGuard("social", "pulls", 1),
   });
   const state = () =>
     db.prepare("SELECT * FROM recorder").get() as {
       boundary: number;
+      backfill_complete: number;
       cursor: number;
       watermark: number;
       sweep_end: number | null;
@@ -119,7 +111,10 @@ export function openSocial({
     enqueue(ids: string[], progress: ReturnType<typeof state>, at: number) {
       tx(() => {
         for (const id of ids) enqueue.run(id, at, id);
-        db.prepare("UPDATE recorder SET cursor=?,reconciled=?,watermark=?,sweep_end=?").run(
+        db.prepare(
+          "UPDATE recorder SET backfill_complete=?,cursor=?,reconciled=?,watermark=?,sweep_end=?",
+        ).run(
+          progress.backfill_complete,
           progress.cursor,
           progress.reconciled,
           progress.watermark,
@@ -178,27 +173,33 @@ export function openSocial({
           delivered,
           p.cardInsured,
           Number(backfilled),
-          seen + 120000,
+          backfilled ? null : seen + 120000,
         );
         forget.run(p.id);
       });
     },
     unread(at: number) {
-      return db
-        .prepare(
-          "SELECT purchase,address,insured,retry,deadline FROM pulls WHERE retry<=? ORDER BY retry,rowid LIMIT 4",
-        )
-        .all(at) as {
-        purchase: string;
-        address: string;
-        insured: number | null;
-        retry: number;
-        deadline: number;
-      }[];
+      db.prepare(`UPDATE pulls SET retry=NULL WHERE rowid IN (
+        SELECT rowid FROM pulls WHERE retry>0 AND deadline<=? ORDER BY deadline LIMIT 500
+      )`).run(at);
+      const page = (backfilled: number, limit: number) =>
+        db
+          .prepare(
+            "SELECT purchase,address,insured,retry,deadline FROM pulls WHERE backfilled=? AND retry<=? ORDER BY retry,rowid LIMIT ?",
+          )
+          .all(backfilled, at, limit) as {
+          purchase: string;
+          address: string;
+          insured: number | null;
+          retry: number;
+          deadline: number | null;
+        }[];
+      const live = page(0, 4);
+      return live.length === 4 ? live : live.concat(page(1, 4 - live.length));
     },
     facts(id: string, facts: AwardFacts | null, at: number) {
       db.prepare(
-        "UPDATE pulls SET grade=?,franchise=?,character=?,facts_at=?,retry=CASE WHEN ? < deadline THEN ? END WHERE purchase=? AND facts_at IS NULL",
+        "UPDATE pulls SET grade=?,franchise=?,character=?,facts_at=?,retry=CASE WHEN deadline IS NULL OR ? < deadline THEN ? END WHERE purchase=? AND facts_at IS NULL",
       ).run(
         facts?.grade ?? null,
         facts?.franchise ?? null,

@@ -31,7 +31,6 @@ function launch(file: string, env: NodeJS.ProcessEnv, alert: ReturnType<typeof a
     file,
     network: NETWORK,
     secret: env.SOCIAL_ID_SECRET ?? "",
-    noticeFrom: env.SOCIAL_NOTICE_FROM ?? "",
     now: Date.now(),
   });
   const running: Running = { store, timers: [] };
