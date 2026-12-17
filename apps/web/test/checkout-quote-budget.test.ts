@@ -1,5 +1,5 @@
 import type { KeyPairSigner } from "@solana/kit";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { SwapRefused } from "@/lib/tokenSwap";
 import { limitSentence } from "@/lib/waitWords";
 import {
@@ -128,7 +128,7 @@ async function setup() {
     landed(sent.session.salePending);
     expect(await state(checkout.id)).toBe("sold");
   };
-  const t = { w, routes, ana, built, revealed, fail, sells };
+  const t = { w, routes, ana, built, revealed, fail, sells, state };
   return t;
 }
 
@@ -288,4 +288,59 @@ it("allows finishing swaps after two sales and still caps a session at four buil
   expect(budget.start(session, true)).toBeTypeOf("function");
   expect(budget.start(session, true)).toBeTypeOf("function");
   expect(budget.start(session, true)).toMatchObject({ code: "SESSION_ISSUE_LIMIT" });
+});
+
+it.each(["clock", "blocks", "expired"] as const)(
+  "refuses the original signed sale after a second public quote replaces it (%s)",
+  async (why) => {
+    const t = await setup();
+    const { id, ask } = await t.revealed(t.ana, "10.0.0.1");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => {
+      warn.mockRestore();
+    });
+    const first = await ask("sell-quote");
+    // The tap can reuse a previous, unanswered offer. The wallet wait starts at the tap.
+    if (why === "clock") t.w.now += 30_001;
+    const tap = await ask("sell-quote");
+    expect(tap.transaction).toBe(first.transaction);
+    const signedTransaction = await signAs(t.ana, tap.transaction);
+    t.w.now += 10_000;
+    expect(await t.state(id)).toBe("revealed");
+    if (why === "blocks") t.w.height += 101n;
+    if (why === "expired") t.w.now += 50_000;
+    const next = await ask("sell-quote");
+    expect(next.status).toBe(200);
+    expect(next.transaction).not.toBe(first.transaction);
+    expect(await ask("sell", { signedTransaction })).toMatchObject({ status: 400, code: "SALE_NOT_ISSUED" });
+    const lines = warn.mock.calls.map(([line]) => JSON.parse(line));
+    expect(lines.at(-1)).toMatchObject({ msg: "checkout-message-mismatch", session: id });
+    expect(lines.slice(0, -1)).toEqual(
+      why === "expired"
+        ? []
+        : [
+            {
+              level: "warn",
+              msg: "checkout-issue-replaced",
+              session: id,
+              kind: "sale",
+              ageMs: why === "clock" ? 40_001 : 10_000,
+              pending: false,
+            },
+          ],
+    );
+  },
+);
+
+it("Keep clears an unanswered revealed sale only once, even across session reads", async () => {
+  const t = await setup();
+  const { id, ask } = await t.revealed(t.ana, "10.0.0.1");
+  const first = await ask("sell-quote");
+  const signedTransaction = await signAs(t.ana, first.transaction);
+  expect((await ask("keep")).status).toBe(200);
+  expect(await t.state(id)).toBe("kept");
+  expect(await ask("sell", { signedTransaction })).toMatchObject({ status: 400, code: "SALE_NOT_ISSUED" });
+  const next = await ask("sell-quote");
+  expect((await ask("keep")).status).toBe(200);
+  await t.sells({ id, ask }, next.transaction);
 });
