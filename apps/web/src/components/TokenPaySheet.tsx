@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useReducer, useRef, useState } from "react";
 import { CoinGeckoWords } from "@/components/tokens/CoinGeckoLink";
 import { sendAndConfirm } from "@/lib/chain";
-import { checkedInput, checkInputQuote } from "@/lib/checkout/payment";
+import { CHANGED, checkedInput, checkInputQuote } from "@/lib/checkout/payment";
 import type { RipAttempt } from "@/lib/checkoutRun/ripAttempt";
 import { tokenVerdictsRead, UNREADABLE } from "@/lib/data/tokenVerdicts";
 import { formatCents, formatExact, formatShortfall, formatUsdc } from "@/lib/money";
@@ -29,7 +29,7 @@ import {
 import { quoteSwap, SWAP_RULES, type SwapQuote, SwapRefused, swapTransaction } from "@/lib/tokenSwap";
 import { THRESHOLDS } from "@/lib/tokenVerdict";
 import type { AppWallet } from "@/lib/wallet/types";
-import { within } from "@/lib/wallet/wait";
+import { within } from "@/lib/within";
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
@@ -188,6 +188,7 @@ export function TokenPaySheet({
   swaps = true,
   outputSymbol,
   singleToken,
+  ended,
   state,
   onPick,
   onBack,
@@ -203,6 +204,8 @@ export function TokenPaySheet({
   swaps?: boolean;
   outputSymbol?: string;
   singleToken?: boolean;
+  /** A failed swap ends the payment attempt it belongs to: the sheet then offers Close alone, and Rip starts a new one. */
+  ended?: boolean;
   state: SheetState;
   onPick: (mint: string) => void;
   onBack: () => void;
@@ -233,6 +236,7 @@ export function TokenPaySheet({
           swaps={swaps}
           outputSymbol={outputSymbol}
           singleToken={singleToken}
+          ended={ended}
           state={state}
           onPick={onPick}
           onBack={onBack}
@@ -281,6 +285,7 @@ function SheetBody({
   swaps = true,
   outputSymbol,
   singleToken,
+  ended,
   state,
   onPick,
   onBack,
@@ -446,10 +451,14 @@ function SheetBody({
             {state.words}
           </p>
           <div className="actions">
-            <Button variant="primary" onClick={onBack}>
-              {singleToken ? "Back to payment options" : "Pick another token"}
+            {ended ? null : (
+              <Button variant="primary" onClick={onBack}>
+                {singleToken ? "Back to payment options" : "Pick another token"}
+              </Button>
+            )}
+            <Button variant={ended ? "primary" : "secondary"} onClick={onClose}>
+              Close
             </Button>
-            <Button onClick={onClose}>Close</Button>
           </div>
         </>
       );
@@ -695,7 +704,12 @@ export function useTokenPay(options: TokenPayOptions) {
     }
     if (attempt && !attempt.approve()) return;
     const outcome = await swapThenRip(built, {
-      sign: (tx) => wallet.signTransaction(tx),
+      async sign(tx) {
+        const signed = await wallet.signTransaction(tx);
+        // The Pack or the wallet may have changed while the wallet was asked: its answer is then not sent.
+        if (attempt && !attempt.canPay) throw new SwapRefused(CHANGED);
+        return signed;
+      },
       // Past the wait the swap reads as unconfirmed: its record still follows the signature that was sent.
       send: (signed, height) =>
         within(SHEET_WAIT.confirmingMs, (checkout?.send ?? sendAndConfirm)(signed, height), SWAP_UNKNOWN),
@@ -729,6 +743,7 @@ export function useTokenPay(options: TokenPayOptions) {
       outputSymbol={options.purpose === "pack" ? options.checkout?.outputSymbol : undefined}
       state={attempt && swappedOnly && state.step === "done" ? { step: "paymentRequested" } : state}
       onPick={(mint) => void pick(mint)}
+      ended={!!attempt}
       onBack={() => (onlyMint ? close() : dispatch({ type: "back" }))}
       onSwap={() => void swap()}
       onRetry={() => void load()}

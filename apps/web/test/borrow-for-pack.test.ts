@@ -29,7 +29,7 @@ function deps(over: Record<string, unknown> = {}) {
     rip: vi.fn(async () => SECOND),
     follow: vi.fn(async () => SECOND),
     usdc: vi.fn(async () => usdc(10)),
-    pack: vi.fn(async () => ({ price: usdc(25), inStock: true })),
+    pack: vi.fn(async () => ({ price: usdc(25), inStock: true, offer: "as shown" })),
     ...over,
   } as {
     rip: ReturnType<typeof vi.fn>;
@@ -85,12 +85,24 @@ describe("ripping another pack with a Card's Loan", () => {
     const d = deps();
     expect(await checkFirst(d)).toMatchObject({ ok: true });
     expect(d.pack).toHaveBeenCalledWith("onepiece_25");
-    const moved = await checkFirst(deps({ pack: vi.fn(async () => ({ price: usdc(30), inStock: true })) }));
+    const moved = await checkFirst(
+      deps({ pack: vi.fn(async () => ({ price: usdc(30), inStock: true, offer: "as shown" })) }),
+    );
     expect(moved).toMatchObject({
       ok: false,
       message: "This pack's price has changed. Nothing was borrowed.",
     });
-    const empty = await checkFirst(deps({ pack: vi.fn(async () => ({ price: usdc(25), inStock: false })) }));
+    // Ana's sheet showed a 5% top tier; the pack now gives 1% at the same price: no Loan is opened for it.
+    const other = await checkFirst(
+      deps({ pack: vi.fn(async () => ({ price: usdc(25), inStock: true, offer: "other odds" })) }),
+    );
+    expect(other).toMatchObject({
+      ok: false,
+      message: "This pack's odds or contents have changed. Nothing was borrowed.",
+    });
+    const empty = await checkFirst(
+      deps({ pack: vi.fn(async () => ({ price: usdc(25), inStock: false, offer: "as shown" })) }),
+    );
     expect(empty).toMatchObject({
       ok: false,
       message: "This pack is sold out right now. Nothing was borrowed.",

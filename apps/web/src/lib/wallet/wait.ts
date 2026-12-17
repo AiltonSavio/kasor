@@ -77,21 +77,15 @@ export function awaitApproval<T>(
   });
 }
 
-/** The wallet with every transaction approval bounded by `awaitApproval`. */
+/** The wallet with every approval, of a transaction or of a message, bounded by `awaitApproval`. */
 export function answering<W extends AppWallet>(wallet: W): W {
+  const awayApp = wallet.name === MOBILE_WALLET_NAME;
+  const sign = wallet.signMessage;
   return {
     ...wallet,
     signTransaction: (transaction: Uint8Array) =>
-      awaitApproval(() => wallet.signTransaction(transaction), {
-        awayApp: wallet.name === MOBILE_WALLET_NAME,
-      }),
+      awaitApproval(() => wallet.signTransaction(transaction), { awayApp }),
+    signMessage:
+      sign && ((message: Uint8Array) => awaitApproval(() => sign.call(wallet, message), { awayApp })),
   };
-}
-
-/** `work`, waited for at most `ms`: past that it fails with `words`, and whatever `work` answers later is dropped. */
-export function within<T>(ms: number, work: Promise<T>, words: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(words)), ms);
-    work.then(resolve, reject).finally(() => clearTimeout(timer));
-  });
 }

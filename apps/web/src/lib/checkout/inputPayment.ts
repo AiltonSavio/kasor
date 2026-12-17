@@ -19,6 +19,11 @@ export function inputPayment(id: string, storage: StoragePort = localStorage) {
       storage.setItem(key, JSON.stringify({ signature, lastValidBlockHeight: String(lastValidBlockHeight) }));
     },
     finish,
+    /** A swap that landed is behind the buyer once a fresh balance is short again: the next swap may be recorded. */
+    forgetLanded() {
+      const raw = storage.getItem(key);
+      if (raw && JSON.parse(raw).landed) storage.removeItem(key);
+    },
     async read(chain: AttemptChain): Promise<"unpaid" | "pending" | "swapped"> {
       const raw = storage.getItem(key);
       if (!raw) return "unpaid";

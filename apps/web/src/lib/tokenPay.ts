@@ -62,6 +62,7 @@ export async function sendSwap(
     if (walletDeclined(error)) return { kind: "declined" };
     // Nothing was sent, but only her wallet can say what it did with the request: a state she leaves, not a retry.
     if (error instanceof ApprovalUnanswered) return { kind: "unknown", words: error.message };
+    if (error instanceof SwapRefused) return { kind: "failed", words: error.message };
     return { kind: "failed", words: phoneWalletFailureWords(error) ?? SWAP_FAILED };
   }
   deps.onStep?.("confirming");

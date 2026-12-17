@@ -12,6 +12,7 @@ export class RipAttempt {
   readonly controller = new AbortController();
   private phase: "preparing" | "swap" | "payment" | "result" = "preparing";
   private selected = true;
+  private sent = false;
   sheet?: { due: bigint };
 
   constructor(
@@ -27,10 +28,11 @@ export class RipAttempt {
 
   /**
    * Told the Pack on screen and the wallet connected now. Anything but the press's own ends its right to pay, for good;
-   * `changed` says the same Pack is still on screen for the same wallet with other terms.
+   * `changed` says the same Pack is still on screen for the same wallet with other terms. Once its Pack payment is on
+   * its way there is nothing left to end.
    */
   select(pack?: Pack, wallet?: string): "changed" | undefined {
-    if (!this.selected) return;
+    if (!this.selected || this.sent) return;
     const same = pack?.code === this.pack.code && wallet === this.wallet;
     if (same && packOffer(pack) === this.offer && packTerms(pack).inStock === this.terms.inStock) return;
     this.selected = false;
@@ -54,6 +56,10 @@ export class RipAttempt {
     this.phase = "payment";
     return true;
   }
+  /** The wallet's answer to the Pack payment is being sent: the Pack is bought as pressed, whatever the list shows next. */
+  paid() {
+    this.sent = true;
+  }
   finish() {
     this.phase = "result";
   }
@@ -62,6 +68,28 @@ export class RipAttempt {
     if (this.phase === "preparing") this.controller.abort();
     this.discard(this);
   }
+}
+
+/**
+ * What a Pack payment asks around its wallet approval. `before` throws unless the Pack may still be asked for; `after`
+ * throws unless the wallet's answer may still be sent.
+ */
+export type PayGuard = { before: () => Promise<void>; after: () => void };
+
+/** The wallet asked only once the guard lets it, and whose answer is dropped when the guard no longer wants it. */
+export function guarded<W extends { signTransaction: (transaction: Uint8Array) => Promise<Uint8Array> }>(
+  wallet: W,
+  guard: PayGuard,
+): W {
+  return {
+    ...wallet,
+    async signTransaction(transaction: Uint8Array) {
+      await guard.before();
+      const signed = await wallet.signTransaction(transaction);
+      guard.after();
+      return signed;
+    },
+  };
 }
 
 export function ripPayments() {

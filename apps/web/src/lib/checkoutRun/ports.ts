@@ -176,7 +176,8 @@ export function walletVisit(wallet: AppWallet | undefined) {
         (async (message: Uint8Array) => {
           requireWallet();
           if (!wallet.signMessage) throw new Error("Connect a wallet that can sign messages.");
-          const signed = await wallet.signMessage(message);
+          const signed = await answering(wallet).signMessage?.(message);
+          if (!signed) throw new Error("Connect a wallet that can sign messages.");
           requireWallet();
           return signed;
         }),

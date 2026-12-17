@@ -1,7 +1,6 @@
 import { shortAddress } from "../accountMenu";
 import { type AppIssue, CheckoutRefused, type checkoutApi } from "../checkout/api";
 import { checkoutError, type OfferedPack } from "../checkout/offer";
-import { CHANGED } from "../checkout/payment";
 import type { SellFor } from "../checkout/sellFor";
 import type { WindowSession } from "../checkout/session";
 import { SalePriceChanged } from "../errorWords";
@@ -11,6 +10,7 @@ import { afterSale, shortSwap } from "./afterSale";
 import { type AppFacts, appJourney } from "./appScreen";
 import { issueExpired, type RunCache, saleIssue, sessionRun, submitIssued } from "./lifecycle";
 import type { CheckoutPorts } from "./ports";
+import type { PayGuard } from "./ripAttempt";
 import { PRICE_RENEWED, SALE_DECLINED, SWAP_DECLINED, SWAP_NOT_LANDED } from "./words";
 
 export type AppPorts = {
@@ -27,8 +27,7 @@ export type AppPorts = {
   leave?: (s?: WindowSession) => void;
   tell: (s?: WindowSession, failed?: string) => void;
   select: (id: string) => void;
-  /** `check` runs again just before the wallet is asked: it throws unless the Pack is still the one pressed. */
-  rip: (session: WindowSession, pack: OfferedPack["pack"], check: () => Promise<void>) => Promise<void>;
+  rip: (session: WindowSession, pack: OfferedPack["pack"], guard: PayGuard) => Promise<void>;
   report: (
     session: WindowSession,
     buyback: bigint,
@@ -469,15 +468,17 @@ export function openAppCheckout(ports: AppPorts) {
         }
       }),
     skipReview: () => change({ reviewing: false }),
-    /** The Pack on screen is no longer the one a payment was started for. */
-    packChanged: () => change({ notice: CHANGED }),
-    /** `check` throws unless the Pack is still offered as the Player saw it: asked before a hold and before signing. */
-    pay: (pack: OfferedPack["pack"], check: () => Promise<void> = async () => {}) =>
+    /** A payment that ended before anything was asked of the wallet: `words` say why. */
+    refuse: (words: string) => change({ notice: words }),
+    /** The window is busy while `work` reads how a press of Rip is to be paid; what it throws is the notice. */
+    deciding: (work: () => Promise<void>) => move("paying", work),
+    /** The guard is asked before a hold, before the wallet is asked, and once it has answered. */
+    pay: (pack: OfferedPack["pack"], guard: PayGuard) =>
       move("paying", async (s) => {
-        await check();
+        await guard.before();
         if (s.look.reveal === "review") change({ reviewing: true });
         try {
-          await ports.rip(s, pack, check);
+          await ports.rip(s, pack, guard);
         } catch (error) {
           change({ reviewing: false });
           if (walletDeclined(error)) {

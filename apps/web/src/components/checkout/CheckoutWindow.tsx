@@ -2,14 +2,25 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { NotSent } from "@/lib/chain";
 import { sessionRefused } from "@/lib/checkout/api";
+import { inputPayment } from "@/lib/checkout/inputPayment";
 import { cardFacts, checkoutScene } from "@/lib/checkout/look";
 import { checkoutError, offeredPacks, packListShown } from "@/lib/checkout/offer";
-import { CHANGED } from "@/lib/checkout/payment";
+import { CHANGED, PREVIOUS_SWAP } from "@/lib/checkout/payment";
 import { type AppRun, openAppCheckout } from "@/lib/checkoutRun/app";
 import { appPorts } from "@/lib/checkoutRun/appPorts";
 import { type AppFacts, appScreen } from "@/lib/checkoutRun/appScreen";
+import { paymentPorts } from "@/lib/checkoutRun/paymentPorts";
 import { type RipAttempt, ripPayments } from "@/lib/checkoutRun/ripAttempt";
 import { NETWORK, type Network } from "@/lib/config";
 import { buybackRead, cardDataRead } from "@/lib/data/cards";
@@ -21,7 +32,7 @@ import {
   sessionSettling,
 } from "@/lib/data/checkout";
 import { SHOWN_FOR } from "@/lib/data/client";
-import { packListRead, usePackList } from "@/lib/data/packs";
+import { usePackList } from "@/lib/data/packs";
 import { useUsdcBalance } from "@/lib/data/wallet";
 import { BACK_SOON, originWait } from "@/lib/originWait";
 import { packTerms } from "@/lib/ripAgain";
@@ -171,24 +182,47 @@ export function CheckoutWindow() {
   const [payments] = useState(ripPayments);
   const attempt = useSyncExternalStore(payments.subscribe, payments.current, payments.current);
   const [swappedOnly, setSwappedOnly] = useState(false);
-  const now = useRef({ run, codes: s?.packs ?? [] });
+  const [, showSheet] = useReducer((shown: number) => shown + 1, 0);
+  const pays = useMemo(() => paymentPorts(data, wallet), [data, wallet]);
+  const now = useRef({ run, pays, wallet, codes: s?.packs ?? [] });
   useLayoutEffect(() => {
-    now.current = { run, codes: s?.packs ?? [] };
+    now.current = { run, pays, wallet, codes: s?.packs ?? [] };
     if (!attempt || !packs) return;
     const shown = packs.find((o) => o.pack.code === attempt.pack.code)?.pack;
-    if (attempt.select(shown, wallet?.address) === "changed") run.packChanged();
+    if (attempt.select(shown, wallet?.address) === "changed") run.refuse(CHANGED);
   });
+  // A window that is gone asks for nothing more and sends no answer it is still owed.
+  useEffect(
+    () => () => {
+      payments.current()?.select();
+    },
+    [payments],
+  );
   /** Ends the attempt unless a fresh read still offers its Pack as it was pressed, to the wallet that pressed. */
   const check = async (attempt: RipAttempt) => {
-    const fresh = offeredPacks(now.current.codes, await data.fetchQuery({ ...packListRead(), staleTime: 0 }));
+    const { packs: fresh, balance } = await now.current.pays.live();
     attempt.select(
-      fresh.find((o) => o.pack.code === attempt.pack.code)?.pack,
-      latest.current.wallet?.address,
+      offeredPacks(now.current.codes, fresh).find((o) => o.pack.code === attempt.pack.code)?.pack,
+      now.current.wallet?.address,
     );
     if (!attempt.canPay) throw new Error(CHANGED);
+    return balance;
   };
   const payAttempt = async (attempt: RipAttempt) =>
-    attempt.approvePack() && now.current.run.pay(attempt.pack, () => check(attempt));
+    attempt.approvePack() &&
+    now.current.run.pay(attempt.pack, {
+      before: async () => void (await check(attempt)),
+      after() {
+        if (now.current.wallet?.address !== attempt.wallet) attempt.select();
+        if (!attempt.canPay) throw new Error(CHANGED);
+        attempt.paid();
+      },
+    });
+  const payAndEnd = (attempt: RipAttempt) =>
+    payAttempt(attempt).finally(() => {
+      attempt.finish();
+      attempt.close();
+    });
   const start = (code: string) => {
     const offer = packs?.find((o) => o.pack.code === code);
     if (!offer) return;
@@ -196,6 +230,29 @@ export function CheckoutWindow() {
     setSwappedOnly(false);
     const started = payments.start(offer.pack, wallet.address);
     return started && { attempt: started, cost: offer.cost };
+  };
+  /** A swap this window sent and has not seen land is asked about before another is offered. */
+  const noSwapOnItsWay = async () => {
+    if (!id) return;
+    const input = await now.current.pays.input(id);
+    if (input === "pending") throw new Error(PREVIOUS_SWAP);
+    // Its USDC is counted in the fresh balance, so what is still short is a new swap's to cover.
+    if (input === "swapped") inputPayment(id).forgetLanded();
+  };
+  /** A press on a Pack the window's balance cannot pay: USDC that a fresh read shows pays it, a token otherwise. */
+  const payOrSwap = async ({ attempt, cost }: { attempt: RipAttempt; cost: bigint }) => {
+    let covered = false;
+    const decided = await run.deciding(async () => {
+      covered = (await check(attempt)) >= cost;
+      if (!covered) await noSwapOnItsWay();
+    });
+    if (decided && covered) return payAndEnd(attempt);
+    if (decided && attempt.canPay) {
+      attempt.sheet = { due: cost };
+      return showSheet();
+    }
+    attempt.finish();
+    attempt.close();
   };
   const tokenPaySheet =
     attempt?.sheet && wallet ? (
@@ -206,13 +263,7 @@ export function CheckoutWindow() {
         wallet={wallet}
         swaps={swapsOn(NETWORK)}
         rip={async () => {
-          const paid = await check(attempt).then(
-            () => payAttempt(attempt),
-            () => {
-              now.current.run.packChanged();
-              return false;
-            },
-          );
+          const paid = await payAttempt(attempt);
           if (!paid) setSwappedOnly(true);
           return paid;
         }}
@@ -220,6 +271,11 @@ export function CheckoutWindow() {
           async check(due) {
             if (packTerms(attempt.pack).price !== due) throw new Error(CHANGED);
             await check(attempt);
+            await noSwapOnItsWay();
+          },
+          send: (signed, height) => {
+            if (!id) throw new NotSent("Checkout unavailable");
+            return now.current.pays.send(id, signed, height);
           },
         }}
       />
@@ -253,15 +309,11 @@ export function CheckoutWindow() {
           connect: openConnect,
           pay: (code) => {
             const started = start(code);
-            if (!started) return;
-            void payAttempt(started.attempt).finally(() => {
-              started.attempt.finish();
-              started.attempt.close();
-            });
+            if (started) void payAndEnd(started.attempt);
           },
           payWithToken: (code) => {
             const started = start(code);
-            if (started) started.attempt.sheet = { due: started.cost };
+            if (started) void payOrSwap(started);
           },
         }}
       />

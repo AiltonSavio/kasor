@@ -464,7 +464,7 @@ describe("story 6: Ana rips again with the Card she just pulled", () => {
     let paid = 0;
     f.adapters.pack = pack({
       usdc: async () => 0n,
-      pack: async () => ({ price: 25_000_000n, inStock: true }),
+      pack: async () => ({ price: 25_000_000n, inStock: true, offer: "as shown" }),
       rip: async (_wallet, bought, _stage, more) => {
         paid += 1;
         f.log.push(`rip ${bought.code} for $${bought.price} on Loan ${more?.fundedBy?.loanNumber}`);

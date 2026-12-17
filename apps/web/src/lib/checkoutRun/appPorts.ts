@@ -14,6 +14,7 @@ import { packOffer } from "../packs";
 import { swapsOn } from "../tokenSwap";
 import type { AppWallet } from "../wallet/types";
 import type { AppPorts } from "./app";
+import { guarded } from "./ripAttempt";
 
 export function appPorts(
   data: QueryClient,
@@ -79,7 +80,7 @@ export function appPorts(
         submit: submitSigned,
       };
     },
-    async rip(s, pack, check) {
+    async rip(s, pack, guard) {
       const wallet = requireWallet();
       const look = checkoutScene(s.look, s.app);
       const rip = ripper.begin(pack, {
@@ -93,14 +94,7 @@ export function appPorts(
       });
       try {
         const offer = { code: pack.code, price: pack.price, offer: packOffer(pack) };
-        const signer = {
-          ...wallet,
-          async signTransaction(transaction: Uint8Array) {
-            await check();
-            return wallet.signTransaction(transaction);
-          },
-        };
-        const reveal = await ripPack(signer, offer, rip.setStage, {
+        const reveal = await ripPack(guarded(wallet, guard), offer, rip.setStage, {
           onCard: (c) => rip.expect(c),
           checkout: { id: s.id, kind: "app" },
         });

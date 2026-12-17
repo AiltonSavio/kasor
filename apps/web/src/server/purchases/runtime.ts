@@ -13,7 +13,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fallbackRpc, NETWORK, NETWORKS, type Network, WINDOW_SECS } from "@/lib/config";
 import { packOffer } from "@/lib/packs";
 import { cycle } from "@/server/originWork";
-import { openPacks } from "@/server/packs";
+import { packsForPurchase } from "@/server/packs";
 import { keySource } from "@/server/serverKey";
 import { partnerKeyRequired } from "@/server/vaultApi";
 import { applyCommandFiles } from "./adminFolder";
@@ -277,7 +277,7 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
       template: PACK_TEMPLATES[NETWORK],
       now: Date.now,
       offerOf: async (packType) => {
-        const pack = (await openPacks()).find((p) => p.code === packType);
+        const pack = (await packsForPurchase()).find((p) => p.code === packType);
         return pack && { price: Math.round(pack.price * 1_000_000), offer: packOffer(pack) };
       },
       alert: alertLine,

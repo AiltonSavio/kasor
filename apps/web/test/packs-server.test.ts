@@ -12,6 +12,7 @@ import {
   listPacks as listPacksFor,
   markEmpty,
   openPacks,
+  packsForPurchase,
   probeMachine,
 } from "../src/server/packs";
 import { readStoredProbes, recordStoredProbe, type SharedProbes } from "../src/server/probeStore";
@@ -778,6 +779,59 @@ describe("the server's list of open packs, for Pack Split and the purchase price
       now: () => 50_000_000_000,
     });
     expect(open.map((p) => p.code)).not.toContain("eionepiece_25");
+  });
+});
+
+describe("the list a purchase is held on", () => {
+  const T = 50_000_000_000;
+  function vault() {
+    const state = { at: T, up: true, list: machines as unknown };
+    const options = {
+      fetchFn: (async (url: string, init?: RequestInit) => {
+        if (String(url).endsWith("/api/machines") && !state.up) throw new Error("the vault is down");
+        return fakeCc(new Set(), state.list).fetchFn(url, init);
+      }) as unknown as typeof fetch,
+      limiter: free,
+      now: () => state.at,
+    };
+    const codes = parseMachines(machines).map((p) => p.code);
+    forgetPackList();
+    forgetProbes(Object.fromEntries(codes.map((code) => [code, { rippable: true, at: T }])));
+    return { state, options };
+  }
+  const odds = (packs: { code: string; tiers: { odds: number }[] }[]) =>
+    packs.find((p) => p.code === "eionepiece_25")?.tiers.map((t) => t.odds);
+
+  it("is read from the vault again once its copy is two minutes old, so old odds are never held", async () => {
+    const { state, options } = vault();
+    const before = odds(await packsForPurchase(options));
+    // The vault halves the pack's first tier, and nobody reads the list for an hour.
+    const list = structuredClone(machines) as { machines: { code: string; odds: Record<string, number> }[] };
+    const machine = list.machines.find((m) => m.code === "eionepiece_25");
+    if (!machine) throw new Error("the fixture needs eionepiece_25");
+    const [first] = Object.keys(machine.odds);
+    machine.odds[first] /= 2;
+    state.list = list;
+    state.at = T + 3_600_000;
+    const held = odds(await packsForPurchase(options));
+    expect(held).not.toEqual(before);
+    expect(held?.[0]).toBe((before?.[0] ?? 0) / 2);
+  });
+
+  it("sells nothing when its copy is two minutes old and the vault does not answer", async () => {
+    const { state, options } = vault();
+    await packsForPurchase(options);
+    state.up = false;
+    state.at = T + 119_000;
+    expect((await packsForPurchase(options)).length).toBeGreaterThan(0);
+    state.at = T + 120_000;
+    await expect(packsForPurchase(options)).rejects.toThrow();
+    // The screens still show the list they had.
+    expect((await openPacks(options)).length).toBeGreaterThan(0);
+    // That read's own refresh ends before the vault is back.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    state.up = true;
+    expect((await packsForPurchase(options)).length).toBeGreaterThan(0);
   });
 });
 

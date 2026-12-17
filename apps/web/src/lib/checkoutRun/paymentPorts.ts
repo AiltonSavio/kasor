@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { definitelyNotLanded, NotSent, sendAndConfirm, transactionSignature } from "../chain";
 import { inputPayment } from "../checkout/inputPayment";
+import { PREPARE_SLOW, PREPARE_WAIT } from "../checkout/payment";
 import { buybackRead, keepRevealPrice } from "../data/cards";
 import { checkoutInputRead } from "../data/checkout";
 import { packListRead } from "../data/packs";
@@ -9,6 +10,8 @@ import { PackChanged, ripPack } from "../flow";
 import { keepRipped } from "../keepRipped";
 import { packOffer } from "../packs";
 import type { AppWallet } from "../wallet/types";
+import { within } from "../within";
+import { guarded } from "./ripAttempt";
 import type { ShelfPorts } from "./shelf";
 
 export function paymentPorts(
@@ -17,11 +20,24 @@ export function paymentPorts(
 ): Pick<ShelfPorts, "live" | "input" | "send" | "retryBalance" | "rip" | "price" | "save"> {
   return {
     async live() {
-      const [packs, balance] = await Promise.all([
-        data.fetchQuery({ ...packListRead(), staleTime: 0 }),
-        data.fetchQuery({ ...usdcRead(wallet?.address), staleTime: 0 }),
-      ]);
-      return { packs, balance };
+      const reads = [packListRead(), usdcRead(wallet?.address)] as const;
+      try {
+        const [packs, balance] = await within(
+          PREPARE_WAIT.ms,
+          Promise.all([
+            data.fetchQuery({ ...reads[0], staleTime: 0 }),
+            data.fetchQuery({ ...reads[1], staleTime: 0 }),
+          ]),
+          PREPARE_SLOW,
+        );
+        return { packs, balance };
+      } catch (error) {
+        // A request that never answered is dropped, so the next press reads again and does not wait on it.
+        if (error instanceof Error && error.message === PREPARE_SLOW)
+          for (const read of reads)
+            void data.cancelQueries({ queryKey: read.queryKey, fetchStatus: "fetching" });
+        throw error;
+      }
     },
     retryBalance: () => data.refetchQueries({ queryKey: usdcRead(wallet?.address).queryKey }),
     input: (id) => data.fetchQuery(checkoutInputRead(id)),
@@ -40,17 +56,11 @@ export function paymentPorts(
         void data.invalidateQueries({ queryKey: checkoutInputRead(id).queryKey });
       }
     },
-    async rip(pack, checkout, tear, check) {
+    async rip(pack, checkout, tear, guard) {
       if (!wallet) throw new NotSent("Checkout unavailable");
       try {
         return await ripPack(
-          {
-            ...wallet,
-            async signTransaction(transaction) {
-              await check();
-              return wallet.signTransaction(transaction);
-            },
-          },
+          guarded(wallet, guard),
           { code: pack.code, price: pack.price, offer: packOffer(pack) },
           tear.setStage,
           { onCard: tear.expect, checkout },

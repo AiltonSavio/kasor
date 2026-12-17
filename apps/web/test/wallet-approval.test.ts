@@ -2,7 +2,8 @@
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MOBILE_WALLET_NAME } from "@/lib/wallet/phone";
-import { APPROVAL_WAIT, ApprovalUnanswered, answering, awaitApproval, within } from "@/lib/wallet/wait";
+import { APPROVAL_WAIT, ApprovalUnanswered, answering, awaitApproval } from "@/lib/wallet/wait";
+import { within } from "@/lib/within";
 
 /** The tab as a phone browser reports it: hidden while the wallet app is in front. */
 function tab() {

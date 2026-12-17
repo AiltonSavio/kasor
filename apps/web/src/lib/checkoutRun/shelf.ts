@@ -1,7 +1,14 @@
 import type { BulkBuyback } from "../cards";
 import { sessionRefused } from "../checkout/api";
 import { checkoutError } from "../checkout/offer";
-import { CHANGED, checkPayment, destinationOf } from "../checkout/payment";
+import {
+  CHANGED,
+  checkPayment,
+  destinationOf,
+  PREPARE_SLOW,
+  PREPARE_WAIT,
+  PREVIOUS_SWAP,
+} from "../checkout/payment";
 import type { PublicSessionView } from "../checkout/session";
 import { NETWORKS } from "../config";
 import { PackStillOpening, type Ripped, type RipStage } from "../flow";
@@ -11,9 +18,10 @@ import { ripAction, shortHint } from "../ripAction";
 import { packTerms } from "../ripAgain";
 import { DECLINED, walletDeclined } from "../rpcRetry";
 import { WSOL_MINT } from "../tokenVerdict";
+import { within } from "../within";
 import type { JourneyScreen } from "./journey";
 import type { CheckoutPorts } from "./ports";
-import type { RipPayments } from "./ripAttempt";
+import type { PayGuard, RipPayments } from "./ripAttempt";
 import type { CheckoutState } from "./session";
 import { openingStep, shelfStep } from "./shelfStep";
 import { CHECKING_PAYMENT, declinedHold, NO_SECRET, PACK_OPENING } from "./words";
@@ -41,7 +49,7 @@ export type ShelfPorts = {
   drop: () => void;
   resume: (id: string, card: string) => void;
   begin: (pack: Pack, session: PublicSessionView, stage?: Stage) => Tear;
-  rip: (pack: Pack, session: PublicSessionView, tear: Tear, check: () => Promise<void>) => Promise<Ripped>;
+  rip: (pack: Pack, session: PublicSessionView, tear: Tear, guard: PayGuard) => Promise<Ripped>;
   save: (reveal: Ripped, wallet: string) => void;
   price: (address: string) => Promise<BulkBuyback | null | undefined>;
 };
@@ -216,8 +224,7 @@ export function checkoutShelf(
         throw new Error(NO_SECRET);
       if (swapsLive) {
         const input = await io.input(s.id);
-        if (input === "pending" || (!paying && input === "swapped"))
-          throw new Error("Check your previous swap before paying.");
+        if (input === "pending" || (!paying && input === "swapped")) throw new Error(PREVIOUS_SWAP);
       }
       io.requireWallet();
       if (!paying && !swapsLive) throw new Error(CHANGED);
@@ -234,7 +241,12 @@ export function checkoutShelf(
       change({ busy: "checking", notice: undefined });
       const due = attempt?.terms.price ?? packTerms(pack).price;
       try {
-        const { s, paying, balance, check } = await prepare(due, input ? "offer" : "payment", attempt?.pack);
+        // Nothing is asked of the wallet until this ends, and a read that never answers does not hold Rip for good.
+        const { s, paying, balance, check } = await within(
+          PREPARE_WAIT.ms,
+          prepare(due, input ? "offer" : "payment", attempt?.pack),
+          PREPARE_SLOW,
+        );
         if (!active() || attempt?.cancelled) return false;
         if (!paying) {
           if (f.input === "swapped")
@@ -257,9 +269,16 @@ export function checkoutShelf(
                 tear.setStage(stage);
               },
             },
-            async () => {
-              await check();
-              if (attempt && !attempt.approvePack()) throw new Error(CHANGED);
+            {
+              async before() {
+                await within(PREPARE_WAIT.ms, check(), PREPARE_SLOW);
+                if (attempt && !attempt.approvePack()) throw new Error(CHANGED);
+              },
+              // The Pack or the wallet may have changed while the wallet was asked: its answer is then not sent.
+              after() {
+                if (attempt && !attempt.canPay) throw new Error(CHANGED);
+                attempt?.paid();
+              },
             },
           );
           io.save(reveal, s.wallet);

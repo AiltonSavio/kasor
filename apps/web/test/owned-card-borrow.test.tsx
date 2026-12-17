@@ -65,7 +65,7 @@ vi.mock("../src/components/TradeTicket", () => ({
             kind: "pack",
             principal: 25_000_000n,
             minDeadline: 0n,
-            pack: { code: "onepiece_25", price: 25_000_000n, name: "One Piece $25" },
+            pack: { code: "onepiece_25", price: 25_000_000n, name: "One Piece $25", offer: "as shown" },
           })
         }
       >
@@ -506,7 +506,7 @@ describe("Rip again from the Borrow screen", () => {
     };
     f.adapters.pack = pack({
       usdc: async () => 0n,
-      pack: async () => ({ price: 25_000_000n, inStock: true }),
+      pack: async () => ({ price: 25_000_000n, inStock: true, offer: "as shown" }),
       rip: async () => second as never,
     });
     await show();

@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { PREPARE_SLOW, PREPARE_WAIT } from "@/lib/checkout/payment";
 import { TIMED_OUT } from "@/lib/checkoutRun/journey";
 import { ripPayments } from "@/lib/checkoutRun/ripAttempt";
 import { openCheckout } from "@/lib/checkoutRun/session";
@@ -370,4 +371,60 @@ it("stops before approval when the Pack's odds changed after Rip was pressed", a
   await run.shelf(f.facts, f.io).rip();
   expect(run.state().notice).toContain("changed");
   expect(f.log).not.toContain("sign payment pack");
+});
+
+it("drops the wallet's answer when the Pack's odds changed while it was asked", async () => {
+  const f = shelfPorts();
+  f.io.payments = ripPayments();
+  const run = openCheckout(f.ports);
+  // The page's list refreshes while Ana's wallet shows the $25 payment: the odds she pressed on are gone.
+  const changed = { ...pack, tiers: pack.tiers.map((tier) => ({ ...tier, odds: 0.2 })) };
+  f.whileApproving(() => run.shelf({ ...f.facts, packs: [changed] }, f.io).sync());
+  await run.shelf(f.facts, f.io).rip();
+  expect(f.log).toContain("sign payment pack");
+  expect(f.log).not.toContain("confirming");
+  expect(f.log).not.toContain("save");
+  expect(run.state().notice).toContain("changed");
+});
+
+it("drops the wallet's answer when another wallet was connected while it was asked", async () => {
+  const f = shelfPorts();
+  f.io.payments = ripPayments();
+  const run = openCheckout(f.ports);
+  f.whileApproving(() => run.shelf({ ...f.facts, wallet: "Ben" }, f.io).sync());
+  await run.shelf(f.facts, f.io).rip();
+  expect(f.log).not.toContain("confirming");
+  expect(f.log).not.toContain("save");
+});
+
+it("ends a payment whose Pack could not be checked in time, and lets Rip be pressed again", async () => {
+  const f = shelfPorts();
+  f.io.payments = ripPayments();
+  const run = openCheckout(f.ports);
+  const live = f.io.live;
+  f.io.live = () => new Promise(() => {});
+  PREPARE_WAIT.ms = 20;
+  try {
+    await run.shelf(f.facts, f.io).rip();
+  } finally {
+    PREPARE_WAIT.ms = 30_000;
+  }
+  expect(run.state().notice).toBe(PREPARE_SLOW);
+  expect(run.state().busy).toBeUndefined();
+  expect(f.log).not.toContain("sign payment pack");
+  f.io.live = live;
+  f.io.payments.current()?.close();
+  await run.shelf(f.facts, f.io).rip();
+  expect(f.log).toContain("sign payment pack");
+});
+
+it("offers no swap on a first Rip when a fresh read shows USDC the page had not seen", async () => {
+  const f = shelfPorts();
+  // Ana swapped on another screen: this page still shows $0, and no swap was ever made from it.
+  f.facts.balance = 0n;
+  f.io.live = async () => ({ packs: [pack], balance: 25000000n });
+  const run = openCheckout(f.ports);
+  await run.shelf(f.facts, f.io).rip();
+  expect(f.log.filter((x) => x.startsWith("sheet"))).toEqual([]);
+  expect(f.log).toContain("sign payment pack");
 });
