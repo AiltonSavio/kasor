@@ -576,7 +576,8 @@ export function useTokenPay(options: TokenPayOptions) {
       );
       if (!onlyMint) return report;
       const tokens = report.tokens.filter((t) => t.mint === onlyMint);
-      if (!tokens.length && report.notListed !== 0) throw new SwapRefused(UNREADABLE);
+      if (!tokens.length && (report.incomplete !== false || report.notListed !== 0))
+        throw new SwapRefused(UNREADABLE);
       return { ...report, tokens };
     },
     [data, seat, onlyMint],
