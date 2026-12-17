@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import sqlite3
 import shutil
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -55,6 +56,7 @@ class Origin(unittest.TestCase):
         self.enterContext(patch.object(receiver, "listening"))
         self.enterContext(patch.object(receiver.time, "sleep"))
         self.running = {}
+        self.stopped = set()
         receiver.unit("start", "kasor-beta")
         self.events.clear()
 
@@ -80,10 +82,14 @@ class Origin(unittest.TestCase):
         action, name = args[2:4]
         self.events.append((action, name))
         if action == "stop":
-            self.running.pop(name, None)
+            # systemd keeps a stopped unit's last InvocationID.
+            self.stopped.add(name)
         if action == "show":
             return self.running.get(name, "")
-        if action in ("start","restart"):
+        if action == "is-active" and name in self.stopped:
+            raise subprocess.CalledProcessError(3, args)
+        if action == "restart" or (action == "start" and (name in self.stopped or name not in self.running)):
+            self.stopped.discard(name)
             self.invocation += 1
             release = self.root / "candidate" if "preflight" in name else self.live
             commit = (release / "COMMIT").read_text().strip()
@@ -174,6 +180,8 @@ class Origin(unittest.TestCase):
         self.assertEqual(len(list((self.state / "quarantine").glob("*/records/extra-wal"))), 1)
         self.assertEqual(self.contents(), self.original)
         self.assertEqual(self.live.resolve(), self.old)
+        self.assertNotIn("kasor-beta", self.stopped)
+        self.assertEqual(json.loads(receiver.marker("kasor-beta").read_text())["mode"], "enabled")
 
     def test_accept_retry_retention_and_late_rollback(self):
         for char in "bcde":

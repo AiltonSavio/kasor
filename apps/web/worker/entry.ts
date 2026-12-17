@@ -23,7 +23,7 @@ export type Front = {
 };
 
 /** A deploy holds the origin for seconds: a page visit waits that long instead of showing an error. */
-const PAGE_TRIES = 20;
+const PAGE_TRIES = 40;
 const PAGE_TRY_MS = 1000;
 const unmarkedGateway = (answer: Response) =>
   [502, 503, 504, 530].includes(answer.status) && !answer.headers.has("x-kasor-origin");
