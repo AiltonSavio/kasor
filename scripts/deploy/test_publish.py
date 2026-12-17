@@ -17,7 +17,7 @@ NEW = "2" * 36
 
 
 class Publish(unittest.TestCase):
-    def execute(self, failure="", settings="false", site="beta"):
+    def execute(self, failure="", settings="false", site="beta", owner="kasor-beta"):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             web = root / "apps/web"
@@ -39,6 +39,10 @@ if [[ "$*" == *" rollback "* ]]; then
 fi
 [[ $FAIL != check || "$*" != *" check "* ]]
 '''),
+                (root / "curl", '''
+[[ $FAIL != owner ]] || exit 22
+printf '{"success":true,"result":[{"hostname":"kasor.app","service":"%s"}]}' "$OWNER"
+'''),
                 (root / "wrangler", '''
 if [[ $* == *"deployments status"* ]]; then
   printf '{"versions":[{"version_id":"%s","percentage":100}]}' "$(cat "$DEPLOY_DIR/version")"
@@ -58,10 +62,14 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
             result = subprocess.run(["bash", SCRIPT / "publish.sh", site, "a" * 40], cwd=root,
                                     capture_output=True, text=True, env={
                                         "PATH": f"{temp}:{os.environ['PATH']}", "DEPLOY_DIR": temp, "WRANGLER_BIN": str(root / "wrangler"),
-                                        "OLD": OLD, "NEW": NEW, "FAIL": failure,
+                                        "OLD": OLD, "NEW": NEW, "FAIL": failure, "OWNER": owner,
                                         "UPDATE_SETTINGS": settings, "ORIGIN_SSH_HOST": "example.org",
                                         "ORIGIN_SSH_KEY": "fake", "ORIGIN_SSH_KNOWN_HOSTS": "fake",
                                         "CLOUDFLARE_API_TOKEN": "fake", "CLOUDFLARE_ACCOUNT_ID": "fake"})
+            if failure == "owner":
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("cannot read which Worker holds kasor.app", result.stderr)
+                return (root / "log").read_text() if (root / "log").exists() else ""
             failed = failure not in ("", "outage", "unchanged")
             self.assertEqual(result.returncode, int(failed or failure == "outage"), result.stderr)
             self.assertNotIn("filtered text", result.stderr)
@@ -128,6 +136,13 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
         build = (SCRIPT.parents[1] / ".github/workflows/deploy.yml").read_text().split("  deploy:")[0]
         for switch in ("vars.DEPLOY_BETA == 'on'", "vars.DEPLOY_MAINNET == 'on'"):
             self.assertIn(switch, build)
+
+    def test_mainnet_is_checked_where_it_is_served(self):
+        for owner, address in [("kasor-beta", "preview"), ("kasor", "apex")]:
+            log = self.execute(site="mainnet", owner=owner)
+            self.assertRegex(log, rf" check mainnet a{{40}} {NEW} {address}\n")
+        self.assertIn(f" check beta a{'a' * 39} {NEW} beta\n", self.execute(owner="kasor"))
+        self.assertEqual(self.execute("owner", site="mainnet"), "")
 
     def test_success(self):
         log = self.execute()

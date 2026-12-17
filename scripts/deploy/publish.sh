@@ -4,6 +4,7 @@ umask 077
 site=$1
 commit=$2
 case "$site" in beta|mainnet) ;; *) exit 2 ;; esac
+here=$(cd "$(dirname "$0")" && pwd)
 [[ $commit =~ ^[0-9a-f]{40}$ && $ORIGIN_SSH_HOST =~ ^[a-zA-Z0-9.-]+$ ]]
 : "${DEPLOY_DIR:?}" "${CLOUDFLARE_API_TOKEN:?}" "${CLOUDFLARE_ACCOUNT_ID:?}"
 export SETTINGS="$DEPLOY_DIR/worker"
@@ -30,13 +31,12 @@ worker() {
   echo "Worker $1"
   scripts/cloudflare.sh "$site" "$1" >/dev/null 2>&1
 }
-address=$(node --input-type=module - "$site" <<'JS'
-import {readFileSync} from "node:fs";
-const config=JSON.parse(readFileSync("wrangler.jsonc","utf8").replace(/^\s*\/\/.*$/gm,""));
-console.log(process.argv[2]==="beta" ? "beta" :
-  config.env.mainnet.routes?.some(r=>r.pattern==="kasor.app") ? "apex" : "preview");
-JS
-)
+# Mainnet is checked where it is served: kasor.app once the apex switch gave it the address, its workers.dev one before.
+address=beta
+if [[ $site == mainnet ]]; then
+  owner=$("$here/apex.sh" owner) || { echo "cannot read which Worker holds kasor.app" >&2; exit 1; }
+  if [[ $owner == kasor ]]; then address=apex; else address=preview; fi
+fi
 worker scan || { echo "Worker scan failed" >&2; exit 1; }
 previous=$(version)
 echo "Previous Worker $previous"

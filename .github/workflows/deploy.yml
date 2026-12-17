@@ -63,6 +63,7 @@ jobs:
           pnpm --filter @kasor/web verify
           python3 -B scripts/deploy/test_origin.py
           python3 -B scripts/deploy/test_publish.py
+          python3 -B scripts/deploy/test_apex.py
           python3 -B scripts/deploy/test_setup.py
       - name: Build both artifacts with public inputs
         run: |

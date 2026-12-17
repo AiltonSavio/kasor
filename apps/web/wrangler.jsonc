@@ -39,11 +39,8 @@
       "name": "kasor-beta",
       "workers_dev": false,
       "preview_urls": false,
-      "routes": [
-        { "pattern": "beta.kasor.app", "custom_domain": true },
-        { "pattern": "kasor.app", "custom_domain": true },
-        { "pattern": "www.kasor.app", "custom_domain": true }
-      ],
+      // kasor.app and www.kasor.app are in no site's routes: `scripts/deploy/apex.sh` alone moves them between Workers.
+      "routes": [{ "pattern": "beta.kasor.app", "custom_domain": true }],
       "version_metadata": { "binding": "WORKER_VERSION" },
       "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
       "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "kasor-beta" }],
