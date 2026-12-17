@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { expect, it, onTestFinished, vi } from "vitest";
 import * as notice from "@/lib/pullNotice";
 import { createCheckoutSessions } from "@/server/checkout/session";
@@ -10,7 +11,8 @@ import { readPull, readPulls } from "@/server/social/read";
 import { recorder } from "@/server/social/recorder";
 import { openSocial } from "@/server/social/store";
 import record from "./fixtures/dev-cc-mismatch-slowbro.json";
-import { ANA, CARD, FROG, ok, perps, publicWorld, reserveFor, USDC } from "./helpers/checkout";
+import { ANA, BEN, CARD, FROG, ok, perps, publicWorld, reserveFor, USDC } from "./helpers/checkout";
+import { showsNeverShown } from "./helpers/playerWords";
 import { expectWriterLocked } from "./helpers/recordLock";
 
 const T0 = Date.parse("2026-12-18T00:00:00Z");
@@ -44,19 +46,19 @@ function world() {
     deps.store.close();
   });
   let n = 0;
-  async function rip(at: number, destination?: string, app = false) {
+  async function rip(at: number, destination?: string, app = false, wallet = ANA, insuredValue = 70) {
     const { id: session } = ok(
       app
         ? await sessions.openApp({ ...perps, depositToken: FROG }, { returnUrl: perps.returnUrls[0] })
         : await sessions.openPublic({
-            wallet: ANA,
+            wallet,
             ...(destination ? { destination } : { source: "page", page: "frog", revision: 3 }),
           }),
     ).session;
     const packType = "pokemon_25";
     const token = String(++n);
     const p = purchases.reserve({
-      wallet: ANA,
+      wallet,
       packType,
       price: 25000000,
       attempt: token,
@@ -69,7 +71,7 @@ function world() {
       await reserveFor(
         () => sessions,
         () => w,
-      )(session, packType, id),
+      )(session, packType, id, { wallet }),
     ).toBeUndefined();
     const signature = `pay-signature-${token}`,
       openSignature = `delivery-signature-${token}`;
@@ -97,7 +99,7 @@ function world() {
         name: record.itemName,
         imageUrl: "https://img/1",
         rarity: "Rare",
-        insuredValue: 70,
+        insuredValue,
         openSignature,
         awardJson: "{}",
       },
@@ -555,4 +557,292 @@ it("retries a thrown pages read as unresolved rather than an invalid delivery", 
   x.w.now += 10000;
   await x.tick();
   expect(x.read()).toHaveLength(1);
+});
+
+type World = ReturnType<typeof world>;
+function snapshot(x: World) {
+  const path = `${x.file}.copy`;
+  x.store().backup(path);
+  const db = new DatabaseSync(path);
+  onTestFinished(() => db.close());
+  return db;
+}
+const feedOf = (x: World) => readPulls(x.store(), FROG, undefined, "WIF");
+const awards = (x: World) => feedOf(x).map((p) => p.firsts.map((f) => f.rule));
+
+it("awards one character across concurrent reads and refuses a duplicate in SQLite", async () => {
+  const x = world();
+  x.owner.mockReturnValue(null);
+  const a = await x.rip(++x.w.now, FROG);
+  x.w.now += 4000;
+  const b = await x.rip(x.w.now, FROG, false, BEN);
+  const wait = Promise.withResolvers<unknown>();
+  x.card.mockReturnValue(wait.promise);
+  const running = x.tick();
+  expect(x.card).toHaveBeenCalledTimes(2);
+  wait.resolve(record);
+  await running;
+  expect(
+    awards(x)
+      .flat()
+      .filter((r) => r === "character"),
+  ).toHaveLength(1);
+  const first = feedOf(x).find((p) => p.firsts.length);
+  if (!first) throw Error("Missing First");
+  expect(first.headline).toBe("First Slowbro pulled on WIF's page");
+  expect(readPull(x.store(), first.id, "WIF")).toEqual(first);
+  const db = snapshot(x);
+  const winner = db.prepare("SELECT purchase FROM firsts WHERE rule='character'").get();
+  const other = winner?.purchase === a.id ? b.id : a.id;
+  expect(() =>
+    db
+      .prepare(
+        "INSERT INTO firsts SELECT network,mint,rule,subject,version,starts,rank,? FROM firsts WHERE rule='character'",
+      )
+      .run(other),
+  ).toThrow(/UNIQUE constraint failed: firsts.network, firsts.mint, firsts.rule, firsts.subject/);
+  expect(() => db.exec("UPDATE firsts SET subject=NULL")).toThrow(/NOT NULL/);
+});
+
+it("counts the owner but gives the next buyer the first Pack and record", async () => {
+  const x = world();
+  await x.rip(++x.w.now, undefined, false, ANA, 500);
+  await x.tick();
+  await x.rip(++x.w.now, undefined, false, BEN);
+  await x.tick();
+  expect(awards(x)).toEqual([
+    expect.arrayContaining(["pack", "biggest", "grade", "character", "franchise"]),
+    [],
+  ]);
+  expect(feedOf(x).map((p) => p.sequence)).toEqual([2, 1]);
+});
+
+it("freezes the deadline result while showing facts that arrived later", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  const { id } = await x.rip(++x.w.now);
+  x.card.mockResolvedValue(null);
+  await x.tick();
+  x.w.now += 119999;
+  await x.tick();
+  expect(feedOf(x)[0].sequence).toBeNull();
+  x.w.now++;
+  await x.tick();
+  expect(awards(x)).toEqual([["pack"]]);
+  const before = feedOf(x)[0].headline;
+  x.store().facts(id, awardFacts(record, 250), ++x.w.now);
+  await x.tick();
+  expect(feedOf(x)[0]).toMatchObject({ headline: before, facts: { grade: 10, insuredValue: 70 } });
+  expect(awards(x)).toEqual([["pack"]]);
+});
+
+it("rolls back the claim and judgment when the notice insert fails", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  await x.rip(++x.w.now);
+  const prepare = DatabaseSync.prototype.prepare;
+  let sawJudgment = false;
+  const spy = vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function (
+    this: DatabaseSync,
+    sql: string,
+  ) {
+    if (/INSERT INTO notices/i.test(sql)) {
+      sawJudgment = !!prepare.call(this, "SELECT * FROM judgments").get();
+      throw Error("notice fault");
+    }
+    return prepare.call(this, sql);
+  });
+  try {
+    await expect(x.tick()).rejects.toThrow(/notice fault/);
+  } finally {
+    spy.mockRestore();
+  }
+  expect(sawJudgment).toBe(true);
+  const db = snapshot(x);
+  for (const table of ["judgments", "firsts", "notices"])
+    expect(db.prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
+  expect(feedOf(x)[0].sequence).toBeNull();
+  await x.tick();
+  expect(feedOf(x)[0].sequence).toBe(1);
+});
+
+it("orders backfill by delivery and id across restart and holds live notices", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  const later = await x.rip(T0 - 1);
+  const ties = [await x.rip(T0 - 2), await x.rip(T0 - 2)].map((p) => p.id).sort();
+  const live = await x.rip(++x.w.now);
+  x.card
+    .mockResolvedValueOnce(record)
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(null);
+  await x.tick();
+  expect(feedOf(x).every((p) => p.sequence === null)).toBe(true);
+  x.restart();
+  x.w.now += 30000;
+  await x.tick();
+  x.restart();
+  await x.tick();
+  const db = snapshot(x);
+  expect(db.prepare("SELECT purchase,sequence FROM pulls ORDER BY sequence").all()).toEqual(
+    [...ties, later.id, live.id].map((purchase, i) => ({ purchase, sequence: i + 1 })),
+  );
+  expect(db.prepare("SELECT purchase FROM notices").all()).toEqual([{ purchase: live.id }]);
+});
+
+it("uses the purchase value, keeps ties out and never revises earlier records", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  for (const value of [70, 70, 250]) {
+    await x.rip(++x.w.now, undefined, false, ANA, value);
+    await x.tick();
+  }
+  expect(awards(x).map((r) => r.includes("biggest"))).toEqual([true, false, true]);
+  expect(feedOf(x)[0].headline).toBe("Biggest pull on WIF's page: $250");
+  expect(feedOf(x)[1].headline).toContain("10");
+});
+
+it("starts a rule at its declared sequence and says when counting began", async () => {
+  const { rules } = await import("@/server/social/firsts");
+  const rule = rules.find((r) => r.id === "character");
+  if (!rule) throw Error("Missing rule");
+  const original = rule.starts;
+  Object.assign(rule, { starts: 2 });
+  onTestFinished(() => {
+    Object.assign(rule, { starts: original });
+  });
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  for (let i = 0; i < 2; i++) await x.rip(++x.w.now);
+  await x.tick();
+  expect(awards(x).map((r) => r.includes("character"))).toEqual([true, false]);
+  expect(feedOf(x)[0].headline).toContain("since Pack 2");
+});
+
+it("reserves round numbers for their exact sequence and guards every headline", async () => {
+  const x = world();
+  const { id } = await x.rip(++x.w.now);
+  const p = x.purchases.get(id);
+  const s = x.publicBinding(id);
+  if (!p || !s) throw Error("Missing delivery");
+  const store = x.store();
+  store.enqueue([], { ...store.state(), backfill_complete: 1 }, x.w.now);
+  store.batch(() => {
+    for (let i = 1; i <= 2000; i++) {
+      const key = String(i);
+      store.record(
+        { ...p, id: key, deliveredAt: ++x.w.now, cardName: "Collector Crypt" },
+        s,
+        i === 500 ? ANA : BEN,
+        x.w.now,
+      );
+      store.facts(key, awardFacts(record, 70), x.w.now);
+      store.judge(x.w.now);
+    }
+  });
+  const db = snapshot(x);
+  expect(
+    db
+      .prepare("SELECT subject FROM firsts WHERE rule='round' ORDER BY CAST(subject AS INTEGER)")
+      .all()
+      .map((r) => r.subject),
+  ).toEqual(["100", "1000", "2000"]);
+  expect(feedOf(x)[0].headline).toBe("2,000th Pack on WIF's page");
+  for (const p of readPulls(store, FROG, undefined, "CollectorCrypt")) {
+    expect(showsNeverShown(p.headline)).toBe(false);
+    expect(p.headline).not.toMatch(/collector\s*crypt/i);
+  }
+});
+
+it("judges a live read before a slower sibling finishes", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  await x.rip(++x.w.now);
+  await x.rip(++x.w.now);
+  const wait = Promise.withResolvers<unknown>();
+  x.card.mockReturnValueOnce(wait.promise);
+  const running = x.tick();
+  await new Promise((resolve) => setImmediate(resolve));
+  const sequences = feedOf(x).map((p) => p.sequence);
+  wait.resolve(record);
+  await running;
+  expect(sequences).toEqual([1, null]);
+});
+
+it("holds back a partial scan, then gives up missing historical facts after four reads", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  const old = await x.rip(T0 - 1);
+  const live = await x.rip(++x.w.now);
+  vi.spyOn(x.purchases, "deliveredIds")
+    .mockReturnValueOnce({ ids: [live.id], after: 1, until: 2, cursor: 0 })
+    .mockReturnValueOnce({ ids: [old.id], after: 2, until: 2, cursor: 0 });
+  x.card.mockResolvedValueOnce(record).mockResolvedValue(null);
+  await x.tick();
+  expect(feedOf(x)[0].sequence).toBeNull();
+  for (let i = 0; i < 4; i++) {
+    x.w.now += 30000;
+    await x.tick();
+  }
+  expect(feedOf(x).map((p) => p.sequence)).toEqual([2, 1]);
+  expect(awards(x)[1]).toEqual(["pack"]);
+});
+
+it("guards each rule's words including outside names", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  await x.rip(++x.w.now);
+  await x.tick();
+  const { headline } = await import("@/server/social/firsts");
+  for (const first of feedOf(x)[0].firsts) {
+    const words = headline("Collector Crypt", "Core", null, [first]);
+    expect(showsNeverShown(words)).toBe(false);
+    expect(words).not.toMatch(/collector\s*crypt/i);
+  }
+});
+
+it("keeps a timed-out purchase's insured value as the bar for the next record", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  await x.rip(++x.w.now, undefined, false, ANA, 250);
+  x.card.mockResolvedValueOnce(null);
+  await x.tick();
+  x.w.now += 120000;
+  await x.tick();
+  await x.rip(++x.w.now);
+  await x.tick();
+  expect(awards(x)[0]).not.toContain("biggest");
+  expect(awards(x)[1]).toEqual(["pack"]);
+});
+
+it("restarts between judgments with independent, gapless community sequences", async () => {
+  const x = world();
+  x.owner.mockReturnValue(BEN);
+  await x.rip(++x.w.now);
+  await x.tick();
+  const original = feedOf(x)[0];
+  x.restart();
+  const { id } = await x.rip(++x.w.now);
+  const p = x.purchases.get(id);
+  const session = x.publicBinding(id);
+  if (!p || !session) throw Error("Missing delivery");
+  x.store().record({ ...p, id: "another" }, { ...session, depositToken: "other", page: null }, null, x.w.now);
+  await x.tick();
+  x.restart();
+  await x.tick();
+  expect(feedOf(x)[1]).toEqual(original);
+  expect(feedOf(x)[0].sequence).toBe(2);
+  expect(x.read("other")[0].sequence).toBe(1);
+  expect(snapshot(x).prepare("SELECT count(*) AS n FROM notices").get()?.n).toBe(3);
+});
+
+it("rejects a stamped version one file missing the awards index", () => {
+  const x = world();
+  const path = `${x.file}.damaged`;
+  x.store().backup(path);
+  const db = new DatabaseSync(path);
+  db.exec("DROP INDEX awards");
+  db.close();
+  expect(() => x.open(path)).toThrow("does not match schema 1");
 });

@@ -3,9 +3,11 @@ import type { Network } from "@/lib/config";
 import { PULL_WALLET_NOTICE_EFFECTIVE_AT } from "@/lib/pullNotice";
 import type { PublicSession } from "../checkout/store";
 import type { Purchase } from "../purchases/store";
-import { openRecordFile } from "../recordFile";
+import { openRecordFile, type Row } from "../recordFile";
 import { matchesSchema, networkGuard, stamp } from "../recordStamp";
 import type { AwardFacts } from "./facts";
+import type { First } from "./firsts";
+import { judgeReady } from "./judge";
 import { publicPull } from "./read";
 
 const schema = `
@@ -15,22 +17,40 @@ CREATE TABLE recorder (
   watermark INTEGER NOT NULL, sweep_end INTEGER
 );
 CREATE TABLE pending (
-  purchase TEXT PRIMARY KEY NOT NULL, seen INTEGER NOT NULL,
+  purchase TEXT PRIMARY KEY NOT NULL, seen INTEGER NOT NULL, historical INTEGER NOT NULL DEFAULT 1, mint TEXT,
   retry INTEGER, attempts INTEGER NOT NULL DEFAULT 0, alerted INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX pending_due ON pending(retry) WHERE retry IS NOT NULL;
+CREATE INDEX unresolved ON pending(mint) WHERE retry IS NOT NULL AND historical=1;
 CREATE TABLE pulls (
   purchase TEXT PRIMARY KEY NOT NULL, public_id TEXT NOT NULL UNIQUE,
   network TEXT NOT NULL, mint TEXT NOT NULL, page TEXT, revision INTEGER, owner TEXT,
   pack TEXT NOT NULL, address TEXT NOT NULL, name TEXT, picture TEXT,
   wallet TEXT NOT NULL, delivered INTEGER NOT NULL, insured REAL,
   backfilled INTEGER NOT NULL, deadline INTEGER, sequence INTEGER,
-  grade REAL, franchise TEXT, character TEXT, facts_at INTEGER, retry INTEGER,
+  grade REAL, franchise TEXT, character TEXT, facts_at INTEGER, retry INTEGER, failures INTEGER NOT NULL DEFAULT 0,
   CHECK ((deadline IS NULL) = backfilled),
   UNIQUE(network,mint,sequence)
 );
+CREATE TABLE judgments (
+  purchase TEXT PRIMARY KEY NOT NULL REFERENCES pulls(purchase),
+  network TEXT NOT NULL, mint TEXT NOT NULL, judged_at INTEGER NOT NULL,
+  eligible INTEGER NOT NULL, grade REAL, franchise TEXT, character TEXT, insured REAL
+);
+CREATE INDEX records ON judgments(network,mint,insured) WHERE eligible=1;
+CREATE TABLE firsts (
+  network TEXT NOT NULL, mint TEXT NOT NULL, rule TEXT NOT NULL, subject TEXT NOT NULL,
+  version INTEGER NOT NULL, starts INTEGER NOT NULL, rank INTEGER NOT NULL,
+  purchase TEXT NOT NULL REFERENCES judgments(purchase),
+  PRIMARY KEY(network,mint,rule,subject)
+);
+CREATE INDEX awards ON firsts(purchase,rank);
+CREATE TABLE notices (
+  event INTEGER PRIMARY KEY, purchase TEXT NOT NULL UNIQUE REFERENCES judgments(purchase)
+);
 CREATE INDEX feed ON pulls(mint,delivered,public_id);
-CREATE INDEX unjudged ON pulls(network,mint,delivered,purchase) WHERE sequence IS NULL;
+CREATE INDEX unjudged ON pulls(network,mint,delivered,purchase) WHERE sequence IS NULL AND (retry IS NULL OR deadline IS NOT NULL);
+CREATE INDEX waiting ON pulls(network,mint,delivered,purchase) WHERE sequence IS NULL AND backfilled=1 AND retry IS NOT NULL;
 CREATE INDEX expiring ON pulls(deadline) WHERE retry>0 AND deadline IS NOT NULL;
 CREATE INDEX unread ON pulls(backfilled,retry) WHERE retry IS NOT NULL;
 `;
@@ -81,6 +101,10 @@ export function openSocial({
  SELECT ?,?,0 WHERE NOT EXISTS (SELECT 1 FROM pulls WHERE purchase=?) ON CONFLICT DO NOTHING`);
   const forget = db.prepare("DELETE FROM pending WHERE purchase=?");
   const boundary = state().boundary;
+  const awards = db.prepare("SELECT rule,subject,version,starts FROM firsts WHERE purchase=? ORDER BY rank");
+  const project = (row: Row, displayName: string) =>
+    publicPull(row, notice, awards.all(row.purchase) as First[], displayName);
+  const projection = "SELECT p.*,j.grade AS judged_grade FROM pulls p LEFT JOIN judgments j USING(purchase)";
   return {
     network,
     close: () => db.close(),
@@ -109,10 +133,10 @@ export function openSocial({
         .prepare("SELECT purchase,seen,alerted FROM pending WHERE retry<=? ORDER BY retry,rowid LIMIT 500")
         .all(at) as { purchase: string; seen: number; alerted: number }[];
     },
-    defer(id: string, at: number, alerted: boolean) {
+    defer(id: string, at: number, alerted: boolean, delivered?: number | null, mint?: string | null) {
       db.prepare(
-        "UPDATE pending SET retry=?+min(3600000,10000 << min(attempts,9)),attempts=attempts+1,alerted=? WHERE purchase=?",
-      ).run(at, Number(alerted), id);
+        "UPDATE pending SET retry=?+min(3600000,10000 << min(attempts,9)),attempts=attempts+1,alerted=?,historical=?,mint=? WHERE purchase=?",
+      ).run(at, Number(alerted), Number(delivered == null || delivered <= boundary), mint ?? null, id);
     },
     skip(id: string) {
       db.prepare("UPDATE pending SET retry=NULL WHERE purchase=?").run(id);
@@ -181,28 +205,36 @@ export function openSocial({
     },
     facts(id: string, facts: AwardFacts | null, at: number) {
       db.prepare(
-        "UPDATE pulls SET grade=?,franchise=?,character=?,facts_at=?,retry=CASE WHEN deadline IS NULL OR ? < deadline THEN ? END WHERE purchase=? AND facts_at IS NULL",
+        `UPDATE pulls SET grade=?,franchise=?,character=?,facts_at=?,failures=failures+?,
+          retry=CASE WHEN (deadline IS NULL AND failures<3) OR ? < deadline THEN ? END
+          WHERE purchase=? AND facts_at IS NULL`,
       ).run(
         facts?.grade ?? null,
         facts?.franchise ?? null,
         facts?.character ?? null,
         facts ? at : null,
+        Number(!facts),
         at + 30000,
         facts ? null : at + 30000,
         id,
       );
     },
-    list(mint: string, before: [number, string]) {
+    judge(at: number) {
+      tx(() => {
+        if (state().backfill_complete) judgeReady(db, at);
+      });
+    },
+    list(mint: string, before: [number, string], displayName = "") {
       return db
         .prepare(
-          "SELECT * FROM pulls WHERE mint=? AND (delivered,public_id)<(?,?) ORDER BY delivered DESC,public_id DESC LIMIT 50",
+          `${projection} WHERE p.mint=? AND (delivered,public_id)<(?,?) ORDER BY delivered DESC,public_id DESC LIMIT 50`,
         )
         .all(mint, ...before)
-        .map((r) => publicPull(r, notice));
+        .map((r) => project(r, displayName));
     },
-    one(id: string) {
-      const row = db.prepare("SELECT * FROM pulls WHERE public_id=?").get(id);
-      return row ? publicPull(row, notice) : null;
+    one(id: string, displayName = "") {
+      const row = db.prepare(`${projection} WHERE public_id=?`).get(id);
+      return row ? project(row, displayName) : null;
     },
   };
 }

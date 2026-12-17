@@ -55,7 +55,13 @@ export function recorder({ social, purchases, binding, owner, card, alert, now, 
         const defer = (reason: string, immediate = false) => {
           const report = immediate || at - seen >= 86400000;
           if (report && !alerted) alert(reason, { purchase });
-          social.defer(purchase, at, report || !!alerted);
+          let delivered: number | null | undefined;
+          try {
+            delivered = purchases.get(purchase)?.deliveredAt;
+          } catch {
+            delivered = undefined;
+          }
+          social.defer(purchase, at, report || !!alerted, delivered, session?.depositToken);
         };
         let session: ReturnType<typeof binding>;
         try {
@@ -90,6 +96,7 @@ export function recorder({ social, purchases, binding, owner, card, alert, now, 
         }
       }
     });
+    social.judge(at);
     // No network wait inside a transaction or before publishing the delivery.
     const results = await Promise.allSettled(
       social.unread(at).map(async (row) => {
@@ -99,7 +106,9 @@ export function recorder({ social, purchases, binding, owner, card, alert, now, 
             ? null
             : await card(row.address).catch(() => null);
         if (signal?.aborted) return;
-        social.facts(row.purchase, readAwardFacts(record, row.insured), now());
+        const readAt = now();
+        social.facts(row.purchase, readAwardFacts(record, row.insured), readAt);
+        social.judge(readAt);
       }),
     );
     const failures = results.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));
