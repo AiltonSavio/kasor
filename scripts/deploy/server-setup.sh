@@ -117,7 +117,8 @@ stop_legacy() {
     legacy disable --now kasor-mainnet.service
     mark stopped
   fi
-  [[ $(legacy show kasor-mainnet.service -p ActiveState --value) == inactive ]]
+  # The legacy server ends a normal stop with status 143, which systemd records as failed.
+  [[ $(legacy show kasor-mainnet.service -p ActiveState --value) =~ ^(inactive|failed)$ ]]
   if [[ ! -f $stage/final-backup ]]; then
     phase=final-backup
     as_account kasor "$old/bin/kasor-backup" "$old/state/mainnet" >/dev/null 2>&1
