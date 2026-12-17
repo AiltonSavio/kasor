@@ -537,6 +537,7 @@ it.each([
 it("keeps the existing reason when the page token is held but cannot pay", async () => {
   mint = "XORA-mint";
   symbol = "XORA";
+  verdicts = () => ({ ...BEN_REPORT, incomplete: true });
   window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}`);
   await mount();
   await click("Rip · $");
@@ -559,22 +560,25 @@ it("pays directly with enough USDC even when the page token is absent", async ()
   expect(sign.mock.calls[0]?.[0][0]).toBe(7);
 });
 
-it("asks for the page mint and offers retry if the holdings are incomplete", async () => {
-  mint = BONK;
-  symbol = "BONK";
-  window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}`);
-  verdicts = () => ({ ...BEN_REPORT, notListed: 1 });
-  const read = vi.spyOn(globalThis, "fetch");
-  await mount();
-  await click("Rip · $");
-  await wait(() => !!host.querySelector(".token-pay .actions"));
-  expect(host.textContent).toContain("tokens can't be read");
-  expect(read.mock.calls.find(([url]) => String(url).includes("verdicts?"))?.[0]).toContain(`mint=${mint}`);
-  verdicts = () => BEN_REPORT;
-  await click("Try again");
-  await wait(() => host.textContent.includes("Add either"));
-  await click("Close");
-});
+it.each([{ notListed: 1 }, { incomplete: true }])(
+  "asks for the page mint and offers retry if the holdings are incomplete %j",
+  async (partial) => {
+    mint = BONK;
+    symbol = "BONK";
+    window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}`);
+    verdicts = () => ({ ...BEN_REPORT, ...partial });
+    const read = vi.spyOn(globalThis, "fetch");
+    await mount();
+    await click("Rip · $");
+    await wait(() => !!host.querySelector(".token-pay .actions"));
+    expect(host.textContent).toContain("tokens can't be read");
+    expect(read.mock.calls.find(([url]) => String(url).includes("verdicts?"))?.[0]).toContain(`mint=${mint}`);
+    verdicts = () => BEN_REPORT;
+    await click("Try again");
+    await wait(() => host.textContent.includes("Add either"));
+    await click("Close");
+  },
+);
 
 it("says too little SOL when the wallet holds only the reserve", async () => {
   verdicts = () => ({ ...BEN_REPORT, usdcHeld: "0", short: "25000000", tokens: [], solReserved: true });
