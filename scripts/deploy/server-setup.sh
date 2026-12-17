@@ -16,7 +16,10 @@ state_report() {
 as_account() {
   local account=$1
   shift
-  runuser -u "$account" -- env XDG_RUNTIME_DIR="/run/user/$(id -u "$account")" "$@"
+  local run
+  run=/run/user/$(id -u "$account")
+  # systemd-run finds the user manager only through the bus address.
+  runuser -u "$account" -- env XDG_RUNTIME_DIR="$run" DBUS_SESSION_BUS_ADDRESS="unix:path=$run/bus" "$@"
 }
 as_site() { as_account "$user" "$@"; }
 put() {

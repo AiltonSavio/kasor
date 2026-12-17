@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import next from "next";
-import { authenticated, originHandler } from "./origin-ready.mjs";
+import { authenticated, originHandler, registered } from "./origin-ready.mjs";
 
 const commit = readFileSync("../../COMMIT", "utf8").trim();
 const { KASOR_MODE: mode, KASOR_RUN_FILE: marker, INVOCATION_ID: id } = process.env;
@@ -11,9 +11,12 @@ if ((mode !== "held" && mode !== "enabled") || process.env.KASOR_COMMIT !== comm
   throw Error("Missing origin release");
 const app = next({ dev: false });
 await app.prepare();
-/** @type {((requests: Promise<unknown>) => Promise<void>) | undefined} */
-const shutdown = Reflect.get(globalThis, Symbol.for("kasor.shutdown"));
-if (!shutdown) throw Error("Background startup incomplete");
+const shutdown = await registered(Symbol.for("kasor.shutdown"));
+if (!shutdown) {
+  // Next keeps the process alive after an uncaught error, so leave explicitly and let systemd restart it.
+  console.error("Background startup incomplete");
+  process.exit(1);
+}
 const handle = originHandler(commit, mode === "enabled", app.getRequestHandler());
 const server = createServer(authenticated(process.env.ORIGIN_SHARED_SECRET ?? "", handle));
 // The account-private probe socket keeps authentication material out of the receiver.
