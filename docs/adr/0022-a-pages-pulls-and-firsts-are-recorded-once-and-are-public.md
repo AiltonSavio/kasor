@@ -89,9 +89,10 @@ many Packs to be first is otherwise allowed: a First is a purchase record, not a
 part.
 
 **Catch-up.** The recorder keeps the latest time it has seen and uses that time if the clock goes backwards.
-Each start is recorded separately from the original backfill boundary. At startup the recorder saves the
-latest purchase event, keeping the earlier target if it has yet to reach it. No community starts judging
-until the recorder has finished any interrupted sweep and looked up every delivery through that event.
+Each start is recorded separately from the original backfill boundary. Every start sets the target to the
+last event in the purchase file at that instant. The recorder keeps its place in the event stream and in any
+unfinished sweep. No community starts judging until the recorder has finished that sweep and looked up every
+delivery through the target set at the latest start.
 A delivery can come in after the sweep has already passed its purchase.
 
 A Pull delivered before a start and still unjudged belongs to the first such start. Subject to the same 24-hour limit,

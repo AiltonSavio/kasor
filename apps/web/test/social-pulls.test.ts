@@ -24,7 +24,7 @@ function world() {
     ...deps,
     published: () => ({ mint: FROG, revision: 3, packs: w.onSale }),
   });
-  const purchases = openPurchaseStore({ file: join(dir, "p.sqlite"), network: "devnet" });
+  let purchases = openPurchaseStore({ file: join(dir, "p.sqlite"), network: "devnet" });
   const file = join(dir, "social.sqlite");
   const open = (path = file) =>
     openSocial({
@@ -119,13 +119,19 @@ function world() {
     card,
     binding,
     publicBinding: deps.store.publicOfPurchase,
-    purchases,
+    get purchases() {
+      return purchases;
+    },
     open,
     file,
     backup: () => backupNow(social, join(dir, "snapshots"), w.now, "pulls"),
     tick: () => run(),
-    restart(path?: string) {
+    restart(path?: string, purchaseFile?: string) {
       social.close();
+      if (purchaseFile) {
+        purchases.close();
+        purchases = openPurchaseStore({ file: purchaseFile, network: "devnet" });
+      }
       social = open(path);
       run = lane();
     },
@@ -1232,7 +1238,7 @@ it("keeps the first catch-up notice window and a monotonic floor across clock ro
   expect(feedOf(x)[0].sequence).toBe(1);
   expect(snapshot(x).prepare("SELECT count(*) AS n FROM notices").get()?.n).toBe(1);
 });
-it("keeps a startup event target across restarts as the stream grows", async () => {
+it("recaptures the event target on every restart as the stream grows", async () => {
   const x = world();
   await x.tick();
   const { id } = await x.rip(++x.w.now);
@@ -1242,8 +1248,12 @@ it("keeps a startup event target across restarts as the stream grows", async () 
     last.mockReturnValue(2 + i);
     events.mockReturnValue({ ids: i === 1 ? [id] : [], after: i });
     x.restart();
+    expect(x.store().state().start_cursor).toBe(2 + i);
     await x.tick();
+    expect(feedOf(x)[0].sequence).toBeNull();
   }
+  events.mockReturnValue({ ids: [], after: 5 });
+  await x.tick();
   expect(feedOf(x)[0].sequence).toBe(1);
 });
 it("uses only cutoff for expiry", () => {
@@ -1457,7 +1467,7 @@ function padPurchases(x: World, count: number) {
  SELECT n,'devnet','buyer',1,'void','paid','signed',n,n,1,'adopted' FROM seq;`);
 }
 
-it("drains deliveries behind the initial sweep on restart before awarding the first Pack", async () => {
+async function interruptedInitialSweep() {
   const x = world();
   x.owner.mockReturnValue(null);
   const deliver = x.purchases.deliver;
@@ -1469,7 +1479,19 @@ it("drains deliveries behind the initial sweep on restart before awarding the fi
   expect(x.store().state()).toMatchObject({ watermark: 500, sweep_end: 501 });
   const calls = delayed.mock.calls.slice();
   delayed.mockRestore();
-  for (const args of calls) expect(deliver(...args)).toBe(true);
+  return {
+    x,
+    ana,
+    ben,
+    deliverBoth() {
+      for (const args of calls) expect(deliver(...args)).toBe(true);
+    },
+  };
+}
+
+it("drains deliveries behind the initial sweep on restart before awarding the first Pack", async () => {
+  const { x, ana, ben, deliverBoth } = await interruptedInitialSweep();
+  deliverBoth();
   const target = x.purchases.lastEvent();
   x.restart();
   await x.tick();
@@ -1480,7 +1502,7 @@ it("drains deliveries behind the initial sweep on restart before awarding the fi
   expect(feedOf(x)[0].sequence).toBeNull();
   await x.rip(++x.w.now, FROG);
   x.restart();
-  expect(x.store().state().start_cursor).toBe(target);
+  expect(x.store().state().start_cursor).toBe(x.purchases.lastEvent());
   await x.tick();
   const db = snapshot(x);
   expect(db.prepare("SELECT purchase FROM pulls ORDER BY sequence LIMIT 2").all()).toEqual([
@@ -1505,4 +1527,50 @@ it("closes the judgment gate again when the purchase cursor rolls back during a 
   });
   await x.tick();
   expect(x.store().state()).toMatchObject({ caught_up: 0, start_cursor: restored, sweep_end: 501 });
+});
+
+it("waits for events 1010 and 1011 after two restarts during the first sweep", async () => {
+  const { x, ana, ben, deliverBoth } = await interruptedInitialSweep();
+  const progress = { cursor: 509, watermark: 500, sweep_end: 501 };
+  expect(x.store().state()).toMatchObject(progress);
+  x.purchases.unsafeExec("UPDATE purchases SET version=version+1 WHERE id='1'");
+  x.restart();
+  expect(x.store().state()).toMatchObject({ ...progress, start_cursor: 510 });
+  x.purchases.unsafeExec("UPDATE purchases SET version=version+1 WHERE card='none'");
+  expect(x.purchases.lastEvent()).toBe(1009);
+  deliverBoth();
+  expect(x.purchases.deliveryEvents(1009, 500)).toEqual({ ids: [ana.id, ben.id], after: 1011 });
+  x.restart();
+  expect(x.store().state()).toMatchObject(progress);
+  await x.tick();
+  expect(x.store().state()).toMatchObject({ cursor: 509, sweep_end: null });
+  await x.tick();
+  expect(x.store().state().cursor).toBe(1009);
+  expect(feedOf(x)[0].sequence).toBeNull();
+  expect(x.store().state().start_cursor).toBe(1011);
+  await x.tick();
+  expect(x.store().state()).toMatchObject({ cursor: 1011, caught_up: 1 });
+  const db = snapshot(x);
+  expect(db.prepare("SELECT purchase FROM pulls ORDER BY sequence").all()).toEqual([
+    { purchase: ana.id },
+    { purchase: ben.id },
+  ]);
+  expect(db.prepare("SELECT purchase FROM firsts WHERE rule='pack'").get()?.purchase).toBe(ana.id);
+});
+
+it("opens judging against a shorter restored purchase file even with an unreached target", async () => {
+  const x = world();
+  await x.tick();
+  await x.rip(++x.w.now);
+  const backup = join(dirname(x.file), "shorter.sqlite");
+  x.purchases.backup(backup);
+  const restored = x.purchases.lastEvent();
+  await x.rip(++x.w.now);
+  x.restart();
+  expect(x.store().state().start_cursor).toBeGreaterThan(restored);
+  x.restart(undefined, backup);
+  expect(x.store().state().start_cursor).toBe(restored);
+  await x.tick();
+  expect(x.store().state()).toMatchObject({ cursor: restored, caught_up: 1 });
+  expect(feedOf(x).map((p) => p.sequence)).toEqual([1]);
 });

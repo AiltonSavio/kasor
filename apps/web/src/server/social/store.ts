@@ -156,7 +156,7 @@ export function openSocial({
     clock,
     startup(target: number) {
       db.prepare(`UPDATE recorder SET caught_up=0,
-        start_cursor=CASE WHEN cursor<start_cursor AND start_cursor<=$target THEN start_cursor ELSE $target END,
+        start_cursor=$target,
         last_queued=CASE WHEN cursor=$target THEN last_queued END`).run({ $target: target });
     },
     // No community can judge until the interrupted sweep is finished and every delivery
