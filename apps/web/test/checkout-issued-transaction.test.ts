@@ -19,6 +19,7 @@ import {
   type SwapAttemptChain,
   settleAttempt,
 } from "@/server/checkout/issuedTransaction";
+import { logMessageMismatch } from "@/server/checkout/messageMismatch";
 import type { CheckoutSwaps } from "@/server/checkout/routes";
 import { openCheckoutStore, type PublicSession } from "@/server/checkout/store";
 import { MEMO, newPlayer, signAs } from "./support/packs";
@@ -462,4 +463,58 @@ it.each(["SALE", "SWAP"])("logs one structural difference and still refuses a re
     lookupsEqual: true,
     nonBudgetInstructionsEqual: true,
   });
+});
+
+it("keeps the session missing-offer warning independent of the submitted bytes", () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  onTestFinished(() => {
+    warn.mockRestore();
+  });
+  logMessageMismatch("SALE_NOT_ISSUED", "ana", undefined, new Uint8Array());
+  expect(JSON.parse(warn.mock.calls[0][0])).toEqual({
+    level: "warn",
+    msg: "checkout-message-mismatch",
+    code: "SALE_NOT_ISSUED",
+    session: "ana",
+    unavailable: "missing-offer",
+  });
+});
+
+it("logs issued programs but hides an arbitrary signed program on both warning paths", async () => {
+  const payer = await newPlayer();
+  const trusted = await newPlayer();
+  const untrusted = (await newPlayer()).address;
+  const wire = (program: typeof trusted.address) =>
+    pipe(
+      createTransactionMessage({ version: 0 }),
+      (m) => setTransactionMessageFeePayer(payer.address, m),
+      (m) =>
+        setTransactionMessageLifetimeUsingBlockhash(
+          {
+            blockhash: "4uQeVj5tqViQh7yWWGStvkEG1Zmhx6uasJtWCJziofM" as Blockhash,
+            lastValidBlockHeight: 100n,
+          },
+          m,
+        ),
+      (m) => appendTransactionMessageInstruction({ programAddress: trusted.address }, m),
+      (m) => appendTransactionMessageInstruction({ programAddress: program }, m),
+      (m) => appendTransactionMessageInstruction({ programAddress: MEMO }, m),
+      (m) => Buffer.from(getTransactionEncoder().encode(compileTransaction(m))),
+    );
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  onTestFinished(() => {
+    warn.mockRestore();
+  });
+  const signed = wire(untrusted);
+  logMessageMismatch("SWAP_NOT_ISSUED", "ana", wire(MEMO).toString("base64"), signed);
+  logMessageMismatch("UNKNOWN_TRANSACTION", { submittedMessageHash: "hash" }, undefined, signed);
+  expect(warn.mock.calls).toHaveLength(2);
+  for (const [i, [line]] of warn.mock.calls.entries()) {
+    expect(line).not.toContain(untrusted);
+    expect(JSON.parse(line).signed.instructions.map((ix: { program: string }) => ix.program)).toEqual([
+      i === 0 ? trusted.address : "other",
+      "other",
+      MEMO,
+    ]);
+  }
 });

@@ -3,6 +3,17 @@ import { isDeepStrictEqual } from "node:util";
 import { getCompiledTransactionMessageDecoder, getTransactionDecoder } from "@solana/kit";
 import { COMPUTE_BUDGET } from "@/lib/tokenSwap";
 
+const KNOWN_PROGRAMS = new Set<string>([
+  COMPUTE_BUDGET,
+  "11111111111111111111111111111111",
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+  "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+  "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+  "Ed25519SigVerify111111111111111111111111111",
+  "AddressLookupTab1e1111111111111111111111111",
+]);
+
 function budget(bytes: ArrayLike<number>) {
   const data = Buffer.from(bytes);
   const tag = data[0];
@@ -65,16 +76,31 @@ export function saleTrace(bytes: Uint8Array) {
   }
 }
 
-function difference(offer: string | undefined, bytes: Uint8Array) {
+type Summary = ReturnType<typeof describe>["summary"];
+
+function signedSummary(summary: Summary, issued?: Summary) {
+  const trusted = new Set(issued?.instructions.map((ix) => ix.program));
+  return {
+    ...summary,
+    instructions: summary.instructions.map((ix) => ({
+      ...ix,
+      program:
+        ix.program && (KNOWN_PROGRAMS.has(ix.program) || trusted.has(ix.program)) ? ix.program : "other",
+    })),
+  };
+}
+
+function difference(offer: string | undefined, bytes: Uint8Array, proxy: boolean) {
+  if (!offer && !proxy) return { unavailable: "missing-offer" };
   try {
     const b = describe(bytes);
-    if (!offer) return { unavailable: "missing-offer", signed: b.summary };
+    if (!offer) return { unavailable: "missing-offer", signed: signedSummary(b.summary) };
     const a = describe(new Uint8Array(Buffer.from(offer, "base64")));
     const longer = a.keys.length >= b.keys.length ? a.keys : b.keys;
     const index = longer.findIndex((_, i) => a.keys[i] !== b.keys[i]);
     return {
       issued: a.summary,
-      signed: b.summary,
+      signed: signedSummary(b.summary, a.summary),
       keysEqual: index === -1,
       firstKeyDifference: index === -1 ? null : index,
       blockhashEqual: a.blockhash === b.blockhash,
@@ -99,7 +125,7 @@ export function logMessageMismatch(
       msg: "checkout-message-mismatch",
       code,
       ...(typeof source === "string" ? { session: source } : source),
-      ...difference(offer, bytes),
+      ...difference(offer, bytes, typeof source !== "string"),
     }),
   );
 }

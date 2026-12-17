@@ -503,6 +503,54 @@ describe("sales and Quotes through the same proxy", () => {
     expect(expired.issued).toBeUndefined();
   });
 
+  it("evicts only the oldest diagnostic at 201 sales and still accepts its exact message", async () => {
+    const factory = await packFactory();
+    const ana = await newPlayer();
+    const build = () => factory.build(ana.address, { change: asSale });
+    const first = await build();
+    const second = await build();
+    let offer = first;
+    const { routes } = setup({
+      submitReply: { status: 400, body: { code: "UNKNOWN_TRANSACTION" } },
+      upstream: (url) =>
+        url.endsWith("/buyback")
+          ? Response.json({ serializedTransaction: offer.transaction })
+          : Response.json({ success: true }),
+    });
+    for (let i = 0; i < 201; i++) {
+      offer = i === 0 ? first : i === 1 ? second : await build();
+      expect((await routes.cc("buyback", post({}))).status).toBe(200);
+    }
+    const submit = async (transaction: string) =>
+      routes.cc(
+        "submitTransaction",
+        post({
+          signedTransaction: await signAs(ana, transaction),
+          network: "devnet",
+        }),
+      );
+    expect((await submit(first.transaction)).status).toBe(200);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => {
+      warn.mockRestore();
+    });
+    for (const { blockhash } of [first, second]) {
+      const edited = await factory.build(ana.address, {
+        blockhash,
+        change: (ixs) => [...asSale(ixs).slice(0, -1), computeBudgetInstruction(3, 40_000n)],
+      });
+      expect((await submit(edited.transaction)).status).toBe(400);
+    }
+    expect(warn.mock.calls).toHaveLength(2);
+    expect(JSON.parse(warn.mock.calls[0][0])).toMatchObject({
+      unavailable: "missing-offer",
+      signed: { version: "legacy" },
+    });
+    expect(JSON.parse(warn.mock.calls[1][0]).issuedMessageHash).toBe(
+      messageHashOf(Buffer.from(second.transaction, "base64")),
+    );
+  });
+
   it("forwards a signed sale only when this server issued it and every signature verifies", async () => {
     const factory = await packFactory();
     const ana = await newPlayer();
