@@ -121,6 +121,7 @@ export function useTokenCheckout({
   const identity = useQuery({ ...mintIdentityRead(shelf.mint), enabled: false }).data;
   const tokenPay = useTokenPay({
     purpose: "pack",
+    packCode: requestedCode,
     wallet: checkedWallet,
     swaps: swapsLive,
     rip: shelf.pay,
@@ -142,9 +143,9 @@ export function useTokenCheckout({
       ...stuckNotice(session.stuck, session.pack?.signature ?? undefined, Date.now()),
       refund: session.stuck.kind === "refunded",
     },
-    pending: shelf.pending,
+    pending: shelf.pending || tokenPay.swapping,
     rip: shelf.rip,
     ripButton: shelf.ripButton,
-    tokenPaySheet: shelf.showSheet ? tokenPay.sheet : null,
+    tokenPaySheet: shelf.showSheet || tokenPay.submitted ? tokenPay.sheet : null,
   };
 }

@@ -52,6 +52,7 @@ export function usePackList(served?: ServedPacks, { live = false } = {}) {
   }, [saved, isFetching, isError, refetch]);
   return {
     packs: read.data,
+    isFetching,
     /** The list is from before this visit, shown while this visit's read runs: not one to borrow a price from. */
     saved,
     failed: read.data === undefined && isError,

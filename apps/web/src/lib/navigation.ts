@@ -23,6 +23,7 @@ export const DESTINATIONS: readonly Destination[] = [
 const TAB_OF: Record<Route["name"], Tab | undefined> = {
   home: undefined,
   "token-page": "packs",
+  "wallet-link": undefined,
   "split-pack": "packs",
   split: "packs",
   tokens: "tokens",
@@ -53,11 +54,11 @@ export function tabOf(path: string): Tab | undefined {
 
 /**
  * The site's footer and tab bar, and its devnet notices: drawn around every screen but another app's checkout window and
- * the demo app that opens it, which stands for another app.
+ * the demo app that opens it, or a Wallet link.
  */
 export function showsSiteChrome(path: string): boolean {
   const route = parseRoute(path).name;
-  return route !== "checkout" && route !== "checkout-demo";
+  return route !== "checkout" && route !== "checkout-demo" && route !== "wallet-link";
 }
 
 export function showsDevnetFunds(path: string): boolean {

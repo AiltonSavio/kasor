@@ -1,3 +1,5 @@
+import type { Entrance } from "./entrance";
+
 export const CREATOR_PAGES = "/token-pack/pages";
 export const CREATOR_STUDIO = "/token-pack/preview";
 export const HOME = "/";
@@ -26,11 +28,14 @@ export function tokensPath(sort: "hot" | "new" | "volume", page: number) {
 export function mintPath(
   mint: string,
   pack?: string,
-  ride: { source?: "button"; session?: string; details?: boolean; ref?: string } | URLSearchParams = {},
+  ride:
+    | { entrance?: Entrance; source?: "button"; session?: string; details?: boolean; ref?: string }
+    | URLSearchParams = {},
 ) {
   const query = new URLSearchParams(ride instanceof URLSearchParams ? ride : undefined);
   if (pack) query.set("pack", pack);
   if (!(ride instanceof URLSearchParams)) {
+    if (ride.entrance) query.set("entrance", ride.entrance);
     if (ride.source) query.set("source", ride.source);
     if (ride.session) query.set("session", ride.session);
     if (ride.details) query.set("details", "1");
@@ -69,6 +74,7 @@ export const splitPath = (split: string) => `/splits/${encodeURIComponent(split)
 export type Route =
   | { name: "home" }
   | { name: "token-page"; mint: string }
+  | { name: "wallet-link"; mint: string }
   | { name: "cards" }
   | { name: "card"; card: string }
   | { name: "ticket"; card: string }
@@ -94,6 +100,7 @@ export function parseRoute(path: string): Route {
     const mint = new URLSearchParams(path.split("#")[0]?.split("?")[1] ?? "").get("token");
     return mint === null ? { name: "home" } : { name: "token-page", mint };
   }
+  if (first === "open" && second && parts.length === 2) return { name: "wallet-link", mint: second };
   if (clean === CREATOR_PAGES) return { name: "creator-pages" };
   if (clean === CREATOR_STUDIO) return { name: "creator-studio" };
   if (clean === CHECK_WALLET) return { name: "check-wallet" };

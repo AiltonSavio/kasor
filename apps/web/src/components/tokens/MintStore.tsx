@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { tokenPageTitle } from "@/lib/brand";
 import { hexToRgb } from "@/lib/carousel";
@@ -11,6 +11,7 @@ import { NETWORK } from "@/lib/config";
 import { usePublicPage } from "@/lib/data/community";
 import { usePackList } from "@/lib/data/packs";
 import { canRetryTokenRead, logoAccentRead, mintIdentityRead, TokenReadError } from "@/lib/data/tokenPacks";
+import { parseEntrance } from "@/lib/entrance";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { accentFor, type Pack } from "@/lib/packs";
 import { cardCheckoutPath, HOME } from "@/lib/routes";
@@ -48,6 +49,8 @@ import "./mint-store.css";
 const SHELF_PACK_SIZES =
   "(max-width: 800px) min(52vw, max(99px, calc((100svh - 485px) * 0.483))), min(41.44vw, clamp(99px, calc((100svh - 480px) * 0.3864), 246px), 246px)";
 
+const MISSING_PACK = "That Pack is no longer on this page.";
+
 export function MintStore({ mint }: { mint: string }) {
   const read = useQuery(mintIdentityRead(mint));
   const catalogue = usePackList(undefined, { live: true });
@@ -64,9 +67,12 @@ export function MintStore({ mint }: { mint: string }) {
   const source = params.get("source") === "button" ? "button" : "page";
   // A Pack's own screen is asked for: the wait is drawn as that screen, not as the shelf of Packs.
   const onePack = params.get("details") === "1";
+  const requested = params.get("pack");
   const packs = catalogue.saved
     ? undefined
     : catalogue.packs?.filter((p) => !page || page.draft.packs.includes(p.code));
+  const [shelfShown, setShelfShown] = useState(false);
+  const checkingMissing = !!requested && catalogue.isFetching && !packs?.some((p) => p.code === requested);
   return (
     <TokenPage accent={accent}>
       {read.isError && (!read.data || !canRetryTokenRead(read.error)) ? (
@@ -101,19 +107,21 @@ export function MintStore({ mint }: { mint: string }) {
           )}
           {catalogue.failed || catalogue.freshFailed ? (
             <Button onClick={catalogue.retry}>Retry loading Packs</Button>
-          ) : !packs ? (
+          ) : !packs || (!shelfShown && checkingMissing) ? (
             <TokenPacksSkeleton label="Reading Packs" pack={onePack} />
-          ) : packs.length ? (
+          ) : !packs.length && !shelfShown ? (
+            <p>{requested ? MISSING_PACK : "No Packs are on sale right now."}</p>
+          ) : (
             <Shelf
               key={`${page?.id}.${page?.revision}`}
               page={page}
               seal={tokenSeal(read.data, page?.draft)}
               logo={read.data.image}
               packs={packs}
+              setShelfShown={setShelfShown}
+              checkingMissing={checkingMissing}
               mint={mint}
             />
-          ) : (
-            <p>No Packs are on sale right now.</p>
           )}
           <CoinGeckoLink />
         </>
@@ -308,12 +316,16 @@ function TokenUnavailable({
 }
 
 function Shelf({
+  setShelfShown,
+  checkingMissing,
   mint,
   packs,
   seal,
   logo,
   page,
 }: {
+  setShelfShown: (shown: boolean) => void;
+  checkingMissing: boolean;
   page?: Published;
   mint: string;
   packs: Pack[];
@@ -322,9 +334,16 @@ function Shelf({
   logo?: string;
 }) {
   const params = useSearchParams();
+  // Only a mounted shelf can own a queued Rip or a swap that must survive catalogue refreshes.
+  useEffect(() => {
+    setShelfShown(true);
+  }, [setShelfShown]);
   const router = useRouter();
-  const details = params.get("details") === "1";
-  const shelf = useShelf(packs, params.get("pack") ?? undefined, details);
+  const entrance = parseEntrance(params.get("entrance"));
+  const selected = params.get("pack") ?? undefined;
+  const missing = selected && !packs.some((pack) => pack.code === selected);
+  const details = params.get("details") === "1" && !missing;
+  const shelf = useShelf(packs, selected, details);
   const { pack } = shelf;
   const source = params.get("source") === "button" ? "button" : undefined;
   // On a Pack's own screen the address keeps saying so, with or without a checkout riding along.
@@ -348,7 +367,7 @@ function Shelf({
   });
   /** The shelf's address; its checkout rides along, so a reload resumes it. */
   const path = (code?: string, session: string | null | undefined = checkout.id, showDetails = false) =>
-    mintPath(mint, code, { source, session: session ?? undefined, details: showDetails });
+    mintPath(mint, code, { entrance, source, session: session ?? undefined, details: showDetails });
   const choose = (code?: string) => window.history.replaceState(null, "", path(code));
   const open = (code: string) => path(code, null, true);
   const stuck = checkout.stuck;
@@ -386,6 +405,13 @@ function Shelf({
       )}
     </>
   );
+  if (!packs.length)
+    return (
+      <>
+        {checkout.tokenPaySheet}
+        {!checkingMissing && <p>{selected ? MISSING_PACK : "No Packs are on sale right now."}</p>}
+      </>
+    );
   if (details)
     return pack ? (
       <PackScreen
@@ -411,15 +437,18 @@ function Shelf({
       </>
     );
   return (
-    <TokenShelf
-      shelf={shelf}
-      seal={seal}
-      choose={choose}
-      open={open}
-      onOpen={(code) => router.push(open(code))}
-      rip={rip}
-      sheet={checkout.tokenPaySheet}
-    />
+    <>
+      {missing && !checkingMissing && <p role="status">{MISSING_PACK}</p>}
+      <TokenShelf
+        shelf={shelf}
+        seal={seal}
+        choose={choose}
+        open={open}
+        onOpen={(code) => router.push(open(code))}
+        rip={rip}
+        sheet={checkout.tokenPaySheet}
+      />
+    </>
   );
 }
 
