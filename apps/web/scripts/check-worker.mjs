@@ -37,6 +37,8 @@ check(
   `status ${home.status}`,
 );
 check(network === "devnet" || network === "mainnet", "the Worker names its network", String(network));
+// Every check after this one depends on the network.
+if (network !== "devnet" && network !== "mainnet") process.exit(1);
 
 const noDrip = (await post("/api/drip", { wallet: "" })).status === 404;
 check(
@@ -46,7 +48,7 @@ check(
 );
 
 // Where Borrow is hidden (mainnet) the Attestor's routes answer 404, and its key and limit are not checked.
-const borrow = !networkHides(/** @type {"devnet" | "mainnet"} */ (network), "borrow");
+const borrow = !networkHides(network, "borrow");
 const attestor = await fetch(`${base}/api/attest/capabilities`);
 if (borrow) {
   const capabilities = await attestor.json();
