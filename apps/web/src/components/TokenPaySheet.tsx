@@ -7,7 +7,7 @@ import { CoinGeckoWords } from "@/components/tokens/CoinGeckoLink";
 import { sendAndConfirm } from "@/lib/chain";
 import { checkedInput, checkInputQuote } from "@/lib/checkout/payment";
 import { tokenVerdictsRead, UNREADABLE } from "@/lib/data/tokenVerdicts";
-import { formatCents, formatExact, formatUsdc } from "@/lib/money";
+import { formatCents, formatExact, formatShortfall, formatUsdc } from "@/lib/money";
 import { fitSeatQuote, seatTransaction } from "@/lib/packSplit/tokenSeat";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import { tokenFigure } from "@/lib/tokenAmount";
@@ -206,8 +206,21 @@ export function TokenPaySheet({
   onClose: () => void;
 }) {
   const busy = state.step === "swapping";
+  const title =
+    state.step !== "no-funds"
+      ? WORDS[purpose].title
+      : state.held === 0n
+        ? state.solReserved
+          ? "This wallet has no USDC and too little SOL"
+          : `This wallet has no USDC or ${state.ticker}`
+        : `This wallet needs ${formatShortfall(state.due - state.held)} more USDC, or ${state.ticker}`;
   return (
-    <Dialog open={open} title={WORDS[purpose].title} onClose={busy ? () => {} : onClose}>
+    <Dialog
+      open={open}
+      title={title}
+      hideCloseIcon={state.step === "no-funds"}
+      onClose={busy ? () => {} : onClose}
+    >
       <div className="token-pay">
         <SheetBody
           purpose={purpose}
@@ -271,6 +284,17 @@ function SheetBody({
   onClose,
 }: Omit<Parameters<typeof TokenPaySheet>[0], "open">) {
   switch (state.step) {
+    case "no-funds":
+      return (
+        <>
+          <p>{`A ${formatUsdc(state.due)} Pack is paid in USDC, or in ${state.ticker}. Add either to this wallet then press Rip again.`}</p>
+          <div className="actions">
+            <Button variant="primary" onClick={onClose}>
+              Close
+            </Button>
+          </div>
+        </>
+      );
     case "loading":
       return (
         <>
@@ -523,15 +547,22 @@ export function useTokenPay(options: TokenPayOptions) {
 
   const data = useQueryClient();
   const onlyMint = options.purpose === "pack" ? options.checkout?.onlyMint : undefined;
+  const pageToken =
+    options.purpose === "pack" && onlyMint ? (options.checkout?.outputSymbol ?? "") : undefined;
   const balances = useCallback(
     async (wallet: AppWallet) => {
       const report = await data.fetchQuery(
-        tokenVerdictsRead(wallet.address, due.current, navigator.language || "en-US", seat || whole.current),
+        tokenVerdictsRead(
+          wallet.address,
+          due.current,
+          navigator.language || "en-US",
+          seat || whole.current,
+          onlyMint,
+        ),
       );
       if (!onlyMint) return report;
       const tokens = report.tokens.filter((t) => t.mint === onlyMint);
-      if (!tokens.length)
-        throw new SwapRefused("The selected token is unavailable in this wallet. You can still pay in USDC.");
+      if (!tokens.length && report.notListed !== 0) throw new SwapRefused(UNREADABLE);
       return { ...report, tokens };
     },
     [data, seat, onlyMint],
@@ -543,12 +574,12 @@ export function useTokenPay(options: TokenPayOptions) {
     dispatch({ type: "open" });
     try {
       const report = await balances(wallet);
-      if (read === reads.current) dispatch({ type: "loaded", report });
+      if (read === reads.current) dispatch({ type: "loaded", report, pageToken });
     } catch (error) {
       if (read === reads.current)
         dispatch({ type: "unreadable", words: error instanceof SwapRefused ? error.message : UNREADABLE });
     }
-  }, [wallet, balances]);
+  }, [wallet, balances, pageToken]);
 
   const forget = useCallback(() => setSwappedOnly(false), []);
 

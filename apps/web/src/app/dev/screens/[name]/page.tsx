@@ -253,6 +253,8 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   }
   const tokenPayState = [
     "token-pay-loading",
+    "token-pay-no-funds",
+    "token-pay-short-usdc",
     "token-pay-list",
     "token-pay-refused",
     "token-pay-none",

@@ -14,6 +14,7 @@ import { backdropLevel, releaseCloses, sheetOffset } from "@/lib/sheetDrag";
 export function Dialog({
   open,
   title,
+  hideCloseIcon,
   onClose,
   tall,
   pinned,
@@ -21,6 +22,7 @@ export function Dialog({
 }: {
   open: boolean;
   title: string;
+  hideCloseIcon?: boolean;
   onClose: () => void;
   tall?: boolean;
   pinned?: boolean;
@@ -122,11 +124,18 @@ export function Dialog({
         </div>
         <div className={pinned ? "dialog-head pinned" : "dialog-head"} onPointerDown={onSheetDown}>
           <h2 className="dialog-title">{title}</h2>
-          <button type="button" className="dialog-x" aria-label="Close" onClick={onClose}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M5 5l14 14M19 5L5 19" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-            </svg>
-          </button>
+          {!hideCloseIcon && (
+            <button type="button" className="dialog-x" aria-label="Close" onClick={onClose}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M5 5l14 14M19 5L5 19"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+          )}
         </div>
         <div className={pinned ? "dialog-body pinned" : "dialog-body"}>{children}</div>
       </div>
