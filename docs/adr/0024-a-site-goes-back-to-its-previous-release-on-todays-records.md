@@ -69,9 +69,11 @@ candidate and the stopped snapshot, which the free-space check counts as it does
 
 **The branch no longer matches the site, so the site holds deploys.** The branch still holds B, and any push to it,
 or a deploy that was already waiting, would put B back with whatever else it carries. The server cannot tell a fix
-from an unrelated change on top of B. So after going back it refuses every deploy, saying which release was
-withdrawn, until one is started by hand with the hold released: Deploy website, "release hold", once the branch no
-longer holds what broke (its revert, or its fix). That deploy's accept ends the hold. A revert whose build inputs
+from an unrelated change on top of B. So after going back it refuses every deploy, saying which release and Worker
+version were withdrawn, until one is started by hand, once the branch no longer holds what broke (its revert, or
+its fix), naming the hold it releases: Deploy website with "release hold" set to the withdrawn Worker version. The
+name ties the release to this hold alone: an old run started again carries an older hold's name and releases
+nothing. The withdrawn commit itself is refused even with the name. That deploy's accept ends the hold. A revert whose build inputs
 equal A's switches no origin and still ends it. Going back again is not a deploy and is not held.
 
 **Who may run it.** On the same word as a push to that branch. GitHub lets anyone with write access start it; it
@@ -93,8 +95,10 @@ release to answer. The trial runs on the purchase backup when it is fresh; a ser
 backups, and then nothing owns its file, so the file itself is copied. A server still running with stale backups
 refuses, as a deploy always has. The command reads the release to leave from the site, and when the site names
 nothing, from what the last finished run printed; it can also be named by hand. Whatever it names is checked
-against what is really live. The kept release installs from the server's own package store, where its first
-install put every package; only a store that lost one asks the network.
+against what is really live. The kept release installs from the server's own package store first, where its
+first install put every package, and asks the network only for one the store lost. An install can skip an optional
+package and still succeed, so the candidate must end with exactly the packages the kept release has, or the switch
+does not start.
 
 **An answer lost after the server accepted.** When only the Worker moved and the connection dropped during the
 finish, the publisher asks the server which Worker it last accepted. If it is the one just moved to, it stays.

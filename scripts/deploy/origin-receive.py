@@ -372,6 +372,8 @@ def served(root):
     lines = [json.loads(line) for line in text.splitlines() if line.strip()]
     require(all(re.fullmatch("[0-9a-f]{40}", line["commit"]) and re.fullmatch("[0-9a-f-]{36}", line["worker"])
                 and isinstance(line["at"], float) for line in lines))
+    require(all(isinstance(pair, list) and len(pair) == 2 and all(isinstance(part, str) for part in pair)
+                for pair in (line["withdraws"] for line in lines if "withdraws" in line)))
     return lines
 
 
@@ -402,19 +404,25 @@ def schemas(release):
     return found
 
 
-def install(release, kept=False):
+def packages(release):
+    try:
+        return sorted(os.listdir(release / "node_modules/.pnpm"))
+    except FileNotFoundError:
+        return []
+
+
+def install(release, kept=None):
     require(run("corepack", "pnpm@10.24.0", "--version", cwd=release) == "10.24.0")
-    command = ("corepack", "pnpm@10.24.0", "install", "--ignore-scripts", "--frozen-lockfile",
-               "--filter", "./apps/web...")
+    command = ["corepack", "pnpm@10.24.0", "install", "--ignore-scripts", "--frozen-lockfile",
+               "--filter", "./apps/web..."]
     if kept:
-        # A kept release was installed here once, so the server's own store holds every package it needs:
-        # going back must not wait on a registry. Only a store that lost one asks the network.
-        try:
-            run(*command, "--offline", cwd=release)
-            return
-        except subprocess.CalledProcessError:
-            pass
+        # A kept release was installed here once, so the server's own store holds its packages: going back
+        # should not wait on a registry, and asks it only for one the store lost.
+        command.append("--prefer-offline")
     run(*command, cwd=release)
+    # pnpm skips an optional package it cannot get and still succeeds. The candidate must hold exactly what
+    # the kept release holds, or it is not that release.
+    require(not kept or packages(release) == packages(kept))
 
 
 def pull_record(site, enabled, records):
@@ -468,14 +476,14 @@ def serve(site, trial):
 
 def parse(site, command):
     match = re.fullmatch(r"(deploy|rollback|finish|check|report|previous|back|served) (beta|mainnet) ([a-f0-9]{40})"
-                         r"(?: ([a-f0-9-]{36}) (beta|preview|apex)| (release))?", command)
+                         r"(?: ([a-f0-9-]{36}) (beta|preview|apex)| release ([a-f0-9-]{36}))?", command)
     require(match and match[2] == site and (match[1] == "check") == bool(match[4])
             and (not match[6] or match[1] == "deploy"))
-    return match[1], match[3], match[4], match[5], bool(match[6])
+    return match[1], match[3], match[4], match[5], match[6]
 
 
 def receive(site, command=None):
-    args = parse(site, command) if command else ("recover", None, None, None, False)
+    args = parse(site, command) if command else ("recover", None, None, None, None)
     with (Path.home() / site / "deploy.lock").open("a") as lock:
         started = time.monotonic()
         deadline = started + 300
@@ -494,7 +502,7 @@ def receive(site, command=None):
         change(site, *args)
 
 
-def change(site, action, commit, version, address, release_hold=False):
+def change(site, action, commit, version, address, release_hold=None):
     network, port = SITES[site]
     root = Path.home() / site
     state = Path.home() / "state" / site
@@ -744,17 +752,22 @@ def change(site, action, commit, version, address, release_hold=False):
             verify_enabled()
             print("unchanged", commit)
             return
-    if action == "deploy" and not release_hold:
+    if action == "deploy":
         try:
             last = served(root)[-1:]
         except Exception:
             last = []
         if last and "withdraws" in last[0]:
             # The branch still holds what was gone back from, and any push would put it back: this one too,
-            # whatever else it carries. Only a person can say the branch no longer holds what broke.
-            raise Refused(f"release {last[0]['withdraws'][0]} was withdrawn by going back, and this site holds "
-                          "deploys until one is started by hand with the hold released (Deploy website, "
-                          "\"release hold\"), once the branch no longer holds what broke")
+            # whatever else it carries. Only a person can say the branch no longer holds what broke, and says it
+            # for this hold alone: an old run started again names an older hold, and releases nothing.
+            left, worker = last[0]["withdraws"]
+            if commit == left and release_hold == worker:
+                raise Refused(f"{commit} is the release that was withdrawn: releasing the hold does not let it back")
+            if release_hold != worker:
+                raise Refused(f"release {left} on Worker {worker} was withdrawn by going back, and this site holds "
+                              "deploys until one is started by hand, once the branch no longer holds what broke, "
+                              f"with release hold {worker} (Deploy website)")
     if pending.exists() and (sha(current()) != commit or active(current()) or
                              (pending / "restoring").exists() or
                              time.time() - (pending / "started").stat().st_mtime >= ABANDONED_AFTER):
@@ -800,7 +813,7 @@ def change(site, action, commit, version, address, release_hold=False):
             print("unchanged", sha(old))
             return
         with phase("install", 720):
-            install(candidate, kept=bool(source))
+            install(candidate, kept=source)
         space(root, records)
         test.mkdir()
         with phase("copy_test", 180):

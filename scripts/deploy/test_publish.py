@@ -18,7 +18,7 @@ BEFORE = "3" * 36
 
 
 class Publish(unittest.TestCase):
-    def execute(self, failure="", settings="false", site="beta", owner="kasor-beta", back=False, release="false"):
+    def execute(self, failure="", settings="false", site="beta", owner="kasor-beta", back=False, release=""):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             web = root / "apps/web"
@@ -42,7 +42,7 @@ if [[ $FAIL == switch && "$*" == *" back "* ]]; then exit 1; fi
 if [[ "$*" == *" served "* ]]; then
   if [[ $FAIL == finish-heard ]]; then echo "$BEFORE"; else exit 1; fi
 fi
-if [[ $FAIL == held && "$*" == *" deploy "* && "$*" != *" release" ]]; then
+if [[ $FAIL == held && "$*" == *" deploy "* && "$*" != *" release $BEFORE" ]]; then
   echo "refused: release c was withdrawn by going back"; exit 3
 fi
 if [[ $FAIL == late-refusal && "$*" == *" back "* ]]; then echo "refused: a switch is pending"; exit 3; fi
@@ -115,7 +115,7 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("kasor.app is not on one known Worker", result.stderr)
                 return (root / "log").read_text() if (root / "log").exists() else ""
-            failed = failure not in ("", "outage", "unchanged", "worker-only") and not (failure == "held" and release == "true")
+            failed = failure not in ("", "outage", "unchanged", "worker-only") and not (failure == "held" and release == BEFORE)
             if failure == "stall":
                 self.assertIn("received 4096 bytes", result.stderr)
             self.assertEqual(result.returncode, int(failed or failure == "outage"), result.stderr)
@@ -230,7 +230,8 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
         # The target was made before the newest page of versions: the list is read on until it is found.
         self.assertIn("workers/scripts/kasor-beta/versions?per_page=100&page=2", log)
         self.assertEqual(self.execute(back=True, site="mainnet").count("workers/scripts/kasor/versions?"), 2)
-        self.assertIn(f"The branch still holds {'c' * 40}, and this site now holds deploys.", self.said)
+        self.assertIn(f"Left: origin {'c' * 40} on Worker {OLD}. The branch still holds it, and this site now holds "
+                      f"deploys. Push its revert or its fix, then start Deploy website by hand with release hold {OLD}.", self.said)
 
     def test_going_back_refuses_before_anything_changes(self):
         for failure, reason in [
@@ -277,9 +278,12 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
         log = self.execute("held")
         self.assertIn("release c was withdrawn by going back", self.reason)
         self.assertNotIn(f"versions deploy {NEW}@100%", log)
-        log = self.execute("held", release="true")
-        self.assertIn("deploy beta " + "a" * 40 + " release", log)
+        log = self.execute("held", release=BEFORE)
+        self.assertIn("deploy beta " + "a" * 40 + " release " + BEFORE, log)
         self.assertIn(f"versions deploy {NEW}@100%", log)
+        # GitHub hands an unset text input over as an empty value, and a careless one as anything.
+        for unset in "", "false", "true", "release":
+            self.assertNotIn(" release", self.execute(release=unset).split("deploy beta")[1].splitlines()[0])
 
     def test_a_worker_only_step_back_moves_the_worker_alone(self):
         log = self.execute("worker-only", back=True)
@@ -304,7 +308,7 @@ class Back(unittest.TestCase):
         group = "  group: website-${{ github.ref_name }}\n  cancel-in-progress: false\n"
         self.assertIn(group, back)
         self.assertIn(group, deploy)
-        self.assertIn("RELEASE_HOLD: ${{ github.event_name == 'workflow_dispatch' && inputs.release_hold }}", deploy)
+        self.assertIn("RELEASE_HOLD: ${{ github.event_name == 'workflow_dispatch' && inputs.release_hold || '' }}", deploy)
         for line in ['publish.sh "$SITE" back', "LEAVE_COMMIT: ${{ inputs.leave_commit }}",
                      "LEAVE_WORKER: ${{ inputs.leave_worker }}",
                      # Without bash's pipefail the step would end on tee's status, and a refusal would read as done.
