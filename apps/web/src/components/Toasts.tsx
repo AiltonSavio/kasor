@@ -84,6 +84,9 @@ export function ToastOf({
   return null;
 }
 
+/** The bar a toast sits under: the site's header, or the header of the window an app opens. */
+const HEADER = ".site-header, .checkout-head";
+
 /** The modal dialog on top makes everything outside it inert, so the toasts go inside it. */
 function topModal(): Element | undefined {
   return [...document.querySelectorAll("dialog[open]")]
@@ -163,12 +166,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const any = toasts.length > 0;
   useEffect(() => {
     if (!region || !any) return;
+    // Just under the header while any of it shows, and at the top of the window once it has scrolled away.
+    const under = () => {
+      const header = document.querySelector(HEADER)?.getBoundingClientRect();
+      region.style.setProperty("--toasts-under", `${Math.max(0, Math.round(header?.bottom ?? 0))}px`);
+    };
     const place = () => {
       const host = topModal() ?? document.body;
       if (region.parentElement !== host) host.appendChild(region);
       if (region.showPopover && !region.matches(":popover-open")) region.showPopover();
+      under();
     };
     place();
+    const moved = { capture: true, passive: true };
+    window.addEventListener("scroll", under, moved);
+    window.addEventListener("resize", under, moved);
     const watch = new MutationObserver(place);
     watch.observe(document.body, {
       subtree: true,
@@ -178,6 +190,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     });
     return () => {
       watch.disconnect();
+      window.removeEventListener("scroll", under, moved);
+      window.removeEventListener("resize", under, moved);
       region.remove();
     };
   }, [region, any]);
