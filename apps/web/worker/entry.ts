@@ -107,7 +107,9 @@ export async function serve(request: Request, front: Front): Promise<Response> {
       let answer: Response | undefined;
       const wait = front.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
       // Only a page's own read is tried again: it changes nothing, so asking twice is safe.
-      for (let tries = publication ? PAGE_TRIES : 1; tries > 0; tries--) {
+      // A preview picture is asked by a chat app that will not wait: one try, and its refusal is never kept.
+      const picture = /\/(?:share|opengraph)-image\/?$/.test(url.pathname);
+      for (let tries = publication && !picture ? PAGE_TRIES : 1; tries > 0; tries--) {
         try {
           answer = await front.origin(publication ? publication.clone() : forwarded);
         } catch {

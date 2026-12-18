@@ -55,19 +55,14 @@ describe("the link preview's picture, served", () => {
     expect(asked.sort()).toEqual([LOGO_URL, "/packs/share/onepiece-50.png"].sort());
   });
 
-  it.each(["hero", "seal", "logo", "fallback"] as const)("draws the %s layout", async (layout) => {
-    const response = await render({ layout });
-    expect(response.status).toBe(200);
-    expect((await pixels(response)).meta).toMatchObject({ width: 1200, height: 630 });
-  });
-
-  it("draws the four layouts differently", async () => {
-    const drawn = await Promise.all(
-      (["hero", "seal", "logo", "fallback"] as const).map(async (layout) =>
-        (await pixels(await render({ layout }))).raw.subarray(0, 4_000_000).toString("base64"),
-      ),
+  it("draws the fallback, a different picture, when asked", async () => {
+    const [real, fallback] = await Promise.all([render(), render({ fallback: true })]);
+    expect(fallback.status).toBe(200);
+    const [a, b] = await Promise.all([pixels(real), pixels(fallback)]);
+    expect(b.meta).toMatchObject({ width: 1200, height: 630 });
+    expect(a.raw.subarray(0, 4_000_000).toString("base64")).not.toBe(
+      b.raw.subarray(0, 4_000_000).toString("base64"),
     );
-    expect(new Set(drawn).size).toBe(4);
   });
 
   it("is a picture, not a failure, when the logo cannot be loaded", async () => {
@@ -77,14 +72,14 @@ describe("the link preview's picture, served", () => {
     });
     expect(response.status).toBe(200);
     expect((await pixels(response)).meta).toMatchObject({ format: "png", width: 1200, height: 630 });
-    expect(response.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
   it("is a picture when the logo is a WebP the renderer cannot decode", async () => {
     const webp = new Response(readFileSync(join(PUBLIC, "packs/token/onepiece-50.webp")));
     const response = await render({}, deps(), async (url) => (url === LOGO_URL ? webp : files(url)));
     expect(response.status).toBe(200);
-    expect(response.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
   it("is a picture when the Pack's art cannot be loaded", async () => {
@@ -97,11 +92,53 @@ describe("the link preview's picture, served", () => {
   it("is Kasor's own picture for a token it cannot read, and does not keep it long", async () => {
     const response = await render({}, deps({ market: async () => undefined }));
     expect(response.status).toBe(200);
-    expect(response.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
-  it("is a picture even when the Packs cannot be read", async () => {
-    expect((await render({}, deps({ packs: async () => [] }))).status).toBe(200);
+  it("is a picture even when the Packs cannot be read, and is not kept", async () => {
+    const response = await render({}, deps({ packs: async () => [] }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it.each([
+    [
+      "the token cannot be read",
+      deps({
+        market: async () => {
+          throw new Error("CoinGecko is down");
+        },
+      }),
+      files,
+    ],
+    [
+      "the market read fails but the owner named the page",
+      deps({
+        market: async () => undefined,
+        page: async () =>
+          ({
+            id: "d".repeat(32),
+            revision: 1,
+            draft: { mint: MINT, title: "Wif Club", color: "", packs: [] },
+          }) as never,
+      }),
+      files,
+    ],
+    ["the Packs cannot be read", deps({ packs: async () => [] }), files],
+    [
+      "the Pack's art cannot be loaded",
+      deps(),
+      async (url: string) => (url.startsWith("/packs/") ? new Response(null, { status: 404 }) : files(url)),
+    ],
+    [
+      "the logo cannot be loaded",
+      deps(),
+      async (url: string) => (url === LOGO_URL ? new Response(null, { status: 500 }) : files(url)),
+    ],
+  ])("is not kept when %s", async (_, d, fetcher) => {
+    const response = await render({ pack: "onepiece_50" }, d, fetcher);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
   it("keeps a whole picture for an hour: its address names the page's revision and the Pack", async () => {

@@ -26,8 +26,12 @@ const SEND_ELSEWHERE = [
   "tokens/[mint]/buy/[code]/page.tsx",
 ];
 
-/** The helpers that build a title: brand last, one place. */
-const TITLE_HELPER = /\b(?:pageTitle|HOME_PAGE_TITLE|tokenLinkMetadata)\b/;
+/**
+ * A title set from the helpers of `lib/linkPreview.ts` (brand last, one place): a `title:` whose value is one of them,
+ * or metadata returned whole by the token page's builder. Naming a helper elsewhere in the file does not count.
+ */
+const TITLE_BUILT =
+  /\btitle\s*[:=]\s*(?:pageTitle\(|openTitle\(|tokenPageTitle\(|HOME_PAGE_TITLE\b)|\b(?:tokenLinkMetadata|plainLinkMetadata)\(/;
 
 /** A page's own file, then each layout above it. */
 function sources(page: string): string[] {
@@ -41,7 +45,7 @@ function sources(page: string): string[] {
 
 const titled = (text: string) =>
   /export (?:const metadata|async function generateMetadata|function generateMetadata)/.test(text) &&
-  TITLE_HELPER.test(text);
+  TITLE_BUILT.test(text);
 
 describe("every page has its own title, built by the one helper", () => {
   it("lists the pages it checks", () => {
@@ -57,6 +61,16 @@ describe("every page has its own title, built by the one helper", () => {
       bare,
       "Give each page `export const metadata = { title: pageTitle('<Page>') }` (lib/linkPreview.ts), or add a page that only redirects to SEND_ELSEWHERE",
     ).toEqual([]);
+  });
+
+  it("a page that only names a helper, without setting its title from one, is not titled", () => {
+    expect(titled("export const metadata = { robots: { index: false } };\n<Chooser pageTitle={x} />")).toBe(
+      false,
+    );
+    expect(
+      titled("import { pageTitle } from '@/lib/linkPreview';\nexport const metadata = { title: 'Kasor' };"),
+    ).toBe(false);
+    expect(titled("export const metadata = { title: pageTitle('Risks') };")).toBe(true);
   });
 
   it("no title is written by hand with the brand somewhere else", () => {

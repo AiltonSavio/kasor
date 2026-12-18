@@ -32,6 +32,7 @@ import { emptyCardsInvite } from "@/lib/emptyCards";
 import type { Reveal } from "@/lib/flow";
 import type { SoldRecord } from "@/lib/history";
 import { accentFor, CATEGORIES, categoryOf, MIXED, type Pack, packName } from "@/lib/packs";
+import { pouchArtPath } from "@/lib/pouchArt";
 import { POUCH_PRICES } from "@/lib/pouches";
 import { SCENE_CATEGORIES } from "@/lib/pouchFace";
 import { mintPath } from "@/lib/routes";
@@ -167,7 +168,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         origin="https://kasor.app"
         path={mintPath(fixtureCardAddress, "yu07w_vortex_25", { details: true, entrance: "telegram" })}
         token={{ symbol: "WIF", name: "dogwifhat", image: "/dev/token-logos/wif.png" }}
-        pack={{ name: "Pokémon Meadow", price: 25 }}
+        pack={{ name: "Pokémon Meadow", price: 25, art: pouchArtPath(25, "pokemon") }}
       />
     );
   if (isSplitFixture(name)) {

@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { PRODUCT_NAME } from "@/lib/brand";
-import { DEFAULT_LAYOUT, type Layout, PICTURE } from "@/lib/sharePicture";
+import { DISC, PACK_H, PACK_W } from "@/lib/pouchArt";
+import { SEAL_COLOURS, SEAL_EDGE, SEAL_K } from "@/lib/seal";
+import { PICTURE } from "@/lib/sharePicture";
 
 /** What the picture draws. The caller reads it (`server/tokenPack/previewFacts`) and loads the images; this only draws. */
 export type PictureFacts = {
@@ -17,23 +19,28 @@ const IVORY = "#f4efe4";
 const BRASS = "#c9a55c";
 const BRASS_PALE = "#e6c98a";
 
-/** Where the empty disc sits on a Pack's art, as fractions of its width and height (`lib/pouchFace.ts`'s TOKEN_DISC). */
-const DISC = { x: 0.5, y: 0.497, r: 131 / 600 } as const;
-/** A Pack's art is 3 wide to 5 tall. */
-const PACK_RATIO = 0.6;
 /** The most characters of a name the picture draws: a longer one is cut, so it never runs off the picture. */
-const NAME_MAX = 22;
+const NAME_MAX = 24;
+/** The widest the words under the mark may be, and the mark's size. */
+const COLUMN = 560;
+const MARK = 360;
+/** The Pouch's height, leaving its tilt room inside the picture. */
+const POUCH = 560;
+const TILT = 8;
+/** What a character of the picture's font takes of its size, on average: sets how large a line may be before it is too wide. */
+const CHAR_EM = 0.55;
 
 const cut = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
-/** A name set smaller the longer it is, so it stays on one line. */
-const nameSize = (name: string, at: number) => (name.length > 13 ? Math.round(at * 0.74) : at);
+/** The largest size, from `least` to `base`, at which `text` fits `width` on one line. */
+const fitSize = (text: string, width: number, base: number, least: number) =>
+  Math.max(least, Math.min(base, Math.floor(width / (text.length * CHAR_EM))));
 
 type Box = { display: "flex" } & Record<string, unknown>;
 const flex = (style: Record<string, unknown>): Box => ({ display: "flex", ...style });
 
 /** The token's logo as a round seal; where it could not be loaded, its first letter on the same disc. */
-function Seal({ logo, letter, size }: { logo?: string; letter: string; size: number }) {
+function TokenMark({ logo, letter, size }: { logo?: string; letter: string; size: number }) {
   return (
     <div
       style={flex({
@@ -60,75 +67,101 @@ function Seal({ logo, letter, size }: { logo?: string; letter: string; size: num
   );
 }
 
-/** Kasor's own seal, for a token with no name and no logo. */
-function KasorSeal({ size }: { size: number }) {
+/** Kasor's own seal (`lib/seal.ts`), for a token with no name and no logo. */
+function KasorMark({ size }: { size: number }) {
   return (
     <div
       style={flex({
         width: size,
         height: size,
-        borderRadius: size / 2,
-        background: BRASS_PALE,
-        color: GROUND,
-        alignItems: "center",
-        justifyContent: "center",
-        fontSize: Math.round(size * 0.55),
         boxShadow: "0 18px 40px rgba(0,0,0,0.55)",
+        borderRadius: size / 2,
       })}
     >
-      K
+      <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+        <path d={SEAL_EDGE} fill={SEAL_COLOURS.brass} />
+        <path d={SEAL_K} fill={SEAL_COLOURS.ink} />
+      </svg>
     </div>
   );
 }
 
-/** The Pack: its art with a seal on its empty disc, or a plain brass panel when its art could not be loaded. */
-function PackArt({
+/** The Pack, tilted: its art with the mark on its empty disc, or a plain brass panel when its art could not be loaded. */
+function Pouch({
   pack,
-  height,
-  seal,
-  style,
+  mark,
 }: {
   pack: NonNullable<PictureFacts["pack"]>;
-  height: number;
-  /** Drawn centred on the Pack's disc, `scale` times its width (1 fills the disc); none leaves the disc empty. */
-  seal?: { scale?: number; paint: (size: number) => ReactNode };
-  style?: Record<string, unknown>;
+  mark: (size: number) => ReactNode;
 }) {
-  const width = Math.round(height * PACK_RATIO);
-  const size = seal ? Math.round(2 * DISC.r * width * (seal.scale ?? 1)) : 0;
+  const width = Math.round((POUCH * PACK_W) / PACK_H);
+  const size = Math.round(2 * DISC.r * width);
   return (
-    <div style={flex({ position: "relative", width, height, ...style })}>
+    <div
+      style={flex({
+        position: "absolute",
+        right: 110,
+        top: (PICTURE.height - POUCH) / 2,
+        width,
+        height: POUCH,
+        transform: `rotate(${TILT}deg)`,
+      })}
+    >
       {pack.art ? (
         // biome-ignore lint/performance/noImgElement: drawn by next/og, which has no Image component
-        <img src={pack.art} width={width} height={height} alt="" />
+        <img src={pack.art} width={width} height={POUCH} alt="" />
       ) : (
         <div
           style={flex({
             width,
-            height,
+            height: POUCH,
             borderRadius: 18,
             background: `linear-gradient(160deg, ${BRASS_PALE}, ${BRASS})`,
           })}
         />
       )}
-      {seal && (
-        <div
-          style={flex({
-            position: "absolute",
-            left: Math.round(DISC.x * width - size / 2),
-            top: Math.round(DISC.y * height - size / 2),
-          })}
-        >
-          {seal.paint(size)}
-        </div>
-      )}
+      <div
+        style={flex({
+          position: "absolute",
+          left: Math.round(DISC.x * width - size / 2),
+          top: Math.round(DISC.y * POUCH - size / 2),
+        })}
+      >
+        {mark(size)}
+      </div>
     </div>
   );
 }
 
-const packLine = (pack: NonNullable<PictureFacts["pack"]>) => `${pack.name} · $${pack.price}`;
+/** "<Pack> · $<price>" on one line that is never broken between name and price: set smaller when long, and on two planned lines when that is too small. */
+function PackLine({ pack }: { pack: NonNullable<PictureFacts["pack"]> }) {
+  const price = `$${pack.price}`;
+  const whole = `${pack.name} · ${price}`;
+  const size = fitSize(whole, COLUMN, 40, 0);
+  const text = { color: BRASS_PALE, whiteSpace: "nowrap" } as const;
+  if (size >= 30) return <div style={flex({ ...text, fontSize: size })}>{whole}</div>;
+  return (
+    <div style={flex({ flexDirection: "column", alignItems: "center", gap: 4 })}>
+      <div style={flex({ ...text, fontSize: fitSize(pack.name, COLUMN, 34, 26) })}>{pack.name}</div>
+      <div style={flex({ ...text, fontSize: 34 })}>{price}</div>
+    </div>
+  );
+}
 
-function Frame({ children }: { children: ReactNode }) {
+/**
+ * The token's mark very large on the left with its name under it and the Pack and its price under that, the Pack's
+ * Pouch tilted on the right. `mark` is the token's seal, or Kasor's.
+ */
+function Composition({
+  name,
+  mark,
+  pack,
+}: {
+  name: string;
+  mark: (size: number) => ReactNode;
+  pack?: PictureFacts["pack"];
+}) {
+  const shown = cut(name, NAME_MAX);
   return (
     <div
       style={flex({
@@ -140,171 +173,53 @@ function Frame({ children }: { children: ReactNode }) {
         overflow: "hidden",
       })}
     >
-      {children}
-    </div>
-  );
-}
-
-function Name({ text, size, align = "flex-start" }: { text: string; size: number; align?: string }) {
-  return (
-    <div style={flex({ fontSize: nameSize(text, size), lineHeight: 1.05, color: IVORY, alignSelf: align })}>
-      {text}
-    </div>
-  );
-}
-
-function Line({ text, size, align = "flex-start" }: { text: string; size: number; align?: string }) {
-  return <div style={flex({ fontSize: size, color: BRASS_PALE, alignSelf: align })}>{text}</div>;
-}
-
-/** Pack art large on the left; the token's logo and name, and the Pack and its price, on the right. */
-function Hero({ name, logo, pack }: Required<Pick<PictureFacts, "name">> & PictureFacts) {
-  const letter = name.charAt(0).toUpperCase();
-  return (
-    <Frame>
-      {pack && (
-        <PackArt
-          pack={pack}
-          height={500}
-          style={{ position: "absolute", left: 96, top: 65 }}
-          seal={{ paint: (size) => <Seal logo={logo} letter={letter} size={size} /> }}
-        />
-      )}
       <div
         style={flex({
           position: "absolute",
-          left: pack ? 500 : 90,
-          right: 70,
+          left: pack ? 60 : 0,
+          width: pack ? 640 : PICTURE.width,
           top: 0,
           bottom: 0,
-          flexDirection: "column",
-          justifyContent: "center",
-          gap: 28,
-        })}
-      >
-        <Seal logo={logo} letter={letter} size={150} />
-        <Name text={cut(name, NAME_MAX)} size={104} />
-        {pack && <Line text={packLine(pack)} size={50} />}
-      </div>
-    </Frame>
-  );
-}
-
-/** The Pack centred, the token's logo over it as a round seal, the name beneath. */
-function SealLayout({ name, logo, pack }: Required<Pick<PictureFacts, "name">> & PictureFacts) {
-  const letter = name.charAt(0).toUpperCase();
-  return (
-    <Frame>
-      <div
-        style={flex({
-          position: "absolute",
-          left: 0,
-          right: 0,
-          top: 0,
-          bottom: 0,
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 14,
-        })}
-      >
-        {pack && (
-          <PackArt
-            pack={pack}
-            height={390}
-            seal={{ scale: 1.85, paint: (size) => <Seal logo={logo} letter={letter} size={size} /> }}
-          />
-        )}
-        {!pack && <Seal logo={logo} letter={letter} size={260} />}
-        <Name text={cut(name, NAME_MAX)} size={84} align="center" />
-        {pack && <Line text={packLine(pack)} size={40} align="center" />}
-      </div>
-    </Frame>
-  );
-}
-
-/** The token's logo very large on the left, the Pack leaning beside it. */
-function LogoLayout({ name, logo, pack }: Required<Pick<PictureFacts, "name">> & PictureFacts) {
-  const letter = name.charAt(0).toUpperCase();
-  return (
-    <Frame>
-      <div
-        style={flex({
-          position: "absolute",
-          left: 80,
-          top: 0,
-          bottom: 0,
-          width: 520,
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
           gap: 22,
         })}
       >
-        <Seal logo={logo} letter={letter} size={360} />
-        <Name text={cut(name, 16)} size={78} align="center" />
-        {pack && <Line text={packLine(pack)} size={38} align="center" />}
+        {mark(MARK)}
+        <div
+          style={flex({
+            fontSize: fitSize(shown, COLUMN, 84, 40),
+            lineHeight: 1.05,
+            color: IVORY,
+            whiteSpace: "nowrap",
+          })}
+        >
+          {shown}
+        </div>
+        {pack && <PackLine pack={pack} />}
       </div>
-      {pack && (
-        <PackArt
-          pack={pack}
-          height={500}
-          style={{ position: "absolute", left: 700, top: 65, transform: "rotate(8deg)" }}
-          seal={{ paint: (size) => <Seal logo={logo} letter={letter} size={size} /> }}
-        />
-      )}
-    </Frame>
-  );
-}
-
-/** Kasor's own picture: for a token with no name and no logo, and for one that could not be read. */
-function Fallback({ pack }: Pick<PictureFacts, "pack">) {
-  return (
-    <Frame>
-      {pack && (
-        <PackArt
-          pack={pack}
-          height={500}
-          style={{ position: "absolute", left: 96, top: 65 }}
-          seal={{ paint: (size) => <KasorSeal size={size} /> }}
-        />
-      )}
-      <div
-        style={flex({
-          position: "absolute",
-          left: pack ? 500 : 0,
-          right: pack ? 70 : 0,
-          top: 0,
-          bottom: 0,
-          flexDirection: "column",
-          justifyContent: "center",
-          alignItems: pack ? "flex-start" : "center",
-          gap: 28,
-        })}
-      >
-        <KasorSeal size={150} />
-        <Name text={PRODUCT_NAME} size={120} align={pack ? "flex-start" : "center"} />
-        {pack && <Line text={packLine(pack)} size={50} />}
-      </div>
-    </Frame>
+      {pack && <Pouch pack={pack} mark={mark} />}
+    </div>
   );
 }
 
 /**
  * The picture a shared token link shows (1200 by 630), drawn by `next/og`: every box with children is a flex box, and
- * every number is for a 320 by 168 view of it, where a chat app shows it smallest.
+ * every number is for a 320 by 168 view of it, where a chat app shows it smallest. A token with no name and no logo,
+ * or one that could not be read, gets the same picture with Kasor's mark in the logo's place and no address.
  */
-export function SharePicture({
-  facts,
-  layout = DEFAULT_LAYOUT,
-}: {
-  facts: PictureFacts;
-  layout?: Layout | "fallback";
-}) {
+export function SharePicture({ facts, fallback }: { facts: PictureFacts; fallback?: boolean }) {
   const { name, logo, pack } = facts;
-  if (layout === "fallback" || (!name && !logo)) return <Fallback pack={pack} />;
-  const named = { ...facts, name: name ?? "" };
-  if (layout === "seal") return <SealLayout {...named} />;
-  if (layout === "logo") return <LogoLayout {...named} />;
-  return <Hero {...named} />;
+  if (fallback || (!name && !logo))
+    return <Composition name={PRODUCT_NAME} mark={(size) => <KasorMark size={size} />} pack={pack} />;
+  const shown = name ?? "";
+  const letter = shown.charAt(0).toUpperCase();
+  return (
+    <Composition
+      name={shown}
+      mark={(size) => <TokenMark logo={logo} letter={letter} size={size} />}
+      pack={pack}
+    />
+  );
 }

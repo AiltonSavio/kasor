@@ -47,4 +47,37 @@ describe("an image the picture draws", () => {
     const hang = () => new Promise<Response>(() => {});
     expect(await pictureAsset("https://coin-images.coingecko.com/a.png", hang, 20)).toBeUndefined();
   });
+
+  it("aborts the request at the timeout, so a slow server does not go on being read", async () => {
+    let signal: AbortSignal | undefined;
+    const hang = (_url: string, init?: { signal?: AbortSignal }) => {
+      signal = init?.signal;
+      return new Promise<Response>(() => {});
+    };
+    await pictureAsset("https://coin-images.coingecko.com/a.png", hang, 20);
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it("stops reading a body at the limit instead of buffering all of it", async () => {
+    let pulled = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 100_000;
+        controller.enqueue(new Uint8Array(100_000).fill(1));
+      },
+    });
+    const got = await pictureAsset(
+      "https://coin-images.coingecko.com/a.png",
+      async () => new Response(endless),
+    );
+    expect(got).toBeUndefined();
+    expect(pulled).toBeLessThanOrEqual(1_300_000);
+  });
+
+  it("refuses at once a body whose declared length is over the limit", async () => {
+    const response = new Response(PNG, { headers: { "content-length": "5000000" } });
+    expect(
+      await pictureAsset("https://coin-images.coingecko.com/a.png", async () => response),
+    ).toBeUndefined();
+  });
 });

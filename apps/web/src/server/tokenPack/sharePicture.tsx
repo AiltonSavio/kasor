@@ -1,36 +1,35 @@
 import { isAddress } from "@solana/kit";
 import { ImageResponse } from "next/og";
 import { SharePicture } from "@/components/SharePicture";
-import { DEFAULT_LAYOUT, LAYOUTS, type Layout, PICTURE, shareArtUrl } from "@/lib/sharePicture";
+import { PICTURE, shareArtUrl } from "@/lib/sharePicture";
 import { staticAssets } from "../host";
-import { pictureAsset } from "../previewAssets";
+import { type Fetcher, pictureAsset } from "../previewAssets";
 import { previewDeps } from "./previewDeps";
 import { type PreviewDeps, readPreviewFacts } from "./previewFacts";
 
 /** A picture that is whole is kept an hour: its address names the page's revision and the Pack it draws. */
 const WHOLE = "public, max-age=3600";
-/** A picture drawn without something it should have had is kept a minute, so the next ask tries again. */
-const PARTIAL = "public, max-age=60";
-
-export const pictureLayout = (asked: string | null): Layout | "fallback" =>
-  asked === "fallback" ? asked : (LAYOUTS.find((layout) => layout === asked) ?? DEFAULT_LAYOUT);
+/** A picture drawn without something it should have had is not kept, so the next ask tries again. */
+const PARTIAL = "no-store";
 
 /**
  * Reads an image for the picture: a path of this site's own files from the Worker's static files (or over HTTP from
  * `origin` on a Node server), anything else from the address it names.
  */
-export function siteFetcher(origin: string) {
-  return (url: string): Promise<Response> => {
-    if (!url.startsWith("/")) return fetch(url);
+export function siteFetcher(origin: string): Fetcher {
+  return (url, init) => {
+    if (!url.startsWith("/")) return fetch(url, init);
     const assets = staticAssets();
-    return assets ? assets.fetch(new Request(new URL(url, "http://assets"))) : fetch(new URL(url, origin));
+    return assets
+      ? assets.fetch(new Request(new URL(url, "http://assets"), init))
+      : fetch(new URL(url, origin), init);
   };
 }
 
 export async function renderSharePicture(
-  ask: { mint: string; pack?: string; layout?: Layout | "fallback" },
+  ask: { mint: string; pack?: string; fallback?: boolean },
   deps: PreviewDeps = previewDeps,
-  fetcher: (url: string) => Promise<Response> = siteFetcher("http://localhost"),
+  fetcher: Fetcher = siteFetcher("http://localhost"),
 ): Promise<Response> {
   if (!isAddress(ask.mint)) return new Response(null, { status: 404 });
   let facts: Awaited<ReturnType<typeof readPreviewFacts>>;
@@ -46,10 +45,11 @@ export async function renderSharePicture(
     pack ? pictureAsset(shareArtUrl(pack.price, pack.category), fetcher) : undefined,
   ]);
   const name = page?.title || token?.name || token?.symbol || undefined;
-  const whole = Boolean(name) && (!token?.image || logo) && (!pack || art);
+  // Whole: the token and the Packs were read, and every image the picture draws was loaded.
+  const whole = !facts.degraded && Boolean(name) && Boolean(pack) && (!token?.image || logo) && Boolean(art);
   return new ImageResponse(
     <SharePicture
-      layout={ask.layout}
+      fallback={ask.fallback}
       facts={{
         ...(name ? { name } : {}),
         ...(logo ? { logo } : {}),

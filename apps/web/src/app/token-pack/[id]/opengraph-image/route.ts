@@ -1,5 +1,5 @@
 import { publishedPage } from "@/server/tokenPack/published";
-import { pictureLayout, renderSharePicture, siteFetcher } from "@/server/tokenPack/sharePicture";
+import { renderSharePicture, siteFetcher } from "@/server/tokenPack/sharePicture";
 
 export const dynamic = "force-dynamic";
 
@@ -9,11 +9,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!page) return new Response(null, { status: 404 });
   const { searchParams, origin } = new URL(request.url);
   return renderSharePicture(
-    {
-      mint: page.draft.mint,
-      pack: searchParams.get("pack") ?? undefined,
-      layout: pictureLayout(searchParams.get("layout")),
-    },
+    { mint: page.draft.mint, pack: searchParams.get("pack") ?? undefined },
     undefined,
     siteFetcher(origin),
   );

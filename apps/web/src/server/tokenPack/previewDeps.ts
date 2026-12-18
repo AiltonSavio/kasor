@@ -1,13 +1,15 @@
+import type { PreviewToken } from "@/lib/linkPreview";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
-import { CoinGeckoNoPrice } from "../coingecko";
+import { CoinGeckoNoPrice, CoinGeckoUnavailable } from "../coingecko";
 import { catalogueToSellFrom } from "../packCatalogue";
-import type { PreviewDeps, PreviewFacts } from "./previewFacts";
+import type { PreviewDeps } from "./previewFacts";
 import { canonicalPage } from "./published";
-import { tokenCoinGecko } from "./runtime";
+import { tokenCoinGecko, tokenLimiter } from "./runtime";
 
-type Listed = { symbol: string; name?: string; image?: string; marketCapUsd?: number };
+/** Every link preview's CoinGecko read counts under this one key in the token screens' limit. */
+const PREVIEW_KEY = "link-preview";
 
-function named(listed: Listed): PreviewFacts["token"] {
+function named(listed: PreviewToken): PreviewToken | undefined {
   const symbol = listed.symbol || listed.name;
   if (!symbol && !listed.image) return undefined;
   return {
@@ -21,8 +23,12 @@ function named(listed: Listed): PreviewFacts["token"] {
 /** The reads a token link's preview makes on this server. */
 export const previewDeps: PreviewDeps = {
   async market(mint) {
+    const coingecko = tokenCoinGecko();
+    if (!coingecko) return undefined;
+    // Chat apps ask for previews, not visitors: past the limit a preview is drawn without the token, never an error.
+    if (!(await tokenLimiter.hit(PREVIEW_KEY)).ok) throw new CoinGeckoUnavailable();
     try {
-      const read = await tokenCoinGecko()?.market(mint);
+      const read = await coingecko.market(mint);
       if (!read) return undefined;
       return named(
         mint === WSOL_MINT ? { ...read.market, symbol: read.market.symbol || "SOL" } : read.market,

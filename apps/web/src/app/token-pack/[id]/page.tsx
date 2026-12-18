@@ -1,6 +1,5 @@
 import { LegacyMint } from "@/components/tokens/LegacyMint";
-import { pageTitle } from "@/lib/linkPreview";
-import { tokenLinkMetadata } from "@/server/tokenPack/linkMetadata";
+import { plainLinkMetadata, tokenLinkMetadata } from "@/server/tokenPack/linkMetadata";
 import { resolveLink } from "@/server/tokenPack/published";
 
 export const dynamic = "force-dynamic";
@@ -12,10 +11,11 @@ type Props = {
 
 /** An old shared link previews as the token page it leads to. */
 export async function generateMetadata({ params, searchParams }: Props) {
-  const [mint, { pack }] = await Promise.all([params.then(({ id }) => resolveLink(id)), searchParams]);
-  return mint
-    ? tokenLinkMetadata(mint, typeof pack === "string" ? pack : undefined)
-    : { title: pageTitle("Token Packs") };
+  const [mint, { pack }] = await Promise.all([
+    params.then(({ id }) => resolveLink(id)).catch(() => undefined),
+    searchParams,
+  ]);
+  return mint ? tokenLinkMetadata(mint, typeof pack === "string" ? pack : undefined) : plainLinkMetadata();
 }
 
 export default async function Page({ params, searchParams }: Props) {

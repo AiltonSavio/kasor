@@ -9,8 +9,15 @@ const reads = vi.hoisted(() => ({ current: undefined as unknown as PreviewDeps }
 vi.mock("@/server/tokenPack/previewDeps", () => ({
   previewDeps: new Proxy({}, { get: (_, key) => (reads.current as never)[key] }),
 }));
+const request = vi.hoisted(() => ({ agent: "iPhone" }));
 vi.mock("next/headers", () => ({
-  headers: async () => new Headers({ host: "beta.kasor.app", "user-agent": "iPhone" }),
+  headers: async () => new Headers({ host: "beta.kasor.app", "user-agent": request.agent }),
+}));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<object>()),
+  redirect: (path: string) => {
+    throw new Error(`redirected to ${path}`);
+  },
 }));
 
 const MINT = "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm";
@@ -32,7 +39,10 @@ const props = (search: Record<string, string> = {}) => ({
   searchParams: Promise.resolve(search),
 });
 
-beforeEach(() => use());
+beforeEach(() => {
+  request.agent = "iPhone";
+  use();
+});
 
 describe("the wallet chooser says what the buyer is opening", () => {
   it("titles the page with the Pack and the token, and keeps it out of search", async () => {
@@ -47,7 +57,7 @@ describe("the wallet chooser says what the buyer is opening", () => {
 
   it("shows the token's logo and name and the Pack on the screen, beside the three choices", async () => {
     const html = renderToStaticMarkup(await Page(props({ pack: "onepiece_50" })));
-    expect(html).toContain(`src="${LOGO}"`);
+    expect(html).toContain(`href="${LOGO}"`);
     expect(html).toContain("dogwifhat");
     expect(html).toContain("One Piece Fair Wind");
     expect(html).toContain("$50");
@@ -81,5 +91,63 @@ describe("the wallet chooser says what the buyer is opening", () => {
     expect(html).toContain("Open in Phantom");
     expect(html).toContain("Continue in browser");
     expect((await generateMetadata(props({ pack: "onepiece_50" }))).title).toBe("Open in a wallet | Kasor");
+  });
+
+  const owned =
+    (color: string, title = "") =>
+    async () =>
+      ({
+        id: "c".repeat(32),
+        revision: 2,
+        draft: { mint: MINT, title, color, packs: ["onepiece_50"] },
+      }) as Published;
+
+  it("shows the Pack's Pouch with the token's logo on it", async () => {
+    const html = renderToStaticMarkup(await Page(props({ pack: "onepiece_50" })));
+    expect(html).toContain("/packs/token/onepiece-50.webp");
+    expect(html).toMatch(/opening-pouch[\s\S]*opening-seal" src="https:\/\/coin-images/);
+  });
+
+  it("puts each wallet's mark on its button", async () => {
+    const html = renderToStaticMarkup(await Page(props({ pack: "onepiece_50" })));
+    expect(html).toMatch(/data-wallet="phantom"[\s\S]*Open in Phantom/);
+    expect(html).toMatch(/data-wallet="solflare"[\s\S]*Open in Solflare/);
+  });
+
+  it("takes the owner's page colour for its look, and Kasor's own look when there is no page", async () => {
+    use({ page: owned("#ff6600") });
+    const themed = renderToStaticMarkup(await Page(props({ pack: "onepiece_50" })));
+    expect(themed).toContain("--token-accent:#ff6600");
+    expect(themed).toContain('data-accent="token"');
+    use();
+    const plain = renderToStaticMarkup(await Page(props({ pack: "onepiece_50" })));
+    expect(plain).not.toContain("--token-accent");
+    expect(plain).not.toContain("data-accent");
+  });
+
+  it("still names the owner's page in its head when the market read fails", async () => {
+    use({ market: async () => undefined, page: owned("#ff6600", "Wif Club") });
+    const html = renderToStaticMarkup(await Page(props({ pack: "onepiece_50" })));
+    expect(html).toContain("Wif Club");
+    expect(html).toContain("One Piece Fair Wind");
+    expect((await generateMetadata(props({ pack: "onepiece_50" }))).title).toBe(
+      "Open One Piece Fair Wind $50 on Wif Club | Kasor",
+    );
+  });
+
+  it("sends a desktop browser on without reading the token, its page or the Packs", async () => {
+    const read = vi.fn(async () => undefined);
+    use({
+      market: read,
+      page: read,
+      packs: async () => {
+        await read();
+        return [];
+      },
+    });
+    request.agent = "X11; Linux x86_64";
+    await expect(Page(props({ pack: "onepiece_50" }))).rejects.toThrow("redirected to /tokens/");
+    expect((await generateMetadata(props({ pack: "onepiece_50" }))).title).toBe("Open in a wallet | Kasor");
+    expect(read).not.toHaveBeenCalled();
   });
 });

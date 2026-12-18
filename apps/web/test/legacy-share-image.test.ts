@@ -23,7 +23,7 @@ describe("an old shared link's picture address", () => {
     const response = await get(ID, "?v=3&pack=onepiece_50");
     expect(response.status).toBe(200);
     expect(drawn.render).toHaveBeenCalledWith(
-      { mint: MINT, pack: "onepiece_50", layout: "hero" },
+      { mint: MINT, pack: "onepiece_50" },
       undefined,
       expect.any(Function),
     );

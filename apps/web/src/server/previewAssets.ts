@@ -3,7 +3,38 @@ const MAX_BYTES = 1_000_000;
 /** How long the picture waits for an image before it draws without it: chat apps give up on a slow picture. */
 const WAIT_MS = 3000;
 
-type Fetcher = (url: string) => Promise<Response>;
+/** Reads an address; `signal` ends the request when the picture stops waiting for it. */
+export type Fetcher = (url: string, init?: { signal?: AbortSignal }) => Promise<Response>;
+
+/** A body's bytes, read no further than the limit: undefined when it is empty or longer. */
+async function limitedBytes(response: Response): Promise<Uint8Array | undefined> {
+  if (Number(response.headers.get("content-length")) > MAX_BYTES) {
+    await response.body?.cancel();
+    return undefined;
+  }
+  const reader = response.body?.getReader();
+  if (!reader) return undefined;
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > MAX_BYTES) {
+      await reader.cancel();
+      return undefined;
+    }
+    parts.push(value);
+  }
+  if (size === 0) return undefined;
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    bytes.set(part, at);
+    at += part.length;
+  }
+  return bytes;
+}
 
 function mimeOf(bytes: Uint8Array): string | undefined {
   const at = (i: number, ...want: number[]) => want.every((b, n) => bytes[i + n] === b);
@@ -26,20 +57,26 @@ function base64(bytes: Uint8Array): string {
  */
 export async function pictureAsset(
   source: string,
-  fetcher: Fetcher = (url) => fetch(url),
+  fetcher: Fetcher = (url, init) => fetch(url, init),
   waitMs = WAIT_MS,
 ): Promise<string | undefined> {
+  const stop = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const read = (async () => {
-      const response = await fetcher(source);
+      const response = await fetcher(source, { signal: stop.signal });
       if (!response.ok) return undefined;
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      const mime = bytes.length > 0 && bytes.length <= MAX_BYTES ? mimeOf(bytes) : undefined;
-      return mime && `data:${mime};base64,${base64(bytes)}`;
+      const bytes = await limitedBytes(response);
+      const mime = bytes && mimeOf(bytes);
+      return bytes && mime && `data:${mime};base64,${base64(bytes)}`;
     })();
+    // The read goes on after the wait ends until the abort reaches it: its late failure is nobody's to handle.
+    read.catch(() => {});
     const late = new Promise<undefined>((done) => {
-      timer = setTimeout(() => done(undefined), waitMs);
+      timer = setTimeout(() => {
+        stop.abort();
+        done(undefined);
+      }, waitMs);
     });
     return await Promise.race([read, late]);
   } catch {

@@ -1,7 +1,6 @@
 import { MintPage } from "@/components/tokens/MintPage";
 import { mintProblem } from "@/lib/tokenPack/mintPath";
-import { tokenLinkMetadata } from "@/server/tokenPack/linkMetadata";
-import { metadata } from "../page";
+import { plainLinkMetadata, tokenLinkMetadata } from "@/server/tokenPack/linkMetadata";
 export const dynamic = "force-dynamic";
 
 type Props = {
@@ -19,7 +18,7 @@ async function tokenQuery({
 
 export async function generateMetadata(props: Props) {
   const query = await tokenQuery(props);
-  if (typeof query.token !== "string" || mintProblem(query)) return metadata;
+  if (typeof query.token !== "string" || mintProblem(query)) return plainLinkMetadata();
   return tokenLinkMetadata(query.token, typeof query.pack === "string" ? query.pack : undefined);
 }
 

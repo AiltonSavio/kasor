@@ -48,7 +48,9 @@ describe("a token page's link preview", () => {
   it("names the Pack and its price when the link's Pack is on the page", async () => {
     use();
     const m = await metadataFor({ pack: "pokemon_50", entrance: "telegram", details: "1" });
-    expect(m.title).toBe("Pokémon Storm Peak $50 on WIF | Kasor");
+    expect(m.title).toBe("WIF $2.1B | Kasor");
+    expect(m.openGraph?.title).toBe("Pokémon Storm Peak $50 on WIF | Kasor");
+    expect(m.twitter?.title).toBe("Pokémon Storm Peak $50 on WIF | Kasor");
     expect(m.openGraph?.description).toBe(
       "Rip Pokémon Storm Peak, a $50 graded card Pack, with dogwifhat on Kasor.",
     );
@@ -58,7 +60,8 @@ describe("a token page's link preview", () => {
   it("names the owner's page, and its revision is in the picture's address", async () => {
     use({ page: owned(["onepiece_50"], "Wif Club", 6) });
     const m = await metadataFor({ pack: "onepiece_50" });
-    expect(m.title).toBe("One Piece Fair Wind $50 on Wif Club | Kasor");
+    expect(m.title).toBe("Wif Club $2.1B | Kasor");
+    expect(m.openGraph?.title).toBe("One Piece Fair Wind $50 on Wif Club | Kasor");
     expect(imageOf(m, "openGraph")).toBe(`/tokens/${MINT}/share-image?v=6&pack=onepiece_50`);
   });
 
@@ -105,5 +108,50 @@ describe("a token page's link preview", () => {
       expect(m.description).not.toBe(list.description);
       expect(String(m.openGraph?.description)).not.toBe(list.description);
     }
+  });
+});
+
+describe("a token page whose preview cannot be built", () => {
+  const words = (m: Metadata) => `${m.title} ${m.description} ${m.openGraph?.description}`;
+
+  it("has its own words for an address with a problem, not the Tokens list's", async () => {
+    use();
+    const { generateMetadata } = await import("@/app/tokens/[mint]/page");
+    const { metadata: list } = await import("@/app/tokens/page");
+    const m = await generateMetadata({
+      params: Promise.resolve({ mint: "not-a-mint" }),
+      searchParams: Promise.resolve({}),
+    });
+    expect(m.title).toBe("Token Packs | Kasor");
+    expect(m.description).toBe("Rip graded card Packs with this token on Kasor.");
+    expect(m.description).not.toBe(list.description);
+    expect(String(m.openGraph?.description)).not.toBe(list.description);
+  });
+
+  it("is plain words, not an error, when the page store is down", async () => {
+    use({
+      page: async () => {
+        throw new Error("Token page temporarily unavailable");
+      },
+    });
+    const m = await metadataFor({ pack: "onepiece_50" });
+    expect(m.title).toBe("Token Packs | Kasor");
+    expect(words(m)).not.toContain("Solana tokens on Kasor");
+  });
+
+  it("stays plain, not an error, for the old shared link when the page store is down", async () => {
+    vi.doMock("@/server/tokenPack/published", () => ({
+      resolveLink: async () => {
+        throw new Error("Token page temporarily unavailable");
+      },
+    }));
+    vi.resetModules();
+    const { generateMetadata } = await import("@/app/token-pack/[id]/page");
+    const m = await generateMetadata({
+      params: Promise.resolve({ id: "a".repeat(32) }),
+      searchParams: Promise.resolve({}),
+    });
+    expect(m.title).toBe("Token Packs | Kasor");
+    vi.doUnmock("@/server/tokenPack/published");
   });
 });

@@ -1,4 +1,4 @@
-import { pictureLayout, renderSharePicture, siteFetcher } from "@/server/tokenPack/sharePicture";
+import { renderSharePicture, siteFetcher } from "@/server/tokenPack/sharePicture";
 
 export const dynamic = "force-dynamic";
 
@@ -7,7 +7,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ mint
   const { mint } = await params;
   const { searchParams, origin } = new URL(request.url);
   return renderSharePicture(
-    { mint, pack: searchParams.get("pack") ?? undefined, layout: pictureLayout(searchParams.get("layout")) },
+    { mint, pack: searchParams.get("pack") ?? undefined },
     undefined,
     siteFetcher(origin),
   );

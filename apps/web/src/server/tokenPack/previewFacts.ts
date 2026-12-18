@@ -1,3 +1,4 @@
+import type { PreviewToken } from "@/lib/linkPreview";
 import type { Pack } from "@/lib/packs";
 import { type Published, pagePacks } from "@/lib/tokenPack/community";
 
@@ -5,18 +6,20 @@ import { type Published, pagePacks } from "@/lib/tokenPack/community";
 export type PreviewFacts = {
   mint: string;
   /** Undefined when the token could not be read: the preview then says so in words that stay true. */
-  token?: { symbol: string; name?: string; image?: string; marketCapUsd?: number };
-  /** The owner's published page; its revision versions the picture's address. */
-  page?: { id: string; revision: number; title: string };
+  token?: PreviewToken;
+  /** The owner's published page; its revision versions the picture's address, its colour is the page's look. */
+  page?: { id: string; revision: number; title: string; color: string };
   /** The Pack the picture draws: the linked one when the page sells it, else the page's first. */
   pack?: { code: string; name: string; price: number; category: string; label: string };
   /** The link named a Pack the page sells, so the words may name it too. */
   linked: boolean;
+  /** Something the preview should show could not be read (the token, or the Packs on sale): what is drawn must not be kept. */
+  degraded: boolean;
 };
 
 export type PreviewDeps = {
   /** The token as CoinGecko lists it; undefined, or a throw, when it cannot be read now. */
-  market(mint: string): Promise<NonNullable<PreviewFacts["token"]> | undefined>;
+  market(mint: string): Promise<PreviewToken | undefined>;
   /** The page's owner's design. A page that cannot be read throws: it is not the same as having none. */
   page(mint: string): Promise<Published | undefined>;
   /** The Packs on sale; none when they cannot be read. */
@@ -39,7 +42,9 @@ export async function readPreviewFacts(
   return {
     mint,
     ...(token ? { token } : {}),
-    ...(page ? { page: { id: page.id, revision: page.revision, title: page.draft.title } } : {}),
+    ...(page
+      ? { page: { id: page.id, revision: page.revision, title: page.draft.title, color: page.draft.color } }
+      : {}),
     ...(shown
       ? {
           pack: {
@@ -52,5 +57,6 @@ export async function readPreviewFacts(
         }
       : {}),
     linked: linked !== undefined,
+    degraded: !token || catalogue.length === 0,
   };
 }
