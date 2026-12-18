@@ -645,7 +645,7 @@
     gap: 18px;
   }
   .layout-gallery {
-    grid-area: 1 / 2;
+    grid-column: 2;
     border-left: 1px solid var(--line);
     min-height: 600px;
     padding-left: 28px;
@@ -661,7 +661,7 @@
     top: 12px;
     max-height: calc(100dvh - 24px);
     overflow-y: auto;
-    grid-area: 1 / 1;
+    grid-column: 1;
     padding: 0 10px 10px 0;
     box-sizing: border-box;
   }
@@ -771,9 +771,6 @@
     width: 90px;
     height: 90px;
   }
-  .compare-notices {
-    grid-column: 1 / -1;
-  }
   .compare-head {
     display: grid;
     grid-column: 1 / -1;
@@ -839,4 +836,17 @@
   .showcase-focus .rip {
     align-self: center;
   }
+}
+
+.shelf-recovery {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
+  padding-block: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.shelf-recovery .in-place {
+  flex: 1 1 260px;
 }

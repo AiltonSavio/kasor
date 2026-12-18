@@ -122,7 +122,8 @@ it("closes a timed out wait and resumes delivery without a second payment", asyn
   await run.shelf(f.facts, f.io).sync();
   f.advance(240000);
   expect(run.state().notice).toContain("still opening");
-  await run.shelf(f.facts, f.io).rip();
+  run.shelf(f.facts, f.io).recovery?.check?.();
+  expect(run.state().waitTimedOut).toBe(false);
   f.put(revealed);
   await run.shelf(f.facts, f.io).sync();
   expect(f.log).toEqual(["begin opening", "fail", "resume pack otter"]);
@@ -185,6 +186,8 @@ it("keeps an uncertain Pack payment in the wait across another tap", async () =>
   };
   await run.shelf(f.facts, f.io).rip();
   expect(run.state().stillOpening).toBe(true);
+  f.put(opened);
+  expect(run.shelf(f.facts, f.io).paymentBlocked).toBe(true);
   await run.shelf(f.facts, f.io).rip();
   f.put(paid);
   await run.shelf(f.facts, f.io).sync();
@@ -421,4 +424,22 @@ it("offers no swap on a first Rip when a fresh read shows USDC the page had not 
   await run.shelf(f.facts, f.io).rip();
   expect(f.log.filter((x) => x.startsWith("sheet"))).toEqual([]);
   expect(f.log).toContain("sign payment pack");
+});
+it("releases only a server-confirmed refund and starts the next payment in a fresh checkout", async () => {
+  const f = shelfPorts({ ...paid, stuck: { kind: "checking" } });
+  const run = openCheckout(f.ports);
+  run.subscribe(() => {});
+  const shelf = () => run.shelf(f.facts, f.io);
+  await shelf().sync();
+  expect(shelf().ripButton.disabled).toBe(true);
+  f.put({ ...paid, stuck: { kind: "not-opened", tryUntil: 1, refundBy: 2 } });
+  await shelf().sync();
+  expect(shelf().ripButton.disabled).toBe(true);
+  f.put({ ...paid, stuck: { kind: "refunded", refund: "refund" } });
+  await shelf().sync();
+  expect(shelf().id).toBeUndefined();
+  expect(shelf().ripButton.disabled).toBe(false);
+  f.put(opened);
+  await shelf().rip();
+  expect(f.requests[0]).toMatchObject(["POST", "/api/checkout/sessions", expect.anything()]);
 });

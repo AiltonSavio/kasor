@@ -9,6 +9,8 @@ import { checkoutInputRead } from "@/lib/data/checkout";
 import { usePackList } from "@/lib/data/packs";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { useUsdcBalance } from "@/lib/data/wallet";
+import { formatUsdc } from "@/lib/money";
+import { categoryOf, packName } from "@/lib/packs";
 import { stuckNotice } from "@/lib/purchaseWords";
 import type { Published, Source } from "@/lib/tokenPack/community";
 import { useRip } from "../RipProvider";
@@ -146,17 +148,31 @@ export function useTokenCheckout({
   useLayoutEffect(() => {
     void shelf.sync();
   });
+  const recovery = shelf.recovery;
+  const held = recovery?.session;
+  const paid = held?.pack;
+  const code = paid?.code ?? held?.confirming?.code;
+  const listed = packList.packs?.find((item) => item.code === code);
+  const amount = paid?.price ? BigInt(paid.price) : undefined;
+  const name =
+    listed?.name ??
+    (code
+      ? packName({ code, category: categoryOf(code), price: Number(amount ?? 0n) / 1e6 })
+      : "Pack payment");
+  const stuck = held?.stuck && stuckNotice(held.stuck, paid?.signature ?? undefined, Date.now());
   return {
     id,
     notice: shelf.notice,
-    /** Why the paid Pack cannot open now, with its payment's (or refund's) link. */
-    stuck: session?.stuck && {
-      ...stuckNotice(session.stuck, session.pack?.signature ?? undefined, Date.now()),
-      refund: session.stuck.kind === "refunded",
+    recovery: recovery && {
+      name,
+      price: amount !== undefined ? formatUsdc(amount) : undefined,
+      text: stuck?.text ?? recovery.words,
+      signature: stuck ? stuck.signature : (paid?.signature ?? undefined),
+      refund: held?.stuck?.kind === "refunded",
+      check: recovery.check,
     },
     pending: shelf.pending || !!attempt,
     rip: shelf.rip,
-    reservedCode: shelf.reservedCode,
     paymentBlocked: shelf.paymentBlocked,
     actionFor: shelf.actionFor,
     ripButton: shelf.ripButton,

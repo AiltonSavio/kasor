@@ -42,7 +42,7 @@ const NOT_MOVED_YET: Record<string, { alerts: number; classes: number }> = {
   "src/components/SaleConfirm.tsx": { alerts: 1, classes: 1 },
   "src/components/checkout/CheckoutView.tsx": { alerts: 9, classes: 7 },
   "src/components/tokens/CardCheckout.tsx": { alerts: 1, classes: 1 },
-  "src/components/tokens/MintStore.tsx": { alerts: 1, classes: 2 },
+  "src/components/tokens/MintStore.tsx": { alerts: 1, classes: 1 },
   "src/app/globals.css": { alerts: 0, classes: 8 },
   "src/components/checkout/checkout.css": { alerts: 0, classes: 1 },
   "src/components/tokens/token-checkout.css": { alerts: 0, classes: 1 },

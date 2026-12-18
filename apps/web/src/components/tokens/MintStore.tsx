@@ -123,24 +123,23 @@ export function MintStore({ mint }: { mint: string }) {
               </Button>
             </p>
           )}
-          {failed ? (
-            <Button onClick={catalogue.retry}>Retry loading Packs</Button>
-          ) : loading ? (
-            <TokenPacksSkeleton label="Reading Packs" pack={onePack} />
-          ) : !packs?.length && !attempt ? (
-            !checkingMissing && <p>{requested ? MISSING_PACK : "No Packs are on sale right now."}</p>
-          ) : (
-            <Shelf
-              header={gallery ? header : undefined}
-              payments={payments}
-              page={page}
-              seal={tokenSeal(read.data, page?.draft)}
-              logo={read.data.image}
-              packs={packs ?? []}
-              checkingMissing={checkingMissing}
-              mint={mint}
-            />
-          )}
+          <Shelf
+            catalogueFallback={
+              failed ? (
+                <Button onClick={catalogue.retry}>Retry loading Packs</Button>
+              ) : loading ? (
+                <TokenPacksSkeleton label="Reading Packs" pack={onePack} />
+              ) : undefined
+            }
+            header={gallery ? header : undefined}
+            payments={payments}
+            page={page}
+            seal={tokenSeal(read.data, page?.draft)}
+            logo={read.data.image}
+            packs={packs ?? []}
+            checkingMissing={checkingMissing}
+            mint={mint}
+          />
           <CoinGeckoLink />
         </>
       )}
@@ -335,6 +334,7 @@ function TokenUnavailable({
 }
 
 function Shelf({
+  catalogueFallback,
   header,
   payments,
   checkingMissing,
@@ -344,6 +344,7 @@ function Shelf({
   logo,
   page,
 }: {
+  catalogueFallback?: ReactNode;
   header?: ReactNode;
   payments: RipPayments;
   checkingMissing: boolean;
@@ -393,21 +394,8 @@ function Shelf({
     mintPath(mint, code, { entrance, source, session: session ?? undefined, details: showDetails });
   const choose = (code?: string) => window.history.replaceState(null, "", path(code));
   const open = (code: string) => path(code, null, true);
-  const stuck = checkout.stuck;
+  const recovery = checkout.recovery;
   const rows = !details && (page?.draft.layout === "Compare" || page?.draft.layout === "Gallery");
-  const recovery = stuck && (
-    <p className="tk-problem" role="status">
-      {stuck.text}{" "}
-      <ExplorerLink
-        signature={stuck.signature}
-        network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-        what={stuck.refund ? "refund" : "payment"}
-      />
-    </p>
-  );
-  const reserved = checkout.reservedCode;
-  const checkoutPack = reserved ? packs.find((item) => item.code === reserved) : pack;
-  const paidShown = shelf.shown.some((item) => item.code === reserved);
   const rip = (
     <>
       <Button
@@ -415,7 +403,7 @@ function Shelf({
         className="rip"
         sweep
         pending={checkout.pending}
-        aria-label={checkoutPack && rows ? `${checkout.ripButton.label} · ${checkoutPack.name}` : undefined}
+        aria-label={pack && rows ? `${checkout.ripButton.label} · ${pack.name}` : undefined}
         disabled={checkout.ripButton.disabled}
         onClick={() => {
           if (!payments.current()) void checkout.rip();
@@ -428,83 +416,89 @@ function Shelf({
           {checkout.ripButton.hint}
         </p>
       )}
-      {!rows && recovery}
-      {checkout.notice && (
-        <p className="tk-problem" role="alert">
-          {checkout.notice}
-        </p>
-      )}
     </>
   );
   return (
     <>
       {checkout.tokenPaySheet}
-      {!packs.length ? (
-        !checkingMissing && <p>{selected ? MISSING_PACK : "No Packs are on sale right now."}</p>
-      ) : details ? (
-        pack ? (
-          <PackScreen
-            pack={pack}
-            back={path(pack.code)}
-            mark={<MintLogo key={logo} image={logo} size={28} />}
-            rip={rip}
-            art={
-              <VaultStage className="pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
-                <div className="pack-page-art">
-                  <PackArt pack={pack} {...seal} priority="high" accent={accentFor(pack.price)} />
-                </div>
-              </VaultStage>
-            }
+      {recovery && (
+        <section className="shelf-recovery" aria-label="Pack checkout">
+          <strong>
+            {recovery.name}
+            {recovery.price && ` · ${recovery.price}`}
+          </strong>
+          {recovery.refund ? (
+            <p role="status">{recovery.text}</p>
+          ) : (
+            <InPlace because="disabled" kind="warning">
+              {recovery.text}
+            </InPlace>
+          )}
+          <ExplorerLink
+            signature={recovery.signature}
+            network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+            what={recovery.refund ? "refund" : "payment"}
           />
+          {recovery.check && <Button onClick={recovery.check}>Check Pack</Button>}
+        </section>
+      )}
+      {checkout.notice && checkout.notice !== recovery?.text && (
+        <p className="tk-problem" role="alert">
+          {checkout.notice}
+        </p>
+      )}
+      {catalogueFallback ??
+        (!packs.length ? (
+          !checkingMissing && <p>{selected ? MISSING_PACK : "No Packs are on sale right now."}</p>
+        ) : details ? (
+          pack ? (
+            <PackScreen
+              pack={pack}
+              back={path(pack.code)}
+              mark={<MintLogo key={logo} image={logo} size={28} />}
+              rip={rip}
+              art={
+                <VaultStage className="pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
+                  <div className="pack-page-art">
+                    <PackArt pack={pack} {...seal} priority="high" accent={accentFor(pack.price)} />
+                  </div>
+                </VaultStage>
+              }
+            />
+          ) : (
+            <>
+              <p role="status">This Pack is no longer on sale.</p>
+              <Button variant="secondary" href={path()}>
+                Back to Packs
+              </Button>
+            </>
+          )
         ) : (
           <>
-            <p role="status">This Pack is no longer on sale.</p>
-            <Button variant="secondary" href={path()}>
-              Back to Packs
-            </Button>
+            {missing && !checkingMissing && <p role="status">{MISSING_PACK}</p>}
+            <TokenShelf
+              blocked={checkout.paymentBlocked}
+              missingChoice={!!missing}
+              key={`${page?.id}.${page?.revision}`}
+              layout={pageLayout(page?.draft.layout)}
+              header={header}
+              actionFor={checkout.actionFor}
+              busy={checkout.pending}
+              selectNow={(code) => {
+                if (checkout.pending || payments.current()) return false;
+                flushSync(() => setChoice({ from: query, code }));
+                choose(code);
+                return true;
+              }}
+              shelf={shelf}
+              seal={seal}
+              choose={choose}
+              open={open}
+              onOpen={(code) => router.push(open(code))}
+              rip={rip}
+            />
           </>
-        )
-      ) : (
-        <>
-          {missing && !checkingMissing && <p role="status">{MISSING_PACK}</p>}
-          <TokenShelf
-            beforeRows={
-              rows &&
-              (recovery || checkout.paymentBlocked) && (
-                <>
-                  {!paidShown && recovery}
-                  {checkout.paymentBlocked && shelf.shown.some((item) => item.code !== reserved) && (
-                    <InPlace because="disabled" kind="warning">
-                      Finish this checkout before buying another Pack.
-                    </InPlace>
-                  )}
-                </>
-              )
-            }
-            recovery={recovery}
-            reserved={reserved}
-            blocked={checkout.paymentBlocked}
-            missingChoice={!!missing}
-            key={`${page?.id}.${page?.revision}`}
-            layout={pageLayout(page?.draft.layout)}
-            header={header}
-            actionFor={checkout.actionFor}
-            busy={checkout.pending}
-            selectNow={(code) => {
-              if (checkout.pending || payments.current()) return false;
-              flushSync(() => setChoice({ from: query, code }));
-              choose(code);
-              return true;
-            }}
-            shelf={shelf}
-            seal={seal}
-            choose={choose}
-            open={open}
-            onOpen={(code) => router.push(open(code))}
-            rip={rip}
-          />
-        </>
-      )}
+        ))}
     </>
   );
 }
@@ -555,9 +549,6 @@ export function StudioPage({ token, page, packs }: { token: TokenNames; page: Pu
 
 type ShelfProps = {
   layout: Layout;
-  beforeRows?: ReactNode;
-  recovery?: ReactNode;
-  reserved?: string;
   blocked?: boolean;
   missingChoice?: boolean;
   busy?: boolean;
@@ -602,7 +593,6 @@ function TokenShelf(props: ShelfProps) {
     <>
       {props.header}
       {filters}
-      {props.beforeRows}
       <PackFilterEmpty
         catalogue={packs}
         chip={chip}
@@ -715,7 +705,7 @@ function SelectedOdds({ pack, shown }: { pack: Pack; shown: Pack[] }) {
 
 function RowRip({ item, props }: { item: Pack; props: LayoutProps }) {
   const { shelf, rip, actionFor, busy, selectNow } = props;
-  const active = props.reserved ? props.reserved === item.code : shelf.pack === item;
+  const active = shelf.pack === item;
   const action = actionFor?.(item.price);
   const label = action?.label ?? `Rip · ${formatPrice(item.price)}`;
   return (
@@ -769,12 +759,7 @@ function Gallery(props: LayoutProps) {
               <Link prefetch={false} href={open(pack.code)}>
                 See inside ›
               </Link>
-              <PackOffer
-                pack={pack}
-                rip={
-                  props.reserved && props.reserved !== pack.code ? <RowRip item={pack} props={props} /> : rip
-                }
-              />
+              <PackOffer pack={pack} rip={rip} />
             </>
           ) : (
             <p role="status">Choose a Pack to continue.</p>
@@ -784,7 +769,6 @@ function Gallery(props: LayoutProps) {
       <section className="layout-gallery">
         <h2 className="layout-heading">Choose a Pack</h2>
         {filters}
-        {props.beforeRows}
         <div className="gallery-grid">
           {shown.map((item) => {
             const active = offer && pack === item;
@@ -821,7 +805,6 @@ function Gallery(props: LayoutProps) {
                   <PackFacts pack={item} sellBack />
                   <RowRip item={item} props={props} />
                 </div>
-                {item.code === props.reserved && props.recovery}
               </article>
             );
           })}
@@ -856,7 +839,6 @@ function Compare(props: LayoutProps) {
         ))}
       </div>
       {filters}
-      {props.beforeRows && <div className="compare-notices">{props.beforeRows}</div>}
       <div className="compare-head" aria-hidden="true">
         <span>Pack</span>
         <span>Price</span>
@@ -879,7 +861,6 @@ function Compare(props: LayoutProps) {
             <PackFacts pack={item} sellBack />
             <div className="compare-action">
               <RowRip item={item} props={props} />
-              {item.code === props.reserved && props.recovery}
             </div>
             <span aria-hidden="true" className="compare-arrow">
               ›
