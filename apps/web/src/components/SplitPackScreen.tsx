@@ -111,7 +111,7 @@ export function SplitPackView({
             <PackFacts pack={pack} />
           ) : (
             <p className="pack-facts">
-              <SkLine width="18.5em" />
+              <SkLine width="10em" />
             </p>
           )}
         </div>

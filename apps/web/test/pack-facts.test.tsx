@@ -16,12 +16,17 @@ const text = (html: string) =>
     .trim();
 
 describe("a pack's facts line", () => {
-  it("names the common range and the top pull, with thousands separators, and no Epic odds", () => {
-    const words = text(renderToStaticMarkup(<PackFacts pack={op2500} />));
+  it("leads with the top pull, with thousands separators, and names no common pull, odds or sale amount", () => {
+    const words = text(renderToStaticMarkup(<PackFacts pack={op2500} sellBack />));
     expect(op2500.tiers.find((t) => t.key === "epic")?.to).toBe(250_001);
-    expect(words).toContain(`Top pull up to Top pull ${formatPrice(250_000)}`);
-    expect(words).toMatch(/\$1,250 to \$2,500/);
-    expect(words).not.toMatch(/Epic \d/);
+    expect(words).toBe(`Top pull up to ${formatPrice(250_000)} · Sell any Card back instantly`);
+    expect(words).not.toMatch(/%|common/i);
+  });
+
+  it("says a Card can be sold back only on a page that sells it back, for a Pack with a buyback", () => {
+    const top = `Top pull up to ${formatPrice(250_000)}`;
+    expect(text(renderToStaticMarkup(<PackFacts pack={op2500} />))).toBe(top);
+    expect(text(renderToStaticMarkup(<PackFacts pack={{ ...op2500, buybackPct: 0 }} sellBack />))).toBe(top);
   });
 
   it("has no (i) when every pull can be borrowed against", () => {
@@ -34,15 +39,20 @@ describe("a pack's facts line", () => {
         <PackFacts pack={{ ...op2500, coreShare: 0.98, coreShareFrom: "pulls" }} />
       </ShownOffers>,
     );
-    expect(html).toMatch(
-      /<span class="nowrap"><span class="facts-long">Top pull[\s\S]*info-btn[\s\S]*<\/span><\/p>$/,
-    );
+    expect(html).toMatch(/<span class="nowrap">Top pull[\s\S]*info-btn[\s\S]*<\/span><\/p>$/);
   });
 
-  it("the token shelf and Pack detail share the facts line", () => {
+  it("the token shelf and Pack detail share the facts line, and both say a Card sells back", () => {
     const src = readFileSync(new URL("../src/components/tokens/MintStore.tsx", import.meta.url), "utf8");
-    expect(src.match(/<PackFacts pack=\{pack\} \/>/g)).toHaveLength(2);
+    expect(src.match(/<PackFacts pack=\{pack\} sellBack \/>/g)).toHaveLength(2);
     expect(src).not.toContain('className="pack-facts"');
+  });
+
+  it("a page whose rip does not end at the sale promises none: a Pack Split seat, the Packs list that leads on to the token page", () => {
+    for (const file of ["SplitPackScreen.tsx", "tokens/TokenPacksView.tsx"]) {
+      const src = readFileSync(new URL(`../src/components/${file}`, import.meta.url), "utf8");
+      expect(src).toContain("<PackFacts pack={pack} />");
+    }
   });
 });
 

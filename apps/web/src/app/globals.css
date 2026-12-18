@@ -736,17 +736,14 @@ a.btn {
   display: block;
 }
 
-.facts-short {
-  display: none;
-}
-
-@media (max-width: 440px) {
-  .facts-long {
+/* A phone has no room for the facts line in one row: the sale goes on a line of its own, without the dot. */
+@media (max-width: 520px) {
+  .facts-dot {
     display: none;
   }
 
-  .facts-short {
-    display: inline;
+  .facts-sale {
+    display: block;
   }
 }
 
@@ -3978,8 +3975,9 @@ body:has(.pinned-bar) {
 .odds-tile {
   display: grid;
   justify-items: center;
-  gap: 2px;
-  padding: 14px 10px;
+  align-content: start;
+  gap: 4px;
+  padding: 14px 8px;
   border: 1px solid color-mix(in srgb, var(--tier, var(--tile-line)) 26%, var(--tile-line));
   border-radius: 18px;
   background: var(--tile);
@@ -3992,15 +3990,22 @@ body:has(.pinned-bar) {
   color: var(--tier, inherit);
 }
 
-.odds-pct {
+.odds-value {
   font-weight: 800;
-  font-size: 40px;
-  line-height: 1.1;
+  font-size: 18px;
+  line-height: 1.2;
+  text-wrap: balance;
 }
 
-.odds-range {
+.odds-share {
   color: var(--muted);
   font-size: 15px;
+}
+
+@media (max-width: 380px) {
+  .odds-value {
+    font-size: 16px;
+  }
 }
 
 @media (min-width: 900px) {
@@ -4009,8 +4014,8 @@ body:has(.pinned-bar) {
     gap: 14px;
   }
 
-  .odds-pct {
-    font-size: 56px;
+  .odds-value {
+    font-size: 22px;
   }
 }
 
