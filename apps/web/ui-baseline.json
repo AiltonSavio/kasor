@@ -30,6 +30,18 @@
       "waitFor": ".draft-signin button"
     },
     { "name": "your-pages-empty", "path": "/dev/screens/your-pages-empty", "waitFor": ".tokens-empty .btn" },
+    { "name": "my-tokens", "path": "/dev/screens/my-tokens", "waitFor": ".tk-mine-tile[aria-disabled]" },
+    { "name": "my-tokens-empty", "path": "/dev/screens/my-tokens-empty", "waitFor": ".tk-claimed-away a" },
+    {
+      "name": "my-tokens-unsigned",
+      "path": "/dev/screens/my-tokens-unsigned",
+      "waitFor": ".tk-claimed-away button"
+    },
+    {
+      "name": "my-tokens-failed",
+      "path": "/dev/screens/my-tokens-failed",
+      "waitFor": ".tk-claimed-away[role=alert] button"
+    },
 
     {
       "name": "creator-tokens",

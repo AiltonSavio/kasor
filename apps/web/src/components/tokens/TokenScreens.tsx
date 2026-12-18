@@ -28,7 +28,7 @@ import { CoinGeckoLink } from "./CoinGeckoLink";
 import { MyTokensView } from "./MyTokensView";
 import { TokenFindView } from "./TokenFindView";
 import { TokenPackDetails, TokenPacksView } from "./TokenPacksView";
-import { ShownChoice, TokensHead, type TokensShown, TokensTable, TokenTiles } from "./TokensView";
+import { TokensHead, type TokensOrder, TokensTable, TokenTiles } from "./TokensView";
 
 function Frame({
   back,
@@ -152,8 +152,8 @@ export function TokenFindScreen() {
 
 const sortOf = (words: string | null): ClaimedSort => CLAIMED_SORTS.find((sort) => sort === words) ?? "hot";
 
-/** The tokens the connected wallet holds, under the Tokens page's title and choice. */
-function MyTokens({ choice }: { choice: ReactNode }) {
+/** The tokens the connected wallet holds, under the Tokens page's title, with Mine chosen in its order control. */
+function MyTokens({ onSort }: { onSort: (sort: ClaimedSort) => void }) {
   const { openConnect } = useWallet();
   // While the remembered wallet comes back its address is already known, and the read needs only an address.
   const list = useMyTokens(useViewer());
@@ -164,57 +164,50 @@ function MyTokens({ choice }: { choice: ReactNode }) {
       aria-busy={list.kind === "reading"}
       data-layout="mine"
     >
-      <TokensHead choice={choice} as="h1" />
+      <TokensHead order="mine" onSort={onSort} onMine={() => undefined} as="h1" />
       <MyTokensView list={list} onConnect={openConnect} />
     </section>
   );
 }
 
 /**
- * Kasor's tokens, twelve a page, or only the ones the connected wallet holds; the choice, the order and the page stay in
+ * Kasor's tokens, twelve a page in an order, or only the ones the connected wallet holds; the order and the page stay in
  * the address, so a page can be shared.
  */
 export function TokensScreen() {
   const router = useRouter();
   const params = useSearchParams();
-  const sort = sortOf(params.get("sort"));
   return (
     <TokensPage
-      shown={params.get("show") === "mine" ? "mine" : "all"}
-      sort={sort}
+      order={params.get("show") === "mine" ? "mine" : sortOf(params.get("sort"))}
       page={Number(params.get("page") ?? 1)}
-      onShow={(next) => router.replace(next === "mine" ? MY_TOKENS : tokensPath(sort, 1), { scroll: false })}
-      onSort={(next) => router.replace(tokensPath(next, 1), { scroll: false })}
+      onOrder={(next) => router.replace(next === "mine" ? MY_TOKENS : tokensPath(next, 1), { scroll: false })}
     />
   );
 }
 
-/** The Tokens page for one choice, order and page, whatever names them: the address, or a fixture. */
+/** The Tokens page for one order and page, whatever names them: the address, or a fixture. */
 export function TokensPage({
-  shown,
-  sort,
+  order,
   page,
-  onShow,
-  onSort,
+  onOrder,
 }: {
-  shown: TokensShown;
-  sort: ClaimedSort;
+  order: TokensOrder;
   page: number;
-  onShow: (shown: TokensShown) => void;
-  onSort: (sort: ClaimedSort) => void;
+  onOrder: (order: TokensOrder) => void;
 }) {
   const tokens = useQuery(claimedTokensRead());
-  const choice = <ShownChoice shown={shown} onShow={onShow} />;
+  const onMine = () => onOrder("mine");
   return (
     <Frame>
       <div className="tk-tokens">
-        {shown === "mine" ? (
-          <MyTokens choice={choice} />
+        {order === "mine" ? (
+          <MyTokens onSort={onOrder} />
         ) : tokens.data ? (
-          <TokensTable tokens={tokens.data} sort={sort} page={page} onSort={onSort} choice={choice} />
+          <TokensTable tokens={tokens.data} sort={order} page={page} onSort={onOrder} onMine={onMine} />
         ) : (
           <section className="tk-claimed" aria-labelledby="tk-claimed-title" aria-busy={tokens.isPending}>
-            <TokensHead choice={choice} as="h1" />
+            <TokensHead order={order} onSort={onOrder} onMine={onMine} as="h1" />
             {tokens.isError ? (
               <div className="tk-claimed-away" role="alert">
                 <p>{"The list of tokens can't be read right now."}</p>

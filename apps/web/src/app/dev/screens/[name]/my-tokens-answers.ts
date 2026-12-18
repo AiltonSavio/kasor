@@ -1,17 +1,6 @@
+import type { FixtureAnswer } from "@/app/dev/fixtureFetch";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { type HeldToken, type HeldTokens, NO_PRICE_REASON } from "@/lib/tokenPack/held";
-import type { FixtureAnswer } from "./fixtureFetch";
-
-export const MY_TOKENS_FIXTURES = [
-  "my-tokens",
-  "my-tokens-empty",
-  "my-tokens-unsigned",
-  "my-tokens-reading",
-  "my-tokens-failed",
-] as const;
-export type MyTokensFixtureName = (typeof MY_TOKENS_FIXTURES)[number];
-export const isMyTokensFixture = (name: string): name is MyTokensFixtureName =>
-  (MY_TOKENS_FIXTURES as readonly string[]).includes(name);
 
 export const FIXTURE_HOLDER = "9xAna222222222222222222222222222222222222222";
 export const FIXTURE_PUBLISHED = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
@@ -53,8 +42,7 @@ const HELD: HeldToken[] = [
 ];
 
 /** What the server answers a My tokens fixture's wallet read: its tokens, a refusal, or nothing yet. */
-export function myTokensAnswer(screen: MyTokensFixtureName): FixtureAnswer {
-  if (screen === "my-tokens-reading") return "pending";
+export function myTokensAnswer(screen: string): FixtureAnswer {
   if (screen === "my-tokens-failed") return { json: { error: "down" }, status: 502 };
   const listed = screen === "my-tokens";
   const json: HeldTokens = {

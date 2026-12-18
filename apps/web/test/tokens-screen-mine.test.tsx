@@ -5,7 +5,7 @@ import { TokensScreen } from "@/components/tokens/TokenScreens";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { heldTokensRead } from "@/lib/data/myTokens";
 import { claimedTokensRead } from "@/lib/data/tokenPacks";
-import { MY_TOKENS, mintPath, TOKENS } from "@/lib/routes";
+import { MY_TOKENS, mintPath, tokensPath } from "@/lib/routes";
 import { createRoot } from "./helpers/dataRoot";
 
 const ANA = "6YydC5X7HdL6rSEZ4SXD8cj3qTHL2QNtR51mYXRoSXdA";
@@ -43,7 +43,7 @@ function open(query: string) {
   return { host, root, draw: () => act(async () => root.render(<TokensScreen />)) };
 }
 const pressed = (host: Element) =>
-  [...host.querySelectorAll('fieldset[aria-label="Show"] button')].map(
+  [...host.querySelectorAll('fieldset[aria-label="Order"] button')].map(
     (b) => `${b.textContent}:${b.getAttribute("aria-pressed")}`,
   );
 
@@ -53,29 +53,33 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-it("shows every token by default, with the choice of My tokens kept in the address", async () => {
+const press = (host: Element, label: string) =>
+  act(async () =>
+    [...host.querySelectorAll<HTMLButtonElement>('fieldset[aria-label="Order"] button')]
+      .find((b) => b.textContent === label)
+      ?.click(),
+  );
+
+it("keeps Hot 7d, New and Volume and adds Mine, whose choice goes in the address", async () => {
   const screen = open("sort=volume");
   await screen.draw();
-  expect(pressed(screen.host)).toEqual(["All tokens:true", "My tokens:false"]);
+  expect(pressed(screen.host)).toEqual(["Hot 7d:false", "New:false", "Volume:true", "Mine:false"]);
   expect(screen.host.querySelector(".tk-claimed-table")).toBeTruthy();
-  await act(async () =>
-    screen.host.querySelectorAll<HTMLButtonElement>('[aria-label="Show"] button')[1].click(),
-  );
+  await press(screen.host, "Mine");
   expect(state.replace).toHaveBeenCalledWith(MY_TOKENS, { scroll: false });
 });
 
-it("asks for a wallet under My tokens, and connecting asks for no signature", async () => {
+it("asks for a wallet under Mine, and connecting asks for no signature", async () => {
   const screen = open("show=mine");
   await screen.draw();
-  expect(pressed(screen.host)).toEqual(["All tokens:false", "My tokens:true"]);
+  expect(pressed(screen.host)).toEqual(["Hot 7d:false", "New:false", "Volume:false", "Mine:true"]);
   expect(screen.host.querySelector(".tk-claimed-table")).toBeNull();
-  expect(screen.host.querySelector('fieldset[aria-label="Order"]')).toBeNull();
   expect(screen.host.textContent).toContain("Connect a wallet to see the tokens you hold.");
   await act(async () => screen.host.querySelector<HTMLButtonElement>(".tk-claimed-away button")?.click());
   expect(state.connect).toHaveBeenCalledOnce();
 });
 
-it("lists the connected wallet's tokens without asking it to sign, and goes back to every token", async () => {
+it("lists the connected wallet's tokens without asking it to sign, and an order goes back to every token", async () => {
   const signMessage = vi.fn(() => {
     throw new Error("asked to sign");
   });
@@ -100,10 +104,8 @@ it("lists the connected wallet's tokens without asking it to sign, and goes back
     ],
   });
   await screen.draw();
-  expect(screen.host.querySelector(`a[href="${mintPath(WIF)}"]`)?.textContent).toContain("$1,240.15 held");
+  expect(screen.host.querySelector(`a[href="${mintPath(WIF)}"]`)?.textContent).toContain("$1,240.15held");
   expect(signMessage).not.toHaveBeenCalled();
-  await act(async () =>
-    screen.host.querySelectorAll<HTMLButtonElement>('[aria-label="Show"] button')[0].click(),
-  );
-  expect(state.replace).toHaveBeenCalledWith(TOKENS, { scroll: false });
+  await press(screen.host, "Volume");
+  expect(state.replace).toHaveBeenCalledWith(tokensPath("volume", 1), { scroll: false });
 });

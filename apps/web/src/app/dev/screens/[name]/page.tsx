@@ -46,11 +46,10 @@ import { HERON, PUNCH, SOLD_FOX, TOKEN_NOW, TOKENS, TWELVE } from "../../../../.
 import { Connected, EntryFixture, PagesFixture, studioDesign } from "../../creator-fixtures";
 import { answerFetch } from "../../fixtureFetch";
 import { InspectionFixture } from "../../InspectionFixture";
-import { isMyTokensFixture } from "../../my-tokens-answers";
-import { MyTokensFixture } from "../../my-tokens-fixtures";
 import { YoursLoad } from "../../YoursLoad";
 import { CARD_CHECKOUT_FIXTURES, CardCheckoutFixture } from "./card-checkout-fixtures";
 import { fixtureCardAddress, screenFixtureAnswer } from "./fixtureReads";
+import { isMyTokensFixture, MyTokensFixture } from "./my-tokens-fixtures";
 import { isRibbonFixture, RibbonFixture } from "./ribbon-fixtures";
 import { isSplitFixture, SplitFixture } from "./split-fixtures";
 

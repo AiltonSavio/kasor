@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { mintPath, tokensPath } from "@/lib/routes";
 import {
   CLAIMED_COLUMNS,
@@ -21,7 +20,8 @@ const HOME_COUNT = 6;
 
 type Ranked = ClaimedToken & { rank: number };
 
-function Mark({ token }: { token: ClaimedToken }) {
+/** A token's round logo, or its first letter when it has none. */
+export function TokenMark({ token }: { token: { image?: string; symbol: string } }) {
   return token.image ? (
     // biome-ignore lint/performance/noImgElement: a token's picture comes from CoinGecko's hosts, not ours.
     <img className="tk-claimed-mark" src={token.image} alt="" width={48} height={48} loading="lazy" />
@@ -36,7 +36,7 @@ function Names({ token }: { token: Ranked }) {
   return (
     <span className="tk-claimed-names">
       <span className="tk-claimed-rank">#{token.rank}</span>
-      <Mark token={token} />
+      <TokenMark token={token} />
       <span className="tk-claimed-name">
         <strong>{token.name}</strong>
         {token.symbol !== token.name ? <span className="tk-claimed-symbol">{token.symbol}</span> : null}
@@ -55,32 +55,31 @@ function Names({ token }: { token: Ranked }) {
   );
 }
 
-export type TokensShown = "all" | "mine";
-const SHOWN: SegmentedOption<TokensShown>[] = [
-  { value: "all", label: "All tokens" },
-  { value: "mine", label: "My tokens" },
-];
+/** What the Tokens page lists: every token in an order, or only the ones the connected wallet holds. */
+export type TokensOrder = ClaimedSort | "mine";
+const MINE: SegmentedOption<TokensOrder> = { value: "mine", label: "Mine" };
 
-/** The Tokens page's choice between every token and the ones the connected wallet holds. */
-export function ShownChoice({ shown, onShow }: { shown: TokensShown; onShow: (shown: TokensShown) => void }) {
-  return <Segmented label="Show" value={shown} options={SHOWN} onChange={onShow} />;
-}
-
-/** The list's title, the page's choice of what to show when it has one, and the order when the list has one. */
+/** The list's title and its order control; with `onMine`, the control's fourth segment is the wallet's own tokens. */
 export function TokensHead({
   order,
-  choice,
+  onSort,
+  onMine,
   as: Title,
 }: {
-  order?: { sort: ClaimedSort; onSort: (sort: ClaimedSort) => void };
-  choice?: ReactNode;
+  order: TokensOrder;
+  onSort: (sort: ClaimedSort) => void;
+  onMine?: () => void;
   as: "h1" | "h2";
 }) {
   return (
     <div className="tk-claimed-head">
       <Title id="tk-claimed-title">Tokens</Title>
-      {choice}
-      {order ? <Segmented label="Order" value={order.sort} options={ORDERS} onChange={order.onSort} /> : null}
+      <Segmented<TokensOrder>
+        label="Order"
+        value={order}
+        options={onMine ? [...ORDERS, MINE] : ORDERS}
+        onChange={(next) => (next === "mine" ? onMine?.() : onSort(next))}
+      />
     </div>
   );
 }
@@ -100,7 +99,7 @@ export function TokenTiles({
   const shown = tokensPage(claimedOrder(tokens, sort), 1).tokens.slice(0, HOME_COUNT);
   return (
     <section className="tk-claimed" aria-labelledby="tk-claimed-title" data-layout="tiles">
-      <TokensHead order={{ sort, onSort }} as="h2" />
+      <TokensHead order={sort} onSort={onSort} as="h2" />
       <ul className="tk-claimed-tiles">
         {shown.map((token) => (
           <li key={token.mint}>
@@ -154,19 +153,19 @@ export function TokensTable({
   sort,
   page: asked,
   onSort,
-  choice,
+  onMine,
 }: {
   tokens: ClaimedToken[];
   sort: ClaimedSort;
   page: number;
   onSort: (sort: ClaimedSort) => void;
-  /** The page's choice between every token and My tokens. */
-  choice?: ReactNode;
+  /** Chooses the connected wallet's own tokens: the order control's fourth segment. */
+  onMine?: () => void;
 }) {
   const { page, pages, tokens: shown } = tokensPage(claimedOrder(tokens, sort), asked);
   return (
     <section className="tk-claimed" aria-labelledby="tk-claimed-title" data-layout="table">
-      <TokensHead order={{ sort, onSort }} choice={choice} as="h1" />
+      <TokensHead order={sort} onSort={onSort} onMine={onMine} as="h1" />
       <table className="tk-claimed-table">
         <thead>
           <tr>

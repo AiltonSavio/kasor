@@ -8,7 +8,17 @@ import { useWallet, WalletContext } from "@/components/WalletContext";
 import { newDataClient } from "@/lib/data/client";
 import { claimedTokensRead } from "@/lib/data/tokenPacks";
 import type { AppWallet } from "@/lib/wallet/types";
-import { FIXTURE_HOLDER, FIXTURE_PUBLISHED, type MyTokensFixtureName } from "./my-tokens-answers";
+import { FIXTURE_HOLDER, FIXTURE_PUBLISHED } from "./my-tokens-answers";
+
+export const MY_TOKENS_FIXTURES = [
+  "my-tokens",
+  "my-tokens-empty",
+  "my-tokens-unsigned",
+  "my-tokens-failed",
+] as const;
+type MyTokensFixtureName = (typeof MY_TOKENS_FIXTURES)[number];
+export const isMyTokensFixture = (name: string): name is MyTokensFixtureName =>
+  (MY_TOKENS_FIXTURES as readonly string[]).includes(name);
 
 const PUBLISHED = [
   {
@@ -40,7 +50,7 @@ export function MyTokensFixture({ name }: { name: MyTokensFixtureName }) {
       <WalletContext.Provider
         value={{ ...context, wallet: name === "my-tokens-unsigned" ? undefined : wallet, restoring: false }}
       >
-        <TokensPage shown="mine" sort="hot" page={1} onShow={() => undefined} onSort={() => undefined} />
+        <TokensPage order="mine" page={1} onOrder={() => undefined} />
       </WalletContext.Provider>
     </QueryClientProvider>
   );

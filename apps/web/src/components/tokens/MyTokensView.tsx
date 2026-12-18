@@ -1,9 +1,9 @@
 import type { MyTokens } from "@/lib/data/myTokens";
-import { HOME, TOKENS } from "@/lib/routes";
-import { MY_TOKENS_LIMITS } from "@/lib/tokenPack/held";
+import { HOME, mintPath, TOKENS } from "@/lib/routes";
+import { type HeldToken, MY_TOKENS_LIMITS } from "@/lib/tokenPack/held";
 import { Button } from "../Button";
 import { IntentLink } from "../IntentLink";
-import { TokenRow } from "./TokenFindView";
+import { TokenMark } from "./TokensView";
 
 /** The connected wallet's tokens on the Tokens page: each a row to its page, or the words for why there are none. */
 export function MyTokensView({ list, onConnect }: { list: MyTokens; onConnect: () => void }) {
@@ -58,14 +58,43 @@ export function MyTokensView({ list, onConnect }: { list: MyTokens; onConnect: (
     );
   return (
     <>
-      <ul className="tk-found tk-mine">
+      <ul className="tk-mine">
         {list.tokens.map((token) => (
           <li key={token.mint}>
-            <TokenRow token={token} meta={token.value ? `${token.value} held` : undefined} />
+            <HeldTile token={token} />
           </li>
         ))}
       </ul>
       {unlisted}
     </>
+  );
+}
+
+/** One held token: a tile that opens its page, with what the wallet holds of it; dimmed, with its reason, when none can. */
+function HeldTile({ token }: { token: HeldToken }) {
+  const names = (
+    <>
+      <TokenMark token={token} />
+      <span className="tk-mine-name">
+        <strong>{token.name}</strong>
+        {token.symbol !== token.name ? <span>{token.symbol}</span> : null}
+      </span>
+    </>
+  );
+  if (!token.supported)
+    return (
+      <div className="tk-mine-tile" aria-disabled="true">
+        {names}
+        {token.reason ? <span className="tk-mine-reason">{token.reason}</span> : null}
+      </div>
+    );
+  return (
+    <IntentLink className="tk-mine-tile" href={mintPath(token.mint)}>
+      {names}
+      <span className="tk-mine-held">
+        <strong>{token.value}</strong>
+        <span>held</span>
+      </span>
+    </IntentLink>
   );
 }

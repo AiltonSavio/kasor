@@ -70,7 +70,8 @@ describe("My tokens", () => {
   it("opens a held token's page from its row, with what the wallet holds of it", () => {
     const html = draw({ kind: "rows", tokens: [WIF, MCAT], more: 0, dust: 0 });
     expect(html).toContain(`href="${mintPath(WIF.mint)}"`);
-    expect(text(html)).toContain("WIF dogwifhat $1,240.15 held");
+    expect(text(html)).toContain("dogwifhat WIF $1,240.15 held");
+    expect(html.match(/class="tk-mine-tile"/g)).toHaveLength(2);
   });
 
   it("keeps a token Packs can't open on, dimmed, with its reason and no link", () => {

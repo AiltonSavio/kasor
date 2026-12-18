@@ -10019,6 +10019,81 @@ a.tk-found-row:focus-visible,
   font-size: 18px;
 }
 
+.tk-mine {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tk-mine-tile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 84px;
+  box-sizing: border-box;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ground) 82%, transparent);
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 0.15s ease-out;
+}
+
+a.tk-mine-tile:hover {
+  border-color: color-mix(in srgb, var(--brass-pale) 55%, var(--line));
+}
+
+.tk-mine-name {
+  display: grid;
+  min-width: 0;
+}
+
+.tk-mine-name strong {
+  overflow: hidden;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ivory);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tk-mine-name span,
+.tk-mine-held span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tk-mine-held {
+  display: grid;
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.tk-mine-held strong {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ivory);
+}
+
+.tk-mine-tile[aria-disabled="true"] :is(.tk-claimed-mark, .tk-mine-name) {
+  opacity: 0.62;
+}
+
+.tk-mine-reason {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
 .tk-claimed-all {
   justify-self: center;
   padding: 10px 18px;
@@ -10055,6 +10130,12 @@ a.tk-found-row:focus-visible,
   gap: 12px;
   margin: 0;
   color: var(--muted);
+}
+
+.tk-claimed[data-layout="mine"] .tk-claimed-away {
+  justify-items: center;
+  padding: 48px 0 24px;
+  text-align: center;
 }
 
 .tk-claimed-table {

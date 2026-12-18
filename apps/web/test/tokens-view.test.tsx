@@ -88,6 +88,7 @@ describe("the tokens under the search", () => {
 
   it("offer the three orders", () => {
     for (const order of ["Hot 7d", "New", "Volume"]) expect(text(tiles([WIF]))).toContain(order);
+    expect(text(tiles([WIF]))).not.toContain("Mine");
   });
 
   it("draw nothing while there are no tokens to show", () => {
