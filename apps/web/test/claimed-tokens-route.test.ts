@@ -174,3 +174,10 @@ describe("the claimed tokens' list", () => {
     expect(answer.headers.get("cache-control")).toBe("no-store");
   });
 });
+
+it("hands on only the list's own figures when an older server still sends what each owner earned", async () => {
+  const older = PAGES.map((page) => ({ ...page, earned: "375000" }));
+  const body = await (await world(older).route.handle(request())).json();
+  expect(body.tokens.length).toBeGreaterThan(1);
+  for (const token of body.tokens) expect(token).not.toHaveProperty("earned");
+});

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { MyTokensView } from "@/components/tokens/MyTokensView";
 import type { MyTokens } from "@/lib/data/myTokens";
 import { HOME, mintPath, TOKENS } from "@/lib/routes";
-import type { HeldToken } from "@/lib/tokenPack/held";
+import { type HeldToken, NO_PRICE_REASON } from "@/lib/tokenPack/held";
 
 const WIF: HeldToken = {
   chain: "Solana",
@@ -25,7 +25,7 @@ const MCAT: HeldToken = {
   liquidityUsd: 0,
   listed: false,
   supported: false,
-  reason: "No price on CoinGecko, so no Packs open on it yet.",
+  reason: NO_PRICE_REASON,
 };
 const draw = (list: MyTokens) =>
   renderToStaticMarkup(<MyTokensView list={list} onConnect={() => undefined} />);
@@ -53,29 +53,40 @@ describe("My tokens", () => {
   });
 
   it("tells an empty wallet so in one line and offers every token", () => {
-    const html = draw({ kind: "rows", tokens: [], more: 0 });
+    const html = draw({ kind: "rows", tokens: [], more: 0, dust: 0 });
     expect(text(html)).toBe("This wallet holds no tokens yet. See all tokens");
     expect(html).toContain(`href="${TOKENS}"`);
   });
 
+  it("tells a wallet of dust that nothing it holds is worth a dollar, and still counts what was not listed", () => {
+    expect(text(draw({ kind: "rows", tokens: [], more: 0, dust: 3 }))).toBe(
+      "This wallet holds only tokens worth under $1. See all tokens",
+    );
+    expect(text(draw({ kind: "rows", tokens: [], more: 12, dust: 0 }))).toContain(
+      "12 more tokens are not listed.",
+    );
+  });
+
   it("opens a held token's page from its row, with what the wallet holds of it", () => {
-    const html = draw({ kind: "rows", tokens: [WIF, MCAT], more: 0 });
+    const html = draw({ kind: "rows", tokens: [WIF, MCAT], more: 0, dust: 0 });
     expect(html).toContain(`href="${mintPath(WIF.mint)}"`);
     expect(text(html)).toContain("WIF dogwifhat $1,240.15 held");
   });
 
   it("keeps a token Packs can't open on, dimmed, with its reason and no link", () => {
-    const html = draw({ kind: "rows", tokens: [WIF, MCAT], more: 0 });
+    const html = draw({ kind: "rows", tokens: [WIF, MCAT], more: 0, dust: 0 });
     expect(html).not.toContain(mintPath(MCAT.mint));
     expect(html).toContain('aria-disabled="true"');
-    expect(text(html)).toContain("No price on CoinGecko, so no Packs open on it yet.");
+    expect(text(html)).toContain(NO_PRICE_REASON);
   });
 
   it("says how many held tokens are past the list, and where to find one", () => {
-    const html = draw({ kind: "rows", tokens: [WIF], more: 7 });
+    const html = draw({ kind: "rows", tokens: [WIF], more: 7, dust: 0 });
     expect(text(html)).toContain("7 more tokens are not listed. Find one by its name or mint");
     expect(html).toContain(`href="${HOME}"`);
-    expect(text(draw({ kind: "rows", tokens: [WIF], more: 1 }))).toContain("1 more token is not listed.");
+    expect(text(draw({ kind: "rows", tokens: [WIF], more: 1, dust: 0 }))).toContain(
+      "1 more token is not listed.",
+    );
   });
 });
 

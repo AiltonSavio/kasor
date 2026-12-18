@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { type MyTokens, useMyTokens } from "@/lib/data/myTokens";
 import { CLAIMED_TOKENS_API } from "@/lib/tokenPack/claimed";
-import type { HeldToken } from "@/lib/tokenPack/held";
+import { type HeldToken, NO_PRICE_REASON } from "@/lib/tokenPack/held";
 import { createRoot } from "./helpers/dataRoot";
 
 const ANA = "6YydC5X7HdL6rSEZ4SXD8cj3qTHL2QNtR51mYXRoSXdA";
@@ -17,7 +17,7 @@ const held = (symbol: string, valueUsd?: number): HeldToken => ({
   liquidityUsd: 0,
   listed: false,
   ...(valueUsd === undefined
-    ? { supported: false, reason: "No price on CoinGecko, so no Packs open on it yet." }
+    ? { supported: false, reason: NO_PRICE_REASON }
     : { supported: true, valueUsd, value: `$${valueUsd}` }),
 });
 const page = (symbol: string) => ({
@@ -58,8 +58,8 @@ function server(wallets: Record<string, HeldToken[] | "down">, published: string
 }
 
 let seen: MyTokens | undefined;
-function Probe({ wallet, restoring }: { wallet?: string; restoring?: boolean }) {
-  seen = useMyTokens(wallet, restoring);
+function Probe({ wallet }: { wallet?: string }) {
+  seen = useMyTokens(wallet);
   return null;
 }
 
@@ -68,8 +68,7 @@ function mount() {
   const root = createRoot(host);
   seen = undefined;
   return {
-    show: (wallet?: string, restoring?: boolean) =>
-      act(async () => root.render(<Probe wallet={wallet} restoring={restoring} />)),
+    show: (wallet?: string) => act(async () => root.render(<Probe wallet={wallet} />)),
     seen: () => {
       if (!seen) throw new Error("not rendered");
       return seen;
@@ -90,8 +89,6 @@ it("asks for a wallet to be connected, and reads nothing, while there is none", 
   await screen.show(undefined);
   expect(screen.seen().kind).toBe("connect");
   expect(net.asked.filter((url) => url.includes("verdicts"))).toEqual([]);
-  await screen.show(undefined, true);
-  expect(screen.seen().kind).toBe("reading");
 });
 
 it("lists Ana's tokens, her published one first, through the one wallet read", async () => {

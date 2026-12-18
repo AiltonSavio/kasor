@@ -22,6 +22,7 @@ import type { PackFilter } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
 import { IntentLink } from "../IntentLink";
 import { SiteHeader } from "../SiteHeader";
+import { useViewer } from "../useViewer";
 import { useWallet } from "../WalletContext";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 import { MyTokensView } from "./MyTokensView";
@@ -153,8 +154,9 @@ const sortOf = (words: string | null): ClaimedSort => CLAIMED_SORTS.find((sort) 
 
 /** The tokens the connected wallet holds, under the Tokens page's title and choice. */
 function MyTokens({ choice }: { choice: ReactNode }) {
-  const { wallet, restoring, openConnect } = useWallet();
-  const list = useMyTokens(wallet?.address, restoring);
+  const { openConnect } = useWallet();
+  // While the remembered wallet comes back its address is already known, and the read needs only an address.
+  const list = useMyTokens(useViewer());
   return (
     <section
       className="tk-claimed"

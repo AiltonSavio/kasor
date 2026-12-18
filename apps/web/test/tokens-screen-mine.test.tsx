@@ -3,8 +3,8 @@ import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { TokensScreen } from "@/components/tokens/TokenScreens";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
+import { heldTokensRead } from "@/lib/data/myTokens";
 import { claimedTokensRead } from "@/lib/data/tokenPacks";
-import { heldTokensRead } from "@/lib/data/tokenVerdicts";
 import { MY_TOKENS, mintPath, TOKENS } from "@/lib/routes";
 import { createRoot } from "./helpers/dataRoot";
 

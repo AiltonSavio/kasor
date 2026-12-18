@@ -146,7 +146,7 @@ export function openCommunity(deps: Deps) {
     const at = row.live ? JSON.parse(row.live).publishedAt : undefined;
     return typeof at === "number" ? at : undefined;
   };
-  /** Delivered Packs, volume and Packs this week of `reserved`: public figures, so never what an owner earned. */
+  /** Delivered Packs, volume and Packs this week of `reserved`: public figures, so never the Owner share. */
   const figures = (reserved: BoundPurchase[]) => {
     const since = (start: number) =>
       report(reserved, undefined, start, Number.MAX_SAFE_INTEGER, deps.delivered, () => 0)[0];

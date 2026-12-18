@@ -79,9 +79,9 @@ one address.
 
 With `view=held` and no `due`, the same read answers the tokens the wallet holds, for **My tokens** on the Tokens page
 (`/tokens?show=mine`): each token's name, what the holding is worth and whether Packs open on it (`supported`, with a
-`reason` when CoinGecko has no price for it). USDC, SOL and tokens with no decimals are never listed, and only the first 90
+`reason` when CoinGecko has no price for it). USDC, SOL and tokens with no decimals are never listed, and only the first 300
 are priced (`notRead` counts the rest). The page shows at most 30 rows and leaves out a priced token worth under $1,
-unless its page is published (`MY_TOKENS` and `myTokens` in `src/lib/tokenPack/held.ts`): a published page first, then
+unless its page is published (`MY_TOKENS_LIMITS` and `myTokens` in `src/lib/tokenPack/held.ts`): a published page first, then
 the most dollars held, a token with no price last. Nothing is signed: a balance is public.
 
 CoinGecko supplies every number: each token's price and liquidity (`/onchain/networks/solana/tokens/multi`, 30 a request), its

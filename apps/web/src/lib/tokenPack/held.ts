@@ -16,19 +16,28 @@ export type HeldTokens = {
 };
 
 /** My tokens shows at most `rows` tokens, and none worth under `dustUsd` unless its page is published. */
-export const MY_TOKENS = { rows: 30, dustUsd: 1 } as const;
+export const MY_TOKENS_LIMITS = { rows: 30, dustUsd: 1 } as const;
+
+/** Why a held token has no link: Packs open only on a token CoinGecko prices. */
+export const NO_PRICE_REASON = "No price on CoinGecko, so no Packs open on it yet.";
 
 /**
  * The rows of My tokens: a token whose page is published first, then by the dollars held, a token with no price last.
- * `more` counts the held tokens left out by the cap, not the dust.
+ * `more` counts the held tokens the cap leaves out, `dust` the ones left out for being worth under the floor.
  */
 export function myTokens(
   held: HeldToken[],
   published: ReadonlySet<string>,
-): { tokens: HeldToken[]; more: number } {
+): { tokens: HeldToken[]; more: number; dust: number } {
   const worth = (t: HeldToken) => t.valueUsd ?? -1;
   const rows = held
-    .filter((t) => published.has(t.mint) || t.valueUsd === undefined || t.valueUsd >= MY_TOKENS.dustUsd)
+    .filter(
+      (t) => published.has(t.mint) || t.valueUsd === undefined || t.valueUsd >= MY_TOKENS_LIMITS.dustUsd,
+    )
     .toSorted((a, b) => Number(published.has(b.mint)) - Number(published.has(a.mint)) || worth(b) - worth(a));
-  return { tokens: rows.slice(0, MY_TOKENS.rows), more: Math.max(0, rows.length - MY_TOKENS.rows) };
+  return {
+    tokens: rows.slice(0, MY_TOKENS_LIMITS.rows),
+    more: Math.max(0, rows.length - MY_TOKENS_LIMITS.rows),
+    dust: held.length - rows.length,
+  };
 }

@@ -365,13 +365,27 @@ describe("the tokens a wallet holds, for My tokens", () => {
     expect(unknown).not.toHaveProperty("valueUsd");
   });
 
-  it("reads the first 90 tokens of a wallet full of dust and counts the rest", async () => {
+  it("still prices a token read after hundreds of dust tokens, under the other token program", async () => {
     const rpc: Rpc = async (method, params) => ({
       value:
         method === "getBalance"
           ? 1
           : (params[1] as { programId: string }).programId === TOKEN
-            ? Array.from({ length: 97 }, (_, i) => account(`dust${i}`, 5n, 6))
+            ? Array.from({ length: 250 }, (_, i) => account(`dust${i}`, 5n, 6))
+            : [account(MINTS.mihao, 10_000_000_000n, 6)],
+    });
+    const report = await readHeldTokens(request, { rpc, coingecko: recorded() });
+    expect(report.notRead).toBe(0);
+    expect(report.tokens.find((t) => t.mint === MINTS.mihao)).toMatchObject({ supported: true });
+  });
+
+  it("reads the first 300 tokens of a wallet full of dust and counts the rest", async () => {
+    const rpc: Rpc = async (method, params) => ({
+      value:
+        method === "getBalance"
+          ? 1
+          : (params[1] as { programId: string }).programId === TOKEN
+            ? Array.from({ length: 307 }, (_, i) => account(`dust${i}`, 5n, 6))
             : [],
     });
     const asked: string[] = [];
@@ -383,9 +397,9 @@ describe("the tokens a wallet holds, for My tokens", () => {
       usdcPrice: async () => ({ usd: 1, local: 1 }),
     } as unknown as CoinGecko;
     const report = await readHeldTokens(request, { rpc, coingecko });
-    expect(report.tokens).toHaveLength(90);
+    expect(report.tokens).toHaveLength(300);
     expect(report.notRead).toBe(7);
-    expect(asked).toHaveLength(90);
+    expect(asked).toHaveLength(300);
   });
 
   it("answers an empty wallet without asking CoinGecko", async () => {

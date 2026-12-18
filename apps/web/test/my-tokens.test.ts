@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type HeldToken, MY_TOKENS, myTokens } from "@/lib/tokenPack/held";
+import { type HeldToken, MY_TOKENS_LIMITS, myTokens, NO_PRICE_REASON } from "@/lib/tokenPack/held";
 
 const held = (symbol: string, valueUsd?: number): HeldToken => ({
   chain: "Solana",
@@ -9,7 +9,7 @@ const held = (symbol: string, valueUsd?: number): HeldToken => ({
   liquidityUsd: 0,
   listed: false,
   ...(valueUsd === undefined
-    ? { supported: false, reason: "No price on CoinGecko, so no Packs open on it yet." }
+    ? { supported: false, reason: NO_PRICE_REASON }
     : { supported: true, valueUsd, value: `$${valueUsd.toFixed(2)}` }),
 });
 const symbols = (rows: { tokens: HeldToken[] }) => rows.tokens.map((t) => t.symbol);
@@ -27,9 +27,14 @@ describe("the rows of My tokens", () => {
   });
 
   it("leaves out dust: a priced token worth under a dollar, unless its page is published", () => {
-    const wallet = [held("DUST", 0.99), held("EDGE", MY_TOKENS.dustUsd), held("BRS", 0.4), held("MCAT")];
+    const wallet = [
+      held("DUST", 0.99),
+      held("EDGE", MY_TOKENS_LIMITS.dustUsd),
+      held("BRS", 0.4),
+      held("MCAT"),
+    ];
     expect(symbols(myTokens(wallet, new Set(["BRS-mint"])))).toEqual(["BRS", "EDGE", "MCAT"]);
-    expect(myTokens(wallet, new Set()).more).toBe(0);
+    expect(myTokens(wallet, new Set())).toMatchObject({ more: 0, dust: 2 });
   });
 
   it("shows thirty rows at most and counts the rest", () => {
@@ -41,6 +46,6 @@ describe("the rows of My tokens", () => {
   });
 
   it("is empty for a wallet holding nothing", () => {
-    expect(myTokens([], new Set())).toEqual({ tokens: [], more: 0 });
+    expect(myTokens([], new Set())).toEqual({ tokens: [], more: 0, dust: 0 });
   });
 });

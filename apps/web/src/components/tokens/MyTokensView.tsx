@@ -1,5 +1,6 @@
 import type { MyTokens } from "@/lib/data/myTokens";
 import { HOME, TOKENS } from "@/lib/routes";
+import { MY_TOKENS_LIMITS } from "@/lib/tokenPack/held";
 import { Button } from "../Button";
 import { IntentLink } from "../IntentLink";
 import { TokenRow } from "./TokenFindView";
@@ -30,14 +31,30 @@ export function MyTokensView({ list, onConnect }: { list: MyTokens; onConnect: (
         </Button>
       </div>
     );
+  const unlisted =
+    list.more > 0 ? (
+      <p className="tk-note">
+        {list.more === 1 ? "1 more token is not listed." : `${list.more} more tokens are not listed.`}{" "}
+        <IntentLink className="tk-link" href={HOME}>
+          Find one by its name or mint
+        </IntentLink>
+      </p>
+    ) : null;
   if (!list.tokens.length)
     return (
-      <div className="tk-claimed-away">
-        <p>This wallet holds no tokens yet.</p>
-        <IntentLink className="tk-claimed-all" href={TOKENS}>
-          See all tokens
-        </IntentLink>
-      </div>
+      <>
+        <div className="tk-claimed-away">
+          <p>
+            {list.dust > 0
+              ? `This wallet holds only tokens worth under $${MY_TOKENS_LIMITS.dustUsd}.`
+              : "This wallet holds no tokens yet."}
+          </p>
+          <IntentLink className="tk-claimed-all" href={TOKENS}>
+            See all tokens
+          </IntentLink>
+        </div>
+        {unlisted}
+      </>
     );
   return (
     <>
@@ -48,14 +65,7 @@ export function MyTokensView({ list, onConnect }: { list: MyTokens; onConnect: (
           </li>
         ))}
       </ul>
-      {list.more > 0 ? (
-        <p className="tk-note">
-          {list.more === 1 ? "1 more token is not listed." : `${list.more} more tokens are not listed.`}{" "}
-          <IntentLink className="tk-link" href={HOME}>
-            Find one by its name or mint
-          </IntentLink>
-        </p>
-      ) : null}
+      {unlisted}
     </>
   );
 }

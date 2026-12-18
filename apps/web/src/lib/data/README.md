@@ -33,7 +33,7 @@ stays a plain async function so the server and tests can call it too.
 - A read of one wallet's state starts with `walletKey(address)`: `walletRead(address, "usdc")` is `["wallet", address,
   "usdc"]`; likewise `"sol"`, `"claim"`, `"purchases"`, `"loans"`, `"owned"`, `"yours"`, `"sales"`,
   `"token-checkouts"` (the unfinished token checkouts Your Cards lists) and `"held-tokens"` (the tokens it holds, for My
-  tokens on the Tokens page; `useMyTokens` in `myTokens.ts` orders them by the published pages).
+  tokens on the Tokens page: `heldTokensRead` in `myTokens.ts`, whose `useMyTokens` orders them by the published pages).
 
 ## How stale a screen accepts a thing
 
