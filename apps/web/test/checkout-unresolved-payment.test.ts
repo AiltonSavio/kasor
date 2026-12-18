@@ -62,7 +62,23 @@ describe("Ana's payment that may have landed", () => {
     world.w.now += 3 * DAY;
 
     expect(await get(`/${id}`)).toMatchObject({ status: 503, code: "PURCHASE_UNREAD" });
-    expect(await get(`?wallet=${ANA}`)).toMatchObject({ status: 503, code: "PURCHASE_UNREAD" });
+  });
+
+  it("leaves a checkout whose record cannot be read out of her list without losing the others", async () => {
+    await reserved();
+    world.w.purchases.set("p1", purchase({ payment: "paid", hold: "used", signature: "Pay1" }));
+    const { id } = ok(await sessions.openPublic({ destination: FROG, wallet: ANA })).session;
+    await reserveFor(
+      () => sessions,
+      () => world.w,
+    )(id, "pokemon_50", "p2");
+    world.w.purchases.set(
+      "p2",
+      purchase({ payment: "paid", hold: "used", signature: "Pay2", packType: "pokemon_50" }),
+    );
+    world.w.purchases.delete("p1");
+
+    expect(ok(await sessions.ofWallet(ANA)).sessions.map((s) => s.id)).toEqual([id]);
   });
 
   it("keeps its checkout from taking another Pack while its record cannot be read", async () => {

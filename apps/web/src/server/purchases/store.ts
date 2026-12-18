@@ -251,12 +251,14 @@ export function openPurchaseStore(options: { file: string; network: Network; now
 
   /**
    * The wallet's payment that stops a new one for `packType`: the one holding the wallet lock, whatever its Pack, or a
-   * paid Pack of that type with no Card delivered and no resolution recorded. Time ends the lock, never the second.
+   * paid Pack of that type with no Card delivered and no resolution recorded (an adopted payment has no type on record
+   * and stops every Pack). Time ends the lock, never the second.
    */
   const unresolvedFor = (wallet: string, packType: string): Purchase | undefined => {
     const row = one(
       `SELECT * FROM purchases WHERE network = ? AND wallet = ? AND (holds_lock = 1
-         OR (payment = 'paid' AND card <> 'delivered' AND resolution IS NULL AND pack_type = ?))
+         OR (payment = 'paid' AND card <> 'delivered' AND resolution IS NULL
+           AND (pack_type = ? OR pack_type IS NULL)))
        ORDER BY holds_lock DESC, created_at LIMIT 1`,
       network,
       wallet,

@@ -85,4 +85,27 @@ describe("a Pack Ana paid for that has not opened and has no refund recorded", (
 
     expect(reserve(T0 + 3 * DAY)).toMatchObject({ kind: "created" });
   });
+
+  it("holds every Pack while the payment is one the operator adopted, whose Pack type is not on record", () => {
+    store.adopt(
+      {
+        wallet: ANA,
+        memo: "memo-adopted",
+        signature: "sig-adopted",
+        messageHash: "hash-adopted",
+        blockhash: "blockhash-adopted",
+        amount: 50_000_000,
+        mint: "mint",
+        destination: "treasury",
+        slot: 1990,
+        createdAt: T0,
+        signedTx: "signed-adopted",
+      },
+      T0 + 1000,
+    );
+
+    expect(reserve(T0 + 3 * DAY)).toMatchObject({ kind: "refused", code: "PURCHASE_OPEN" });
+    expect(reserve(T0 + 3 * DAY, "pokemon_50")).toMatchObject({ kind: "refused", code: "PURCHASE_OPEN" });
+    expect(reserve(T0 + 3 * DAY, "onepiece_50", BEN)).toMatchObject({ kind: "created" });
+  });
 });
