@@ -234,7 +234,7 @@ it("opens a link to a Pack that left the page on the page's first Pack, ready to
   window.history.replaceState(null, "", `/tokens/${mint}?pack=pokemon_50&entrance=telegram&details=1`);
   await mount();
   await wait(() => said().includes(MISSING));
-  expect(seen()).not.toContain(MISSING);
+  expect(host.textContent).not.toContain(MISSING);
   expect(host.querySelector(".pack-title")?.textContent).toBe(pack.name);
   expect(button("Rip · $")).toBeTruthy();
   expect(document.querySelector("title")).toBeNull();
