@@ -61,6 +61,14 @@ const isQuote = (b: unknown): b is RawQuote => {
 export class SwapBusy extends SwapRefused {}
 
 const NOT_ENOUGH = "You don't hold enough of it to cover the gap.";
+/** The wallet holds less of the token than the swap spends: `needed`, in the token's smallest unit. */
+export class SwapShort extends SwapRefused {
+  constructor(readonly needed: bigint) {
+    super(NOT_ENOUGH);
+  }
+}
+export const impactWords = (impact: number) =>
+  `Selling this much would move its price ${(impact * 100).toFixed(1)}%: too much to pay with.`;
 const UNDER_PRICE = `Its swap price is more than ${SWAP_RULES.maxOverEstimatePct}% under CoinGecko's price right now. Nothing was paid. Try again in a few minutes.`;
 const NO_ROUTE = "No swap route can sell it for USDC right now.";
 const BUSY = "The swap service is busy. Try again in a moment.";
@@ -120,10 +128,7 @@ export async function quoteSwap(
     );
   const accept = (mode: SwapQuote["mode"], q: RawQuote): SwapQuote => {
     const impact = Number(q.priceImpactPct);
-    if (impact > SWAP_RULES.maxImpact)
-      throw new SwapRefused(
-        `Selling this much would move its price ${(impact * 100).toFixed(1)}%: too much to pay with.`,
-      );
+    if (impact > SWAP_RULES.maxImpact) throw new SwapRefused(impactWords(impact));
     const quote =
       mode === "ExactOut"
         ? { spendMax: BigInt(q.otherAmountThreshold), receiveMin: BigInt(q.outAmount) }
@@ -133,7 +138,7 @@ export async function quoteSwap(
       quote.spendMax * 100n > input.estimate * (100n + SWAP_RULES.maxOverEstimatePct)
     )
       throw new SwapRefused(UNDER_PRICE);
-    if (quote.spendMax > input.spendable) throw new SwapRefused(NOT_ENOUGH);
+    if (quote.spendMax > input.spendable) throw new SwapShort(quote.spendMax);
     return { mode, ...quote, impact, raw: q };
   };
 
@@ -146,7 +151,7 @@ export async function quoteSwap(
 
   let amount = (input.estimate * (100n + SWAP_RULES.headroomPct)) / 100n;
   for (let i = 0; i < SWAP_RULES.exactInTries; i++) {
-    if (amount > input.spendable) throw new SwapRefused(NOT_ENOUGH);
+    if (amount > input.spendable) throw new SwapShort(amount);
     const answer = await ask("ExactIn", amount);
     if (turnedAway(answer.status)) throw new SwapBusy(BUSY);
     if (answer.status !== 200) throw new SwapRefused(NO_ROUTE);

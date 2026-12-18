@@ -1,7 +1,7 @@
 import type { VerdictsReport } from "@/server/tokenVerdicts";
 import { NETWORK, NETWORKS } from "../config";
 import type { TokenPackRow } from "../tokenPack/token";
-import type { SwapQuote } from "../tokenSwap";
+import { impactWords, SWAP_RULES, type SwapQuote, SwapRefused, SwapShort } from "../tokenSwap";
 import type { PublicSessionView } from "./session";
 
 type Offer = Pick<TokenPackRow, "code" | "price">;
@@ -22,6 +22,7 @@ export const PREPARE_SLOW = "We could not check this Pack in time. Nothing was p
 export const PREPARE_WAIT = { ms: 30_000 };
 export const PREVIOUS_SWAP = "Check your previous swap before paying.";
 export const NOT_ENOUGH_USDC = "There isn't enough USDC in this wallet to pay for the Pack.";
+const NO_IMPACT = "This swap's price impact can't be read right now.";
 export const BALANCE_CHANGED = "Your USDC balance changed. Review the payment options again.";
 
 /**
@@ -60,36 +61,38 @@ export function checkPayment(
   if (fresh.balance !== undefined && fresh.balance < cost) throw new Error(NOT_ENOUGH_USDC);
 }
 
-export function checkedInput(shown: VerdictsReport, mint: string, report: VerdictsReport) {
+/** Past this much more of her token than the sheet showed, the fresh amounts are shown before the wallet is asked. */
+export const SPEND_REVIEW_PCT = 3n;
+
+/**
+ * The token as the wallet holds it now. What the sheet showed of it is not compared: a holding, a verdict or a USDC gap
+ * that moved is for the fresh quote to settle. Only a token that can no longer pay is refused, with its reason.
+ */
+export function payableInput(shown: VerdictsReport, mint: string, report: VerdictsReport) {
+  if (report.wallet !== shown.wallet || report.due !== shown.due) throw new Error(CHANGED);
   const token = report.tokens.find((t) => t.mint === mint);
-  const previous = shown.tokens.find((t) => t.mint === mint);
-  if (
-    !token ||
-    token.verdict === "cant-pay" ||
-    token.verdict !== previous?.verdict ||
-    report.wallet !== shown.wallet ||
-    report.short !== shown.short ||
-    report.due !== shown.due
-  )
-    throw new Error("Your balance or token eligibility changed. Review a fresh quote before approving.");
+  if (!token) {
+    const symbol = shown.tokens.find((t) => t.mint === mint)?.symbol ?? "this token";
+    throw new SwapRefused(`This wallet no longer holds ${symbol}.`);
+  }
+  if (token.verdict === "cant-pay") throw new SwapRefused(token.reason);
   return token;
 }
 
-/** The wallet can approve a fresh route only on the spend and receive terms it reviewed. */
-export function checkInputQuote(
-  shown: { report: VerdictsReport; mint: string; quote: SwapQuote },
-  report: VerdictsReport,
-  quote: SwapQuote,
-) {
-  const token = checkedInput(shown.report, shown.mint, report);
-  if (
-    quote.spendMax > BigInt(token.amount) ||
-    quote.receiveMin < BigInt(report.short) ||
-    shown.quote.mode !== quote.mode ||
-    shown.quote.spendMax !== quote.spendMax ||
-    shown.quote.receiveMin !== quote.receiveMin ||
-    !Number.isFinite(quote.impact) ||
-    Math.round(quote.impact * 1000) !== Math.round(shown.quote.impact * 1000)
-  )
-    throw new Error("Your balance or swap quote changed. Review a fresh quote before approving.");
+/**
+ * Whether a quote taken at the press goes to the wallet. It is never compared for equality with the quote the sheet
+ * showed: prices move between the two almost every time, and the wallet shows the final amounts before she approves.
+ * It throws unless the fresh quote is sound on its own (it covers `need`, the wallet holds what it spends, its price
+ * impact is inside the limit), and answers `review` only when it spends over `SPEND_REVIEW_PCT` more than shown.
+ */
+export function freshQuoteStep(
+  shown: SwapQuote,
+  fresh: SwapQuote,
+  wallet: { need: bigint; held: bigint },
+): "wallet" | "review" {
+  if (fresh.receiveMin < wallet.need) throw new SwapRefused("This swap does not cover the gap right now.");
+  if (fresh.spendMax > wallet.held) throw new SwapShort(fresh.spendMax);
+  if (!Number.isFinite(fresh.impact)) throw new SwapRefused(NO_IMPACT);
+  if (fresh.impact > SWAP_RULES.maxImpact) throw new SwapRefused(impactWords(fresh.impact));
+  return fresh.spendMax * 100n > shown.spendMax * (100n + SPEND_REVIEW_PCT) ? "review" : "wallet";
 }

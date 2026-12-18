@@ -284,6 +284,8 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     "token-pay-short-usdc",
     "token-pay-list",
     "token-pay-refused",
+    "token-pay-short",
+    "token-pay-moved",
     "token-pay-none",
     "token-pay-quoting",
     "token-pay-quote",

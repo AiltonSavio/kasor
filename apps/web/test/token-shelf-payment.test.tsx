@@ -15,6 +15,7 @@ import type { Pack } from "@/lib/packs";
 import { NEUTRAL_SEAL } from "@/lib/tokenMedallion";
 import type { Published } from "@/lib/tokenPack/community";
 import { SHEET_WAIT, SWAP_FAILED, SWAP_SLOW, SWAP_UNKNOWN } from "@/lib/tokenPay";
+import { SwapRefused, SwapShort } from "@/lib/tokenSwap";
 import { MOBILE_WALLET_NAME } from "@/lib/wallet/phone";
 import { APPROVAL_WAIT } from "@/lib/wallet/wait";
 import homePacks from "./fixtures/home/packs.json";
@@ -58,8 +59,8 @@ let opens: unknown[];
 let unexpected: string[];
 /** Runs while the Pack is reserved, before its payment is signed. */
 let reserve: () => void;
-/** The quote's spend moves after the first quote: the route changed under the sheet. */
-let quoteMoves: boolean;
+/** What the quote taken at the press says, after the one the sheet showed: its spend, or the refusal it ends in. */
+let atPress: bigint | Error | undefined;
 const rip = { setStage: vi.fn(), expect: vi.fn(), deliver: vi.fn(), fail: vi.fn() };
 const begin = vi.fn((..._: unknown[]) => rip);
 const sent = vi.fn();
@@ -105,9 +106,11 @@ vi.mock("@/lib/tokenSwap", async (original) => ({
   swapsOn: () => net.swapsLive,
   quoteSwap: async ({ inputMint }: { inputMint: string }) => {
     quote(inputMint);
+    const fresh = quote.mock.calls.length > 1 ? atPress : undefined;
+    if (fresh instanceof Error) throw fresh;
     return {
       mode: "ExactOut",
-      spendMax: quoteMoves && quote.mock.calls.length > 1 ? 180_000_000n : 170_000_000n,
+      spendMax: fresh ?? 170_000_000n,
       receiveMin: 12_200_000n,
       impact: 0,
       raw: {},
@@ -178,7 +181,7 @@ beforeEach(() => {
   opens = [];
   unexpected = [];
   reserve = () => {};
-  quoteMoves = false;
+  atPress = undefined;
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     if (url === "/api/cc/generatePack") {
       reserve();
@@ -336,8 +339,8 @@ it("limits a SOL Pack to SOL and USDC even when Ben holds other tokens", async (
   await click("$40.00");
   await wait(() => !!button("Swap SOL"));
   expect(host.textContent).not.toContain("Pick another token");
-  expect(host.textContent).toContain("12.8 USDC from your existing balance");
-  expect(host.textContent).toContain("second swap fee");
+  expect(host.textContent).toContain("Two approvals: the swap, then the Pack.");
+  expect(host.textContent).not.toMatch(/swap fee|slippage/i);
   await click("Back to payment options");
   expect(button("Swap SOL")).toBeUndefined();
   expect(sign).not.toHaveBeenCalled();
@@ -375,11 +378,10 @@ it("explains the SOL destination restriction before opening a checkout", async (
   expect(sign).not.toHaveBeenCalled();
 });
 
-it("opens a fresh direct checkout for the exact mint and stops a changed quote before signing", async () => {
+it("opens a fresh direct checkout for the exact mint", async () => {
   mint = BONK;
   symbol = "BONK";
   window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}`);
-  quoteMoves = true;
   const [first, ...rest] = BEN_REPORT.tokens;
   verdicts = () => ({ ...BEN_REPORT, tokens: [{ ...first, mint: BONK, symbol: "BONK" }, ...rest] });
   await mount();
@@ -387,12 +389,73 @@ it("opens a fresh direct checkout for the exact mint and stops a changed quote b
   await wait(() => !!button("$40.00"));
   expect(opens).toEqual([{ destination: BONK, wallet: wallet.address, source: "direct" }]);
   expect(host.textContent).not.toMatch(/TROLL|XORA/);
+});
+
+// Ben's sheet showed 0.17 SOL for the $12.20 gap. Every press takes a fresh quote, and the price has moved by then.
+const toTheSwap = async () => {
+  await mount();
+  await click("Rip · $");
   await click("$40.00");
-  await wait(() => !!button("Swap BONK"));
-  await click("Swap BONK");
-  await wait(() => host.textContent.includes("swap quote changed"));
+  await wait(() => !!button("Swap SOL"));
+};
+
+it.each([
+  ["one unit", 170_000_001n],
+  ["1%", 171_700_000n],
+  ["3%", 175_100_000n],
+  ["less", 150_000_000n],
+])("a quote that moved by %s before the press goes to the wallet on the new quote", async (_, spend) => {
+  atPress = spend;
+  await toTheSwap();
+  await click("Swap SOL");
+  await wait(() => sign.mock.calls.length > 0);
+  expect(quote).toHaveBeenCalledTimes(2);
+  expect(host.textContent).not.toMatch(/quote changed|fresh quote/i);
+});
+
+it("three presses in a row reach the wallet while the price keeps moving", async () => {
+  const declined = () => Object.assign(new Error("User rejected the request."), { code: 4001 });
+  for (const [n, spend] of [170_900_000n, 169_200_000n, 172_000_000n].entries()) {
+    sign.mockRejectedValueOnce(declined());
+    await mount();
+    await click("Rip · $");
+    await click("$40.00");
+    await wait(() => !!button("Swap SOL"));
+    atPress = spend;
+    await click("Swap SOL");
+    await wait(() => sign.mock.calls.length === n + 1);
+    await wait(() => host.textContent.includes("You declined in your wallet"));
+    await act(async () => root?.unmount());
+  }
+});
+
+it("a quote that spends much more of the token is shown in place and goes to the wallet on the next press", async () => {
+  atPress = 180_000_000n;
+  await toTheSwap();
+  expect(host.textContent).toContain("0.17");
+  await click("Swap SOL");
+  await wait(() => host.textContent.includes("0.18"));
+  expect(host.textContent).toContain("The price moved");
   expect(sign).not.toHaveBeenCalled();
-  expect(sent).not.toHaveBeenCalled();
+  await click("Swap SOL");
+  await wait(() => sign.mock.calls.length > 0);
+});
+
+it.each([
+  ["too little of the token now", () => new SwapShort(600_000_000n), "this swap needs 0.6"],
+  ["no route", () => new SwapRefused("No swap route can sell it for USDC right now."), "No swap route"],
+])("a fresh quote that is not sound says why and keeps Ben in the sheet: %s", async (_, refusal, words) => {
+  atPress = refusal();
+  await toTheSwap();
+  await click("Swap SOL");
+  await wait(() => host.textContent.includes(words));
+  expect(host.textContent).not.toMatch(/quote changed|fresh quote/i);
+  expect(sign).not.toHaveBeenCalled();
+  // The same sheet, the same payment: the price comes back and the next quote pays.
+  atPress = undefined;
+  await click("Try again");
+  await click("Swap SOL");
+  await wait(() => sign.mock.calls.length > 0);
 });
 
 it("hands the shelf's seal to the opening and rechecks every pullable tier before signing", async () => {
