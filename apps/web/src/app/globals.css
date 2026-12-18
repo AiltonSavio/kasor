@@ -387,12 +387,6 @@ html.dialog-open .btn.primary.sweep:not(dialog *)::before {
 }
 /* button-family:end */
 
-.error {
-  color: var(--error);
-  font-size: 15px;
-  line-height: 1.35;
-}
-
 .stage {
   position: relative;
   margin: 0 calc(var(--gutter) * -1);
@@ -4723,14 +4717,14 @@ body:has(.pinned-bar) {
 
 /* A checkout's three choices in one row at every width: a long one ("Sell and get BONK") takes two lines on a phone. */
 .owned-checkout-note,
-.owned-checkout-notice {
+.checkout-said {
   margin: 0;
   color: var(--muted);
   font-size: 13px;
   line-height: 1.35;
   text-align: center;
 }
-.owned-checkout-notice {
+.checkout-said {
   color: var(--ink);
 }
 
@@ -5296,7 +5290,7 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   }
 }
 
-.panel-anim > :not(:first-child, .error, .amount-note) {
+.panel-anim > :not(:first-child, .in-place, .amount-note) {
   animation: panel-in var(--dur-quick) var(--ease-out);
 }
 
@@ -5316,7 +5310,7 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .panel-anim > :not(:first-child, .error, .amount-note) {
+  .panel-anim > :not(:first-child, .in-place, .amount-note) {
     animation-name: content-in;
     animation-duration: 120ms;
   }
@@ -5733,26 +5727,6 @@ html[data-vt="back"]::view-transition-new(root) {
   animation: panel-in var(--dur-base) var(--ease-out);
 }
 
-:has(> .error[role="alert"]) > .btn.primary {
-  outline: 2px solid var(--error);
-  outline-offset: 2px;
-  animation: shake 240ms var(--ease-out);
-}
-
-@keyframes shake {
-  25% {
-    transform: translateX(-4px);
-  }
-
-  50% {
-    transform: translateX(4px);
-  }
-
-  75% {
-    transform: translateX(-4px);
-  }
-}
-
 .ring-paused .ring-spin {
   animation-play-state: paused;
 }
@@ -5765,10 +5739,6 @@ html[data-vt="back"]::view-transition-new(root) {
   .collected {
     animation-name: content-in;
     animation-duration: 120ms;
-  }
-
-  :has(> .error[role="alert"]) > .btn.primary {
-    animation: none;
   }
 }
 
@@ -9369,7 +9339,7 @@ button.tp-row:is(:active, [aria-busy="true"])::after {
   --chips-h: 52px;
 }
 
-.tk-stage > :is(.tk-note, .tk-empty, .tk-problem, .in-place, .tk-unavailable) {
+.tk-stage > :is(.tk-note, .tk-empty, .in-place, .tk-unavailable) {
   margin: 12px 0;
   max-width: 100%;
 }
@@ -9489,15 +9459,6 @@ button.tp-row:is(:active, [aria-busy="true"])::after {
 .tk-sides .tk-note {
   margin-top: 4px;
   font-size: 13px;
-}
-
-.tk-problem {
-  margin: 0;
-  padding: 10px 14px;
-  border-radius: 12px;
-  background: var(--oxblood);
-  color: var(--oxblood-ink);
-  font-size: 14px;
 }
 
 /* The chips and the price button are one centred group; the chips scroll, the button stays beside them. */

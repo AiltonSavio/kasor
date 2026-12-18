@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { CheckoutWindow } from "@/components/checkout/CheckoutWindow";
+import { ToastProvider } from "@/components/Toasts";
 import type { BulkBuyback } from "@/lib/cards";
 import type { WindowSession } from "@/lib/checkout/session";
 import { tellApp } from "@/lib/checkout/tellApp";
@@ -12,6 +13,7 @@ import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { buybackRead } from "@/lib/data/cards";
 import { checkoutDepositRead, checkoutSessionRead, sessionSettling } from "@/lib/data/checkout";
 import { sellCard } from "@/lib/flow";
+import { readFrom } from "./helpers/toasts";
 
 let visit = "";
 const sign = vi.fn(async (_bytes: Uint8Array) => Uint8Array.of(2));
@@ -133,7 +135,9 @@ it.each(
     await act(async () =>
       root.render(
         <QueryClientProvider client={data}>
-          <CheckoutWindow />
+          <ToastProvider>
+            <CheckoutWindow />
+          </ToastProvider>
         </QueryClientProvider>,
       ),
     );
@@ -189,7 +193,7 @@ it.each(
     if (scenario === "mismatch") {
       expect(calls).toEqual([ask, send, read]);
       expect(data.getQueryData(checkoutSessionRead("another").queryKey)).toBeUndefined();
-      expect(host.textContent).toMatch(/different checkout/i);
+      expect(readFrom(host)).toMatch(/different checkout/i);
       return;
     }
     if (scenario === "offline") {

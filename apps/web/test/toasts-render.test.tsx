@@ -208,6 +208,10 @@ const Sheet = ({ open }: { open: boolean }) => (
   </Dialog>
 );
 
+const Stale = ({ retry }: { retry: () => void }) => (
+  <ToastOf kind="warning" words="Showing saved token details." action={{ label: "Try again", run: retry }} />
+);
+
 describe("words a component holds", () => {
   const mount = (node: ReactNode = <Holder />) =>
     act(() => root.render(<ToastProvider>{node}</ToastProvider>));
@@ -244,6 +248,17 @@ describe("words a component holds", () => {
     expect(toasts()).toHaveLength(1);
     mount(<Both first={false} second={false} />);
     expect(toasts()).toHaveLength(0);
+  });
+
+  it("can carry one action, and a press runs the newest one the component gave", () => {
+    const first = vi.fn();
+    const newest = vi.fn();
+    mount(<Stale retry={first} />);
+    mount(<Stale retry={newest} />);
+    expect(toasts().map((t) => t.textContent)).toEqual(["Warning: Showing saved token details.Try again"]);
+    press(toasts()[0]?.querySelector(".toast-action"));
+    expect(first).not.toHaveBeenCalled();
+    expect(newest).toHaveBeenCalledTimes(1);
   });
 
   it("a dialog that is closed says nothing, though it stays mounted", () => {

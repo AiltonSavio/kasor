@@ -61,7 +61,7 @@ export type ShelfFacts = {
 };
 const soldOutPack = (pack: Pack) =>
   pack.tiers.some((tier) => tier.odds > 0 && tier.stock !== undefined && tier.stock <= 0);
-const CHECKING_SWAP = "Checking your last swap. No new payment is needed yet.";
+export const CHECKING_SWAP = "Checking your last swap. No new payment is needed yet.";
 const BALANCE_UNREAD =
   "Kasor can't read your USDC balance right now. Check your connection, then tap Rip again.";
 const NOT_OFFERED = "This Pack is not on sale. Pick another from the token's Packs.";

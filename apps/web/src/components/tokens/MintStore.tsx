@@ -21,7 +21,9 @@ import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenNames } from "@/lib/tokenPack/token";
 import { packPrices } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
+import { CheckoutNotice } from "../checkout/CheckoutNotice";
 import { ExplorerLink } from "../ExplorerLink";
+import { InPlace } from "../InPlace";
 import { PackArt } from "../PackArt";
 import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
@@ -88,22 +90,16 @@ export function MintStore({ mint }: { mint: string }) {
         <>
           {page && <PageVisit id={page.id} source={source} />}
           <MintHeader token={read.data} social={page?.draft.social} />
-          {design.isRefetchError && (
-            <p role="status">
-              Showing the last published design.{" "}
-              <Button size="text" onClick={() => void design.refetch()}>
-                Retry refresh
-              </Button>
-            </p>
-          )}
-          {read.isRefetchError && (
-            <p role="status">
-              Showing saved token details.{" "}
-              <Button variant="quiet" size="text" onClick={() => void read.refetch()}>
-                Try again
-              </Button>
-            </p>
-          )}
+          <ToastOf
+            kind="warning"
+            words={design.isRefetchError && !design.isFetching && "Showing the last published design."}
+            action={{ label: "Retry refresh", run: () => void design.refetch() }}
+          />
+          <ToastOf
+            kind="warning"
+            words={read.isRefetchError && !read.isFetching && "Showing saved token details."}
+            action={{ label: "Try again", run: () => void read.refetch() }}
+          />
           {catalogue.failed || catalogue.freshFailed ? (
             <Button onClick={catalogue.retry}>Retry loading Packs</Button>
           ) : !packs || (!shelfShown && checkingMissing) ? (
@@ -388,20 +384,16 @@ function Shelf({
         </p>
       )}
       {stuck && (
-        <p className="tk-problem" role="status">
+        <InPlace because="disabled" kind="warning">
           {stuck.text}{" "}
           <ExplorerLink
             signature={stuck.signature}
             network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
             what={stuck.refund ? "refund" : "payment"}
           />
-        </p>
+        </InPlace>
       )}
-      {checkout.notice && (
-        <p className="tk-problem" role="alert">
-          {checkout.notice}
-        </p>
-      )}
+      <CheckoutNotice notice={checkout.notice} />
     </>
   );
   if (!packs.length)

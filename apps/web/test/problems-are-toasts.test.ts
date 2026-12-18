@@ -37,16 +37,7 @@ const SAY_IT = ["src/components/Toasts.tsx", "src/components/InPlace.tsx"];
  * entry counts the alert roles and the retired class names the file still holds; a number only goes down, and
  * the entry goes with its last one.
  */
-const NOT_MOVED_YET: Record<string, { alerts: number; classes: number }> = {
-  "src/components/OwnedScreen.tsx": { alerts: 1, classes: 3 },
-  "src/components/SaleConfirm.tsx": { alerts: 1, classes: 1 },
-  "src/components/checkout/CheckoutView.tsx": { alerts: 9, classes: 7 },
-  "src/components/tokens/CardCheckout.tsx": { alerts: 1, classes: 1 },
-  "src/components/tokens/MintStore.tsx": { alerts: 1, classes: 2 },
-  "src/app/globals.css": { alerts: 0, classes: 8 },
-  "src/components/checkout/checkout.css": { alerts: 0, classes: 1 },
-  "src/components/tokens/token-checkout.css": { alerts: 0, classes: 1 },
-};
+const NOT_MOVED_YET: Record<string, { alerts: number; classes: number }> = {};
 
 const name = `(?:${RETIRED.join("|")})`;
 /** `role="alert"` however it is quoted or wrapped, and a role computed by the toast's own rule. */
