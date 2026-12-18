@@ -7,6 +7,7 @@ import {
   readUnfilteredHoldings,
   readVerdicts,
 } from "@/server/tokenVerdicts";
+import brsMint from "./fixtures/brs-mint-mainnet.json";
 import { address, ana, ben } from "./helpers/tokenCreator";
 import { coinGeckoFake, MINTS } from "./support/coingeckoFake";
 
@@ -66,7 +67,7 @@ async function anaReport(due = 20_200_000n, cover?: "whole") {
   const rpc = anaRpc();
   const report = await readVerdicts(
     { wallet: ANA, due, currency: "brl", locale: "pt-BR", ...(cover ? { cover } : {}) },
-    { coingecko, rpc, now: () => RECORDED_AT },
+    { coingecko, rpc },
   );
   return { report, fake, rpc };
 }
@@ -99,9 +100,9 @@ describe("the verdicts for Ana's wallet when she owes 20.20 USDC", () => {
   it("lists every token she holds with a value, those that can pay first and the largest first", async () => {
     const { report } = await anaReport();
     expect(report.tokens.map((t) => [t.symbol, t.verdict])).toEqual([
+      ["XORA", "can-pay"],
       ["mihao", "can-pay"],
       ["SOL", "can-pay"],
-      ["XORA", "cant-pay"],
       ["TROLL", "cant-pay"],
       ["6Mv4…gQX8", "cant-pay"],
     ]);
@@ -121,23 +122,23 @@ describe("the verdicts for Ana's wallet when she owes 20.20 USDC", () => {
     });
     expect(by.SOL).toMatchObject({ mint: MINTS.sol, amount: "380000000", decimals: 9, value: "R$ 153,41" });
     expect(Number(by.SOL?.spend) / 1e9).toBeCloseTo(0.16893, 5);
-    expect(by.XORA?.reason).toBe("Its market opened 27 hours ago: too new to trust its price.");
     expect(by.TROLL?.reason).toBe("It is frozen in your wallet, so it can't be sold.");
     expect(by["6Mv4…gQX8"]).toMatchObject({ reason: "No market trades it.", value: "R$ 0,00" });
-    expect(by.XORA?.cost).toBeUndefined();
+    expect(by.TROLL?.cost).toBeUndefined();
   });
 
-  it("reads safety checks only for tokens that passed every other rule: mihao and XORA, not SOL or the frozen TROLL", async () => {
+  it("pays with XORA, whose market opened 27 hours before and which 185 wallets hold: its swap is what counts", async () => {
+    const { report } = await anaReport();
+    expect(report.tokens.find((t) => t.symbol === "XORA")).toMatchObject({
+      verdict: "can-pay",
+      reason: "Worth R$\u00a0298,15. About R$\u00a068,46 of it covers the gap.",
+    });
+  });
+
+  it("asks CoinGecko for prices and markets only, never a token's checks", async () => {
     const { fake } = await anaReport();
-    const base = "https://api.coingecko.com/api/v3/onchain/networks/solana/tokens";
-    expect(fake.asked.filter((u) => /\/(info|pools\?page=1)$/.test(u)).sort()).toEqual(
-      [
-        `${base}/${MINTS.mihao}/info`,
-        `${base}/${MINTS.mihao}/pools?page=1`,
-        `${base}/${MINTS.xora}/info`,
-        `${base}/${MINTS.xora}/pools?page=1`,
-      ].sort(),
-    );
+    expect(fake.asked.filter((u) => /\/(info|pools\?page=1)$/.test(u))).toEqual([]);
+    expect(fake.asked).toHaveLength(2);
   });
 
   it("reads her holdings with three RPC calls: SOL and both token programs", async () => {
@@ -186,35 +187,93 @@ describe("a wallet with many tokens", () => {
     const program = (params[1] as { programId: string }).programId;
     return { value: program === TOKEN ? mints.map((m) => account(m, 1_000_000_000n, 6)) : [] };
   };
-  const safetyReads: string[] = [];
   const coingecko = {
     markets: async (asked: string[]) =>
       new Map(asked.map((m) => [m, { symbol: m.slice(0, 6), priceUsd: 1, reserveUsd: 10_000_000 }])),
-    safety: async (m: string) => {
-      safetyReads.push(m);
-      return { top10Pct: 20, firstPoolAt: Date.parse("2025-01-01T00:00:00Z") };
-    },
     usdcPrice: async () => ({ usd: 1, local: 1 }),
   } as unknown as CoinGecko;
 
   it("lists 90 of them and says how many more it left out", async () => {
     const report = await readVerdicts(
       { wallet: ANA, due: 12_200_000n, currency: "usd", locale: "en-US" },
-      { coingecko, rpc, now: () => RECORDED_AT },
+      { coingecko, rpc },
     );
     expect(report.tokens).toHaveLength(90);
     expect(report.notListed).toBe(5);
   });
 
-  it("reads safety checks for the 25 most valuable and says plainly that the rest were not checked", async () => {
-    safetyReads.length = 0;
+  it("lets every one of them pay: no token waits on a check of its own", async () => {
     const report = await readVerdicts(
       { wallet: ANA, due: 12_200_000n, currency: "usd", locale: "en-US" },
-      { coingecko, rpc, now: () => RECORDED_AT },
+      { coingecko, rpc },
     );
-    expect(safetyReads).toHaveLength(25);
-    expect(report.tokens.filter((t) => t.verdict === "can-pay")).toHaveLength(25);
-    expect(report.tokens.filter((t) => t.reason.startsWith("Not checked:"))).toHaveLength(65);
+    expect(report.tokens.filter((t) => t.verdict === "can-pay")).toHaveLength(90);
+  });
+});
+
+// A Player on kasor.app, 2026-12-18: 147.94 BRS ($26.05), no USDC, a $25 Pack. BRS was refused because ten wallets hold
+// 99% of it; its trust score and its 166 holders would each have refused it next.
+describe("a wallet holding only BRS buys a $25 Pack", () => {
+  const holding = (amount = 147_940_000n, state = "initialized") => {
+    const calls: string[] = [];
+    const rpc: Rpc = async (method, params) => {
+      calls.push(method);
+      if (method === "getBalance") return { value: 20_000_000 };
+      const program = (params[1] as { programId: string }).programId;
+      return { value: program === TOKEN ? [account(MINTS.brs, amount, 6, state)] : [] };
+    };
+    return Object.assign(rpc, { calls });
+  };
+  const read = async (rpc = holding(), due = 25_000_000n) => {
+    const fake = coinGeckoFake();
+    const coingecko = createCoinGecko({ keys: { demo: "demo-key-111" }, fetch: fake.fetch });
+    const report = await readVerdicts(
+      { wallet: ANA, due, currency: "usd", locale: "en-US", mint: MINTS.brs },
+      { coingecko, rpc },
+    );
+    return { report, fake, rpc };
+  };
+
+  it("is the token mainnet recorded: ten wallets hold 99%, 166 holders, trust 44, both authorities kept", async () => {
+    const cg = createCoinGecko({ keys: { demo: "demo-key-111" }, fetch: coinGeckoFake().fetch });
+    const checks = await cg.safety(MINTS.brs);
+    expect(checks).toMatchObject({ top10Pct: 99.0223, holders: 166 });
+    expect(checks?.trustScore).toBeCloseTo(44.3, 1);
+    const mint = brsMint.result.value.data.parsed.info;
+    expect(mint.mintAuthority).toBeTruthy();
+    expect(mint.freezeAuthority).toBeTruthy();
+  });
+
+  it("offers BRS: worth $26.04, and about $25.02 of it covers the Pack", async () => {
+    const { report } = await read();
+    expect(report.tokens).toHaveLength(1);
+    expect(report.tokens[0]).toMatchObject({
+      symbol: "BRS",
+      verdict: "can-pay",
+      reason: "Worth $26.04. About $25.02 of it covers the gap.",
+    });
+  });
+
+  it("reads neither BRS's checks nor its mint to decide", async () => {
+    const { fake, rpc } = await read();
+    expect(fake.asked.filter((u) => /\/(info|pools\?page=1)$/.test(u))).toEqual([]);
+    expect(rpc.calls.sort()).toEqual(["getBalance", "getTokenAccountsByOwner", "getTokenAccountsByOwner"]);
+  });
+
+  it("is refused when her account for it is frozen, in those words", async () => {
+    const { report } = await read(holding(147_940_000n, "frozen"));
+    expect(report.tokens[0]).toMatchObject({
+      verdict: "cant-pay",
+      reason: "It is frozen in your wallet, so it can't be sold.",
+    });
+  });
+
+  it("is refused for a $2,000 seat it is worth, which would move its $63,480 pool 5.9%", async () => {
+    const { report } = await read(holding(20_000_000_000n), 2_000_000_000n);
+    expect(report.tokens[0]?.verdict).toBe("cant-pay");
+    expect(report.tokens[0]?.reason).toBe(
+      "Its largest pool holds $63,479.92. Selling about $2,118.55 of it would move the price 5.9%: too much to pay with.",
+    );
   });
 });
 

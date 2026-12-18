@@ -2,15 +2,7 @@ import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { NETWORK, NETWORKS, type Network } from "@/lib/config";
 import { localMoney, shortOf } from "@/lib/localMoney";
 import { type HeldToken, type HeldTokens, NO_PRICE_REASON } from "@/lib/tokenPack/held";
-import {
-  needsSafetyRead,
-  type SafetyCheck,
-  THRESHOLDS,
-  type VerdictInput,
-  type VerdictKind,
-  verdictFor,
-  WSOL_MINT,
-} from "@/lib/tokenVerdict";
+import { type VerdictInput, type VerdictKind, verdictFor, WSOL_MINT } from "@/lib/tokenVerdict";
 import { previewAmount } from "@/lib/walletPreview";
 import type { CoinGecko } from "./coingecko";
 import { tokenAccess } from "./tokenPack/ownership";
@@ -174,9 +166,8 @@ export async function readVerdicts(
     mint?: string;
     cover?: "gap" | "whole";
   },
-  deps: { coingecko: CoinGecko; rpc: Rpc; now?: () => number },
+  deps: { coingecko: Pick<CoinGecko, "markets" | "usdcPrice">; rpc: Rpc },
 ): Promise<VerdictsReport> {
-  const now = (deps.now ?? Date.now)();
   const [{ usdc, holdings, notListed, incomplete, solReserved }, price] = await Promise.all([
     readHoldings(request.wallet, deps.rpc, false, request.mint),
     deps.coingecko.usdcPrice(request.currency),
@@ -202,28 +193,10 @@ export async function readVerdicts(
   if (short === 0n) return { ...report, tokens: [] };
 
   const markets = await deps.coingecko.markets(holdings.map((h) => h.mint));
-  const inputs = holdings.map(
-    (h): VerdictInput => ({ ...h, market: markets.get(h.mint), gapUsd, now, money }),
-  );
+  const inputs = holdings.map((h): VerdictInput => ({ ...h, market: markets.get(h.mint), gapUsd, money }));
 
   // A requested holding can be shown even when it cannot be a swap input.
   const excluded = (input: VerdictInput) => input.decimals === 0 || input.mint === USDC;
-  const toCheck = inputs
-    .filter((input) => !excluded(input) && needsSafetyRead(input))
-    .map((input) => ({ input, valueUsd: verdictFor({ ...input, safety: "skipped" }).valueUsd }))
-    .sort((a, b) => b.valueUsd - a.valueUsd);
-  const checks = new Map<string, SafetyCheck>();
-  await Promise.all(
-    toCheck.map(async ({ input }, i) => {
-      if (i >= THRESHOLDS.maxSafetyReads) return checks.set(input.mint, "skipped");
-      try {
-        checks.set(input.mint, (await deps.coingecko.safety(input.mint)) ?? "missing");
-      } catch {
-        checks.set(input.mint, "unread");
-      }
-    }),
-  );
-
   const tokens = inputs
     .map((input) => {
       const v = excluded(input)
@@ -237,7 +210,7 @@ export async function readVerdicts(
               ? (Number(input.amount) / 10 ** input.decimals) * input.market.priceUsd
               : 0,
           }
-        : verdictFor({ ...input, safety: checks.get(input.mint) });
+        : verdictFor(input);
 
       return {
         mint: input.mint,

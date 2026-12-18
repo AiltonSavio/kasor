@@ -6,17 +6,20 @@ import coinsList from "../fixtures/coingecko/coins-list-platforms.json";
 import memeMarkets from "../fixtures/coingecko/coins-markets-solana-meme.json";
 import searchBonk from "../fixtures/coingecko/geckoterminal-search-pools-bonk.json";
 import searchPopcat from "../fixtures/coingecko/geckoterminal-search-pools-popcat.json";
+import infoBrs from "../fixtures/coingecko/geckoterminal-token-info-brs.json";
 import infoMihao from "../fixtures/coingecko/geckoterminal-token-info-mihao.json";
 import infoNone from "../fixtures/coingecko/geckoterminal-token-info-none.json";
 import infoSol from "../fixtures/coingecko/geckoterminal-token-info-sol.json";
 import infoTroll from "../fixtures/coingecko/geckoterminal-token-info-troll.json";
 import infoUsdc from "../fixtures/coingecko/geckoterminal-token-info-usdc.json";
 import infoXora from "../fixtures/coingecko/geckoterminal-token-info-xora.json";
+import poolsBrs from "../fixtures/coingecko/geckoterminal-token-pools-brs.json";
 import poolsMihao from "../fixtures/coingecko/geckoterminal-token-pools-mihao.json";
 import poolsNone from "../fixtures/coingecko/geckoterminal-token-pools-none.json";
 import poolsTroll from "../fixtures/coingecko/geckoterminal-token-pools-troll.json";
 import poolsXora from "../fixtures/coingecko/geckoterminal-token-pools-xora.json";
 import multi from "../fixtures/coingecko/geckoterminal-tokens-multi.json";
+import multiBrs from "../fixtures/coingecko/geckoterminal-tokens-multi-brs.json";
 import rateLimited from "../fixtures/coingecko/keyless-429.json";
 import refused from "../fixtures/coingecko/keyless-onchain-refused.json";
 import simplePrice from "../fixtures/coingecko/keyless-simple-price.json";
@@ -28,6 +31,8 @@ export const MINTS = {
   troll: "5UUH9RTDiSpq6HKS6bp4NdU9PNJpXRXuiw6ShBTBhgH2",
   xora: "BPNCGPfnMTSArNr6crkfCZCz2VtSq3dJeCtDqLoxpump",
   unknown: "6Mv4hEyudmHQNSsPwAsgKd2amDwumto6GMjE1iWpgQX8",
+  /** Recorded 2026-12-18: ten wallets hold 99% of it, 166 wallets in all, trust score 44. */
+  brs: "BRSxQRUaGswjLs7ewcH7uXj3r7SgmfKSSLLXyCKHZtUo",
 } as const;
 
 const INFO: Record<string, unknown> = {
@@ -36,13 +41,23 @@ const INFO: Record<string, unknown> = {
   [MINTS.mihao]: infoMihao.body,
   [MINTS.troll]: infoTroll.body,
   [MINTS.xora]: infoXora.body,
+  [MINTS.brs]: infoBrs.body,
 };
 
 const POOLS: Record<string, unknown> = {
   [MINTS.mihao]: poolsMihao.body,
   [MINTS.troll]: poolsTroll.body,
   [MINTS.xora]: poolsXora.body,
+  [MINTS.brs]: poolsBrs.body,
 };
+
+type Listed = {
+  id: string;
+  attributes: { address: string };
+  relationships: { top_pools: { data: { id: string }[] } };
+};
+const TOKENS: Listed[] = [...multi.body.data, ...multiBrs.body.data];
+const TOP_POOLS: { id: string }[] = [...multi.body.included, ...multiBrs.body.included];
 
 export type Refusal = "refused" | "rate-limited" | "down";
 const PLAN_OF: Record<string, "pro" | "demo"> = {
@@ -61,10 +76,10 @@ function answer(url: URL): Response {
   const many = /^\/onchain\/networks\/solana\/tokens\/multi\/(.+)$/.exec(path);
   if (many?.[1]) {
     const asked = new Set(many[1].split(","));
-    const data = multi.body.data.filter((t) => asked.has(t.attributes.address));
+    const data = TOKENS.filter((t) => asked.has(t.attributes.address));
     if (url.searchParams.get("include") !== "top_pools") return json({ data });
     const pools = new Set(data.flatMap((t) => t.relationships.top_pools.data.map((p) => p.id)));
-    return json({ data, included: multi.body.included.filter((p) => pools.has(p.id)) });
+    return json({ data, included: TOP_POOLS.filter((p) => pools.has(p.id)) });
   }
   const info = /^\/onchain\/networks\/solana\/tokens\/([^/]+)\/info$/.exec(path);
   if (info?.[1]) {

@@ -74,7 +74,7 @@ export function createVerdictsRoute(deps: {
           locale: usableLocale(q.get("locale")),
           cover: q.get("cover") === "whole" ? "whole" : "gap",
         },
-        { coingecko, rpc: deps.rpc, now: deps.now },
+        { coingecko, rpc: deps.rpc },
       );
       return reply(200, report);
     } catch (e) {
