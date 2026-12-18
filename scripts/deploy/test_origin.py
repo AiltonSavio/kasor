@@ -355,13 +355,38 @@ class Origin(unittest.TestCase):
         (self.old / "SITE").write_text("beta")
         receiver.link(self.root / "candidate",self.old)
         shutil.copytree(self.records,self.root / "test/records")
-        with patch.dict(os.environ,ALERT_WEBHOOK_URL="unused",TOKEN_PACK_ORIGIN="example.org"), \
+        with patch.dict(os.environ,ALERT_WEBHOOK_URL="unused",TOKEN_PACK_ORIGIN="example.org",
+                           SOCIAL_ID_SECRET="s",SOCIAL_DB_FILE="/live/social.sqlite"), \
                 patch.object(os,"chdir"),patch.object(os,"execlp"):
             receiver.serve("beta",True)
             self.assertNotIn("ALERT_WEBHOOK_URL",os.environ)
             self.assertEqual(os.environ["KASOR_MODE"],"held")
             for key in ("PURCHASE_DB_FILE","CHECKOUT_DB_FILE","REFERRAL_DB_FILE","PURCHASE_BACKUP_DIR"):
                 self.assertTrue(Path(os.environ[key]).is_relative_to(self.root / "test"))
+            self.assertNotIn("SOCIAL_DB_FILE",os.environ)
+
+    def test_pulls_are_recorded_only_by_the_enabled_beta_server_in_its_records(self):
+        cases = [("beta", True, "s", True), ("beta", False, "s", False), ("mainnet", True, "s", False),
+                 ("beta", True, "", False), ("beta", True, "  ", False)]
+        for site, enabled, secret, on in cases:
+            with patch.dict(os.environ, SOCIAL_ID_SECRET=secret, SOCIAL_DB_FILE="/elsewhere/social.sqlite"):
+                receiver.pull_record(site, enabled, self.records)
+                if on:
+                    self.assertEqual(os.environ["SOCIAL_DB_FILE"], str(self.records / "social.sqlite"))
+                    self.assertEqual(os.environ["SOCIAL_ID_SECRET"], secret)
+                else:
+                    self.assertNotIn("SOCIAL_DB_FILE", os.environ)
+                    self.assertNotIn("SOCIAL_ID_SECRET", os.environ)
+
+    def test_a_switch_snapshots_and_restores_the_pull_record_with_the_rest(self):
+        (self.records / "social.sqlite").write_text("pulls before")
+        (self.records / "social.sqlite-wal").write_text("wal before")
+        self.original = self.contents()
+        self.send()
+        (self.records / "social.sqlite").write_text("pulls written by the new release")
+        self.send("rollback")
+        self.assertEqual((self.records / "social.sqlite").read_text(), "pulls before")
+        self.assertEqual((self.records / "social.sqlite-wal").read_text(), "wal before")
 
     def test_low_space_fails_before_install(self):
         with patch.object(receiver.shutil,"disk_usage",return_value=Mock(free=0)):
@@ -400,13 +425,19 @@ class Origin(unittest.TestCase):
     def test_phases_and_held_stock(self):
         with redirect_stderr(io.StringIO()) as log:
             self.send()
-            with patch.dict(os.environ, PACK_STOCK_FILE="stock", TOKEN_PACK_ORIGIN="example.org"), \
+            pulls = dict(SOCIAL_ID_SECRET="s", SOCIAL_DB_FILE="/elsewhere/social.sqlite")
+            with patch.dict(os.environ, PACK_STOCK_FILE="stock", TOKEN_PACK_ORIGIN="example.org", **pulls), \
                     patch.object(os, "chdir"), patch.object(os, "execlp"):
                 receiver.serve("beta", False)
                 self.assertEqual(Path(os.environ["PACK_STOCK_FILE"]).parent, self.root / "held")
                 self.assertTrue((self.root / "held").is_dir())
+                self.assertNotIn("SOCIAL_DB_FILE", os.environ)
             receiver.receive("beta", f"check beta {NEW} {'1' * 36} beta")
             self.send("finish")
+            with patch.dict(os.environ, TOKEN_PACK_ORIGIN="example.org", **pulls), \
+                    patch.object(os, "chdir"), patch.object(os, "execlp"):
+                receiver.serve("beta", False)
+                self.assertEqual(os.environ["SOCIAL_DB_FILE"], str(self.records / "social.sqlite"))
             self.send("report")
         self.assertFalse((self.root / "held").exists())
         for name in "lock receive install copy_test preflight before_stop drain snapshot held_start worker_switch public enabled_local refused external_monitor".split():
