@@ -157,7 +157,7 @@ else
   printf 'sha256:%s\n' "$(sha256sum < "$DEPLOY_DIR/origin.tar.gz" | cut -d' ' -f1)" > "$DEPLOY_DIR/release"
   # After going back, the server holds deploys until one says by hand that the branch no longer holds what broke.
   hold=()
-  if [[ ${RELEASE_HOLD:-false} == true ]]; then hold=(release); fi
+  if [[ ${RELEASE_HOLD:-} =~ ^[0-9a-f-]{36}$ ]]; then hold=(release "$RELEASE_HOLD"); fi
   reply=$(remote deploy "${hold[@]}" < "$DEPLOY_DIR/release") || sent=$?
   if [[ $sent == 3 && $reply == "refused: "* ]]; then echo "::error::Not deployed: ${reply#refused: }." >&2; fi
   timeout 60 "$WRANGLER_BIN" r2 object delete "$object" --remote >/dev/null 2>&1 ||
@@ -186,6 +186,6 @@ if ! remote report; then
 fi
 echo "Worker $current / origin $commit"
 if [[ $back == true ]]; then
-  echo "The branch still holds $left, and this site now holds deploys. Push its revert or its fix, then start Deploy website by hand with the hold released."
+  echo "Left: origin $left on Worker $previous. The branch still holds it, and this site now holds deploys. Push its revert or its fix, then start Deploy website by hand with release hold $previous."
 fi
 exit "$status"

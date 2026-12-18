@@ -670,17 +670,20 @@ only waiting, which then never runs.
 **A site that is down can still go back.** The command reads the live release from the site; when the site names
 nothing it takes what the last finished run printed ("Worker … / origin …"), or the two values given by hand. A dead
 origin's own records are copied for the trial once its backups are more than half an hour old, and the kept release
-installs from the server's package store without the network.
+installs from the server's package store, asking the network only for a package the store lost; it must end with
+exactly the packages the kept release has.
 
 **Afterwards the branch still holds B, and the site holds deploys.** Every deploy of that branch is refused, with
-the withdrawn release named, until one is started by hand with the hold released. So: push the revert of B or its
-fix (that push's own deploy is refused and shows red), then
+the withdrawn release and its Worker version named, until one is started by hand naming that hold. So: push the
+revert of B or its fix (that push's own deploy is refused and shows red), then
 
 ```sh
-gh workflow run deploy.yml --ref main -f site=mainnet -f release_hold=true   # beta: --ref beta -f site=beta
+gh workflow run deploy.yml --ref main -f site=mainnet -f release_hold=<the withdrawn Worker version>   # beta: --ref beta -f site=beta
 ```
 
-Release the hold only when the branch no longer holds what broke: the server cannot tell. A revert whose build
+The go-back's last line and every refusal give that Worker version. Release the hold only when the branch no longer
+holds what broke: the server cannot tell. Running an old run again releases nothing, since it names an older hold,
+and the withdrawn commit itself stays refused. A revert whose build
 inputs equal A's switches no origin. Every record file's schema version is listed in
 `src/server/record-schemas.json`; a migration raises its number there, and `test/record-schemas.test.ts` fails
 until it does. A release that writes a new kind of row adds a migration even if no table changes, so that an older
