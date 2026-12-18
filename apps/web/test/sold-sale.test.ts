@@ -126,10 +126,9 @@ describe("soldWords: what the sold screen says she got", () => {
       },
     ],
     [
-      "a swap that cannot be confirmed: the USDC and no token amount",
+      "a swap that cannot be confirmed shows no payout amount",
       { kind: "swap-unconfirmed" },
       {
-        headline: { usdc: "11.90 USDC" },
         under:
           "The swap into PENGUIN could not be confirmed. Check your wallet; no other swap is made for this sale.",
       },

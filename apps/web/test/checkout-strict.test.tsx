@@ -123,7 +123,7 @@ it.each(["Keep", "Recover", "Sell", "Keep USDC", "Swap"] as const)(
       "Keep USDC": [keepUsdc],
       Swap: [
         ["POST", `${session}/swap-quote`, { secret: "secret" }],
-        ["POST", `${session}/swap`, { secret: "secret", signedTransaction: "DA==" }],
+        ["POST", `${session}/swap`, { secret: "secret", approvalId: "approval", signedTransaction: "DA==" }],
       ],
     };
     expect(f.requests).toEqual(expected[move]);

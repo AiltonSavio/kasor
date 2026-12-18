@@ -157,6 +157,7 @@ export const CHECKOUT_FIXTURES: Record<string, CheckoutFixture> = {
       intent: "token",
       quoted: true,
       quote: {
+        approvalId: "fixture",
         action: "swap",
         session: solSale,
         transaction: Uint8Array.of(1),

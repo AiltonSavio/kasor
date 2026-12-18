@@ -5,7 +5,7 @@ import { depositOf } from "../checkout/swapMode";
 import type { shortSwap } from "./afterSale";
 import type { AppNotice, AppState } from "./app";
 import { journeyScreen } from "./journey";
-import { CHECKING_PAYMENT, declinedHold, PACK_OPENING } from "./words";
+import { CHECKING_PAYMENT, declinedHold, PACK_OPENING, REVIEW } from "./words";
 
 export type ApprovalTerms = {
   amount: bigint;
@@ -69,7 +69,6 @@ export type CheckoutScreen =
     }
   | { kind: "kept"; card: CheckoutCard };
 
-const REVIEW = "We are checking this transaction by hand. You do not need to approve it again.";
 export function appJourney(session: AppState["session"], swapsLive: boolean) {
   return journeyScreen({ session, holdsSecret: false, swapsLive, cardHeld: true });
 }

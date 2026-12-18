@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useApprovalWait } from "@/components/useApprovalWait";
 import { sessionRefused } from "@/lib/checkout/api";
 import { cardFacts, checkoutScene } from "@/lib/checkout/look";
 import { checkoutError, offeredPacks, packListShown } from "@/lib/checkout/offer";
@@ -59,10 +60,14 @@ export function AppWindow({
     return () => clearTimeout(timer);
   }, [reviewed, run]);
   const done = () => run.done(facts.failed);
-  if (waiting)
+  const approval = useApprovalWait(
+    !state.busy && !state.quote ? state.session?.approval : undefined,
+    run.refreshApproval,
+  );
+  if (waiting || approval)
     return (
       <main className="page">
-        <p role="status">{BACK_SOON}</p>
+        <p role="status">{waiting ? BACK_SOON : approval}</p>
       </main>
     );
   return (

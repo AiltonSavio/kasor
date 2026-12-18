@@ -178,3 +178,17 @@ it("the standalone SOL demo credits the sale once and shows the token from the r
   );
   expect(await result?.json()).toMatchObject({ credited: "31000000", balance: "1031000000", deposit });
 });
+
+it.each([200, 409])("credits nothing for a sold receipt with an unresolved swap (%i)", async (status) => {
+  const session = "a".repeat(32);
+  const receipt = { state: "sold", sale: { amount: "25000000" }, swapUnverified: true };
+  const checkoutApi = checkout({
+    [`/api/checkout/sessions/${session}/claim`]: { status, body: { receipt } },
+  });
+  const demo = createDemoRoutes({ checkout: checkoutApi, app: "kasor-demo", key: KEY });
+  expect(await (await demo.handle(post("credit", { session }))).json()).toEqual({
+    state: "sold",
+    credited: "0",
+    swapUnverified: true,
+  });
+});

@@ -27,9 +27,11 @@ export function SoldRow({ row: r, tokens = {} }: { row: SoldRecord; tokens?: She
         </Link>
         {words ? (
           <>
-            <span className="yours-sub yours-got">
-              Received <ReceivedAmount received={words.headline} token={token} />
-            </span>
+            {words.headline ? (
+              <span className="yours-sub yours-got">
+                Received <ReceivedAmount received={words.headline} token={token} />
+              </span>
+            ) : null}
             {words.under ? <span className="muted yours-sub">{words.under}</span> : null}
           </>
         ) : (

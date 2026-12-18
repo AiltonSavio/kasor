@@ -74,12 +74,18 @@ async function credit(result: CheckoutResult) {
   const answer = (await res.json()) as {
     state?: string;
     credited?: string;
+    swapUnverified?: true;
     deposit?: Deposit;
     balance?: string;
     error?: string;
   };
   if (!res.ok || !answer.balance) {
     noteEl.textContent = answer.error ?? "The deposit could not be checked.";
+    return;
+  }
+  if (answer.swapUnverified) {
+    noteEl.textContent =
+      "The swap into SOL could not be confirmed. Check your wallet; no other swap is made for this sale.";
     return;
   }
   balanceEl.textContent = usd(answer.balance);

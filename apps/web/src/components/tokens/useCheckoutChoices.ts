@@ -105,6 +105,7 @@ export function useCheckoutChoices({
         (priced === undefined || (answered(worth) && (!routeAsked || answered(route))))));
   return {
     run,
+    windowEnd: price.data?.available ? price.data.expiresAt?.getTime() : undefined,
     id,
     read,
     session,

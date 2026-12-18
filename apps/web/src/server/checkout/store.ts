@@ -34,6 +34,7 @@ export type IssueContext = {
 
 /** The hash is enough to verify a signature. Reuse also needs the unsigned bytes and their terms. */
 export type IssuedSwap = {
+  approval?: { id: string; handedAt: number; required?: boolean };
   context?: IssueContext;
   offer?: { transaction: string; outAmount: string; impact: number; feeLamports: number };
   /** SHA-256 (hex) of the transaction's message. */
@@ -343,6 +344,7 @@ const pending = (
 const fromJson = <T>(v: SQLInputValue, revive: (raw: Record<string, unknown>) => T): T | null =>
   v === null || v === undefined ? null : revive(JSON.parse(String(v)) as Record<string, unknown>);
 const issuedOf = (raw: Record<string, unknown>): IssuedSwap => ({
+  ...(raw.approval ? { approval: raw.approval as IssuedSwap["approval"] } : {}),
   ...(raw.context ? { context: raw.context as IssueContext } : {}),
   ...(raw.offer ? { offer: raw.offer as IssuedSwap["offer"] } : {}),
   messageHash: String(raw.messageHash),

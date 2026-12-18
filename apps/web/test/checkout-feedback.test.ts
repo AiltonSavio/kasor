@@ -128,7 +128,14 @@ it.each([
   };
   const run = openAppCheckout({
     ...f.ports,
-    server: { ...checkoutApi, sellQuote: issue, swapQuote: issue, sendSale: refuse, sendSwap: refuse },
+    server: {
+      ...checkoutApi,
+      cancelApproval: vi.fn(),
+      sellQuote: issue,
+      swapQuote: issue,
+      sendSale: refuse,
+      sendSwap: refuse,
+    },
     cache: { ...f.ports.cache, current: () => session, put: vi.fn() },
     announce: vi.fn(),
     tell: vi.fn(),

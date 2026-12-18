@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect } from "react";
+import { useApprovalWait } from "@/components/useApprovalWait";
 import type { SellFor } from "@/lib/checkout/sellFor";
+import { STALE_APPROVAL } from "@/lib/checkout/session";
 import { CARDS } from "@/lib/routes";
 import { Button } from "../Button";
 import type { AmountToken } from "../TokenAmount";
@@ -88,7 +90,8 @@ export function useCardCheckout({
 }) {
   const router = useRouter();
   const { openConnect, wallet } = useWallet();
-  const after = useCheckoutChoices({ id: session }).card(card, finding);
+  const choicesRun = useCheckoutChoices({ id: session });
+  const after = choicesRun.card(card, finding);
   const { choices, words, sold: soldFacts } = after;
   useEffect(() => after.sync(onSold), [after, onSold]);
 
@@ -98,17 +101,20 @@ export function useCardCheckout({
     else after.moves.sell();
   };
 
+  const waiting = useApprovalWait(after.approval, choicesRun.read.refetch, choicesRun.windowEnd);
   const notice =
-    typeof words.notice === "object"
+    waiting ??
+    (typeof words.notice === "object"
       ? shortSwapNotice({
           ...words.notice,
           token: after.token && { symbol: after.token.symbol, image: after.token.image },
         })
-      : words.notice;
+      : words.notice);
   const bar: CheckoutBar | undefined =
     choices.kind !== "own"
       ? {
           ...words.bar,
+          canDecide: !waiting && words.bar.canDecide,
           notice,
           recover: after.recover,
           onKeep: () => {
@@ -131,6 +137,7 @@ export function useCardCheckout({
           image: after.token?.image,
           decimals: after.token?.decimals,
           ...words.swap,
+          paused: !!waiting || words.swap.paused,
           notice,
           on: after.moves,
         }
@@ -186,7 +193,11 @@ export function SwapPanel({ step }: { step: SwapStep }) {
           pending={busy === "quoting"}
           disabled={busy !== undefined || paused}
         >
-          {busy === "quoting" ? "Pricing the swap…" : `Get a quote into ${symbol}`}
+          {busy === "quoting"
+            ? "Pricing the swap…"
+            : notice === STALE_APPROVAL
+              ? "Get a fresh price"
+              : `Get a quote into ${symbol}`}
         </Button>
       )}
       <Button

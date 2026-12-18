@@ -142,7 +142,9 @@ it("uses the paid wallet and frozen token, and records the same receipt amount a
   const q = ok(await t.quote(id));
   expect(t.build).toHaveBeenCalledWith({ wallet: t.wallet, card: CARD, mint: FROG });
   expect(q).toMatchObject({ solNeedLamports: 900000, quote: { minOut: "40" } });
-  const sent = ok(await t.sessions.sendSale(await t.read(id), await signAs(t.ana, q.transaction)));
+  const sent = ok(
+    await t.sessions.sendSale(await t.read(id), await signAs(t.ana, q.transaction), q.approvalId),
+  );
   expect(sent.code).toBe("SALE_SENT");
   expect(await t.call(id, "sold", { signature: SALE_1 })).toMatchObject({
     status: 409,
@@ -168,13 +170,18 @@ it.each(["", "token"])("sells for USDC without recording a swap (%s)", async (to
   const q = await t.call(id, "sell-quote", { sellFor: "usdc" });
   expect(q).toMatchObject({ status: 200, quote: { minOut: "31000000" } });
   expect(t.build).toHaveBeenCalledWith({ wallet: t.wallet, card: CARD, mint: USDC });
-  const sent = await t.call(id, "sell", { signedTransaction: await signAs(t.ana, q.transaction) });
+  const sent = await t.call(id, "sell", {
+    approvalId: q.approvalId,
+    signedTransaction: await signAs(t.ana, q.transaction),
+  });
   expect(sent.status).toBe(202);
   t.land(sent.session.salePending, "sale");
   expect((await t.read(id)).s).toMatchObject({ ended: "sold", swap: null, saleAmount: SALE_USDC });
   if (!token) return;
   const swap = ok(await t.sessions.swapQuote(await t.read(id)));
-  const sentSwap = ok(await t.sessions.sendSwap(await t.read(id), await signAs(t.ana, swap.transaction)));
+  const sentSwap = ok(
+    await t.sessions.sendSwap(await t.read(id), await signAs(t.ana, swap.transaction), swap.approvalId),
+  );
   const loaded = await t.read(id);
   const sig = loaded.s.pendingSwap?.signature ?? expect.fail("missing swap");
   expect(sentSwap.session).toMatchObject({ swapPending: sig });
@@ -188,9 +195,13 @@ it("refuses to quote spent proceeds", async () => {
   const id = await t.paid();
   ok(await t.quote(id));
   await t.sold(id);
-  expect((await t.call(id, "swap-quote")).status).toBe(200);
+  const issued = await t.call(id, "swap-quote");
+  expect(issued.status).toBe(200);
   t.funds.usdc = 0n;
-  expect(await t.call(id, "swap-quote")).toMatchObject({ status: 409, code: "SALE_FUNDS_SHORT" });
+  expect(await t.call(id, "swap-quote", { approvalId: issued.approvalId })).toMatchObject({
+    status: 409,
+    code: "SALE_FUNDS_SHORT",
+  });
 });
 
 it("shows a landed but unverified conversion after reload", async () => {
@@ -198,7 +209,10 @@ it("shows a landed but unverified conversion after reload", async () => {
   const id = await t.paid();
   await t.sold(id);
   const q = await t.call(id, "swap-quote");
-  const sent = await t.call(id, "swap", { signedTransaction: await signAs(t.ana, q.transaction) });
+  const sent = await t.call(id, "swap", {
+    approvalId: q.approvalId,
+    signedTransaction: await signAs(t.ana, q.transaction),
+  });
   const sig = sent.session.swapPending;
   t.land(sig, "swap");
   (t.swaps.get(sig) ?? expect.fail()).received = 1n;
@@ -217,9 +231,14 @@ it("refuses an unpaid session, another App's key, a different signer and a chang
     status: 400,
     code: "NOT_SIGNED",
   });
-  expect((await t.call(id, "sell-quote")).transaction).toBe(q.transaction);
+  expect((await t.call(id, "sell-quote", { approvalId: q.approvalId })).transaction).toBe(q.transaction);
   (t.w.purchases.get(id) ?? expect.fail()).wallet = ben.address;
-  expect(await t.call(id, "sell", { signedTransaction: await signAs(t.ana, q.transaction) })).toMatchObject({
+  expect(
+    await t.call(id, "sell", {
+      approvalId: q.approvalId,
+      signedTransaction: await signAs(t.ana, q.transaction),
+    }),
+  ).toMatchObject({
     status: 409,
     code: "CONTEXT_CHANGED",
   });
@@ -232,7 +251,9 @@ it("refuses new business but reconciles a sent sale after deregistration", async
   const t = await setup();
   const id = await t.paid();
   const q = ok(await t.quote(id));
-  const sent = ok(await t.sessions.sendSale(await t.read(id), await signAs(t.ana, q.transaction)));
+  const sent = ok(
+    await t.sessions.sendSale(await t.read(id), await signAs(t.ana, q.transaction), q.approvalId),
+  );
   t.registry.length = 0;
   expect(await t.call(id, "sell-quote")).toMatchObject({ status: 403, code: "APP_REVOKED" });
   t.land(sent.session.salePending ?? expect.fail("missing sale"), "both");
@@ -241,7 +262,7 @@ it("refuses new business but reconciles a sent sale after deregistration", async
 });
 
 it.each(["public", "app"])(
-  "reuses live %s issues across concurrent asks and restart and checks SOL",
+  "protects live %s issues across concurrent asks and restart and checks SOL",
   async (kind) => {
     const t = await setup();
     const id =
@@ -259,10 +280,19 @@ it.each(["public", "app"])(
     const before = t.build.mock.calls.length;
     const [a, b] = await Promise.all([t.quote(id), t.quote(id)]);
     const q = ok(a);
-    expect(ok(b).transaction).toBe(q.transaction);
+    if (kind === "public") expect(b).toMatchObject({ code: "APPROVAL_PENDING" });
+    else expect(ok(b).transaction).toBe(q.transaction);
     t.w.now += 10000;
     const restarted = createCheckoutSessions(t.deps);
-    expect(ok(await restarted.sellQuote(await current(restarted, id)))).toMatchObject({
+    expect(
+      ok(
+        await restarted.sellQuote(
+          await current(restarted, id),
+          false,
+          kind === "public" ? q.approvalId : ok(b).approvalId,
+        ),
+      ),
+    ).toMatchObject({
       transaction: q.transaction,
       quote: { validForSecs: 50 },
     });
@@ -277,8 +307,10 @@ it.each(["height", "minute", "buyback"])("invalidates after expiry by %s", async
   const q = ok(await t.quote(id));
   if (reason === "height") t.w.height += 151n;
   else t.w.now += reason === "minute" ? 60000 : 10000;
-  expect(await t.sessions.sendSale(await t.read(id), await signAs(t.ana, q.transaction))).toMatchObject({
-    code: "SWAP_EXPIRED",
+  expect(
+    await t.sessions.sendSale(await t.read(id), await signAs(t.ana, q.transaction), q.approvalId),
+  ).toMatchObject({
+    code: "APPROVAL_EXPIRED",
   });
   expect(t.deps.store.get(id)?.issuedSwap).toBeNull();
   expect(ok(await t.quote(id)).transaction).not.toBe(q.transaction);
@@ -293,7 +325,9 @@ it("charges only upstream builds across the App's sessions, including failed bui
   for (let i = 1; i < APP_BUILDS; i++)
     expect((await t.call(await t.paid("", await another()), "sell-quote")).code).toBe("NOT_ENOUGH_SOL");
   t.funds.sol = 900000;
-  expect((await t.call(id, "sell-quote")).transaction).toBe(first.transaction);
+  expect((await t.call(id, "sell-quote", { approvalId: first.approvalId })).transaction).toBe(
+    first.transaction,
+  );
   const last = await t.paid("", await another());
   expect(await t.call(last, "sell-quote")).toMatchObject({ status: 429, code: "APP_ISSUE_LIMIT" });
   expect(t.build).toHaveBeenCalledTimes(APP_BUILDS);
@@ -325,14 +359,14 @@ it("keeps the same live swap through a transient read failure but discards it wh
   chain.blockHeight = async () => {
     throw Error("offline");
   };
-  expect(await t.call(id, "swap", { signedTransaction })).toMatchObject({
+  expect(await t.call(id, "swap", { approvalId: q.approvalId, signedTransaction })).toMatchObject({
     status: 503,
     code: "CHAIN_UNREACHABLE",
   });
   chain.blockHeight = height;
-  expect((await quote()).transaction).toBe(q.transaction);
+  expect((await t.call(id, "swap-quote", { approvalId: q.approvalId })).transaction).toBe(q.transaction);
   t.funds.sol = 1;
-  expect(await t.call(id, "swap", { signedTransaction })).toMatchObject({
+  expect(await t.call(id, "swap", { approvalId: q.approvalId, signedTransaction })).toMatchObject({
     status: 409,
     code: "NOT_ENOUGH_SOL",
     solNeedLamports: 900000,
@@ -341,16 +375,20 @@ it("keeps the same live swap through a transient read failure but discards it wh
   expect((await quote()).transaction).not.toBe(q.transaction);
 });
 
-it("replaces a quote in its last block and reuses the new transaction", async () => {
+it("protects the last valid block and replaces the issue after it expires", async () => {
   const t = await setup();
   const id = await t.paid();
   const q = ok(await t.quote(id));
   t.w.height = BigInt(q.quote.validUntil);
+  expect(ok(await t.quote(id)).transaction).not.toBe(q.transaction);
+  t.w.height++;
   const fresh = ok(await t.quote(id));
   expect(fresh.transaction).not.toBe(q.transaction);
   expect(fresh.quote.validForSecs).toBeGreaterThanOrEqual(20);
   t.w.height++;
-  expect(ok(await t.quote(id)).transaction).toBe(fresh.transaction);
+  expect(ok(await t.sessions.sellQuote(await t.read(id), false, fresh.approvalId)).transaction).toBe(
+    fresh.transaction,
+  );
 });
 
 it("refuses changed sale terms after approval even when the wallet stays the same", async () => {
@@ -359,7 +397,12 @@ it("refuses changed sale terms after approval even when the wallet stays the sam
   const q = ok(await t.quote(id));
   const p = t.w.purchases.get(id) ?? expect.fail();
   t.w.purchases.set(id, { ...p, card: { ...delivered, address: FROG } });
-  expect(await t.call(id, "sell", { signedTransaction: await signAs(t.ana, q.transaction) })).toMatchObject({
+  expect(
+    await t.call(id, "sell", {
+      approvalId: q.approvalId,
+      signedTransaction: await signAs(t.ana, q.transaction),
+    }),
+  ).toMatchObject({
     status: 409,
     code: "CONTEXT_CHANGED",
   });
@@ -385,8 +428,10 @@ it("rejects another session's signed message without invalidating the intended o
     status: 400,
     code: "SALE_NOT_ISSUED",
   });
-  expect(ok(await t.quote(next)).transaction).toBe(other.transaction);
-  expect(await t.call(first, "sell", { signedTransaction })).toMatchObject({
+  expect(ok(await t.sessions.sellQuote(await t.read(next), false, other.approvalId)).transaction).toBe(
+    other.transaction,
+  );
+  expect(await t.call(first, "sell", { approvalId: q.approvalId, signedTransaction })).toMatchObject({
     status: 202,
     code: "SALE_SENT",
   });
@@ -399,12 +444,16 @@ it("reports the actual sale destination on repeat and accepts no token choice fr
   expect(q).toMatchObject({ status: 200, sellFor: "token" });
   expect(t.build).toHaveBeenCalledWith({ wallet: t.wallet, card: CARD, mint: FROG });
   t.w.now += 30000;
+  await t.call(id, "cancel-approval", { approvalId: q.approvalId });
   const cash = await t.call(id, "sell-quote", { sellFor: "usdc" });
   expect(cash.sellFor).toBe("usdc");
   expect(cash.transaction).not.toBe(q.transaction);
-  expect((await t.call(id, "sell-quote", { sellFor: "usdc" })).transaction).toBe(cash.transaction);
+  expect((await t.call(id, "sell-quote", { sellFor: "usdc", approvalId: cash.approvalId })).transaction).toBe(
+    cash.transaction,
+  );
   // The first build leaves the rolling minute while the cash offer is still live.
   t.w.now += 30000;
+  await t.call(id, "cancel-approval", { approvalId: cash.approvalId });
   const token = await t.call(id, "sell-quote");
   expect(token.sellFor).toBe("token");
   expect(token.transaction).not.toBe(cash.transaction);
@@ -461,11 +510,17 @@ it.each(["NO_SWAP", "SALE_SWAP_UNFIT", "NOT_ENOUGH_SOL"])(
 it("charges choice changes against the wallet limit before the App limit", async () => {
   const t = await setup();
   const id = await t.paid();
-  for (const sellFor of ["token", "usdc"])
-    expect((await t.call(id, "sell-quote", { sellFor })).sellFor).toBe(sellFor);
+  for (const sellFor of ["token", "usdc"]) {
+    const q = await t.call(id, "sell-quote", { sellFor });
+    expect(q.sellFor).toBe(sellFor);
+    expect((await t.call(id, "sell-quote", { sellFor, approvalId: q.approvalId })).transaction).toBe(
+      q.transaction,
+    );
+    await t.call(id, "cancel-approval", { approvalId: q.approvalId });
+  }
   for (let i = 0; i < 20; i++)
     expect(await t.call(id, "sell-quote")).toMatchObject({ status: 429, code: "WALLET_ISSUE_LIMIT" });
-  expect((await t.call(id, "sell-quote", { sellFor: "usdc" })).status).toBe(200);
+  expect((await t.call(id, "sell-quote", { sellFor: "usdc" })).status).toBe(429);
   for (let i = WALLET_BUILDS; i < APP_BUILDS; i++)
     expect((await t.call(await t.paid("", await another()), "sell-quote")).status).toBe(200);
   expect(await t.call(await t.paid("", await another()), "sell-quote")).toMatchObject({
@@ -504,6 +559,19 @@ it.each(["height", "minute", "buyback"])(
     const id = await t.paid();
     if (clock === "buyback") t.funds.life = 30;
     const first = ok(await t.quote(id));
+    // An App can reuse unexpired bytes, including an issue written before approval IDs.
+    const unclaimed = () => {
+      const row = t.deps.store.get(id) ?? expect.fail();
+      const issue = row.issuedSwap ?? expect.fail();
+      expect(
+        t.deps.store.issueSaleSwap(
+          row,
+          { ...issue, sale: issue.sale ?? expect.fail(), approval: undefined },
+          t.w.now,
+        ),
+      ).toBe(true);
+    };
+    unclaimed();
     if (clock === "height") t.w.height += 100n;
     else t.w.now += clock === "minute" ? 40000 : 10000;
     expect(ok(await t.quote(id))).toMatchObject({
@@ -525,7 +593,9 @@ it("gives a devnet App identical complete receipts and claim timing for reported
   const issued = await t.paid();
   const reported = await t.paid();
   const q = ok(await t.quote(issued));
-  const send = ok(await t.sessions.sendSale(await t.read(issued), await signAs(t.ana, q.transaction)));
+  const send = ok(
+    await t.sessions.sendSale(await t.read(issued), await signAs(t.ana, q.transaction), q.approvalId),
+  );
   const sig = send.session.salePending ?? expect.fail();
   t.land(sig, "sale");
   await t.sold(reported);
@@ -559,7 +629,7 @@ it("gives a devnet App identical complete receipts and claim timing for reported
   expect(await pair()).toMatchObject({ claimedAt: t.w.now });
 });
 
-it("honors the last choice while a different sale is still building", async () => {
+it("serializes competing App choices and accepts only the latest approval", async () => {
   const t = await setup();
   const id = await t.paid();
   const first = ok(await t.quote(id));
@@ -585,7 +655,17 @@ it("honors the last choice while a different sale is still building", async () =
   await new Promise<void>((resolve) => setImmediate(resolve));
   release();
   const latest = ok(await token);
-  expect(ok(await cash).transaction).not.toBe(first.transaction);
+  const replaced = ok(await cash);
+  expect(
+    await t.sessions.sendSale(
+      await t.read(id),
+      await signAs(t.ana, replaced.transaction),
+      replaced.approvalId,
+    ),
+  ).toMatchObject({ code: "APPROVAL_EXPIRED" });
+  expect(
+    await t.sessions.sendSale(await t.read(id), await signAs(t.ana, latest.transaction), latest.approvalId),
+  ).toMatchObject({ code: "SALE_SENT" });
   expect(latest.transaction).not.toBe(first.transaction);
   expect(t.deps.store.get(id)?.issuedSwap?.offer?.transaction).toBe(latest.transaction);
 });
@@ -625,7 +705,10 @@ it("matches /sold and claim for an explicit USDC sale with a devnet App deposit 
   const reported = await t.paid();
   const choice = { sellFor: "usdc" };
   const q = await t.call(issued, "sell-quote", choice);
-  const sent = await t.call(issued, "sell", { signedTransaction: await signAs(t.ana, q.transaction) });
+  const sent = await t.call(issued, "sell", {
+    approvalId: q.approvalId,
+    signedTransaction: await signAs(t.ana, q.transaction),
+  });
   const sig = sent.session.salePending;
   t.land(sig, "sale");
   t.w.sales.set(
@@ -649,11 +732,12 @@ it("matches /sold and claim for an explicit USDC sale with a devnet App deposit 
     expect(await t.call(id, "claim", {}, KEY)).toMatchObject({ status: 409, code: "SWAP_PENDING" });
 });
 
-it("charges concurrent asks once when a revision changes during the build and both reuse the retry", async () => {
+it("charges concurrent asks once and gives only one press the retried build", async () => {
   const t = await setup();
   const id = await t.paid();
   const ask = (usdc: boolean) => t.call(id, "sell-quote", { sellFor: usdc ? "usdc" : "token" });
   expect((await ask(false)).status).toBe(200);
+  t.w.height += 151n;
   const swaps = t.deps.swaps ?? expect.fail();
   const issue = swaps.issueSale ?? expect.fail();
   vi.spyOn(swaps, "issueSale").mockImplementationOnce(async (input) => {
@@ -664,11 +748,15 @@ it("charges concurrent asks once when a revision changes during the build and bo
   const [a, b] = await Promise.all([ask(true), ask(true)]);
   expect(a.status).toBe(200);
   expect(b.transaction).toBe(a.transaction);
+  await t.call(id, "cancel-approval", { approvalId: b.approvalId });
   expect(t.build).toHaveBeenCalledTimes(3);
   expect(await ask(false)).toMatchObject({ status: 429, code: "WALLET_ISSUE_LIMIT" });
   t.w.now += 60000;
-  expect((await ask(false)).status).toBe(200);
-  expect((await ask(true)).status).toBe(200);
+  for (const cash of [false, true]) {
+    const q = await ask(cash);
+    expect(q.status).toBe(200);
+    await t.call(id, "cancel-approval", { approvalId: q.approvalId });
+  }
   expect(await ask(false)).toMatchObject({ status: 429, code: "WALLET_ISSUE_LIMIT" });
   expect(t.build).toHaveBeenCalledTimes(5);
 });
@@ -712,6 +800,9 @@ it("logs a live swap replacement once, after writing it", async () => {
   t.w.now += 41_000;
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
+    const row = t.deps.store.get(id) ?? expect.fail();
+    const issue = row.issuedSwap ?? expect.fail();
+    expect(t.deps.store.issueSwap(row, { ...issue, approval: undefined }, t.w.now)).toBe(true);
     const next = await t.call(id, "swap-quote");
     expect(next.status).toBe(200);
     expect(next.transaction).not.toBe(q.transaction);
@@ -736,7 +827,7 @@ it.each(["sol", "context", "expiry", "failed attempt"] as const)(
     const id = await t.paid();
     const q = await t.call(id, "sell-quote");
     const signedTransaction = await signAs(t.ana, q.transaction);
-    const submit = () => t.call(id, "sell", { signedTransaction });
+    const submit = () => t.call(id, "sell", { approvalId: q.approvalId, signedTransaction });
     if (why === "sol") {
       t.funds.sol = 0;
       expect((await submit()).code).toBe("NOT_ENOUGH_SOL");
@@ -748,7 +839,7 @@ it.each(["sol", "context", "expiry", "failed attempt"] as const)(
       t.w.purchases.set(id, purchase);
     } else if (why === "expiry") {
       t.w.now += 60_000;
-      expect((await submit()).code).toBe("SWAP_EXPIRED");
+      expect((await submit()).code).toBe("APPROVAL_EXPIRED");
     } else {
       const sent = await submit();
       expect(sent.code).toBe("SALE_SENT");
@@ -756,6 +847,193 @@ it.each(["sol", "context", "expiry", "failed attempt"] as const)(
       await t.read(id);
     }
     expect(t.deps.store.get(id)?.issuedSwap).toBeNull();
-    expect(await submit()).toMatchObject({ status: 400, code: "SALE_NOT_ISSUED" });
+    expect(await submit()).toMatchObject({ status: 409, code: "APPROVAL_EXPIRED" });
+  },
+);
+
+it("does not let a cancelled press submit or cancel its replacement", async () => {
+  const t = await setup();
+  const id = await t.paid();
+  const first = await t.call(id, "sell-quote");
+  const old = { approvalId: first.approvalId };
+  await t.call(id, "cancel-approval", old);
+  const next = await t.call(id, "sell-quote");
+  expect(next.transaction).not.toBe(first.transaction);
+  await t.call(id, "cancel-approval", old);
+  expect(
+    await t.call(id, "sell", { ...old, signedTransaction: await signAs(t.ana, first.transaction) }),
+  ).toMatchObject({ code: "APPROVAL_EXPIRED" });
+  expect(
+    await t.call(id, "sell", {
+      approvalId: next.approvalId,
+      signedTransaction: await signAs(t.ana, next.transaction),
+    }),
+  ).toMatchObject({ code: "SALE_SENT" });
+  expect(t.send).toHaveBeenCalledTimes(1);
+});
+
+it("expires an unanswered sale before a new press without replacing a live approval", async () => {
+  const t = await setup();
+  const id = await t.paid();
+  const first = await t.call(id, "sell-quote");
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    t.w.now += 60_000;
+    const next = await t.call(id, "sell-quote");
+    expect(next.status).toBe(200);
+    expect(next.approvalId).not.toBe(first.approvalId);
+    expect(next.transaction).not.toBe(first.transaction);
+    expect(warn).not.toHaveBeenCalled();
+    expect(
+      await t.call(id, "sell", {
+        approvalId: first.approvalId,
+        signedTransaction: await signAs(t.ana, first.transaction),
+      }),
+    ).toMatchObject({ code: "APPROVAL_EXPIRED" });
+    expect(JSON.parse(warn.mock.calls[0][0])).toMatchObject({
+      msg: "checkout-message-mismatch",
+      session: id,
+    });
+    expect(
+      await t.call(id, "sell", {
+        approvalId: next.approvalId,
+        signedTransaction: await signAs(t.ana, next.transaction),
+      }),
+    ).toMatchObject({ code: "SALE_SENT" });
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it("an App quote cannot reserve the Card against another choice or Keep", async () => {
+  const t = await setup();
+  const id = await t.paid();
+  const a = await t.call(id, "sell-quote");
+  const b = await t.call(id, "sell-quote", { sellFor: "usdc" });
+  expect(b.status).toBe(200);
+  expect(
+    await t.call(id, "sell", {
+      approvalId: a.approvalId,
+      signedTransaction: await signAs(t.ana, a.transaction),
+    }),
+  ).toMatchObject({ code: "APPROVAL_EXPIRED" });
+  expect((await t.call(id, "keep")).status).toBe(200);
+});
+it("resends exactly the recorded bytes once on the first read after a crash before broadcast", async () => {
+  const t = await setup();
+  const id = await t.paid();
+  const q = await t.call(id, "sell-quote");
+  const signedTransaction = await signAs(t.ana, q.transaction);
+  t.send.mockImplementationOnce(() => {
+    throw Error("crash before broadcast");
+  });
+  await expect(t.sessions.sendSale(await t.read(id), signedTransaction, q.approvalId)).rejects.toThrow(
+    "crash before broadcast",
+  );
+  expect(t.deps.store.get(id)?.pendingSwap?.bytes).toBe(signedTransaction);
+  t.send.mockClear();
+  await current(createCheckoutSessions(t.deps), id);
+  expect(t.send).toHaveBeenCalledTimes(1);
+  expect(t.send).toHaveBeenCalledWith(Buffer.from(signedTransaction, "base64"));
+});
+
+it.each([true, false])(
+  "holds a pending swap but claims an unresolved swap (rehearsal %s)",
+  async (rehearsal) => {
+    const t = await setup();
+    const id = await t.paid();
+    await t.sold(id);
+    if (!rehearsal) t.deps.store.resolveRehearsal((await t.read(id)).s, undefined, t.w.now);
+    const q = await t.call(id, "swap-quote");
+    const sent = await t.call(id, "swap", {
+      approvalId: q.approvalId,
+      signedTransaction: await signAs(t.ana, q.transaction),
+    });
+    const sig = sent.session.swapPending;
+    expect(await t.call(id, "claim", {}, KEY)).toMatchObject({ status: 409, code: "SWAP_PENDING" });
+    expect(t.deps.store.get(id)).toMatchObject({ claimedAt: null });
+    t.land(sig, "swap");
+    (t.swaps.get(sig) ?? expect.fail()).received = 1n;
+    const claim = await t.call(id, "claim", {}, KEY);
+    expect(claim).toMatchObject({
+      status: 200,
+      receipt: { state: "sold", swapUnverified: true, swap: null },
+    });
+    expect(claim.receipt.deposit).toBeUndefined();
+    expect(claim.receipt.rehearsalPending).toBeUndefined();
+    expect(await t.call(id, "claim", {}, KEY)).toMatchObject({
+      code: "ALREADY_CLAIMED",
+      receipt: { swapUnverified: true },
+    });
+  },
+);
+
+it("defers the devnet rehearsal during a real pending or unverified swap", async () => {
+  const t = await setup();
+  const id = await t.paid();
+  await t.sold(id);
+  const q = await t.call(id, "swap-quote");
+  const sent = await t.call(id, "swap", {
+    approvalId: q.approvalId,
+    signedTransaction: await signAs(t.ana, q.transaction),
+  });
+  const sig = sent.session.swapPending;
+  t.deps.depositQuote = vi.fn(() => undefined);
+  await t.read(id);
+  t.land(sig, "swap");
+  (t.swaps.get(sig) ?? expect.fail()).received = 1n;
+  expect((await t.read(id)).s.unverifiedSwap).toBeTruthy();
+  expect(t.deps.depositQuote).not.toHaveBeenCalled();
+});
+
+it("accepts Ana's genuine App sale after Ben reports a never-landed signature with only her session id", async () => {
+  const t = await setup();
+  const id = await t.paid();
+  const ben = "6".repeat(88);
+  expect(await t.call(id, "sold", { signature: ben })).toMatchObject({ status: 202 });
+  expect(t.deps.store.get(id)?.pendingSale?.signature).toBe(ben);
+  t.w.sales.set(
+    SALE_1,
+    sale({ signers: [t.wallet, CC_PAYER], usdcChange: { [t.wallet]: SALE_USDC, [CC_PAYER]: -SALE_USDC } }),
+  );
+  expect(await t.call(id, "sold", { signature: SALE_1 })).toMatchObject({
+    status: 200,
+    session: { state: "sold", sale: { signature: SALE_1 } },
+  });
+  expect(t.deps.store.get(id)).toMatchObject({ pendingSale: null, saleSignature: SALE_1 });
+});
+
+it.each(["cancel", "context"])("leaves the App issue alone during a reported sale (%s)", async (action) => {
+  const t = await setup();
+  const id = await t.paid();
+  const { approvalId } = ok(await t.quote(id));
+  expect(await t.call(id, "sold", { signature: SALE_1 })).toMatchObject({ status: 202 });
+  if (action === "cancel") await t.call(id, "cancel-approval", { approvalId });
+  else {
+    t.w.purchases.set(
+      id,
+      purchase({ wallet: await another(), payment: "paid", card: delivered, delivered: true }),
+    );
+    await t.quote(id);
+  }
+  expect(t.deps.store.get(id)?.issuedSwap?.approval?.id).toBe(approvalId);
+});
+
+it.each(["reserve", "bind", "continue"])(
+  "protects the pending sale if the purchase disappears before %s",
+  async (action) => {
+    const t = await setup();
+    const id = await t.paid();
+    expect(await t.call(id, "sold", { signature: SALE_1 })).toMatchObject({ status: 202 });
+    t.w.purchases.delete(id);
+    t.w.purchases.set("new", purchase({ wallet: t.wallet }));
+    const result =
+      action === "reserve"
+        ? await t.sessions.beforeReserve(id, "pokemon_25", t.wallet)
+        : action === "bind"
+          ? await t.sessions.bindPurchase(id, "new", true, "pokemon_25")
+          : await t.sessions.continueInto(id, await t.paid());
+    expect(result).toMatchObject({ code: "SALE_PENDING" });
+    expect(t.deps.store.get(id)).toMatchObject({ purchaseId: id, ended: null });
   },
 );

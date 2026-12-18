@@ -250,3 +250,9 @@ it("explains held checkout retries in both partner guides", () => {
     expect(doc).toContain("ORIGIN_UNREACHABLE");
   }
 });
+
+it("warns against crediting an unresolved swap and checks before using the sale", () => {
+  expect(checkoutGuideMarkdown(SITE)).toContain("Do not credit a receipt with `swapUnverified: true`");
+  expect(serverCode(SITE)).toMatch(/if \(body\.receipt\.swapUnverified\)\s*return \{ credited: "0"[^}]*\}/);
+  expect(serverCode(SITE)).not.toContain("are in wallet");
+});

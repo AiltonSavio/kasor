@@ -5,7 +5,10 @@ import type { CheckoutPorts } from "./ports";
 export function issueExpired(error: unknown) {
   return (
     error instanceof CheckoutRefused &&
-    (error.code === "SWAP_EXPIRED" || error.code === "SALE_NOT_ISSUED" || error.code === "SWAP_NOT_ISSUED")
+    (error.code === "APPROVAL_EXPIRED" ||
+      error.code === "SWAP_EXPIRED" ||
+      error.code === "SALE_NOT_ISSUED" ||
+      error.code === "SWAP_NOT_ISSUED")
   );
 }
 
@@ -74,10 +77,22 @@ export async function submitIssued<S extends Session>(
   transaction: Uint8Array,
   active: () => boolean,
   send: (signed: Uint8Array) => Promise<S>,
+  cancel: () => Promise<void>,
 ) {
-  if (!active()) return;
-  const signed = await wallet.sign(transaction);
+  // Once submission begins, only reconciliation can decide the attempt.
+  let signed: Uint8Array;
+  if (!active()) {
+    await cancel().catch(() => undefined);
+    return;
+  }
+  try {
+    signed = await wallet.sign(transaction);
+  } catch (error) {
+    await cancel().catch(() => undefined);
+    throw error;
+  }
   if (active()) return send(signed);
+  await cancel().catch(() => undefined);
 }
 
 /** A plain sale may be submitted only once Kasor is following that exact signature. */

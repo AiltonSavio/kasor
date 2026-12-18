@@ -3,6 +3,7 @@
 import { type CheckoutResult, type Deposit, openPackCheckout, readCheckoutReturn } from "@kasor/checkout";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { DEMO_DEFAULTS, type DemoSwitches, readSwitches } from "@/lib/checkout/demoLook";
+import { unresolvedSwapWords } from "@/lib/checkout/soldSale";
 import { formatUsdc, soldUsdc } from "@/lib/money";
 import { CHECKOUT_DEMO, DEVELOPERS_CHECKOUT } from "@/lib/routes";
 import { SOL, TokenAmount } from "../TokenAmount";
@@ -34,6 +35,7 @@ const post = async (path: string, body: unknown) => {
       session?: string;
       error?: string;
       credited?: string;
+      swapUnverified?: true;
       state?: string;
       deposit?: Deposit;
     },
@@ -74,6 +76,10 @@ export function CheckoutDemo() {
       const answer = await post("credit", { session: result.session });
       if (!answer.ok || answer.body.credited === undefined) {
         setNote(answer.body.error ?? "The deposit could not be checked.");
+        return;
+      }
+      if (answer.body.swapUnverified) {
+        setNote(unresolvedSwapWords("SOL"));
         return;
       }
       const credited = BigInt(answer.body.credited);

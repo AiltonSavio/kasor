@@ -117,10 +117,11 @@ async function kasorCredit(result) {
     {},
   );
   if (!ok) return { credited: "0", code: body.code };
-  const { reference, wallet, sale } = body.receipt;
-  // sale.amount USDC base units are in wallet: ask the
-  // player named by reference to deposit them.
-  return { credited: sale.amount, reference, wallet };
+  if (body.receipt.swapUnverified)
+    return { credited: "0", swapUnverified: true };
+  const { reference, wallet, sale, deposit } = body.receipt;
+  // Ask for a deposit. Credit only what your app receives.
+  return { credited: "0", reference, wallet, sale, deposit };
 }`;
 
 const values = (field: keyof typeof LOOK_VALUES) => LOOK_VALUES[field].map((v) => `\`"${v}"\``).join(", ");
@@ -194,7 +195,7 @@ Try it first: ${site}${CHECKOUT_DEMO} is a pretend perps app with the button. Co
 3. Kasor's window opens in your colours: a popup with a mouse, the whole page on a phone. Ana pays $25, pulls a Card that sells for $32.30 and presses "Sell and deposit $32.30".
 4. The window hands your page \`{ status: "sold", session, amount: "32300000" }\`. That is a hint, not proof.
 5. Your server claims the session with its key. The claim answers once, with a receipt of the sale Kasor read from the chain: the wallet, the pack's payment, the Card, the amount and the signature.
-6. The 32.30 USDC is in Ana's wallet, not yours. Ask her for your usual deposit, suggesting the receipt's amount, and credit only what your deposit brings.
+6. In this example Ana keeps the 32.30 USDC without swapping it. Ask her for your usual deposit, suggesting the receipt's amount, and credit only what your deposit brings.
 
 ## 1. Get an app id and a key
 
@@ -251,13 +252,13 @@ Call \`openPackCheckout\` from the click itself: a popup opened later is blocked
 
 ## 4. Your server's two routes
 
-The page above calls two routes of your own server. One opens a session with your key; the other checks a result by claiming its session, and credits only what the claim shows. Mount the two functions below as \`POST /api/kasor-session\` (answers \`{ id }\` for your signed-in player) and \`POST /api/kasor-credit\` (takes the result as its JSON body) in whatever framework your server uses; keep your key in its environment, never in the page:
+The page above calls two routes of your own server. One opens a session with your key; the other checks a result by claiming its session, and tells your app when to ask for a deposit. Mount the two functions below as \`POST /api/kasor-session\` (answers \`{ id }\` for your signed-in player) and \`POST /api/kasor-credit\` (takes the result as its JSON body) in whatever framework your server uses; keep your key in its environment, never in the page:
 
 \`\`\`ts
 ${serverCode(site)}
 \`\`\`
 
-A refusal's body carries \`code\` and \`error\`, and a claim refused with \`NOT_SOLD\` or \`ALREADY_CLAIMED\` carries the \`receipt\` too. \`reference\` is text of at most 128 characters; Kasor gives it back in the receipt, so credit the player it names. \`returnUrl\` must be one of your registered return addresses exactly, trailing slash included: it is where a phone comes back, so serve the page that calls \`readCheckoutReturn()\` there.
+A refusal's body carries \`code\` and \`error\`, and a claim refused with \`NOT_SOLD\` or \`ALREADY_CLAIMED\` carries the \`receipt\` too. \`reference\` is text of at most 128 characters; Kasor gives it back in the receipt, so you can match a deposit to the player it names. \`returnUrl\` must be one of your registered return addresses exactly, trailing slash included: it is where a phone comes back, so serve the page that calls \`readCheckoutReturn()\` there.
 
 | Call | With your key | What it does |
 |---|---|---|
@@ -265,6 +266,8 @@ A refusal's body carries \`code\` and \`error\`, and a claim refused with \`NOT_
 | \`GET /api/checkout/sessions/<id>/result\` | yes | The receipt, at any state. |
 | \`POST /api/checkout/sessions/<id>/claim\` | yes | The receipt, once, for a sold session: \`ALREADY_CLAIMED\` (409) after that, \`NOT_SOLD\` (409) before. |
 | \`GET /api/checkout/rips?app=<id>\` | yes | Every paid and delivered Pack through your button, with Kasor's Pack Fee and your share. Refunded Packs earn nothing. |
+
+Do not credit a receipt with \`swapUnverified: true\`. The swap landed, but Kasor could not verify what it paid. Even a successful claim with a \`sale.amount\` records the original USDC sale, not the player’s current balance. A missing \`deposit\` does not mean the player kept the USDC.
 
 The receipt is version 1; fields are added, never renamed. Amounts are base units as strings: USDC has 6 decimals. Its fields: \`state\` (\`opened\`, \`paid\`, \`revealed\`, \`sold\`, \`kept\` or \`abandoned\`), \`reference\`, \`wallet\`, \`payment\` (\`pack\`, \`amount\`, \`signature\`), \`card\`, \`sale\` (\`amount\`, \`signature\`), \`depositToken\`, \`swap\` and \`claimedAt\`. A paid pack whose Card was neither sold nor kept is offered again the next time the player opens a checkout from your app.
 

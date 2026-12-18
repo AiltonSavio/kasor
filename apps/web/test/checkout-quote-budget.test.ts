@@ -1,5 +1,6 @@
 import type { KeyPairSigner } from "@solana/kit";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it, vi } from "vitest";
+import { tokenCheckoutApi } from "@/lib/checkout/api";
 import { SwapRefused } from "@/lib/tokenSwap";
 import { limitSentence } from "@/lib/waitWords";
 import {
@@ -66,7 +67,7 @@ async function setup() {
     const response = await routes.handle(
       new Request(`https://kasor.app/api/checkout/sessions${path}`, {
         method: "POST",
-        headers: { "x-real-ip": visitor },
+        headers: { "x-real-ip": visitor, "x-kasor-approval": "1" },
         body: JSON.stringify(body),
       }),
     );
@@ -92,7 +93,7 @@ async function setup() {
     );
     const ask = (action: string, body: object = {}) =>
       call(`/${id}/${action}`, { secret: opened.secret, ...body }, visitor);
-    return { id, ask };
+    return { id, ask, secret: opened.secret };
   };
   const fail = (error: Error | undefined) => {
     failing = error;
@@ -122,13 +123,19 @@ async function setup() {
     (await (await routes.handle(new Request(`https://kasor.app/api/checkout/sessions/${id}`))).json()).session
       .state;
   /** Ana signs the sale she was given; Kasor sends it and it lands. */
-  const sells = async (checkout: Awaited<ReturnType<typeof revealed>>, transaction: string) => {
-    const sent = await checkout.ask("sell", { signedTransaction: await signAs(ana, transaction) });
+  const sells = async (
+    checkout: Awaited<ReturnType<typeof revealed>>,
+    { transaction, approvalId }: { transaction: string; approvalId: string },
+  ) => {
+    const sent = await checkout.ask("sell", {
+      approvalId,
+      signedTransaction: await signAs(ana, transaction),
+    });
     expect(sent).toMatchObject({ status: 202, code: "SALE_SENT" });
     landed(sent.session.salePending);
     expect(await state(checkout.id)).toBe("sold");
   };
-  const t = { w, routes, ana, built, revealed, fail, sells, state };
+  const t = { deps, w, routes, ana, built, revealed, fail, sells, state };
   return t;
 }
 
@@ -137,7 +144,12 @@ async function flood(t: Awaited<ReturnType<typeof setup>>, wallets: string[], ne
   const answers = [];
   for (const [i, wallet] of wallets.entries()) {
     const own = await t.revealed(wallet, `${net}.${i}`);
-    for (let k = 0; k < SESSION_BUILDS; k++) answers.push(await own.ask("sell-quote"));
+    let approvalId: string | undefined;
+    for (let k = 0; k < SESSION_BUILDS; k++) {
+      const reply = await own.ask("sell-quote", { approvalId });
+      approvalId = reply.approvalId;
+      answers.push(reply);
+    }
   }
   return answers;
 }
@@ -165,7 +177,7 @@ it("stops Mallory's 50 checkouts from one wallet at her own share, so Ana's sale
   const ana = await t.revealed(t.ana, "10.0.0.1");
   const quote = await ana.ask("sell-quote");
   expect(quote.status).toBe(200);
-  await t.sells(ana, quote.transaction);
+  await t.sells(ana, quote);
   expect(t.built).toHaveLength(WALLET_BUILDS + 1);
 });
 
@@ -181,8 +193,8 @@ it("refuses Mallory's 50 checkouts from 50 wallets past the server's budget, and
   expect(refusedWith(answers, "QUOTES_BUSY")).toBe((50 - (SALES_ROOM - 1)) * SESSION_BUILDS);
 
   // Handing back her quote, accepting her signature, sending and settling build nothing.
-  expect((await ana.ask("sell-quote")).transaction).toBe(quote.transaction);
-  await t.sells(ana, quote.transaction);
+  expect((await ana.ask("sell-quote", { approvalId: quote.approvalId })).transaction).toBe(quote.transaction);
+  await t.sells(ana, quote);
   expect(t.built).toHaveLength(SALES_ROOM);
 
   // A new sale asked in that minute waits for it.
@@ -269,6 +281,8 @@ it("leaves Ana room to sell after two wallets ask again for six kept Cards", asy
     return answers;
   };
   const first = await ask();
+  for (const [n, card] of cards.entries())
+    if (first[n].approvalId) await card.ask("cancel-approval", { approvalId: first[n].approvalId });
   t.w.now += 41000;
   t.w.height += 103n;
   const again = await ask();
@@ -290,57 +304,240 @@ it("allows finishing swaps after two sales and still caps a session at four buil
   expect(budget.start(session, true)).toMatchObject({ code: "SESSION_ISSUE_LIMIT" });
 });
 
-it.each(["clock", "blocks", "expired"] as const)(
-  "refuses the original signed sale after a second public quote replaces it (%s)",
-  async (why) => {
-    const t = await setup();
-    const { id, ask } = await t.revealed(t.ana, "10.0.0.1");
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    onTestFinished(() => {
-      warn.mockRestore();
-    });
-    const first = await ask("sell-quote");
-    // The tap can reuse a previous, unanswered offer. The wallet wait starts at the tap.
-    if (why === "clock") t.w.now += 30_001;
-    const tap = await ask("sell-quote");
-    expect(tap.transaction).toBe(first.transaction);
-    const signedTransaction = await signAs(t.ana, tap.transaction);
-    t.w.now += 10_000;
-    expect(await t.state(id)).toBe("revealed");
-    if (why === "blocks") t.w.height += 101n;
-    if (why === "expired") t.w.now += 50_000;
-    const next = await ask("sell-quote");
-    expect(next.status).toBe(200);
-    expect(next.transaction).not.toBe(first.transaction);
-    expect(await ask("sell", { signedTransaction })).toMatchObject({ status: 400, code: "SALE_NOT_ISSUED" });
-    const lines = warn.mock.calls.map(([line]) => JSON.parse(line));
-    expect(lines.at(-1)).toMatchObject({ msg: "checkout-message-mismatch", session: id });
-    expect(lines.slice(0, -1)).toEqual(
-      why === "expired"
-        ? []
-        : [
-            {
-              level: "warn",
-              msg: "checkout-issue-replaced",
-              session: id,
-              kind: "sale",
-              ageMs: why === "clock" ? 40_001 : 10_000,
-              pending: false,
-            },
-          ],
-    );
-  },
-);
-
-it("Keep clears an unanswered revealed sale only once, even across session reads", async () => {
+it.each(["clock", "blocks"] as const)("protects the first press through signing (%s)", async (why) => {
   const t = await setup();
   const { id, ask } = await t.revealed(t.ana, "10.0.0.1");
   const first = await ask("sell-quote");
+  const approvalId = first.approvalId;
+  expect(approvalId).toMatch(/^[0-9a-f]{32}$/);
   const signedTransaction = await signAs(t.ana, first.transaction);
+  t.w.now += why === "clock" ? 40_001 : 10_000;
+  if (why === "blocks") t.w.height += 101n;
+  expect(await t.state(id)).toBe("revealed");
+  expect(await ask("cancel-approval", { secret: "wrong", approvalId })).toMatchObject({
+    code: "WRONG_SECRET",
+  });
+  expect(await ask("sell-quote")).toMatchObject({
+    status: 409,
+    code: "APPROVAL_PENDING",
+    error: `Another sale approval is open. If your wallet shows no request, try again in ${why === "clock" ? 20 : 50} seconds.`,
+  });
+  expect(await ask("sell-quote", { approvalId })).toMatchObject({
+    approvalId,
+    transaction: first.transaction,
+  });
+  expect(await ask("keep")).toMatchObject({
+    status: 409,
+    error: `A sale approval is open. If you leave it unsigned, try Keep again in ${why === "clock" ? 20 : 50} seconds. If your wallet shows the request, you can cancel it there.`,
+  });
+  for (const wrong of [undefined, "other"])
+    expect(await ask("sell", { approvalId: wrong, signedTransaction })).toMatchObject({
+      code: "SALE_NOT_ISSUED",
+    });
+  expect(await ask("sell", { approvalId, signedTransaction })).toMatchObject({ code: "SALE_SENT" });
+  expect(await ask("sell", { signedTransaction })).toMatchObject({ code: "SALE_NOT_ISSUED" });
+  expect(await ask("sell", { approvalId, signedTransaction })).toMatchObject({ code: "SALE_SENT" });
+  expect(t.built).toEqual(["sale"]);
+});
+
+it.each(["cancel", "expire"])("an unanswered approval ends by %s", async (reason) => {
+  const t = await setup();
+  const { ask } = await t.revealed(t.ana, "10.0.0.1");
+  const first = await ask("sell-quote");
+  const approvalId = first.approvalId;
+  if (reason === "cancel") expect((await ask("cancel-approval", { approvalId })).status).toBe(200);
+  else t.w.now += 60000;
+  expect(
+    await ask("sell", { approvalId, signedTransaction: await signAs(t.ana, first.transaction) }),
+  ).toMatchObject({ code: "APPROVAL_EXPIRED" });
   expect((await ask("keep")).status).toBe(200);
-  expect(await t.state(id)).toBe("kept");
-  expect(await ask("sell", { signedTransaction })).toMatchObject({ status: 400, code: "SALE_NOT_ISSUED" });
   const next = await ask("sell-quote");
+  expect(next.approvalId).not.toBe(approvalId);
+  expect((await ask("cancel-approval", { approvalId })).status).toBe(200);
+  expect(await ask("sell-quote")).toMatchObject({ code: "APPROVAL_PENDING" });
+  expect(
+    await ask("sell", {
+      approvalId: next.approvalId,
+      signedTransaction: await signAs(t.ana, next.transaction),
+    }),
+  ).toMatchObject({ code: "SALE_SENT" });
+});
+
+it.each(["open wallet", "old client", "rollback"])(
+  "accepts the original exact sale across deploy (%s)",
+  async (mode) => {
+    const t = await setup();
+    const { id, ask, secret } = await t.revealed(t.ana, "10.0.0.1");
+    const oldStore = () => {
+      const row = t.deps.store.get(id) ?? expect.fail();
+      const i = row.issuedSwap ?? expect.fail();
+      expect(
+        t.deps.store.issueSaleSwap(
+          row,
+          { ...i, sale: i.sale ?? expect.fail(), approval: undefined },
+          t.w.now,
+        ),
+      ).toBe(true);
+    };
+    const url = `https://kasor.app/api/checkout/sessions/${id}/sell-quote`;
+    if (mode === "rollback") {
+      vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+        const req = new Request(`https://kasor.app${path}`, init);
+        if (path.endsWith("-quote")) {
+          expect(req.headers.get("x-kasor-approval")).toBe("1");
+          const response = await t.routes.handle(req);
+          const body = await response.json();
+          delete body.approvalId;
+          oldStore();
+          return Response.json(body);
+        }
+        expect(JSON.parse(String(init.body))).not.toHaveProperty("approvalId");
+        return t.routes.handle(req);
+      });
+      try {
+        const issued = await tokenCheckoutApi.sellQuote(id, secret);
+        const signed = await signAs(t.ana, Buffer.from(issued.transaction).toString("base64"));
+        expect(
+          (await tokenCheckoutApi.sendSale(id, secret, Buffer.from(signed, "base64"), issued.approvalId))
+            .salePending,
+        ).toBeTruthy();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      return;
+    }
+    const q = await (
+      await t.routes.handle(new Request(url, { method: "POST", body: JSON.stringify({ secret }) }))
+    ).json();
+    if (mode === "open wallet") oldStore();
+    expect(
+      await ask("sell", { signedTransaction: await signAs(t.ana, unsignedFor(t.ana, "different message")) }),
+    ).toMatchObject({ code: "SALE_NOT_ISSUED" });
+    t.w.now += 41000;
+    expect(await ask("sell-quote")).toMatchObject({ code: "APPROVAL_PENDING" });
+    expect(await ask("sell", { signedTransaction: await signAs(t.ana, q.transaction) })).toMatchObject({
+      code: "SALE_SENT",
+    });
+  },
+);
+it("refuses Keep while a previously kept Card has a signed sale in flight", async () => {
+  const t = await setup();
+  const { ask } = await t.revealed(t.ana, "10.0.0.1");
   expect((await ask("keep")).status).toBe(200);
-  await t.sells({ id, ask }, next.transaction);
+  const q = await ask("sell-quote");
+  expect(
+    (await ask("sell", { approvalId: q.approvalId, signedTransaction: await signAs(t.ana, q.transaction) }))
+      .code,
+  ).toBe("SALE_SENT");
+  expect(await ask("keep")).toMatchObject({ code: "SALE_PENDING" });
+});
+
+it.each([true, false])("binds the swap to the quoting client's declared support (%s)", async (aware) => {
+  const t = await setup();
+  const { id, ask, secret } = await t.revealed(t.ana, "10.0.0.1");
+  const wallet = t.ana.address;
+  const signature = "5".repeat(88);
+  t.w.sales.set(
+    signature,
+    sale({
+      signers: [wallet, CC_PAYER],
+      instructions: [{ program: CORE, accounts: [CARD, wallet] }],
+      usdcChange: { [wallet]: SALE_USDC, [CC_PAYER]: -SALE_USDC },
+    }),
+  );
+  expect((await ask("sold", { signature, sellFor: "token" })).status).toBe(200);
+  const q = aware
+    ? await ask("swap-quote")
+    : await (
+        await t.routes.handle(
+          new Request(`https://kasor.app/api/checkout/sessions/${id}/swap-quote`, {
+            method: "POST",
+            body: JSON.stringify({ secret }),
+          }),
+        )
+      ).json();
+  expect(t.deps.store.get(id)?.issuedSwap?.approval?.required).toBe(aware);
+  expect(await ask("swap-quote")).toMatchObject({
+    error: "Another swap approval is open. If your wallet shows no request, try again in 60 seconds.",
+  });
+  t.w.now += 14_500;
+  expect(await ask("keep-usdc")).toMatchObject({
+    status: 409,
+    code: "APPROVAL_PENDING",
+    error:
+      "A swap approval is open. If you leave it unsigned, try Keep again in 46 seconds. If your wallet shows the request, you can cancel it there.",
+  });
+  const signedTransaction = await signAs(t.ana, q.transaction);
+  if (aware) expect(await ask("swap", { signedTransaction })).toMatchObject({ code: "SWAP_NOT_ISSUED" });
+  expect(
+    await ask("swap", { signedTransaction, approvalId: aware ? q.approvalId : undefined }),
+  ).toMatchObject({ code: "SWAP_SENT" });
+});
+
+it.each(["legacy-handed", "pre-deploy"])(
+  "confirms a short %s quote from an old public tab without changing its expiry",
+  async (kind) => {
+    const t = await setup();
+    const { id, secret, ask } = await t.revealed(t.ana, "10.0.0.1");
+    const old = async (action: string, body = {}) => {
+      const res = await t.routes.handle(
+        new Request(`https://kasor.app/api/checkout/sessions/${id}/${action}`, {
+          method: "POST",
+          body: JSON.stringify({ secret, ...body }),
+        }),
+      );
+      return { status: res.status, ...(await res.json()) };
+    };
+    const first = await old("sell-quote");
+    expect(first.status).toBe(200);
+    const shown = 45_000n;
+    expect(BigInt(first.quote.outAmount) * 100n).toBeLessThan(shown * 95n);
+    if (kind === "pre-deploy") {
+      const row = t.deps.store.get(id) ?? expect.fail();
+      const issue = row.issuedSwap ?? expect.fail();
+      expect(
+        t.deps.store.issueSaleSwap(
+          row,
+          { ...issue, sale: issue.sale ?? expect.fail(), approval: undefined },
+          t.w.now,
+        ),
+      ).toBe(true);
+    }
+    const original = t.deps.store.get(id)?.issuedSwap;
+    t.w.now += 41_000;
+    expect(await ask("sell-quote")).toMatchObject({ code: "APPROVAL_PENDING" });
+    const confirm = await old("sell-quote");
+    expect(confirm).toMatchObject({
+      status: 200,
+      transaction: first.transaction,
+      quote: {
+        inAmount: first.quote.inAmount,
+        outAmount: first.quote.outAmount,
+        validUntil: first.quote.validUntil,
+        validForSecs: 19,
+      },
+    });
+    expect(t.deps.store.get(id)?.issuedSwap).toEqual(original);
+    expect(await old("sell", { signedTransaction: await signAs(t.ana, confirm.transaction) })).toMatchObject({
+      status: 202,
+      code: "SALE_SENT",
+    });
+    expect(t.built).toEqual(["sale"]);
+  },
+);
+
+it("an old tab cannot claim an ID-aware public approval", async () => {
+  const t = await setup();
+  const { id, secret, ask } = await t.revealed(t.ana, "10.0.0.1");
+  const q = await ask("sell-quote");
+  const res = await t.routes.handle(
+    new Request(`https://kasor.app/api/checkout/sessions/${id}/sell-quote`, {
+      method: "POST",
+      body: JSON.stringify({ secret }),
+    }),
+  );
+  expect(await res.json()).toMatchObject({ code: "APPROVAL_PENDING" });
+  expect((await ask("sell", { signedTransaction: await signAs(t.ana, q.transaction) })).code).toBe(
+    "SALE_NOT_ISSUED",
+  );
 });

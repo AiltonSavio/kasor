@@ -215,6 +215,19 @@ const SALE_UNVERIFIED = refusal(
   "SWAP_UNVERIFIED",
   "A sale of this Card landed and is being checked by Kasor.",
 );
+const SWAP_UNVERIFIED = refusal(
+  409,
+  "SWAP_UNVERIFIED",
+  "A swap of this sale landed and is being checked by Kasor.",
+);
+
+// A signed attempt before the sale ends is for the Card. Afterward it can only be a separate swap.
+function settlementBlock(s: StoredSession) {
+  if (s.unverifiedSwap) return s.ended === "sold" ? SWAP_UNVERIFIED : SALE_UNVERIFIED;
+  if (s.pendingSale) return SALE_ON_ITS_WAY;
+  if (s.pendingSwap) return s.ended === "sold" ? SWAP_PENDING : SALE_ON_ITS_WAY;
+}
+
 export const WRONG_SECRET = refusal(
   401,
   "WRONG_SECRET",
@@ -437,7 +450,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       );
     }
     if (s.pendingSwap && purchase) s = await settleSwap(s, purchase);
-    if (s.rehearsalPending && s.depositToken && s.saleAmount !== null) {
+    if (s.rehearsalPending && !settlementBlock(s) && s.depositToken && s.saleAmount !== null) {
       const quote = await deps
         .depositQuote()?.(s.depositToken, s.saleAmount)
         .catch(() => undefined);
@@ -544,6 +557,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
   function paidPart({ s, purchase, state }: Loaded) {
     const paid = paidFor(purchase);
     return {
+      approval:
+        s.kind === "app" || differs(s, contextOf({ s, purchase })) ? undefined : transactions.waiting(s),
       ...(state === "opened" && purchase?.packType && !replaceable(purchase)
         ? {
             confirming: {
@@ -564,8 +579,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       salePending:
         (s.pendingSale && sellable(s) ? s.pendingSale.signature : undefined) ?? saleSwapPending(s)?.signature,
       continuedIn: (s.kind === "app" && s.continuedIn) || undefined,
-      rehearsalPending: s.rehearsalPending,
-      rehearsedSwap: s.rehearsedSwap,
+      rehearsalPending: s.unverifiedSwap ? undefined : s.rehearsalPending,
+      rehearsedSwap: s.unverifiedSwap ? undefined : s.rehearsedSwap,
       swap: s.swap ? { ...s.swap, amount: s.swap.amount.toString() } : undefined,
     };
   }
@@ -629,7 +644,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
   function receipt({ s, state, purchase }: AppLoaded) {
     const paid = paidFor(purchase) ? purchase : undefined;
     const sale = saleOf(s);
-    const { swap, rehearsedSwap } = paidPart({ s, state, purchase });
+    const { swap, rehearsedSwap, rehearsalPending, swapUnverified } = paidPart({ s, state, purchase });
     return {
       version: 1,
       id: s.id,
@@ -654,7 +669,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       sale: sale ? { ...sale, decimals: USDC_DECIMALS, mint } : null,
       depositToken: s.depositToken,
       deposit: depositOf({ swap, rehearsedSwap }),
-      rehearsalPending: s.rehearsalPending,
+      ...(swapUnverified ? { swapUnverified } : {}),
+      rehearsalPending,
       rehearsedSwap,
       swap: swap ?? null,
       ...(s.continuedIn ? { continuedIn: s.continuedIn } : {}),
@@ -884,7 +900,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
         if (s.ended === "abandoned") return ENDED;
       }
       const context = contextOf(found);
-      if (!s.pendingSwap && !s.unverifiedSwap && differs(s, context)) {
+      if (!settlementBlock(s) && differs(s, context)) {
         store.discardIssue(s);
         return changed;
       }
@@ -915,21 +931,20 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       if (!swaps || swaps.saleOnly || !chain)
         return refusal(409, "SWAPS_OFF", "Swaps do not run on this network: the USDC stays in the wallet.");
       if (s.swap) return SWAPPED;
-      if (s.unverifiedSwap)
-        return refusal(409, "SWAP_UNVERIFIED", "A swap of this sale landed and is being checked by Kasor.");
+      if (s.unverifiedSwap) return SWAP_UNVERIFIED;
       const { saleAmount, depositToken } = s;
       return { ...found, s: { ...s, saleAmount, depositToken }, swaps, chain };
     };
   }
 
-  async function swapQuote(first: Loaded) {
-    const result = await transactions.issue(swappable(first));
+  async function swapQuote(first: Loaded, approvalId?: string, idAware = true) {
+    const result = await transactions.issue(swappable(first), approvalId, idAware);
     if ("code" in result) return refused(result);
     return done({ ...result, session: read(await refreshAfterWrite(first.s.id)) });
   }
 
-  async function sendSwap(first: Loaded, signed: string) {
-    const result = await transactions.accept(swappable(first), signed);
+  async function sendSwap(first: Loaded, signed: string, approvalId?: string) {
+    const result = await transactions.accept(swappable(first), signed, approvalId);
     if ("code" in result) return refused(result);
     return pending({ code: "SWAP_SENT", session: read(result) });
   }
@@ -971,24 +986,28 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
   }
 
   /** Asking reserves a message for approval. Only its signed copy can start a sale. */
-  async function sellQuote(first: Loaded, usdc = false) {
+  async function sellQuote(first: Loaded, usdc = false, approvalId?: string, idAware = true) {
     const next = playerAttempts(first);
-    const result = await transactions.issueSale(async () => {
-      const found = await next();
-      if ("code" in found) return found;
-      const prepared = await saleWithSwap(found, usdc);
-      if ("code" in prepared) return prepared;
-      const standard = found.purchase?.cardStandard;
-      if (standard ? standard !== "core" : prepared.swaps.knownNonCore?.(prepared.card))
-        return SALE_SWAP_UNFIT;
-      return prepared;
-    });
+    const result = await transactions.issueSale(
+      async () => {
+        const found = await next();
+        if ("code" in found) return found;
+        const prepared = await saleWithSwap(found, usdc);
+        if ("code" in prepared) return prepared;
+        const standard = found.purchase?.cardStandard;
+        if (standard ? standard !== "core" : prepared.swaps.knownNonCore?.(prepared.card))
+          return SALE_SWAP_UNFIT;
+        return prepared;
+      },
+      approvalId,
+      idAware,
+    );
     if ("code" in result) return refused(result);
     return done({ ...result, session: read(await refreshAfterWrite(first.s.id)) });
   }
 
-  async function sendSale(first: Loaded, signed: string) {
-    const result = await transactions.acceptSale(playerAttempts(first), saleWithSwap, signed);
+  async function sendSale(first: Loaded, signed: string, approvalId?: string) {
+    const result = await transactions.acceptSale(playerAttempts(first), saleWithSwap, signed, approvalId);
     if ("code" in result) return refused(result);
     const session = read(result.session);
     return result.done ? done({ session }) : pending({ code: "SALE_SENT", session });
@@ -1032,8 +1051,21 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       if (s.swap) return refused(SWAPPED);
       if (s.pendingSwap) return refused(SWAP_PENDING);
 
+      const blocked = await transactions.approvalBlock(s);
+      if (blocked) return refused(blocked);
       if (s.usdcKeptAt !== null || store.usdcKept(s, now()))
         return done({ session: read(await refreshAfterWrite(s.id)) });
+    }
+  }
+
+  async function cancelApproval(first: Loaded, id?: string) {
+    const next = attempts(first);
+    for (;;) {
+      const found = await next();
+      if ("code" in found) return refused(found);
+      const { s } = found;
+      if (!id || s.issuedSwap?.approval?.id !== id || settlementBlock(s)) return done({});
+      if (store.discardIssue(s)) return done({});
     }
   }
 
@@ -1043,11 +1075,14 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       const found = await next();
       if ("code" in found) return refused(found);
       const { s, state } = found;
+      if (s.ended === "sold") return refused(ENDED);
+      const settlement = settlementBlock(s);
+      if (settlement) return refused(settlement);
+      const blocked = !differs(s, contextOf(found)) && (await transactions.approvalBlock(s));
+      if (blocked) return refused(blocked);
       if (s.ended === "kept") return done({ session: read(found) });
       if (s.ended) return refused(ENDED);
       if (!permits("keep", state)) return refused(NOT_REVEALED);
-      if (s.unverifiedSwap) return refused(SALE_UNVERIFIED);
-      if (s.pendingSale || s.pendingSwap) return refused(SALE_ON_ITS_WAY);
 
       if (store.end(s, "kept", now())) return done({ session: read(await refreshAfterWrite(s.id)) });
     }
@@ -1078,6 +1113,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     if (!permits("waiting", target.state)) return refused(notWaiting);
     if (found.s.continuedIn === target.s.id) return done({ session: windowView(found) });
     if (found.s.ended) return refused(ENDED);
+    const settlement = settlementBlock(found.s);
+    if (settlement) return refused(settlement);
     if (found.purchase?.payment === "accepted" || !permits("continueInto", found.state))
       return refused(refusal(409, "SESSION_PAID", "This checkout has its own pack."));
     if (!store.continuedIn(found.s, target.s.id, now())) return continueInto(id, into);
@@ -1187,7 +1224,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
           ...refusal(409, "NOT_SOLD", "Only a sold session can be claimed."),
           receipt: receipt(found),
         });
-      if (found.s.rehearsalPending) return refused(SWAP_PENDING);
+      if (found.s.pendingSwap || (found.s.rehearsalPending && !found.s.unverifiedSwap))
+        return refused(SWAP_PENDING);
       if (store.claim(found.s, now()))
         return done({ receipt: receipt(await refreshAppAfterWrite(found.s.id)) });
       const current = await refreshApp(first.s.id);
@@ -1222,6 +1260,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     if (s.ended) return ENDED;
     if (s.kind === "public" && wallet !== s.wallet)
       return refusal(403, "NOT_THIS_WALLET", "This checkout was opened for another wallet.");
+    const settlement = settlementBlock(s);
+    if (settlement) return settlement;
     const refused = await checkOffer(s, packType);
     if (refused) return refused;
     if (!stillPublished(s)) return pageChanged;
@@ -1263,6 +1303,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       return refusal(409, "NOT_THIS_CHECKOUT", "This reservation was not made for this checkout.");
     if (s.kind === "public" && purchase.wallet !== s.wallet)
       return refusal(403, "NOT_THIS_WALLET", "This checkout was opened for another wallet.");
+    const settlement = settlementBlock(s);
+    if (settlement) return settlement;
     const refused = await checkOffer(s, packType);
     if (refused) return refused;
     const held = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
@@ -1303,6 +1345,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     keep,
     keepUsdc,
     reportSold,
+    cancelApproval,
     sellQuote,
     sendSale,
     swapQuote,
