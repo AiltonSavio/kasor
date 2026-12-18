@@ -54,7 +54,7 @@ it("checks the community revision and the shortfall, then pays only from settled
   const view = () => run.shelf(f.facts, f.io);
   await view().rip();
   expect(f.log).toEqual(["address pack", "sheet 25000000"]);
-  await view().check(25000000n, 12200000n);
+  expect(await view().check(25000000n)).toBe(12800000n);
   await view().send(Uint8Array.of(1), 42n);
   f.facts.input = "pending";
   await view().rip();
@@ -74,14 +74,14 @@ it("checks the community revision and the shortfall, then pays only from settled
     "sign payment pack",
   ]);
 });
-it("rechecks the shortfall before approval and refuses a pending or settled input swap", async () => {
+it("answers the USDC held before approval, and refuses USDC that covers the Pack and a pending or settled input swap", async () => {
   const f = shelfPorts(opened);
   const run = openCheckout(f.ports);
   const shelf = run.shelf(f.facts, f.io);
-  await expect(shelf.check(25000000n, 100n)).rejects.toThrow("balance changed");
+  await expect(shelf.check(25000000n)).rejects.toThrow("balance changed");
   for (const input of ["swapped", "pending"] as const) {
     f.facts.input = input;
-    await expect(shelf.check(25000000n, 25000000n)).rejects.toThrow("previous swap");
+    await expect(shelf.check(25000000n)).rejects.toThrow("previous swap");
   }
   expect(f.log).toEqual(["read", "read", "read"]);
 });

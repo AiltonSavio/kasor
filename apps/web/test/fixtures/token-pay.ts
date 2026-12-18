@@ -75,6 +75,8 @@ export const STATES: Record<string, SheetState> = {
   approving: { step: "swapping", report, token: sol, quote: exactOut, phase: "approving" },
   confirming: { step: "swapping", report, token: sol, quote: exactOut, phase: "confirming" },
   declined: { step: "quote", report, token: sol, quote: exactOut, note: "You declined in your wallet. Nothing was paid." },
+  // The price moved before the press: the fresh quote spends over 3% more, so its amounts are shown for one more press.
+  moved: { step: "quote", report, token: sol, quote: { ...exactOut, spendMax: 180_000_000n }, moved: true },
   failed: { step: "failed", report, token: sol, words: SWAP_FAILED },
   unknown: { step: "unknown", words: SWAP_UNKNOWN },
   none: { step: "list", report: { ...report, tokens: cantPay } },
@@ -82,6 +84,12 @@ export const STATES: Record<string, SheetState> = {
     step: "list",
     report,
     refused: { mint: "SOL-mint", words: "No swap route can sell it for USDC right now." },
+  },
+  // The fresh quote at the press spends more SOL than Ben holds now.
+  short: {
+    step: "list",
+    report,
+    refused: { mint: "SOL-mint", words: "You don't hold enough of it to cover the gap.", needed: 600_000_000n },
   },
 };
 
