@@ -17,7 +17,7 @@
     {
       "name": "your-pages",
       "path": "/dev/screens/your-pages",
-      "waitFor": ".token-card:nth-child(2) .pack-face"
+      "waitFor": ".token-card:only-child .pack-face"
     },
     {
       "name": "your-pages-one",
@@ -31,14 +31,14 @@
     },
     { "name": "your-pages-empty", "path": "/dev/screens/your-pages-empty", "waitFor": ".tokens-empty .btn" },
     {
-      "name": "your-pages-unsigned",
-      "path": "/dev/screens/your-pages-unsigned",
-      "waitFor": ".draft-signin button"
+      "name": "your-pages-drafts",
+      "path": "/dev/screens/your-pages-drafts",
+      "waitFor": ".token-card:only-child .pack-face"
     },
     {
       "name": "your-pages-new",
       "path": "/dev/screens/your-pages-new",
-      "waitFor": ".tokens-empty .draft-signin button"
+      "waitFor": ".tokens-empty .btn"
     },
 
     {

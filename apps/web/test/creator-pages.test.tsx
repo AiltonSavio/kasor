@@ -19,7 +19,10 @@ it("shows the published link, edit for both and publish only for a draft", () =>
     expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(/\bpages?\b/i);
     return html;
   };
-  expect(show().match(/<button[^>]*>([^<]*)</g)).toEqual([expect.stringMatching(/>Show my drafts<$/)]);
+  expect(show().match(/<button[^>]*>([^<]*)</g)).toEqual([
+    expect.stringMatching(/role="tab"[^>]*>Published<$/),
+    expect.stringMatching(/role="tab"[^>]*>Drafts<$/),
+  ]);
   expect(show()).toContain("draft-skeleton");
   client.setQueryData(pageListKey("ben"), { pages: [] });
   expect(show()).not.toMatch(/Load my tokens|Refresh saved pages|Sign to load/);
@@ -44,20 +47,26 @@ it("shows the published link, edit for both and publish only for a draft", () =>
   expect(html).not.toContain("Old title");
   expect(html).toMatch(/Visits.*15<.*Buyers.*7<.*Packs sold.*12<.*Volume.*\$25.00<.*Earned.*\$0.25</);
   expect(html.match(/class="page-stats"/g)).toHaveLength(1);
-  expect(html).toContain("Not published yet");
+  expect(html).not.toContain("Not published yet");
   expect(html).toContain("Set up a token community");
   expect(html.indexOf("Set up a token community")).toBeLessThan(html.indexOf("Published"));
   expect(html).toContain('href="/tokens/mint"');
   expect(html).not.toContain('href="/tokens/frog"');
-  expect(html.match(/>Edit</g)).toHaveLength(2);
-  expect(html.match(/>Publish</g)).toHaveLength(1);
+  expect(html.match(/>Edit</g)).toHaveLength(1);
+  expect(html.match(/>Publish</g)).toBeNull();
   expect(html.match(/>Copy link</g)).toHaveLength(1);
+  const drafts = renderToStaticMarkup(withData(<MyPages startOn="drafts" open={() => {}} />, client));
+  expect(drafts).toContain("Not published yet");
+  expect(drafts).not.toContain('class="page-stats"');
+  expect(drafts.match(/>Edit</g)).toHaveLength(1);
+  expect(drafts.match(/>Publish</g)).toHaveLength(1);
+  expect(drafts).not.toContain(">Copy link<");
   expect(html).not.toMatch(/Load my tokens|Refresh saved pages|Design page/);
   expect(html).toContain("kasor.app/tokens/mint");
   expect(html.indexOf("Copy link")).toBeGreaterThan(html.indexOf("kasor.app"));
   expect(html.indexOf("Copy link")).toBeLessThan(html.indexOf("Edit"));
   client.setQueryData(pageListKey("ben"), { pages: [] }, { updatedAt: 1 });
   expect(show()).toContain("tokens-empty");
-  expect(show()).not.toContain("<button");
+  expect(show()).not.toMatch(/<button(?![^>]*role="tab")/);
   client.clear();
 });

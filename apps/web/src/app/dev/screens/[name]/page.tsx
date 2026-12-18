@@ -170,14 +170,15 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       "your-pages-one",
       "your-pages-empty",
       "your-pages-declined",
-      "your-pages-unsigned",
+      "your-pages-drafts",
       "your-pages-new",
     ].includes(name)
   )
     return (
       <PagesFixture
         declined={name === "your-pages-declined"}
-        unsigned={name === "your-pages-unsigned" || name === "your-pages-new"}
+        unsigned={name === "your-pages-new"}
+        drafts={name === "your-pages-drafts"}
         one={name === "your-pages-one"}
         empty={name === "your-pages-empty" || name === "your-pages-new"}
       />

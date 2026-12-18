@@ -1,5 +1,5 @@
 // @ts-check
-// Your communities opens for a connected wallet without a signed request; Show my drafts is what signs.
+// Your communities opens for a connected wallet without a signed request; choosing the Drafts tab is what signs.
 // A signed action is always a POST to the pages API, so the script counts those. Devnet only (it uses the demo wallet).
 import assert from "node:assert/strict";
 import { openTab, press, requireBaseUrl, STORIES_SEEN, startChromium } from "./cdp.mjs";
@@ -38,8 +38,11 @@ try {
     }
     await tab.send("Page.navigate", { url: `${base}/token-pack/pages` });
     assert(
-      await tab.waitFor(`Boolean(${tab.button("Show my drafts")})`, 60000),
-      `${width}: Show my drafts is offered`,
+      await tab.waitFor(
+        `document.querySelector("#pages-tab-published")?.getAttribute("aria-selected") === "true"`,
+        60000,
+      ),
+      `${width}: the screen opens on Published`,
     );
     assert(
       await tab.waitFor(
@@ -56,16 +59,16 @@ try {
       ),
       `${width}: the empty screen claims only what was read`,
     );
-    await press(tab, "Show my drafts");
+    await tab.js(`document.querySelector("#pages-tab-drafts").click()`);
     assert(
       await tab.waitFor(
-        `document.querySelector(".my-pages h2")?.textContent.includes("set up a token community") && !document.querySelector(".draft-signin")`,
+        `document.querySelector("#pages-panel")?.textContent.includes("You have no drafts.")`,
         30000,
       ),
       `${width}: the signed list arrived, empty`,
     );
     assert.equal(await tab.js("window.signedAsks"), 2, `${width}: one challenge and one signed list`);
-    console.log(`PASS ${width}x${height}: arrival signs nothing, Show my drafts signs once`);
+    console.log(`PASS ${width}x${height}: arrival signs nothing, the Drafts tab signs once`);
   }
 } finally {
   browser.stop();
