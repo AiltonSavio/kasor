@@ -73,6 +73,6 @@ export function screenFixtureAnswer(path: string, url: string): FixtureAnswer | 
   }
   if (screen.startsWith("studio-") && pathname === `/api/tokens/${ticker.mint}/ticker`)
     return { json: { ...ticker, image: "/dev/token-logos/round.png" } };
-  if (screen.startsWith("card-checkout-") && pathname === `/api/tokens/${ticker.mint}/ticker`)
+  if (/^(card-checkout|token-shelf)-/.test(screen) && pathname === `/api/tokens/${ticker.mint}/ticker`)
     return { json: ticker };
 }
