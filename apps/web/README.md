@@ -84,7 +84,7 @@ are priced (`notRead` counts the rest). The page shows at most 30 rows and leave
 unless its page is published (`MY_TOKENS_LIMITS` and `myTokens` in `src/lib/tokenPack/held.ts`): a published page first, then
 the most dollars held, a token with no price last. Nothing is signed: a balance is public.
 
-CoinGecko supplies every number: each token's price, liquidity and largest pool (`/onchain/networks/solana/tokens/multi`
+CoinGecko supplies every number: each token's price, liquidity and top pool (`/onchain/networks/solana/tokens/multi`
 with its top pools, 30 a request) and USDC's price in the Player's currency (`/simple/price`). A payment reads nothing
 else about a token. The server
 holds the keys and the browser never sees them:
@@ -107,7 +107,7 @@ The rules, in order (`src/lib/tokenVerdict.ts`, `THRESHOLDS`); the first that fa
 | CoinGecko has a priced market for it | can't pay: "No market trades it." |
 | The Player's account for it is not frozen | can't pay |
 | Worth the gap and 3% more (the swap's 1% slip limit, its fees, the price moving before approval); SOL keeps 0.02 for fees | can't pay |
-| Selling the gap moves the price at most 5%, estimated against its largest listed pool as a constant-product pool (`gap / (reserve / 2 + gap)`; a token with no pool listed, against all its liquidity) | can't pay |
+| Selling the gap moves the price at most 5%, estimated as a constant-product pool (`gap / (depth / 2 + gap)`) against the larger of CoinGecko's two figures, the token's whole liquidity and its top pool (SOL and USDT: whole liquidity only). CoinGecko's top pool is the most traded, not the largest, and the figures move fast, so this only sorts the list: Jupiter's measure of the real route decides at the quote | can't pay |
 | ... and at most 1% | thin market |
 | Otherwise | can pay |
 

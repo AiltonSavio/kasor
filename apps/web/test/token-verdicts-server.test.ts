@@ -234,23 +234,23 @@ describe("a wallet holding only BRS buys a $25 Pack", () => {
     return { report, fake, rpc };
   };
 
-  it("is the token mainnet recorded: ten wallets hold 99%, 166 holders, trust 44, both authorities kept", async () => {
+  it("is the token mainnet recorded: ten wallets hold 99%, 166 holders, trust 36, both authorities kept", async () => {
     const cg = createCoinGecko({ keys: { demo: "demo-key-111" }, fetch: coinGeckoFake().fetch });
     const checks = await cg.safety(MINTS.brs);
-    expect(checks).toMatchObject({ top10Pct: 99.0223, holders: 166 });
-    expect(checks?.trustScore).toBeCloseTo(44.3, 1);
+    expect(checks).toMatchObject({ top10Pct: 99.0955, holders: 166 });
+    expect(checks?.trustScore).toBe(36);
     const mint = brsMint.result.value.data.parsed.info;
     expect(mint.mintAuthority).toBeTruthy();
     expect(mint.freezeAuthority).toBeTruthy();
   });
 
-  it("offers BRS: worth $26.04, and about $25.02 of it covers the Pack", async () => {
+  it("offers BRS though its top pool holds only $608: worth $26.10, and about $25.16 of it covers the Pack", async () => {
     const { report } = await read();
     expect(report.tokens).toHaveLength(1);
     expect(report.tokens[0]).toMatchObject({
       symbol: "BRS",
       verdict: "can-pay",
-      reason: "Worth $26.04. About $25.02 of it covers the gap.",
+      reason: "Worth $26.10. About $25.16 of it covers the gap.",
     });
   });
 
@@ -268,11 +268,11 @@ describe("a wallet holding only BRS buys a $25 Pack", () => {
     });
   });
 
-  it("is refused for a $2,000 seat it is worth, which would move its $63,480 pool 5.9%", async () => {
-    const { report } = await read(holding(20_000_000_000n), 2_000_000_000n);
+  it("is refused for a $500 seat it is worth, which would move its $7,681 market 11.5%", async () => {
+    const { report } = await read(holding(20_000_000_000n), 500_000_000n);
     expect(report.tokens[0]?.verdict).toBe("cant-pay");
     expect(report.tokens[0]?.reason).toBe(
-      "Its largest pool holds $63,479.92. Selling about $2,118.55 of it would move the price 5.9%: too much to pay with.",
+      "Its market holds $7,680.85. Selling about $557.60 of it would move the price 11.5%: too much to pay with.",
     );
   });
 });

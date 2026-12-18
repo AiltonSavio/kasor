@@ -31,7 +31,7 @@ export const MINTS = {
   troll: "5UUH9RTDiSpq6HKS6bp4NdU9PNJpXRXuiw6ShBTBhgH2",
   xora: "BPNCGPfnMTSArNr6crkfCZCz2VtSq3dJeCtDqLoxpump",
   unknown: "6Mv4hEyudmHQNSsPwAsgKd2amDwumto6GMjE1iWpgQX8",
-  /** Recorded 2026-12-18: ten wallets hold 99% of it, 166 wallets in all, trust score 44. */
+  /** Recorded 2026-12-18: ten wallets hold 99% of it, 166 wallets in all, trust score 36; its top pool holds $608 and its largest $9,085. */
   brs: "BRSxQRUaGswjLs7ewcH7uXj3r7SgmfKSSLLXyCKHZtUo",
 } as const;
 

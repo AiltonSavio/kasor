@@ -19,7 +19,7 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
       change24h: 2.443,
       listed: true,
       reserveUsd: 307001.2657096747,
-      poolUsd: 286080.5691,
+      topPoolUsd: 286080.5691,
       decimals: 6,
       image:
         "https://coin-images.coingecko.com/coins/images/102180225/large/g1i6vgqt2s0oe4tclnb3j8zbg8jz.?1794394690",

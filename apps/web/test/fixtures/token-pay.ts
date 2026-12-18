@@ -98,7 +98,7 @@ const seatReport: VerdictsReport = {
       ...report.tokens[1],
       spend: "103200000",
       cost: "$6.45",
-      reason: "Its largest pool holds $900.00. Selling about $6.45 of it would move the price 1.4%.",
+      reason: "Its market holds $900.00. Selling about $6.45 of it would move the price 1.4%.",
     },
     report.tokens[2],
   ] as TokenVerdict[],
@@ -127,7 +127,7 @@ export const SEAT_STATES: Record<string, SheetState> = {
         {
           ...seatTroll,
           verdict: "cant-pay",
-          reason: "Its largest pool holds $200.00. Selling about $6.74 of it would move the price 6.0%: too much to pay with.",
+          reason: "Its market holds $200.00. Selling about $6.74 of it would move the price 6.0%: too much to pay with.",
         },
         report.tokens[2] as TokenVerdict,
       ].map(({ spend: _s, cost: _c, ...t }) => t as TokenVerdict),

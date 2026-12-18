@@ -14,7 +14,7 @@ const MIHAO_MARKET = {
   symbol: "mihao",
   priceUsd: 0.004950286033,
   reserveUsd: 307_001.27,
-  poolUsd: 285_819.78,
+  topPoolUsd: 285_819.78,
 };
 
 function mihao(over: Partial<VerdictInput> = {}): VerdictInput {
@@ -61,54 +61,60 @@ describe("a token's verdict for the gap", () => {
     });
   });
 
-  it("measures the seat against its largest pool, not every pool added up", () => {
-    const v = verdictFor(
-      mihao({ gapUsd: 6.95, market: { ...MIHAO_MARKET, reserveUsd: 5_000_000, poolUsd: 900 } }),
-    );
-    expect(v).toMatchObject({
-      kind: "thin-market",
-      reason: "Its largest pool holds $900.00. Selling about $7.06 of it would move the price 1.5%.",
-    });
+  it("measures against the larger of CoinGecko's two figures: BRS's top pool held $608 while its market held $7,678", () => {
+    const brs = (topPoolUsd: number | undefined, reserveUsd: number) =>
+      verdictFor(
+        mihao({
+          gapUsd: 25,
+          amount: 6_000n * 10n ** 6n,
+          market: { ...MIHAO_MARKET, reserveUsd, topPoolUsd },
+        }),
+      );
+    expect(brs(608, 7_678).kind).toBe("can-pay");
+    expect(brs(6_270, 3_751).kind).toBe("can-pay");
+    expect(brs(undefined, 7_678).kind).toBe("can-pay");
   });
 
-  it("can't pay when selling the amount would move its largest pool more than 5%", () => {
-    const v = verdictFor(mihao({ gapUsd: 6.95, market: { ...MIHAO_MARKET, poolUsd: 200 } }));
-    expect(v).toMatchObject({
-      kind: "cant-pay",
-      reason:
-        "Its largest pool holds $200.00. Selling about $7.40 of it would move the price 6.5%: too much to pay with.",
-    });
-  });
-
-  it("measures against its whole market when CoinGecko lists no pool for it", () => {
+  it("is a thin market when selling the gap would move the price more than 1%", () => {
     const v = verdictFor(
-      mihao({ gapUsd: 40, market: { ...MIHAO_MARKET, reserveUsd: 3751.17, poolUsd: undefined } }),
+      mihao({ gapUsd: 40, market: { ...MIHAO_MARKET, reserveUsd: 3751.17, topPoolUsd: 900 } }),
     );
     expect(v.kind).toBe("thin-market");
     expect(v.reason).toBe("Its market holds $3751.17. Selling about $40.84 of it would move the price 2.1%.");
   });
 
-  it("can pay at 1% of slip or less: $12.20 needs $2,416 in its largest pool", () => {
-    const at = (poolUsd: number) => verdictFor(mihao({ market: { ...MIHAO_MARKET, poolUsd } })).kind;
+  it("can't pay when selling the amount would move its market more than 5%", () => {
+    const v = verdictFor(
+      mihao({ gapUsd: 6.95, market: { ...MIHAO_MARKET, reserveUsd: 150, topPoolUsd: 200 } }),
+    );
+    expect(v).toMatchObject({
+      kind: "cant-pay",
+      reason:
+        "Its market holds $200.00. Selling about $7.40 of it would move the price 6.5%: too much to pay with.",
+    });
+  });
+
+  it("can pay at 1% of slip or less: $12.20 needs $2,416 in its market", () => {
+    const at = (depth: number) =>
+      verdictFor(mihao({ market: { ...MIHAO_MARKET, reserveUsd: depth, topPoolUsd: depth } })).kind;
     expect(at(2_500)).toBe("can-pay");
     expect(at(2_400)).toBe("thin-market");
   });
 
-  it("measures SOL against all its liquidity: a new pool claiming billions pairs with it every hour", () => {
+  it("never measures SOL against its top pool: a new pool claiming billions pairs with it every hour", () => {
     const sol = (gapUsd: number) =>
       verdictFor(
         mihao({
           mint: "So11111111111111111111111111111111111111112",
           amount: 400_000_000n,
           decimals: 9,
-          market: { symbol: "SOL", priceUsd: 72.1905857312, reserveUsd: 16_104_186_431, poolUsd: 300 },
+          market: { symbol: "SOL", priceUsd: 72.1905857312, reserveUsd: 300, topPoolUsd: 16_104_186_431 },
           gapUsd,
         }),
       );
-    expect(sol(12.2)).toMatchObject({
-      kind: "can-pay",
-      reason: "Worth $28.88. About $12.20 of it covers the gap.",
-    });
+    expect(sol(12.2).reason).toBe(
+      "Its market holds $300.00. Selling about $13.12 of it would move the price 7.5%: too much to pay with.",
+    );
   });
 });
 
