@@ -26,6 +26,7 @@ import { AnswerLabel } from "./AnswerLabel";
 import { Button } from "./Button";
 import { BorrowTerms, PayWith } from "./PayWith";
 import { SplitIcon } from "./SplitIcon";
+import { ToastOf } from "./Toasts";
 import { useTokenPay } from "./TokenPaySheet";
 import { useWallet } from "./WalletContext";
 
@@ -219,11 +220,7 @@ export function SplitPanel({
         />
       ) : null}
       {borrowWith && pick ? <BorrowTerms reveal={borrowWith.reveal} limits={limits} price={price} /> : null}
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <ToastOf words={error} />
       {!context && wallet && pick && !borrowWith ? (
         <PayWithToken
           wallet={wallet}
@@ -367,11 +364,14 @@ function PayWithToken({
       >
         Pay with another token ›
       </Button>
-      {failed || tokenPay.swappedOnly ? (
-        <p className="error" role="alert">
-          {failed ?? `The swap went through, but the split was not opened. ${SWAP_USDC_KEPT}`}
-        </p>
-      ) : null}
+      <ToastOf
+        words={
+          failed ??
+          (tokenPay.swappedOnly
+            ? `The swap went through, but the split was not opened. ${SWAP_USDC_KEPT}`
+            : undefined)
+        }
+      />
       {tokenPay.sheet}
     </>
   );

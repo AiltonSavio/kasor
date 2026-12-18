@@ -156,14 +156,14 @@ describe("the bar and the page on a phone", () => {
     expect(css).toMatch(/\.tabbar \{[^}]*padding-bottom: env\(safe-area-inset-bottom, 0px\);/);
   });
 
-  it("the page ends above the bar, and a pinned bar and the toasts stand on it", () => {
+  it("the page ends above the bar, a pinned bar stands on it, and the toasts sit below the header and the notch", () => {
     expect(css).toMatch(/--floor: calc\(var\(--tab-h\) \+ env\(safe-area-inset-bottom, 0px\)\);/);
     expect(css).toMatch(/\nbody \{\s*padding-bottom: var\(--floor\);/);
     for (const bar of ["rip-bar", "action-bar", "ticket-bar"])
       expect(css, bar).toMatch(
         new RegExp(`\\.${bar} \\{[^}]*padding: [^;]*calc\\(14px \\+ var\\(--floor\\)\\);`),
       );
-    expect(css).toMatch(/\.toasts \{[^}]*bottom: calc\(16px \+ var\(--floor\)\);/);
+    expect(css).toMatch(/\.toasts \{[^}]*inset: calc\(env\(safe-area-inset-top, 0px\) \+ 64px\) 12px auto;/);
   });
 
   it("only a phone has the bar: a wide screen has the header's links instead", () => {

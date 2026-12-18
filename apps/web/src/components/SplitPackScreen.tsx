@@ -12,6 +12,7 @@ import { packPath, splitPath } from "@/lib/routes";
 import type { SplitContext } from "@/lib/tokenPack/community";
 import { splitReturn } from "@/lib/tokenPack/mintPath";
 import { Button } from "./Button";
+import { InPlace } from "./InPlace";
 import { IntentLink } from "./IntentLink";
 import { PackArt } from "./PackArt";
 import { PackFacts } from "./PackFacts";
@@ -34,10 +35,10 @@ export function SplitPackScreen({ code, context }: { code: string; context: Spli
   return (
     <SplitPackFrame code={code} back={back}>
       {isError ? (
-        <p role="alert">
+        <InPlace because="screen">
           Could not verify Pack Split. {questions?.length ? "Your last prices may have changed. " : ""}Waiting
           for a fresh check…
-        </p>
+        </InPlace>
       ) : pack === null || questions?.length === 0 ? (
         <>
           <p className="packs-empty">This pack can't be split right now.</p>

@@ -58,12 +58,12 @@ describe("FROG's Packs when asking for them again fails", () => {
   it("stay drawn when the server could not answer", async () => {
     await refusedAfterAnswer(new TokenReadError(503, "PRICES_UNAVAILABLE", "Prices could not be read."));
     expect(host.textContent).toContain("Pokémon Meadow");
-    expect(host.querySelector(".tk-problem-box")).toBeNull();
+    expect(host.querySelector(".tk-unavailable")).toBeNull();
   });
 
   it("give way to the refusal when the token itself is refused", async () => {
     await refusedAfterAnswer(new TokenReadError(404, "UNKNOWN_TOKEN", "No token has this address."));
-    expect(host.querySelector(".tk-problem-box")?.textContent).toContain("No token has this address.");
+    expect(host.querySelector(".tk-unavailable")?.textContent).toContain("No token has this address.");
   });
 });
 

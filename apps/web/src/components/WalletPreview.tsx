@@ -11,6 +11,8 @@ import { PreviewConnect } from "./PreviewConnect";
 import { PreviewVerdicts, PreviewWaiting, type QuoteState } from "./PreviewVerdicts";
 import { SiteHeader } from "./SiteHeader";
 import "./walletPreview.css";
+import { InPlace } from "./InPlace";
+import { ToastOf } from "./Toasts";
 
 const PRICE_CHIPS = ["25", "50", "100", "250", "custom"] as const;
 type PriceChip = (typeof PRICE_CHIPS)[number];
@@ -167,11 +169,13 @@ export function WalletPreview({
                 }}
               />
             </div>
-            {wallet.trim() && !validAddress ? <p role="alert">Enter a valid Solana wallet address.</p> : null}
+            {wallet.trim() && !validAddress ? (
+              <InPlace because="field">Enter a valid Solana wallet address.</InPlace>
+            ) : null}
             {custom && !due ? (
-              <p role="alert">
+              <InPlace because="field">
                 Enter an amount above zero, up to 100,000 USDC, with at most six decimal places.
-              </p>
+              </InPlace>
             ) : null}
             <Button
               type="submit"
@@ -181,7 +185,7 @@ export function WalletPreview({
             >
               {state.kind === "loading" ? "Checking wallet" : "Check wallet"}
             </Button>
-            {state.kind === "error" && <p role="alert">{state.message}</p>}
+            <ToastOf words={state.kind === "error" && state.message} />
           </form>
           <div
             aria-live="polite"

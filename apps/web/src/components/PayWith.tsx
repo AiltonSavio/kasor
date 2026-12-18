@@ -9,6 +9,7 @@ import type { PayOptions, PaySource } from "@/lib/packSplit/pay";
 import { formatPrice } from "@/lib/packSplit/view";
 import { Button } from "./Button";
 import { CardImage } from "./CardImage";
+import { InPlace } from "./InPlace";
 import { Skeleton, SkLine } from "./Skeletons";
 
 /** Pay from the wallet or borrow against one of the Player's Cards, all in one row for a Pack Split seat. */
@@ -133,9 +134,7 @@ export function PayWith({
       ) : null}
       {failed ? (
         <div className="split-pay-status">
-          <p className="error" role="alert">
-            {failed}
-          </p>
+          <InPlace because="screen">{failed}</InPlace>
           <Button size="chip" onClick={onRetry}>
             Try again
           </Button>

@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
+import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { HeldCard } from "../src/components/HeldCard";
 import type { Reveal } from "../src/lib/flow";
+import { createRoot } from "./helpers/dataRoot";
+import { errorsShown } from "./helpers/toasts";
 
 const reveal: Reveal = {
   packType: "pokemon_25",
@@ -17,10 +20,10 @@ const reveal: Reveal = {
   },
 };
 
-const page = (busy = false, message?: string) =>
+const page = (busy = false, reason?: string) =>
   new DOMParser().parseFromString(
     renderToStaticMarkup(
-      <HeldCard reveal={reveal} busy={busy} message={message} onBorrow={() => {}} onTakeBack={() => {}} />,
+      <HeldCard reveal={reveal} busy={busy} reason={reason} onBorrow={() => {}} onTakeBack={() => {}} />,
     ),
     "text/html",
   );
@@ -42,9 +45,30 @@ describe("a Card held by the program with nothing borrowed", () => {
   });
 
   it("names the return while it runs, and shows a refusal", () => {
-    const screen = page(true, "Borrowing is not available right now.");
+    const screen = page(true);
     expect([...screen.querySelectorAll("button")].map((b) => b.textContent)).toContain("Taking it back");
-    expect(screen.querySelector('[role="alert"]')?.textContent).toBe("Borrowing is not available right now.");
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const root = createRoot(document.body.appendChild(document.createElement("div")));
+    act(() =>
+      root.render(
+        <HeldCard
+          reveal={reveal}
+          busy
+          refusal="Borrowing is not available right now."
+          onBorrow={() => {}}
+          onTakeBack={() => {}}
+        />,
+      ),
+    );
+    expect(errorsShown()).toEqual(["Borrowing is not available right now."]);
+    act(() => root.unmount());
+  });
+
+  it("keeps the reason Borrow is not offered in the page, beside the buttons", () => {
+    const why = page(false, "Borrowing is unavailable. You can take your Card back.").querySelector(
+      '.action-bar .in-place[data-because="disabled"]',
+    );
+    expect(why?.textContent).toBe("Borrowing is unavailable. You can take your Card back.");
   });
 });
 

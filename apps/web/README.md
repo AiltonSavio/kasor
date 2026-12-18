@@ -363,6 +363,28 @@ with their price (`splitInvite` in `src/lib/packSplit/invite.ts`, drawn by `comp
 `next/og`). A split the server cannot read previews as Pack Split itself.
 
 
+## Errors and warnings
+
+An error or a warning is a toast: below the header on a phone, at the top right on a desktop, and inside the open
+sheet when there is one. A component passes only the kind, the words and at most one action:
+
+- `useToast()({ kind, text, action })` for something that just happened.
+- `<ToastOf words={error} />` for words a screen holds: the toast is there while the words are, and goes when they
+  clear, the component goes or the dialog around it closes.
+
+An error stays until it is dismissed, a warning eight seconds, a plain toast three; held words stay as long as
+they are held. The same message twice shows once, at most three are on screen, and a plain toast never pushes
+out an error. The rules are in `src/lib/toasts.ts`, the component in `src/components/Toasts.tsx`.
+
+Three problems are states of the screen and stay in the page, in one shared look, as
+`<InPlace because="field | screen | disabled">`: the words beside a field about that field, a screen or sheet
+whose whole content is the problem and its way out, and why a button cannot be pressed.
+
+`test/problems-are-toasts.test.ts` fails on a `role="alert"` or one of the old class names anywhere else. Its
+`NOT_MOVED_YET` list holds the checkout's files, which move last. Fixture screens: `/dev/screens/toasts` and
+`/dev/screens/toasts-sheet`. In a test, `toastsShown()` and `errorsShown()` (`test/helpers/toasts.ts`) read what
+is on screen.
+
 ## Rip again with a Card
 
 A Card’s Borrow can pay for another pack. Choose Rip again beside Perps

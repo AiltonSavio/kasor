@@ -10,6 +10,7 @@ import {
 } from "react";
 import { showQuietly } from "@/lib/quietFocus";
 import { backdropLevel, releaseCloses, sheetOffset } from "@/lib/sheetDrag";
+import { DialogOpen } from "./DialogOpen";
 
 export function Dialog({
   open,
@@ -137,7 +138,9 @@ export function Dialog({
             </button>
           )}
         </div>
-        <div className={pinned ? "dialog-body pinned" : "dialog-body"}>{children}</div>
+        <div className={pinned ? "dialog-body pinned" : "dialog-body"}>
+          <DialogOpen.Provider value={open}>{children}</DialogOpen.Provider>
+        </div>
       </div>
     </dialog>
   );

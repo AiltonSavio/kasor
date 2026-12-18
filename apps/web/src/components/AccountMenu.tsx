@@ -73,7 +73,10 @@ export function AccountMenu({
 
   const copy = async () => {
     close(true);
-    await copyFromMenu(address, navigator.clipboard, { toast, showAddress: () => openAccount(true) });
+    await copyFromMenu(address, navigator.clipboard, {
+      toast: (text) => toast({ kind: "plain", text }),
+      showAddress: () => openAccount(true),
+    });
   };
 
   return (

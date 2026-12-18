@@ -11,7 +11,11 @@ import { connectStandardWallet, listStandardWallets, onWalletsChange } from "@/l
 import type { AppWallet } from "@/lib/wallet/types";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
+import { InPlace } from "./InPlace";
+import { ToastOf } from "./Toasts";
 import { useWallet } from "./WalletContext";
+
+const NO_WALLET_FOUND = "No Solana wallet found in this browser.";
 
 export function ConnectDialog() {
   const {
@@ -124,9 +128,11 @@ export function ConnectDialog() {
   return (
     <Dialog tall={sheet.tall} open={connectOpen && !wallet} title="Connect wallet" onClose={closeConnect}>
       <div className="connect-body">
-        {sheet.noWalletFound ? (
-          <p className={demoRow ? "muted" : "error"}>No Solana wallet found in this browser.</p>
-        ) : null}
+        {!sheet.noWalletFound ? null : demoRow ? (
+          <p className="muted">{NO_WALLET_FOUND}</p>
+        ) : (
+          <InPlace because="screen">{NO_WALLET_FOUND}</InPlace>
+        )}
         <div className="wallet-rows">
           {others.map((row) => (
             <button
@@ -151,11 +157,7 @@ export function ConnectDialog() {
             </button>
           ))}
         </div>
-        {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        ) : null}
+        <ToastOf words={error} />
         {demoRow ? (
           <div className="connect-foot">
             <Button disabled={busy} onClick={tryDemo}>
