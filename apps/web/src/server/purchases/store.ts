@@ -435,12 +435,7 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       const p = toPurchase(row);
       if (p.payment !== "unsigned") return undefined;
       if (effectiveHold(p, now) !== "live") return "HOLD_OVER";
-      const lock = one(
-        "SELECT id FROM purchases WHERE network = ? AND wallet = ? AND holds_lock = 1",
-        network,
-        p.wallet,
-      );
-      return lock ? "PURCHASE_OPEN" : undefined;
+      return p.packType !== null && unresolvedFor(p.wallet, p.packType) ? "PURCHASE_OPEN" : undefined;
     },
 
     accept(messageHash: string, signedTx: string, signaturesOk: boolean, now: number): AcceptResult {
@@ -453,12 +448,8 @@ export function openPurchaseStore(options: { file: string; network: Network; now
         const current = get(purchase.id) as Purchase;
         if (current.hold !== "live") return { kind: "refused", code: "HOLD_OVER", purchase: current };
         if (!signaturesOk) return { kind: "refused", code: "BAD_SIGNATURE", purchase: current };
-        const lock = one(
-          "SELECT id FROM purchases WHERE network = ? AND wallet = ? AND holds_lock = 1",
-          network,
-          current.wallet,
-        );
-        if (lock) return { kind: "refused", code: "PURCHASE_OPEN", purchase: current };
+        if (current.packType !== null && unresolvedFor(current.wallet, current.packType))
+          return { kind: "refused", code: "PURCHASE_OPEN", purchase: current };
         update(
           current.id,
           {
