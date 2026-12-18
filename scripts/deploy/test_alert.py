@@ -52,6 +52,22 @@ class Alert(unittest.TestCase):
                       "reason: proof read failed"):
             self.assertIn(words, self.sent[0])
 
+    def test_a_payment_released_while_unresolved_is_sent_once_for_its_purchase(self):
+        released = {"level": "error", "msg": "purchase-alert", "event": "released-unresolved", "purchase": "p1",
+                    "wallet": "AnaWallet", "signature": "pay1", "by": "written-off"}
+        overdue = {"level": "error", "msg": "purchase-alert", "event": "paid-overdue", "purchase": "p1",
+                   "signature": "pay1"}
+        self.feed([origin(overdue), origin(overdue), origin(released), origin(released)])
+        self.assertEqual(len(self.sent), 2)
+        for words in ("kasor.app:", "not opened", "purchase: p1", "signature: pay1"):
+            self.assertIn(words, self.sent[0])
+        for words in ("kasor.app:", "written off", "purchase: p1", "wallet: AnaWallet", "signature: pay1"):
+            self.assertIn(words, self.sent[1])
+
+    def test_other_purchase_alerts_are_not_sent(self):
+        self.feed([origin({"level": "error", "msg": "purchase-alert", "event": "lane-late", "lane": "open"})])
+        self.assertEqual(self.sent, [])
+
     def test_a_replayed_line_is_not_sent_again_after_a_restart_but_another_sale_is(self):
         self.feed([origin(UNVERIFIED)])
         self.start()
