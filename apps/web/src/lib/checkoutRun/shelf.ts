@@ -4,7 +4,7 @@ import { checkoutError } from "../checkout/offer";
 import { BALANCE_CHANGED, CHANGED, checkPayment, destinationOf, PREVIOUS_SWAP } from "../checkout/payment";
 import type { PublicSessionView } from "../checkout/session";
 import { NETWORKS } from "../config";
-import { PackStillOpening, type Ripped, type RipStage } from "../flow";
+import { NOTHING_PAID, PackStillOpening, type Ripped, type RipStage } from "../flow";
 import { formatShortfall } from "../money";
 import type { Pack } from "../packs";
 import { ripAction, shortHint } from "../ripAction";
@@ -83,6 +83,8 @@ export function checkoutShelf(
 ) {
   const { server, cache, swapsLive, clock } = ports;
   let refund: PublicSessionView | undefined;
+  /** The checkout as it read when a Rip gave up following its payment: only a later read can show that payment ended. */
+  let gaveUpOn: PublicSessionView | undefined;
   let tried = false;
   let ripping = false;
   let waiting: { tear?: Tear; stage: Stage; end: number; stop: () => void } | undefined;
@@ -114,7 +116,8 @@ export function checkoutShelf(
     const id = cache.id();
     const refused = !!id && sessionRefused(f.error);
     const problem = id && f.error && !waitTimedOut ? checkoutError(f.error) : undefined;
-    const retryWait = !stuck && waitTimedOut && (session?.state === "paid" || !!session?.confirming);
+    const retryWait =
+      !stuck && (waitTimedOut || stillOpening) && (session?.state === "paid" || !!session?.confirming);
     const mint = session ? (session.destination ?? NETWORKS.mainnet.usdcMint) : f.mint;
     const code = session?.pack?.code ?? session?.confirming?.code ?? f.code;
     const pack = f.packs?.find((p) => p.code === code);
@@ -172,7 +175,7 @@ export function checkoutShelf(
     function checkPack() {
       if (!retryWait || !active() || id !== cache.id() || session !== state().session) return;
       tried = false;
-      change({ waitTimedOut: false, notice: undefined });
+      change({ waitTimedOut: false, stillOpening: false, notice: undefined });
     }
     const notReady = screen.kind === "loading" || (!!f.wallet && f.balance === undefined && !f.balanceFailed);
     const pendingInput = swapsLive && id && (!f.input || f.input === "pending" || f.inputFailed);
@@ -287,8 +290,10 @@ export function checkoutShelf(
         } catch (error) {
           ripping = false;
           tear.fail();
-          if (error instanceof PackStillOpening) change({ stillOpening: true, notice: error.message });
-          else if (walletDeclined(error)) change({ notice: DECLINED });
+          if (error instanceof PackStillOpening) {
+            gaveUpOn = state().session;
+            change({ stillOpening: true, notice: error.message });
+          } else if (walletDeclined(error)) change({ notice: DECLINED });
           else fail(error);
           return false;
         } finally {
@@ -358,6 +363,17 @@ export function checkoutShelf(
       )
         change({ queued: undefined });
       if (waitTimedOut && !retryWait) change({ waitTimedOut: false, notice: undefined });
+      // An opened checkout reads no Pack only once its payment failed, expired or can no longer be sent.
+      if (
+        stillOpening &&
+        session !== gaveUpOn &&
+        session?.state === "opened" &&
+        !session.confirming &&
+        !f.loading &&
+        !f.error
+      )
+        change({ stillOpening: false, notice: NOTHING_PAID });
+      if (refund && refund.wallet !== f.wallet) refund = undefined;
       if (session?.sale && f.wallet) cache.receipt(session, f.wallet);
       if (f.input === "swapped" && session?.state === "opened" && refreshed !== id) {
         refreshed = id;
@@ -488,7 +504,7 @@ export function checkoutShelf(
             words: (retryWait || stillOpening) && typeof notice === "string" ? notice : wait,
             check: retryWait ? checkPack : undefined,
           }
-        : !id && refund
+        : !id && refund && refund.wallet === f.wallet
           ? { session: refund, words: undefined, check: undefined }
           : undefined,
       ripButton: {

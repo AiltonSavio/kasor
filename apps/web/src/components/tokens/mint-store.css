@@ -850,3 +850,10 @@
 .shelf-recovery .in-place {
   flex: 1 1 260px;
 }
+.shelf-recovery strong {
+  font: inherit;
+  font-weight: 700;
+}
+.shelf-recovery .explorer-icon:not(:hover) {
+  color: var(--steel);
+}

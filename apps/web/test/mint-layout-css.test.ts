@@ -64,3 +64,9 @@ it("centres See inside in a 44px desktop Gallery target", () => {
     /\.gallery-action a \{[^}]*display: flex;[^}]*align-items: center;[^}]*min-height: 44px;/,
   );
 });
+it("keeps the payment block's own look inside the Gallery list", () => {
+  const layoutRule = css.indexOf(":is(.layout-gallery, .layout-compare, .layout-showcase) strong {");
+  const own = css.search(/\.shelf-recovery strong \{[^}]*font: inherit;[^}]*font-weight: 700;/);
+  expect(own).toBeGreaterThan(layoutRule);
+  expect(css).toMatch(/\.shelf-recovery \.explorer-icon:not\(:hover\) \{[^}]*color: var\(--steel\);/);
+});

@@ -693,6 +693,27 @@ for (const layout of ["Default", "Showcase", "Gallery", "Compare"]) {
     },
   );
 }
+it("puts Gallery's payment block under the token header and above the Pack list, filtered or not", async () => {
+  const second = recoverySession("Gallery", { kind: "not-opened", tryUntil: 1, refundBy: 2 });
+  await mount();
+  await wait(() => !!host.querySelector(".shelf-recovery"));
+  const between = (list: string) => {
+    const block = host.querySelector(".shelf-recovery");
+    const header = host.querySelector(".tk-token");
+    const packs = host.querySelector(list);
+    expect(host.querySelectorAll(".shelf-recovery")).toHaveLength(1);
+    expect(header?.compareDocumentPosition(block as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(block?.compareDocumentPosition(packs as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  };
+  between(".gallery-grid");
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-chip="pokemon"]')?.click());
+  await act(async () => {
+    catalogue = catalogue.filter((p) => p !== second);
+    root?.client.setQueryData(["packs"], catalogue);
+  });
+  await wait(() => !host.querySelector(".gallery-grid"));
+  between(".tk-filters");
+});
 it.each(["Gallery", "Compare"])(
   "%s keeps Check Pack after four minutes without the paid Pack or catalogue",
   async (layout) => {

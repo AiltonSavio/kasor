@@ -418,30 +418,31 @@ function Shelf({
       )}
     </>
   );
+  const recoveryBlock = recovery && (
+    <section className="shelf-recovery" aria-label="Pack checkout">
+      <strong>
+        {recovery.name}
+        {recovery.price && ` · ${recovery.price}`}
+      </strong>
+      {recovery.refund ? (
+        <p role="status">{recovery.text}</p>
+      ) : (
+        <InPlace because="disabled" kind="warning">
+          {recovery.text}
+        </InPlace>
+      )}
+      <ExplorerLink
+        signature={recovery.signature}
+        network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+        what={recovery.refund ? "refund" : "payment"}
+      />
+      {recovery.check && <Button onClick={recovery.check}>Check Pack</Button>}
+    </section>
+  );
   return (
     <>
       {checkout.tokenPaySheet}
-      {recovery && (
-        <section className="shelf-recovery" aria-label="Pack checkout">
-          <strong>
-            {recovery.name}
-            {recovery.price && ` · ${recovery.price}`}
-          </strong>
-          {recovery.refund ? (
-            <p role="status">{recovery.text}</p>
-          ) : (
-            <InPlace because="disabled" kind="warning">
-              {recovery.text}
-            </InPlace>
-          )}
-          <ExplorerLink
-            signature={recovery.signature}
-            network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-            what={recovery.refund ? "refund" : "payment"}
-          />
-          {recovery.check && <Button onClick={recovery.check}>Check Pack</Button>}
-        </section>
-      )}
+      {!header && recoveryBlock}
       {checkout.notice && checkout.notice !== recovery?.text && (
         <p className="tk-problem" role="alert">
           {checkout.notice}
@@ -482,6 +483,7 @@ function Shelf({
               key={`${page?.id}.${page?.revision}`}
               layout={pageLayout(page?.draft.layout)}
               header={header}
+              recovery={header && recoveryBlock}
               actionFor={checkout.actionFor}
               busy={checkout.pending}
               selectNow={(code) => {
@@ -553,6 +555,8 @@ type ShelfProps = {
   missingChoice?: boolean;
   busy?: boolean;
   header?: ReactNode;
+  /** The payment block, drawn under `header` when the layout draws the header itself. */
+  recovery?: ReactNode;
   actionFor?: ReturnType<typeof useTokenCheckout>["actionFor"];
   selectNow?: (code: string) => boolean;
   shelf: ReturnType<typeof useShelf>;
@@ -592,6 +596,7 @@ function TokenShelf(props: ShelfProps) {
   ) : (
     <>
       {props.header}
+      {props.recovery}
       {filters}
       <PackFilterEmpty
         catalogue={packs}
@@ -767,6 +772,7 @@ function Gallery(props: LayoutProps) {
         </div>
       </div>
       <section className="layout-gallery">
+        {props.recovery}
         <h2 className="layout-heading">Choose a Pack</h2>
         {filters}
         <div className="gallery-grid">
