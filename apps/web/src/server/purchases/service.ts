@@ -5,6 +5,8 @@ import { OPEN_WINDOW_MS, type PackStuck, packStuck } from "@/lib/packWait";
 import { checkDelivery } from "./delivery";
 import { findOrigin, type ProofRpc, proveExpiry, searchOrigin } from "./expiryProof";
 import {
+  checkComposedMessage,
+  checkComposedPack,
   checkIssuedPack,
   checkPackMessage,
   messageHashOf,
@@ -93,6 +95,9 @@ export type PurchaseView = {
 export type Reply = { status: number; body: unknown; replayed?: true };
 export type PurchaseService = ReturnType<typeof createPurchaseService>;
 
+/** How often, and how far apart, a composed payment's blockhash is read again before it is called expired. */
+const BLOCKHASH_REREADS = 2;
+const BLOCKHASH_REREAD_MS = 700;
 const FORWARD_AT = [0, 2000, 5000, 10_000, 20_000, 40_000, 60_000];
 const STATUS_PAGE = 256;
 const RECENT_MS = 10 * 60_000;
@@ -434,35 +439,69 @@ export function createPurchaseService(deps: PurchaseDeps) {
     return { status: 200, body: { transaction, purchase: view(issued, true) } };
   }
 
-  async function submit(input: { signedTransaction: unknown; network: unknown }): Promise<Reply> {
+  /** A Purchase paid by a transaction Kasor composed: its record holds the vault's issued payment under another hash. */
+  const isComposed = (p: Purchase) => {
+    if (!p.unsignedTx || !p.messageHash) return false;
+    return messageHashOf(new Uint8Array(Buffer.from(p.unsignedTx, "base64"))) !== p.messageHash;
+  };
+
+  /**
+   * `purchase` names the reservation a composed payment pays for: a transaction of the Player's own, with a swap in front
+   * of the Pack's payment, whose bytes the server did not issue and so cannot find by their hash.
+   */
+  async function submit(input: {
+    signedTransaction: unknown;
+    network: unknown;
+    purchase?: unknown;
+  }): Promise<Reply> {
     if (input.network !== network) return refuse(400, "WRONG_NETWORK", `This server is on ${network}.`);
     if (typeof input.signedTransaction !== "string")
       return refuse(400, "BAD_REQUEST", "signedTransaction is required.");
     const signed = input.signedTransaction;
+    const unknown = refuse(400, "UNKNOWN_TRANSACTION", "This is not a transaction this server issued.");
+    const notSent = (code: string, purchase: Purchase): Reply =>
+      refuse(409, code, "Kasor did not send this payment.", { retry: false, purchase: view(purchase, true) });
     let bytes: Uint8Array;
     let hash: string;
     try {
       bytes = new Uint8Array(Buffer.from(signed, "base64"));
       hash = messageHashOf(bytes);
     } catch {
-      return refuse(400, "UNKNOWN_TRANSACTION", "This is not a transaction this server issued.");
+      return unknown;
     }
-    const known = store.byMessageHash(hash);
-    if (!known) return refuse(400, "UNKNOWN_TRANSACTION", "This is not a transaction this server issued.");
+    let known = store.byMessageHash(hash);
+    let composed: { signature: string; messageHash: string; blockhash: string } | undefined;
+    if (!known) {
+      const named = typeof input.purchase === "string" ? store.get(input.purchase) : undefined;
+      if (!named?.unsignedTx) return unknown;
+      if (named.payment !== "unsigned") return notSent("ALREADY_SIGNED", named);
+      const checked = checkComposedPack(bytes, new Uint8Array(Buffer.from(named.unsignedTx, "base64")));
+      if (!checked.ok) return notSent("NOT_THIS_PAYMENT", named);
+      known = named;
+      composed = checked;
+    }
     if (known.payment !== "unsigned") return { status: 200, body: { purchase: view(known, true) } };
 
-    const notSent = (code: string, purchase: Purchase): Reply =>
-      refuse(409, code, "Kasor did not send this payment.", { retry: false, purchase: view(purchase, true) });
     if (!signaturesVerify(bytes)) return notSent("BAD_SIGNATURE", known);
-    const valid = known.blockhash
-      ? await chain.blockhashValid(known.blockhash).catch(() => undefined)
-      : undefined;
+    const blockhash = composed?.blockhash ?? known.blockhash;
+    let valid = blockhash ? await chain.blockhashValid(blockhash).catch(() => undefined) : undefined;
+    // The browser may have taken a composed payment's blockhash from a node ahead of ours: one reading does not end it.
+    for (let again = 0; composed && blockhash && !valid?.valid && again < BLOCKHASH_REREADS; again++) {
+      await wait(BLOCKHASH_REREAD_MS);
+      // A reading that fails leaves nothing known: the payment is then held back as unread, never ended as expired.
+      valid = await chain.blockhashValid(blockhash).catch(() => undefined);
+    }
     const current = store.get(known.id) ?? known;
     if (current.payment !== "unsigned") return { status: 200, body: { purchase: view(current, true) } };
     if (valid && !valid.valid) return notSent("EXPIRED_BYTES", current);
+    // An expiry proof starts from the slot the blockhash was seen valid at, so a composed payment waits for that reading.
+    if (composed && !valid)
+      return refuse(503, "BLOCKHASH", "The Solana network did not answer. The payment was not sent.", {
+        retry: true,
+      });
 
     const at = now();
-    const refusal = store.acceptRefusal(hash, at);
+    const refusal = composed ? store.composedRefusal(current.id, at) : store.acceptRefusal(hash, at);
     if (refusal) return notSent(refusal, current);
     try {
       deps.journal(
@@ -472,7 +511,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
           network,
           wallet: current.wallet,
           memo: current.memo,
-          signature: current.signature,
+          signature: composed?.signature ?? current.signature,
           signedTx: signed,
         }),
       );
@@ -482,9 +521,11 @@ export function createPurchaseService(deps: PurchaseDeps) {
         retry: true,
       });
     }
-    const accepted = store.accept(hash, signed, true, at);
-    if (accepted.kind === "unknown")
-      return refuse(400, "UNKNOWN_TRANSACTION", "This is not a transaction this server issued.");
+    const accepted =
+      composed && valid
+        ? store.acceptComposed(current.id, signed, { ...composed, hintSlot: valid.slot }, at)
+        : store.accept(hash, signed, true, at);
+    if (accepted.kind === "unknown") return unknown;
     if (accepted.kind === "known") return { status: 200, body: { purchase: view(accepted.purchase, true) } };
     if (accepted.kind === "refused") return notSent(accepted.code, accepted.purchase);
     return { status: 202, body: { purchase: view(accepted.purchase, true) } };
@@ -507,7 +548,11 @@ export function createPurchaseService(deps: PurchaseDeps) {
 
   async function forwardOne(p: Purchase): Promise<void> {
     if (!p.signedTx || !p.signature || p.acceptedAt === null) return;
-    const [answer] = await Promise.allSettled([cc.submit(p.signedTx), chain.send(p.signedTx)]);
+    // The vault's submit endpoint takes only the payment it issued: a composed one reaches the chain through ours alone.
+    const [, answer] = await Promise.allSettled([
+      chain.send(p.signedTx),
+      ...(isComposed(p) ? [] : [cc.submit(p.signedTx)]),
+    ]);
     const at = now();
     const attempts = p.forwardAttempts + 1;
     const scheduled = p.acceptedAt + (FORWARD_AT[attempts] ?? 0);
@@ -516,7 +561,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
     let status: number | undefined;
     let code: string | undefined;
     let named: string | undefined;
-    if (answer.status === "fulfilled") {
+    if (answer?.status === "fulfilled") {
       const body = obj(answer.value.body);
       status = answer.value.status;
       code = str(body?.code);
@@ -950,8 +995,13 @@ export function createPurchaseService(deps: PurchaseDeps) {
       if (!raw) return no("the chain has no finalized transaction with that signature");
       if (raw.err) return no("that transaction failed: nothing was paid");
       const bytes = new Uint8Array(Buffer.from(raw.transaction, "base64"));
-      const checked = await checkPackMessage(bytes, deps.template);
-      if (!checked.ok) return no(`not a pack payment: ${checked.reason}`);
+      const issuedShape = await checkPackMessage(bytes, deps.template);
+      // A payment Kasor composed is the Player's own transaction, not the vault's: it is read by its own rule.
+      const checked = issuedShape.ok ? issuedShape : await checkComposedMessage(bytes, deps.template);
+      if (!checked.ok) {
+        const vaults = issuedShape.ok ? "" : `${issuedShape.reason}; nor a composed one: `;
+        return no(`not a pack payment: ${vaults}${checked.reason}`);
+      }
       if (checked.signature !== signature || !signaturesVerify(bytes))
         return no("the transaction is not fully signed");
       return finish(() => {
@@ -963,6 +1013,29 @@ export function createPurchaseService(deps: PurchaseDeps) {
             now(),
           );
           return { ok: true, message: `purchase ${known.id} is ${store.get(known.id)?.payment}` };
+        }
+        const reserved = store.byMemo(checked.memo);
+        if (reserved) {
+          const landed = { seen: "finalized" as const, err: false, contextSlot: raw.slot, slot: raw.slot };
+          const taken =
+            reserved.wallet === checked.player &&
+            store.acceptLanded(
+              reserved.id,
+              raw.transaction,
+              {
+                signature,
+                messageHash: checked.messageHash,
+                blockhash: checked.blockhash,
+                hintSlot: raw.slot,
+              },
+              now(),
+            );
+          if (!taken)
+            return no(
+              `purchase ${reserved.id} already holds this Pack's memo under another payment or wallet`,
+            );
+          store.observe(reserved.id, landed, now());
+          return { ok: true, message: `purchase ${reserved.id} is ${store.get(reserved.id)?.payment}` };
         }
         const adopted = store.adopt(
           {

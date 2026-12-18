@@ -71,9 +71,9 @@ export function paymentPorts(
         void data.invalidateQueries({ queryKey: walletSwapRead(wallet.address).queryKey });
       }
     },
-    async rip(pack, checkout, tear, guard) {
+    async rip(pack, checkout, tear, guard, compose) {
       if (!wallet) throw new NotSent("Checkout unavailable");
-      return ripPack(guarded(wallet, guard), pack, tear.setStage, { onCard: tear.expect, checkout });
+      return ripPack(guarded(wallet, guard), pack, tear.setStage, { onCard: tear.expect, checkout, compose });
     },
     price: (address) => data.fetchQuery(buybackRead(address)),
     save(reveal, address) {

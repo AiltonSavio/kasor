@@ -297,6 +297,34 @@ held. A swap that fails, expires or is declined pays nothing (`swapThenRip` in `
 confirmation is lost may have landed, so no payment follows and the Player is told to check their USDC. If the swap lands
 and the Pack payment does not, the USDC stays in the wallet and Rip pays with it.
 
+One approval is built and switched off: until it is proven with a real Pack on mainnet, only a browser with
+`localStorage["kasor:one-approval"] = "1"` is offered it, on the token page's shelf (an App's checkout window keeps two).
+There the sheet decides when it shows a quote (`fitPackSwap`, `src/lib/packOneApproval.ts`): the swap is measured, route
+caps 40, 30 then 24, beside a payment of the vault's shape, before any Pack is reserved. A swap that fits says "One
+approval" and Rip pays with the composed transaction; one that fits at no cap keeps the unrestricted quote and says
+"Two approvals". A route that stops fitting between the quote and the press sends her back to pick again. `composePackPayment`
+(`src/lib/composedPayment.ts`) builds one transaction the Player alone signs and pays the fee of: a swap's instructions,
+then the Pack's memo and transfer exactly as the vault issued them. It lands whole or not at all, so a swap that fails pays
+nothing and a payment that fails undoes the swap; past Solana's size limit it throws `TransactionTooLarge` and the caller
+falls back to two approvals. `ripPack(…, { compose })` signs it in place of the vault's own payment and names its
+Purchase on the submit. The server (`checkComposedPack`, `src/server/purchases/packTx.ts`) takes it only for a live
+reservation, only when the Player is its one signer and fee payer and it holds the issued memo, as its only memo
+instruction, with the issued transfer straight after it. A wallet may add instructions of its own after the pair. The
+operator's `adopt` reads a landed one by the same rule (`checkComposedMessage`). From then on the Purchase is followed under that transaction's signature and
+blockhash, and it is sent through the server's own RPC alone: the vault's submit endpoint refuses a payment it did not
+build. The vault opening such a Pack is proven on devnet only. Check, against a running devnet server:
+`BASE_URL=<server> WALLET_KEY_FILE=<key> pnpm exec tsx scripts/check-composed-pack.ts`.
+Whether live mainnet routes fit beside a $25 Pack's payment (read-only, nothing reserved or sent):
+`NEXT_PUBLIC_NETWORK=mainnet pnpm exec tsx scripts/check-composed-pack-size.ts`; on 2026-12-18 seven of seven tokens
+fit at the widest route cap, the largest at 1,154 of 1,232 bytes.
+
+The purchase file is at schema 3 for this: a composed payment takes the place of the issued transaction's signature,
+message, blockhash and slot once, in the write that accepts it; the memo, amount, mint, destination and issued bytes stay
+fixed. Opening a schema 2 file copies it to `<file>.v2.<UTC time>.bak` first, and the build before refuses a schema 3
+file. To go back to that build, stop the origin, back up the file and restore the old guard by hand with the statements in
+[ADR 0002](../../docs/adr/0002-server-settles-paid-packs.md) ("Version 3"). Rows already paid by a composed payment
+stay readable there.
+
 What a payment is held to, on the token page and in an App's checkout window alike:
 
 - **The Pack and price of the press.** One press of Rip is one payment attempt (`RipAttempt` in

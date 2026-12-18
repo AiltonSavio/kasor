@@ -183,7 +183,7 @@ test.each(revisions)("v1 from %s keeps the payment and reaches the fresh catalog
   const sales = (row: { name: unknown }) => String(row.name).includes("issued_sales");
   expect(actual.filter(sales)).toEqual(original.filter(sales));
   expect(actual.filter((row) => !sales(row))).toEqual(shape(fresh));
-  expect(access(file, (db) => db.prepare("PRAGMA user_version").get()?.user_version)).toBe(2);
+  expect(access(file, (db) => db.prepare("PRAGMA user_version").get()?.user_version)).toBe(3);
   expect(access(file, (db) => db.prepare("SELECT loan_number FROM funded_by").all())).toEqual(
     revisions.indexOf(revision) >= 5 ? [{ loan_number: "42" }] : [],
   );
@@ -501,5 +501,103 @@ test("rolls back to the version 1 build by dropping the open refusal by hand", (
     expect(current.get("ana")).toMatchObject({ payment: "paid", openRefusal: null });
   } finally {
     current.close();
+  }
+});
+
+/** A version 2 file: the build before a composed payment could take the issued transaction's place. */
+function versionTwo() {
+  purchaseReaderV1(file);
+  openRecordFile({
+    ...purchaseFile,
+    file,
+    network: "devnet",
+    migrations: purchaseFile.migrations.slice(0, 2) as never,
+  }).db.close();
+  expect(access(file, (db) => db.prepare("PRAGMA user_version").get()?.user_version)).toBe(2);
+}
+const issuedRow = `INSERT INTO purchases(id,network,wallet,created_at,updated_at,hold,payment,cause)
+VALUES ('ben','devnet','Ben',1,1,'reserving','unsigned','reserve');
+UPDATE purchases SET version = version + 1, hold = 'live', handed_at = 2, memo = 'cc-ben', signature = 'issued-sig',
+  message_hash = 'issued-hash', blockhash = 'issued-blockhash', hint_slot = 10, unsigned_tx = 'issued-bytes', amount = 25,
+  mint = 'usdc', destination = 'treasury' WHERE id = 'ben'`;
+const acceptAs = (changes: string) =>
+  `UPDATE purchases SET version = version + 1, payment = 'accepted', hold = 'used', signed_tx = 'signed', accepted_at = 3,
+  holds_lock = 1${changes} WHERE id = 'ben'`;
+const COMPOSED =
+  ", signature = 'player-sig', message_hash = 'composed-hash', blockhash = 'composed-blockhash', hint_slot = 20";
+
+test("a version 2 file is copied, then lets a composed payment take the issued transaction's place as it is accepted", () => {
+  versionTwo();
+  edit(paid);
+  edit(issuedRow);
+  expect(() => edit(acceptAs(COMPOSED))).toThrow(/the issued transaction is fixed/);
+
+  const store = open();
+  try {
+    expect(store.get("ana")).toMatchObject({ payment: "paid", signedTx: "bytes" });
+    expect(store.get("ben")).toMatchObject({ payment: "unsigned", signature: "issued-sig" });
+  } finally {
+    store.close();
+  }
+  expect(access(file, (db) => db.prepare("PRAGMA user_version").get()?.user_version)).toBe(3);
+  expect(backups(file, 2)).toHaveLength(1);
+  const fresh = join(dir, "fresh");
+  openPurchaseStore({ file: fresh, network: "devnet" }).close();
+  expect(shape(file)).toEqual(shape(fresh));
+
+  edit(acceptAs(COMPOSED));
+  expect(
+    access(file, (db) =>
+      db.prepare("SELECT signature, message_hash, unsigned_tx FROM purchases WHERE id='ben'").get(),
+    ),
+  ).toEqual({ signature: "player-sig", message_hash: "composed-hash", unsigned_tx: "issued-bytes" });
+});
+
+test.each([
+  ["the Pack's memo", ", memo = 'cc-other'"],
+  ["the amount", ", amount = 1"],
+  ["the destination", ", destination = 'elsewhere'"],
+  ["the issued bytes", ", unsigned_tx = 'other-bytes'"],
+  ["its signature without a slot for the blockhash", ", hint_slot = NULL"],
+])("at version 3 the write that accepts a composed payment cannot change %s", (_what, changes) => {
+  open().close();
+  edit(issuedRow);
+  expect(() => edit(acceptAs(COMPOSED + changes))).toThrow(/the issued transaction is fixed/);
+});
+
+test("at version 3 a payment's signature cannot change before or after the write that accepts it", () => {
+  open().close();
+  edit(issuedRow);
+  const change = "UPDATE purchases SET version = version + 1, signature = 'another' WHERE id = 'ben'";
+  expect(() => edit(change)).toThrow(/the issued transaction is fixed/);
+  edit(acceptAs(COMPOSED));
+  expect(() => edit(change)).toThrow(/the issued transaction is fixed/);
+});
+
+test("rolls back to the version 2 build by restoring its guard by hand, keeping a composed payment", () => {
+  open().close();
+  edit(issuedRow);
+  edit(acceptAs(COMPOSED));
+  edit(`BEGIN EXCLUSIVE; DROP TRIGGER issued_is_fixed;
+CREATE TRIGGER issued_is_fixed BEFORE UPDATE ON purchases
+WHEN OLD.memo IS NOT NULL AND (NEW.memo IS NOT OLD.memo OR NEW.signature IS NOT OLD.signature
+  OR NEW.message_hash IS NOT OLD.message_hash OR NEW.blockhash IS NOT OLD.blockhash OR NEW.hint_slot IS NOT OLD.hint_slot
+  OR NEW.unsigned_tx IS NOT OLD.unsigned_tx OR NEW.amount IS NOT OLD.amount OR NEW.mint IS NOT OLD.mint
+  OR NEW.destination IS NOT OLD.destination OR NEW.handed_at IS NOT OLD.handed_at)
+BEGIN SELECT RAISE(ABORT, 'the issued transaction is fixed'); END;
+PRAGMA user_version = 2; COMMIT;`);
+  const previous = openRecordFile({
+    ...purchaseFile,
+    file,
+    network: "devnet",
+    migrations: purchaseFile.migrations.slice(0, 2) as never,
+  });
+  try {
+    expect(previous.db.prepare("SELECT signature, payment FROM purchases WHERE id='ben'").get()).toEqual({
+      signature: "player-sig",
+      payment: "accepted",
+    });
+  } finally {
+    previous.db.close();
   }
 });

@@ -306,6 +306,59 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     }
   });
 
+  function refusalFor(id: string, now: number): "HOLD_OVER" | "PURCHASE_OPEN" | undefined {
+    const p = get(id);
+    if (p?.payment !== "unsigned") return undefined;
+    if (effectiveHold(p, now) !== "live") return "HOLD_OVER";
+    return p.packType !== null && unresolvedFor(p.wallet, p.packType) ? "PURCHASE_OPEN" : undefined;
+  }
+
+  /** Runs inside a transaction. `composed` replaces the issued transaction's signature, message, blockhash and slot. */
+  function acceptFor(
+    id: string,
+    signedTx: string,
+    signaturesOk: boolean,
+    now: number,
+    composed?: { signature: string; messageHash: string; blockhash: string; hintSlot: number },
+  ): AcceptResult {
+    const purchase = get(id);
+    if (!purchase) return { kind: "unknown" };
+    if (purchase.payment !== "unsigned") return { kind: "known", purchase };
+    lapse(now);
+    const current = get(purchase.id) as Purchase;
+    if (current.hold !== "live") return { kind: "refused", code: "HOLD_OVER", purchase: current };
+    if (!signaturesOk) return { kind: "refused", code: "BAD_SIGNATURE", purchase: current };
+    if (current.packType !== null && unresolvedFor(current.wallet, current.packType))
+      return { kind: "refused", code: "PURCHASE_OPEN", purchase: current };
+    update(
+      current.id,
+      {
+        payment: "accepted",
+        hold: "used",
+        signed_tx: signedTx,
+        accepted_at: now,
+        open_from: now,
+        holds_lock: 1,
+        forward_next_at: now,
+        proof_next_at: now + PROOF_AFTER_MS,
+        open_next_at: now,
+        ...(composed
+          ? {
+              signature: composed.signature,
+              message_hash: composed.messageHash,
+              blockhash: composed.blockhash,
+              hint_slot: composed.hintSlot,
+            }
+          : {}),
+      },
+      "hold = 'live' AND payment = 'unsigned'",
+      "accept",
+      now,
+    );
+    supersedeOthers(current.wallet, current.id, now);
+    return { kind: "accepted", purchase: get(current.id) as Purchase };
+  }
+
   return {
     network,
     get,
@@ -364,6 +417,47 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     byMessageHash(hash: string) {
       const row = one("SELECT * FROM purchases WHERE message_hash = ?", hash);
       return row ? toPurchase(row) : undefined;
+    },
+
+    byMemo(memo: string) {
+      const row = one("SELECT * FROM purchases WHERE memo = ?", memo);
+      return row ? toPurchase(row) : undefined;
+    },
+
+    /**
+     * Records a composed payment the finalized chain already holds on its own reservation, which the record still has
+     * as unsigned. Its hold may be over: the payment landed, whatever the record says of the hold.
+     */
+    acceptLanded(
+      id: string,
+      signedTx: string,
+      composed: { signature: string; messageHash: string; blockhash: string; hintSlot: number },
+      now: number,
+    ): Purchase | undefined {
+      return tx(() => {
+        if (get(id)?.payment !== "unsigned") return undefined;
+        update(
+          id,
+          {
+            payment: "accepted",
+            hold: "used",
+            signed_tx: signedTx,
+            accepted_at: now,
+            open_from: now,
+            holds_lock: 1,
+            forward_done: 1,
+            open_next_at: now,
+            signature: composed.signature,
+            message_hash: composed.messageHash,
+            blockhash: composed.blockhash,
+            hint_slot: composed.hintSlot,
+          },
+          "payment = 'unsigned'",
+          "adopt",
+          now,
+        );
+        return get(id);
+      });
     },
 
     bySignature(signature: string) {
@@ -467,46 +561,31 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     },
 
     acceptRefusal(messageHash: string, now: number): "HOLD_OVER" | "PURCHASE_OPEN" | undefined {
-      const row = one("SELECT * FROM purchases WHERE message_hash = ?", messageHash);
-      if (!row) return undefined;
-      const p = toPurchase(row);
-      if (p.payment !== "unsigned") return undefined;
-      if (effectiveHold(p, now) !== "live") return "HOLD_OVER";
-      return p.packType !== null && unresolvedFor(p.wallet, p.packType) ? "PURCHASE_OPEN" : undefined;
+      const row = one("SELECT id FROM purchases WHERE message_hash = ?", messageHash);
+      return row ? refusalFor(String(row.id), now) : undefined;
     },
+
+    /** The same question for a payment Kasor composed, which is found by its Purchase and not by its bytes. */
+    composedRefusal: refusalFor,
 
     accept(messageHash: string, signedTx: string, signaturesOk: boolean, now: number): AcceptResult {
       return tx(() => {
-        const row = one("SELECT * FROM purchases WHERE message_hash = ?", messageHash);
-        if (!row) return { kind: "unknown" };
-        const purchase = toPurchase(row);
-        if (purchase.payment !== "unsigned") return { kind: "known", purchase };
-        lapse(now);
-        const current = get(purchase.id) as Purchase;
-        if (current.hold !== "live") return { kind: "refused", code: "HOLD_OVER", purchase: current };
-        if (!signaturesOk) return { kind: "refused", code: "BAD_SIGNATURE", purchase: current };
-        if (current.packType !== null && unresolvedFor(current.wallet, current.packType))
-          return { kind: "refused", code: "PURCHASE_OPEN", purchase: current };
-        update(
-          current.id,
-          {
-            payment: "accepted",
-            hold: "used",
-            signed_tx: signedTx,
-            accepted_at: now,
-            open_from: now,
-            holds_lock: 1,
-            forward_next_at: now,
-            proof_next_at: now + PROOF_AFTER_MS,
-            open_next_at: now,
-          },
-          "hold = 'live' AND payment = 'unsigned'",
-          "accept",
-          now,
-        );
-        supersedeOthers(current.wallet, current.id, now);
-        return { kind: "accepted", purchase: get(current.id) as Purchase };
+        const row = one("SELECT id FROM purchases WHERE message_hash = ?", messageHash);
+        return row ? acceptFor(String(row.id), signedTx, signaturesOk, now) : { kind: "unknown" };
       });
+    },
+
+    /**
+     * Accepts a transaction Kasor composed for this Purchase in place of the one the vault issued. From here on the
+     * Purchase is followed under that transaction's signature, message and blockhash.
+     */
+    acceptComposed(
+      id: string,
+      signedTx: string,
+      composed: { signature: string; messageHash: string; blockhash: string; hintSlot: number },
+      now: number,
+    ): AcceptResult {
+      return tx(() => acceptFor(id, signedTx, true, now, composed));
     },
 
     observe(id: string, seenNow: Observation, now: number): Purchase | undefined {
