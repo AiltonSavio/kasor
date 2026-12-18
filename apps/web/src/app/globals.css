@@ -10087,11 +10087,10 @@ a.tk-mine-tile:hover {
   opacity: 0.62;
 }
 
-.tk-mine-reason {
-  grid-column: 1 / -1;
+.tk-mine-none strong {
   color: var(--muted);
-  font-size: 14px;
-  line-height: 1.35;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .tk-claimed-all {

@@ -18,8 +18,10 @@ export type HeldTokens = {
 /** My tokens shows at most `rows` tokens, and none worth under `dustUsd` unless its page is published. */
 export const MY_TOKENS_LIMITS = { rows: 30, dustUsd: 1 } as const;
 
-/** Why a held token has no link: Packs open only on a token CoinGecko prices. */
-export const NO_PRICE_REASON = "No price on CoinGecko, so no Packs open on it yet.";
+/** Why a held token has no link: Packs open only on a token that has a price. */
+export const NO_PRICE_REASON = "No price yet, so no Packs.";
+/** The same, as its tile says it where a priced token shows its value: the head, and the note under it. */
+export const NO_PRICE_WORDS = { head: "No price yet", note: "no Packs" } as const;
 
 /**
  * The rows of My tokens: a token whose page is published first, then by the dollars held, a token with no price last.

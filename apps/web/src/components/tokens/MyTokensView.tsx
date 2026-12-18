@@ -1,6 +1,6 @@
 import type { MyTokens } from "@/lib/data/myTokens";
 import { HOME, mintPath, TOKENS } from "@/lib/routes";
-import { type HeldToken, MY_TOKENS_LIMITS } from "@/lib/tokenPack/held";
+import { type HeldToken, MY_TOKENS_LIMITS, NO_PRICE_WORDS } from "@/lib/tokenPack/held";
 import { Button } from "../Button";
 import { IntentLink } from "../IntentLink";
 import { TokenMark } from "./TokensView";
@@ -70,7 +70,7 @@ export function MyTokensView({ list, onConnect }: { list: MyTokens; onConnect: (
   );
 }
 
-/** One held token: a tile that opens its page, with what the wallet holds of it; dimmed, with its reason, when none can. */
+/** One held token: a tile that opens its page, with what the wallet holds of it; with no price, dimmed and saying so there. */
 function HeldTile({ token }: { token: HeldToken }) {
   const names = (
     <>
@@ -85,7 +85,10 @@ function HeldTile({ token }: { token: HeldToken }) {
     return (
       <div className="tk-mine-tile" aria-disabled="true">
         {names}
-        {token.reason ? <span className="tk-mine-reason">{token.reason}</span> : null}
+        <span className="tk-mine-held tk-mine-none">
+          <strong>{NO_PRICE_WORDS.head}</strong>
+          <span>{NO_PRICE_WORDS.note}</span>
+        </span>
       </div>
     );
   return (

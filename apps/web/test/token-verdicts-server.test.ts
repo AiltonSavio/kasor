@@ -360,7 +360,7 @@ describe("the tokens a wallet holds, for My tokens", () => {
     expect(unknown).toMatchObject({
       supported: false,
       symbol: "6Mv4…gQX8",
-      reason: "No price on CoinGecko, so no Packs open on it yet.",
+      reason: "No price yet, so no Packs.",
     });
     expect(unknown).not.toHaveProperty("valueUsd");
   });

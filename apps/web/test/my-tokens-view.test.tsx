@@ -74,11 +74,12 @@ describe("My tokens", () => {
     expect(html.match(/class="tk-mine-tile"/g)).toHaveLength(2);
   });
 
-  it("keeps a token Packs can't open on, dimmed, with its reason and no link", () => {
+  it("keeps a token with no price, dimmed, saying so where its value would be, with no link and no source named", () => {
     const html = draw({ kind: "rows", tokens: [WIF, MCAT], more: 0, dust: 0 });
     expect(html).not.toContain(mintPath(MCAT.mint));
     expect(html).toContain('aria-disabled="true"');
-    expect(text(html)).toContain(NO_PRICE_REASON);
+    expect(text(html)).toContain("MoonCat MCAT No price yet no Packs");
+    expect(text(html)).not.toMatch(/CoinGecko/i);
   });
 
   it("says how many held tokens are past the list, and where to find one", () => {
