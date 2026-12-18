@@ -172,3 +172,60 @@ it("drops a Pack on a row in another franchise by touch", async () => {
   expect(host.querySelector(".studio-packs input")?.getAttribute("data-code")).toBe(packs[1].code);
   expect(host.querySelector(".studio-position")?.textContent).toContain("2 of 2");
 });
+
+async function openOffers(layout: "Gallery" | "Compare") {
+  root = createRoot(host);
+  root.client.setQueryData(mintIdentityRead(mint).queryKey, {
+    network: "mainnet",
+    mint,
+    name: "Bonk",
+    symbol: "BONK",
+    decimals: 5,
+  });
+  page.draft = { ...draft, layout, packs: ["pokemon_25", "pokemon_250"] };
+  window.history.replaceState(null, "", `/tokens/${mint}`);
+  const render = () => act(async () => root.render(<MintStore mint={mint} />));
+  await render();
+  return async (selector: string) => {
+    const target = host.querySelector<HTMLElement>(selector);
+    if (!target) throw new Error(selector);
+    await act(async () => target.click());
+    // Next provides new search params on a history change.
+    await render();
+  };
+}
+
+function odds() {
+  return [
+    host.querySelector(".selected-odds h3")?.textContent,
+    host.querySelector(".odds-range")?.textContent,
+  ];
+}
+
+it.each(["Gallery", "Compare"] as const)(
+  "%s identifies the selected Pack and uses its odds at wallet connect",
+  async (layout) => {
+    const select = await openOffers(layout);
+    expect(odds()).toEqual(["Odds and value · Pokémon $25", "$13 to $30"]);
+    await select('[data-choice="pokemon_250"] .layout-art');
+    expect(odds()).toEqual(["Odds and value · Pokémon $250", "$150 to $250"]);
+    expect(host.querySelector('[data-choice="pokemon_250"] [aria-pressed=true]')).toBeTruthy();
+    expect(host.querySelector('[data-choice="pokemon_25"] [aria-pressed=false]')).toBeTruthy();
+    const atConnect = vi.fn();
+    rip.mockImplementationOnce(() => atConnect(odds()));
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-choice="pokemon_250"] .rip')?.click());
+    expect(atConnect).toHaveBeenCalledWith(["Odds and value · Pokémon $250", "$150 to $250"]);
+  },
+);
+
+it("Gallery names select and direct Rip switches the odds before opening the wallet", async () => {
+  const select = await openOffers("Gallery");
+  await select('[data-choice="pokemon_250"] .gallery-choice > span');
+  expect(odds()).toEqual(["Odds and value · Pokémon $250", "$150 to $250"]);
+  expect(rip).not.toHaveBeenCalled();
+  const atConnect = vi.fn();
+  rip.mockImplementationOnce(() => atConnect(odds()));
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-choice="pokemon_25"] .rip')?.click());
+  expect(atConnect).toHaveBeenCalledExactlyOnceWith(["Odds and value · Pokémon $25", "$13 to $30"]);
+  expect(host.querySelectorAll(".odds-tiles")).toHaveLength(1);
+});

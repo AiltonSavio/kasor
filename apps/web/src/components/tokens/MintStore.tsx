@@ -667,6 +667,18 @@ function choiceName(item: Pack, shown: Pack[]) {
     : item.category.label;
 }
 
+function SelectedOdds({ pack, shown }: { pack: Pack; shown: Pack[] }) {
+  return (
+    <section className="selected-odds">
+      <h3 aria-live="polite">
+        <span className="visually-hidden">Odds and value</span> · {choiceName(pack, shown)}{" "}
+        {formatPrice(pack.price)}
+      </h3>
+      <WhatsInside pack={pack} />
+    </section>
+  );
+}
+
 function Gallery({
   shelf: { shown, pack },
   seal,
@@ -700,8 +712,12 @@ function Gallery({
                 <strong>{formatPrice(item.price)}</strong>
               </Button>
               <div className="gallery-action">
-                <Link prefetch={false} href={open(item.code)}>
-                  {choiceName(item, shown)} ›
+                <Link
+                  prefetch={false}
+                  href={open(item.code)}
+                  aria-label={`See what's inside ${item.name} ${formatPrice(item.price)}`}
+                >
+                  See inside ›
                 </Link>
                 <PackFacts pack={item} />
                 {active ? (
@@ -722,7 +738,7 @@ function Gallery({
           );
         })}
       </div>
-      <WhatsInside pack={pack} />
+      <SelectedOdds pack={pack} shown={shown} />
     </section>
   );
 }
@@ -776,7 +792,7 @@ function Compare({ shelf: { shown, pack }, seal, choose, open, rip, filters }: L
           </div>
         );
       })}
-      <WhatsInside pack={pack} />
+      <SelectedOdds pack={pack} shown={shown} />
     </section>
   );
 }
