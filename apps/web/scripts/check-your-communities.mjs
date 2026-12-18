@@ -37,8 +37,10 @@ try {
       );
     }
     await tab.send("Page.navigate", { url: `${base}/token-pack/pages` });
-    const shown = `Boolean(${tab.button("Show my drafts")})`;
-    assert(await tab.waitFor(shown, 60000), `${width}: Show my drafts is offered`);
+    assert(
+      await tab.waitFor(`Boolean(${tab.button("Show my drafts")})`, 60000),
+      `${width}: Show my drafts is offered`,
+    );
     assert(
       await tab.waitFor(
         "performance.getEntriesByType('resource').some(r=>r.name.includes('/api/checkout/pages?publishedBy=') && r.responseStatus===200)",
@@ -55,14 +57,14 @@ try {
       `${width}: the empty screen claims only what was read`,
     );
     await press(tab, "Show my drafts");
-    assert(await tab.waitFor(`!${shown}`, 30000), `${width}: the drafts were handed over`);
-    assert.equal(await tab.js("window.signedAsks"), 2, `${width}: one challenge and one signed list`);
     assert(
-      await tab.js(
-        `document.querySelector(".my-pages h2")?.textContent.includes("set up a token community")`,
+      await tab.waitFor(
+        `document.querySelector(".my-pages h2")?.textContent.includes("set up a token community") && !document.querySelector(".draft-signin")`,
+        30000,
       ),
-      `${width}: the signed list is empty`,
+      `${width}: the signed list arrived, empty`,
     );
+    assert.equal(await tab.js("window.signedAsks"), 2, `${width}: one challenge and one signed list`);
     console.log(`PASS ${width}x${height}: arrival signs nothing, Show my drafts signs once`);
   }
 } finally {
