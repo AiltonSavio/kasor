@@ -5,6 +5,7 @@ import type { Owned, Published, Totals } from "../tokenPack/community";
 import { pageApi, type Source } from "../tokenPack/community";
 import type { AccessRefusal, SquadsProof } from "../tokenPack/control";
 import type { AppWallet } from "../wallet/types";
+import { answering } from "../wallet/wait";
 import { SHOWN_FOR, walletRead } from "./client";
 import { localKey, rememberPages } from "./creatorPages";
 
@@ -26,7 +27,8 @@ export async function signedAction<T>(
   wallet: AppWallet,
   input: { action: string; id?: string; [key: string]: unknown },
 ): Promise<T> {
-  if (!wallet.signMessage) throw new Error("Connect a wallet that can sign messages.");
+  const sign = answering(wallet).signMessage;
+  if (!sign) throw new Error("Connect a wallet that can sign messages.");
   const payload = JSON.stringify(input);
   const ask = { wallet: wallet.address, payload };
   const { message } = await request<{ message: string }>(ask);
@@ -47,7 +49,7 @@ export async function signedAction<T>(
     lines[6] !== hex
   )
     throw new Error("The request changed. Try again.");
-  const signature = toBase64(await wallet.signMessage(encoder.encode(message)));
+  const signature = toBase64(await sign(encoder.encode(message)));
   return request<T>({ ...ask, message, signature });
 }
 
@@ -126,7 +128,7 @@ export function useCreatorLists(wallet: AppWallet | undefined, fixture: boolean)
   const pages =
     held?.map((row) => {
       const current = live.find((p) => p.id === row.id);
-      return row.live && current ? { ...row, stats: current.stats, published: current.published } : row;
+      return current ? { ...row, live: true, stats: current.stats, published: current.published } : row;
     }) ?? live;
   return {
     pages,
@@ -147,14 +149,16 @@ export type Access = "approved" | "failed" | AccessRefusal;
 const isRefusal = (v: unknown): v is AccessRefusal =>
   typeof v === "object" && v !== null && typeof (v as AccessRefusal).words === "string";
 /** What the entry says about an access check. */
-export const accessWords = (access: Access | "checking") =>
+export const accessWords = (access: Access | "checking" | "asking") =>
   access === "approved"
     ? "You can publish"
-    : access === "checking"
-      ? "Checking access…"
-      : access === "failed"
-        ? "Couldn't check access"
-        : access.words;
+    : access === "asking"
+      ? "Approve the request in your wallet to check access."
+      : access === "checking"
+        ? "Checking access…"
+        : access === "failed"
+          ? "Couldn't check access"
+          : access.words;
 /** The words a refusal the server gave no reason for shows. */
 const NOT_OWNER: AccessRefusal = { reason: "not-controller", words: "This wallet doesn't own this token." };
 const accessKey = (wallet: AppWallet, mint: string) =>
@@ -189,6 +193,15 @@ export async function publishedAccess(wallet: AppWallet, mint: string) {
   if (typeof response.verified !== "boolean") throw Error();
   return { access: decided(response), design: response.design };
 }
+/** Whether checking this mint asks the wallet to sign: only a wallet already known to own it is checked without. */
+export function signsForAccess(client: QueryClient, wallet: AppWallet, mint: string) {
+  const previous = cachedAccess(client, wallet, mint);
+  const signedPages = client.getQueryData<PageList>(pageListKey(wallet.address))?.pages;
+  return !(
+    (previous && previous !== "failed") ||
+    signedPages?.some((page) => page.mint === mint && page.owned)
+  );
+}
 export function checkAccess(
   client: QueryClient,
   wallet: AppWallet,
@@ -208,14 +221,13 @@ export function checkAccess(
       let result: Access = "failed";
       try {
         const signedPages = client.getQueryData<PageList>(pageListKey(wallet.address))?.pages;
-        const response: Decision =
-          (previous && previous !== "failed") || signedPages?.some((page) => page.mint === mint && page.owned)
-            ? await unsignedDecision(wallet, mint)
-            : await signedAction<Decision>(wallet, {
-                action: "verify",
-                mint,
-                includeDrafts: true,
-              });
+        const response: Decision = !signsForAccess(client, wallet, mint)
+          ? await unsignedDecision(wallet, mint)
+          : await signedAction<Decision>(wallet, {
+              action: "verify",
+              mint,
+              includeDrafts: true,
+            });
         const owned = signedPages?.find((p) => p.id === response.design?.id)?.owned;
         client.setQueryData(
           designKey(wallet, mint),

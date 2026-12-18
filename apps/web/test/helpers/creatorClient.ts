@@ -14,6 +14,11 @@ export function setup(rpc?: Rpc) {
     setItem: (k: string, v: string) => data.set(k, v),
   };
   vi.stubGlobal("window", { location: { origin: "https://kasor.test" }, dispatchEvent: vi.fn() });
+  vi.stubGlobal("document", {
+    visibilityState: "visible",
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  });
   vi.stubGlobal("sessionStorage", storage);
   vi.stubGlobal("localStorage", storage);
   vi.stubGlobal(

@@ -772,3 +772,18 @@ it("lists a token ripped from its unclaimed page by its own Packs and volume, wi
   advance(30_000);
   expect(await list()).toEqual([expect.objectContaining({ mint: address(ben), claimed: true, packs: 0 })]);
 });
+
+it("reads the recorded owner for an address checkout, including an unpublished page", async () => {
+  const { act, service } = fixture();
+  const owner = () => service.recordedOwner(undefined, draft.mint, address(ana));
+  expect(owner()).toBeNull();
+  const page = await (await act({ action: "publish", draft })).json();
+  expect(owner()).toBe(address(ben));
+  expect((await act({ action: "unpublish", id: page.id, revision: page.revision })).ok).toBe(true);
+  expect(owner()).toBe(address(ben));
+  await act({ action: "save", draft }, ana);
+  expect(owner()).toBe(address(ana));
+  await act({ action: "publish", draft });
+  expect(owner()).toBe(address(ben));
+  expect(service.recordedOwner(undefined, address(ben), address(ana))).toBeNull();
+});

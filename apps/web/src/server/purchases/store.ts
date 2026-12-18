@@ -204,6 +204,7 @@ export function openPurchaseStore(options: { file: string; network: Network; now
   const one = (sql: string, ...params: SQLInputValue[]) => db.prepare(sql).get(...params) as Row | undefined;
   const run = (sql: string, ...params: SQLInputValue[]) => Number(db.prepare(sql).run(...params).changes);
 
+  const lastEvent = () => Number(one("SELECT max(rowid) AS seq FROM purchase_events")?.seq ?? 0);
   const get = (id: string) => {
     const row = one("SELECT * FROM purchases WHERE id = ?", id);
     return row ? toPurchase(row) : undefined;
@@ -249,6 +250,24 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     }
   };
 
+  /**
+   * The wallet's payment that stops a new one for `packType`: the one holding the wallet lock, whatever its Pack, or a
+   * paid Pack of that type with no Card delivered and no resolution recorded (an adopted payment has no type on record
+   * and stops every Pack). Time ends the lock, never the second.
+   */
+  const unresolvedFor = (wallet: string, packType: string): Purchase | undefined => {
+    const row = one(
+      `SELECT * FROM purchases WHERE network = ? AND wallet = ? AND (holds_lock = 1
+         OR (payment = 'paid' AND card <> 'delivered' AND resolution IS NULL
+           AND (pack_type = ? OR pack_type IS NULL)))
+       ORDER BY holds_lock DESC, created_at LIMIT 1`,
+      network,
+      wallet,
+      packType,
+    );
+    return row ? toPurchase(row) : undefined;
+  };
+
   const supersedeOthers = (wallet: string, keep: string, now: number) => {
     for (const other of all(
       "SELECT id FROM purchases WHERE network = ? AND wallet = ? AND id <> ? AND hold IN ('reserving','live')",
@@ -287,12 +306,101 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     }
   });
 
+  function refusalFor(id: string, now: number): "HOLD_OVER" | "PURCHASE_OPEN" | undefined {
+    const p = get(id);
+    if (p?.payment !== "unsigned") return undefined;
+    if (effectiveHold(p, now) !== "live") return "HOLD_OVER";
+    return p.packType !== null && unresolvedFor(p.wallet, p.packType) ? "PURCHASE_OPEN" : undefined;
+  }
+
+  /** Runs inside a transaction. `composed` replaces the issued transaction's signature, message, blockhash and slot. */
+  function acceptFor(
+    id: string,
+    signedTx: string,
+    signaturesOk: boolean,
+    now: number,
+    composed?: { signature: string; messageHash: string; blockhash: string; hintSlot: number },
+  ): AcceptResult {
+    const purchase = get(id);
+    if (!purchase) return { kind: "unknown" };
+    if (purchase.payment !== "unsigned") return { kind: "known", purchase };
+    lapse(now);
+    const current = get(purchase.id) as Purchase;
+    if (current.hold !== "live") return { kind: "refused", code: "HOLD_OVER", purchase: current };
+    if (!signaturesOk) return { kind: "refused", code: "BAD_SIGNATURE", purchase: current };
+    if (current.packType !== null && unresolvedFor(current.wallet, current.packType))
+      return { kind: "refused", code: "PURCHASE_OPEN", purchase: current };
+    update(
+      current.id,
+      {
+        payment: "accepted",
+        hold: "used",
+        signed_tx: signedTx,
+        accepted_at: now,
+        open_from: now,
+        holds_lock: 1,
+        forward_next_at: now,
+        proof_next_at: now + PROOF_AFTER_MS,
+        open_next_at: now,
+        ...(composed
+          ? {
+              signature: composed.signature,
+              message_hash: composed.messageHash,
+              blockhash: composed.blockhash,
+              hint_slot: composed.hintSlot,
+            }
+          : {}),
+      },
+      "hold = 'live' AND payment = 'unsigned'",
+      "accept",
+      now,
+    );
+    supersedeOthers(current.wallet, current.id, now);
+    return { kind: "accepted", purchase: get(current.id) as Purchase };
+  }
+
   return {
     network,
     get,
     close: () => db.close(),
     unsafeExec: (sql: string) => db.exec(sql),
     seq: () => Number(one("SELECT v FROM meta WHERE k = 'seq'")?.v ?? 0),
+
+    lastEvent,
+    // Limit the scan itself, including non-delivery events. The append-only table's
+    // integer rowid is already indexed. A restored file can renumber it.
+    deliveryEvents(after: number, limit: number) {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000)
+        throw new RangeError("Invalid event limit");
+      const rows = all(
+        "SELECT rowid AS seq, purchase_id, cause FROM purchase_events WHERE rowid > ? ORDER BY rowid LIMIT ?",
+        after,
+        limit,
+      );
+      return {
+        after: Number(rows.at(-1)?.seq ?? after),
+        ids: rows.filter((r) => r.cause === "delivered").map((r) => String(r.purchase_id)),
+      };
+    },
+    // Scan by rowid, limiting before filtering so sparse deliveries also cost one page.
+    deliveredIds(after: number, limit: number, end?: number) {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500)
+        throw new RangeError("Invalid sweep limit");
+      const until = end ?? Number(one("SELECT max(rowid) AS seq FROM purchases")?.seq ?? 0);
+      const cursor = lastEvent();
+      const rows = all(
+        "SELECT rowid AS seq,id,card FROM purchases WHERE rowid>? AND rowid<=? ORDER BY rowid LIMIT ?",
+        after,
+        until,
+        limit,
+      );
+      return {
+        after: Number(rows.at(-1)?.seq ?? until),
+        until,
+        cursor,
+        ids: rows.filter((r) => r.card === "delivered").map((r) => String(r.id)),
+      };
+    },
 
     events(id: string): PurchaseEvent[] {
       return all("SELECT * FROM purchase_events WHERE purchase_id = ? ORDER BY version", id).map((r) => ({
@@ -343,12 +451,8 @@ export function openPurchaseStore(options: { file: string; network: Network; now
             purchase,
           };
         }
-        const lock = one(
-          "SELECT * FROM purchases WHERE network = ? AND wallet = ? AND holds_lock = 1",
-          network,
-          wallet,
-        );
-        if (lock) return { kind: "refused", code: "PURCHASE_OPEN", purchase: toPurchase(lock) };
+        const open = unresolvedFor(wallet, input.packType);
+        if (open) return { kind: "refused", code: "PURCHASE_OPEN", purchase: open };
         const held = one(
           "SELECT id FROM purchases WHERE network = ? AND wallet = ? AND holder_hash = ? AND hold IN ('reserving','live')",
           network,
@@ -416,55 +520,31 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     },
 
     acceptRefusal(messageHash: string, now: number): "HOLD_OVER" | "PURCHASE_OPEN" | undefined {
-      const row = one("SELECT * FROM purchases WHERE message_hash = ?", messageHash);
-      if (!row) return undefined;
-      const p = toPurchase(row);
-      if (p.payment !== "unsigned") return undefined;
-      if (effectiveHold(p, now) !== "live") return "HOLD_OVER";
-      const lock = one(
-        "SELECT id FROM purchases WHERE network = ? AND wallet = ? AND holds_lock = 1",
-        network,
-        p.wallet,
-      );
-      return lock ? "PURCHASE_OPEN" : undefined;
+      const row = one("SELECT id FROM purchases WHERE message_hash = ?", messageHash);
+      return row ? refusalFor(String(row.id), now) : undefined;
     },
+
+    /** The same question for a payment Kasor composed, which is found by its Purchase and not by its bytes. */
+    composedRefusal: refusalFor,
 
     accept(messageHash: string, signedTx: string, signaturesOk: boolean, now: number): AcceptResult {
       return tx(() => {
-        const row = one("SELECT * FROM purchases WHERE message_hash = ?", messageHash);
-        if (!row) return { kind: "unknown" };
-        const purchase = toPurchase(row);
-        if (purchase.payment !== "unsigned") return { kind: "known", purchase };
-        lapse(now);
-        const current = get(purchase.id) as Purchase;
-        if (current.hold !== "live") return { kind: "refused", code: "HOLD_OVER", purchase: current };
-        if (!signaturesOk) return { kind: "refused", code: "BAD_SIGNATURE", purchase: current };
-        const lock = one(
-          "SELECT id FROM purchases WHERE network = ? AND wallet = ? AND holds_lock = 1",
-          network,
-          current.wallet,
-        );
-        if (lock) return { kind: "refused", code: "PURCHASE_OPEN", purchase: current };
-        update(
-          current.id,
-          {
-            payment: "accepted",
-            hold: "used",
-            signed_tx: signedTx,
-            accepted_at: now,
-            open_from: now,
-            holds_lock: 1,
-            forward_next_at: now,
-            proof_next_at: now + PROOF_AFTER_MS,
-            open_next_at: now,
-          },
-          "hold = 'live' AND payment = 'unsigned'",
-          "accept",
-          now,
-        );
-        supersedeOthers(current.wallet, current.id, now);
-        return { kind: "accepted", purchase: get(current.id) as Purchase };
+        const row = one("SELECT id FROM purchases WHERE message_hash = ?", messageHash);
+        return row ? acceptFor(String(row.id), signedTx, signaturesOk, now) : { kind: "unknown" };
       });
+    },
+
+    /**
+     * Accepts a transaction Kasor composed for this Purchase in place of the one the vault issued. From here on the
+     * Purchase is followed under that transaction's signature, message and blockhash.
+     */
+    acceptComposed(
+      id: string,
+      signedTx: string,
+      composed: { signature: string; messageHash: string; blockhash: string; hintSlot: number },
+      now: number,
+    ): AcceptResult {
+      return tx(() => acceptFor(id, signedTx, true, now, composed));
     },
 
     observe(id: string, seenNow: Observation, now: number): Purchase | undefined {

@@ -1,12 +1,11 @@
 import { PRODUCT_NAME } from "./brand";
 import { ICON_IDS } from "./categoryIcon";
 import { CATEGORIES, formatPrice, MIXED } from "./packs";
+import { PACK_H, PACK_W, pouchArtPath, SCENE_CATEGORIES, TOKEN_DISC } from "./pouchArt";
 import { pouchPriceFor } from "./pouches";
 import { SEAL_COLOURS, SEAL_EDGE, SEAL_K, SEAL_VIEW } from "./seal";
 
-/** The box every Pack face is drawn in, and one line of its lettering. */
-export const PACK_W = 600;
-export const PACK_H = 1000;
+export { PACK_H, PACK_W, SCENE_CATEGORIES, TOKEN_DISC };
 
 export type PackLine = {
   text: string;
@@ -17,23 +16,6 @@ export type PackLine = {
   opacity: number;
 };
 
-export const SCENE_CATEGORIES: readonly string[] = [
-  "pokemon",
-  "onepiece",
-  "baseball",
-  "football",
-  "basketball",
-  "riftbound",
-  "mixed",
-  "soccer",
-  "sports",
-  "lorcana",
-  "dragonball",
-  "anime",
-];
-
-export const TOKEN_DISC = { cx: PACK_W / 2, cy: 497, r: 131 } as const;
-
 /** The rim drawn over the logo's cut edge. */
 export const TOKEN_RIM = { colour: "rgb(255 255 255 / 0.9)", width: 5 } as const;
 
@@ -41,8 +23,7 @@ const typeOf = (category?: string) =>
   [...CATEGORIES, MIXED].find((c) => c.label === category || c.id === category) ?? MIXED;
 
 export function pouchArtUrl(price: number, category?: string): string {
-  const { id } = typeOf(category);
-  return `/packs/token/${SCENE_CATEGORIES.includes(id) ? id : MIXED.id}-${pouchPriceFor(price)}.webp`;
+  return pouchArtPath(price, typeOf(category).id);
 }
 
 const LIGHT = { ink: "#FFFFFF", shadow: "rgb(0 0 0 / 0.55)" };

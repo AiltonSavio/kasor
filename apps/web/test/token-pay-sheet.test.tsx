@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AnyTokenLine, type Purpose, TokenPaySheet } from "../src/components/TokenPaySheet";
-import { type SheetState, SWAP_FAILED, SWAP_UNKNOWN } from "../src/lib/tokenPay";
+import { PRICE_MOVED, type SheetState, SWAP_FAILED, SWAP_UNKNOWN } from "../src/lib/tokenPay";
 import { SEAT_STATES, STATES } from "./fixtures/token-pay";
 import { showsNeverShown } from "./helpers/playerWords";
 
@@ -62,9 +62,35 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
   });
 
   it("says on the quote, before the first approval, that there are two", () => {
-    expect(text(render(STATES.quote))).toContain(
-      "Two approvals: first the swap, then the pack. If the pack fails after the swap, the USDC stays in your wallet.",
+    expect(text(render(STATES.quote))).toContain("Two approvals: the swap, then the Pack.");
+  });
+
+  it("says one approval, and never two, when the swap and the Pack share one transaction", () => {
+    const t = text(render({ ...STATES.quote, single: true } as SheetState));
+    expect(t).toContain("One approval: the swap and the Pack go together. If either fails, neither happens.");
+    expect(t).not.toContain("Two approvals");
+    const approving = text(
+      render({ ...STATES.quote, step: "swapping", phase: "approving", single: true } as SheetState),
     );
+    expect(approving).toContain("Approve in your wallet: the swap and the Pack go together.");
+    expect(approving).not.toContain("second approval");
+  });
+
+  // Ailton, 2026-12-18: "there's toooo much text in here". Fees, slippage and what follows Reveal are on Risks.
+  // His pick, B: the USDC line shows only when the swap returns extra (an exact-in sale).
+  it.each(["quote", "thin"])("says at most two short lines under the three rows: %s", (name) => {
+    const html = render(STATES[name] as SheetState);
+    const notes = [...html.matchAll(/<p class="muted confirm-note"[^>]*>(.*?)<\/p>/g)].map((m) =>
+      text(m[1] ?? ""),
+    );
+    expect(notes).toEqual([
+      "Two approvals: the swap, then the Pack.",
+      ...(name === "thin"
+        ? ["This sale moves its price 2.7%. Extra USDC from the swap stays in your wallet."]
+        : []),
+    ]);
+    expect(text(html)).not.toMatch(/fee|slippage|Reveal|existing balance/i);
+    expect(html).toContain(">Price data by CoinGecko</a>");
   });
 
   it("quotes what is spent at most, what USDC comes in, the most it can slip and the pack's price", () => {
@@ -81,14 +107,28 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
     const t = text(render(STATES.thin));
     expect(t).toContain("You spend 2,551 ≈ $12.20");
     expect(t).toContain("You get At least 12.38 USDC");
-    expect(t).toContain("Anything above the gap stays in your wallet as USDC.");
-    expect(t).toContain("This sale moves its price 2.7%.");
+    expect(t).toContain("This sale moves its price 2.7%. Extra USDC from the swap stays in your wallet.");
   });
 
   it("while the wallet is asked, says the pack is the second approval and offers no way back", () => {
     const html = render(STATES.approving);
-    expect(text(html)).toContain("Approve the swap in your wallet. The pack is the second approval.");
+    expect(text(html)).toContain("Approve the swap in your wallet. The Pack is the second approval.");
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Pick another token/);
+  });
+
+  it("shows a quote that moved with its new amount and asks for one more press", () => {
+    const t = text(render(STATES.moved as SheetState));
+    expect(t).toContain("You spend 0.18 At most");
+    expect(t).toContain(PRICE_MOVED);
+    expect(t).toContain("Swap SOL and rip");
+  });
+
+  it("says what the swap needs when the wallet holds too little, and offers the same token again or another", () => {
+    const html = render(STATES.short as SheetState);
+    expect(text(html)).toContain("Not enough in the wallet: this swap needs 0.0459");
+    expect(text(html)).toContain("Try again");
+    const rows = html.match(/<(button|div) [^>]*class="tp-row[^"]*"/g) ?? [];
+    expect(rows.map((r) => r.startsWith("<button"))).toEqual([false, true, false]);
   });
 
   it("says a failed swap paid nothing and offers another token", () => {

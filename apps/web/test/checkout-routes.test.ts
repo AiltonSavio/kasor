@@ -796,6 +796,21 @@ it.each([true, false])("keeps the pending sale preference across reopening (toke
   );
 });
 
+it("opens a page whose own Packs all left the sale with every Pack on sale", async () => {
+  routes = createCheckoutRoutes({
+    ...depsOf(),
+    published: () => ({ mint: FROG, revision: 1, packs: ["retired_25"] }),
+  });
+  const page = await call("POST", "/api/checkout/sessions", {
+    wallet: ANA,
+    page: "b".repeat(32),
+    revision: 1,
+    source: "page",
+  });
+  expect(page.status).toBe(201);
+  expect(page.body.session.packs).toEqual(perps.packs);
+});
+
 async function partners(forToken = false) {
   const deps = depsOf();
   let prices = 0;

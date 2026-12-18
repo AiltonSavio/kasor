@@ -18,6 +18,56 @@
   "clockRuns": "^split-(filling|refunded|buying)",
   "clock": "2026-11-27T12:00:00Z",
   "screens": [
+    {
+      "name": "token-layout-showcase",
+      "path": "/dev/screens/token-layout-showcase",
+      "waitFor": ".showcase-list .pack-face"
+    },
+    {
+      "name": "token-layout-compare",
+      "path": "/dev/screens/token-layout-compare",
+      "waitFor": ".compare-row .pack-face"
+    },
+    {
+      "name": "token-layout-gallery",
+      "path": "/dev/screens/token-layout-gallery",
+      "waitFor": ".gallery-grid .pack-face"
+    },
+    {
+      "name": "token-layout-default",
+      "path": "/dev/screens/token-layout-default",
+      "waitFor": ".carousel .pack-face"
+    },
+    {
+      "name": "token-shelf-gallery-short",
+      "path": "/dev/screens/token-shelf-gallery-short",
+      "waitFor": ".gallery-grid .rip[aria-label^='Need $156.95 more']"
+    },
+    {
+      "name": "token-shelf-compare-short",
+      "path": "/dev/screens/token-shelf-compare-short",
+      "waitFor": ".compare-row .rip[aria-label^='Need $156.95 more']"
+    },
+    {
+      "name": "token-shelf-gallery-check",
+      "path": "/dev/screens/token-shelf-gallery-check?session=feedfacefeedfacefeedfacefeedface",
+      "waitFor": ".layout-gallery .shelf-recovery button"
+    },
+    {
+      "name": "token-shelf-default-check",
+      "path": "/dev/screens/token-shelf-default-check?session=feedfacefeedfacefeedfacefeedface",
+      "waitFor": ".shelf-recovery button"
+    },
+    {
+      "name": "token-shelf-compare-not-opened",
+      "path": "/dev/screens/token-shelf-compare-not-opened?session=feedfacefeedfacefeedfacefeedface",
+      "waitFor": ".shelf-recovery .explorer-icon"
+    },
+    {
+      "name": "token-shelf-default-refunded",
+      "path": "/dev/screens/token-shelf-default-refunded?session=feedfacefeedfacefeedfacefeedface",
+      "waitFor": ".shelf-recovery .explorer-icon[title*='refund']"
+    },
     { "name": "wallet-link", "path": "/dev/screens/wallet-link", "waitFor": ".actions a" },
     {
       "name": "your-pages",

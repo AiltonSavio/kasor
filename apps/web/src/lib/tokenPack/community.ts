@@ -8,6 +8,8 @@ export const actionsOff: CreatorActions = { split: false, borrow: false, ripAgai
 export type Draft = {
   actions?: CreatorActions;
   layout?: Layout;
+  /** Older editors recorded tick order, while buyers saw catalogue order. */
+  arranged?: true;
   mint: string;
   title: string;
   intro: string;
@@ -55,5 +57,37 @@ export type SplitContext = {
 export function studioDraft(input: Draft, stored?: Draft): Draft {
   if (!stored) return input;
   const { color, social, packs } = input;
-  return { ...stored, color, social, packs };
+  return {
+    ...stored,
+    color,
+    social,
+    packs,
+    layout: input.layout ?? stored.layout,
+    ...(input.arranged === true && { arranged: true }),
+  };
+}
+
+export function pageLayout(value: unknown): Layout {
+  return layouts.find((layout) => layout === value) ?? "Default";
+}
+
+export function orderedPacks<T extends { code: string }>(packs: T[], codes: string[]) {
+  const byCode = new Map(packs.map((p) => [p.code, p]));
+  return [...new Set(codes)].flatMap((code) => byCode.get(code) ?? []);
+}
+
+/**
+ * The Packs a page sells: its owner's choice of the Packs on sale, or every Pack on sale once none of that choice is,
+ * as on a token with no page.
+ */
+export function pagePacks<T extends { code: string }>(
+  catalogue: T[],
+  draft: Pick<Draft, "packs" | "arranged">,
+) {
+  const offered = new Set(draft.packs);
+  const own =
+    draft.arranged === true
+      ? orderedPacks(catalogue, draft.packs)
+      : catalogue.filter((pack) => offered.has(pack.code));
+  return own.length ? own : catalogue;
 }

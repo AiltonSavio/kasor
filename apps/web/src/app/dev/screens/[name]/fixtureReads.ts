@@ -1,5 +1,10 @@
 import type { FixtureAnswer } from "@/app/dev/fixtureFetch";
+import type { Pack } from "@/lib/packs";
+import { type Layout, layouts } from "@/lib/tokenPack/community";
 import type { TokenTicker } from "@/lib/tokenTicker";
+import home from "../../../../../test/fixtures/home/packs.json";
+import { studioDesign } from "../../creator-fixtures";
+import { fixtureAnswer } from "../../fixtureFetch";
 import { myTokensAnswer } from "./my-tokens-answers";
 
 export const fixtureCardAddress = "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V";
@@ -15,10 +20,48 @@ const ticker: TokenTicker = {
   priceUsd: (31 * 10 ** checkoutWorth.decimals) / Number(checkoutWorth.amount),
 };
 
+const LAYOUT_PACKS = [
+  "pokemon_25",
+  "onepiece_50",
+  "eipokemon_100",
+  "eibasketball_25",
+  "pokemon_250",
+  "eifootball_50",
+];
+
+/** Bonk's page published in `layout`, selling `packs` (six from $25 to $250 unless named) out of `catalogue`. */
+export function tokenLayoutAnswer(
+  layout: Layout,
+  url: string,
+  catalogue = home.packs as Pack[],
+  packs = LAYOUT_PACKS,
+): FixtureAnswer | undefined {
+  const { pathname } = new URL(url, "http://fixture");
+  if (pathname === `/api/tokens/${ticker.mint}`)
+    return { json: { ...checkoutBonk, network: "mainnet", decimals: 5 } };
+  if (pathname === "/api/checkout/pages")
+    return {
+      json: {
+        ...studioDesign,
+        live: true,
+        draft: {
+          ...studioDesign.draft,
+          layout,
+          arranged: true,
+          social: "",
+          packs,
+        },
+      },
+    };
+  return fixtureAnswer(url, catalogue);
+}
+
 export function screenFixtureAnswer(path: string, url: string): FixtureAnswer | undefined {
   if (!path.startsWith("/dev/screens/")) return;
   const screen = path.slice("/dev/screens/".length);
   const { pathname } = new URL(url, "http://fixture");
+  const layout = layouts.find((value) => screen === `token-layout-${value.toLowerCase()}`);
+  if (layout) return tokenLayoutAnswer(layout, url);
   if (screen.startsWith("my-tokens") && pathname === "/api/tokens/verdicts") return myTokensAnswer(screen);
   if (pathname === `/api/cards/${fixtureCardAddress}/data` && screen.startsWith("card-checkout-")) {
     return {
@@ -30,6 +73,6 @@ export function screenFixtureAnswer(path: string, url: string): FixtureAnswer | 
   }
   if (screen.startsWith("studio-") && pathname === `/api/tokens/${ticker.mint}/ticker`)
     return { json: { ...ticker, image: "/dev/token-logos/round.png" } };
-  if (screen.startsWith("card-checkout-") && pathname === `/api/tokens/${ticker.mint}/ticker`)
+  if (/^(card-checkout|token-shelf)-/.test(screen) && pathname === `/api/tokens/${ticker.mint}/ticker`)
     return { json: ticker };
 }

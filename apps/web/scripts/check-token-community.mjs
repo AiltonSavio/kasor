@@ -412,10 +412,10 @@ try {
         // The scene opens once the payment is confirmed: reserving, the approval and devnet's confirmation come first.
         await expectPage(
           t,
-          'document.querySelector(".rip-page[inert]") || document.querySelector("main .tk-problem")',
+          'document.querySelector(".rip-page[inert]") || document.querySelector(".toast:is(.error, .warning)")',
           180000,
         );
-        const refusal = await t.js('document.querySelector("main .tk-problem")?.innerText');
+        const refusal = await t.js('document.querySelector(".toast:is(.error, .warning)")?.innerText');
         if (!refusal) break;
         assert(refusal.includes("enough USDC") && n < 20, refusal);
         await new Promise((resolve) => setTimeout(resolve, 3000));

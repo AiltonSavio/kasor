@@ -3,6 +3,7 @@
 import { address } from "@solana/kit";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ToastProvider } from "@/components/Toasts";
 import { MintStore } from "@/components/tokens/MintStore";
 import { checkoutSecrets } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
@@ -14,6 +15,15 @@ import type { AppWallet } from "@/lib/wallet/types";
 import homePacks from "./fixtures/home/packs.json";
 import { BEN_REPORT } from "./fixtures/token-pay";
 import { createRoot, type Root } from "./helpers/dataRoot";
+import { noPurchases } from "./helpers/purchases";
+import { readFrom, toastsShown } from "./helpers/toasts";
+
+/** The screen with the toasts it says things in: one tree, so a re-render keeps its state. */
+const ToastedStore = () => (
+  <ToastProvider>
+    <MintStore mint={mint} />
+  </ToastProvider>
+);
 
 const pack = (homePacks.packs as Pack[]).find((p) => p.code === "eionepiece_25");
 if (!pack) throw new Error("The home fixture needs the One Piece $25 Pack");
@@ -100,7 +110,7 @@ const wait = async (check: () => boolean, tries = 80) => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
     });
-  expect(check(), host.textContent ?? "").toBe(true);
+  expect(check(), seen() ?? "").toBe(true);
 };
 const click = async (words: string) => {
   await wait(() => !!button(words));
@@ -108,11 +118,15 @@ const click = async (words: string) => {
 };
 
 let host: HTMLElement;
+const seen = () => readFrom(host);
 let root: Root | undefined;
 const mount = async () => {
   root = createRoot(host);
-  await act(async () => root?.render(<MintStore mint={mint} />));
+  await act(async () => root?.render(<ToastedStore />));
 };
+/** What the screen says in toasts and in its page together. */
+const said = () => document.body.textContent ?? "";
+const MISSING = "That Pack is no longer on this page.";
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -131,6 +145,7 @@ beforeEach(() => {
   unexpected = [];
   ripped = () => new Promise(() => {});
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.startsWith("/api/purchases?")) return noPurchases(url);
     if (url === `/api/packs/${code}?view=cards`) return Response.json({ items: [] });
     if (url === "/api/packs") return Response.json({ packs: catalogue });
     if (url === `/api/tokens/${mint}`)
@@ -202,19 +217,72 @@ it("retries a failed catalogue on Pack details and only reports a missing Pack a
       await vi.advanceTimersByTimeAsync(4500);
     });
     expect(button(retry)).toBeTruthy();
-    expect(host.textContent).not.toContain(missing);
+    expect(said()).not.toContain(missing);
 
     unavailable = false;
     await act(async () => button(retry)?.click());
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(host.textContent).toContain(missing);
-    expect(host.textContent).not.toContain(retry);
+    expect(said()).toContain(missing);
+    expect(seen()).not.toContain(retry);
     expect(button(retry)).toBeUndefined();
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("opens a link to a Pack that left the page on the page's first Pack, ready to Rip, and says so in a toast", async () => {
+  window.history.replaceState(null, "", `/tokens/${mint}?pack=pokemon_50&entrance=telegram&details=1`);
+  await mount();
+  await wait(() => said().includes(MISSING));
+  expect(host.textContent).not.toContain(MISSING);
+  expect(host.querySelector(".pack-title")?.textContent).toBe(pack.name);
+  expect(button("Rip · $")).toBeTruthy();
+  expect(document.querySelector("title")).toBeNull();
+});
+
+it("shows Ben a Pack he paid for that never opened, and no Rip for it, on a page that names no checkout", async () => {
+  const request = fetch;
+  const paidAt = Date.now() - 3 * 3_600_000;
+  const payment = `${"5".repeat(87)}1`;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+    url.startsWith("/api/purchases?")
+      ? Response.json({
+          network: "devnet",
+          wallet: ben.address,
+          seq: 7,
+          purchases: [
+            {
+              id: "p1",
+              revision: 4,
+              network: "devnet",
+              wallet: ben.address,
+              packType: code,
+              createdAt: paidAt,
+              updatedAt: paidAt,
+              payment: "paid",
+              signature: payment,
+              chain: { seen: "finalized", error: false },
+              locksWallet: false,
+              overdue: true,
+              stuck: { kind: "not-opened", tryUntil: paidAt + 7_200_000, refundBy: paidAt + 11_400_000 },
+            },
+          ],
+        })
+      : request(url, init),
+  );
+  await mount();
+  await wait(() => !!host.querySelector(".shelf-recovery"));
+
+  const recovery = host.querySelector(".shelf-recovery");
+  expect(recovery?.textContent).toContain("could not be opened in time");
+  expect(recovery?.querySelector("a")?.getAttribute("href")).toContain(payment);
+  const rip = host.querySelector<HTMLButtonElement>("main button.rip");
+  expect(rip?.disabled).toBe(true);
+  await act(async () => rip?.click());
+  expect(opens).toEqual([]);
+  expect(window.location.search).not.toContain("session=");
 });
 
 it("opens Connect from Rip without a wallet and stays on the token page", async () => {
@@ -237,7 +305,7 @@ it("keeps the path, seal and retry button after a failed payment", async () => {
   await wait(() => !!host.querySelector(".selected .pack-face svg image"));
   expect(host.querySelector(".selected .pack-face svg image")?.getAttribute("href")).toBe(LOGO);
   await click("Rip · $");
-  await wait(() => host.textContent.includes("Pack payment failed."));
+  await wait(() => seen().includes("Pack payment failed."));
   expect(opens).toEqual([{ wallet: ben.address, destination: mint, source: "direct" }]);
   expect(window.location.pathname).toBe(`/tokens/${mint}`);
   expect(new URLSearchParams(window.location.search).get("entrance")).toBe("telegram");
@@ -326,7 +394,7 @@ it("stays on the shelf with the refusal while a declined payment's reservation i
   };
   await mount();
   await click("Rip · $");
-  await wait(() => host.textContent.includes("You declined in your wallet."));
+  await wait(() => seen().includes("You declined in your wallet."));
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
   });
@@ -343,7 +411,9 @@ it("says on the shelf that a paid Pack is still opening, and moves to its Card o
   };
   await mount();
   await click("Rip · $");
-  await wait(() => host.textContent.includes(STILL_OPENING));
+  await wait(() => seen().includes(STILL_OPENING));
+  expect(host.querySelector(".shelf-recovery")?.textContent).toContain(STILL_OPENING);
+  expect(seen().split(STILL_OPENING)).toHaveLength(2);
   expect(rip.fail).toHaveBeenCalledTimes(1);
   expect(begin).toHaveBeenCalledTimes(1);
   stored = {
@@ -367,7 +437,7 @@ it("waits for the USDC balance before choosing between the token sheet and payin
   await wait(() => host.querySelector("button.rip")?.getAttribute("aria-busy") === "true");
   expect(begin).not.toHaveBeenCalled();
   release();
-  await wait(() => host.textContent.includes("A $25 Pack is paid in USDC, or in BONK."));
+  await wait(() => seen().includes("A $25 Pack is paid in USDC, or in BONK."));
   expect(sign).not.toHaveBeenCalled();
 });
 
@@ -378,7 +448,7 @@ it("reads nothing about the token for a Rip and says nothing of swaps, routes or
   await click("Rip · $");
   await wait(() => opens.length === 1);
   expect(reportReads).toBe(0);
-  expect(host.textContent).not.toMatch(/swap|route|CoinGecko|disagree|try again|unavailable|creator/i);
+  expect(seen()).not.toMatch(/swap|route|CoinGecko|disagree|try again|unavailable|creator/i);
 });
 
 it("reads the shortfall on Rip when short of USDC with no swaps, and starts nothing", async () => {
@@ -390,11 +460,11 @@ it("reads the shortfall on Rip when short of USDC with no swaps, and starts noth
   await wait(() => !!short());
   expect(short()?.textContent).toBe(`Need $${pack.price - 10} more`);
   expect(short()?.disabled).toBe(true);
-  expect(host.textContent).toContain("Your balance is $10.");
+  expect(seen()).toContain("Your balance is $10.");
   await act(async () => short()?.click());
   expect(opens).toEqual([]);
   expect(begin).not.toHaveBeenCalled();
-  expect(host.textContent).not.toContain("A $25 Pack is paid in USDC, or in BONK.");
+  expect(seen()).not.toContain("A $25 Pack is paid in USDC, or in BONK.");
 });
 
 it("reads an unread balance again on Rip, says so while it stays unread, and opens nothing until it is read", async () => {
@@ -402,7 +472,7 @@ it("reads an unread balance again on Rip, says so while it stays unread, and ope
   balanceRead.catch(() => undefined);
   await mount();
   await click("Rip · $");
-  await wait(() => host.textContent.includes("can't read your USDC balance"));
+  await wait(() => seen().includes("can't read your USDC balance"));
   expect(opens).toEqual([]);
   balanceRead = Promise.resolve();
   await click("Rip · $");
@@ -505,7 +575,7 @@ it.each(["catalogue removal", "address change"])(
       });
     } else {
       window.history.replaceState(null, "", `/tokens/${mint}?pack=${other.code}`);
-      await act(async () => root?.render(<MintStore mint={mint} />));
+      await act(async () => root?.render(<ToastedStore />));
     }
     await wait(() => host.querySelector(".pack-title")?.textContent === other.name);
     release();
@@ -526,11 +596,11 @@ it("closes the payment sheet when its Pack leaves the selection and keeps it clo
   await mount();
   await click("Rip · $");
   const sheet = "A $25 Pack is paid in USDC, or in BONK.";
-  await wait(() => host.textContent.includes(sheet));
+  await wait(() => seen().includes(sheet));
   for (const selected of [other, pack]) {
     window.history.replaceState(null, "", `/tokens/${mint}?pack=${selected.code}&session=${id}`);
-    await act(async () => root?.render(<MintStore mint={mint} />));
-    expect(host.textContent).not.toContain(sheet);
+    await act(async () => root?.render(<ToastedStore />));
+    expect(seen()).not.toContain(sheet);
   }
   expect(sign).not.toHaveBeenCalled();
 });
@@ -549,10 +619,10 @@ it.each([0, 1])(
     });
     root = createRoot(host);
     root.client.setQueryData(["packs"], count ? [other] : [], { updatedAt: Date.now() - 3600000 });
-    await act(async () => root?.render(<MintStore mint={mint} />));
+    await act(async () => root?.render(<ToastedStore />));
     await wait(() => !!host.querySelector(".tk-token"));
     expect(root.client.isFetching({ queryKey: ["packs"] })).toBe(1);
-    expect(host.textContent).not.toContain("That Pack is no longer on this page.");
+    expect(said()).not.toContain(MISSING);
     expect(host.querySelector("button.rip")).toBeNull();
     release();
     await wait(() => host.querySelector(".mint-pack .pack-title")?.textContent === pack.name);
@@ -566,7 +636,7 @@ it.each(["queued", "immediate"])(
     const held = Promise.withResolvers<void>();
     if (mode === "queued") balanceRead = held.promise;
     await mount();
-    await wait(() => host.textContent.includes("That Pack is no longer on this page."));
+    await wait(() => said().includes(MISSING));
     if (mode === "immediate")
       await wait(() => root?.client.getQueryData(usdcRead(ben.address).queryKey) === balance);
     const request = fetch;
@@ -582,16 +652,228 @@ it.each(["queued", "immediate"])(
         void root?.client.invalidateQueries({ queryKey: ["packs"] });
       });
     }
-    await wait(() => !host.textContent.includes("That Pack is no longer on this page."));
+    await wait(() => !said().includes(MISSING));
     expect(root?.client.isFetching({ queryKey: ["packs"] })).toBe(1);
     expect.soft(host.querySelector(".pack-title")?.textContent).toBe(pack.name);
-    expect.soft(host.textContent).not.toContain("That Pack is no longer on this page.");
+    expect.soft(said()).not.toContain(MISSING);
     await act(async () => refresh.resolve());
-    if (mode === "queued")
-      await wait(() => host.textContent.includes("That Pack is no longer on this page."));
+    if (mode === "queued") await wait(() => said().includes(MISSING));
     await act(async () => held.resolve());
     await wait(() => sign.mock.calls.length === 1);
     expect(paymentRequest).toHaveBeenCalledExactlyOnceWith(code);
     expect(opens).toHaveLength(1);
   },
 );
+
+it("waits for an empty cached catalogue to refresh without a Pack parameter", async () => {
+  window.history.replaceState(null, "", `/tokens/${mint}`);
+  const request = fetch;
+  const refresh = Promise.withResolvers<void>();
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url === "/api/packs") await refresh.promise;
+    return request(url, init);
+  });
+  root = createRoot(host);
+  root.client.setQueryData(["packs"], [], { updatedAt: Date.now() - 3600000 });
+  await act(async () => root?.render(<ToastedStore />));
+  await wait(() => !!host.querySelector(".tk-token"));
+  expect(seen()).not.toContain("No Packs are on sale right now.");
+  await act(async () => refresh.resolve());
+  await wait(() => !!button("Rip · $"));
+});
+function recoverySession(layout: string, stuck?: PublicSessionView["stuck"]) {
+  const second = homePacks.packs.find((p) => p.code === "pokemon_50") as Pack;
+  catalogue.push(second);
+  const request = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+    url.startsWith("/api/checkout/pages")
+      ? Response.json({
+          id: "store",
+          revision: 1,
+          draft: {
+            mint,
+            title: "Frog",
+            color: "#ffee33",
+            layout,
+            packs: [code, second.code],
+            arranged: true,
+            social: "",
+          },
+        })
+      : request(url, init),
+  );
+  window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}&session=${id}`);
+  checkoutSecrets.keep(id, "secret");
+  stored = {
+    ...opened(),
+    state: "paid",
+    pack: { code, price: "25000000", signature: "4".repeat(88) },
+    stuck,
+  };
+  balance = 100_000_000n;
+  return second;
+}
+for (const layout of ["Default", "Showcase", "Gallery", "Compare"]) {
+  it.each([false, true])(
+    `${layout} holds a single paid receipt above filtered and empty lists (refunded %s)`,
+    async (refunded) => {
+      const second = recoverySession(
+        layout,
+        refunded
+          ? { kind: "refunded", refund: "5".repeat(88) }
+          : { kind: "not-opened", tryUntil: 1, refundBy: 2 },
+      );
+      await mount();
+      await wait(() => seen().includes(refunded ? "vault refunded" : "paid for but could not"));
+      const receipt = () => {
+        const links = host.querySelectorAll(`a[href*="${refunded ? "555555555" : "444444444"}"]`);
+        expect(links).toHaveLength(1);
+        expect(links[0].closest("[data-choice],.gallery-sidebar,.showcase-focus,.tk-pack")).toBeNull();
+        const block = host.querySelector(".shelf-recovery");
+        expect(block?.textContent).toContain(pack?.name);
+        expect(block?.textContent).toContain("$25");
+        expect(block?.contains(links[0])).toBe(true);
+      };
+      receipt();
+      await act(async () => host.querySelector<HTMLButtonElement>('[data-chip="pokemon"]')?.click());
+      await act(async () => root?.render(<ToastedStore />));
+      receipt();
+      const buttons = Array.from(host.querySelectorAll<HTMLButtonElement>("button.rip"));
+      expect(buttons.length).toBeGreaterThan(0);
+      for (const b of buttons) {
+        expect(b.textContent).toContain("$50");
+        expect(b.disabled).toBe(!refunded);
+      }
+      expect(!!host.querySelector('[data-because="disabled"]')).toBe(!refunded);
+      await act(async () => {
+        catalogue = catalogue.filter((p) => p !== second);
+        root?.client.setQueryData(["packs"], catalogue);
+      });
+      receipt();
+      expect(host.querySelector(".rip")).toBeNull();
+      await act(async () => {
+        catalogue = [];
+        root?.client.setQueryData(["packs"], []);
+      });
+      receipt();
+      expect(paymentRequest).not.toHaveBeenCalled();
+    },
+  );
+}
+it("puts Gallery's payment block under the token header and above the Pack list, filtered or not", async () => {
+  const second = recoverySession("Gallery", { kind: "not-opened", tryUntil: 1, refundBy: 2 });
+  await mount();
+  await wait(() => !!host.querySelector(".shelf-recovery"));
+  const between = (list: string) => {
+    const block = host.querySelector(".shelf-recovery");
+    const header = host.querySelector(".tk-token");
+    const packs = host.querySelector(list);
+    expect(host.querySelectorAll(".shelf-recovery")).toHaveLength(1);
+    expect(header?.compareDocumentPosition(block as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(block?.compareDocumentPosition(packs as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  };
+  between(".gallery-grid");
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-chip="pokemon"]')?.click());
+  await act(async () => {
+    catalogue = catalogue.filter((p) => p !== second);
+    root?.client.setQueryData(["packs"], catalogue);
+  });
+  await wait(() => !host.querySelector(".gallery-grid"));
+  between(".tk-filters");
+});
+it.each(["Gallery", "Compare"])(
+  "%s keeps Check Pack after four minutes without the paid Pack or catalogue",
+  async (layout) => {
+    recoverySession(layout);
+    vi.useFakeTimers();
+    try {
+      await mount();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      expect(begin).toHaveBeenCalledOnce();
+      catalogue = [];
+      await act(async () => {
+        root?.client.setQueryData(["packs"], []);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(241000);
+      });
+      expect(host.querySelector(".shelf-recovery")?.textContent).toContain("$25");
+      expect(button("Check Pack")).toBeTruthy();
+      const request = fetch;
+      let reads = 0;
+      vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+        if (url === `/api/checkout/sessions/${id}`) reads++;
+        return request(url, init);
+      });
+      await act(async () => button("Check Pack")?.click());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3500);
+      });
+      expect(reads).toBeGreaterThan(0);
+      expect(button("Check Pack")).toBeUndefined();
+      expect(paymentRequest).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+it("keeps the paid receipt when the catalogue cannot load", async () => {
+  recoverySession("Default", { kind: "checking" });
+  const request = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+    url === "/api/packs" ? Response.json({}, { status: 503 }) : request(url, init),
+  );
+  vi.useFakeTimers();
+  try {
+    await mount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4500);
+    });
+    expect(button("Retry loading Packs")).toBeTruthy();
+    expect(host.querySelector(".shelf-recovery")?.textContent).toContain("$25");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it("shows a held paid session when the catalogue is empty on arrival", async () => {
+  recoverySession("Default", { kind: "checking" });
+  catalogue = [];
+  await mount();
+  await wait(() => !!host.querySelector(".shelf-recovery"));
+  expect(host.querySelector(".shelf-recovery")?.textContent).toContain(pack?.name);
+});
+it("keeps keyboard focus on the same inactive Compare button after checkout refusal", async () => {
+  catalogue.push(other);
+  const request = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.startsWith("/api/checkout/pages"))
+      return Response.json({
+        id: "store",
+        revision: 1,
+        draft: {
+          mint,
+          title: "Frog",
+          color: "#ffee33",
+          layout: "Compare",
+          packs: [code, other.code],
+          arranged: true,
+          social: "",
+        },
+      });
+    if (url === "/api/checkout/sessions")
+      return Response.json({ error: "You declined in your wallet." }, { status: 409 });
+    return request(url, init);
+  });
+  await mount();
+  const selector = '[data-choice="other_25"] .rip';
+  await wait(() => !!host.querySelector(selector));
+  const target = host.querySelector<HTMLButtonElement>(selector);
+  if (!target) throw Error(selector);
+  target.focus();
+  await act(async () => target.click());
+  await wait(() => !!toastsShown().length);
+  expect(host.querySelector(selector)).toBe(target);
+  expect(document.activeElement).toBe(target);
+});

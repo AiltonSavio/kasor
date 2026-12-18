@@ -75,6 +75,42 @@ it.each<[string, Partial<ShelfFacts>, ReturnType<typeof shelfStep>]>([
   expect(shelfStep(facts(change))).toBe(step);
 });
 
+const confirming = at({ confirming: { code: "pokemon_25" } });
+const notOpened = { kind: "not-opened" as const, tryUntil: 7_200_000, refundBy: 11_400_000 };
+it.each<[string, Partial<ShelfFacts>, ReturnType<typeof shelfStep>]>([
+  ["keeps Ana's paid Pack in a second tab", { session: at({ state: "paid" }), heldElsewhere: true }, "stay"],
+  [
+    "keeps her paid Pack that did not open in a second tab",
+    { session: at({ state: "paid", stuck: notOpened }), heldElsewhere: true },
+    "stay",
+  ],
+  ["keeps her payment being confirmed in a second tab", { session: confirming, heldElsewhere: true }, "stay"],
+  [
+    "keeps her paid Pack on a device that holds no secret for it",
+    { session: at({ state: "paid", stuck: notOpened }), holdsSecret: false },
+    "stay",
+  ],
+  [
+    "keeps her paid Pack with no wallet connected",
+    { session: at({ state: "paid" }), wallet: undefined, tried: true },
+    "stay",
+  ],
+  ["is not Ben's to recover: her paid Pack", { session: at({ state: "paid" }), wallet: ben }, "drop"],
+  ["is not Ben's to recover: her payment being confirmed", { session: confirming, wallet: ben }, "drop"],
+  [
+    "lets go of her refunded Pack in a second tab",
+    { session: at({ state: "paid", stuck: { kind: "refunded", refund: "Refund1" } }), heldElsewhere: true },
+    "drop",
+  ],
+  [
+    "lets go of her written-off Pack in a second tab: the server holds her wallet for it no longer",
+    { session: at({ state: "paid", stuck: { kind: "checking" } }), heldElsewhere: true },
+    "drop",
+  ],
+])("an unresolved payment %s", (_, change, step) => {
+  expect(shelfStep(facts(change))).toBe(step);
+});
+
 const card1 = { address: "Card1", name: "Glimmer Otter PSA 9", imageUrl: null };
 it.each<[string, Partial<PublicSessionView>, ReturnType<typeof openingStep>]>([
   [

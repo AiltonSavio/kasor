@@ -36,7 +36,7 @@ describe("the motion tokens", () => {
 describe("panels and steps that arrive", () => {
   it("fade in and rise 8 px, only after a switch, and never delay an error", () => {
     expect(css).toMatch(
-      /\.panel-anim > :not\(:first-child, \.error, \.amount-note\) \{\s*animation: panel-in var\(--dur-quick\)/,
+      /\.panel-anim > :not\(:first-child, \.in-place, \.amount-note\) \{\s*animation: panel-in var\(--dur-quick\)/,
     );
     expect(css).toMatch(/@keyframes panel-in \{\s*from \{\s*opacity: 0;\s*transform: translateY\(8px\)/);
     const ticket = readFileSync(new URL("../src/components/TradeTicket.tsx", import.meta.url), "utf8");
@@ -110,15 +110,6 @@ describe("pending, success and error", () => {
     expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.btn-ring \{\s*animation: none/);
     expect(css).not.toMatch(/pending-dot|pending-pulse/);
     expect(css).toMatch(/\.check-path \{[^}]*animation: check-draw var\(--dur-quick\)/);
-  });
-
-  it("a failed action's primary button gets a red ring and one 240 ms shake, only colour under reduced motion", () => {
-    expect(css).toMatch(
-      /:has\(> \.error\[role="alert"\]\) > \.btn\.primary \{\s*outline: 2px solid var\(--error\);\s*outline-offset: 2px;\s*animation: shake 240ms/,
-    );
-    expect(css).toMatch(
-      /prefers-reduced-motion: reduce\) \{[\s\S]*?:has\(> \.error\[role="alert"\]\) > \.btn\.primary \{\s*animation: none/,
-    );
   });
 
   it("the ticker ring stops while hidden or off screen", () => {

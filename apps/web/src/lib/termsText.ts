@@ -1,3 +1,4 @@
+import { PULL_NOTICE } from "./pullNotice";
 /** The names the Terms use. The vault that holds the Cards is described by its role, never named (its partner terms). */
 export type TermsNames = {
   product: string;
@@ -59,6 +60,7 @@ export function mainnetTerms(
         "The Card you pull is sent to your wallet as a token that stands for the physical Card. The vault keeps the powers over it listed under Risks.",
         "To have the physical Card shipped to you, follow the vault's guide: it burns the token and ships the Card, and you pay the shipping.",
         `A token's page is set up by whoever manages it. They choose its Packs and its look; ${n.product} runs the Packs.`,
+        PULL_NOTICE,
       ],
       link: { text: "How to have a Card shipped", href: PHYSICAL_CARD_GUIDE },
     },
@@ -83,7 +85,7 @@ export function mainnetTerms(
         ...(lending
           ? [`A fee of ${limits.feeBps / 100}% of the amount you borrow, charged when you borrow.`]
           : []),
-        "A swap pays its route's own fees.",
+        "A swap pays its route's own fees and the network's fee in SOL. Selling a Card for a token is a swap of its own, with its own fees.",
         ...(offered.perps ? [`${n.venue} charges its own trading fees on your trade.`] : []),
         "The amounts on screen when you approve are the ones that apply; if they are not what you expect, do not approve.",
       ],
@@ -174,15 +176,15 @@ export function riskGroups(n: TermsNames, offered: Offered): RiskGroup[] {
       },
       {
         title: "A token's price moves",
-        text: "Between the quote and the swap a token's price can move. A swap goes through only within 1% of its quote, spending up to 1% more of the token or receiving up to 1% less; if the price moves further, it does not go through.",
+        text: "Between the quote and the swap a token's price can move. The quote is taken again when you press, so the amounts your wallet asks you to approve can differ from the ones shown before; they are the ones that apply. A swap goes through only within 1% of that quote, spending up to 1% more of the token or receiving up to 1% less; if the price moves further, it does not go through.",
       },
       {
         title: "A swap can fail",
-        text: "If a swap fails, the sale still stands and you keep its USDC. You can swap it later or keep it.",
+        text: "If a swap fails, the sale still stands and you keep its USDC. You can swap it later or keep it. If a Pack's payment fails after the swap that was to pay for it, the swap's USDC stays in your wallet.",
       },
       {
         title: "A creator's page can change",
-        text: "Whoever manages a token's page can change its Packs, its look and what it offers at any time. A Pack you paid for and a Card you hold stay yours.",
+        text: `Whoever manages a token's page can change its Packs, its look and what it offers at any time. A Pack you paid for and a Card you hold stay yours. ${PULL_NOTICE}`,
       },
     ],
   };

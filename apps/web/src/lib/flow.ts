@@ -81,15 +81,21 @@ export async function submitSigned(signed: Uint8Array): Promise<string> {
 }
 
 /** A Card's Buyback Price, asked until Collector Crypt has one (it may lag the Card's delivery by seconds). */
+/** How long the page waits for a Card's Buyback Price: each request, the pause before the next, and all of them. */
+export const BUYBACK_WAIT = { requestMs: 5_000, gapMs: 1_000, wholeMs: 30_000 };
+
 async function readBuyback(card: string): Promise<Extract<BuybackAvailability, { available: true }>> {
-  let availability: BuybackAvailability = { available: false };
-  for (let attempt = 0; attempt < 20 && !availability.available; attempt++) {
-    const { status, body } = await ccGet(`/api/buyback/available?nft=${card}`);
-    availability = parseAvailable(status, body);
-    if (!availability.available) await sleep(1000);
+  const deadline = Date.now() + BUYBACK_WAIT.wholeMs;
+  for (let attempt = 0; attempt < 20 && Date.now() < deadline; attempt++) {
+    const answer = await Promise.race([
+      ccGet(`/api/buyback/available?nft=${card}`),
+      sleep(BUYBACK_WAIT.requestMs).then(() => undefined),
+    ]);
+    const availability = answer && parseAvailable(answer.status, answer.body);
+    if (availability?.available) return availability;
+    await sleep(BUYBACK_WAIT.gapMs);
   }
-  if (!availability.available) throw new CcError("No Buyback Price is available for this Card", 404);
-  return availability;
+  throw new CcError("No Buyback Price is available for this Card", 404);
 }
 
 export type RipStage = "reconnecting" | "reserving" | "paying" | "confirming" | "opening" | "pricing";
@@ -101,7 +107,7 @@ export const NOTHING_PAID = "Nothing was paid. Your pack was not bought.";
 export const STILL_OPENING = "Your pack is still opening. It will appear in Your Cards.";
 export const UNCONFIRMED =
   "We could not confirm this payment yet. Check Your Cards in a moment before you try again.";
-const OTHER_TAB = "A pack is already being bought in another tab. Finish it there first.";
+export const OTHER_TAB = "A pack is already being bought in another tab. Finish it there first.";
 const PRICE_CHANGED = "This pack's price has changed. Reload the page and try again.";
 const PACKS_PAUSED = "Packs are paused for a moment. Nothing was paid. Try again.";
 
@@ -187,7 +193,13 @@ export async function ripPack(
     onCard,
     onPurchase,
     checkout,
+    compose,
   }: {
+    /**
+     * Builds the one transaction that pays: other instructions (a swap into USDC), then the issued payment's memo and
+     * transfer. When it throws, nothing was signed and the reservation is given back.
+     */
+    compose?: (issued: Uint8Array) => Promise<Uint8Array>;
     fundedBy?: LoanRef;
     onCard?: (card: Card) => void;
     onPurchase?: (purchaseId: string) => void;
@@ -248,8 +260,10 @@ export async function ripPack(
 
   let signed: Uint8Array;
   try {
+    const issued = fromBase64(transaction);
+    const toSign = compose ? await compose(issued) : issued;
     onStage("paying");
-    signed = await wallet.signTransaction(fromBase64(transaction));
+    signed = await wallet.signTransaction(toSign);
   } catch (error) {
     void cancelPurchase(purchase.id);
     throw error;
@@ -263,7 +277,8 @@ export async function ripPack(
       "/api/cc/submitTransaction",
       {
         method: "POST",
-        body: { signedTransaction, network: NETWORK },
+        // The server finds its own issued payment by its bytes, and a composed one by the Purchase it pays for.
+        body: { signedTransaction, network: NETWORK, ...(compose ? { purchase: purchase.id } : {}) },
       },
       15_000,
       () => onStage("reconnecting"),

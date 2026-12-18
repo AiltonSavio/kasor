@@ -252,10 +252,32 @@ on the next check. These requests contain no wallet or private quote.
 `swapsLive: false` ("Prices and swap routes are read from Solana mainnet. On devnet no sale is swapped."). The screens
 carry CoinGecko's lockup, as below.
 
+## Token link previews
+
+A token page link pasted into a chat previews as that token's page. The words come from `linkWords` in
+`src/lib/linkPreview.ts`, which also holds `pageTitle`, the one helper every page's title is built with
+(`<Page> | Kasor`; `test/page-titles.test.ts` fails on a page whose title is not set from it). A token page's tab
+is `<SYMBOL> <market cap> | Kasor`, the owner's page title in place of the ticker when set; the preview's title
+names the Pack and its price when the link carries `?pack=` and the page sells that Pack.
+
+The picture is `/tokens/<mint>/share-image?v=<page revision>&pack=<code>`
+(`src/server/tokenPack/sharePicture.tsx` reads, `src/components/SharePicture.tsx` draws): the token's logo and name
+beside the Pouch of the linked Pack, else the page's first Pack. A token with no name and no logo gets Kasor's mark
+in the logo's place. A picture drawn without something it should have had is sent `no-store`; a whole one is kept an
+hour. The old `/token-pack/<id>/opengraph-image` address serves the same picture. `/dev/share-picture?mint=&pack=`
+shows it at 1200x630 and 320x168.
+
+The picture's renderer cannot decode WebP, so `public/packs/share` holds a PNG copy of every Pouch. After changing a
+Pouch's art run `node scripts/share-pack-art.mjs` and commit the copies with `scripts/share-pack-art.json`;
+`test/share-pack-art.test.ts` fails until then.
+
+Chat apps keep a preview. Telegram reads a link again when it is sent to `@WebpageBot`. Discord and X have no
+refresh: a link with a new query string gets a new preview.
+
 ## Rip with a token you hold (ticket 112, mainnet only)
 
 A Player whose USDC is short of a Pack's price still sees **Rip · $25** (Ailton, 2026-12-02: the button always says Rip), with
-"$12.80 USDC · any token you hold pays the rest" under it; Rip then opens the sheet (the gap as one figure, the tokens as picker rows with CoinGecko's picture of each, then the quote as a receipt). On devnet the button says
+"$12.80 USDC · any token you hold pays the rest" under it; Rip then opens the sheet (the gap as one figure, the tokens as picker rows with CoinGecko's picture of each, then the quote as a receipt). Under the quote's three rows a Pack's sheet says "Two approvals: the swap, then the Pack.", and "Extra USDC from the swap stays in your wallet." only when the swap returns extra, an exact-in sale (Ailton, 2026-12-18); fees, slippage and what follows Reveal are on the Risks page (`src/lib/termsText.ts`). On devnet the button says
 "Need $X more" as before: devnet USDC has no market. The token page's Rip follows the same rule (`ripAction`), and also says
 "Need $X more" on mainnet for a USDC destination, where there is no token to pay with. A short Rip opens no checkout. The sheet (`components/TokenPaySheet.tsx`) reads the verdicts above in
 the browser language's currency (`playerCurrency`), lists the tokens with "can pay" first and quotes a pick through Jupiter's
@@ -275,8 +297,74 @@ held. A swap that fails, expires or is declined pays nothing (`swapThenRip` in `
 confirmation is lost may have landed, so no payment follows and the Player is told to check their USDC. If the swap lands
 and the Pack payment does not, the USDC stays in the wallet and Rip pays with it.
 
-Payment fixtures at `/dev/screens/token-pay-<state>` (`loading`, `no-funds`, `short-usdc`, `list`, `refused`,
-`none`, `quoting`, `quote`, `thin`, `approving`, `failed`, `unknown`, `error`), from `test/fixtures/token-pay.ts`.
+One approval is built and switched off: until it is proven with a real Pack on mainnet, only a browser with
+`localStorage["kasor:one-approval"] = "1"` is offered it, on the token page's shelf (an App's checkout window keeps two).
+There the sheet decides when it shows a quote (`fitPackSwap`, `src/lib/packOneApproval.ts`): the swap is measured, route
+caps 40, 30 then 24, beside a payment of the vault's shape, before any Pack is reserved. A swap that fits says "One
+approval" and Rip pays with the composed transaction; one that fits at no cap keeps the unrestricted quote and says
+"Two approvals". A route that stops fitting between the quote and the press sends her back to pick again. `composePackPayment`
+(`src/lib/composedPayment.ts`) builds one transaction the Player alone signs and pays the fee of: a swap's instructions,
+then the Pack's memo and transfer exactly as the vault issued them. It lands whole or not at all, so a swap that fails pays
+nothing and a payment that fails undoes the swap; past Solana's size limit it throws `TransactionTooLarge` and the caller
+falls back to two approvals. `ripPack(…, { compose })` signs it in place of the vault's own payment and names its
+Purchase on the submit. The server (`checkComposedPack`, `src/server/purchases/packTx.ts`) takes it only for a live
+reservation, only when the Player is its one signer and fee payer and it holds the issued memo, as its only memo
+instruction, with the issued transfer straight after it. A wallet may add instructions of its own after the pair. The
+operator's `adopt` reads a landed one by the same rule (`checkComposedMessage`). From then on the Purchase is followed under that transaction's signature and
+blockhash, and it is sent through the server's own RPC alone: the vault's submit endpoint refuses a payment it did not
+build. The vault opening such a Pack is proven on devnet only. Check, against a running devnet server:
+`BASE_URL=<server> WALLET_KEY_FILE=<key> pnpm exec tsx scripts/check-composed-pack.ts`.
+Whether live mainnet routes fit beside a $25 Pack's payment (read-only, nothing reserved or sent):
+`NEXT_PUBLIC_NETWORK=mainnet pnpm exec tsx scripts/check-composed-pack-size.ts`; on 2026-12-18 seven of seven tokens
+fit at the widest route cap, the largest at 1,154 of 1,232 bytes.
+
+The purchase file is at schema 3 for this: a composed payment takes the place of the issued transaction's signature,
+message, blockhash and slot once, in the write that accepts it; the memo, amount, mint, destination and issued bytes stay
+fixed. Opening a schema 2 file copies it to `<file>.v2.<UTC time>.bak` first, and the build before refuses a schema 3
+file. To go back to that build, stop the origin, back up the file and restore the old guard by hand with the statements in
+[ADR 0002](../../docs/adr/0002-server-settles-paid-packs.md) ("Version 3"). Rows already paid by a composed payment
+stay readable there.
+
+What a payment is held to, on the token page and in an App's checkout window alike:
+
+- **The Pack and price of the press.** One press of Rip is one payment attempt (`RipAttempt` in
+  `src/lib/checkoutRun/ripAttempt.ts`) that keeps the Pack, its price and the wallet that pressed. The page compares
+  them with a fresh read before the swap, before the wallet is asked and again once it has answered (`guarded`, and
+  the swap's own check): a tab hidden behind a wallet app shows an old list, so what is on screen is not trusted. If
+  the price, the stock or the wallet changed, neither the swap nor the Pack payment it signed is sent, and the buyer is
+  told. Odds and contents are not held (Ailton, 2026-12-17): the page shows them as they are now and no payment is
+  stopped to ask about them. The purchase server's price check is as before.
+- **The swap's quote is not held** (Ailton, 2026-12-18: "it should just go with the new quote"). The press takes a
+  fresh quote and goes to the wallet on it whenever it is sound on its own: the token can still pay (`payableInput`),
+  the quote covers the gap and the wallet holds what it spends (`freshQuoteStep`, both in
+  `src/lib/checkout/payment.ts`), inside the 1% slippage and 5% impact limits `quoteSwap` sets. It is never compared
+  for equality with the quote the sheet showed: a small token's price moves between the two almost every time, and
+  the wallet shows the final amounts. The gap is the Pack's price less the USDC held at the press (the checkout's
+  `check` answers that USDC), so USDC that moved is covered by the fresh quote too; only USDC that now pays for the
+  Pack alone stops the swap. Once the wallet has signed, the swap is sent only while the USDC held and the least it
+  pays still cover the price (`checkSwapCovers`).
+  One guard: a fresh quote that spends over 3% more of the token than the sheet showed, or at a price over 3% worse
+  (`SPEND_REVIEW_PCT`), replaces the sheet's amounts and waits for one more press. A fresh quote that is not sound
+  puts the reason beside the token (how much more the swap needs, when the wallet holds too little) with
+  **Try again** and the other tokens; the payment attempt stays open. `test/token-checkout-payment.test.ts` fails
+  when a condition in `src` compares two quotes' `spendMax`, `receiveMin` or `impact` for equality.
+- **One swap at a time.** Both surfaces record a swap's signature before sending it, under its checkout
+  (`inputPayment`) and under its wallet (`walletSwap`), so neither a reload nor a second tab or checkout offers another
+  swap until the chain says how the first ended. A swap that failed or was declined
+  ends its attempt: the sheet offers Close, and Rip starts a new one.
+- **USDC already held.** When a fresh balance read covers the price, Rip pays from it: no swap is offered for money the
+  wallet holds, as after a swap whose Pack payment did not follow.
+- **A wallet that never answers.** The checkout's wallet is wrapped by `answering` (`src/lib/wallet/wait.ts`): an approval
+  ends with the wallet's answer or, 20 seconds after the buyer is back on the tab from a phone's wallet app, or three
+  minutes in any case, with "Your wallet did not answer". The page sends only what a wallet hands back, so nothing was
+  sent, and a signature that comes later is dropped. The sheet's own steps are bounded too (`SHEET_WAIT` in
+  `src/lib/tokenPay.ts`): a swap not prepared in 30 seconds paid nothing, and one not confirmed in two minutes reads as
+  unconfirmed, with its record still following the signature that was sent. Each ends on a screen with Close. The
+  reads before a wallet is asked end too (`PREPARE_WAIT`, 30 seconds): a Pack list or balance request that never
+  answers is dropped, and Rip can be pressed again.
+
+Payment fixtures at `/dev/screens/token-pay-<state>` (`loading`, `no-funds`, `short-usdc`, `list`, `refused`, `short`,
+`none`, `quoting`, `quote`, `moved`, `thin`, `approving`, `failed`, `unknown`, `error`), from `test/fixtures/token-pay.ts`.
 
 ## Repay with a token you hold (ticket 113, mainnet only)
 
@@ -354,8 +442,13 @@ Three problems are states of the screen and stay in the page, in one shared look
 `<InPlace because="field | screen | disabled">`: the words beside a field about that field, a screen or sheet
 whose whole content is the problem and its way out, and why a button cannot be pressed.
 
-`test/problems-are-toasts.test.ts` fails on a `role="alert"` or one of the old class names anywhere else. Its
-`NOT_MOVED_YET` list holds the checkout's files, which move last. Fixture screens: `/dev/screens/toasts` and
+A checkout's notice goes through `<CheckoutNotice notice={...} />`: `noticeKind` (`src/lib/checkoutRun/noticeKind.ts`)
+sorts its words into an error toast (a refusal or a failure, and any words nobody listed), a warning toast (a
+decline, an expired price, changed terms) or a note that stays in the page (where the checkout is, such as
+"Checking your Pack payment"). A notice with a token amount drawn in it stays beside the buttons it explains. A new
+note or warning is added to the lists in that file.
+
+`test/problems-are-toasts.test.ts` fails on a `role="alert"` or one of the old class names anywhere else. Fixture screens: `/dev/screens/toasts` and
 `/dev/screens/toasts-sheet`. In a test, `toastsShown()` and `errorsShown()` (`test/helpers/toasts.ts`) read what
 is on screen.
 
@@ -492,8 +585,10 @@ Alerts: `server-setup.sh <site> --alerts` installs a follower of the site's jour
 ([kasor-alert.py](../../scripts/deploy/kasor-alert.py)) from the stage's `alert.env`, two lines:
 `ALERT_TELEGRAM_TOKEN` and `ALERT_TELEGRAM_CHAT`. It sends the operator one Telegram message when the origin logs
 `checkout-settlement-unverified` (a sale or swap that landed but could not be confirmed: the buyer was told it is
-being checked by hand), once for each session and signature, and when a `kasor-*` unit of the site fails, at most
-every ten minutes for one unit. An alert that cannot be sent stays owed and is tried again, and after a restart the
+being checked by hand), once for each session and signature; when a paid Pack was not opened in time (`paid-overdue`:
+its wallet may buy other Packs again, and that Pack stays held until its refund is recorded) or was written off with no
+Card and no refund on record (`released-unresolved`), once for each purchase; and when a `kasor-*` unit of the site
+fails, at most every ten minutes for one unit. An alert that cannot be sent stays owed and is tried again, and after a restart the
 follower reads on from the last line it wrote down. Setup sends a test message with the new settings before they
 replace the ones in use, and `--check` asks Telegram for the chat with the installed settings.
 Stop the new service and reconcile all activity first if activation began. The script requires a
@@ -758,6 +853,10 @@ buyers, Packs and volume. The wallet signs a message only to save, publish, unpu
 (drafts are private, so the server hands them only to a signature; Edit on a published page opens its published
 design unsigned, and signs only when the page holds saved changes it has not published;
 `BASE_URL=<a devnet server with the checkout on> node scripts/check-your-communities.mjs` checks that arrival signs nothing). Choose Colour, Links and Packs offered and review the phone and laptop previews.
+While a signature is asked for, the screen says it waits on the wallet, and a wallet that never answers ends the wait
+as it does in the checkout (`answering`, `src/lib/wallet/wait.ts`). A page sells its owner's choice of the Packs on
+sale; once none of that choice is on sale it sells every Pack on sale, on its shelf and in its checkout alike
+(`pagePacks`, `src/lib/tokenPack/community.ts`).
 Only one publication per mint is live. Reset restores automatic defaults and preserves the draft and reports. Copy link opens
 `/tokens/<mint>`. Copy button gives a normal link that also attempts a desktop popup.
 No creator has App credentials or authority over a buyer’s wallet.

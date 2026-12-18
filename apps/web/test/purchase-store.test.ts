@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +11,7 @@ import {
   type PurchaseStore,
 } from "@/server/purchases/store";
 import { beforeAlerts, openPurchaseStore as openPrevious } from "./helpers/purchaseReaderV1";
+import { expectWriterLocked } from "./helpers/recordLock";
 
 const ANA = "AnaAnaAnaAnaAnaAnaAnaAnaAnaAnaAnaAnaAnaAna11";
 const BEN = "BenBenBenBenBenBenBenBenBenBenBenBenBenBen11";
@@ -552,7 +552,7 @@ describe("Cards", () => {
 });
 
 describe("overdue and resolutions", () => {
-  it("marks a paid, unopened Purchase overdue after 2 h 15 min: the lock goes, the payment stays", () => {
+  it("marks a paid, unopened Purchase overdue after 2 h 15 min: the lock goes for other Packs, the payment stays", () => {
     const h = accepted();
     finalized(h.id, T0 + 2000);
     expect(store.markOverdue(T0 + OVERDUE_MS - 1)).toBe(0);
@@ -562,7 +562,20 @@ describe("overdue and resolutions", () => {
       locksWallet: false,
       overdueAt: T0 + OVERDUE_MS + 1,
     });
-    expect(reserve(ANA, LAPTOP, T0 + OVERDUE_MS + 2).kind).toBe("created");
+    expect(reserve(ANA, LAPTOP, T0 + OVERDUE_MS + 2)).toMatchObject({
+      kind: "refused",
+      code: "PURCHASE_OPEN",
+    });
+    expect(
+      store.reserve({
+        wallet: ANA,
+        packType: "pokemon_50",
+        price: 50_000_000,
+        attempt: "another-pack",
+        holderHash: LAPTOP,
+        now: T0 + OVERDUE_MS + 2,
+      }).kind,
+    ).toBe("created");
   });
 
   it("never resolves a payment whose bytes can still land", () => {
@@ -665,9 +678,7 @@ describe("reads", () => {
 
 describe("the file", () => {
   it("is owned by one process: a second one cannot write it", () => {
-    const script = `const {DatabaseSync}=require("node:sqlite");const d=new DatabaseSync(process.argv[1]);try{d.exec("BEGIN IMMEDIATE");console.log("opened")}catch(e){console.log("refused:"+e.message)}`;
-    const out = spawnSync(process.execPath, ["-e", script, file], { encoding: "utf8" }).stdout;
-    expect(out).toMatch(/refused:.*locked/);
+    expectWriterLocked(file);
   });
 
   it("backs up a payment that was accepted a moment ago, and the backup opens", () => {
@@ -691,7 +702,7 @@ describe("the file", () => {
     db.close();
     expect(() => openPurchaseStore({ file, network: "devnet" })).toThrow(/newer/);
     const fix = new DatabaseSync(file);
-    fix.exec("PRAGMA user_version = 2");
+    fix.exec("PRAGMA user_version = 3");
     fix.close();
     store = openPurchaseStore({ file, network: "devnet" });
   });

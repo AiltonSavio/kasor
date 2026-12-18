@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { describeError } from "../src/lib/errorWords";
 import {
   awaitVerdict,
+  BUYBACK_WAIT,
   followPurchase,
   NOT_SENT,
   NOTHING_PAID,
@@ -11,7 +12,11 @@ import {
 } from "../src/lib/flow";
 import { CARD, stubPackServer, view, withCard } from "./support/packServer";
 
-afterEach(() => vi.unstubAllGlobals());
+const BUYBACK = { ...BUYBACK_WAIT };
+afterEach(() => {
+  Object.assign(BUYBACK_WAIT, BUYBACK);
+  vi.unstubAllGlobals();
+});
 
 const wallet = {
   name: "test",
@@ -60,6 +65,76 @@ describe("a rip through the server", () => {
     expect(server.calls.some((c) => c.url.includes("openPack"))).toBe(false);
     expect(server.calls[0]?.body).toMatchObject({ network: "devnet", price: "25000000" });
     expect(server.calls[1]?.body).toMatchObject({ network: "devnet", signedTransaction: "AAAA" });
+  });
+
+  it("pays with a composed transaction: signs what the composer built from the issued payment and names the Purchase", async () => {
+    const server = stubPackServer();
+    const signedBytes: Uint8Array[] = [];
+    const signer = {
+      ...(wallet as object),
+      signTransaction: async (tx: Uint8Array) => {
+        signedBytes.push(tx);
+        return tx;
+      },
+    } as never;
+    const issued: Uint8Array[] = [];
+    const reveal = await ripPack(signer, PACK, () => undefined, {
+      compose: async (bytes) => {
+        issued.push(bytes);
+        return Uint8Array.from([9, 9, 9]);
+      },
+    });
+    expect(reveal).toMatchObject({ card: { address: CARD }, purchaseId: "p".repeat(32) });
+    // "AAAA" is the issued payment the stub server answers with
+    expect(issued.map((b) => Buffer.from(b).toString("base64"))).toEqual(["AAAA"]);
+    expect(signedBytes).toEqual([Uint8Array.from([9, 9, 9])]);
+    expect(server.calls[1]?.body).toEqual({
+      network: "devnet",
+      signedTransaction: Buffer.from([9, 9, 9]).toString("base64"),
+      purchase: "p".repeat(32),
+    });
+  });
+
+  it("when the composed transaction cannot be built, signs nothing, gives the reservation back and says why", async () => {
+    const server = stubPackServer();
+    let asked = 0;
+    const signer = {
+      ...(wallet as object),
+      signTransaction: async (tx: Uint8Array) => {
+        asked++;
+        return tx;
+      },
+    } as never;
+    const why = new Error("Its swap is too large to send with the Pack.");
+    await expect(
+      ripPack(signer, PACK, () => undefined, {
+        compose: async () => {
+          throw why;
+        },
+      }),
+    ).rejects.toBe(why);
+    expect(asked).toBe(0);
+    expect(urls(server)).toEqual(["POST /api/cc/generatePack", "POST /api/purchases/cancel"]);
+  });
+
+  it("names no Purchase on the submit of the vault's own payment", async () => {
+    const server = stubPackServer();
+    await ripPack(wallet, PACK, () => undefined);
+    expect(server.calls[1]?.body).toEqual({ network: "devnet", signedTransaction: "AAAA" });
+  });
+
+  it("asks again for the Buyback Price when a request for it never answers, and still shows Ana her Card", async () => {
+    Object.assign(BUYBACK_WAIT, { requestMs: 20, gapMs: 1 });
+    const answers = [new Promise<Response>(() => {}), json({ available: true, amount: 51_000_000 })];
+    stubPackServer({ price: () => answers.shift() ?? json({ available: false }) });
+    const reveal = await ripPack(wallet, PACK, () => undefined);
+    expect(reveal).toMatchObject({ card: { address: CARD }, buyback: 51_000_000n });
+  });
+
+  it("stops waiting for a Buyback Price that is never answered", async () => {
+    Object.assign(BUYBACK_WAIT, { requestMs: 5, gapMs: 1, wholeMs: 60 });
+    stubPackServer({ price: () => new Promise<Response>(() => {}) });
+    await expect(ripPack(wallet, PACK, () => undefined)).rejects.toThrow("No Buyback Price");
   });
 
   it("sends the same browser key with the reservation and with its cancel", async () => {

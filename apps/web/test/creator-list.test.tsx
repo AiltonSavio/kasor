@@ -6,6 +6,7 @@ import { NETWORK } from "@/lib/config";
 import { pageListKey, type SavedPage } from "@/lib/data/community";
 import type { Owned } from "@/lib/tokenPack/community";
 import { createRoot } from "./helpers/dataRoot";
+import { readFrom } from "./helpers/toasts";
 
 const wallet = vi.hoisted(() => ({ address: "ben", signMessage: vi.fn() }));
 vi.mock("@/components/WalletContext", () => ({ useWallet: () => ({ wallet }) }));
@@ -98,7 +99,7 @@ function screen(open: (page: Owned, access: unknown) => void = () => {}) {
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 5));
       });
-      expect(host.textContent).toContain(text);
+      expect(readFrom(host)).toContain(text);
     });
   };
   const button = (words: string) =>
@@ -144,6 +145,25 @@ it("shows published pages with their figures, paid and owed without a signature"
     expect(asked).toEqual([]);
   } finally {
     await act(async () => root.unmount());
+  }
+});
+
+it("says it waits on the wallet while the Drafts tab is asking it", async () => {
+  serve([bonk], [frog]);
+  let answer: (signature: Uint8Array) => void = () => {};
+  wallet.signMessage.mockReset().mockReturnValue(new Promise<Uint8Array>((resolve) => (answer = resolve)));
+  const { host, root, render, wait, button } = screen();
+  try {
+    await render();
+    await wait("Published");
+    await act(async () => button("Drafts")?.click());
+    await wait("Approve the request in your wallet to see your drafts.");
+    await act(async () => answer(new Uint8Array(64)));
+    await wait("Not published yet");
+    expect(host.textContent).not.toContain("Approve the request in your wallet");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
   }
 });
 

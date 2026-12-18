@@ -13,6 +13,7 @@ import {
   swapThenRip,
 } from "../src/lib/tokenPay";
 import { SwapRefused } from "../src/lib/tokenSwap";
+import { APPROVAL_UNANSWERED, ApprovalUnanswered } from "../src/lib/wallet/wait";
 import { ATTRIBUTION, type TokenVerdict, type VerdictsReport } from "../src/server/tokenVerdicts";
 
 const swap = { transaction: new Uint8Array([1, 2, 3]), lastValidBlockHeight: 345_000_123n };
@@ -40,6 +41,18 @@ describe("swapThenRip: the swap first, the Pack payment only after it lands", ()
       throw error;
     });
     expect(await swapThenRip(swap, d)).toEqual({ kind: "failed", words: SWAP_FAILED });
+    expect(d.rip).not.toHaveBeenCalled();
+  });
+
+  it("says it could not tell, and sends nothing, when the wallet never answers the swap", async () => {
+    const d = deps(
+      async () => "never",
+      async () => {
+        throw new ApprovalUnanswered();
+      },
+    );
+    expect(await swapThenRip(swap, d)).toEqual({ kind: "unknown", words: APPROVAL_UNANSWERED });
+    expect(d.send).not.toHaveBeenCalled();
     expect(d.rip).not.toHaveBeenCalled();
   });
 
@@ -209,6 +222,35 @@ describe("the sheet's states", () => {
     });
     expect(sheetReduce(listed, { type: "pick", mint: "thin" })).toMatchObject({ step: "quoting" });
     expect(sheetReduce(listed, { type: "pick", mint: "xora" })).toBe(listed);
+  });
+
+  it("keeps a quote's one approval through the press, a decline and a moved price", () => {
+    const quoted = run(
+      { type: "loaded", report },
+      { type: "pick", mint: "sol" },
+      { type: "quoted", mint: "sol", quote, single: true },
+    );
+    expect(quoted).toMatchObject({ step: "quote", single: true });
+    const approving = sheetReduce(quoted, { type: "step", step: "approving" });
+    expect(approving).toMatchObject({ step: "swapping", single: true });
+    expect(sheetReduce(approving, { type: "outcome", outcome: { kind: "declined" } })).toMatchObject({
+      step: "quote",
+      single: true,
+    });
+    const token = report.tokens.find((t) => t.mint === "sol");
+    if (!token) throw new Error("the report lists SOL");
+    expect(sheetReduce(approving, { type: "requoted", report, token, quote, single: true })).toMatchObject({
+      step: "quote",
+      moved: true,
+      single: true,
+    });
+    const two = run(
+      { type: "loaded", report },
+      { type: "pick", mint: "sol" },
+      { type: "quoted", mint: "sol", quote },
+    );
+    expect(two).toMatchObject({ step: "quote" });
+    expect((two as { single?: boolean }).single).toBeUndefined();
   });
 
   it("shows the quote for the token picked, and ignores an answer for one picked before", () => {

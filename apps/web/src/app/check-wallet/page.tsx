@@ -1,7 +1,7 @@
 import { WalletPreview } from "@/components/WalletPreview";
-import { PRODUCT_NAME } from "@/lib/brand";
+import { pageTitle } from "@/lib/linkPreview";
 
-export const metadata = { title: `Check a wallet · ${PRODUCT_NAME}` };
+export const metadata = { title: pageTitle("Check a wallet") };
 
 export default function Page() {
   return <WalletPreview />;

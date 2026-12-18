@@ -360,6 +360,7 @@ describe("a refused wallet on the entry", () => {
     expect(accessWords(refusal)).toBe(refusal.words);
     expect(accessWords("approved")).toBe("You can publish");
     expect(accessWords("checking")).toBe("Checking access…");
+    expect(accessWords("asking")).toBe("Approve the request in your wallet to check access.");
     expect(accessWords("failed")).toBe("Couldn't check access");
     const markup = renderToStaticMarkup(
       <CreatorEntryView

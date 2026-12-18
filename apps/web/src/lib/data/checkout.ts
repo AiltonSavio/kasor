@@ -7,7 +7,7 @@ import {
   skipToken,
 } from "@tanstack/react-query";
 import { CheckoutRefused, checkoutApi, sessionRefused, tokenCheckoutApi } from "../checkout/api";
-import { inputPayment } from "../checkout/inputPayment";
+import { inputPayment, walletSwap } from "../checkout/inputPayment";
 import type { PublicSessionView, WindowSession } from "../checkout/session";
 import { quoteBuy, SwapBusy, SwapRefused } from "../tokenSwap";
 import { SHOWN_FOR, walletRead } from "./client";
@@ -159,4 +159,15 @@ export const checkoutInputRead = (id: string | undefined) =>
     staleTime: SHOWN_FOR.checkoutSession,
     refetchInterval: (q) =>
       q.state.data === "pending" || q.state.error ? SHOWN_FOR.checkoutSettling : false,
+  });
+
+/** Whether a swap this wallet sent from any checkout on this device may still land. */
+export const walletSwapRead = (wallet: string) =>
+  queryOptions({
+    queryKey: ["token-checkout", "wallet-swap", wallet],
+    queryFn: async () => {
+      const { rpc } = await import("../chain");
+      return walletSwap(wallet).pending(rpcAttemptChain(rpc, "history"));
+    },
+    staleTime: 0,
   });

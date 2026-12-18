@@ -12,6 +12,7 @@ import { NETWORKS, type Network } from "@/lib/config";
 import { networkHides } from "@/lib/hidden";
 import { USDC_DECIMALS } from "@/lib/money";
 import type { PackStuck } from "@/lib/packWait";
+import { pagePacks } from "@/lib/tokenPack/community";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
 import { definiteCache } from "@/server/definiteCache";
 import type { Hold } from "@/server/purchases/store";
@@ -228,6 +229,18 @@ function settlementBlock(s: StoredSession) {
   if (s.pendingSwap) return s.ended === "sold" ? SWAP_PENDING : SALE_ON_ITS_WAY;
 }
 
+/** A checkout's purchase record did not answer: whether it was paid is not known, which is never "unpaid". */
+export const PURCHASE_UNREAD = refusal(
+  503,
+  "PURCHASE_UNREAD",
+  "Kasor can't read this payment right now. Nothing new is needed from you: try again in a moment.",
+);
+export class CheckoutUnread extends Error {
+  constructor() {
+    super(PURCHASE_UNREAD.error);
+  }
+}
+
 export const WRONG_SECRET = refusal(
   401,
   "WRONG_SECRET",
@@ -274,6 +287,10 @@ const replaceable = (p: CheckoutPurchase | undefined) =>
   p.payment === "failed" ||
   p.payment === "expired" ||
   (p.payment === "unsigned" && GONE_HOLDS.includes(p.hold));
+
+/** A transaction for it exists that the wallet signed, or still may: only the chain says it did not land. */
+const mayLand = (p: CheckoutPurchase | undefined) =>
+  p?.payment === "accepted" || (p?.payment === "unsigned" && p.hold === "live");
 
 /** Paid by the purchase record's word: its payment proven, or its Card delivered (which only a paid pack gets). */
 const paidFor = (
@@ -404,10 +421,22 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     return purchase.card ? "revealed" : "paid";
   }
 
+  /**
+   * The purchase a session is bound to. Purchases are never deleted, so a bound one with no record is a read that
+   * failed: it throws, and no caller can take the checkout for unpaid.
+   */
+  async function boundPurchase(s: StoredSession): Promise<CheckoutPurchase | undefined> {
+    if (!s.purchaseId) return undefined;
+    const purchase = await deps.purchaseOf(s.purchaseId);
+    if (!purchase) throw new CheckoutUnread();
+    return purchase;
+  }
+
+  /** Time never lets go of a checkout whose payment may still land. */
   function stateOf(s: StoredSession, purchase: CheckoutPurchase | undefined): SessionState {
     if (s.ended) return s.ended;
     if (paidFor(purchase)) return purchase.card ? "revealed" : "paid";
-    return now() - s.updatedAt > ABANDON_AFTER_MS ? "abandoned" : "opened";
+    return !mayLand(purchase) && now() - s.updatedAt > ABANDON_AFTER_MS ? "abandoned" : "opened";
   }
 
   function lookup(id: unknown) {
@@ -435,7 +464,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
 
   /** Reconcile the row used for authorization. Only this step may resend a pending transaction. */
   async function reconcile(s: StoredSession, app: CheckoutApp | undefined): Promise<Loaded> {
-    let purchase = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
+    let purchase = await boundPurchase(s);
     if (s.pendingSale && sellable(s) && s.purchaseId && paidFor(purchase) && purchase.card) {
       const session = s;
       const before = purchase;
@@ -775,7 +804,11 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     const token = destination === mint || destination === NETWORKS.mainnet.usdcMint ? null : destination;
     // A Rip pays USDC for a Pack: nothing is read about the token, which matters only when a Card is sold into it.
     let packs = await deps.packsOnSale();
-    if (page) packs = packs.filter((code) => page.packs.includes(code));
+    if (page)
+      packs = pagePacks(
+        packs.map((code) => ({ code })),
+        page,
+      ).map((pack) => pack.code);
     if (
       page
         ? deps.published?.(String(body.page))?.revision !== page.revision
@@ -820,6 +853,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     const sessions: PublicSessionView[] = [];
     for (const s of store.publicOf(wallet)) {
       if (sessions.length === RECOVERY_LIST) break;
+      // One record that cannot be read is left out: what stops a second payment is the purchase record itself.
       const purchase = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
       if (purchase?.wallet !== wallet) continue;
       const state = stateOf(s, purchase);
@@ -1254,7 +1288,11 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     packType: unknown,
     wallet: unknown,
   ): Promise<Refusal | undefined> {
-    const found = await refresh(id);
+    const found = await refresh(id).catch((error) => {
+      if (error instanceof CheckoutUnread) return "unread" as const;
+      throw error;
+    });
+    if (found === "unread") return PURCHASE_UNREAD;
     if (!found) return NOT_FOUND;
     const { s, purchase, state } = found;
     if (s.ended) return ENDED;
@@ -1307,7 +1345,12 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     if (settlement) return settlement;
     const refused = await checkOffer(s, packType);
     if (refused) return refused;
-    const held = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
+    // Not known is not replaceable: the caller takes its new reservation back.
+    const held = await boundPurchase(s).catch((error) => {
+      if (error instanceof CheckoutUnread) return "unread" as const;
+      throw error;
+    });
+    if (held === "unread") return PURCHASE_UNREAD;
     if (!replaceable(held))
       return refusal(409, "SESSION_HOLDS_A_PACK", "This checkout holds a pack that may still be paid for.");
     // The owner is the page's at this reservation, if they still control its token: a page unpublished or taken over

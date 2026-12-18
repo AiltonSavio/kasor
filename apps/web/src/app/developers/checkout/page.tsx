@@ -5,9 +5,13 @@ import { DeveloperPage } from "@/components/developers/DeveloperPage";
 import { NETWORK } from "@/lib/config";
 import { GUIDE, siteOf } from "@/lib/developers/checkoutGuide";
 import { networkHides } from "@/lib/hidden";
+import { pageTitle } from "@/lib/linkPreview";
 import { HOME } from "@/lib/routes";
 
-export const metadata: Metadata = { title: `${GUIDE.title} for developers · Kasor`, description: GUIDE.lead };
+export const metadata: Metadata = {
+  title: pageTitle(`${GUIDE.title} for developers`),
+  description: GUIDE.lead,
+};
 
 export default async function Page() {
   if (networkHides(NETWORK, "checkout")) redirect(HOME);

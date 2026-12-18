@@ -21,6 +21,7 @@ import {
   checkAccess,
   checkedDesign,
   delegateWithSquads,
+  signsForAccess,
 } from "@/lib/data/community";
 import { creatorHoldingsRead } from "@/lib/data/tokenVerdicts";
 import { mintFromText } from "@/lib/tokenPack/mintFromText";
@@ -48,11 +49,11 @@ function Connected({ wallet }: { wallet: AppWallet }) {
   const candidate = mintFromText(text);
   const selected = tokens.find((t) => t.mint === candidate);
   const lookup = useMintLookup(selected ? undefined : candidate);
-  const [access, setAccess] = useState<Access | "checking">();
+  const [access, setAccess] = useState<Access | "checking" | "asking">();
   const version = useRef(0);
   async function verify(next: string, retry = false, open = false) {
     const id = ++version.current;
-    setAccess("checking");
+    setAccess(signsForAccess(client, wallet, next) ? "asking" : "checking");
     const decision = await checkAccess(client, wallet, next, retry);
     if (version.current !== id) return;
     setAccess(decision);
@@ -87,7 +88,7 @@ function Connected({ wallet }: { wallet: AppWallet }) {
           invalid={invalid}
           onPreview={(next) => {
             setInvalid(!next);
-            if (!next || access === "checking") return;
+            if (!next || access === "checking" || access === "asking") return;
             if (!candidate) setText(next);
             if (!access || access === "approved") void verify(next, false, true);
           }}
