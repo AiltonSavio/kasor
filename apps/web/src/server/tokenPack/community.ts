@@ -146,21 +146,16 @@ export function openCommunity(deps: Deps) {
     const at = row.live ? JSON.parse(row.live).publishedAt : undefined;
     return typeof at === "number" ? at : undefined;
   };
-  /** Delivered Packs, volume and Packs this week of `reserved`; `earned` is the owner's share, when there is an owner. */
-  const figures = (reserved: BoundPurchase[], owner: string | undefined) => {
-    const [all] = report(reserved, owner, 0, Number.MAX_SAFE_INTEGER, deps.delivered, () => 0);
-    const [recent] = report(
-      reserved,
-      owner,
-      now() - RECENT_MS,
-      Number.MAX_SAFE_INTEGER,
-      deps.delivered,
-      () => 0,
-    );
-    return { packs: all.packs, recentPacks: recent.packs, volume: all.volume, earned: all.earned };
+  /** Delivered Packs, volume and Packs this week of `reserved`: public figures, so never what an owner earned. */
+  const figures = (reserved: BoundPurchase[]) => {
+    const since = (start: number) =>
+      report(reserved, undefined, start, Number.MAX_SAFE_INTEGER, deps.delivered, () => 0)[0];
+    const all = since(0);
+    const recent = since(now() - RECENT_MS);
+    return { packs: all.packs, recentPacks: recent.packs, volume: all.volume };
   };
   /**
-   * Every token with a live page, with its page's figures (the owner's own), in the order the pages were made; then every
+   * Every token with a live page, with its page's figures, in the order the pages were made; then every
    * other token a Pack was delivered for, with its Packs and volume and no owner.
    */
   const claimed = () => {
@@ -175,7 +170,7 @@ export function openCommunity(deps: Deps) {
         mint: row.mint,
         claimed: true,
         ...(at === undefined ? {} : { claimedAt: at }),
-        ...figures(checkout.pagePurchases(row.id, 0), row.owner),
+        ...figures(checkout.pagePurchases(row.id, 0)),
       };
     });
     const listed = new Set(tokens.map((t) => t.mint));
@@ -184,7 +179,7 @@ export function openCommunity(deps: Deps) {
       (p) => p.session.depositToken as string,
     );
     for (const [mint, reserved] of unpaged) {
-      const { earned: _none, ...unclaimed } = figures(reserved, undefined);
+      const unclaimed = figures(reserved);
       if (unclaimed.packs > 0) tokens.push({ mint, claimed: false, ...unclaimed });
     }
     return tokens;

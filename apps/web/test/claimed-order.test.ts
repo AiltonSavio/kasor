@@ -11,7 +11,6 @@ const token = (symbol: string, t: Partial<ClaimedToken>): ClaimedToken => ({
   packs: 0,
   recentPacks: 0,
   volume: "0",
-  earned: "0",
   ...t,
 });
 // WIF has sold the most Packs ever, CWIF the most this week; BONK was claimed today and sold nothing; OLD was published
@@ -22,8 +21,8 @@ const BONK = token("BONK", { claimedAt: NOW });
 const OLD = token("OLD", { packs: 5, recentPacks: 0, volume: "250000000" });
 const all = [BONK, OLD, WIF, CWIF];
 // Two of Solana's largest tokens, on Kasor with neither a page nor a Pack.
-const TRUMP = token("TRUMP", { claimed: false, earned: undefined, marketCapUsd: 1_900_000_000 });
-const PENGU = token("PENGU", { claimed: false, earned: undefined, marketCapUsd: 600_000_000 });
+const TRUMP = token("TRUMP", { claimed: false, marketCapUsd: 1_900_000_000 });
+const PENGU = token("PENGU", { claimed: false, marketCapUsd: 600_000_000 });
 const symbols = (tokens: ClaimedToken[]) => tokens.map((t) => t.symbol);
 
 describe("the claimed tokens' order", () => {

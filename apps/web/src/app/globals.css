@@ -10212,7 +10212,7 @@ a.tk-found-row:focus-visible,
     grid-column: 2;
   }
 
-  .tk-claimed-table td:is([data-label="Packs 7d"], [data-label="Total Packs"], [data-label="Owner earned"]) {
+  .tk-claimed-table td:is([data-label="Packs 7d"], [data-label="Total Packs"]) {
     grid-column: 3;
   }
 
@@ -10224,7 +10224,7 @@ a.tk-found-row:focus-visible,
     grid-row: 3;
   }
 
-  .tk-claimed-table td:is([data-label="Volume"], [data-label="Owner earned"]) {
+  .tk-claimed-table td[data-label="Volume"] {
     grid-row: 4;
   }
 }
