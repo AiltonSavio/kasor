@@ -5,6 +5,7 @@ import { Window } from "happy-dom";
 import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Editor } from "@/app/token-pack/preview/Editor";
+import { ToastProvider } from "@/components/Toasts";
 import { MintStore } from "@/components/tokens/MintStore";
 import * as attempts from "@/lib/checkoutRun/ripAttempt";
 import { purchasesRead } from "@/lib/data/purchases";
@@ -15,6 +16,13 @@ import { type Draft, layouts, pageLayout, studioDraft } from "@/lib/tokenPack/co
 import { validateDraft } from "@/server/tokenPack/design";
 import home from "./fixtures/home/packs.json";
 import { createRoot } from "./helpers/dataRoot";
+
+/** The screen with the toasts it says things in: one tree, so a re-render keeps its state. */
+const ToastedStore = () => (
+  <ToastProvider>
+    <MintStore mint={mint} />
+  </ToastProvider>
+);
 
 const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const packs = [home.packs[0], home.packs[10]] as import("@/lib/packs").Pack[];
@@ -105,7 +113,7 @@ it.each(layouts)("orders %s, shares facts, checkout and detail links", async (la
   const render = () =>
     act(async () => {
       window.history.replaceState(null, "", `/tokens/${mint}?${params}`);
-      root.render(<MintStore mint={mint} />);
+      root.render(<ToastedStore />);
     });
   await render();
   expect(Array.from(host.querySelectorAll("[data-choice]"), (el) => el.getAttribute("data-choice"))).toEqual([
@@ -137,7 +145,7 @@ it.each(layouts)("orders %s, shares facts, checkout and detail links", async (la
   ).toBe(true);
   params = new URLSearchParams({ pack: "gone", details: "1" });
   await render();
-  expect(host.textContent).toContain("That Pack is no longer on this page.");
+  expect(document.body.textContent).toContain("That Pack is no longer on this page.");
   params = new URLSearchParams({ pack: packs[0].code, details: "1", entrance: "telegram" });
   await render();
   expect(host.querySelector("[data-detail]")?.getAttribute("data-detail")).toBe(packs[0].code);
@@ -224,7 +232,7 @@ async function openOffers(layout: Draft["layout"], codes = ["pokemon_25", "pokem
   root.client.setQueryData(purchasesRead(wallet.address).queryKey, record);
   page.draft = { ...draft, layout, packs: codes, arranged };
   window.history.replaceState(null, "", `/tokens/${mint}`);
-  const render = () => act(async () => root.render(<MintStore mint={mint} />));
+  const render = () => act(async () => root.render(<ToastedStore />));
   await render();
   return async (selector: string) => {
     const target = host.querySelector<HTMLElement>(selector);
@@ -631,7 +639,7 @@ it("Gallery names the sticky offer and requires a new choice after a same-price 
   const offer = () => host.querySelector(".gallery-sidebar .gallery-action");
   expect(offer()?.textContent).toContain("Pokémon Meadow · $25See inside");
   page.draft = { ...page.draft, packs: ["eipokemon_25"] };
-  await act(async () => root.render(<MintStore mint={mint} />));
+  await act(async () => root.render(<ToastedStore />));
   expect(offer()?.textContent).toContain("Choose a Pack");
   expect(offer()?.querySelector(".rip,a")).toBeNull();
   await select('[data-chip="pokemon"]');

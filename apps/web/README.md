@@ -252,6 +252,28 @@ on the next check. These requests contain no wallet or private quote.
 `swapsLive: false` ("Prices and swap routes are read from Solana mainnet. On devnet no sale is swapped."). The screens
 carry CoinGecko's lockup, as below.
 
+## Token link previews
+
+A token page link pasted into a chat previews as that token's page. The words come from `linkWords` in
+`src/lib/linkPreview.ts`, which also holds `pageTitle`, the one helper every page's title is built with
+(`<Page> | Kasor`; `test/page-titles.test.ts` fails on a page whose title is not set from it). A token page's tab
+is `<SYMBOL> <market cap> | Kasor`, the owner's page title in place of the ticker when set; the preview's title
+names the Pack and its price when the link carries `?pack=` and the page sells that Pack.
+
+The picture is `/tokens/<mint>/share-image?v=<page revision>&pack=<code>`
+(`src/server/tokenPack/sharePicture.tsx` reads, `src/components/SharePicture.tsx` draws): the token's logo and name
+beside the Pouch of the linked Pack, else the page's first Pack. A token with no name and no logo gets Kasor's mark
+in the logo's place. A picture drawn without something it should have had is sent `no-store`; a whole one is kept an
+hour. The old `/token-pack/<id>/opengraph-image` address serves the same picture. `/dev/share-picture?mint=&pack=`
+shows it at 1200x630 and 320x168.
+
+The picture's renderer cannot decode WebP, so `public/packs/share` holds a PNG copy of every Pouch. After changing a
+Pouch's art run `node scripts/share-pack-art.mjs` and commit the copies with `scripts/share-pack-art.json`;
+`test/share-pack-art.test.ts` fails until then.
+
+Chat apps keep a preview. Telegram reads a link again when it is sent to `@WebpageBot`. Discord and X have no
+refresh: a link with a new query string gets a new preview.
+
 ## Rip with a token you hold (ticket 112, mainnet only)
 
 A Player whose USDC is short of a Pack's price still sees **Rip · $25** (Ailton, 2026-12-02: the button always says Rip), with
