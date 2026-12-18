@@ -30,6 +30,16 @@
       "waitFor": ".draft-signin button"
     },
     { "name": "your-pages-empty", "path": "/dev/screens/your-pages-empty", "waitFor": ".tokens-empty .btn" },
+    {
+      "name": "your-pages-unsigned",
+      "path": "/dev/screens/your-pages-unsigned",
+      "waitFor": ".draft-signin button"
+    },
+    {
+      "name": "your-pages-new",
+      "path": "/dev/screens/your-pages-new",
+      "waitFor": ".tokens-empty .draft-signin button"
+    },
 
     {
       "name": "creator-tokens",

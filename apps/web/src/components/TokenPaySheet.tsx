@@ -2,20 +2,24 @@
 
 import { address } from "@solana/kit";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useReducer, useRef, useState } from "react";
 import { CoinGeckoWords } from "@/components/tokens/CoinGeckoLink";
 import { sendAndConfirm } from "@/lib/chain";
-import { checkedInput, checkInputQuote } from "@/lib/checkout/payment";
+import { CHANGED, checkedInput, checkInputQuote } from "@/lib/checkout/payment";
+import type { RipAttempt } from "@/lib/checkoutRun/ripAttempt";
 import { tokenVerdictsRead, UNREADABLE } from "@/lib/data/tokenVerdicts";
 import { formatCents, formatExact, formatShortfall, formatUsdc } from "@/lib/money";
 import { fitSeatQuote, seatTransaction } from "@/lib/packSplit/tokenSeat";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import { tokenFigure } from "@/lib/tokenAmount";
 import {
+  DECLINED_SWAP,
   INITIAL_SHEET,
   SEAT_OPEN_UNKNOWN,
+  SHEET_WAIT,
   type SheetState,
   SWAP_FAILED,
+  SWAP_SLOW,
   SWAP_UNKNOWN,
   type SwapPhase,
   sheetReduce,
@@ -25,6 +29,7 @@ import {
 import { quoteSwap, SWAP_RULES, type SwapQuote, SwapRefused, swapTransaction } from "@/lib/tokenSwap";
 import { THRESHOLDS } from "@/lib/tokenVerdict";
 import type { AppWallet } from "@/lib/wallet/types";
+import { within } from "@/lib/within";
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
@@ -183,6 +188,7 @@ export function TokenPaySheet({
   swaps = true,
   outputSymbol,
   singleToken,
+  ended,
   state,
   onPick,
   onBack,
@@ -198,6 +204,8 @@ export function TokenPaySheet({
   swaps?: boolean;
   outputSymbol?: string;
   singleToken?: boolean;
+  /** A failed swap ends the payment attempt it belongs to: the sheet then offers Close alone, and Rip starts a new one. */
+  ended?: boolean;
   state: SheetState;
   onPick: (mint: string) => void;
   onBack: () => void;
@@ -228,6 +236,7 @@ export function TokenPaySheet({
           swaps={swaps}
           outputSymbol={outputSymbol}
           singleToken={singleToken}
+          ended={ended}
           state={state}
           onPick={onPick}
           onBack={onBack}
@@ -276,6 +285,7 @@ function SheetBody({
   swaps = true,
   outputSymbol,
   singleToken,
+  ended,
   state,
   onPick,
   onBack,
@@ -441,10 +451,14 @@ function SheetBody({
             {state.words}
           </p>
           <div className="actions">
-            <Button variant="primary" onClick={onBack}>
-              {singleToken ? "Back to payment options" : "Pick another token"}
+            {ended ? null : (
+              <Button variant="primary" onClick={onBack}>
+                {singleToken ? "Back to payment options" : "Pick another token"}
+              </Button>
+            )}
+            <Button variant={ended ? "primary" : "secondary"} onClick={onClose}>
+              Close
             </Button>
-            <Button onClick={onClose}>Close</Button>
           </div>
         </>
       );
@@ -471,10 +485,15 @@ function SheetBody({
           </div>
         </>
       );
+    case "paymentRequested":
     case "done":
       return (
         <>
-          <p role="status">Your swap went through. No Pack was bought.</p>
+          <p role="status">
+            {state.step === "paymentRequested"
+              ? "Your swap went through. Check your Pack payment before trying again."
+              : "Your swap went through. No Pack was bought."}
+          </p>
           <div className="actions">
             <Button onClick={onClose}>Close</Button>
           </div>
@@ -489,15 +508,19 @@ type TokenPayOptions =
   /** `rip` answers whether the pack was bought. With `swaps` off (devnet) the sheet shows the verdicts only. */
   | {
       purpose: "pack";
-      packCode?: string;
+      attempt?: RipAttempt;
       wallet: AppWallet | undefined;
       rip: () => Promise<boolean>;
       swaps?: boolean;
+      /**
+       * A checkout's own guards: `check` throws unless the Pack and the shortfall are still the ones the quote was
+       * shown for, and the swap is then quoted again and compared before the wallet is asked. `send` records the swap.
+       */
       checkout?: {
         onlyMint?: string;
         outputSymbol?: string;
         check: (due: bigint, short: bigint) => Promise<void>;
-        send: (signed: Uint8Array, height: bigint) => Promise<string>;
+        send?: (signed: Uint8Array, height: bigint) => Promise<string>;
       };
     }
   | {
@@ -521,21 +544,12 @@ type TokenPayOptions =
 export function useTokenPay(options: TokenPayOptions) {
   const { wallet } = options;
   const [state, dispatch] = useReducer(sheetReduce, INITIAL_SHEET);
-  const packCode = options.purpose === "pack" ? options.packCode : undefined;
-  const [opened, setOpen] = useState<
-    false | { packCode?: string; selection: AbortController; submitted?: boolean }
-  >(false);
-  // Once approval starts, keep the result visible even if the original Pack leaves the shelf.
-  const submitted = !!opened && !!opened.submitted && state.step !== "quote";
-  const open = opened && (opened.packCode === packCode || submitted);
-  useLayoutEffect(() => {
-    if (!opened || opened.packCode === packCode) return;
-    opened.selection.abort();
-    if (!submitted) {
-      setOpen(false);
-      dispatch({ type: "cancelPreparation" });
-    }
-  }, [opened, packCode, submitted]);
+  const attempt = options.purpose === "pack" ? options.attempt : undefined;
+  const [open, setOpen] = useState(false);
+  const close = () => {
+    if (attempt) attempt.close();
+    else setOpen(false);
+  };
   const [swappedOnly, setSwappedOnly] = useState(false);
   const reads = useRef(0);
   const due = useRef(0n);
@@ -590,10 +604,10 @@ export function useTokenPay(options: TokenPayOptions) {
       prefer.current = options.prefer;
       whole.current = options.whole ?? options.prefer !== undefined;
       setSwappedOnly(false);
-      setOpen({ packCode, selection: new AbortController() });
+      setOpen(true);
       void load();
     },
-    [load, packCode],
+    [load],
   );
 
   const pick = useCallback(
@@ -636,7 +650,7 @@ export function useTokenPay(options: TokenPayOptions) {
   }, [state, pick]);
 
   const swap = useCallback(async () => {
-    if (!opened || state.step !== "quote" || !wallet || !payable) return;
+    if (!open || state.step !== "quote" || !wallet || !payable) return;
     if (options.purpose === "loan") {
       setOpen(false);
       return options.confirm(state.quote);
@@ -662,7 +676,7 @@ export function useTokenPay(options: TokenPayOptions) {
     const then = options.purpose === "pack" ? options.rip : options.open;
     onStep("preparing");
     let built: Awaited<ReturnType<typeof swapTransaction>>;
-    try {
+    const prepare = async () => {
       let quote = state.quote;
       if (checkout) {
         await checkout.check(BigInt(state.report.due), BigInt(state.report.short));
@@ -677,27 +691,54 @@ export function useTokenPay(options: TokenPayOptions) {
         });
         checkInputQuote({ report: state.report, mint, quote: state.quote }, report, quote);
       }
-      built = await swapTransaction(quote, wallet.address);
+      return swapTransaction(quote, wallet.address);
+    };
+    try {
+      // Nothing is asked of the wallet until this ends, and a slow read never holds the sheet shut.
+      built = await within(SHEET_WAIT.preparingMs, prepare(), SWAP_SLOW);
     } catch (e) {
-      if (opened.selection.signal.aborted) return;
-      const words = e instanceof SwapRefused || (checkout && e instanceof Error) ? e.message : SWAP_FAILED;
+      if (attempt?.cancelled) return;
+      attempt?.finish();
+      const named = e instanceof SwapRefused || (e instanceof Error && (checkout || e.message === SWAP_SLOW));
+      const words = named ? e.message : SWAP_FAILED;
       return dispatch({ type: "outcome", outcome: { kind: "failed", words } });
     }
-    if (opened.selection.signal.aborted) return;
-    setOpen({ ...opened, submitted: true });
+    if (attempt && !attempt.approve()) return;
     const outcome = await swapThenRip(built, {
-      sign: (tx) => wallet.signTransaction(tx),
-      send: checkout?.send ?? sendAndConfirm,
+      async sign(tx) {
+        const signed = await wallet.signTransaction(tx);
+        // The Pack, the balance or the wallet may have changed while the wallet was asked, and a tab hidden behind a
+        // wallet app shows an old list: a fresh check decides whether the answer is sent.
+        try {
+          await checkout?.check(BigInt(state.report.due), BigInt(state.report.short));
+        } catch (error) {
+          throw new SwapRefused(error instanceof Error ? error.message : CHANGED);
+        }
+        if (attempt && !attempt.canPay) throw new SwapRefused(CHANGED);
+        return signed;
+      },
+      // Past the wait the swap reads as unconfirmed: its record still follows the signature that was sent.
+      send: (signed, height) =>
+        within(SHEET_WAIT.confirmingMs, (checkout?.send ?? sendAndConfirm)(signed, height), SWAP_UNKNOWN),
       onStep,
       rip: async () => {
-        if (opened.selection.signal.aborted) return;
-        setOpen(false);
-        if (!(await then())) setSwappedOnly(true);
+        if (attempt && !attempt.canPay) return;
+        if (!attempt) setOpen(false);
+        // A Pack that stopped being the one pressed was never asked for: the sheet says no Pack was bought.
+        if (!(await then())) setSwappedOnly(!attempt || attempt.canPay);
+        else if (attempt) {
+          attempt.finish();
+          attempt.close();
+        }
       },
       unknown: options.purpose === "pack" ? SWAP_UNKNOWN : SEAT_OPEN_UNKNOWN,
     });
-    dispatch({ type: "outcome", outcome });
-  }, [state, wallet, options, payable, balances, opened]);
+    attempt?.finish();
+    dispatch({
+      type: "outcome",
+      outcome: attempt && outcome.kind === "declined" ? { kind: "failed", words: DECLINED_SWAP } : outcome,
+    });
+  }, [state, wallet, options, payable, balances, open, attempt]);
 
   const sheet = (
     <TokenPaySheet
@@ -707,13 +748,27 @@ export function useTokenPay(options: TokenPayOptions) {
       swaps={options.purpose !== "pack" || options.swaps !== false}
       singleToken={!!onlyMint}
       outputSymbol={options.purpose === "pack" ? options.checkout?.outputSymbol : undefined}
-      state={state}
+      state={attempt && swappedOnly && state.step === "done" ? { step: "paymentRequested" } : state}
       onPick={(mint) => void pick(mint)}
-      onBack={() => (onlyMint ? setOpen(false) : dispatch({ type: "back" }))}
+      ended={!!attempt}
+      onBack={() => (onlyMint ? close() : dispatch({ type: "back" }))}
       onSwap={() => void swap()}
       onRetry={() => void load()}
-      onClose={() => setOpen(false)}
+      onClose={close}
     />
   );
-  return { show, sheet, swappedOnly, forget, submitted, swapping: state.step === "swapping" };
+  return { show, sheet, swappedOnly, forget };
+}
+
+/** Mounted once per payment attempt, independent of the visible Pack and creator revision. */
+export function AttemptSheet(
+  options: Extract<TokenPayOptions, { purpose: "pack" }> & { attempt: RipAttempt },
+) {
+  const [original] = useState(options);
+  const { sheet, show } = useTokenPay(original);
+  const request = options.attempt.sheet;
+  useEffect(() => {
+    if (request) show(request.due);
+  }, [request, show]);
+  return sheet;
 }

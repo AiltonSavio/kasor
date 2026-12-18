@@ -605,6 +605,15 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
   };
   const list = (sql: string, ...values: SQLInputValue[]) =>
     (db.prepare(sql).all(...values) as Row[]).map(toSession);
+  // An absent binding is different from a known App or USDC purchase.
+  function purchaseBinding(id: string): StoredSession | undefined {
+    return list(
+      `SELECT s.* FROM session_purchases p JOIN sessions s ON p.session=s.id
+      WHERE p.purchase_id=? AND s.network=?`,
+      id,
+      network,
+    )[0];
+  }
   /** Every Purchase bound to the sessions `where` picks, with the Pack Fee and owner it was bound under. */
   const bindings = (where: string, ...values: SQLInputValue[]) =>
     db
@@ -844,14 +853,11 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
         `(${ending === "sold" ? SELLABLE : "ended IS NULL AND swap_unverified IS NULL"}) AND pending_swap IS NULL`,
       );
     },
-    /** The token checkout a Purchase was paid through, whatever became of it: where its Card's token page is read. */
-    publicOfPurchase(purchaseId: string): PublicSession | undefined {
-      return list(
-        `SELECT s.* FROM session_purchases p JOIN sessions s ON p.session = s.id
-         WHERE p.purchase_id = ? AND s.kind = 'public' AND s.network = ?`,
-        purchaseId,
-        network,
-      )[0] as PublicSession | undefined;
+    purchaseBinding,
+    /** The token checkout a Purchase was paid through, whatever became of it. */
+    publicOfPurchase(id: string): PublicSession | undefined {
+      const session = purchaseBinding(id);
+      return session?.kind === "public" ? session : undefined;
     },
     /** Every Purchase a session has held, oldest first: a replaced one that was paid after all still belongs to it. */
     purchasesOf(session: string): string[] {

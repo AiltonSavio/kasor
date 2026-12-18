@@ -28,6 +28,7 @@ export function shelfPorts(initial?: PublicSessionView) {
     heldElsewhere: false,
     input: "unpaid",
   };
+  let answered: (() => unknown) | undefined;
   const io: ShelfPorts = {
     connect() {
       log.push("connect");
@@ -46,8 +47,8 @@ export function shelfPorts(initial?: PublicSessionView) {
       log.push("send input");
       return "input";
     },
-    show(due, whole) {
-      log.push(`sheet ${due} ${whole}`);
+    show(due) {
+      log.push(`sheet ${due}`);
     },
     resumeAt(id) {
       log.push(`address ${id}`);
@@ -73,9 +74,11 @@ export function shelfPorts(initial?: PublicSessionView) {
         },
       };
     },
-    async rip(_, s, rip, check) {
-      await check();
+    async rip(_, s, rip, guard) {
+      await guard.before();
       log.push(`sign payment ${s.id}`);
+      await answered?.();
+      await guard.after();
       rip.setStage("confirming");
       return {
         card: {
@@ -99,5 +102,13 @@ export function shelfPorts(initial?: PublicSessionView) {
       return null;
     },
   };
-  return { ...f, facts, io };
+  return {
+    ...f,
+    facts,
+    io,
+    /** Runs while the wallet holds the Pack payment's approval, before its answer is used. */
+    whileApproving(work: () => unknown) {
+      answered = work;
+    },
+  };
 }

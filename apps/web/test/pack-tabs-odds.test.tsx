@@ -22,7 +22,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("keeps both tabs and compact odds, with the buyback explanation behind the info button", async () => {
+it("keeps both tabs and leads each tier with its value range, the odds beneath, with the buyback explanation behind the info button", async () => {
   const machine = machines.machines.find((m) => m.code === "onepiece_250");
   const [partial] = parseMachines({ machines: [{ ...machine, stock: { common: 519, rare: 0, epic: 9 } }] });
   if (!partial) throw new Error("fixture");
@@ -46,9 +46,13 @@ it("keeps both tabs and compact odds, with the buyback explanation behind the in
     [...tile.children].map((field) => field.textContent),
   );
   expect(tiers).toEqual([
-    ["Common", "75%", "$150 to $250"],
-    ["Uncommon", "20%", "$250 to $400"],
-    ["Rare", "4%", "$400 to $2,000"],
-    ["Epic", "1%", "$2,000 to $50,000"],
+    ["Common", "$150 to $250", "75% of Packs"],
+    ["Uncommon", "$250 to $400", "20% of Packs"],
+    ["Rare", "$400 to $2,000", "4% of Packs"],
+    ["Epic", "$2,000 to $50,000", "1% of Packs"],
   ]);
+  expect([...host.querySelectorAll(".odds-tile")].map((tile) => tile.children[1].className)).toEqual(
+    Array(4).fill("odds-value"),
+  );
+  expect(host.textContent).not.toMatch(/top pull/i);
 });

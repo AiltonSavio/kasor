@@ -271,6 +271,8 @@ it("covers the three-token entry, a denied paste, loaded page stats and open she
     "creator-denied": ".mint-line button[type=submit]:disabled",
     "your-pages": ".token-card:nth-child(2) .pack-face",
     "your-pages-declined": ".draft-signin button",
+    "your-pages-unsigned": ".draft-signin button",
+    "your-pages-new": ".tokens-empty .draft-signin button",
     "your-pages-one": ".token-card:only-child .pack-face",
     "your-pages-empty": ".tokens-empty .btn",
     "creator-no-wallet": ".creator-entry .creator-side button.primary",
@@ -302,10 +304,18 @@ it("uses fixture token identities and real-shaped totals", async () => {
   expect(one).toContain("pokemon-50.webp");
   expect(one).not.toContain("Moonfrog");
   const declined = renderToStaticMarkup(<PagesFixture declined empty={false} />);
-  expect(declined).toContain("Sign in your wallet to see drafts.");
-  expect(declined).toContain("Try again");
+  expect(declined).toContain("Couldn&#x27;t show your drafts. Tap Show my drafts to try again.");
   expect(declined).toContain("Published");
   expect(declined).not.toMatch(/Load my tokens|Moonfrog|Not published yet/);
+  const unsigned = renderToStaticMarkup(<PagesFixture unsigned empty={false} />);
+  expect(unsigned).toMatch(/Drafts stay private until your wallet signs\..*>Show my drafts</);
+  expect(unsigned).toContain("Published");
+  expect(unsigned).not.toMatch(/Couldn|Moonfrog|Not published yet/);
+  const arrived = renderToStaticMarkup(<PagesFixture unsigned empty />);
+  expect(arrived).toMatch(
+    /<h2>You haven&#x27;t published a token community yet<\/h2>.*Set up a token community.*>Show my drafts</,
+  );
+  expect(arrived.match(/Set up a token community/g)).toHaveLength(1);
   const disconnected = renderToStaticMarkup(<EntryFixture name="creator-no-wallet" />);
   expect(disconnected).toContain("site-header");
   expect(disconnected).toContain("Connect the wallet that created your token.");

@@ -1,4 +1,4 @@
-import { commonRange, formatPrice, formatRange, type Pack } from "@/lib/packs";
+import { formatPrice, type Pack } from "@/lib/packs";
 import { CoreNote } from "./CoreNote";
 
 /**
@@ -10,20 +10,26 @@ export const topPull = (pack: Pack) => {
   return top % 100 === 1 ? top - 1 : top;
 };
 
-export function PackFacts({ pack }: { pack: Pack }) {
-  const { from, to } = commonRange(pack);
+/**
+ * The line under a Pack's name: the most a pull can be worth and, on a page whose rip ends at the Card's sale (`sellBack`), that the
+ * Card sells back. It states no sale amount: the Buyback Price is set per Card and changes.
+ */
+export function PackFacts({ pack, sellBack }: { pack: Pack; sellBack?: boolean }) {
   return (
     <p className="pack-facts">
-      <span className="facts-long">A common pull is worth </span>
-      <span className="facts-short">Common pull </span>
-      {formatRange(from, to)}
-      <span aria-hidden="true"> · </span>
       <span className="nowrap">
-        <span className="facts-long">Top pull up to </span>
-        <span className="facts-short">Top pull </span>
-        {formatPrice(topPull(pack))}
+        Top pull up to {formatPrice(topPull(pack))}
         <CoreNote pack={pack} />
       </span>
+      {sellBack && pack.buybackPct > 0 ? (
+        <>
+          {" "}
+          <span className="facts-dot" aria-hidden="true">
+            {"· "}
+          </span>
+          <span className="nowrap facts-sale">Sell any Card back instantly</span>
+        </>
+      ) : null}
     </p>
   );
 }

@@ -204,6 +204,7 @@ export function openPurchaseStore(options: { file: string; network: Network; now
   const one = (sql: string, ...params: SQLInputValue[]) => db.prepare(sql).get(...params) as Row | undefined;
   const run = (sql: string, ...params: SQLInputValue[]) => Number(db.prepare(sql).run(...params).changes);
 
+  const lastEvent = () => Number(one("SELECT max(rowid) AS seq FROM purchase_events")?.seq ?? 0);
   const get = (id: string) => {
     const row = one("SELECT * FROM purchases WHERE id = ?", id);
     return row ? toPurchase(row) : undefined;
@@ -293,6 +294,42 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     close: () => db.close(),
     unsafeExec: (sql: string) => db.exec(sql),
     seq: () => Number(one("SELECT v FROM meta WHERE k = 'seq'")?.v ?? 0),
+
+    lastEvent,
+    // Limit the scan itself, including non-delivery events. The append-only table's
+    // integer rowid is already indexed. A restored file can renumber it.
+    deliveryEvents(after: number, limit: number) {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000)
+        throw new RangeError("Invalid event limit");
+      const rows = all(
+        "SELECT rowid AS seq, purchase_id, cause FROM purchase_events WHERE rowid > ? ORDER BY rowid LIMIT ?",
+        after,
+        limit,
+      );
+      return {
+        after: Number(rows.at(-1)?.seq ?? after),
+        ids: rows.filter((r) => r.cause === "delivered").map((r) => String(r.purchase_id)),
+      };
+    },
+    // Scan by rowid, limiting before filtering so sparse deliveries also cost one page.
+    deliveredIds(after: number, limit: number, end?: number) {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500)
+        throw new RangeError("Invalid sweep limit");
+      const until = end ?? Number(one("SELECT max(rowid) AS seq FROM purchases")?.seq ?? 0);
+      const cursor = lastEvent();
+      const rows = all(
+        "SELECT rowid AS seq,id,card FROM purchases WHERE rowid>? AND rowid<=? ORDER BY rowid LIMIT ?",
+        after,
+        until,
+        limit,
+      );
+      return {
+        after: Number(rows.at(-1)?.seq ?? until),
+        until,
+        cursor,
+        ids: rows.filter((r) => r.card === "delivered").map((r) => String(r.id)),
+      };
+    },
 
     events(id: string): PurchaseEvent[] {
       return all("SELECT * FROM purchase_events WHERE purchase_id = ? ORDER BY version", id).map((r) => ({

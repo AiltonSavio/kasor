@@ -47,7 +47,7 @@ export const PACK_TEMPLATES: Record<Network, PackTemplate> = {
 };
 
 const BACKUPS_KEPT = 24;
-const BACKUP_EVERY_MS = 10 * 60_000;
+export const BACKUP_EVERY_MS = 10 * 60_000;
 
 type Running = {
   service?: PurchaseService;
@@ -77,11 +77,16 @@ export function alertTo(lane: string) {
 
 const alertLine = alertTo("purchase");
 
-export function backupNow(store: PurchaseStore, dir: string, now = Date.now()): string {
+export function backupNow(
+  store: Pick<PurchaseStore, "backup" | "count" | "network">,
+  dir: string,
+  now = Date.now(),
+  table: "purchases" | "pulls" = "purchases",
+): string {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const dest = join(
     dir,
-    `purchases-${store.network}-${new Date(now).toISOString().replace(/[:.]/g, "-")}.sqlite`,
+    `${table}-${store.network}-${new Date(now).toISOString().replace(/[:.]/g, "-")}.sqlite`,
   );
   store.backup(dest);
   const copy = new DatabaseSync(dest, { readOnly: true });
@@ -89,24 +94,27 @@ export function backupNow(store: PurchaseStore, dir: string, now = Date.now()): 
     const check = copy.prepare("PRAGMA integrity_check").get() as { integrity_check: string };
     if (check.integrity_check !== "ok")
       throw new Error(`the backup failed its check: ${check.integrity_check}`);
-    const copied = Number((copy.prepare("SELECT count(*) AS c FROM purchases").get() as { c: number }).c);
+    const copied = Number((copy.prepare(`SELECT count(*) AS c FROM ${table}`).get() as { c: number }).c);
     if (copied < store.count())
-      throw new Error(`the backup holds ${copied} purchases, the file ${store.count()}`);
+      throw new Error(`the backup holds ${copied} ${table}, the file ${store.count()}`);
   } finally {
     copy.close();
   }
   const kept = readdirSync(dir)
-    .filter((f) => f.startsWith(`purchases-${store.network}-`) && f.endsWith(".sqlite"))
+    .filter((f) => f.startsWith(`${table}-${store.network}-`) && f.endsWith(".sqlite"))
     .sort();
   const newest = store.count();
   for (const old of kept.slice(0, Math.max(0, kept.length - BACKUPS_KEPT))) {
     let held = Number.POSITIVE_INFINITY;
     try {
       const db = new DatabaseSync(join(dir, old), { readOnly: true });
-      held = Number((db.prepare("SELECT count(*) AS c FROM purchases").get() as { c: number }).c);
+      held = Number((db.prepare(`SELECT count(*) AS c FROM ${table}`).get() as { c: number }).c);
       db.close();
     } catch (error) {
-      alertLine("backup-unreadable", { file: old, error: String(error) });
+      alertTo(table === "pulls" ? "social" : "purchase")("backup-unreadable", {
+        file: old,
+        error: String(error),
+      });
     }
     if (held <= newest) rmSync(join(dir, old), { force: true });
   }
@@ -173,7 +181,7 @@ export function every(
   lane: string,
   ms: number,
   work: () => Promise<void>,
-  alert: (event: string, detail?: Record<string, unknown>) => void = alertLine,
+  alert?: (event: string, detail?: Record<string, unknown>) => void,
 ) {
   let busySince = 0;
   let reported = false;
@@ -182,18 +190,20 @@ export function every(
       if (busySince) {
         if (!reported && Date.now() - busySince > LANE_LATE_MS) {
           reported = true;
-          alert("lane-late", { lane, seconds: Math.round((Date.now() - busySince) / 1000) });
+          (alert ?? alertLine)("lane-late", { lane, seconds: Math.round((Date.now() - busySince) / 1000) });
         }
         return;
       }
       busySince = Date.now();
       cycle(() =>
         work()
-          .catch((error) =>
-            console.error(
-              JSON.stringify({ level: "error", msg: "purchase-lane", lane, error: String(error) }),
-            ),
-          )
+          .catch((error) => {
+            if (alert) alert("lane-failed", { lane, error: String(error) });
+            else
+              console.error(
+                JSON.stringify({ level: "error", msg: "purchase-lane", lane, error: String(error) }),
+              );
+          })
           .finally(() => {
             busySince = 0;
             reported = false;

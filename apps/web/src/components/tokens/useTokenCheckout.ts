@@ -1,9 +1,10 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { createElement, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { destinationOf } from "@/lib/checkout/payment";
 import { paymentPorts } from "@/lib/checkoutRun/paymentPorts";
+import type { RipPayments } from "@/lib/checkoutRun/ripAttempt";
 import { checkoutInputRead } from "@/lib/data/checkout";
 import { usePackList } from "@/lib/data/packs";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
@@ -11,7 +12,7 @@ import { useUsdcBalance } from "@/lib/data/wallet";
 import { stuckNotice } from "@/lib/purchaseWords";
 import type { Published, Source } from "@/lib/tokenPack/community";
 import { useRip } from "../RipProvider";
-import { useTokenPay } from "../TokenPaySheet";
+import { AttemptSheet } from "../TokenPaySheet";
 import { useWallet } from "../WalletContext";
 import { useCheckoutChoices } from "./useCheckoutChoices";
 import { useHeldElsewhere } from "./useHeldElsewhere";
@@ -36,12 +37,14 @@ export type CheckoutPlace = {
  * Player holds), or waits in place for a paid one from the address. The Card's screen takes it from there.
  */
 export function useTokenCheckout({
+  payments,
   mint: requestedMint,
   code: requestedCode,
   community,
   session: initialId,
   place,
 }: {
+  payments: RipPayments;
   mint: string;
   code: string;
   community?: { page: Published; source: Source };
@@ -94,13 +97,17 @@ export function useTokenCheckout({
     },
     {
       ...paymentPorts(data, checkedWallet),
+      payments,
       connect: openConnect,
       requireWallet,
       /** Puts the opened checkout in the address, so a reload resumes the same Purchase. */
       resumeAt: place.resumeAt,
       drop: place.drop,
       resume: place.resume,
-      show: (due, whole) => tokenPay.show(due, { whole }),
+      show(due) {
+        const attempt = payments.current();
+        if (attempt) attempt.sheet = { due };
+      },
       begin(pack, s, stage) {
         const rip = ripper.begin(pack, {
           ...place.art,
@@ -119,20 +126,24 @@ export function useTokenCheckout({
     },
   );
   const identity = useQuery({ ...mintIdentityRead(shelf.mint), enabled: false }).data;
-  const tokenPay = useTokenPay({
-    purpose: "pack",
-    packCode: requestedCode,
-    wallet: checkedWallet,
-    swaps: swapsLive,
-    rip: shelf.pay,
-    checkout: {
-      onlyMint: shelf.mint,
-      outputSymbol: destinationOf(shelf.mint) ? identity?.symbol : undefined,
-      check: shelf.check,
-      send: shelf.send,
-    },
-  });
-  useEffect(() => {
+  const attempt = payments.current();
+  const tokenPaySheet = attempt?.sheet
+    ? createElement(AttemptSheet, {
+        key: attempt.number,
+        attempt,
+        purpose: "pack",
+        wallet: checkedWallet,
+        swaps: swapsLive,
+        rip: shelf.pay,
+        checkout: {
+          onlyMint: shelf.mint,
+          outputSymbol: destinationOf(shelf.mint) ? identity?.symbol : undefined,
+          check: shelf.check,
+          send: shelf.send,
+        },
+      })
+    : null;
+  useLayoutEffect(() => {
     void shelf.sync();
   });
   return {
@@ -143,9 +154,9 @@ export function useTokenCheckout({
       ...stuckNotice(session.stuck, session.pack?.signature ?? undefined, Date.now()),
       refund: session.stuck.kind === "refunded",
     },
-    pending: shelf.pending || tokenPay.swapping,
+    pending: shelf.pending || !!attempt,
     rip: shelf.rip,
     ripButton: shelf.ripButton,
-    tokenPaySheet: shelf.showSheet || tokenPay.submitted ? tokenPay.sheet : null,
+    tokenPaySheet,
   };
 }

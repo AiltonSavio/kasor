@@ -19,7 +19,7 @@ it("shows the published link, edit for both and publish only for a draft", () =>
     expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(/\bpages?\b/i);
     return html;
   };
-  expect(show()).not.toContain("<button");
+  expect(show().match(/<button[^>]*>([^<]*)</g)).toEqual([expect.stringMatching(/>Show my drafts<$/)]);
   expect(show()).toContain("draft-skeleton");
   client.setQueryData(pageListKey("ben"), { pages: [] });
   expect(show()).not.toMatch(/Load my tokens|Refresh saved pages|Sign to load/);

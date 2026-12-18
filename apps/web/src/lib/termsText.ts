@@ -1,3 +1,4 @@
+import { PULL_NOTICE } from "./pullNotice";
 /** The names the Terms use. The vault that holds the Cards is described by its role, never named (its partner terms). */
 export type TermsNames = {
   product: string;
@@ -59,6 +60,7 @@ export function mainnetTerms(
         "The Card you pull is sent to your wallet as a token that stands for the physical Card. The vault keeps the powers over it listed under Risks.",
         "To have the physical Card shipped to you, follow the vault's guide: it burns the token and ships the Card, and you pay the shipping.",
         `A token's page is set up by whoever manages it. They choose its Packs and its look; ${n.product} runs the Packs.`,
+        PULL_NOTICE,
       ],
       link: { text: "How to have a Card shipped", href: PHYSICAL_CARD_GUIDE },
     },
@@ -182,7 +184,7 @@ export function riskGroups(n: TermsNames, offered: Offered): RiskGroup[] {
       },
       {
         title: "A creator's page can change",
-        text: "Whoever manages a token's page can change its Packs, its look and what it offers at any time. A Pack you paid for and a Card you hold stay yours.",
+        text: `Whoever manages a token's page can change its Packs, its look and what it offers at any time. A Pack you paid for and a Card you hold stay yours. ${PULL_NOTICE}`,
       },
     ],
   };
