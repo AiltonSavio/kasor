@@ -70,6 +70,9 @@ export function soldSale({
   return { ...sold, got, ...(token ? { token } : {}) };
 }
 
+export const unresolvedSwapWords = (symbol: string) =>
+  `The swap into ${symbol} could not be confirmed. Check your wallet; no other swap is made for this sale.`;
+
 /** The sold screen's words: what she got, large, and the line under it. */
 export function soldWords(sale: SoldSale): { headline?: Received; under?: string } {
   const symbol = sale.token?.symbol ?? "the token";
@@ -90,7 +93,7 @@ export function soldWords(sale: SoldSale): { headline?: Received; under?: string
       return { ...paid, under: `On its way into ${symbol}.` };
     case "swap-unconfirmed":
       return {
-        under: `The swap into ${symbol} could not be confirmed. Check your wallet; no other swap is made for this sale.`,
+        under: unresolvedSwapWords(symbol),
       };
   }
 }

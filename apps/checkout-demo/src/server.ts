@@ -20,6 +20,7 @@ export type DemoConfig = {
 };
 
 type Receipt = {
+  swapUnverified?: true;
   deposit?: import("@kasor/checkout").Deposit;
   state: string;
   sale: { amount: string } | null;
@@ -59,6 +60,13 @@ export function createDemoServer(config: DemoConfig) {
     const res = await kasor(`/${session}/claim`);
     const answer = (await res.json()) as { receipt?: Receipt; error?: string };
     if (!answer.receipt) return json(502, { error: answer.error ?? "Kasor did not answer." });
+    if (answer.receipt.swapUnverified)
+      return json(200, {
+        state: answer.receipt.state,
+        credited: "0",
+        swapUnverified: true,
+        balance: String(balance),
+      });
     const credited =
       res.ok && answer.receipt.state === "sold" ? BigInt(answer.receipt.sale?.amount ?? "0") : 0n;
     balance += credited;
