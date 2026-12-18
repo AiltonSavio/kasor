@@ -71,4 +71,49 @@ out of cards shows as opening until its two hours end, then as not opened.
 
 ## How to verify
 
-From `apps/web`: `pnpm exec vitest run test/purchase-record-file.test.ts test/purchase-store.test.ts test/pack-tx.test.ts test/purchase-chain-proof.test.ts test/purchase-settle.test.ts test/pack-routes.test.ts test/rip-server-flow.test.ts`. Live on devnet, with a server started with `PURCHASE_DB_FILE` set and a funded throwaway key file: `BASE_URL=http://localhost:<port> WALLET_KEY_FILE=<file> pnpm exec tsx scripts/check-server-settle.ts pay` (then `refuse`, `second-device`; `pay-only` and `await-card <id>` around a restart with `PURCHASE_OPENER=off`; `expire` with `PURCHASE_FORWARD=off`), and `node scripts/check-settle-second-browser.mjs` for a fresh browser profile.
+From `apps/web`: `pnpm exec vitest run test/purchase-record-file.test.ts test/purchase-store.test.ts test/pack-tx.test.ts test/purchase-chain-proof.test.ts test/purchase-settle.test.ts test/pack-routes.test.ts test/rip-server-flow.test.ts test/composed-payment.test.ts test/pack-tx-composed.test.ts`. Live on devnet, with a server started with `PURCHASE_DB_FILE` set and a funded throwaway key file: `BASE_URL=http://localhost:<port> WALLET_KEY_FILE=<file> pnpm exec tsx scripts/check-server-settle.ts pay` (then `refuse`, `second-device`; `pay-only` and `await-card <id>` around a restart with `PURCHASE_OPENER=off`; `expire` with `PURCHASE_FORWARD=off`), and `node scripts/check-settle-second-browser.mjs` for a fresh browser profile. A composed payment (version 3 below): `BASE_URL=http://localhost:<port> WALLET_KEY_FILE=<file> pnpm exec tsx scripts/check-composed-pack.ts`.
+
+## Version 3: a payment Kasor composed
+
+A Pack can be paid by one transaction the Player alone signs: a swap into USDC, then
+the Pack's memo and transfer exactly as the vault issued them. Its signature, message
+and blockhash are not known when the Pack is reserved, so version 3 lets them, with the
+slot the blockhash was seen valid at, take the place of the issued transaction's once,
+in the write that moves the payment from `unsigned` to `accepted`. The memo, the amount,
+the mint, the destination and the issued bytes stay fixed, and after that write the
+signature is fixed again. A separate table for the composed transaction was not chosen:
+every reader follows a payment by the one signature and blockhash of its row, and two
+places for them would need each reader to pick.
+
+The server accepts a composed payment only when the Player is its one signer and fee
+payer and it holds the issued memo, as its only memo instruction, with the issued
+transfer straight after it, so one that lands pays the vault exactly what the vault's own
+payment would. Instructions before the pair (the swap) and after it (a wallet's guard)
+are allowed: neither can change what the pair pays. It sends it
+through its own RPC alone: the vault's submit endpoint refuses a payment it did not
+build (seen on devnet: 400, "no top-level ed25519 quote instruction"). That the vault
+opens such a Pack was seen on devnet on 2026-12-18, with instructions before and after
+the pair, as a legacy and as a versioned transaction.
+
+Opening a version 2 file saves a snapshot at `<file>.v2.<UTC timestamp>.bak` and replaces
+the trigger `issued_is_fixed`. A version 2 build refuses a version 3 file. To roll back,
+stop the server, back up the live file and run, in one transaction with a client that
+stops on the first error:
+
+```sql
+BEGIN EXCLUSIVE;
+DROP TRIGGER issued_is_fixed;
+CREATE TRIGGER issued_is_fixed BEFORE UPDATE ON purchases
+WHEN OLD.memo IS NOT NULL AND (NEW.memo IS NOT OLD.memo OR NEW.signature IS NOT OLD.signature
+  OR NEW.message_hash IS NOT OLD.message_hash OR NEW.blockhash IS NOT OLD.blockhash OR NEW.hint_slot IS NOT OLD.hint_slot
+  OR NEW.unsigned_tx IS NOT OLD.unsigned_tx OR NEW.amount IS NOT OLD.amount OR NEW.mint IS NOT OLD.mint
+  OR NEW.destination IS NOT OLD.destination OR NEW.handed_at IS NOT OLD.handed_at)
+BEGIN SELECT RAISE(ABORT, 'the issued transaction is fixed'); END;
+PRAGMA user_version = 2;
+COMMIT;
+```
+
+Then start the previous build. No row is lost: a Purchase already paid by a composed
+payment keeps that payment's signature and is followed and opened as before. The
+previous build also offers such a payment to the vault's submit endpoint, which refuses
+it; the payment still reaches the chain through the server's own RPC.
