@@ -6,11 +6,13 @@ import {
   connectionLost,
   DECLINED,
   FUNDS_LOST,
+  fromWalletLibrary,
   GENERIC_FAILURE,
   NETWORK_BUSY,
   phoneWalletFailureWords,
   rpcTurnedAway,
   SendMaybeLanded,
+  WALLET_FAILED,
   walletDeclined,
 } from "./rpcRetry";
 import { SALES_PAUSED } from "./salePaused";
@@ -41,6 +43,10 @@ export function knownErrorWords(error: unknown): string | undefined {
   if (walletDeclined(error)) return DECLINED;
   const phoneWords = phoneWalletFailureWords(error);
   if (phoneWords) return phoneWords;
+  if (fromWalletLibrary(error)) {
+    console.error(error);
+    return WALLET_FAILED;
+  }
   if (error instanceof CcError && error.machineEmpty) return "The pack machine is empty. Try again later.";
   if (rpcTurnedAway(error)) return NETWORK_BUSY;
   if (connectionLost(error)) return CONNECTION_LOST;
