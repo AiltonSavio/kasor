@@ -219,7 +219,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("swaps SOL just once for a SOL Pack and pays in USDC after a failed payment, on the next visit too", async () => {
+it("swaps SOL just once for a SOL Pack and asks for the Pack payment in USDC after a failed one, on the next visit too", async () => {
   await mount();
   await click("Rip · $");
   await click("$40.00");
@@ -574,7 +574,13 @@ it.each([
     await click("Close");
     await wait(() => !host.querySelector(".token-pay"));
     await click("Rip · $");
-    await wait(() => sign.mock.calls.length === asks + 1 || !!host.querySelector(".token-pay"));
+    // An unanswered swap sent nothing, so she is offered her tokens again; a confirmed one left USDC that pays.
+    if (asks === 1) await wait(() => !!host.querySelector(".token-pay"));
+    else {
+      await wait(() => sign.mock.calls.length === 3);
+      expect(host.querySelector(".token-pay")).toBeNull();
+      expect(sent).toHaveBeenCalledTimes(1);
+    }
   },
 );
 
