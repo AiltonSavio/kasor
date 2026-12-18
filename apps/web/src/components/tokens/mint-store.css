@@ -886,7 +886,7 @@
   margin-left: 6px;
 }
 /* Drawn over the link's 44px reach where the two meet on a narrow screen. */
-.shelf-recovery > .btn {
+.shelf-recovery > button {
   position: relative;
   float: right;
   margin-left: 12px;

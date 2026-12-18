@@ -102,7 +102,7 @@ it("keeps Compare's payment block clear of the Pack fan at every desktop width",
 it("puts the payment block's explorer link right after its words, with Check Pack at the right", () => {
   expect(css).toMatch(/\.shelf-recovery \{[^}]*display: flow-root;/);
   expect(css).toMatch(/\.shelf-recovery > :is\(strong, p\) \{[^}]*display: inline;/);
-  expect(css).toMatch(/\.shelf-recovery > \.btn \{[^}]*position: relative;[^}]*float: right;/);
+  expect(css).toMatch(/\.shelf-recovery > button \{[^}]*position: relative;[^}]*float: right;/);
   expect(css).not.toMatch(/\.shelf-recovery \.in-place \{[^}]*flex:/);
   // Inline in the words, the link keeps its 44px target: a 20px icon with a 12px reach on every side.
   const global = readFileSync("src/app/globals.css", "utf8");
