@@ -219,7 +219,11 @@ it.each(["NOT_ENOUGH_SOL", "APP_ISSUE_LIMIT", "SESSION_ISSUE_LIMIT", "WALLET_ISS
       expect(f.run.state().notice).toEqual({ solNeedLamports: 900000 });
       expect(alert?.textContent).toBe("Not enough SOL. You need 0.0009 SOL for fees and account creation.");
       expect(alert?.querySelector(".token-amount")?.textContent).toBe("0.0009 SOL");
-    } else expect(alert?.textContent).toMatch(/try again/i);
+    } else {
+      // Words are a toast, which a static render does not draw.
+      expect(alert).toBeNull();
+      expect(f.run.state().notice).toMatch(/try again/i);
+    }
     expect(f.run.state().intent).toBe("token");
     f.refusal.code = "";
     await f.run.sell(facts);

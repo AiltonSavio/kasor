@@ -17,6 +17,7 @@ import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import type { Owned } from "@/lib/tokenPack/community";
 import home from "./fixtures/home/packs.json";
 import { createRoot } from "./helpers/dataRoot";
+import { errorsShown } from "./helpers/toasts";
 import { address, ben, draft, fixture } from "./helpers/tokenCreator";
 
 const wallet = {
@@ -64,6 +65,7 @@ it.each([
     "location",
     "history",
     "ResizeObserver",
+    "MutationObserver",
     "Event",
   ] as const)
     vi.stubGlobal(k, win[k]);
@@ -255,7 +257,7 @@ it.each([
         .find((b) => b.textContent === "Publish changes")
         ?.click();
     });
-    const refusal = () => host.querySelector(".creator-tools [role=status]")?.textContent;
+    const refusal = () => errorsShown().join(" ");
     await vi.waitFor(async () => {
       await act(async () => {
         await new Promise((r) => setTimeout(r, 10));

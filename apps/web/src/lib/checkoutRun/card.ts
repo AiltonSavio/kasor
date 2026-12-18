@@ -11,6 +11,9 @@ import { canChoose } from "./run";
 import type { CheckoutState } from "./session";
 import { saleWords } from "./words";
 
+export const CHECKING_OWNERSHIP = "Checking Card ownership…";
+export const WRONG_WALLET = "This checkout is for the wallet ";
+
 export type CardReads = {
   card: string;
   finding: boolean;
@@ -61,7 +64,7 @@ export function cardView(state: CheckoutState, ports: CheckoutPorts, f: CardRead
   const saleNotice =
     deciding && secret
       ? !owner
-        ? "Checking Card ownership…"
+        ? CHECKING_OWNERSHIP
         : !held
           ? "This Card is no longer in this wallet. Check its latest transfer before continuing."
           : cache.previous()
@@ -76,7 +79,7 @@ export function cardView(state: CheckoutState, ports: CheckoutPorts, f: CardRead
     finding,
     secret,
     wrongWallet: wrongWallet
-      ? `This checkout is for the wallet ${shortAddress(wrongWallet)}. Connect it to go on.`
+      ? `${WRONG_WALLET}${shortAddress(wrongWallet)}. Connect it to go on.`
       : undefined,
     creatorCan: token ? tokenRead?.creatorCan : undefined,
     chosen,

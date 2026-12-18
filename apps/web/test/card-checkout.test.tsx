@@ -169,7 +169,12 @@ const button = (text: string) =>
     if (text === "Sell for $31") return label === text || label === "or sell for $31 USDC";
     return b.textContent?.trim() === text || label === text;
   });
-const text = () => document.body.textContent ?? "";
+/** What is on screen, without a toast already on its way out. */
+const text = () => {
+  const page = document.body.cloneNode(true) as HTMLElement;
+  for (const leaving of page.querySelectorAll(".toast.leaving")) leaving.remove();
+  return page.textContent ?? "";
+};
 const click = async (label: string) => {
   const b = button(label);
   if (!b) throw new Error(`No button ${label}: ${text()}`);

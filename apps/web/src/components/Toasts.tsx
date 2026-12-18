@@ -25,6 +25,7 @@ import {
   shownAs,
   TOAST_EXIT_MS,
   type Toast,
+  type ToastAction,
   type ToastAsk,
   type ToastKind,
 } from "@/lib/toasts";
@@ -50,23 +51,36 @@ export const useToast = () => useContext(ToastContext).show;
 export function useToastOf(
   words: string | undefined | null | false,
   kind: Exclude<ToastKind, "plain"> = "error",
+  action?: ToastAction,
 ) {
   const { hold } = useContext(ToastContext);
   const said = useContext(DialogOpen) && words;
+  // The newest `run` is the one pressed; only a new label is a new toast.
+  const run = useRef(action?.run);
+  run.current = action?.run;
+  const label = action?.label;
   useEffect(() => {
-    if (said) return hold({ kind, text: said, held: true });
-  }, [said, kind, hold]);
+    if (said)
+      return hold({
+        kind,
+        text: said,
+        held: true,
+        action: label === undefined ? undefined : { label, run: () => run.current?.() },
+      });
+  }, [said, kind, label, hold]);
 }
 
 /** `useToastOf` for a branch of a screen: says `words` while this is rendered, and draws nothing. */
 export function ToastOf({
   words,
   kind,
+  action,
 }: {
   words: string | undefined | null | false;
   kind?: Exclude<ToastKind, "plain">;
+  action?: ToastAction;
 }) {
-  useToastOf(words, kind);
+  useToastOf(words, kind, action);
   return null;
 }
 
