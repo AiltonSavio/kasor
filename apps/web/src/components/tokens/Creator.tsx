@@ -12,6 +12,7 @@ import {
   creatorRequest,
   localDrafts,
   type PageList,
+  publishedAccess,
   type SavedPage,
   type signedAction,
   useCreatorLists,
@@ -110,9 +111,22 @@ export function MyPages({
     setRetry(undefined);
     setMessage("");
     try {
+      const held = local.find((p) => p.id === row.id) ?? row.owned;
+      if (!held && row.published) {
+        const { access, design } = await publishedAccess(wallet, row.mint);
+        if (current.current !== wallet) return;
+        if (access !== "approved") {
+          setMessage(accessWords(access));
+          return;
+        }
+        // A page saved since it was published keeps those changes private: only a signature brings them.
+        if (design?.id === row.id && design.revision === row.published.revision) {
+          open(design, access);
+          return;
+        }
+      }
       const page =
-        local.find((p) => p.id === row.id) ??
-        row.owned ??
+        held ??
         (await creatorRequest<PageList>(client, wallet, { action: "list", includeDrafts: true })).pages.find(
           (p) => p.id === row.id,
         )?.owned;

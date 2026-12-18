@@ -733,8 +733,9 @@ mainnet server opens checkouts once it sets `CHECKOUT_DB_FILE`. Devnet sales end
 
 In **Your communities**, choose **Set up a token community** (`/token-pack/preview`). Enter the mint, open Edit page, then choose Packs and publish.
 Your communities opens without a signature on its Published tab: the wallet's published pages with their visits,
-buyers, Packs and volume. The wallet signs a message only to save, publish, unpublish, edit or open the **Drafts** tab
-(drafts are private, so the server hands them only to a signature;
+buyers, Packs and volume. The wallet signs a message only to save, publish, unpublish or open the **Drafts** tab
+(drafts are private, so the server hands them only to a signature; Edit on a published page opens its published
+design unsigned, and signs only when the page holds saved changes it has not published;
 `BASE_URL=<a devnet server with the checkout on> node scripts/check-your-communities.mjs` checks that arrival signs nothing). Choose Colour, Links and Packs offered and review the phone and laptop previews.
 While a signature is asked for, the screen says it waits on the wallet, and a wallet that never answers ends the wait
 as it does in the checkout (`answering`, `src/lib/wallet/wait.ts`). A page sells its owner's choice of the Packs on
