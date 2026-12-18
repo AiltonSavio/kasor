@@ -28,22 +28,23 @@ B breaks Sell. One command puts the site back on A:
    today's records, and checks it exactly as a deploy checks a new release. A release that cannot run on today's
    records fails here, with the live server untouched.
 3. From there it is the deploy's own switch, the same code: the drain, the stopped snapshot, the held start, one
-   `versions deploy wA@100%`, the public check of Worker version, network and commit, the accept, the report. A
-   failure before the accept rolls back to B the way a failed deploy does. That restores the snapshot taken at this
+   `versions deploy wA@100%`, the public check of Worker version, network and commit, the accept, the report. There
+   is no build to scan and none is uploaded. A failure before the accept rolls back to B the way a failed deploy does. That restores the snapshot taken at this
    drain, a few minutes old and holding every payment, since a held server sells nothing.
 
 The site ends on A's code and wA with every record written under B.
 
-**Records never go back.** There is no path in this command that restores records older than its own drain.
+**Records never go back.** There is no path in this command that restores records older than its own drain. A
+refusal, at the question or at the switch, rolls nothing back: the server refuses before it changes anything.
 
-**A changed record format refuses.** Every release carries `apps/web/src/server/record-formats.json`, the format
+**A changed record schema refuses.** Every release carries `apps/web/src/server/record-schemas.json`, the schema
 version of each record file as its own code creates it; a test fails when a store gains a migration without its
 number raised there. The server compares the kept release's list with the live one's, file by file. If a file the
 kept release opens has another version now, it refuses before anything is stopped and says which release changed
-which file from which version to which: "release B changed purchases.sqlite from format 2 to 3". A release without
+which file from which version to which: "release B changed purchases.sqlite from schema 2 to 3". A release without
 the list (built before this decision) refuses too. The way
-on is forward: revert on the branch, running the format's own downgrade from its decision record first if the revert
-cannot open the file. The trial start in step 2 is the second guard, for a format change that forgot its version:
+on is forward: revert on the branch, running the schema's own downgrade from its decision record first if the revert
+cannot open the file. The trial start in step 2 is the second guard, for a schema change that forgot its version:
 it catches a file the old build refuses to open, not one it opens and misreads.
 
 **What is the previous release.** The server keeps a journal of what it accepted: commit, Worker version, time.
@@ -62,7 +63,9 @@ another Worker is live or the server last accepted another, and the server when 
 
 **What is kept.** As before this decision: the live release, the one before it, and one older. After going back
 those are A's new copy, B and the release before A; the folder A was copied from is removed at the accept.
-Cloudflare keeps Worker versions on its own. A target whose folder is gone refuses.
+A release stays until two newer ones are accepted, however long that takes. Cloudflare keeps Worker versions on its
+own. A target whose folder is gone refuses. Disk: three installed releases as before, and during the switch the
+candidate and the stopped snapshot, which the free-space check counts as it does for a deploy.
 
 **The branch no longer matches the site.** The command says so when it ends: the branch still holds B, and the next
 push deploys forward as always. The session that ran it pushes a revert of B before anything else is pushed. A
@@ -83,7 +86,7 @@ release is refused by it and stops before touching the Worker.
 ## What it does not undo
 
 Durable Object migrations, KV writes, a moved kasor.app address, and anything B wrote that A reads wrongly without
-a format change. A release that writes a new kind of row must raise the file's format version; that is what makes
+a schema change. A release that writes a new kind of row must raise the file's schema version; that is what makes
 the refusal work. The referral file is opened without a check of its tables, so there only the version protects.
 
 A Worker-only step whose finish completed on the server while the publisher lost the connection leaves the journal
@@ -96,7 +99,7 @@ path is a separate decision.
 
 ## How to verify
 
-`python3 -B -m unittest test_origin test_publish` in `scripts/deploy`, and `test/record-formats.test.ts` in
+`python3 -B -m unittest test_origin test_publish` in `scripts/deploy`, and `test/record-schemas.test.ts` in
 `apps/web`. On beta, with the receiver installed: deploy A, deploy B, `scripts/deploy/back.sh beta`, read
 `x-kasor-origin` from the site (A's commit), and count the purchase rows before and after. The drill is also what
 proves the settings check against Cloudflare's real version list: the field it reads is `workers/triggered_by`.

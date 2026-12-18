@@ -121,7 +121,7 @@ class Origin(unittest.TestCase):
         with tarfile.open(fileobj=data, mode="w:gz") as archive:
             files = [("COMMIT", commit), ("SITE", "beta"), ("apps/web/.next/BUILD_ID", "ok")]
             if formats:
-                files.append((receiver.FORMATS, json.dumps(formats)))
+                files.append((receiver.SCHEMAS, json.dumps(formats)))
             for file, content in files:
                 item = tarfile.TarInfo(file)
                 item.size = len(content)
@@ -567,13 +567,13 @@ class Origin(unittest.TestCase):
         self.accept_on("c", "2")
         self.assertEqual(self.ask(f"previous beta {'c' * 40}"), f"{'b' * 40} {'1' * 36} {'2' * 36}")
 
-    def test_a_changed_record_format_refuses_and_names_the_release_before_anything_stops(self):
+    def test_a_changed_record_schema_refuses_and_names_the_release_before_anything_stops(self):
         self.ship("b", "1")
         self.ship("c", "2", formats={"purchases.sqlite": 3, "new.sqlite": 1})
         self.events.clear()
         for command in f"previous beta {'c' * 40}", f"back beta {'b' * 40}":
             with self.assertRaisesRegex(receiver.Refused, f"release {'c' * 40} changed purchases.sqlite from "
-                                        f"format 2 to 3: {'b' * 40} cannot open today's records"):
+                                        f"schema 2 to 3: {'b' * 40} cannot open today's records. Go forward: revert"):
                 self.ask(command)
         self.assertEqual([event for event in self.events if event[0] in ("stop", "start", "restart")], [])
         self.assertEqual(self.contents(), self.original)
@@ -583,7 +583,7 @@ class Origin(unittest.TestCase):
         self.ship("c", "2", formats={"purchases.sqlite": 2, "new.sqlite": 1})
         self.assertTrue(self.ask(f"previous beta {'c' * 40}").startswith("b" * 40))
 
-    def test_a_release_without_its_record_formats_refuses(self):
+    def test_a_release_without_its_record_schema_versions_refuses(self):
         self.ship("b", "1", formats=None)
         self.ship("c", "2")
         with self.assertRaisesRegex(receiver.Refused, f"release {'b' * 40} was built before"):

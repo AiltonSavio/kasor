@@ -24,8 +24,8 @@ FILES = ("purchases.sqlite", "checkout.sqlite", "checkout.sqlite.pages", "referr
 PULLS = "social.sqlite"
 # What this site accepted, newest last: one line for each Worker version and origin commit that went live together.
 SERVED = "served.jsonl"
-# Every build carries the format version of each record file as its own code creates it (docs/adr/0024).
-FORMATS = "apps/web/src/server/record-formats.json"
+# Every build carries the schema version of each record file as its own code creates it (docs/adr/0024).
+SCHEMAS = "apps/web/src/server/record-schemas.json"
 
 
 class Refused(Exception):
@@ -387,9 +387,9 @@ def note_served(root, commit, worker):
     sync(root)
 
 
-def formats(release):
+def schemas(release):
     try:
-        found = json.loads((release / FORMATS).read_text())
+        found = json.loads((release / SCHEMAS).read_text())
     except (OSError, ValueError):
         return None
     if not (isinstance(found, dict) and found and all(type(v) is int for v in found.values())):
@@ -575,8 +575,8 @@ def change(site, action, commit, version, address):
             pass
 
     def target():
-        """The release going back would return to: its journal line, its kept folder (None when only the
-        Worker differs) and the Worker version this server last accepted."""
+        # Decided in one place for the question and for the switch, so the release the publisher was told
+        # is the one switched to. The folder is None when only the Worker differs.
         if pending.exists():
             raise Refused("a switch is pending: let it finish or roll back first")
         release = current()
@@ -600,14 +600,16 @@ def change(site, action, commit, version, address):
                        and p.is_dir() and active(p) and sha(p) == chosen["commit"]), None)
         if not folder:
             raise Refused(f"release {chosen['commit']} is no longer kept on the server")
-        old, new = formats(folder), formats(release)
-        for path, name in ((folder, old), (release, new)):
-            if name is None:
-                raise Refused(f"release {sha(path)} was built before releases carried their record formats")
+        old, new = schemas(folder), schemas(release)
+        for path, listed in ((folder, old), (release, new)):
+            if listed is None:
+                raise Refused(f"release {sha(path)} was built before releases carried their record schema versions")
         for file, version in old.items():
             if new.get(file) != version:
-                raise Refused(f"release {sha(release)} changed {file} from format {version} to {new.get(file)}: "
-                              f"{chosen['commit']} cannot open today's records")
+                raise Refused(f"release {sha(release)} changed {file} from schema {version} to {new.get(file)}: "
+                              f"{chosen['commit']} cannot open today's records. Go forward: revert it on the "
+                              "branch and push, after that schema's downgrade from its decision record if the "
+                              "revert cannot open the file either")
         return chosen, folder, now["worker"]
 
     def rollback():

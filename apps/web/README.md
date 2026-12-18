@@ -651,9 +651,9 @@ The site ends on A's code with every payment recorded under B. **Records never g
 
 It refuses, changing nothing, and says why, when:
 
-- **B changed a record file's format** ("release B changed purchases.sqlite from format 2 to 3"). A cannot open
+- **B changed a record file's schema** ("release B changed purchases.sqlite from schema 2 to 3"). A cannot open
   today's records. Go forward: revert B on the branch and push; if the revert's build cannot open the file either,
-  stop the origin, back up the records and run that format's downgrade from its decision record first.
+  stop the origin, back up the records and run that schema's downgrade from its decision record first.
 - the Worker's settings changed since A's Worker version (going back would bring the old secrets back);
 - something other than what the command read is live by the time it runs (a deploy landed first);
 - no earlier release is recorded or kept. The server records what it accepts from the first deploy after its
@@ -661,10 +661,14 @@ It refuses, changing nothing, and says why, when:
   back to a release it has already left;
 - the server's receiver is older than the command (install the reviewed `origin-receive.py`, as above).
 
+Going back and deploys share one queue. Started while a deploy runs, it waits for it and then refuses, because
+what it read is no longer live: run it again if the new release is the one to leave. It replaces a deploy that was
+only waiting, which then never runs.
+
 **Afterwards the branch still holds B.** The run says so. Push a revert of B before anything else is pushed: the next
 deploy of that branch would put B back. A revert whose build inputs equal A's switches nothing. Every record file's
-format version is listed in `src/server/record-formats.json`; a migration raises its number there, and
-`test/record-formats.test.ts` fails until it does.
+schema version is listed in `src/server/record-schemas.json`; a migration raises its number there, and
+`test/record-schemas.test.ts` fails until it does.
 
 ### Recover a release
 

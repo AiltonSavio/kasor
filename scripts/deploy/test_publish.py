@@ -34,11 +34,12 @@ echo "filtered text" >&2
 if [[ $FAIL == unchanged && "$*" == *" deploy "* ]]; then printf "unchanged %040d\n" 1; fi
 if [[ "$*" == *" previous "* ]]; then
   if [[ $FAIL == old-receiver ]]; then exit 1; fi
-  if [[ $FAIL == format ]]; then echo "refused: release c changed purchases.sqlite from format 2 to 3"; exit 3; fi
+  if [[ $FAIL == format ]]; then echo "refused: release c changed purchases.sqlite from schema 2 to 3"; exit 3; fi
   if [[ $FAIL == drift ]]; then printf "%040d $BEFORE $NEW\n" 7; else printf "%040d $BEFORE $OLD\n" 7; fi
 fi
 if [[ $FAIL == worker-only && "$*" == *" back "* ]]; then printf "unchanged %040d\n" 7; fi
 if [[ $FAIL == switch && "$*" == *" back "* ]]; then exit 1; fi
+if [[ $FAIL == late-refusal && "$*" == *" back "* ]]; then echo "refused: a switch is pending"; exit 3; fi
 if [[ $FAIL == stall && "$*" == *" deploy "* ]]; then
   echo "phase receive 600.000s" >&2; echo "received 4096 bytes" >&2; exit 1
 fi
@@ -214,8 +215,8 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
 
     def test_going_back_refuses_before_anything_changes(self):
         for failure, reason in [
-                ("format", "release c changed purchases.sqlite from format 2 to 3. Nothing was changed."),
-                ("old-receiver", "its receiver may be older than this command"),
+                ("format", "Not gone back: release c changed purchases.sqlite from schema 2 to 3. Nothing was changed."),
+                ("old-receiver", "the server refused without a reason or did not answer"),
                 ("moved-on", f"the live Worker is {OLD}, not {BEFORE}"),
                 ("drift", f"the server last accepted Worker {NEW}, but {OLD} is live"),
                 ("settings", f"the Worker's settings changed since version {BEFORE}"),
@@ -225,6 +226,13 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
             self.assertNotIn(" back ", log)
             self.assertNotIn("versions deploy", log)
             self.assertNotIn("rollback", log)
+
+    def test_a_refusal_at_the_switch_rolls_nothing_back(self):
+        log = self.execute("late-refusal", back=True)
+        self.assertIn("Not gone back: a switch is pending. Nothing was changed.", self.reason)
+        self.assertNotIn("rollback", log)
+        self.assertNotIn("versions deploy", log)
+        self.assertNotIn("Deployment failed", self.reason)
 
     def test_a_failed_switch_back_restores_what_was_live(self):
         log = self.execute("switch", back=True)
@@ -258,15 +266,18 @@ class Back(unittest.TestCase):
         self.assertIn(group, back)
         self.assertIn(group, deploy)
         for line in ['publish.sh "$SITE" back', "LEAVE_COMMIT: ${{ inputs.leave_commit }}",
-                     "LEAVE_WORKER: ${{ inputs.leave_worker }}", "environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'beta' }}"]:
+                     "LEAVE_WORKER: ${{ inputs.leave_worker }}",
+                     # Without bash's pipefail the step would end on tee's status, and a refusal would read as done.
+                     "        shell: bash\n        run: scripts/deploy/publish.sh", "environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'beta' }}"]:
             self.assertIn(line, back)
 
-    def command(self, headers, watch=0):
+    def command(self, headers, watch=0, job="success"):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             for name, body in [
                     ("curl", f'echo "$*" >> "{root}/log"; printf \'{headers}\''),
                     ("gh", f'echo "$*" >> "{root}/log"\nif [[ $2 == list ]]; then cat "{root}/run" 2>/dev/null || echo 0; fi\n'
+                           f'if [[ $2 == view ]]; then echo {job}; fi\n'
                            f'if [[ $2 == run ]]; then echo 9 > "{root}/run"; fi\nif [[ $2 == watch ]]; then exit {watch}; fi'),
                     ("sleep", "")]:
                 (root / name).write_text("#!/bin/bash\n" + body)
@@ -285,6 +296,9 @@ class Back(unittest.TestCase):
         result, _ = self.command(f"HTTP/2 400\\r\\nx-kasor-origin: {commit}\\r\\nx-kasor-version: {worker}\\r\\n", watch=1)
         self.assertEqual(result.returncode, 1)
         self.assertIn("A cancelled run changed nothing", result.stderr)
+        # A run whose job was skipped (the site's deploys are switched off) ends without failing.
+        result, _ = self.command(f"HTTP/2 400\\r\\nx-kasor-origin: {commit}\\r\\nx-kasor-version: {worker}\\r\\n", job="skipped")
+        self.assertEqual(result.returncode, 1)
 
     def test_the_command_starts_nothing_when_the_site_does_not_name_its_release(self):
         result, log = self.command("HTTP/2 503\\r\\n")

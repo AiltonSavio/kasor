@@ -60,6 +60,7 @@ jobs:
           ORIGIN_SSH_HOST: ${{ secrets.ORIGIN_SSH_HOST }}
           LEAVE_COMMIT: ${{ inputs.leave_commit }}
           LEAVE_WORKER: ${{ inputs.leave_worker }}
+        shell: bash
         run: scripts/deploy/publish.sh "$SITE" back | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Remove private inputs
         if: always()

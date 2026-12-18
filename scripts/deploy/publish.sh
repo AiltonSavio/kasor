@@ -55,8 +55,10 @@ echo "Previous Worker $previous"
 if [[ $back == true ]]; then
   left=$commit
   [[ $previous == "$LEAVE_WORKER" ]] || refuse "the live Worker is $previous, not $LEAVE_WORKER"
-  reply=$(remote previous) ||
-    refuse "${reply:-the server did not answer: its receiver may be older than this command and need installing}"
+  reply=$(remote previous) || {
+    reply=${reply#refused: }
+    refuse "${reply:-the server refused without a reason or did not answer (a receiver older than this command does that: install the reviewed one)}"
+  }
   read -r commit current accepted <<< "$reply"
   [[ $commit =~ ^[0-9a-f]{40}$ && $current =~ ^[0-9a-f-]{36}$ && $current != "$previous" ]]
   [[ $accepted == "$previous" ]] || refuse "the server last accepted Worker $accepted, but $previous is live"
@@ -104,27 +106,33 @@ if [[ ${UPDATE_SETTINGS:-false} == true ]]; then
 fi
 sent=0
 if [[ $back == true ]]; then
-echo "Preflight and switch origin"
-contacted=true
-reply=$(remote back) || sent=$?
+  echo "Preflight and switch origin"
+  contacted=true
+  reply=$(remote back) || sent=$?
+  if [[ $sent == 3 && $reply == "refused: "* ]]; then
+    # The server refuses before it changes anything, so there is nothing of this command's to roll back,
+    # and a rollback here would act on whatever switch made it refuse.
+    trap - EXIT INT TERM
+    refuse "${reply#refused: }"
+  fi
 else
-echo "Stage Worker version"
-started=$SECONDS
-current=$(scripts/cloudflare.sh "$site" upload 2>/dev/null)
-[[ $current =~ ^[0-9a-f-]{36}$ && $current != "$previous" ]]
-echo "phase worker_upload $((SECONDS-started))s"
-echo "Preflight and switch origin"
-contacted=true
-# The release goes through the site's storage bucket and the server fetches it: this runner's own link to the
-# server has been as slow as 0.1 MB a second. The server checks the digest sent here against what it fetched.
-object="kasor-$site-backups/releases/$commit.tar.gz"
-started=$SECONDS
-timeout 300 "$WRANGLER_BIN" r2 object put "$object" --file "$DEPLOY_DIR/origin.tar.gz" --remote >/dev/null 2>&1
-echo "phase release_upload $((SECONDS-started))s"
-printf 'sha256:%s\n' "$(sha256sum < "$DEPLOY_DIR/origin.tar.gz" | cut -d' ' -f1)" > "$DEPLOY_DIR/release"
-reply=$(remote deploy < "$DEPLOY_DIR/release") || sent=$?
-timeout 60 "$WRANGLER_BIN" r2 object delete "$object" --remote >/dev/null 2>&1 ||
-  echo "Release left in storage: $object" >&2
+  echo "Stage Worker version"
+  started=$SECONDS
+  current=$(scripts/cloudflare.sh "$site" upload 2>/dev/null)
+  [[ $current =~ ^[0-9a-f-]{36}$ && $current != "$previous" ]]
+  echo "phase worker_upload $((SECONDS-started))s"
+  echo "Preflight and switch origin"
+  contacted=true
+  # The release goes through the site's storage bucket and the server fetches it: this runner's own link to the
+  # server has been as slow as 0.1 MB a second. The server checks the digest sent here against what it fetched.
+  object="kasor-$site-backups/releases/$commit.tar.gz"
+  started=$SECONDS
+  timeout 300 "$WRANGLER_BIN" r2 object put "$object" --file "$DEPLOY_DIR/origin.tar.gz" --remote >/dev/null 2>&1
+  echo "phase release_upload $((SECONDS-started))s"
+  printf 'sha256:%s\n' "$(sha256sum < "$DEPLOY_DIR/origin.tar.gz" | cut -d' ' -f1)" > "$DEPLOY_DIR/release"
+  reply=$(remote deploy < "$DEPLOY_DIR/release") || sent=$?
+  timeout 60 "$WRANGLER_BIN" r2 object delete "$object" --remote >/dev/null 2>&1 ||
+    echo "Release left in storage: $object" >&2
 fi
 ((sent == 0))
 if [[ $reply =~ ^unchanged\ ([a-f0-9]{40})$ ]]; then

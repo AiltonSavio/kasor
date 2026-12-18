@@ -21,8 +21,11 @@ gh workflow run back.yml --ref "$branch" -f site="$1" -f leave_commit="$commit" 
 for _ in $(seq 30); do
   run=$(gh run list --workflow back.yml --branch "$branch" --limit 1 --json databaseId --jq '.[0].databaseId // 0')
   if [[ $run != "$before" ]]; then
-    gh run watch "$run" --exit-status && exit 0
-    echo "Not gone back, or not confirmed: read the run (gh run view $run --log). A cancelled run changed nothing." >&2
+    if gh run watch "$run" --exit-status &&
+      [[ $(gh run view "$run" --json jobs --jq '.jobs[] | select(.name == "back") | .conclusion') == success ]]; then
+      exit 0
+    fi
+    echo "Not gone back, or not confirmed: read the run (gh run view $run --log). A cancelled run changed nothing, and so did one whose job was skipped." >&2
     exit 1
   fi
   sleep 2
