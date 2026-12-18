@@ -52,6 +52,7 @@ import { CARD_CHECKOUT_FIXTURES, CardCheckoutFixture } from "./card-checkout-fix
 import { fixtureCardAddress, screenFixtureAnswer } from "./fixtureReads";
 import { isMyTokensFixture, MyTokensFixture } from "./my-tokens-fixtures";
 import { isRibbonFixture, RibbonFixture } from "./ribbon-fixtures";
+import { isShelfFixture, ShelfFixture } from "./shelf-fixtures";
 import { isSplitFixture, SplitFixture } from "./split-fixtures";
 import { ToastFixture } from "./toast-fixtures";
 
@@ -161,6 +162,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     ].includes(name)
   )
     return <MintStore mint={studioDesign.draft.mint} />;
+  if (isShelfFixture(name)) return <ShelfFixture name={name} />;
   if (name === "wallet-link")
     return (
       <WalletChoices
