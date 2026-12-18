@@ -438,6 +438,112 @@ it("Showcase keeps its selected offer and both inside links together", async () 
   expect(host.querySelectorAll('.showcase-focus a[href*="pokemon_250"][href*="details=1"]')).toHaveLength(2);
 });
 
+it("Showcase shows a phone the Pack, its name and facts, Rip, then the odds, in reading order", async () => {
+  connected = true;
+  await openOffers("Showcase", ["pokemon_25", "pokemon_250"], true);
+  await act(async () => {
+    root.client.setQueryData(usdcRead(wallet.address).queryKey, 1050000n);
+    await new Promise((r) => setTimeout(r, 10));
+  });
+  const section = host.querySelector(".layout-showcase");
+  expect(section?.querySelector(".showcase-focus .tk-note")).toBeTruthy();
+  const parts = [
+    "tk-filters",
+    "showcase-list",
+    "showcase-focus",
+    "pack-stage",
+    "pack-facts",
+    "rip",
+    "tk-note",
+    "inside",
+  ];
+  type Part = {
+    classList: { contains(name: string): boolean };
+    querySelector(s: string): unknown;
+    className: string;
+  };
+  const part = (el: Part) =>
+    parts.find((name) => el.classList.contains(name)) ??
+    (el.querySelector(".pack-title") ? "pack-title" : el.className);
+  for (const width of [390, 600, 800, 1440]) {
+    const viewport = new Window({ width, height: 844 });
+    try {
+      const doc = viewport.document;
+      const style = doc.createElement("style");
+      style.textContent =
+        readFileSync("src/app/globals.css", "utf8") +
+        readFileSync("src/components/tokens/mint-store.css", "utf8");
+      doc.head.append(style);
+      doc.body.innerHTML = `<main class="mint-store"><div class="tk-stage">${section?.outerHTML}</div></main>`;
+      // A phone hides only the balance explanation; any other hint under Rip stays, as this one now does.
+      doc.querySelector(".balance-hint")?.classList.remove("balance-hint");
+      type Shown = ReturnType<typeof doc.querySelector>;
+      const seen = (parent: Shown) => {
+        const children = Array.from(parent?.children ?? []).filter(
+          (el) => viewport.getComputedStyle(el).display !== "none",
+        );
+        const order = (el: NonNullable<Shown>) => Number(viewport.getComputedStyle(el).order) || 0;
+        const shown = [...children].sort((a, b) => order(a) - order(b));
+        expect(shown).toEqual(children);
+        return shown.map(part);
+      };
+      if (width <= 800) {
+        expect(seen(doc.querySelector(".layout-showcase"))).toEqual([
+          "tk-filters",
+          "showcase-list",
+          "showcase-focus",
+        ]);
+      }
+      expect(seen(doc.querySelector(".showcase-focus"))).toEqual([
+        "pack-stage",
+        "pack-title",
+        "pack-facts",
+        "rip",
+        "tk-note",
+        "inside",
+      ]);
+      const rip = doc.querySelector(".showcase-focus .rip");
+      const note = doc.querySelector(".showcase-focus .tk-note");
+      if (!rip || !note) throw Error("Missing Rip");
+      expect(viewport.getComputedStyle(rip).getPropertyValue("margin-inline")).toBe("auto");
+      expect(viewport.getComputedStyle(note).textAlign).toBe("center");
+    } finally {
+      await viewport.happyDOM.close();
+    }
+  }
+});
+
+it("Showcase lines its wrapped chips up as one block and ends the first row with the price button", async () => {
+  const codes = [...new Map(home.packs.map((p) => [p.category.chip, p.code])).values()].slice(0, 7);
+  await openOffers("Showcase", codes, true);
+  const filters = host.querySelector(".tk-filters");
+  for (const width of [390, 600, 601, 1440]) {
+    const viewport = new Window({ width, height: 844 });
+    try {
+      const doc = viewport.document;
+      const style = doc.createElement("style");
+      style.textContent =
+        readFileSync("src/app/globals.css", "utf8") +
+        readFileSync("src/components/tokens/mint-store.css", "utf8");
+      doc.head.append(style);
+      doc.body.innerHTML = `<main class="mint-store"><section class="layout-showcase">${filters?.outerHTML}</section></main>`;
+      const look = (selector: string) => {
+        const element = doc.querySelector(selector);
+        if (!element) throw Error(selector);
+        return viewport.getComputedStyle(element);
+      };
+      const wraps = width > 600;
+      expect(look(".tk-filters").alignItems).toBe(wraps ? "start" : "center");
+      expect(look(".chips-row").flexGrow || "0").toBe(wraps ? "1" : "0");
+      expect(look(".chips > .btn").flexGrow || "0").toBe(wraps ? "1" : "0");
+      expect(look(".price-filter-open").marginTop || "0px").toBe(wraps ? "6px" : "0px");
+      expect(look(".chips").flexWrap).toBe(wraps ? "wrap" : "nowrap");
+    } finally {
+      await viewport.happyDOM.close();
+    }
+  }
+});
+
 it.each(["Gallery", "Compare", "Showcase"] as const)(
   "%s scrolls one chip row through 600px and wraps above it",
   async (layout) => {

@@ -478,6 +478,29 @@
     flex-wrap: nowrap;
   }
 }
+/* Showcase's wrapped chips are one block: each row's chips grow to fill the room beside the price button, which ends
+   the first row at the chips' height. The filler after the last chip takes nearly all of the last row's room (and
+   cancels its own gap), so one or two chips there keep their own size and stay left. */
+@media (min-width: 601px) {
+  .layout-showcase .tk-filters {
+    align-items: start;
+  }
+  .mint-store .layout-showcase .tk-filters .chips-row {
+    flex: 1 1 0;
+  }
+  .layout-showcase .tk-filters .chips > .btn {
+    flex: 1 0 auto;
+  }
+  .layout-showcase .tk-filters .chips::after {
+    content: "";
+    flex: 1000 0 0;
+    margin-left: -8px;
+  }
+  /* Inside the chips' 6px padding, like a chip: level with the first row and 8px after its last chip. */
+  .layout-showcase .price-filter-open {
+    margin: 6px 6px 0 -6px;
+  }
+}
 .layout-compare .balance-hint {
   display: none;
 }
@@ -595,6 +618,7 @@
 }
 .showcase-focus .rip {
   max-width: 540px;
+  margin-inline: auto;
 }
 .showcase-focus .inside {
   text-align: left;
@@ -748,6 +772,12 @@
     align-items: center;
     justify-content: center;
   }
+  /* The fan stands over the top right of the page, so the payment block keeps to the room left of it. */
+  .tk-stage:has(.layout-compare) .shelf-recovery {
+    width: auto;
+    align-self: stretch;
+    margin-right: calc(12% + 248px);
+  }
   .compare-fan .layout-art {
     width: 98px;
     transform: rotate(-14deg);
@@ -821,38 +851,45 @@
     max-width: 18vw;
   }
 }
+/* A phone reads Showcase in source order: the Pack, its name and facts, Rip, then the odds. */
 @media (max-width: 800px) {
   .showcase-focus {
     display: flex;
     flex-direction: column;
   }
-  .showcase-focus .pack-stage {
-    order: 1;
-  }
   .showcase-focus .inside {
-    order: 2;
     width: 100%;
-  }
-  .showcase-focus .rip {
-    align-self: center;
   }
 }
 
+/* The payment block reads as one paragraph: the Pack's name, the words, then their explorer link right after the
+   last word; Check Pack stands at the right. */
 .shelf-recovery {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
+  display: flow-root;
   width: 100%;
   padding-block: 16px;
   border-bottom: 1px solid var(--line);
 }
-.shelf-recovery .in-place {
-  flex: 1 1 260px;
+.shelf-recovery > :is(strong, p) {
+  display: inline;
 }
 .shelf-recovery strong {
   font: inherit;
   font-weight: 700;
+  margin-right: 8px;
+}
+.shelf-recovery .kind-mark {
+  margin-right: 6px;
+  vertical-align: -3px;
+}
+.shelf-recovery .explorer-icon {
+  margin-left: 6px;
+}
+/* Drawn over the link's 44px reach where the two meet on a narrow screen. */
+.shelf-recovery > button {
+  position: relative;
+  float: right;
+  margin-left: 12px;
 }
 .shelf-recovery .explorer-icon:not(:hover) {
   color: var(--steel);

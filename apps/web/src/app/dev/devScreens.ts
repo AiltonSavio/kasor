@@ -28,7 +28,12 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (name.startsWith("your-pages")) return CREATOR_PAGES;
   if (name.startsWith("my-tokens")) return TOKENS;
   if (name.startsWith("creator-") || name.startsWith("studio-")) return "/token-pack/preview";
-  if (name.startsWith("token-layout-") || name.startsWith("token-pay") || name === "packs-share")
+  if (
+    name.startsWith("token-layout-") ||
+    name.startsWith("token-shelf-") ||
+    name.startsWith("token-pay") ||
+    name === "packs-share"
+  )
     return TOKEN_PAGE;
   if (name.startsWith("split-choose") || name.startsWith("split-token")) return splitPackPath("fixture");
   if (name.startsWith("split-")) return splitPath("fixture");
