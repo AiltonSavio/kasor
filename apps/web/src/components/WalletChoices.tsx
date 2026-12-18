@@ -14,40 +14,18 @@ type Opening = {
   accent?: PageAccent;
 };
 
-/** A wallet's mark, drawn small beside its name: Phantom's ghost on violet, Solflare's flare on yellow. */
+/** A wallet's own icon (`public/wallets`, as the wallet publishes it for Solana's wallet adapter), small beside its name. */
 function WalletMark({ wallet }: { wallet: "phantom" | "solflare" }) {
   return (
-    <svg
+    // biome-ignore lint/performance/noImgElement: a small static icon
+    <img
       className="wallet-mark"
       data-wallet={wallet}
-      width="28"
-      height="28"
-      viewBox="0 0 28 28"
-      aria-hidden="true"
-    >
-      {wallet === "phantom" ? (
-        <>
-          <rect width="28" height="28" rx="8" fill="#ab9ff2" />
-          <path
-            fill="#fff"
-            d="M14 6.5c-4.1 0-7.2 3.3-7.2 8v5.1c0 1 .9 1.6 1.7.9l1.2-1 1.4 1.4c.4.4 1 .4 1.4 0l1.5-1.5 1.5 1.5c.4.4 1 .4 1.4 0l1.4-1.4 1.2 1c.8.7 1.7.1 1.7-.9v-5.1c0-4.7-3.1-8-7.2-8Z"
-          />
-          <circle cx="11.3" cy="13.5" r="1.3" fill="#ab9ff2" />
-          <circle cx="16.7" cy="13.5" r="1.3" fill="#ab9ff2" />
-        </>
-      ) : (
-        <>
-          <rect width="28" height="28" rx="8" fill="#ffef46" />
-          <circle cx="14" cy="14" r="4" fill="#111" />
-          <path
-            stroke="#111"
-            strokeWidth="2"
-            strokeLinecap="round"
-            d="M14 5v3M14 20v3M5 14h3M20 14h3M7.6 7.6l2.1 2.1M18.3 18.3l2.1 2.1M7.6 20.4l2.1-2.1M18.3 9.7l2.1-2.1"
-          />
-        </>
-      )}
-    </svg>
+      src={`/wallets/${wallet}.svg`}
+      width={28}
+      height={28}
+      alt=""
+    />
   );
 }
 

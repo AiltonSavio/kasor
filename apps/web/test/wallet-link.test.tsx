@@ -128,9 +128,10 @@ it("renders all three tappable links without JavaScript and keeps referral and o
   const path = `/tokens/${mint}?pack=yu07w_vortex_25&entrance=telegram&details=1&ref=a%2Bb%26c`;
   const browse = `${encodeURIComponent(origin + path)}?ref=${encodeURIComponent(origin)}`;
   expect(
-    [...html.replace(/<svg[\s\S]*?<\/svg>/g, "").matchAll(/<a [^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map(
-      (m) => [m[1]?.replaceAll("&amp;", "&"), m[2]],
-    ),
+    [...html.replace(/<img[^>]*>/g, "").matchAll(/<a [^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [
+      m[1]?.replaceAll("&amp;", "&"),
+      m[2],
+    ]),
   ).toEqual([
     [`https://phantom.com/ul/browse/${browse}`, "Open in Phantom"],
     [`https://solflare.com/ul/v1/browse/${browse}`, "Open in Solflare"],

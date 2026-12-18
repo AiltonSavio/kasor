@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Page, { generateMetadata } from "@/app/open/[mint]/page";
@@ -112,6 +114,11 @@ describe("the wallet chooser says what the buyer is opening", () => {
     const html = renderToStaticMarkup(await Page(props({ pack: "onepiece_50" })));
     expect(html).toMatch(/data-wallet="phantom"[\s\S]*Open in Phantom/);
     expect(html).toMatch(/data-wallet="solflare"[\s\S]*Open in Solflare/);
+    // Each wallet's own published icon, never a drawing of it.
+    expect(html).toContain('src="/wallets/phantom.svg"');
+    expect(html).toContain('src="/wallets/solflare.svg"');
+    for (const wallet of ["phantom", "solflare"])
+      expect(readFileSync(join(__dirname, `../public/wallets/${wallet}.svg`), "utf8")).toContain("<svg");
   });
 
   it("takes the owner's page colour for its look, and Kasor's own look when there is no page", async () => {
