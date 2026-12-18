@@ -579,8 +579,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       salePending:
         (s.pendingSale && sellable(s) ? s.pendingSale.signature : undefined) ?? saleSwapPending(s)?.signature,
       continuedIn: (s.kind === "app" && s.continuedIn) || undefined,
-      rehearsalPending: s.rehearsalPending,
-      rehearsedSwap: s.rehearsedSwap,
+      rehearsalPending: s.unverifiedSwap ? undefined : s.rehearsalPending,
+      rehearsedSwap: s.unverifiedSwap ? undefined : s.rehearsedSwap,
       swap: s.swap ? { ...s.swap, amount: s.swap.amount.toString() } : undefined,
     };
   }
@@ -644,7 +644,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
   function receipt({ s, state, purchase }: AppLoaded) {
     const paid = paidFor(purchase) ? purchase : undefined;
     const sale = saleOf(s);
-    const { swap, rehearsedSwap } = paidPart({ s, state, purchase });
+    const { swap, rehearsedSwap, rehearsalPending, swapUnverified } = paidPart({ s, state, purchase });
     return {
       version: 1,
       id: s.id,
@@ -669,7 +669,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       sale: sale ? { ...sale, decimals: USDC_DECIMALS, mint } : null,
       depositToken: s.depositToken,
       deposit: depositOf({ swap, rehearsedSwap }),
-      rehearsalPending: s.rehearsalPending,
+      ...(swapUnverified ? { swapUnverified } : {}),
+      rehearsalPending,
       rehearsedSwap,
       swap: swap ?? null,
       ...(s.continuedIn ? { continuedIn: s.continuedIn } : {}),
@@ -1020,7 +1021,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       if (refused) return refused;
       if (!purchase) return NOT_REVEALED;
       if (state === "kept" && purchase.card && (await pulledAgain(s, purchase.card.address))) return ENDED;
-      if (s.pendingSale && s.pendingSale.signature !== signature) return SALE_ON_ITS_WAY;
+      if (s.kind === "public" && s.pendingSale && s.pendingSale.signature !== signature)
+        return SALE_ON_ITS_WAY;
 
       return {
         prove: (sig) => judgeSale(s, purchase, sig),
@@ -1047,8 +1049,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       const { s } = found;
       if (!permits("keepUsdc", found.state) || s.saleAmount === null) return refused(NOT_SOLD);
       if (s.swap) return refused(SWAPPED);
-      const settlement = settlementBlock(s);
-      if (settlement) return refused(settlement);
+      if (s.pendingSwap) return refused(SWAP_PENDING);
 
       const blocked = await transactions.approvalBlock(s);
       if (blocked) return refused(blocked);
@@ -1223,9 +1224,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
           ...refusal(409, "NOT_SOLD", "Only a sold session can be claimed."),
           receipt: receipt(found),
         });
-      const settlement = settlementBlock(found.s);
-      if (settlement) return refused(settlement);
-      if (found.s.rehearsalPending) return refused(SWAP_PENDING);
+      if (found.s.pendingSwap || (found.s.rehearsalPending && !found.s.unverifiedSwap))
+        return refused(SWAP_PENDING);
       if (store.claim(found.s, now()))
         return done({ receipt: receipt(await refreshAppAfterWrite(found.s.id)) });
       const current = await refreshApp(first.s.id);

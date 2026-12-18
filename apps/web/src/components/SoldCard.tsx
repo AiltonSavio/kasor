@@ -108,9 +108,9 @@ export function SoldCard({
             </Link>
           ) : null}
 
-          <section className="sold-sale" aria-label="What you received">
+          <section className="sold-sale" aria-label={words && !words.headline ? "Swap" : "What you received"}>
             <div className="sold-sale-head">
-              <span className="sold-label">Received</span>
+              <span className="sold-label">{words && !words.headline ? "Swap" : "Received"}</span>
               <span className="sold-links">
                 {saleLink ? (
                   <a href={saleLink} target="_blank" rel="noopener noreferrer">
@@ -124,9 +124,13 @@ export function SoldCard({
                 ) : null}
               </span>
             </div>
-            <p className="sold-got">
-              {words ? <ReceivedAmount received={words.headline} token={token} /> : "Payout unavailable"}
-            </p>
+            {words?.headline ? (
+              <p className="sold-got">
+                <ReceivedAmount received={words.headline} token={token} />
+              </p>
+            ) : !words ? (
+              <p className="sold-got">Payout unavailable</p>
+            ) : null}
             {words?.under ? (
               <p className="sold-from" aria-live="polite">
                 {words.under}

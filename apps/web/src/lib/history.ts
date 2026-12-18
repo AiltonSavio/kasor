@@ -7,7 +7,7 @@ export type StoredSale = {
   token?: SoldToken;
   packPaid?: string;
   got:
-    | { kind: "usdc" | "usdc-left" }
+    | { kind: "usdc" | "usdc-left" | "swap-unconfirmed" }
     | ({ kind: "token"; amount: string; decimals: number } & SwapProof)
     | { kind: "worth"; about?: { amount: string; decimals: number } };
 };
@@ -97,7 +97,7 @@ export function recordSaleFacts(store: Store, wallet: string, card: string, sale
   if (!record || record.signature !== sale.saleSignature) return;
   const { got } = sale;
   const stored: StoredSale["got"] | undefined =
-    got.kind === "usdc" || got.kind === "usdc-left"
+    got.kind === "usdc" || got.kind === "usdc-left" || got.kind === "swap-unconfirmed"
       ? { kind: got.kind }
       : got.kind === "token"
         ? { ...got, amount: got.amount.toString() }

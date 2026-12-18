@@ -1331,3 +1331,14 @@ it.each(["SALE_PENDING", "SESSION_ENDED", "SWAP_UNVERIFIED"])(
     expect(document.querySelector(".sold-sale")?.textContent).toContain("31.00 USDC");
   },
 );
+
+it.each([true, false])("shows an unresolved swap even after Keep USDC (live swaps %s)", async (live) => {
+  net.swapsHere = live;
+  swapsLive = live;
+  session = sold({ usdcKept: true, swapUnverified: true });
+  await mount();
+  const screen = document.querySelector(".sold-sale")?.textContent ?? "";
+  expect(screen).toContain("could not be confirmed. Check your wallet");
+  expect(screen).not.toMatch(/31.00 USDC|Received|You kept|in your wallet/);
+  expect(button("Keep USDC")).toBeUndefined();
+});

@@ -515,14 +515,13 @@ describe("a swap that fails or cannot be confirmed, judged by the SDK's attempt 
     expect(new Set(w.sent)).toEqual(new Set([w.sent[0]]));
   });
 
-  it("shows the USDC and no token amount for a swap that landed but cannot be proven, and offers no other", async () => {
+  it("shows no payout amount for a swap that landed but cannot be proven, and offers no other", async () => {
     sessions = sessionsWith({ swaps: swaps(), bySdkRule: true });
     const { id } = await sold();
     const signature = await sent(id);
     w.statuses.set(signature, finalized());
     w.swaps.set(signature, proof({ received: 39_999n }));
     expect(await screen(id)).toEqual({
-      headline: { usdc: "31.00 USDC" },
       under:
         "The swap into FROG could not be confirmed. Check your wallet; no other swap is made for this sale.",
     });
@@ -548,17 +547,17 @@ it("protects a swap from a second tab and Keep USDC until its owner cancels", as
   });
 });
 
-it("refuses Keep USDC from another tab after an unverified swap", async () => {
+it("records Keep USDC only after pending ends and retains the unresolved swap", async () => {
   const { id } = await sold();
   const signature = await sent(id);
+  const keep = async () => sessions.keepUsdc(await current(sessions, id));
+  expect(await keep()).toMatchObject({ code: "SWAP_PENDING" });
   w.attempts.set(signature, "landed");
   w.swaps.set(signature, proof({ received: 1n }));
-  expect(await sessions.keepUsdc(await current(sessions, id))).toMatchObject({
-    code: "SWAP_UNVERIFIED",
-    error: "A swap of this sale landed and is being checked by Kasor.",
-  });
-  expect(await read(id)).toMatchObject({ swapUnverified: true });
-  expect(await read(id)).not.toMatchObject({ usdcKept: true });
+  const expected = { usdcKept: true, swapUnverified: true };
+  expect(await keep()).toMatchObject({ session: expected });
+  expect(await read(id)).toMatchObject(expected);
+  expect(await quote(id)).toMatchObject({ code: "SWAP_UNVERIFIED" });
 });
 
 it.each(["approval", "pending", "unverified"])(

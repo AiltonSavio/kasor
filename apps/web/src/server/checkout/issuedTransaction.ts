@@ -260,7 +260,7 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
       return refusal(
         409,
         "APPROVAL_PENDING",
-        `A ${wait.kind} approval is open. Keep will work in ${wait.seconds} ${wait.seconds === 1 ? "second" : "seconds"}. If your wallet shows the request, you can cancel it there.`,
+        `A ${wait.kind} approval is open. If you leave it unsigned, try Keep again in ${wait.seconds} ${wait.seconds === 1 ? "second" : "seconds"}. If your wallet shows the request, you can cancel it there.`,
       );
   }
 
@@ -602,7 +602,19 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
       : await kind.swap(signature, destination);
     if (!proof) return s;
     if ("failed" in proof) return reread(store.swapNotLanded(s, at));
-    if ("reason" in proof) return reread(store.swapUnverified(s, { signature, reason: proof.reason }, at));
+    if ("reason" in proof) {
+      console.error(
+        JSON.stringify({
+          level: "error",
+          msg: "checkout-settlement-unverified",
+          session: s.id,
+          kind: combined ? "sale" : "swap",
+          signature,
+          reason: proof.reason,
+        }),
+      );
+      return reread(store.swapUnverified(s, { signature, reason: proof.reason }, at));
+    }
     const swap = { signature, mint: destination, amount: proof.amount, decimals: proof.decimals };
     return reread(
       proof.slot !== undefined

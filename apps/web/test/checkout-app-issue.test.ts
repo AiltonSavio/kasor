@@ -937,28 +937,34 @@ it("resends exactly the recorded bytes once on the first read after a crash befo
   expect(t.send).toHaveBeenCalledWith(Buffer.from(signedTransaction, "base64"));
 });
 
-it.each(["pending", "unverified"])(
-  "holds the App claim during a %s separate swap without a rehearsal",
-  async (stage) => {
+it.each([true, false])(
+  "holds a pending swap but claims an unresolved swap (rehearsal %s)",
+  async (rehearsal) => {
     const t = await setup();
     const id = await t.paid();
     await t.sold(id);
-    t.deps.store.resolveRehearsal((await t.read(id)).s, undefined, t.w.now);
+    if (!rehearsal) t.deps.store.resolveRehearsal((await t.read(id)).s, undefined, t.w.now);
     const q = await t.call(id, "swap-quote");
     const sent = await t.call(id, "swap", {
       approvalId: q.approvalId,
       signedTransaction: await signAs(t.ana, q.transaction),
     });
     const sig = sent.session.swapPending;
-    if (stage === "unverified") {
-      t.land(sig, "swap");
-      (t.swaps.get(sig) ?? expect.fail()).received = 1n;
-    }
-    expect(await t.call(id, "claim", {}, KEY)).toMatchObject({
-      status: 409,
-      code: stage === "pending" ? "SWAP_PENDING" : "SWAP_UNVERIFIED",
-    });
+    expect(await t.call(id, "claim", {}, KEY)).toMatchObject({ status: 409, code: "SWAP_PENDING" });
     expect(t.deps.store.get(id)).toMatchObject({ claimedAt: null });
+    t.land(sig, "swap");
+    (t.swaps.get(sig) ?? expect.fail()).received = 1n;
+    const claim = await t.call(id, "claim", {}, KEY);
+    expect(claim).toMatchObject({
+      status: 200,
+      receipt: { state: "sold", swapUnverified: true, swap: null },
+    });
+    expect(claim.receipt.deposit).toBeUndefined();
+    expect(claim.receipt.rehearsalPending).toBeUndefined();
+    expect(await t.call(id, "claim", {}, KEY)).toMatchObject({
+      code: "ALREADY_CLAIMED",
+      receipt: { swapUnverified: true },
+    });
   },
 );
 
@@ -980,15 +986,21 @@ it("defers the devnet rehearsal during a real pending or unverified swap", async
   expect(t.deps.depositQuote).not.toHaveBeenCalled();
 });
 
-it("preserves the pending App sale when another tab reports a different signature", async () => {
+it("accepts Ana's genuine App sale after Ben reports a never-landed signature with only her session id", async () => {
   const t = await setup();
   const id = await t.paid();
-  expect(await t.call(id, "sold", { signature: SALE_1 })).toMatchObject({ status: 202 });
-  expect(await t.call(id, "sold", { signature: "6".repeat(88) })).toMatchObject({
-    status: 409,
-    code: "SALE_PENDING",
+  const ben = "6".repeat(88);
+  expect(await t.call(id, "sold", { signature: ben })).toMatchObject({ status: 202 });
+  expect(t.deps.store.get(id)?.pendingSale?.signature).toBe(ben);
+  t.w.sales.set(
+    SALE_1,
+    sale({ signers: [t.wallet, CC_PAYER], usdcChange: { [t.wallet]: SALE_USDC, [CC_PAYER]: -SALE_USDC } }),
+  );
+  expect(await t.call(id, "sold", { signature: SALE_1 })).toMatchObject({
+    status: 200,
+    session: { state: "sold", sale: { signature: SALE_1 } },
   });
-  expect(t.deps.store.get(id)?.pendingSale?.signature).toBe(SALE_1);
+  expect(t.deps.store.get(id)).toMatchObject({ pendingSale: null, saleSignature: SALE_1 });
 });
 
 it.each(["cancel", "context"])("leaves the App issue alone during a reported sale (%s)", async (action) => {
