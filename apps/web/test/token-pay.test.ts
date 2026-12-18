@@ -13,6 +13,7 @@ import {
   swapThenRip,
 } from "../src/lib/tokenPay";
 import { SwapRefused } from "../src/lib/tokenSwap";
+import { APPROVAL_UNANSWERED, ApprovalUnanswered } from "../src/lib/wallet/wait";
 import { ATTRIBUTION, type TokenVerdict, type VerdictsReport } from "../src/server/tokenVerdicts";
 
 const swap = { transaction: new Uint8Array([1, 2, 3]), lastValidBlockHeight: 345_000_123n };
@@ -40,6 +41,18 @@ describe("swapThenRip: the swap first, the Pack payment only after it lands", ()
       throw error;
     });
     expect(await swapThenRip(swap, d)).toEqual({ kind: "failed", words: SWAP_FAILED });
+    expect(d.rip).not.toHaveBeenCalled();
+  });
+
+  it("says it could not tell, and sends nothing, when the wallet never answers the swap", async () => {
+    const d = deps(
+      async () => "never",
+      async () => {
+        throw new ApprovalUnanswered();
+      },
+    );
+    expect(await swapThenRip(swap, d)).toEqual({ kind: "unknown", words: APPROVAL_UNANSWERED });
+    expect(d.send).not.toHaveBeenCalled();
     expect(d.rip).not.toHaveBeenCalled();
   });
 

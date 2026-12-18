@@ -17,8 +17,17 @@ export const destinationOf = (mint: string) =>
   mint === NETWORKS.mainnet.usdcMint || mint === NETWORKS[NETWORK].usdcMint ? null : mint;
 
 export const CHANGED = "The Pack or its terms changed. Review them before paying again.";
+export const PREPARE_SLOW = "We could not check this Pack in time. Nothing was paid. Try again.";
+/** How long a payment's checks before the wallet is asked may take. */
+export const PREPARE_WAIT = { ms: 30_000 };
+export const PREVIOUS_SWAP = "Check your previous swap before paying.";
+export const NOT_ENOUGH_USDC = "There isn't enough USDC in this wallet to pay for the Pack.";
+export const BALANCE_CHANGED = "Your USDC balance changed. Review the payment options again.";
 
-/** Check the terms the Player saw against the live offer, both before an input swap and before paying. */
+/**
+ * Check the Pack the Player pressed, at its price, against the live offer: before an input swap, before paying and once
+ * the wallet has answered. Odds and contents are not held: the page shows them as they are now.
+ */
 export function checkPayment(
   order: Order,
   fresh: Terms & {
@@ -48,8 +57,7 @@ export function checkPayment(
     BigInt(Math.round(fresh.offer.price * 1_000_000)) !== cost
   )
     throw new Error(CHANGED);
-  if (fresh.balance !== undefined && fresh.balance < cost)
-    throw new Error("There isn't enough USDC in this wallet to pay for the Pack.");
+  if (fresh.balance !== undefined && fresh.balance < cost) throw new Error(NOT_ENOUGH_USDC);
 }
 
 export function checkedInput(shown: VerdictsReport, mint: string, report: VerdictsReport) {

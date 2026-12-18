@@ -104,9 +104,9 @@ export function useTokenCheckout({
       resumeAt: place.resumeAt,
       drop: place.drop,
       resume: place.resume,
-      show(due, whole) {
+      show(due) {
         const attempt = payments.current();
-        if (attempt) attempt.sheet = { due, whole };
+        if (attempt) attempt.sheet = { due };
       },
       begin(pack, s, stage) {
         const rip = ripper.begin(pack, {

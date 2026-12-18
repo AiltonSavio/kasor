@@ -12,6 +12,9 @@ import { appScreen } from "@/lib/checkoutRun/appScreen";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { sessionSettling } from "@/lib/data/checkout";
 
+/** A guard that lets every payment through: these tests are about the requests around it. */
+const OPEN = { before: async () => {}, after: async () => {} };
+
 const revealed: WindowSession = {
   id: "one",
   wallet: "Ana",
@@ -242,7 +245,7 @@ it("finishes a paid Pack after unsubscribe and observes its Card on remount", as
     delivered();
   };
   const leave = f.run.subscribe(() => {});
-  const payment = f.run.pay({ code: "one" } as import("@/lib/packs").Pack);
+  const payment = f.run.pay({ code: "one" } as import("@/lib/packs").Pack, OPEN);
   leave();
   paid.resolve();
   expect(await payment).toBe(true);
@@ -411,7 +414,7 @@ it("polls an accepted Pack after reload until the Card arrives", async () => {
   f.run.subscribe(() => {});
   expect(sessionSettling(f.run.state().session, false)).toBe(true);
   expect(appScreen(f.run.state(), { packs: [] }, true).kind).toBe("opening");
-  expect(await f.run.pay({ code: "pokemon_25" } as import("@/lib/packs").Pack)).toBe(false);
+  expect(await f.run.pay({ code: "pokemon_25" } as import("@/lib/packs").Pack, OPEN)).toBe(false);
   f.put(revealed);
   expect(appScreen(f.run.state(), facts, true).kind).toBe("reveal");
 });
@@ -563,7 +566,7 @@ it("times a newly paid Card's review from its grade, without signing or returnin
   try {
     await act(async () => root.render(<AppWindow run={f.run} facts={facts} network="mainnet" />));
     await act(async () => {
-      expect(await f.run.pay({ code: "one" } as import("@/lib/packs").Pack)).toBe(true);
+      expect(await f.run.pay({ code: "one" } as import("@/lib/packs").Pack, OPEN)).toBe(true);
     });
     act(() => {
       vi.advanceTimersByTime(5000);
@@ -616,7 +619,7 @@ it("checks whether a declined App payment is still held before offering Rip", as
     throw new Error("User rejected the request");
   };
   f.ports.cache.refresh = () => f.put({ ...opened, confirming: { code: "one", holdUntil: 120000 } });
-  expect(await f.run.pay({ code: "one" } as import("@/lib/packs").Pack)).toBe(false);
+  expect(await f.run.pay({ code: "one" } as import("@/lib/packs").Pack, OPEN)).toBe(false);
   expect(appScreen(f.run.state(), { packs: [] }, true)).toMatchObject({
     kind: "opening",
     message: expect.stringContaining("held for you until"),
