@@ -9,7 +9,6 @@ import { shortAddress } from "@/lib/accountMenu";
 import { tokenPageTitle } from "@/lib/brand";
 import { hexToRgb } from "@/lib/carousel";
 import { type RipPayments, ripPayments } from "@/lib/checkoutRun/ripAttempt";
-import { NETWORK } from "@/lib/config";
 import { usePublicPage } from "@/lib/data/community";
 import { usePackList } from "@/lib/data/packs";
 import { canRetryTokenRead, logoAccentRead, mintIdentityRead, TokenReadError } from "@/lib/data/tokenPacks";
@@ -25,8 +24,6 @@ import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenNames } from "@/lib/tokenPack/token";
 import { packPrices } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
-import { ExplorerLink } from "../ExplorerLink";
-import { InPlace } from "../InPlace";
 import { PackArt } from "../PackArt";
 import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
@@ -45,6 +42,7 @@ import { VaultStage } from "../VaultStage";
 import { WhatsInside } from "../WhatsInside";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 import { PageVisit, TokenLinks } from "./CommunityPage";
+import { RecoveryBlock, WalletRecovery } from "./ShelfRecovery";
 import { ShareToken } from "./TokenPacksView";
 import { useTokenCheckout } from "./useTokenCheckout";
 import "./mint-store.css";
@@ -286,6 +284,7 @@ function TokenUnavailable({
   return (
     <>
       {token && <MintHeader token={token} />}
+      <WalletRecovery />
       <section className="mint-unavailable" data-reason={unknown ? "unknown" : "unpriced"} aria-live="polite">
         <span className="mint-unavailable-mark">
           {unknown ? (
@@ -418,27 +417,7 @@ function Shelf({
       )}
     </>
   );
-  const recoveryBlock = recovery && (
-    <section className="shelf-recovery" aria-label="Pack checkout">
-      <strong>
-        {recovery.name}
-        {recovery.price && ` · ${recovery.price}`}
-      </strong>
-      {recovery.refund ? (
-        <p role="status">{recovery.text}</p>
-      ) : (
-        <InPlace because="disabled" kind="warning">
-          {recovery.text}
-        </InPlace>
-      )}
-      <ExplorerLink
-        signature={recovery.signature}
-        network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-        what={recovery.refund ? "refund" : "payment"}
-      />
-      {recovery.check && <Button onClick={recovery.check}>Check Pack</Button>}
-    </section>
-  );
+  const recoveryBlock = recovery && <RecoveryBlock recovery={recovery} />;
   return (
     <>
       {checkout.tokenPaySheet}

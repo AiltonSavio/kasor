@@ -7,19 +7,31 @@ import type { PurchaseView } from "@/server/purchases/service";
 export const unresolvedPurchase = (p: PurchaseView) =>
   !p.resolution && (p.payment === "accepted" || (p.payment === "paid" && !p.card?.final));
 
+/** How long a recorded refund is shown on the token page. */
+const REFUND_SHOWN_MS = 86_400_000;
+
 /**
  * What a wallet's own purchase record holds back on a token page, in every tab and whatever the address names:
- * `unknown` until the record has answered (a read that failed is not "nothing owed"), else its unresolved payments.
+ * `unknown` until the record has answered (a read that failed is not "nothing owed"), else its unresolved payments and
+ * the refunds recorded in the last day.
  */
-export type WalletHold = { known: false } | { known: true; unresolved: PurchaseView[] };
+export type WalletHold =
+  | { known: false }
+  | { known: true; unresolved: PurchaseView[]; refunded: PurchaseView[] };
 
 export function walletHold(
   wallet: string | undefined,
   purchases: readonly PurchaseView[] | undefined,
+  now: number,
 ): WalletHold {
-  if (!wallet) return { known: true, unresolved: [] };
+  if (!wallet) return { known: true, unresolved: [], refunded: [] };
   if (!purchases) return { known: false };
-  return { known: true, unresolved: purchases.filter((p) => p.wallet === wallet && unresolvedPurchase(p)) };
+  const own = purchases.filter((p) => p.wallet === wallet);
+  return {
+    known: true,
+    unresolved: own.filter(unresolvedPurchase),
+    refunded: own.filter((p) => p.resolution === "refunded" && now - p.updatedAt < REFUND_SHOWN_MS),
+  };
 }
 
 /**

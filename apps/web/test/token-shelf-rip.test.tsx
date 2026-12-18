@@ -14,6 +14,7 @@ import type { AppWallet } from "@/lib/wallet/types";
 import homePacks from "./fixtures/home/packs.json";
 import { BEN_REPORT } from "./fixtures/token-pay";
 import { createRoot, type Root } from "./helpers/dataRoot";
+import { noPurchases } from "./helpers/purchases";
 
 const pack = (homePacks.packs as Pack[]).find((p) => p.code === "eionepiece_25");
 if (!pack) throw new Error("The home fixture needs the One Piece $25 Pack");
@@ -131,6 +132,7 @@ beforeEach(() => {
   unexpected = [];
   ripped = () => new Promise(() => {});
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.startsWith("/api/purchases?")) return noPurchases(url);
     if (url === `/api/packs/${code}?view=cards`) return Response.json({ items: [] });
     if (url === "/api/packs") return Response.json({ packs: catalogue });
     if (url === `/api/tokens/${mint}`)
@@ -215,6 +217,49 @@ it("retries a failed catalogue on Pack details and only reports a missing Pack a
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("shows Ben a Pack he paid for that never opened, and no Rip for it, on a page that names no checkout", async () => {
+  const request = fetch;
+  const paidAt = Date.now() - 3 * 3_600_000;
+  const payment = `${"5".repeat(87)}1`;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+    url.startsWith("/api/purchases?")
+      ? Response.json({
+          network: "devnet",
+          wallet: ben.address,
+          seq: 7,
+          purchases: [
+            {
+              id: "p1",
+              revision: 4,
+              network: "devnet",
+              wallet: ben.address,
+              packType: code,
+              createdAt: paidAt,
+              updatedAt: paidAt,
+              payment: "paid",
+              signature: payment,
+              chain: { seen: "finalized", error: false },
+              locksWallet: false,
+              overdue: true,
+              stuck: { kind: "not-opened", tryUntil: paidAt + 7_200_000, refundBy: paidAt + 11_400_000 },
+            },
+          ],
+        })
+      : request(url, init),
+  );
+  await mount();
+  await wait(() => !!host.querySelector(".shelf-recovery"));
+
+  const recovery = host.querySelector(".shelf-recovery");
+  expect(recovery?.textContent).toContain("could not be opened in time");
+  expect(recovery?.querySelector("a")?.getAttribute("href")).toContain(payment);
+  const rip = host.querySelector<HTMLButtonElement>("main button.rip");
+  expect(rip?.disabled).toBe(true);
+  await act(async () => rip?.click());
+  expect(opens).toEqual([]);
+  expect(window.location.search).not.toContain("session=");
 });
 
 it("opens Connect from Rip without a wallet and stays on the token page", async () => {

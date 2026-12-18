@@ -7,12 +7,14 @@ import { afterEach, expect, it, vi } from "vitest";
 import { Editor } from "@/app/token-pack/preview/Editor";
 import { MintStore } from "@/components/tokens/MintStore";
 import * as attempts from "@/lib/checkoutRun/ripAttempt";
+import { purchasesRead } from "@/lib/data/purchases";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { usdcRead } from "@/lib/data/wallet";
 import { type Draft, layouts, pageLayout, studioDraft } from "@/lib/tokenPack/community";
 import { validateDraft } from "@/server/tokenPack/design";
 import home from "./fixtures/home/packs.json";
 import { createRoot } from "./helpers/dataRoot";
+import { noPurchases } from "./helpers/purchases";
 
 const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const packs = [home.packs[0], home.packs[10]] as import("@/lib/packs").Pack[];
@@ -75,6 +77,7 @@ afterEach(() => {
   publish.mockClear();
   rip.mockClear();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 it("round trips the original draft and an ordered edit", async () => {
   expect(await validateDraft(draft)).toEqual(draft);
@@ -207,6 +210,18 @@ async function openOffers(layout: Draft["layout"], codes = ["pokemon_25", "pokem
     name: "Bonk",
     symbol: "BONK",
     decimals: 5,
+  });
+  vi.stubGlobal("fetch", async (url: string) =>
+    String(url).startsWith("/api/purchases?")
+      ? noPurchases(String(url))
+      : Promise.reject(new Error(`unexpected ${url}`)),
+  );
+  // Her purchase record has answered: nothing of hers holds a Rip back.
+  root.client.setQueryData(purchasesRead(wallet.address).queryKey, {
+    network: "devnet",
+    wallet: wallet.address,
+    seq: 1,
+    purchases: [],
   });
   page.draft = { ...draft, layout, packs: codes, arranged };
   window.history.replaceState(null, "", `/tokens/${mint}`);

@@ -1,3 +1,4 @@
+import type { PurchaseView } from "@/server/purchases/service";
 import type { BulkBuyback } from "../cards";
 import { sessionRefused } from "../checkout/api";
 import { checkoutError } from "../checkout/offer";
@@ -16,6 +17,7 @@ import type { CheckoutPorts } from "./ports";
 import type { PayGuard, RipPayments } from "./ripAttempt";
 import type { CheckoutState } from "./session";
 import { openingStep, shelfStep } from "./shelfStep";
+import { ripHeld, type WalletHold } from "./walletHold";
 import { CHECKING_PAYMENT, declinedHold, NO_SECRET, PACK_OPENING } from "./words";
 
 type Input = "unpaid" | "pending" | "swapped";
@@ -33,6 +35,8 @@ export type ShelfPorts = {
   requireWallet: () => void;
   live: () => Promise<{ packs: Pack[]; balance: bigint }>;
   retryBalance: () => Promise<void>;
+  /** Reads the wallet's purchase record again. */
+  retryHold: () => void;
   input: (id: string) => Promise<Input>;
   send: (id: string, signed: Uint8Array, height: bigint) => Promise<string>;
   /** Opens the sheet that offers a swap for what the wallet is short of `due`. */
@@ -60,15 +64,25 @@ export type ShelfFacts = {
   loading?: boolean;
   error?: unknown;
   heldElsewhere: boolean | undefined;
+  /** What the wallet's own purchase record holds back, in every tab and whatever the address names. */
+  hold: WalletHold;
+  /** That record could not be read: not known, which is never "nothing owed". */
+  holdFailed?: boolean;
   input?: Input;
   inputFailed?: boolean;
 };
+/** The payment the page shows above its Packs: the checkout's own, or one from the wallet's purchase record. */
+export type Recovery =
+  | { session: PublicSessionView | undefined; words?: string; check?: () => void; purchase?: undefined }
+  | { purchase: PurchaseView; session?: undefined; words?: undefined; check?: undefined };
 const soldOutPack = (pack: Pack) =>
   pack.tiers.some((tier) => tier.odds > 0 && tier.stock !== undefined && tier.stock <= 0);
 const CHECKING_SWAP = "Checking your last swap. No new payment is needed yet.";
 const BALANCE_UNREAD =
   "Kasor can't read your USDC balance right now. Check your connection, then tap Rip again.";
 const NOT_OFFERED = "This Pack is not on sale. Pick another from the token's Packs.";
+const PAYMENTS_UNREAD =
+  "Kasor can't read your payments right now, so it can't tell whether one is still open. Check your connection, then tap Rip again.";
 
 /** How long the token page waits over a paid Pack from its address: as long as a Rip follows its purchase. */
 const WAIT_MS = 240_000;
@@ -171,13 +185,21 @@ export function checkoutShelf(
         swaps: swapsLive && destinationOf(mint) !== null,
       });
     const action = actionFor(f.packs?.find((item) => item.code === f.code)?.price);
-    const paymentBlocked = !!wait || !!retryWait || !!session?.pack || !!session?.confirming;
+    const held = ripHeld(f.hold, code);
+    /** A payment of this wallet that stops a Rip for this Pack, by its purchase record. */
+    const heldBy = typeof held === "object" ? held : undefined;
+    const holdUnread = !!f.wallet && held === "unknown";
+    const paymentBlocked = !!wait || !!retryWait || !!session?.pack || !!session?.confirming || !!heldBy;
     function checkPack() {
+      if (f.wallet !== undefined && session?.wallet !== f.wallet) return;
       if (!retryWait || !active() || id !== cache.id() || session !== state().session) return;
       tried = false;
       change({ waitTimedOut: false, stillOpening: false, notice: undefined });
     }
-    const notReady = screen.kind === "loading" || (!!f.wallet && f.balance === undefined && !f.balanceFailed);
+    const notReady =
+      screen.kind === "loading" ||
+      (!!f.wallet && f.balance === undefined && !f.balanceFailed) ||
+      (holdUnread && !f.holdFailed);
     const pendingInput = swapsLive && id && (!f.input || f.input === "pending" || f.inputFailed);
     async function opened(address: string, newInput: boolean) {
       // A settled swap remains recorded on its checkout. A new shortfall needs its own input record.
@@ -239,7 +261,7 @@ export function checkoutShelf(
       return { s, paying, balance: fresh.balance, check: async () => checkPayment(order, await live()) };
     }
     async function pay(input = false) {
-      if (wait || refused || waitTimedOut) return false;
+      if (wait || refused || waitTimedOut || heldBy || holdUnread) return false;
       if (!active() || id !== cache.id() || !pack || !f.wallet || state().busy || ripping) return false;
       const attempt = io.payments?.current();
       if (attempt && (!attempt.canPay || attempt.pack.code !== pack.code || attempt.wallet !== f.wallet))
@@ -315,6 +337,10 @@ export function checkoutShelf(
       if (screen.kind === "failed") return change({ notice: screen.message });
       if (!f.wallet) return io.connect();
       if (pendingInput) return change({ notice: CHECKING_SWAP });
+      if (holdUnread && f.holdFailed) {
+        io.retryHold();
+        return change({ notice: PAYMENTS_UNREAD });
+      }
       if (notReady) return change({ queued: { code, wallet: f.wallet, phase: "waiting" } });
       if (screen.kind !== "pay") return;
       if (f.balance === undefined) {
@@ -434,6 +460,9 @@ export function checkoutShelf(
         wallet: f.wallet,
         ripping,
         tried,
+        recorded:
+          f.hold.known &&
+          f.hold.unresolved.some((p) => !!p.signature && p.signature === session?.pack?.signature),
       });
       if (id && next === "drop") {
         if (waiting) {
@@ -483,6 +512,22 @@ export function checkoutShelf(
         await press(queued.phase);
       }
     }
+    /** The checkout in the address speaks for its own payment; any other is shown from the wallet's record. */
+    const ownPayment = !!session?.pack || !!session?.confirming;
+    const recorded = f.hold.known ? (f.hold.unresolved[0] ?? f.hold.refunded[0]) : undefined;
+    const recovery: Recovery | undefined =
+      heldBy && !ownPayment
+        ? { purchase: heldBy }
+        : paymentBlocked
+          ? {
+              session,
+              words: (retryWait || stillOpening) && typeof notice === "string" ? notice : wait,
+              check:
+                retryWait && (f.wallet === undefined || session?.wallet === f.wallet) ? checkPack : undefined,
+            }
+          : !id && refund && refund.wallet === f.wallet
+            ? { session: refund }
+            : recorded && { purchase: recorded };
     return {
       id,
       mint,
@@ -498,15 +543,7 @@ export function checkoutShelf(
       pending: busy === "checking" || !!queued,
       actionFor,
       paymentBlocked,
-      recovery: paymentBlocked
-        ? {
-            session,
-            words: (retryWait || stillOpening) && typeof notice === "string" ? notice : wait,
-            check: retryWait ? checkPack : undefined,
-          }
-        : !id && refund && refund.wallet === f.wallet
-          ? { session: refund, words: undefined, check: undefined }
-          : undefined,
+      recovery,
       ripButton: {
         balanceHint: action.note === "short" && !(f.starterRefusal && !f.balance) && !wait,
         label: action.label,

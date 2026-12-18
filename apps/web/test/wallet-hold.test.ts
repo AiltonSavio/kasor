@@ -27,7 +27,7 @@ const card = {
   insuredValue: undefined,
 };
 const held = (purchases: PurchaseView[] | undefined, code = "pokemon_25", connected = true) => {
-  const hit = ripHeld(walletHold(connected ? ANA : undefined, purchases), code);
+  const hit = ripHeld(walletHold(connected ? ANA : undefined, purchases, 0), code);
   return typeof hit === "object" ? hit.id : hit;
 };
 

@@ -20,6 +20,8 @@ export type ShelfFacts = {
   ripping: boolean;
   /** A Rip was tried, or a wait shown, on this page, whatever came of it. */
   tried: boolean;
+  /** The wallet's purchase record holds this checkout's payment as unresolved: the page shows it from there. */
+  recorded?: boolean;
 };
 
 /**
@@ -51,6 +53,9 @@ export function shelfStep(f: ShelfFacts): ShelfStep {
       return !f.holdsSecret || others ? "drop" : "stay";
     case "paid":
       if (s.stuck?.kind === "refunded") return "drop";
+      // A Pack that cannot open now is shown from the wallet's record, which also says which Packs it still stops:
+      // the address lets go of it, so the page can sell the others.
+      if (s.stuck && f.recorded) return "drop";
       // Once a wait or a Rip here has given up on it, the shelf says it is still opening and stays. A Pack that cannot
       // open now gets no wait: the shelf says why and when its money comes back.
       return f.tried || s.stuck ? "stay" : "wait";

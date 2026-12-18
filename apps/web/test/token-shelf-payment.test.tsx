@@ -20,6 +20,7 @@ import { APPROVAL_WAIT } from "@/lib/wallet/wait";
 import homePacks from "./fixtures/home/packs.json";
 import { BEN_REPORT } from "./fixtures/token-pay";
 import { createRoot, type Root } from "./helpers/dataRoot";
+import { noPurchases } from "./helpers/purchases";
 
 // The token page's shelf runs the token checkout: these are its payment rules, from Rip to signing.
 const pack = (homePacks.packs as Pack[]).find((p) => p.code === "eionepiece_25");
@@ -180,6 +181,7 @@ beforeEach(() => {
   reserve = () => {};
   quoteMoves = false;
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.startsWith("/api/purchases?")) return noPurchases(url);
     if (url === "/api/cc/generatePack") {
       reserve();
       return Response.json({ transaction: "Bw==", purchase: { id: "order" } });

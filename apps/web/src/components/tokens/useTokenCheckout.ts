@@ -5,13 +5,18 @@ import { createElement, useLayoutEffect, useState, useSyncExternalStore } from "
 import { destinationOf } from "@/lib/checkout/payment";
 import { paymentPorts } from "@/lib/checkoutRun/paymentPorts";
 import type { RipPayments } from "@/lib/checkoutRun/ripAttempt";
+import type { Recovery } from "@/lib/checkoutRun/shelf";
+import { walletHold } from "@/lib/checkoutRun/walletHold";
+import { PACK_OPENING } from "@/lib/checkoutRun/words";
 import { checkoutInputRead } from "@/lib/data/checkout";
 import { usePackList } from "@/lib/data/packs";
+import { purchasesRead, usePurchases } from "@/lib/data/purchases";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { useUsdcBalance } from "@/lib/data/wallet";
 import { formatUsdc } from "@/lib/money";
+import type { Pack } from "@/lib/packs";
 import { categoryOf, packName } from "@/lib/packs";
-import { stuckNotice } from "@/lib/purchaseWords";
+import { purchaseNotice, stuckNotice } from "@/lib/purchaseWords";
 import type { Published, Source } from "@/lib/tokenPack/community";
 import { useRip } from "../RipProvider";
 import { AttemptSheet } from "../TokenPaySheet";
@@ -70,6 +75,9 @@ export function useTokenCheckout({
     offersSale: false,
   });
   const heldElsewhere = useHeldElsewhere(id);
+  // The wallet's own purchase record: what it has paid for and not received, whatever this address names.
+  const record = useQuery(purchasesRead(wallet?.address));
+  usePurchases(wallet?.address);
   const input = useQuery({
     ...checkoutInputRead(id),
     enabled: swapsLive && !!id && session?.state === "opened",
@@ -92,6 +100,8 @@ export function useTokenCheckout({
       failed: packList.failed,
       hydrated,
       heldElsewhere,
+      hold: walletHold(wallet?.address, record.data?.purchases, Date.now()),
+      holdFailed: record.isError,
       input: input.data,
       inputFailed: input.isError,
       loading: read.isFetching && !read.isFetchedAfterMount,
@@ -102,6 +112,7 @@ export function useTokenCheckout({
       payments,
       connect: openConnect,
       requireWallet,
+      retryHold: () => void record.refetch(),
       /** Puts the opened checkout in the address, so a reload resumes the same Purchase. */
       resumeAt: place.resumeAt,
       drop: place.drop,
@@ -148,34 +159,54 @@ export function useTokenCheckout({
   useLayoutEffect(() => {
     void shelf.sync();
   });
-  const recovery = shelf.recovery;
-  const held = recovery?.session;
-  const paid = held?.pack;
-  const code = paid?.code ?? held?.confirming?.code;
-  const listed = packList.packs?.find((item) => item.code === code);
-  const amount = paid?.price ? BigInt(paid.price) : undefined;
-  const name =
-    listed?.name ??
-    (code
-      ? packName({ code, category: categoryOf(code), price: Number(amount ?? 0n) / 1e6 })
-      : "Pack payment");
-  const stuck = held?.stuck && stuckNotice(held.stuck, paid?.signature ?? undefined, Date.now());
   return {
     id,
     notice: shelf.notice,
-    recovery: recovery && {
-      name,
-      price: amount !== undefined ? formatUsdc(amount) : undefined,
-      text: stuck?.text ?? recovery.words,
-      signature: stuck ? stuck.signature : (paid?.signature ?? undefined),
-      refund: held?.stuck?.kind === "refunded",
-      check: recovery.check,
-    },
+    recovery: shelf.recovery && recoveryWords(shelf.recovery, packList.packs, Date.now()),
     pending: shelf.pending || !!attempt,
     rip: shelf.rip,
     paymentBlocked: shelf.paymentBlocked,
     actionFor: shelf.actionFor,
     ripButton: shelf.ripButton,
     tokenPaySheet,
+  };
+}
+
+/** What the page says above its Packs about one payment: the checkout's own, or one from the wallet's record. */
+export function recoveryWords(recovery: Recovery, packs: readonly Pack[] | undefined, now: number) {
+  const bought = recovery.purchase;
+  const held = recovery.session;
+  const paid = held?.pack;
+  const code = bought ? (bought.packType ?? undefined) : (paid?.code ?? held?.confirming?.code);
+  const listed = packs?.find((item) => item.code === code);
+  const amount = paid?.price
+    ? BigInt(paid.price)
+    : bought && listed
+      ? BigInt(Math.round(listed.price * 1e6))
+      : undefined;
+  const name =
+    listed?.name ??
+    (code
+      ? packName({ code, category: categoryOf(code), price: Number(amount ?? 0n) / 1e6 })
+      : "Pack payment");
+  if (bought) {
+    const said = purchaseNotice(bought, now);
+    return {
+      name,
+      price: amount !== undefined ? formatUsdc(amount) : undefined,
+      text: said?.text ?? PACK_OPENING,
+      signature: said ? said.signature : bought.signature,
+      refund: bought.resolution === "refunded",
+      check: undefined,
+    };
+  }
+  const stuck = held?.stuck && stuckNotice(held.stuck, paid?.signature ?? undefined, now);
+  return {
+    name,
+    price: amount !== undefined ? formatUsdc(amount) : undefined,
+    text: stuck?.text ?? recovery.words,
+    signature: stuck ? stuck.signature : (paid?.signature ?? undefined),
+    refund: held?.stuck?.kind === "refunded",
+    check: recovery.check,
   };
 }
