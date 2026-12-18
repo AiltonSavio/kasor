@@ -344,6 +344,8 @@ it("says on the shelf that a paid Pack is still opening, and moves to its Card o
   await mount();
   await click("Rip · $");
   await wait(() => host.textContent.includes(STILL_OPENING));
+  expect(host.querySelector(".shelf-recovery")?.textContent).toContain(STILL_OPENING);
+  expect(host.textContent.split(STILL_OPENING)).toHaveLength(2);
   expect(rip.fail).toHaveBeenCalledTimes(1);
   expect(begin).toHaveBeenCalledTimes(1);
   stored = {
@@ -611,4 +613,200 @@ it("waits for an empty cached catalogue to refresh without a Pack parameter", as
   expect(host.textContent).not.toContain("No Packs are on sale right now.");
   await act(async () => refresh.resolve());
   await wait(() => !!button("Rip · $"));
+});
+function recoverySession(layout: string, stuck?: PublicSessionView["stuck"]) {
+  const second = homePacks.packs.find((p) => p.code === "pokemon_50") as Pack;
+  catalogue.push(second);
+  const request = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+    url.startsWith("/api/checkout/pages")
+      ? Response.json({
+          id: "store",
+          revision: 1,
+          draft: {
+            mint,
+            title: "Frog",
+            color: "#ffee33",
+            layout,
+            packs: [code, second.code],
+            arranged: true,
+            social: "",
+          },
+        })
+      : request(url, init),
+  );
+  window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}&session=${id}`);
+  checkoutSecrets.keep(id, "secret");
+  stored = {
+    ...opened(),
+    state: "paid",
+    pack: { code, price: "25000000", signature: "4".repeat(88) },
+    stuck,
+  };
+  balance = 100_000_000n;
+  return second;
+}
+for (const layout of ["Default", "Showcase", "Gallery", "Compare"]) {
+  it.each([false, true])(
+    `${layout} holds a single paid receipt above filtered and empty lists (refunded %s)`,
+    async (refunded) => {
+      const second = recoverySession(
+        layout,
+        refunded
+          ? { kind: "refunded", refund: "5".repeat(88) }
+          : { kind: "not-opened", tryUntil: 1, refundBy: 2 },
+      );
+      await mount();
+      await wait(() => host.textContent.includes(refunded ? "vault refunded" : "paid for but could not"));
+      const receipt = () => {
+        const links = host.querySelectorAll(`a[href*="${refunded ? "555555555" : "444444444"}"]`);
+        expect(links).toHaveLength(1);
+        expect(links[0].closest("[data-choice],.gallery-sidebar,.showcase-focus,.tk-pack")).toBeNull();
+        const block = host.querySelector(".shelf-recovery");
+        expect(block?.textContent).toContain(pack?.name);
+        expect(block?.textContent).toContain("$25");
+        expect(block?.contains(links[0])).toBe(true);
+      };
+      receipt();
+      await act(async () => host.querySelector<HTMLButtonElement>('[data-chip="pokemon"]')?.click());
+      await act(async () => root?.render(<MintStore mint={mint} />));
+      receipt();
+      const buttons = Array.from(host.querySelectorAll<HTMLButtonElement>("button.rip"));
+      expect(buttons.length).toBeGreaterThan(0);
+      for (const b of buttons) {
+        expect(b.textContent).toContain("$50");
+        expect(b.disabled).toBe(!refunded);
+      }
+      expect(!!host.querySelector('[data-because="disabled"]')).toBe(!refunded);
+      await act(async () => {
+        catalogue = catalogue.filter((p) => p !== second);
+        root?.client.setQueryData(["packs"], catalogue);
+      });
+      receipt();
+      expect(host.querySelector(".rip")).toBeNull();
+      await act(async () => {
+        catalogue = [];
+        root?.client.setQueryData(["packs"], []);
+      });
+      receipt();
+      expect(paymentRequest).not.toHaveBeenCalled();
+    },
+  );
+}
+it("puts Gallery's payment block under the token header and above the Pack list, filtered or not", async () => {
+  const second = recoverySession("Gallery", { kind: "not-opened", tryUntil: 1, refundBy: 2 });
+  await mount();
+  await wait(() => !!host.querySelector(".shelf-recovery"));
+  const between = (list: string) => {
+    const block = host.querySelector(".shelf-recovery");
+    const header = host.querySelector(".tk-token");
+    const packs = host.querySelector(list);
+    expect(host.querySelectorAll(".shelf-recovery")).toHaveLength(1);
+    expect(header?.compareDocumentPosition(block as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(block?.compareDocumentPosition(packs as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  };
+  between(".gallery-grid");
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-chip="pokemon"]')?.click());
+  await act(async () => {
+    catalogue = catalogue.filter((p) => p !== second);
+    root?.client.setQueryData(["packs"], catalogue);
+  });
+  await wait(() => !host.querySelector(".gallery-grid"));
+  between(".tk-filters");
+});
+it.each(["Gallery", "Compare"])(
+  "%s keeps Check Pack after four minutes without the paid Pack or catalogue",
+  async (layout) => {
+    recoverySession(layout);
+    vi.useFakeTimers();
+    try {
+      await mount();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      expect(begin).toHaveBeenCalledOnce();
+      catalogue = [];
+      await act(async () => {
+        root?.client.setQueryData(["packs"], []);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(241000);
+      });
+      expect(host.querySelector(".shelf-recovery")?.textContent).toContain("$25");
+      expect(button("Check Pack")).toBeTruthy();
+      const request = fetch;
+      let reads = 0;
+      vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+        if (url === `/api/checkout/sessions/${id}`) reads++;
+        return request(url, init);
+      });
+      await act(async () => button("Check Pack")?.click());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3500);
+      });
+      expect(reads).toBeGreaterThan(0);
+      expect(button("Check Pack")).toBeUndefined();
+      expect(paymentRequest).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+it("keeps the paid receipt when the catalogue cannot load", async () => {
+  recoverySession("Default", { kind: "checking" });
+  const request = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+    url === "/api/packs" ? Response.json({}, { status: 503 }) : request(url, init),
+  );
+  vi.useFakeTimers();
+  try {
+    await mount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4500);
+    });
+    expect(button("Retry loading Packs")).toBeTruthy();
+    expect(host.querySelector(".shelf-recovery")?.textContent).toContain("$25");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it("shows a held paid session when the catalogue is empty on arrival", async () => {
+  recoverySession("Default", { kind: "checking" });
+  catalogue = [];
+  await mount();
+  await wait(() => !!host.querySelector(".shelf-recovery"));
+  expect(host.querySelector(".shelf-recovery")?.textContent).toContain(pack?.name);
+});
+it("keeps keyboard focus on the same inactive Compare button after checkout refusal", async () => {
+  catalogue.push(other);
+  const request = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.startsWith("/api/checkout/pages"))
+      return Response.json({
+        id: "store",
+        revision: 1,
+        draft: {
+          mint,
+          title: "Frog",
+          color: "#ffee33",
+          layout: "Compare",
+          packs: [code, other.code],
+          arranged: true,
+          social: "",
+        },
+      });
+    if (url === "/api/checkout/sessions")
+      return Response.json({ error: "You declined in your wallet." }, { status: 409 });
+    return request(url, init);
+  });
+  await mount();
+  const selector = '[data-choice="other_25"] .rip';
+  await wait(() => !!host.querySelector(selector));
+  const target = host.querySelector<HTMLButtonElement>(selector);
+  if (!target) throw Error(selector);
+  target.focus();
+  await act(async () => target.click());
+  await wait(() => !!host.querySelector('[role="alert"]'));
+  expect(host.querySelector(selector)).toBe(target);
+  expect(document.activeElement).toBe(target);
 });

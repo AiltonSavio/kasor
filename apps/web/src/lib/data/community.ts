@@ -128,7 +128,7 @@ export function useCreatorLists(wallet: AppWallet | undefined, fixture: boolean)
   const pages =
     held?.map((row) => {
       const current = live.find((p) => p.id === row.id);
-      return row.live && current ? { ...row, stats: current.stats, published: current.published } : row;
+      return current ? { ...row, live: true, stats: current.stats, published: current.published } : row;
     }) ?? live;
   return {
     pages,
