@@ -1,10 +1,10 @@
 import type { VerdictsReport } from "@/server/tokenVerdicts";
 import { NETWORK, NETWORKS } from "../config";
-import { type Pack, packOffer } from "../packs";
+import type { TokenPackRow } from "../tokenPack/token";
 import type { SwapQuote } from "../tokenSwap";
 import type { PublicSessionView } from "./session";
 
-type Offer = Pick<Pack, "code" | "price" | "buybackPct" | "tiers">;
+type Offer = Pick<TokenPackRow, "code" | "price">;
 type Terms = { wallet?: string; mint: string; swaps: boolean };
 type Order = Terms & {
   session: PublicSessionView;
@@ -25,8 +25,8 @@ export const NOT_ENOUGH_USDC = "There isn't enough USDC in this wallet to pay fo
 export const BALANCE_CHANGED = "Your USDC balance changed. Review the payment options again.";
 
 /**
- * Check the Pack the Player saw (its price, odds, value ranges and buyback share) against the live offer, both before an
- * input swap and before paying.
+ * Check the Pack the Player pressed, at its price, against the live offer: before an input swap, before paying and once
+ * the wallet has answered. Odds and contents are not held: the page shows them as they are now.
  */
 export function checkPayment(
   order: Order,
@@ -54,7 +54,6 @@ export function checkPayment(
     fresh.terms.price !== cost ||
     fresh.offer?.code !== offer.code ||
     fresh.offer.price !== offer.price ||
-    packOffer(fresh.offer) !== packOffer(offer) ||
     BigInt(Math.round(fresh.offer.price * 1_000_000)) !== cost
   )
     throw new Error(CHANGED);

@@ -227,18 +227,18 @@ it("pays the Pack Ben pressed, on the terms he saw, after his swap", async () =>
   await click("Swap SOL");
   await wait(() => reserved.length === 1);
   expect(reserved[0]).toMatchObject({ packType: pack.code, price: "25000000" });
-  expect(String(reserved[0]?.offer)).toContain(`${pack.code}|25|`);
+  expect(reserved[0]?.price).toBe("25000000");
 });
 
-it("stops a Rip in USDC when the Pack's odds changed since it was shown", async () => {
+it("pays a Rip in USDC when only the Pack's odds changed since it was shown", async () => {
   balance = 25_000_000n;
   await mount();
   await wait(() => !!button("Rip · $25"));
   // The window still shows the Pack as it was; the catalogue's next reading has other odds for it.
   listed = [{ ...pack, tiers: pack.tiers.map((tier) => ({ ...tier, odds: tier.odds / 2 })) }];
   await click("Rip · $25");
-  await wait(() => host.textContent.includes(CHANGED));
-  expect(sign).not.toHaveBeenCalled();
+  await wait(() => submitted === 1);
+  expect(host.textContent).not.toContain(CHANGED);
 });
 
 it("lets Ben leave when his wallet app never answers the swap", async () => {
@@ -259,19 +259,16 @@ it("lets Ben leave when his wallet app never answers the swap", async () => {
   await wait(() => !!button("Rip · $25"));
 });
 
-const lessLikely = {
-  ...pack,
-  tiers: pack.tiers.map((tier, i) => (i ? tier : { ...tier, odds: tier.odds / 2 })),
-};
+const dearer = { ...pack, price: 50 };
 
-it("sends no Pack payment the wallet signed while the Pack's odds changed", async () => {
+it("sends no Pack payment the wallet signed while the Pack's price changed", async () => {
   balance = 25_000_000n;
   const answer = Promise.withResolvers<Uint8Array>();
   sign.mockImplementationOnce(() => answer.promise);
   await mount();
   await click("Rip · $25");
   await wait(() => sign.mock.calls.length === 1);
-  await catalogue([lessLikely]);
+  await catalogue([dearer]);
   await act(async () => answer.resolve(new Uint8Array(65)));
   await wait(() => host.textContent.includes(CHANGED));
   expect(submitted).toBe(0);
@@ -291,7 +288,7 @@ it("sends no Pack payment signed by a wallet that is no longer the one connected
   expect(submitted).toBe(0);
 });
 
-it("sends no swap the wallet signed while the Pack's odds changed", async () => {
+it("sends no swap the wallet signed while the Pack's price changed", async () => {
   const answer = Promise.withResolvers<Uint8Array>();
   sign.mockImplementationOnce(() => answer.promise);
   await mount();
@@ -299,7 +296,7 @@ it("sends no swap the wallet signed while the Pack's odds changed", async () => 
   await click("$40.00");
   await click("Swap SOL");
   await wait(() => sign.mock.calls.length === 1);
-  await catalogue([lessLikely]);
+  await catalogue([dearer]);
   await act(async () => answer.resolve(new Uint8Array(65)));
   await wait(() => host.textContent.includes(CHANGED));
   expect(sent).not.toHaveBeenCalled();
@@ -382,14 +379,14 @@ it("asks for no swap when a fresh read at Swap shows USDC that covers the Pack",
   expect(sign).not.toHaveBeenCalled();
 });
 
-it("sends no Pack payment when a fresh read has other odds once the wallet answered, before the window shows them", async () => {
+it("sends no Pack payment when a fresh read has another price once the wallet answered, before the window shows it", async () => {
   balance = 25_000_000n;
   const answer = Promise.withResolvers<Uint8Array>();
   sign.mockImplementationOnce(() => answer.promise);
   await mount();
   await click("Rip · $25");
   await wait(() => sign.mock.calls.length === 1);
-  listed = [lessLikely];
+  listed = [dearer];
   await act(async () => answer.resolve(new Uint8Array(65)));
   await wait(() => host.textContent.includes(CHANGED));
   expect(submitted).toBe(0);

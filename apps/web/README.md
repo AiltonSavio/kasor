@@ -272,17 +272,13 @@ and the Pack payment does not, the USDC stays in the wallet and Rip pays with it
 
 What a payment is held to, on the token page and in an App's checkout window alike:
 
-- **The Pack as it was shown.** One press of Rip is one payment attempt (`RipAttempt` in `src/lib/checkoutRun/ripAttempt.ts`)
-  that keeps the Pack as it was on screen and the wallet that pressed. `packOffer` (`src/lib/packs.ts`) is what a buyer is
-  shown of a Pack as one string: price, each tier's odds and value range, the buyback share; stock counts are left out. The
-  page compares it with a fresh read before the swap and again before the wallet is asked, and the purchase server gives
-  a hold only when the reservation's `offer` equals its own reading (`PACK_CHANGED`, beside `PRICE_CHANGED`). That
-  reading is never more than two minutes old (`packsForPurchase` in `src/server/packs.ts`): past that the vault is read
-  again first, and a vault that does not answer sells nothing. A changed Pack ends the attempt and says so; the page
-  then shows the Pack as it is now. Once the wallet has answered, the Pack, the balance and the wallet are read
-  afresh again (`guarded`, and the swap's own check): if any changed while it was asked, neither the swap nor the Pack
-  payment it signed is sent. A tab hidden behind a wallet app shows an old list, so what is on screen is not trusted. A Loan for another pack is opened only while
-  the pack's offer is the one its sheet showed.
+- **The Pack and price of the press.** One press of Rip is one payment attempt (`RipAttempt` in
+  `src/lib/checkoutRun/ripAttempt.ts`) that keeps the Pack, its price and the wallet that pressed. The page compares
+  them with a fresh read before the swap, before the wallet is asked and again once it has answered (`guarded`, and
+  the swap's own check): a tab hidden behind a wallet app shows an old list, so what is on screen is not trusted. If
+  the price, the stock or the wallet changed, neither the swap nor the Pack payment it signed is sent, and the buyer is
+  told. Odds and contents are not held (Ailton, 2026-12-17): the page shows them as they are now and no payment is
+  stopped to ask about them. The purchase server's price check is as before.
 - **One swap at a time.** Both surfaces record a swap's signature before sending it, under its checkout
   (`inputPayment`) and under its wallet (`walletSwap`), so neither a reload nor a second tab or checkout offers another
   swap until the chain says how the first ended. A swap that failed or was declined

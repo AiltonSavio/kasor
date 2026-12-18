@@ -256,16 +256,6 @@ export async function openPacks(options: Options = {}): Promise<Pack[]> {
   return (await readPacks(open, options)).packs;
 }
 
-/**
- * The open packs for a purchase. A hold is given on what this list says a pack's odds and contents are, so a copy two
- * minutes old is read from the vault again first, and a vault that does not answer sells nothing.
- */
-export async function packsForPurchase(options: Options = {}): Promise<Pack[]> {
-  const now = (options.now ?? Date.now)();
-  if (open.good && now - open.good.at < 2 * FRESH_MS) return (await readPacks(open, options)).packs;
-  return (await evaluateOnce(open, options, now)).packs;
-}
-
 async function readPacks(list: CachedList, options: Options = {}): Promise<Evaluation> {
   const now = (options.now ?? Date.now)();
   if (list.good) {

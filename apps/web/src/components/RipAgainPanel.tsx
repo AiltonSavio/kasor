@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { formatDeadline, type Limits } from "@/lib/borrow";
 import { formatCents, formatOwedCents } from "@/lib/money";
 import { NO_TRADE_OFFERED } from "@/lib/offers";
-import { accentFor, formatPrice, type Pack, packOffer } from "@/lib/packs";
+import { accentFor, formatPrice, type Pack } from "@/lib/packs";
 import {
   limitWords,
   noneWords,
@@ -87,7 +87,7 @@ export function RipAgainPanel({
       kind: "pack",
       principal: offer.borrow,
       minDeadline: deadline,
-      pack: { code: row.pack.code, price: row.price, name: row.pack.name, offer: packOffer(row.pack) },
+      pack: { code: row.pack.code, price: row.price, name: row.pack.name },
       ...(email ? { email } : {}),
     });
   };

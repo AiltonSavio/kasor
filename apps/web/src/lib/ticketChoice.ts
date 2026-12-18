@@ -8,7 +8,7 @@ export type FollowUpTerms = {
   seat: { seat: Extract<SeatTarget, { split: string }>; label: string };
   newSplit: { seat: Extract<SeatTarget, { machine: string }>; label: string };
   /** Another pack, paid with what the Card borrows and, when it cannot cover the price, the rest from the wallet. */
-  pack: { pack: { code: string; price: bigint; name: string; offer: string } };
+  pack: { pack: { code: string; price: bigint; name: string } };
 };
 
 export type FollowUpKind = keyof FollowUpTerms;

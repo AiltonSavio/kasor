@@ -448,7 +448,7 @@ describe("story 6: Ana rips again with the Card she just pulled", () => {
     kind: "pack",
     principal: 25_000_000n,
     minDeadline: 0n,
-    pack: { code: "onepiece_25", price: 25_000_000n, name: "One Piece $25", offer: "as shown" },
+    pack: { code: "onepiece_25", price: 25_000_000n, name: "One Piece $25" },
   };
   const SECOND = {
     card: { address: "CardB", name: "Buggy PSA 9", imageUrl: undefined },
@@ -464,7 +464,7 @@ describe("story 6: Ana rips again with the Card she just pulled", () => {
     let paid = 0;
     f.adapters.pack = pack({
       usdc: async () => 0n,
-      pack: async () => ({ price: 25_000_000n, inStock: true, offer: "as shown" }),
+      pack: async () => ({ price: 25_000_000n, inStock: true }),
       rip: async (_wallet, bought, _stage, more) => {
         paid += 1;
         f.log.push(`rip ${bought.code} for $${bought.price} on Loan ${more?.fundedBy?.loanNumber}`);

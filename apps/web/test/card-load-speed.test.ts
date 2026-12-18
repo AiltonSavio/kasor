@@ -27,7 +27,7 @@ describe("the Card's image is fetched while the Buyback Price is still being pri
     const server = stubPackServer({ views: [withCard(IMAGE)], price: () => price });
     const urls = () => server.calls.map((c) => c.url);
     const known: string[] = [];
-    const rip = ripPack(wallet, { code: "pokemon_25", price: 25, offer: "as shown" }, () => undefined, {
+    const rip = ripPack(wallet, { code: "pokemon_25", price: 25 }, () => undefined, {
       onCard: (card) => known.push(card.address),
     });
     await vi.waitFor(() => expect(urls().some((u) => u.includes("/buyback/available"))).toBe(true));

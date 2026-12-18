@@ -105,14 +105,6 @@ const OTHER_TAB = "A pack is already being bought in another tab. Finish it ther
 const PRICE_CHANGED = "This pack's price has changed. Reload the page and try again.";
 const PACKS_PAUSED = "Packs are paused for a moment. Nothing was paid. Try again.";
 
-/** The server holds no Pack on other odds, value ranges or buyback share than the buyer's page showed. */
-export class PackChanged extends Error {
-  constructor() {
-    super("This Pack's odds or contents changed. Nothing was paid. Review them before paying.");
-    this.name = "PackChanged";
-  }
-}
-
 export class PackStillOpening extends Error {
   constructor(
     readonly purchaseId: string,
@@ -188,8 +180,7 @@ export type Ripped = Reveal & { paymentSignature: string; purchaseId: string };
 /** Buys a pack and opens it. `fundedBy` names the Loan whose borrowed money pays for it, kept in the purchase record. */
 export async function ripPack(
   wallet: AppWallet,
-  /** `offer` is the Pack as the buyer was shown it (`packOffer`): the server holds a Pack on no other terms. */
-  pack: { code: string; price: number; offer: string },
+  pack: { code: string; price: number },
   onStage: (stage: RipStage) => void,
   {
     fundedBy,
@@ -211,7 +202,6 @@ export async function ripPack(
       playerAddress: wallet.address,
       packType: pack.code,
       price: String(Math.round(pack.price * 1_000_000)),
-      offer: pack.offer,
       network: NETWORK,
       attempt: crypto.randomUUID(),
       checkout: checkout?.id,
@@ -248,7 +238,6 @@ export async function ripPack(
   const transaction = reserved.body.transaction;
   const purchase = reserved.body.purchase as PurchaseView | undefined;
   if (reserved.status !== 200 || typeof transaction !== "string" || !purchase) {
-    if (reserved.body.code === "PACK_CHANGED") throw new PackChanged();
     const sentence = RESERVE_SENTENCES[String(reserved.body.code)];
     if (sentence) throw new Error(sentence);
     parseGeneratePack(reserved.status, reserved.body);

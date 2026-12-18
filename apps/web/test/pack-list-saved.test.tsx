@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { newDataClient } from "../src/lib/data/client";
 import { freshPackTerms, packListRead, usePackList } from "../src/lib/data/packs";
 import { restoreSavedVisit, saveVisit } from "../src/lib/data/savedVisit";
-import { CATEGORIES, type Pack, packOffer } from "../src/lib/packs";
+import { CATEGORIES, type Pack } from "../src/lib/packs";
 import { createRoot, type Root } from "./helpers/dataRoot";
 
 const pack = (price: number): Pack => ({
@@ -81,14 +81,11 @@ it("says the list could not be read when this visit's read fails behind a saved 
   expect(seen.at(-1)).toEqual({ saved: true, price: 20, freshFailed: true });
 });
 
-it("reads a pack's price, stock and offer afresh for a Draw, past a list the cache already holds", async () => {
+it("reads a pack's price and stock afresh for a Draw, past a list the cache already holds", async () => {
   root.client.setQueryData(packListRead().queryKey, [pack(20)]);
-  const listed = { ...pack(25), tiers: [{ ...pack(25).tiers[0], stock: 0 }] };
-  vi.stubGlobal("fetch", async () => Response.json({ packs: [listed] }));
-  expect(await freshPackTerms(root.client, "pokemon_25")).toEqual({
-    price: 25_000_000n,
-    inStock: false,
-    offer: packOffer(listed),
-  });
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ packs: [{ ...pack(25), tiers: [{ ...pack(25).tiers[0], stock: 0 }] }] }),
+  );
+  expect(await freshPackTerms(root.client, "pokemon_25")).toEqual({ price: 25_000_000n, inStock: false });
   expect(await freshPackTerms(root.client, "onepiece_25")).toBeUndefined();
 });

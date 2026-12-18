@@ -1,14 +1,13 @@
-import { type Pack, packOffer } from "../packs";
+import type { Pack } from "../packs";
 import { packTerms } from "../ripAgain";
 
 /**
- * One tap owns the checkout until it hands off to the Card or the buyer closes its result. It keeps the Pack as it was
- * shown at the press and the wallet that pressed: nothing else may be paid for by it.
+ * One tap owns the checkout until it hands off to the Card or the buyer closes its result. It keeps the Pack and price of
+ * the press and the wallet that pressed: nothing else may be paid for by it.
  */
 export class RipAttempt {
   readonly pack: Pack;
   readonly terms: ReturnType<typeof packTerms>;
-  readonly offer: string;
   readonly controller = new AbortController();
   private phase: "preparing" | "swap" | "payment" | "result" = "preparing";
   private selected = true;
@@ -23,7 +22,6 @@ export class RipAttempt {
   ) {
     this.pack = { ...pack, tiers: pack.tiers.map((tier) => ({ ...tier })) };
     this.terms = packTerms(this.pack);
-    this.offer = packOffer(this.pack);
   }
 
   /**
@@ -34,7 +32,7 @@ export class RipAttempt {
   select(pack?: Pack, wallet?: string): "changed" | undefined {
     if (!this.selected || this.sent) return;
     const same = pack?.code === this.pack.code && wallet === this.wallet;
-    if (same && packOffer(pack) === this.offer && packTerms(pack).inStock === this.terms.inStock) return;
+    if (same && pack.price === this.pack.price && packTerms(pack).inStock === this.terms.inStock) return;
     this.selected = false;
     if (this.phase === "preparing") this.close();
     return same ? "changed" : undefined;

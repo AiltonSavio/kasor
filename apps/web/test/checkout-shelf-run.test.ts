@@ -361,23 +361,24 @@ it("drops a queued Rip when another wallet is connected before the balance arriv
   expect(f.log).toEqual([]);
 });
 
-it("stops before approval when the Pack's odds changed after Rip was pressed", async () => {
+it("pays a Pack whose odds changed after Rip was pressed, without asking again", async () => {
   const f = shelfPorts();
   const run = openCheckout(f.ports);
-  // Same code, price and stock: only the odds Ana was shown are different.
+  // Same code, price and stock: only the odds are different. The page shows them; the payment is not stopped.
   const changed = { ...pack, tiers: pack.tiers.map((tier) => ({ ...tier, odds: 0.2 })) };
   f.io.live = async () => ({ packs: [changed], balance: 25000000n });
   await run.shelf(f.facts, f.io).rip();
-  expect(run.state().notice).toContain("changed");
-  expect(f.log).not.toContain("sign payment pack");
+  expect(run.state().notice).toBeUndefined();
+  expect(f.log).toContain("sign payment pack");
+  expect(f.log).toContain("save");
 });
 
-it("drops the wallet's answer when the Pack's odds changed while it was asked", async () => {
+it("drops the wallet's answer when the Pack's price changed while it was asked", async () => {
   const f = shelfPorts();
   f.io.payments = ripPayments();
   const run = openCheckout(f.ports);
-  // The page's list refreshes while Ana's wallet shows the $25 payment: the odds she pressed on are gone.
-  const changed = { ...pack, tiers: pack.tiers.map((tier) => ({ ...tier, odds: 0.2 })) };
+  // The page's list refreshes while Ana's wallet shows the $25 payment: the Pack now costs $50.
+  const changed = { ...pack, price: 50 };
   f.whileApproving(() => run.shelf({ ...f.facts, packs: [changed] }, f.io).sync());
   await run.shelf(f.facts, f.io).rip();
   expect(f.log).toContain("sign payment pack");
@@ -396,12 +397,12 @@ it("drops the wallet's answer when another wallet was connected while it was ask
   expect(f.log).not.toContain("save");
 });
 
-it("drops the wallet's answer when a fresh read has other odds, before the page shows them", async () => {
+it("drops the wallet's answer when a fresh read has another price, before the page shows it", async () => {
   const f = shelfPorts();
   f.io.payments = ripPayments();
   const run = openCheckout(f.ports);
   // Ana's tab was hidden behind her wallet app: the list it shows is the old one, and a fresh read is not.
-  const changed = { ...pack, tiers: pack.tiers.map((tier) => ({ ...tier, odds: 0.2 })) };
+  const changed = { ...pack, price: 50 };
   f.whileApproving(() => {
     f.io.live = async () => ({ packs: [changed], balance: 25000000n });
   });

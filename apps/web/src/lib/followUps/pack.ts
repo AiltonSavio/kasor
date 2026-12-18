@@ -13,11 +13,8 @@ export type PackExternals = {
   follow: (purchaseId: string, onStage: (stage: RipStage) => void) => ReturnType<typeof followPurchase>;
   /** The wallet's USDC, read afresh: the page's data cache hands it in. */
   usdc: (player: string) => Promise<bigint>;
-  /**
-   * The pack's price, stock and offer, read afresh (undefined when no longer listed): the sheet may have shown a saved
-   * copy. The purchase server holds the pack on no other offer than the one shown, so a Loan is opened only for that one.
-   */
-  pack: (code: string) => Promise<{ price: bigint; inStock: boolean; offer: string } | undefined>;
+  /** The pack's price and stock, read afresh (undefined when no longer listed): the sheet may have shown a saved copy. */
+  pack: (code: string) => Promise<{ price: bigint; inStock: boolean } | undefined>;
 };
 
 /** The pack's buying code, loaded when a pack is first bought: the follow-up table stays light. */
@@ -48,8 +45,6 @@ export function pack(over: Partial<PackExternals> = {}): FollowUp<"pack"> {
         return { ok: false, message: "This pack is sold out right now. Nothing was borrowed." };
       if (now.price !== choice.pack.price)
         return { ok: false, message: "This pack's price has changed. Nothing was borrowed." };
-      if (now.offer !== choice.pack.offer)
-        return { ok: false, message: "This pack's odds or contents have changed. Nothing was borrowed." };
       const topUp = choice.pack.price - choice.principal;
       if (topUp <= 0n) return { ok: true, choice };
       if (!usdc) return { ok: false, message: "We could not read your wallet's USDC. Nothing was borrowed." };
@@ -69,11 +64,7 @@ export function pack(over: Partial<PackExternals> = {}): FollowUp<"pack"> {
           ? await x.follow(carry.purchaseId, onStage)
           : await x.rip(
               wallet,
-              {
-                code: choice.pack.code,
-                price: Number(choice.pack.price) / 1_000_000,
-                offer: choice.pack.offer,
-              },
+              { code: choice.pack.code, price: Number(choice.pack.price) / 1_000_000 },
               (s) => {
                 stage = s;
                 onStage(s);

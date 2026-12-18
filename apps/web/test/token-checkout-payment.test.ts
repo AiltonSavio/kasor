@@ -3,15 +3,7 @@ import { checkInputQuote, checkPayment } from "@/lib/checkout/payment";
 import type { SwapQuote } from "@/lib/tokenSwap";
 import { BEN_REPORT } from "./fixtures/token-pay";
 
-const offer = {
-  code: "pokemon_25",
-  price: 25,
-  buybackPct: 90,
-  tiers: [
-    { key: "common", odds: 0.95, from: 5, to: 20, stock: 40 },
-    { key: "epic", odds: 0.05, from: 200, to: 900, stock: 3 },
-  ],
-} satisfies Parameters<typeof checkPayment>[0]["offer"];
+const offer = { code: "pokemon_25", price: 25 } as const;
 const order = {
   offer,
   cost: 25_000_000n,
@@ -37,36 +29,19 @@ const fresh = {
   swaps: true,
 };
 
-it("stops an old approval after a price, odds, contents, stock, wallet, network or USDC change", () => {
+it("stops an old approval after a price, stock, wallet, network or USDC change", () => {
   expect(() => checkPayment(order, fresh)).not.toThrow();
   for (const change of [
     { terms: { ...fresh.terms, price: 26_000_000n } },
     { terms: { ...fresh.terms, inStock: false } },
     { offer: { ...offer, price: 26 } },
-    // The legendary odds fell from 5% to 1%: the same code, price and stock is another offer.
-    {
-      offer: {
-        ...offer,
-        tiers: [
-          { ...offer.tiers[0], odds: 0.99 },
-          { ...offer.tiers[1], odds: 0.01 },
-        ],
-      },
-    },
-    { offer: { ...offer, tiers: [offer.tiers[0], { ...offer.tiers[1], to: 400 }] } },
-    { offer: { ...offer, buybackPct: 80 } },
     { offer: undefined },
     { mint: "OTHER" },
     { swaps: false },
     { wallet: "Ben" },
     { balance: 24_999_999n },
-  ] satisfies Partial<Parameters<typeof checkPayment>[1]>[])
+  ] as const)
     expect(() => checkPayment(order, { ...fresh, ...change })).toThrow();
-});
-
-it("a pull that only moves the stock count leaves the offer as it was", () => {
-  const pulled = { ...offer, tiers: offer.tiers.map((tier) => ({ ...tier, stock: tier.stock - 1 })) };
-  expect(() => checkPayment(order, { ...fresh, offer: pulled })).not.toThrow();
 });
 
 it("a paid or still confirming session cannot fund another Pack", () => {

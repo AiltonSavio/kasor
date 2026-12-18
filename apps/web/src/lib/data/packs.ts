@@ -2,7 +2,7 @@
 
 import { type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { type Pack, packOffer } from "../packs";
+import type { Pack } from "../packs";
 import { packTerms } from "../ripAgain";
 import { SHOWN_FOR } from "./client";
 import { readPacks } from "./readPacks";
@@ -18,13 +18,10 @@ export const packListRead = () =>
     staleTime: SHOWN_FOR.packs,
   });
 
-/**
- * A pack's price, stock and offer (its odds, value ranges and buyback share) read afresh through the cache, for a Draw
- * to pay it: never a saved or kept copy.
- */
+/** A pack's price and stock read afresh through the cache, for a Draw to pay it: never a saved or kept copy. */
 export async function freshPackTerms(client: QueryClient, code: string) {
   const listed = (await client.fetchQuery({ ...packListRead(), staleTime: 0 })).find((p) => p.code === code);
-  return listed && { ...packTerms(listed), offer: packOffer(listed) };
+  return listed && packTerms(listed);
 }
 
 /** The list a page arrived with, and when it was built, on this device's clock. */

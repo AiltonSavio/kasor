@@ -11,7 +11,6 @@ import {
   getTransactionDecoder,
 } from "@solana/kit";
 import { NETWORKS } from "../src/lib/config.ts";
-import { type Pack, packOffer } from "../src/lib/packs.ts";
 
 const TOKEN_PROGRAMS = new Set([
   "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
@@ -43,7 +42,7 @@ function fail(what: string, detail: unknown): never {
   process.exit(1);
 }
 
-const packs = (await read("/api/packs")).body.packs as Pack[];
+const packs = (await read("/api/packs")).body.packs as { code: string; price: number; name: string }[];
 const pack = packs.find((p) => p.code === (process.env.PACK ?? packs[0]?.code));
 if (!pack) fail("a Pack on sale", process.env.PACK ?? "none");
 // A Rip pays the same USDC whatever token its sale pays out in; MINT picks a token without a community page of its own.
@@ -68,7 +67,6 @@ const reserved = await read("/api/cc/generatePack", {
     playerAddress: wallet,
     packType: pack.code,
     price: String(Math.round(pack.price * 1_000_000)),
-    offer: packOffer(pack),
     network,
     attempt: crypto.randomUUID(),
     checkout: session,

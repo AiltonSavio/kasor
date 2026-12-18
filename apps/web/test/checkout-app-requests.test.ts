@@ -53,7 +53,6 @@ it("follows the App payment through a lost reply and lands its Card without a su
         playerAddress: wallet.address,
         packType: "one",
         price: "25000000",
-        offer: "one|25|90|common:1:1:2",
         network: NETWORK,
         checkout: "pack",
         attempt: expect.any(String),
