@@ -719,6 +719,8 @@ export function useTokenPay(options: TokenPayOptions) {
       if (!checkout) return { step: "wallet", swap: await swapTransaction(state.quote, wallet.address) };
       // The gap is the Pack's price less the USDC that goes toward it now, whatever the sheet showed.
       const need = due - (await checkout.check(due));
+      // A sheet opened for a gap lists tokens against that gap: one that must now pay the whole Pack is opened again.
+      if (need === due && BigInt(state.report.short) < due) throw new Error(BALANCE_CHANGED);
       read = await balances(wallet);
       const token = payableInput(state.report, state.token.mint, read);
       const sizedFor = BigInt(read.short);

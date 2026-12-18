@@ -335,16 +335,17 @@ it("limits a SOL Pack to SOL and USDC even when Ben holds other tokens", async (
   expect(sign).not.toHaveBeenCalled();
 });
 
-// Ben's USDC now covers the Pack, so the token pays for all of it: twice the SOL the sheet showed.
-it("shows the swap again, and asks nothing of the wallet, when USDC that arrived makes the token pay the whole Pack", async () => {
+// Ben's sheet listed his tokens against the $12.20 gap. USDC that arrives makes the token pay the whole Pack, which
+// is another sheet: Rip opens it.
+it("stops a token payment whose USDC came to cover the Pack before the swap", async () => {
   await mount();
   await click("Rip · $");
   await click("$40.00");
   await wait(() => !!button("Swap SOL"));
   balance = 25_000_000n;
   await click("Swap SOL");
-  await wait(() => host.textContent.includes("The price moved"));
-  expect(quote.mock.calls.map(([, short]) => short)).toEqual([12_200_000n, 25_000_000n]);
+  await wait(() => host.textContent.includes("balance changed"));
+  expect(quote).toHaveBeenCalledTimes(1);
   expect(sign).not.toHaveBeenCalled();
   expect(sent).not.toHaveBeenCalled();
 });
