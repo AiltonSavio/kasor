@@ -1,0 +1,29 @@
+{
+  "mainnet": [
+    {
+      "kind": "pay",
+      "with": "token",
+      "mint": "BRSxQRUaGswjLs7ewcH7uXj3r7SgmfKSSLLXyCKHZtUo",
+      "price": 25,
+      "wallet": "AerjL6BnbiCGan4Ti74XLBP2wAm21AoTntwPPPbfiHTn"
+    },
+    {
+      "kind": "pay",
+      "with": "token",
+      "mint": "7jHGjfwer6d7eMjvPuHJdxpRxsQk7TDZ7BxVyHEFpump",
+      "price": 25,
+      "wallet": "2FzvoBDxMa6Za2mhiduW81JiCvnutMEdK4L2BnA7ZJNc"
+    },
+    {
+      "kind": "pay",
+      "with": "usdc",
+      "mint": "BRSxQRUaGswjLs7ewcH7uXj3r7SgmfKSSLLXyCKHZtUo",
+      "price": 25,
+      "wallet": "A7wVdi4Y9QE9Hd8PcgatsS2pqpc38ScWAhpw4DNjKfjq"
+    },
+    { "kind": "sell", "for": "usdc", "mint": "BRSxQRUaGswjLs7ewcH7uXj3r7SgmfKSSLLXyCKHZtUo" },
+    { "kind": "sell", "for": "token", "mint": "BRSxQRUaGswjLs7ewcH7uXj3r7SgmfKSSLLXyCKHZtUo" },
+    { "kind": "sell", "for": "token", "mint": "7jHGjfwer6d7eMjvPuHJdxpRxsQk7TDZ7BxVyHEFpump" }
+  ],
+  "devnet": []
+}

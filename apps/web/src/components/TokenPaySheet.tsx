@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { CoinGeckoWords } from "@/components/tokens/CoinGeckoLink";
 import { sendAndConfirm } from "@/lib/chain";
-import { checkedInput, checkInputQuote } from "@/lib/checkout/payment";
+import { listedTokens, pressedSwap, quoteInput } from "@/lib/checkout/inputSwap";
 import { tokenVerdictsRead, UNREADABLE } from "@/lib/data/tokenVerdicts";
 import { formatCents, formatExact, formatShortfall, formatUsdc } from "@/lib/money";
 import { fitSeatQuote, seatTransaction } from "@/lib/packSplit/tokenSeat";
@@ -22,7 +22,7 @@ import {
   swapAndSeat,
   swapThenRip,
 } from "@/lib/tokenPay";
-import { quoteSwap, SWAP_RULES, type SwapQuote, SwapRefused, swapTransaction } from "@/lib/tokenSwap";
+import { quoteSwap, SWAP_RULES, type SwapQuote, SwapRefused } from "@/lib/tokenSwap";
 import { THRESHOLDS } from "@/lib/tokenVerdict";
 import type { AppWallet } from "@/lib/wallet/types";
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
@@ -545,11 +545,7 @@ export function useTokenPay(options: TokenPayOptions) {
           onlyMint,
         ),
       );
-      if (!onlyMint) return report;
-      const tokens = report.tokens.filter((t) => t.mint === onlyMint);
-      if (!tokens.length && (report.incomplete !== false || report.notListed !== 0))
-        throw new SwapRefused(UNREADABLE);
-      return { ...report, tokens };
+      return listedTokens(report, onlyMint);
     },
     [data, seat, onlyMint],
   );
@@ -599,12 +595,7 @@ export function useTokenPay(options: TokenPayOptions) {
                     { quote: (maxAccounts) => quoteSwap({ ...input, maxAccounts }) },
                   )
               : quoteSwap;
-        const quote = await quoteFor({
-          inputMint: mint,
-          spendable: BigInt(token.amount),
-          short: BigInt(state.report.short),
-          estimate: BigInt(token.spend ?? "0"),
-        });
+        const quote = await quoteFor(quoteInput(state.report, token));
         dispatch({ type: "quoted", mint, quote });
       } catch (e) {
         dispatch({ type: "refused", mint, words: e instanceof SwapRefused ? e.message : NO_QUOTE });
@@ -646,23 +637,13 @@ export function useTokenPay(options: TokenPayOptions) {
     const checkout = options.purpose === "pack" ? options.checkout : undefined;
     const then = options.purpose === "pack" ? options.rip : options.open;
     onStep("preparing");
-    let built: Awaited<ReturnType<typeof swapTransaction>>;
+    let built: Awaited<ReturnType<typeof pressedSwap>>;
     try {
-      let quote = state.quote;
-      if (checkout) {
-        await checkout.check(BigInt(state.report.due), BigInt(state.report.short));
-        const report = await balances(wallet);
-        const mint = state.token.mint;
-        const token = checkedInput(state.report, mint, report);
-        quote = await quoteSwap({
-          inputMint: mint,
-          spendable: BigInt(token.amount),
-          short: BigInt(report.short),
-          estimate: BigInt(token.spend ?? "0"),
-        });
-        checkInputQuote({ report: state.report, mint, quote: state.quote }, report, quote);
-      }
-      built = await swapTransaction(quote, wallet.address);
+      built = await pressedSwap(
+        state,
+        wallet.address,
+        checkout && { check: checkout.check, tokens: () => balances(wallet) },
+      );
     } catch (e) {
       if (opened.selection.signal.aborted) return;
       const words = e instanceof SwapRefused || (checkout && e instanceof Error) ? e.message : SWAP_FAILED;
