@@ -430,12 +430,15 @@ export function checkoutShelf(
               ? shortHint({ price: pack.price, balance: f.balance, starterRefusal: f.starterRefusal })
               : undefined,
       },
-      async check(due: bigint, short: bigint) {
+      /**
+       * The wallet's USDC that goes toward the Pack now, while the Pack is still the one pressed: none of it when it
+       * covers the price, as the token then pays for the whole Pack.
+       */
+      async check(due: bigint) {
         if (!active() || !id || id !== cache.id() || !pack || packTerms(pack).price !== due || sending)
           throw new Error(CHANGED);
         const { balance } = await prepare(due, "input");
-        if (short !== (balance >= due ? due : due - balance))
-          throw new Error("Your USDC balance changed. Review the payment options again.");
+        return balance >= due ? 0n : balance;
       },
       async send(signed: Uint8Array, height: bigint) {
         io.requireWallet();

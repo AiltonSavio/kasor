@@ -3,11 +3,12 @@ import { permanentRedirect } from "next/navigation";
 import { Suspense } from "react";
 import { MintPage } from "@/components/tokens/MintPage";
 import { TokenFindScreen } from "@/components/tokens/TokenScreens";
-import { HOME_TITLE, PRODUCT_LINE, PRODUCT_NAME } from "@/lib/brand";
+import { PRODUCT_LINE } from "@/lib/brand";
+import { HOME_PAGE_TITLE } from "@/lib/linkPreview";
 import { legacyMintPath } from "@/lib/routes";
 import { sharePreview } from "@/lib/sharePreview";
 
-const title = `${HOME_TITLE} · ${PRODUCT_NAME}`;
+const title = HOME_PAGE_TITLE;
 const description = `${PRODUCT_LINE} Find a Solana token and see which Packs you could open for it.`;
 export const metadata: Metadata = { title, description, ...sharePreview(title, description) };
 export const dynamic = "force-dynamic";

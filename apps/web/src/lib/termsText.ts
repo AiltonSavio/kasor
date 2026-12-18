@@ -83,7 +83,7 @@ export function mainnetTerms(
         ...(lending
           ? [`A fee of ${limits.feeBps / 100}% of the amount you borrow, charged when you borrow.`]
           : []),
-        "A swap pays its route's own fees.",
+        "A swap pays its route's own fees and the network's fee in SOL. Selling a Card for a token is a swap of its own, with its own fees.",
         ...(offered.perps ? [`${n.venue} charges its own trading fees on your trade.`] : []),
         "The amounts on screen when you approve are the ones that apply; if they are not what you expect, do not approve.",
       ],
@@ -174,11 +174,11 @@ export function riskGroups(n: TermsNames, offered: Offered): RiskGroup[] {
       },
       {
         title: "A token's price moves",
-        text: "Between the quote and the swap a token's price can move. A swap goes through only within 1% of its quote, spending up to 1% more of the token or receiving up to 1% less; if the price moves further, it does not go through.",
+        text: "Between the quote and the swap a token's price can move. The quote is taken again when you press, so the amounts your wallet asks you to approve can differ from the ones shown before; they are the ones that apply. A swap goes through only within 1% of that quote, spending up to 1% more of the token or receiving up to 1% less; if the price moves further, it does not go through.",
       },
       {
         title: "A swap can fail",
-        text: "If a swap fails, the sale still stands and you keep its USDC. You can swap it later or keep it.",
+        text: "If a swap fails, the sale still stands and you keep its USDC. You can swap it later or keep it. If a Pack's payment fails after the swap that was to pay for it, the swap's USDC stays in your wallet.",
       },
       {
         title: "A creator's page can change",

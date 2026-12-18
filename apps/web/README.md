@@ -252,10 +252,32 @@ on the next check. These requests contain no wallet or private quote.
 `swapsLive: false` ("Prices and swap routes are read from Solana mainnet. On devnet no sale is swapped."). The screens
 carry CoinGecko's lockup, as below.
 
+## Token link previews
+
+A token page link pasted into a chat previews as that token's page. The words come from `linkWords` in
+`src/lib/linkPreview.ts`, which also holds `pageTitle`, the one helper every page's title is built with
+(`<Page> | Kasor`; `test/page-titles.test.ts` fails on a page whose title is not set from it). A token page's tab
+is `<SYMBOL> <market cap> | Kasor`, the owner's page title in place of the ticker when set; the preview's title
+names the Pack and its price when the link carries `?pack=` and the page sells that Pack.
+
+The picture is `/tokens/<mint>/share-image?v=<page revision>&pack=<code>`
+(`src/server/tokenPack/sharePicture.tsx` reads, `src/components/SharePicture.tsx` draws): the token's logo and name
+beside the Pouch of the linked Pack, else the page's first Pack. A token with no name and no logo gets Kasor's mark
+in the logo's place. A picture drawn without something it should have had is sent `no-store`; a whole one is kept an
+hour. The old `/token-pack/<id>/opengraph-image` address serves the same picture. `/dev/share-picture?mint=&pack=`
+shows it at 1200x630 and 320x168.
+
+The picture's renderer cannot decode WebP, so `public/packs/share` holds a PNG copy of every Pouch. After changing a
+Pouch's art run `node scripts/share-pack-art.mjs` and commit the copies with `scripts/share-pack-art.json`;
+`test/share-pack-art.test.ts` fails until then.
+
+Chat apps keep a preview. Telegram reads a link again when it is sent to `@WebpageBot`. Discord and X have no
+refresh: a link with a new query string gets a new preview.
+
 ## Rip with a token you hold (ticket 112, mainnet only)
 
 A Player whose USDC is short of a Pack's price still sees **Rip · $25** (Ailton, 2026-12-02: the button always says Rip), with
-"$12.80 USDC · any token you hold pays the rest" under it; Rip then opens the sheet (the gap as one figure, the tokens as picker rows with CoinGecko's picture of each, then the quote as a receipt). On devnet the button says
+"$12.80 USDC · any token you hold pays the rest" under it; Rip then opens the sheet (the gap as one figure, the tokens as picker rows with CoinGecko's picture of each, then the quote as a receipt). Under the quote's three rows a Pack's sheet says "Two approvals: the swap, then the Pack.", and "Extra USDC from the swap stays in your wallet." only when the swap returns extra, an exact-in sale (Ailton, 2026-12-18); fees, slippage and what follows Reveal are on the Risks page (`src/lib/termsText.ts`). On devnet the button says
 "Need $X more" as before: devnet USDC has no market. The token page's Rip follows the same rule (`ripAction`), and also says
 "Need $X more" on mainnet for a USDC destination, where there is no token to pay with. A short Rip opens no checkout. The sheet (`components/TokenPaySheet.tsx`) reads the verdicts above in
 the browser language's currency (`playerCurrency`), lists the tokens with "can pay" first and quotes a pick through Jupiter's
@@ -275,8 +297,22 @@ held. A swap that fails, expires or is declined pays nothing (`swapThenRip` in `
 confirmation is lost may have landed, so no payment follows and the Player is told to check their USDC. If the swap lands
 and the Pack payment does not, the USDC stays in the wallet and Rip pays with it.
 
-Payment fixtures at `/dev/screens/token-pay-<state>` (`loading`, `no-funds`, `short-usdc`, `list`, `refused`,
-`none`, `quoting`, `quote`, `thin`, `approving`, `failed`, `unknown`, `error`), from `test/fixtures/token-pay.ts`.
+**The swap's quote is not held** (Ailton, 2026-12-18: "it should just go with the new quote"). On the token page the
+press takes a fresh quote and goes to the wallet on it whenever it is sound on its own: the token can still pay
+(`payableInput`), the quote covers the gap and the wallet holds what it spends (`freshQuoteStep`, both in
+`src/lib/checkout/payment.ts`), inside the 1% slippage and 5% impact limits `quoteSwap` sets. It is never compared
+for equality with the quote the sheet showed: a small token's price moves between the two almost every time, and
+the wallet shows the final amounts. The gap is the Pack's price less the USDC that goes toward it at the press (the
+shelf's `check` answers that USDC), so USDC that moved is covered by the fresh quote too. Once the wallet has
+signed, the swap is sent only while that USDC and the least the swap pays still cover the price
+(`checkSwapCovers`). One guard: a fresh quote that spends over 3% more of the token than the sheet showed, or at a
+price over 3% worse (`SPEND_REVIEW_PCT`), replaces the sheet's amounts and waits for one more press. A fresh quote
+that is not sound puts the reason beside the token (how much more the swap needs, when the wallet holds too
+little) with **Try again** and the other tokens. `test/token-checkout-payment.test.ts` fails when a condition in
+`src` compares two quotes' `spendMax`, `receiveMin` or `impact` for equality.
+
+Payment fixtures at `/dev/screens/token-pay-<state>` (`loading`, `no-funds`, `short-usdc`, `list`, `refused`, `short`,
+`none`, `quoting`, `quote`, `moved`, `thin`, `approving`, `failed`, `unknown`, `error`), from `test/fixtures/token-pay.ts`.
 
 ## Repay with a token you hold (ticket 113, mainnet only)
 
