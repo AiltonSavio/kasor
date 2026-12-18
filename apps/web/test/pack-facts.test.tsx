@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PackFacts } from "../src/components/PackFacts";
 import { ShownOffers } from "../src/components/PageOffers";
+import { WhatsInside } from "../src/components/WhatsInside";
 import { candidates, formatPrice, parseMachines } from "../src/lib/packs";
 import machines from "./fixtures/pack-core-machines-devnet.json";
 
@@ -27,6 +28,12 @@ describe("a pack's facts line", () => {
     const top = `Top pull up to ${formatPrice(250_000)}`;
     expect(text(renderToStaticMarkup(<PackFacts pack={op2500} />))).toBe(top);
     expect(text(renderToStaticMarkup(<PackFacts pack={{ ...op2500, buybackPct: 0 }} sellBack />))).toBe(top);
+  });
+
+  it("the rarest tier's tile ends at the same round top pull as the line", () => {
+    const tiles = text(renderToStaticMarkup(<WhatsInside pack={op2500} />));
+    expect(tiles).toContain(`to ${formatPrice(250_000)}`);
+    expect(tiles).not.toContain(formatPrice(250_001));
   });
 
   it("has no (i) when every pull can be borrowed against", () => {
