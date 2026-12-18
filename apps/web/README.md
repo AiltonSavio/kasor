@@ -275,7 +275,12 @@ held. A swap that fails, expires or is declined pays nothing (`swapThenRip` in `
 confirmation is lost may have landed, so no payment follows and the Player is told to check their USDC. If the swap lands
 and the Pack payment does not, the USDC stays in the wallet and Rip pays with it.
 
-One approval is built underneath and no screen uses it yet: the sheet still takes two. `composePackPayment`
+One approval is built and switched off: until it is proven with a real Pack on mainnet, only a browser with
+`localStorage["kasor:one-approval"] = "1"` is offered it, on the token page's shelf (an App's checkout window keeps two).
+There the sheet decides when it shows a quote (`fitPackSwap`, `src/lib/packOneApproval.ts`): the swap is measured, route
+caps 40, 30 then 24, beside a payment of the vault's shape, before any Pack is reserved. A swap that fits says "One
+approval" and Rip pays with the composed transaction; one that fits at no cap keeps the unrestricted quote and says
+"Two approvals". A route that stops fitting between the quote and the press sends her back to pick again. `composePackPayment`
 (`src/lib/composedPayment.ts`) builds one transaction the Player alone signs and pays the fee of: a swap's instructions,
 then the Pack's memo and transfer exactly as the vault issued them. It lands whole or not at all, so a swap that fails pays
 nothing and a payment that fails undoes the swap; past Solana's size limit it throws `TransactionTooLarge` and the caller

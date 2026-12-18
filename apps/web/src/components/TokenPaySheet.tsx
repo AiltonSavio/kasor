@@ -13,16 +13,20 @@ import {
   payableInput,
 } from "@/lib/checkout/payment";
 import type { RipAttempt } from "@/lib/checkoutRun/ripAttempt";
+import { USDC_MINT } from "@/lib/config";
 import { tokenVerdictsRead, UNREADABLE } from "@/lib/data/tokenVerdicts";
 import { formatCents, formatShortfall, formatUsdc } from "@/lib/money";
+import { type Compose, composer, fitPackSwap } from "@/lib/packOneApproval";
 import { fitSeatQuote, seatTransaction } from "@/lib/packSplit/tokenSeat";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import { tokenFigure } from "@/lib/tokenAmount";
 import {
   DECLINED_SWAP,
   INITIAL_SHEET,
+  PACK_NOT_PAID,
   PRICE_MOVED,
   type Refusal,
+  ROUTE_CHANGED,
   SEAT_OPEN_UNKNOWN,
   SHEET_WAIT,
   type SheetState,
@@ -78,6 +82,13 @@ const PHASE_WORDS: Record<Purpose, Record<SwapPhase, string>> = {
     approving: "Approve the swap in your wallet. The seat is the second approval.",
     confirming: "Swapping into USDC. The seat comes next.",
   },
+};
+/** A Pack whose swap and payment share one transaction. */
+const SINGLE_WORDS = {
+  approvals: "One approval: the swap and the Pack go together. If either fails, neither happens.",
+  preparing: "Preparing the swap and the Pack.",
+  approving: "Approve in your wallet: the swap and the Pack go together.",
+  confirming: "Swapping and paying for the Pack.",
 };
 const NO_QUOTE = "No swap quote can be read right now. Try again in a moment.";
 /** Why a token cannot pay right now, with what the swap needs of it when the wallet holds too little. */
@@ -445,6 +456,7 @@ function SheetBody({
     case "swapping": {
       const { token, quote, report } = state;
       const swapping = state.step === "swapping";
+      const single = purpose === "pack" && !!state.single;
       return (
         <>
           <div className="tp-spend">
@@ -486,8 +498,10 @@ function SheetBody({
               : state.step === "quote" && state.note
                 ? state.note
                 : swapping
-                  ? PHASE_WORDS[purpose][state.phase]
-                  : WORDS[purpose].approvals}
+                  ? (single ? SINGLE_WORDS : PHASE_WORDS[purpose])[state.phase]
+                  : single
+                    ? SINGLE_WORDS.approvals
+                    : WORDS[purpose].approvals}
           </QuoteNotes>
           <div className="actions tp-actions">
             {payable ? (
@@ -558,7 +572,10 @@ type TokenPayOptions =
       purpose: "pack";
       attempt?: RipAttempt;
       wallet: AppWallet | undefined;
-      rip: () => Promise<boolean>;
+      /** Given `compose`, the Pack is paid by the one transaction it builds: the swap in front of the Pack's payment. */
+      rip: (compose?: Compose) => Promise<boolean>;
+      /** Offer one approval where the swap fits beside the Pack's payment. */
+      oneApproval?: boolean;
       swaps?: boolean;
       /**
        * A checkout's own guards: `check` throws unless the Pack is still the one pressed, at its price, and the
@@ -677,13 +694,18 @@ export function useTokenPay(options: TokenPayOptions) {
                     { quote: (maxAccounts) => quoteSwap({ ...input, maxAccounts }) },
                   )
               : quoteSwap;
-        const quote = await quoteFor({
+        const input = {
           inputMint: mint,
           spendable: BigInt(token.amount),
           short: BigInt(state.report.short),
           estimate: BigInt(token.spend ?? "0"),
-        });
-        dispatch({ type: "quoted", mint, quote });
+        };
+        if (options.purpose === "pack" && options.oneApproval && wallet) {
+          const pack = { player: address(wallet.address), mint: USDC_MINT, price: BigInt(state.report.due) };
+          const fit = await fitPackSwap(pack, (maxAccounts) => quoteSwap({ ...input, maxAccounts }));
+          return dispatch({ type: "quoted", mint, ...fit });
+        }
+        dispatch({ type: "quoted", mint, quote: await quoteFor(input) });
       } catch (e) {
         dispatch({ type: "refused", mint, ...refusalOf(e) });
       }
@@ -729,9 +751,13 @@ export function useTokenPay(options: TokenPayOptions) {
     let swap: Swap & { receiveMin?: bigint };
     /** The wallet's tokens as read at this press: a refusal is told against them, not against what the sheet showed. */
     let read: VerdictsReport | undefined;
+    const single = options.purpose === "pack" && !!state.single;
     const prepare = async (): Promise<
-      { step: "wallet"; swap: typeof swap } | { step: "review"; token: TokenVerdict; quote: SwapQuote }
+      | { step: "wallet"; swap: typeof swap }
+      | { step: "single"; quote: SwapQuote }
+      | { step: "review"; token: TokenVerdict; quote: SwapQuote; single: boolean }
     > => {
+      if (!checkout && single) return { step: "single", quote: state.quote };
       if (!checkout) return { step: "wallet", swap: await swapTransaction(state.quote, wallet.address) };
       // The gap is the Pack's price less the USDC held now, whatever the sheet showed.
       const need = due - (await checkout.check(due));
@@ -740,14 +766,23 @@ export function useTokenPay(options: TokenPayOptions) {
       const sizedFor = BigInt(read.short);
       if (sizedFor <= 0n) throw new Error(BALANCE_CHANGED);
       const held = BigInt(token.amount);
-      const quote = await quoteSwap({
+      const input = {
         inputMint: token.mint,
         spendable: held,
         short: need,
         estimate: (BigInt(token.spend ?? "0") * need) / sizedFor,
-      });
+      };
+      let quote: SwapQuote;
+      if (single) {
+        const pack = { player: address(wallet.address), mint: USDC_MINT, price: due };
+        const fit = await fitPackSwap(pack, (maxAccounts) => quoteSwap({ ...input, maxAccounts }));
+        // The sheet said one approval: a route that no longer fits is picked again, and then says two.
+        if (!fit.single) throw new SwapRefused(ROUTE_CHANGED);
+        quote = fit.quote;
+      } else quote = await quoteSwap(input);
       if (freshQuoteStep(state.quote, quote, { need, held }) === "review")
-        return { step: "review", token, quote };
+        return { step: "review", token, quote, single };
+      if (single) return { step: "single", quote };
       const built = await swapTransaction(quote, wallet.address);
       return { step: "wallet", swap: { ...built, receiveMin: quote.receiveMin } };
     };
@@ -761,7 +796,27 @@ export function useTokenPay(options: TokenPayOptions) {
           report: read ?? state.report,
           token: prepared.token,
           quote: prepared.quote,
+          single: prepared.single,
         });
+      if (prepared.step === "single") {
+        if (options.purpose !== "pack") return;
+        if (attempt && !attempt.approve()) return;
+        const compose = composer(prepared.quote, address(wallet.address));
+        // The Pack is reserved first; the wallet is asked once the transaction is built around its payment.
+        const bought = await options.rip(async (issued) => {
+          const bytes = await compose(issued);
+          onStep("approving");
+          return bytes;
+        });
+        attempt?.finish();
+        if (attempt) attempt.close();
+        else setOpen(false);
+        // A payment that did not go through is told by the page it was pressed on, as a Pack paid with USDC is.
+        return dispatch({
+          type: "outcome",
+          outcome: bought ? { kind: "swapped", signature: "" } : { kind: "failed", words: PACK_NOT_PAID },
+        });
+      }
       swap = prepared.swap;
     } catch (e) {
       if (attempt?.cancelled) return;

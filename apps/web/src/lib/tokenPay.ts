@@ -11,6 +11,10 @@ export const SWAP_FAILED =
 export const SWAP_UNKNOWN =
   "We could not confirm the swap yet. No pack was bought. Check your USDC before trying again.";
 
+export const PACK_NOT_PAID =
+  "The payment did not go through. Nothing was paid and your tokens are still in your wallet.";
+export const ROUTE_CHANGED = "Its swap no longer fits one approval. Pick it again.";
+
 export const SWAP_SLOW = "The swap could not be prepared in time. Nothing was paid. Try again.";
 
 /**
@@ -122,6 +126,8 @@ export type SheetState =
       quote: SwapQuote;
       note?: string;
       moved?: boolean;
+      /** The swap and the Pack's payment share one transaction: one approval. */
+      single?: boolean;
     }
   | {
       step: "swapping";
@@ -129,6 +135,7 @@ export type SheetState =
       token: TokenVerdict;
       quote: SwapQuote;
       phase: SwapPhase;
+      single?: boolean;
     }
   | { step: "failed"; report: VerdictsReport; token: TokenVerdict; words: string }
   | { step: "unknown"; words: string }
@@ -143,11 +150,11 @@ export type SheetEvent =
   | { type: "loaded"; report: VerdictsReport; pageToken?: string }
   | { type: "unreadable"; words: string }
   | { type: "pick"; mint: string }
-  | { type: "quoted"; mint: string; quote: SwapQuote }
+  | { type: "quoted"; mint: string; quote: SwapQuote; single?: boolean }
   /** `report` is the wallet as it was read at the press, when the refusal came from there. */
   | ({ type: "refused"; report?: VerdictsReport } & Refusal)
   /** The quote taken at the press spends much more than the one shown: its amounts replace the shown ones. */
-  | { type: "requoted"; report: VerdictsReport; token: TokenVerdict; quote: SwapQuote }
+  | { type: "requoted"; report: VerdictsReport; token: TokenVerdict; quote: SwapQuote; single?: boolean }
   | { type: "back" }
   | { type: "step"; step: SwapPhase }
   | { type: "outcome"; outcome: SwapOutcome };
@@ -185,7 +192,13 @@ export function sheetReduce(state: SheetState, event: SheetEvent): SheetState {
     }
     case "quoted":
       return state.step === "quoting" && state.token.mint === event.mint
-        ? { step: "quote", report: state.report, token: state.token, quote: event.quote }
+        ? {
+            step: "quote",
+            report: state.report,
+            token: state.token,
+            quote: event.quote,
+            single: event.single,
+          }
         : state;
     case "refused":
       return (state.step === "quoting" || state.step === "swapping") && state.token.mint === event.mint
@@ -197,7 +210,14 @@ export function sheetReduce(state: SheetState, event: SheetEvent): SheetState {
         : state;
     case "requoted":
       return state.step === "swapping" && state.token.mint === event.token.mint
-        ? { step: "quote", report: event.report, token: event.token, quote: event.quote, moved: true }
+        ? {
+            step: "quote",
+            report: event.report,
+            token: event.token,
+            quote: event.quote,
+            moved: true,
+            single: event.single,
+          }
         : state;
     case "back":
       return state.step === "quote" || state.step === "quoting" || state.step === "failed"
@@ -211,6 +231,7 @@ export function sheetReduce(state: SheetState, event: SheetEvent): SheetState {
           token: state.token,
           quote: state.quote,
           phase: event.step,
+          single: state.single,
         };
       return state;
     case "outcome": {
@@ -225,6 +246,7 @@ export function sheetReduce(state: SheetState, event: SheetEvent): SheetState {
           token: state.token,
           quote: state.quote,
           note: DECLINED_SWAP,
+          single: state.single,
         };
       return { step: "failed", report: state.report, token: state.token, words: outcome.words };
     }

@@ -65,6 +65,17 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
     expect(text(render(STATES.quote))).toContain("Two approvals: the swap, then the Pack.");
   });
 
+  it("says one approval, and never two, when the swap and the Pack share one transaction", () => {
+    const t = text(render({ ...STATES.quote, single: true } as SheetState));
+    expect(t).toContain("One approval: the swap and the Pack go together. If either fails, neither happens.");
+    expect(t).not.toContain("Two approvals");
+    const approving = text(
+      render({ ...STATES.quote, step: "swapping", phase: "approving", single: true } as SheetState),
+    );
+    expect(approving).toContain("Approve in your wallet: the swap and the Pack go together.");
+    expect(approving).not.toContain("second approval");
+  });
+
   // Ailton, 2026-12-18: "there's toooo much text in here". Fees, slippage and what follows Reveal are on Risks.
   // His pick, B: the USDC line shows only when the swap returns extra (an exact-in sale).
   it.each(["quote", "thin"])("says at most two short lines under the three rows: %s", (name) => {
