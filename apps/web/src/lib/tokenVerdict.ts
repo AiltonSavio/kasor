@@ -11,8 +11,8 @@ export type Market = {
   /** CoinGecko lists it as a coin (`coingecko_coin_id`), not only as a token in a pool. */
   listed?: boolean;
   reserveUsd: number;
-  /** The reserve of the largest pool CoinGecko lists for it, in dollars: what a sale of it moves. */
-  poolUsd?: number;
+  /** The reserve of the top pool CoinGecko lists for it, in dollars. Its most traded pool, not always its largest. */
+  topPoolUsd?: number;
   image?: string;
   /** The mint's decimals, as CoinGecko lists them. */
   decimals?: number;
@@ -144,12 +144,14 @@ export function verdictFor(input: VerdictInput): Verdict {
   if (valueUsd < needUsd)
     return refuse(`Worth ${money(valueUsd)}. Covering the gap takes about ${money(needUsd)}.`);
   // An established token's top pool says nothing about it: new pools claiming billions pair with SOL every hour.
-  const poolUsd = isEstablished(input.mint) ? undefined : market.poolUsd;
-  const depthUsd = poolUsd ?? market.reserveUsd;
+  const topPoolUsd = isEstablished(input.mint) ? 0 : (market.topPoolUsd ?? 0);
+  // CoinGecko's two figures disagree and neither is the pool a route will use, so the larger one is taken: this only
+  // sorts the list, and Jupiter's measure of the real route refuses at the quote.
+  const depthUsd = Math.max(topPoolUsd, market.reserveUsd);
   const impact = priceImpact(gapUsd, depthUsd);
   const costUsd = gapUsd * (1 + impact);
   const spend = BigInt(Math.ceil((costUsd / market.priceUsd) * 10 ** input.decimals));
-  const moves = `${poolUsd === undefined ? "Its market" : "Its largest pool"} holds ${money(depthUsd)}. Selling about ${money(costUsd)} of it would move the price ${(impact * 100).toFixed(1)}%`;
+  const moves = `Its market holds ${money(depthUsd)}. Selling about ${money(costUsd)} of it would move the price ${(impact * 100).toFixed(1)}%`;
   if (impact > THRESHOLDS.maxImpact) return refuse(`${moves}: too much to pay with.`);
   if (impact > THRESHOLDS.thinImpact)
     return { kind: "thin-market", reason: `${moves}.`, valueUsd, costUsd, spend };

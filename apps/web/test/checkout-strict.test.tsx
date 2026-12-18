@@ -55,7 +55,7 @@ function Shelf({ f }: { f: ReturnType<typeof shelfPorts> }) {
       <button
         type="button"
         onClick={async () => {
-          await shelf.check(25000000n, 12200000n);
+          await shelf.check(25000000n);
           f.log.push("sign input");
           await shelf.send(Uint8Array.of(1), 42n);
           f.facts.balance = 25000000n;

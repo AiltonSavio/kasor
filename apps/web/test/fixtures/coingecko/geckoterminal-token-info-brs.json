@@ -1,6 +1,6 @@
 {
  "url": "https://api.geckoterminal.com/api/v2/networks/solana/tokens/BRSxQRUaGswjLs7ewcH7uXj3r7SgmfKSSLLXyCKHZtUo/info",
- "recordedAt": "2026-12-18T17:14:25.718Z",
+ "recordedAt": "2026-12-18T18:27:32.334Z",
  "status": 200,
  "headers": {
   "content-type": "application/json; charset=utf-8"
@@ -33,9 +33,9 @@
     "telegram_handle": null,
     "twitter_handle": "norafinancexyz",
     "description": "BRS (Brazilian Real Stablecoin) is a stablecoin developed by Nora Finance to represent Brazilian real-denominated value on blockchain networks. It targets a one-to-one relationship with the Brazilian real and is designed for payments, settlement and decentralized finance applications. Nora coordinates the infrastructure, while approved partners participate in primary issuance and redemption. The project connects Brazilian financial flows with programmable assets that businesses and developers can integrate into their products.",
-    "gt_score": 44.31168831168832,
+    "gt_score": 36.0,
     "gt_score_details": {
-     "pool": 22.857,
+     "pool": 0.0,
      "transaction": 16.0,
      "creation": 100.0,
      "info": 100.0,
@@ -47,12 +47,12 @@
     "holders": {
      "count": 166,
      "distribution_percentage": {
-      "top_10": "99.0223",
-      "11_20": "0.6023",
-      "21_40": "0.2667",
-      "rest": "0.1087"
+      "top_10": "99.0955",
+      "11_20": "0.5241",
+      "21_40": "0.2782",
+      "rest": "0.1022"
      },
-     "last_updated": "2026-12-18T17:09:00Z"
+     "last_updated": "2026-12-18T18:16:01Z"
     },
     "mint_authority": null,
     "freeze_authority": null,

@@ -8,7 +8,6 @@ import { flushSync } from "react-dom";
 import { shortAddress } from "@/lib/accountMenu";
 import { hexToRgb } from "@/lib/carousel";
 import { type RipPayments, ripPayments } from "@/lib/checkoutRun/ripAttempt";
-import { NETWORK } from "@/lib/config";
 import { usePublicPage } from "@/lib/data/community";
 import { usePackList } from "@/lib/data/packs";
 import { canRetryTokenRead, logoAccentRead, mintIdentityRead, TokenReadError } from "@/lib/data/tokenPacks";
@@ -24,8 +23,6 @@ import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenNames } from "@/lib/tokenPack/token";
 import { packPrices } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
-import { ExplorerLink } from "../ExplorerLink";
-import { InPlace } from "../InPlace";
 import { PackArt } from "../PackArt";
 import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
@@ -45,6 +42,7 @@ import { VaultStage } from "../VaultStage";
 import { WhatsInside } from "../WhatsInside";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 import { PageVisit, TokenLinks } from "./CommunityPage";
+import { RecoveryBlock, WalletRecovery } from "./ShelfRecovery";
 import { ShareToken } from "./TokenPacksView";
 import { useTokenCheckout } from "./useTokenCheckout";
 import "./mint-store.css";
@@ -285,6 +283,7 @@ function TokenUnavailable({
   return (
     <>
       {token && <MintHeader token={token} />}
+      <WalletRecovery />
       <section className="mint-unavailable" data-reason={unknown ? "unknown" : "unpriced"} aria-live="polite">
         <span className="mint-unavailable-mark">
           {unknown ? (
@@ -393,7 +392,6 @@ function Shelf({
     mintPath(mint, code, { entrance, source, session: session ?? undefined, details: showDetails });
   const choose = (code?: string) => window.history.replaceState(null, "", path(code));
   const open = (code: string) => path(code, null, true);
-  const recovery = checkout.recovery;
   const rows = !details && (page?.draft.layout === "Compare" || page?.draft.layout === "Gallery");
   const rip = (
     <>
@@ -417,32 +415,14 @@ function Shelf({
       )}
     </>
   );
-  const recoveryBlock = recovery && (
-    <section className="shelf-recovery" aria-label="Pack checkout">
-      <strong>
-        {recovery.name}
-        {recovery.price && ` · ${recovery.price}`}
-      </strong>
-      {recovery.refund ? (
-        <p role="status">{recovery.text}</p>
-      ) : (
-        <InPlace because="disabled" kind="warning">
-          {recovery.text}
-        </InPlace>
-      )}
-      <ExplorerLink
-        signature={recovery.signature}
-        network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-        what={recovery.refund ? "refund" : "payment"}
-      />
-      {recovery.check && <Button onClick={recovery.check}>Check Pack</Button>}
-    </section>
-  );
+  const recoveryBlock = checkout.recoveries.map((recovery) => (
+    <RecoveryBlock key={recovery.signature ?? recovery.name} recovery={recovery} />
+  ));
   return (
     <>
       {checkout.tokenPaySheet}
       {!header && recoveryBlock}
-      {checkout.notice && checkout.notice !== recovery?.text && (
+      {checkout.notice && !checkout.recoveries.some((recovery) => recovery.text === checkout.notice) && (
         <p className="tk-problem" role="alert">
           {checkout.notice}
         </p>
@@ -477,7 +457,7 @@ function Shelf({
           <>
             {missing && !checkingMissing && <ToastOf words={MISSING_PACK} kind="warning" />}
             <TokenShelf
-              blocked={checkout.paymentBlocked}
+              blocked={checkout.blockedFor}
               missingChoice={!!missing}
               key={`${page?.id}.${page?.revision}`}
               layout={pageLayout(page?.draft.layout)}
@@ -550,7 +530,8 @@ export function StudioPage({ token, page, packs }: { token: TokenNames; page: Pu
 
 type ShelfProps = {
   layout: Layout;
-  blocked?: boolean;
+  /** A payment of this wallet stops a Rip for this Pack. */
+  blocked?: (code: string) => boolean;
   missingChoice?: boolean;
   busy?: boolean;
   header?: ReactNode;
@@ -722,7 +703,7 @@ function RowRip({ item, props }: { item: Pack; props: LayoutProps }) {
           sweep
           className="rip"
           aria-label={`${label} · ${item.name}`}
-          disabled={!selectNow || props.blocked || busy || (!!action?.note && !action.offer)}
+          disabled={!selectNow || props.blocked?.(item.code) || busy || (!!action?.note && !action.offer)}
           onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
             const tile = event.currentTarget.closest<HTMLElement>("[data-choice]");
             if (!selectNow?.(item.code) || tile?.dataset.choice !== item.code) return;

@@ -84,7 +84,7 @@ are priced (`notRead` counts the rest). The page shows at most 30 rows and leave
 unless its page is published (`MY_TOKENS_LIMITS` and `myTokens` in `src/lib/tokenPack/held.ts`): a published page first, then
 the most dollars held, a token with no price last. Nothing is signed: a balance is public.
 
-CoinGecko supplies every number: each token's price, liquidity and largest pool (`/onchain/networks/solana/tokens/multi`
+CoinGecko supplies every number: each token's price, liquidity and top pool (`/onchain/networks/solana/tokens/multi`
 with its top pools, 30 a request) and USDC's price in the Player's currency (`/simple/price`). A payment reads nothing
 else about a token. The server
 holds the keys and the browser never sees them:
@@ -107,7 +107,7 @@ The rules, in order (`src/lib/tokenVerdict.ts`, `THRESHOLDS`); the first that fa
 | CoinGecko has a priced market for it | can't pay: "No market trades it." |
 | The Player's account for it is not frozen | can't pay |
 | Worth the gap and 3% more (the swap's 1% slip limit, its fees, the price moving before approval); SOL keeps 0.02 for fees | can't pay |
-| Selling the gap moves the price at most 5%, estimated against its largest listed pool as a constant-product pool (`gap / (reserve / 2 + gap)`; a token with no pool listed, against all its liquidity) | can't pay |
+| Selling the gap moves the price at most 5%, estimated as a constant-product pool (`gap / (depth / 2 + gap)`) against the larger of CoinGecko's two figures, the token's whole liquidity and its top pool (SOL and USDT: whole liquidity only). CoinGecko's top pool is the most traded, not the largest, and the figures move fast, so this only sorts the list: Jupiter's measure of the real route decides at the quote | can't pay |
 | ... and at most 1% | thin market |
 | Otherwise | can pay |
 
@@ -277,7 +277,7 @@ refresh: a link with a new query string gets a new preview.
 ## Rip with a token you hold (ticket 112, mainnet only)
 
 A Player whose USDC is short of a Pack's price still sees **Rip · $25** (Ailton, 2026-12-02: the button always says Rip), with
-"$12.80 USDC · any token you hold pays the rest" under it; Rip then opens the sheet (the gap as one figure, the tokens as picker rows with CoinGecko's picture of each, then the quote as a receipt). On devnet the button says
+"$12.80 USDC · any token you hold pays the rest" under it; Rip then opens the sheet (the gap as one figure, the tokens as picker rows with CoinGecko's picture of each, then the quote as a receipt). Under the quote's three rows a Pack's sheet says "Two approvals: the swap, then the Pack.", and "Extra USDC from the swap stays in your wallet." only when the swap returns extra, an exact-in sale (Ailton, 2026-12-18); fees, slippage and what follows Reveal are on the Risks page (`src/lib/termsText.ts`). On devnet the button says
 "Need $X more" as before: devnet USDC has no market. The token page's Rip follows the same rule (`ripAction`), and also says
 "Need $X more" on mainnet for a USDC destination, where there is no token to pay with. A short Rip opens no checkout. The sheet (`components/TokenPaySheet.tsx`) reads the verdicts above in
 the browser language's currency (`playerCurrency`), lists the tokens with "can pay" first and quotes a pick through Jupiter's
@@ -306,6 +306,20 @@ What a payment is held to, on the token page and in an App's checkout window ali
   the price, the stock or the wallet changed, neither the swap nor the Pack payment it signed is sent, and the buyer is
   told. Odds and contents are not held (Ailton, 2026-12-17): the page shows them as they are now and no payment is
   stopped to ask about them. The purchase server's price check is as before.
+- **The swap's quote is not held** (Ailton, 2026-12-18: "it should just go with the new quote"). The press takes a
+  fresh quote and goes to the wallet on it whenever it is sound on its own: the token can still pay (`payableInput`),
+  the quote covers the gap and the wallet holds what it spends (`freshQuoteStep`, both in
+  `src/lib/checkout/payment.ts`), inside the 1% slippage and 5% impact limits `quoteSwap` sets. It is never compared
+  for equality with the quote the sheet showed: a small token's price moves between the two almost every time, and
+  the wallet shows the final amounts. The gap is the Pack's price less the USDC held at the press (the checkout's
+  `check` answers that USDC), so USDC that moved is covered by the fresh quote too; only USDC that now pays for the
+  Pack alone stops the swap. Once the wallet has signed, the swap is sent only while the USDC held and the least it
+  pays still cover the price (`checkSwapCovers`).
+  One guard: a fresh quote that spends over 3% more of the token than the sheet showed, or at a price over 3% worse
+  (`SPEND_REVIEW_PCT`), replaces the sheet's amounts and waits for one more press. A fresh quote that is not sound
+  puts the reason beside the token (how much more the swap needs, when the wallet holds too little) with
+  **Try again** and the other tokens; the payment attempt stays open. `test/token-checkout-payment.test.ts` fails
+  when a condition in `src` compares two quotes' `spendMax`, `receiveMin` or `impact` for equality.
 - **One swap at a time.** Both surfaces record a swap's signature before sending it, under its checkout
   (`inputPayment`) and under its wallet (`walletSwap`), so neither a reload nor a second tab or checkout offers another
   swap until the chain says how the first ended. A swap that failed or was declined
@@ -321,8 +335,8 @@ What a payment is held to, on the token page and in an App's checkout window ali
   reads before a wallet is asked end too (`PREPARE_WAIT`, 30 seconds): a Pack list or balance request that never
   answers is dropped, and Rip can be pressed again.
 
-Payment fixtures at `/dev/screens/token-pay-<state>` (`loading`, `no-funds`, `short-usdc`, `list`, `refused`,
-`none`, `quoting`, `quote`, `thin`, `approving`, `failed`, `unknown`, `error`), from `test/fixtures/token-pay.ts`.
+Payment fixtures at `/dev/screens/token-pay-<state>` (`loading`, `no-funds`, `short-usdc`, `list`, `refused`, `short`,
+`none`, `quoting`, `quote`, `moved`, `thin`, `approving`, `failed`, `unknown`, `error`), from `test/fixtures/token-pay.ts`.
 
 ## Repay with a token you hold (ticket 113, mainnet only)
 
@@ -538,8 +552,10 @@ Alerts: `server-setup.sh <site> --alerts` installs a follower of the site's jour
 ([kasor-alert.py](../../scripts/deploy/kasor-alert.py)) from the stage's `alert.env`, two lines:
 `ALERT_TELEGRAM_TOKEN` and `ALERT_TELEGRAM_CHAT`. It sends the operator one Telegram message when the origin logs
 `checkout-settlement-unverified` (a sale or swap that landed but could not be confirmed: the buyer was told it is
-being checked by hand), once for each session and signature, and when a `kasor-*` unit of the site fails, at most
-every ten minutes for one unit. An alert that cannot be sent stays owed and is tried again, and after a restart the
+being checked by hand), once for each session and signature; when a paid Pack was not opened in time (`paid-overdue`:
+its wallet may buy other Packs again, and that Pack stays held until its refund is recorded) or was written off with no
+Card and no refund on record (`released-unresolved`), once for each purchase; and when a `kasor-*` unit of the site
+fails, at most every ten minutes for one unit. An alert that cannot be sent stays owed and is tried again, and after a restart the
 follower reads on from the last line it wrote down. Setup sends a test message with the new settings before they
 replace the ones in use, and `--check` asks Telegram for the chat with the installed settings.
 Stop the new service and reconcile all activity first if activation began. The script requires a

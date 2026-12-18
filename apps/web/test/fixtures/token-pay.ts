@@ -75,6 +75,8 @@ export const STATES: Record<string, SheetState> = {
   approving: { step: "swapping", report, token: sol, quote: exactOut, phase: "approving" },
   confirming: { step: "swapping", report, token: sol, quote: exactOut, phase: "confirming" },
   declined: { step: "quote", report, token: sol, quote: exactOut, note: "You declined in your wallet. Nothing was paid." },
+  // The price moved before the press: the fresh quote spends over 3% more, so its amounts are shown for one more press.
+  moved: { step: "quote", report, token: sol, quote: { ...exactOut, spendMax: 180_000_000n }, moved: true },
   failed: { step: "failed", report, token: sol, words: SWAP_FAILED },
   unknown: { step: "unknown", words: SWAP_UNKNOWN },
   none: { step: "list", report: { ...report, tokens: cantPay } },
@@ -82,6 +84,12 @@ export const STATES: Record<string, SheetState> = {
     step: "list",
     report,
     refused: { mint: "SOL-mint", words: "No swap route can sell it for USDC right now." },
+  },
+  // The fresh quote at the press spends more SOL than Ben holds now.
+  short: {
+    step: "list",
+    report,
+    refused: { mint: "SOL-mint", words: "You don't hold enough of it to cover the gap.", needed: 600_000_000n },
   },
 };
 
@@ -98,7 +106,7 @@ const seatReport: VerdictsReport = {
       ...report.tokens[1],
       spend: "103200000",
       cost: "$6.45",
-      reason: "Its largest pool holds $900.00. Selling about $6.45 of it would move the price 1.4%.",
+      reason: "Its market holds $900.00. Selling about $6.45 of it would move the price 1.4%.",
     },
     report.tokens[2],
   ] as TokenVerdict[],
@@ -127,7 +135,7 @@ export const SEAT_STATES: Record<string, SheetState> = {
         {
           ...seatTroll,
           verdict: "cant-pay",
-          reason: "Its largest pool holds $200.00. Selling about $6.74 of it would move the price 6.0%: too much to pay with.",
+          reason: "Its market holds $200.00. Selling about $6.74 of it would move the price 6.0%: too much to pay with.",
         },
         report.tokens[2] as TokenVerdict,
       ].map(({ spend: _s, cost: _c, ...t }) => t as TokenVerdict),
