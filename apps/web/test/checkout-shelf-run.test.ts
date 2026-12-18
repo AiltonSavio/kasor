@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { TIMED_OUT } from "@/lib/checkoutRun/journey";
 import { ripPayments } from "@/lib/checkoutRun/ripAttempt";
 import { openCheckout } from "@/lib/checkoutRun/session";
-import { NOTHING_PAID, PackStillOpening, UNCONFIRMED } from "@/lib/flow";
+import { PackStillOpening, UNCONFIRMED } from "@/lib/flow";
 import { revealed } from "./helpers/checkout-ports";
 import { opened, pack, paid, shelfPorts } from "./helpers/shelf-ports";
 
@@ -443,23 +443,31 @@ it("releases only a server-confirmed refund and starts the next payment in a fre
   await shelf().rip();
   expect(f.requests[0]).toMatchObject(["POST", "/api/checkout/sessions", expect.anything()]);
 });
-it.each([undefined, "Ben"])("forgets the refund receipt when the wallet becomes %s", async (next) => {
+it("keeps the refund receipt for its wallet until another wallet connects", async () => {
   const f = shelfPorts({ ...paid, stuck: { kind: "refunded", refund: "refund" } });
+  f.facts.wallet = undefined;
   const run = openCheckout(f.ports);
   run.subscribe(() => {});
   const shelf = () => run.shelf(f.facts, f.io);
   await shelf().sync();
+  await shelf().sync();
+  expect(shelf().recovery).toBeUndefined();
+  f.facts.wallet = "Ana";
+  await shelf().sync();
   expect(shelf().recovery?.session?.stuck?.kind).toBe("refunded");
-  f.facts.wallet = next;
+  f.facts.wallet = undefined;
+  await shelf().sync();
+  expect(shelf().recovery).toBeUndefined();
+  f.facts.wallet = "Ana";
+  expect(shelf().recovery?.session?.stuck?.kind).toBe("refunded");
+  f.facts.wallet = "Ben";
   expect(shelf().recovery).toBeUndefined();
   await shelf().sync();
   f.facts.wallet = "Ana";
   await shelf().sync();
   expect(shelf().recovery).toBeUndefined();
-  f.facts.wallet = undefined;
-  expect(shelf().recovery).toBeUndefined();
 });
-it("lets Rip pay again once the server shows an uncertain payment ended unpaid", async () => {
+it("lets Rip pay again, unpromised, once the server no longer holds an uncertain payment", async () => {
   const f = shelfPorts();
   const run = openCheckout(f.ports);
   run.subscribe(() => {});
@@ -483,7 +491,7 @@ it("lets Rip pay again once the server shows an uncertain payment ended unpaid",
   // The server's own word that the payment failed, expired or was never sent.
   await shelf().sync();
   expect(run.state().stillOpening).toBe(false);
-  expect(shelf()).toMatchObject({ paymentBlocked: false, recovery: undefined, notice: NOTHING_PAID });
+  expect(shelf()).toMatchObject({ paymentBlocked: false, recovery: undefined, notice: UNCONFIRMED });
   expect(shelf().ripButton.disabled).toBe(false);
   f.io.rip = rip;
   await shelf().rip();

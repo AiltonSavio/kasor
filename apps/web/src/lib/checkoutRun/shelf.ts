@@ -4,7 +4,7 @@ import { checkoutError } from "../checkout/offer";
 import { BALANCE_CHANGED, CHANGED, checkPayment, destinationOf, PREVIOUS_SWAP } from "../checkout/payment";
 import type { PublicSessionView } from "../checkout/session";
 import { NETWORKS } from "../config";
-import { NOTHING_PAID, PackStillOpening, type Ripped, type RipStage } from "../flow";
+import { PackStillOpening, type Ripped, type RipStage, UNCONFIRMED } from "../flow";
 import { formatShortfall } from "../money";
 import type { Pack } from "../packs";
 import { ripAction, shortHint } from "../ripAction";
@@ -363,7 +363,7 @@ export function checkoutShelf(
       )
         change({ queued: undefined });
       if (waitTimedOut && !retryWait) change({ waitTimedOut: false, notice: undefined });
-      // An opened checkout reads no Pack only once its payment failed, expired or can no longer be sent.
+      // An opened checkout holds no payment the server still expects; one the wallet sent itself may still land.
       if (
         stillOpening &&
         session !== gaveUpOn &&
@@ -372,8 +372,8 @@ export function checkoutShelf(
         !f.loading &&
         !f.error
       )
-        change({ stillOpening: false, notice: NOTHING_PAID });
-      if (refund && refund.wallet !== f.wallet) refund = undefined;
+        change({ stillOpening: false, notice: UNCONFIRMED });
+      if (refund && f.wallet && refund.wallet !== f.wallet) refund = undefined;
       if (session?.sale && f.wallet) cache.receipt(session, f.wallet);
       if (f.input === "swapped" && session?.state === "opened" && refreshed !== id) {
         refreshed = id;
