@@ -50,6 +50,9 @@ const CLASS_IN_CODE = new RegExp(
 /** A retired class in a selector, and not the toast's own kind (`.toast.error`). */
 const CLASS_IN_CSS = new RegExp(`(?<!\\.toast(?=\\.error(?![\\w-])))\\.${name}(?![\\w-])`, "g");
 
+/** A retired class in a script's selector. Not `error`: there `.error` is a property far more often than a class. */
+const CLASS_IN_SCRIPT = new RegExp(`\\.(?:${RETIRED.filter((n) => n !== "error").join("|")})(?![\\w-])`, "g");
+
 /** The text of every `className={...}` or `className="..."` in a file, braces matched. */
 function classNames(text: string): string[] {
   const found: string[] = [];
@@ -77,6 +80,8 @@ const selectors = (css: string) =>
     .map((rule) => rule.split("{")[0] ?? "");
 
 function old(path: string, text: string): { alerts: string[]; classes: string[] } {
+  // A check script finds a message by its selector, so an old class there waits for something never drawn.
+  if (path.endsWith(".mjs")) return { alerts: [], classes: text.match(CLASS_IN_SCRIPT) ?? [] };
   if (path.endsWith(".css"))
     return { alerts: [], classes: selectors(text).flatMap((s) => s.match(CLASS_IN_CSS) ?? []) };
   return {
@@ -86,7 +91,7 @@ function old(path: string, text: string): { alerts: string[]; classes: string[] 
 }
 
 const found = new Map(
-  files(src, [".tsx", ".css"])
+  [...files(src, [".tsx", ".css"]), ...files(join(web, "scripts"), [".mjs"])]
     .map((path) => [relative(web, path), old(relative(web, path), readFileSync(path, "utf8"))] as const)
     .filter(([file, o]) => !SAY_IT.includes(file) && o.alerts.length + o.classes.length > 0),
 );
@@ -139,12 +144,19 @@ describe("every error and warning is a toast", () => {
     expect(old("x.css", css).classes).toHaveLength(1);
   });
 
+  it("the guard sees an old class in a check script's selector", () => {
+    expect(old("scripts/x.mjs", `document.querySelector("main .tk-problem[role=alert]")`).classes).toEqual([
+      ".tk-problem",
+    ]);
+  });
+
   it.each([
     [".toast.error {\n  --toast-ink: var(--error);\n}", "x.css"],
     [".checkout-error-row {\n  color: var(--error);\n}", "x.css"],
     ['<p className="in-place">{error}</p>', "x.tsx"],
     ['<Field error={problem} className="field-error" />', "x.tsx"],
     ['<p className={state.kind === "error" ? "note" : "muted"}>', "x.tsx"],
+    ["if (result.error) throw result.error;", "scripts/x.mjs"],
   ])("the guard lets %s be", (code, path) => {
     const o = old(path, code);
     expect([...o.alerts, ...o.classes]).toEqual([]);

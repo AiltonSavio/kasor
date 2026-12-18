@@ -48,7 +48,7 @@ try {
       throw new Error(`Waiting for ${expr}: ${(await tab.read()).text.slice(0, 600)}`);
   };
   const rip = 'document.querySelector("main button.rip")';
-  const refusal = 'document.querySelector("main .tk-problem[role=alert]")';
+  const refusal = 'document.querySelector(".toast:is(.error, .warning)")';
   await wait(`${rip}?.innerText.includes("Rip · $${pack.price}")`);
   await tab.js(`${rip}.click()`);
   await fundDemoWallet(tab, wait);

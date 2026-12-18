@@ -101,10 +101,10 @@ try {
       await wait(`${rip}?.innerText.includes("Rip · $${pack.price}")`);
       await tab.js(`${rip}.click()`);
       const opened = await tab.waitFor(
-        `Boolean(document.querySelector(".rip3d") || document.querySelector("main .tk-problem[role=alert]"))`,
+        `Boolean(document.querySelector(".rip3d") || document.querySelector(".toast:is(.error, .warning)"))`,
         120000,
       );
-      const refusal = await tab.js(`document.querySelector("main .tk-problem[role=alert]")?.innerText`);
+      const refusal = await tab.js(`document.querySelector(".toast:is(.error, .warning)")?.innerText`);
       if (opened && !refusal) return;
       const seen = await tab.read();
       if (SHOT_DIR) await tab.shot(join(SHOT_DIR, `not-opened-${n}.png`));
