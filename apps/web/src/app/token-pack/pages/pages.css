@@ -223,7 +223,6 @@
 }
 @media (min-width: 900px) {
   .tokens-empty-stage {
-    width: min(100%, 412px);
     height: clamp(260px, calc(var(--screen-h) - 520px), 514px);
   }
   .tokens-empty h2 {

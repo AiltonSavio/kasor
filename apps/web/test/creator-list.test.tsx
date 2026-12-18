@@ -270,7 +270,10 @@ it("says so when the signed list holds no draft, and moves between the tabs with
     await act(async () =>
       button("Published")?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })),
     );
-    await wait("You have no drafts.");
+    await wait("You have no drafts");
+    expect(host.querySelector(".tokens-empty .tokens-empty-stage")).toBeTruthy();
+    expect(host.querySelector(".tokens-empty a.primary")?.textContent).toBe("Set up a token community");
+    expect(host.querySelector(".page-options")).toBeNull();
     expect(wallet.signMessage).toHaveBeenCalledTimes(1);
     expect(host.querySelector("[role=tabpanel]")?.getAttribute("aria-labelledby")).toBe("pages-tab-drafts");
   } finally {
