@@ -3,9 +3,13 @@ import { averageWorth, formatOdds, formatRange, otherFranchises, type Pack } fro
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
+import { topPull } from "./PackFacts";
 
 export function WhatsInside({ pack, detail }: { pack: Pack; detail?: boolean }) {
   const others = otherFranchises(pack);
+  // The rarest tier ends at the Pack's top pull, in the round figure the facts line states.
+  const highest = Math.max(...pack.tiers.map((t) => t.to));
+  const top = topPull(pack);
   return (
     <div className="inside">
       <p className="muted inside-line">
@@ -28,7 +32,7 @@ export function WhatsInside({ pack, detail }: { pack: Pack; detail?: boolean }) 
         {pack.tiers.map((tier) => (
           <li key={tier.key} className="odds-tile" style={tierStyle(tier.key)}>
             <span className="odds-name">{TIERS[tier.key].name}</span>
-            <span className="odds-value">{formatRange(tier.from, tier.to)}</span>
+            <span className="odds-value">{formatRange(tier.from, tier.to === highest ? top : tier.to)}</span>
             <span className="odds-share">{formatOdds(tier.odds)} of Packs</span>
           </li>
         ))}
