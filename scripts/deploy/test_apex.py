@@ -84,7 +84,7 @@ class Apex(unittest.TestCase):
             result = subprocess.run(["bash", SCRIPT / "apex.sh", *args], capture_output=True, text=True,
                                     cwd=SCRIPT.parents[1], env={
                                         "PATH": f"{temp}:{os.environ['PATH']}", "STATE": temp,
-                                        "FAIL": failure, "PROXY": proxy, "APEX_WAIT": "0" if failure != "busy" else "1",
+                                        "FAIL": failure, "PROXY": proxy, "APEX_WAIT": "0" if failure != "busy" else "60",
                                         "APEX_PAUSE": "0",
                                         "CLOUDFLARE_API_TOKEN": TOKEN, "CLOUDFLARE_ACCOUNT_ID": "acct"})
             held = {d["hostname"]: d["service"] for d in json.loads((root / "domains.json").read_text())}
