@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { ripHeld, walletHold } from "@/lib/checkoutRun/walletHold";
+import { ripStopped, walletPayments } from "@/lib/checkoutRun/walletPayments";
 import type { PurchaseView } from "@/server/purchases/service";
 
 const ANA = "D5NeN4JMo5V626KzVop1qZ66HQnCEGVCdt7rCvJ6AKzD";
@@ -26,18 +26,18 @@ const card = {
   rarity: undefined,
   insuredValue: undefined,
 };
-const held = (purchases: PurchaseView[] | undefined, code = "pokemon_25", connected = true) => {
-  const hit = ripHeld(walletHold(connected ? ANA : undefined, purchases, 0), code);
+const stopped = (purchases: PurchaseView[] | undefined, code = "pokemon_25", connected = true) => {
+  const hit = ripStopped(walletPayments(connected ? ANA : undefined, purchases, 0), code);
   return typeof hit === "object" ? hit.id : hit;
 };
 
 it("holds Rip back until the wallet's purchase record has answered", () => {
-  expect(held(undefined)).toBe("unknown");
+  expect(stopped(undefined)).toBe("unknown");
 });
 
 it("offers Rip to a wallet with nothing unresolved, and to a visitor with no wallet", () => {
-  expect(held([])).toBeUndefined();
-  expect(held(undefined, "pokemon_25", false)).toBeUndefined();
+  expect(stopped([])).toBeUndefined();
+  expect(stopped(undefined, "pokemon_25", false)).toBeUndefined();
 });
 
 it.each<[string, Partial<PurchaseView>]>([
@@ -45,12 +45,12 @@ it.each<[string, Partial<PurchaseView>]>([
   ["accepted and never confirmed", { payment: "accepted", overdue: false, locksWallet: true }],
   ["paid with a Card found but not delivered yet", { card: { ...card, final: false } }],
 ])("holds Rip back for the same Pack: %s", (_, over) => {
-  expect(held([bought(over)])).toBe("p1");
+  expect(stopped([bought(over)])).toBe("p1");
 });
 
 it("holds back another Pack only while the payment holds the wallet lock", () => {
-  expect(held([bought({ locksWallet: true, overdue: false })], "onepiece_50")).toBe("p1");
-  expect(held([bought()], "onepiece_50")).toBeUndefined();
+  expect(stopped([bought({ locksWallet: true, overdue: false })], "onepiece_50")).toBe("p1");
+  expect(stopped([bought()], "onepiece_50")).toBeUndefined();
 });
 
 it.each<[string, Partial<PurchaseView>]>([
@@ -60,13 +60,13 @@ it.each<[string, Partial<PurchaseView>]>([
   ["the chain proved it expired", { payment: "expired" }],
   ["it was never signed", { payment: "unsigned" }],
 ])("offers Rip again once %s", (_, over) => {
-  expect(held([bought(over)])).toBeUndefined();
+  expect(stopped([bought(over)])).toBeUndefined();
 });
 
-it("is not held by another wallet's payment", () => {
-  expect(held([bought({ wallet: BEN })])).toBeUndefined();
+it("is not stopped by another wallet's payment", () => {
+  expect(stopped([bought({ wallet: BEN })])).toBeUndefined();
 });
 
 it("holds every Pack for a payment whose Pack type is not on record", () => {
-  expect(held([bought({ packType: null })], "onepiece_50")).toBe("p1");
+  expect(stopped([bought({ packType: null })], "onepiece_50")).toBe("p1");
 });

@@ -1,4 +1,4 @@
-import type { PurchaseView } from "@/server/purchases/service";
+import type { PurchaseView } from "@/lib/purchaseView";
 
 /**
  * A payment that may have landed and is neither delivered nor resolved, as the purchase record tells it. The purchase
@@ -15,15 +15,15 @@ const REFUND_SHOWN_MS = 86_400_000;
  * `unknown` until the record has answered (a read that failed is not "nothing owed"), else its unresolved payments and
  * the refunds recorded in the last day.
  */
-export type WalletHold =
+export type WalletPayments =
   | { known: false }
   | { known: true; unresolved: PurchaseView[]; refunded: PurchaseView[] };
 
-export function walletHold(
+export function walletPayments(
   wallet: string | undefined,
   purchases: readonly PurchaseView[] | undefined,
   now: number,
-): WalletHold {
+): WalletPayments {
   if (!wallet) return { known: true, unresolved: [], refunded: [] };
   if (!purchases) return { known: false };
   const own = purchases.filter((p) => p.wallet === wallet);
@@ -39,7 +39,7 @@ export function walletHold(
  * payment holding the wallet lock, or one with no Pack type on record, stops every Pack; an older one stops only its
  * own Pack.
  */
-export function ripHeld(hold: WalletHold, code: string): "unknown" | PurchaseView | undefined {
-  if (!hold.known) return "unknown";
-  return hold.unresolved.find((p) => p.locksWallet || p.packType === null || p.packType === code);
+export function ripStopped(payments: WalletPayments, code: string): "unknown" | PurchaseView | undefined {
+  if (!payments.known) return "unknown";
+  return payments.unresolved.find((p) => p.locksWallet || p.packType === null || p.packType === code);
 }

@@ -10,11 +10,11 @@ import * as attempts from "@/lib/checkoutRun/ripAttempt";
 import { purchasesRead } from "@/lib/data/purchases";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { usdcRead } from "@/lib/data/wallet";
+import type { PurchaseView } from "@/lib/purchaseView";
 import { type Draft, layouts, pageLayout, studioDraft } from "@/lib/tokenPack/community";
 import { validateDraft } from "@/server/tokenPack/design";
 import home from "./fixtures/home/packs.json";
 import { createRoot } from "./helpers/dataRoot";
-import { noPurchases } from "./helpers/purchases";
 
 const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const packs = [home.packs[0], home.packs[10]] as import("@/lib/packs").Pack[];
@@ -74,6 +74,7 @@ let root: ReturnType<typeof createRoot>;
 afterEach(() => {
   if (root) act(() => root.unmount());
   connected = false;
+  recorded = [];
   publish.mockClear();
   rip.mockClear();
   vi.restoreAllMocks();
@@ -202,6 +203,8 @@ it("drops a Pack on a row in another franchise by touch", async () => {
   expect(host.querySelector(".studio-position")?.textContent).toContain("2 of 2");
 });
 
+/** What the connected wallet's purchase record lists. */
+let recorded: PurchaseView[] = [];
 async function openOffers(layout: Draft["layout"], codes = ["pokemon_25", "pokemon_250"], arranged?: true) {
   root = createRoot(host);
   root.client.setQueryData(mintIdentityRead(mint).queryKey, {
@@ -211,18 +214,14 @@ async function openOffers(layout: Draft["layout"], codes = ["pokemon_25", "pokem
     symbol: "BONK",
     decimals: 5,
   });
+  // Her purchase record has answered, and answers the same on a refetch.
+  const record = { network: "devnet", wallet: wallet.address, seq: 1, purchases: recorded };
   vi.stubGlobal("fetch", async (url: string) =>
     String(url).startsWith("/api/purchases?")
-      ? noPurchases(String(url))
+      ? Response.json(record)
       : Promise.reject(new Error(`unexpected ${url}`)),
   );
-  // Her purchase record has answered: nothing of hers holds a Rip back.
-  root.client.setQueryData(purchasesRead(wallet.address).queryKey, {
-    network: "devnet",
-    wallet: wallet.address,
-    seq: 1,
-    purchases: [],
-  });
+  root.client.setQueryData(purchasesRead(wallet.address).queryKey, record);
   page.draft = { ...draft, layout, packs: codes, arranged };
   window.history.replaceState(null, "", `/tokens/${mint}`);
   const render = () => act(async () => root.render(<MintStore mint={mint} />));
@@ -242,6 +241,38 @@ function odds() {
     host.querySelector(".odds-value")?.textContent,
   ];
 }
+
+it.each(["Gallery", "Compare"] as const)(
+  "%s offers Ana no Rip on the row of a Pack she paid for that never opened, and still offers the other row",
+  async (layout) => {
+    connected = true;
+    const paidAt = Date.now() - 3 * 3_600_000;
+    recorded = [
+      {
+        id: "p1",
+        revision: 4,
+        network: "devnet",
+        wallet: wallet.address,
+        packType: "pokemon_250",
+        createdAt: paidAt,
+        updatedAt: paidAt,
+        payment: "paid",
+        signature: `${"5".repeat(87)}1`,
+        chain: { seen: "finalized", error: false },
+        locksWallet: false,
+        overdue: true,
+        stuck: { kind: "not-opened", tryUntil: paidAt + 7_200_000, refundBy: paidAt + 11_400_000 },
+      },
+    ];
+    await openOffers(layout);
+    await act(async () => root.client.setQueryData(usdcRead(wallet.address).queryKey, 930_500_000n));
+
+    const rip = (code: string) => host.querySelector<HTMLButtonElement>(`[data-choice="${code}"] button.rip`);
+    expect(rip("pokemon_250")?.disabled).toBe(true);
+    expect(rip("pokemon_25")?.disabled).toBe(false);
+    expect(host.querySelector(".shelf-recovery")?.textContent).toContain("could not be opened in time");
+  },
+);
 
 it("Gallery identifies the selected Pack and uses its odds at wallet connect", async () => {
   const select = await openOffers("Gallery");

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { openCheckout } from "@/lib/checkoutRun/session";
-import { walletHold } from "@/lib/checkoutRun/walletHold";
+import { walletPayments } from "@/lib/checkoutRun/walletPayments";
 import type { PurchaseView } from "@/server/purchases/service";
 import { paid, shelfPorts } from "./helpers/shelf-ports";
 
@@ -24,7 +24,7 @@ const bought = (over: Partial<PurchaseView> = {}): PurchaseView => ({
 /** The token page with no checkout in its address, and what the wallet's purchase record says. */
 function page(purchases: PurchaseView[] | undefined, initial?: Parameters<typeof shelfPorts>[0]) {
   const f = shelfPorts(initial);
-  f.facts.hold = walletHold(f.facts.wallet, purchases, NOW);
+  f.facts.payments = walletPayments(f.facts.wallet, purchases, NOW);
   const run = openCheckout(f.ports);
   run.subscribe(() => {});
   return { f, run, view: () => run.shelf(f.facts, f.io) };
@@ -66,16 +66,16 @@ it("holds a Rip until her purchase record has answered, then pays once", async (
   await view().rip();
   expect(view().pending).toBe(true);
   expect(f.requests).toEqual([]);
-  f.facts.hold = walletHold("Ana", [], NOW);
+  f.facts.payments = walletPayments("Ana", [], NOW);
   await view().sync();
   expect(f.log.filter((line) => line.startsWith("sign"))).toEqual(["sign payment pack"]);
 });
 
-it("drops a held Rip when the record answers with a payment that stops it", async () => {
+it("drops a queued Rip when the record answers with a payment that stops it", async () => {
   const { f, view } = page(undefined);
 
   await view().rip();
-  f.facts.hold = walletHold("Ana", [bought()], NOW);
+  f.facts.payments = walletPayments("Ana", [bought()], NOW);
   await view().sync();
   expect(view().pending).toBe(false);
   expect(f.requests).toEqual([]);
@@ -83,7 +83,7 @@ it("drops a held Rip when the record answers with a payment that stops it", asyn
 
 it("says so and reads again when her purchase record cannot be read: that is not nothing owed", async () => {
   const { f, view } = page(undefined);
-  f.facts.holdFailed = true;
+  f.facts.paymentsFailed = true;
 
   await view().rip();
   expect(view().notice).toMatch(/can't read your payments/);
@@ -128,9 +128,36 @@ it("shows a refund recorded in the last day without holding Rip back", async () 
 it("gives Ben neither Ana's recovery nor her Check Pack on her checkout's address", async () => {
   const { f, view } = page([], paid);
   f.facts.wallet = "Ben";
-  f.facts.hold = walletHold("Ben", [], NOW);
+  f.facts.payments = walletPayments("Ben", [], NOW);
 
   await view().sync();
   expect(f.log).toEqual(["drop"]);
   expect(view().recovery).toBeUndefined();
+});
+
+it("offers no Rip on the row of the Pack she paid for, and still offers the other rows, whichever Pack is selected", () => {
+  const { view } = page([bought({ packType: "two" })]);
+
+  expect(view().blockedFor("two")).toBe(true);
+  expect(view().blockedFor("one")).toBe(false);
+  expect(page([bought()]).view().blockedFor("two")).toBe(false);
+});
+
+it("shows every payment of hers that is unresolved, not only the first", () => {
+  const { view } = page([bought(), bought({ id: "p2", packType: "two", signature: "paid two" })]);
+
+  expect(view().recoveries.map((r) => r.purchase?.id)).toEqual(["p1", "p2"]);
+});
+
+it("shows the payment in the address once, from its own checkout, beside her other unresolved payment", async () => {
+  const { view } = page(
+    [
+      bought({ overdue: false, stuck: undefined }),
+      bought({ id: "p2", packType: "two", signature: "paid two" }),
+    ],
+    paid,
+  );
+
+  await view().sync();
+  expect(view().recoveries.map((r) => r.session?.id ?? r.purchase?.id)).toEqual(["pack", "p2"]);
 });

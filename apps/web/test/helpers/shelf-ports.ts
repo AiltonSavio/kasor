@@ -26,7 +26,7 @@ export function shelfPorts(initial?: PublicSessionView) {
     wallet: "Ana",
     hydrated: true,
     heldElsewhere: false,
-    hold: { known: true, unresolved: [], refunded: [] },
+    payments: { known: true, unresolved: [], refunded: [] },
     input: "unpaid",
   };
   let answered: (() => unknown) | undefined;
@@ -41,7 +41,7 @@ export function shelfPorts(initial?: PublicSessionView) {
     async retryBalance() {
       log.push("retry");
     },
-    retryHold() {
+    retryPayments() {
       log.push("retry record");
     },
     async input() {

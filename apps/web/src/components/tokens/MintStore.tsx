@@ -393,7 +393,6 @@ function Shelf({
     mintPath(mint, code, { entrance, source, session: session ?? undefined, details: showDetails });
   const choose = (code?: string) => window.history.replaceState(null, "", path(code));
   const open = (code: string) => path(code, null, true);
-  const recovery = checkout.recovery;
   const rows = !details && (page?.draft.layout === "Compare" || page?.draft.layout === "Gallery");
   const rip = (
     <>
@@ -417,12 +416,14 @@ function Shelf({
       )}
     </>
   );
-  const recoveryBlock = recovery && <RecoveryBlock recovery={recovery} />;
+  const recoveryBlock = checkout.recoveries.map((recovery) => (
+    <RecoveryBlock key={recovery.signature ?? recovery.name} recovery={recovery} />
+  ));
   return (
     <>
       {checkout.tokenPaySheet}
       {!header && recoveryBlock}
-      {checkout.notice && checkout.notice !== recovery?.text && (
+      {checkout.notice && !checkout.recoveries.some((recovery) => recovery.text === checkout.notice) && (
         <p className="tk-problem" role="alert">
           {checkout.notice}
         </p>
@@ -457,7 +458,7 @@ function Shelf({
           <>
             {missing && !checkingMissing && <p role="status">{MISSING_PACK}</p>}
             <TokenShelf
-              blocked={checkout.paymentBlocked}
+              blocked={checkout.blockedFor}
               missingChoice={!!missing}
               key={`${page?.id}.${page?.revision}`}
               layout={pageLayout(page?.draft.layout)}
@@ -530,7 +531,8 @@ export function StudioPage({ token, page, packs }: { token: TokenNames; page: Pu
 
 type ShelfProps = {
   layout: Layout;
-  blocked?: boolean;
+  /** A payment of this wallet stops a Rip for this Pack. */
+  blocked?: (code: string) => boolean;
   missingChoice?: boolean;
   busy?: boolean;
   header?: ReactNode;
@@ -702,7 +704,7 @@ function RowRip({ item, props }: { item: Pack; props: LayoutProps }) {
           sweep
           className="rip"
           aria-label={`${label} · ${item.name}`}
-          disabled={!selectNow || props.blocked || busy || (!!action?.note && !action.offer)}
+          disabled={!selectNow || props.blocked?.(item.code) || busy || (!!action?.note && !action.offer)}
           onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
             const tile = event.currentTarget.closest<HTMLElement>("[data-choice]");
             if (!selectNow?.(item.code) || tile?.dataset.choice !== item.code) return;

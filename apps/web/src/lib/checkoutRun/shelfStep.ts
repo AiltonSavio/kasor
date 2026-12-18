@@ -25,11 +25,12 @@ export type ShelfFacts = {
 };
 
 /**
- * A payment that may have landed and is neither delivered nor recorded as refunded. Only the server ends it: a Card, a
- * recorded refund, or the chain's proof that it did not land.
+ * A payment that may have landed and has no Card and no resolution on record. Only the server ends it: a Card, a
+ * recorded refund, the operator's write-off, or the chain's proof that it did not land.
  */
 export const unresolvedPayment = (s: PublicSessionView) =>
-  s.confirming !== undefined || (s.state === "paid" && s.stuck?.kind !== "refunded");
+  s.confirming !== undefined ||
+  (s.state === "paid" && s.stuck?.kind !== "refunded" && s.stuck?.kind !== "checking");
 
 /**
  * The token page keeps an unpaid checkout it can still pay into, waits in place for a paid one, sends one whose Card is

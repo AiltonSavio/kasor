@@ -236,8 +236,6 @@ export const PURCHASE_UNREAD = refusal(
   "Kasor can't read this payment right now. Nothing new is needed from you: try again in a moment.",
 );
 export class CheckoutUnread extends Error {
-  readonly status = PURCHASE_UNREAD.status;
-  readonly code = PURCHASE_UNREAD.code;
   constructor() {
     super(PURCHASE_UNREAD.error);
   }

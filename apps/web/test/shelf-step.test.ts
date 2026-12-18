@@ -102,6 +102,11 @@ it.each<[string, Partial<ShelfFacts>, ReturnType<typeof shelfStep>]>([
     { session: at({ state: "paid", stuck: { kind: "refunded", refund: "Refund1" } }), heldElsewhere: true },
     "drop",
   ],
+  [
+    "lets go of her written-off Pack in a second tab: the server holds her wallet for it no longer",
+    { session: at({ state: "paid", stuck: { kind: "checking" } }), heldElsewhere: true },
+    "drop",
+  ],
 ])("an unresolved payment %s", (_, change, step) => {
   expect(shelfStep(facts(change))).toBe(step);
 });
