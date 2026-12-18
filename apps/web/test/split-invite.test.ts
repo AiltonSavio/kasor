@@ -5,7 +5,7 @@ import { gradeSplit, NOW } from "./fixtures/pack-split";
 describe("the invite a shared split link shows", () => {
   it("names the pack, the question and the free seats from the cheapest, for a split still filling", () => {
     const invite = splitInvite(gradeSplit(), NOW);
-    expect(invite.title).toBe("What grade? · Pack Split on Kasor");
+    expect(invite.title).toBe("What grade? Pack Split");
     expect(invite.description).toBe(
       "Split a $25 Pokémon Meadow pack: take the answer you think is true, and if it is, the Card is yours. 2 of 4 seats free, from $2.83.",
     );
@@ -28,7 +28,7 @@ describe("the invite a shared split link shows", () => {
   it("falls back to Pack Split itself when the split can't be read", () => {
     const invite = splitInvite(undefined, NOW);
     expect(invite).toMatchObject({
-      title: "A Pack Split on Kasor",
+      title: "A Pack Split",
       description:
         "Split a pack with friends: each takes an answer about the Card inside, and the true answer gets the Card.",
       seats: [],
