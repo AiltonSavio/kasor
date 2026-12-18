@@ -81,15 +81,21 @@ export async function submitSigned(signed: Uint8Array): Promise<string> {
 }
 
 /** A Card's Buyback Price, asked until Collector Crypt has one (it may lag the Card's delivery by seconds). */
+/** How long the page waits for a Card's Buyback Price: each request, the pause before the next, and all of them. */
+export const BUYBACK_WAIT = { requestMs: 5_000, gapMs: 1_000, wholeMs: 30_000 };
+
 async function readBuyback(card: string): Promise<Extract<BuybackAvailability, { available: true }>> {
-  let availability: BuybackAvailability = { available: false };
-  for (let attempt = 0; attempt < 20 && !availability.available; attempt++) {
-    const { status, body } = await ccGet(`/api/buyback/available?nft=${card}`);
-    availability = parseAvailable(status, body);
-    if (!availability.available) await sleep(1000);
+  const deadline = Date.now() + BUYBACK_WAIT.wholeMs;
+  for (let attempt = 0; attempt < 20 && Date.now() < deadline; attempt++) {
+    const answer = await Promise.race([
+      ccGet(`/api/buyback/available?nft=${card}`),
+      sleep(BUYBACK_WAIT.requestMs).then(() => undefined),
+    ]);
+    const availability = answer && parseAvailable(answer.status, answer.body);
+    if (availability?.available) return availability;
+    await sleep(BUYBACK_WAIT.gapMs);
   }
-  if (!availability.available) throw new CcError("No Buyback Price is available for this Card", 404);
-  return availability;
+  throw new CcError("No Buyback Price is available for this Card", 404);
 }
 
 export type RipStage = "reconnecting" | "reserving" | "paying" | "confirming" | "opening" | "pricing";

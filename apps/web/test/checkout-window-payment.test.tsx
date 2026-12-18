@@ -225,9 +225,11 @@ it("pays the Pack Ben pressed, on the terms he saw, after his swap", async () =>
   await click("Rip · $25");
   await click("$40.00");
   await click("Swap SOL");
-  await wait(() => reserved.length === 1);
+  await wait(() => submitted === 1);
+  expect(reserved).toHaveLength(1);
   expect(reserved[0]).toMatchObject({ packType: pack.code, price: "25000000" });
-  expect(reserved[0]?.price).toBe("25000000");
+  expect(sent).toHaveBeenCalledTimes(1);
+  expect(sign).toHaveBeenCalledTimes(2);
 });
 
 it("pays a Rip in USDC when only the Pack's odds changed since it was shown", async () => {
