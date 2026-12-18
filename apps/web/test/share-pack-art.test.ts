@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
@@ -16,6 +17,26 @@ describe("the Pack art a link preview's picture draws", () => {
     expect(art.length).toBeGreaterThan(100);
     const copies = readdirSync(COPIES).sort();
     expect(copies).toEqual(art.map((f) => f.replace(/\.webp$/, ".png")).sort());
+  });
+
+  it("was copied from the art as it is now: redrawn art needs its copy made again", () => {
+    const made = JSON.parse(
+      readFileSync(join(import.meta.dirname, "../scripts/share-pack-art.json"), "utf8"),
+    );
+    const now = Object.fromEntries(
+      readdirSync(ART)
+        .filter((f) => f.endsWith(".webp"))
+        .sort()
+        .map((f) => [
+          f,
+          createHash("sha256")
+            .update(readFileSync(join(ART, f)))
+            .digest("hex"),
+        ]),
+    );
+    expect(now, "Run `node scripts/share-pack-art.mjs` in apps/web and commit public/packs/share").toEqual(
+      made,
+    );
   });
 
   it("is a real PNG, small enough to fetch on the Worker, with the Pack's proportions", async () => {
