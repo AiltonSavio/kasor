@@ -101,12 +101,18 @@ function screen(open: (page: Owned, access: unknown) => void = () => {}) {
 
 it("opens for a wallet with no pages without asking it to sign", async () => {
   const asked = serve([]);
-  const { host, root, render, wait, button } = screen();
+  const { host, root, render, wait } = screen();
   try {
     await render();
     await wait("You haven't published a token community yet");
     expect(host.querySelector(".tokens-empty a.primary")?.textContent).toBe("Set up a token community");
-    expect(button("Show my drafts")).toBeTruthy();
+    expect(
+      [...host.querySelectorAll("[role=tab]")].map((t) => [t.textContent, t.getAttribute("aria-selected")]),
+    ).toEqual([
+      ["Published", "true"],
+      ["Drafts", "false"],
+    ]);
+    expect(host.textContent).not.toMatch(/private|wallet signs/);
     expect(host.querySelector(".draft-skeleton")).toBeNull();
     expect(wallet.signMessage).not.toHaveBeenCalled();
     expect(asked).toEqual([]);
@@ -126,7 +132,7 @@ it("shows published pages with their figures, paid and owed without a signature"
     expect(host.textContent).toContain("Earned$0.375");
     expect(host.textContent).toContain("Kasor owes you $0.25. It has paid you $0.125 so far.");
     expect(host.textContent).not.toContain("Frog");
-    expect(button("Show my drafts")).toBeTruthy();
+    expect(button("Drafts")?.getAttribute("aria-selected")).toBe("false");
     expect(wallet.signMessage).not.toHaveBeenCalled();
     expect(asked).toEqual([]);
   } finally {
@@ -134,7 +140,7 @@ it("shows published pages with their figures, paid and owed without a signature"
   }
 });
 
-it("signs once for Show my drafts, stays usable after a refusal and keeps the drafts through a return", async () => {
+it("signs once when the Drafts tab is chosen, stays usable after a refusal and keeps the drafts through a return", async () => {
   const asked = serve([bonk], [frog]);
   wallet.signMessage
     .mockReset()
@@ -144,22 +150,31 @@ it("signs once for Show my drafts, stays usable after a refusal and keeps the dr
   try {
     await render();
     await wait("Published");
-    await act(async () => button("Show my drafts")?.click());
-    await wait("Couldn't show your drafts. Tap Show my drafts to try again.");
+    await act(async () => button("Drafts")?.click());
+    await wait("Couldn't show your drafts.");
     expect(wallet.signMessage).toHaveBeenCalledTimes(1);
-    expect(host.textContent).toContain("Visits27");
+    expect(button("Drafts")?.getAttribute("aria-selected")).toBe("true");
     expect(host.querySelector('a[href="/token-pack/preview"]')).toBeTruthy();
-    await act(async () => button("Show my drafts")?.click());
+    await act(async () => button("Published")?.click());
+    expect(host.textContent).toContain("Visits27");
+    expect(host.textContent).not.toContain("Couldn't show your drafts.");
+    expect(wallet.signMessage).toHaveBeenCalledTimes(1);
+    await act(async () => button("Drafts")?.click());
     await wait("Not published yet");
     expect(wallet.signMessage).toHaveBeenCalledTimes(2);
     expect(asked).toEqual([{ action: "list", includeDrafts: true }]);
-    expect(button("Show my drafts")).toBeUndefined();
+    expect(host.textContent).toContain("Frog");
+    expect(host.textContent).not.toContain("Visits27");
     expect(host.textContent).not.toContain("Couldn't show your drafts");
+    await act(async () => button("Published")?.click());
+    await act(async () => button("Drafts")?.click());
+    expect(wallet.signMessage).toHaveBeenCalledTimes(2);
     await act(async () => root.render(null));
     const key = pageListKey(wallet.address);
     root.client.setQueryData(key, root.client.getQueryData(key), { updatedAt: 1 });
     await root.client.invalidateQueries();
     await render();
+    await act(async () => button("Drafts")?.click());
     expect(host.textContent).toContain("Frog");
     expect(wallet.signMessage).toHaveBeenCalledTimes(2);
     expect(root.client.getQueryCache().find({ queryKey: key })?.gcTime).toBe(Infinity);
@@ -180,22 +195,28 @@ it("signs once when Edit is the first thing the owner asks of a published page",
     await vi.waitFor(() => expect(open).toHaveBeenCalledWith(owned("a", "Bonk", true), "approved"));
     expect(wallet.signMessage).toHaveBeenCalledTimes(1);
     expect(asked).toEqual([{ action: "list", includeDrafts: true }]);
+    await act(async () => button("Drafts")?.click());
     expect(host.textContent).toContain("Frog");
+    expect(wallet.signMessage).toHaveBeenCalledTimes(1);
   } finally {
     await act(async () => root.unmount());
   }
 });
 
-it("shows a draft kept in this browser without a signature", async () => {
+it("keeps a draft from this browser on the Drafts tab, shown even when the wallet refuses to sign", async () => {
   const asked = serve([]);
   localStorage.setItem(`kasor:${NETWORK}:creator:ben`, JSON.stringify([owned("local-Toad", "Toad", false)]));
   const { host, root, render, wait } = screen();
   try {
+    wallet.signMessage.mockReset().mockRejectedValue(Error("cancelled"));
     await render();
-    await wait("Toad");
-    expect(host.textContent).toContain("Not published yet");
-    expect(host.querySelector(".tokens-empty")).toBeNull();
+    await wait("You haven't published a token community yet");
+    expect(host.textContent).not.toContain("Toad");
     expect(wallet.signMessage).not.toHaveBeenCalled();
+    await act(async () => host.querySelector<HTMLButtonElement>("#pages-tab-drafts")?.click());
+    await wait("Couldn't show your drafts.");
+    expect(host.textContent).toContain("Toad");
+    expect(host.textContent).toContain("Not published yet");
     expect(asked).toEqual([]);
   } finally {
     await act(async () => root.unmount());
@@ -234,6 +255,24 @@ it("says how to try again when the wallet refuses to sign for Edit", async () =>
     expect(host.textContent).not.toContain("User rejected");
     expect(open).not.toHaveBeenCalled();
     expect(button("Edit")?.disabled).toBe(false);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("says so when the signed list holds no draft, and moves between the tabs with the arrow keys", async () => {
+  serve([bonk]);
+  wallet.signMessage.mockReset().mockResolvedValue(new Uint8Array(64));
+  const { host, root, render, wait, button } = screen();
+  try {
+    await render();
+    await wait("Published");
+    await act(async () =>
+      button("Published")?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })),
+    );
+    await wait("You have no drafts.");
+    expect(wallet.signMessage).toHaveBeenCalledTimes(1);
+    expect(host.querySelector("[role=tabpanel]")?.getAttribute("aria-labelledby")).toBe("pages-tab-drafts");
   } finally {
     await act(async () => root.unmount());
   }

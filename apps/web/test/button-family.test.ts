@@ -214,6 +214,10 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
   },
   "components/Dialog.tsx dialog-x": { count: 1, reason: "the dialog's icon-only close cross" },
   "components/PackTabs.tsx tab": { count: 1, reason: "a tab of a tablist, underlined text and not a box" },
+  "components/tokens/Creator.tsx tab": {
+    count: 1,
+    reason: "a tab of a tablist, underlined text and not a box",
+  },
   "components/Segmented.tsx seg-c": {
     count: 1,
     reason: "a segment of a group whose one indicator slides between choices",

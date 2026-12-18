@@ -219,17 +219,20 @@ export function PagesFixture({
   one,
   declined,
   unsigned,
+  drafts,
 }: {
   empty: boolean;
   one?: boolean;
   declined?: boolean;
   unsigned?: boolean;
+  /** Open on the Drafts tab. */
+  drafts?: boolean;
 }) {
   return (
     <Connected listed={!empty} one={one} declined={declined} unsigned={unsigned}>
       <main className="page token-studio">
         <SiteHeader />
-        <MyPages fixture open={() => {}} />
+        <MyPages fixture startOn={drafts || declined ? "drafts" : undefined} open={() => {}} />
       </main>
     </Connected>
   );

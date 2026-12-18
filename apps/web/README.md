@@ -686,8 +686,8 @@ App registry is optional for personal checkouts. Mainnet's buyback payer is read
 mainnet server opens checkouts once it sets `CHECKOUT_DB_FILE`. Devnet sales end in USDC. No lending pool is needed.
 
 In **Your communities**, choose **Set up a token community** (`/token-pack/preview`). Enter the mint, open Edit page, then choose Packs and publish.
-Your communities opens without a signature: it shows the wallet's published pages with their visits, buyers,
-Packs and volume. The wallet signs a message only to save, publish, unpublish, edit or **Show my drafts**
+Your communities opens without a signature on its Published tab: the wallet's published pages with their visits,
+buyers, Packs and volume. The wallet signs a message only to save, publish, unpublish, edit or open the **Drafts** tab
 (drafts are private, so the server hands them only to a signature;
 `BASE_URL=<a devnet server with the checkout on> node scripts/check-your-communities.mjs` checks that arrival signs nothing). Choose Colour, Links and Packs offered and review the phone and laptop previews.
 Only one publication per mint is live. Reset restores automatic defaults and preserves the draft and reports. Copy link opens
