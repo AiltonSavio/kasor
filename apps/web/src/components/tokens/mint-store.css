@@ -772,6 +772,12 @@
     align-items: center;
     justify-content: center;
   }
+  /* The fan stands over the top right of the page, so the payment block keeps to the room left of it. */
+  .tk-stage:has(.layout-compare) .shelf-recovery {
+    width: auto;
+    align-self: stretch;
+    margin-right: calc(12% + 248px);
+  }
   .compare-fan .layout-art {
     width: 98px;
     transform: rotate(-14deg);
@@ -856,21 +862,34 @@
   }
 }
 
+/* The payment block reads as one paragraph: the Pack's name, the words, then their explorer link right after the
+   last word; Check Pack stands at the right. */
 .shelf-recovery {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
+  display: flow-root;
   width: 100%;
   padding-block: 16px;
   border-bottom: 1px solid var(--line);
 }
-.shelf-recovery .in-place {
-  flex: 1 1 260px;
+.shelf-recovery > :is(strong, p) {
+  display: inline;
 }
 .shelf-recovery strong {
   font: inherit;
   font-weight: 700;
+  margin-right: 8px;
+}
+.shelf-recovery .kind-mark {
+  margin-right: 6px;
+  vertical-align: -3px;
+}
+.shelf-recovery .explorer-icon {
+  margin-left: 6px;
+}
+/* Drawn over the link's 44px reach where the two meet on a narrow screen. */
+.shelf-recovery > .btn {
+  position: relative;
+  float: right;
+  margin-left: 12px;
 }
 .shelf-recovery .explorer-icon:not(:hover) {
   color: var(--steel);
