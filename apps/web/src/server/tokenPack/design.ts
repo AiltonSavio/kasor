@@ -23,6 +23,7 @@ export async function validateDraft(input: Draft): Promise<Draft | undefined> {
   try {
     const { layout, mint, title, intro, social, color, ground, finish, packs, prefer } = input;
     if (
+      (input.arranged !== undefined && input.arranged !== true) ||
       (layout !== undefined && !layouts.includes(layout)) ||
       !isAddress(mint) ||
       (title !== "" && !plain(title)) ||
@@ -62,6 +63,7 @@ export async function validateDraft(input: Draft): Promise<Draft | undefined> {
       ...(actions && {
         actions: { split: actions.split, borrow: actions.borrow, ripAgain: actions.ripAgain },
       }),
+      ...(input.arranged === true && { arranged: true }),
       layout,
       mint,
       title: plain(title),

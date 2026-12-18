@@ -3,6 +3,7 @@ import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Editor } from "@/app/token-pack/preview/Editor";
 import { MintStore } from "@/components/tokens/MintStore";
+import * as attempts from "@/lib/checkoutRun/ripAttempt";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { type Draft, layouts, pageLayout, studioDraft } from "@/lib/tokenPack/community";
 import { validateDraft } from "@/server/tokenPack/design";
@@ -27,17 +28,27 @@ const draft: Draft = {
 };
 const page = { id: "test", revision: 1, live: false, draft };
 const rip = vi.fn();
+const publish = vi.hoisted(() => vi.fn());
+const wallet = { address: mint, name: "Buyer", isCurrent: () => true, signTransaction: vi.fn() };
+let connected = false;
+vi.mock("@/lib/chain", async (original) => ({
+  ...(await original<object>()),
+  usdcBalance: () => new Promise(() => {}),
+}));
 let params = new URLSearchParams();
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(location.search),
-  useRouter: () => ({}),
+  useRouter: () => ({ replace: vi.fn() }),
 }));
 vi.mock("@/components/SiteHeader", () => ({ SiteHeader: () => null }));
-vi.mock("@/components/WalletContext", () => ({ useWallet: () => ({ openConnect: rip }) }));
+vi.mock("@/components/WalletContext", () => ({
+  useWallet: () => ({ wallet: connected ? wallet : undefined, openConnect: rip }),
+}));
 vi.mock("@/components/rip3d/Rip3D", () => ({ Rip3D: () => null }));
 vi.mock("@/lib/data/community", async (original) => ({
   ...(await original<object>()),
   usePublicPage: () => ({ data: page }),
+  creatorRequest: publish,
   countVisit: async () => {},
 }));
 vi.mock("@/lib/data/packs", () => ({ usePackList: () => ({ packs: home.packs }) }));
@@ -56,12 +67,19 @@ document.body.append(host);
 let root: ReturnType<typeof createRoot>;
 afterEach(() => {
   if (root) act(() => root.unmount());
+  connected = false;
+  publish.mockClear();
   rip.mockClear();
   vi.restoreAllMocks();
 });
 it("round trips the original draft and an ordered edit", async () => {
   expect(await validateDraft(draft)).toEqual(draft);
-  const edit = { ...draft, layout: "Gallery" as const, packs: [...draft.packs].reverse() };
+  const edit = {
+    ...draft,
+    arranged: true as const,
+    layout: "Gallery" as const,
+    packs: [...draft.packs].reverse(),
+  };
   expect(await validateDraft(studioDraft(edit, draft))).toEqual(edit);
   expect(pageLayout("Other")).toBe("Default");
 });
@@ -74,7 +92,7 @@ it.each(layouts)("orders %s, shares facts, checkout and detail links", async (la
     symbol: "BONK",
     decimals: 5,
   });
-  page.draft = { ...draft, layout, packs: [packs[1].code, "gone", packs[0].code] };
+  page.draft = { ...draft, arranged: true, layout, packs: [packs[1].code, "gone", packs[0].code] };
   params = new URLSearchParams();
   const render = () =>
     act(async () => {
@@ -174,7 +192,7 @@ it("drops a Pack on a row in another franchise by touch", async () => {
   expect(host.querySelector(".studio-position")?.textContent).toContain("2 of 2");
 });
 
-async function openOffers(layout: "Gallery" | "Compare") {
+async function openOffers(layout: Draft["layout"], codes = ["pokemon_25", "pokemon_250"], arranged?: true) {
   root = createRoot(host);
   root.client.setQueryData(mintIdentityRead(mint).queryKey, {
     network: "mainnet",
@@ -183,7 +201,7 @@ async function openOffers(layout: "Gallery" | "Compare") {
     symbol: "BONK",
     decimals: 5,
   });
-  page.draft = { ...draft, layout, packs: ["pokemon_25", "pokemon_250"] };
+  page.draft = { ...draft, layout, packs: codes, arranged };
   window.history.replaceState(null, "", `/tokens/${mint}`);
   const render = () => act(async () => root.render(<MintStore mint={mint} />));
   await render();
@@ -230,3 +248,74 @@ it("Gallery names select and direct Rip switches the odds before opening the wal
   expect(atConnect).toHaveBeenCalledExactlyOnceWith(["Odds and value · Pokémon $25", "$13 to $30"]);
   expect(host.querySelectorAll(".odds-tiles")).toHaveLength(1);
 });
+
+it.each([undefined, ...layouts])(
+  "renders an unmarked %s page in catalogue order even when ticked backwards",
+  async (layout) => {
+    await openOffers(layout, ["onepiece_50", "gone", "pokemon_25"]);
+    expect(
+      Array.from(host.querySelectorAll("[data-choice]"), (el) => el.getAttribute("data-choice")),
+    ).toEqual(["pokemon_25", "onepiece_50"]);
+  },
+);
+
+it.each([false, true])(
+  "publishes the order visible in Studio without dragging (already arranged %s)",
+  async (marked) => {
+    connected = true;
+    root = createRoot(host);
+    const catalogue = [packs[0], packs[1], home.packs[5] as DraftPack];
+    const codes = catalogue.map((p) => p.code);
+    const previous = {
+      ...draft,
+      layout: "Default" as const,
+      packs: [...codes].reverse(),
+      ...(marked ? { arranged: true as const } : {}),
+    };
+    await act(async () =>
+      root.render(
+        <Editor mint={mint} approved sheet packs={catalogue} initial={{ ...page, draft: previous }} />,
+      ),
+    );
+    const expected = marked ? previous.packs : codes;
+    expect(
+      Array.from(host.querySelectorAll(".studio-packs input"), (el) => el.getAttribute("data-code")),
+    ).toEqual(expected);
+    await act(async () => host.querySelector<HTMLButtonElement>(".creator-tools button.primary")?.click());
+    expect(publish.mock.calls[0][2]).toMatchObject({
+      action: "publish",
+      draft: { arranged: true, packs: expected },
+    });
+  },
+);
+
+it.each([false, true])(
+  "a connected Gallery press starts B at its price exactly once (rapid C %s)",
+  async (rapid) => {
+    connected = true;
+    const payments = attempts.ripPayments();
+    vi.spyOn(attempts, "ripPayments").mockReturnValue(payments);
+    const start = vi.spyOn(payments, "start");
+    await openOffers("Gallery", ["pokemon_25", "onepiece_50", "pokemon_250"], true);
+    expect(
+      host.querySelector('[data-choice="pokemon_25"] .gallery-choice')?.getAttribute("aria-pressed"),
+    ).toBe("true");
+    const buttons = host.querySelectorAll<HTMLButtonElement>(".rip");
+    expect(Array.from(buttons, (button) => button.closest("article")?.dataset.choice)).toEqual([
+      "pokemon_25",
+      "onepiece_50",
+      "pokemon_250",
+    ]);
+    await act(async () => {
+      buttons[1].click();
+      if (rapid) buttons[2].click();
+    });
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(payments.current()).toMatchObject({
+      wallet: wallet.address,
+      pack: { code: "onepiece_50", price: 50 },
+      terms: { price: 50000000n },
+    });
+    expect(rip).not.toHaveBeenCalled();
+  },
+);

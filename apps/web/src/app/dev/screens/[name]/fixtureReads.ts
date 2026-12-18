@@ -35,6 +35,7 @@ export function screenFixtureAnswer(path: string, url: string): FixtureAnswer | 
           draft: {
             ...studioDesign.draft,
             layout,
+            arranged: true,
             social: "",
             packs: [
               "pokemon_25",

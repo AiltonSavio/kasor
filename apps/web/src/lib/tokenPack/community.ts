@@ -8,6 +8,8 @@ export const actionsOff: CreatorActions = { split: false, borrow: false, ripAgai
 export type Draft = {
   actions?: CreatorActions;
   layout?: Layout;
+  /** Older editors recorded tick order, while buyers saw catalogue order. */
+  arranged?: true;
   mint: string;
   title: string;
   intro: string;
@@ -55,7 +57,14 @@ export type SplitContext = {
 export function studioDraft(input: Draft, stored?: Draft): Draft {
   if (!stored) return input;
   const { color, social, packs } = input;
-  return { ...stored, color, social, packs, layout: input.layout ?? stored.layout };
+  return {
+    ...stored,
+    color,
+    social,
+    packs,
+    layout: input.layout ?? stored.layout,
+    ...(input.arranged === true && { arranged: true }),
+  };
 }
 
 export function pageLayout(value: unknown): Layout {
@@ -65,4 +74,10 @@ export function pageLayout(value: unknown): Layout {
 export function orderedPacks<T extends { code: string }>(packs: T[], codes: string[]) {
   const byCode = new Map(packs.map((p) => [p.code, p]));
   return [...new Set(codes)].flatMap((code) => byCode.get(code) ?? []);
+}
+
+export function pagePacks<T extends { code: string }>(catalogue: T[], draft: Draft) {
+  if (draft.arranged === true) return orderedPacks(catalogue, draft.packs);
+  const offered = new Set(draft.packs);
+  return catalogue.filter((pack) => offered.has(pack.code));
 }

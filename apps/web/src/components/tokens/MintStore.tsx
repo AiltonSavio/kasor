@@ -19,7 +19,7 @@ import { accentFor, formatPrice, type Pack } from "@/lib/packs";
 import { cardCheckoutPath, HOME } from "@/lib/routes";
 import { accentStyle, pageAccent } from "@/lib/tokenAccent";
 import { tokenSeal } from "@/lib/tokenMedallion";
-import { type Layout, orderedPacks, type Published, pageLayout } from "@/lib/tokenPack/community";
+import { type Layout, type Published, pageLayout, pagePacks } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenNames } from "@/lib/tokenPack/token";
 import { packPrices } from "@/lib/tokenPack/view";
@@ -73,7 +73,7 @@ export function MintStore({ mint }: { mint: string }) {
   const packs = catalogue.saved
     ? undefined
     : page && catalogue.packs
-      ? orderedPacks(catalogue.packs, page.draft.packs)
+      ? pagePacks(catalogue.packs, page.draft)
       : catalogue.packs;
   const [payments] = useState(ripPayments);
   const attempt = useSyncExternalStore(payments.subscribe, payments.current, payments.current);

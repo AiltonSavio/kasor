@@ -100,14 +100,20 @@ export function Editor({
   const social = editorLinks(links);
   const invalid = social === undefined;
   const [layout, setLayout] = useState(pageLayout(previous?.layout));
-  const [order, setOrder] = useState(previous?.packs);
+  const [order, setOrder] = useState(previous?.arranged === true ? previous.packs : undefined);
   const catalogue = new Map<string, Pack[]>();
   for (const p of packs) {
     const key = p.category.id;
     if (!catalogue.has(key)) catalogue.set(key, []);
     catalogue.get(key)?.push(p);
   }
-  const rows = orderedPacks(packs, [...(order ?? []), ...[...catalogue.values()].flat().map((p) => p.code)]);
+  // A first edit must start in the order buyers already see, even when a
+  // franchise appears in several places in the catalogue.
+  const rows = order
+    ? orderedPacks(packs, [...order, ...packs.map((p) => p.code)])
+    : previous
+      ? packs
+      : [...catalogue.values()].flat();
   // Keep adjacent Packs grouped for screen readers even when an owner splits a franchise.
   const groups: Pack[][] = [];
   for (const p of rows) {
@@ -149,6 +155,7 @@ export function Editor({
       color,
       ground: groundFor(color),
       packs: codes,
+      arranged: true,
       prefer: previous?.prefer ?? "",
       actions: saved?.draft.actions,
       finish: "Classic",
