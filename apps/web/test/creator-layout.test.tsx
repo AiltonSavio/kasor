@@ -4,7 +4,15 @@ import { Window } from "happy-dom";
 import { act } from "react";
 import { expect, it, vi } from "vitest";
 import Pages from "@/app/token-pack/pages/page";
-import { creatorRequest, publicPageRead, saveLocalDraft } from "@/lib/data/community";
+import { MyPages } from "@/components/tokens/Creator";
+import {
+  creatorRequest,
+  type PageList,
+  pageListKey,
+  publicPageRead,
+  publishedListKey,
+  saveLocalDraft,
+} from "@/lib/data/community";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import type { Owned } from "@/lib/tokenPack/community";
 import home from "./fixtures/home/packs.json";
@@ -16,7 +24,7 @@ const wallet = {
   name: "Ben",
   isCurrent: () => true,
   signTransaction: vi.fn(),
-  signMessage: async (m: Uint8Array) => sign(null, m, ben.privateKey),
+  signMessage: vi.fn(async (m: Uint8Array) => sign(null, m, ben.privateKey)),
 };
 vi.mock("@/components/WalletContext", () => ({ useWallet: () => ({ wallet }) }));
 vi.mock("@/components/SiteHeader", () => ({ SiteHeader: () => null }));
@@ -36,9 +44,9 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: (url: string) => history.replaceState(null, "", url) }),
 }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-it.each([false, true])(
-  "republishes Gallery through Compare to Default (another tab publishes Compare: %s)",
-  async (other) => {
+it.each(["same session", "reload with stale signed list", "another tab"])(
+  "republishes Gallery through Compare to Default (%s)",
+  async (scenario) => {
     const win = new Window({ url: "https://kasor.test" });
     for (const k of [
       "requestAnimationFrame",
@@ -65,8 +73,8 @@ it.each([false, true])(
     });
     const host = document.createElement("div");
     document.body.append(host);
-    const root = createRoot(host);
-    const client = root.client;
+    let root = createRoot(host);
+    let client = root.client;
     const render = async () => {
       await act(async () => {
         root.render(<Pages />);
@@ -98,18 +106,28 @@ it.each([false, true])(
         action: "publish",
         draft: { ...draft, layout: "Gallery" },
       });
-      client.clear();
-      client.setQueryData(mintIdentityRead(draft.mint).queryKey, {
-        mint: draft.mint,
-        name: "Frog",
-        network: "devnet",
-        symbol: "FROG",
-        decimals: 6,
+      const signedKey = pageListKey(wallet.address);
+      const gallery = client.getQueryData<PageList>(signedKey);
+      expect(gallery?.pages[0].owned).toMatchObject({ revision: 1, draft: { layout: "Gallery" } });
+      expect(await client.fetchQuery(publicPageRead(draft.mint))).toMatchObject({
+        revision: 1,
+        draft: { layout: "Gallery" },
       });
+      if (scenario === "another tab") client.clear();
+      const identity = () =>
+        client.setQueryData(mintIdentityRead(draft.mint).queryKey, {
+          mint: draft.mint,
+          name: "Frog",
+          network: "devnet",
+          symbol: "FROG",
+          decimals: 6,
+        });
+      identity();
       saveLocalDraft(wallet.address, first.draft);
       await render();
       await click("Edit");
-      if (other) {
+      expect(host.querySelector(".studio-layouts [aria-pressed=true]")?.textContent).toBe("Gallery");
+      if (scenario === "another tab") {
         expect(
           (
             await write({
@@ -126,13 +144,45 @@ it.each([false, true])(
         await click("Compare");
         await click("Publish changes");
       }
-      expect((await client.fetchQuery(publicPageRead(draft.mint)))?.draft.layout).toBe("Compare");
+      expect(await client.fetchQuery(publicPageRead(draft.mint))).toMatchObject({
+        revision: 2,
+        draft: { layout: "Compare" },
+      });
+      if (scenario === "reload with stale signed list") {
+        act(() => root.unmount());
+        root = createRoot(host);
+        client = root.client;
+        identity();
+        client.setQueryData(signedKey, gallery);
+        const opened = vi.fn();
+        await act(async () => root.render(<MyPages open={opened} />));
+        await act(async () => {
+          await vi.waitFor(() =>
+            expect(
+              client.getQueryData<PageList>(publishedListKey(wallet.address))?.pages[0].published?.revision,
+            ).toBe(2),
+          );
+        });
+        await act(async () => {
+          Array.from(host.querySelectorAll("button"))
+            .find((b) => b.textContent === "Edit")
+            ?.click();
+          await vi.waitFor(() => expect(opened).toHaveBeenCalled());
+        });
+        expect(opened.mock.calls[0][0]).toMatchObject({ revision: 2, draft: { layout: "Compare" } });
+        await render();
+      }
+      const signatures = wallet.signMessage.mock.calls.length;
       await click("Edit");
       expect(host.querySelector(".studio-layouts [aria-pressed=true]")?.textContent).toBe("Compare");
+      expect(wallet.signMessage).toHaveBeenCalledTimes(signatures);
       await click("Default");
       await click("Publish changes");
       expect(host.querySelector(".creator-tools [role=status]")?.textContent).toBeUndefined();
-      expect((await client.fetchQuery(publicPageRead(draft.mint)))?.draft.layout).toBe("Default");
+      expect(await client.fetchQuery(publicPageRead(draft.mint))).toMatchObject({
+        revision: 3,
+        draft: { layout: "Default" },
+      });
       await click("Edit");
       await click("Edit page");
       const current = service.current(draft.mint);
@@ -146,6 +196,7 @@ it.each([false, true])(
           })
         ).ok,
       ).toBe(true);
+      const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
       await act(async () => {
         Array.from(host.querySelectorAll("button"))
           .find((b) => b.textContent === "Publish changes")
@@ -158,6 +209,12 @@ it.each([false, true])(
         });
         expect(refusal()).toContain("This design changed");
       });
+      const stale = warned.mock.calls
+        .map(([line]) => JSON.parse(String(line)))
+        .find((l) => l.msg === "page-change-stale");
+      warned.mockRestore();
+      expect(stale).toMatchObject({ level: "warn", page: first.id, action: "publish" });
+      expect(stale.stored).toBeGreaterThan(stale.sent);
       await click("Done");
       expect(refusal()).toContain("This design changed");
       expect(reads.filter((p) => p.includes("publishedBy")).length).toBeGreaterThanOrEqual(2);

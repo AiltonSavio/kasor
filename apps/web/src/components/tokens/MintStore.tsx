@@ -822,12 +822,7 @@ function Compare(props: LayoutProps) {
       {shown.map((item) => {
         const active = item === pack;
         return (
-          <div
-            className="compare-row"
-            key={item.code}
-            data-choice={item.code}
-            data-active={active || undefined}
-          >
+          <div className="compare-row" key={item.code} data-choice={item.code}>
             <Link
               className="compare-choice"
               aria-label={`See what's inside ${item.name} ${formatPrice(item.price)}`}
@@ -848,7 +843,6 @@ function Compare(props: LayoutProps) {
           </div>
         );
       })}
-      <SelectedOdds pack={pack} shown={shown} />
     </section>
   );
 }

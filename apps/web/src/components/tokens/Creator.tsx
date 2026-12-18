@@ -8,6 +8,7 @@ import {
   type Access,
   accessWords,
   checkAccess,
+  checkedDesign,
   clearPublishedDraft,
   creatorRequest,
   localDrafts,
@@ -137,8 +138,17 @@ export function MyPages({
       }
       const result = await checkAccess(client, wallet, row.mint, again);
       if (current.current !== wallet) return;
-      if (result === "approved") open(page, result);
-      else if (result === "failed") {
+      if (result === "approved") {
+        // A held signed list can predate another device's publish. A newer
+        // private save also bumps the access revision, but not the public one.
+        const checked = row.published && checkedDesign(client, wallet, row.mint);
+        const newer =
+          checked &&
+          checked.id === row.id &&
+          checked.revision > page.revision &&
+          checked.revision === row.published?.revision;
+        open(newer ? checked : page, result);
+      } else if (result === "failed") {
         setMessage("Couldn't check access");
         setRetry(row);
       } else setMessage(accessWords(result));

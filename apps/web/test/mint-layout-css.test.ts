@@ -51,3 +51,11 @@ it("keeps Showcase's phone offer ahead of the tall stage, with a reachable insid
   expect(css).toMatch(/\.showcase-focus \.pack-stage \{[^}]*order: 1;/);
   expect(css).toMatch(/\.showcase-focus \.inside \{[^}]*order: 2;/);
 });
+it("keeps Compare rows neutral except on hover and keyboard focus", () => {
+  expect(css).not.toMatch(/\.compare-row\[data-active\]|\.layout-compare \.selected-odds/);
+});
+it("scrolls chips up to 600px with room at both ends and the filter outside the scroller", () => {
+  const phone = css.split("@media (max-width: 600px) {").at(-1) ?? "";
+  expect(phone).toMatch(/\.tk-filters \.chips-row \{[^}]*overflow-x: auto;[^}]*scroll-padding-inline: 6px;/);
+  expect(phone).toMatch(/\.tk-filters \.chips \{[^}]*width: max-content;[^}]*flex-wrap: nowrap;/);
+});

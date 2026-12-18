@@ -456,7 +456,7 @@
   --dim: 1;
   --pack-shadow: 0 7px 12px #8ebdc62b;
 }
-:is(.layout-gallery, .layout-compare, .layout-showcase) .tk-filters .chips-row {
+.mint-store :is(.layout-gallery, .layout-compare, .layout-showcase) .tk-filters .chips-row {
   height: auto;
   overflow: visible;
   mask-image: none;
@@ -467,6 +467,16 @@
   padding: 6px;
   height: auto;
   justify-content: start;
+}
+@media (max-width: 600px) {
+  .mint-store :is(.layout-gallery, .layout-compare, .layout-showcase) .tk-filters .chips-row {
+    overflow-x: auto;
+    scroll-padding-inline: 6px;
+  }
+  :is(.layout-gallery, .layout-compare, .layout-showcase) .tk-filters .chips {
+    width: max-content;
+    flex-wrap: nowrap;
+  }
 }
 .layout-compare .balance-hint {
   display: none;
@@ -724,9 +734,6 @@
     margin-bottom: 24px;
     padding-right: 32%;
   }
-  .layout-compare .selected-odds {
-    grid-column: 1 / -1;
-  }
   .compare-fan {
     display: flex;
     width: 200px;
@@ -799,10 +806,6 @@
   .compare-action {
     grid-column: 4;
     grid-row: 1;
-  }
-
-  .compare-row[data-active] {
-    border-block: 1px solid var(--brass);
   }
 }
 

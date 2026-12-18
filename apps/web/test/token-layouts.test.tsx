@@ -110,9 +110,12 @@ it.each(layouts)("orders %s, shares facts, checkout and detail links", async (la
   ]);
   expect(host.querySelector(".pack-facts")?.textContent).toContain("Top pull");
   expect(host.querySelector(".pack-facts")?.textContent).toContain("Sell any Card back instantly");
-  expect(host.querySelector(".odds-value")?.textContent).toBe("$25 to $50");
+  if (layout === "Compare") expect(host.querySelector(".odds-value,.odds-share")).toBeNull();
+  else {
+    expect(host.querySelector(".odds-value")?.textContent).toBe("$25 to $50");
+    expect(host.querySelector(".odds-share")?.textContent).toBe("75% of Packs");
+  }
   expect(host.querySelector(".pack-facts")?.textContent).toContain("$5,000");
-  expect(host.querySelector(".odds-share")?.textContent).toBe("75% of Packs");
   expect(host.querySelector(".rip")?.textContent).toContain("$50");
   await act(async () => host.querySelector<HTMLButtonElement>(".rip")?.click());
   expect(rip).toHaveBeenCalledTimes(1);
@@ -225,24 +228,37 @@ function odds() {
   ];
 }
 
-it.each(["Gallery", "Compare"] as const)(
-  "%s identifies the selected Pack and uses its odds at wallet connect",
-  async (layout) => {
-    const select = await openOffers(layout);
-    expect(odds()).toEqual(["Odds and value · Pokémon $25", "$13 to $30"]);
-    if (layout === "Gallery") {
-      await select('[data-choice="pokemon_250"] .layout-art');
-      expect(odds()).toEqual(["Odds and value · Pokémon $250", "$150 to $250"]);
-      expect(host.querySelector('[data-choice="pokemon_250"] [aria-pressed=true]')).toBeTruthy();
-      expect(host.querySelector('[data-choice="pokemon_25"] [aria-pressed=false]')).toBeTruthy();
-    }
-    const atConnect = vi.fn();
-    rip.mockImplementationOnce(() => atConnect(odds()));
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-choice="pokemon_250"] .rip')?.click());
-    expect(odds()).toEqual(["Odds and value · Pokémon $250", "$150 to $250"]);
-    expect(atConnect).toHaveBeenCalledWith(["Odds and value · Pokémon $250", "$150 to $250"]);
-  },
-);
+it("Gallery identifies the selected Pack and uses its odds at wallet connect", async () => {
+  const select = await openOffers("Gallery");
+  expect(odds()).toEqual(["Odds and value · Pokémon $25", "$13 to $30"]);
+
+  await select('[data-choice="pokemon_250"] .layout-art');
+  expect(odds()).toEqual(["Odds and value · Pokémon $250", "$150 to $250"]);
+  expect(host.querySelector('[data-choice="pokemon_250"] [aria-pressed=true]')).toBeTruthy();
+  expect(host.querySelector('[data-choice="pokemon_25"] [aria-pressed=false]')).toBeTruthy();
+  const atConnect = vi.fn();
+  rip.mockImplementationOnce(() => atConnect(odds()));
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-choice="pokemon_250"] .rip')?.click());
+  expect(odds()).toEqual(["Odds and value · Pokémon $250", "$150 to $250"]);
+  expect(atConnect).toHaveBeenCalledWith(["Odds and value · Pokémon $250", "$150 to $250"]);
+});
+it("Compare shows no selected row or table odds, including after a direct Rip", async () => {
+  await openOffers("Compare");
+  const check = () => {
+    expect(
+      host.querySelector(".compare-row[data-active],.compare-row [aria-pressed],.selected-odds,.odds-tiles"),
+    ).toBeNull();
+    expect(host.textContent).not.toContain("Odds and value");
+  };
+  check();
+  const atConnect = vi.fn();
+  rip.mockImplementationOnce(() =>
+    atConnect(host.querySelector(".community-face")?.closest("[data-choice]")?.getAttribute("data-choice")),
+  );
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-choice="pokemon_250"] .rip')?.click());
+  expect(atConnect).toHaveBeenCalledExactlyOnceWith("pokemon_250");
+  check();
+});
 
 it("Gallery names select and direct Rip switches the odds before opening the wallet", async () => {
   const select = await openOffers("Gallery");
@@ -421,3 +437,39 @@ it("Showcase keeps its selected offer and both inside links together", async () 
   expect(host.querySelector(".showcase-focus .balance-hint")?.textContent).toContain("This pack costs");
   expect(host.querySelectorAll('.showcase-focus a[href*="pokemon_250"][href*="details=1"]')).toHaveLength(2);
 });
+
+it.each(["Gallery", "Compare", "Showcase"] as const)(
+  "%s scrolls one chip row through 600px and wraps above it",
+  async (layout) => {
+    const codes = [...new Map(home.packs.map((p) => [p.category.chip, p.code])).values()].slice(0, 7);
+    await openOffers(layout, codes, true);
+    const filters = host.querySelector(".tk-filters");
+    expect(filters?.querySelectorAll("[data-chip]")).toHaveLength(8);
+    expect(filters?.querySelector(".chips-row + .price-filter-open")).toBeTruthy();
+    for (const width of [390, 600, 601, 1440]) {
+      const viewport = new Window({ width, height: 844 });
+      try {
+        const doc = viewport.document;
+        const style = doc.createElement("style");
+        style.textContent =
+          readFileSync("src/app/globals.css", "utf8") +
+          readFileSync("src/components/tokens/mint-store.css", "utf8");
+        doc.head.append(style);
+        doc.body.innerHTML = `<main class="mint-store"><section class="layout-${layout.toLowerCase()}">${filters?.outerHTML}</section></main>`;
+        const row = doc.querySelector(".chips-row");
+        const chips = doc.querySelector(".chips");
+        if (!row || !chips) throw Error("Missing chips");
+        row.setAttribute("data-overflow", "true");
+        const strip = viewport.getComputedStyle(row);
+        const buttons = viewport.getComputedStyle(chips);
+        expect(buttons.flexWrap).toBe(width <= 600 ? "nowrap" : "wrap");
+        expect(buttons.paddingLeft).toBe("6px");
+        expect(buttons.paddingRight).toBe("6px");
+        expect(strip.maskImage).toBe("none");
+        if (width <= 600) expect(strip.overflowX).toBe("auto");
+      } finally {
+        await viewport.happyDOM.close();
+      }
+    }
+  },
+);
