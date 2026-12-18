@@ -16,6 +16,28 @@ fi
 [[ $commit =~ ^[0-9a-f]{40}$ && $ORIGIN_SSH_HOST =~ ^[a-zA-Z0-9.-]+$ ]]
 : "${DEPLOY_DIR:?}" "${CLOUDFLARE_API_TOKEN:?}" "${CLOUDFLARE_ACCOUNT_ID:?}"
 export SETTINGS="$DEPLOY_DIR/worker"
+# A Worker version carries its own settings: going back to one from before a settings change would bring the old
+# values back, and the public check reads none of them. Only an upload is known to keep them, so every version made
+# since the target must be one. Cloudflare lists versions a page at a time, newest first: read on until the target.
+settled() {
+  local page seen=[] more script=kasor
+  if [[ $site == beta ]]; then script=kasor-beta; fi
+  for page in 1 2 3 4 5; do
+    more=$(curl -sS --fail-with-body -m 30 -H @- \
+      "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$script/versions?per_page=100&page=$page" \
+      <<<"Authorization: Bearer $CLOUDFLARE_API_TOKEN" 2>/dev/null |
+      jq -ce 'select(.success) | (.result.items? // .result) | select(type == "array" and length > 0)') || return 2
+    seen=$(jq -c --argjson more "$more" '. + $more' <<<"$seen")
+    if jq -e --arg target "$1" 'any(.id == $target)' <<<"$seen" >/dev/null; then
+      jq -e --arg target "$1" '(map(select(.id == $target))[0].metadata.created_on) as $made
+        | ($made | type == "string") and
+          ([.[] | select(.metadata.created_on > $made) | .annotations["workers/triggered_by"]] | all(. == "upload"))' \
+        <<<"$seen" >/dev/null
+      return
+    fi
+  done
+  return 2
+}
 refuse() {
   echo "Not gone back: $1. Nothing was changed." >&2
   exit 1
@@ -62,13 +84,10 @@ if [[ $back == true ]]; then
   read -r commit current accepted <<< "$reply"
   [[ $commit =~ ^[0-9a-f]{40}$ && $current =~ ^[0-9a-f-]{36}$ && $current != "$previous" ]]
   [[ $accepted == "$previous" ]] || refuse "the server last accepted Worker $accepted, but $previous is live"
-  # A Worker version carries its own settings: going back to one from before a settings change would bring the
-  # old values back, and the public check reads none of them. Every version since must say what made it.
-  "$WRANGLER_BIN" versions list --json --env "$site" 2>/dev/null | jq -e --arg target "$current" '
-      (map(select(.id == $target)) | select(length == 1) | .[0].metadata.created_on) as $made
-      | [.[] | select(.metadata.created_on > $made) | .annotations["workers/triggered_by"]]
-      | all(type == "string" and length > 0 and (test("secret") | not))' >/dev/null ||
-    refuse "the Worker's settings changed since version $current, or its versions could not be read"
+  settled "$current" || case $? in
+    1) refuse "the Worker's settings changed since version $current: a version made since did not come from an upload" ;;
+    *) refuse "the Worker's settings may have changed since version $current: its versions could not be read" ;;
+  esac
   echo "Going back from $left to $commit"
 fi
 upload=false
@@ -92,6 +111,12 @@ rollback() {
     echo "URGENT origin already accepted. Worker left in place. Verify both versions." >&2
     exit 1
   fi
+  # When only the Worker moved, the origin always answers "accepted". If the server recorded this Worker, its
+  # finish did run and only the answer was lost: taking the Worker back would undo an accepted step.
+  if [[ $result == accepted && $upload == true && -n ${current:-} && $(remote served) == "$current" ]]; then
+    echo "The server accepted Worker $current. It is left in place; this run could not confirm the finish." >&2
+    exit 1
+  fi
   if [[ $upload == true ]]; then
     "$WRANGLER_BIN" versions deploy "$previous@100%" --env "$site" --yes >/dev/null 2>&1 &&
       [[ $(version) == "$previous" ]] || echo "URGENT Worker rollback failed" >&2
@@ -100,7 +125,7 @@ rollback() {
 }
 trap rollback EXIT
 trap 'exit 1' INT TERM
-if [[ ${UPDATE_SETTINGS:-false} == true ]]; then
+if [[ ${UPDATE_SETTINGS:-false} == true && $back != true ]]; then
   upload=true
   worker settings
 fi
@@ -130,7 +155,11 @@ else
   timeout 300 "$WRANGLER_BIN" r2 object put "$object" --file "$DEPLOY_DIR/origin.tar.gz" --remote >/dev/null 2>&1
   echo "phase release_upload $((SECONDS-started))s"
   printf 'sha256:%s\n' "$(sha256sum < "$DEPLOY_DIR/origin.tar.gz" | cut -d' ' -f1)" > "$DEPLOY_DIR/release"
-  reply=$(remote deploy < "$DEPLOY_DIR/release") || sent=$?
+  # After going back, the server holds deploys until one says by hand that the branch no longer holds what broke.
+  hold=()
+  if [[ ${RELEASE_HOLD:-false} == true ]]; then hold=(release); fi
+  reply=$(remote deploy "${hold[@]}" < "$DEPLOY_DIR/release") || sent=$?
+  if [[ $sent == 3 && $reply == "refused: "* ]]; then echo "::error::Not deployed: ${reply#refused: }." >&2; fi
   timeout 60 "$WRANGLER_BIN" r2 object delete "$object" --remote >/dev/null 2>&1 ||
     echo "Release left in storage: $object" >&2
 fi
@@ -157,6 +186,6 @@ if ! remote report; then
 fi
 echo "Worker $current / origin $commit"
 if [[ $back == true ]]; then
-  echo "The branch still holds $left. Push a revert of it before anything else is pushed: the next deploy of that branch puts it back."
+  echo "The branch still holds $left, and this site now holds deploys. Push its revert or its fix, then start Deploy website by hand with the hold released."
 fi
 exit "$status"
