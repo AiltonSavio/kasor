@@ -13,6 +13,26 @@
   "clockRuns": "^split-(filling|refunded|buying)",
   "clock": "2026-11-27T12:00:00Z",
   "screens": [
+    {
+      "name": "token-layout-showcase",
+      "path": "/dev/screens/token-layout-showcase",
+      "waitFor": ".showcase-list .pack-face"
+    },
+    {
+      "name": "token-layout-compare",
+      "path": "/dev/screens/token-layout-compare",
+      "waitFor": ".compare-row .pack-face"
+    },
+    {
+      "name": "token-layout-gallery",
+      "path": "/dev/screens/token-layout-gallery",
+      "waitFor": ".gallery-grid .pack-face"
+    },
+    {
+      "name": "token-layout-default",
+      "path": "/dev/screens/token-layout-default",
+      "waitFor": ".carousel .pack-face"
+    },
     { "name": "wallet-link", "path": "/dev/screens/wallet-link", "waitFor": ".actions a" },
     {
       "name": "your-pages",
