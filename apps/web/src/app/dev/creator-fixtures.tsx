@@ -14,6 +14,7 @@ import { newDataClient } from "@/lib/data/client";
 import { pageListKey, publishedListKey, type SavedPage } from "@/lib/data/community";
 import { PagesKnown } from "@/lib/data/creatorPages";
 import { packListRead } from "@/lib/data/packs";
+import { usdcRead } from "@/lib/data/wallet";
 import type { Pack } from "@/lib/packs";
 import type { AppWallet } from "@/lib/wallet/types";
 import home from "../../../test/fixtures/home/packs.json";
@@ -42,7 +43,8 @@ const SAVED: SavedPage[] = [
 ];
 /**
  * Ben's wallet, connected, over a cache of its own; with `listed`, the pages it already signed for and each token's
- * logo. `unsigned` is the arrival, before it signed for its drafts; `declined` is after it refused to.
+ * logo. `unsigned` is the arrival, before it signed for its drafts; `declined` is after it refused to. `usdc` is the
+ * wallet's USDC balance in base units, as already read: a screen that keeps it holds the chain's own read back.
  */
 export function Connected({
   listed,
@@ -50,16 +52,19 @@ export function Connected({
   one = false,
   declined = false,
   unsigned = false,
+  usdc,
 }: {
   listed: boolean;
   children: ReactNode;
   one?: boolean;
   declined?: boolean;
   unsigned?: boolean;
+  usdc?: bigint;
 }) {
   const context = useWallet();
   const [client] = useState(() => {
     const cache = newDataClient();
+    if (usdc !== undefined) cache.setQueryData(usdcRead(BEN).queryKey, usdc);
     if (!declined && !unsigned) cache.setQueryData(pageListKey(BEN), { pages: [] });
     else cache.setQueryData(publishedListKey(BEN), { pages: [] });
     if (listed) {

@@ -6116,7 +6116,8 @@ html[data-vt="back"]::view-transition-new(root) {
 
   .carousel:not(.leaving)
     .carousel-viewport:has(.carousel-item[aria-hidden="false"]:hover, .pack-cue:hover)
-    .pack-lift.selected {
+    .pack-lift.selected,
+  .gallery-choice:hover .pack-lift {
     transform: translateY(-5px);
   }
 
@@ -6127,6 +6128,7 @@ html[data-vt="back"]::view-transition-new(root) {
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .gallery-choice:hover .pack-img,
   .carousel:not(.leaving)
     .carousel-viewport:has(.carousel-item[aria-hidden="false"]:hover, .pack-cue:hover)
     .selected

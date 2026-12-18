@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { shortAddress } from "@/lib/accountMenu";
 import { tokenPageTitle } from "@/lib/brand";
 import { hexToRgb } from "@/lib/carousel";
@@ -13,11 +14,12 @@ import { usePackList } from "@/lib/data/packs";
 import { canRetryTokenRead, logoAccentRead, mintIdentityRead, TokenReadError } from "@/lib/data/tokenPacks";
 import { parseEntrance } from "@/lib/entrance";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
-import { accentFor, type Pack } from "@/lib/packs";
+import { accentFor, formatPrice, type Pack } from "@/lib/packs";
+import { pouchPriceFor } from "@/lib/pouches";
 import { cardCheckoutPath, HOME } from "@/lib/routes";
 import { accentStyle, pageAccent } from "@/lib/tokenAccent";
 import { tokenSeal } from "@/lib/tokenMedallion";
-import type { Published } from "@/lib/tokenPack/community";
+import { type Layout, type Published, pageLayout, pagePacks } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenNames } from "@/lib/tokenPack/token";
 import { packPrices } from "@/lib/tokenPack/view";
@@ -70,9 +72,21 @@ export function MintStore({ mint }: { mint: string }) {
   const requested = params.get("pack");
   const packs = catalogue.saved
     ? undefined
-    : catalogue.packs?.filter((p) => !page || page.draft.packs.includes(p.code));
+    : page && catalogue.packs
+      ? pagePacks(catalogue.packs, page.draft)
+      : catalogue.packs;
   const [shelfShown, setShelfShown] = useState(false);
   const checkingMissing = !!requested && catalogue.isFetching && !packs?.some((p) => p.code === requested);
+  const failed = catalogue.failed || catalogue.freshFailed;
+  const loading = !packs || (!shelfShown && checkingMissing);
+  const gallery = !onePack && page?.draft.layout === "Gallery" && !!packs?.length && !failed && !loading;
+  const header = read.data && (
+    <MintHeader
+      token={read.data}
+      social={page?.draft.social}
+      layout={onePack ? undefined : page?.draft.layout}
+    />
+  );
   return (
     <TokenPage accent={accent}>
       {read.isError && (!read.data || !canRetryTokenRead(read.error)) ? (
@@ -88,7 +102,7 @@ export function MintStore({ mint }: { mint: string }) {
         <>
           <title>{tokenPageTitle(read.data)}</title>
           {page && <PageVisit id={page.id} source={source} />}
-          <MintHeader token={read.data} social={page?.draft.social} />
+          {!gallery && header}
           {design.isRefetchError && (
             <p role="status">
               Showing the last published design.{" "}
@@ -105,11 +119,11 @@ export function MintStore({ mint }: { mint: string }) {
               </Button>
             </p>
           )}
-          {catalogue.failed || catalogue.freshFailed ? (
+          {failed ? (
             <Button onClick={catalogue.retry}>Retry loading Packs</Button>
-          ) : !packs || (!shelfShown && checkingMissing) ? (
+          ) : loading ? (
             <TokenPacksSkeleton label="Reading Packs" pack={onePack} />
-          ) : !packs.length && !shelfShown ? (
+          ) : !packs?.length && !shelfShown ? (
             <p>{requested ? MISSING_PACK : "No Packs are on sale right now."}</p>
           ) : (
             <Shelf
@@ -117,7 +131,8 @@ export function MintStore({ mint }: { mint: string }) {
               page={page}
               seal={tokenSeal(read.data, page?.draft)}
               logo={read.data.image}
-              packs={packs}
+              packs={packs ?? []}
+              header={gallery ? header : undefined}
               setShelfShown={setShelfShown}
               checkingMissing={checkingMissing}
               mint={mint}
@@ -177,7 +192,8 @@ function MintLogo({ image, size = 56 }: { image?: string; size?: number }) {
   );
 }
 
-function MintHeader({ token, social }: { token: TokenNames; social?: string }) {
+function MintHeader({ token, social, layout }: { token: TokenNames; social?: string; layout?: Layout }) {
+  const named = pageLayout(layout) !== "Default" && token.name && token.symbol;
   const { mint, name, symbol, image } = token;
   const [copied, setCopied] = useBriefly();
   return (
@@ -186,14 +202,14 @@ function MintHeader({ token, social }: { token: TokenNames; social?: string }) {
         <MintLogo key={image} image={image} />
         <div>
           <h1 className="tk-name">
-            <bdi>{symbol}</bdi>
+            <bdi>{named ? name : symbol}</bdi>
             <span className="visually-hidden"> Packs</span>
             {social && <TokenLinks social={social} />}
           </h1>
           <p className="tk-meta">
             {name !== symbol && (
               <>
-                <bdi>{name}</bdi>
+                <bdi>{named ? symbol : name}</bdi>
                 <span aria-hidden="true">·</span>
               </>
             )}
@@ -316,6 +332,7 @@ function TokenUnavailable({
 }
 
 function Shelf({
+  header,
   setShelfShown,
   checkingMissing,
   mint,
@@ -324,6 +341,8 @@ function Shelf({
   logo,
   page,
 }: {
+  /** The token's header, when the layout draws it beside the Packs. */
+  header?: ReactNode;
   setShelfShown: (shown: boolean) => void;
   checkingMissing: boolean;
   page?: Published;
@@ -340,7 +359,12 @@ function Shelf({
   }, [setShelfShown]);
   const router = useRouter();
   const entrance = parseEntrance(params.get("entrance"));
-  const selected = params.get("pack") ?? undefined;
+  // A row can select and press in the same event. Bridge only the selection until
+  // Next commits replaceState. A new address always takes precedence.
+  const [choice, setChoice] = useState<{ from: string; code: string }>();
+  const query = params.toString();
+  if (choice && choice.from !== query) setChoice(undefined);
+  const selected = (choice?.from === query ? choice.code : params.get("pack")) ?? undefined;
   const missing = selected && !packs.some((pack) => pack.code === selected);
   const details = params.get("details") === "1" && !missing;
   const shelf = useShelf(packs, selected, details);
@@ -371,23 +395,10 @@ function Shelf({
   const choose = (code?: string) => window.history.replaceState(null, "", path(code));
   const open = (code: string) => path(code, null, true);
   const stuck = checkout.stuck;
-  const rip = (
+  const rows = !details && (page?.draft.layout === "Compare" || page?.draft.layout === "Gallery");
+  /** What the checkout has to say about its payment, under the selected Pack's Rip in every layout. */
+  const problems = (
     <>
-      <Button
-        variant="primary"
-        className="rip"
-        sweep
-        pending={checkout.pending}
-        disabled={checkout.ripButton.disabled}
-        onClick={checkout.rip}
-      >
-        {checkout.ripButton.label}
-      </Button>
-      {checkout.ripButton.hint && (
-        <p className="tk-note" aria-live="polite">
-          {checkout.ripButton.hint}
-        </p>
-      )}
       {stuck && (
         <p className="tk-problem" role="status">
           {stuck.text}{" "}
@@ -403,6 +414,27 @@ function Shelf({
           {checkout.notice}
         </p>
       )}
+    </>
+  );
+  const rip = (
+    <>
+      <Button
+        variant="primary"
+        className="rip"
+        sweep
+        pending={checkout.pending}
+        aria-label={pack && rows ? `${checkout.ripButton.label} · ${pack.name}` : undefined}
+        disabled={checkout.ripButton.disabled}
+        onClick={checkout.rip}
+      >
+        {checkout.ripButton.label}
+      </Button>
+      {checkout.ripButton.hint && (
+        <p className={checkout.ripButton.balanceHint ? "tk-note balance-hint" : "tk-note"} aria-live="polite">
+          {checkout.ripButton.hint}
+        </p>
+      )}
+      {problems}
     </>
   );
   if (!packs.length)
@@ -440,12 +472,25 @@ function Shelf({
     <>
       {missing && !checkingMissing && <p role="status">{MISSING_PACK}</p>}
       <TokenShelf
+        layout={pageLayout(page?.draft.layout)}
+        header={header}
+        blocked={checkout.paymentBlocked}
+        missingChoice={!!missing}
+        actionFor={checkout.actionFor}
+        busy={checkout.pending}
+        selectNow={(code) => {
+          if (checkout.pending || checkout.paymentBlocked()) return false;
+          flushSync(() => setChoice({ from: query, code }));
+          choose(code);
+          return true;
+        }}
         shelf={shelf}
         seal={seal}
         choose={choose}
         open={open}
         onOpen={(code) => router.push(open(code))}
         rip={rip}
+        problems={problems}
         sheet={checkout.tokenPaySheet}
       />
     </>
@@ -469,11 +514,15 @@ export function StudioPage({ token, page, packs }: { token: TokenNames; page: Pu
   const seal = tokenSeal(token, page.draft);
   const shelf = useShelf(packs);
   const { pack } = shelf;
+  const header = <MintHeader token={token} social={page.draft.social} layout={page.draft.layout} />;
+  const gallery = page.draft.layout === "Gallery" && !!pack;
   return (
     <TokenPage accent={accent} preview>
-      <MintHeader token={token} social={page.draft.social} />
+      {!gallery && header}
       {pack ? (
         <TokenShelf
+          header={gallery ? header : undefined}
+          layout={pageLayout(page.draft.layout)}
           shelf={shelf}
           choose={() => {}}
           seal={seal}
@@ -492,86 +541,379 @@ export function StudioPage({ token, page, packs }: { token: TokenNames; page: Pu
   );
 }
 
-function TokenShelf({
-  shelf,
-  choose,
-  seal,
-  open,
-  rip,
-  sheet,
-  onOpen,
-}: {
+type ShelfProps = {
+  layout: Layout;
+  /** Whether a payment owns the checkout, read when a row is drawn and when it is pressed. */
+  blocked?: () => boolean;
+  missingChoice?: boolean;
+  busy?: boolean;
+  header?: ReactNode;
+  /** The checkout's words about its payment, for a layout that shows no selected Pack's Rip. */
+  problems?: ReactNode;
+  /** The token payment sheet, when the Rip opened it. */
+  sheet?: ReactNode;
+  actionFor?: ReturnType<typeof useTokenCheckout>["actionFor"];
+  selectNow?: (code: string) => boolean;
   shelf: ReturnType<typeof useShelf>;
   choose: (code?: string) => void;
   seal: ReturnType<typeof tokenSeal>;
   open: (code: string) => string;
   rip: ReactNode;
-  sheet?: ReactNode;
   onOpen: (code: string) => void;
-}) {
-  const { packs, chip, setChip, price, setPrice, prices, inChip, shown, index, pack } = shelf;
+};
+function TokenShelf(props: ShelfProps) {
+  const { shelf, choose, seal, layout } = props;
+  const { packs, chip, setChip, price, setPrice, prices, inChip, pack } = shelf;
+  const View = { Default: DefaultLayout, Gallery, Compare, Showcase }[layout];
+  const filters = (
+    <div className="tk-filters">
+      <PackChips
+        chips={chipsFor(packs, chip)}
+        chosen={chip}
+        onChoose={(id) => {
+          setChip(id);
+          if (layout !== "Gallery" || !props.missingChoice) choose();
+        }}
+      />
+      <PriceFilter
+        prices={prices}
+        value={price}
+        packs={inChip}
+        onChange={(value) => {
+          setPrice(value);
+          if (layout !== "Gallery" || !props.missingChoice) choose();
+        }}
+      />
+    </div>
+  );
+  return pack ? (
+    <>
+      {layout !== "Default" && props.sheet}
+      <View {...props} filters={filters} />
+    </>
+  ) : (
+    <>
+      {props.header}
+      {filters}
+      {props.sheet}
+      <PackFilterEmpty
+        catalogue={packs}
+        chip={chip}
+        price={price}
+        {...seal}
+        onFilter={(to) => {
+          setChip(to.chip);
+          setPrice(to.price);
+          choose(to.pack?.code);
+        }}
+      />
+    </>
+  );
+}
+type LayoutProps = ShelfProps & { filters: ReactNode };
+function DefaultLayout({
+  shelf: { shown, index, pack },
+  choose,
+  seal,
+  open,
+  rip,
+  onOpen,
+  filters,
+  sheet,
+}: LayoutProps) {
   return (
     <>
-      <div className="tk-filters">
-        <PackChips
-          chips={chipsFor(packs, chip)}
-          chosen={chip}
-          onChoose={(id) => {
-            setChip(id);
-            choose();
-          }}
-        />
-        <PriceFilter
-          prices={prices}
-          value={price}
-          packs={inChip}
-          onChange={(value) => {
-            setPrice(value);
-            choose();
-          }}
-        />
-      </div>
+      {filters}
       {sheet}
-      {pack ? (
-        <>
-          <PackCarousel
-            {...seal}
-            sizes={SHELF_PACK_SIZES}
-            key={shown.map((p) => p.code).join(",")}
-            packs={shown}
-            index={index}
-            onIndex={(i) => choose(shown[i].code)}
-            onOpen={(i) => onOpen(shown[i].code)}
-            leaving={false}
-          />
-          <div className="tk-pack pack-info still">
-            <h2 className="pack-title">
-              {pack.name}
-              <Link href={open(pack.code)} aria-label="See what's inside" className="pack-title-link">
-                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-                </svg>
-              </Link>
-            </h2>
-            <PackFacts pack={pack} sellBack />
-            {rip}
-          </div>
-          <WhatsInside pack={pack} />
-        </>
-      ) : (
-        <PackFilterEmpty
-          catalogue={packs}
-          chip={chip}
-          price={price}
-          {...seal}
-          onFilter={(to) => {
-            setChip(to.chip);
-            setPrice(to.price);
-            choose(to.pack?.code);
-          }}
-        />
-      )}
+      <PackCarousel
+        {...seal}
+        sizes={SHELF_PACK_SIZES}
+        key={shown.map((p) => p.code).join(",")}
+        packs={shown}
+        index={index}
+        onIndex={(i) => choose(shown[i].code)}
+        onOpen={(i) => onOpen(shown[i].code)}
+        leaving={false}
+      />
+      <div className="tk-pack pack-info still">
+        <h2 className="pack-title">
+          {pack.name}
+          <Link href={open(pack.code)} aria-label="See what's inside" className="pack-title-link">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+            </svg>
+          </Link>
+        </h2>
+        <PackOffer pack={pack} rip={rip} />
+      </div>
+      <WhatsInside pack={pack} />
     </>
+  );
+}
+
+function PackOffer({ pack, rip }: { pack: Pack; rip: ReactNode }) {
+  return (
+    <>
+      <PackFacts pack={pack} sellBack />
+      {rip}
+    </>
+  );
+}
+
+function Pouch({
+  item,
+  seal,
+  active = false,
+  small = false,
+}: {
+  item: Pack;
+  seal: ShelfProps["seal"];
+  active?: boolean;
+  small?: boolean;
+}) {
+  return (
+    <div
+      data-tier={pouchPriceFor(item.price)}
+      className={active ? "layout-art community-face pack-lift" : "layout-art pack-lift"}
+    >
+      <PackArt
+        pack={item}
+        {...seal}
+        accent={accentFor(item.price)}
+        priority={active ? "high" : "low"}
+        sizes={small ? "56px" : "(max-width:800px) 42vw, 190px"}
+      />
+    </div>
+  );
+}
+
+// Use the short franchise name unless two Packs at the same price would look identical.
+function choiceName(item: Pack, shown: Pack[]) {
+  return shown.some(
+    (other) => other !== item && other.category.label === item.category.label && other.price === item.price,
+  )
+    ? item.name
+    : item.category.label;
+}
+
+function SelectedOdds({ pack, shown }: { pack: Pack; shown: Pack[] }) {
+  return (
+    <section className="selected-odds">
+      <h3 aria-live="polite">
+        <span className="visually-hidden">Odds and value</span> · {choiceName(pack, shown)}{" "}
+        {formatPrice(pack.price)}
+      </h3>
+      <WhatsInside pack={pack} />
+    </section>
+  );
+}
+
+function RowRip({ item, props }: { item: Pack; props: LayoutProps }) {
+  const { shelf, rip, actionFor, busy, selectNow } = props;
+  const active = shelf.pack === item;
+  const action = actionFor?.(item.price);
+  const label = action?.label ?? `Rip · ${formatPrice(item.price)}`;
+  return (
+    <div className="row-rip" data-selected-price={active ? item.price : undefined}>
+      {active ? (
+        rip
+      ) : (
+        <Button
+          variant="primary"
+          sweep
+          className="rip"
+          aria-label={`${label} · ${item.name}`}
+          disabled={!selectNow || props.blocked?.() || busy || (!!action?.note && !action.offer)}
+          onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
+            const tile = event.currentTarget.closest<HTMLElement>("[data-choice]");
+            if (!selectNow?.(item.code) || tile?.dataset.choice !== item.code) return;
+            // Only the freshly selected checkout can authorize the press at this price.
+            tile
+              .querySelector<HTMLButtonElement>(`[data-selected-price="${item.price}"] button.rip`)
+              ?.click();
+          }}
+        >
+          {label}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function Gallery(props: LayoutProps) {
+  const {
+    shelf: { shown, pack },
+    seal,
+    choose,
+    open,
+    filters,
+    header,
+    rip,
+  } = props;
+  const offer = !props.missingChoice;
+  return (
+    <>
+      <div className="gallery-sidebar">
+        {header}
+        <div className="gallery-action">
+          {offer ? (
+            <>
+              <strong>
+                {pack.name} · {formatPrice(pack.price)}
+              </strong>
+              <Link prefetch={false} href={open(pack.code)}>
+                See inside ›
+              </Link>
+              <PackOffer pack={pack} rip={rip} />
+            </>
+          ) : (
+            <>
+              <p role="status">Choose a Pack to continue.</p>
+              {props.problems}
+            </>
+          )}
+        </div>
+      </div>
+      <section className="layout-gallery">
+        <h2 className="layout-heading">Choose a Pack</h2>
+        {filters}
+        <div className="gallery-grid">
+          {shown.map((item) => {
+            const active = offer && pack === item;
+            const face = (
+              <>
+                <Pouch item={item} seal={seal} active={active} />
+                <span>{choiceName(item, shown)}</span>
+              </>
+            );
+            const name = `${item.name} ${formatPrice(item.price)}`;
+            return (
+              <article key={item.code} data-choice={item.code}>
+                <Button
+                  size="text"
+                  variant="quiet"
+                  className="gallery-choice"
+                  aria-label={name}
+                  aria-pressed={active}
+                  onClick={() => choose(item.code)}
+                >
+                  {face}
+                  <strong>{formatPrice(item.price)}</strong>
+                </Button>
+                <Link
+                  prefetch={false}
+                  href={open(item.code)}
+                  className="gallery-choice"
+                  aria-label={`See what's inside ${name}`}
+                >
+                  {face}
+                  <span className="gallery-inside">See inside ›</span>
+                </Link>
+                <div className="gallery-action">
+                  <PackFacts pack={item} sellBack />
+                  <RowRip item={item} props={props} />
+                </div>
+              </article>
+            );
+          })}
+        </div>
+        {offer && <SelectedOdds pack={pack} shown={shown} />}
+      </section>
+    </>
+  );
+}
+
+function Compare(props: LayoutProps) {
+  const {
+    shelf: { shown, pack },
+    seal,
+    open,
+    filters,
+  } = props;
+  const tiers = new Set<number>();
+  const fan = shown
+    .filter((item) => {
+      const tier = pouchPriceFor(item.price);
+      if (tiers.has(tier)) return false;
+      tiers.add(tier);
+      return true;
+    })
+    .slice(0, 3);
+  return (
+    <section className="layout-compare">
+      <div className="compare-fan" aria-hidden="true">
+        {fan.map((item) => (
+          <Pouch key={item.code} item={item} seal={seal} />
+        ))}
+      </div>
+      {filters}
+      <div className="compare-head" aria-hidden="true">
+        <span>Pack</span>
+        <span>Price</span>
+        <span>Top pull and sale</span>
+      </div>
+      {shown.map((item) => {
+        const active = item === pack;
+        return (
+          <div className="compare-row" key={item.code} data-choice={item.code}>
+            <Link
+              className="compare-choice"
+              aria-label={`See what's inside ${item.name} ${formatPrice(item.price)}`}
+              prefetch={false}
+              href={open(item.code)}
+            >
+              <Pouch item={item} seal={seal} active={active} small />
+              <span>{choiceName(item, shown)}</span>
+              <strong>{formatPrice(item.price)}</strong>
+            </Link>
+            <PackFacts pack={item} sellBack />
+            <div className="compare-action">
+              <RowRip item={item} props={props} />
+            </div>
+            <span aria-hidden="true" className="compare-arrow">
+              ›
+            </span>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+function Showcase({ shelf: { shown, pack }, seal, choose, open, rip, filters }: LayoutProps) {
+  return (
+    <section className="layout-showcase">
+      <h2 className="layout-heading">Choose a Pack</h2>
+      {filters}
+      <div className="showcase-list">
+        {shown.map((item) => (
+          <Button
+            size="text"
+            variant="quiet"
+            key={item.code}
+            data-choice={item.code}
+            aria-pressed={item === pack}
+            onClick={() => choose(item.code)}
+          >
+            <Pouch item={item} seal={seal} small />
+            <span>{choiceName(item, shown)}</span>
+            <strong>{formatPrice(item.price)}</strong>
+          </Button>
+        ))}
+      </div>
+      <div className="showcase-focus">
+        <VaultStage className="pack-stage" glow={hexToRgb(accentFor(pack.price))}>
+          <Link href={open(pack.code)} className="pack-page-art" aria-label="See what's inside">
+            <PackArt pack={pack} {...seal} priority="high" accent={accentFor(pack.price)} />
+          </Link>
+        </VaultStage>
+        <Link href={open(pack.code)}>
+          See what's inside →<h2 className="pack-title">{pack.name} ›</h2>
+        </Link>
+        <PackOffer pack={pack} rip={rip} />
+        <WhatsInside pack={pack} />
+      </div>
+    </section>
   );
 }
 

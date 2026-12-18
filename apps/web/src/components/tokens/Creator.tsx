@@ -22,7 +22,7 @@ import { formatCents, formatShareDollars } from "@/lib/money";
 import { accentFor } from "@/lib/packs";
 import { CREATOR_PAGES } from "@/lib/routes";
 import { tokenSeal } from "@/lib/tokenMedallion";
-import type { Draft, Owned } from "@/lib/tokenPack/community";
+import { type Draft, type Owned, pagePacks } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import { Button } from "../Button";
 import { CopyButton } from "../developers/CopyButton";
@@ -112,18 +112,36 @@ export function MyPages({
     setMessage("");
     try {
       const held = local.find((p) => p.id === row.id) ?? row.owned;
-      if (!held && row.published) {
+      if (row.live) {
         const { access, design } = await publishedAccess(wallet, row.mint);
         if (current.current !== wallet) return;
         if (access !== "approved") {
           setMessage(accessWords(access));
           return;
         }
-        // A page saved since it was published keeps those changes private: only a signature brings them.
-        if (design?.id === row.id && design.revision === row.published.revision) {
+        // Access reports the stored revision, even when the design is still
+        // the last publication. Only a signed read can supply a private edit.
+        if (held && design?.id === row.id && held.revision === design.revision) {
+          open(held, access);
+          return;
+        }
+        let published = row.published;
+        if (!design || design.id !== row.id || design.revision !== published?.revision) {
+          const fresh = await list.readAgain();
+          if (current.current !== wallet) return;
+          if (fresh.isError) throw fresh.error;
+          published = fresh.data?.pages.find((p) => p.id === row.id)?.published;
+        }
+        if (design?.id === row.id && design.revision === published?.revision) {
           open(design, access);
           return;
         }
+        const signed = await list.showDrafts();
+        if (current.current !== wallet) return;
+        const owned = signed.data?.pages.find((p) => p.id === row.id)?.owned;
+        if (signed.isError || !owned) throw Error("Could not read this design.");
+        open(owned, access);
+        return;
       }
       const page =
         held ??
@@ -345,7 +363,7 @@ function TokenCard({
   const label = data?.name || data?.symbol || shortAddress(mint);
   const draft = page.published?.draft ?? owned?.draft;
   const { data: packs } = useQuery({ ...packListRead(), enabled: !!draft && !fixture });
-  const pack = packs?.find((p) => draft?.packs.includes(p.code));
+  const pack = packs && draft && pagePacks(packs, draft)[0];
   const seal = tokenSeal(data, draft);
   return (
     <li className="token-card" data-live={live}>

@@ -20,6 +20,7 @@ import { ShareCardButton } from "@/components/ShareCardButton";
 import { SiteHeader } from "@/components/SiteHeader";
 import { TokenPaySheet } from "@/components/TokenPaySheet";
 import { TradeTicket } from "@/components/TradeTicket";
+import { MintStore } from "@/components/tokens/MintStore";
 import { useHidden } from "@/components/useHidden";
 import { WalletChoices } from "@/components/WalletChoices";
 import { YoursBanner } from "@/components/YoursBanner";
@@ -51,6 +52,7 @@ import { CARD_CHECKOUT_FIXTURES, CardCheckoutFixture } from "./card-checkout-fix
 import { fixtureCardAddress, screenFixtureAnswer } from "./fixtureReads";
 import { isMyTokensFixture, MyTokensFixture } from "./my-tokens-fixtures";
 import { isRibbonFixture, RibbonFixture } from "./ribbon-fixtures";
+import { isShelfFixture, ShelfFixture } from "./shelf-fixtures";
 import { isSplitFixture, SplitFixture } from "./split-fixtures";
 import { ToastFixture } from "./toast-fixtures";
 
@@ -151,6 +153,16 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       fields.scrollTop = heading.getBoundingClientRect().top - fields.getBoundingClientRect().top;
   }, [mounted, name]);
   if (!mounted) return null;
+  if (
+    [
+      "token-layout-default",
+      "token-layout-gallery",
+      "token-layout-compare",
+      "token-layout-showcase",
+    ].includes(name)
+  )
+    return <MintStore mint={studioDesign.draft.mint} />;
+  if (isShelfFixture(name)) return <ShelfFixture name={name} />;
   if (name === "wallet-link")
     return (
       <WalletChoices

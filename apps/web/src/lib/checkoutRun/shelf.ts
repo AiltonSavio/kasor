@@ -152,14 +152,18 @@ export function checkoutShelf(
           : checking || session?.confirming
             ? CHECKING_PAYMENT
             : undefined;
-    const action = ripAction({
-      price: pack?.price,
-      hasWallet: !!f.wallet,
-      balance: f.balance,
-      leaving: false,
-      starterOnItsWay: !!f.starterOnItsWay,
-      swaps: swapsLive && destinationOf(mint) !== null,
-    });
+    /** Any Pack's Rip as this wallet would see it; the selected Pack's is `ripButton`. */
+    const actionFor = (price: number | undefined) =>
+      ripAction({
+        price,
+        hasWallet: !!f.wallet,
+        balance: f.balance,
+        leaving: false,
+        starterOnItsWay: !!f.starterOnItsWay,
+        swaps: swapsLive && destinationOf(mint) !== null,
+      });
+    const action = actionFor(pack?.price);
+    const shortOf = !wait && !retryWait && action.note === "short" && !action.offer && pack;
     const notReady = screen.kind === "loading" || (!!f.wallet && f.balance === undefined && !f.balanceFailed);
     const pendingInput = swapsLive && id && (!f.input || f.input === "pending" || f.inputFailed);
     async function opened(address: string) {
@@ -417,6 +421,14 @@ export function checkoutShelf(
           : (declinedHold(notice, session?.confirming?.holdUntil) ??
             (typeof notice === "string" ? notice : undefined))),
       pending: busy === "checking" || !!queued,
+      actionFor,
+      /** Whether a press or a held payment owns the checkout now, so no other Pack's Rip may start: read at the press. */
+      paymentBlocked: () => {
+        const now = state();
+        return (
+          !!wait || !!now.session?.pack || !!now.session?.confirming || !!now.busy || !!now.queued || ripping
+        );
+      },
       showSheet: (!session || session.wallet === f.wallet) && screen.kind === "pay",
       ripButton: {
         label: retryWait ? "Check Pack" : action.label,
@@ -426,9 +438,11 @@ export function checkoutShelf(
             ? stuck
               ? undefined
               : wait
-            : !wait && !retryWait && action.note === "short" && !action.offer && pack
-              ? shortHint({ price: pack.price, balance: f.balance, starterRefusal: f.starterRefusal })
+            : shortOf
+              ? shortHint({ price: shortOf.price, balance: f.balance, starterRefusal: f.starterRefusal })
               : undefined,
+        /** The hint is the balance's own explanation, which a compact row of Packs leaves out. */
+        balanceHint: !!shortOf && !(f.starterRefusal && !f.balance),
       },
       async check(due: bigint, short: bigint) {
         if (!active() || !id || id !== cache.id() || !pack || packTerms(pack).price !== due || sending)

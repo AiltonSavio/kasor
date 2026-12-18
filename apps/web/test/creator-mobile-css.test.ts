@@ -82,3 +82,7 @@ it("uses the standard primary button height and contains the desktop scroll area
   expect(studio).not.toMatch(/\.creator-tools \.btn.primary \{[^}]*min-height/);
   expect(studio).not.toMatch(/#studio-inputs \{[^}]*margin: -5px;/);
 });
+it("keeps a publish refusal beside the button even if the sheet was closed during signing", () => {
+  expect(studio).toContain('.studio-drawer[data-expanded="false"] .creator-tools:not(:has([role="status"]))');
+  expect(studio).toMatch(/\.creator-tools \[role="status"\] \{[^}]*margin: 0;/);
+});

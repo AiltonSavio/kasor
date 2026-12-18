@@ -595,3 +595,123 @@ it.each(["queued", "immediate"])(
     expect(opens).toHaveLength(1);
   },
 );
+it("keeps keyboard focus on the same inactive Compare button after checkout refusal", async () => {
+  catalogue.push(other);
+  const request = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.startsWith("/api/checkout/pages"))
+      return Response.json({
+        id: "store",
+        revision: 1,
+        draft: {
+          mint,
+          title: "Frog",
+          color: "#ffee33",
+          layout: "Compare",
+          packs: [code, other.code],
+          arranged: true,
+          social: "",
+        },
+      });
+    if (url === "/api/checkout/sessions")
+      return Response.json({ error: "You declined in your wallet." }, { status: 409 });
+    return request(url, init);
+  });
+  await mount();
+  const selector = '[data-choice="other_25"] .rip';
+  await wait(() => !!host.querySelector(selector));
+  const target = host.querySelector<HTMLButtonElement>(selector);
+  if (!target) throw Error(selector);
+  target.focus();
+  await act(async () => target.click());
+  await wait(() => !!host.querySelector('[role="alert"]'));
+  expect(host.querySelector(selector)).toBe(target);
+  expect(document.activeElement).toBe(target);
+});
+
+function heldOn(layout: string, codes = [code, other.code]) {
+  catalogue.push(other);
+  const request = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+    url.startsWith("/api/checkout/pages")
+      ? Response.json({
+          id: "store",
+          revision: 1,
+          draft: { mint, title: "Frog", color: "#ffee33", layout, packs: codes, arranged: true, social: "" },
+        })
+      : request(url, init),
+  );
+  window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}&session=${id}`);
+  checkoutSecrets.keep(id, "secret");
+  stored = {
+    ...opened(),
+    state: "paid",
+    pack: { code, price: "25000000", signature: "4".repeat(88) },
+    stuck: { kind: "not-opened", tryUntil: 1, refundBy: 2 },
+  };
+}
+const stuckWords = () =>
+  [...host.querySelectorAll(".tk-problem")].filter((p) =>
+    p.textContent.includes("could not be opened in time"),
+  );
+for (const layout of ["Default", "Showcase", "Gallery", "Compare"]) {
+  it(`${layout} says why a paid Pack cannot open, with its payment's link, under the selected Pack's Rip`, async () => {
+    heldOn(layout);
+    await mount();
+    await wait(() => stuckWords().length > 0);
+    const places = stuckWords().map((words) => {
+      expect(words.querySelector('a[href*="444444444"]')).toBeTruthy();
+      const rip = words.parentElement?.querySelector<HTMLButtonElement>("button.rip");
+      expect(rip?.textContent).toContain("$25");
+      expect(rip?.disabled).toBe(true);
+      return words.closest(".gallery-sidebar")
+        ? "sidebar"
+        : (words.closest("[data-choice]")?.getAttribute("data-choice") ?? "");
+    });
+    // Gallery draws the selected Pack's Rip twice, in its sidebar for a desktop and in the Pack's tile for a phone.
+    expect(places).toEqual(layout === "Gallery" ? ["sidebar", code] : [layout === "Compare" ? code : ""]);
+    for (const row of host.querySelectorAll<HTMLButtonElement>(`[data-choice="${other.code}"] button.rip`))
+      expect(row.disabled).toBe(true);
+    expect(paymentRequest).not.toHaveBeenCalled();
+  });
+}
+it("Gallery keeps a paid Pack's words in its sidebar when the address names a Pack the page no longer sells", async () => {
+  heldOn("Gallery", [other.code]);
+  await mount();
+  await wait(() => stuckWords().length > 0);
+  const sidebar = host.querySelector(".gallery-sidebar .gallery-action");
+  expect(sidebar?.textContent).toContain("Choose a Pack to continue.");
+  expect(sidebar?.querySelector(".tk-problem")?.textContent).toContain("could not be opened in time");
+});
+it("puts a refused press's words under the Rip of the Pack it was for, in a row of Packs", async () => {
+  catalogue.push(other);
+  const request = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.startsWith("/api/checkout/pages"))
+      return Response.json({
+        id: "store",
+        revision: 1,
+        draft: {
+          mint,
+          title: "Frog",
+          color: "#ffee33",
+          layout: "Compare",
+          packs: [code, other.code],
+          arranged: true,
+          social: "",
+        },
+      });
+    if (url === "/api/checkout/sessions")
+      return Response.json({ error: "You declined in your wallet." }, { status: 409 });
+    return request(url, init);
+  });
+  await mount();
+  const selector = '[data-choice="other_25"] .rip';
+  await wait(() => !!host.querySelector(selector));
+  await act(async () => host.querySelector<HTMLButtonElement>(selector)?.click());
+  await wait(() => !!host.querySelector('[role="alert"]'));
+  expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  expect(host.querySelector('[role="alert"]')?.closest("[data-choice]")?.getAttribute("data-choice")).toBe(
+    "other_25",
+  );
+});
