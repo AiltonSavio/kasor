@@ -21,6 +21,7 @@ import time
 
 SITES = {"beta": ("devnet", 3216), "mainnet": ("mainnet", 3217)}
 FILES = ("purchases.sqlite", "checkout.sqlite", "checkout.sqlite.pages", "referrals.sqlite")
+PULLS = "social.sqlite"
 
 
 def require(ok):
@@ -341,6 +342,16 @@ def install(release):
         "--filter", "./apps/web...", cwd=release)
 
 
+def pull_record(site, enabled, records):
+    # A community's Pulls are recorded on beta only, by the enabled server, in the records folder so a switch
+    # snapshots and restores them with the rest. The file's place is never taken from the settings file.
+    os.environ.pop("SOCIAL_DB_FILE", None)
+    if site == "beta" and enabled and os.getenv("SOCIAL_ID_SECRET", "").strip():
+        os.environ["SOCIAL_DB_FILE"] = str(records / PULLS)
+    else:
+        os.environ.pop("SOCIAL_ID_SECRET", None)
+
+
 def serve(site, trial):
     # systemd loads the server-only EnvironmentFile. Override every mutable path.
     root = Path.home() / site
@@ -375,6 +386,7 @@ def serve(site, trial):
         PURCHASE_DB_FILE=str(records / FILES[0]), CHECKOUT_DB_FILE=str(records / FILES[1]),
         REFERRAL_DB_FILE=str(records / FILES[3]), PURCHASE_BACKUP_DIR=str((state if enabled else scratch) / "backup"),
     )
+    pull_record(site, enabled, records)
     os.chdir(release / "apps/web")
     os.execlp("node", "node", "scripts/origin.mjs")
 
