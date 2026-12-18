@@ -61,6 +61,12 @@
   line-height: 1.45;
 }
 
+/* Words kept in the page take the app's text colour: the app's ground may be light. The mark keeps its kind's colour. */
+.checkout .checkout-said,
+.checkout .in-place[data-kind] {
+  color: var(--co-text);
+}
+
 .checkout-note {
   color: color-mix(in srgb, var(--co-text) 72%, transparent);
   font-size: 14px;

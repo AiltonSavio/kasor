@@ -18,7 +18,8 @@ import {
   SWAP_DECLINED,
   SWAP_NOT_LANDED,
 } from "@/lib/checkoutRun/words";
-import { UNCONFIRMED } from "@/lib/flow";
+import { OTHER_TAB, UNCONFIRMED } from "@/lib/flow";
+import { LAST_STILL_OPENING } from "@/lib/purchaseWords";
 import { DECLINED } from "@/lib/rpcRetry";
 
 it.each([
@@ -33,6 +34,8 @@ it.each([
   "This checkout is for the wallet 9xAn…2222. Connect it to go on.",
   "Connect the wallet 9xAn…2222 to continue.",
   "Connect the wallet that paid for this Pack.",
+  "Wait for the token price and try again.",
+  "Wait for your checkout to load.",
   approvalWords("sale", 12),
   approvalWords("swap", 1),
 ])("a note on where the checkout is stays in the page: %s", (notice) => {
@@ -51,6 +54,8 @@ it.each([
   BALANCE_CHANGED,
   PREVIOUS_SWAP,
   UNCONFIRMED,
+  OTHER_TAB,
+  LAST_STILL_OPENING,
 ])("nothing was lost and she can go on, so it is a warning: %s", (notice) => {
   expect(noticeKind(notice)).toBe("warning");
 });
