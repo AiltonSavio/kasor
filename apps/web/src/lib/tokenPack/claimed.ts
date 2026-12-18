@@ -1,5 +1,5 @@
 import type { ATTRIBUTION } from "../coingeckoCredit";
-import { formatCents, formatShareDollars } from "../money";
+import { formatCents } from "../money";
 import { tokenPriceWords } from "../ribbon";
 
 /**
@@ -23,14 +23,12 @@ export type ClaimedToken = {
   recentPacks: number;
   /** USDC base units: what the Packs cost. */
   volume: string;
-  /** USDC base units: the owner's share of their Pack Fee; absent while the token is unclaimed. */
-  earned?: string;
 };
 
 /** A token as the server that keeps the pages lists it, before CoinGecko names and prices it. */
 export type ClaimedPage = Pick<
   ClaimedToken,
-  "mint" | "claimed" | "claimedAt" | "packs" | "recentPacks" | "volume" | "earned"
+  "mint" | "claimed" | "claimedAt" | "packs" | "recentPacks" | "volume"
 >;
 
 export type ClaimedList = { tokens: ClaimedToken[]; attribution: typeof ATTRIBUTION };
@@ -73,13 +71,8 @@ const COLUMNS: { label: string; kasor?: true; value: (token: ClaimedToken) => st
   { label: "Market cap", value: (t) => (t.marketCapUsd === undefined ? NONE : compactUsd(t.marketCapUsd)) },
   { label: "Packs 7d", kasor: true, value: (t) => String(t.recentPacks) },
   { label: "Total Packs", kasor: true, value: (t) => String(t.packs) },
-  // Volume and earnings in the formats the owner's own page uses.
+  // Volume in the format the owner's own page uses.
   { label: "Volume", kasor: true, value: (t) => formatCents(BigInt(t.volume)) },
-  {
-    label: "Owner earned",
-    kasor: true,
-    value: (t) => (t.earned === undefined ? NONE : formatShareDollars(BigInt(t.earned))),
-  },
 ];
 export const CLAIMED_COLUMNS = COLUMNS.map((c) => c.label);
 

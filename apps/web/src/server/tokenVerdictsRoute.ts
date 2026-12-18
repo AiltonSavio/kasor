@@ -3,7 +3,7 @@ import { fiatCode } from "@/lib/localMoney";
 import { MAX_PREVIEW_DUE } from "@/lib/walletPreview";
 import { type CoinGecko, CoinGeckoUnavailable } from "./coingecko";
 import { createLimiter, limitMessage } from "./limiter";
-import { type Rpc, readCreatorHoldings, readVerdicts } from "./tokenVerdicts";
+import { type Rpc, readCreatorHoldings, readHeldTokens, readVerdicts } from "./tokenVerdicts";
 import { visitorAddress } from "./visitor";
 
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -28,8 +28,10 @@ export function createVerdictsRoute(deps: {
   return async (request: Request): Promise<Response> => {
     const q = new URL(request.url).searchParams;
     const wallet = q.get("wallet") ?? "";
-    const creator = q.get("view") === "holdings";
-    const dueText = creator ? "0" : (q.get("due") ?? "");
+    const view = q.get("view");
+    const creator = view === "holdings";
+    const held = view === "held";
+    const dueText = creator || held ? "0" : (q.get("due") ?? "");
     const currency = q.get("currency") ? fiatCode(q.get("currency")) : "usd";
     if (!isAddress(wallet)) return reply(400, { error: "That is not a Solana wallet address." });
     if (!/^\d{1,12}$/.test(dueText) || BigInt(dueText) > MAX_PREVIEW_DUE)
@@ -47,6 +49,14 @@ export function createVerdictsRoute(deps: {
     if (!deps.rpc) return reply(503, { error: "This server can't read wallet tokens." });
     coingecko ??= deps.coingecko();
     try {
+      if (held)
+        return reply(
+          200,
+          await readHeldTokens(
+            { wallet, currency, locale: usableLocale(q.get("locale")) },
+            { coingecko, rpc: deps.rpc },
+          ),
+        );
       if (creator)
         return reply(
           200,

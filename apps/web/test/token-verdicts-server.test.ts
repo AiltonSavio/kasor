@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { type CoinGecko, createCoinGecko } from "@/server/coingecko";
-import { type Rpc, readCreatorHoldings, readUnfilteredHoldings, readVerdicts } from "@/server/tokenVerdicts";
+import {
+  type Rpc,
+  readCreatorHoldings,
+  readHeldTokens,
+  readUnfilteredHoldings,
+  readVerdicts,
+} from "@/server/tokenVerdicts";
 import { address, ana, ben } from "./helpers/tokenCreator";
 import { coinGeckoFake, MINTS } from "./support/coingeckoFake";
 
@@ -320,4 +326,92 @@ it("coerces string decimals for creator holdings but flags them in payment reads
   ]);
   const payment = await readVerdicts({ ...request, due: 25000000n }, { rpc, coingecko });
   expect(payment).toMatchObject({ incomplete: true, usdcHeld: "0" });
+});
+
+describe("the tokens a wallet holds, for My tokens", () => {
+  const request = { wallet: ANA, currency: "usd", locale: "en-US" };
+  const recorded = () =>
+    createCoinGecko({ keys: { demo: "d" }, fetch: coinGeckoFake().fetch, now: () => RECORDED_AT });
+
+  it("lists what Ana holds under both token programs, never USDC, SOL or a collectible", async () => {
+    const rpc = anaRpc();
+    const report = await readHeldTokens(request, { rpc, coingecko: recorded() });
+    expect(report.wallet).toBe(ANA);
+    expect(report.notRead).toBe(0);
+    expect(report.tokens.map((t) => t.mint).sort()).toEqual(
+      [MINTS.troll, MINTS.unknown, MINTS.mihao, MINTS.xora].sort(),
+    );
+    // One read of the wallet, the same the payment sheet makes: its balance and each token program's accounts.
+    expect(rpc.calls.sort()).toEqual(["getBalance", "getTokenAccountsByOwner", "getTokenAccountsByOwner"]);
+  });
+
+  it("names and values a token CoinGecko prices, and opens its page", async () => {
+    const { tokens } = await readHeldTokens(request, { rpc: anaRpc(), coingecko: recorded() });
+    const mihao = tokens.find((t) => t.mint === MINTS.mihao);
+    expect(mihao).toMatchObject({ chain: "Solana", name: "ni hao cat", symbol: "mihao", supported: true });
+    expect(mihao?.valueUsd).toBeCloseTo(10_000 * 0.004950286033, 6);
+    expect(mihao?.value).toBe("$49.52");
+    expect(mihao).not.toHaveProperty("reason");
+  });
+
+  it("keeps a token CoinGecko has no price for, unsupported and saying why", async () => {
+    const { tokens } = await readHeldTokens(request, { rpc: anaRpc(), coingecko: recorded() });
+    const unknown = tokens.find((t) => t.mint === MINTS.unknown);
+    expect(unknown).toMatchObject({
+      supported: false,
+      symbol: "6Mv4…gQX8",
+      reason: "No price yet, so no Packs.",
+    });
+    expect(unknown).not.toHaveProperty("valueUsd");
+  });
+
+  it("still prices a token read after hundreds of dust tokens, under the other token program", async () => {
+    const rpc: Rpc = async (method, params) => ({
+      value:
+        method === "getBalance"
+          ? 1
+          : (params[1] as { programId: string }).programId === TOKEN
+            ? Array.from({ length: 250 }, (_, i) => account(`dust${i}`, 5n, 6))
+            : [account(MINTS.mihao, 10_000_000_000n, 6)],
+    });
+    const report = await readHeldTokens(request, { rpc, coingecko: recorded() });
+    expect(report.notRead).toBe(0);
+    expect(report.tokens.find((t) => t.mint === MINTS.mihao)).toMatchObject({ supported: true });
+  });
+
+  it("reads the first 300 tokens of a wallet full of dust and counts the rest", async () => {
+    const rpc: Rpc = async (method, params) => ({
+      value:
+        method === "getBalance"
+          ? 1
+          : (params[1] as { programId: string }).programId === TOKEN
+            ? Array.from({ length: 307 }, (_, i) => account(`dust${i}`, 5n, 6))
+            : [],
+    });
+    const asked: string[] = [];
+    const coingecko = {
+      markets: async (mints: string[]) => {
+        asked.push(...mints);
+        return new Map();
+      },
+      usdcPrice: async () => ({ usd: 1, local: 1 }),
+    } as unknown as CoinGecko;
+    const report = await readHeldTokens(request, { rpc, coingecko });
+    expect(report.tokens).toHaveLength(300);
+    expect(report.notRead).toBe(7);
+    expect(asked).toHaveLength(300);
+  });
+
+  it("answers an empty wallet without asking CoinGecko", async () => {
+    const rpc: Rpc = async (method) => ({ value: method === "getBalance" ? 5_000_000_000 : [] });
+    const coingecko = {
+      markets: async () => {
+        throw new Error("asked");
+      },
+      usdcPrice: async () => {
+        throw new Error("asked");
+      },
+    } as unknown as CoinGecko;
+    expect(await readHeldTokens(request, { rpc, coingecko })).toMatchObject({ tokens: [], notRead: 0 });
+  });
 });

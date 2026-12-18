@@ -1,5 +1,6 @@
 import type { FixtureAnswer } from "@/app/dev/fixtureFetch";
 import type { TokenTicker } from "@/lib/tokenTicker";
+import { myTokensAnswer } from "./my-tokens-answers";
 
 export const fixtureCardAddress = "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V";
 export const checkoutBonk = {
@@ -18,6 +19,7 @@ export function screenFixtureAnswer(path: string, url: string): FixtureAnswer | 
   if (!path.startsWith("/dev/screens/")) return;
   const screen = path.slice("/dev/screens/".length);
   const { pathname } = new URL(url, "http://fixture");
+  if (screen.startsWith("my-tokens") && pathname === "/api/tokens/verdicts") return myTokensAnswer(screen);
   if (pathname === `/api/cards/${fixtureCardAddress}/data` && screen.startsWith("card-checkout-")) {
     return {
       json: {
