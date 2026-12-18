@@ -11,8 +11,6 @@ export const SWAP_FAILED =
 export const SWAP_UNKNOWN =
   "We could not confirm the swap yet. No pack was bought. Check your USDC before trying again.";
 
-export const PACK_NOT_PAID =
-  "The payment did not go through. Nothing was paid and your tokens are still in your wallet.";
 export const ROUTE_CHANGED = "Its swap no longer fits one approval. Pick it again.";
 
 export const SWAP_SLOW = "The swap could not be prepared in time. Nothing was paid. Try again.";

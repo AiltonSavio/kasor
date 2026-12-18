@@ -228,8 +228,10 @@ export function checkoutShelf(
       if (active()) io.resumeAt(fresh.session.id);
       return fresh.session;
     }
-    /** `seen` is the Pack as the buyer was shown it: the live offer must still be that one. */
-    /** `swapped`: the payment carries its own swap, so the wallet's USDC is short of the Pack by design. */
+    /**
+     * `seen` is the Pack as the buyer was shown it: the live offer must still be that one. `swapped`: the payment
+     * carries its own swap, so the wallet's USDC is short of the Pack by design.
+     */
     async function prepare(cost: bigint, kind: "payment" | "input" | "offer", seen = pack, swapped = false) {
       io.requireWallet();
       if (!f.wallet || !pack || !seen || mismatch) throw new Error(NOT_OFFERED);

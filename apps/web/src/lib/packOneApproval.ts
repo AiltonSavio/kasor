@@ -18,6 +18,7 @@ import { composePackPayment, MEMO_PROGRAM } from "./composedPayment";
 import { loadLookupTables } from "./lookupTable";
 import { fitSwap, SwapTooLarge } from "./swapFit";
 import { COMPUTE_BUDGET, type SwapQuote, SwapRefused, swapInstructions } from "./tokenSwap";
+import { TransactionTooLarge } from "./txs";
 
 /** Builds, from the payment the vault issued for a Pack, the one transaction the wallet signs. */
 export type Compose = (issued: Uint8Array) => Promise<Uint8Array>;
@@ -112,9 +113,13 @@ export async function paymentShape(player: Address, mint: Address, price: bigint
   return new Uint8Array(getTransactionEncoder().encode(compileTransaction(message)));
 }
 
+/** The swap could not be measured (its instructions or tables were not read): nothing was learned about its size. */
+class Unmeasured extends Error {}
+
 /**
  * The quote a Pack is paid with, and whether its swap shares one transaction with the Pack's payment. Routes are tried
- * widest first; when none fits, the unrestricted quote stands and the payment takes two approvals.
+ * widest first; when none fits, or the swap cannot be measured, the unrestricted quote stands and the payment takes two
+ * approvals. A quote that is refused is refused here as it would be for two.
  */
 export async function fitPackSwap(
   pack: { player: Address; mint: Address; price: bigint },
@@ -126,11 +131,18 @@ export async function fitPackSwap(
   try {
     const fit = await fitSwap<number>("the Pack", {
       quote,
-      build: (candidate) => composer(candidate, pack.player, measured)(shape),
+      build: (candidate) =>
+        composer(
+          candidate,
+          pack.player,
+          measured,
+        )(shape).catch((error: unknown) => {
+          throw error instanceof TransactionTooLarge ? error : new Unmeasured();
+        }),
     });
     return { quote: fit.quote, single: true };
   } catch (error) {
-    if (!(error instanceof SwapTooLarge)) throw error;
+    if (!(error instanceof SwapTooLarge) && !(error instanceof Unmeasured)) throw error;
     return { quote: await quote(), single: false };
   }
 }

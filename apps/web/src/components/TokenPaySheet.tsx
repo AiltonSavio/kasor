@@ -23,7 +23,6 @@ import { tokenFigure } from "@/lib/tokenAmount";
 import {
   DECLINED_SWAP,
   INITIAL_SHEET,
-  PACK_NOT_PAID,
   PRICE_MOVED,
   type Refusal,
   ROUTE_CHANGED,
@@ -700,7 +699,8 @@ export function useTokenPay(options: TokenPayOptions) {
           short: BigInt(state.report.short),
           estimate: BigInt(token.spend ?? "0"),
         };
-        if (options.purpose === "pack" && options.oneApproval && wallet) {
+        // One approval belongs to a checkout's own payment attempt: its guards are the Pack payment's.
+        if (options.purpose === "pack" && options.oneApproval && options.checkout && attempt && wallet) {
           const pack = { player: address(wallet.address), mint: USDC_MINT, price: BigInt(state.report.due) };
           const fit = await fitPackSwap(pack, (maxAccounts) => quoteSwap({ ...input, maxAccounts }));
           return dispatch({ type: "quoted", mint, ...fit });
@@ -710,7 +710,7 @@ export function useTokenPay(options: TokenPayOptions) {
         dispatch({ type: "refused", mint, ...refusalOf(e) });
       }
     },
-    [state, options, wallet],
+    [state, options, wallet, attempt],
   );
 
   useEffect(() => {
@@ -757,7 +757,6 @@ export function useTokenPay(options: TokenPayOptions) {
       | { step: "single"; quote: SwapQuote }
       | { step: "review"; token: TokenVerdict; quote: SwapQuote; single: boolean }
     > => {
-      if (!checkout && single) return { step: "single", quote: state.quote };
       if (!checkout) return { step: "wallet", swap: await swapTransaction(state.quote, wallet.address) };
       // The gap is the Pack's price less the USDC held now, whatever the sheet showed.
       const need = due - (await checkout.check(due));
@@ -808,14 +807,12 @@ export function useTokenPay(options: TokenPayOptions) {
           onStep("approving");
           return bytes;
         });
+        // The sheet leaves with its attempt. How the payment ended is told by the page it was pressed on, as for a
+        // Pack paid with USDC: only that page knows whether it failed, was declined or may still land.
         attempt?.finish();
-        if (attempt) attempt.close();
-        else setOpen(false);
-        // A payment that did not go through is told by the page it was pressed on, as a Pack paid with USDC is.
-        return dispatch({
-          type: "outcome",
-          outcome: bought ? { kind: "swapped", signature: "" } : { kind: "failed", words: PACK_NOT_PAID },
-        });
+        attempt?.close();
+        if (bought) dispatch({ type: "outcome", outcome: { kind: "swapped", signature: "" } });
+        return;
       }
       swap = prepared.swap;
     } catch (e) {

@@ -77,10 +77,37 @@ describe("one approval or two, decided when the quote is shown", () => {
     expect(fit).toMatchObject({ single: false, quote: { raw: { cap: undefined } } });
   });
 
-  it("measures against a payment at least as large as the vault's own", async () => {
+  it("measures against a payment that composes at least as large as the vault's own", async () => {
     const pack = await issuedPack();
     const shape = await paymentShape(pack.player.address, DEVNET_USDC, 25_000_000n);
-    expect(shape.length).toBeGreaterThanOrEqual(pack.bytes.length);
+    const swap = [await swapOf(6)];
+    const compose = composer(quoteAt(), pack.player.address, {
+      ...deps(() => 6),
+      swapInstructions: async () => ({
+        instructions: swap,
+        computeUnits: 100_000,
+        unitPrice: 1000n,
+        tables: [],
+      }),
+    });
+    const [measured, real] = [await compose(shape), await compose(pack.bytes)];
+    // the same swap and accounts; only the memo differs, and the shape's is the longer
+    expect(measured.length).toBeGreaterThan(real.length);
+  });
+
+  it("keeps two approvals when the swap cannot be measured", async () => {
+    const player = (await generateKeyPairSigner()).address;
+    const fit = await fitPackSwap(
+      { player, mint: DEVNET_USDC, price: 25_000_000n },
+      async (cap) => quoteAt(cap),
+      {
+        ...deps(() => 6),
+        swapInstructions: async () => {
+          throw new Error("Jupiter is busy");
+        },
+      },
+    );
+    expect(fit).toMatchObject({ single: false, quote: { raw: { cap: undefined } } });
   });
 
   it("composes the swap in front of the issued payment for the wallet to sign once", async () => {
