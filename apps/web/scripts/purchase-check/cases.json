@@ -1,0 +1,60 @@
+{
+  "mainnet": [
+    {
+      "kind": "pay",
+      "with": "token",
+      "mint": "BRSxQRUaGswjLs7ewcH7uXj3r7SgmfKSSLLXyCKHZtUo",
+      "price": 25,
+      "wallet": "AerjL6BnbiCGan4Ti74XLBP2wAm21AoTntwPPPbfiHTn"
+    },
+    {
+      "kind": "pay",
+      "with": "token",
+      "mint": "9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump",
+      "price": 25,
+      "wallet": "Bb7H8QK6CQsmkfrcA5vULesS1RmegWosgkrrYyd1UEpv"
+    },
+    {
+      "kind": "pay",
+      "with": "usdc",
+      "mint": "BRSxQRUaGswjLs7ewcH7uXj3r7SgmfKSSLLXyCKHZtUo",
+      "price": 25,
+      "wallet": "A7wVdi4Y9QE9Hd8PcgatsS2pqpc38ScWAhpw4DNjKfjq"
+    },
+    {
+      "kind": "sell",
+      "for": "usdc",
+      "mint": "BRSxQRUaGswjLs7ewcH7uXj3r7SgmfKSSLLXyCKHZtUo"
+    },
+    {
+      "kind": "sell",
+      "for": "token",
+      "mint": "BRSxQRUaGswjLs7ewcH7uXj3r7SgmfKSSLLXyCKHZtUo"
+    },
+    {
+      "kind": "sell",
+      "for": "token",
+      "mint": "9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump"
+    }
+  ],
+  "devnet": [
+    {
+      "kind": "pay",
+      "with": "usdc",
+      "mint": "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr",
+      "price": 50,
+      "wallet": "53RabsCDG7yep1wTj96ZA4SM9nMHB3gRrw6zJiZXjX4S"
+    },
+    {
+      "kind": "sell",
+      "for": "usdc",
+      "mint": "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr"
+    },
+    {
+      "kind": "sheet",
+      "mint": "BRSxQRUaGswjLs7ewcH7uXj3r7SgmfKSSLLXyCKHZtUo",
+      "price": 25,
+      "wallet": "AerjL6BnbiCGan4Ti74XLBP2wAm21AoTntwPPPbfiHTn"
+    }
+  ]
+}

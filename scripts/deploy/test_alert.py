@@ -16,6 +16,14 @@ UNVERIFIED = {"level": "error", "msg": "checkout-settlement-unverified", "sessio
 KEY = "checkout-settlement-unverified:s1|sale|sig1"
 
 
+CHECK = {"level": "error", "msg": "purchase-check-failed", "commit": "c1", "path": "Pay a $25 Pack with USDC",
+         "step": "the Pack payment", "words": "Not enough USDC.", "failures": 2}
+
+
+def check(line, site="mainnet"):
+    return json.dumps({"_SYSTEMD_USER_UNIT": f"kasor-purchase-check-{site}.service", "MESSAGE": json.dumps(line)})
+
+
 def origin(line, site="mainnet", cursor=None):
     return json.dumps({"_SYSTEMD_USER_UNIT": f"kasor-{site}.service", "MESSAGE": json.dumps(line),
                        **({"__CURSOR": cursor} if cursor else {})})
@@ -74,6 +82,24 @@ class Alert(unittest.TestCase):
         self.feed([origin(UNVERIFIED), origin({**UNVERIFIED, "signature": "sig2"})])
         self.assertEqual(len(self.sent), 2)
         self.assertIn("sig2", self.sent[1])
+
+    def test_a_failed_purchase_check_is_sent_once_for_its_commit_with_the_words_the_buyer_reads(self):
+        self.feed([check(CHECK), check(CHECK), check({**CHECK, "commit": "c2"})])
+        self.assertEqual(len(self.sent), 2)
+        for words in ("kasor.app:", "check of a purchase after a deploy failed", "commit: c1",
+                      "path: Pay a $25 Pack with USDC", "step: the Pack payment", "words: Not enough USDC.",
+                      "failures: 2"):
+            self.assertIn(words, self.sent[0])
+        self.assertIn("commit: c2", self.sent[1])
+
+    def test_each_line_is_taken_only_from_the_unit_that_writes_it(self):
+        self.feed([origin(CHECK), check(UNVERIFIED), check(CHECK, site="beta")])
+        self.assertEqual(self.sent, [])
+
+    def test_a_purchase_check_that_could_not_run_is_a_failed_unit(self):
+        self.feed([json.dumps({"USER_UNIT": "kasor-purchase-check-mainnet.service", "UNIT_RESULT": "exit-code",
+                               "MESSAGE": "Failed"})])
+        self.assertEqual(self.sent, ["kasor.app: kasor-purchase-check-mainnet.service failed (exit-code)."])
 
     def test_other_lines_other_units_and_broken_lines_are_ignored(self):
         self.feed([

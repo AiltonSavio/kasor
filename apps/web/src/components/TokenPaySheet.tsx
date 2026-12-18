@@ -5,7 +5,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { CoinGeckoWords } from "@/components/tokens/CoinGeckoLink";
 import { sendAndConfirm } from "@/lib/chain";
-import { BALANCE_CHANGED, checkSwapCovers, freshQuoteStep, payableInput } from "@/lib/checkout/payment";
+import {
+  listedTokens,
+  type Pressed,
+  pressedSwap,
+  quoteInput,
+  signedSwapPays,
+} from "@/lib/checkout/inputSwap";
 import { tokenVerdictsRead, UNREADABLE } from "@/lib/data/tokenVerdicts";
 import { formatCents, formatShortfall, formatUsdc } from "@/lib/money";
 import { fitSeatQuote, seatTransaction } from "@/lib/packSplit/tokenSeat";
@@ -24,14 +30,7 @@ import {
   swapAndSeat,
   swapThenRip,
 } from "@/lib/tokenPay";
-import {
-  quoteSwap,
-  SWAP_RULES,
-  type SwapQuote,
-  SwapRefused,
-  SwapShort,
-  swapTransaction,
-} from "@/lib/tokenSwap";
+import { quoteSwap, SWAP_RULES, type SwapQuote, SwapRefused, SwapShort } from "@/lib/tokenSwap";
 import { THRESHOLDS } from "@/lib/tokenVerdict";
 import type { AppWallet } from "@/lib/wallet/types";
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
@@ -607,11 +606,7 @@ export function useTokenPay(options: TokenPayOptions) {
           onlyMint,
         ),
       );
-      if (!onlyMint) return report;
-      const tokens = report.tokens.filter((t) => t.mint === onlyMint);
-      if (!tokens.length && (report.incomplete !== false || report.notListed !== 0))
-        throw new SwapRefused(UNREADABLE);
-      return { ...report, tokens };
+      return listedTokens(report, onlyMint);
     },
     [data, seat, onlyMint],
   );
@@ -661,12 +656,7 @@ export function useTokenPay(options: TokenPayOptions) {
                     { quote: (maxAccounts) => quoteSwap({ ...input, maxAccounts }) },
                   )
               : quoteSwap;
-        const quote = await quoteFor({
-          inputMint: mint,
-          spendable: BigInt(token.amount),
-          short: BigInt(state.report.short),
-          estimate: BigInt(token.spend ?? "0"),
-        });
+        const quote = await quoteFor(quoteInput(state.report, token));
         dispatch({ type: "quoted", mint, quote });
       } catch (e) {
         dispatch({ type: "refused", mint, ...refusalOf(e) });
@@ -709,36 +699,18 @@ export function useTokenPay(options: TokenPayOptions) {
     const then = options.purpose === "pack" ? options.rip : options.open;
     onStep("preparing");
     const due = BigInt(state.report.due);
-    type Swap = Awaited<ReturnType<typeof swapTransaction>>;
-    let swap: Swap & { receiveMin?: bigint };
+    let swap: Extract<Pressed, { step: "wallet" }>["swap"];
     /** The wallet's tokens as read at this press: a refusal is told against them, not against what the sheet showed. */
     let read: VerdictsReport | undefined;
-    const prepare = async (): Promise<
-      { step: "wallet"; swap: typeof swap } | { step: "review"; token: TokenVerdict; quote: SwapQuote }
-    > => {
-      if (!checkout) return { step: "wallet", swap: await swapTransaction(state.quote, wallet.address) };
-      // The gap is the Pack's price less the USDC that goes toward it now, whatever the sheet showed.
-      const need = due - (await checkout.check(due));
-      // A sheet opened for a gap lists tokens against that gap: one that must now pay the whole Pack is opened again.
-      if (need === due && BigInt(state.report.short) < due) throw new Error(BALANCE_CHANGED);
-      read = await balances(wallet);
-      const token = payableInput(state.report, state.token.mint, read);
-      const sizedFor = BigInt(read.short);
-      if (sizedFor <= 0n) throw new Error(BALANCE_CHANGED);
-      const held = BigInt(token.amount);
-      const quote = await quoteSwap({
-        inputMint: token.mint,
-        spendable: held,
-        short: need,
-        estimate: (BigInt(token.spend ?? "0") * need) / sizedFor,
-      });
-      if (freshQuoteStep(state.quote, quote, { need, held }) === "review")
-        return { step: "review", token, quote };
-      const built = await swapTransaction(quote, wallet.address);
-      return { step: "wallet", swap: { ...built, receiveMin: quote.receiveMin } };
+    const behind = checkout && {
+      check: checkout.check,
+      tokens: async () => {
+        read = await balances(wallet);
+        return read;
+      },
     };
     try {
-      const prepared = await prepare();
+      const prepared = await pressedSwap(state, wallet.address, behind);
       if (opened.selection.signal.aborted) return;
       if (prepared.step === "review")
         return dispatch({
@@ -763,7 +735,7 @@ export function useTokenPay(options: TokenPayOptions) {
         const signed = await wallet.signTransaction(tx);
         // Her USDC may have moved while the wallet was asked: the swap is sent only while it still pays for the Pack.
         try {
-          if (checkout) checkSwapCovers(due, await checkout.check(due), swap.receiveMin ?? 0n);
+          if (checkout) await signedSwapPays(due, checkout, swap.receiveMin ?? 0n);
         } catch (error) {
           throw new SwapRefused(error instanceof Error ? error.message : SWAP_FAILED);
         }

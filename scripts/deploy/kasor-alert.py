@@ -11,20 +11,28 @@ import urllib.request
 from pathlib import Path
 
 SITES = {"beta": "beta.kasor.app", "mainnet": "kasor.app"}
-# Lines the origin writes for a person: each is sent once for its own subject.
+# Lines written for a person, each by one unit of the site: each is sent once for its own subject.
 WATCHED = {
     "checkout-settlement-unverified": (
+        "kasor-{site}.service",
         "a sale or swap landed but could not be confirmed. The buyer was told it is being checked by hand.",
         ("session", "kind", "signature", "reason"),
     ),
     "purchase-alert:paid-overdue": (
+        "kasor-{site}.service",
         "a Pack was paid for and not opened in time. Its wallet may buy other Packs again; this Pack stays held "
         "until its refund is recorded.",
         ("purchase", "signature"),
     ),
     "purchase-alert:released-unresolved": (
+        "kasor-{site}.service",
         "a paid Pack with no Card and no refund on record was written off: its wallet may pay for that Pack again.",
         ("purchase", "wallet", "signature", "by"),
+    ),
+    "purchase-check-failed": (
+        "kasor-purchase-check-{site}.service",
+        "the check of a purchase after a deploy failed. Nothing was rolled back: the site is as deployed.",
+        ("commit", "path", "step", "words", "failures"),
     ),
 }
 REPEAT_AFTER = 600
@@ -42,7 +50,7 @@ def classify(site, entry):
     result = entry.get("UNIT_RESULT") or entry.get("JOB_RESULT")
     if unit.startswith("kasor-") and not unit.startswith("kasor-alert") and result not in (None, "done", "success"):
         return (f"unit:{unit}", True, f"{SITES[site]}: {unit} failed ({result}).")
-    if entry.get("_SYSTEMD_USER_UNIT") != f"kasor-{site}.service" or not message.startswith("{"):
+    if not message.startswith("{"):
         return None
     try:
         line = json.loads(message)
@@ -53,9 +61,9 @@ def classify(site, entry):
     # The purchase lanes write every alert under one message and name it in `event`.
     name = f"purchase-alert:{line.get('event')}" if line.get("msg") == "purchase-alert" else line.get("msg")
     watched = WATCHED.get(name)
-    if not watched:
+    if not watched or entry.get("_SYSTEMD_USER_UNIT") != watched[0].format(site=site):
         return None
-    words, fields = watched
+    _, words, fields = watched
     facts = [f"{field}: {line[field]}" for field in fields if isinstance(line.get(field), (str, int))]
     subject = "|".join(str(line.get(field)) for field in fields[:3])
     return (f"{name}:{subject}", False, "\n".join([f"{SITES[site]}: {words}", *facts]))

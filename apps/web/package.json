@@ -12,6 +12,7 @@
     "test": "vitest run",
     "verify": "biome check --error-on-warnings . && next typegen && tsc --noEmit --incremental false && vitest run",
     "e2e": "tsx scripts/e2e-devnet.ts",
+    "purchase-check": "tsx scripts/purchase-check.ts",
     "bombadil": "bash scripts/run-bombadil.sh",
     "check:dialogs": "node scripts/check-dialogs.mjs",
     "pack-core": "tsx scripts/pack-core-report.ts",
