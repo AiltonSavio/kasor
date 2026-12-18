@@ -112,9 +112,17 @@ export type SheetState =
   | { step: "loading" }
   | { step: "no-funds"; solReserved?: boolean; ticker: string; due: bigint; held: bigint }
   | { step: "error"; words: string }
-  | { step: "list"; report: VerdictsReport; refused?: { mint: string; words: string } }
+  | { step: "list"; report: VerdictsReport; refused?: Refusal }
   | { step: "quoting"; report: VerdictsReport; token: TokenVerdict }
-  | { step: "quote"; report: VerdictsReport; token: TokenVerdict; quote: SwapQuote; note?: string }
+  /** `moved`: the quote taken at the press replaced the one shown, and waits for one more press. */
+  | {
+      step: "quote";
+      report: VerdictsReport;
+      token: TokenVerdict;
+      quote: SwapQuote;
+      note?: string;
+      moved?: boolean;
+    }
   | {
       step: "swapping";
       report: VerdictsReport;
@@ -127,13 +135,19 @@ export type SheetState =
   | { step: "paymentRequested" }
   | { step: "done" };
 
+/** Why a token cannot pay right now. `needed`: what the swap spends of it, when the wallet holds less. */
+export type Refusal = { mint: string; words: string; needed?: bigint };
+
 export type SheetEvent =
   | { type: "open" }
   | { type: "loaded"; report: VerdictsReport; pageToken?: string }
   | { type: "unreadable"; words: string }
   | { type: "pick"; mint: string }
   | { type: "quoted"; mint: string; quote: SwapQuote }
-  | { type: "refused"; mint: string; words: string }
+  /** `report` is the wallet as it was read at the press, when the refusal came from there. */
+  | ({ type: "refused"; report?: VerdictsReport } & Refusal)
+  /** The quote taken at the press spends much more than the one shown: its amounts replace the shown ones. */
+  | { type: "requoted"; report: VerdictsReport; token: TokenVerdict; quote: SwapQuote }
   | { type: "back" }
   | { type: "step"; step: SwapPhase }
   | { type: "outcome"; outcome: SwapOutcome };
@@ -142,6 +156,8 @@ export type SwapPhase = "preparing" | "approving" | "confirming";
 
 export const INITIAL_SHEET: SheetState = { step: "loading" };
 
+export const PRICE_MOVED =
+  "The price moved, so this spends more than before. Check the amount, then press again.";
 export const DECLINED_SWAP = "You declined in your wallet. Nothing was paid.";
 
 export function sheetReduce(state: SheetState, event: SheetEvent): SheetState {
@@ -172,8 +188,16 @@ export function sheetReduce(state: SheetState, event: SheetEvent): SheetState {
         ? { step: "quote", report: state.report, token: state.token, quote: event.quote }
         : state;
     case "refused":
-      return state.step === "quoting" && state.token.mint === event.mint
-        ? { step: "list", report: state.report, refused: { mint: event.mint, words: event.words } }
+      return (state.step === "quoting" || state.step === "swapping") && state.token.mint === event.mint
+        ? {
+            step: "list",
+            report: event.report ?? state.report,
+            refused: { mint: event.mint, words: event.words, needed: event.needed },
+          }
+        : state;
+    case "requoted":
+      return state.step === "swapping" && state.token.mint === event.token.mint
+        ? { step: "quote", report: event.report, token: event.token, quote: event.quote, moved: true }
         : state;
     case "back":
       return state.step === "quote" || state.step === "quoting" || state.step === "failed"

@@ -232,6 +232,7 @@ it("returns a held answer before rendering a shared token link or its preview", 
     `/token-pack/${id}`,
     `/token-pack/${id}/opengraph-image`,
     `/tokens/${"1".repeat(32)}`,
+    `/tokens/${"1".repeat(32)}/share-image`,
   ]) {
     const waits: number[] = [];
     const { f, seen } = front({
@@ -243,7 +244,9 @@ it("returns a held answer before rendering a shared token link or its preview", 
     expect(reply.status).toBe(503);
     expect((await reply.json()).code).toBe("ORIGIN_HELD");
     expect(seen).toEqual([]);
-    expect(waits).toEqual(Array(39).fill(1000));
+    // A page waits out a deploy; a chat app's read of its picture is answered at once and asks again later.
+    expect(waits).toEqual(/(share|opengraph)-image$/.test(path) ? [] : Array(39).fill(1000));
+    expect(reply.headers.get("cache-control")).toBe("no-store");
   }
 });
 

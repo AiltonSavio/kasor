@@ -276,11 +276,12 @@ export function CheckoutWindow() {
           return paid;
         }}
         checkout={{
-          async check(due, short) {
+          async check(due) {
             if (packTerms(attempt.pack).price !== due) throw new Error(CHANGED);
             const balance = await check(attempt);
-            if (balance >= due || short !== due - balance) throw new Error(BALANCE_CHANGED);
+            if (balance >= due) throw new Error(BALANCE_CHANGED);
             await noSwapOnItsWay();
+            return balance;
           },
           send: (signed, height) => {
             if (!id) throw new NotSent("Checkout unavailable");

@@ -4,7 +4,7 @@ import { SaleSwapUnfit } from "@/lib/saleSwap";
 import { APP_BUILDS, WALLET_BUILDS } from "@/server/checkout/issueBudget";
 import { createCheckoutRoutes } from "@/server/checkout/routes";
 import { saleIssuer } from "@/server/checkout/saleIssue";
-import { createCheckoutSessions, isApp, type SwapRead } from "@/server/checkout/session";
+import { CheckoutUnread, createCheckoutSessions, isApp, type SwapRead } from "@/server/checkout/session";
 import {
   CARD,
   CC_PAYER,
@@ -1032,8 +1032,10 @@ it.each(["reserve", "bind", "continue"])(
         ? await t.sessions.beforeReserve(id, "pokemon_25", t.wallet)
         : action === "bind"
           ? await t.sessions.bindPurchase(id, "new", true, "pokemon_25")
-          : await t.sessions.continueInto(id, await t.paid());
-    expect(result).toMatchObject({ code: "SALE_PENDING" });
+          : await t.sessions.continueInto(id, await t.paid()).catch((error) => error);
+    // A purchase that cannot be read is not known: the session is refused before its pending sale is even looked at.
+    if (action === "continue") expect(result).toBeInstanceOf(CheckoutUnread);
+    else expect(result).toMatchObject({ code: action === "bind" ? "SALE_PENDING" : "PURCHASE_UNREAD" });
     expect(t.deps.store.get(id)).toMatchObject({ purchaseId: id, ended: null });
   },
 );

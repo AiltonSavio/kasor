@@ -5,14 +5,24 @@ import { Window } from "happy-dom";
 import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Editor } from "@/app/token-pack/preview/Editor";
+import { ToastProvider } from "@/components/Toasts";
 import { MintStore } from "@/components/tokens/MintStore";
 import * as attempts from "@/lib/checkoutRun/ripAttempt";
+import { purchasesRead } from "@/lib/data/purchases";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { usdcRead } from "@/lib/data/wallet";
+import type { PurchaseView } from "@/lib/purchaseView";
 import { type Draft, layouts, pageLayout, studioDraft } from "@/lib/tokenPack/community";
 import { validateDraft } from "@/server/tokenPack/design";
 import home from "./fixtures/home/packs.json";
 import { createRoot } from "./helpers/dataRoot";
+
+/** The screen with the toasts it says things in: one tree, so a re-render keeps its state. */
+const ToastedStore = () => (
+  <ToastProvider>
+    <MintStore mint={mint} />
+  </ToastProvider>
+);
 
 const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const packs = [home.packs[0], home.packs[10]] as import("@/lib/packs").Pack[];
@@ -72,9 +82,11 @@ let root: ReturnType<typeof createRoot>;
 afterEach(() => {
   if (root) act(() => root.unmount());
   connected = false;
+  recorded = [];
   publish.mockClear();
   rip.mockClear();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 it("round trips the original draft and an ordered edit", async () => {
   expect(await validateDraft(draft)).toEqual(draft);
@@ -101,7 +113,7 @@ it.each(layouts)("orders %s, shares facts, checkout and detail links", async (la
   const render = () =>
     act(async () => {
       window.history.replaceState(null, "", `/tokens/${mint}?${params}`);
-      root.render(<MintStore mint={mint} />);
+      root.render(<ToastedStore />);
     });
   await render();
   expect(Array.from(host.querySelectorAll("[data-choice]"), (el) => el.getAttribute("data-choice"))).toEqual([
@@ -133,7 +145,7 @@ it.each(layouts)("orders %s, shares facts, checkout and detail links", async (la
   ).toBe(true);
   params = new URLSearchParams({ pack: "gone", details: "1" });
   await render();
-  expect(host.textContent).toContain("That Pack is no longer on this page.");
+  expect(document.body.textContent).toContain("That Pack is no longer on this page.");
   params = new URLSearchParams({ pack: packs[0].code, details: "1", entrance: "telegram" });
   await render();
   expect(host.querySelector("[data-detail]")?.getAttribute("data-detail")).toBe(packs[0].code);
@@ -199,6 +211,8 @@ it("drops a Pack on a row in another franchise by touch", async () => {
   expect(host.querySelector(".studio-position")?.textContent).toContain("2 of 2");
 });
 
+/** What the connected wallet's purchase record lists. */
+let recorded: PurchaseView[] = [];
 async function openOffers(layout: Draft["layout"], codes = ["pokemon_25", "pokemon_250"], arranged?: true) {
   root = createRoot(host);
   root.client.setQueryData(mintIdentityRead(mint).queryKey, {
@@ -208,9 +222,17 @@ async function openOffers(layout: Draft["layout"], codes = ["pokemon_25", "pokem
     symbol: "BONK",
     decimals: 5,
   });
+  // Her purchase record has answered, and answers the same on a refetch.
+  const record = { network: "devnet", wallet: wallet.address, seq: 1, purchases: recorded };
+  vi.stubGlobal("fetch", async (url: string) =>
+    String(url).startsWith("/api/purchases?")
+      ? Response.json(record)
+      : Promise.reject(new Error(`unexpected ${url}`)),
+  );
+  root.client.setQueryData(purchasesRead(wallet.address).queryKey, record);
   page.draft = { ...draft, layout, packs: codes, arranged };
   window.history.replaceState(null, "", `/tokens/${mint}`);
-  const render = () => act(async () => root.render(<MintStore mint={mint} />));
+  const render = () => act(async () => root.render(<ToastedStore />));
   await render();
   return async (selector: string) => {
     const target = host.querySelector<HTMLElement>(selector);
@@ -227,6 +249,38 @@ function odds() {
     host.querySelector(".odds-value")?.textContent,
   ];
 }
+
+it.each(["Gallery", "Compare"] as const)(
+  "%s offers Ana no Rip on the row of a Pack she paid for that never opened, and still offers the other row",
+  async (layout) => {
+    connected = true;
+    const paidAt = Date.now() - 3 * 3_600_000;
+    recorded = [
+      {
+        id: "p1",
+        revision: 4,
+        network: "devnet",
+        wallet: wallet.address,
+        packType: "pokemon_250",
+        createdAt: paidAt,
+        updatedAt: paidAt,
+        payment: "paid",
+        signature: `${"5".repeat(87)}1`,
+        chain: { seen: "finalized", error: false },
+        locksWallet: false,
+        overdue: true,
+        stuck: { kind: "not-opened", tryUntil: paidAt + 7_200_000, refundBy: paidAt + 11_400_000 },
+      },
+    ];
+    await openOffers(layout);
+    await act(async () => root.client.setQueryData(usdcRead(wallet.address).queryKey, 930_500_000n));
+
+    const rip = (code: string) => host.querySelector<HTMLButtonElement>(`[data-choice="${code}"] button.rip`);
+    expect(rip("pokemon_250")?.disabled).toBe(true);
+    expect(rip("pokemon_25")?.disabled).toBe(false);
+    expect(host.querySelector(".shelf-recovery")?.textContent).toContain("could not be opened in time");
+  },
+);
 
 it("Gallery identifies the selected Pack and uses its odds at wallet connect", async () => {
   const select = await openOffers("Gallery");
@@ -438,6 +492,112 @@ it("Showcase keeps its selected offer and both inside links together", async () 
   expect(host.querySelectorAll('.showcase-focus a[href*="pokemon_250"][href*="details=1"]')).toHaveLength(2);
 });
 
+it("Showcase shows a phone the Pack, its name and facts, Rip, then the odds, in reading order", async () => {
+  connected = true;
+  await openOffers("Showcase", ["pokemon_25", "pokemon_250"], true);
+  await act(async () => {
+    root.client.setQueryData(usdcRead(wallet.address).queryKey, 1050000n);
+    await new Promise((r) => setTimeout(r, 10));
+  });
+  const section = host.querySelector(".layout-showcase");
+  expect(section?.querySelector(".showcase-focus .tk-note")).toBeTruthy();
+  const parts = [
+    "tk-filters",
+    "showcase-list",
+    "showcase-focus",
+    "pack-stage",
+    "pack-facts",
+    "rip",
+    "tk-note",
+    "inside",
+  ];
+  type Part = {
+    classList: { contains(name: string): boolean };
+    querySelector(s: string): unknown;
+    className: string;
+  };
+  const part = (el: Part) =>
+    parts.find((name) => el.classList.contains(name)) ??
+    (el.querySelector(".pack-title") ? "pack-title" : el.className);
+  for (const width of [390, 600, 800, 1440]) {
+    const viewport = new Window({ width, height: 844 });
+    try {
+      const doc = viewport.document;
+      const style = doc.createElement("style");
+      style.textContent =
+        readFileSync("src/app/globals.css", "utf8") +
+        readFileSync("src/components/tokens/mint-store.css", "utf8");
+      doc.head.append(style);
+      doc.body.innerHTML = `<main class="mint-store"><div class="tk-stage">${section?.outerHTML}</div></main>`;
+      // A phone hides only the balance explanation; any other hint under Rip stays, as this one now does.
+      doc.querySelector(".balance-hint")?.classList.remove("balance-hint");
+      type Shown = ReturnType<typeof doc.querySelector>;
+      const seen = (parent: Shown) => {
+        const children = Array.from(parent?.children ?? []).filter(
+          (el) => viewport.getComputedStyle(el).display !== "none",
+        );
+        const order = (el: NonNullable<Shown>) => Number(viewport.getComputedStyle(el).order) || 0;
+        const shown = [...children].sort((a, b) => order(a) - order(b));
+        expect(shown).toEqual(children);
+        return shown.map(part);
+      };
+      if (width <= 800) {
+        expect(seen(doc.querySelector(".layout-showcase"))).toEqual([
+          "tk-filters",
+          "showcase-list",
+          "showcase-focus",
+        ]);
+      }
+      expect(seen(doc.querySelector(".showcase-focus"))).toEqual([
+        "pack-stage",
+        "pack-title",
+        "pack-facts",
+        "rip",
+        "tk-note",
+        "inside",
+      ]);
+      const rip = doc.querySelector(".showcase-focus .rip");
+      const note = doc.querySelector(".showcase-focus .tk-note");
+      if (!rip || !note) throw Error("Missing Rip");
+      expect(viewport.getComputedStyle(rip).getPropertyValue("margin-inline")).toBe("auto");
+      expect(viewport.getComputedStyle(note).textAlign).toBe("center");
+    } finally {
+      await viewport.happyDOM.close();
+    }
+  }
+});
+
+it("Showcase lines its wrapped chips up as one block and ends the first row with the price button", async () => {
+  const codes = [...new Map(home.packs.map((p) => [p.category.chip, p.code])).values()].slice(0, 7);
+  await openOffers("Showcase", codes, true);
+  const filters = host.querySelector(".tk-filters");
+  for (const width of [390, 600, 601, 1440]) {
+    const viewport = new Window({ width, height: 844 });
+    try {
+      const doc = viewport.document;
+      const style = doc.createElement("style");
+      style.textContent =
+        readFileSync("src/app/globals.css", "utf8") +
+        readFileSync("src/components/tokens/mint-store.css", "utf8");
+      doc.head.append(style);
+      doc.body.innerHTML = `<main class="mint-store"><section class="layout-showcase">${filters?.outerHTML}</section></main>`;
+      const look = (selector: string) => {
+        const element = doc.querySelector(selector);
+        if (!element) throw Error(selector);
+        return viewport.getComputedStyle(element);
+      };
+      const wraps = width > 600;
+      expect(look(".tk-filters").alignItems).toBe(wraps ? "start" : "center");
+      expect(look(".chips-row").flexGrow || "0").toBe(wraps ? "1" : "0");
+      expect(look(".chips > .btn").flexGrow || "0").toBe(wraps ? "1" : "0");
+      expect(look(".price-filter-open").marginTop || "0px").toBe(wraps ? "6px" : "0px");
+      expect(look(".chips").flexWrap).toBe(wraps ? "wrap" : "nowrap");
+    } finally {
+      await viewport.happyDOM.close();
+    }
+  }
+});
+
 it.each(["Gallery", "Compare", "Showcase"] as const)(
   "%s scrolls one chip row through 600px and wraps above it",
   async (layout) => {
@@ -479,7 +639,7 @@ it("Gallery names the sticky offer and requires a new choice after a same-price 
   const offer = () => host.querySelector(".gallery-sidebar .gallery-action");
   expect(offer()?.textContent).toContain("Pokémon Meadow · $25See inside");
   page.draft = { ...page.draft, packs: ["eipokemon_25"] };
-  await act(async () => root.render(<MintStore mint={mint} />));
+  await act(async () => root.render(<ToastedStore />));
   expect(offer()?.textContent).toContain("Choose a Pack");
   expect(offer()?.querySelector(".rip,a")).toBeNull();
   await select('[data-chip="pokemon"]');

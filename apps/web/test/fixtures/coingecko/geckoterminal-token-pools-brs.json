@@ -1,6 +1,6 @@
 {
  "url": "https://api.geckoterminal.com/api/v2/networks/solana/tokens/BRSxQRUaGswjLs7ewcH7uXj3r7SgmfKSSLLXyCKHZtUo/pools?page=1",
- "recordedAt": "2026-12-18T17:14:28.018Z",
+ "recordedAt": "2026-12-18T18:27:34.747Z",
  "status": 200,
  "headers": {
   "content-type": "application/json; charset=utf-8"
@@ -11,79 +11,79 @@
     "id": "solana_3p9Mpy5twZcbvHB6Qsuu7tLvfoqzZjdXjBMtcG6S8Xhu",
     "type": "pool",
     "attributes": {
-     "base_token_price_usd": "0.1759711547",
-     "base_token_price_native_currency": "0.00308640681433117",
-     "quote_token_price_usd": "1.0021705914816383635734354099187463024880830227602043908764096",
-     "quote_token_price_native_currency": "0.0175794560779016",
-     "base_token_price_quote_token": "0.1755689596",
-     "quote_token_price_base_token": "5.6957676468",
+     "base_token_price_usd": "0.1763215065",
+     "base_token_price_native_currency": "0.00306092025047057",
+     "quote_token_price_usd": "1.0018644155648456799947513424829300446555253996845517720858918",
+     "quote_token_price_native_currency": "0.0173687602285699",
+     "base_token_price_quote_token": "0.1762313608",
+     "quote_token_price_base_token": "5.6743589533",
      "address": "3p9Mpy5twZcbvHB6Qsuu7tLvfoqzZjdXjBMtcG6S8Xhu",
      "name": "BRS / USDC",
      "pool_created_at": "2026-11-17T01:16:59Z",
-     "token_price_usd": "0.1759711547",
-     "fdv_usd": "170055.432442946",
-     "market_cap_usd": "354027.530629252",
+     "token_price_usd": "0.1763215065",
+     "fdv_usd": "168439.497243654",
+     "market_cap_usd": "354732.385824509",
      "price_change_percentage": {
       "m5": "0",
-      "m15": "0.023",
-      "m30": "0.023",
-      "h1": "0.1",
-      "h6": "0.15",
-      "h24": "0.44"
+      "m15": "0",
+      "m30": "0.307",
+      "h1": "0.31",
+      "h6": "0.35",
+      "h24": "0.58"
      },
      "transactions": {
       "m5": {
-       "buys": 0,
+       "buys": 1,
        "sells": 0,
-       "buyers": 0,
+       "buyers": 1,
        "sellers": 0,
-       "unique_traders": 0
+       "unique_traders": 1
       },
       "m15": {
-       "buys": 2,
+       "buys": 1,
        "sells": 0,
        "buyers": 1,
        "sellers": 0,
        "unique_traders": 1
       },
       "m30": {
-       "buys": 2,
-       "sells": 0,
+       "buys": 1,
+       "sells": 1,
        "buyers": 1,
-       "sellers": 0,
-       "unique_traders": 1
+       "sellers": 1,
+       "unique_traders": 2
       },
       "h1": {
-       "buys": 3,
-       "sells": 0,
-       "buyers": 2,
-       "sellers": 0,
+       "buys": 1,
+       "sells": 1,
+       "buyers": 1,
+       "sellers": 1,
        "unique_traders": 2
       },
       "h6": {
-       "buys": 13,
-       "sells": 9,
-       "buyers": 3,
-       "sellers": 1,
-       "unique_traders": 3
+       "buys": 15,
+       "sells": 10,
+       "buyers": 4,
+       "sellers": 2,
+       "unique_traders": 5
       },
       "h24": {
        "buys": 23,
        "sells": 10,
-       "buyers": 8,
+       "buyers": 7,
        "sellers": 2,
-       "unique_traders": 9
+       "unique_traders": 8
       }
      },
      "volume_usd": {
-      "m5": "0.0",
-      "m15": "10.6992462617",
-      "m30": "10.6992462617",
-      "h1": "35.8071905608",
-      "h6": "1310.103523852",
-      "h24": "7755.0735932774"
+      "m5": "84.2186423446",
+      "m15": "84.2186423446",
+      "m30": "84.3944243732",
+      "h1": "84.3944243732",
+      "h6": "3346.0987929407",
+      "h24": "8171.0001888129"
      },
-     "reserve_in_usd": "63452.9433"
+     "reserve_in_usd": "608.0292"
     },
     "relationships": {
      "base_token": {

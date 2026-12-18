@@ -729,7 +729,7 @@ describe("opening", () => {
     expect(w.alerts).toContain("different-card");
   });
 
-  it("marks a paid pack nobody opened overdue: Rip comes back, the payment stays listed", async () => {
+  it("marks a paid pack nobody opened overdue: Rip comes back for other Packs only, the payment stays listed", async () => {
     const p = await paidFor();
     lands(p.signature);
     await service.tickChain();
@@ -737,7 +737,11 @@ describe("opening", () => {
     await service.tickHousekeeping();
     expect(view(p.id)).toMatchObject({ payment: "paid", overdue: true, locksWallet: false });
     expect(service.list(p.wallet, undefined).purchases.map((x) => x.id)).toEqual([p.id]);
-    expect((await reserve()).status).toBe(200);
+    expect(await reserve()).toMatchObject({
+      status: 409,
+      body: { code: "PURCHASE_OPEN", purchase: { id: p.id } },
+    });
+    expect((await reserve(ana, "phone", { packType: "pokemon_50" })).status).toBe(200);
   });
 });
 
@@ -1469,6 +1473,24 @@ describe("operator commands", () => {
       }),
     ).toMatchObject({ ok: true });
     expect(view(p.id)).toMatchObject({ resolution: "written-off" });
+  });
+
+  it("tells the operator when a write-off frees a wallet whose payment was never delivered or refunded", async () => {
+    const p = await paidFor();
+    lands(p.signature);
+    await service.tickChain();
+    w.now = T0 + OVERDUE_MS + 1000;
+    await service.tickHousekeeping();
+    expect(w.alerts).not.toContain("released-unresolved");
+    await service.command({
+      id: "w1",
+      action: "write-off",
+      purchase: p.id,
+      note: "refund seen, signature lost",
+    });
+
+    expect(w.alerts.filter((event) => event === "released-unresolved")).toHaveLength(1);
+    expect((await reserve()).status).toBe(200);
   });
 
   it("refuses a command it does not know", async () => {

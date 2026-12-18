@@ -5,17 +5,17 @@ import { createElement, useLayoutEffect, useState, useSyncExternalStore } from "
 import { destinationOf } from "@/lib/checkout/payment";
 import { paymentPorts } from "@/lib/checkoutRun/paymentPorts";
 import type { RipPayments } from "@/lib/checkoutRun/ripAttempt";
+import { walletPayments } from "@/lib/checkoutRun/walletPayments";
 import { checkoutInputRead } from "@/lib/data/checkout";
 import { usePackList } from "@/lib/data/packs";
+import { usePurchases } from "@/lib/data/purchases";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { useUsdcBalance } from "@/lib/data/wallet";
-import { formatUsdc } from "@/lib/money";
-import { categoryOf, packName } from "@/lib/packs";
-import { stuckNotice } from "@/lib/purchaseWords";
 import type { Published, Source } from "@/lib/tokenPack/community";
 import { useRip } from "../RipProvider";
 import { AttemptSheet } from "../TokenPaySheet";
 import { useWallet } from "../WalletContext";
+import { recoveryWords } from "./ShelfRecovery";
 import { useCheckoutChoices } from "./useCheckoutChoices";
 import { useHeldElsewhere } from "./useHeldElsewhere";
 
@@ -70,6 +70,9 @@ export function useTokenCheckout({
     offersSale: false,
   });
   const heldElsewhere = useHeldElsewhere(id);
+  // The wallet's own purchase record: what it has paid for and not received, whatever this address names.
+  const record = usePurchases(wallet?.address);
+  const now = Date.now();
   const input = useQuery({
     ...checkoutInputRead(id),
     enabled: swapsLive && !!id && session?.state === "opened",
@@ -92,6 +95,8 @@ export function useTokenCheckout({
       failed: packList.failed,
       hydrated,
       heldElsewhere,
+      payments: walletPayments(wallet?.address, record.purchases, now),
+      paymentsFailed: record.failed,
       input: input.data,
       inputFailed: input.isError,
       loading: read.isFetching && !read.isFetchedAfterMount,
@@ -102,6 +107,7 @@ export function useTokenCheckout({
       payments,
       connect: openConnect,
       requireWallet,
+      retryPayments: record.retry,
       /** Puts the opened checkout in the address, so a reload resumes the same Purchase. */
       resumeAt: place.resumeAt,
       drop: place.drop,
@@ -148,32 +154,13 @@ export function useTokenCheckout({
   useLayoutEffect(() => {
     void shelf.sync();
   });
-  const recovery = shelf.recovery;
-  const held = recovery?.session;
-  const paid = held?.pack;
-  const code = paid?.code ?? held?.confirming?.code;
-  const listed = packList.packs?.find((item) => item.code === code);
-  const amount = paid?.price ? BigInt(paid.price) : undefined;
-  const name =
-    listed?.name ??
-    (code
-      ? packName({ code, category: categoryOf(code), price: Number(amount ?? 0n) / 1e6 })
-      : "Pack payment");
-  const stuck = held?.stuck && stuckNotice(held.stuck, paid?.signature ?? undefined, Date.now());
   return {
     id,
     notice: shelf.notice,
-    recovery: recovery && {
-      name,
-      price: amount !== undefined ? formatUsdc(amount) : undefined,
-      text: stuck?.text ?? recovery.words,
-      signature: stuck ? stuck.signature : (paid?.signature ?? undefined),
-      refund: held?.stuck?.kind === "refunded",
-      check: recovery.check,
-    },
+    recoveries: shelf.recoveries.map((recovery) => recoveryWords(recovery, packList.packs, now)),
     pending: shelf.pending || !!attempt,
     rip: shelf.rip,
-    paymentBlocked: shelf.paymentBlocked,
+    blockedFor: shelf.blockedFor,
     actionFor: shelf.actionFor,
     ripButton: shelf.ripButton,
     tokenPaySheet,

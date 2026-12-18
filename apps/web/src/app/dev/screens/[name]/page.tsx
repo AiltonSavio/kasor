@@ -32,6 +32,7 @@ import { emptyCardsInvite } from "@/lib/emptyCards";
 import type { Reveal } from "@/lib/flow";
 import type { SoldRecord } from "@/lib/history";
 import { accentFor, CATEGORIES, categoryOf, MIXED, type Pack, packName } from "@/lib/packs";
+import { pouchArtPath } from "@/lib/pouchArt";
 import { POUCH_PRICES } from "@/lib/pouches";
 import { SCENE_CATEGORIES } from "@/lib/pouchFace";
 import { mintPath } from "@/lib/routes";
@@ -52,6 +53,7 @@ import { CARD_CHECKOUT_FIXTURES, CardCheckoutFixture } from "./card-checkout-fix
 import { fixtureCardAddress, screenFixtureAnswer } from "./fixtureReads";
 import { isMyTokensFixture, MyTokensFixture } from "./my-tokens-fixtures";
 import { isRibbonFixture, RibbonFixture } from "./ribbon-fixtures";
+import { isShelfFixture, ShelfFixture } from "./shelf-fixtures";
 import { isSplitFixture, SplitFixture } from "./split-fixtures";
 import { ToastFixture } from "./toast-fixtures";
 
@@ -161,11 +163,14 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     ].includes(name)
   )
     return <MintStore mint={studioDesign.draft.mint} />;
+  if (isShelfFixture(name)) return <ShelfFixture name={name} />;
   if (name === "wallet-link")
     return (
       <WalletChoices
         origin="https://kasor.app"
         path={mintPath(fixtureCardAddress, "yu07w_vortex_25", { details: true, entrance: "telegram" })}
+        token={{ symbol: "WIF", name: "dogwifhat", image: "/dev/token-logos/wif.png" }}
+        pack={{ name: "Pokémon Meadow", price: 25, art: pouchArtPath(25, "pokemon") }}
       />
     );
   if (isSplitFixture(name)) {
@@ -282,6 +287,8 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     "token-pay-short-usdc",
     "token-pay-list",
     "token-pay-refused",
+    "token-pay-short",
+    "token-pay-moved",
     "token-pay-none",
     "token-pay-quoting",
     "token-pay-quote",
