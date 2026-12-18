@@ -528,6 +528,11 @@ class PurchaseCheck(unittest.TestCase):
             web = home / "mainnet/releases" / OLD / "apps/web"
             web.mkdir(parents=True)
             (home / "mainnet/kasor").symlink_to(home / "mainnet/releases" / OLD)
+            with patch.dict(os.environ, HOME=folder):
+                self.assertFalse(receiver.has_purchase_check("mainnet"))  # a release from before the check
+                (web / "scripts").mkdir()
+                (web / "scripts/purchase-check.ts").touch()
+                self.assertTrue(receiver.has_purchase_check("mainnet"))
             environment = {"HOME": folder, "PATH": "/usr/bin", "CC_PARTNER_KEY": "secret"}
             with patch.dict(os.environ, environment, clear=True), patch.object(receiver.os, "chdir") as chdir, \
                     patch.object(receiver.os, "execvpe") as execute:

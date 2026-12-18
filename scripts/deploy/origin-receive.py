@@ -403,6 +403,11 @@ def purchase_check_request(site, command):
     return match[2], bool(match[3])
 
 
+def has_purchase_check(site):
+    """False for a live release built before the check existed, as after going back to one: nothing is run for it."""
+    return (Path.home() / site / "kasor/apps/web/scripts/purchase-check.ts").is_file()
+
+
 def purchase_check_unit(site, commit, forced):
     # One named unit, so the alert follower knows whose lines these are. A failed step is told by its own line and
     # exits clean; any other ending fails the unit, which the follower tells too. It takes no deploy lock.
@@ -768,6 +773,9 @@ if __name__ == "__main__":
             command = os.environ["SSH_ORIGINAL_COMMAND"]
             asked = purchase_check_request(site, command)
             if asked:
+                if not has_purchase_check(site):
+                    print("The live release has no purchase check. Nothing was run.")
+                    sys.exit(0)
                 os.execvp("systemd-run", purchase_check_unit(site, *asked))
             parse(site, command)
             # systemd owns the process even when sshd closes the session.

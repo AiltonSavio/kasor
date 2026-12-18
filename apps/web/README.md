@@ -456,7 +456,8 @@ pnpm --filter @kasor/web purchase-check --site http://localhost:3111  # a branch
 
 After a deploy that leaves kasor.app on the mainnet Worker, the publisher asks the server for one run of the default
 paths (`purchase-check mainnet <commit>` to the receiver, which runs the live release's script as the unit
-`kasor-purchase-check-mainnet`). It gates nothing and rolls nothing back. A failed step is one `purchase-check-failed`
+`kasor-purchase-check-mainnet`; a live release from before the check has no script, and nothing is run for it). It
+gates nothing and rolls nothing back. A failed step is one `purchase-check-failed`
 line in the journal, which the alert follower sends to the operator once for that commit, path and step; a run that
 could not finish (four minutes at most; stopped, it still gives back what it reserved) fails the unit, which the
 follower tells as well. A server whose receiver or follower is older than this does neither: the deploy log warns
