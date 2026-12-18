@@ -98,7 +98,7 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
 
   it("while the wallet is asked, says the pack is the second approval and offers no way back", () => {
     const html = render(STATES.approving);
-    expect(text(html)).toContain("Approve the swap in your wallet. The pack is the second approval.");
+    expect(text(html)).toContain("Approve the swap in your wallet. The Pack is the second approval.");
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Pick another token/);
   });
 
@@ -111,7 +111,7 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
 
   it("says what the swap needs when the wallet holds too little, and offers the same token again or another", () => {
     const html = render(STATES.short as SheetState);
-    expect(text(html)).toContain("Not enough in the wallet: this swap needs 0.6");
+    expect(text(html)).toContain("Not enough in the wallet: this swap needs 0.0459");
     expect(text(html)).toContain("Try again");
     const rows = html.match(/<(button|div) [^>]*class="tp-row[^"]*"/g) ?? [];
     expect(rows.map((r) => r.startsWith("<button"))).toEqual([false, true, false]);

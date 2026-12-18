@@ -1,8 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import {
+  BALANCE_CHANGED,
   CHANGED,
   checkPayment,
+  checkSwapCovers,
   freshQuoteStep,
   payableInput,
   SPEND_REVIEW_PCT,
@@ -82,6 +84,27 @@ it("a fresh quote that spends over 3% more of the token is shown again before th
   expect(step({ spendMax: 400n })).toBe("review");
 });
 
+// The sheet showed an exact-in sale: 206 units for at least 12.44 USDC. At the press an exact-out route spends 212
+// for 12.20: under 3% more of the token, but each USDC costs 5% more.
+it("a fresh quote at a price over 3% worse is shown again, even when it spends about the same", () => {
+  const exactIn = { ...shownQuote, mode: "ExactIn", spendMax: 206n, receiveMin: 12_440_000n } as const;
+  const wallet = { need: NEED, held: 1_000n };
+  expect(freshQuoteStep(exactIn, { ...shownQuote, spendMax: 212n }, wallet)).toBe("review");
+  expect(freshQuoteStep(exactIn, { ...shownQuote, spendMax: 206n }, wallet)).toBe("wallet");
+  // The same sale paying less: the spend is unchanged and the price fell 2%, then 4%.
+  expect(freshQuoteStep(exactIn, { ...exactIn, receiveMin: 12_200_000n }, wallet)).toBe("wallet");
+  const paidMore = { ...exactIn, receiveMin: 12_700_000n };
+  expect(freshQuoteStep(paidMore, { ...exactIn, receiveMin: 12_200_000n }, wallet)).toBe("review");
+});
+
+it("a signed swap is sent only while it still pays for the Pack and USDC alone does not", () => {
+  const due = 25_000_000n;
+  expect(() => checkSwapCovers(due, 12_800_000n, 12_200_000n)).not.toThrow();
+  expect(() => checkSwapCovers(due, 12_900_000n, 12_200_000n)).not.toThrow();
+  expect(() => checkSwapCovers(due, 12_799_999n, 12_200_000n)).toThrow(BALANCE_CHANGED);
+  expect(() => checkSwapCovers(due, due, 12_200_000n)).toThrow(BALANCE_CHANGED);
+});
+
 it("a fresh quote that is not sound names its one reason", () => {
   expect(() => step({ receiveMin: NEED - 1n })).toThrow(SwapRefused);
   expect(() => step({ receiveMin: NEED - 1n })).toThrow("does not cover");
@@ -110,13 +133,13 @@ it("the token is judged as the wallet holds it now, not against what the sheet s
 // press almost every time, so comparing the two quotes for equality made nearly every payment fail.
 it("no code compares a fresh swap quote for equality with the one shown", () => {
   const FIELD = "(spendMax|receiveMin|impact)";
-  const equality = new RegExp(`${FIELD}\\b[^;\\n]*[!=]==[^;\\n]*\\b${FIELD}\\b`);
+  // Within one condition: no statement end, block or `&&`/`||` between the two fields, whatever the line breaks.
+  const equality = new RegExp(`${FIELD}\\b[^;{}&|]*[!=]==[^;{}&|]*\\b${FIELD}\\b`, "g");
   const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f));
   const found = files.flatMap((file) =>
-    readFileSync(`src/${file}`, "utf8")
-      .split("\n")
-      .filter((line) => equality.test(line))
-      .map((line) => `${file}: ${line.trim()}`),
+    [...readFileSync(`src/${file}`, "utf8").replace(/\s+/g, " ").matchAll(equality)].map(
+      (m) => `${file}: ${m[0]}`,
+    ),
   );
   expect(found, "judge a fresh quote with freshQuoteStep in lib/checkout/payment.ts").toEqual([]);
 });

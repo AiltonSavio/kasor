@@ -516,12 +516,14 @@ export function checkoutShelf(
             ? shortHint({ price: pack.price, balance: f.balance, starterRefusal: f.starterRefusal })
             : undefined,
       },
-      async check(due: bigint, short: bigint) {
+      /** The wallet's USDC now, while the Pack is still the one pressed and that USDC is short of its price. */
+      async check(due: bigint) {
         const seen = io.payments?.current()?.pack ?? pack;
         if (!active() || !id || id !== cache.id() || !seen || packTerms(seen).price !== due || sending)
           throw new Error(CHANGED);
         const { balance } = await prepare(due, "input", seen);
-        if (balance >= due || short !== due - balance) throw new Error(BALANCE_CHANGED);
+        if (balance >= due) throw new Error(BALANCE_CHANGED);
+        return balance;
       },
       async send(signed: Uint8Array, height: bigint) {
         io.requireWallet();

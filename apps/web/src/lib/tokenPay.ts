@@ -112,9 +112,17 @@ export type SheetState =
   | { step: "loading" }
   | { step: "no-funds"; solReserved?: boolean; ticker: string; due: bigint; held: bigint }
   | { step: "error"; words: string }
-  | { step: "list"; report: VerdictsReport; refused?: { mint: string; words: string; needed?: bigint } }
+  | { step: "list"; report: VerdictsReport; refused?: Refusal }
   | { step: "quoting"; report: VerdictsReport; token: TokenVerdict }
-  | { step: "quote"; report: VerdictsReport; token: TokenVerdict; quote: SwapQuote; note?: string }
+  /** `moved`: the quote taken at the press replaced the one shown, and waits for one more press. */
+  | {
+      step: "quote";
+      report: VerdictsReport;
+      token: TokenVerdict;
+      quote: SwapQuote;
+      note?: string;
+      moved?: boolean;
+    }
   | {
       step: "swapping";
       report: VerdictsReport;
@@ -127,6 +135,9 @@ export type SheetState =
   | { step: "paymentRequested" }
   | { step: "done" };
 
+/** Why a token cannot pay right now. `needed`: what the swap spends of it, when the wallet holds less. */
+export type Refusal = { mint: string; words: string; needed?: bigint };
+
 export type SheetEvent =
   | { type: "open" }
   | { type: "loaded"; report: VerdictsReport; pageToken?: string }
@@ -134,7 +145,7 @@ export type SheetEvent =
   | { type: "pick"; mint: string }
   | { type: "quoted"; mint: string; quote: SwapQuote }
   /** `report` is the wallet as it was read at the press, when the refusal came from there. */
-  | { type: "refused"; mint: string; words: string; needed?: bigint; report?: VerdictsReport }
+  | ({ type: "refused"; report?: VerdictsReport } & Refusal)
   /** The quote taken at the press spends much more than the one shown: its amounts replace the shown ones. */
   | { type: "requoted"; report: VerdictsReport; token: TokenVerdict; quote: SwapQuote }
   | { type: "back" }
@@ -186,7 +197,7 @@ export function sheetReduce(state: SheetState, event: SheetEvent): SheetState {
         : state;
     case "requoted":
       return state.step === "swapping" && state.token.mint === event.token.mint
-        ? { step: "quote", report: event.report, token: event.token, quote: event.quote, note: PRICE_MOVED }
+        ? { step: "quote", report: event.report, token: event.token, quote: event.quote, moved: true }
         : state;
     case "back":
       return state.step === "quote" || state.step === "quoting" || state.step === "failed"

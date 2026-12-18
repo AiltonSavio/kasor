@@ -285,14 +285,19 @@ What a payment is held to, on the token page and in an App's checkout window ali
   told. Odds and contents are not held (Ailton, 2026-12-17): the page shows them as they are now and no payment is
   stopped to ask about them. The purchase server's price check is as before.
 - **The swap's quote is not held** (Ailton, 2026-12-18: "it should just go with the new quote"). The press takes a
-  fresh quote and goes to the wallet on it whenever it is sound on its own: it covers the gap, the wallet holds what it
-  spends, the token can still pay, and it is inside the 1% slippage and 5% impact limits (`payableInput`,
-  `freshQuoteStep` in `src/lib/checkout/payment.ts`). It is never compared for equality with the quote the sheet
-  showed: a small token's price moves between the two almost every time, and the wallet shows the final amounts.
-  One guard: a fresh quote that spends over 3% more of the token than the sheet showed (`SPEND_REVIEW_PCT`) replaces
-  the sheet's amounts and waits for one more press. A fresh quote that is not sound puts the reason beside the token
-  (what the swap needs, when the wallet holds too little) with **Try again** and the other tokens; the payment
-  attempt stays open. `test/token-checkout-payment.test.ts` fails on any equality between two quotes in `src`.
+  fresh quote and goes to the wallet on it whenever it is sound on its own: the token can still pay (`payableInput`),
+  the quote covers the gap and the wallet holds what it spends (`freshQuoteStep`, both in
+  `src/lib/checkout/payment.ts`), inside the 1% slippage and 5% impact limits `quoteSwap` sets. It is never compared
+  for equality with the quote the sheet showed: a small token's price moves between the two almost every time, and
+  the wallet shows the final amounts. The gap is the Pack's price less the USDC held at the press (the checkout's
+  `check` answers that USDC), so USDC that moved is covered by the fresh quote too; only USDC that now pays for the
+  Pack alone stops the swap. Once the wallet has signed, the swap is sent only while the USDC held and the least it
+  pays still cover the price (`checkSwapCovers`).
+  One guard: a fresh quote that spends over 3% more of the token than the sheet showed, or at a price over 3% worse
+  (`SPEND_REVIEW_PCT`), replaces the sheet's amounts and waits for one more press. A fresh quote that is not sound
+  puts the reason beside the token (how much more the swap needs, when the wallet holds too little) with
+  **Try again** and the other tokens; the payment attempt stays open. `test/token-checkout-payment.test.ts` fails
+  when a condition in `src` compares two quotes' `spendMax`, `receiveMin` or `impact` for equality.
 - **One swap at a time.** Both surfaces record a swap's signature before sending it, under its checkout
   (`inputPayment`) and under its wallet (`walletSwap`), so neither a reload nor a second tab or checkout offers another
   swap until the chain says how the first ended. A swap that failed or was declined

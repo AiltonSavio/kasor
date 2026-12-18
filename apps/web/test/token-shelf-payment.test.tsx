@@ -65,6 +65,8 @@ const rip = { setStage: vi.fn(), expect: vi.fn(), deliver: vi.fn(), fail: vi.fn(
 const begin = vi.fn((..._: unknown[]) => rip);
 const sent = vi.fn();
 const quote = vi.fn();
+/** What each swap handed to the wallet was built to spend. */
+const built = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }),
@@ -104,19 +106,20 @@ vi.mock("@/lib/rpcRetry", async (original) => ({
 vi.mock("@/lib/tokenSwap", async (original) => ({
   ...(await original<typeof import("@/lib/tokenSwap")>()),
   swapsOn: () => net.swapsLive,
-  quoteSwap: async ({ inputMint }: { inputMint: string }) => {
-    quote(inputMint);
+  quoteSwap: async ({ inputMint, short }: { inputMint: string; short: bigint }) => {
+    quote(inputMint, short);
     const fresh = quote.mock.calls.length > 1 ? atPress : undefined;
     if (fresh instanceof Error) throw fresh;
     return {
       mode: "ExactOut",
       spendMax: fresh ?? 170_000_000n,
-      receiveMin: 12_200_000n,
+      receiveMin: short,
       impact: 0,
       raw: {},
     };
   },
-  swapTransaction: async () => {
+  swapTransaction: async (from: { spendMax: bigint }) => {
+    built(from.spendMax);
     await building;
     return { transaction: new Uint8Array(65), lastValidBlockHeight: 42n };
   },
@@ -230,7 +233,10 @@ it("swaps SOL just once for a SOL Pack and asks for the Pack payment in USDC aft
   await click("Swap SOL");
   await wait(() => host.textContent.includes("Pack payment failed."));
   expect(opens).toHaveLength(1);
-  expect(quote.mock.calls).toEqual([[SOL], [SOL]]);
+  expect(quote.mock.calls).toEqual([
+    [SOL, 12_200_000n],
+    [SOL, 12_200_000n],
+  ]);
   expect(sent).toHaveBeenCalledTimes(1);
   expect(sign).toHaveBeenCalledTimes(2);
   // The checkout rides in the address: the next visit resumes it with the swapped USDC.
@@ -410,6 +416,7 @@ it.each([
   await click("Swap SOL");
   await wait(() => sign.mock.calls.length > 0);
   expect(quote).toHaveBeenCalledTimes(2);
+  expect(built.mock.calls).toEqual([[spend]]);
   expect(host.textContent).not.toMatch(/quote changed|fresh quote/i);
 });
 
@@ -429,6 +436,27 @@ it("three presses in a row reach the wallet while the price keeps moving", async
   }
 });
 
+// Ben spends ten cents of his USDC between the sheet and the press: the gap is $12.30 now, and the swap covers that.
+it("USDC that moved before the press is covered by the fresh quote, never a reason to stop", async () => {
+  await toTheSwap();
+  balance = 12_700_000n;
+  await click("Swap SOL");
+  await wait(() => sent.mock.calls.length > 0);
+  expect(quote.mock.calls.map(([, short]) => short)).toEqual([12_200_000n, 12_300_000n]);
+  expect(host.textContent).not.toMatch(/balance changed/i);
+});
+
+it("a signed swap is not sent when the USDC it was sized for fell while the wallet was asked", async () => {
+  await toTheSwap();
+  sign.mockImplementationOnce(async (transaction: Uint8Array) => {
+    balance = 12_000_000n;
+    return transaction;
+  });
+  await click("Swap SOL");
+  await wait(() => host.textContent.includes("balance changed"));
+  expect(sent).not.toHaveBeenCalled();
+});
+
 it("a quote that spends much more of the token is shown in place and goes to the wallet on the next press", async () => {
   atPress = 180_000_000n;
   await toTheSwap();
@@ -442,7 +470,7 @@ it("a quote that spends much more of the token is shown in place and goes to the
 });
 
 it.each([
-  ["too little of the token now", () => new SwapShort(600_000_000n), "this swap needs 0.6"],
+  ["too little of the token now", () => new SwapShort(600_000_000n), "this swap needs 0.0459"],
   ["no route", () => new SwapRefused("No swap route can sell it for USDC right now."), "No swap route"],
 ])("a fresh quote that is not sound says why and keeps Ben in the sheet: %s", async (_, refusal, words) => {
   atPress = refusal();

@@ -61,12 +61,16 @@ export function checkPayment(
   if (fresh.balance !== undefined && fresh.balance < cost) throw new Error(NOT_ENOUGH_USDC);
 }
 
-/** Past this much more of her token than the sheet showed, the fresh amounts are shown before the wallet is asked. */
+/**
+ * How far a quote taken at the press may be from the one shown and still go straight to the wallet: 3% more of her
+ * token spent, or a 3% worse price. Three times the 1% slip the sheet states, so ordinary movement between sheet and
+ * press never asks twice, and on a $12.20 gap the most that passes unannounced is about 37 cents.
+ */
 export const SPEND_REVIEW_PCT = 3n;
 
 /**
- * The token as the wallet holds it now. What the sheet showed of it is not compared: a holding, a verdict or a USDC gap
- * that moved is for the fresh quote to settle. Only a token that can no longer pay is refused, with its reason.
+ * The token as the wallet holds it now. What the sheet showed of it is not compared: a holding or a verdict that
+ * moved is for the fresh quote to settle. Only a token that can no longer pay is refused, with its reason.
  */
 export function payableInput(shown: VerdictsReport, mint: string, report: VerdictsReport) {
   if (report.wallet !== shown.wallet || report.due !== shown.due) throw new Error(CHANGED);
@@ -83,7 +87,8 @@ export function payableInput(shown: VerdictsReport, mint: string, report: Verdic
  * Whether a quote taken at the press goes to the wallet. It is never compared for equality with the quote the sheet
  * showed: prices move between the two almost every time, and the wallet shows the final amounts before she approves.
  * It throws unless the fresh quote is sound on its own (it covers `need`, the wallet holds what it spends, its price
- * impact is inside the limit), and answers `review` only when it spends over `SPEND_REVIEW_PCT` more than shown.
+ * impact is inside the limit), and answers `review` only past `SPEND_REVIEW_PCT`. The price is compared as well as
+ * the spend: a quote in the other swap mode can spend about the same for less USDC.
  */
 export function freshQuoteStep(
   shown: SwapQuote,
@@ -94,5 +99,16 @@ export function freshQuoteStep(
   if (fresh.spendMax > wallet.held) throw new SwapShort(fresh.spendMax);
   if (!Number.isFinite(fresh.impact)) throw new SwapRefused(NO_IMPACT);
   if (fresh.impact > SWAP_RULES.maxImpact) throw new SwapRefused(impactWords(fresh.impact));
-  return fresh.spendMax * 100n > shown.spendMax * (100n + SPEND_REVIEW_PCT) ? "review" : "wallet";
+  const limit = 100n + SPEND_REVIEW_PCT;
+  const spendsMore = fresh.spendMax * 100n > shown.spendMax * limit;
+  const worsePrice = fresh.spendMax * shown.receiveMin * 100n > shown.spendMax * fresh.receiveMin * limit;
+  return spendsMore || worsePrice ? "review" : "wallet";
+}
+
+/**
+ * Whether a swap the wallet has just signed is still the one to send: the USDC held now does not pay for the Pack
+ * alone, and with the least the swap pays it does.
+ */
+export function checkSwapCovers(due: bigint, usdc: bigint, receiveMin: bigint) {
+  if (usdc >= due || usdc + receiveMin < due) throw new Error(BALANCE_CHANGED);
 }
