@@ -50,6 +50,7 @@ import { InspectionFixture } from "../../InspectionFixture";
 import { YoursLoad } from "../../YoursLoad";
 import { CARD_CHECKOUT_FIXTURES, CardCheckoutFixture } from "./card-checkout-fixtures";
 import { fixtureCardAddress, screenFixtureAnswer } from "./fixtureReads";
+import { isMyTokensFixture, MyTokensFixture } from "./my-tokens-fixtures";
 import { isRibbonFixture, RibbonFixture } from "./ribbon-fixtures";
 import { isSplitFixture, SplitFixture } from "./split-fixtures";
 
@@ -174,6 +175,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (name === "held" && hidden.includes("borrow")) notFound();
   const lending = !hidden.includes("borrow");
   if (isRibbonFixture(name)) return <RibbonFixture name={name} />;
+  if (isMyTokensFixture(name)) return <MyTokensFixture name={name} />;
   if (
     [
       "your-pages",

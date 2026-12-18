@@ -629,7 +629,7 @@ it("tells an owner what Kasor still owes them: their share by the operator's rec
   expect(await read(address(ana))).toEqual({ pages: [], paid: "0", owed: "0" });
 });
 
-it("lists every published token with its Packs, its Packs this week, volume, the owner's share and when it was claimed", async () => {
+it("lists every published token with its Packs, its Packs this week, volume and when it was claimed, never the owner's share", async () => {
   // Ben claims Frogs on December 12 and a second token an hour later. Ana rips a $25 Pack from Frogs that day and one
   // nine days later; the second token sells nothing.
   const { service, act, store, now, delivered, reserved, advance, blocked } = fixture();
@@ -676,7 +676,6 @@ it("lists every published token with its Packs, its Packs this week, volume, the
       packs: 2,
       recentPacks: 1,
       volume: "50000000",
-      earned: "250000",
     },
     {
       mint: address(ben),
@@ -685,7 +684,6 @@ it("lists every published token with its Packs, its Packs this week, volume, the
       packs: 0,
       recentPacks: 0,
       volume: "0",
-      earned: "0",
     },
   ]);
   // The same figures Ben reads for his own pages.
@@ -694,10 +692,10 @@ it("lists every published token with its Packs, its Packs this week, volume, the
   ).json();
   for (const token of tokens) {
     const { stats } = own.pages.find((p: { mint: string }) => p.mint === token.mint);
-    expect({ packs: token.packs, volume: token.volume, earned: token.earned }).toEqual({
+    expect(token).not.toHaveProperty("earned");
+    expect({ packs: token.packs, volume: token.volume }).toEqual({
       packs: stats.packs,
       volume: stats.volume,
-      earned: stats.earned,
     });
   }
   await act({ action: "unpublish", id: quiet.id, revision: quiet.revision });
@@ -772,9 +770,7 @@ it("lists a token ripped from its unclaimed page by its own Packs and volume, wi
   ]);
   await act({ action: "publish", draft: { ...draft, mint: address(ben) } });
   advance(30_000);
-  expect(await list()).toEqual([
-    expect.objectContaining({ mint: address(ben), claimed: true, packs: 0, earned: "0" }),
-  ]);
+  expect(await list()).toEqual([expect.objectContaining({ mint: address(ben), claimed: true, packs: 0 })]);
 });
 
 it("reads the recorded owner for an address checkout, including an unpublished page", async () => {

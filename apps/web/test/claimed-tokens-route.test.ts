@@ -21,7 +21,6 @@ const PAGES: ClaimedPage[] = [
     packs: 3,
     recentPacks: 2,
     volume: "75000000",
-    earned: "375000",
   },
   {
     mint: MINTS.xora,
@@ -30,7 +29,6 @@ const PAGES: ClaimedPage[] = [
     packs: 0,
     recentPacks: 0,
     volume: "0",
-    earned: "0",
   },
 ];
 
@@ -79,7 +77,6 @@ describe("the claimed tokens' list", () => {
         packs: 3,
         recentPacks: 2,
         volume: "75000000",
-        earned: "375000",
       },
       expect.objectContaining({
         mint: MINTS.xora,
@@ -88,7 +85,6 @@ describe("the claimed tokens' list", () => {
         packs: 0,
         recentPacks: 0,
         volume: "0",
-        earned: "0",
       }),
     ]);
   });
@@ -177,4 +173,11 @@ describe("the claimed tokens' list", () => {
     expect(answer.status).toBe(503);
     expect(answer.headers.get("cache-control")).toBe("no-store");
   });
+});
+
+it("hands on only the list's own figures when an older server still sends what each owner earned", async () => {
+  const older = PAGES.map((page) => ({ ...page, earned: "375000" }));
+  const body = await (await world(older).route.handle(request())).json();
+  expect(body.tokens.length).toBeGreaterThan(1);
+  for (const token of body.tokens) expect(token).not.toHaveProperty("earned");
 });

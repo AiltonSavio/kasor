@@ -20,7 +20,6 @@ const WIF: ClaimedToken = {
   packs: 214,
   recentPacks: 38,
   volume: "10700000000",
-  earned: "267500000",
 };
 const BONK: ClaimedToken = {
   mint: BONK_MINT,
@@ -30,7 +29,6 @@ const BONK: ClaimedToken = {
   packs: 0,
   recentPacks: 0,
   volume: "0",
-  earned: "0",
 };
 const TRUMP: ClaimedToken = {
   mint: "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
@@ -66,8 +64,8 @@ describe("the tokens under the search", () => {
     const words = text(html);
     expect(words).toContain("#1 dogwifhat");
     expect(words).toMatch(/#2 (B )?Bonk/);
-    for (const figure of ["$0.412", "$411M", "38", "214", "$10,700.00", "$267.50"])
-      expect(words).toContain(figure);
+    for (const figure of ["$0.412", "$411M", "38", "214", "$10,700.00"]) expect(words).toContain(figure);
+    expect(words).not.toContain("Owner earned");
     expect(words).not.toContain("Claimed");
     expect(words).not.toContain("Dec 16");
   });
@@ -83,14 +81,14 @@ describe("the tokens under the search", () => {
     const claimed = text(tiles([BONK]));
     expect(claimed).toMatch(/Packs 7d 0 /);
     expect(claimed).toMatch(/Volume \$0\.00 /);
-    expect(claimed).toMatch(/Owner earned \$0\.00 /);
     const unclaimed = text(tiles([TRUMP]));
-    expect(unclaimed).toMatch(/Owner earned – /);
+    expect(unclaimed).toMatch(/Volume \$0\.00 /);
     expect(unclaimed).not.toContain("Unclaimed");
   });
 
   it("offer the three orders", () => {
     for (const order of ["Hot 7d", "New", "Volume"]) expect(text(tiles([WIF]))).toContain(order);
+    expect(text(tiles([WIF]))).not.toContain("Mine");
   });
 
   it("draw nothing while there are no tokens to show", () => {

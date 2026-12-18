@@ -3650,6 +3650,7 @@ body:has(.pinned-bar) {
 }
 
 .tier-tile.here {
+  position: relative;
   border-color: var(--tier, var(--ink));
   box-shadow:
     0 0 0 1px var(--tier, var(--ink)),
@@ -3673,9 +3674,32 @@ body:has(.pinned-bar) {
 }
 
 .tier-check {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
   font-weight: 800;
   font-size: 18px;
+  line-height: 1;
   color: var(--ink);
+}
+
+@media (max-width: 899px) {
+  .tier-tile {
+    container-type: inline-size;
+  }
+
+  .tier-tile-top {
+    gap: 4px 6px;
+  }
+
+  .tier-tile-name {
+    font-size: min(17px, 10.5cqi);
+  }
+
+  .tier-tile-top .pill-tag {
+    padding: 3px 8px;
+    font-size: 13px;
+  }
 }
 
 .countdown {
@@ -4898,6 +4922,14 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   height: 0.78em;
   vertical-align: middle;
   border-radius: 0.22em;
+}
+
+.sk.sk-round {
+  border-radius: 50%;
+}
+
+.tk-claimed-table .sk-line {
+  display: inline-block;
 }
 
 .sk-packs {
@@ -9995,6 +10027,80 @@ a.tk-found-row:focus-visible,
   font-size: 18px;
 }
 
+.tk-mine {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tk-mine-tile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 84px;
+  box-sizing: border-box;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ground) 82%, transparent);
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 0.15s ease-out;
+}
+
+a.tk-mine-tile:hover {
+  border-color: color-mix(in srgb, var(--brass-pale) 55%, var(--line));
+}
+
+.tk-mine-name {
+  display: grid;
+  min-width: 0;
+}
+
+.tk-mine-name strong {
+  overflow: hidden;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ivory);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tk-mine-name span,
+.tk-mine-held span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tk-mine-held {
+  display: grid;
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.tk-mine-held strong {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ivory);
+}
+
+.tk-mine-tile[aria-disabled="true"] :is(.tk-claimed-mark, .tk-mine-name) {
+  opacity: 0.62;
+}
+
+.tk-mine-none strong {
+  color: var(--muted);
+  font-size: 16px;
+  font-weight: 600;
+}
+
 .tk-claimed-all {
   justify-self: center;
   padding: 10px 18px;
@@ -10031,6 +10137,12 @@ a.tk-found-row:focus-visible,
   gap: 12px;
   margin: 0;
   color: var(--muted);
+}
+
+.tk-claimed[data-layout="mine"] .tk-claimed-away {
+  justify-items: center;
+  padding: 48px 0 24px;
+  text-align: center;
 }
 
 .tk-claimed-table {
@@ -10184,23 +10296,25 @@ a.tk-found-row:focus-visible,
     color: var(--muted);
   }
 
-  .tk-claimed-table td:is([data-label="Price"], [data-label="Market cap"], [data-label="Volume"]) {
+  .tk-claimed-table td:is([data-label="Price"], [data-label="Market cap"]) {
     grid-column: 2;
   }
 
-  .tk-claimed-table td:is([data-label="Packs 7d"], [data-label="Total Packs"], [data-label="Owner earned"]) {
+  .tk-claimed-table td:is([data-label="Volume"], [data-label="Packs 7d"], [data-label="Total Packs"]) {
     grid-column: 3;
   }
 
-  .tk-claimed-table td:is([data-label="Price"], [data-label="Packs 7d"]) {
+  .tk-claimed-table td[data-label="Price"],
+  .tk-claimed-table td[data-label="Volume"] {
     grid-row: 2;
   }
 
-  .tk-claimed-table td:is([data-label="Market cap"], [data-label="Total Packs"]) {
+  .tk-claimed-table td[data-label="Market cap"],
+  .tk-claimed-table td[data-label="Packs 7d"] {
     grid-row: 3;
   }
 
-  .tk-claimed-table td:is([data-label="Volume"], [data-label="Owner earned"]) {
+  .tk-claimed-table td[data-label="Total Packs"] {
     grid-row: 4;
   }
 }
@@ -10670,14 +10784,10 @@ a.tk-found-row:focus-visible,
     justify-content: center;
   }
 
-  .owned-page .tier-tile {
-    position: relative;
-  }
-
   .owned-page .tier-check {
-    position: absolute;
     top: 8px;
     right: 12px;
+    bottom: auto;
   }
 }
 

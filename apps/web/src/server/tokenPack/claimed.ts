@@ -19,7 +19,18 @@ const KEPT_SECONDS = { priced: 60, unpriced: 10 };
 /** While Kasor has fewer tokens, Solana's largest fill the list to this many: two pages. */
 const FILL_TO = 24;
 
-function priced(pages: ClaimedPage[], markets: Map<string, Market>, largest: LargeToken[]): ClaimedList {
+/** The list's own figures of a page: an origin built before the list dropped a figure may still send it. */
+const figuresOf = ({ mint, claimed, claimedAt, packs, recentPacks, volume }: ClaimedPage): ClaimedPage => ({
+  mint,
+  claimed,
+  ...(claimedAt === undefined ? {} : { claimedAt }),
+  packs,
+  recentPacks,
+  volume,
+});
+
+function priced(sent: ClaimedPage[], markets: Map<string, Market>, largest: LargeToken[]): ClaimedList {
+  const pages = sent.map(figuresOf);
   const large = new Map(largest.map((t) => [t.mint, t]));
   const tokens = pages.map((page): ClaimedToken => {
     const market = markets.get(page.mint);

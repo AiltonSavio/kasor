@@ -26,6 +26,7 @@ import { mintPath } from "@/lib/tokenPack/mintPath";
 import { Button } from "../Button";
 import { CopyButton } from "../developers/CopyButton";
 import { PackArt } from "../PackArt";
+import { Skeleton, SkLine } from "../Skeletons";
 import { useWallet } from "../WalletContext";
 import { TokenMark } from "./CreatorEntryView";
 
@@ -235,11 +236,10 @@ export function MyPages({
               />
             ))}
             {loading && (
-              <li className="token-card draft-skeleton">
-                <span className="visually-hidden">
-                  {tab === "drafts" ? "Loading drafts…" : "Loading your communities…"}
-                </span>
-              </li>
+              <TokenCardSkeleton
+                live={tab === "published"}
+                label={tab === "drafts" ? "Loading drafts…" : "Loading your communities…"}
+              />
             )}
           </ul>
         )}
@@ -269,6 +269,49 @@ export function MyPages({
         </Button>
       )}
     </section>
+  );
+}
+
+/** A community card while its list is read: the card's own head, stats and actions, drawn as shimmering blocks. */
+function TokenCardSkeleton({ live, label }: { live: boolean; label: string }) {
+  return (
+    <li className="token-card sk-card" data-live={live} aria-busy="true">
+      <span className="visually-hidden" role="status">
+        {label}
+      </span>
+      <div className="token-card-info" aria-hidden="true">
+        <div className="token-card-head">
+          <Skeleton className="sk-mark" />
+          <SkLine width="9em" className="sk-title" />
+          <SkLine width="5em" />
+        </div>
+        {live ? (
+          <dl className="page-stats">
+            {["a", "b", "c", "d", "e"].map((id) => (
+              <div key={id}>
+                <dt>
+                  <SkLine width="4.5em" />
+                </dt>
+                <dd>
+                  <SkLine width="3.2em" />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p className="draft-note">
+            <SkLine width="8em" />
+          </p>
+        )}
+      </div>
+      <div className="token-pouch" aria-hidden="true">
+        <Skeleton className="sk-pouch" />
+      </div>
+      <div className="page-actions" aria-hidden="true">
+        <Skeleton className="sk-action" />
+        {!live && <Skeleton className="sk-action" />}
+      </div>
+    </li>
   );
 }
 

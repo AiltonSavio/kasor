@@ -8,7 +8,7 @@ does, and names the read to use.
 
 One file per subject in this folder (`packs.ts`, `packPages.ts`, `splits.ts`, `positions.ts`,
 `cards.ts`, `cardLending.ts`, `capabilities.ts`, `limits.ts`, `wallet.ts`, `purchases.ts`, `coinRange.ts`, `tokenPacks.ts`,
-`tokenTicker.ts`, `ribbon.ts`). Each read is a `queryOptions` (or `infiniteQueryOptions`)
+`tokenTicker.ts`, `tokenVerdicts.ts`, `myTokens.ts`, `ribbon.ts`). Each read is a `queryOptions` (or `infiniteQueryOptions`)
 factory named `<thing>Read`, holding its key, its fetch and its lifetime. A hook beside it (`use<Thing>`) gives
 screens the shape they draw; a screen with other needs calls `useQuery(<thing>Read(...))` itself. The fetch function
 stays a plain async function so the server and tests can call it too.
@@ -32,7 +32,8 @@ stays a plain async function so the server and tests can call it too.
   `["buybacks", ...addresses]`, which also fills each Card's `"buyback"`.
 - A read of one wallet's state starts with `walletKey(address)`: `walletRead(address, "usdc")` is `["wallet", address,
   "usdc"]`; likewise `"sol"`, `"claim"`, `"purchases"`, `"loans"`, `"owned"`, `"yours"`, `"sales"`,
-  and `"token-checkouts"` (the unfinished token checkouts Your Cards lists).
+  `"token-checkouts"` (the unfinished token checkouts Your Cards lists) and `"held-tokens"` (the tokens it holds, for My
+  tokens on the Tokens page: `heldTokensRead` in `myTokens.ts`, whose `useMyTokens` orders them by the published pages).
 
 ## How stale a screen accepts a thing
 

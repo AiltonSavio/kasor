@@ -5,6 +5,7 @@ import type { TokenTicker } from "@/lib/tokenTicker";
 import home from "../../../../../test/fixtures/home/packs.json";
 import { studioDesign } from "../../creator-fixtures";
 import { fixtureAnswer } from "../../fixtureFetch";
+import { myTokensAnswer } from "./my-tokens-answers";
 
 export const fixtureCardAddress = "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V";
 export const checkoutBonk = {
@@ -50,6 +51,7 @@ export function screenFixtureAnswer(path: string, url: string): FixtureAnswer | 
       };
     return fixtureAnswer(url, home.packs as Pack[]);
   }
+  if (screen.startsWith("my-tokens") && pathname === "/api/tokens/verdicts") return myTokensAnswer(screen);
   if (pathname === `/api/cards/${fixtureCardAddress}/data` && screen.startsWith("card-checkout-")) {
     return {
       json: {

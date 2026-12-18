@@ -69,6 +69,8 @@ export const SHOWN_FOR = {
   logoAccent: Number.POSITIVE_INFINITY,
   /** Tokens found by name: CoinGecko's search, which the server keeps a minute. */
   tokenFind: 60_000,
+  /** The tokens a wallet holds, for My tokens: a list to pick from, priced by a market read the server keeps a minute. */
+  heldTokens: 60_000,
 } as const;
 
 /**

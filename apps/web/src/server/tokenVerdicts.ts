@@ -1,6 +1,7 @@
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { NETWORK, NETWORKS, type Network } from "@/lib/config";
 import { localMoney, shortOf } from "@/lib/localMoney";
+import { type HeldToken, type HeldTokens, NO_PRICE_REASON } from "@/lib/tokenPack/held";
 import {
   needsSafetyRead,
   type SafetyCheck,
@@ -325,4 +326,47 @@ export async function readCreatorHoldings(
     tokens.push(...batch.filter((_, i) => allowed[i]));
   }
   return { ...report, tokens: tokens.slice(0, 3) };
+}
+
+/** The most held tokens one My tokens read prices: ten CoinGecko requests. */
+const MAX_HELD = 300;
+
+/**
+ * The tokens a wallet holds, for My tokens: each one's name, what the holding is worth and whether Packs open on it.
+ * USDC pays for every Pack and SOL is not accepted, so neither is a row; a token with no decimals is a collectible.
+ * A wallet can hold hundreds of dust tokens and the valuable one may be read last, so the first `MAX_HELD` are priced,
+ * far more than a payment reads; `notRead` counts the rest.
+ */
+export async function readHeldTokens(
+  request: { wallet: string; currency: string; locale: string },
+  deps: { rpc: Rpc; coingecko: CoinGecko },
+): Promise<HeldTokens> {
+  const held = (await readHoldings(request.wallet, deps.rpc, true)).holdings.filter(
+    (h) => h.decimals > 0 && h.mint !== USDC && h.mint !== WSOL_MINT,
+  );
+  const holdings = held.slice(0, MAX_HELD);
+  const report = { wallet: request.wallet, notRead: held.length - holdings.length, attribution: ATTRIBUTION };
+  if (!holdings.length) return { ...report, tokens: [] };
+  const [price, markets] = await Promise.all([
+    deps.coingecko.usdcPrice(request.currency),
+    deps.coingecko.markets(holdings.map((h) => h.mint)),
+  ]);
+  const money = localMoney({ ...request, usdcUsd: price.usd, usdcLocal: price.local });
+  const tokens = holdings.map(({ mint, amount, decimals }): HeldToken => {
+    const market = markets.get(mint);
+    const symbol = market?.symbol || shortMint(mint);
+    const names = {
+      chain: "Solana",
+      mint,
+      name: market?.name || symbol,
+      symbol,
+      ...(market?.image ? { image: market.image } : {}),
+      liquidityUsd: market?.reserveUsd ?? 0,
+      listed: market?.listed ?? false,
+    };
+    if (!market || !(market.priceUsd > 0)) return { ...names, supported: false, reason: NO_PRICE_REASON };
+    const valueUsd = (Number(amount) / 10 ** decimals) * market.priceUsd;
+    return { ...names, supported: true, valueUsd, value: money(valueUsd) };
+  });
+  return { ...report, tokens };
 }

@@ -23,7 +23,7 @@ it("shows the published link, edit for both and publish only for a draft", () =>
     expect.stringMatching(/role="tab"[^>]*>Published<$/),
     expect.stringMatching(/role="tab"[^>]*>Drafts<$/),
   ]);
-  expect(show()).toContain("draft-skeleton");
+  expect(show()).toContain("sk-card");
   client.setQueryData(pageListKey("ben"), { pages: [] });
   expect(show()).not.toMatch(/Load my tokens|Refresh saved pages|Sign to load/);
   expect(show()).toContain("Set up a token community");
