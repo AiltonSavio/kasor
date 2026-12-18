@@ -548,7 +548,7 @@ function TokenShelf({
                 </svg>
               </Link>
             </h2>
-            <PackFacts pack={pack} />
+            <PackFacts pack={pack} sellBack />
             {rip}
           </div>
           <WhatsInside pack={pack} />
@@ -589,7 +589,7 @@ function PackScreen({
   return (
     <PackScreenShell back={back} mark={mark}>
       <h2 className="pack-title">{pack.name}</h2>
-      <PackFacts pack={pack} />
+      <PackFacts pack={pack} sellBack />
       {art}
       <PackTabs key={pack.code} pack={pack} />
       <PinnedBar className="rip-bar">{rip}</PinnedBar>

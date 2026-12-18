@@ -221,19 +221,21 @@
   }
   .mint-store .tk-stage .carousel {
     /* A tall phone keeps "Odds and value" in sight under Rip; a short one (a browser's bars showing) gives that
-       room to the Pack; the shortest still shows the whole Rip button. */
+       room to the Pack; the shortest still shows the whole Rip button under the two lines of facts. */
     --carousel-h: clamp(
-      250px,
-      max(calc(var(--screen-h) - 383px), min(calc(var(--screen-h) - 332px), 300px)),
+      244px,
+      max(calc(var(--screen-h) - 383px), min(calc(var(--screen-h) - 338px), 300px)),
       470px
     );
   }
   /* A Pack's own screen: the Pack takes the room down to the Rip bar, wider than on a shelf-less desktop column. */
   .mint-pack .pack-stage {
-    /* Until the page measures it, the stage starts where it does under a one-line name with no token bar. */
+    /* Until the page measures it, the stage starts where it does under a one-line name and two lines of facts, with
+       no token bar. The second line of facts takes its room from the gap under the stage, not from the Pack. */
+    --art-gap: 26px;
     --art-room: calc(
       100svh -
-      var(--stage-top, 197px) -
+      var(--stage-top, 219px) -
       var(--action-h, 168px) -
       var(--art-gap) -
       var(--art-peek, 0px)

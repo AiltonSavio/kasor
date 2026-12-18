@@ -28,8 +28,8 @@ export function WhatsInside({ pack, detail }: { pack: Pack; detail?: boolean }) 
         {pack.tiers.map((tier) => (
           <li key={tier.key} className="odds-tile" style={tierStyle(tier.key)}>
             <span className="odds-name">{TIERS[tier.key].name}</span>
-            <span className="odds-pct">{formatOdds(tier.odds)}</span>
-            <span className="odds-range">{formatRange(tier.from, tier.to)}</span>
+            <span className="odds-value">{formatRange(tier.from, tier.to)}</span>
+            <span className="odds-share">{formatOdds(tier.odds)} of Packs</span>
           </li>
         ))}
       </ul>
