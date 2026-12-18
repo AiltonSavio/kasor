@@ -23,7 +23,7 @@ export type CheckoutState = {
   /** Present only after a tap on this visit. A saved choice belongs to the receipt alone. */
   pressed?: Offer;
   twoApprovals: boolean;
-  reviewedSale?: { transaction: Uint8Array; amount: bigint; buyback: bigint };
+  reviewedSale?: { approvalId?: string; transaction: Uint8Array; amount: bigint; buyback: bigint };
   expiredSwap?: boolean;
   quoted: boolean;
   approved?: number;
@@ -55,6 +55,7 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
       change({ quote: undefined, notice: RESUMED });
       return;
     }
+    if (error instanceof CheckoutRefused && error.code === "APPROVAL_PENDING") void cache.refresh();
     const message = error instanceof CheckoutRefused ? checkoutError(error) : (error as Error).message;
     change({ notice: swap ? `${message} ${USDC_STAYS}` : message });
   };
@@ -72,7 +73,12 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
     if (session === core.state().session) return;
     if (session) cache.receipt(session);
     const was = journey().kind;
-    change({ session, ...(session?.salePending ? { notice: undefined } : {}) });
+    change({
+      session,
+      ...(session?.salePending || (session?.approval && !core.state().reviewedSale && !core.state().quote)
+        ? { notice: undefined }
+        : {}),
+    });
     if (was === "swapping" && journey().kind === "swap") change({ notice: SWAP_NOT_LANDED });
     void proceed();
   }
@@ -156,16 +162,30 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
     if (quote.expires <= clock.now()) return tick();
     change({ busy: "swapping", notice: undefined });
     try {
-      const sent = await submitIssued(wallet, quote.transaction, core.active, (signed) =>
-        server.sendSwap(session.id, secret, signed),
+      const sent = await submitIssued(
+        wallet,
+        quote.transaction,
+        core.active,
+        (signed) => server.sendSwap(session.id, secret, signed, quote.approvalId),
+        () => server.cancelApproval(session.id, secret, quote.approvalId),
       );
       if (!sent) return;
       cache.put(sent);
       change({ quote: undefined });
     } catch (error) {
-      if (walletDeclined(error)) return change({ notice: SWAP_DECLINED });
       change({ quote: undefined });
-      if (issueExpired(error)) change({ expiredSwap: true, notice: QUOTE_EXPIRED });
+      if (walletDeclined(error)) {
+        void cache.refresh();
+        return change({ notice: SWAP_DECLINED });
+      }
+      if (issueExpired(error))
+        change({
+          expiredSwap: true,
+          notice:
+            error instanceof CheckoutRefused && error.code === "APPROVAL_EXPIRED"
+              ? checkoutError(error)
+              : QUOTE_EXPIRED,
+        });
       else fail(error, true);
       void cache.refresh();
     } finally {
@@ -179,13 +199,36 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
       ? session
       : undefined;
   }
+  // Keep is authoritative even if the origin cannot acknowledge cancellation.
+  async function cancelBeforeKeep(id: string, secret: string, approvalId: string) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        server.cancelApproval(id, secret, approvalId),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, 1500);
+        }),
+      ]);
+    } catch {
+      // An older origin may have no cancel route.
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   async function keepChoice(choice: "card" | "usdc" | "proceeds") {
     const usdc = choice !== "card";
     const session = choice === "proceeds" ? core.state().session : ownSession();
     const secret = cache.secret();
     if (!session || !secret || (usdc ? journey().kind !== "swap" : !canChoose(session))) return false;
-    change({ busy: usdc ? "keeping-usdc" : "keeping", notice: undefined, quote: undefined });
+    const held = core.state().reviewedSale?.approvalId ?? core.state().quote?.approvalId;
+    change({
+      reviewedSale: undefined,
+      busy: usdc ? "keeping-usdc" : "keeping",
+      notice: undefined,
+      quote: undefined,
+    });
     try {
+      if (held) await cancelBeforeKeep(session.id, secret, held);
       const kept = await (usdc ? server.keepUsdc : server.keep)(session.id, secret);
       await core.publish(kept);
       observe();
@@ -198,6 +241,25 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
       }
       return true;
     } catch (error) {
+      // A sale or swap in another tab can move a session that was not polling yet.
+      if (
+        error instanceof CheckoutRefused &&
+        ["SALE_PENDING", "SESSION_ENDED", "SWAP_UNVERIFIED", "SWAP_PENDING", "SWAPPED"].includes(
+          error.code ?? "",
+        )
+      ) {
+        await cache.refresh();
+        observe();
+        const latest = core.state().session;
+        if (
+          latest?.salePending ||
+          latest?.swapPending ||
+          latest?.swapUnverified ||
+          latest?.swap ||
+          latest?.state !== session.state
+        )
+          return false;
+      }
       fail(error);
       return false;
     } finally {
@@ -237,8 +299,10 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
       const secret = cache.secret();
       if (!canChoose(session) || !secret) return;
       cache.chooseUsdc();
+      const held = core.state().reviewedSale?.approvalId;
       change({ busy: "selling", reviewedSale: undefined, pressed: undefined, notice: undefined });
       try {
+        if (held) await server.cancelApproval(session.id, secret, held);
         await submitSale(ports, session, secret, buyback);
       } catch (error) {
         fail(error);
@@ -291,6 +355,8 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
           active: core.active,
         });
       } catch (error) {
+        if (reviewedSale && issueExpired(error))
+          change({ reviewedSale: { ...reviewedSale, approvalId: undefined } });
         fail(error);
         return false;
       } finally {

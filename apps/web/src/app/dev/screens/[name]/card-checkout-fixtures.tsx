@@ -116,6 +116,7 @@ export function CardCheckoutFixture({ name, reveal }: { name: string; reveal: Re
     quoted: quoted || name === "card-checkout-sold-no-quote" || name === "card-checkout-sold-not-landed",
     quote: quoted
       ? {
+          approvalId: "fixture",
           session,
           id: 1,
           expires: Date.now() + QUOTE.validForSecs * 1000,

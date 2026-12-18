@@ -111,12 +111,14 @@ async function checkout(start: "sold" | "card" | "usdc" = "sold") {
     if (!s.depositToken || s.saleAmount === null) throw new Error("missing sale");
     return { s: { ...s, depositToken: s.depositToken, saleAmount: s.saleAmount }, chain, swaps };
   };
+  let approvalId: string | undefined;
   const issue = async () => {
     const result = await lifecycle.issue(load);
     if ("code" in result) throw new Error(result.code);
+    approvalId = result.approvalId;
     return signAs(ana, result.transaction);
   };
-  const accept = (signed: string) => lifecycle.accept(load, signed);
+  const accept = (signed: string) => lifecycle.accept(load, signed, approvalId);
   const settle = () => lifecycle.settle(current(), async () => ({ amount: 41n, decimals: 6 }));
   return {
     lifecycle,
@@ -168,7 +170,7 @@ it("refuses a minute-old quote even while its blockhash is live", async () => {
   const w = await checkout();
   const signed = await w.issue();
   w.clock.time += 60_000;
-  expect(await w.accept(signed)).toMatchObject({ code: "SWAP_EXPIRED" });
+  expect(await w.accept(signed)).toMatchObject({ code: "APPROVAL_EXPIRED" });
   expect(w.sent).toEqual([]);
 });
 
@@ -178,9 +180,15 @@ it("answers a lost write like a second ask after a competing quote wins", async 
   const racing = w.accept(signed);
   const s = w.current();
   if (!s.issuedSwap) throw new Error("missing quote");
-  expect(w.store.issueSwap(s, { ...s.issuedSwap, messageHash: "replacement" }, w.clock.time)).toBe(true);
-  expect(await racing).toEqual(await w.accept(signed));
-  expect(await racing).toMatchObject({ code: "SWAP_NOT_ISSUED" });
+  expect(
+    w.store.issueSwap(
+      s,
+      { ...s.issuedSwap, messageHash: "replacement", approval: { id: "another", handedAt: w.clock.time } },
+      w.clock.time,
+    ),
+  ).toBe(true);
+  expect(await w.accept(signed)).toMatchObject({ code: "APPROVAL_EXPIRED" });
+  expect(await racing).toMatchObject({ code: "APPROVAL_EXPIRED" });
   expect(w.sent).toEqual([]);
 });
 
@@ -242,7 +250,7 @@ async function combined() {
   const quote = await w.lifecycle.issueSale(async () => prepare(await load()));
   if ("code" in quote) throw new Error(quote.code);
   const signed = await w.sign(quote.transaction);
-  const accept = (bytes = signed) => w.lifecycle.acceptSale(load, prepare, bytes);
+  const accept = (bytes = signed) => w.lifecycle.acceptSale(load, prepare, bytes, quote.approvalId);
   return { ...w, signed, accept, quote };
 }
 
@@ -250,9 +258,10 @@ it("issues against the Card and respects the buyback Quote's shorter lifetime", 
   const w = await combined();
   expect(w.current().saleAmount).toBeNull();
   expect(w.quote.quote.validForSecs).toBe(10);
-  expect(await w.accept(await w.different())).toMatchObject({ code: "SALE_NOT_ISSUED" });
+  const other = await combined();
+  expect(await other.accept(await other.different())).toMatchObject({ code: "SALE_NOT_ISSUED" });
   w.clock.time = 11_000;
-  expect(await w.accept()).toMatchObject({ code: "SWAP_EXPIRED" });
+  expect(await w.accept()).toMatchObject({ code: "APPROVAL_EXPIRED" });
   expect(w.sent).toEqual([]);
 });
 
@@ -406,7 +415,7 @@ it("refuses the same used signature for a combined sale and a report", async () 
   const signature = transactionSignature(Buffer.from(w.signed, "base64"));
   w.sold("ben", signature);
   expect(await w.accept()).toMatchObject({ code: "SALE_USED" });
-  expect(await w.accept()).toMatchObject({ code: "SALE_NOT_ISSUED" });
+  expect(await w.accept()).toMatchObject({ code: "APPROVAL_EXPIRED" });
   expect(
     await w.lifecycle.report(
       async () => ({ s: w.current() }),

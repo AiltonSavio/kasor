@@ -95,6 +95,7 @@ export const sessionSettling = (s: WindowSession | undefined, stillOpening: bool
   (s.rehearsalPending === true ||
     s.state === "paid" ||
     (s.state === "opened" && (stillOpening || !!s.confirming)) ||
+    !!s.approval ||
     s.salePending !== undefined ||
     s.swapPending !== undefined);
 
@@ -123,6 +124,7 @@ export const tokenCheckoutSettling = (
     s.rehearsalPending === true ||
     s.state === "paid" ||
     s.confirming !== undefined ||
+    !!s.approval ||
     s.salePending !== undefined ||
     s.swapPending !== undefined);
 

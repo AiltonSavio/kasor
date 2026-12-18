@@ -87,6 +87,7 @@ export function journeyScreen({
       const saleSignature = session.sale.signature;
       const receipt = { card, sale, saleSignature, ...payment };
       const done = (ending: JourneyEnding) => ({ kind: "done" as const, ending, ...receipt });
+      if (session.swapUnverified) return done("swap-checking");
       if (session.swap)
         return {
           ...done("swapped"),
@@ -105,7 +106,6 @@ export function journeyScreen({
         };
       if (session.rehearsalPending) return { kind: "swapping", ...receipt };
       if (!swapsLive) return done("no-swaps-here");
-      if (session.swapUnverified) return done("swap-checking");
       if (session.swapPending) return { kind: "swapping", ...receipt };
       return {
         kind: "swap",
