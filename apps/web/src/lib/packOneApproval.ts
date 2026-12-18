@@ -1,3 +1,4 @@
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import {
   AccountRole,
   type Address,
@@ -12,7 +13,6 @@ import {
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
-import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { rpc } from "./chain";
 import { composePackPayment, MEMO_PROGRAM } from "./composedPayment";
 import { loadLookupTables } from "./lookupTable";
