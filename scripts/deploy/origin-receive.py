@@ -61,6 +61,12 @@ def timing(label, seconds):
         pass
 
 
+# A switch holds sales from its start until the publisher's finish clears it. Inside every limit that can take
+# about 800 seconds: drain, snapshot and held_start here (315), then the publisher's storage delete, Worker deploy,
+# check and finish with their own waits. Past this the switch is abandoned and the recover timer rolls it back.
+ABANDONED_AFTER = 900
+
+
 @contextmanager
 def phase(label, seconds):
     started = time.monotonic()
@@ -527,7 +533,7 @@ def change(site, action, commit, version, address):
             print("accepted")
         return
     if action == "recover":
-        if pending.exists() and time.time() - (pending / "started").stat().st_mtime >= 900:
+        if pending.exists() and time.time() - (pending / "started").stat().st_mtime >= ABANDONED_AFTER:
             rollback()
         else:
             listening(name, port)
@@ -564,7 +570,7 @@ def change(site, action, commit, version, address):
 
     if pending.exists() and (sha(current()) != commit or active(current()) or
                              (pending / "restoring").exists() or
-                             time.time() - (pending / "started").stat().st_mtime >= 900):
+                             time.time() - (pending / "started").stat().st_mtime >= ABANDONED_AFTER):
         rollback()
     old = current()
     if sha(old) == commit:
