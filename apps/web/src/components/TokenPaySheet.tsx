@@ -324,15 +324,18 @@ function QuoteNotes({ purpose, quote, children }: { purpose: Purpose; quote: Swa
       {children}
     </p>
   );
-  // A Pack's sheet says two short lines under its rows: fees, slippage and what follows Reveal are on the Risks page.
-  if (purpose === "pack")
+  // A Pack's sheet says the approvals, then one more line only when this swap has something to add: fees, slippage
+  // and what follows Reveal are on the Risks page.
+  if (purpose === "pack") {
+    const more = [moves, quote.mode === "ExactIn" ? EXTRA_USDC : undefined].filter(Boolean).join(" ");
     return (
       <>
         {status}
-        <p className="muted confirm-note">{[moves, EXTRA_USDC].filter(Boolean).join(" ")}</p>
+        {more ? <p className="muted confirm-note">{more}</p> : null}
         <CoinGeckoWords />
       </>
     );
+  }
   const surplus =
     quote.mode === "ExactIn" ? "Anything above the gap stays in your wallet as USDC." : undefined;
   return (

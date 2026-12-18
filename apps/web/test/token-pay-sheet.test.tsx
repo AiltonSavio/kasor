@@ -66,14 +66,17 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
   });
 
   // Ailton, 2026-12-18: "there's toooo much text in here". Fees, slippage and what follows Reveal are on Risks.
-  it.each(["quote", "thin"])("says two short lines under the three rows and nothing more: %s", (name) => {
+  // His pick, B: the USDC line shows only when the swap returns extra (an exact-in sale).
+  it.each(["quote", "thin"])("says at most two short lines under the three rows: %s", (name) => {
     const html = render(STATES[name] as SheetState);
     const notes = [...html.matchAll(/<p class="muted confirm-note"[^>]*>(.*?)<\/p>/g)].map((m) =>
       text(m[1] ?? ""),
     );
     expect(notes).toEqual([
       "Two approvals: the swap, then the Pack.",
-      `${name === "thin" ? "This sale moves its price 2.7%. " : ""}Extra USDC from the swap stays in your wallet.`,
+      ...(name === "thin"
+        ? ["This sale moves its price 2.7%. Extra USDC from the swap stays in your wallet."]
+        : []),
     ]);
     expect(text(html)).not.toMatch(/fee|slippage|Reveal|existing balance/i);
     expect(html).toContain(">Price data by CoinGecko</a>");
