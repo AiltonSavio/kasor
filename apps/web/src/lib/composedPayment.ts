@@ -10,14 +10,24 @@ import {
   getTransactionDecoder,
   getTransactionEncoder,
   type Instruction,
+  isSolanaError,
   pipe,
+  SOLANA_ERROR__TRANSACTION__TOO_MANY_ACCOUNT_ADDRESSES,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
 import { COMPUTE_BUDGET, computeBudgetInstruction } from "./tokenSwap";
-import { assertFits } from "./txs";
+import { assertFits, TransactionTooLarge } from "./txs";
 
 export const MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
+/** No account has this address, so a table entry blanked with it is never matched. */
+const NOT_LOOKED_UP = "" as Address;
+/** The most compute units one transaction may ask for. */
+const MAX_UNITS = 1_400_000;
+/** The swap's own unit limit (tag 2) and unit price (tag 3) give way to ours; its heap or data-size requests stay. */
+const setsUnitsOrPrice = (ix: Instruction) =>
+  ix.programAddress === COMPUTE_BUDGET && (ix.data?.[0] === 2 || ix.data?.[0] === 3);
+
 /** The memo program's first version: a memo through it is a memo too. */
 const MEMO_V1_PROGRAM = "Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo";
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
@@ -103,12 +113,14 @@ export function composePackPayment(input: {
 }): Uint8Array {
   const { memo, transfer, player } = issuedPayment(input.issued);
   if (player !== input.player) throw new Error("This Pack payment was issued for another wallet.");
-  // The server checks the payment without reading a lookup table, so its accounts stay in the message itself.
+  // The server checks the payment without reading a lookup table, so its accounts stay in the message itself. A table
+  // keeps its length: an entry's place in it is the index the chain reads, so a kept account's place is blanked, never
+  // removed.
   const kept = new Set<string>(transfer.accounts?.map((a) => a.address));
   const tables = Object.fromEntries(
     Object.entries(input.lookupTables).map(([table, entries]) => [
       table,
-      entries.filter((entry) => !kept.has(entry)),
+      entries.map((entry) => (kept.has(entry) ? NOT_LOOKED_UP : entry)),
     ]),
   ) as Record<Address, Address[]>;
   const message = pipe(
@@ -122,9 +134,9 @@ export function composePackPayment(input: {
     (m) =>
       appendTransactionMessageInstructions(
         [
-          computeBudgetInstruction(2, BigInt(input.computeUnits + PACK_PAYMENT_UNITS)),
+          computeBudgetInstruction(2, BigInt(Math.min(input.computeUnits + PACK_PAYMENT_UNITS, MAX_UNITS))),
           computeBudgetInstruction(3, input.unitPrice),
-          ...input.front.filter((ix) => ix.programAddress !== COMPUTE_BUDGET),
+          ...input.front.filter((ix) => !setsUnitsOrPrice(ix)),
           memo,
           transfer,
         ],
@@ -132,7 +144,14 @@ export function composePackPayment(input: {
       ),
     (m) => compressTransactionMessageUsingAddressLookupTables(m, tables),
   );
-  return assertFits(new Uint8Array(getTransactionEncoder().encode(compileTransaction(message))));
+  try {
+    return assertFits(new Uint8Array(getTransactionEncoder().encode(compileTransaction(message))));
+  } catch (error) {
+    // Past 64 accounts a transaction cannot be sent either: the same answer as past the byte limit.
+    if (isSolanaError(error, SOLANA_ERROR__TRANSACTION__TOO_MANY_ACCOUNT_ADDRESSES))
+      throw new TransactionTooLarge();
+    throw error;
+  }
 }
 
 const signs = (role: AccountRole) =>
