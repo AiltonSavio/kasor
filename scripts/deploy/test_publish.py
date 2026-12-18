@@ -14,10 +14,11 @@ import unittest
 SCRIPT = Path(__file__).resolve().parent
 OLD = "1" * 36
 NEW = "2" * 36
+BEFORE = "3" * 36
 
 
 class Publish(unittest.TestCase):
-    def execute(self, failure="", settings="false", site="beta", owner="kasor-beta"):
+    def execute(self, failure="", settings="false", site="beta", owner="kasor-beta", back=False):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             web = root / "apps/web"
@@ -31,6 +32,13 @@ echo "$*" >> "$DEPLOY_DIR/log"
 echo "phase refused 1.234s" >&2
 echo "filtered text" >&2
 if [[ $FAIL == unchanged && "$*" == *" deploy "* ]]; then printf "unchanged %040d\n" 1; fi
+if [[ "$*" == *" previous "* ]]; then
+  if [[ $FAIL == old-receiver ]]; then exit 1; fi
+  if [[ $FAIL == format ]]; then echo "refused: release c changed purchases.sqlite from format 2 to 3"; exit 3; fi
+  if [[ $FAIL == drift ]]; then printf "%040d $BEFORE $NEW\n" 7; else printf "%040d $BEFORE $OLD\n" 7; fi
+fi
+if [[ $FAIL == worker-only && "$*" == *" back "* ]]; then printf "unchanged %040d\n" 7; fi
+if [[ $FAIL == switch && "$*" == *" back "* ]]; then exit 1; fi
 if [[ $FAIL == stall && "$*" == *" deploy "* ]]; then
   echo "phase receive 600.000s" >&2; echo "received 4096 bytes" >&2; exit 1
 fi
@@ -57,7 +65,14 @@ if [[ $1 == r2 ]]; then
   [[ $FAIL != storage || $3 != put ]]
   exit
 fi
-if [[ $* == *"deployments status"* ]]; then
+if [[ $* == *"versions list"* ]]; then
+  by=upload
+  if [[ $FAIL == settings ]]; then by=secret; fi
+  if [[ $FAIL == unreadable ]]; then exit 1; fi
+  printf '[{"id":"%s","metadata":{"created_on":"2026-12-18T10:00:00Z"},"annotations":{"workers/triggered_by":"upload"}},' "$BEFORE"
+  printf '{"id":"x","metadata":{"created_on":"2026-12-18T11:00:00Z"},"annotations":{"workers/triggered_by":"%s"}},' "$by"
+  printf '{"id":"%s","metadata":{"created_on":"2026-12-18T12:00:00Z"},"annotations":{"workers/triggered_by":"upload"}}]' "$OLD"
+elif [[ $* == *"deployments status"* ]]; then
   printf '{"versions":[{"version_id":"%s","percentage":100}]}' "$(cat "$DEPLOY_DIR/version")"
 else
   echo "$*" >> "$DEPLOY_DIR/log"
@@ -72,10 +87,11 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
 ''')]:
                 path.write_text("#!/bin/bash\n" + body)
                 path.chmod(0o700)
-            result = subprocess.run(["bash", SCRIPT / "publish.sh", site, "a" * 40], cwd=root,
+            result = subprocess.run(["bash", SCRIPT / "publish.sh", site, "back" if back else "a" * 40], cwd=root,
                                     capture_output=True, text=True, env={
                                         "PATH": f"{temp}:{os.environ['PATH']}", "DEPLOY_DIR": temp, "WRANGLER_BIN": str(root / "wrangler"),
-                                        "OLD": OLD, "NEW": NEW, "FAIL": failure, "OWNER": owner,
+                                        "OLD": OLD, "NEW": NEW, "BEFORE": BEFORE, "FAIL": failure, "OWNER": owner,
+                                        "LEAVE_COMMIT": "c" * 40, "LEAVE_WORKER": BEFORE if failure == "moved-on" else OLD,
                                         "UPDATE_SETTINGS": settings, "ORIGIN_SSH_HOST": "example.org",
                                         "ORIGIN_SSH_KEY": "fake", "ORIGIN_SSH_KNOWN_HOSTS": "fake",
                                         "CLOUDFLARE_API_TOKEN": "fake", "CLOUDFLARE_ACCOUNT_ID": "fake"})
@@ -83,7 +99,7 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("kasor.app is not on one known Worker", result.stderr)
                 return (root / "log").read_text() if (root / "log").exists() else ""
-            failed = failure not in ("", "outage", "unchanged")
+            failed = failure not in ("", "outage", "unchanged", "worker-only")
             if failure == "stall":
                 self.assertIn("received 4096 bytes", result.stderr)
             self.assertEqual(result.returncode, int(failed or failure == "outage"), result.stderr)
@@ -92,8 +108,11 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
                 self.assertIn("phase refused 1.234s", result.stderr)
             if failure == "outage":
                 self.assertIn("::error::Origin accepted", result.stdout)
-            self.assertEqual((root / "version").read_text().strip(), OLD if failed and not failure.startswith("finish-") else NEW)
-            return (root / "log").read_text()
+            landed = BEFORE if back else NEW
+            self.assertEqual((root / "version").read_text().strip(), OLD if failed and not failure.startswith("finish-") else landed)
+            self.reason = result.stderr
+            self.said = result.stdout
+            return (root / "log").read_text() if (root / "log").exists() else ""
 
     def test_public_and_upload_failures_restore_both(self):
         for failure in ["deploy", "check"]:
@@ -182,6 +201,44 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
         self.assertIn(" rollback mainnet ", log)
         self.assertIn(f"versions deploy {OLD}@100% --env mainnet", log)
 
+    def test_going_back_moves_the_origin_and_the_worker_to_the_previous_release_together(self):
+        log = self.execute(back=True)
+        steps = [line for line in log.splitlines() if "example.org" in line or "versions deploy" in line]
+        target = "%040d" % 7
+        self.assertEqual([step.split("example.org ")[-1] for step in steps], [
+            f"previous beta {'c' * 40}", f"back beta {target}", f"versions deploy {BEFORE}@100% --env beta --yes",
+            f"check beta {target} {BEFORE} beta", f"finish beta {target}", f"report beta {target}"])
+        self.assertNotIn("upload", log)
+        self.assertNotIn("scan", log)
+        self.assertIn(f"The branch still holds {'c' * 40}. Push a revert", self.said)
+
+    def test_going_back_refuses_before_anything_changes(self):
+        for failure, reason in [
+                ("format", "release c changed purchases.sqlite from format 2 to 3. Nothing was changed."),
+                ("old-receiver", "its receiver may be older than this command"),
+                ("moved-on", f"the live Worker is {OLD}, not {BEFORE}"),
+                ("drift", f"the server last accepted Worker {NEW}, but {OLD} is live"),
+                ("settings", f"the Worker's settings changed since version {BEFORE}"),
+                ("unreadable", "its versions could not be read")]:
+            log = self.execute(failure, back=True)
+            self.assertIn(reason, self.reason, failure)
+            self.assertNotIn(" back ", log)
+            self.assertNotIn("versions deploy", log)
+            self.assertNotIn("rollback", log)
+
+    def test_a_failed_switch_back_restores_what_was_live(self):
+        log = self.execute("switch", back=True)
+        self.assertIn("rollback beta", log)
+        self.assertNotIn("versions deploy", log)
+        log = self.execute("check", back=True)
+        self.assertIn("rollback beta", log)
+        self.assertIn(f"versions deploy {OLD}@100%", log)
+
+    def test_a_worker_only_step_back_moves_the_worker_alone(self):
+        log = self.execute("worker-only", back=True)
+        self.assertIn(f"versions deploy {BEFORE}@100%", log)
+        self.assertIn("finish beta", log)
+
     def test_success(self):
         log = self.execute()
         self.assertNotIn("settings", log)
@@ -191,6 +248,48 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
         log = self.execute(site="mainnet", settings="true")
         self.assertIn("mainnet settings", log)
         self.assertIn("kasor-mainnet@example.org finish mainnet ", log)
+
+
+class Back(unittest.TestCase):
+    def test_the_workflow_shares_the_deploys_group_and_names_the_release_to_leave(self):
+        workflows = SCRIPT.parents[1] / ".github/workflows"
+        back, deploy = (workflows / "back.yml").read_text(), (workflows / "deploy.yml").read_text()
+        group = "  group: website-${{ github.ref_name }}\n  cancel-in-progress: false\n"
+        self.assertIn(group, back)
+        self.assertIn(group, deploy)
+        for line in ['publish.sh "$SITE" back', "LEAVE_COMMIT: ${{ inputs.leave_commit }}",
+                     "LEAVE_WORKER: ${{ inputs.leave_worker }}", "environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'beta' }}"]:
+            self.assertIn(line, back)
+
+    def command(self, headers, watch=0):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name, body in [
+                    ("curl", f'echo "$*" >> "{root}/log"; printf \'{headers}\''),
+                    ("gh", f'echo "$*" >> "{root}/log"\nif [[ $2 == list ]]; then cat "{root}/run" 2>/dev/null || echo 0; fi\n'
+                           f'if [[ $2 == run ]]; then echo 9 > "{root}/run"; fi\nif [[ $2 == watch ]]; then exit {watch}; fi'),
+                    ("sleep", "")]:
+                (root / name).write_text("#!/bin/bash\n" + body)
+                (root / name).chmod(0o700)
+            result = subprocess.run(["bash", SCRIPT / "back.sh", "mainnet"], capture_output=True, text=True,
+                                    env={"PATH": f"{temp}:{os.environ['PATH']}"})
+            return result, (root / "log").read_text()
+
+    def test_the_command_names_the_live_release_it_read_from_the_site(self):
+        commit, worker = "c" * 40, "1" * 36
+        result, log = self.command(f"HTTP/2 400\\r\\nX-Kasor-Origin: {commit}\\r\\nx-kasor-version: {worker}\\r\\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("https://kasor.app/api/cc/generatePack", log)
+        self.assertIn(f"workflow run back.yml --ref main -f site=mainnet -f leave_commit={commit} -f leave_worker={worker}", log)
+        self.assertIn("run watch 9 --exit-status", log)
+        result, _ = self.command(f"HTTP/2 400\\r\\nx-kasor-origin: {commit}\\r\\nx-kasor-version: {worker}\\r\\n", watch=1)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("A cancelled run changed nothing", result.stderr)
+
+    def test_the_command_starts_nothing_when_the_site_does_not_name_its_release(self):
+        result, log = self.command("HTTP/2 503\\r\\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("workflow run", log)
 
 
 class Artifact(unittest.TestCase):

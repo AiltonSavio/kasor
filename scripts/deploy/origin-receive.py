@@ -22,6 +22,14 @@ import time
 SITES = {"beta": ("devnet", 3216), "mainnet": ("mainnet", 3217)}
 FILES = ("purchases.sqlite", "checkout.sqlite", "checkout.sqlite.pages", "referrals.sqlite")
 PULLS = "social.sqlite"
+# What this site accepted, newest last: one line for each Worker version and origin commit that went live together.
+SERVED = "served.jsonl"
+# Every build carries the format version of each record file as its own code creates it (docs/adr/0024).
+FORMATS = "apps/web/src/server/record-formats.json"
+
+
+class Refused(Exception):
+    """Going back was refused before anything changed. The reason is shown to the operator."""
 
 
 def require(ok):
@@ -336,6 +344,59 @@ def unpack(release, site, commit):
     require(not (release / "ENABLED").exists())
 
 
+def copy_release(source, release, site, commit):
+    # A kept release becomes a candidate the way an upload does: its sources and build, then a fresh install.
+    # Its dependencies, its acceptance and what it cached while it ran stay behind.
+    def left_out(folder, names):
+        here = Path(folder)
+        return [name for name in names if name == "node_modules"
+                or (here == source and name in ("ENABLED", "accept"))
+                or (here == source / "apps/web/.next" and name == "cache")]
+    shutil.copytree(source, release, symlinks=True, ignore=left_out, dirs_exist_ok=True)
+    require((release / "COMMIT").read_text().strip() == commit)
+    require((release / "SITE").read_text().strip() == site)
+    require((release / "apps/web/.next/BUILD_ID").is_file())
+    require(not (release / "ENABLED").exists())
+
+
+def served(root):
+    try:
+        text = (root / SERVED).read_text()
+    except FileNotFoundError:
+        return []
+    lines = [json.loads(line) for line in text.splitlines() if line.strip()]
+    require(all(re.fullmatch("[0-9a-f]{40}", line["commit"]) and re.fullmatch("[0-9a-f-]{36}", line["worker"])
+                and isinstance(line["at"], float) for line in lines))
+    return lines
+
+
+def note_served(root, commit, worker):
+    lines = served(root)
+    pair = (commit, worker)
+    if lines and (lines[-1]["commit"], lines[-1]["worker"]) == pair:
+        return
+    entry = dict(commit=commit, worker=worker, at=time.time())
+    # Every upload is a new Worker version, so a pair seen before can only be a return to it:
+    # the release it left is withdrawn and is never gone back to.
+    if any((line["commit"], line["worker"]) == pair for line in lines):
+        entry["withdraws"] = lines[-1]["at"]
+    tmp = root / (SERVED + ".next")
+    tmp.write_text("".join(json.dumps(line) + "\n" for line in [*lines[-49:], entry]))
+    sync(tmp)
+    tmp.replace(root / SERVED)
+    sync(root)
+
+
+def formats(release):
+    try:
+        found = json.loads((release / FORMATS).read_text())
+    except (OSError, ValueError):
+        return None
+    if not (isinstance(found, dict) and found and all(type(v) is int for v in found.values())):
+        return None
+    return found
+
+
 def install(release):
     require(run("corepack", "pnpm@10.24.0", "--version", cwd=release) == "10.24.0")
     run("corepack", "pnpm@10.24.0", "install", "--ignore-scripts", "--frozen-lockfile",
@@ -392,7 +453,7 @@ def serve(site, trial):
 
 
 def parse(site, command):
-    match = re.fullmatch(r"(deploy|rollback|finish|check|report) (beta|mainnet) ([a-f0-9]{40})"
+    match = re.fullmatch(r"(deploy|rollback|finish|check|report|previous|back) (beta|mainnet) ([a-f0-9]{40})"
                          r"(?: ([a-f0-9-]{36}) (beta|preview|apex))?", command)
     require(match and match[2] == site and (match[1] == "check") == bool(match[4]))
     return match[1], match[3], match[4], match[5]
@@ -490,13 +551,64 @@ def change(site, action, commit, version, address):
             sync(release)
         # ENABLED is the irreversible decision. Backup eligibility follows the
         # link and this marker, independent of pending or external services.
+        note()
         verify_enabled()
         clear_pending()
-        older = sorted((p for p in releases.iterdir() if p not in (release, old)
-                        and not p.is_symlink() and (p / "ENABLED").is_file()),
+        kept = [p for p in releases.iterdir() if p not in (release, old)
+                and not p.is_symlink() and (p / "ENABLED").is_file()]
+        # Going back leaves the folder it copied from: the same commit as the live release, and no use again.
+        twins = [p for p in kept if sha(p) == sha(release)]
+        older = sorted((p for p in kept if p not in twins),
                        key=lambda p: (p / "ENABLED").stat().st_mtime, reverse=True)
-        for expired in older[1:]:
+        for expired in twins + older[1:]:
             shutil.rmtree(expired)
+
+    def note():
+        # Every path to an accepted release passes here, whoever asked for it: the publisher's finish, a rollback
+        # that found the release already enabled, the timer. A journal that cannot be written never fails an
+        # accepted release: going back then refuses for want of a line naming what is live.
+        try:
+            seen = json.loads((root / "checked.json").read_text())
+            if seen["commit"] == sha(current()):
+                note_served(root, seen["commit"], seen["worker"])
+        except Exception:
+            pass
+
+    def target():
+        """The release going back would return to: its journal line, its kept folder (None when only the
+        Worker differs) and the Worker version this server last accepted."""
+        if pending.exists():
+            raise Refused("a switch is pending: let it finish or roll back first")
+        release = current()
+        require(active(release))
+        try:
+            lines = served(root)
+        except Exception:
+            raise Refused("the record of accepted releases cannot be read") from None
+        if not lines or lines[-1]["commit"] != sha(release):
+            raise Refused("this server has no record of accepting the live release: "
+                          "it keeps one from the first deploy after the receiver was installed")
+        now = lines[-1]
+        withdrawn = {line.get("withdraws") for line in lines}
+        chosen = next((line for line in reversed(lines[:-1]) if line["at"] not in withdrawn
+                       and (line["commit"], line["worker"]) != (now["commit"], now["worker"])), None)
+        if not chosen:
+            raise Refused("no earlier release is recorded")
+        if chosen["commit"] == now["commit"]:
+            return chosen, None, now["worker"]
+        folder = next((p for p in sorted(releases.iterdir()) if p != release and not p.is_symlink()
+                       and p.is_dir() and active(p) and sha(p) == chosen["commit"]), None)
+        if not folder:
+            raise Refused(f"release {chosen['commit']} is no longer kept on the server")
+        old, new = formats(folder), formats(release)
+        for path, name in ((folder, old), (release, new)):
+            if name is None:
+                raise Refused(f"release {sha(path)} was built before releases carried their record formats")
+        for file, version in old.items():
+            if new.get(file) != version:
+                raise Refused(f"release {sha(release)} changed {file} from format {version} to {new.get(file)}: "
+                              f"{chosen['commit']} cannot open today's records")
+        return chosen, folder, now["worker"]
 
     def rollback():
         if not pending.exists():
@@ -550,6 +662,12 @@ def change(site, action, commit, version, address):
         else:
             listening(name, port)
         return
+    if action == "previous":
+        if sha(current()) != commit:
+            raise Refused(f"the live release is {sha(current())}, not {commit}")
+        chosen, _, worker = target()
+        print(chosen["commit"], chosen["worker"], worker)
+        return
     if action == "report":
         require(sha(current()) == commit and active(current()))
         with phase("external_monitor", 30):
@@ -559,6 +677,7 @@ def change(site, action, commit, version, address):
         require(sha(current()) == commit and (address == "beta") == (site == "beta"))
         host = {"preview": "kasor.kasor.workers.dev", "apex": "kasor.app",
                 "beta": "beta.kasor.app"}[address]
+        (root / "checked.json").unlink(missing_ok=True)
         if pending.exists():
             require((pending / "new").resolve() == current())
             (pending / "checked").unlink(missing_ok=True)
@@ -568,6 +687,8 @@ def change(site, action, commit, version, address):
             run_id = invocation_id(name)
             probe(host, 443, commit, network, version)
             require(run_id == invocation_id(name))
+        (root / "checked.json").write_text(json.dumps(dict(commit=commit, worker=version)))
+        sync(root / "checked.json")
         if pending.exists():
             (pending / "checked-run").write_text(run_id)
             (pending / "checked").write_text(commit)
@@ -578,8 +699,18 @@ def change(site, action, commit, version, address):
             accept()
         else:
             verify_enabled()
+            note()
         return
 
+    source = None
+    if action == "back":
+        chosen, source, _ = target()
+        require(chosen["commit"] == commit)
+        if not source:
+            # Only the Worker differs: the publisher moves it, and nothing here stops.
+            verify_enabled()
+            print("unchanged", commit)
+            return
     if pending.exists() and (sha(current()) != commit or active(current()) or
                              (pending / "restoring").exists() or
                              time.time() - (pending / "started").stat().st_mtime >= ABANDONED_AFTER):
@@ -613,9 +744,12 @@ def change(site, action, commit, version, address):
     try:
         preparing = time.monotonic()
         with phase("receive", 300):
-            unpack(candidate, site, commit)
+            if source:
+                copy_release(source, candidate, site, commit)
+            else:
+                unpack(candidate, site, commit)
         stamp = candidate / "INPUTS"
-        if (stamp.is_file() and (old / "INPUTS").is_file()
+        if (not source and stamp.is_file() and (old / "INPUTS").is_file()
                 and re.fullmatch("[0-9a-f]{64}", stamp.read_text().strip())
                 and stamp.read_bytes() == (old / "INPUTS").read_bytes()):
             verify_enabled()
@@ -755,6 +889,9 @@ if __name__ == "__main__":
         else:
             require(sys.argv[2] == "receive" and len(sys.argv) == 4)
             receive(site, sys.argv[3])
+    except Refused as refusal:
+        print(f"refused: {refusal}")
+        sys.exit(3)
     except Exception as error:
         trace = error.__traceback__
         while trace.tb_next:

@@ -1,0 +1,66 @@
+name: Go back to the previous release
+on:
+  workflow_dispatch:
+    inputs:
+      site:
+        required: true
+        type: choice
+        options: [beta, mainnet]
+      leave_commit:
+        description: The origin commit live now, the one to leave (the x-kasor-origin header)
+        required: true
+        type: string
+      leave_worker:
+        description: The Worker version live now (the x-kasor-version header)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# The deploy's own group, so the two never overlap. GitHub keeps one waiting run for a group: going back replaces a
+# deploy that was waiting, and a push replaces a waiting run of this. A deploy that lands first is refused by the
+# release named to leave.
+concurrency:
+  group: website-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  SITE: ${{ github.ref == 'refs/heads/main' && 'mainnet' || 'beta' }}
+
+jobs:
+  back:
+    if: >-
+      github.repository == 'AiltonSavio/kasor' &&
+      ((github.ref == 'refs/heads/beta' && vars.DEPLOY_BETA == 'on' && inputs.site == 'beta') ||
+       (github.ref == 'refs/heads/main' && vars.DEPLOY_MAINNET == 'on' && inputs.site == 'mainnet'))
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'beta' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Install only Wrangler
+        run: |
+          echo "DEPLOY_DIR=$RUNNER_TEMP/kasor-deploy" >> "$GITHUB_ENV"
+          cli="$RUNNER_TEMP/kasor-deploy/cli"
+          mkdir -p "$cli"
+          cp scripts/deploy/cli/{package.json,package-lock.json} "$cli/"
+          npm ci --prefix "$cli" --ignore-scripts --no-audit --no-fund
+      - name: Put the previous Worker version and origin release back together
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ORIGIN_SSH_KEY: ${{ secrets.ORIGIN_SSH_KEY }}
+          ORIGIN_SSH_KNOWN_HOSTS: ${{ secrets.ORIGIN_SSH_KNOWN_HOSTS }}
+          ORIGIN_SSH_HOST: ${{ secrets.ORIGIN_SSH_HOST }}
+          LEAVE_COMMIT: ${{ inputs.leave_commit }}
+          LEAVE_WORKER: ${{ inputs.leave_worker }}
+        run: scripts/deploy/publish.sh "$SITE" back | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Remove private inputs
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/kasor-deploy"

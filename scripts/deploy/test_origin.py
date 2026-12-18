@@ -4,7 +4,7 @@ import re
 import importlib.util
 import io
 import json
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 import fcntl
 import time
 import os
@@ -69,7 +69,7 @@ class Origin(unittest.TestCase):
         self.assertEqual(network, "devnet")
         if port == 3316:
             self.assertEqual(self.contents(), self.original)
-        if port == self.failure and commit != OLD:
+        if port == self.failure and commit != OLD and commit != getattr(self, "probe_live", None):
             raise RuntimeError("failed probe")
 
     def run_command(self, *args, **kwargs):
@@ -116,10 +116,13 @@ class Origin(unittest.TestCase):
             (root / "extra-wal").touch()
         return "active" if action == "is-active" else f"{self.invocation:032x}"
 
-    def send(self, action="deploy", commit=NEW, extra=None):
+    def send(self, action="deploy", commit=NEW, extra=None, formats=None):
         data = io.BytesIO()
         with tarfile.open(fileobj=data, mode="w:gz") as archive:
-            for file, content in [("COMMIT", commit), ("SITE", "beta"), ("apps/web/.next/BUILD_ID", "ok")]:
+            files = [("COMMIT", commit), ("SITE", "beta"), ("apps/web/.next/BUILD_ID", "ok")]
+            if formats:
+                files.append((receiver.FORMATS, json.dumps(formats)))
+            for file, content in files:
                 item = tarfile.TarInfo(file)
                 item.size = len(content)
                 archive.addfile(item, io.BytesIO(content.encode()))
@@ -491,6 +494,187 @@ class Origin(unittest.TestCase):
             install.assert_not_called()
         self.assertNotIn(("stop", "kasor-beta"), self.events)
         self.assertEqual(self.live.resolve(), self.old)
+
+    def ship(self, letter, worker, formats={"purchases.sqlite": 2}):
+        """One accepted release: deployed, checked on its Worker version, finished."""
+        self.send(commit=letter * 40, formats=formats)
+        self.accept_on(letter, worker)
+
+    def accept_on(self, letter, worker):
+        receiver.receive("beta", f"check beta {letter * 40} {worker * 36} beta")
+        self.send("finish", letter * 40)
+        self.original = self.contents()
+
+    def pay(self):
+        db = sqlite3.connect(self.records / receiver.FILES[0])
+        db.execute("create table payment (n integer)")
+        db.close()
+        (self.state / "backup/purchases-devnet-1.sqlite").write_bytes((self.records / receiver.FILES[0]).read_bytes())
+        self.original = self.contents()
+
+    def paid(self):
+        db = sqlite3.connect(self.records / receiver.FILES[0])
+        try:
+            return bool(db.execute("select 1 from sqlite_master where name = 'payment'").fetchall())
+        finally:
+            db.close()
+
+    def ask(self, command):
+        out = io.StringIO()
+        with redirect_stdout(out), patch.object(sys, "stdin", Mock(buffer=io.BytesIO())):
+            receiver.receive("beta", command)
+        return out.getvalue().strip()
+
+    def journal(self):
+        return [json.loads(line) for line in (self.root / receiver.SERVED).read_text().splitlines()]
+
+    def test_going_back_puts_the_previous_release_on_todays_records(self):
+        self.ship("b", "1")
+        kept = self.live.resolve()
+        (kept / "node_modules").mkdir()
+        (kept / "apps/web/.next/cache").mkdir()
+        self.ship("c", "2")
+        self.pay()
+        self.assertEqual(self.ask(f"previous beta {'c' * 40}"), f"{'b' * 40} {'1' * 36} {'2' * 36}")
+        self.assertNotIn(("stop", "kasor-beta"), self.events[-3:])
+        with patch.object(receiver, "install") as install:
+            self.assertEqual(self.ask(f"back beta {'b' * 40}"), "")
+            install.assert_called_once_with(self.live.resolve())
+        back = self.live.resolve()
+        self.assertNotEqual(back, kept)
+        self.assertEqual((back / "COMMIT").read_text(), "b" * 40)
+        # A candidate like any other: held until the public check, with a fresh install and no old cache.
+        self.assertFalse((back / "ENABLED").exists())
+        self.assertFalse((back / "node_modules").exists() or (back / "apps/web/.next/cache").exists())
+        self.assertEqual(json.loads(receiver.marker("kasor-beta").read_text())["mode"], "held")
+        self.accept_on("b", "1")
+        self.assertTrue(self.paid())
+        self.assertEqual((back / "ENABLED").read_text(), "b" * 40)
+        lines = self.journal()
+        self.assertEqual([(line["commit"][0], line["worker"][0]) for line in lines], [("b", "1"), ("c", "2"), ("b", "1")])
+        self.assertEqual(lines[-1]["withdraws"], lines[-2]["at"])
+        # The folder it copied from is gone; the release it left is kept, and never gone back to.
+        self.assertFalse(kept.exists())
+        self.assertEqual(sorted(p.name[:1] for p in (self.root / "releases").iterdir()), ["a", "b", "c"])
+        with self.assertRaisesRegex(receiver.Refused, "no earlier release is recorded"):
+            self.ask(f"previous beta {'b' * 40}")
+
+    def test_a_second_step_back_skips_the_withdrawn_release(self):
+        for letter, worker in ("b", "1"), ("c", "2"), ("d", "3"):
+            self.ship(letter, worker)
+        with patch.object(receiver, "install"):
+            self.ask(f"back beta {'c' * 40}")
+        self.accept_on("c", "2")
+        self.assertEqual(self.ask(f"previous beta {'c' * 40}"), f"{'b' * 40} {'1' * 36} {'2' * 36}")
+
+    def test_a_changed_record_format_refuses_and_names_the_release_before_anything_stops(self):
+        self.ship("b", "1")
+        self.ship("c", "2", formats={"purchases.sqlite": 3, "new.sqlite": 1})
+        self.events.clear()
+        for command in f"previous beta {'c' * 40}", f"back beta {'b' * 40}":
+            with self.assertRaisesRegex(receiver.Refused, f"release {'c' * 40} changed purchases.sqlite from "
+                                        f"format 2 to 3: {'b' * 40} cannot open today's records"):
+                self.ask(command)
+        self.assertEqual([event for event in self.events if event[0] in ("stop", "start", "restart")], [])
+        self.assertEqual(self.contents(), self.original)
+
+    def test_a_file_only_the_newer_release_opens_does_not_refuse(self):
+        self.ship("b", "1")
+        self.ship("c", "2", formats={"purchases.sqlite": 2, "new.sqlite": 1})
+        self.assertTrue(self.ask(f"previous beta {'c' * 40}").startswith("b" * 40))
+
+    def test_a_release_without_its_record_formats_refuses(self):
+        self.ship("b", "1", formats=None)
+        self.ship("c", "2")
+        with self.assertRaisesRegex(receiver.Refused, f"release {'b' * 40} was built before"):
+            self.ask(f"previous beta {'c' * 40}")
+
+    def test_going_back_refuses_when_another_release_is_live_or_none_was_recorded(self):
+        with self.assertRaisesRegex(receiver.Refused, "no record of accepting the live release"):
+            self.ask(f"previous beta {OLD}")
+        self.ship("b", "1")
+        with self.assertRaisesRegex(receiver.Refused, "no earlier release is recorded"):
+            self.ask(f"previous beta {'b' * 40}")
+        self.ship("c", "2")
+        with self.assertRaisesRegex(receiver.Refused, f"the live release is {'c' * 40}, not {'b' * 40}"):
+            self.ask(f"previous beta {'b' * 40}")
+        with self.assertRaises(RuntimeError):
+            self.ask(f"back beta {'d' * 40}")
+        self.send(commit="d" * 40)
+        with self.assertRaisesRegex(receiver.Refused, "a switch is pending"):
+            self.ask(f"previous beta {'d' * 40}")
+        self.assertTrue((self.root / "pending").exists())
+
+    def test_a_release_no_longer_kept_refuses(self):
+        self.ship("b", "1")
+        self.ship("c", "2")
+        shutil.rmtree(next(p for p in (self.root / "releases").iterdir() if p.name.startswith("b")))
+        with self.assertRaisesRegex(receiver.Refused, f"release {'b' * 40} is no longer kept"):
+            self.ask(f"previous beta {'c' * 40}")
+
+    def test_a_worker_only_step_back_stops_nothing(self):
+        self.ship("b", "1")
+        self.accept_on("b", "2")
+        self.assertEqual(self.ask(f"previous beta {'b' * 40}"), f"{'b' * 40} {'1' * 36} {'2' * 36}")
+        self.events.clear()
+        self.assertEqual(self.ask(f"back beta {'b' * 40}"), "unchanged " + "b" * 40)
+        self.accept_on("b", "1")
+        self.assertNotIn(("stop", "kasor-beta"), self.events)
+        self.assertEqual(self.journal()[-1]["withdraws"], self.journal()[-2]["at"])
+
+    def test_a_release_that_cannot_run_on_todays_records_is_never_started_live(self):
+        self.ship("b", "1")
+        self.ship("c", "2")
+        self.pay()
+        current = self.live.resolve()
+        self.events.clear()
+        self.failure = 3316
+        with patch.object(receiver, "install"), self.assertRaisesRegex(RuntimeError, "failed probe"):
+            self.ask(f"back beta {'b' * 40}")
+        self.assertNotIn(("stop", "kasor-beta"), self.events)
+        self.assertEqual(self.live.resolve(), current)
+        self.assertEqual(self.contents(), self.original)
+
+    def test_a_failed_switch_back_leaves_the_live_release_with_every_payment(self):
+        self.ship("b", "1")
+        self.ship("c", "2")
+        self.pay()
+        current = self.live.resolve()
+        self.failure = 3216
+        self.probe_live = "c" * 40
+        with patch.object(receiver, "install"), self.assertRaisesRegex(RuntimeError, "failed probe"):
+            self.ask(f"back beta {'b' * 40}")
+        self.assertEqual(self.live.resolve(), current)
+        self.assertTrue(self.paid())
+        self.assertEqual(json.loads(receiver.marker("kasor-beta").read_text())["mode"], "enabled")
+        self.assertEqual(len(self.journal()), 2)
+        self.assertEqual(sorted(p.name[:1] for p in (self.root / "releases").iterdir()), ["a", "b", "c"])
+
+    def test_an_accept_that_finish_never_saw_still_withdraws_the_release_left(self):
+        self.ship("b", "1")
+        self.ship("c", "2")
+        with patch.object(receiver, "install"):
+            self.ask(f"back beta {'b' * 40}")
+        receiver.receive("beta", f"check beta {'b' * 40} {'1' * 36} beta")
+        self.suppress_enabled = True
+        with self.assertRaises(RuntimeError):
+            self.send("finish", "b" * 40)
+        self.assertEqual(self.journal()[-1]["withdraws"], self.journal()[-2]["at"])
+        self.suppress_enabled = False
+        self.stopped.add("kasor-beta")
+        self.assertEqual(self.ask(f"rollback beta {'b' * 40}"), "accepted")
+        self.assertEqual(len(self.journal()), 3)
+        self.assertEqual(self.journal()[-1]["withdraws"], self.journal()[-2]["at"])
+        with self.assertRaisesRegex(receiver.Refused, "no earlier release is recorded"):
+            self.ask(f"previous beta {'b' * 40}")
+
+    def test_a_journal_that_cannot_be_written_never_fails_an_accepted_release(self):
+        self.ship("b", "1")
+        with patch.object(receiver, "note_served", side_effect=OSError):
+            self.ship("c", "2")
+        self.assertEqual((self.live / "ENABLED").read_text(), "c" * 40)
+        with self.assertRaisesRegex(receiver.Refused, "no record of accepting the live release"):
+            self.ask(f"previous beta {'c' * 40}")
 
     def test_bad_input(self):
         for command in [f"deploy mainnet {NEW}", f"deploy beta {NEW};", "deploy beta ../"]:

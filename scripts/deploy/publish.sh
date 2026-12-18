@@ -5,9 +5,21 @@ site=$1
 commit=$2
 case "$site" in beta|mainnet) ;; *) exit 2 ;; esac
 here=$(cd "$(dirname "$0")" && pwd)
+# "back" in place of a commit puts the site back on the release before the live one (docs/adr/0024). The caller
+# names what it means to leave, so a deploy that lands first is never the one gone back from.
+back=false
+if [[ $commit == back ]]; then
+  back=true
+  commit=${LEAVE_COMMIT:-}
+  [[ ${LEAVE_WORKER:-} =~ ^[0-9a-f-]{36}$ ]]
+fi
 [[ $commit =~ ^[0-9a-f]{40}$ && $ORIGIN_SSH_HOST =~ ^[a-zA-Z0-9.-]+$ ]]
 : "${DEPLOY_DIR:?}" "${CLOUDFLARE_API_TOKEN:?}" "${CLOUDFLARE_ACCOUNT_ID:?}"
 export SETTINGS="$DEPLOY_DIR/worker"
+refuse() {
+  echo "Not gone back: $1. Nothing was changed." >&2
+  exit 1
+}
 export WRANGLER_BIN="${WRANGLER_BIN:-$DEPLOY_DIR/cli/node_modules/.bin/wrangler}"
 printf '%s\n' "$ORIGIN_SSH_KEY" > "$DEPLOY_DIR/identity"
 printf '%s\n' "$ORIGIN_SSH_KNOWN_HOSTS" > "$DEPLOY_DIR/hosts"
@@ -37,9 +49,26 @@ where() {
   case $("$here/apex.sh" owner) in kasor) echo apex ;; kasor-beta) echo preview ;; *) return 1 ;; esac
 }
 address=$(where) || { echo "kasor.app is not on one known Worker" >&2; exit 1; }
-worker scan || { echo "Worker scan failed" >&2; exit 1; }
+[[ $back == true ]] || worker scan || { echo "Worker scan failed" >&2; exit 1; }
 previous=$(version)
 echo "Previous Worker $previous"
+if [[ $back == true ]]; then
+  left=$commit
+  [[ $previous == "$LEAVE_WORKER" ]] || refuse "the live Worker is $previous, not $LEAVE_WORKER"
+  reply=$(remote previous) ||
+    refuse "${reply:-the server did not answer: its receiver may be older than this command and need installing}"
+  read -r commit current accepted <<< "$reply"
+  [[ $commit =~ ^[0-9a-f]{40}$ && $current =~ ^[0-9a-f-]{36}$ && $current != "$previous" ]]
+  [[ $accepted == "$previous" ]] || refuse "the server last accepted Worker $accepted, but $previous is live"
+  # A Worker version carries its own settings: going back to one from before a settings change would bring the
+  # old values back, and the public check reads none of them. Every version since must say what made it.
+  "$WRANGLER_BIN" versions list --json --env "$site" 2>/dev/null | jq -e --arg target "$current" '
+      (map(select(.id == $target)) | select(length == 1) | .[0].metadata.created_on) as $made
+      | [.[] | select(.metadata.created_on > $made) | .annotations["workers/triggered_by"]]
+      | all(type == "string" and length > 0 and (test("secret") | not))' >/dev/null ||
+    refuse "the Worker's settings changed since version $current, or its versions could not be read"
+  echo "Going back from $left to $commit"
+fi
 upload=false
 mode=unknown
 contacted=false
@@ -73,6 +102,12 @@ if [[ ${UPDATE_SETTINGS:-false} == true ]]; then
   upload=true
   worker settings
 fi
+sent=0
+if [[ $back == true ]]; then
+echo "Preflight and switch origin"
+contacted=true
+reply=$(remote back) || sent=$?
+else
 echo "Stage Worker version"
 started=$SECONDS
 current=$(scripts/cloudflare.sh "$site" upload 2>/dev/null)
@@ -86,11 +121,11 @@ object="kasor-$site-backups/releases/$commit.tar.gz"
 started=$SECONDS
 timeout 300 "$WRANGLER_BIN" r2 object put "$object" --file "$DEPLOY_DIR/origin.tar.gz" --remote >/dev/null 2>&1
 echo "phase release_upload $((SECONDS-started))s"
-sent=0
 printf 'sha256:%s\n' "$(sha256sum < "$DEPLOY_DIR/origin.tar.gz" | cut -d' ' -f1)" > "$DEPLOY_DIR/release"
 reply=$(remote deploy < "$DEPLOY_DIR/release") || sent=$?
 timeout 60 "$WRANGLER_BIN" r2 object delete "$object" --remote >/dev/null 2>&1 ||
   echo "Release left in storage: $object" >&2
+fi
 ((sent == 0))
 if [[ $reply =~ ^unchanged\ ([a-f0-9]{40})$ ]]; then
   commit=${BASH_REMATCH[1]}
@@ -113,4 +148,7 @@ if ! remote report; then
   status=1
 fi
 echo "Worker $current / origin $commit"
+if [[ $back == true ]]; then
+  echo "The branch still holds $left. Push a revert of it before anything else is pushed: the next deploy of that branch puts it back."
+fi
 exit "$status"
