@@ -11,6 +11,7 @@
 // Exit 0: every path passed. 1: a step failed. 2: the check could not run.
 // The site's README section "Purchase check" has the rest.
 import { readFileSync } from "node:fs";
+import { register } from "node:module";
 import { resolve } from "node:path";
 import { alertLine, failed, type PathReport, printed } from "./purchase-check/report";
 import { networkOf, openSite } from "./purchase-check/site";
@@ -24,6 +25,7 @@ function flag(name: string): string | undefined {
 
 async function main(): Promise<number> {
   const started = Date.now();
+  register("./purchase-check/resolve.mjs", import.meta.url);
   const named = flag("site") ?? process.env.BASE_URL ?? "kasor.app";
   const base = (SITES[named] ?? named).replace(/\/$/, "");
   const told = flag("network");

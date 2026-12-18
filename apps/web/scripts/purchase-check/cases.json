@@ -30,11 +30,6 @@
       "kind": "sell",
       "for": "token",
       "mint": "BRSxQRUaGswjLs7ewcH7uXj3r7SgmfKSSLLXyCKHZtUo"
-    },
-    {
-      "kind": "sell",
-      "for": "token",
-      "mint": "9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump"
     }
   ],
   "devnet": [

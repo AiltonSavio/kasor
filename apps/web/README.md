@@ -439,7 +439,9 @@ pnpm --filter @kasor/web purchase-check --site http://localhost:3111  # a branch
   tokens says for a gap of `price` dollars, which a devnet server answers too (it reads the wallet on mainnet), so a
   branch's verdicts are checked on a local server. `--only <words>` keeps the paths whose title has them.
 - Paying with a token presses the swap button twice, 4 seconds apart (`--presses`, `--wait`), so a quote that moved
-  since the sheet opened is met. A press the sheet answers with new amounts is pressed again once.
+  since the sheet opened is met. A press the sheet answers with new amounts is pressed again once. So is a swap
+  the chain refuses (the market moved past its price limit, or it ran out of compute): the buyer keeps her tokens
+  and presses again, the run says so as `SKIP`, and a second refusal in the same path fails it.
 - What it cannot run, it says (`SKIP`): the Pack payment after a swap spends USDC that only a swap sent for real
   would bring, so it is issued and released but not run; the checkout's own sale route answers only the device that
   bought the Card, so the sale is built with the server's own builder (`saleIssuer`) from the site's Buyback Price;
@@ -453,6 +455,13 @@ pnpm --filter @kasor/web purchase-check --site http://localhost:3111  # a branch
   network, so the command asks it which one it refuses; `--network devnet|mainnet` names it when the server cannot
   say. kasor.app refuses visitors
   from the United States with a 451, the API included, so it does not run from there.
+
+A release on the server installs the web app's packages alone, so the workspace packages the page imports from
+source have no `node_modules` there: `scripts/purchase-check/resolve.mjs` finds their imports from the web app, and
+`test/purchase-check-install.test.ts` fails when anything the check loads imports a package the web app does not
+declare. To try it as the server runs it: in a clean checkout, `corepack pnpm@10.24.0 install --ignore-scripts
+--frozen-lockfile --filter ./apps/web...`, then from `apps/web`,
+`node node_modules/tsx/dist/cli.mjs scripts/purchase-check.ts --journal`.
 
 After a deploy that leaves kasor.app on the mainnet Worker, the publisher asks the server for one run of the default
 paths (`purchase-check mainnet <commit>` to the receiver, which runs the live release's script as the unit
