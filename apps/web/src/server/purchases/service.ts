@@ -488,7 +488,8 @@ export function createPurchaseService(deps: PurchaseDeps) {
     // The browser may have taken a composed payment's blockhash from a node ahead of ours: one reading does not end it.
     for (let again = 0; composed && blockhash && !valid?.valid && again < BLOCKHASH_REREADS; again++) {
       await wait(BLOCKHASH_REREAD_MS);
-      valid = (await chain.blockhashValid(blockhash).catch(() => undefined)) ?? valid;
+      // A reading that fails leaves nothing known: the payment is then held back as unread, never ended as expired.
+      valid = await chain.blockhashValid(blockhash).catch(() => undefined);
     }
     const current = store.get(known.id) ?? known;
     if (current.payment !== "unsigned") return { status: 200, body: { purchase: view(current, true) } };
@@ -1012,6 +1013,29 @@ export function createPurchaseService(deps: PurchaseDeps) {
             now(),
           );
           return { ok: true, message: `purchase ${known.id} is ${store.get(known.id)?.payment}` };
+        }
+        const reserved = store.byMemo(checked.memo);
+        if (reserved) {
+          const landed = { seen: "finalized" as const, err: false, contextSlot: raw.slot, slot: raw.slot };
+          const taken =
+            reserved.wallet === checked.player &&
+            store.acceptLanded(
+              reserved.id,
+              raw.transaction,
+              {
+                signature,
+                messageHash: checked.messageHash,
+                blockhash: checked.blockhash,
+                hintSlot: raw.slot,
+              },
+              now(),
+            );
+          if (!taken)
+            return no(
+              `purchase ${reserved.id} already holds this Pack's memo under another payment or wallet`,
+            );
+          store.observe(reserved.id, landed, now());
+          return { ok: true, message: `purchase ${reserved.id} is ${store.get(reserved.id)?.payment}` };
         }
         const adopted = store.adopt(
           {

@@ -89,7 +89,9 @@ The server accepts a composed payment only when the Player is its one signer and
 payer and it holds the issued memo, as its only memo instruction, with the issued
 transfer straight after it, so one that lands pays the vault exactly what the vault's own
 payment would. Instructions before the pair (the swap) and after it (a wallet's guard)
-are allowed: neither can change what the pair pays. It sends it
+are allowed: neither can change what the pair pays. The swap's accounts are loaded from
+lookup tables at their real positions; a table entry the payment names is skipped in
+place, never removed, because an entry's position is what the chain reads. It sends it
 through its own RPC alone: the vault's submit endpoint refuses a payment it did not
 build (seen on devnet: 400, "no top-level ed25519 quote instruction"). That the vault
 opens such a Pack was seen on devnet on 2026-12-18, with instructions before and after
@@ -112,6 +114,12 @@ BEGIN SELECT RAISE(ABORT, 'the issued transaction is fixed'); END;
 PRAGMA user_version = 2;
 COMMIT;
 ```
+
+Never go back by restoring the `.v2` snapshot once a composed payment has been taken: every
+payment recorded since would be missing, and the previous build cannot adopt a composed
+one. The operator's `adopt` records a landed composed payment on its own reservation when
+the record still holds that reservation as unsigned (a restore, or a stop between the
+journal line and the write).
 
 Then start the previous build. No row is lost: a Purchase already paid by a composed
 payment keeps that payment's signature and is followed and opened as before. The

@@ -3,7 +3,10 @@ import {
   type Address,
   address,
   type Blockhash,
+  decompileTransactionMessage,
   getAddressDecoder,
+  getCompiledTransactionMessageDecoder,
+  getTransactionDecoder,
   type Instruction,
 } from "@solana/kit";
 import { describe, expect, it } from "vitest";
@@ -90,6 +93,52 @@ describe("one transaction that swaps and then pays for the Pack", () => {
     expect(built.programs.slice(-2)).toEqual([issued.memo.programAddress, issued.transfer.programAddress]);
     expect(built.programs).toContain(SWAP_PROGRAM);
     expect(built.programs.indexOf(SWAP_PROGRAM)).toBeLessThan(built.programs.length - 2);
+  });
+
+  // Found by the other-lab review, 2026-12-18: the payment's accounts were filtered out of each table, which moved every
+  // later entry down, so the chain would have handed the swap other accounts than the ones it named.
+  it("points each of the swap's accounts at its real place in the table, whatever the table holds before it", () => {
+    const route = [routeAccount(1), routeAccount(2), routeAccount(3)];
+    const onChain = {
+      [TABLE]: [
+        USDC,
+        routeAccount(1),
+        address(captured.treasury),
+        routeAccount(2),
+        PLAYER_USDC,
+        routeAccount(3),
+      ],
+    };
+    const { messageBytes } = getTransactionDecoder().decode(compose([swapOf(route)], onChain));
+    const compiled = getCompiledTransactionMessageDecoder().decode(messageBytes);
+    const read = decompileTransactionMessage(compiled, { addressesByLookupTableAddress: onChain });
+    const swap = read.instructions.find((ix) => ix.programAddress === SWAP_PROGRAM);
+    expect(swap?.accounts?.map((a) => a.address)).toEqual(swapOf(route).accounts?.map((a) => a.address));
+    expect(read.instructions.at(-1)?.accounts?.map((a) => a.address)).toEqual([
+      PLAYER_USDC,
+      USDC,
+      captured.treasury,
+      captured.wallet,
+      captured.wallet,
+    ]);
+  });
+
+  it("keeps the swap's heap request and replaces only its unit limit and price", () => {
+    const budget = address("ComputeBudget111111111111111111111111111111");
+    const heap: Instruction = { programAddress: budget, data: Uint8Array.from([1, 0, 0, 4, 0]) };
+    const limit: Instruction = { programAddress: budget, data: Uint8Array.from([2, 1, 0, 0, 0]) };
+    const price: Instruction = { programAddress: budget, data: Uint8Array.from([3, 9, 0, 0, 0, 0, 0, 0, 0]) };
+    const { messageBytes } = getTransactionDecoder().decode(
+      compose([heap, limit, price, swapOf([routeAccount(1)])]),
+    );
+    const read = decompileTransactionMessage(getCompiledTransactionMessageDecoder().decode(messageBytes));
+    const tags = read.instructions.filter((ix) => ix.programAddress === budget).map((ix) => ix.data?.[0]);
+    expect(tags).toEqual([2, 3, 1]);
+  });
+
+  it("refuses a swap that would lock more than 64 accounts, though its bytes fit", () => {
+    const route = Array.from({ length: 62 }, (_, n) => routeAccount(n + 1));
+    expect(() => compose([swapOf(route)], { [TABLE]: route })).toThrow(TransactionTooLarge);
   });
 
   it("keeps the payment's accounts in the transaction itself when a swap's table also holds them", () => {
