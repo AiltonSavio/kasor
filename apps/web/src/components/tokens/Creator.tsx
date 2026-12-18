@@ -101,7 +101,7 @@ export function MyPages({
     if (next === "drafts" && !list.held && !list.asking) void list.showDrafts();
   }
   const [retry, setRetry] = useState<SavedPage>();
-  const empty = tab === "published" && list.read && !published.length;
+  const empty = tab === "published" ? list.read && !published.length : list.held && !drafts.length;
   const loading = tab === "drafts" ? list.asking : !list.read && !list.publicError;
   async function edit(row: SavedPage, again: boolean) {
     if (!wallet) return;
@@ -216,9 +216,6 @@ export function MyPages({
             </Button>
           </p>
         )}
-        {tab === "drafts" && list.held && !drafts.length && (
-          <p className="draft-signin">You have no drafts.</p>
-        )}
         {(pages.length > 0 || loading) && (
           <ul>
             {pages.map((page) => (
@@ -244,7 +241,11 @@ export function MyPages({
         {empty && (
           <div className="tokens-empty">
             <div className="tokens-empty-stage" aria-hidden="true" />
-            <h2>You haven't {list.held && !drafts.length ? "set up" : "published"} a token community yet</h2>
+            <h2>
+              {tab === "drafts"
+                ? "You have no drafts"
+                : `You haven't ${list.held && !drafts.length ? "set up" : "published"} a token community yet`}
+            </h2>
             <Button
               variant="primary"
               size="compact"

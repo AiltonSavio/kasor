@@ -31,6 +31,11 @@
     },
     { "name": "your-pages-empty", "path": "/dev/screens/your-pages-empty", "waitFor": ".tokens-empty .btn" },
     {
+      "name": "your-pages-no-drafts",
+      "path": "/dev/screens/your-pages-no-drafts",
+      "waitFor": ".tokens-empty .btn"
+    },
+    {
       "name": "your-pages-drafts",
       "path": "/dev/screens/your-pages-drafts",
       "waitFor": ".token-card:only-child .pack-face"

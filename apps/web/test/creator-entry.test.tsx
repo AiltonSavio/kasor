@@ -273,6 +273,7 @@ it("covers the three-token entry, a denied paste, loaded page stats and open she
     "your-pages-drafts": ".token-card:only-child .pack-face",
     "your-pages-declined": ".draft-signin button",
     "your-pages-new": ".tokens-empty .btn",
+    "your-pages-no-drafts": ".tokens-empty .btn",
     "your-pages-one": ".token-card:only-child .pack-face",
     "your-pages-empty": ".tokens-empty .btn",
     "creator-no-wallet": ".creator-entry .creator-side button.primary",
@@ -312,6 +313,11 @@ it("uses fixture token identities and real-shaped totals", async () => {
   expect(declined).toMatch(/Couldn&#x27;t show your drafts\..*>Try again</);
   expect(declined).toMatch(/aria-selected="true"[^>]*>Drafts</);
   expect(declined).not.toMatch(/Load my tokens|Moonfrog|Not published yet|Visits/);
+  const none = renderToStaticMarkup(<PagesFixture drafts empty />);
+  expect(none).toMatch(
+    /aria-selected="true"[^>]*>Drafts<.*tokens-empty-stage.*<h2>You have no drafts<\/h2>.*Set up a token community/,
+  );
+  expect(none.match(/Set up a token community/g)).toHaveLength(1);
   const arrived = renderToStaticMarkup(<PagesFixture unsigned empty />);
   expect(arrived).toMatch(
     /aria-selected="true"[^>]*>Published<.*<h2>You haven&#x27;t published a token community yet<\/h2>.*Set up a token community/,

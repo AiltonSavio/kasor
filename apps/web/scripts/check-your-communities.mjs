@@ -62,7 +62,7 @@ try {
     await tab.js(`document.querySelector("#pages-tab-drafts").click()`);
     assert(
       await tab.waitFor(
-        `document.querySelector("#pages-panel")?.textContent.includes("You have no drafts.")`,
+        `document.querySelector("#pages-panel")?.textContent.includes("You have no drafts")`,
         30000,
       ),
       `${width}: the signed list arrived, empty`,
