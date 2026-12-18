@@ -9,6 +9,7 @@ import {
 } from "@/lib/tokenPack/claimed";
 import { IntentLink } from "../IntentLink";
 import { Segmented, type SegmentedOption } from "../Segmented";
+import { Skeleton, SkLine } from "../Skeletons";
 
 const ORDERS: SegmentedOption<ClaimedSort>[] = [
   { value: "hot", label: "Hot 7d" },
@@ -195,6 +196,60 @@ export function TokensTable({
         </tbody>
       </table>
       <Pager sort={sort} page={page} pages={pages} />
+    </section>
+  );
+}
+
+const SKELETON_ROWS = ["a", "b", "c", "d", "e", "f", "g", "h"] as const;
+
+/** The Tokens table while the list is read: its header, and a row of a logo, a name and figures for each token to come. */
+export function TokensTableSkeleton({
+  order,
+  onSort,
+  onMine,
+}: {
+  order: ClaimedSort;
+  onSort: (sort: ClaimedSort) => void;
+  onMine?: () => void;
+}) {
+  return (
+    <section className="tk-claimed" aria-labelledby="tk-claimed-title" aria-busy="true" data-layout="table">
+      <TokensHead order={order} onSort={onSort} onMine={onMine} as="h1" />
+      <span className="visually-hidden" role="status">
+        Reading the tokens
+      </span>
+      <table className="tk-claimed-table" aria-hidden="true">
+        <thead>
+          <tr>
+            <th scope="col">Token</th>
+            {CLAIMED_COLUMNS.map((label) => (
+              <th key={label} scope="col">
+                {label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {SKELETON_ROWS.map((row) => (
+            <tr key={row}>
+              <th scope="row">
+                <span className="tk-claimed-names">
+                  <Skeleton className="tk-claimed-mark sk-round" />
+                  <span className="tk-claimed-name">
+                    <SkLine width="8em" />
+                    <SkLine width="3.5em" />
+                  </span>
+                </span>
+              </th>
+              {CLAIMED_COLUMNS.map((label) => (
+                <td key={label} data-label={label}>
+                  <SkLine width="3.8em" />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }

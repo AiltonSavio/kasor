@@ -113,7 +113,7 @@ it("opens for a wallet with no pages without asking it to sign", async () => {
       ["Drafts", "false"],
     ]);
     expect(host.textContent).not.toMatch(/private|wallet signs/);
-    expect(host.querySelector(".draft-skeleton")).toBeNull();
+    expect(host.querySelector(".sk-card")).toBeNull();
     expect(wallet.signMessage).not.toHaveBeenCalled();
     expect(asked).toEqual([]);
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -231,7 +231,7 @@ it("offers the public read again after it fails, without a signature", async () 
   try {
     await render();
     await wait("Couldn't load published tokens.");
-    expect(host.querySelector(".draft-skeleton,.tokens-empty")).toBeNull();
+    expect(host.querySelector(".sk-card,.tokens-empty")).toBeNull();
     expect(working).toBeTruthy();
     await act(async () => button("Try again")?.click());
     await wait("Visits27");

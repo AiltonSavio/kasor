@@ -28,7 +28,7 @@ import { CoinGeckoLink } from "./CoinGeckoLink";
 import { MyTokensView } from "./MyTokensView";
 import { TokenFindView } from "./TokenFindView";
 import { TokenPackDetails, TokenPacksView } from "./TokenPacksView";
-import { TokensHead, type TokensOrder, TokensTable, TokenTiles } from "./TokensView";
+import { TokensHead, type TokensOrder, TokensTable, TokensTableSkeleton, TokenTiles } from "./TokensView";
 
 function Frame({
   back,
@@ -205,20 +205,18 @@ export function TokensPage({
           <MyTokens onSort={onOrder} />
         ) : tokens.data ? (
           <TokensTable tokens={tokens.data} sort={order} page={page} onSort={onOrder} onMine={onMine} />
-        ) : (
-          <section className="tk-claimed" aria-labelledby="tk-claimed-title" aria-busy={tokens.isPending}>
+        ) : tokens.isError ? (
+          <section className="tk-claimed" aria-labelledby="tk-claimed-title">
             <TokensHead order={order} onSort={onOrder} onMine={onMine} as="h1" />
-            {tokens.isError ? (
-              <div className="tk-claimed-away" role="alert">
-                <p>{"The list of tokens can't be read right now."}</p>
-                <Button variant="secondary" onClick={() => void tokens.refetch()}>
-                  Try again
-                </Button>
-              </div>
-            ) : (
-              <p className="tk-claimed-away">Reading the tokens…</p>
-            )}
+            <div className="tk-claimed-away" role="alert">
+              <p>{"The list of tokens can't be read right now."}</p>
+              <Button variant="secondary" onClick={() => void tokens.refetch()}>
+                Try again
+              </Button>
+            </div>
           </section>
+        ) : (
+          <TokensTableSkeleton order={order} onSort={onOrder} onMine={onMine} />
         )}
         <CoinGeckoLink />
       </div>

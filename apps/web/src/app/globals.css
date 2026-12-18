@@ -4924,6 +4924,14 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   border-radius: 0.22em;
 }
 
+.sk.sk-round {
+  border-radius: 50%;
+}
+
+.tk-claimed-table .sk-line {
+  display: inline-block;
+}
+
 .sk-packs {
   display: contents;
 }
@@ -10288,23 +10296,25 @@ a.tk-mine-tile:hover {
     color: var(--muted);
   }
 
-  .tk-claimed-table td:is([data-label="Price"], [data-label="Market cap"], [data-label="Volume"]) {
+  .tk-claimed-table td:is([data-label="Price"], [data-label="Market cap"]) {
     grid-column: 2;
   }
 
-  .tk-claimed-table td:is([data-label="Packs 7d"], [data-label="Total Packs"]) {
+  .tk-claimed-table td:is([data-label="Volume"], [data-label="Packs 7d"], [data-label="Total Packs"]) {
     grid-column: 3;
   }
 
-  .tk-claimed-table td:is([data-label="Price"], [data-label="Packs 7d"]) {
+  .tk-claimed-table td[data-label="Price"],
+  .tk-claimed-table td[data-label="Volume"] {
     grid-row: 2;
   }
 
-  .tk-claimed-table td:is([data-label="Market cap"], [data-label="Total Packs"]) {
+  .tk-claimed-table td[data-label="Market cap"],
+  .tk-claimed-table td[data-label="Packs 7d"] {
     grid-row: 3;
   }
 
-  .tk-claimed-table td[data-label="Volume"] {
+  .tk-claimed-table td[data-label="Total Packs"] {
     grid-row: 4;
   }
 }
