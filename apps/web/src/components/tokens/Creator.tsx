@@ -21,7 +21,7 @@ import { formatCents, formatShareDollars } from "@/lib/money";
 import { accentFor } from "@/lib/packs";
 import { CREATOR_PAGES } from "@/lib/routes";
 import { tokenSeal } from "@/lib/tokenMedallion";
-import type { Draft, Owned } from "@/lib/tokenPack/community";
+import { type Draft, type Owned, pagePacks } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import { Button } from "../Button";
 import { CopyButton } from "../developers/CopyButton";
@@ -216,6 +216,11 @@ export function MyPages({
             </Button>
           </p>
         )}
+        {tab === "drafts" && list.asking && (
+          <p className="draft-signin" role="status">
+            Approve the request in your wallet to see your drafts.
+          </p>
+        )}
         {(pages.length > 0 || loading) && (
           <ul>
             {pages.map((page) => (
@@ -288,7 +293,7 @@ function TokenCard({
   const label = data?.name || data?.symbol || shortAddress(mint);
   const draft = page.published?.draft ?? owned?.draft;
   const { data: packs } = useQuery({ ...packListRead(), enabled: !!draft && !fixture });
-  const pack = packs?.find((p) => draft?.packs.includes(p.code));
+  const pack = packs && draft && pagePacks(packs, draft)[0];
   const seal = tokenSeal(data, draft);
   return (
     <li className="token-card" data-live={live}>

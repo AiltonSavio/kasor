@@ -707,6 +707,10 @@ Your communities opens without a signature on its Published tab: the wallet's pu
 buyers, Packs and volume. The wallet signs a message only to save, publish, unpublish, edit or open the **Drafts** tab
 (drafts are private, so the server hands them only to a signature;
 `BASE_URL=<a devnet server with the checkout on> node scripts/check-your-communities.mjs` checks that arrival signs nothing). Choose Colour, Links and Packs offered and review the phone and laptop previews.
+While a signature is asked for, the screen says it waits on the wallet, and a wallet that never answers ends the wait
+as it does in the checkout (`answering`, `src/lib/wallet/wait.ts`). A page sells its owner's choice of the Packs on
+sale; once none of that choice is on sale it sells every Pack on sale, on its shelf and in its checkout alike
+(`pagePacks`, `src/lib/tokenPack/community.ts`).
 Only one publication per mint is live. Reset restores automatic defaults and preserves the draft and reports. Copy link opens
 `/tokens/<mint>`. Copy button gives a normal link that also attempts a desktop popup.
 No creator has App credentials or authority over a buyer’s wallet.

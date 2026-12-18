@@ -12,6 +12,7 @@ import { NETWORKS, type Network } from "@/lib/config";
 import { networkHides } from "@/lib/hidden";
 import { USDC_DECIMALS } from "@/lib/money";
 import type { PackStuck } from "@/lib/packWait";
+import { pagePacks } from "@/lib/tokenPack/community";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
 import { definiteCache } from "@/server/definiteCache";
 import type { Hold } from "@/server/purchases/store";
@@ -775,7 +776,11 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     const token = destination === mint || destination === NETWORKS.mainnet.usdcMint ? null : destination;
     // A Rip pays USDC for a Pack: nothing is read about the token, which matters only when a Card is sold into it.
     let packs = await deps.packsOnSale();
-    if (page) packs = packs.filter((code) => page.packs.includes(code));
+    if (page)
+      packs = pagePacks(
+        packs.map((code) => ({ code })),
+        page,
+      ).map((pack) => pack.code);
     if (
       page
         ? deps.published?.(String(body.page))?.revision !== page.revision

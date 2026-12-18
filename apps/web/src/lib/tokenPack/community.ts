@@ -76,8 +76,18 @@ export function orderedPacks<T extends { code: string }>(packs: T[], codes: stri
   return [...new Set(codes)].flatMap((code) => byCode.get(code) ?? []);
 }
 
-export function pagePacks<T extends { code: string }>(catalogue: T[], draft: Draft) {
-  if (draft.arranged === true) return orderedPacks(catalogue, draft.packs);
+/**
+ * The Packs a page sells: its owner's choice of the Packs on sale, or every Pack on sale once none of that choice is,
+ * as on a token with no page.
+ */
+export function pagePacks<T extends { code: string }>(
+  catalogue: T[],
+  draft: Pick<Draft, "packs" | "arranged">,
+) {
   const offered = new Set(draft.packs);
-  return catalogue.filter((pack) => offered.has(pack.code));
+  const own =
+    draft.arranged === true
+      ? orderedPacks(catalogue, draft.packs)
+      : catalogue.filter((pack) => offered.has(pack.code));
+  return own.length ? own : catalogue;
 }

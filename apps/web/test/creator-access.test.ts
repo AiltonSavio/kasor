@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { newDataClient } from "@/lib/data/client";
-import { checkAccess, creatorRequest, pageListKey } from "@/lib/data/community";
+import { checkAccess, creatorRequest, pageListKey, signsForAccess } from "@/lib/data/community";
+import { APPROVAL_WAIT } from "@/lib/wallet/wait";
 import { setup } from "./helpers/creatorClient";
 import { address, ana, ben, draft } from "./helpers/tokenCreator";
 
@@ -99,4 +100,25 @@ it("updates a held list after Save and Publish, then rechecks ownership for Edit
   expect(await list()).toMatchObject({ pages: [{ live: true, owned: live }] });
   expect(await checkAccess(client, wallet, draft.mint)).toBe("approved");
   expect(wallet.signMessage).toHaveBeenCalledTimes(3);
+});
+it("gives up on a wallet that never answers, and the next try asks it again", async () => {
+  const { wallet, client } = setup();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    wallet.signMessage.mockReturnValueOnce(new Promise(() => {}));
+    const first = checkAccess(client, wallet, draft.mint);
+    await vi.waitFor(() => expect(wallet.signMessage).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(APPROVAL_WAIT.wholeMs);
+    expect(await first).toBe("failed");
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(await checkAccess(client, wallet, draft.mint, true)).toBe("approved");
+  expect(wallet.signMessage).toHaveBeenCalledTimes(2);
+});
+it("says whether a check will ask the wallet", async () => {
+  const { wallet, client } = setup();
+  expect(signsForAccess(client, wallet, draft.mint)).toBe(true);
+  await checkAccess(client, wallet, draft.mint);
+  expect(signsForAccess(client, wallet, draft.mint)).toBe(false);
 });

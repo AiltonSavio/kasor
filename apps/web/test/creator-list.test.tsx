@@ -140,6 +140,25 @@ it("shows published pages with their figures, paid and owed without a signature"
   }
 });
 
+it("says it waits on the wallet while the Drafts tab is asking it", async () => {
+  serve([bonk], [frog]);
+  let answer: (signature: Uint8Array) => void = () => {};
+  wallet.signMessage.mockReset().mockReturnValue(new Promise<Uint8Array>((resolve) => (answer = resolve)));
+  const { host, root, render, wait, button } = screen();
+  try {
+    await render();
+    await wait("Published");
+    await act(async () => button("Drafts")?.click());
+    await wait("Approve the request in your wallet to see your drafts.");
+    await act(async () => answer(new Uint8Array(64)));
+    await wait("Not published yet");
+    expect(host.textContent).not.toContain("Approve the request in your wallet");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
 it("signs once when the Drafts tab is chosen, stays usable after a refusal and keeps the drafts through a return", async () => {
   const asked = serve([bonk], [frog]);
   wallet.signMessage

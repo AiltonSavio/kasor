@@ -38,6 +38,7 @@ vi.mock("@/lib/data/community", async (original) => ({
   checkAccess: state.request,
   checkedDesign: () => undefined,
   cachedAccess: () => undefined,
+  signsForAccess: () => true,
 }));
 const ben = "9xBen222222222222222222222222222222222222222";
 const bonk = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
