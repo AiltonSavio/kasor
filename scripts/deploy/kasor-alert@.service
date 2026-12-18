@@ -1,0 +1,11 @@
+[Unit]
+Description=Tell the operator what Kasor %i needs a person for
+
+[Service]
+UMask=0077
+ExecStart=%h/bin/kasor-alert.py %i
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=default.target

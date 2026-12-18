@@ -239,12 +239,12 @@ archive_legacy() {
 
 main() {
   site=${1:-}
-  case "$site" in beta) network=devnet ;; mainnet) network=mainnet ;; *) echo 'usage: server-setup.sh beta|mainnet [--check|--undo|--archive|--logins]' >&2; exit 2 ;; esac
+  case "$site" in beta) network=devnet ;; mainnet) network=mainnet ;; *) echo 'usage: server-setup.sh beta|mainnet [--check|--undo|--archive|--logins|--alerts]' >&2; exit 2 ;; esac
   phase=prerequisites
   base=$HOME/kasor-bootstrap
   stage=$base/$site
   trap state_report EXIT
-  [[ $EUID == 0 && ( $# == 1 || ( $# == 2 && $2 =~ ^--(check|undo|archive|logins)$ ) ) ]]
+  [[ $EUID == 0 && ( $# == 1 || ( $# == 2 && $2 =~ ^--(check|undo|archive|logins|alerts)$ ) ) ]]
   cd "$(dirname "$0")"
   user=kasor-$site
   homes=$(useradd -D | sed -n 's/^HOME=//p')
@@ -288,6 +288,14 @@ main() {
     phase=complete
     return
   fi
+  if [[ ${2:-} == --alerts ]]; then
+    # Installs the alert follower of a finished site from the stage's alert.env, and changes nothing else.
+    phase=alerts
+    [[ -f $stage/verified ]]
+    alerts
+    phase=complete
+    return
+  fi
   if [[ $site == beta && ! -f $stage/imported ]]; then [[ -d $stage/export ]]; fi
   run_plan "${2:-}"
 }
@@ -316,6 +324,14 @@ run_plan() {
       manager is-active --quiet "kasor-$site.service"
       manager is-active --quiet "kasor-backup@$site.timer"
       manager is-active --quiet "kasor-recover@$site.timer"
+      if [[ -f $stage/alert.env ]]; then
+        phase=alerts
+        as_site cmp -s "$home/bin/kasor-alert.py" - < kasor-alert.py
+        as_site cmp -s "$state/alert.env" - < "$stage/alert.env"
+        manager is-active --quiet "kasor-alert@$site.service"
+        # Asks Telegram for the chat with the installed settings: a revoked token or a lost chat fails the check.
+        as_site "$home/bin/kasor-alert.py" "$site" reach
+      fi
     fi
     phase=checked
     return
@@ -365,6 +381,25 @@ authorize() {
     [[ $(cut -d' ' -f2 "$stage/board.pub") != "$(cut -d' ' -f2 "$stage/deploy.pub")" ]]
   fi
   logins | put 600 "$home/.ssh/authorized_keys"
+}
+
+alert_settings() {
+  [[ -s $1 && ! -L $1 && $(grep -c '' "$1") == 2 ]]
+  [[ $(grep -cE '^ALERT_TELEGRAM_TOKEN=[0-9]+:[A-Za-z0-9_-]{35}$' "$1") == 1 ]]
+  [[ $(grep -cE '^ALERT_TELEGRAM_CHAT=-?[0-9]+$' "$1") == 1 ]]
+}
+
+alerts() {
+  alert_settings "$stage/alert.env"
+  put 700 "$home/bin/kasor-alert.py" < kasor-alert.py
+  put 600 "$home/.config/systemd/user/kasor-alert@.service" < kasor-alert@.service
+  # The operator's own message proves the new settings before they replace the ones in use.
+  put 600 "$state/alert.env.new" < "$stage/alert.env"
+  as_site "$home/bin/kasor-alert.py" "$site" test "$state/alert.env.new"
+  as_site mv -Tf "$state/alert.env.new" "$state/alert.env"
+  manager daemon-reload
+  manager enable "kasor-alert@$site.service"
+  manager restart "kasor-alert@$site.service"
 }
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi
