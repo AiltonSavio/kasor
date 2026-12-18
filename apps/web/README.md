@@ -270,6 +270,30 @@ held. A swap that fails, expires or is declined pays nothing (`swapThenRip` in `
 confirmation is lost may have landed, so no payment follows and the Player is told to check their USDC. If the swap lands
 and the Pack payment does not, the USDC stays in the wallet and Rip pays with it.
 
+What a payment is held to, on the token page and in an App's checkout window alike:
+
+- **The Pack and price of the press.** One press of Rip is one payment attempt (`RipAttempt` in
+  `src/lib/checkoutRun/ripAttempt.ts`) that keeps the Pack, its price and the wallet that pressed. The page compares
+  them with a fresh read before the swap, before the wallet is asked and again once it has answered (`guarded`, and
+  the swap's own check): a tab hidden behind a wallet app shows an old list, so what is on screen is not trusted. If
+  the price, the stock or the wallet changed, neither the swap nor the Pack payment it signed is sent, and the buyer is
+  told. Odds and contents are not held (Ailton, 2026-12-17): the page shows them as they are now and no payment is
+  stopped to ask about them. The purchase server's price check is as before.
+- **One swap at a time.** Both surfaces record a swap's signature before sending it, under its checkout
+  (`inputPayment`) and under its wallet (`walletSwap`), so neither a reload nor a second tab or checkout offers another
+  swap until the chain says how the first ended. A swap that failed or was declined
+  ends its attempt: the sheet offers Close, and Rip starts a new one.
+- **USDC already held.** When a fresh balance read covers the price, Rip pays from it: no swap is offered for money the
+  wallet holds, as after a swap whose Pack payment did not follow.
+- **A wallet that never answers.** The checkout's wallet is wrapped by `answering` (`src/lib/wallet/wait.ts`): an approval
+  ends with the wallet's answer or, 20 seconds after the buyer is back on the tab from a phone's wallet app, or three
+  minutes in any case, with "Your wallet did not answer". The page sends only what a wallet hands back, so nothing was
+  sent, and a signature that comes later is dropped. The sheet's own steps are bounded too (`SHEET_WAIT` in
+  `src/lib/tokenPay.ts`): a swap not prepared in 30 seconds paid nothing, and one not confirmed in two minutes reads as
+  unconfirmed, with its record still following the signature that was sent. Each ends on a screen with Close. The
+  reads before a wallet is asked end too (`PREPARE_WAIT`, 30 seconds): a Pack list or balance request that never
+  answers is dropped, and Rip can be pressed again.
+
 Payment fixtures at `/dev/screens/token-pay-<state>` (`loading`, `no-funds`, `short-usdc`, `list`, `refused`,
 `none`, `quoting`, `quote`, `thin`, `approving`, `failed`, `unknown`, `error`), from `test/fixtures/token-pay.ts`.
 
@@ -679,8 +703,10 @@ App registry is optional for personal checkouts. Mainnet's buyback payer is read
 mainnet server opens checkouts once it sets `CHECKOUT_DB_FILE`. Devnet sales end in USDC. No lending pool is needed.
 
 In **Your communities**, choose **Set up a token community** (`/token-pack/preview`). Enter the mint, open Edit page, then choose Packs and publish.
-Use a wallet that can sign messages to save, publish, unpublish or reopen Your communities to see
-visits, buyers, Packs and volume. Choose Colour, Links and Packs offered and review the phone and laptop previews.
+Your communities opens without a signature on its Published tab: the wallet's published pages with their visits,
+buyers, Packs and volume. The wallet signs a message only to save, publish, unpublish, edit or open the **Drafts** tab
+(drafts are private, so the server hands them only to a signature;
+`BASE_URL=<a devnet server with the checkout on> node scripts/check-your-communities.mjs` checks that arrival signs nothing). Choose Colour, Links and Packs offered and review the phone and laptop previews.
 Only one publication per mint is live. Reset restores automatic defaults and preserves the draft and reports. Copy link opens
 `/tokens/<mint>`. Copy button gives a normal link that also attempts a desktop popup.
 No creator has App credentials or authority over a buyer’s wallet.

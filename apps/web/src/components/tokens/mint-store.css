@@ -221,19 +221,21 @@
   }
   .mint-store .tk-stage .carousel {
     /* A tall phone keeps "Odds and value" in sight under Rip; a short one (a browser's bars showing) gives that
-       room to the Pack; the shortest still shows the whole Rip button. */
+       room to the Pack; the shortest still shows the whole Rip button under the two lines of facts. */
     --carousel-h: clamp(
-      250px,
-      max(calc(var(--screen-h) - 383px), min(calc(var(--screen-h) - 332px), 300px)),
+      244px,
+      max(calc(var(--screen-h) - 383px), min(calc(var(--screen-h) - 338px), 300px)),
       470px
     );
   }
   /* A Pack's own screen: the Pack takes the room down to the Rip bar, wider than on a shelf-less desktop column. */
   .mint-pack .pack-stage {
-    /* Until the page measures it, the stage starts where it does under a one-line name with no token bar. */
+    /* Until the page measures it, the stage starts where it does under a one-line name and two lines of facts, with
+       no token bar. The second line of facts takes its room from the gap under the stage, not from the Pack. */
+    --art-gap: 26px;
     --art-room: calc(
       100svh -
-      var(--stage-top, 197px) -
+      var(--stage-top, 219px) -
       var(--action-h, 168px) -
       var(--art-gap) -
       var(--art-peek, 0px)
@@ -362,11 +364,14 @@
   color: var(--ivory);
   text-decoration: none;
 }
-:is(.layout-gallery, .layout-compare, .layout-showcase) .facts-long {
-  display: none;
+.gallery-action .nowrap,
+.compare-row .nowrap {
+  white-space: normal;
+  display: block;
 }
-:is(.layout-gallery, .layout-compare, .layout-showcase) .facts-short {
-  display: inline;
+.gallery-action .facts-dot,
+.compare-row .facts-dot {
+  display: none;
 }
 :is(.layout-gallery, .layout-compare, .layout-showcase) .tk-filters {
   padding: 0;
@@ -433,7 +438,10 @@
 }
 .gallery-action a {
   font-size: 15px;
-  padding-block: 6px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .gallery-action .pack-facts {
   font-size: 13px;
@@ -445,7 +453,7 @@
 }
 .compare-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 28px;
+  grid-template-columns: minmax(0, 1fr) 44px;
   align-items: center;
   padding: 9px 0;
   border-bottom: 1px solid var(--line);
@@ -482,16 +490,11 @@
 .compare-row .pack-facts .info {
   pointer-events: auto;
 }
-.compare-row .pack-facts [aria-hidden="true"] {
-  display: none;
-}
-.compare-row .nowrap {
-  display: block;
-}
 .compare-row a {
   font-size: 26px;
   text-align: center;
   padding-block: 14px;
+  min-width: 44px;
   grid-column: 2;
   grid-row: 1;
 }
@@ -671,11 +674,11 @@
   }
   .layout-compare {
     display: grid;
-    grid-template-columns: 32% 13% 20% 14% 17% 4%;
+    grid-template-columns: 32% 13% 34% 17% 4%;
     align-items: center;
   }
   .layout-compare .tk-filters {
-    grid-column: 1 / 4;
+    grid-column: 1 / 3;
     margin-bottom: 24px;
   }
   .layout-compare .selected-odds {
@@ -750,20 +753,19 @@
     transform: none;
   }
   .compare-row .pack-facts {
-    display: contents;
+    grid-column: 3;
+    align-self: center;
+    margin: 0;
     font-size: 16px;
   }
-  .compare-row .pack-facts .facts-short {
-    display: none;
-  }
   .compare-row a {
-    grid-column: 6;
+    grid-column: 5;
     margin: 0;
     height: auto;
     align-self: center;
   }
   .compare-action {
-    grid-column: 5;
+    grid-column: 4;
     grid-row: 1;
     margin: 0;
   }

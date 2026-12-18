@@ -1,17 +1,22 @@
 import type { Pack } from "../packs";
 import { packTerms } from "../ripAgain";
 
-/** One tap owns the checkout until it hands off to the Card or the buyer closes its result. */
+/**
+ * One tap owns the checkout until it hands off to the Card or the buyer closes its result. It keeps the Pack and price of
+ * the press and the wallet that pressed: nothing else may be paid for by it.
+ */
 export class RipAttempt {
   readonly pack: Pack;
   readonly terms: ReturnType<typeof packTerms>;
   readonly controller = new AbortController();
   private phase: "preparing" | "swap" | "payment" | "result" = "preparing";
   private selected = true;
-  sheet?: { due: bigint; whole: boolean };
+  private sent = false;
+  sheet?: { due: bigint };
 
   constructor(
     pack: Pack,
+    readonly wallet: string,
     readonly number: number,
     private discard: (attempt: RipAttempt) => void,
   ) {
@@ -19,15 +24,18 @@ export class RipAttempt {
     this.terms = packTerms(this.pack);
   }
 
-  select(pack?: Pack) {
-    if (
-      pack?.code === this.pack.code &&
-      pack.price === this.pack.price &&
-      packTerms(pack).inStock === this.terms.inStock
-    )
-      return;
+  /**
+   * Told the Pack on screen and the wallet connected now. Anything but the press's own ends its right to pay, for good;
+   * `changed` says the same Pack is still on screen for the same wallet with other terms. Once its Pack payment is on
+   * its way there is nothing left to end.
+   */
+  select(pack?: Pack, wallet?: string): "changed" | undefined {
+    if (!this.selected || this.sent) return;
+    const same = pack?.code === this.pack.code && wallet === this.wallet;
+    if (same && pack.price === this.pack.price && packTerms(pack).inStock === this.terms.inStock) return;
     this.selected = false;
     if (this.phase === "preparing") this.close();
+    return same ? "changed" : undefined;
   }
 
   get cancelled() {
@@ -46,6 +54,10 @@ export class RipAttempt {
     this.phase = "payment";
     return true;
   }
+  /** The wallet's answer to the Pack payment is being sent: the Pack is bought as pressed, whatever the list shows next. */
+  paid() {
+    this.sent = true;
+  }
   finish() {
     this.phase = "result";
   }
@@ -54,6 +66,28 @@ export class RipAttempt {
     if (this.phase === "preparing") this.controller.abort();
     this.discard(this);
   }
+}
+
+/**
+ * What a Pack payment asks around its wallet approval. `before` throws unless the Pack may still be asked for; `after`
+ * throws unless the wallet's answer may still be sent.
+ */
+export type PayGuard = { before: () => Promise<void>; after: () => Promise<void> };
+
+/** The wallet asked only once the guard lets it, and whose answer is dropped when the guard no longer wants it. */
+export function guarded<W extends { signTransaction: (transaction: Uint8Array) => Promise<Uint8Array> }>(
+  wallet: W,
+  guard: PayGuard,
+): W {
+  return {
+    ...wallet,
+    async signTransaction(transaction: Uint8Array) {
+      await guard.before();
+      const signed = await wallet.signTransaction(transaction);
+      await guard.after();
+      return signed;
+    },
+  };
 }
 
 export function ripPayments() {
@@ -72,9 +106,9 @@ export function ripPayments() {
         listeners.delete(listener);
       };
     },
-    start(pack: Pack) {
+    start(pack: Pack, wallet: string) {
       if (current) return;
-      const attempt = new RipAttempt(pack, ++number, (closed) => {
+      const attempt = new RipAttempt(pack, wallet, ++number, (closed) => {
         if (current === closed) publish();
       });
       publish(attempt);

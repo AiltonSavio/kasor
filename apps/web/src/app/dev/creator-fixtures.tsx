@@ -40,25 +40,31 @@ const SAVED: SavedPage[] = [
   },
   { id: "f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3", title: "Moonfrog", mint: FROG, live: false },
 ];
-/** Ben's wallet, connected, over a cache of its own; with `listed`, the pages it already signed for and each token's logo. */
+/**
+ * Ben's wallet, connected, over a cache of its own; with `listed`, the pages it already signed for and each token's
+ * logo. `unsigned` is the arrival, before it signed for its drafts; `declined` is after it refused to.
+ */
 export function Connected({
   listed,
   children,
   one = false,
   declined = false,
+  unsigned = false,
 }: {
   listed: boolean;
   children: ReactNode;
   one?: boolean;
   declined?: boolean;
+  unsigned?: boolean;
 }) {
   const context = useWallet();
   const [client] = useState(() => {
     const cache = newDataClient();
-    if (!declined) cache.setQueryData(pageListKey(BEN), { pages: [] });
+    if (!declined && !unsigned) cache.setQueryData(pageListKey(BEN), { pages: [] });
+    else cache.setQueryData(publishedListKey(BEN), { pages: [] });
     if (listed) {
       cache.setQueryData(packListRead().queryKey, home.packs as Pack[]);
-      const pages = SAVED.slice(0, one || declined ? 1 : 2).map((row) => ({
+      const pages = SAVED.slice(0, one || declined || unsigned ? 1 : 2).map((row) => ({
         ...row,
         owned: {
           id: row.id,
@@ -80,7 +86,7 @@ export function Connected({
           .getQueryCache()
           .build(cache, { queryKey: pageListKey(BEN) })
           .setState({ status: "error", error: new Error("Declined") });
-      } else cache.setQueryData(pageListKey(BEN), { pages });
+      } else if (!unsigned) cache.setQueryData(pageListKey(BEN), { pages });
       cache.setQueryData(appearanceRead(BONK).queryKey, {
         name: "Bonk",
         symbol: "bonk",
@@ -212,16 +218,21 @@ export function PagesFixture({
   empty,
   one,
   declined,
+  unsigned,
+  drafts,
 }: {
   empty: boolean;
   one?: boolean;
   declined?: boolean;
+  unsigned?: boolean;
+  /** Open on the Drafts tab. */
+  drafts?: boolean;
 }) {
   return (
-    <Connected listed={!empty} one={one} declined={declined}>
+    <Connected listed={!empty} one={one} declined={declined} unsigned={unsigned}>
       <main className="page token-studio">
         <SiteHeader />
-        <MyPages fixture open={() => {}} />
+        <MyPages fixture startOn={drafts || declined ? "drafts" : undefined} open={() => {}} />
       </main>
     </Connected>
   );

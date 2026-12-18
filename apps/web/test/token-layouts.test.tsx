@@ -87,9 +87,10 @@ it.each(layouts)("orders %s, shares facts, checkout and detail links", async (la
     packs[0].code,
   ]);
   expect(host.querySelector(".pack-facts")?.textContent).toContain("Top pull");
-  expect(host.querySelector(".pack-facts")?.textContent).toContain("$25 to $50");
+  expect(host.querySelector(".pack-facts")?.textContent).toContain("Sell any Card back instantly");
+  expect(host.querySelector(".odds-value")?.textContent).toBe("$25 to $50");
   expect(host.querySelector(".pack-facts")?.textContent).toContain("$5,000");
-  expect(host.querySelector(".odds-pct")?.textContent).toBe("75%");
+  expect(host.querySelector(".odds-share")?.textContent).toBe("75% of Packs");
   expect(host.querySelector(".rip")?.textContent).toContain("$50");
   await act(async () => host.querySelector<HTMLButtonElement>(".rip")?.click());
   expect(rip).toHaveBeenCalledTimes(1);
@@ -198,7 +199,7 @@ async function openOffers(layout: "Gallery" | "Compare") {
 function odds() {
   return [
     host.querySelector(".selected-odds h3")?.textContent,
-    host.querySelector(".odds-range")?.textContent,
+    host.querySelector(".odds-value")?.textContent,
   ];
 }
 

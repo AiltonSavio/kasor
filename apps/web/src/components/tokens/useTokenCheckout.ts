@@ -72,62 +72,59 @@ export function useTokenCheckout({
     ...checkoutInputRead(id),
     enabled: swapsLive && !!id && session?.state === "opened",
   });
-  // Each Gallery button uses the same run and payment attempt. Only the selected Pack syncs.
-  const actionFor = (code: string) =>
-    run.shelf(
-      {
-        mint: requestedMint,
-        code,
-        community: community && {
-          page: community.page.id,
-          revision: community.page.revision,
-          source: community.source,
-        },
-        wallet: wallet?.address,
-        balance,
-        balanceFailed,
-        starterOnItsWay,
-        starterRefusal,
-        packs: packList.packs,
-        failed: packList.failed,
-        hydrated,
-        heldElsewhere,
-        input: input.data,
-        inputFailed: input.isError,
-        loading: read.isFetching && !read.isFetchedAfterMount,
-        error: read.failureReason ?? read.error,
+  const shelf = run.shelf(
+    {
+      mint: requestedMint,
+      code: requestedCode,
+      community: community && {
+        page: community.page.id,
+        revision: community.page.revision,
+        source: community.source,
       },
-      {
-        ...paymentPorts(data, checkedWallet),
-        payments,
-        connect: openConnect,
-        requireWallet,
-        /** Puts the opened checkout in the address, so a reload resumes the same Purchase. */
-        resumeAt: place.resumeAt,
-        drop: place.drop,
-        resume: place.resume,
-        show(due, whole) {
-          const attempt = payments.current();
-          if (attempt) attempt.sheet = { due, whole };
-        },
-        begin(pack, s, stage) {
-          const rip = ripper.begin(pack, {
-            ...place.art,
-            stage,
-            session: s.id,
-            destination: s.destination ?? undefined,
-            walletName: wallet?.name,
-            stayOnPage: false,
-            ...(!stage && { from: place.from() }),
-          });
-          return {
-            ...rip,
-            deliver: (reveal) => rip.deliver(reveal, () => place.land(s.id, reveal.card.address)),
-          };
-        },
+      wallet: wallet?.address,
+      balance,
+      balanceFailed,
+      starterOnItsWay,
+      starterRefusal,
+      packs: packList.packs,
+      failed: packList.failed,
+      hydrated,
+      heldElsewhere,
+      input: input.data,
+      inputFailed: input.isError,
+      loading: read.isFetching && !read.isFetchedAfterMount,
+      error: read.failureReason ?? read.error,
+    },
+    {
+      ...paymentPorts(data, checkedWallet),
+      payments,
+      connect: openConnect,
+      requireWallet,
+      /** Puts the opened checkout in the address, so a reload resumes the same Purchase. */
+      resumeAt: place.resumeAt,
+      drop: place.drop,
+      resume: place.resume,
+      show(due) {
+        const attempt = payments.current();
+        if (attempt) attempt.sheet = { due };
       },
-    );
-  const shelf = actionFor(requestedCode);
+      begin(pack, s, stage) {
+        const rip = ripper.begin(pack, {
+          ...place.art,
+          stage,
+          session: s.id,
+          destination: s.destination ?? undefined,
+          walletName: wallet?.name,
+          stayOnPage: false,
+          ...(!stage && { from: place.from() }),
+        });
+        return {
+          ...rip,
+          deliver: (reveal) => rip.deliver(reveal, () => place.land(s.id, reveal.card.address)),
+        };
+      },
+    },
+  );
   const identity = useQuery({ ...mintIdentityRead(shelf.mint), enabled: false }).data;
   const attempt = payments.current();
   const tokenPaySheet = attempt?.sheet
@@ -158,7 +155,6 @@ export function useTokenCheckout({
       refund: session.stuck.kind === "refunded",
     },
     pending: shelf.pending || !!attempt,
-    buttonFor: (code: string) => actionFor(code).ripButton,
     rip: shelf.rip,
     ripButton: shelf.ripButton,
     tokenPaySheet,

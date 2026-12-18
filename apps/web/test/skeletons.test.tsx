@@ -112,7 +112,7 @@ describe("a skeleton is drawn in the loaded screen's own boxes, so nothing moves
     ]) {
       expect(c).toContain(name);
     }
-    for (const name of ["rip", "inside-line", "odds-tile", "odds-pct"]) {
+    for (const name of ["rip", "inside-line", "odds-tile", "odds-value", "odds-share"]) {
       expect(c).toContain(name);
     }
     for (const name of ["pack-tabs", "tabs", "card-grid", "grid-slab"]) {

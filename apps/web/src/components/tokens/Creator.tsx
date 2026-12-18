@@ -11,6 +11,7 @@ import {
   clearPublishedDraft,
   creatorRequest,
   localDrafts,
+  type PageList,
   type SavedPage,
   type signedAction,
   useCreatorLists,
@@ -59,37 +60,88 @@ export function useCreator() {
   return { busy, run, wallet, message, setMessage, current };
 }
 
+const TABS = [
+  { key: "published", label: "Published" },
+  { key: "drafts", label: "Drafts" },
+] as const;
+type Tab = (typeof TABS)[number]["key"];
+
+/**
+ * Published pages are public, so that tab opens without the wallet. Drafts are private: choosing the Drafts tab is what
+ * asks the wallet to sign.
+ */
 export function MyPages({
   open,
   fixture = false,
+  startOn,
 }: {
   children?: ReactNode;
   fixture?: boolean;
+  startOn?: Tab;
   open: (page: Owned, access: Access) => void;
 }) {
   const { busy, run, wallet, message, setMessage, current } = useCreator();
   const client = useQueryClient();
   const [checking, setChecking] = useState(false);
   const list = useCreatorLists(wallet, fixture);
-  const loading = !list.held && !list.failed;
   const origin = fixture || typeof window === "undefined" ? "https://kasor.app" : window.location.origin;
   const host = new URL(origin).host;
-  const local = list.held && wallet ? localDrafts(wallet.address) : [];
-  const pages: SavedPage[] = [
-    ...list.pages,
+  const local = wallet ? localDrafts(wallet.address) : [];
+  const published = list.pages.filter((p) => p.live);
+  const drafts: SavedPage[] = [
+    ...list.pages.filter((p) => !p.live),
     ...local.map((p) => ({ owned: p, id: p.id, mint: p.draft.mint, title: p.draft.title, live: false })),
   ];
+  const [picked, setPicked] = useState(startOn);
+  const tab: Tab = picked ?? (list.held && !published.length && drafts.length ? "drafts" : "published");
+  const pages = tab === "drafts" ? drafts : published;
+  function choose(next: Tab, focus = false) {
+    setPicked(next);
+    if (focus) document.getElementById(`pages-tab-${next}`)?.focus();
+    if (next === "drafts" && !list.held && !list.asking) void list.showDrafts();
+  }
   const [retry, setRetry] = useState<SavedPage>();
+  const empty = tab === "published" ? list.read && !published.length : list.held && !drafts.length;
+  const loading = tab === "drafts" ? list.asking : !list.read && !list.publicError;
+  async function edit(row: SavedPage, again: boolean) {
+    if (!wallet) return;
+    setChecking(true);
+    setRetry(undefined);
+    setMessage("");
+    try {
+      const page =
+        local.find((p) => p.id === row.id) ??
+        row.owned ??
+        (await creatorRequest<PageList>(client, wallet, { action: "list", includeDrafts: true })).pages.find(
+          (p) => p.id === row.id,
+        )?.owned;
+      if (current.current !== wallet) return;
+      if (!page) {
+        setMessage("This design is unavailable.");
+        return;
+      }
+      const result = await checkAccess(client, wallet, row.mint, again);
+      if (current.current !== wallet) return;
+      if (result === "approved") open(page, result);
+      else if (result === "failed") {
+        setMessage("Couldn't check access");
+        setRetry(row);
+      } else setMessage(accessWords(result));
+    } catch {
+      if (current.current === wallet) setMessage("Couldn't open this for editing. Tap Edit to try again.");
+    } finally {
+      setChecking(false);
+    }
+  }
   function act(row: SavedPage, publish: boolean, again = false) {
     if (!wallet) return;
     const cached = local.find((p) => p.id === row.id);
-
-    const page = cached ?? row.owned;
-    if (!page) {
-      setMessage("This design is unavailable.");
-      return;
-    }
     if (publish) {
+      const page = cached ?? row.owned;
+      if (!page) {
+        setMessage("This design is unavailable.");
+        return;
+      }
       void run(
         {
           action: "publish",
@@ -102,27 +154,13 @@ export function MyPages({
           setMessage("Published");
         },
       );
-    } else {
-      setChecking(true);
-      setRetry(undefined);
-      setMessage("");
-      void checkAccess(client, wallet, row.mint, again)
-        .then((result) => {
-          if (current.current !== wallet) return;
-          if (result === "approved") open(page, result);
-          else if (result === "failed") {
-            setMessage("Couldn't check access");
-            setRetry(row);
-          } else setMessage(accessWords(result));
-        })
-        .finally(() => setChecking(false));
-    }
+    } else void edit(row, again);
   }
   return (
     <section className="my-pages">
       <div className="tokens-title">
         <h1 className="screen-title">Your communities</h1>
-        {(!list.held || pages.length > 0) && (
+        {!empty && (
           <Button className="page-options" size="small" href="/token-pack/preview">
             <span aria-hidden="true">+</span> Set up a token community
           </Button>
@@ -139,44 +177,86 @@ export function MyPages({
             .join(" ")}
         </p>
       )}
-      {list.publicError && <p role="status">Couldn't load published tokens.</p>}
-      {list.failed && (
-        <p className="draft-signin">
-          Sign in your wallet to see drafts.{" "}
-          <Button variant="quiet" size="text" onClick={() => void list.retry()}>
-            Try again
-          </Button>
-        </p>
-      )}
-      {(pages.length > 0 || loading) && (
-        <ul>
-          {pages.map((page) => (
-            <TokenCard
-              key={page.id}
-              page={page}
-              host={host}
-              origin={origin}
-              fixture={fixture}
-              busy={busy || checking}
-              act={act}
-            />
-          ))}
-          {loading && (
-            <li className="token-card draft-skeleton">
-              <span className="visually-hidden">Loading drafts…</span>
-            </li>
-          )}
-        </ul>
-      )}
-      {list.held && !pages.length && (
-        <div className="tokens-empty">
-          <div className="tokens-empty-stage" aria-hidden="true" />
-          <h2>You haven't set up a token community yet</h2>
-          <Button variant="primary" size="compact" href="/token-pack/preview" className="tokens-empty-action">
-            Set up a token community
-          </Button>
-        </div>
-      )}
+      <div className="tabs" role="tablist" aria-label="Your communities">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            id={`pages-tab-${t.key}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            aria-controls="pages-panel"
+            tabIndex={tab === t.key ? 0 : -1}
+            className={tab === t.key ? "tab on" : "tab"}
+            onClick={() => choose(t.key)}
+            onKeyDown={(e) => {
+              if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+              e.preventDefault();
+              choose(tab === "drafts" ? "published" : "drafts", true);
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div id="pages-panel" role="tabpanel" aria-labelledby={`pages-tab-${tab}`}>
+        {tab === "published" && list.publicError && (
+          <p role="status">
+            Couldn't load published tokens.{" "}
+            <Button variant="quiet" size="text" onClick={() => void list.readAgain()}>
+              Try again
+            </Button>
+          </p>
+        )}
+        {tab === "drafts" && list.failed && (
+          <p className="draft-signin" role="status">
+            Couldn't show your drafts.{" "}
+            <Button variant="quiet" size="text" onClick={() => void list.showDrafts()}>
+              Try again
+            </Button>
+          </p>
+        )}
+        {(pages.length > 0 || loading) && (
+          <ul>
+            {pages.map((page) => (
+              <TokenCard
+                key={page.id}
+                page={page}
+                host={host}
+                origin={origin}
+                fixture={fixture}
+                busy={busy || checking}
+                act={act}
+              />
+            ))}
+            {loading && (
+              <li className="token-card draft-skeleton">
+                <span className="visually-hidden">
+                  {tab === "drafts" ? "Loading drafts…" : "Loading your communities…"}
+                </span>
+              </li>
+            )}
+          </ul>
+        )}
+        {empty && (
+          <div className="tokens-empty">
+            <div className="tokens-empty-stage" aria-hidden="true" />
+            <h2>
+              {tab === "drafts"
+                ? "You have no drafts"
+                : `You haven't ${list.held && !drafts.length ? "set up" : "published"} a token community yet`}
+            </h2>
+            <Button
+              variant="primary"
+              size="compact"
+              href="/token-pack/preview"
+              className="tokens-empty-action"
+            >
+              Set up a token community
+            </Button>
+          </div>
+        )}
+      </div>
       {message && <p role="status">{message}</p>}
       {retry && (
         <Button size="small" onClick={() => act(retry, false, true)}>
@@ -252,7 +332,7 @@ function TokenCard({
       </div>
       <div className="page-actions">
         {live && <CopyButton text={origin + href} label="Copy link" />}
-        <Button size="compact" disabled={busy || !owned} onClick={() => act(page, false)}>
+        <Button size="compact" disabled={busy || (!owned && !live)} onClick={() => act(page, false)}>
           Edit
         </Button>
         {!live && (

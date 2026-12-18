@@ -3,14 +3,8 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  type ReactNode,
-  startTransition,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { type ReactNode, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { shortAddress } from "@/lib/accountMenu";
 import { tokenPageTitle } from "@/lib/brand";
 import { hexToRgb } from "@/lib/carousel";
@@ -352,7 +346,12 @@ function Shelf({
   const params = useSearchParams();
   const router = useRouter();
   const entrance = parseEntrance(params.get("entrance"));
-  const selected = params.get("pack") ?? undefined;
+  // Gallery can select and press in the same event. Bridge only the selection until
+  // Next commits replaceState. A new address always takes precedence.
+  const [choice, setChoice] = useState<{ from: string; code: string }>();
+  const query = params.toString();
+  if (choice && choice.from !== query) setChoice(undefined);
+  const selected = (choice?.from === query ? choice.code : params.get("pack")) ?? undefined;
   const missing = selected && !packs.some((pack) => pack.code === selected);
   const details = params.get("details") === "1" && !missing;
   const shelf = useShelf(packs, selected, details);
@@ -383,24 +382,6 @@ function Shelf({
     mintPath(mint, code, { entrance, source, session: session ?? undefined, details: showDetails });
   const choose = (code?: string) => window.history.replaceState(null, "", path(code));
   const open = (code: string) => path(code, null, true);
-  // Commit the URL selection before starting payment. Otherwise the previous Pack's
-  // selection check can cancel a Gallery tap as soon as the attempt starts.
-  const [tap, setTap] = useState<{ code: string; price: number; page?: Published }>();
-  const handled = useRef<typeof tap>(undefined);
-  useLayoutEffect(() => {
-    if (!tap || handled.current === tap) return;
-    handled.current = tap;
-    if (
-      !details &&
-      tap.page === page &&
-      selected === tap.code &&
-      pack?.code === selected &&
-      pack.price === tap.price &&
-      !checkout.pending &&
-      !checkout.ripButton.disabled
-    )
-      void checkout.rip();
-  });
   const stuck = checkout.stuck;
   const rip = (
     <>
@@ -470,13 +451,11 @@ function Shelf({
           <TokenShelf
             key={`${page?.id}.${page?.revision}`}
             layout={pageLayout(page?.draft.layout)}
-            checkout={checkout}
-            ripFromGrid={(item) =>
-              startTransition(() => {
-                choose(item.code);
-                setTap({ code: item.code, price: item.price, page });
-              })
-            }
+            busy={checkout.pending}
+            selectNow={(code) => {
+              flushSync(() => setChoice({ from: query, code }));
+              choose(code);
+            }}
             shelf={shelf}
             seal={seal}
             choose={choose}
@@ -533,8 +512,8 @@ export function StudioPage({ token, page, packs }: { token: TokenNames; page: Pu
 
 type ShelfProps = {
   layout: Layout;
-  checkout?: ReturnType<typeof useTokenCheckout>;
-  ripFromGrid?: (item: Pack) => void;
+  busy?: boolean;
+  selectNow?: (code: string) => void;
   shelf: ReturnType<typeof useShelf>;
   choose: (code?: string) => void;
   seal: ReturnType<typeof tokenSeal>;
@@ -628,7 +607,7 @@ function DefaultLayout({
 function PackOffer({ pack, rip }: { pack: Pack; rip: ReactNode }) {
   return (
     <>
-      <PackFacts pack={pack} />
+      <PackFacts pack={pack} sellBack />
       {rip}
     </>
   );
@@ -679,16 +658,7 @@ function SelectedOdds({ pack, shown }: { pack: Pack; shown: Pack[] }) {
   );
 }
 
-function Gallery({
-  shelf: { shown, pack },
-  seal,
-  choose,
-  open,
-  rip,
-  checkout,
-  ripFromGrid,
-  filters,
-}: LayoutProps) {
+function Gallery({ shelf: { shown, pack }, seal, choose, open, rip, busy, selectNow, filters }: LayoutProps) {
   return (
     <section className="layout-gallery">
       <h2 className="layout-heading">Choose a Pack</h2>
@@ -696,7 +666,6 @@ function Gallery({
       <div className="gallery-grid">
         {shown.map((item) => {
           const active = pack === item;
-          const action = active ? undefined : checkout?.buttonFor(item.code);
           return (
             <article key={item.code} data-choice={item.code}>
               <Button
@@ -711,7 +680,7 @@ function Gallery({
                 <span>{choiceName(item, shown)}</span>
                 <strong>{formatPrice(item.price)}</strong>
               </Button>
-              <div className="gallery-action">
+              <div className="gallery-action" data-selected-price={active ? item.price : undefined}>
                 <Link
                   prefetch={false}
                   href={open(item.code)}
@@ -719,18 +688,26 @@ function Gallery({
                 >
                   See inside ›
                 </Link>
-                <PackFacts pack={item} />
+                <PackFacts pack={item} sellBack />
                 {active ? (
                   rip
                 ) : (
                   <Button
                     variant="primary"
                     sweep
-                    disabled={!action || checkout?.pending || action.disabled}
+                    disabled={!selectNow || busy}
                     className="rip"
-                    onClick={() => ripFromGrid?.(item)}
+                    onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
+                      // Only the selected tile contains the shelf's real Rip button.
+                      // Let that button own disabled state and every payment decision.
+                      const tile = event.currentTarget.closest("article");
+                      selectNow?.(item.code);
+                      tile
+                        ?.querySelector<HTMLButtonElement>(`[data-selected-price="${item.price}"] button.rip`)
+                        ?.click();
+                    }}
                   >
-                    {action?.label ?? `Rip · ${formatPrice(item.price)}`}
+                    Rip · {formatPrice(item.price)}
                   </Button>
                 )}
               </div>
@@ -755,8 +732,7 @@ function Compare({ shelf: { shown, pack }, seal, choose, open, rip, filters }: L
       <div className="compare-head" aria-hidden="true">
         <span>Pack</span>
         <span>Price</span>
-        <span>Common pull</span>
-        <span>Top pull</span>
+        <span>Top pull and sale</span>
       </div>
       {shown.map((item) => {
         const active = item === pack;
@@ -779,7 +755,7 @@ function Compare({ shelf: { shown, pack }, seal, choose, open, rip, filters }: L
                 {choiceName(item, shown)}
                 <strong>{formatPrice(item.price)}</strong>
               </Button>
-              <PackFacts pack={item} />
+              <PackFacts pack={item} sellBack />
               <Link
                 aria-label={`See what's inside ${item.name} ${formatPrice(item.price)}`}
                 prefetch={false}
@@ -853,7 +829,7 @@ function PackScreen({
   return (
     <PackScreenShell back={back} mark={mark}>
       <h2 className="pack-title">{pack.name}</h2>
-      <PackFacts pack={pack} />
+      <PackFacts pack={pack} sellBack />
       {art}
       <PackTabs key={pack.code} pack={pack} />
       <PinnedBar className="rip-bar">{rip}</PinnedBar>

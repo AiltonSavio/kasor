@@ -173,8 +173,27 @@
   min-height: 48px;
   padding-inline: 6px;
 }
-.my-pages:has(> .tokens-empty) .tokens-title {
+.my-pages .tabs {
+  margin-bottom: 22px;
+}
+.my-pages .tab {
+  min-height: 44px;
+}
+/* The empty stage sits in the middle of what the first screen leaves under the title and the tabs. */
+.my-pages:has(.tokens-empty) {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(var(--screen-h) - 96px);
   margin-bottom: 0;
+  padding-bottom: 24px;
+}
+.my-pages:has(.tokens-empty) .tabs {
+  margin-bottom: 0;
+}
+#pages-panel:has(.tokens-empty) {
+  flex: 1;
+  display: grid;
+  align-content: center;
 }
 .tokens-empty {
   display: grid;
@@ -184,7 +203,7 @@
 }
 .tokens-empty-stage {
   max-width: calc(100% + var(--gutter));
-  height: clamp(210px, calc(var(--screen-h) - 290px), 456px);
+  height: clamp(190px, calc(var(--screen-h) - 440px), 456px);
   aspect-ratio: 1122 / 1402;
   background: url("/vault/empty-token.webp") center / cover no-repeat;
   mask-image:
@@ -204,9 +223,7 @@
 }
 @media (min-width: 900px) {
   .tokens-empty-stage {
-    width: min(100%, 412px);
-    height: clamp(300px, calc(var(--screen-h) - 414px), 514px);
-    margin-top: -64px;
+    height: clamp(260px, calc(var(--screen-h) - 520px), 514px);
   }
   .tokens-empty h2 {
     margin-bottom: 30px;

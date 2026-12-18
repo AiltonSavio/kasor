@@ -174,12 +174,24 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (name === "held" && hidden.includes("borrow")) notFound();
   const lending = !hidden.includes("borrow");
   if (isRibbonFixture(name)) return <RibbonFixture name={name} />;
-  if (["your-pages", "your-pages-one", "your-pages-empty", "your-pages-declined"].includes(name))
+  if (
+    [
+      "your-pages",
+      "your-pages-one",
+      "your-pages-empty",
+      "your-pages-declined",
+      "your-pages-drafts",
+      "your-pages-no-drafts",
+      "your-pages-new",
+    ].includes(name)
+  )
     return (
       <PagesFixture
         declined={name === "your-pages-declined"}
+        unsigned={name === "your-pages-new"}
+        drafts={name === "your-pages-drafts" || name === "your-pages-no-drafts"}
         one={name === "your-pages-one"}
-        empty={name === "your-pages-empty"}
+        empty={name === "your-pages-empty" || name === "your-pages-new" || name === "your-pages-no-drafts"}
       />
     );
   if (

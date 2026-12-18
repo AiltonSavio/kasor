@@ -18,6 +18,21 @@ function PackSlot({ neighbour }: { neighbour?: boolean }) {
   );
 }
 
+/** The token page's facts line while it waits: the top pull, then the sale, which a phone puts on a line of its own. */
+function FactsSkeleton() {
+  return (
+    <p className="pack-facts">
+      <SkLine width="9.5em" />
+      <span className="facts-dot" aria-hidden="true">
+        {" · "}
+      </span>
+      <span className="facts-sale">
+        <SkLine width="12.5em" />
+      </span>
+    </p>
+  );
+}
+
 function OddsSkeleton() {
   return (
     <div className="inside">
@@ -31,10 +46,10 @@ function OddsSkeleton() {
             <span className="odds-name">
               <SkLine width="5em" />
             </span>
-            <span className="odds-pct">
-              <SkLine width="2em" />
+            <span className="odds-value">
+              <SkLine width="5em" />
             </span>
-            <span className="odds-range">
+            <span className="odds-share">
               <SkLine width="6em" />
             </span>
           </li>
@@ -94,9 +109,7 @@ export function TokenPacksSkeleton({
           <h2 className="pack-title">
             <SkLine width="5em" />
           </h2>
-          <p className="pack-facts">
-            <SkLine width="18.5em" />
-          </p>
+          <FactsSkeleton />
           <VaultStage className="pack-stage" spotlight={false}>
             <div className="pack-page-art">
               <Skeleton className="sk-pack" />
@@ -133,9 +146,7 @@ export function TokenPacksSkeleton({
             <h2 className="pack-title">
               <SkLine width="5em" />
             </h2>
-            <p className="pack-facts">
-              <SkLine width="18.5em" />
-            </p>
+            <FactsSkeleton />
             <RipButtonSkeleton />
           </div>
           <OddsSkeleton />

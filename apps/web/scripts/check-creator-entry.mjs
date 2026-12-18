@@ -110,9 +110,15 @@ try {
         }
       }
     }
-    for (const state of ["your-pages", "your-pages-one", "your-pages-empty", "your-pages-declined"]) {
+    for (const state of [
+      "your-pages",
+      "your-pages-one",
+      "your-pages-drafts",
+      "your-pages-empty",
+      "your-pages-declined",
+    ]) {
       await tab.send("Page.navigate", { url: `${base}/dev/screens/${state}` });
-      const count = state === "your-pages" ? 2 : state === "your-pages-empty" ? 0 : 1;
+      const count = state === "your-pages-empty" || state === "your-pages-declined" ? 0 : 1;
       assert(
         await tab.waitFor(
           `location.pathname.endsWith("/${state}")&&!!document.querySelector(".my-pages")&&document.querySelectorAll(".my-pages li").length===${count}`,
@@ -124,7 +130,7 @@ try {
         ),
         `${state}: the header names Your communities`,
       );
-      assert(await tab.js('document.querySelectorAll(".tabbar-item").length===3'), `${state}: three tabs`);
+      assert(await tab.js('document.querySelectorAll(".tabbar-item").length===4'), `${state}: four tabs`);
       assert(
         await tab.js(
           'document.querySelector(".my-pages h1").textContent==="Your communities"&&document.querySelector(".my-pages a[href*=preview]").textContent.endsWith("Set up a token community")&&!/Load my tokens|\\bpages?\\b/i.test(document.querySelector(".my-pages").innerText)',
@@ -141,7 +147,7 @@ try {
       }
       if (state === "your-pages-declined") {
         assert(
-          await tab.js(`document.querySelector(".draft-signin")?.innerText.includes("Sign in your wallet to see drafts.") &&
+          await tab.js(`document.querySelector(".draft-signin")?.innerText.includes("Couldn't show your drafts.") &&
           document.querySelector(".draft-signin button.text")?.textContent==="Try again" &&
           !document.querySelector(".my-pages button.primary,.draft-note,.draft-skeleton")`),
         );
@@ -149,7 +155,7 @@ try {
       if (count) {
         assert.deepEqual(
           await tab.js('[...document.querySelectorAll(".page-stats dd")].map(n=>n.textContent)'),
-          ["128", "9", "14", "$350.00", "$3.50"],
+          state === "your-pages-drafts" ? [] : ["128", "9", "14", "$350.00", "$3.50"],
         );
         assert(
           await tab.js(
@@ -170,19 +176,20 @@ try {
           return fits&&(second?(innerWidth>960?second.left>first.right:second.top>first.bottom):first.width>=document.querySelector(".my-pages ul").clientWidth-1);
         })()`),
         );
-        if (count === 2)
+        if (state === "your-pages-drafts")
           assert(
             await tab.js(
               'document.querySelector(".draft-note").textContent==="Not published yet"&&!document.querySelector(".token-card[data-live=false] .page-stats")&&!!document.querySelector(".token-card[data-live=false] .btn.primary")',
             ),
           );
-        assert(
-          await tab.js(
-            `document.querySelector('.my-pages a[href^="https://kasor.app/tokens/"]')?.textContent==='kasor.app/tokens/DezX…B263'`,
-          ),
-        );
+        else
+          assert(
+            await tab.js(
+              `document.querySelector('.my-pages a[href^="https://kasor.app/tokens/"]')?.textContent==='kasor.app/tokens/DezX…B263'`,
+            ),
+          );
         assert.equal(await tab.js('document.querySelectorAll(".page-actions button").length'), count * 2);
-      } else {
+      } else if (state === "your-pages-empty") {
         assert(
           await tab.js(
             '!!document.querySelector(".tokens-empty .btn.primary")&&!document.querySelector(".page-options")',
