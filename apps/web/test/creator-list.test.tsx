@@ -39,6 +39,13 @@ const bonk: SavedPage = {
 };
 const frog: SavedPage = { id: "b", title: "", live: false, mint: "Frog", owned: owned("b", "Frog", false) };
 
+/** What the server answers, with no signature, when asked whether Ben may edit a mint. */
+let access: { verified: boolean; design?: Owned; refusal?: { reason: string; words: string } };
+beforeEach(() => {
+  access = { verified: true };
+});
+const live: SavedPage = { ...bonk, published: owned("a", "Bonk", true) };
+
 /** Ben's pages on a server that hands drafts only to a signature; `asked` is every signed action it was sent. */
 function serve(published: SavedPage[], drafts: SavedPage[] = [], money?: { paid: string; owed: string }) {
   const asked: { action: string }[] = [];
@@ -46,7 +53,7 @@ function serve(published: SavedPage[], drafts: SavedPage[] = [], money?: { paid:
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       if (url.includes("?publishedBy=ben")) return Response.json({ pages: published, ...money });
-      if (url.includes("?wallet=ben")) return Response.json({ verified: true });
+      if (url.includes("?wallet=ben")) return Response.json(access);
       const ask = JSON.parse(String(init?.body));
       const input = JSON.parse(ask.payload);
       if (ask.signature) {
@@ -183,8 +190,47 @@ it("signs once when the Drafts tab is chosen, stays usable after a refusal and k
   }
 });
 
-it("signs once when Edit is the first thing the owner asks of a published page", async () => {
-  const asked = serve([bonk], [frog]);
+it("opens a published page for Edit without a signature", async () => {
+  const asked = serve([live], [frog]);
+  access = { verified: true, design: owned("a", "Bonk", true) };
+  const open = vi.fn();
+  const { root, render, wait, button } = screen(open);
+  try {
+    await render();
+    await wait("Published");
+    await act(async () => button("Edit")?.click());
+    await vi.waitFor(() => expect(open).toHaveBeenCalledWith(owned("a", "Bonk", true), "approved"));
+    expect(wallet.signMessage).not.toHaveBeenCalled();
+    expect(asked).toEqual([]);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("says why Edit is refused without asking the wallet", async () => {
+  const asked = serve([live]);
+  access = {
+    verified: false,
+    refusal: { reason: "not-controller", words: "This wallet doesn't own this token." },
+  };
+  const open = vi.fn();
+  const { root, render, wait, button } = screen(open);
+  try {
+    await render();
+    await wait("Published");
+    await act(async () => button("Edit")?.click());
+    await wait("This wallet doesn't own this token.");
+    expect(open).not.toHaveBeenCalled();
+    expect(wallet.signMessage).not.toHaveBeenCalled();
+    expect(asked).toEqual([]);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("signs once for Edit when the page holds saved changes it has not published", async () => {
+  const asked = serve([live], [frog]);
+  access = { verified: true, design: { ...owned("a", "Bonk", true), revision: 2 } };
   wallet.signMessage.mockReset().mockResolvedValue(new Uint8Array(64));
   const open = vi.fn();
   const { host, root, render, wait, button } = screen(open);

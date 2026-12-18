@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { newDataClient } from "@/lib/data/client";
-import { checkAccess, creatorRequest, pageListKey } from "@/lib/data/community";
+import { checkAccess, creatorRequest, pageListKey, publishedAccess } from "@/lib/data/community";
 import { setup } from "./helpers/creatorClient";
 import { address, ana, ben, draft } from "./helpers/tokenCreator";
 
@@ -99,4 +99,21 @@ it("updates a held list after Save and Publish, then rechecks ownership for Edit
   expect(await list()).toMatchObject({ pages: [{ live: true, owned: live }] });
   expect(await checkAccess(client, wallet, draft.mint)).toBe("approved");
   expect(wallet.signMessage).toHaveBeenCalledTimes(3);
+});
+it("hands the published design for Edit without a signature, and shows by its revision when newer changes are saved", async () => {
+  const { wallet, server } = setup();
+  await server.act({ action: "publish", draft });
+  const listed = async () =>
+    (await (await fetch(`/api/checkout/pages?publishedBy=${wallet.address}`, {})).json()).pages[0].published;
+  const read = await publishedAccess(wallet, draft.mint);
+  expect(read.access).toBe("approved");
+  expect(read.design).toMatchObject({ id: (await listed()).id, revision: (await listed()).revision });
+  await server.act({
+    action: "save",
+    id: read.design?.id,
+    revision: read.design?.revision,
+    draft: { ...draft, title: "Newer" },
+  });
+  expect((await publishedAccess(wallet, draft.mint)).design?.revision).not.toBe((await listed()).revision);
+  expect(wallet.signMessage).not.toHaveBeenCalled();
 });

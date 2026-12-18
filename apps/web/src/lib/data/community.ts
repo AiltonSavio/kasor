@@ -172,6 +172,23 @@ const designKey = (wallet: AppWallet, mint: string) => communityKey(wallet.addre
 export function checkedDesign(client: QueryClient, wallet: AppWallet, mint: string) {
   return client.getQueryData<Owned | null>(designKey(wallet, mint)) ?? undefined;
 }
+type Decision = { verified: boolean; refusal?: AccessRefusal; design?: Owned; pages?: SavedPage[] };
+const decided = (response: Decision): Access =>
+  response.verified ? "approved" : isRefusal(response.refusal) ? response.refusal : NOT_OWNER;
+async function unsignedDecision(wallet: AppWallet, mint: string): Promise<Decision> {
+  const r = await fetch(`${pageApi}?wallet=${wallet.address}&mint=${mint}`, { cache: "no-store" });
+  if (!r.ok) throw Error();
+  return r.json();
+}
+/**
+ * Whether this wallet may edit the mint's page, as the server decides it for the address alone, with the published
+ * design when it may. Nothing is signed: the server checks the signature when the page is saved or published.
+ */
+export async function publishedAccess(wallet: AppWallet, mint: string) {
+  const response = await unsignedDecision(wallet, mint);
+  if (typeof response.verified !== "boolean") throw Error();
+  return { access: decided(response), design: response.design };
+}
 export function checkAccess(
   client: QueryClient,
   wallet: AppWallet,
@@ -190,17 +207,10 @@ export function checkAccess(
     queryFn: async () => {
       let result: Access = "failed";
       try {
-        type Decision = { verified: boolean; refusal?: AccessRefusal; design?: Owned; pages?: SavedPage[] };
         const signedPages = client.getQueryData<PageList>(pageListKey(wallet.address))?.pages;
         const response: Decision =
           (previous && previous !== "failed") || signedPages?.some((page) => page.mint === mint && page.owned)
-            ? await (async () => {
-                const r = await fetch(`${pageApi}?wallet=${wallet.address}&mint=${mint}`, {
-                  cache: "no-store",
-                });
-                if (!r.ok) throw Error();
-                return r.json();
-              })()
+            ? await unsignedDecision(wallet, mint)
             : await signedAction<Decision>(wallet, {
                 action: "verify",
                 mint,
@@ -214,12 +224,7 @@ export function checkAccess(
         if (Array.isArray(response.pages)) {
           holdList(client, wallet.address, response.pages);
         }
-        if (typeof response.verified === "boolean")
-          result = response.verified
-            ? "approved"
-            : isRefusal(response.refusal)
-              ? response.refusal
-              : NOT_OWNER;
+        if (typeof response.verified === "boolean") result = decided(response);
       } catch {}
       remember(queryKey, result);
       return result;
