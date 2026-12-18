@@ -9,8 +9,13 @@ vi.mock("next/font/google", () => ({
   Instrument_Serif: () => ({ variable: "serif" }),
 }));
 vi.mock("@/server/siteUrl", () => ({ siteUrl: async () => new URL("https://beta.kasor.app") }));
-vi.mock("@/server/tokenPack/published", () => ({
-  canonicalPage: async (mint: string) => (mint.startsWith("Pub") ? { id: "page-1", revision: 3 } : undefined),
+vi.mock("@/server/tokenPack/previewDeps", () => ({
+  previewDeps: {
+    market: async () => ({ symbol: "BONK", name: "Bonk" }),
+    page: async (mint: string) =>
+      mint.startsWith("Pub") ? { id: "page-1", revision: 3, draft: { title: "", packs: [] } } : undefined,
+    packs: async () => [],
+  },
 }));
 
 const PUBLIC = join(import.meta.dirname, "../public");
@@ -43,21 +48,21 @@ describe("a shared Kasor link's preview", () => {
 
   it("gives the home its title, description and picture on both card types", async () => {
     const { metadata: home } = await import("@/app/page");
-    expect(home.openGraph?.title).toBe("Find a token · Kasor");
+    expect(home.openGraph?.title).toBe("Kasor: rip graded card Packs with your token");
     expect(home.openGraph?.description).toBe(home.description);
-    expect(home.twitter?.title).toBe("Find a token · Kasor");
+    expect(home.twitter?.title).toBe("Kasor: rip graded card Packs with your token");
     expect(images(home, "openGraph")).toHaveLength(1);
     expect(images(home, "twitter")).toHaveLength(1);
   });
 
-  it("keeps Kasor's picture on a token with no published page", async () => {
+  it("shows a token with no published page its own picture too", async () => {
     const { generateMetadata } = await import("@/app/tokens/[mint]/page");
     const token = await generateMetadata({
       params: Promise.resolve({ mint: BONK }),
       searchParams: Promise.resolve({}),
     });
-    expect(token.openGraph).toMatchObject({ title: "Token Packs · Kasor" });
-    expect(String(images(token, "openGraph")[0].url)).toBe("/brand/kasor-share.jpg");
+    expect(token.openGraph).toMatchObject({ title: "BONK | Kasor" });
+    expect(String(images(token, "openGraph")[0].url)).toBe(`/tokens/${BONK}/share-image?v=0`);
   });
 
   it("shows a published token's own picture in both card types", async () => {
@@ -67,7 +72,7 @@ describe("a shared Kasor link's preview", () => {
       searchParams: Promise.resolve({}),
     });
     const og = String(images(token, "openGraph")[0].url);
-    expect(og).toContain("/opengraph-image?");
+    expect(og).toBe(`/tokens/${PUBLISHED}/share-image?v=3`);
     expect(String(images(token, "twitter")[0].url)).toBe(og);
   });
 });

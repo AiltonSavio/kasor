@@ -571,6 +571,36 @@ html.dialog-open .btn.primary.sweep:not(dialog *)::before {
   gap: var(--gap);
 }
 
+/* The wallet chooser's head: the token and Pack the buyer is about to open. */
+.opening {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding-top: 56px;
+  text-align: center;
+}
+
+.opening-logo {
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.opening-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 34px;
+  line-height: 1.1;
+  color: var(--ivory);
+}
+
+.opening-pack {
+  margin: 0;
+  font-size: 18px;
+  color: var(--muted);
+}
+
 .row {
   display: flex;
   gap: var(--gap);

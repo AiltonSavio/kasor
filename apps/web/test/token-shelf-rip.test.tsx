@@ -3,6 +3,7 @@
 import { address } from "@solana/kit";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ToastProvider } from "@/components/Toasts";
 import { MintStore } from "@/components/tokens/MintStore";
 import { checkoutSecrets } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
@@ -111,8 +112,17 @@ let host: HTMLElement;
 let root: Root | undefined;
 const mount = async () => {
   root = createRoot(host);
-  await act(async () => root?.render(<MintStore mint={mint} />));
+  await act(async () =>
+    root?.render(
+      <ToastProvider>
+        <MintStore mint={mint} />
+      </ToastProvider>,
+    ),
+  );
 };
+/** What the screen says in toasts and in its page together. */
+const said = () => document.body.textContent ?? "";
+const MISSING = "That Pack is no longer on this page.";
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -202,19 +212,29 @@ it("retries a failed catalogue on Pack details and only reports a missing Pack a
       await vi.advanceTimersByTimeAsync(4500);
     });
     expect(button(retry)).toBeTruthy();
-    expect(host.textContent).not.toContain(missing);
+    expect(said()).not.toContain(missing);
 
     unavailable = false;
     await act(async () => button(retry)?.click());
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(host.textContent).toContain(missing);
+    expect(said()).toContain(missing);
     expect(host.textContent).not.toContain(retry);
     expect(button(retry)).toBeUndefined();
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("opens a link to a Pack that left the page on the page's first Pack, ready to Rip, and says so in a toast", async () => {
+  window.history.replaceState(null, "", `/tokens/${mint}?pack=pokemon_50&entrance=telegram&details=1`);
+  await mount();
+  await wait(() => said().includes(MISSING));
+  expect(host.textContent).not.toContain(MISSING);
+  expect(host.querySelector(".pack-title")?.textContent).toBe(pack.name);
+  expect(button("Rip · $")).toBeTruthy();
+  expect(document.querySelector("title")).toBeNull();
 });
 
 it("opens Connect from Rip without a wallet and stays on the token page", async () => {
@@ -549,10 +569,16 @@ it.each([0, 1])(
     });
     root = createRoot(host);
     root.client.setQueryData(["packs"], count ? [other] : [], { updatedAt: Date.now() - 3600000 });
-    await act(async () => root?.render(<MintStore mint={mint} />));
+    await act(async () =>
+      root?.render(
+        <ToastProvider>
+          <MintStore mint={mint} />
+        </ToastProvider>,
+      ),
+    );
     await wait(() => !!host.querySelector(".tk-token"));
     expect(root.client.isFetching({ queryKey: ["packs"] })).toBe(1);
-    expect(host.textContent).not.toContain("That Pack is no longer on this page.");
+    expect(said()).not.toContain(MISSING);
     expect(host.querySelector("button.rip")).toBeNull();
     release();
     await wait(() => host.querySelector(".mint-pack .pack-title")?.textContent === pack.name);
@@ -566,7 +592,7 @@ it.each(["queued", "immediate"])(
     const held = Promise.withResolvers<void>();
     if (mode === "queued") balanceRead = held.promise;
     await mount();
-    await wait(() => host.textContent.includes("That Pack is no longer on this page."));
+    await wait(() => said().includes(MISSING));
     if (mode === "immediate")
       await wait(() => root?.client.getQueryData(usdcRead(ben.address).queryKey) === balance);
     const request = fetch;
@@ -582,13 +608,12 @@ it.each(["queued", "immediate"])(
         void root?.client.invalidateQueries({ queryKey: ["packs"] });
       });
     }
-    await wait(() => !host.textContent.includes("That Pack is no longer on this page."));
+    await wait(() => !said().includes(MISSING));
     expect(root?.client.isFetching({ queryKey: ["packs"] })).toBe(1);
     expect.soft(host.querySelector(".pack-title")?.textContent).toBe(pack.name);
-    expect.soft(host.textContent).not.toContain("That Pack is no longer on this page.");
+    expect.soft(said()).not.toContain(MISSING);
     await act(async () => refresh.resolve());
-    if (mode === "queued")
-      await wait(() => host.textContent.includes("That Pack is no longer on this page."));
+    if (mode === "queued") await wait(() => said().includes(MISSING));
     await act(async () => held.resolve());
     await wait(() => sign.mock.calls.length === 1);
     expect(paymentRequest).toHaveBeenCalledExactlyOnceWith(code);

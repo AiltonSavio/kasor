@@ -166,6 +166,8 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       <WalletChoices
         origin="https://kasor.app"
         path={mintPath(fixtureCardAddress, "yu07w_vortex_25", { details: true, entrance: "telegram" })}
+        token={{ symbol: "WIF", name: "dogwifhat", image: "/dev/token-logos/wif.png" }}
+        pack={{ name: "Pokémon Meadow", price: 25 }}
       />
     );
   if (isSplitFixture(name)) {

@@ -6,7 +6,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { shortAddress } from "@/lib/accountMenu";
-import { tokenPageTitle } from "@/lib/brand";
 import { hexToRgb } from "@/lib/carousel";
 import { type RipPayments, ripPayments } from "@/lib/checkoutRun/ripAttempt";
 import { NETWORK } from "@/lib/config";
@@ -38,6 +37,7 @@ import { PinnedBar } from "../PinnedBar";
 import { PriceFilter } from "../PriceFilter";
 import { pressedPack } from "../pressedPack";
 import { SiteHeader } from "../SiteHeader";
+import { ToastOf } from "../Toasts";
 import { useBriefly } from "../useBriefly";
 import { VaultStage } from "../VaultStage";
 import { WhatsInside } from "../WhatsInside";
@@ -92,7 +92,6 @@ export function MintStore({ mint }: { mint: string }) {
         <TokenPacksSkeleton label="Reading token" header pack={onePack} />
       ) : (
         <>
-          <title>{tokenPageTitle(read.data)}</title>
           {page && <PageVisit id={page.id} source={source} />}
           <MintHeader
             token={read.data}
@@ -447,7 +446,7 @@ function Shelf({
         )
       ) : (
         <>
-          {missing && !checkingMissing && <p role="status">{MISSING_PACK}</p>}
+          {missing && !checkingMissing && <ToastOf words={MISSING_PACK} kind="warning" />}
           <TokenShelf
             key={`${page?.id}.${page?.revision}`}
             layout={pageLayout(page?.draft.layout)}

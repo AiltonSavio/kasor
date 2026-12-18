@@ -8,7 +8,7 @@ import { withData } from "./helpers/dataRoot";
 
 vi.mock("@/components/WalletContext", () => ({ useWallet: () => ({ wallet: { address: "ben" } }) }));
 it("names the owner screen and its action in page metadata", () => {
-  expect(metadata.title).toBe("Your communities · Kasor");
+  expect(metadata.title).toBe("Your communities | Kasor");
   expect(metadata.description).toContain("Set up a token community");
 });
 

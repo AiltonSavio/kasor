@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { parseRefCode } from "@/lib/referral";
 import { fixtureStandsFor } from "../src/app/dev/devScreens";
-import Page, { metadata } from "../src/app/open/[mint]/page";
+import Page, { generateMetadata } from "../src/app/open/[mint]/page";
 import { showsSiteChrome, tabOf } from "../src/lib/navigation";
 import { parseRoute } from "../src/lib/routes";
 import { walletDestination } from "../src/lib/walletLink";
@@ -17,6 +17,9 @@ vi.mock("next/navigation", async (original) => ({
   redirect: vi.fn(() => {
     throw new Error("redirected");
   }),
+}));
+vi.mock("@/server/tokenPack/previewDeps", () => ({
+  previewDeps: { market: async () => undefined, page: async () => undefined, packs: async () => [] },
 }));
 let requestHeaders: Headers;
 vi.mock("next/headers", () => ({ headers: async () => requestHeaders }));
@@ -147,17 +150,23 @@ it("refuses invalid or conflicting mints", async () => {
   await expect(page({ token: mint })).rejects.toThrow("404");
   await expect(page({ network: "other" })).rejects.toThrow("404");
 });
-it("leaves the full-screen step out of navigation and indexing", () => {
+it("leaves the full-screen step out of navigation and indexing", async () => {
   const path = `/open/${mint}`;
   expect(parseRoute(path)).toEqual({ name: "wallet-link", mint });
   expect(tabOf(path)).toBeUndefined();
   expect(showsSiteChrome(path)).toBe(false);
   expect(parseRoute(fixtureStandsFor("/dev/screens/wallet-link") ?? "").name).toBe("wallet-link");
-  expect(metadata.robots.index).toBe(false);
+  expect(
+    (await generateMetadata({ params: Promise.resolve({ mint }), searchParams: Promise.resolve({}) })).robots,
+  ).toMatchObject({
+    index: false,
+  });
   expect(readFileSync("src/app/sitemap.ts", "utf8")).not.toContain("/open/");
 });
 it("keeps the route's runtime graph limited to navigation, validation and rendering", () => {
-  const seen = new Set<string>();
+  // The page's words read the token and the Packs on the server (CoinGecko and the catalogue): no wallet, no signing.
+  const readsOnly = resolve("src/server/tokenPack/previewDeps.ts");
+  const seen = new Set<string>([readsOnly]);
   function walk(file: string) {
     if (seen.has(file)) return;
     seen.add(file);

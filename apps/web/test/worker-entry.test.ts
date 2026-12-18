@@ -232,6 +232,7 @@ it("returns a held answer before rendering a shared token link or its preview", 
     `/token-pack/${id}`,
     `/token-pack/${id}/opengraph-image`,
     `/tokens/${"1".repeat(32)}`,
+    `/tokens/${"1".repeat(32)}/share-image`,
   ]) {
     const waits: number[] = [];
     const { f, seen } = front({

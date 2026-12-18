@@ -1,18 +1,38 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { cache } from "react";
 import { WalletChoices } from "@/components/WalletChoices";
 import { parseEntrance } from "@/lib/entrance";
+import { openTitle } from "@/lib/linkPreview";
 import { mintPath, mintProblem } from "@/lib/tokenPack/mintPath";
 import { isPhone } from "@/lib/walletLink";
+import { previewDeps } from "@/server/tokenPack/previewDeps";
+import { readPreviewFacts } from "@/server/tokenPack/previewFacts";
 
 import { WalletRedirect } from "./WalletRedirect";
-
-export const metadata = { robots: { index: false } };
 
 type Props = {
   params: Promise<{ mint: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
+
+/** What the buyer is opening: the token and the linked Pack. A read that fails leaves the chooser plain, never missing. */
+const opening = cache(async (mint: string, pack: string | undefined) => {
+  const facts = await readPreviewFacts(mint, pack, previewDeps).catch(() => undefined);
+  return {
+    token: facts?.token,
+    pageTitle: facts?.page?.title || undefined,
+    pack: facts?.linked ? facts.pack : undefined,
+  };
+});
+
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const [{ mint }, query] = await Promise.all([params, searchParams]);
+  const valid = query.token === undefined && !mintProblem({ ...query, token: mint });
+  const facts = valid ? await opening(mint, typeof query.pack === "string" ? query.pack : undefined) : {};
+  return { title: openTitle(facts), robots: { index: false } };
+}
 
 export default async function Page({ params, searchParams }: Props) {
   const [{ mint }, query] = await Promise.all([params, searchParams]);
@@ -24,6 +44,7 @@ export default async function Page({ params, searchParams }: Props) {
     details: Boolean(pack),
     ref: typeof query.ref === "string" ? query.ref : undefined,
   });
+  const opens = await opening(mint, pack);
   const head = await headers();
   const userAgent = head.get("user-agent");
   if (userAgent && !isPhone(userAgent)) redirect(path);
@@ -32,7 +53,13 @@ export default async function Page({ params, searchParams }: Props) {
   return (
     <>
       {userAgent && <WalletRedirect path={path} />}
-      <WalletChoices origin={origin} path={path} />
+      <WalletChoices
+        origin={origin}
+        path={path}
+        token={opens.token}
+        pageTitle={opens.pageTitle}
+        pack={opens.pack}
+      />
     </>
   );
 }

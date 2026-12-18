@@ -2,6 +2,7 @@
 import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Editor } from "@/app/token-pack/preview/Editor";
+import { ToastProvider } from "@/components/Toasts";
 import { MintStore } from "@/components/tokens/MintStore";
 import * as attempts from "@/lib/checkoutRun/ripAttempt";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
@@ -97,7 +98,11 @@ it.each(layouts)("orders %s, shares facts, checkout and detail links", async (la
   const render = () =>
     act(async () => {
       window.history.replaceState(null, "", `/tokens/${mint}?${params}`);
-      root.render(<MintStore mint={mint} />);
+      root.render(
+        <ToastProvider>
+          <MintStore mint={mint} />
+        </ToastProvider>,
+      );
     });
   await render();
   expect(Array.from(host.querySelectorAll("[data-choice]"), (el) => el.getAttribute("data-choice"))).toEqual([
@@ -126,7 +131,7 @@ it.each(layouts)("orders %s, shares facts, checkout and detail links", async (la
   ).toBe(true);
   params = new URLSearchParams({ pack: "gone", details: "1" });
   await render();
-  expect(host.textContent).toContain("That Pack is no longer on this page.");
+  expect(document.body.textContent).toContain("That Pack is no longer on this page.");
   params = new URLSearchParams({ pack: packs[0].code, details: "1", entrance: "telegram" });
   await render();
   expect(host.querySelector("[data-detail]")?.getAttribute("data-detail")).toBe(packs[0].code);

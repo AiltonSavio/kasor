@@ -92,7 +92,7 @@ export async function serve(request: Request, front: Front): Promise<Response> {
     // exact read in the render so a hold can never become a missing link.
     const link = /^\/token-pack\/([a-f0-9]{32})(\/opengraph-image)?\/?$/.exec(url.pathname);
     const mint =
-      /^\/tokens\/([^/]+)\/?$/.exec(url.pathname)?.[1] ??
+      /^\/tokens\/([^/]+?)(?:\/share-image)?\/?$/.exec(url.pathname)?.[1] ??
       (/^\/packs\/[^/]+\/split$/.test(url.pathname) ? url.searchParams.get("token") : null);
     const query = link
       ? `${link[2] ? "id" : "resolve"}=${link[1]}`
