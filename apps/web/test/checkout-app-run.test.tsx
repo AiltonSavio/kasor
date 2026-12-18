@@ -703,3 +703,15 @@ it("releases App terms when the wallet throws and allows another press", async (
   await f.run.sell(facts);
   expect(f.log).toEqual([ask, ["POST", `${rootPath}cancel-approval`, { approvalId: "approval" }], ask]);
 });
+
+it("keeps an App Card with displayed sale terms without contacting cancel", async () => {
+  const f = setup();
+  await f.run.sell(facts);
+  expect(f.run.state().quote?.approvalId).toBeTruthy();
+  const cancel = vi.fn().mockRejectedValue(Error("cancel unavailable"));
+  f.ports.server.cancelApproval = cancel;
+  f.ports.server.keep = async () => ({ ...revealed, state: "kept" });
+  expect(await f.run.keep()).toBe(true);
+  expect(cancel).not.toHaveBeenCalled();
+  expect(f.run.state().session?.state).toBe("kept");
+});

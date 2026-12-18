@@ -466,3 +466,71 @@ it.each([true, false])("binds the swap to the quoting client's declared support 
     await ask("swap", { signedTransaction, approvalId: aware ? q.approvalId : undefined }),
   ).toMatchObject({ code: "SWAP_SENT" });
 });
+
+it.each(["legacy-handed", "pre-deploy"])(
+  "confirms a short %s quote from an old public tab without changing its expiry",
+  async (kind) => {
+    const t = await setup();
+    const { id, secret, ask } = await t.revealed(t.ana, "10.0.0.1");
+    const old = async (action: string, body = {}) => {
+      const res = await t.routes.handle(
+        new Request(`https://kasor.app/api/checkout/sessions/${id}/${action}`, {
+          method: "POST",
+          body: JSON.stringify({ secret, ...body }),
+        }),
+      );
+      return { status: res.status, ...(await res.json()) };
+    };
+    const first = await old("sell-quote");
+    expect(first.status).toBe(200);
+    const shown = 45_000n;
+    expect(BigInt(first.quote.outAmount) * 100n).toBeLessThan(shown * 95n);
+    if (kind === "pre-deploy") {
+      const row = t.deps.store.get(id) ?? expect.fail();
+      const issue = row.issuedSwap ?? expect.fail();
+      expect(
+        t.deps.store.issueSaleSwap(
+          row,
+          { ...issue, sale: issue.sale ?? expect.fail(), approval: undefined },
+          t.w.now,
+        ),
+      ).toBe(true);
+    }
+    const original = t.deps.store.get(id)?.issuedSwap;
+    t.w.now += 41_000;
+    expect(await ask("sell-quote")).toMatchObject({ code: "APPROVAL_PENDING" });
+    const confirm = await old("sell-quote");
+    expect(confirm).toMatchObject({
+      status: 200,
+      transaction: first.transaction,
+      quote: {
+        inAmount: first.quote.inAmount,
+        outAmount: first.quote.outAmount,
+        validUntil: first.quote.validUntil,
+        validForSecs: 19,
+      },
+    });
+    expect(t.deps.store.get(id)?.issuedSwap).toEqual(original);
+    expect(await old("sell", { signedTransaction: await signAs(t.ana, confirm.transaction) })).toMatchObject({
+      status: 202,
+      code: "SALE_SENT",
+    });
+    expect(t.built).toEqual(["sale"]);
+  },
+);
+
+it("an old tab cannot claim an ID-aware public approval", async () => {
+  const t = await setup();
+  const { id, secret, ask } = await t.revealed(t.ana, "10.0.0.1");
+  const q = await ask("sell-quote");
+  const res = await t.routes.handle(
+    new Request(`https://kasor.app/api/checkout/sessions/${id}/sell-quote`, {
+      method: "POST",
+      body: JSON.stringify({ secret }),
+    }),
+  );
+  expect(await res.json()).toMatchObject({ code: "APPROVAL_PENDING" });
+  expect((await ask("sell", { signedTransaction: await signAs(t.ana, q.transaction) })).code).toBe(
+    "SALE_NOT_ISSUED",
+  );
+});

@@ -136,7 +136,7 @@ const revealed = (destination: string | null = FROG) =>
 const approvals = new Map<string, string>();
 const sellQuote = async (id: string) => {
   const result = await sessions.sellQuote(await current(sessions, id));
-  if ("approvalId" in result) approvals.set(id, result.approvalId);
+  if ("transaction" in result) approvals.set(id, result.approvalId ?? expect.fail("Missing approval ID"));
   return result;
 };
 const sell = async (id: string, signed: string) =>

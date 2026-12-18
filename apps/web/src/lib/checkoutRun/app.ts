@@ -441,11 +441,9 @@ export function openAppCheckout(ports: AppPorts) {
       s.state !== (busy === "keeping" ? "revealed" : "opened")
     )
       return false;
-    const held = state().quote;
     prepared = undefined;
     change({ busy, notice: undefined, quote: undefined, plainRefund: undefined });
     try {
-      if (held && busy === "keeping") await server.cancelApproval(s.id, held.approvalId);
       await work(s);
       return true;
     } catch (error) {

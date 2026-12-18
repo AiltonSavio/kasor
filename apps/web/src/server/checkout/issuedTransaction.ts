@@ -273,7 +273,7 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
     return result.balance < result.need ? shortSol(result.need) : { solNeedLamports: result.need };
   }
 
-  async function offer(found: Entry, i: IssuedSwap, fresh: boolean, idAware: boolean) {
+  async function offer(found: Entry, i: IssuedSwap, mode: "build" | "reuse" | "confirm", idAware: boolean) {
     const { s, chain } = found;
     if (!i.offer) return NO_SWAP;
     const { transaction, feeLamports, outAmount, impact } = i.offer;
@@ -283,21 +283,20 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
     const height = await chain.blockHeight().catch(() => undefined);
     if (height === undefined) return NO_SWAP;
     const problem = await found.check?.();
-    if (problem?.code === "CONTEXT_CHANGED" && !fresh && !store.discardIssue(s)) return undefined;
+    if (problem?.code === "CONTEXT_CHANGED" && mode !== "build" && !store.discardIssue(s)) return undefined;
     if (problem) return problem;
     const validForSecs = remaining(i, height);
-    if (expired(i, height, now())) return i.approval ? stale : SWAP_EXPIRED;
+    if (expired(i, height, now())) return mode === "confirm" ? stale : SWAP_EXPIRED;
     // A retry by the owner continues the same press, even below the reuse threshold.
-    if (!i.approval && !(validForSecs >= (fresh ? FRESH_MIN_SECONDS : REUSE_MIN_SECONDS)))
+    if (mode !== "confirm" && !(validForSecs >= (mode === "build" ? FRESH_MIN_SECONDS : REUSE_MIN_SECONDS)))
       return SWAP_EXPIRED;
     const at = now();
-    const approval = i.approval ?? { id: randomBytes(16).toString("hex"), handedAt: at, required: idAware };
-    if (fresh || !i.approval) {
-      i = { ...i, approval };
+    if (mode !== "confirm") {
+      i = { ...i, approval: { id: randomBytes(16).toString("hex"), handedAt: at, required: idAware } };
       const stored = i.sale ? store.issueSaleSwap(s, { ...i, sale: i.sale }, at) : store.issueSwap(s, i, at);
       if (!stored) return undefined;
       const previous = s.issuedSwap;
-      if (fresh && previous && !expired(previous, height, at)) {
+      if (mode === "build" && previous && !expired(previous, height, at)) {
         console.warn(
           JSON.stringify({
             level: "warn",
@@ -312,7 +311,7 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
     } else if (store.get(s.id)?.revision !== s.revision) return undefined;
     return {
       transaction,
-      approvalId: approval.id,
+      ...(i.approval ? { approvalId: i.approval.id } : {}),
       ...(s.kind === "app" && i.sale ? { sellFor: i.sale.usdcOnly ? "usdc" : "token" } : {}),
       ...cost,
       quote: {
@@ -367,7 +366,7 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
         context: found.context,
         offer: offerTerms,
       },
-      true,
+      "build",
       idAware,
     );
     if (answer && "code" in answer && (answer.code === "NOT_ENOUGH_SOL" || answer === solUnavailable))
@@ -388,9 +387,11 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
     const i = s.issuedSwap;
     const wait = await active(s);
     if (wait || approvalId !== undefined) {
+      // Old public tabs confirm a short price by repeating the same secret-only request.
       if (
-        !i?.approval ||
-        i.approval.id !== approvalId ||
+        !i ||
+        (idAware && approvalId === undefined) ||
+        !matchesApproval(i, approvalId) ||
         !!i.sale !== entry.combined ||
         !!i.sale?.usdcOnly !== usdcOnly
       ) {
@@ -399,7 +400,7 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
       }
       const blocked = await entry.balance?.();
       if (blocked) return blocked;
-      return offer(found, i, false, idAware);
+      return offer(found, i, "confirm", idAware);
     }
     const blocked = await entry.balance?.();
     if (blocked) return blocked;
@@ -411,7 +412,7 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
       !(found.context && differs(s, found.context))
     ) {
       // App sessions have no buyer secret. Reuse eligible bytes but give each new press its own ID.
-      const existing = await offer(found, { ...i, approval: undefined }, false, idAware);
+      const existing = await offer(found, i, "reuse", idAware);
       if (existing !== SWAP_EXPIRED) return existing;
     }
     const previous = budget.previous(key);

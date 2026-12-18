@@ -357,3 +357,27 @@ it.each(["revealed", "kept"] as const)(
     f.leave();
   },
 );
+
+it.each(["timeout", "404"])("still asks the public server to Keep after cancel %s", async (failure) => {
+  const f = visit();
+  await f.run.sell({ ...offer, about: { ...offer.about, amount: 180_000_000_000n } });
+  expect(f.run.state().reviewedSale?.approvalId).toBe("approval");
+  vi.useFakeTimers();
+  try {
+    const cancel = vi.fn(async () => {
+      if (failure === "404") throw new CheckoutRefused("Not found", 404, undefined);
+      await new Promise(() => {});
+    });
+    f.ports.server.cancelApproval = cancel;
+    const keep = vi.spyOn(f.ports.server, "keep");
+    const keeping = f.run.keep();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(keep).toHaveBeenCalledExactlyOnceWith("pack", "secret");
+    expect(await keeping).toBe(true);
+    expect(f.run.state().session?.state).toBe("kept");
+  } finally {
+    vi.useRealTimers();
+    f.leave();
+  }
+});

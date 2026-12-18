@@ -199,6 +199,22 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
       ? session
       : undefined;
   }
+  // Keep is authoritative even if the origin cannot acknowledge cancellation.
+  async function cancelBeforeKeep(id: string, secret: string, approvalId: string) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        server.cancelApproval(id, secret, approvalId),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, 1500);
+        }),
+      ]);
+    } catch {
+      // An older origin may have no cancel route.
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   async function keepChoice(choice: "card" | "usdc" | "proceeds") {
     const usdc = choice !== "card";
     const session = choice === "proceeds" ? core.state().session : ownSession();
@@ -212,7 +228,7 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
       quote: undefined,
     });
     try {
-      if (held) await server.cancelApproval(session.id, secret, held);
+      if (held) await cancelBeforeKeep(session.id, secret, held);
       const kept = await (usdc ? server.keepUsdc : server.keep)(session.id, secret);
       await core.publish(kept);
       observe();

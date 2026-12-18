@@ -154,7 +154,7 @@ async function sold(on = sessions, destination: string | null = FROG) {
 const approvals = new Map<string, string>();
 const quote = async (id: string) => {
   const result = await sessions.swapQuote(await current(sessions, id));
-  if ("approvalId" in result) approvals.set(id, result.approvalId);
+  if ("transaction" in result) approvals.set(id, result.approvalId ?? expect.fail("Missing approval ID"));
   return result;
 };
 const send = async (id: string, signed: string) =>
