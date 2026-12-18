@@ -14,6 +14,7 @@ import type { AppWallet } from "@/lib/wallet/types";
 import homePacks from "./fixtures/home/packs.json";
 import { BEN_REPORT } from "./fixtures/token-pay";
 import { createRoot, type Root } from "./helpers/dataRoot";
+import { readFrom, toastsShown } from "./helpers/toasts";
 
 const pack = (homePacks.packs as Pack[]).find((p) => p.code === "eionepiece_25");
 if (!pack) throw new Error("The home fixture needs the One Piece $25 Pack");
@@ -100,7 +101,7 @@ const wait = async (check: () => boolean, tries = 80) => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
     });
-  expect(check(), host.textContent ?? "").toBe(true);
+  expect(check(), seen() ?? "").toBe(true);
 };
 const click = async (words: string) => {
   await wait(() => !!button(words));
@@ -108,6 +109,7 @@ const click = async (words: string) => {
 };
 
 let host: HTMLElement;
+const seen = () => readFrom(host);
 let root: Root | undefined;
 const mount = async () => {
   root = createRoot(host);
@@ -202,15 +204,15 @@ it("retries a failed catalogue on Pack details and only reports a missing Pack a
       await vi.advanceTimersByTimeAsync(4500);
     });
     expect(button(retry)).toBeTruthy();
-    expect(host.textContent).not.toContain(missing);
+    expect(seen()).not.toContain(missing);
 
     unavailable = false;
     await act(async () => button(retry)?.click());
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(host.textContent).toContain(missing);
-    expect(host.textContent).not.toContain(retry);
+    expect(seen()).toContain(missing);
+    expect(seen()).not.toContain(retry);
     expect(button(retry)).toBeUndefined();
   } finally {
     vi.useRealTimers();
@@ -237,7 +239,7 @@ it("keeps the path, seal and retry button after a failed payment", async () => {
   await wait(() => !!host.querySelector(".selected .pack-face svg image"));
   expect(host.querySelector(".selected .pack-face svg image")?.getAttribute("href")).toBe(LOGO);
   await click("Rip · $");
-  await wait(() => host.textContent.includes("Pack payment failed."));
+  await wait(() => seen().includes("Pack payment failed."));
   expect(opens).toEqual([{ wallet: ben.address, destination: mint, source: "direct" }]);
   expect(window.location.pathname).toBe(`/tokens/${mint}`);
   expect(new URLSearchParams(window.location.search).get("entrance")).toBe("telegram");
@@ -326,7 +328,7 @@ it("stays on the shelf with the refusal while a declined payment's reservation i
   };
   await mount();
   await click("Rip · $");
-  await wait(() => host.textContent.includes("You declined in your wallet."));
+  await wait(() => seen().includes("You declined in your wallet."));
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
   });
@@ -343,9 +345,9 @@ it("says on the shelf that a paid Pack is still opening, and moves to its Card o
   };
   await mount();
   await click("Rip · $");
-  await wait(() => host.textContent.includes(STILL_OPENING));
+  await wait(() => seen().includes(STILL_OPENING));
   expect(host.querySelector(".shelf-recovery")?.textContent).toContain(STILL_OPENING);
-  expect(host.textContent.split(STILL_OPENING)).toHaveLength(2);
+  expect(seen().split(STILL_OPENING)).toHaveLength(2);
   expect(rip.fail).toHaveBeenCalledTimes(1);
   expect(begin).toHaveBeenCalledTimes(1);
   stored = {
@@ -369,7 +371,7 @@ it("waits for the USDC balance before choosing between the token sheet and payin
   await wait(() => host.querySelector("button.rip")?.getAttribute("aria-busy") === "true");
   expect(begin).not.toHaveBeenCalled();
   release();
-  await wait(() => host.textContent.includes("A $25 Pack is paid in USDC, or in BONK."));
+  await wait(() => seen().includes("A $25 Pack is paid in USDC, or in BONK."));
   expect(sign).not.toHaveBeenCalled();
 });
 
@@ -380,7 +382,7 @@ it("reads nothing about the token for a Rip and says nothing of swaps, routes or
   await click("Rip · $");
   await wait(() => opens.length === 1);
   expect(reportReads).toBe(0);
-  expect(host.textContent).not.toMatch(/swap|route|CoinGecko|disagree|try again|unavailable|creator/i);
+  expect(seen()).not.toMatch(/swap|route|CoinGecko|disagree|try again|unavailable|creator/i);
 });
 
 it("reads the shortfall on Rip when short of USDC with no swaps, and starts nothing", async () => {
@@ -392,11 +394,11 @@ it("reads the shortfall on Rip when short of USDC with no swaps, and starts noth
   await wait(() => !!short());
   expect(short()?.textContent).toBe(`Need $${pack.price - 10} more`);
   expect(short()?.disabled).toBe(true);
-  expect(host.textContent).toContain("Your balance is $10.");
+  expect(seen()).toContain("Your balance is $10.");
   await act(async () => short()?.click());
   expect(opens).toEqual([]);
   expect(begin).not.toHaveBeenCalled();
-  expect(host.textContent).not.toContain("A $25 Pack is paid in USDC, or in BONK.");
+  expect(seen()).not.toContain("A $25 Pack is paid in USDC, or in BONK.");
 });
 
 it("reads an unread balance again on Rip, says so while it stays unread, and opens nothing until it is read", async () => {
@@ -404,7 +406,7 @@ it("reads an unread balance again on Rip, says so while it stays unread, and ope
   balanceRead.catch(() => undefined);
   await mount();
   await click("Rip · $");
-  await wait(() => host.textContent.includes("can't read your USDC balance"));
+  await wait(() => seen().includes("can't read your USDC balance"));
   expect(opens).toEqual([]);
   balanceRead = Promise.resolve();
   await click("Rip · $");
@@ -528,11 +530,11 @@ it("closes the payment sheet when its Pack leaves the selection and keeps it clo
   await mount();
   await click("Rip · $");
   const sheet = "A $25 Pack is paid in USDC, or in BONK.";
-  await wait(() => host.textContent.includes(sheet));
+  await wait(() => seen().includes(sheet));
   for (const selected of [other, pack]) {
     window.history.replaceState(null, "", `/tokens/${mint}?pack=${selected.code}&session=${id}`);
     await act(async () => root?.render(<MintStore mint={mint} />));
-    expect(host.textContent).not.toContain(sheet);
+    expect(seen()).not.toContain(sheet);
   }
   expect(sign).not.toHaveBeenCalled();
 });
@@ -554,7 +556,7 @@ it.each([0, 1])(
     await act(async () => root?.render(<MintStore mint={mint} />));
     await wait(() => !!host.querySelector(".tk-token"));
     expect(root.client.isFetching({ queryKey: ["packs"] })).toBe(1);
-    expect(host.textContent).not.toContain("That Pack is no longer on this page.");
+    expect(seen()).not.toContain("That Pack is no longer on this page.");
     expect(host.querySelector("button.rip")).toBeNull();
     release();
     await wait(() => host.querySelector(".mint-pack .pack-title")?.textContent === pack.name);
@@ -568,7 +570,7 @@ it.each(["queued", "immediate"])(
     const held = Promise.withResolvers<void>();
     if (mode === "queued") balanceRead = held.promise;
     await mount();
-    await wait(() => host.textContent.includes("That Pack is no longer on this page."));
+    await wait(() => seen().includes("That Pack is no longer on this page."));
     if (mode === "immediate")
       await wait(() => root?.client.getQueryData(usdcRead(ben.address).queryKey) === balance);
     const request = fetch;
@@ -584,13 +586,12 @@ it.each(["queued", "immediate"])(
         void root?.client.invalidateQueries({ queryKey: ["packs"] });
       });
     }
-    await wait(() => !host.textContent.includes("That Pack is no longer on this page."));
+    await wait(() => !seen().includes("That Pack is no longer on this page."));
     expect(root?.client.isFetching({ queryKey: ["packs"] })).toBe(1);
     expect.soft(host.querySelector(".pack-title")?.textContent).toBe(pack.name);
-    expect.soft(host.textContent).not.toContain("That Pack is no longer on this page.");
+    expect.soft(seen()).not.toContain("That Pack is no longer on this page.");
     await act(async () => refresh.resolve());
-    if (mode === "queued")
-      await wait(() => host.textContent.includes("That Pack is no longer on this page."));
+    if (mode === "queued") await wait(() => seen().includes("That Pack is no longer on this page."));
     await act(async () => held.resolve());
     await wait(() => sign.mock.calls.length === 1);
     expect(paymentRequest).toHaveBeenCalledExactlyOnceWith(code);
@@ -610,7 +611,7 @@ it("waits for an empty cached catalogue to refresh without a Pack parameter", as
   root.client.setQueryData(["packs"], [], { updatedAt: Date.now() - 3600000 });
   await act(async () => root?.render(<MintStore mint={mint} />));
   await wait(() => !!host.querySelector(".tk-token"));
-  expect(host.textContent).not.toContain("No Packs are on sale right now.");
+  expect(seen()).not.toContain("No Packs are on sale right now.");
   await act(async () => refresh.resolve());
   await wait(() => !!button("Rip · $"));
 });
@@ -657,7 +658,7 @@ for (const layout of ["Default", "Showcase", "Gallery", "Compare"]) {
           : { kind: "not-opened", tryUntil: 1, refundBy: 2 },
       );
       await mount();
-      await wait(() => host.textContent.includes(refunded ? "vault refunded" : "paid for but could not"));
+      await wait(() => seen().includes(refunded ? "vault refunded" : "paid for but could not"));
       const receipt = () => {
         const links = host.querySelectorAll(`a[href*="${refunded ? "555555555" : "444444444"}"]`);
         expect(links).toHaveLength(1);
@@ -806,7 +807,7 @@ it("keeps keyboard focus on the same inactive Compare button after checkout refu
   if (!target) throw Error(selector);
   target.focus();
   await act(async () => target.click());
-  await wait(() => !!host.querySelector('[role="alert"]'));
+  await wait(() => !!toastsShown().length);
   expect(host.querySelector(selector)).toBe(target);
   expect(document.activeElement).toBe(target);
 });

@@ -378,8 +378,13 @@ Three problems are states of the screen and stay in the page, in one shared look
 `<InPlace because="field | screen | disabled">`: the words beside a field about that field, a screen or sheet
 whose whole content is the problem and its way out, and why a button cannot be pressed.
 
-`test/problems-are-toasts.test.ts` fails on a `role="alert"` or one of the old class names anywhere else. Its
-`NOT_MOVED_YET` list holds the checkout's files, which move last. Fixture screens: `/dev/screens/toasts` and
+A checkout's notice goes through `<CheckoutNotice notice={...} />`: `noticeKind` (`src/lib/checkoutRun/noticeKind.ts`)
+sorts its words into an error toast (a refusal or a failure, and any words nobody listed), a warning toast (a
+decline, an expired price, changed terms) or a note that stays in the page (where the checkout is, such as
+"Checking your Pack payment"). A notice with a token amount drawn in it stays beside the buttons it explains. A new
+note or warning is added to the lists in that file.
+
+`test/problems-are-toasts.test.ts` fails on a `role="alert"` or one of the old class names anywhere else. Fixture screens: `/dev/screens/toasts` and
 `/dev/screens/toasts-sheet`. In a test, `toastsShown()` and `errorsShown()` (`test/helpers/toasts.ts`) read what
 is on screen.
 

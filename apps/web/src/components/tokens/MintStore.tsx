@@ -25,6 +25,7 @@ import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenNames } from "@/lib/tokenPack/token";
 import { packPrices } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
+import { CheckoutNotice } from "../checkout/CheckoutNotice";
 import { ExplorerLink } from "../ExplorerLink";
 import { InPlace } from "../InPlace";
 import { PackArt } from "../PackArt";
@@ -40,6 +41,7 @@ import { PinnedBar } from "../PinnedBar";
 import { PriceFilter } from "../PriceFilter";
 import { pressedPack } from "../pressedPack";
 import { SiteHeader } from "../SiteHeader";
+import { ToastOf } from "../Toasts";
 import { useBriefly } from "../useBriefly";
 import { VaultStage } from "../VaultStage";
 import { WhatsInside } from "../WhatsInside";
@@ -107,22 +109,16 @@ export function MintStore({ mint }: { mint: string }) {
           <title>{tokenPageTitle(read.data)}</title>
           {page && <PageVisit id={page.id} source={source} />}
           {!gallery && header}
-          {design.isRefetchError && (
-            <p role="status">
-              Showing the last published design.{" "}
-              <Button size="text" onClick={() => void design.refetch()}>
-                Retry refresh
-              </Button>
-            </p>
-          )}
-          {read.isRefetchError && (
-            <p role="status">
-              Showing saved token details.{" "}
-              <Button variant="quiet" size="text" onClick={() => void read.refetch()}>
-                Try again
-              </Button>
-            </p>
-          )}
+          <ToastOf
+            kind="warning"
+            words={design.isRefetchError && !design.isFetching && "Showing the last published design."}
+            action={{ label: "Retry refresh", run: () => void design.refetch() }}
+          />
+          <ToastOf
+            kind="warning"
+            words={read.isRefetchError && !read.isFetching && "Showing saved token details."}
+            action={{ label: "Try again", run: () => void read.refetch() }}
+          />
           <Shelf
             catalogueFallback={
               failed ? (
@@ -443,11 +439,7 @@ function Shelf({
     <>
       {checkout.tokenPaySheet}
       {!header && recoveryBlock}
-      {checkout.notice && checkout.notice !== recovery?.text && (
-        <p className="tk-problem" role="alert">
-          {checkout.notice}
-        </p>
-      )}
+      <CheckoutNotice notice={checkout.notice !== recovery?.text ? checkout.notice : undefined} />
       {catalogueFallback ??
         (!packs.length ? (
           !checkingMissing && <p>{selected ? MISSING_PACK : "No Packs are on sale right now."}</p>

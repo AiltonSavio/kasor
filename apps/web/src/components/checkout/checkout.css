@@ -66,14 +66,6 @@
   font-size: 14px;
 }
 
-.checkout-error {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: color-mix(in srgb, #e5484d 18%, var(--co-bg));
-  line-height: 1.4;
-}
-
 /* The pack choice: the home's chips and carousel, across the whole window, in the app's colours. */
 .checkout {
   overflow-x: clip;

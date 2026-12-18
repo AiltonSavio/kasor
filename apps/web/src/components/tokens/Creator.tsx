@@ -28,6 +28,7 @@ import { Button } from "../Button";
 import { CopyButton } from "../developers/CopyButton";
 import { PackArt } from "../PackArt";
 import { Skeleton, SkLine } from "../Skeletons";
+import { ToastOf, useToast } from "../Toasts";
 import { useWallet } from "../WalletContext";
 import { TokenMark } from "./CreatorEntryView";
 
@@ -83,6 +84,7 @@ export function MyPages({
   open: (page: Owned, access: Access) => void;
 }) {
   const { busy, run, wallet, message, setMessage, current } = useCreator();
+  const toast = useToast();
   const client = useQueryClient();
   const [checking, setChecking] = useState(false);
   const list = useCreatorLists(wallet, fixture);
@@ -184,7 +186,7 @@ export function MyPages({
         },
         () => {
           if (cached) clearPublishedDraft(wallet.address, cached);
-          setMessage("Published");
+          toast({ kind: "plain", text: "Published" });
         },
       );
     } else void edit(row, again);
@@ -294,7 +296,7 @@ export function MyPages({
           </div>
         )}
       </div>
-      {message && <p role="status">{message}</p>}
+      <ToastOf words={message} />
       {retry && (
         <Button size="small" onClick={() => act(retry, false, true)}>
           Retry
@@ -459,7 +461,8 @@ export function Creator({
   children?: ReactNode;
   fixture?: boolean;
 }) {
-  const { busy, run, wallet, message, setMessage } = useCreator();
+  const { busy, run, wallet, message } = useCreator();
+  const toast = useToast();
   const router = useRouter();
   const reason = busy
     ? "Waiting for your wallet…"
@@ -481,7 +484,7 @@ export function Creator({
           return;
         }
         onSaved(page);
-        setMessage("Unpublished");
+        toast({ kind: "plain", text: "Unpublished" });
       },
     );
   }
@@ -515,7 +518,7 @@ export function Creator({
           {saved?.live ? "Publish changes" : "Publish"}
         </Button>
         {reason && <small>{reason}</small>}
-        {message && <p role="status">{message}</p>}
+        <ToastOf words={message} />
       </div>
     </>
   );
