@@ -44,12 +44,28 @@ it("shows Gallery links on phones and suppresses only the balance explanation on
   );
   expect(css).toMatch(/\.showcase-list \{[^}]*padding: 8px 6px;/);
 });
-it("keeps Showcase's phone offer ahead of the tall stage, with a reachable inside link", () => {
+it("keeps Showcase's phone column in source order: the Pack, its name and facts, Rip, then the odds", () => {
   expect(css).toMatch(
     /@media \(max-width: 800px\) \{[^@]*\.showcase-focus \{[^}]*display: flex;[^}]*flex-direction: column;/,
   );
-  expect(css).toMatch(/\.showcase-focus \.pack-stage \{[^}]*order: 1;/);
-  expect(css).toMatch(/\.showcase-focus \.inside \{[^}]*order: 2;/);
+  const focusRules = css.match(/\.showcase-focus[^{]*\{[^}]*\}/g) ?? [];
+  expect(focusRules.length).toBeGreaterThan(0);
+  for (const rule of focusRules) expect(rule).not.toMatch(/\border:/);
+});
+it("centres Showcase's Rip button on the Pack's axis at every width", () => {
+  expect(css).toMatch(/\.showcase-focus \.rip \{[^}]*max-width: 540px;[^}]*margin-inline: auto;/);
+  expect(css).toMatch(/\.showcase-focus \{[^}]*text-align: center;/);
+});
+it("lines Showcase's wrapped chips up as one block, the price button ending the first row", () => {
+  const wide = css.split("@media (min-width: 601px) {").slice(1).join("");
+  expect(wide).toMatch(/\.layout-showcase \.tk-filters \{[^}]*align-items: start;/);
+  expect(wide).toMatch(/\.layout-showcase \.tk-filters \.chips-row \{[^}]*flex: 1 1 0;/);
+  expect(wide).toMatch(/\.layout-showcase \.tk-filters \.chips > \.btn \{[^}]*flex: 1 0 auto;/);
+  // The filler after the last chip takes the last row's room, so a lone chip there keeps its own size.
+  expect(wide).toMatch(
+    /\.layout-showcase \.tk-filters \.chips::after \{[^}]*content: "";[^}]*flex: 1000 0 0;[^}]*margin-left: -8px;/,
+  );
+  expect(wide).toMatch(/\.layout-showcase \.price-filter-open \{[^}]*margin: 6px 6px 0 -6px;/);
 });
 it("keeps Compare rows neutral except on hover and keyboard focus", () => {
   expect(css).not.toMatch(/\.compare-row\[data-active\]|\.layout-compare \.selected-odds/);
