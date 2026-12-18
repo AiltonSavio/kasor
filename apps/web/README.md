@@ -449,14 +449,18 @@ pnpm --filter @kasor/web purchase-check --site http://localhost:3111  # a branch
 - A Pack payment reserves a Pack for the wallet. Every run cancels what it reserved and reads the Purchase back as
   cancelled and unpaid. A path that pays also leaves one public checkout session, which reads abandoned after 30
   minutes.
-- It exits 0 when every step passed, 1 when a step failed and 2 when it could not run. kasor.app refuses visitors
+- It exits 0 when every step passed, 1 when a step failed and 2 when it could not run. A dev server names no
+  network, so the command asks it which one it refuses; `--network devnet|mainnet` names it when the server cannot
+  say. kasor.app refuses visitors
   from the United States with a 451, the API included, so it does not run from there.
 
 After a deploy that leaves kasor.app on the mainnet Worker, the publisher asks the server for one run of the default
 paths (`purchase-check mainnet <commit>` to the receiver, which runs the live release's script as the unit
 `kasor-purchase-check-mainnet`). It gates nothing and rolls nothing back. A failed step is one `purchase-check-failed`
 line in the journal, which the alert follower sends to the operator once for that commit, path and step; a run that
-could not finish fails the unit, which the follower tells as well. It runs on the server and not on the runner
+could not finish (four minutes at most; stopped, it still gives back what it reserved) fails the unit, which the
+follower tells as well. A server whose receiver or follower is older than this does neither: the deploy log warns
+that the check could not run, and `server-setup.sh mainnet --receiver` and `--alerts` bring them up to date. It runs on the server and not on the runner
 because of the 451, and so that no bot token is needed in GitHub. A manual run of the workflow with `purchase_alert`
 makes that run fail on purpose, to prove the message arrives.
 

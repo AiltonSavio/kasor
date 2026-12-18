@@ -404,10 +404,10 @@ def purchase_check_request(site, command):
 
 
 def purchase_check_unit(site, commit, forced):
-    # One named unit, so the alert follower knows whose lines these are. A failed step exits 1 and is told by its
-    # own line; any other ending fails the unit, which the follower tells too. It takes no deploy lock.
+    # One named unit, so the alert follower knows whose lines these are. A failed step is told by its own line and
+    # exits clean; any other ending fails the unit, which the follower tells too. It takes no deploy lock.
     return ["systemd-run", "--user", "--quiet", "--collect", "--wait", "--unit", f"kasor-purchase-check-{site}",
-            "-p", "RuntimeMaxSec=240", "-p", "SuccessExitStatus=1",
+            "-p", "RuntimeMaxSec=240",
             str(Path(__file__).resolve()), site, "purchase-check", commit, *(["forced"] if forced else [])]
 
 

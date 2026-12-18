@@ -74,9 +74,18 @@ describe("the site a purchase check runs against", () => {
     globalThis.fetch = vi.fn(async () => answer({}, 200, { "x-kasor-network": "mainnet" }));
     expect(await networkOf("https://kasor.app")).toBe("mainnet");
     globalThis.fetch = vi.fn(async (url: string) =>
-      url.includes("/api/purchases") ? answer({ code: "WRONG_NETWORK" }, 400) : answer({}),
+      url.endsWith("network=mainnet") ? answer({ code: "WRONG_NETWORK" }, 400) : answer({}),
     ) as never;
     expect(await networkOf("http://localhost:3111")).toBe("devnet");
+  });
+
+  it("does not guess the network of a server that refuses neither or both", async () => {
+    globalThis.fetch = vi.fn(async () => answer({ code: "PAUSED" }, 503));
+    await expect(networkOf("http://localhost:3111")).rejects.toThrow("Name it with --network");
+    globalThis.fetch = vi.fn(async (url: string) =>
+      url.includes("/api/purchases") ? answer({ code: "WRONG_NETWORK" }, 400) : answer({}),
+    ) as never;
+    await expect(networkOf("http://localhost:3111")).rejects.toThrow("Name it with --network");
   });
 
   it("says so when the site refuses this machine's country", async () => {

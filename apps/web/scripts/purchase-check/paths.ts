@@ -46,6 +46,7 @@ export const titleOf = (c: Case) =>
 
 type Say = (state: StepState, what: string, words: string) => void;
 const USDC = NETWORKS[NETWORK].usdcMint;
+const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 function short(a: string) {
   return `${a.slice(0, 4)}…${a.slice(-4)}`;
 }
@@ -59,7 +60,7 @@ const failure = (run: Simulated) =>
   `${JSON.stringify(run.error)}${run.logs.length ? ` (${run.logs.slice(-3).join(" | ")})` : ""}`;
 
 /** Gives back every Pack this run reserved, and says what it leaves behind. */
-async function release(site: Site, say: Say) {
+export async function release(site: Site, say: Say) {
   for (const id of site.reserved()) {
     const headers = { "content-type": "application/json", "x-kasor-holder": await holderKey() };
     await fetch("/api/purchases/cancel", {
@@ -330,11 +331,20 @@ function packPayment(say: Say, asked: Simulated[], notice: string | undefined, d
   if (!payment) throw new Stopped("the Pack payment", notice ?? "The page asked the wallet for nothing.");
   if (asked.length > 1) throw new Stopped("the Pack payment", `The wallet was asked ${asked.length} times.`);
   if (!funded) {
-    say("pass", "the Pack payment", `the server issued it for this wallet (${payment.bytes} bytes)`);
+    // The second transaction's inputs: issued for this wallet, and all it lacks is the USDC the swap would bring.
+    if (!payment.error)
+      throw new Stopped("the Pack payment", "Run on the chain it goes through with no USDC to pay it.");
+    if (!payment.logs.some((line) => line.includes(TOKEN_PROGRAM)))
+      throw new Stopped("the Pack payment", `It fails before the USDC is moved: ${failure(payment)}`);
+    say(
+      "pass",
+      "the Pack payment",
+      `the server issued it for this wallet (${payment.bytes} bytes); run now it stops at the USDC transfer, for the USDC the swap would bring`,
+    );
     say(
       "skip",
-      "the Pack payment on the chain",
-      "it spends the USDC the swap pays, and no swap was sent, so it cannot be run",
+      "the Pack payment paid on the chain",
+      "it spends the USDC the swap pays, and no swap was sent, so it cannot be run to the end",
     );
   } else if (payment.error)
     throw new Stopped("the Pack payment", `It fails on the chain: ${failure(payment)}`);

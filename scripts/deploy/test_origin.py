@@ -513,11 +513,11 @@ class PurchaseCheck(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             receiver.purchase_check_request("beta", f"purchase-check mainnet {NEW}")
 
-    def test_it_runs_as_one_named_unit_that_a_failed_step_does_not_fail(self):
+    def test_it_runs_as_one_named_unit_whose_lines_stay_in_the_journal(self):
         command = receiver.purchase_check_unit("mainnet", NEW, True)
         self.assertEqual(command[:2], ["systemd-run", "--user"])
         self.assertIn("kasor-purchase-check-mainnet", command)
-        self.assertIn("SuccessExitStatus=1", command)
+        self.assertNotIn("SuccessExitStatus=1", command)  # a crash exits 1 too, and must fail the unit
         self.assertNotIn("--pipe", command)  # its lines go to the journal, where the alert follower reads them
         self.assertEqual(command[-4:], ["mainnet", "purchase-check", NEW, "forced"])
         self.assertEqual(receiver.purchase_check_unit("mainnet", NEW, False)[-3:], ["mainnet", "purchase-check", NEW])

@@ -6,7 +6,7 @@
 //
 //   pnpm --filter @kasor/web purchase-check [--site kasor.app | beta | http://localhost:3111] [--cases <file>]
 //     [--only <words in a path's title>] [--wait <seconds between quote and press, default 4>] [--presses <n, default 2>]
-//     [--journal]
+//     [--network devnet|mainnet] [--journal]
 //
 // Exit 0: every path passed. 1: a step failed. 2: the check could not run.
 // The site's README section "Purchase check" has the rest.
@@ -26,10 +26,21 @@ async function main(): Promise<number> {
   const started = Date.now();
   const named = flag("site") ?? process.env.BASE_URL ?? "kasor.app";
   const base = (SITES[named] ?? named).replace(/\/$/, "");
-  const network = await networkOf(base);
+  const told = flag("network");
+  if (told !== undefined && told !== "devnet" && told !== "mainnet")
+    throw new Error("--network devnet|mainnet");
+  const network = told ?? (await networkOf(base));
   const site = openSite(base, network);
   // The page's modules read the network as they load, so they load only now.
-  const { payPath, sellPath, sheetPath, findCard, titleOf } = await import("./purchase-check/paths");
+  const { payPath, sellPath, sheetPath, findCard, release, titleOf } = await import("./purchase-check/paths");
+  // Stopped from outside (a unit's time limit, Ctrl-C), a path's own ending never runs: what it reserved is given back here.
+  for (const signal of ["SIGTERM", "SIGINT"] as const)
+    process.once(signal, () => {
+      console.error(`The purchase check was stopped (${signal}).`);
+      void release(site, (state, what, words) => console.error(`  ${state.toUpperCase()}  ${what}: ${words}`))
+        .catch(() => undefined)
+        .then(() => process.exit(2));
+    });
   type Case = import("./purchase-check/paths").Case;
 
   const file =
@@ -64,8 +75,11 @@ async function main(): Promise<number> {
   }
   console.log(printed(reports, (Date.now() - started) / 1000));
   if (process.argv.includes("--journal")) {
+    // For the unit that runs it after a deploy: a failed step is this line and a clean exit, so that any other
+    // ending, a crash before here included, is the unit's failure.
     const line = alertLine(reports, process.env.KASOR_COMMIT);
     if (line) console.log(line);
+    return 0;
   }
   return failed(reports).length ? 1 : 0;
 }

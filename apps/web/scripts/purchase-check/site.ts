@@ -19,12 +19,18 @@ export async function networkOf(base: string): Promise<Network> {
   if (home.status === 451) throw new Error(`${base} refuses this machine's country (451).`);
   const named = home.headers.get("x-kasor-network");
   if (named === "devnet" || named === "mainnet") return named;
-  // A dev server has no Worker in front to name its network: the purchase route refuses the wrong one.
-  const probe = await fetch(`${base}/api/purchases?wallet=11111111111111111111111111111111&network=mainnet`, {
-    signal: AbortSignal.timeout(60_000),
-  });
-  const body = (await probe.json().catch(() => ({}))) as { code?: string };
-  return body.code === "WRONG_NETWORK" ? "devnet" : "mainnet";
+  // A dev server has no Worker in front to name its network: the purchase route refuses the one it is not on.
+  const refuses = async (network: Network) => {
+    const probe = await fetch(
+      `${base}/api/purchases?wallet=11111111111111111111111111111111&network=${network}`,
+      { signal: AbortSignal.timeout(60_000) },
+    );
+    return ((await probe.json().catch(() => ({}))) as { code?: string }).code === "WRONG_NETWORK";
+  };
+  const [mainnet, devnet] = [await refuses("mainnet"), await refuses("devnet")];
+  if (mainnet === devnet)
+    throw new Error(`${base} does not say which network it is on. Name it with --network.`);
+  return mainnet ? "devnet" : "mainnet";
 }
 
 /** Points the page's modules at `base`. Call before importing any of them. */

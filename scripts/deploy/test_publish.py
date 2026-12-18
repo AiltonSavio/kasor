@@ -156,7 +156,7 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
         self.assertNotIn("rollback", log)
         self.assertNotIn("purchase-check", self.execute())
         self.assertNotIn("purchase-check", self.execute(site="mainnet", owner="kasor-beta"))
-        self.assertNotIn("purchase-check", self.execute("outage", site="mainnet", owner="kasor"))
+        self.assertIn("purchase-check", self.execute("outage", site="mainnet", owner="kasor"))
 
     def test_the_purchase_check_names_the_pushed_commit_and_can_be_told_to_fail(self):
         log = self.execute("unchanged", site="mainnet", owner="kasor", forced="true")
