@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useReducer, useRef, useState } from "react";
 import { CoinGeckoWords } from "@/components/tokens/CoinGeckoLink";
 import { sendAndConfirm } from "@/lib/chain";
+import { listedTokens } from "@/lib/checkout/inputSwap";
 import {
   BALANCE_CHANGED,
   CHANGED,
@@ -639,11 +640,7 @@ export function useTokenPay(options: TokenPayOptions) {
           onlyMint,
         ),
       );
-      if (!onlyMint) return report;
-      const tokens = report.tokens.filter((t) => t.mint === onlyMint);
-      if (!tokens.length && (report.incomplete !== false || report.notListed !== 0))
-        throw new SwapRefused(UNREADABLE);
-      return { ...report, tokens };
+      return listedTokens(report, onlyMint);
     },
     [data, seat, onlyMint],
   );
