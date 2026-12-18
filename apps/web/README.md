@@ -530,8 +530,10 @@ Alerts: `server-setup.sh <site> --alerts` installs a follower of the site's jour
 ([kasor-alert.py](../../scripts/deploy/kasor-alert.py)) from the stage's `alert.env`, two lines:
 `ALERT_TELEGRAM_TOKEN` and `ALERT_TELEGRAM_CHAT`. It sends the operator one Telegram message when the origin logs
 `checkout-settlement-unverified` (a sale or swap that landed but could not be confirmed: the buyer was told it is
-being checked by hand), once for each session and signature, and when a `kasor-*` unit of the site fails, at most
-every ten minutes for one unit. An alert that cannot be sent stays owed and is tried again, and after a restart the
+being checked by hand), once for each session and signature; when a paid Pack was not opened in time (`paid-overdue`:
+its wallet may buy other Packs again, and that Pack stays held until its refund is recorded) or was written off with no
+Card and no refund on record (`released-unresolved`), once for each purchase; and when a `kasor-*` unit of the site
+fails, at most every ten minutes for one unit. An alert that cannot be sent stays owed and is tried again, and after a restart the
 follower reads on from the last line it wrote down. Setup sends a test message with the new settings before they
 replace the ones in use, and `--check` asks Telegram for the chat with the installed settings.
 Stop the new service and reconcile all activity first if activation began. The script requires a

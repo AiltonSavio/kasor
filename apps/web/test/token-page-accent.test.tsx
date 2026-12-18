@@ -9,7 +9,7 @@ import { createRoot } from "./helpers/dataRoot";
 const page = vi.hoisted(() => ({ current: null as Published | null }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/components/tokens/useTokenCheckout", () => ({
-  useTokenCheckout: () => ({ ripButton: { disabled: true } }),
+  useTokenCheckout: () => ({ ripButton: { disabled: true }, recoveries: [] }),
 }));
 vi.mock("@/components/SiteHeader", () => ({ SiteHeader: () => null }));
 vi.mock("@/lib/data/community", async (original) => ({

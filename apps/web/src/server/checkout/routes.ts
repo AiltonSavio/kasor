@@ -6,11 +6,13 @@ import { type CheckoutApp, keyMatches } from "./apps";
 import { CHECKOUT_OFF, type Refusal, refusal } from "./refusal";
 import {
   type CheckoutDeps,
+  CheckoutUnread,
   createCheckoutSessions,
   isApp,
   type Loaded,
   NOT_FOUND,
   type Outcome,
+  PURCHASE_UNREAD,
   queryOutcome,
   sha256,
   WRONG_KEY,
@@ -228,48 +230,56 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     record,
     ownerRecord,
     async handle(request: Request): Promise<Response> {
-      const { pathname, searchParams } = new URL(request.url);
-      const wallet = searchParams.get("wallet") ?? "";
-      const parts = pathname.split("/").filter(Boolean);
-      if (request.method === "GET" && pathname === "/api/checkout/discovery") {
-        return limited(readLimit, request) ?? json(200, { mostOpened: await sessions.discovery() });
+      try {
+        return await answer(request);
+      } catch (error) {
+        if (error instanceof CheckoutUnread) return refuse(PURCHASE_UNREAD);
+        throw error;
       }
-      const card = CARD_ORIGIN_PATH.exec(pathname)?.[1];
-      if (card !== undefined) {
-        if (request.method !== "GET") return refuse(refusal(405, "METHOD", "Use GET."));
-        return limited(readLimit, request) ?? reply(queryOutcome(await sessions.cardOrigin(card)));
-      }
-      if (parts[0] === "api" && parts[1] === "checkout" && parts[2] === "rips" && parts.length === 3) {
-        if (request.method !== "GET") return refuse(refusal(405, "METHOD", "Use GET."));
-        return limited(readLimit, request) ?? rips(request);
-      }
-      if (parts[0] === "api" && parts[1] === "checkout" && parts[2] === "cards" && parts.length === 3) {
-        if (request.method !== "GET") return refuse(refusal(405, "METHOD", "Use GET."));
-        return limited(readLimit, request) ?? reply(queryOutcome(await sessions.cardsOf(wallet)));
-      }
-      if (parts[0] !== "api" || parts[1] !== "checkout" || parts[2] !== "sessions" || parts.length > 5)
-        return refuse(refusal(404, "NOT_FOUND", "Not found."));
-      const [id, action] = [parts[3], parts[4]];
-      const get = request.method === "GET";
-      if (!id) {
-        if (request.method === "POST") return open(request);
-        if (get) return limited(readLimit, request) ?? reply(queryOutcome(await sessions.ofWallet(wallet)));
-        return refuse(refusal(405, "METHOD", "Use POST."));
-      }
-      const tooMany = limited(get ? readLimit : changeLimit, request);
-      if (tooMany) return tooMany;
-
-      if (get && (!action || action === "waiting" || action === "deposit-token")) {
-        const found = await sessions.refresh(id);
-        if (!found) return refuse(NOT_FOUND);
-        if (action === "waiting") return reply(queryOutcome(await sessions.refreshWaiting(found, wallet)));
-        if (action === "deposit-token")
-          return reply(queryOutcome(await sessions.depositToken(found, searchParams.get("amount") ?? "")));
-        return json(200, { session: sessions.read(found) });
-      }
-      if (get && action === "result") return forApp(id, request, false);
-      if (request.method === "POST" && action) return change(id, action, request);
-      return refuse(refusal(404, "NOT_FOUND", "Not found."));
     },
   };
+  async function answer(request: Request): Promise<Response> {
+    const { pathname, searchParams } = new URL(request.url);
+    const wallet = searchParams.get("wallet") ?? "";
+    const parts = pathname.split("/").filter(Boolean);
+    if (request.method === "GET" && pathname === "/api/checkout/discovery") {
+      return limited(readLimit, request) ?? json(200, { mostOpened: await sessions.discovery() });
+    }
+    const card = CARD_ORIGIN_PATH.exec(pathname)?.[1];
+    if (card !== undefined) {
+      if (request.method !== "GET") return refuse(refusal(405, "METHOD", "Use GET."));
+      return limited(readLimit, request) ?? reply(queryOutcome(await sessions.cardOrigin(card)));
+    }
+    if (parts[0] === "api" && parts[1] === "checkout" && parts[2] === "rips" && parts.length === 3) {
+      if (request.method !== "GET") return refuse(refusal(405, "METHOD", "Use GET."));
+      return limited(readLimit, request) ?? rips(request);
+    }
+    if (parts[0] === "api" && parts[1] === "checkout" && parts[2] === "cards" && parts.length === 3) {
+      if (request.method !== "GET") return refuse(refusal(405, "METHOD", "Use GET."));
+      return limited(readLimit, request) ?? reply(queryOutcome(await sessions.cardsOf(wallet)));
+    }
+    if (parts[0] !== "api" || parts[1] !== "checkout" || parts[2] !== "sessions" || parts.length > 5)
+      return refuse(refusal(404, "NOT_FOUND", "Not found."));
+    const [id, action] = [parts[3], parts[4]];
+    const get = request.method === "GET";
+    if (!id) {
+      if (request.method === "POST") return open(request);
+      if (get) return limited(readLimit, request) ?? reply(queryOutcome(await sessions.ofWallet(wallet)));
+      return refuse(refusal(405, "METHOD", "Use POST."));
+    }
+    const tooMany = limited(get ? readLimit : changeLimit, request);
+    if (tooMany) return tooMany;
+
+    if (get && (!action || action === "waiting" || action === "deposit-token")) {
+      const found = await sessions.refresh(id);
+      if (!found) return refuse(NOT_FOUND);
+      if (action === "waiting") return reply(queryOutcome(await sessions.refreshWaiting(found, wallet)));
+      if (action === "deposit-token")
+        return reply(queryOutcome(await sessions.depositToken(found, searchParams.get("amount") ?? "")));
+      return json(200, { session: sessions.read(found) });
+    }
+    if (get && action === "result") return forApp(id, request, false);
+    if (request.method === "POST" && action) return change(id, action, request);
+    return refuse(refusal(404, "NOT_FOUND", "Not found."));
+  }
 }

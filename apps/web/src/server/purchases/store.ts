@@ -250,6 +250,24 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     }
   };
 
+  /**
+   * The wallet's payment that stops a new one for `packType`: the one holding the wallet lock, whatever its Pack, or a
+   * paid Pack of that type with no Card delivered and no resolution recorded (an adopted payment has no type on record
+   * and stops every Pack). Time ends the lock, never the second.
+   */
+  const unresolvedFor = (wallet: string, packType: string): Purchase | undefined => {
+    const row = one(
+      `SELECT * FROM purchases WHERE network = ? AND wallet = ? AND (holds_lock = 1
+         OR (payment = 'paid' AND card <> 'delivered' AND resolution IS NULL
+           AND (pack_type = ? OR pack_type IS NULL)))
+       ORDER BY holds_lock DESC, created_at LIMIT 1`,
+      network,
+      wallet,
+      packType,
+    );
+    return row ? toPurchase(row) : undefined;
+  };
+
   const supersedeOthers = (wallet: string, keep: string, now: number) => {
     for (const other of all(
       "SELECT id FROM purchases WHERE network = ? AND wallet = ? AND id <> ? AND hold IN ('reserving','live')",
@@ -380,12 +398,8 @@ export function openPurchaseStore(options: { file: string; network: Network; now
             purchase,
           };
         }
-        const lock = one(
-          "SELECT * FROM purchases WHERE network = ? AND wallet = ? AND holds_lock = 1",
-          network,
-          wallet,
-        );
-        if (lock) return { kind: "refused", code: "PURCHASE_OPEN", purchase: toPurchase(lock) };
+        const open = unresolvedFor(wallet, input.packType);
+        if (open) return { kind: "refused", code: "PURCHASE_OPEN", purchase: open };
         const held = one(
           "SELECT id FROM purchases WHERE network = ? AND wallet = ? AND holder_hash = ? AND hold IN ('reserving','live')",
           network,
@@ -458,12 +472,7 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       const p = toPurchase(row);
       if (p.payment !== "unsigned") return undefined;
       if (effectiveHold(p, now) !== "live") return "HOLD_OVER";
-      const lock = one(
-        "SELECT id FROM purchases WHERE network = ? AND wallet = ? AND holds_lock = 1",
-        network,
-        p.wallet,
-      );
-      return lock ? "PURCHASE_OPEN" : undefined;
+      return p.packType !== null && unresolvedFor(p.wallet, p.packType) ? "PURCHASE_OPEN" : undefined;
     },
 
     accept(messageHash: string, signedTx: string, signaturesOk: boolean, now: number): AcceptResult {
@@ -476,12 +485,8 @@ export function openPurchaseStore(options: { file: string; network: Network; now
         const current = get(purchase.id) as Purchase;
         if (current.hold !== "live") return { kind: "refused", code: "HOLD_OVER", purchase: current };
         if (!signaturesOk) return { kind: "refused", code: "BAD_SIGNATURE", purchase: current };
-        const lock = one(
-          "SELECT id FROM purchases WHERE network = ? AND wallet = ? AND holds_lock = 1",
-          network,
-          current.wallet,
-        );
-        if (lock) return { kind: "refused", code: "PURCHASE_OPEN", purchase: current };
+        if (current.packType !== null && unresolvedFor(current.wallet, current.packType))
+          return { kind: "refused", code: "PURCHASE_OPEN", purchase: current };
         update(
           current.id,
           {
