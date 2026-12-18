@@ -299,6 +299,7 @@ describe("Kasor sends only the transaction it built, signed by Ana", () => {
     expect(await sessions.keep(await current(sessions, id))).toMatchObject({ code: "APPROVAL_PENDING" });
     expect(await sessions.reportSold(await current(sessions, id), "5".repeat(64))).toMatchObject({
       code: "APPROVAL_PENDING",
+      error: "Another sale approval is open. If your wallet shows no request, try again in 60 seconds.",
     });
     expect(await sell(id, signed)).toMatchObject({ code: "SALE_SENT" });
     expect(w.sent).toEqual([signed]);

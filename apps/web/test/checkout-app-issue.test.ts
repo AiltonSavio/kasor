@@ -936,3 +936,92 @@ it("resends exactly the recorded bytes once on the first read after a crash befo
   expect(t.send).toHaveBeenCalledTimes(1);
   expect(t.send).toHaveBeenCalledWith(Buffer.from(signedTransaction, "base64"));
 });
+
+it.each(["pending", "unverified"])(
+  "holds the App claim during a %s separate swap without a rehearsal",
+  async (stage) => {
+    const t = await setup();
+    const id = await t.paid();
+    await t.sold(id);
+    t.deps.store.resolveRehearsal((await t.read(id)).s, undefined, t.w.now);
+    const q = await t.call(id, "swap-quote");
+    const sent = await t.call(id, "swap", {
+      approvalId: q.approvalId,
+      signedTransaction: await signAs(t.ana, q.transaction),
+    });
+    const sig = sent.session.swapPending;
+    if (stage === "unverified") {
+      t.land(sig, "swap");
+      (t.swaps.get(sig) ?? expect.fail()).received = 1n;
+    }
+    expect(await t.call(id, "claim", {}, KEY)).toMatchObject({
+      status: 409,
+      code: stage === "pending" ? "SWAP_PENDING" : "SWAP_UNVERIFIED",
+    });
+    expect(t.deps.store.get(id)).toMatchObject({ claimedAt: null });
+  },
+);
+
+it("defers the devnet rehearsal during a real pending or unverified swap", async () => {
+  const t = await setup();
+  const id = await t.paid();
+  await t.sold(id);
+  const q = await t.call(id, "swap-quote");
+  const sent = await t.call(id, "swap", {
+    approvalId: q.approvalId,
+    signedTransaction: await signAs(t.ana, q.transaction),
+  });
+  const sig = sent.session.swapPending;
+  t.deps.depositQuote = vi.fn(() => undefined);
+  await t.read(id);
+  t.land(sig, "swap");
+  (t.swaps.get(sig) ?? expect.fail()).received = 1n;
+  expect((await t.read(id)).s.unverifiedSwap).toBeTruthy();
+  expect(t.deps.depositQuote).not.toHaveBeenCalled();
+});
+
+it("preserves the pending App sale when another tab reports a different signature", async () => {
+  const t = await setup();
+  const id = await t.paid();
+  expect(await t.call(id, "sold", { signature: SALE_1 })).toMatchObject({ status: 202 });
+  expect(await t.call(id, "sold", { signature: "6".repeat(88) })).toMatchObject({
+    status: 409,
+    code: "SALE_PENDING",
+  });
+  expect(t.deps.store.get(id)?.pendingSale?.signature).toBe(SALE_1);
+});
+
+it.each(["cancel", "context"])("leaves the App issue alone during a reported sale (%s)", async (action) => {
+  const t = await setup();
+  const id = await t.paid();
+  const { approvalId } = ok(await t.quote(id));
+  expect(await t.call(id, "sold", { signature: SALE_1 })).toMatchObject({ status: 202 });
+  if (action === "cancel") await t.call(id, "cancel-approval", { approvalId });
+  else {
+    t.w.purchases.set(
+      id,
+      purchase({ wallet: await another(), payment: "paid", card: delivered, delivered: true }),
+    );
+    await t.quote(id);
+  }
+  expect(t.deps.store.get(id)?.issuedSwap?.approval?.id).toBe(approvalId);
+});
+
+it.each(["reserve", "bind", "continue"])(
+  "protects the pending sale if the purchase disappears before %s",
+  async (action) => {
+    const t = await setup();
+    const id = await t.paid();
+    expect(await t.call(id, "sold", { signature: SALE_1 })).toMatchObject({ status: 202 });
+    t.w.purchases.delete(id);
+    t.w.purchases.set("new", purchase({ wallet: t.wallet }));
+    const result =
+      action === "reserve"
+        ? await t.sessions.beforeReserve(id, "pokemon_25", t.wallet)
+        : action === "bind"
+          ? await t.sessions.bindPurchase(id, "new", true, "pokemon_25")
+          : await t.sessions.continueInto(id, await t.paid());
+    expect(result).toMatchObject({ code: "SALE_PENDING" });
+    expect(t.deps.store.get(id)).toMatchObject({ purchaseId: id, ended: null });
+  },
+);

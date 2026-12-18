@@ -215,6 +215,19 @@ const SALE_UNVERIFIED = refusal(
   "SWAP_UNVERIFIED",
   "A sale of this Card landed and is being checked by Kasor.",
 );
+const SWAP_UNVERIFIED = refusal(
+  409,
+  "SWAP_UNVERIFIED",
+  "A swap of this sale landed and is being checked by Kasor.",
+);
+
+// A signed attempt before the sale ends is for the Card. Afterward it can only be a separate swap.
+function settlementBlock(s: StoredSession) {
+  if (s.unverifiedSwap) return s.ended === "sold" ? SWAP_UNVERIFIED : SALE_UNVERIFIED;
+  if (s.pendingSale) return SALE_ON_ITS_WAY;
+  if (s.pendingSwap) return s.ended === "sold" ? SWAP_PENDING : SALE_ON_ITS_WAY;
+}
+
 export const WRONG_SECRET = refusal(
   401,
   "WRONG_SECRET",
@@ -437,7 +450,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       );
     }
     if (s.pendingSwap && purchase) s = await settleSwap(s, purchase);
-    if (s.rehearsalPending && s.depositToken && s.saleAmount !== null) {
+    if (s.rehearsalPending && !settlementBlock(s) && s.depositToken && s.saleAmount !== null) {
       const quote = await deps
         .depositQuote()?.(s.depositToken, s.saleAmount)
         .catch(() => undefined);
@@ -886,7 +899,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
         if (s.ended === "abandoned") return ENDED;
       }
       const context = contextOf(found);
-      if (!s.pendingSwap && !s.unverifiedSwap && differs(s, context)) {
+      if (!settlementBlock(s) && differs(s, context)) {
         store.discardIssue(s);
         return changed;
       }
@@ -917,8 +930,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       if (!swaps || swaps.saleOnly || !chain)
         return refusal(409, "SWAPS_OFF", "Swaps do not run on this network: the USDC stays in the wallet.");
       if (s.swap) return SWAPPED;
-      if (s.unverifiedSwap)
-        return refusal(409, "SWAP_UNVERIFIED", "A swap of this sale landed and is being checked by Kasor.");
+      if (s.unverifiedSwap) return SWAP_UNVERIFIED;
       const { saleAmount, depositToken } = s;
       return { ...found, s: { ...s, saleAmount, depositToken }, swaps, chain };
     };
@@ -1008,8 +1020,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       if (refused) return refused;
       if (!purchase) return NOT_REVEALED;
       if (state === "kept" && purchase.card && (await pulledAgain(s, purchase.card.address))) return ENDED;
-      if (s.kind === "public" && s.pendingSale && s.pendingSale.signature !== signature)
-        return SALE_ON_ITS_WAY;
+      if (s.pendingSale && s.pendingSale.signature !== signature) return SALE_ON_ITS_WAY;
 
       return {
         prove: (sig) => judgeSale(s, purchase, sig),
@@ -1036,7 +1047,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       const { s } = found;
       if (!permits("keepUsdc", found.state) || s.saleAmount === null) return refused(NOT_SOLD);
       if (s.swap) return refused(SWAPPED);
-      if (s.pendingSwap) return refused(SWAP_PENDING);
+      const settlement = settlementBlock(s);
+      if (settlement) return refused(settlement);
 
       const blocked = await transactions.approvalBlock(s);
       if (blocked) return refused(blocked);
@@ -1051,7 +1063,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       const found = await next();
       if ("code" in found) return refused(found);
       const { s } = found;
-      if (!id || s.issuedSwap?.approval?.id !== id || s.pendingSwap || s.unverifiedSwap) return done({});
+      if (!id || s.issuedSwap?.approval?.id !== id || settlementBlock(s)) return done({});
       if (store.discardIssue(s)) return done({});
     }
   }
@@ -1062,8 +1074,9 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       const found = await next();
       if ("code" in found) return refused(found);
       const { s, state } = found;
-      if (s.unverifiedSwap) return refused(SALE_UNVERIFIED);
-      if (s.pendingSale || s.pendingSwap) return refused(SALE_ON_ITS_WAY);
+      if (s.ended === "sold") return refused(ENDED);
+      const settlement = settlementBlock(s);
+      if (settlement) return refused(settlement);
       const blocked = !differs(s, contextOf(found)) && (await transactions.approvalBlock(s));
       if (blocked) return refused(blocked);
       if (s.ended === "kept") return done({ session: read(found) });
@@ -1099,6 +1112,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     if (!permits("waiting", target.state)) return refused(notWaiting);
     if (found.s.continuedIn === target.s.id) return done({ session: windowView(found) });
     if (found.s.ended) return refused(ENDED);
+    const settlement = settlementBlock(found.s);
+    if (settlement) return refused(settlement);
     if (found.purchase?.payment === "accepted" || !permits("continueInto", found.state))
       return refused(refusal(409, "SESSION_PAID", "This checkout has its own pack."));
     if (!store.continuedIn(found.s, target.s.id, now())) return continueInto(id, into);
@@ -1208,6 +1223,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
           ...refusal(409, "NOT_SOLD", "Only a sold session can be claimed."),
           receipt: receipt(found),
         });
+      const settlement = settlementBlock(found.s);
+      if (settlement) return refused(settlement);
       if (found.s.rehearsalPending) return refused(SWAP_PENDING);
       if (store.claim(found.s, now()))
         return done({ receipt: receipt(await refreshAppAfterWrite(found.s.id)) });
@@ -1243,6 +1260,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     if (s.ended) return ENDED;
     if (s.kind === "public" && wallet !== s.wallet)
       return refusal(403, "NOT_THIS_WALLET", "This checkout was opened for another wallet.");
+    const settlement = settlementBlock(s);
+    if (settlement) return settlement;
     const refused = await checkOffer(s, packType);
     if (refused) return refused;
     if (!stillPublished(s)) return pageChanged;
@@ -1284,6 +1303,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       return refusal(409, "NOT_THIS_CHECKOUT", "This reservation was not made for this checkout.");
     if (s.kind === "public" && purchase.wallet !== s.wallet)
       return refusal(403, "NOT_THIS_WALLET", "This checkout was opened for another wallet.");
+    const settlement = settlementBlock(s);
+    if (settlement) return settlement;
     const refused = await checkOffer(s, packType);
     if (refused) return refused;
     const held = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;

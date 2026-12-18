@@ -547,3 +547,35 @@ it("protects a swap from a second tab and Keep USDC until its owner cancels", as
     code: "APPROVAL_EXPIRED",
   });
 });
+
+it("refuses Keep USDC from another tab after an unverified swap", async () => {
+  const { id } = await sold();
+  const signature = await sent(id);
+  w.attempts.set(signature, "landed");
+  w.swaps.set(signature, proof({ received: 1n }));
+  expect(await sessions.keepUsdc(await current(sessions, id))).toMatchObject({
+    code: "SWAP_UNVERIFIED",
+    error: "A swap of this sale landed and is being checked by Kasor.",
+  });
+  expect(await read(id)).toMatchObject({ swapUnverified: true });
+  expect(await read(id)).not.toMatchObject({ usdcKept: true });
+});
+
+it.each(["approval", "pending", "unverified"])(
+  "answers Keep for the sold Card before the separate swap (%s)",
+  async (stage) => {
+    const { id } = await sold();
+    if (stage === "approval") ok(await quote(id));
+    else {
+      const signature = await sent(id);
+      if (stage === "unverified") {
+        w.attempts.set(signature, "landed");
+        w.swaps.set(signature, proof({ received: 1n }));
+      }
+    }
+    expect(await sessions.keep(await current(sessions, id))).toMatchObject({
+      code: "SESSION_ENDED",
+      error: "This checkout has ended.",
+    });
+  },
+);

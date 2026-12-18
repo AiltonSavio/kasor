@@ -169,8 +169,8 @@ export const tokenCheckoutApi = {
   },
   keep: async (id: string, secret: string) => publicOf(await publicCall(`/${id}/keep`, { secret })),
   keepUsdc: async (id: string, secret: string) => publicOf(await publicCall(`/${id}/keep-usdc`, { secret })),
-  /** The Card's sale and its swap as one transaction to sign; refused `SALE_SWAP_UNFIT` when they take two. */
   cancelApproval: async (id: string, secret: string, approvalId?: string) => cancel(id, approvalId, secret),
+  /** The Card's sale and its swap as one transaction to sign; refused `SALE_SWAP_UNFIT` when they take two. */
   sellQuote: async (id: string, secret: string, approvalId?: string): Promise<IssuedSwap> =>
     issuedOf(await publicCall(`/${id}/sell-quote`, { secret, approvalId })),
   /** Hands the signed sale-with-swap to Kasor, which keeps it before sending it: the session, its sale on its way. */
