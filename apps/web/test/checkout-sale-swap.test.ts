@@ -133,8 +133,14 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 const read = async (id: string) => sessions.read(await current(sessions, id));
 const revealed = (destination: string | null = FROG) =>
   revealCard(sessions, w.purchases, ana.address, destination);
-const sellQuote = async (id: string) => sessions.sellQuote(await current(sessions, id));
-const sell = async (id: string, signed: string) => sessions.sendSale(await current(sessions, id), signed);
+const approvals = new Map<string, string>();
+const sellQuote = async (id: string) => {
+  const result = await sessions.sellQuote(await current(sessions, id));
+  if ("transaction" in result) approvals.set(id, result.approvalId ?? expect.fail("Missing approval ID"));
+  return result;
+};
+const sell = async (id: string, signed: string) =>
+  sessions.sendSale(await current(sessions, id), signed, approvals.get(id));
 /** Ana's signed sale-with-swap, kept and sent: its signature. */
 async function sent(id: string) {
   const signed = await signAs(ana, ok(await sellQuote(id)).transaction);
@@ -233,7 +239,9 @@ describe("Kasor sends only the transaction it built, signed by Ana", () => {
   it("keeps it before sending it, and answers the same bytes again with the same pending sale", async () => {
     const { id } = await revealed();
     const issued = ok(await sellQuote(id)).transaction;
-    expect(await sell(id, await signAs(ana, unsignedFor(ana, "another")))).toMatchObject({
+    expect(
+      await sessions.sendSale(await current(sessions, id), await signAs(ana, unsignedFor(ana, "another"))),
+    ).toMatchObject({
       code: "SALE_NOT_ISSUED",
     });
     expect(await sell(id, await signAs(ben, unsignedFor(ben, "ben")))).toMatchObject({ code: "NOT_SIGNED" });
@@ -263,7 +271,7 @@ describe("Kasor sends only the transaction it built, signed by Ana", () => {
       const { id } = await revealed();
       const signed = await signAs(ana, ok(await sellQuote(id)).transaction);
       late();
-      expect(await sell(id, signed)).toMatchObject({ code: "SWAP_EXPIRED" });
+      expect(await sell(id, signed)).toMatchObject({ code: "APPROVAL_EXPIRED" });
     }
     expect(w.sent).toEqual([]);
   });
@@ -285,12 +293,16 @@ describe("Kasor sends only the transaction it built, signed by Ana", () => {
     expect(await sellQuote(id)).toMatchObject({ code: "SALE_PENDING" });
   });
 
-  it("drops the built transaction when Ana keeps the Card: its signature no longer sells it", async () => {
+  it("blocks Keep while Ana is approving and accepts her original signature", async () => {
     const { id } = await revealed();
     const signed = await signAs(ana, ok(await sellQuote(id)).transaction);
-    expect(ok(await sessions.keep(await current(sessions, id))).session).toMatchObject({ state: "kept" });
-    expect(await sell(id, signed)).toMatchObject({ code: "SALE_NOT_ISSUED" });
-    expect(w.sent).toEqual([]);
+    expect(await sessions.keep(await current(sessions, id))).toMatchObject({ code: "APPROVAL_PENDING" });
+    expect(await sessions.reportSold(await current(sessions, id), "5".repeat(64))).toMatchObject({
+      code: "APPROVAL_PENDING",
+      error: "Another sale approval is open. If your wallet shows no request, try again in 60 seconds.",
+    });
+    expect(await sell(id, signed)).toMatchObject({ code: "SALE_SENT" });
+    expect(w.sent).toEqual([signed]);
   });
 });
 
@@ -342,6 +354,7 @@ describe("settling the one transaction from the finalized chain", () => {
       expect(after).toMatchObject({ state: "revealed" });
       expect(after.salePending).toBeUndefined();
       expect(await sellQuote(id)).toHaveProperty("transaction");
+      await sessions.cancelApproval(await current(sessions, id), approvals.get(id));
       expect(ok(await sessions.keep(await current(sessions, id))).session).toMatchObject({ state: "kept" });
     },
   );
@@ -393,6 +406,17 @@ describe("settling the one transaction from the finalized chain", () => {
     }
   });
 
+  it("reopens the Record file while the first wallet sheet is still open", async () => {
+    const { id } = await revealed();
+    const first = ok(await sellQuote(id));
+    sessions = sessionsWith();
+    const session = await read(id);
+    expect(session.approval).toEqual({ kind: "sale", seconds: 60, asOf: T0 });
+    expect(JSON.stringify(session)).not.toContain(first.approvalId);
+    expect(await sellQuote(id)).toMatchObject({ code: "APPROVAL_PENDING" });
+    expect(await sell(id, await signAs(ana, first.transaction))).toMatchObject({ code: "SALE_SENT" });
+    expect(w.built).toHaveLength(1);
+  });
   it("recovers an unanswered send across a restart", async () => {
     const { id } = await revealed();
     const { signature } = await sent(id);

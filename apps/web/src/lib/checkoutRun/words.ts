@@ -8,6 +8,7 @@ export function declinedHold(notice: unknown, until?: number) {
     return `${DECLINED} Your Pack is held for you until ${new Date(until).toLocaleTimeString()}. Try again then.`;
 }
 
+export const REVIEW = "We are checking this transaction by hand. You do not need to approve it again.";
 export const CHECKING_PAYMENT = "Checking your Pack payment. Your Card shows here once it lands.";
 export const PACK_OPENING = "Your pack is paid for and opening. Your Card shows here in a moment.";
 export const PRICE_RENEWED = "That price expired. Here is the current one.";
@@ -65,6 +66,7 @@ export function saleWords(view: SaleView) {
     },
     notice:
       view.wrongWallet ??
+      (session?.swapUnverified && session.state !== "sold" ? REVIEW : undefined) ??
       view.notice ??
       view.saleNotice ??
       (choices.kind === "waiting"

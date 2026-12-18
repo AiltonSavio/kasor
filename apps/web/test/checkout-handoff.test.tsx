@@ -78,7 +78,7 @@ it.each(
   const calls: unknown[] = [];
   const read = ["GET", path, undefined];
   const ask = ["POST", `${path}/sell-quote`, { sellFor: "usdc" }];
-  const send = ["POST", `${path}/sell`, { signedTransaction: "Ag==" }];
+  const send = ["POST", `${path}/sell`, { approvalId: "approval", signedTransaction: "Ag==" }];
   const answer = Promise.withResolvers<Response>();
   const post = vi.fn();
   const previous = Object.getOwnPropertyDescriptor(window, "opener");
@@ -95,6 +95,7 @@ it.each(
     if (url === `${path}/sell-quote`)
       return Response.json({
         session,
+        approvalId: "approval",
         transaction: "AQ==",
         sellFor: "usdc",
         solNeedLamports: 900000,

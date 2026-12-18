@@ -7,7 +7,7 @@ const KEY = "demo-key";
 const LOGO =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABAQMAAAAl21bKAAAAA1BMVEV8XP/BnVE7AAAACklEQVQI12NgAAAAAgAB4iG8MwAAAABJRU5ErkJggg==";
 
-type Session = { state: string; sale?: { amount: string }; claimed: boolean };
+type Session = { swapUnverified?: true; state: string; sale?: { amount: string }; claimed: boolean };
 
 /** Kasor's checkout API as far as the demo uses it: it holds sessions and lets each sold one be claimed once. */
 function fakeKasor() {
@@ -17,6 +17,7 @@ function fakeKasor() {
   const receipt = (id: string, s: Session) => ({
     id,
     state: s.state,
+    swapUnverified: s.swapUnverified,
     sale: s.sale ? { ...s.sale, decimals: 6 } : null,
     claimedAt: s.claimed ? 1 : null,
   });
@@ -130,4 +131,22 @@ describe("the demo perps app's server", () => {
   it("passes no request it does not own", async () => {
     expect(await demo.handle(new Request("http://localhost:5174/src/main.ts"))).toBeUndefined();
   });
+});
+
+it("leaves the balance unchanged on claim and replay of an unresolved swap", async () => {
+  await post("/api/session");
+  kasor.sessions.set("s1", {
+    state: "sold",
+    sale: { amount: "25000000" },
+    claimed: false,
+    swapUnverified: true,
+  });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    expect((await post("/api/credit", { session: "s1" })).body).toEqual({
+      state: "sold",
+      credited: "0",
+      balance: "1000000000",
+      swapUnverified: true,
+    });
+  }
 });

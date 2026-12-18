@@ -89,6 +89,7 @@ describe("a sale's words kept with its record, so Sold history says what the sol
     ],
     ["a USDC sale", { ...base, got: { kind: "usdc" } }],
     ["the USDC kept", { ...base, got: { kind: "usdc-left" } }],
+    ["an unresolved swap", { ...base, got: { kind: "swap-unconfirmed" } }],
   ])("keeps %s through the browser's storage", (_, sale) => {
     const store = memory();
     recordSold(store, "ana", { card: "c", name: "Zoroark", at: 1, signature: "s", refund: "11900000" });

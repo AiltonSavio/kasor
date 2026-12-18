@@ -11,6 +11,7 @@ export function canChoose(
   return (
     (session?.state === "revealed" || (session?.state === "kept" && session.destination !== null)) &&
     !session.salePending &&
+    !session.swapUnverified &&
     !!session.card
   );
 }
@@ -64,18 +65,28 @@ async function combinedSale(
 ): Promise<"sent" | "stop" | "two"> {
   const { server, cache, wallet } = ports;
   if (!wallet) return "stop";
-  const issued = await saleIssue(() => server.sellQuote(id, secret));
+  const issued = await saleIssue(() => server.sellQuote(id, secret, reviewedSale?.approvalId));
   if (!issued) {
     change({ twoApprovals: true, reviewedSale: undefined });
     return reviewedSale ? "stop" : "two";
   }
-  if (!active()) return "stop";
+  const cancel = () => server.cancelApproval(id, secret, issued.approvalId);
+  if (!active()) {
+    await cancel().catch(() => undefined);
+    return "stop";
+  }
   const pays = issued.quote.outAmount;
   const shown = (offer.about.amount * issued.quote.inAmount) / offer.buyback;
-  const reviewed = { transaction: issued.transaction, amount: pays, buyback: issued.quote.inAmount };
+  const reviewed = {
+    approvalId: issued.approvalId,
+    transaction: issued.transaction,
+    amount: pays,
+    buyback: issued.quote.inAmount,
+  };
   if (
     reviewedSale &&
-    (reviewedSale.amount !== pays ||
+    (reviewedSale.approvalId !== issued.approvalId ||
+      reviewedSale.amount !== pays ||
       reviewedSale.buyback !== issued.quote.inAmount ||
       reviewedSale.transaction.length !== issued.transaction.length ||
       reviewedSale.transaction.some((byte, i) => byte !== issued.transaction[i]))
@@ -89,11 +100,15 @@ async function combinedSale(
   }
   let sent: PublicSessionView | undefined;
   try {
-    sent = await submitIssued(wallet, issued.transaction, active, (signed) =>
-      server.sendSale(id, secret, signed),
+    sent = await submitIssued(
+      wallet,
+      issued.transaction,
+      active,
+      (signed) => server.sendSale(id, secret, signed, issued.approvalId),
+      cancel,
     );
   } catch (error) {
-    if (issueExpired(error)) change({ reviewedSale: reviewed });
+    change({ reviewedSale: issueExpired(error) ? { ...reviewed, approvalId: undefined } : undefined });
     if (!walletDeclined(error)) throw error;
     change({ notice: SALE_DECLINED });
     return "stop";

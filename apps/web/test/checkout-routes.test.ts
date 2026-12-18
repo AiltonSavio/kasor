@@ -44,6 +44,7 @@ beforeEach(() => {
 });
 const BASE = "https://kasor.test";
 type Answer = {
+  approvalId?: string;
   code?: string;
   transaction: string;
   secret?: string;
@@ -747,7 +748,8 @@ it.each(["sell", "swap"])(
     const quote = await call("POST", `${root}/${action}-quote`, { secret });
     expect(quote.status).toBe(200);
     const signedTransaction = await signAs(player, quote.body.transaction);
-    const submit = () => call("POST", `${root}/${action}`, { secret, signedTransaction });
+    const submit = () =>
+      call("POST", `${root}/${action}`, { secret, approvalId: quote.body.approvalId, signedTransaction });
     const sent = await submit();
     expect(sent).toMatchObject({
       status: 202,

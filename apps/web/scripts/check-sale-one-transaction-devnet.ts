@@ -316,6 +316,7 @@ type Answer = {
   code?: string;
   error?: string;
   secret?: string;
+  approvalId?: string;
   transaction?: string;
   quote?: Record<string, string | number>;
   session?: Record<string, unknown> & { id?: string; state?: string; salePending?: string };
@@ -324,7 +325,7 @@ const call = async (method: "GET" | "POST", path: string, body?: unknown) => {
   const response = await routes.handle(
     new Request(`https://kasor.test/api/checkout/sessions${path}`, {
       method,
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-kasor-approval": "1" },
       body: body === undefined ? undefined : JSON.stringify(body),
     }),
   );
@@ -374,6 +375,7 @@ try {
   );
   const sell = await call("POST", `/${id}/sell`, {
     secret,
+    approvalId: quoted.body.approvalId,
     signedTransaction: Buffer.from(signed).toString("base64"),
   });
   check(

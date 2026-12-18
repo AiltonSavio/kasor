@@ -48,6 +48,7 @@ export function createDemoRoutes(deps: { checkout: Checkout; app: string; key: s
     const answer = (await res.json()) as {
       receipt?: {
         state: string;
+        swapUnverified?: true;
         swap?: Deposit | null;
         rehearsedSwap?: RehearsedSwap;
         sale: { amount: string } | null;
@@ -55,6 +56,8 @@ export function createDemoRoutes(deps: { checkout: Checkout; app: string; key: s
       error?: string;
     };
     if (!answer.receipt) return json(res.status, { error: answer.error ?? "The checkout did not answer." });
+    if (answer.receipt.swapUnverified)
+      return json(200, { state: answer.receipt.state, credited: "0", swapUnverified: true });
     const credited = res.ok && answer.receipt.state === "sold" ? (answer.receipt.sale?.amount ?? "0") : "0";
     return json(200, {
       state: answer.receipt.state,
