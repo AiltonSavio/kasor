@@ -5,7 +5,7 @@
 // Each step prints PASS, or FAIL with the words the buyer would read. A Pack it reserves is given back before it ends.
 //
 //   pnpm --filter @kasor/web purchase-check [--site kasor.app | beta | http://localhost:3111] [--cases <file>]
-//     [--only <words in a path's title>] [--wait <seconds between quote and press, default 4>] [--presses <n, default 2>]
+//     [--only <words in a path's title>] [--wait <seconds between quote and press, default 2>] [--presses <n, default 2>]
 //     [--network devnet|mainnet] [--journal]
 //
 // Exit 0: every path passed. 1: a step failed. 2: the check could not run.
@@ -53,7 +53,7 @@ async function main(): Promise<number> {
   const all = ((JSON.parse(readFileSync(file, "utf8")) as Record<string, Case[]>)[network] ?? []).filter(
     (c) => !only || titleOf(c).toLowerCase().includes(only),
   );
-  const options = { waitMs: Number(flag("wait") ?? 4) * 1000, presses: Number(flag("presses") ?? 2) };
+  const options = { waitMs: Number(flag("wait") ?? 2) * 1000, presses: Number(flag("presses") ?? 2) };
 
   console.log(`Purchase check of ${base} (${network}), ${all.length} paths from ${file}\n`);
   let card: ReturnType<typeof findCard> | undefined;

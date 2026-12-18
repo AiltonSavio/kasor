@@ -438,7 +438,7 @@ pnpm --filter @kasor/web purchase-check --site http://localhost:3111  # a branch
   `"token"`; `sell` sells a held Card `"for": "usdc"` or for the token `mint`; `sheet` asks only what the sheet of
   tokens says for a gap of `price` dollars, which a devnet server answers too (it reads the wallet on mainnet), so a
   branch's verdicts are checked on a local server. `--only <words>` keeps the paths whose title has them.
-- Paying with a token presses the swap button twice, 4 seconds apart (`--presses`, `--wait`), so a quote that moved
+- Paying with a token presses the swap button twice, 2 seconds apart (`--presses`, `--wait`), so a quote that moved
   since the sheet opened is met. A press the sheet answers with new amounts is pressed again once. So is a swap
   the chain refuses (the market moved past its price limit, or it ran out of compute): the buyer keeps her tokens
   and presses again, the run says so as `SKIP`, and a second refusal in the same path fails it.
