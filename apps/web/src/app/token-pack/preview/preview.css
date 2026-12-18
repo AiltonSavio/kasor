@@ -246,6 +246,11 @@
 .creator-tools {
   margin-top: 10px;
 }
+.creator-tools [role="status"] {
+  margin: 0;
+  color: var(--brass-pale);
+  overflow-wrap: anywhere;
+}
 .creator-tools small {
   line-height: 1.5;
   color: var(--brass-pale);
@@ -512,7 +517,7 @@
   .studio-panel > .creator-tools {
     grid-row: 4;
   }
-  .studio-drawer[data-expanded="false"] .creator-tools {
+  .studio-drawer[data-expanded="false"] .creator-tools:not(:has([role="status"])) {
     display: none;
   }
   .studio-device[data-device="Laptop"]::after {

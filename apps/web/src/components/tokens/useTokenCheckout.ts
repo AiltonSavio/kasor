@@ -156,6 +156,7 @@ export function useTokenCheckout({
     },
     pending: shelf.pending || !!attempt,
     rip: shelf.rip,
+    actionFor: shelf.actionFor,
     ripButton: shelf.ripButton,
     tokenPaySheet,
   };

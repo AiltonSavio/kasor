@@ -16,6 +16,7 @@ import { canRetryTokenRead, logoAccentRead, mintIdentityRead, TokenReadError } f
 import { parseEntrance } from "@/lib/entrance";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { accentFor, formatPrice, type Pack } from "@/lib/packs";
+import { pouchPriceFor } from "@/lib/pouches";
 import { cardCheckoutPath, HOME } from "@/lib/routes";
 import { accentStyle, pageAccent } from "@/lib/tokenAccent";
 import { tokenSeal } from "@/lib/tokenMedallion";
@@ -79,6 +80,16 @@ export function MintStore({ mint }: { mint: string }) {
   const attempt = useSyncExternalStore(payments.subscribe, payments.current, payments.current);
   const checkingMissing =
     catalogue.isFetching && (!packs?.length || (!!requested && !packs.some((p) => p.code === requested)));
+  const failed = !attempt && (catalogue.failed || catalogue.freshFailed);
+  const loading = !attempt && (!packs || (!catalogue.isFetchedAfterMount && checkingMissing));
+  const gallery = !onePack && page?.draft.layout === "Gallery" && !!packs?.length && !failed && !loading;
+  const header = read.data && (
+    <MintHeader
+      token={read.data}
+      social={page?.draft.social}
+      layout={onePack ? undefined : page?.draft.layout}
+    />
+  );
   return (
     <TokenPage accent={accent}>
       {!attempt && read.isError && (!read.data || !canRetryTokenRead(read.error)) ? (
@@ -94,11 +105,7 @@ export function MintStore({ mint }: { mint: string }) {
         <>
           <title>{tokenPageTitle(read.data)}</title>
           {page && <PageVisit id={page.id} source={source} />}
-          <MintHeader
-            token={read.data}
-            social={page?.draft.social}
-            layout={onePack ? undefined : page?.draft.layout}
-          />
+          {!gallery && header}
           {design.isRefetchError && (
             <p role="status">
               Showing the last published design.{" "}
@@ -115,14 +122,15 @@ export function MintStore({ mint }: { mint: string }) {
               </Button>
             </p>
           )}
-          {!attempt && (catalogue.failed || catalogue.freshFailed) ? (
+          {failed ? (
             <Button onClick={catalogue.retry}>Retry loading Packs</Button>
-          ) : !attempt && (!packs || (!catalogue.isFetchedAfterMount && checkingMissing)) ? (
+          ) : loading ? (
             <TokenPacksSkeleton label="Reading Packs" pack={onePack} />
           ) : !packs?.length && !attempt ? (
             !checkingMissing && <p>{requested ? MISSING_PACK : "No Packs are on sale right now."}</p>
           ) : (
             <Shelf
+              header={gallery ? header : undefined}
               payments={payments}
               page={page}
               seal={tokenSeal(read.data, page?.draft)}
@@ -326,6 +334,7 @@ function TokenUnavailable({
 }
 
 function Shelf({
+  header,
   payments,
   checkingMissing,
   mint,
@@ -334,6 +343,7 @@ function Shelf({
   logo,
   page,
 }: {
+  header?: ReactNode;
   payments: RipPayments;
   checkingMissing: boolean;
   page?: Published;
@@ -346,7 +356,7 @@ function Shelf({
   const params = useSearchParams();
   const router = useRouter();
   const entrance = parseEntrance(params.get("entrance"));
-  // Gallery can select and press in the same event. Bridge only the selection until
+  // A row can select and press in the same event. Bridge only the selection until
   // Next commits replaceState. A new address always takes precedence.
   const [choice, setChoice] = useState<{ from: string; code: string }>();
   const query = params.toString();
@@ -390,13 +400,20 @@ function Shelf({
         className="rip"
         sweep
         pending={checkout.pending}
+        aria-label={
+          pack && (page?.draft.layout === "Compare" || page?.draft.layout === "Gallery")
+            ? `${checkout.ripButton.label} · ${pack.name}`
+            : undefined
+        }
         disabled={checkout.ripButton.disabled}
-        onClick={checkout.rip}
+        onClick={() => {
+          if (!payments.current()) void checkout.rip();
+        }}
       >
         {checkout.ripButton.label}
       </Button>
       {checkout.ripButton.hint && (
-        <p className="tk-note" aria-live="polite">
+        <p className={checkout.ripButton.balanceHint ? "tk-note balance-hint" : "tk-note"} aria-live="polite">
           {checkout.ripButton.hint}
         </p>
       )}
@@ -451,10 +468,14 @@ function Shelf({
           <TokenShelf
             key={`${page?.id}.${page?.revision}`}
             layout={pageLayout(page?.draft.layout)}
+            header={header}
+            actionFor={checkout.actionFor}
             busy={checkout.pending}
             selectNow={(code) => {
+              if (checkout.pending || payments.current()) return false;
               flushSync(() => setChoice({ from: query, code }));
               choose(code);
+              return true;
             }}
             shelf={shelf}
             seal={seal}
@@ -486,11 +507,14 @@ export function StudioPage({ token, page, packs }: { token: TokenNames; page: Pu
   const seal = tokenSeal(token, page.draft);
   const shelf = useShelf(packs);
   const { pack } = shelf;
+  const header = <MintHeader token={token} social={page.draft.social} layout={page.draft.layout} />;
+  const gallery = page.draft.layout === "Gallery" && !!pack;
   return (
     <TokenPage accent={accent} preview>
-      <MintHeader token={token} social={page.draft.social} layout={page.draft.layout} />
+      {!gallery && header}
       {pack ? (
         <TokenShelf
+          header={gallery ? header : undefined}
           layout={pageLayout(page.draft.layout)}
           shelf={shelf}
           choose={() => {}}
@@ -513,7 +537,9 @@ export function StudioPage({ token, page, packs }: { token: TokenNames; page: Pu
 type ShelfProps = {
   layout: Layout;
   busy?: boolean;
-  selectNow?: (code: string) => void;
+  header?: ReactNode;
+  actionFor?: ReturnType<typeof useTokenCheckout>["actionFor"];
+  selectNow?: (code: string) => boolean;
   shelf: ReturnType<typeof useShelf>;
   choose: (code?: string) => void;
   seal: ReturnType<typeof tokenSeal>;
@@ -550,6 +576,7 @@ function TokenShelf(props: ShelfProps) {
     <View {...props} filters={filters} />
   ) : (
     <>
+      {props.header}
       {filters}
       <PackFilterEmpty
         catalogue={packs}
@@ -625,7 +652,10 @@ function Pouch({
   small?: boolean;
 }) {
   return (
-    <div className={active ? "layout-art community-face" : "layout-art"}>
+    <div
+      data-tier={pouchPriceFor(item.price)}
+      className={active ? "layout-art community-face pack-lift" : "layout-art pack-lift"}
+    >
       <PackArt
         pack={item}
         {...seal}
@@ -658,73 +688,128 @@ function SelectedOdds({ pack, shown }: { pack: Pack; shown: Pack[] }) {
   );
 }
 
-function Gallery({ shelf: { shown, pack }, seal, choose, open, rip, busy, selectNow, filters }: LayoutProps) {
+function RowRip({ item, props }: { item: Pack; props: LayoutProps }) {
+  const { shelf, rip, actionFor, busy, selectNow } = props;
+  const active = shelf.pack === item;
+  const action = actionFor?.(item.price);
+  const label = action?.label ?? `Rip · ${formatPrice(item.price)}`;
   return (
-    <section className="layout-gallery">
-      <h2 className="layout-heading">Choose a Pack</h2>
-      {filters}
-      <div className="gallery-grid">
-        {shown.map((item) => {
-          const active = pack === item;
-          return (
-            <article key={item.code} data-choice={item.code}>
-              <Button
-                size="text"
-                variant="quiet"
-                className="gallery-choice"
-                aria-label={`${item.name} ${formatPrice(item.price)}`}
-                aria-pressed={active}
-                onClick={() => choose(item.code)}
-              >
-                <Pouch item={item} seal={seal} active={active} />
-                <span>{choiceName(item, shown)}</span>
-                <strong>{formatPrice(item.price)}</strong>
-              </Button>
-              <div className="gallery-action" data-selected-price={active ? item.price : undefined}>
-                <Link
-                  prefetch={false}
-                  href={open(item.code)}
-                  aria-label={`See what's inside ${item.name} ${formatPrice(item.price)}`}
-                >
-                  See inside ›
-                </Link>
-                <PackFacts pack={item} sellBack />
-                {active ? (
-                  rip
-                ) : (
-                  <Button
-                    variant="primary"
-                    sweep
-                    disabled={!selectNow || busy}
-                    className="rip"
-                    onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
-                      // Only the selected tile contains the shelf's real Rip button.
-                      // Let that button own disabled state and every payment decision.
-                      const tile = event.currentTarget.closest("article");
-                      selectNow?.(item.code);
-                      tile
-                        ?.querySelector<HTMLButtonElement>(`[data-selected-price="${item.price}"] button.rip`)
-                        ?.click();
-                    }}
-                  >
-                    Rip · {formatPrice(item.price)}
-                  </Button>
-                )}
-              </div>
-            </article>
-          );
-        })}
-      </div>
-      <SelectedOdds pack={pack} shown={shown} />
-    </section>
+    <div className="row-rip" data-selected-price={active ? item.price : undefined}>
+      {active ? (
+        rip
+      ) : (
+        <Button
+          variant="primary"
+          sweep
+          className="rip"
+          aria-label={`${label} · ${item.name}`}
+          disabled={!selectNow || busy || (!!action?.note && !action.offer)}
+          onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
+            const tile = event.currentTarget.closest<HTMLElement>("[data-choice]");
+            if (!selectNow?.(item.code) || tile?.dataset.choice !== item.code) return;
+            // Only the freshly selected checkout can authorize the press at this price.
+            tile
+              .querySelector<HTMLButtonElement>(`[data-selected-price="${item.price}"] button.rip`)
+              ?.click();
+          }}
+        >
+          {label}
+        </Button>
+      )}
+    </div>
   );
 }
 
-function Compare({ shelf: { shown, pack }, seal, choose, open, rip, filters }: LayoutProps) {
+function Gallery(props: LayoutProps) {
+  const {
+    shelf: { shown, pack },
+    seal,
+    choose,
+    open,
+    filters,
+    header,
+    rip,
+  } = props;
+  return (
+    <>
+      <div className="gallery-sidebar">
+        {header}
+        <div className="gallery-action">
+          <Link prefetch={false} href={open(pack.code)}>
+            See inside ›
+          </Link>
+          <PackOffer pack={pack} rip={rip} />
+        </div>
+      </div>
+      <section className="layout-gallery">
+        <h2 className="layout-heading">Choose a Pack</h2>
+        {filters}
+        <div className="gallery-grid">
+          {shown.map((item) => {
+            const active = pack === item;
+            const face = (
+              <>
+                <Pouch item={item} seal={seal} active={active} />
+                <span>{choiceName(item, shown)}</span>
+              </>
+            );
+            const name = `${item.name} ${formatPrice(item.price)}`;
+            return (
+              <article key={item.code} data-choice={item.code}>
+                <Button
+                  size="text"
+                  variant="quiet"
+                  className="gallery-choice"
+                  aria-label={name}
+                  aria-pressed={active}
+                  onClick={() => choose(item.code)}
+                >
+                  {face}
+                  <strong>{formatPrice(item.price)}</strong>
+                </Button>
+                <Link
+                  prefetch={false}
+                  href={open(item.code)}
+                  className="gallery-choice"
+                  aria-label={`See what's inside ${name}`}
+                >
+                  {face}
+                  <span className="gallery-inside">See inside ›</span>
+                </Link>
+                <div className="gallery-action">
+                  <PackFacts pack={item} sellBack />
+                  <RowRip item={item} props={props} />
+                </div>
+              </article>
+            );
+          })}
+        </div>
+        <SelectedOdds pack={pack} shown={shown} />
+      </section>
+    </>
+  );
+}
+
+function Compare(props: LayoutProps) {
+  const {
+    shelf: { shown, pack },
+    seal,
+    open,
+    filters,
+  } = props;
+  const tiers = new Set<number>();
+  const fan = shown
+    .filter((item) => {
+      const tier = pouchPriceFor(item.price);
+      if (tiers.has(tier)) return false;
+      tiers.add(tier);
+      return true;
+    })
+    .slice(0, 3);
   return (
     <section className="layout-compare">
       <div className="compare-fan" aria-hidden="true">
-        {[...shown.filter((p) => p !== pack).slice(0, 2), pack].map((item) => (
+        {fan.map((item) => (
           <Pouch key={item.code} item={item} seal={seal} />
         ))}
       </div>
@@ -743,28 +828,23 @@ function Compare({ shelf: { shown, pack }, seal, choose, open, rip, filters }: L
             data-choice={item.code}
             data-active={active || undefined}
           >
-            <div className="compare-body">
-              <Button
-                variant="quiet"
-                size="text"
-                className="compare-choice"
-                aria-pressed={active}
-                onClick={() => choose(item.code)}
-              >
-                <Pouch item={item} seal={seal} active={active} small />
-                {choiceName(item, shown)}
-                <strong>{formatPrice(item.price)}</strong>
-              </Button>
-              <PackFacts pack={item} sellBack />
-              <Link
-                aria-label={`See what's inside ${item.name} ${formatPrice(item.price)}`}
-                prefetch={false}
-                href={open(item.code)}
-              >
-                ›
-              </Link>
+            <Link
+              className="compare-choice"
+              aria-label={`See what's inside ${item.name} ${formatPrice(item.price)}`}
+              prefetch={false}
+              href={open(item.code)}
+            >
+              <Pouch item={item} seal={seal} active={active} small />
+              <span>{choiceName(item, shown)}</span>
+              <strong>{formatPrice(item.price)}</strong>
+            </Link>
+            <PackFacts pack={item} sellBack />
+            <div className="compare-action">
+              <RowRip item={item} props={props} />
             </div>
-            {active && <div className="compare-action">{rip}</div>}
+            <span aria-hidden="true" className="compare-arrow">
+              ›
+            </span>
           </div>
         );
       })}

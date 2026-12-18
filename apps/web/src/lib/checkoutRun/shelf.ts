@@ -156,14 +156,16 @@ export function checkoutShelf(
           : checking || session?.confirming
             ? CHECKING_PAYMENT
             : undefined;
-    const action = ripAction({
-      price: pack?.price,
-      hasWallet: !!f.wallet,
-      balance: f.balance,
-      leaving: false,
-      starterOnItsWay: !!f.starterOnItsWay,
-      swaps: swapsLive && destinationOf(mint) !== null,
-    });
+    const actionFor = (price: number | undefined) =>
+      ripAction({
+        price,
+        hasWallet: !!f.wallet,
+        balance: f.balance,
+        leaving: false,
+        starterOnItsWay: !!f.starterOnItsWay,
+        swaps: swapsLive && destinationOf(mint) !== null,
+      });
+    const action = actionFor(pack?.price);
     const notReady = screen.kind === "loading" || (!!f.wallet && f.balance === undefined && !f.balanceFailed);
     const pendingInput = swapsLive && id && (!f.input || f.input === "pending" || f.inputFailed);
     async function opened(address: string, newInput: boolean) {
@@ -471,7 +473,9 @@ export function checkoutShelf(
           : (declinedHold(notice, session?.confirming?.holdUntil) ??
             (typeof notice === "string" ? notice : undefined))),
       pending: busy === "checking" || !!queued,
+      actionFor,
       ripButton: {
+        balanceHint: action.note === "short" && !(f.starterRefusal && !f.balance) && !wait,
         label: retryWait ? "Check Pack" : action.label,
         disabled: !!wait || (!retryWait && !!action.note && !action.offer),
         hint:
