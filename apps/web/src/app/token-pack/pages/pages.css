@@ -56,15 +56,6 @@
   height: 40px;
   border-radius: 10px;
 }
-@media (max-width: 600px) {
-  .token-card-head .sk.sk-mark {
-    width: 15.4cqw;
-    height: 15.4cqw;
-  }
-  .token-card-head .sk-title {
-    font-size: 7.6cqw;
-  }
-}
 .my-pages ul {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -331,6 +322,13 @@
   }
 }
 @media (max-width: 600px) {
+  .token-card-head .sk.sk-mark {
+    width: 15.4cqw;
+    height: 15.4cqw;
+  }
+  .token-card-head .sk-title {
+    font-size: 7.6cqw;
+  }
   .tokens-title {
     margin-bottom: 21px;
   }
