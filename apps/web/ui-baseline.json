@@ -46,6 +46,16 @@
       "path": "/dev/screens/my-tokens-failed",
       "waitFor": ".tk-claimed-away[role=alert] button"
     },
+    {
+      "name": "your-pages-unsigned",
+      "path": "/dev/screens/your-pages-unsigned",
+      "waitFor": ".draft-signin button"
+    },
+    {
+      "name": "your-pages-new",
+      "path": "/dev/screens/your-pages-new",
+      "waitFor": ".tokens-empty .draft-signin button"
+    },
 
     {
       "name": "creator-tokens",

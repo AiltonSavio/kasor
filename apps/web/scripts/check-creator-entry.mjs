@@ -141,8 +141,8 @@ try {
       }
       if (state === "your-pages-declined") {
         assert(
-          await tab.js(`document.querySelector(".draft-signin")?.innerText.includes("Sign in your wallet to see drafts.") &&
-          document.querySelector(".draft-signin button.text")?.textContent==="Try again" &&
+          await tab.js(`document.querySelector(".draft-signin")?.innerText.includes("Couldn't show your drafts. Tap Show my drafts to try again.") &&
+          document.querySelector(".draft-signin button.text")?.textContent==="Show my drafts" &&
           !document.querySelector(".my-pages button.primary,.draft-note,.draft-skeleton")`),
         );
       }

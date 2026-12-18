@@ -65,7 +65,7 @@ export type SavedPage = {
  * `paid` is what Kasor has paid this wallet of its share so far, and `owed` what it still owes, both in USDC base units
  * and both by the operator's record.
  */
-type PageList = { pages: SavedPage[]; paid?: string; owed?: string };
+export type PageList = { pages: SavedPage[]; paid?: string; owed?: string };
 const communityKey = (address: string, action: string, ...details: unknown[]) =>
   walletRead(address, "community", action, ...details);
 /** Where a wallet's saved pages are kept once it signed for them. */
@@ -98,6 +98,10 @@ export function usePageList(address: string | undefined) {
   return useQuery<PageList>({ queryKey: pageListKey(address ?? ""), queryFn: skipToken, gcTime: Infinity })
     .data?.pages;
 }
+/**
+ * A wallet's pages as far as it has proved it holds them. The published ones, with what Kasor has paid and owes, are
+ * read without a signature. Drafts are private: `showDrafts` signs for them, and nothing here signs on its own.
+ */
 export function useCreatorLists(wallet: AppWallet | undefined, fixture: boolean) {
   const address = wallet?.address ?? "";
   const published = useQuery({
@@ -116,11 +120,7 @@ export function useCreatorLists(wallet: AppWallet | undefined, fixture: boolean)
     staleTime: 0,
     retry: false,
   });
-  const signed = useQuery({
-    ...signedList(wallet),
-    enabled: (q) => !!wallet && !fixture && q.state.status === "pending",
-    retryOnMount: false,
-  });
+  const signed = useQuery({ ...signedList(wallet), enabled: false });
   const held = signed.data?.pages;
   const live = published.data?.pages ?? [];
   const pages =
@@ -133,9 +133,13 @@ export function useCreatorLists(wallet: AppWallet | undefined, fixture: boolean)
     paid: BigInt(published.data?.paid ?? 0),
     owed: BigInt(published.data?.owed ?? 0),
     held: !!held,
+    /** Every page this wallet may see without signing is in `pages`. */
+    read: !!held || published.isSuccess,
+    asking: !held && signed.isFetching,
     failed: !held && signed.isError && !signed.isFetching,
-    retry: () => signed.refetch(),
-    publicError: !held && published.isError,
+    showDrafts: () => signed.refetch(),
+    publicError: !held && published.isError && !published.isFetching,
+    readAgain: () => published.refetch(),
   };
 }
 

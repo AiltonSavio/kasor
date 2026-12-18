@@ -202,11 +202,20 @@
 .tokens-empty-action {
   width: min(100%, 350px);
 }
+.tokens-empty .draft-signin {
+  margin: 18px 0 0;
+}
+.tokens-empty:has(.draft-signin) .tokens-empty-stage {
+  height: clamp(210px, calc(var(--screen-h) - 366px), 456px);
+}
 @media (min-width: 900px) {
   .tokens-empty-stage {
     width: min(100%, 412px);
     height: clamp(300px, calc(var(--screen-h) - 414px), 514px);
     margin-top: -64px;
+  }
+  .tokens-empty:has(.draft-signin) .tokens-empty-stage {
+    height: clamp(300px, calc(var(--screen-h) - 490px), 514px);
   }
   .tokens-empty h2 {
     margin-bottom: 30px;

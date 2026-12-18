@@ -61,6 +61,25 @@ it("never makes a partial list when publishing before discovery", async () => {
   });
   expect(wallet.signMessage).toHaveBeenCalledTimes(1);
 });
+it("saves, publishes and unpublishes with one signature each for a wallet that never listed its drafts", async () => {
+  const { wallet, client } = setup();
+  const saved = await creatorRequest<{ id: string; revision: number }>(client, wallet, {
+    action: "save",
+    draft,
+  });
+  expect(wallet.signMessage).toHaveBeenCalledTimes(1);
+  const live = await creatorRequest<{ id: string; revision: number }>(client, wallet, {
+    action: "publish",
+    id: saved.id,
+    revision: saved.revision,
+    draft,
+  });
+  expect(wallet.signMessage).toHaveBeenCalledTimes(2);
+  expect(client.getQueryData(pageListKey(wallet.address))).toMatchObject({ pages: [{ live: true }] });
+  await creatorRequest(client, wallet, { action: "unpublish", id: live.id, revision: live.revision, draft });
+  expect(wallet.signMessage).toHaveBeenCalledTimes(3);
+  expect(client.getQueryData(pageListKey(wallet.address))).toMatchObject({ pages: [{ live: false }] });
+});
 
 it("updates a held list after Save and Publish, then rechecks ownership for Edit without signing again", async () => {
   const { wallet, client } = setup();
