@@ -81,7 +81,7 @@ function topPools(token: Raw, pools: Map<string, Raw>): Raw[] {
 }
 
 /** The largest reserve among the token's top pools, in dollars. */
-function largestPool(token: Raw, pools: Map<string, Raw>): number | undefined {
+function topPoolReserve(token: Raw, pools: Map<string, Raw>): number | undefined {
   const reserves = topPools(token, pools)
     .map((pool) => num(obj(pool.attributes)?.reserve_in_usd) ?? 0)
     .filter((reserve) => reserve > 0);
@@ -108,7 +108,7 @@ function parseMarket(token: Raw, pools: Map<string, Raw>): Market | undefined {
   const volume24hUsd = num(obj(a.volume_usd)?.h24);
   const marketCapUsd = num(a.market_cap_usd) ?? num(a.fdv_usd);
   const change24h = typeof a.address === "string" ? ownChange(token, a.address, pools) : undefined;
-  const poolUsd = largestPool(token, pools);
+  const topPoolUsd = topPoolReserve(token, pools);
   return {
     symbol: String(a.symbol ?? ""),
     ...(typeof a.name === "string" && a.name ? { name: a.name } : {}),
@@ -118,7 +118,7 @@ function parseMarket(token: Raw, pools: Map<string, Raw>): Market | undefined {
     ...(change24h === undefined ? {} : { change24h }),
     listed: listedCoin(a),
     reserveUsd: num(a.total_reserve_in_usd) ?? 0,
-    ...(poolUsd === undefined ? {} : { poolUsd }),
+    ...(topPoolUsd === undefined ? {} : { topPoolUsd }),
     ...(image ? { image } : {}),
     ...(decimals !== undefined && Number.isInteger(decimals) && decimals >= 0 && decimals <= 18
       ? { decimals }
