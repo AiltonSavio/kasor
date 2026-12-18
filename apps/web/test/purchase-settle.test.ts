@@ -2317,6 +2317,37 @@ describe("a Pack paid by one transaction Kasor composed (a swap in front of the 
     expect(store.get(adopted?.id as string)?.card).toBe("delivered");
   });
 
+  // The record was restored from before the payment was accepted, or the server stopped between the two: the
+  // reservation is still unsigned and its payment is finalized on chain.
+  it("adopts a landed composed payment onto its own reservation, still unsigned in the record", async () => {
+    const r = await reserved();
+    const c = await composedFor(r.transaction);
+    w.raw.set(c.signature, { transaction: c.signed, slot: 7000, blockTime: 1_799_999_000, err: false });
+    expect(await service.command({ id: "c1", action: "adopt", signature: c.signature })).toMatchObject({
+      ok: true,
+    });
+    expect(store.get(r.id)).toMatchObject({ signature: c.signature, payment: "paid", paidSlot: 7000 });
+    expect(service.list(ana.address, undefined).purchases).toHaveLength(1);
+  });
+
+  it("will not adopt a composed payment onto a reservation already paid another way", async () => {
+    const r = await reserved();
+    const first = await composedFor(r.transaction);
+    const second = await composedFor(r.transaction, ana, 2000n);
+    expect((await submit(first.signed, r.id)).status).toBe(202);
+    w.raw.set(second.signature, {
+      transaction: second.signed,
+      slot: 7000,
+      blockTime: 1_799_999_000,
+      err: false,
+    });
+    expect(await service.command({ id: "c1", action: "adopt", signature: second.signature })).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/already holds this Pack's memo/),
+    });
+    expect(store.get(r.id)?.signature).toBe(first.signature);
+  });
+
   it("refuses one after the reservation's hold has ended", async () => {
     const r = await reserved();
     const c = await composedFor(r.transaction);

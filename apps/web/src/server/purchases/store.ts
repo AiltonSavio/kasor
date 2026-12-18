@@ -382,6 +382,47 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       return row ? toPurchase(row) : undefined;
     },
 
+    byMemo(memo: string) {
+      const row = one("SELECT * FROM purchases WHERE memo = ?", memo);
+      return row ? toPurchase(row) : undefined;
+    },
+
+    /**
+     * Records a composed payment the finalized chain already holds on its own reservation, which the record still has
+     * as unsigned. Its hold may be over: the payment landed, whatever the record says of the hold.
+     */
+    acceptLanded(
+      id: string,
+      signedTx: string,
+      composed: { signature: string; messageHash: string; blockhash: string; hintSlot: number },
+      now: number,
+    ): Purchase | undefined {
+      return tx(() => {
+        if (get(id)?.payment !== "unsigned") return undefined;
+        update(
+          id,
+          {
+            payment: "accepted",
+            hold: "used",
+            signed_tx: signedTx,
+            accepted_at: now,
+            open_from: now,
+            holds_lock: 1,
+            forward_done: 1,
+            open_next_at: now,
+            signature: composed.signature,
+            message_hash: composed.messageHash,
+            blockhash: composed.blockhash,
+            hint_slot: composed.hintSlot,
+          },
+          "payment = 'unsigned'",
+          "adopt",
+          now,
+        );
+        return get(id);
+      });
+    },
+
     bySignature(signature: string) {
       const row = one("SELECT * FROM purchases WHERE signature = ?", signature);
       return row ? toPurchase(row) : undefined;

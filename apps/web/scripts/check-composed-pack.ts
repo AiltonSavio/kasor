@@ -6,9 +6,14 @@
 // The server needs PURCHASE_DB_FILE and CHECKOUT_DB_FILE of its own.
 //
 //   BASE_URL=http://localhost:<port> WALLET_KEY_FILE=<key file with devnet SOL and USDC> [PACK=eifootball_25] [PRICE=25] \
-//     pnpm exec tsx scripts/check-composed-pack.ts
+//     [LOOKUP_TABLE=<a devnet lookup table>] pnpm exec tsx scripts/check-composed-pack.ts
+//
+// With LOOKUP_TABLE the unit goes to another USDC account the table lists and the transaction loads it from the table,
+// as a swap's accounts are loaded: it lands only when the table positions the transaction names are the chain's own.
 import { readFileSync } from "node:fs";
 import {
+  type Address,
+  address,
   createKeyPairSignerFromBytes,
   getBase58Decoder,
   getTransactionDecoder,
@@ -25,6 +30,7 @@ import { tokenCheckoutApi } from "../src/lib/checkout/api";
 import { composePackPayment, issuedPayment, paymentIn, sameInstruction } from "../src/lib/composedPayment";
 import { NETWORK, USDC_MINT } from "../src/lib/config";
 import { ripPack } from "../src/lib/flow";
+import { loadLookupTables } from "../src/lib/lookupTable";
 import type { AppWallet } from "../src/lib/wallet/types";
 import { reporter } from "./cdp.mjs";
 
@@ -64,18 +70,33 @@ const [usdcAccount] = await findAssociatedTokenPda({
   tokenProgram: TOKEN_PROGRAM_ADDRESS,
   mint: USDC_MINT,
 });
-const dust = getTransferCheckedInstruction({
-  source: usdcAccount,
-  mint: USDC_MINT,
-  destination: usdcAccount,
-  authority: player,
-  amount: 1n,
-  decimals: 6,
-});
+const TABLE = process.env.LOOKUP_TABLE ? address(process.env.LOOKUP_TABLE) : undefined;
+const lookupTables = TABLE ? await loadLookupTables([TABLE]) : {};
+/** The last USDC account the table lists that the Pack's own payment does not name. */
+async function listedUsdcAccount(entries: Address[], payment: Set<string>): Promise<Address> {
+  for (const entry of entries.toReversed()) {
+    if (payment.has(entry)) continue;
+    const { value } = await rpc.getAccountInfo(entry, { encoding: "jsonParsed" }).send();
+    const parsed = value?.data as { parsed?: { type?: string; info?: { mint?: string } } } | undefined;
+    if (parsed?.parsed?.type === "account" && parsed.parsed.info?.mint === USDC_MINT) return entry;
+  }
+  throw new Error("The lookup table lists no other USDC account to send the unit to.");
+}
+const dustTo = (destination: Address) =>
+  getTransferCheckedInstruction({
+    source: usdcAccount,
+    mint: USDC_MINT,
+    destination,
+    authority: player,
+    amount: 1n,
+    decimals: 6,
+  });
+let destination = usdcAccount;
 
 // Every Pack is bought through a checkout; a destination of null keeps a sold Card's USDC as USDC.
 const checkout = await tokenCheckoutApi.open({ wallet: player.address, destination: null });
 let kept = false;
+let lookedUp = 0;
 const ripped = await ripPack(
   wallet,
   { code: PACK, price: Number(PRICE) },
@@ -84,13 +105,15 @@ const ripped = await ripPack(
     checkout: { id: checkout.session.id, kind: "public" },
     async compose(issued) {
       const { value } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
+      const named = new Set<string>(issuedPayment(issued).transfer.accounts?.map((a) => a.address));
+      if (TABLE) destination = await listedUsdcAccount(lookupTables[TABLE] ?? [], named);
       const bytes = composePackPayment({
         issued,
         player: player.address,
-        front: [dust],
+        front: [dustTo(destination)],
         computeUnits: 0,
         unitPrice: 1000n,
-        lookupTables: {},
+        lookupTables,
         blockhash: value.blockhash,
       });
       const [theirs, ours] = [issuedPayment(issued), paymentIn(bytes)];
@@ -100,7 +123,8 @@ const ripped = await ripPack(
         ours.feePayer === player.address &&
         sameInstruction(theirs.memo, ours.memo, player.address) &&
         sameInstruction(theirs.transfer, ours.transfer, player.address);
-      console.log("composed", bytes.length, "bytes");
+      lookedUp = ours.ok ? ours.lookedUp : 0;
+      console.log("composed", bytes.length, "bytes,", lookedUp, "accounts from the table");
       return bytes;
     },
   },
@@ -111,6 +135,7 @@ report.named(
   `the server followed the payment under the Player's signature ${signature}`,
   ripped.paymentSignature === signature,
 );
+if (TABLE) report.named(`the unit's destination ${destination} was loaded from the table`, lookedUp > 0);
 report.named(`the Pack opened: ${ripped.card.name} (${ripped.card.address})`, Boolean(ripped.card.address));
 const landed = await rpc
   .getTransaction(signature as never, {
