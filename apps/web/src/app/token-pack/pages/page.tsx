@@ -30,7 +30,8 @@ function Dashboard() {
   const latest =
     edit && wallet
       ? (localDrafts(wallet.address).find((p) => p.id === edit.page.id) ??
-        pages?.find((p) => p.id === edit.page.id)?.owned ??
+        pages?.find((p) => p.id === edit.page.id && p.owned && p.owned.revision > edit.page.revision)
+          ?.owned ??
         edit.page)
       : undefined;
   return (
