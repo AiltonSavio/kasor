@@ -1,6 +1,12 @@
 import { address, getAddressDecoder } from "@solana/kit";
 import { QueryClient } from "@tanstack/react-query";
-import { listedTokens, pressedSwap, quoteInput } from "../../src/lib/checkout/inputSwap";
+import {
+  listedTokens,
+  type Pressed,
+  pressedSwap,
+  quoteInput,
+  signedSwapPays,
+} from "../../src/lib/checkout/inputSwap";
 import { destinationOf } from "../../src/lib/checkout/payment";
 import { paymentPorts } from "../../src/lib/checkoutRun/paymentPorts";
 import { browserPorts } from "../../src/lib/checkoutRun/ports";
@@ -17,9 +23,10 @@ import { formatUsdc } from "../../src/lib/money";
 import { packTerms } from "../../src/lib/ripAgain";
 import { DECLINED } from "../../src/lib/rpcRetry";
 import { parseSaleQuote, SaleSwapUnfit } from "../../src/lib/saleSwap";
-import { INITIAL_SHEET, sheetReduce } from "../../src/lib/tokenPay";
+import { INITIAL_SHEET, PRICE_MOVED, sheetReduce } from "../../src/lib/tokenPay";
 import { quoteSwap } from "../../src/lib/tokenSwap";
 import { saleIssuer } from "../../src/server/checkout/saleIssue";
+import type { VerdictsReport } from "../../src/server/tokenVerdicts";
 import { type PathReport, runPath, type StepState, Stopped, wordsOf } from "./report";
 import { rpcCall, type Site } from "./site";
 import { type Simulated, watchWallet } from "./watchWallet";
@@ -218,26 +225,58 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
         throw new Stopped("pressing the swap button", "Swaps do not run on this network.", "skip");
 
       let swapped: Simulated | undefined;
+      let onSheet = sheet;
       const started = Date.now();
-      for (let press = 1; press <= options.presses; press++) {
+      for (let press = 1, reached = 0, moved = false; reached < options.presses; press++) {
         await sleep(options.waitMs);
         const after = `press ${press}, ${((Date.now() - started) / 1000).toFixed(0)} s after the quote`;
         view = await page_();
-        let built: Awaited<ReturnType<typeof pressedSwap>>;
+        let read: VerdictsReport | undefined;
+        const behind = {
+          check: view.shelf.check,
+          tokens: async () => {
+            read = await tokens();
+            return read;
+          },
+        };
+        let pressed: Pressed;
         try {
-          built = await pressedSwap(sheet, wallet.address, { check: view.shelf.check, tokens });
+          pressed = await pressedSwap(onSheet, wallet.address, behind);
         } catch (error) {
           throw new Stopped(after, wordsOf(error));
         }
-        swapped = await wallet.simulate(built.transaction);
+        if (pressed.step === "review") {
+          // The sheet shows the new amounts and waits for one more press. Asked twice running, no press gets through.
+          if (moved) throw new Stopped(after, `${PRICE_MOVED} (a second time running)`);
+          const next = sheetReduce(sheetReduce(onSheet, { type: "step", step: "preparing" }), {
+            type: "requoted",
+            report: read ?? onSheet.report,
+            token: pressed.token,
+            quote: pressed.quote,
+          });
+          if (next.step !== "quote") throw new Stopped(after, `The sheet shows "${next.step}".`);
+          onSheet = next;
+          moved = true;
+          say("pass", after, `the sheet shows new amounts and waits for one more press: "${PRICE_MOVED}"`);
+          continue;
+        }
+        moved = false;
+        reached++;
+        const least = pressed.swap.receiveMin ?? 0n;
+        swapped = await wallet.simulate(pressed.swap.transaction);
         wallet.asked();
         const rose = swapped.change[USDC] ?? 0n;
         const spent = -(swapped.change[c.mint] ?? 0n);
         if (swapped.error) throw new Stopped(after, `The swap fails on the chain: ${failure(swapped)}`);
         if (swapped.signers !== 1 || swapped.feePayer !== c.wallet)
           throw new Stopped(after, "The swap is not signed by the wallet alone.");
-        if (rose < built.quote.receiveMin || view.balance + rose < due)
+        if (rose < least || view.balance + rose < due)
           throw new Stopped(after, `The swap would pay ${formatUsdc(rose)}, too little for the Pack.`);
+        try {
+          await signedSwapPays(due, behind, least);
+        } catch (error) {
+          throw new Stopped(`${after}, once the wallet has approved`, wordsOf(error));
+        }
         say(
           "pass",
           after,

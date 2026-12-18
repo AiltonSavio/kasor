@@ -12,7 +12,14 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
 import { describe, expect, it } from "vitest";
-import { quoteBuy, quoteSwap, SwapRefused, swapInstructions, swapTransaction } from "../src/lib/tokenSwap";
+import {
+  quoteBuy,
+  quoteSwap,
+  SwapRefused,
+  SwapShort,
+  swapInstructions,
+  swapTransaction,
+} from "../src/lib/tokenSwap";
 import noRoute from "./fixtures/jupiter/jupiter-quote-exactout-refused-mihao.json";
 import mihaoExactIn from "./fixtures/jupiter/jupiter-quote-mihao.json";
 import solExactOut from "./fixtures/jupiter/jupiter-quote-sol.json";
@@ -144,7 +151,7 @@ describe("quoteSwap: a swap into USDC that covers the gap", () => {
     const jup = jupiter({ status: 200, body: solExactOut });
     await expect(
       quoteSwap({ inputMint: SOL, spendable: 170_000_000n, short: GAP, estimate: 169_000_000n }, jup.get),
-    ).rejects.toThrow(new SwapRefused("You don't hold enough of it to cover the gap."));
+    ).rejects.toThrow(new SwapShort(170_568_341n));
   });
 
   it("refuses a sale that moves the price more than 5%", async () => {

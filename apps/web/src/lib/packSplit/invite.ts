@@ -1,4 +1,3 @@
-import { PRODUCT_NAME } from "@/lib/brand";
 import { categoryOf, packName } from "@/lib/packs";
 import type { SplitSummary } from "./types";
 import { formatPrice } from "./view";
@@ -18,7 +17,7 @@ const PITCH = "take the answer you think is true, and if it is, the Card is your
 export function splitInvite(split: SplitSummary | undefined, now: number): SplitInvite {
   if (!split?.machine)
     return {
-      title: `A Pack Split on ${PRODUCT_NAME}`,
+      title: "A Pack Split",
       description:
         "Split a pack with friends: each takes an answer about the Card inside, and the true answer gets the Card.",
       seats: [],
@@ -42,7 +41,7 @@ export function splitInvite(split: SplitSummary | undefined, now: number): Split
       ? "No seat is left in this one."
       : `${free.length} of ${seats.length} seats free, from ${formatPrice(cheapest)}.`;
   return {
-    title: `${split.title} · Pack Split on ${PRODUCT_NAME}`,
+    title: `${split.title} Pack Split`,
     description: `Split a $${price} ${name} pack: ${PITCH} ${left}`,
     pack: `${name} · $${price}`,
     question: split.title,

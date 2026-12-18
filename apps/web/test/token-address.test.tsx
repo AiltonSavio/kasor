@@ -2,13 +2,18 @@ import { expect, it, vi } from "vitest";
 import Home from "@/app/page";
 import sitemap from "@/app/sitemap";
 import Token, { generateMetadata } from "@/app/tokens/[mint]/page";
-import { NETWORK } from "@/lib/config";
 import { checkoutGuideMarkdown, llmsTxt } from "@/lib/developers/checkoutGuide";
 import { coinRoutes } from "@/server/coinRoutes";
-import { canonicalPage } from "@/server/tokenPack/published";
 
 vi.mock("@/server/siteUrl", () => ({ siteUrl: async () => new URL("https://kasor.test") }));
-vi.mock("@/server/tokenPack/published", () => ({ canonicalPage: vi.fn() }));
+const reads = vi.hoisted(() => ({ page: vi.fn() }));
+vi.mock("@/server/tokenPack/previewDeps", () => ({
+  previewDeps: {
+    market: async () => ({ symbol: "SOL", name: "Wrapped SOL" }),
+    page: reads.page,
+    packs: async () => [],
+  },
+}));
 vi.mock("@/server/coinRoutes", () => ({ coinRoutes: { trending: vi.fn() } }));
 const mint = "So11111111111111111111111111111111111111112";
 const props = {
@@ -16,25 +21,23 @@ const props = {
   searchParams: Promise.resolve({ pack: "pokemon_25", ref: "ana" }),
 };
 
-it("keeps the published image and canonical URL independent of Pack and referral", async () => {
-  vi.mocked(canonicalPage).mockResolvedValueOnce({ id: "design", revision: 7 } as NonNullable<
-    Awaited<ReturnType<typeof canonicalPage>>
-  >);
+it("keeps the picture and canonical URL independent of the referral", async () => {
+  reads.page.mockResolvedValueOnce({ id: "design", revision: 7, draft: { title: "", packs: [] } });
   expect(await generateMetadata(props)).toMatchObject({
-    title: "Token Packs · Kasor",
+    title: "SOL | Kasor",
     alternates: { canonical: `/tokens/${mint}` },
     openGraph: {
-      title: "Token Packs · Kasor",
+      title: "SOL | Kasor",
       url: `/tokens/${mint}`,
-      images: [`/token-pack/design/opengraph-image?network=${NETWORK}&mint=${mint}&v=7`],
+      images: [`/tokens/${mint}/share-image?v=7`],
     },
   });
-  expect(canonicalPage).toHaveBeenCalledWith(mint);
+  expect(reads.page).toHaveBeenCalledWith(mint);
   const automatic = await generateMetadata(props);
   expect(automatic.alternates?.canonical).toBe(`/tokens/${mint}`);
   expect(automatic.openGraph).toMatchObject({
     url: `/tokens/${mint}`,
-    images: [{ url: "/brand/kasor-share.jpg" }],
+    images: [`/tokens/${mint}/share-image?v=0`],
   });
   expect(automatic.twitter).toMatchObject({ card: "summary_large_image" });
 });

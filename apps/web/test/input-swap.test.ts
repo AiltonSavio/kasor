@@ -9,7 +9,7 @@ vi.mock("../src/lib/tokenSwap", async (original) => ({
   ...swap,
 }));
 
-import { listedTokens, pressedSwap, quoteInput } from "../src/lib/checkout/inputSwap";
+import { listedTokens, pressedSwap, quoteInput, signedSwapPays } from "../src/lib/checkout/inputSwap";
 
 const WALLET = address("AerjL6BnbiCGan4Ti74XLBP2wAm21AoTntwPPPbfiHTn");
 const BRS = "BRSxQRUaGswjLs7ewcH7uXj3r7SgmfKSSLLXyCKHZtUo";
@@ -80,34 +80,50 @@ describe("a swap's quote", () => {
 });
 
 describe("a press of the swap button", () => {
+  const shown = () => ({ report: report([token()]), token: token(), quote: quote() });
+
   it("builds the shown quote as it is when no checkout stands behind the sheet", async () => {
-    const shown = { report: report([token()]), token: token(), quote: quote() };
-    expect(await pressedSwap(shown, WALLET)).toEqual({ quote: shown.quote, ...built });
+    const sheet = shown();
+    expect(await pressedSwap(sheet, WALLET)).toEqual({ step: "wallet", swap: built });
     expect(swap.quoteSwap).not.toHaveBeenCalled();
-    expect(swap.swapTransaction).toHaveBeenCalledWith(shown.quote, WALLET);
+    expect(swap.swapTransaction).toHaveBeenCalledWith(sheet.quote, WALLET);
   });
 
   it("checks the checkout, reads the tokens again and quotes again, in that order, before building", async () => {
     const order: string[] = [];
-    const shown = { report: report([token()]), token: token(), quote: quote() };
-    swap.quoteSwap.mockImplementation(async () => {
-      order.push("quote");
-      return quote();
+    const fresh = quote({ spendMax: 147_000_000n });
+    swap.quoteSwap.mockImplementation(async (input: { short: bigint }) => {
+      order.push(`quote for ${input.short}`);
+      return fresh;
     });
-    await pressedSwap(shown, WALLET, {
-      check: async (due, short) => void order.push(`check ${due} ${short}`),
+    const pressed = await pressedSwap(shown(), WALLET, {
+      check: async (due) => {
+        order.push(`check ${due}`);
+        return 0n;
+      },
       tokens: async () => {
         order.push("tokens");
         return report([token()]);
       },
     });
-    expect(order).toEqual(["check 25000000 25000000", "tokens", "quote"]);
-    expect(swap.swapTransaction).toHaveBeenCalledOnce();
+    expect(order).toEqual(["check 25000000", "tokens", "quote for 25000000"]);
+    expect(swap.swapTransaction).toHaveBeenCalledWith(fresh, WALLET);
+    expect(pressed).toEqual({ step: "wallet", swap: { ...built, receiveMin: fresh.receiveMin } });
+  });
+
+  it("shows a quote that spends over 3% more before any wallet is asked", async () => {
+    const fresh = quote({ spendMax: 152_000_000n });
+    swap.quoteSwap.mockResolvedValue(fresh);
+    const pressed = await pressedSwap(shown(), WALLET, {
+      check: async () => 0n,
+      tokens: async () => report([token()]),
+    });
+    expect(pressed).toEqual({ step: "review", token: token(), quote: fresh });
+    expect(swap.swapTransaction).not.toHaveBeenCalled();
   });
 
   it("builds nothing when the checkout refuses the payment", async () => {
-    const shown = { report: report([token()]), token: token(), quote: quote() };
-    const refused = pressedSwap(shown, WALLET, {
+    const refused = pressedSwap(shown(), WALLET, {
       check: async () => {
         throw new Error("The Pack or its terms changed. Review them before paying again.");
       },
@@ -116,5 +132,14 @@ describe("a press of the swap button", () => {
     await expect(refused).rejects.toThrow("The Pack or its terms changed");
     expect(swap.quoteSwap).not.toHaveBeenCalled();
     expect(swap.swapTransaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("a swap the wallet has signed", () => {
+  it("is sent only while the USDC held and the least it pays still cover the Pack", async () => {
+    await expect(
+      signedSwapPays(25_000_000n, { check: async () => 0n }, 25_000_000n),
+    ).resolves.toBeUndefined();
+    await expect(signedSwapPays(25_000_000n, { check: async () => 0n }, 24_000_000n)).rejects.toThrow();
   });
 });

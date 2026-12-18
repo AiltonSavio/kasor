@@ -10,9 +10,9 @@
     {
       "kind": "pay",
       "with": "token",
-      "mint": "7jHGjfwer6d7eMjvPuHJdxpRxsQk7TDZ7BxVyHEFpump",
+      "mint": "9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump",
       "price": 25,
-      "wallet": "2FzvoBDxMa6Za2mhiduW81JiCvnutMEdK4L2BnA7ZJNc"
+      "wallet": "Bb7H8QK6CQsmkfrcA5vULesS1RmegWosgkrrYyd1UEpv"
     },
     {
       "kind": "pay",
@@ -23,7 +23,7 @@
     },
     { "kind": "sell", "for": "usdc", "mint": "BRSxQRUaGswjLs7ewcH7uXj3r7SgmfKSSLLXyCKHZtUo" },
     { "kind": "sell", "for": "token", "mint": "BRSxQRUaGswjLs7ewcH7uXj3r7SgmfKSSLLXyCKHZtUo" },
-    { "kind": "sell", "for": "token", "mint": "7jHGjfwer6d7eMjvPuHJdxpRxsQk7TDZ7BxVyHEFpump" }
+    { "kind": "sell", "for": "token", "mint": "9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump" }
   ],
   "devnet": []
 }
