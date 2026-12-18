@@ -311,6 +311,26 @@ that is not sound puts the reason beside the token (how much more the swap needs
 little) with **Try again** and the other tokens. `test/token-checkout-payment.test.ts` fails when a condition in
 `src` compares two quotes' `spendMax`, `receiveMin` or `impact` for equality.
 
+One approval is built underneath and no screen uses it yet: the sheet still takes two. `composePackPayment`
+(`src/lib/composedPayment.ts`) builds one transaction the Player alone signs and pays the fee of: a swap's instructions,
+then the Pack's memo and transfer exactly as the vault issued them. It lands whole or not at all, so a swap that fails pays
+nothing and a payment that fails undoes the swap; past Solana's size limit it throws `TransactionTooLarge` and the caller
+falls back to two approvals. `ripPack(…, { compose })` signs it in place of the vault's own payment and names its
+Purchase on the submit. The server (`checkComposedPack`, `src/server/purchases/packTx.ts`) takes it only for a live
+reservation, only when the Player is its one signer and fee payer and it holds the issued memo, as its only memo
+instruction, with the issued transfer straight after it. A wallet may add instructions of its own after the pair. The
+operator's `adopt` reads a landed one by the same rule (`checkComposedMessage`). From then on the Purchase is followed under that transaction's signature and
+blockhash, and it is sent through the server's own RPC alone: the vault's submit endpoint refuses a payment it did not
+build. The vault opening such a Pack is proven on devnet only. Check, against a running devnet server:
+`BASE_URL=<server> WALLET_KEY_FILE=<key> pnpm exec tsx scripts/check-composed-pack.ts`.
+
+The purchase file is at schema 3 for this: a composed payment takes the place of the issued transaction's signature,
+message, blockhash and slot once, in the write that accepts it; the memo, amount, mint, destination and issued bytes stay
+fixed. Opening a schema 2 file copies it to `<file>.v2.<UTC time>.bak` first, and the build before refuses a schema 3
+file. To go back to that build, stop the origin, back up the file and restore the old guard by hand with the statements in
+[ADR 0002](../../docs/adr/0002-server-settles-paid-packs.md) ("Version 3"). Rows already paid by a composed payment
+stay readable there.
+
 Payment fixtures at `/dev/screens/token-pay-<state>` (`loading`, `no-funds`, `short-usdc`, `list`, `refused`, `short`,
 `none`, `quoting`, `quote`, `moved`, `thin`, `approving`, `failed`, `unknown`, `error`), from `test/fixtures/token-pay.ts`.
 
