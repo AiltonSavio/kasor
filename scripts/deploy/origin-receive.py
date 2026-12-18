@@ -391,6 +391,37 @@ def serve(site, trial):
     os.execlp("node", "node", "scripts/origin.mjs")
 
 
+PUBLIC = {"beta": "https://beta.kasor.app", "mainnet": "https://kasor.app"}
+
+
+def purchase_check_request(site, command):
+    """`purchase-check <site> <commit> [forced]` as (commit, forced), or None for any other command."""
+    match = re.fullmatch(r"purchase-check (beta|mainnet) ([a-f0-9]{40})( forced)?", command)
+    if not match:
+        return None
+    require(match[1] == site)
+    return match[2], bool(match[3])
+
+
+def purchase_check_unit(site, commit, forced):
+    # One named unit, so the alert follower knows whose lines these are. A failed step exits 1 and is told by its
+    # own line; any other ending fails the unit, which the follower tells too. It takes no deploy lock.
+    return ["systemd-run", "--user", "--quiet", "--collect", "--wait", "--unit", f"kasor-purchase-check-{site}",
+            "-p", "RuntimeMaxSec=240", "-p", "SuccessExitStatus=1",
+            str(Path(__file__).resolve()), site, "purchase-check", commit, *(["forced"] if forced else [])]
+
+
+def purchase_check(site, commit, forced):
+    """Walks a purchase and a sale on the public site, signing nothing, with the live release's own code."""
+    release = (Path.home() / site / "kasor").resolve(strict=True)
+    environment = {"HOME": os.environ["HOME"], "PATH": os.environ["PATH"], "KASOR_COMMIT": commit}
+    if forced:
+        environment["PURCHASE_CHECK_FORCE_FAIL"] = "1"
+    os.chdir(release / "apps/web")
+    os.execvpe("node", ["node", "node_modules/tsx/dist/cli.mjs", "scripts/purchase-check.ts",
+                        "--site", PUBLIC[site], "--journal"], environment)
+
+
 def parse(site, command):
     match = re.fullmatch(r"(deploy|rollback|finish|check|report) (beta|mainnet) ([a-f0-9]{40})"
                          r"(?: ([a-f0-9-]{36}) (beta|preview|apex))?", command)
@@ -735,6 +766,9 @@ if __name__ == "__main__":
         require(site in SITES and pwd.getpwuid(os.getuid()).pw_name == "kasor-" + site)
         if len(sys.argv) == 2:
             command = os.environ["SSH_ORIGINAL_COMMAND"]
+            asked = purchase_check_request(site, command)
+            if asked:
+                os.execvp("systemd-run", purchase_check_unit(site, *asked))
             parse(site, command)
             # systemd owns the process even when sshd closes the session.
             os.execlp("systemd-run", "systemd-run", "--user", "--quiet", "--pipe",
@@ -752,6 +786,9 @@ if __name__ == "__main__":
             backup(site)
         elif sys.argv[2] == "recover":
             receive(site)
+        elif sys.argv[2] == "purchase-check":
+            require(len(sys.argv) in (4, 5) and sys.argv[4:] in ([], ["forced"]))
+            purchase_check(site, sys.argv[3], len(sys.argv) == 5)
         else:
             require(sys.argv[2] == "receive" and len(sys.argv) == 4)
             receive(site, sys.argv[3])

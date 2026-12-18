@@ -23,7 +23,7 @@ import { formatUsdc } from "../../src/lib/money";
 import { packTerms } from "../../src/lib/ripAgain";
 import { DECLINED } from "../../src/lib/rpcRetry";
 import { parseSaleQuote, SaleSwapUnfit } from "../../src/lib/saleSwap";
-import { INITIAL_SHEET, PRICE_MOVED, sheetReduce } from "../../src/lib/tokenPay";
+import { INITIAL_SHEET, PRICE_MOVED, type SheetState, sheetReduce } from "../../src/lib/tokenPay";
 import { quoteSwap } from "../../src/lib/tokenSwap";
 import { saleIssuer } from "../../src/server/checkout/saleIssue";
 import type { VerdictsReport } from "../../src/server/tokenVerdicts";
@@ -33,13 +33,16 @@ import { type Simulated, watchWallet } from "./watchWallet";
 
 export type PayCase = { kind: "pay"; with: "usdc" | "token"; mint: string; price: number; wallet: string };
 export type SellCase = { kind: "sell"; for: "usdc" | "token"; mint: string; wallet?: string; card?: string };
-export type Case = PayCase | SellCase;
+export type SheetCase = { kind: "sheet"; mint: string; price: number; wallet: string };
+export type Case = PayCase | SellCase | SheetCase;
 export type Options = { waitMs: number; presses: number };
 
 export const titleOf = (c: Case) =>
-  c.kind === "pay"
-    ? `Pay a $${c.price} Pack with ${c.with === "usdc" ? "USDC" : "the token"}: page ${short(c.mint)}, wallet ${short(c.wallet)}`
-    : `Sell a Card for ${c.for === "usdc" ? "USDC" : `the token ${short(c.mint)}`}`;
+  c.kind === "sheet"
+    ? `The sheet of tokens for a $${c.price} gap: token ${short(c.mint)}, wallet ${short(c.wallet)}`
+    : c.kind === "pay"
+      ? `Pay a $${c.price} Pack with ${c.with === "usdc" ? "USDC" : "the token"}: page ${short(c.mint)}, wallet ${short(c.wallet)}`
+      : `Sell a Card for ${c.for === "usdc" ? "USDC" : `the token ${short(c.mint)}`}`;
 
 type Say = (state: StepState, what: string, words: string) => void;
 const USDC = NETWORKS[NETWORK].usdcMint;
@@ -82,6 +85,50 @@ async function release(site: Site, say: Say) {
         `purchase ${id} still reads ${JSON.stringify(purchase)}`,
       );
   }
+}
+
+/** The sheet of tokens as it opens for a wallet, and its row for the token: the row's own words when it can't pay. */
+async function sheetOf(say: Say, tokens: () => Promise<VerdictsReport>, mint: string, pageToken = "") {
+  let sheet = sheetReduce(INITIAL_SHEET, { type: "open" });
+  try {
+    sheet = sheetReduce(sheet, { type: "loaded", report: await tokens(), pageToken });
+  } catch (error) {
+    throw new Stopped("the sheet lists the wallet's tokens", wordsOf(error));
+  }
+  if (sheet.step === "no-funds")
+    throw new Stopped(
+      "the sheet lists the wallet's tokens",
+      `The wallet holds no ${sheet.ticker} and ${formatUsdc(sheet.held)} of the ${formatUsdc(sheet.due)} in USDC.`,
+    );
+  if (sheet.step !== "list")
+    throw new Stopped("the sheet lists the wallet's tokens", `It shows "${sheet.step}".`);
+  const token = sheet.report.tokens.find((t) => t.mint === mint);
+  if (!token) throw new Stopped("the sheet lists the token", "The wallet's tokens do not include it.");
+  if (token.verdict === "cant-pay")
+    throw new Stopped("the sheet lists the token", `${token.symbol} · Can't pay · ${token.reason}`);
+  say(
+    "pass",
+    "the sheet lists the token",
+    `${token.symbol} can pay. ${token.reason} (holds ${units(BigInt(token.amount), token.decimals)})`,
+  );
+  return { sheet, token };
+}
+
+/**
+ * The sheet alone, for a gap of `price` dollars: the server's verdict on a held token, with no Pack and no checkout.
+ * A devnet server answers it too, since it reads the wallet on mainnet, so a branch's verdicts are checked locally.
+ */
+export function sheetPath(c: SheetCase): Promise<PathReport> {
+  return runPath(titleOf(c), async (say) => {
+    const data = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const due = BigInt(c.price) * 1_000_000n;
+    await sheetOf(
+      say,
+      async () =>
+        listedTokens(await data.fetchQuery(tokenVerdictsRead(c.wallet, due, "en-US", true, c.mint)), c.mint),
+      c.mint,
+    );
+  });
 }
 
 /** A Pack bought on a token's page, as the page's own code walks it, to the wallet and no further. */
@@ -183,28 +230,9 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
           await data.fetchQuery(tokenVerdictsRead(c.wallet, offered.due, "en-US", offered.whole, onlyMint)),
           onlyMint,
         );
-      let sheet = sheetReduce(INITIAL_SHEET, { type: "open" });
-      try {
-        sheet = sheetReduce(sheet, { type: "loaded", report: await tokens(), pageToken: symbol ?? "" });
-      } catch (error) {
-        throw new Stopped("the sheet lists the wallet's tokens", wordsOf(error));
-      }
-      if (sheet.step === "no-funds")
-        throw new Stopped(
-          "the sheet lists the wallet's tokens",
-          `The wallet holds no ${sheet.ticker} and ${formatUsdc(sheet.held)} of the ${formatUsdc(sheet.due)} in USDC.`,
-        );
-      if (sheet.step !== "list")
-        throw new Stopped("the sheet lists the wallet's tokens", `It shows "${sheet.step}".`);
-      const token = sheet.report.tokens.find((t) => t.mint === c.mint);
-      if (!token) throw new Stopped("the sheet lists the token", "The wallet's tokens do not include it.");
-      if (token.verdict === "cant-pay")
-        throw new Stopped("the sheet lists the token", `${token.symbol} · Can't pay · ${token.reason}`);
-      say(
-        "pass",
-        "the sheet lists the token",
-        `${token.symbol} can pay. ${token.reason} (holds ${units(BigInt(token.amount), token.decimals)})`,
-      );
+      const opened = await sheetOf(say, tokens, c.mint, symbol);
+      const { token } = opened;
+      let sheet: SheetState = opened.sheet;
 
       const listed = sheet.report;
       sheet = sheetReduce(sheet, { type: "pick", mint: token.mint });

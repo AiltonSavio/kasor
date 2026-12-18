@@ -11,11 +11,17 @@ import urllib.request
 from pathlib import Path
 
 SITES = {"beta": "beta.kasor.app", "mainnet": "kasor.app"}
-# Lines the origin writes for a person: each is sent once for its own subject.
+# Lines written for a person, each by one unit of the site: each is sent once for its own subject.
 WATCHED = {
     "checkout-settlement-unverified": (
+        "kasor-{site}.service",
         "a sale or swap landed but could not be confirmed. The buyer was told it is being checked by hand.",
         ("session", "kind", "signature", "reason"),
+    ),
+    "purchase-check-failed": (
+        "kasor-purchase-check-{site}.service",
+        "the check of a purchase after a deploy failed. Nothing was rolled back: the site is as deployed.",
+        ("commit", "path", "step", "words", "failures"),
     ),
 }
 REPEAT_AFTER = 600
@@ -33,16 +39,16 @@ def classify(site, entry):
     result = entry.get("UNIT_RESULT") or entry.get("JOB_RESULT")
     if unit.startswith("kasor-") and not unit.startswith("kasor-alert") and result not in (None, "done", "success"):
         return (f"unit:{unit}", True, f"{SITES[site]}: {unit} failed ({result}).")
-    if entry.get("_SYSTEMD_USER_UNIT") != f"kasor-{site}.service" or not message.startswith("{"):
+    if not message.startswith("{"):
         return None
     try:
         line = json.loads(message)
     except ValueError:
         return None
     watched = WATCHED.get(line.get("msg")) if isinstance(line, dict) else None
-    if not watched:
+    if not watched or entry.get("_SYSTEMD_USER_UNIT") != watched[0].format(site=site):
         return None
-    words, fields = watched
+    _, words, fields = watched
     facts = [f"{name}: {line[name]}" for name in fields if isinstance(line.get(name), (str, int))]
     subject = "|".join(str(line.get(name)) for name in fields[:3])
     return (f"{line['msg']}:{subject}", False, "\n".join([f"{SITES[site]}: {words}", *facts]))

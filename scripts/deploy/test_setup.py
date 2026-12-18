@@ -224,6 +224,22 @@ as_site() { event site "$@"; }
             self.shell(real + "set -e; alerts", failure=True)
             self.assertFalse((self.path / "events").exists())
 
+    def test_the_receiver_is_replaced_alone_and_proved_against_the_running_site(self):
+        real = r"""eval "$(sed -n '/^receiver() {/,/^}/p' server-setup.sh)"
+put() { event put "$1" "$2"; cat > /dev/null; }
+as_site() { event site "$@"; }
+"""
+        self.shell(real + "set -e; receiver")
+        home = str(self.path)
+        self.assertEqual((self.path / "events").read_text().splitlines(), [
+            f"put 700 {home}/bin/origin-receive.py",
+            f"site {home}/bin/origin-receive.py mainnet check",
+        ])
+        source = Path(__file__).with_name("server-setup.sh").read_text()
+        check = source[source.index("if [[ ${1:-} == --check ]]"):source.index("phase=checked")]
+        self.assertIn('cmp -s "$home/bin/origin-receive.py" - < origin-receive.py', check)
+        self.assertIn("--receiver", source[source.index("main() {"):source.index("run_plan() {")])
+
     def test_check_covers_the_alert_follower_when_the_stage_has_its_settings(self):
         source = Path(__file__).with_name("server-setup.sh").read_text()
         check = source[source.index("if [[ ${1:-} == --check ]]"):source.index("phase=checked")]

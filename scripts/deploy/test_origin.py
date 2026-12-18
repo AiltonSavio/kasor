@@ -502,6 +502,45 @@ class Origin(unittest.TestCase):
         self.assertNotIn(("stop","kasor-beta"), self.events)
 
 
+class PurchaseCheck(unittest.TestCase):
+    def test_only_its_own_exact_command_for_this_site_is_a_request(self):
+        self.assertEqual(receiver.purchase_check_request("mainnet", f"purchase-check mainnet {NEW}"), (NEW, False))
+        self.assertEqual(receiver.purchase_check_request("mainnet", f"purchase-check mainnet {NEW} forced"),
+                         (NEW, True))
+        for other in (f"deploy mainnet {NEW}", f"purchase-check mainnet {NEW} --site x",
+                      f"purchase-check mainnet {NEW};id", "purchase-check mainnet main"):
+            self.assertIsNone(receiver.purchase_check_request("mainnet", other))
+        with self.assertRaises(RuntimeError):
+            receiver.purchase_check_request("beta", f"purchase-check mainnet {NEW}")
+
+    def test_it_runs_as_one_named_unit_that_a_failed_step_does_not_fail(self):
+        command = receiver.purchase_check_unit("mainnet", NEW, True)
+        self.assertEqual(command[:2], ["systemd-run", "--user"])
+        self.assertIn("kasor-purchase-check-mainnet", command)
+        self.assertIn("SuccessExitStatus=1", command)
+        self.assertNotIn("--pipe", command)  # its lines go to the journal, where the alert follower reads them
+        self.assertEqual(command[-4:], ["mainnet", "purchase-check", NEW, "forced"])
+        self.assertEqual(receiver.purchase_check_unit("mainnet", NEW, False)[-3:], ["mainnet", "purchase-check", NEW])
+
+    def test_it_checks_the_public_site_from_the_live_release_with_no_setting_of_the_server(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            web = home / "mainnet/releases" / OLD / "apps/web"
+            web.mkdir(parents=True)
+            (home / "mainnet/kasor").symlink_to(home / "mainnet/releases" / OLD)
+            environment = {"HOME": folder, "PATH": "/usr/bin", "CC_PARTNER_KEY": "secret"}
+            with patch.dict(os.environ, environment, clear=True), patch.object(receiver.os, "chdir") as chdir, \
+                    patch.object(receiver.os, "execvpe") as execute:
+                receiver.purchase_check("mainnet", NEW, True)
+            chdir.assert_called_once_with(web)
+            program, arguments, given = execute.call_args.args
+            self.assertEqual(program, "node")
+            self.assertEqual(arguments[1:], ["node_modules/tsx/dist/cli.mjs", "scripts/purchase-check.ts",
+                                             "--site", "https://kasor.app", "--journal"])
+            self.assertEqual(given, {"HOME": folder, "PATH": "/usr/bin", "KASOR_COMMIT": NEW,
+                                     "PURCHASE_CHECK_FORCE_FAIL": "1"})
+
+
 class Probes(unittest.TestCase):
     def test_listener_inode_must_belong_to_main_pid(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(receiver,"run",return_value="42"):

@@ -15,13 +15,13 @@ export type Site = {
 };
 
 export async function networkOf(base: string): Promise<Network> {
-  const home = await fetch(`${base}/`, { redirect: "manual", signal: AbortSignal.timeout(20_000) });
+  const home = await fetch(`${base}/`, { redirect: "manual", signal: AbortSignal.timeout(60_000) });
   if (home.status === 451) throw new Error(`${base} refuses this machine's country (451).`);
   const named = home.headers.get("x-kasor-network");
   if (named === "devnet" || named === "mainnet") return named;
   // A dev server has no Worker in front to name its network: the purchase route refuses the wrong one.
   const probe = await fetch(`${base}/api/purchases?wallet=11111111111111111111111111111111&network=mainnet`, {
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout(60_000),
   });
   const body = (await probe.json().catch(() => ({}))) as { code?: string };
   return body.code === "WRONG_NETWORK" ? "devnet" : "mainnet";

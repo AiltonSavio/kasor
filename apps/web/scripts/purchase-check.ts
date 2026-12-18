@@ -29,7 +29,7 @@ async function main(): Promise<number> {
   const network = await networkOf(base);
   const site = openSite(base, network);
   // The page's modules read the network as they load, so they load only now.
-  const { payPath, sellPath, findCard, titleOf } = await import("./purchase-check/paths");
+  const { payPath, sellPath, sheetPath, findCard, titleOf } = await import("./purchase-check/paths");
   type Case = import("./purchase-check/paths").Case;
 
   const file =
@@ -50,7 +50,8 @@ async function main(): Promise<number> {
   };
   const reports: PathReport[] = [];
   for (const c of all) {
-    reports.push(await (c.kind === "pay" ? payPath(site, c, options) : sellPath(site, c, held)));
+    if (c.kind === "sheet") reports.push(await sheetPath(c));
+    else reports.push(await (c.kind === "pay" ? payPath(site, c, options) : sellPath(site, c, held)));
   }
   if (process.env.PURCHASE_CHECK_FORCE_FAIL === "1")
     reports.push({
