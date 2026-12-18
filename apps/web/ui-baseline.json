@@ -140,6 +140,16 @@
       "path": "/dev/screens/held"
     },
     {
+      "name": "held-refused",
+      "path": "/dev/screens/held-refused",
+      "waitFor": ".toast.error"
+    },
+    {
+      "name": "held-no-borrow",
+      "path": "/dev/screens/held-no-borrow",
+      "waitFor": ".in-place"
+    },
+    {
       "name": "ribbon-token-long",
       "path": "/dev/screens/ribbon-token-long",
       "waitFor": ".ring-orbit"

@@ -15,7 +15,7 @@ export const HELD_LINE = "Nothing is borrowed yet, so you owe nothing.";
 
 /**
  * A deposited Card with nothing drawn, where a Borrow session stopped after the Deposit. On screen it is "held".
- * Without `onBorrow` (nothing to borrow for where the visitor is) it can only be taken back, and `message` says why.
+ * Without `onBorrow` (nothing to borrow for where the visitor is) it can only be taken back, and `reason` says why.
  */
 export function HeldCard({
   reveal,
