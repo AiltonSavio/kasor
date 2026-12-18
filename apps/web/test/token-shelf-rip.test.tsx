@@ -3,6 +3,7 @@
 import { address } from "@solana/kit";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ToastProvider } from "@/components/Toasts";
 import { MintStore } from "@/components/tokens/MintStore";
 import { checkoutSecrets } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
@@ -15,6 +16,13 @@ import homePacks from "./fixtures/home/packs.json";
 import { BEN_REPORT } from "./fixtures/token-pay";
 import { createRoot, type Root } from "./helpers/dataRoot";
 import { noPurchases } from "./helpers/purchases";
+
+/** The screen with the toasts it says things in: one tree, so a re-render keeps its state. */
+const ToastedStore = () => (
+  <ToastProvider>
+    <MintStore mint={mint} />
+  </ToastProvider>
+);
 
 const pack = (homePacks.packs as Pack[]).find((p) => p.code === "eionepiece_25");
 if (!pack) throw new Error("The home fixture needs the One Piece $25 Pack");
@@ -112,8 +120,11 @@ let host: HTMLElement;
 let root: Root | undefined;
 const mount = async () => {
   root = createRoot(host);
-  await act(async () => root?.render(<MintStore mint={mint} />));
+  await act(async () => root?.render(<ToastedStore />));
 };
+/** What the screen says in toasts and in its page together. */
+const said = () => document.body.textContent ?? "";
+const MISSING = "That Pack is no longer on this page.";
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -204,19 +215,29 @@ it("retries a failed catalogue on Pack details and only reports a missing Pack a
       await vi.advanceTimersByTimeAsync(4500);
     });
     expect(button(retry)).toBeTruthy();
-    expect(host.textContent).not.toContain(missing);
+    expect(said()).not.toContain(missing);
 
     unavailable = false;
     await act(async () => button(retry)?.click());
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(host.textContent).toContain(missing);
+    expect(said()).toContain(missing);
     expect(host.textContent).not.toContain(retry);
     expect(button(retry)).toBeUndefined();
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("opens a link to a Pack that left the page on the page's first Pack, ready to Rip, and says so in a toast", async () => {
+  window.history.replaceState(null, "", `/tokens/${mint}?pack=pokemon_50&entrance=telegram&details=1`);
+  await mount();
+  await wait(() => said().includes(MISSING));
+  expect(host.textContent).not.toContain(MISSING);
+  expect(host.querySelector(".pack-title")?.textContent).toBe(pack.name);
+  expect(button("Rip · $")).toBeTruthy();
+  expect(document.querySelector("title")).toBeNull();
 });
 
 it("shows Ben a Pack he paid for that never opened, and no Rip for it, on a page that names no checkout", async () => {
@@ -552,7 +573,7 @@ it.each(["catalogue removal", "address change"])(
       });
     } else {
       window.history.replaceState(null, "", `/tokens/${mint}?pack=${other.code}`);
-      await act(async () => root?.render(<MintStore mint={mint} />));
+      await act(async () => root?.render(<ToastedStore />));
     }
     await wait(() => host.querySelector(".pack-title")?.textContent === other.name);
     release();
@@ -576,7 +597,7 @@ it("closes the payment sheet when its Pack leaves the selection and keeps it clo
   await wait(() => host.textContent.includes(sheet));
   for (const selected of [other, pack]) {
     window.history.replaceState(null, "", `/tokens/${mint}?pack=${selected.code}&session=${id}`);
-    await act(async () => root?.render(<MintStore mint={mint} />));
+    await act(async () => root?.render(<ToastedStore />));
     expect(host.textContent).not.toContain(sheet);
   }
   expect(sign).not.toHaveBeenCalled();
@@ -596,10 +617,10 @@ it.each([0, 1])(
     });
     root = createRoot(host);
     root.client.setQueryData(["packs"], count ? [other] : [], { updatedAt: Date.now() - 3600000 });
-    await act(async () => root?.render(<MintStore mint={mint} />));
+    await act(async () => root?.render(<ToastedStore />));
     await wait(() => !!host.querySelector(".tk-token"));
     expect(root.client.isFetching({ queryKey: ["packs"] })).toBe(1);
-    expect(host.textContent).not.toContain("That Pack is no longer on this page.");
+    expect(said()).not.toContain(MISSING);
     expect(host.querySelector("button.rip")).toBeNull();
     release();
     await wait(() => host.querySelector(".mint-pack .pack-title")?.textContent === pack.name);
@@ -613,7 +634,7 @@ it.each(["queued", "immediate"])(
     const held = Promise.withResolvers<void>();
     if (mode === "queued") balanceRead = held.promise;
     await mount();
-    await wait(() => host.textContent.includes("That Pack is no longer on this page."));
+    await wait(() => said().includes(MISSING));
     if (mode === "immediate")
       await wait(() => root?.client.getQueryData(usdcRead(ben.address).queryKey) === balance);
     const request = fetch;
@@ -629,13 +650,12 @@ it.each(["queued", "immediate"])(
         void root?.client.invalidateQueries({ queryKey: ["packs"] });
       });
     }
-    await wait(() => !host.textContent.includes("That Pack is no longer on this page."));
+    await wait(() => !said().includes(MISSING));
     expect(root?.client.isFetching({ queryKey: ["packs"] })).toBe(1);
     expect.soft(host.querySelector(".pack-title")?.textContent).toBe(pack.name);
-    expect.soft(host.textContent).not.toContain("That Pack is no longer on this page.");
+    expect.soft(said()).not.toContain(MISSING);
     await act(async () => refresh.resolve());
-    if (mode === "queued")
-      await wait(() => host.textContent.includes("That Pack is no longer on this page."));
+    if (mode === "queued") await wait(() => said().includes(MISSING));
     await act(async () => held.resolve());
     await wait(() => sign.mock.calls.length === 1);
     expect(paymentRequest).toHaveBeenCalledExactlyOnceWith(code);
@@ -653,7 +673,7 @@ it("waits for an empty cached catalogue to refresh without a Pack parameter", as
   });
   root = createRoot(host);
   root.client.setQueryData(["packs"], [], { updatedAt: Date.now() - 3600000 });
-  await act(async () => root?.render(<MintStore mint={mint} />));
+  await act(async () => root?.render(<ToastedStore />));
   await wait(() => !!host.querySelector(".tk-token"));
   expect(host.textContent).not.toContain("No Packs are on sale right now.");
   await act(async () => refresh.resolve());
@@ -714,7 +734,7 @@ for (const layout of ["Default", "Showcase", "Gallery", "Compare"]) {
       };
       receipt();
       await act(async () => host.querySelector<HTMLButtonElement>('[data-chip="pokemon"]')?.click());
-      await act(async () => root?.render(<MintStore mint={mint} />));
+      await act(async () => root?.render(<ToastedStore />));
       receipt();
       const buttons = Array.from(host.querySelectorAll<HTMLButtonElement>("button.rip"));
       expect(buttons.length).toBeGreaterThan(0);

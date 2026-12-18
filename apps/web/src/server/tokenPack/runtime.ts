@@ -7,12 +7,15 @@ import { createTokenPackApi } from "./api";
 const keys = coinGeckoKeys(process.env);
 const coingecko = keys.pro || keys.demo ? createCoinGecko({ keys }) : undefined;
 
+/** The count of reads a visitor, or a link preview, may ask of the token screens' CoinGecko cache. */
+export const tokenLimiter = sharedLimiter("token-packs", { windowMs: 60_000, max: 30 });
+
 /** The one set of token screen handlers this server runs: its CoinGecko cache is shared with the checkout's checks. */
 export const tokenPackApi = createTokenPackApi({
   catalogue,
   network: NETWORK,
   coingecko: coingecko && (() => coingecko),
-  limiter: sharedLimiter("token-packs", { windowMs: 60_000, max: 30 }),
+  limiter: tokenLimiter,
 });
 
 /** The codes of the Packs on sale, whatever the token: what a checkout may offer and a community page may list. */

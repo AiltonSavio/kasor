@@ -25,6 +25,8 @@ export type Bindings = {
   PACK_PROBES?: Namespace<SharedProbes>;
   ORIGIN_SHARED_SECRET?: string;
   ORIGIN?: { fetch(request: Request): Promise<Response> };
+  /** The Worker's own static files (`public/`). */
+  ASSETS?: { fetch(request: Request): Promise<Response> };
 };
 
 function hostBindings(): Bindings | undefined {
@@ -83,6 +85,9 @@ export function originServer(bindings: () => Bindings | undefined = hostBindings
     },
   };
 }
+
+/** The Worker's own static files, or undefined on a Node server, which serves them over HTTP. */
+export const staticAssets = () => hostBindings()?.ASSETS;
 
 export function publicCatalogue() {
   const objects = hostBindings()?.PUBLIC_READS;

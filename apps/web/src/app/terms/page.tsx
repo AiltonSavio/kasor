@@ -5,6 +5,7 @@ import { Button } from "@/components/Button";
 import { GuideLinks } from "@/components/GuideLinks";
 import { SiteHeader } from "@/components/SiteHeader";
 import { NETWORK } from "@/lib/config";
+import { pageTitle } from "@/lib/linkPreview";
 import { readLoanTerms } from "@/lib/loanTerms";
 import { TERMS_AVAILABLE_NOW, TERMS_NAMES } from "@/lib/operator";
 import { HOME, TERMS_RISKS_ID } from "@/lib/routes";
@@ -14,7 +15,7 @@ import { mainnetTerms, riskGroups, type TermsSection, termsAvailable } from "@/l
 /** Devnet states no Terms, so its page is the Risks alone. */
 const STATES_TERMS = NETWORK === "mainnet";
 
-export const metadata: Metadata = { title: `${STATES_TERMS ? "Terms" : "Risks"} · ${TERMS_NAMES.product}` };
+export const metadata: Metadata = { title: pageTitle(STATES_TERMS ? "Terms" : "Risks") };
 
 export const revalidate = 300;
 
