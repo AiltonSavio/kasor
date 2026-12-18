@@ -52,6 +52,7 @@ import { fixtureCardAddress, screenFixtureAnswer } from "./fixtureReads";
 import { isMyTokensFixture, MyTokensFixture } from "./my-tokens-fixtures";
 import { isRibbonFixture, RibbonFixture } from "./ribbon-fixtures";
 import { isSplitFixture, SplitFixture } from "./split-fixtures";
+import { ToastFixture } from "./toast-fixtures";
 
 const reveal: Reveal = {
   packType: "onepiece_50",
@@ -403,6 +404,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       </div>
     );
   }
+  if (name === "toasts" || name === "toasts-sheet") return <ToastFixture sheet={name === "toasts-sheet"} />;
   if (name === "sale-confirm") {
     const quoting = new URLSearchParams(window.location.search).has("quoting");
     return (

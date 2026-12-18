@@ -10,6 +10,7 @@ import { ConnectDialog } from "../src/components/ConnectDialog";
 import { useWallet, WalletProvider } from "../src/components/WalletContext";
 import { DECLINED, NO_PHONE_WALLET } from "../src/lib/rpcRetry";
 import { createRoot, type Root } from "./helpers/dataRoot";
+import { errorsShown } from "./helpers/toasts";
 
 const ADDRESS = "CsAcFh1vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z52QZP";
 
@@ -125,7 +126,7 @@ describe("tapping the phone's wallet in Connect wallet", () => {
     });
     await act(async () => phone.settle?.reject(new Error(refused.message, { cause: refused })));
     await vi.waitFor(() => expect(sheetOpen()).toBe(true));
-    expect(host.querySelector("dialog[open] [role=alert]")?.textContent).toBe(DECLINED);
+    await vi.waitFor(() => expect(errorsShown()).toEqual([DECLINED]));
     expect(seen.wallet).toBeUndefined();
   });
 
@@ -142,6 +143,6 @@ describe("tapping the phone's wallet in Connect wallet", () => {
     expect(sheetOpen()).toBe(false);
     await act(async () => prompt.remove());
     await vi.waitFor(() => expect(sheetOpen()).toBe(true));
-    expect(host.querySelector("dialog[open] [role=alert]")?.textContent).toBe(NO_PHONE_WALLET);
+    await vi.waitFor(() => expect(errorsShown()).toEqual([NO_PHONE_WALLET]));
   });
 });

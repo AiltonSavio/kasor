@@ -4,7 +4,9 @@ import { Button } from "./Button";
 import { BuybackTerms } from "./BuybackTerms";
 import { CardZoom } from "./CardZoom";
 import { GlowSlab } from "./GlowSlab";
+import { InPlace } from "./InPlace";
 import { PinnedBar } from "./PinnedBar";
+import { ToastOf } from "./Toasts";
 import { Treasury } from "./Treasury";
 import { useBuybackExpiry } from "./useBuybackExpiry";
 
@@ -18,13 +20,17 @@ export const HELD_LINE = "Nothing is borrowed yet, so you owe nothing.";
 export function HeldCard({
   reveal,
   busy,
-  message,
+  refusal,
+  reason,
   onBorrow,
   onTakeBack,
 }: {
   reveal: Reveal;
   busy: boolean;
-  message?: string;
+  /** What just went wrong with Borrow or Take it back. */
+  refusal?: string;
+  /** Why Borrow is not offered on this Card. */
+  reason?: string;
   onBorrow?: () => void;
   onTakeBack: () => void;
 }) {
@@ -51,11 +57,8 @@ export function HeldCard({
           </div>
           <BuybackTerms price={formatUsdc(reveal.buyback)} end={end} />
           <PinnedBar className="action-bar">
-            {message ? (
-              <p className="error" role="alert">
-                {message}
-              </p>
-            ) : null}
+            <ToastOf words={refusal} />
+            {reason && !refusal ? <InPlace because="disabled">{reason}</InPlace> : null}
             {onBorrow && !expired ? (
               <Button variant="primary" disabled={busy} onClick={onBorrow}>
                 Borrow against it

@@ -1,4 +1,5 @@
 import { isAddress } from "@solana/kit";
+import { InPlace } from "@/components/InPlace";
 import { HOME_TITLE, PRODUCT_LINE } from "@/lib/brand";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { changeWords } from "@/lib/ribbon";
@@ -149,11 +150,7 @@ export function TokenFindView({
                 Searching…
               </p>
             ) : null}
-            {error ? (
-              <p className="tk-problem" role="alert">
-                {error}
-              </p>
-            ) : null}
+            {error ? <InPlace because="field">{error}</InPlace> : null}
             {report?.note ? <p className="tk-note">{report.note}</p> : null}
             {report && report.tokens.length > 0 ? (
               <div className="tk-results">

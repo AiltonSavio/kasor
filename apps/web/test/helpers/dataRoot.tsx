@@ -1,11 +1,16 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { createRoot as reactCreateRoot, hydrateRoot as reactHydrateRoot } from "react-dom/client";
+import { ToastProvider } from "../../src/components/Toasts";
 import { newDataClient } from "../../src/lib/data/client";
 
-/** Wraps a tree in its own fresh data cache, as the root layout does for a page. */
+/** Wraps a tree in its own fresh data cache and the toasts, as the root layout does for a page. */
 export function withData(node: ReactNode, client = newDataClient()) {
-  return <QueryClientProvider client={client}>{node}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={client}>
+      <ToastProvider>{node}</ToastProvider>
+    </QueryClientProvider>
+  );
 }
 
 /** `react-dom`'s `createRoot`, with one fresh data cache for everything this root renders. */

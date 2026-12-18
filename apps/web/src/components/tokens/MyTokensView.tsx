@@ -1,3 +1,4 @@
+import { InPlace } from "@/components/InPlace";
 import type { MyTokens } from "@/lib/data/myTokens";
 import { HOME, mintPath, TOKENS } from "@/lib/routes";
 import { type HeldToken, MY_TOKENS_LIMITS, NO_PRICE_WORDS } from "@/lib/tokenPack/held";
@@ -24,8 +25,8 @@ export function MyTokensView({ list, onConnect }: { list: MyTokens; onConnect: (
     );
   if (list.kind === "failed")
     return (
-      <div className="tk-claimed-away" role="alert">
-        <p>{"Your tokens can't be read right now."}</p>
+      <div className="tk-claimed-away">
+        <InPlace because="screen">{"Your tokens can't be read right now."}</InPlace>
         <Button variant="secondary" pending={list.retrying} onClick={list.retry}>
           Try again
         </Button>

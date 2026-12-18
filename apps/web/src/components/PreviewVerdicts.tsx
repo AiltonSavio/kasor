@@ -4,6 +4,7 @@ import { formatExact } from "@/lib/money";
 import { type PreviewQuote, previewQuote } from "@/lib/walletPreview";
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
 import { Button } from "./Button";
+import { ToastOf } from "./Toasts";
 import { TokenAmount } from "./TokenAmount";
 
 export type QuoteState =
@@ -116,9 +117,7 @@ export function PreviewVerdicts({
                 </div>
                 {choice?.kind !== "ready" && quoteButton && <div className="preview-ask">{quoteButton}</div>}
                 {choice?.kind === "error" && (
-                  <p className="preview-ask" role="alert">
-                    Jupiter couldn’t quote this amount. Try again or pick another token.
-                  </p>
+                  <ToastOf words="Jupiter couldn’t quote this amount. Try again or pick another token." />
                 )}
                 {choice?.kind === "ready" && (
                   <div className="preview-quote content-in">

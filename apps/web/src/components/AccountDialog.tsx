@@ -8,6 +8,7 @@ import { AccountHead } from "./AccountHead";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { Num } from "./Num";
+import { ToastOf } from "./Toasts";
 import { BALANCE_UNREAD, MAINNET, useFunds } from "./useFunds";
 import { useWallet } from "./WalletContext";
 
@@ -79,11 +80,7 @@ export function AccountDialog() {
               Get {faucetAmount.toString()} devnet USDC
             </Button>
           ) : null}
-          {error ? (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          ) : null}
+          <ToastOf words={error} />
           <Button variant="quiet" size="text" className="account-out" disabled={busy} onClick={disconnect}>
             Disconnect
           </Button>

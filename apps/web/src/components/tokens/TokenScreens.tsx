@@ -4,6 +4,7 @@ import { isAddress } from "@solana/kit";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
+import { InPlace } from "@/components/InPlace";
 import { trendingCoinsRead } from "@/lib/data/coinRange";
 import { useMyTokens } from "@/lib/data/myTokens";
 import { packPhotosRead } from "@/lib/data/packPages";
@@ -208,8 +209,8 @@ export function TokensPage({
         ) : tokens.isError ? (
           <section className="tk-claimed" aria-labelledby="tk-claimed-title">
             <TokensHead order={order} onSort={onOrder} onMine={onMine} as="h1" />
-            <div className="tk-claimed-away" role="alert">
-              <p>{"The list of tokens can't be read right now."}</p>
+            <div className="tk-claimed-away">
+              <InPlace because="screen">{"The list of tokens can't be read right now."}</InPlace>
               <Button variant="secondary" onClick={() => void tokens.refetch()}>
                 Try again
               </Button>
@@ -305,10 +306,8 @@ export function TokenReadProblem({
   const lasting =
     error instanceof TokenReadError && (error.code === "UNKNOWN_TOKEN" || error.code === "INVALID_MINT");
   return (
-    <section className="tk-problem-box">
-      <p className="tk-problem" role="alert">
-        {messageOf(error)}
-      </p>
+    <section className="tk-unavailable">
+      <InPlace because="screen">{messageOf(error)}</InPlace>
       <p className="tk-mint">
         <span className="tk-label">Address</span> <code>{mint}</code>
       </p>

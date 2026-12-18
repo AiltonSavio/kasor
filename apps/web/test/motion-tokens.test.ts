@@ -65,9 +65,10 @@ describe("dropdowns, popovers and toasts", () => {
     expect(css).toMatch(/\.menu\.closing,\s*\.info-pop\.closing \{\s*animation: pop-out 120ms/);
   });
 
-  it("toasts rise 12 px in 200 ms and leave in 150 ms, fading only under reduced motion", () => {
+  it("toasts drop in 12 px in 200 ms and leave in 150 ms, fading only under reduced motion", () => {
     expect(css).toMatch(/animation: toast-in var\(--dur-quick\) var\(--ease-out\)/);
     expect(css).toMatch(/\.toast\.leaving \{\s*animation: toast-out 150ms/);
+    expect(css).toMatch(/@keyframes toast-in \{\s*from \{\s*opacity: 0;\s*transform: translateY\(-12px\);/);
     expect(css).toMatch(/\.toast \{\s*animation-name: content-in/);
   });
 });

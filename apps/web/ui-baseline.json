@@ -6,6 +6,11 @@
   "allow": [
     {
       "rule": "under-pinned-bar",
+      "screen": "^toasts-sheet-",
+      "why": "A sheet is open under the toast: the page's footer is behind its backdrop, inert, as a modal leaves it."
+    },
+    {
+      "rule": "under-pinned-bar",
       "screen": "^check-wallet-(connect|wallets)-",
       "why": "The Connect wallet dialog is open as a bottom sheet: the page's footer is behind its backdrop, inert, as a modal leaves it."
     }
@@ -44,7 +49,7 @@
     {
       "name": "my-tokens-failed",
       "path": "/dev/screens/my-tokens-failed",
-      "waitFor": ".tk-claimed-away[role=alert] button"
+      "waitFor": ".tk-claimed-away .in-place + button"
     },
     {
       "name": "your-pages-no-drafts",
@@ -174,6 +179,8 @@
       "path": "/dev/screens/card-checkout-selling",
       "waitFor": ".owned-sale .btn"
     },
+    { "name": "toasts", "path": "/dev/screens/toasts", "waitFor": ".toast.plain" },
+    { "name": "toasts-sheet", "path": "/dev/screens/toasts-sheet", "waitFor": "dialog[open] .toast.error" },
     {
       "name": "busy-buttons",
       "path": "/dev/screens/busy-buttons",

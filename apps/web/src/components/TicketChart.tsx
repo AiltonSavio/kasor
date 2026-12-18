@@ -1,4 +1,5 @@
 import type { ChartLoad } from "@/lib/chartLoad";
+import { InPlace } from "./InPlace";
 import { ChartSkeleton } from "./Skeletons";
 
 const W = 440;
@@ -18,7 +19,9 @@ export function TicketChart({ chart, label }: { chart: ChartLoad; label: string 
   if (chart.status === "failed") {
     return (
       <div className="ticket-chart sk-chart">
-        <p className="muted ticket-chart-empty">The price history could not be read.</p>
+        <div className="ticket-chart-empty">
+          <InPlace because="screen">The price history could not be read.</InPlace>
+        </div>
       </div>
     );
   }

@@ -67,7 +67,7 @@ try {
           name: document.querySelector(".tk-token h1")?.textContent ?? "",
           mint: document.querySelector(".mint-address")?.getAttribute("title"),
           reason: document.querySelector(".mint-unavailable p")?.textContent ?? "",
-          alert: !!document.querySelector("[role=alert], .tk-problem-box"),
+          alert: !!document.querySelector("[role=alert], .tk-unavailable"),
           headerFirst: !!(document.querySelector(".tk-token").compareDocumentPosition(document.querySelector(".mint-unavailable")) & Node.DOCUMENT_POSITION_FOLLOWING),
           href: find?.getAttribute("href"),
           findBottom: find?.getBoundingClientRect().bottom ?? Infinity,

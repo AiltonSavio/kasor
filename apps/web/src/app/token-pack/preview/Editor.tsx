@@ -20,6 +20,7 @@ import { TryRip } from "./TryRip";
 import { groundFor, ink, paletteFor } from "./theme";
 import { deviceSizes, editorLinks, linkFields } from "./validation";
 import "./preview.css";
+import { InPlace } from "@/components/InPlace";
 
 type Device = keyof typeof deviceSizes;
 function DevicePage({ device, children }: { device: Device; children: ReactNode }) {
@@ -210,7 +211,9 @@ export function Editor({
               </label>
             ))}
             {social === undefined && (
-              <span role="alert">Use HTTPS links without credentials, up to 600 characters total.</span>
+              <InPlace because="field">
+                Use HTTPS links without credentials, up to 600 characters total.
+              </InPlace>
             )}
             <div className="studio-offer-heading">
               <h2>Packs offered</h2>

@@ -48,7 +48,7 @@ it("keeps an unpriced token's mark, name and mint, with the reason and Find anot
   expect(host.querySelector(".mint-address")?.getAttribute("aria-label")).toBe(`Copy address ${MINT}`);
   expect(text).toContain("nothing has traded it lately");
   expect(findAnother(host)?.getAttribute("href")).toBe("/");
-  expect(host.querySelector(".tk-problem-box, [role=alert]")).toBeNull();
+  expect(host.querySelector(".tk-unavailable, [role=alert]")).toBeNull();
 });
 
 it("names an address CoinGecko does not list as an unknown token, under a plain mark", async () => {

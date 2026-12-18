@@ -2,6 +2,7 @@
 
 import { DEMO_WALLET_NAME } from "@/lib/wallet/names";
 import { Button } from "./Button";
+import { ToastOf } from "./Toasts";
 import { MAINNET, useFunds } from "./useFunds";
 import { useShownNetwork, useShowsDevnetFunds } from "./useNav";
 import { useWallet } from "./WalletContext";
@@ -34,11 +35,7 @@ function DevnetLine() {
           Get {faucetAmount.toString()} devnet USDC
         </Button>
       ) : null}
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <ToastOf words={error} />
       {wallet.name === DEMO_WALLET_NAME ? (
         <p className="muted demo-note">
           Demo wallet: a throwaway devnet wallet kept in this browser, with no real value.{" "}
