@@ -489,6 +489,15 @@ A legacy site from before token pages has no `checkout.sqlite` pair; setup creat
 legacy state first, exactly as the server would on its first start, so every later step finds four files.
 The legacy account stays available for recovery until a separate `server-setup.sh mainnet --archive`.
 For a failed cutover use `server-setup.sh mainnet --undo` only while the legacy state is authoritative.
+
+Alerts: `server-setup.sh <site> --alerts` installs a follower of the site's journal
+([kasor-alert.py](../../scripts/deploy/kasor-alert.py)) from the stage's `alert.env`, two lines:
+`ALERT_TELEGRAM_TOKEN` and `ALERT_TELEGRAM_CHAT`. It sends the operator one Telegram message when the origin logs
+`checkout-settlement-unverified` (a sale or swap that landed but could not be confirmed: the buyer was told it is
+being checked by hand), once for each session and signature, and when a `kasor-*` unit of the site fails, at most
+every ten minutes for one unit. An alert that cannot be sent stays owed and is tried again, and after a restart the
+follower reads on from the last line it wrote down. Setup sends a test message with the new settings before they
+replace the ones in use, and `--check` asks Telegram for the chat with the installed settings.
 Stop the new service and reconcile all activity first if activation began. The script requires a
 root-owned undo-safe marker in the private setup directory for that case. If the new service acted
 on records, keep those records and fix forward.
