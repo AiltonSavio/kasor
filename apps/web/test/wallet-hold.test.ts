@@ -66,3 +66,7 @@ it.each<[string, Partial<PurchaseView>]>([
 it("is not held by another wallet's payment", () => {
   expect(held([bought({ wallet: BEN })])).toBeUndefined();
 });
+
+it("holds every Pack for a payment whose Pack type is not on record", () => {
+  expect(held([bought({ packType: null })], "onepiece_50")).toBe("p1");
+});

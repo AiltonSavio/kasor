@@ -24,9 +24,10 @@ export function walletHold(
 
 /**
  * Why Rip is not offered for Pack `code`: the wallet's record is not known yet, or one of its payments stops it. A
- * payment holding the wallet lock stops every Pack; an older one stops only its own Pack.
+ * payment holding the wallet lock, or one with no Pack type on record, stops every Pack; an older one stops only its
+ * own Pack.
  */
 export function ripHeld(hold: WalletHold, code: string): "unknown" | PurchaseView | undefined {
   if (!hold.known) return "unknown";
-  return hold.unresolved.find((p) => p.locksWallet || p.packType === code);
+  return hold.unresolved.find((p) => p.locksWallet || p.packType === null || p.packType === code);
 }

@@ -855,7 +855,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     const sessions: PublicSessionView[] = [];
     for (const s of store.publicOf(wallet)) {
       if (sessions.length === RECOVERY_LIST) break;
-      const purchase = await boundPurchase(s);
+      // One record that cannot be read is left out: what stops a second payment is the purchase record itself.
+      const purchase = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
       if (purchase?.wallet !== wallet) continue;
       const state = stateOf(s, purchase);
       const waitsForSwap =
