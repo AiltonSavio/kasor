@@ -53,7 +53,7 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
     );
     expect(t).toContain("SOL Can pay 0.5541 $40.00");
     expect(t).toContain("TROLL Thin market 640 $40.00");
-    expect(t).toContain("XORA Can't pay 9,950 $40.00 Its market opened 20 hours ago");
+    expect(t).toContain("XORA Can't pay 9,950 $40.00 It is frozen in your wallet");
     expect(t).not.toContain("Selling $12.40");
   });
 

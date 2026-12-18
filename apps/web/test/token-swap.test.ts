@@ -119,6 +119,27 @@ describe("quoteSwap: a swap into USDC that covers the gap", () => {
     expect(second).toBeGreaterThan((2_550_280_000n * 1_016n) / 1_000n);
   });
 
+  it("refuses a swap priced more than 10% under CoinGecko's: 0.1706 SOL where 0.15 was estimated", async () => {
+    const jup = jupiter({ status: 200, body: solExactOut });
+    await expect(
+      quoteSwap({ inputMint: SOL, spendable: 1_000_000_000n, short: GAP, estimate: 150_000_000n }, jup.get),
+    ).rejects.toThrow(
+      new SwapRefused(
+        "Its swap price is more than 10% under CoinGecko's price right now. Nothing was paid. Try again in a few minutes.",
+      ),
+    );
+  });
+
+  it("takes a swap up to 10% over the estimate, and any swap when there is no estimate", async () => {
+    const at = (estimate: bigint) =>
+      quoteSwap(
+        { inputMint: SOL, spendable: 1_000_000_000n, short: GAP, estimate },
+        jupiter({ status: 200, body: solExactOut }).get,
+      );
+    expect((await at(156_000_000n)).spendMax).toBe(170_568_341n);
+    expect((await at(0n)).spendMax).toBe(170_568_341n);
+  });
+
   it("refuses a swap that would spend more than the wallet can", async () => {
     const jup = jupiter({ status: 200, body: solExactOut });
     await expect(

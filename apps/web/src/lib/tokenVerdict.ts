@@ -11,14 +11,18 @@ export type Market = {
   /** CoinGecko lists it as a coin (`coingecko_coin_id`), not only as a token in a pool. */
   listed?: boolean;
   reserveUsd: number;
+  /** The reserve of the largest pool CoinGecko lists for it, in dollars: what a sale of it moves. */
+  poolUsd?: number;
   image?: string;
   /** The mint's decimals, as CoinGecko lists them. */
   decimals?: number;
 };
 
 /**
- * What CoinGecko publishes about a token beyond its price. A field it leaves out is judged without. There is no honeypot
- * flag: CoinGecko answers "unknown" for every Solana token.
+ * What CoinGecko publishes about holding a token: who holds it, what its creator can still do and how old its market
+ * is. It is read where a Player enters a token (a sale into it, a deposit in it), never to pay with one: a payment sells
+ * the token for USDC in the Player's own wallet, so only the swap can cost her. A field CoinGecko leaves out is judged
+ * without. There is no honeypot flag: CoinGecko answers "unknown" for every Solana token.
  */
 export type Safety = {
   /** CoinGecko's GeckoTerminal trust score, 0 to 100. */
@@ -27,12 +31,10 @@ export type Safety = {
   freezeAuthority?: boolean;
   holders?: number;
   top10Pct?: number;
-  /** The reserve of the largest of its pools CoinGecko lists, in dollars: what a sale moves. */
-  poolUsd?: number;
   firstPoolAt?: number;
 };
 
-export type SafetyCheck = Safety | "unread" | "missing" | "skipped";
+export type SafetyCheck = Safety | "unread" | "missing";
 
 export type VerdictInput = {
   mint: string;
@@ -40,9 +42,7 @@ export type VerdictInput = {
   decimals: number;
   frozen: boolean;
   market?: Market;
-  safety?: SafetyCheck;
   gapUsd: number;
-  now: number;
   money: (usd: number) => string;
 };
 
@@ -59,7 +59,6 @@ export const THRESHOLDS = {
   headroom: 0.03,
   thinImpact: 0.01,
   minMarketAgeMs: 72 * 3600_000,
-  maxSafetyReads: 25,
   maxTop10Pct: 80,
   minTrustScore: 50,
   /** From this trust score a mint or freeze authority alone does not refuse: bridged tokens (Wormhole's WETH) keep one. */
@@ -88,19 +87,6 @@ function hoursAgo(ms: number): string {
   return `${hours} hour${hours === 1 ? "" : "s"} ago`;
 }
 
-const valueUsdOf = (input: VerdictInput) =>
-  input.market ? (Number(input.amount) / 10 ** input.decimals) * input.market.priceUsd : 0;
-const needUsdOf = (gapUsd: number) => gapUsd * (1 + THRESHOLDS.headroom);
-
-export function needsSafetyRead(input: VerdictInput): boolean {
-  return (
-    !!input.market &&
-    !input.frozen &&
-    valueUsdOf(input) >= needUsdOf(input.gapUsd) &&
-    !isEstablished(input.mint)
-  );
-}
-
 /**
  * What a token's creator can still do to it, said beside a sale into it: mint more, or freeze it in a wallet, when
  * CoinGecko does not score it as trusted (a bridged token keeps an authority). It stops nothing: selling into the
@@ -123,8 +109,6 @@ export function creatorPowers(
 export function safetyProblem(safety: SafetyCheck | undefined, now: number): string | undefined {
   if (safety === undefined || safety === "unread")
     return "Its safety checks could not be read. Try again shortly.";
-  if (safety === "skipped")
-    return `Not checked: only your ${THRESHOLDS.maxSafetyReads} most valuable tokens are checked at once.`;
   if (safety === "missing") return "No safety checks are published for it.";
   if (safety.firstPoolAt === undefined) return "No pool for it is listed, so its age is not known.";
   const ageMs = now - safety.firstPoolAt;
@@ -144,23 +128,28 @@ export function safetyProblem(safety: SafetyCheck | undefined, now: number): str
   return undefined;
 }
 
+/**
+ * Whether a token the Player holds can pay: it has a market, her account for it is not frozen, it is worth the gap
+ * with the swap's headroom, and selling that much moves its price no more than `maxImpact`. Nothing about holding the
+ * token decides (`Safety`): she leaves it. The swap's own quote is measured again before she signs, and held to this
+ * estimate (`quoteSwap`).
+ */
 export function verdictFor(input: VerdictInput): Verdict {
   const { market, gapUsd, money } = input;
-  const valueUsd = valueUsdOf(input);
+  if (!market) return { kind: "cant-pay", reason: "No market trades it.", valueUsd: 0 };
+  const valueUsd = (Number(input.amount) / 10 ** input.decimals) * market.priceUsd;
   const refuse = (reason: string): Verdict => ({ kind: "cant-pay", reason, valueUsd });
-  if (!market) return refuse("No market trades it.");
   if (input.frozen) return refuse("It is frozen in your wallet, so it can't be sold.");
-  const needUsd = needUsdOf(gapUsd);
+  const needUsd = gapUsd * (1 + THRESHOLDS.headroom);
   if (valueUsd < needUsd)
     return refuse(`Worth ${money(valueUsd)}. Covering the gap takes about ${money(needUsd)}.`);
-  const problem = isEstablished(input.mint) ? undefined : safetyProblem(input.safety, input.now);
-  if (problem) return refuse(problem);
-  const pool = typeof input.safety === "object" ? input.safety.poolUsd : undefined;
-  const depthUsd = pool ?? market.reserveUsd;
+  // An established token's top pool says nothing about it: new pools claiming billions pair with SOL every hour.
+  const poolUsd = isEstablished(input.mint) ? undefined : market.poolUsd;
+  const depthUsd = poolUsd ?? market.reserveUsd;
   const impact = priceImpact(gapUsd, depthUsd);
   const costUsd = gapUsd * (1 + impact);
   const spend = BigInt(Math.ceil((costUsd / market.priceUsd) * 10 ** input.decimals));
-  const moves = `${pool === undefined ? "Its market" : "Its largest pool"} holds ${money(depthUsd)}. Selling about ${money(costUsd)} of it would move the price ${(impact * 100).toFixed(1)}%`;
+  const moves = `${poolUsd === undefined ? "Its market" : "Its largest pool"} holds ${money(depthUsd)}. Selling about ${money(costUsd)} of it would move the price ${(impact * 100).toFixed(1)}%`;
   if (impact > THRESHOLDS.maxImpact) return refuse(`${moves}: too much to pay with.`);
   if (impact > THRESHOLDS.thinImpact)
     return { kind: "thin-market", reason: `${moves}.`, valueUsd, costUsd, spend };
@@ -184,8 +173,8 @@ export type DepositTokenInput = {
 };
 
 /**
- * Whether USDC can be swapped into an app's deposit token: the same market, safety and depth rules as paying with a
- * token, from the buying side. Past `maxImpact` it can't, since the swap itself would be refused.
+ * Whether USDC can be swapped into an app's deposit token. The Player enters the token, so its `Safety` decides here
+ * beside its market's depth. Past `maxImpact` it can't, since the swap itself would be refused.
  */
 export function depositTokenVerdict(input: DepositTokenInput): { kind: VerdictKind; reason: string } {
   const { market, money, usd } = input;
