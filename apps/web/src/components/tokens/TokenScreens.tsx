@@ -5,6 +5,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { trendingCoinsRead } from "@/lib/data/coinRange";
+import { useMyTokens } from "@/lib/data/myTokens";
 import { packPhotosRead } from "@/lib/data/packPages";
 import { usePackList } from "@/lib/data/packs";
 import {
@@ -14,17 +15,19 @@ import {
   useFoundTokens,
   useTokenPacks,
 } from "@/lib/data/tokenPacks";
-import { HOME, mintPath, tokensPath } from "@/lib/routes";
+import { HOME, MY_TOKENS, mintPath, tokensPath } from "@/lib/routes";
 import { CLAIMED_SORTS, type ClaimedSort } from "@/lib/tokenPack/claimed";
 import { FINDER_WAIT_MS, seededRandom, slabPacks, slabPhotos } from "@/lib/tokenPack/slabs";
 import type { PackFilter } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
 import { IntentLink } from "../IntentLink";
 import { SiteHeader } from "../SiteHeader";
+import { useWallet } from "../WalletContext";
 import { CoinGeckoLink } from "./CoinGeckoLink";
+import { MyTokensView } from "./MyTokensView";
 import { TokenFindView } from "./TokenFindView";
 import { TokenPackDetails, TokenPacksView } from "./TokenPacksView";
-import { TokensTable, TokenTiles } from "./TokensView";
+import { ShownChoice, TokensHead, type TokensShown, TokensTable, TokenTiles } from "./TokensView";
 
 function Frame({
   back,
@@ -148,28 +151,68 @@ export function TokenFindScreen() {
 
 const sortOf = (words: string | null): ClaimedSort => CLAIMED_SORTS.find((sort) => sort === words) ?? "hot";
 
-/** Kasor's tokens, twelve a page; the order and the page stay in the address, so a page can be shared. */
+/** The tokens the connected wallet holds, under the Tokens page's title and choice. */
+function MyTokens({ choice }: { choice: ReactNode }) {
+  const { wallet, restoring, openConnect } = useWallet();
+  const list = useMyTokens(wallet?.address, restoring);
+  return (
+    <section
+      className="tk-claimed"
+      aria-labelledby="tk-claimed-title"
+      aria-busy={list.kind === "reading"}
+      data-layout="mine"
+    >
+      <TokensHead choice={choice} as="h1" />
+      <MyTokensView list={list} onConnect={openConnect} />
+    </section>
+  );
+}
+
+/**
+ * Kasor's tokens, twelve a page, or only the ones the connected wallet holds; the choice, the order and the page stay in
+ * the address, so a page can be shared.
+ */
 export function TokensScreen() {
   const router = useRouter();
   const params = useSearchParams();
   const sort = sortOf(params.get("sort"));
-  const page = Number(params.get("page") ?? 1);
+  return (
+    <TokensPage
+      shown={params.get("show") === "mine" ? "mine" : "all"}
+      sort={sort}
+      page={Number(params.get("page") ?? 1)}
+      onShow={(next) => router.replace(next === "mine" ? MY_TOKENS : tokensPath(sort, 1), { scroll: false })}
+      onSort={(next) => router.replace(tokensPath(next, 1), { scroll: false })}
+    />
+  );
+}
+
+/** The Tokens page for one choice, order and page, whatever names them: the address, or a fixture. */
+export function TokensPage({
+  shown,
+  sort,
+  page,
+  onShow,
+  onSort,
+}: {
+  shown: TokensShown;
+  sort: ClaimedSort;
+  page: number;
+  onShow: (shown: TokensShown) => void;
+  onSort: (sort: ClaimedSort) => void;
+}) {
   const tokens = useQuery(claimedTokensRead());
+  const choice = <ShownChoice shown={shown} onShow={onShow} />;
   return (
     <Frame>
       <div className="tk-tokens">
-        {tokens.data ? (
-          <TokensTable
-            tokens={tokens.data}
-            sort={sort}
-            page={page}
-            onSort={(next) => router.replace(tokensPath(next, 1), { scroll: false })}
-          />
+        {shown === "mine" ? (
+          <MyTokens choice={choice} />
+        ) : tokens.data ? (
+          <TokensTable tokens={tokens.data} sort={sort} page={page} onSort={onSort} choice={choice} />
         ) : (
           <section className="tk-claimed" aria-labelledby="tk-claimed-title" aria-busy={tokens.isPending}>
-            <div className="tk-claimed-head">
-              <h1 id="tk-claimed-title">Tokens</h1>
-            </div>
+            <TokensHead choice={choice} as="h1" />
             {tokens.isError ? (
               <div className="tk-claimed-away" role="alert">
                 <p>{"The list of tokens can't be read right now."}</p>

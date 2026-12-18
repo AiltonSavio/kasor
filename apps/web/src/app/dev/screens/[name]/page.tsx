@@ -46,6 +46,7 @@ import { HERON, PUNCH, SOLD_FOX, TOKEN_NOW, TOKENS, TWELVE } from "../../../../.
 import { Connected, EntryFixture, PagesFixture, studioDesign } from "../../creator-fixtures";
 import { answerFetch } from "../../fixtureFetch";
 import { InspectionFixture } from "../../InspectionFixture";
+import { isMyTokensFixture, MyTokensFixture } from "../../my-tokens-fixtures";
 import { YoursLoad } from "../../YoursLoad";
 import { CARD_CHECKOUT_FIXTURES, CardCheckoutFixture } from "./card-checkout-fixtures";
 import { fixtureCardAddress, screenFixtureAnswer } from "./fixtureReads";
@@ -164,6 +165,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (name === "held" && hidden.includes("borrow")) notFound();
   const lending = !hidden.includes("borrow");
   if (isRibbonFixture(name)) return <RibbonFixture name={name} />;
+  if (isMyTokensFixture(name)) return <MyTokensFixture name={name} />;
   if (["your-pages", "your-pages-one", "your-pages-empty", "your-pages-declined"].includes(name))
     return (
       <PagesFixture

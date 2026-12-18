@@ -24,6 +24,8 @@ export function tokensPath(sort: "hot" | "new" | "volume", page: number) {
   if (page > 1) query.set("page", String(page));
   return query.size ? `${TOKENS}?${query}` : TOKENS;
 }
+/** The Tokens page showing only what the connected wallet holds. */
+export const MY_TOKENS = `${TOKENS}?show=mine`;
 /** A token's own address: its full mint, so a copied link names the same token whatever its ticker. */
 export function mintPath(
   mint: string,

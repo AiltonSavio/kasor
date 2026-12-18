@@ -195,6 +195,46 @@ function TrendList({ trends, copy }: { trends: TrendCoin[]; copy?: boolean }) {
   );
 }
 
+/** One token as a row: a link to its page, or dimmed with its reason when Packs can't open on it. */
+export function TokenRow({ token, meta }: { token: FoundToken | Coin; meta?: string }) {
+  const match = "supported" in token ? token : undefined;
+  const body = (
+    <>
+      {token.image ? (
+        // biome-ignore lint/performance/noImgElement: a CoinGecko picture from an allowed host, shown small
+        <img className="tk-logo" src={token.image} alt="" width={32} height={32} />
+      ) : (
+        <span className="tk-logo" aria-hidden="true" />
+      )}
+      <span className="tk-found-name">
+        <strong>{token.symbol}</strong>{" "}
+        {token.name !== token.symbol ? <span className="tk-meta">{token.name}</span> : null}
+      </span>
+      {meta ? <span className="tk-meta">{meta}</span> : null}
+      <code className="tk-found-mint">{token.mint}</code>
+      {match?.reason ? <span className="tk-reason">{match.reason}</span> : null}
+    </>
+  );
+  return !match || match.supported ? (
+    <IntentLink className="tk-found-row" href={mintPath(token.mint)}>
+      {body}
+      <svg className="tk-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M4 12h16m-7-7 7 7-7 7"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </IntentLink>
+  ) : (
+    <div className="tk-found-row" aria-disabled="true">
+      {body}
+    </div>
+  );
+}
+
 function Matches({ title, tokens }: { title: string; tokens: (FoundToken | Coin)[] }) {
   if (!tokens.length) return null;
   return (
@@ -205,55 +245,16 @@ function Matches({ title, tokens }: { title: string; tokens: (FoundToken | Coin)
       <ul className="tk-found">
         {tokens.map((t) => {
           const match = "supported" in t ? t : undefined;
-          const body = (
-            <>
-              {t.image ? (
-                // biome-ignore lint/performance/noImgElement: a CoinGecko picture from an allowed host, shown small
-                <img className="tk-logo" src={t.image} alt="" width={32} height={32} />
-              ) : (
-                <span className="tk-logo" aria-hidden="true" />
-              )}
-              <span className="tk-found-name">
-                <strong>{t.symbol}</strong>{" "}
-                {t.name !== t.symbol ? <span className="tk-meta">{t.name}</span> : null}
-              </span>
-              {match ? (
-                <span className="tk-meta">
-                  {match.chain}
-                  {match.listed ? " · Listed on CoinGecko" : ""} · {usd(match.liquidityUsd)} in pools
-                </span>
-              ) : null}
-              <code className="tk-found-mint">{t.mint}</code>
-              {match?.reason ? <span className="tk-reason">{match.reason}</span> : null}
-            </>
-          );
           return (
             <li key={`${match?.chain ?? "Solana"}:${t.mint}`}>
-              {!match || match.supported ? (
-                <IntentLink className="tk-found-row" href={mintPath(t.mint)}>
-                  {body}
-                  <svg
-                    className="tk-arrow"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M4 12h16m-7-7 7 7-7 7"
-                      stroke="currentColor"
-                      strokeWidth="1.7"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </IntentLink>
-              ) : (
-                <div className="tk-found-row" aria-disabled="true">
-                  {body}
-                </div>
-              )}
+              <TokenRow
+                token={t}
+                meta={
+                  match
+                    ? `${match.chain}${match.listed ? " · Listed on CoinGecko" : ""} · ${usd(match.liquidityUsd)} in pools`
+                    : undefined
+                }
+              />
             </li>
           );
         })}

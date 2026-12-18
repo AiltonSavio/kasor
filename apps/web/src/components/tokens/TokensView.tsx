@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { mintPath, tokensPath } from "@/lib/routes";
 import {
   CLAIMED_COLUMNS,
@@ -54,19 +55,32 @@ function Names({ token }: { token: Ranked }) {
   );
 }
 
-function Head({
-  sort,
-  onSort,
+export type TokensShown = "all" | "mine";
+const SHOWN: SegmentedOption<TokensShown>[] = [
+  { value: "all", label: "All tokens" },
+  { value: "mine", label: "My tokens" },
+];
+
+/** The Tokens page's choice between every token and the ones the connected wallet holds. */
+export function ShownChoice({ shown, onShow }: { shown: TokensShown; onShow: (shown: TokensShown) => void }) {
+  return <Segmented label="Show" value={shown} options={SHOWN} onChange={onShow} />;
+}
+
+/** The list's title, the page's choice of what to show when it has one, and the order when the list has one. */
+export function TokensHead({
+  order,
+  choice,
   as: Title,
 }: {
-  sort: ClaimedSort;
-  onSort: (sort: ClaimedSort) => void;
+  order?: { sort: ClaimedSort; onSort: (sort: ClaimedSort) => void };
+  choice?: ReactNode;
   as: "h1" | "h2";
 }) {
   return (
     <div className="tk-claimed-head">
       <Title id="tk-claimed-title">Tokens</Title>
-      <Segmented label="Order" value={sort} options={ORDERS} onChange={onSort} />
+      {choice}
+      {order ? <Segmented label="Order" value={order.sort} options={ORDERS} onChange={order.onSort} /> : null}
     </div>
   );
 }
@@ -86,7 +100,7 @@ export function TokenTiles({
   const shown = tokensPage(claimedOrder(tokens, sort), 1).tokens.slice(0, HOME_COUNT);
   return (
     <section className="tk-claimed" aria-labelledby="tk-claimed-title" data-layout="tiles">
-      <Head sort={sort} onSort={onSort} as="h2" />
+      <TokensHead order={{ sort, onSort }} as="h2" />
       <ul className="tk-claimed-tiles">
         {shown.map((token) => (
           <li key={token.mint}>
@@ -140,16 +154,19 @@ export function TokensTable({
   sort,
   page: asked,
   onSort,
+  choice,
 }: {
   tokens: ClaimedToken[];
   sort: ClaimedSort;
   page: number;
   onSort: (sort: ClaimedSort) => void;
+  /** The page's choice between every token and My tokens. */
+  choice?: ReactNode;
 }) {
   const { page, pages, tokens: shown } = tokensPage(claimedOrder(tokens, sort), asked);
   return (
     <section className="tk-claimed" aria-labelledby="tk-claimed-title" data-layout="table">
-      <Head sort={sort} onSort={onSort} as="h1" />
+      <TokensHead order={{ sort, onSort }} choice={choice} as="h1" />
       <table className="tk-claimed-table">
         <thead>
           <tr>

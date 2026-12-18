@@ -239,3 +239,13 @@ it.each([
     tokens: [{ mint, decimals, verdict: "cant-pay", reason: expect.any(String) }],
   });
 });
+
+it("answers the tokens a wallet holds for My tokens, with no amount due, and a wallet that can't be read with 502", async () => {
+  const query = `wallet=${ANA}&view=held`;
+  const res = await ask(route(), query);
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ wallet: ANA, tokens: [], notRead: 0 });
+  expect((await ask(route({ rpc: async () => ({ context: { slot: 1 }, value: null }) }), query)).status).toBe(
+    502,
+  );
+});

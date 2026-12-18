@@ -9,6 +9,7 @@ import {
   mintPath,
   splitPackPath,
   splitPath,
+  TOKENS,
 } from "@/lib/routes";
 
 const TOKEN_PAGE = mintPath("fixture");
@@ -25,6 +26,7 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (group !== "screens") return cardPath("fixture");
   if (name === "wallet-link") return "/open/fixture";
   if (name.startsWith("your-pages")) return CREATOR_PAGES;
+  if (name.startsWith("my-tokens")) return TOKENS;
   if (name.startsWith("creator-") || name.startsWith("studio-")) return "/token-pack/preview";
   if (name.startsWith("token-pay") || name === "packs-share") return TOKEN_PAGE;
   if (name.startsWith("split-choose") || name.startsWith("split-token")) return splitPackPath("fixture");

@@ -77,6 +77,13 @@ much of it the gap takes and what that costs in the Player's currency. It reads 
 programs, three RPC calls, through `MAINNET_RPC_URL`, else a mainnet build's own RPC; a devnet build without it answers 503) and is read-only on every build. Ten asks a minute from
 one address.
 
+With `view=held` and no `due`, the same read answers the tokens the wallet holds, for **My tokens** on the Tokens page
+(`/tokens?show=mine`): each token's name, what the holding is worth and whether Packs open on it (`supported`, with a
+`reason` when CoinGecko has no price for it). USDC, SOL and tokens with no decimals are never listed, and only the first 90
+are priced (`notRead` counts the rest). The page shows at most 30 rows and leaves out a priced token worth under $1,
+unless its page is published (`MY_TOKENS` and `myTokens` in `src/lib/tokenPack/held.ts`): a published page first, then
+the most dollars held, a token with no price last. Nothing is signed: a balance is public.
+
 CoinGecko supplies every number: each token's price and liquidity (`/onchain/networks/solana/tokens/multi`, 30 a request), its
 safety flags and pools (`/onchain/networks/solana/tokens/{address}/info` and `/pools`, read only for a token that passed
 every earlier rule, the 25 most valuable first) and USDC's price in the Player's currency (`/simple/price`). The server
