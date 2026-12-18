@@ -4,7 +4,7 @@ import { checkoutError } from "../checkout/offer";
 import { BALANCE_CHANGED, CHANGED, checkPayment, destinationOf, PREVIOUS_SWAP } from "../checkout/payment";
 import type { PublicSessionView } from "../checkout/session";
 import { NETWORKS } from "../config";
-import { PackStillOpening, type Ripped, type RipStage } from "../flow";
+import { PackStillOpening, type Ripped, type RipStage, UNCONFIRMED } from "../flow";
 import { formatShortfall } from "../money";
 import type { Pack } from "../packs";
 import { ripAction, shortHint } from "../ripAction";
@@ -82,6 +82,9 @@ export function checkoutShelf(
   active: () => boolean,
 ) {
   const { server, cache, swapsLive, clock } = ports;
+  let refund: PublicSessionView | undefined;
+  /** The checkout as it read when a Rip gave up following its payment: only a later read can show that payment ended. */
+  let gaveUpOn: PublicSessionView | undefined;
   let tried = false;
   let ripping = false;
   let waiting: { tear?: Tear; stage: Stage; end: number; stop: () => void } | undefined;
@@ -113,7 +116,8 @@ export function checkoutShelf(
     const id = cache.id();
     const refused = !!id && sessionRefused(f.error);
     const problem = id && f.error && !waitTimedOut ? checkoutError(f.error) : undefined;
-    const retryWait = waitTimedOut && (session?.state === "paid" || !!session?.confirming);
+    const retryWait =
+      !stuck && (waitTimedOut || stillOpening) && (session?.state === "paid" || !!session?.confirming);
     const mint = session ? (session.destination ?? NETWORKS.mainnet.usdcMint) : f.mint;
     const code = session?.pack?.code ?? session?.confirming?.code ?? f.code;
     const pack = f.packs?.find((p) => p.code === code);
@@ -147,7 +151,8 @@ export function checkoutShelf(
               ? { kind: "loading" }
               : step;
     // A reload has the session id before its first read, tab lock or rip layer is ready.
-    const checking = id && (!session || (session.state === "opened" && (f.loading || f.error)));
+    const checking =
+      id && (!session || (session.state === "opened" && (stillOpening || f.loading || f.error)));
     const wait =
       refused || waitTimedOut
         ? undefined
@@ -156,14 +161,22 @@ export function checkoutShelf(
           : checking || session?.confirming
             ? CHECKING_PAYMENT
             : undefined;
-    const action = ripAction({
-      price: pack?.price,
-      hasWallet: !!f.wallet,
-      balance: f.balance,
-      leaving: false,
-      starterOnItsWay: !!f.starterOnItsWay,
-      swaps: swapsLive && destinationOf(mint) !== null,
-    });
+    const actionFor = (price: number | undefined) =>
+      ripAction({
+        price,
+        hasWallet: !!f.wallet,
+        balance: f.balance,
+        leaving: false,
+        starterOnItsWay: !!f.starterOnItsWay,
+        swaps: swapsLive && destinationOf(mint) !== null,
+      });
+    const action = actionFor(f.packs?.find((item) => item.code === f.code)?.price);
+    const paymentBlocked = !!wait || !!retryWait || !!session?.pack || !!session?.confirming;
+    function checkPack() {
+      if (!retryWait || !active() || id !== cache.id() || session !== state().session) return;
+      tried = false;
+      change({ waitTimedOut: false, stillOpening: false, notice: undefined });
+    }
     const notReady = screen.kind === "loading" || (!!f.wallet && f.balance === undefined && !f.balanceFailed);
     const pendingInput = swapsLive && id && (!f.input || f.input === "pending" || f.inputFailed);
     async function opened(address: string, newInput: boolean) {
@@ -176,6 +189,7 @@ export function checkoutShelf(
           : { wallet: address, destination: destinationOf(mint) },
       );
       cache.saveSecret(fresh.session.id, fresh.secret);
+      refund = undefined;
       cache.select(fresh.session.id);
       cache.put(fresh.session);
       change({ session: fresh.session });
@@ -276,8 +290,10 @@ export function checkoutShelf(
         } catch (error) {
           ripping = false;
           tear.fail();
-          if (error instanceof PackStillOpening) change({ stillOpening: true, notice: error.message });
-          else if (walletDeclined(error)) change({ notice: DECLINED });
+          if (error instanceof PackStillOpening) {
+            gaveUpOn = state().session;
+            change({ stillOpening: true, notice: error.message });
+          } else if (walletDeclined(error)) change({ notice: DECLINED });
           else fail(error);
           return false;
         } finally {
@@ -292,13 +308,9 @@ export function checkoutShelf(
       }
     }
     async function rip(retried = false) {
-      if (wait || refused) return;
+      if (paymentBlocked || refused) return;
       if (!active() || id !== cache.id() || state().busy || state().queued || ripping) return;
-      if (retryWait) {
-        tried = false;
-        change({ waitTimedOut: false, notice: undefined });
-        return;
-      }
+
       if (!pack) return;
       if (screen.kind === "failed") return change({ notice: screen.message });
       if (!f.wallet) return io.connect();
@@ -321,6 +333,7 @@ export function checkoutShelf(
       else if (!action.note) await pay();
     }
     async function press(resume?: "waiting" | "retried") {
+      if (paymentBlocked) return;
       const payments = io.payments;
       if (!payments || !pack || !f.wallet) return rip(resume === "retried");
       const attempt = resume ? payments.current() : payments.start(pack, f.wallet);
@@ -350,6 +363,17 @@ export function checkoutShelf(
       )
         change({ queued: undefined });
       if (waitTimedOut && !retryWait) change({ waitTimedOut: false, notice: undefined });
+      // An opened checkout holds no payment the server still expects; one the wallet sent itself may still land.
+      if (
+        stillOpening &&
+        session !== gaveUpOn &&
+        session?.state === "opened" &&
+        !session.confirming &&
+        !f.loading &&
+        !f.error
+      )
+        change({ stillOpening: false, notice: UNCONFIRMED });
+      if (refund && f.wallet && refund.wallet !== f.wallet) refund = undefined;
       if (session?.sale && f.wallet) cache.receipt(session, f.wallet);
       if (f.input === "swapped" && session?.state === "opened" && refreshed !== id) {
         refreshed = id;
@@ -419,6 +443,7 @@ export function checkoutShelf(
           ripping = false;
         }
         attempt?.select();
+        if (session?.state === "paid" && session.stuck?.kind === "refunded") refund = session;
         cache.select(undefined);
         tried = false;
         refreshed = undefined;
@@ -471,17 +496,25 @@ export function checkoutShelf(
           : (declinedHold(notice, session?.confirming?.holdUntil) ??
             (typeof notice === "string" ? notice : undefined))),
       pending: busy === "checking" || !!queued,
+      actionFor,
+      paymentBlocked,
+      recovery: paymentBlocked
+        ? {
+            session,
+            words: (retryWait || stillOpening) && typeof notice === "string" ? notice : wait,
+            check: retryWait ? checkPack : undefined,
+          }
+        : !id && refund && refund.wallet === f.wallet
+          ? { session: refund, words: undefined, check: undefined }
+          : undefined,
       ripButton: {
-        label: retryWait ? "Check Pack" : action.label,
-        disabled: !!wait || (!retryWait && !!action.note && !action.offer),
+        balanceHint: action.note === "short" && !(f.starterRefusal && !f.balance) && !wait,
+        label: action.label,
+        disabled: paymentBlocked || (!!action.note && !action.offer),
         hint:
-          wait && !notice
-            ? stuck
-              ? undefined
-              : wait
-            : !wait && !retryWait && action.note === "short" && !action.offer && pack
-              ? shortHint({ price: pack.price, balance: f.balance, starterRefusal: f.starterRefusal })
-              : undefined,
+          !paymentBlocked && action.note === "short" && !action.offer && pack
+            ? shortHint({ price: pack.price, balance: f.balance, starterRefusal: f.starterRefusal })
+            : undefined,
       },
       async check(due: bigint, short: bigint) {
         const seen = io.payments?.current()?.pack ?? pack;

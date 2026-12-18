@@ -39,6 +39,7 @@ export function shelfStep(f: ShelfFacts): ShelfStep {
       if (s.confirming) return f.tried ? "stay" : "wait";
       return !f.holdsSecret || (f.wallet !== undefined && s.wallet !== f.wallet) ? "drop" : "stay";
     case "paid":
+      if (s.stuck?.kind === "refunded") return "drop";
       // Once a wait or a Rip here has given up on it, the shelf says it is still opening and stays. A Pack that cannot
       // open now gets no wait: the shelf says why and when its money comes back.
       return f.tried || s.stuck ? "stay" : "wait";

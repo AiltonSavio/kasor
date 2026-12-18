@@ -52,7 +52,7 @@ describe("the wallet chooser says what the buyer is opening", () => {
     expect(html).toContain("One Piece Fair Wind");
     expect(html).toContain("$50");
     expect(html).toContain("Open in Phantom");
-    expect(html).not.toContain(MINT.slice(0, 12) + "…");
+    expect(html).not.toContain(`${MINT.slice(0, 12)}…`);
   });
 
   it("does not name a Pack the page no longer sells", async () => {
