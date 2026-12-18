@@ -1,7 +1,7 @@
 import { PRODUCT_NAME } from "./brand";
 
 /** The home's browser title and link preview: the brand and what it is, in one line. */
-export const HOME_PAGE_TITLE = `${PRODUCT_NAME}: rip graded card Packs with your token`;
+export const HOME_PAGE_TITLE = `${PRODUCT_NAME}: Card Packs for every token community`;
 
 /** Every page's title: its own name, then the brand. */
 export const pageTitle = (page: string) => `${page} | ${PRODUCT_NAME}`;

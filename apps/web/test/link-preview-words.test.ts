@@ -15,7 +15,7 @@ describe("page titles put the brand last", () => {
   });
 
   it("gives the home one line that says what Kasor is", () => {
-    expect(HOME_PAGE_TITLE).toBe("Kasor: rip graded card Packs with your token");
+    expect(HOME_PAGE_TITLE).toBe("Kasor: Card Packs for every token community");
   });
 });
 

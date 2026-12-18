@@ -48,9 +48,9 @@ describe("a shared Kasor link's preview", () => {
 
   it("gives the home its title, description and picture on both card types", async () => {
     const { metadata: home } = await import("@/app/page");
-    expect(home.openGraph?.title).toBe("Kasor: rip graded card Packs with your token");
+    expect(home.openGraph?.title).toBe("Kasor: Card Packs for every token community");
     expect(home.openGraph?.description).toBe(home.description);
-    expect(home.twitter?.title).toBe("Kasor: rip graded card Packs with your token");
+    expect(home.twitter?.title).toBe("Kasor: Card Packs for every token community");
     expect(images(home, "openGraph")).toHaveLength(1);
     expect(images(home, "twitter")).toHaveLength(1);
   });
