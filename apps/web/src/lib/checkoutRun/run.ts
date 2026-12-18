@@ -11,6 +11,7 @@ export function canChoose(
   return (
     (session?.state === "revealed" || (session?.state === "kept" && session.destination !== null)) &&
     !session.salePending &&
+    !session.swapUnverified &&
     !!session.card
   );
 }

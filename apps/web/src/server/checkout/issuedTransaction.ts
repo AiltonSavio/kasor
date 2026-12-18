@@ -257,7 +257,11 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
   async function approvalBlock(s: StoredSession) {
     const wait = await active(s);
     if (wait)
-      return refusal(409, "APPROVAL_PENDING", `Finish or cancel the ${wait.kind} in your wallet first.`);
+      return refusal(
+        409,
+        "APPROVAL_PENDING",
+        `A ${wait.kind} is waiting for approval in your wallet. Keep will work in ${wait.seconds} ${wait.seconds === 1 ? "second" : "seconds"}, or cancel the ${wait.kind} in your wallet first.`,
+      );
   }
 
   function remaining(i: IssuedSwap, height: bigint) {
@@ -662,8 +666,9 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
       const repeat = s.pendingSale?.signature === signature;
       // A finalized sale is a fact. Registering a pending sale must not preempt the wallet.
       if ("pending" in proof && !repeat) {
-        const blocked = await approvalBlock(s);
-        if (blocked) return blocked;
+        const wait = await active(s);
+        if (wait)
+          return refusal(409, "APPROVAL_PENDING", `Finish or cancel the ${wait.kind} in your wallet first.`);
       }
       const pending = "pending" in proof && !repeat ? await reportedAttempt(signature) : undefined;
       const token = s.kind === "app" || (repeat ? !!s.pendingSale?.forToken : forToken);

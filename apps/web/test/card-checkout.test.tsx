@@ -1295,3 +1295,39 @@ it("gets a fresh price for a stale approval before asking to sign again", async 
   expect(sign).toHaveBeenCalledTimes(1);
   expect(text()).toContain("That price expired. Here is the current one.");
 });
+
+it.each(["SALE_PENDING", "SESSION_ENDED", "SWAP_UNVERIFIED"])(
+  "reconciles a stale second tab after Keep reports %s",
+  async (code) => {
+    await mount();
+    expect(button("Keep")?.disabled).toBe(false);
+    // Tab A submitted after tab B read the revealed Card.
+    session =
+      code === "SESSION_ENDED"
+        ? sold()
+        : code === "SALE_PENDING"
+          ? { ...revealed, salePending: SALE }
+          : { ...revealed, swapUnverified: true };
+    keepAnswer = () => Response.json({ code, error: "Stale choice." }, { status: 409 });
+    await click("Keep");
+    expect(push).not.toHaveBeenCalled();
+    expect(text()).not.toContain("Stale choice.");
+    if (code === "SWAP_UNVERIFIED") {
+      expect(text()).toContain(
+        "We are checking this transaction by hand. You do not need to approve it again.",
+      );
+      expect(button("Keep")?.disabled).toBe(true);
+      expect(gold()?.disabled).toBe(true);
+      expect(onSold).not.toHaveBeenCalled();
+      return;
+    }
+    if (code === "SALE_PENDING") {
+      expect(button("Selling your Card")?.getAttribute("aria-busy")).toBe("true");
+      expect(onSold).not.toHaveBeenCalled();
+      session = sold();
+      await settle(3300);
+    }
+    expect(onSold).toHaveBeenCalled();
+    expect(document.querySelector(".sold-sale")?.textContent).toContain("31.00 USDC");
+  },
+);

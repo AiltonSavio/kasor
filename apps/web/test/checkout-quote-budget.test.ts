@@ -328,7 +328,7 @@ it.each(["clock", "blocks"] as const)("protects the first press through signing 
   });
   expect(await ask("keep")).toMatchObject({
     status: 409,
-    error: "Finish or cancel the sale in your wallet first.",
+    error: `A sale is waiting for approval in your wallet. Keep will work in ${why === "clock" ? 20 : 50} seconds, or cancel the sale in your wallet first.`,
   });
   for (const wrong of [undefined, "other"])
     expect(await ask("sell", { approvalId: wrong, signedTransaction })).toMatchObject({
@@ -459,6 +459,13 @@ it.each([true, false])("binds the swap to the quoting client's declared support 
   expect(t.deps.store.get(id)?.issuedSwap?.approval?.required).toBe(aware);
   expect(await ask("swap-quote")).toMatchObject({
     error: "Another swap approval is open. If your wallet shows no request, try again in 60 seconds.",
+  });
+  t.w.now += 14_500;
+  expect(await ask("keep-usdc")).toMatchObject({
+    status: 409,
+    code: "APPROVAL_PENDING",
+    error:
+      "A swap is waiting for approval in your wallet. Keep will work in 46 seconds, or cancel the swap in your wallet first.",
   });
   const signedTransaction = await signAs(t.ana, q.transaction);
   if (aware) expect(await ask("swap", { signedTransaction })).toMatchObject({ code: "SWAP_NOT_ISSUED" });

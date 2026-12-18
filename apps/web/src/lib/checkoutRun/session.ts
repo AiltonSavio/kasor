@@ -241,6 +241,25 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
       }
       return true;
     } catch (error) {
+      // A sale or swap in another tab can move a session that was not polling yet.
+      if (
+        error instanceof CheckoutRefused &&
+        ["SALE_PENDING", "SESSION_ENDED", "SWAP_UNVERIFIED", "SWAP_PENDING", "SWAPPED"].includes(
+          error.code ?? "",
+        )
+      ) {
+        await cache.refresh();
+        observe();
+        const latest = core.state().session;
+        if (
+          latest?.salePending ||
+          latest?.swapPending ||
+          latest?.swapUnverified ||
+          latest?.swap ||
+          latest?.state !== session.state
+        )
+          return false;
+      }
       fail(error);
       return false;
     } finally {
