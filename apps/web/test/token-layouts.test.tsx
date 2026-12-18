@@ -1,0 +1,174 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { afterEach, expect, it, vi } from "vitest";
+import { Editor } from "@/app/token-pack/preview/Editor";
+import { MintStore } from "@/components/tokens/MintStore";
+import { mintIdentityRead } from "@/lib/data/tokenPacks";
+import { type Draft, layouts, pageLayout, studioDraft } from "@/lib/tokenPack/community";
+import { validateDraft } from "@/server/tokenPack/design";
+import home from "./fixtures/home/packs.json";
+import { createRoot } from "./helpers/dataRoot";
+
+const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+const packs = [home.packs[0], home.packs[10]] as import("@/lib/packs").Pack[];
+const draft: Draft = {
+  mint,
+  color: "#ffaa33",
+  ground: "#121212",
+  title: "",
+  social: "",
+  intro: "",
+  logo: "",
+  background: "",
+  wrapper: "",
+  finish: "Classic",
+  prefer: "",
+  packs: packs.map((p) => p.code),
+};
+const page = { id: "test", revision: 1, live: false, draft };
+const rip = vi.fn();
+let params = new URLSearchParams();
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(location.search),
+  useRouter: () => ({}),
+}));
+vi.mock("@/components/SiteHeader", () => ({ SiteHeader: () => null }));
+vi.mock("@/components/WalletContext", () => ({ useWallet: () => ({ openConnect: rip }) }));
+vi.mock("@/components/rip3d/Rip3D", () => ({ Rip3D: () => null }));
+vi.mock("@/lib/data/community", async (original) => ({
+  ...(await original<object>()),
+  usePublicPage: () => ({ data: page }),
+  countVisit: async () => {},
+}));
+vi.mock("@/lib/data/packs", () => ({ usePackList: () => ({ packs: home.packs }) }));
+vi.mock("@/components/RipProvider", () => ({ useRip: () => ({ begin: vi.fn() }) }));
+vi.mock("@/components/PackCarousel", () => ({
+  PackCarousel: ({ packs }: { packs: DraftPack[] }) =>
+    packs.map((p) => <div data-choice={p.code} key={p.code} />),
+}));
+type DraftPack = (typeof packs)[number];
+vi.mock("@/components/PackTabs", () => ({
+  PackTabs: ({ pack }: { pack: DraftPack }) => <div data-detail={pack.code} />,
+}));
+vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+const host = document.createElement("div");
+document.body.append(host);
+let root: ReturnType<typeof createRoot>;
+afterEach(() => {
+  if (root) act(() => root.unmount());
+  rip.mockClear();
+  vi.restoreAllMocks();
+});
+it("round trips the original draft and an ordered edit", async () => {
+  expect(await validateDraft(draft)).toEqual(draft);
+  const edit = { ...draft, layout: "Gallery" as const, packs: [...draft.packs].reverse() };
+  expect(await validateDraft(studioDraft(edit, draft))).toEqual(edit);
+  expect(pageLayout("Other")).toBe("Default");
+});
+it.each(layouts)("orders %s, shares facts, checkout and detail links", async (layout) => {
+  root = createRoot(host);
+  root.client.setQueryData(mintIdentityRead(mint).queryKey, {
+    network: "mainnet",
+    mint,
+    name: "Bonk",
+    symbol: "BONK",
+    decimals: 5,
+  });
+  page.draft = { ...draft, layout, packs: [packs[1].code, "gone", packs[0].code] };
+  params = new URLSearchParams();
+  const render = () =>
+    act(async () => {
+      window.history.replaceState(null, "", `/tokens/${mint}?${params}`);
+      root.render(<MintStore mint={mint} />);
+    });
+  await render();
+  expect(Array.from(host.querySelectorAll("[data-choice]"), (el) => el.getAttribute("data-choice"))).toEqual([
+    packs[1].code,
+    packs[0].code,
+  ]);
+  expect(host.querySelector(".pack-facts")?.textContent).toContain("Top pull");
+  expect(host.querySelector(".pack-facts")?.textContent).toContain("$25 to $50");
+  expect(host.querySelector(".pack-facts")?.textContent).toContain("$5,000");
+  expect(host.querySelector(".odds-pct")?.textContent).toBe("75%");
+  expect(host.querySelector(".rip")?.textContent).toContain("$50");
+  await act(async () => host.querySelector<HTMLButtonElement>(".rip")?.click());
+  expect(rip).toHaveBeenCalledTimes(1);
+  if (layout === "Gallery") {
+    await act(async () => host.querySelectorAll<HTMLButtonElement>(".rip")[1].click());
+    expect(rip).toHaveBeenCalledTimes(2);
+    expect(new URLSearchParams(location.search).get("pack")).toBe(packs[0].code);
+  }
+  params = new URLSearchParams({ pack: packs[0].code, entrance: "telegram" });
+  await render();
+  expect(host.querySelector(".rip")?.textContent).toContain(layout === "Gallery" ? "$50" : "$25");
+  const links = Array.from(host.querySelectorAll<HTMLAnchorElement>('a[href*="details=1"]'));
+  expect(
+    links.some((link) => link.search.includes("entrance=telegram") && link.search.includes(packs[0].code)),
+  ).toBe(true);
+  params = new URLSearchParams({ pack: "gone", details: "1" });
+  await render();
+  expect(host.textContent).toContain("That Pack is no longer on this page.");
+  params = new URLSearchParams({ pack: packs[0].code, details: "1", entrance: "telegram" });
+  await render();
+  expect(host.querySelector("[data-detail]")?.getAttribute("data-detail")).toBe(packs[0].code);
+});
+it("moves across categories by keyboard and updates the preview when switched off", async () => {
+  const frame = document.implementation.createHTMLDocument();
+  vi.spyOn(HTMLIFrameElement.prototype, "contentDocument", "get").mockReturnValue(frame);
+  root = createRoot(host);
+  await act(async () =>
+    root.render(<Editor mint={mint} approved fixture sheet packs={packs} initial={{ ...page, draft }} />),
+  );
+  await act(async () =>
+    Array.from(host.querySelectorAll("button"))
+      .find((b) => b.textContent === "Gallery")
+      ?.click(),
+  );
+  const handle = host.querySelector<HTMLButtonElement>(".studio-grip");
+  expect(handle).toBeTruthy();
+  await act(async () => {
+    handle?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+  });
+  expect(host.querySelector(".studio-position")?.textContent).toContain("2 of 2");
+  const order = () =>
+    Array.from(
+      host.querySelector("iframe")?.contentDocument?.querySelectorAll(".gallery-grid [data-choice]") ?? [],
+      (el) => el.getAttribute("data-choice"),
+    );
+  expect(order()).toEqual([packs[1].code, packs[0].code]);
+  await act(async () => host.querySelector<HTMLInputElement>(".studio-packs input")?.click());
+  expect(order()).toEqual([packs[0].code]);
+  await act(async () =>
+    host.querySelectorAll<HTMLButtonElement>(".studio-switch fieldset button")[1].click(),
+  );
+  expect(host.querySelector("iframe")?.width).toBe("1440");
+  expect(order()).toEqual([packs[0].code]);
+});
+
+it("drops a Pack on a row in another franchise by touch", async () => {
+  root = createRoot(host);
+  await act(async () =>
+    root.render(<Editor mint={mint} approved fixture sheet packs={packs} initial={{ ...page, draft }} />),
+  );
+  const handles = host.querySelectorAll<HTMLButtonElement>(".studio-grip");
+  const grip = handles[0];
+  grip.setPointerCapture = vi.fn();
+  grip.hasPointerCapture = () => true;
+  handles.forEach((el, i) => {
+    el.getBoundingClientRect = () => new DOMRect(0, 50 + i * 50, 44, 44);
+  });
+  for (const [type, y] of [
+    ["pointerdown", 70],
+    ["pointermove", 120],
+    ["pointerup", 120],
+  ] as const) {
+    await act(async () => {
+      grip.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, pointerType: "touch", pointerId: 2, clientY: y }),
+      );
+    });
+  }
+  expect(grip.setPointerCapture).toHaveBeenCalledWith(2);
+  expect(host.querySelector(".studio-packs input")?.getAttribute("data-code")).toBe(packs[1].code);
+  expect(host.querySelector(".studio-position")?.textContent).toContain("2 of 2");
+});

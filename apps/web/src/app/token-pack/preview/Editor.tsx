@@ -1,6 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/Button";
 import { CategoryGlyph } from "@/components/CategoryGlyph";
@@ -15,7 +15,7 @@ import { usePackList } from "@/lib/data/packs";
 import { logoAccentRead, mintIdentityRead } from "@/lib/data/tokenPacks";
 import { formatPrice, type Pack } from "@/lib/packs";
 import { tokenSeal } from "@/lib/tokenMedallion";
-import { type Owned, studioDraft } from "@/lib/tokenPack/community";
+import { layouts, type Owned, orderedPacks, pageLayout, studioDraft } from "@/lib/tokenPack/community";
 import { TryRip } from "./TryRip";
 import { groundFor, ink, paletteFor } from "./theme";
 import { deviceSizes, editorLinks, linkFields } from "./validation";
@@ -99,17 +99,46 @@ export function Editor({
   const color = accent ?? suggested;
   const social = editorLinks(links);
   const invalid = social === undefined;
-  const groups = new Map<string, Pack[]>();
-  for (const pack of packs) {
-    const group = groups.get(pack.category.id);
-    if (group) group.push(pack);
-    else groups.set(pack.category.id, [pack]);
+  const [layout, setLayout] = useState(pageLayout(previous?.layout));
+  const [order, setOrder] = useState(previous?.packs);
+  const catalogue = new Map<string, Pack[]>();
+  for (const p of packs) {
+    const key = p.category.id;
+    if (!catalogue.has(key)) catalogue.set(key, []);
+    catalogue.get(key)?.push(p);
+  }
+  const rows = orderedPacks(packs, [...(order ?? []), ...[...catalogue.values()].flat().map((p) => p.code)]);
+  // Keep adjacent Packs grouped for screen readers even when an owner splits a franchise.
+  const groups: Pack[][] = [];
+  for (const p of rows) {
+    const last = groups.at(-1);
+    if (last && last[0].category.id === p.category.id) last.push(p);
+    else groups.push([p]);
+  }
+  const [position, announce] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+  const [target, setTarget] = useState<string>();
+  function move(p: Pack, to: number) {
+    const from = rows.indexOf(p);
+    if (to === from || to < 0 || to >= rows.length) return;
+    const next = rows.map((item) => item.code);
+    next.splice(from, 1);
+    next.splice(to, 0, p.code);
+    setOrder(next);
+    announce(`${p.name} ${formatPrice(p.price)}, position ${to + 1} of ${rows.length}`);
+    requestAnimationFrame(() =>
+      list.current?.querySelectorAll<HTMLButtonElement>(".studio-grip")[to]?.focus(),
+    );
+  }
+  function rowAt(y: number) {
+    const handles = Array.from(list.current?.querySelectorAll(".studio-grip") ?? []);
+    const index = handles.findIndex((el) => el.getBoundingClientRect().bottom > y);
+    return index === -1 ? rows.length - 1 : index;
   }
   const [selection, select] = useState(previous?.packs);
   const first = packs[0];
-  const codes =
-    selection?.filter((code) => packs.some((p) => p.code === code)) ?? (first ? [first.code] : []);
-  const shown = packs.filter((p) => codes.includes(p.code));
+  const shown = rows.filter((p) => (selection ? selection.includes(p.code) : p === first));
+  const codes = shown.map((p) => p.code);
   const allSelected = packs.length > 0 && shown.length === packs.length;
   const draft = studioDraft(
     {
@@ -126,7 +155,7 @@ export function Editor({
       logo: "",
       wrapper: "",
       background: "",
-      layout: "Default",
+      layout,
     },
     saved?.draft,
   );
@@ -170,6 +199,106 @@ export function Editor({
             fixture={fixture}
             canPublish={codes.length > 0}
           >
+            <h2>Layout</h2>
+            <div className="studio-layouts">
+              {layouts.map((option) => (
+                <Button
+                  key={option}
+                  size="text"
+                  variant="quiet"
+                  aria-pressed={layout === option}
+                  onClick={() => setLayout(option)}
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 48 40"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <path
+                      d={
+                        {
+                          Default: "M12 3h24v34H12z",
+                          Gallery: "M6 4h16v14H6zM26 4h16v14H26zM6 22h16v14H6zM26 22h16v14H26z",
+                          Compare: "M5 4h38v7H5zM5 16h38v7H5zM5 28h38v7H5z",
+                          Showcase: "M5 4h10v9H5zM19 4h10v9H19zM33 4h10v9H33zM5 17h38v19H5z",
+                        }[option]
+                      }
+                    />
+                  </svg>
+                  {option}
+                </Button>
+              ))}
+            </div>
+            <span className="visually-hidden studio-position" role="status">
+              {position}
+            </span>
+            <div className="studio-offer-heading">
+              <h2>Packs offered</h2>
+              <Button size="small" onClick={() => select(allSelected ? [] : packs.map((p) => p.code))}>
+                {allSelected ? "Clear" : "Select all"}
+              </Button>
+            </div>
+            <div className="studio-packs" ref={list}>
+              {groups.map((items) => (
+                <fieldset aria-label={items[0].category.label} key={items[0].code}>
+                  {items.map((p) => (
+                    <div key={p.code} className="studio-row" data-target={target === p.code || undefined}>
+                      <Button
+                        className="studio-grip"
+                        variant="quiet"
+                        size="text"
+                        aria-label={`Move ${p.name} ${formatPrice(p.price)}. Drag or use up and down arrows.`}
+                        aria-keyshortcuts="ArrowUp ArrowDown"
+                        onKeyDown={(e: KeyboardEvent<HTMLButtonElement>) => {
+                          if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+                          e.preventDefault();
+                          move(p, rows.indexOf(p) + (e.key === "ArrowDown" ? 1 : -1));
+                        }}
+                        onPointerDown={(e: PointerEvent<HTMLButtonElement>) => {
+                          if (e.button !== 0) return;
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                          setTarget(p.code);
+                        }}
+                        onPointerMove={(e: PointerEvent<HTMLButtonElement>) => {
+                          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                          const panel = list.current?.closest("#studio-inputs");
+                          const box = panel?.getBoundingClientRect();
+                          if (panel && box)
+                            panel.scrollTop +=
+                              e.clientY < box.top + 32 ? -14 : e.clientY > box.bottom - 32 ? 14 : 0;
+                          setTarget(rows[rowAt(e.clientY)].code);
+                        }}
+                        onPointerUp={(e: PointerEvent<HTMLButtonElement>) => {
+                          if (e.currentTarget.hasPointerCapture(e.pointerId)) move(p, rowAt(e.clientY));
+                          setTarget(undefined);
+                        }}
+                        onLostPointerCapture={() => setTarget(undefined)}
+                      >
+                        <svg width="18" height="22" aria-hidden="true" fill="currentColor">
+                          {[5, 13].map((x) => [4, 11, 18].map((y) => <circle key={y} cx={x} cy={y} r="2" />))}
+                        </svg>
+                      </Button>
+                      <label>
+                        <input
+                          data-code={p.code}
+                          aria-label={`${p.name} ${formatPrice(p.price)}`}
+                          type="checkbox"
+                          checked={codes.includes(p.code)}
+                          onChange={(e) =>
+                            select(e.target.checked ? [...codes, p.code] : codes.filter((c) => c !== p.code))
+                          }
+                        />
+                        <CategoryGlyph id={p.category.chip} />
+                        <span className="studio-pack-name">{p.name}</span>
+                        <span>{formatPrice(p.price)}</span>
+                      </label>
+                    </div>
+                  ))}
+                </fieldset>
+              ))}
+            </div>
             <div className="studio-colours">
               Colour
               <div>
@@ -212,34 +341,6 @@ export function Editor({
             {social === undefined && (
               <span role="alert">Use HTTPS links without credentials, up to 600 characters total.</span>
             )}
-            <div className="studio-offer-heading">
-              <h2>Packs offered</h2>
-              <Button size="small" onClick={() => select(allSelected ? [] : packs.map((p) => p.code))}>
-                {allSelected ? "Clear" : "Select all"}
-              </Button>
-            </div>
-            <div className="studio-packs">
-              {[...groups].map(([id, items]) => (
-                <fieldset aria-label={items[0].category.label} key={id}>
-                  {items.map((p) => (
-                    <label key={p.code}>
-                      <input
-                        data-code={p.code}
-                        aria-label={`${p.name} ${formatPrice(p.price)}`}
-                        type="checkbox"
-                        checked={codes.includes(p.code)}
-                        onChange={(e) =>
-                          select(e.target.checked ? [...codes, p.code] : codes.filter((c) => c !== p.code))
-                        }
-                      />
-                      <CategoryGlyph id={p.category.chip} />
-                      <span className="studio-pack-name">{p.name}</span>
-                      <span>{formatPrice(p.price)}</span>
-                    </label>
-                  ))}
-                </fieldset>
-              ))}
-            </div>
           </Creator>
         </div>
         <div className="studio-switch">

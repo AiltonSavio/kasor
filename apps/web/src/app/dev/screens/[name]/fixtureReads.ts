@@ -1,5 +1,10 @@
 import type { FixtureAnswer } from "@/app/dev/fixtureFetch";
+import type { Pack } from "@/lib/packs";
+import { layouts } from "@/lib/tokenPack/community";
 import type { TokenTicker } from "@/lib/tokenTicker";
+import home from "../../../../../test/fixtures/home/packs.json";
+import { studioDesign } from "../../creator-fixtures";
+import { fixtureAnswer } from "../../fixtureFetch";
 
 export const fixtureCardAddress = "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V";
 export const checkoutBonk = {
@@ -18,6 +23,32 @@ export function screenFixtureAnswer(path: string, url: string): FixtureAnswer | 
   if (!path.startsWith("/dev/screens/")) return;
   const screen = path.slice("/dev/screens/".length);
   const { pathname } = new URL(url, "http://fixture");
+  const layout = layouts.find((value) => screen === `token-layout-${value.toLowerCase()}`);
+  if (layout) {
+    if (pathname === `/api/tokens/${ticker.mint}`)
+      return { json: { ...checkoutBonk, network: "mainnet", decimals: 5 } };
+    if (pathname === "/api/checkout/pages")
+      return {
+        json: {
+          ...studioDesign,
+          live: true,
+          draft: {
+            ...studioDesign.draft,
+            layout,
+            social: "",
+            packs: [
+              "pokemon_25",
+              "onepiece_50",
+              "eipokemon_100",
+              "eibasketball_25",
+              "pokemon_250",
+              "eifootball_50",
+            ],
+          },
+        },
+      };
+    return fixtureAnswer(url, home.packs as Pack[]);
+  }
   if (pathname === `/api/cards/${fixtureCardAddress}/data` && screen.startsWith("card-checkout-")) {
     return {
       json: {

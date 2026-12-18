@@ -55,5 +55,14 @@ export type SplitContext = {
 export function studioDraft(input: Draft, stored?: Draft): Draft {
   if (!stored) return input;
   const { color, social, packs } = input;
-  return { ...stored, color, social, packs };
+  return { ...stored, color, social, packs, layout: input.layout ?? stored.layout };
+}
+
+export function pageLayout(value: unknown): Layout {
+  return layouts.find((layout) => layout === value) ?? "Default";
+}
+
+export function orderedPacks<T extends { code: string }>(packs: T[], codes: string[]) {
+  const byCode = new Map(packs.map((p) => [p.code, p]));
+  return [...new Set(codes)].flatMap((code) => byCode.get(code) ?? []);
 }
