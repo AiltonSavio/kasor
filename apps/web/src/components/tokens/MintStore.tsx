@@ -26,6 +26,7 @@ import type { TokenNames } from "@/lib/tokenPack/token";
 import { packPrices } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
 import { ExplorerLink } from "../ExplorerLink";
+import { InPlace } from "../InPlace";
 import { PackArt } from "../PackArt";
 import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
@@ -393,6 +394,20 @@ function Shelf({
   const choose = (code?: string) => window.history.replaceState(null, "", path(code));
   const open = (code: string) => path(code, null, true);
   const stuck = checkout.stuck;
+  const rows = !details && (page?.draft.layout === "Compare" || page?.draft.layout === "Gallery");
+  const recovery = stuck && (
+    <p className="tk-problem" role="status">
+      {stuck.text}{" "}
+      <ExplorerLink
+        signature={stuck.signature}
+        network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+        what={stuck.refund ? "refund" : "payment"}
+      />
+    </p>
+  );
+  const reserved = checkout.reservedCode;
+  const checkoutPack = reserved ? packs.find((item) => item.code === reserved) : pack;
+  const paidShown = shelf.shown.some((item) => item.code === reserved);
   const rip = (
     <>
       <Button
@@ -400,11 +415,7 @@ function Shelf({
         className="rip"
         sweep
         pending={checkout.pending}
-        aria-label={
-          pack && (page?.draft.layout === "Compare" || page?.draft.layout === "Gallery")
-            ? `${checkout.ripButton.label} · ${pack.name}`
-            : undefined
-        }
+        aria-label={checkoutPack && rows ? `${checkout.ripButton.label} · ${checkoutPack.name}` : undefined}
         disabled={checkout.ripButton.disabled}
         onClick={() => {
           if (!payments.current()) void checkout.rip();
@@ -417,16 +428,7 @@ function Shelf({
           {checkout.ripButton.hint}
         </p>
       )}
-      {stuck && (
-        <p className="tk-problem" role="status">
-          {stuck.text}{" "}
-          <ExplorerLink
-            signature={stuck.signature}
-            network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-            what={stuck.refund ? "refund" : "payment"}
-          />
-        </p>
-      )}
+      {!rows && recovery}
       {checkout.notice && (
         <p className="tk-problem" role="alert">
           {checkout.notice}
@@ -466,6 +468,23 @@ function Shelf({
         <>
           {missing && !checkingMissing && <p role="status">{MISSING_PACK}</p>}
           <TokenShelf
+            beforeRows={
+              rows &&
+              (recovery || checkout.paymentBlocked) && (
+                <>
+                  {!paidShown && recovery}
+                  {checkout.paymentBlocked && shelf.shown.some((item) => item.code !== reserved) && (
+                    <InPlace because="disabled" kind="warning">
+                      Finish this checkout before buying another Pack.
+                    </InPlace>
+                  )}
+                </>
+              )
+            }
+            recovery={recovery}
+            reserved={reserved}
+            blocked={checkout.paymentBlocked}
+            missingChoice={!!missing}
             key={`${page?.id}.${page?.revision}`}
             layout={pageLayout(page?.draft.layout)}
             header={header}
@@ -536,6 +555,11 @@ export function StudioPage({ token, page, packs }: { token: TokenNames; page: Pu
 
 type ShelfProps = {
   layout: Layout;
+  beforeRows?: ReactNode;
+  recovery?: ReactNode;
+  reserved?: string;
+  blocked?: boolean;
+  missingChoice?: boolean;
   busy?: boolean;
   header?: ReactNode;
   actionFor?: ReturnType<typeof useTokenCheckout>["actionFor"];
@@ -558,7 +582,7 @@ function TokenShelf(props: ShelfProps) {
         chosen={chip}
         onChoose={(id) => {
           setChip(id);
-          choose();
+          if (layout !== "Gallery" || !props.missingChoice) choose();
         }}
       />
       <PriceFilter
@@ -567,7 +591,7 @@ function TokenShelf(props: ShelfProps) {
         packs={inChip}
         onChange={(value) => {
           setPrice(value);
-          choose();
+          if (layout !== "Gallery" || !props.missingChoice) choose();
         }}
       />
     </div>
@@ -578,6 +602,7 @@ function TokenShelf(props: ShelfProps) {
     <>
       {props.header}
       {filters}
+      {props.beforeRows}
       <PackFilterEmpty
         catalogue={packs}
         chip={chip}
@@ -690,7 +715,7 @@ function SelectedOdds({ pack, shown }: { pack: Pack; shown: Pack[] }) {
 
 function RowRip({ item, props }: { item: Pack; props: LayoutProps }) {
   const { shelf, rip, actionFor, busy, selectNow } = props;
-  const active = shelf.pack === item;
+  const active = props.reserved ? props.reserved === item.code : shelf.pack === item;
   const action = actionFor?.(item.price);
   const label = action?.label ?? `Rip · ${formatPrice(item.price)}`;
   return (
@@ -703,7 +728,7 @@ function RowRip({ item, props }: { item: Pack; props: LayoutProps }) {
           sweep
           className="rip"
           aria-label={`${label} · ${item.name}`}
-          disabled={!selectNow || busy || (!!action?.note && !action.offer)}
+          disabled={!selectNow || props.blocked || busy || (!!action?.note && !action.offer)}
           onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
             const tile = event.currentTarget.closest<HTMLElement>("[data-choice]");
             if (!selectNow?.(item.code) || tile?.dataset.choice !== item.code) return;
@@ -730,23 +755,39 @@ function Gallery(props: LayoutProps) {
     header,
     rip,
   } = props;
+  const offer = !props.missingChoice;
   return (
     <>
       <div className="gallery-sidebar">
         {header}
         <div className="gallery-action">
-          <Link prefetch={false} href={open(pack.code)}>
-            See inside ›
-          </Link>
-          <PackOffer pack={pack} rip={rip} />
+          {offer ? (
+            <>
+              <strong>
+                {pack.name} · {formatPrice(pack.price)}
+              </strong>
+              <Link prefetch={false} href={open(pack.code)}>
+                See inside ›
+              </Link>
+              <PackOffer
+                pack={pack}
+                rip={
+                  props.reserved && props.reserved !== pack.code ? <RowRip item={pack} props={props} /> : rip
+                }
+              />
+            </>
+          ) : (
+            <p role="status">Choose a Pack to continue.</p>
+          )}
         </div>
       </div>
       <section className="layout-gallery">
         <h2 className="layout-heading">Choose a Pack</h2>
         {filters}
+        {props.beforeRows}
         <div className="gallery-grid">
           {shown.map((item) => {
-            const active = pack === item;
+            const active = offer && pack === item;
             const face = (
               <>
                 <Pouch item={item} seal={seal} active={active} />
@@ -780,11 +821,12 @@ function Gallery(props: LayoutProps) {
                   <PackFacts pack={item} sellBack />
                   <RowRip item={item} props={props} />
                 </div>
+                {item.code === props.reserved && props.recovery}
               </article>
             );
           })}
         </div>
-        <SelectedOdds pack={pack} shown={shown} />
+        {offer && <SelectedOdds pack={pack} shown={shown} />}
       </section>
     </>
   );
@@ -814,6 +856,7 @@ function Compare(props: LayoutProps) {
         ))}
       </div>
       {filters}
+      {props.beforeRows && <div className="compare-notices">{props.beforeRows}</div>}
       <div className="compare-head" aria-hidden="true">
         <span>Pack</span>
         <span>Price</span>
@@ -836,6 +879,7 @@ function Compare(props: LayoutProps) {
             <PackFacts pack={item} sellBack />
             <div className="compare-action">
               <RowRip item={item} props={props} />
+              {item.code === props.reserved && props.recovery}
             </div>
             <span aria-hidden="true" className="compare-arrow">
               ›

@@ -612,3 +612,86 @@ it("waits for an empty cached catalogue to refresh without a Pack parameter", as
   await act(async () => refresh.resolve());
   await wait(() => !!button("Rip · $"));
 });
+it.each(["Compare", "Gallery"])(
+  "%s keeps recovery with the paid pack and above filtered results",
+  async (layout) => {
+    const second = homePacks.packs.find((p) => p.code === "pokemon_50") as Pack;
+    catalogue.push(second);
+    const request = fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      url.startsWith("/api/checkout/pages")
+        ? Response.json({
+            id: "store",
+            revision: 1,
+            draft: {
+              mint,
+              title: "Frog",
+              color: "#ffee33",
+              layout,
+              packs: [code, second.code],
+              arranged: true,
+              social: "",
+            },
+          })
+        : request(url, init),
+    );
+    window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}&session=${id}`);
+    checkoutSecrets.keep(id, "secret");
+    stored = {
+      ...opened(),
+      state: "paid",
+      pack: { code, price: "25000000", signature: "4".repeat(88) },
+      stuck: { kind: "not-opened", tryUntil: 1, refundBy: 2 },
+    };
+    await mount();
+    await wait(() => host.textContent.includes("paid for but could not"));
+    const row = host.querySelector('[data-choice="pokemon_50"]');
+    const button = row?.querySelector<HTMLButtonElement>(".rip");
+    expect(button?.disabled).toBe(true);
+    expect(button?.textContent).toContain("$50");
+    expect(host.querySelector('[data-because="disabled"]')).toBeTruthy();
+    await act(async () => button?.click());
+    const link = () => host.querySelectorAll('a[href*="444444444444"]');
+    expect(link()).toHaveLength(1);
+    expect(link()[0].closest("[data-choice]")?.getAttribute("data-choice")).toBe(code);
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-chip="pokemon"]')?.click());
+    expect(link()).toHaveLength(1);
+    expect(link()[0].closest("[data-choice]")).toBeNull();
+    expect(link()[0].closest(".layout-gallery,.layout-compare")).toBeTruthy();
+    expect(host.querySelector('[data-choice="pokemon_50"] .rip')?.textContent).toContain("$50");
+    expect(paymentRequest).not.toHaveBeenCalled();
+  },
+);
+it("keeps keyboard focus on the same inactive Compare button after checkout refusal", async () => {
+  catalogue.push(other);
+  const request = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.startsWith("/api/checkout/pages"))
+      return Response.json({
+        id: "store",
+        revision: 1,
+        draft: {
+          mint,
+          title: "Frog",
+          color: "#ffee33",
+          layout: "Compare",
+          packs: [code, other.code],
+          arranged: true,
+          social: "",
+        },
+      });
+    if (url === "/api/checkout/sessions")
+      return Response.json({ error: "You declined in your wallet." }, { status: 409 });
+    return request(url, init);
+  });
+  await mount();
+  const selector = '[data-choice="other_25"] .rip';
+  await wait(() => !!host.querySelector(selector));
+  const target = host.querySelector<HTMLButtonElement>(selector);
+  if (!target) throw Error(selector);
+  target.focus();
+  await act(async () => target.click());
+  await wait(() => !!host.querySelector('[role="alert"]'));
+  expect(host.querySelector(selector)).toBe(target);
+  expect(document.activeElement).toBe(target);
+});

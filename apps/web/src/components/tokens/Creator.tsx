@@ -8,7 +8,6 @@ import {
   type Access,
   accessWords,
   checkAccess,
-  checkedDesign,
   clearPublishedDraft,
   creatorRequest,
   localDrafts,
@@ -113,18 +112,36 @@ export function MyPages({
     setMessage("");
     try {
       const held = local.find((p) => p.id === row.id) ?? row.owned;
-      if (!held && row.published) {
+      if (row.live) {
         const { access, design } = await publishedAccess(wallet, row.mint);
         if (current.current !== wallet) return;
         if (access !== "approved") {
           setMessage(accessWords(access));
           return;
         }
-        // A page saved since it was published keeps those changes private: only a signature brings them.
-        if (design?.id === row.id && design.revision === row.published.revision) {
+        // Access reports the stored revision, even when the design is still
+        // the last publication. Only a signed read can supply a private edit.
+        if (held && design?.id === row.id && held.revision === design.revision) {
+          open(held, access);
+          return;
+        }
+        let published = row.published;
+        if (!design || design.id !== row.id || design.revision !== published?.revision) {
+          const fresh = await list.readAgain();
+          if (current.current !== wallet) return;
+          if (fresh.isError) throw fresh.error;
+          published = fresh.data?.pages.find((p) => p.id === row.id)?.published;
+        }
+        if (design?.id === row.id && design.revision === published?.revision) {
           open(design, access);
           return;
         }
+        const signed = await list.showDrafts();
+        if (current.current !== wallet) return;
+        const owned = signed.data?.pages.find((p) => p.id === row.id)?.owned;
+        if (signed.isError || !owned) throw Error("Could not read this design.");
+        open(owned, access);
+        return;
       }
       const page =
         held ??
@@ -138,17 +155,8 @@ export function MyPages({
       }
       const result = await checkAccess(client, wallet, row.mint, again);
       if (current.current !== wallet) return;
-      if (result === "approved") {
-        // A held signed list can predate another device's publish. A newer
-        // private save also bumps the access revision, but not the public one.
-        const checked = row.published && checkedDesign(client, wallet, row.mint);
-        const newer =
-          checked &&
-          checked.id === row.id &&
-          checked.revision > page.revision &&
-          checked.revision === row.published?.revision;
-        open(newer ? checked : page, result);
-      } else if (result === "failed") {
+      if (result === "approved") open(page, result);
+      else if (result === "failed") {
         setMessage("Couldn't check access");
         setRetry(row);
       } else setMessage(accessWords(result));

@@ -473,3 +473,27 @@ it.each(["Gallery", "Compare", "Showcase"] as const)(
     }
   },
 );
+it("Gallery names the sticky offer and requires a new choice after a same-price replacement", async () => {
+  const select = await openOffers("Gallery", ["eipokemon_25", "pokemon_25"], true);
+  await select('[data-choice="pokemon_25"] button.gallery-choice');
+  const offer = () => host.querySelector(".gallery-sidebar .gallery-action");
+  expect(offer()?.textContent).toContain("Pokémon Meadow · $25See inside");
+  page.draft = { ...page.draft, packs: ["eipokemon_25"] };
+  await act(async () => root.render(<MintStore mint={mint} />));
+  expect(offer()?.textContent).toContain("Choose a Pack");
+  expect(offer()?.querySelector(".rip,a")).toBeNull();
+  await select('[data-chip="pokemon"]');
+  expect(offer()?.querySelector(".rip")).toBeNull();
+  await select('[data-choice="eipokemon_25"] button.gallery-choice');
+  expect(offer()?.querySelector(".rip")?.textContent).toContain("$25");
+});
+it("keeps focus on the same Compare Rip button when wallet connection does not open", async () => {
+  await openOffers("Compare");
+  const button = host.querySelector<HTMLButtonElement>('[data-choice="pokemon_250"] .rip');
+  if (!button) throw Error("Missing row");
+  button.focus();
+  await act(async () => button.click());
+  expect(rip).toHaveBeenCalledOnce();
+  expect(host.querySelector('[data-choice="pokemon_250"] .rip')).toBe(button);
+  expect(document.activeElement).toBe(button);
+});

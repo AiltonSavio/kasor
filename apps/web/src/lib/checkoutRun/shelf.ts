@@ -474,6 +474,8 @@ export function checkoutShelf(
             (typeof notice === "string" ? notice : undefined))),
       pending: busy === "checking" || !!queued,
       actionFor,
+      reservedCode: session?.pack?.code ?? session?.confirming?.code,
+      paymentBlocked: !!wait || !!retryWait || !!session?.pack || !!session?.confirming,
       ripButton: {
         balanceHint: action.note === "short" && !(f.starterRefusal && !f.balance) && !wait,
         label: retryWait ? "Check Pack" : action.label,

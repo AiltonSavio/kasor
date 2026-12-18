@@ -59,3 +59,8 @@ it("scrolls chips up to 600px with room at both ends and the filter outside the 
   expect(phone).toMatch(/\.tk-filters \.chips-row \{[^}]*overflow-x: auto;[^}]*scroll-padding-inline: 6px;/);
   expect(phone).toMatch(/\.tk-filters \.chips \{[^}]*width: max-content;[^}]*flex-wrap: nowrap;/);
 });
+it("centres See inside in a 44px desktop Gallery target", () => {
+  expect(css).toMatch(
+    /\.gallery-action a \{[^}]*display: flex;[^}]*align-items: center;[^}]*min-height: 44px;/,
+  );
+});

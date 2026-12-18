@@ -687,6 +687,9 @@
     padding: 12px;
   }
   .gallery-action a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
     font-size: 18px;
     color: var(--brass);
   }
@@ -767,6 +770,9 @@
   .tk-stage:has(.layout-compare) .tk-logo {
     width: 90px;
     height: 90px;
+  }
+  .compare-notices {
+    grid-column: 1 / -1;
   }
   .compare-head {
     display: grid;

@@ -44,7 +44,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: (url: string) => history.replaceState(null, "", url) }),
 }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-it.each(["same session", "reload with stale signed list", "another tab"])(
+it.each(["stale public", "new private", "same session", "reload with stale signed list", "another tab"])(
   "republishes Gallery through Compare to Default (%s)",
   async (scenario) => {
     const win = new Window({ url: "https://kasor.test" });
@@ -125,6 +125,30 @@ it.each(["same session", "reload with stale signed list", "another tab"])(
       identity();
       saveLocalDraft(wallet.address, first.draft);
       await render();
+      if (scenario === "stale public" || scenario === "new private") {
+        const privateSave = scenario === "new private";
+        const signatures = wallet.signMessage.mock.calls.length;
+        expect(
+          (
+            await write({
+              action: privateSave ? "save" : "publish",
+              id: first.id,
+              revision: 1,
+              draft: { ...draft, layout: "Compare", intro: "Changed elsewhere" },
+            })
+          ).ok,
+        ).toBe(true);
+        await click("Edit");
+        expect(host.querySelector(".studio-layouts [aria-pressed=true]")?.textContent).toBe("Compare");
+        expect(wallet.signMessage.mock.calls.length - signatures).toBe(privateSave ? 1 : 0);
+        await click("Default");
+        await click("Publish changes");
+        expect(await client.fetchQuery(publicPageRead(draft.mint))).toMatchObject({
+          revision: 3,
+          draft: { layout: "Default", intro: "Changed elsewhere" },
+        });
+        return;
+      }
       await click("Edit");
       expect(host.querySelector(".studio-layouts [aria-pressed=true]")?.textContent).toBe("Gallery");
       if (scenario === "another tab") {
