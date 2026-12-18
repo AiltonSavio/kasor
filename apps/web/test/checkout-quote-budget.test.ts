@@ -1,5 +1,6 @@
 import type { KeyPairSigner } from "@solana/kit";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { tokenCheckoutApi } from "@/lib/checkout/api";
 import { SwapRefused } from "@/lib/tokenSwap";
 import { limitSentence } from "@/lib/waitWords";
 import {
@@ -66,7 +67,7 @@ async function setup() {
     const response = await routes.handle(
       new Request(`https://kasor.app/api/checkout/sessions${path}`, {
         method: "POST",
-        headers: { "x-real-ip": visitor },
+        headers: { "x-real-ip": visitor, "x-kasor-approval": "1" },
         body: JSON.stringify(body),
       }),
     );
@@ -92,7 +93,7 @@ async function setup() {
     );
     const ask = (action: string, body: object = {}) =>
       call(`/${id}/${action}`, { secret: opened.secret, ...body }, visitor);
-    return { id, ask };
+    return { id, ask, secret: opened.secret };
   };
   const fail = (error: Error | undefined) => {
     failing = error;
@@ -134,7 +135,7 @@ async function setup() {
     landed(sent.session.salePending);
     expect(await state(checkout.id)).toBe("sold");
   };
-  const t = { w, routes, ana, built, revealed, fail, sells, state };
+  const t = { deps, w, routes, ana, built, revealed, fail, sells, state };
   return t;
 }
 
@@ -319,7 +320,7 @@ it.each(["clock", "blocks"] as const)("protects the first press through signing 
   expect(await ask("sell-quote")).toMatchObject({
     status: 409,
     code: "APPROVAL_PENDING",
-    error: `A sale is already waiting for your approval in your wallet. Approve it there, or wait ${why === "clock" ? 20 : 50} seconds.`,
+    error: `Another sale approval is open. If your wallet shows no request, try again in ${why === "clock" ? 20 : 50} seconds.`,
   });
   expect(await ask("sell-quote", { approvalId })).toMatchObject({
     approvalId,
@@ -360,4 +361,108 @@ it.each(["cancel", "expire"])("an unanswered approval ends by %s", async (reason
       signedTransaction: await signAs(t.ana, next.transaction),
     }),
   ).toMatchObject({ code: "SALE_SENT" });
+});
+
+it.each(["open wallet", "old client", "rollback"])(
+  "accepts the original exact sale across deploy (%s)",
+  async (mode) => {
+    const t = await setup();
+    const { id, ask, secret } = await t.revealed(t.ana, "10.0.0.1");
+    const oldStore = () => {
+      const row = t.deps.store.get(id) ?? expect.fail();
+      const i = row.issuedSwap ?? expect.fail();
+      expect(
+        t.deps.store.issueSaleSwap(
+          row,
+          { ...i, sale: i.sale ?? expect.fail(), approval: undefined },
+          t.w.now,
+        ),
+      ).toBe(true);
+    };
+    const url = `https://kasor.app/api/checkout/sessions/${id}/sell-quote`;
+    if (mode === "rollback") {
+      vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+        const req = new Request(`https://kasor.app${path}`, init);
+        if (path.endsWith("-quote")) {
+          expect(req.headers.get("x-kasor-approval")).toBe("1");
+          const response = await t.routes.handle(req);
+          const body = await response.json();
+          delete body.approvalId;
+          oldStore();
+          return Response.json(body);
+        }
+        expect(JSON.parse(String(init.body))).not.toHaveProperty("approvalId");
+        return t.routes.handle(req);
+      });
+      try {
+        const issued = await tokenCheckoutApi.sellQuote(id, secret);
+        const signed = await signAs(t.ana, Buffer.from(issued.transaction).toString("base64"));
+        expect(
+          (await tokenCheckoutApi.sendSale(id, secret, Buffer.from(signed, "base64"), issued.approvalId))
+            .salePending,
+        ).toBeTruthy();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      return;
+    }
+    const q = await (
+      await t.routes.handle(new Request(url, { method: "POST", body: JSON.stringify({ secret }) }))
+    ).json();
+    if (mode === "open wallet") oldStore();
+    expect(
+      await ask("sell", { signedTransaction: await signAs(t.ana, unsignedFor(t.ana, "different message")) }),
+    ).toMatchObject({ code: "SALE_NOT_ISSUED" });
+    t.w.now += 41000;
+    expect(await ask("sell-quote")).toMatchObject({ code: "APPROVAL_PENDING" });
+    expect(await ask("sell", { signedTransaction: await signAs(t.ana, q.transaction) })).toMatchObject({
+      code: "SALE_SENT",
+    });
+  },
+);
+it("refuses Keep while a previously kept Card has a signed sale in flight", async () => {
+  const t = await setup();
+  const { ask } = await t.revealed(t.ana, "10.0.0.1");
+  expect((await ask("keep")).status).toBe(200);
+  const q = await ask("sell-quote");
+  expect(
+    (await ask("sell", { approvalId: q.approvalId, signedTransaction: await signAs(t.ana, q.transaction) }))
+      .code,
+  ).toBe("SALE_SENT");
+  expect(await ask("keep")).toMatchObject({ code: "SALE_PENDING" });
+});
+
+it.each([true, false])("binds the swap to the quoting client's declared support (%s)", async (aware) => {
+  const t = await setup();
+  const { id, ask, secret } = await t.revealed(t.ana, "10.0.0.1");
+  const wallet = t.ana.address;
+  const signature = "5".repeat(88);
+  t.w.sales.set(
+    signature,
+    sale({
+      signers: [wallet, CC_PAYER],
+      instructions: [{ program: CORE, accounts: [CARD, wallet] }],
+      usdcChange: { [wallet]: SALE_USDC, [CC_PAYER]: -SALE_USDC },
+    }),
+  );
+  expect((await ask("sold", { signature, sellFor: "token" })).status).toBe(200);
+  const q = aware
+    ? await ask("swap-quote")
+    : await (
+        await t.routes.handle(
+          new Request(`https://kasor.app/api/checkout/sessions/${id}/swap-quote`, {
+            method: "POST",
+            body: JSON.stringify({ secret }),
+          }),
+        )
+      ).json();
+  expect(t.deps.store.get(id)?.issuedSwap?.approval?.required).toBe(aware);
+  expect(await ask("swap-quote")).toMatchObject({
+    error: "Another swap approval is open. If your wallet shows no request, try again in 60 seconds.",
+  });
+  const signedTransaction = await signAs(t.ana, q.transaction);
+  if (aware) expect(await ask("swap", { signedTransaction })).toMatchObject({ code: "SWAP_NOT_ISSUED" });
+  expect(
+    await ask("swap", { signedTransaction, approvalId: aware ? q.approvalId : undefined }),
+  ).toMatchObject({ code: "SWAP_SENT" });
 });

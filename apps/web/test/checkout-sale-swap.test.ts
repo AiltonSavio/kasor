@@ -410,7 +410,7 @@ describe("settling the one transaction from the finalized chain", () => {
     const first = ok(await sellQuote(id));
     sessions = sessionsWith();
     const session = await read(id);
-    expect(session.approval).toEqual({ kind: "sale", expiresAt: T0 + 60_000 });
+    expect(session.approval).toEqual({ kind: "sale", seconds: 60, asOf: T0 });
     expect(JSON.stringify(session)).not.toContain(first.approvalId);
     expect(await sellQuote(id)).toMatchObject({ code: "APPROVAL_PENDING" });
     expect(await sell(id, await signAs(ana, first.transaction))).toMatchObject({ code: "SALE_SENT" });

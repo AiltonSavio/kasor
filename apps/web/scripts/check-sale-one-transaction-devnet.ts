@@ -325,7 +325,7 @@ const call = async (method: "GET" | "POST", path: string, body?: unknown) => {
   const response = await routes.handle(
     new Request(`https://kasor.test/api/checkout/sessions${path}`, {
       method,
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-kasor-approval": "1" },
       body: body === undefined ? undefined : JSON.stringify(body),
     }),
   );

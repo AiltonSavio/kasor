@@ -460,6 +460,7 @@ export function openAppCheckout(ports: AppPorts) {
   return {
     state,
     done,
+    refreshApproval: () => cache.refresh(),
     restored: () => {
       if (ended) change({ returned: true });
     },

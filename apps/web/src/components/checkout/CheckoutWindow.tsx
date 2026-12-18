@@ -60,7 +60,10 @@ export function AppWindow({
     return () => clearTimeout(timer);
   }, [reviewed, run]);
   const done = () => run.done(facts.failed);
-  const approval = useApprovalWait(!state.busy && !state.quote ? state.session?.approval : undefined);
+  const approval = useApprovalWait(
+    !state.busy && !state.quote ? state.session?.approval : undefined,
+    run.refreshApproval,
+  );
   if (waiting || approval)
     return (
       <main className="page">

@@ -34,7 +34,7 @@ export type IssueContext = {
 
 /** The hash is enough to verify a signature. Reuse also needs the unsigned bytes and their terms. */
 export type IssuedSwap = {
-  approval?: { id: string; handedAt: number };
+  approval?: { id: string; handedAt: number; required?: boolean };
   context?: IssueContext;
   offer?: { transaction: string; outAmount: string; impact: number; feeLamports: number };
   /** SHA-256 (hex) of the transaction's message. */

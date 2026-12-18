@@ -160,6 +160,11 @@ async function signedCopy(signed: string, wallet: string) {
   return proof && { ...proof, bytes };
 }
 
+/** Pre-deploy rows have no approval. An existing ID without a capability flag still requires it. */
+function matchesApproval(issue: IssuedSwap, id?: string) {
+  return id === undefined ? !issue.approval || issue.approval.required === false : id === issue.approval?.id;
+}
+
 type Entry = Swappable | SaleWithSwap;
 
 const SALE_NOT_ISSUED = refusal(
@@ -230,20 +235,23 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
 
   function waiting(s: StoredSession): ApprovalWait | undefined {
     const i = s.issuedSwap;
-    if (!i?.approval || s.pendingSwap || s.unverifiedSwap) return;
+    if (!i || s.pendingSwap || s.unverifiedSwap) return;
     const expiresAt = Math.min(
       i.issuedAt + SWAP_LIFETIME_MS,
       i.sale ? i.sale.quoteExpiresAt * 1000 : Infinity,
     );
-    if (expiresAt > now()) return { kind: i.sale ? "sale" : "swap", expiresAt };
+    const asOf = now();
+    if (expiresAt > asOf)
+      return { kind: i.sale ? "sale" : "swap", seconds: Math.ceil((expiresAt - asOf) / 1000), asOf };
   }
 
   async function active(s: StoredSession) {
+    if (s.kind !== "public") return;
     const wait = waiting(s);
     if (!wait || !s.issuedSwap) return;
     const height = await deps.chain?.blockHeight().catch(() => undefined);
     if (height !== undefined && expired(s.issuedSwap, height, now())) return;
-    return wait;
+    return waiting(s);
   }
 
   async function approvalBlock(s: StoredSession) {
@@ -265,7 +273,7 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
     return result.balance < result.need ? shortSol(result.need) : { solNeedLamports: result.need };
   }
 
-  async function offer(found: Entry, i: IssuedSwap, fresh: boolean) {
+  async function offer(found: Entry, i: IssuedSwap, fresh: boolean, idAware: boolean) {
     const { s, chain } = found;
     if (!i.offer) return NO_SWAP;
     const { transaction, feeLamports, outAmount, impact } = i.offer;
@@ -283,7 +291,7 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
     if (!i.approval && !(validForSecs >= (fresh ? FRESH_MIN_SECONDS : REUSE_MIN_SECONDS)))
       return SWAP_EXPIRED;
     const at = now();
-    const approval = i.approval ?? { id: randomBytes(16).toString("hex"), handedAt: at };
+    const approval = i.approval ?? { id: randomBytes(16).toString("hex"), handedAt: at, required: idAware };
     if (fresh || !i.approval) {
       i = { ...i, approval };
       const stored = i.sale ? store.issueSaleSwap(s, { ...i, sale: i.sale }, at) : store.issueSwap(s, i, at);
@@ -319,7 +327,7 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
     };
   }
 
-  async function build(found: Entry, entry: ReturnType<typeof entryFor>, key: string) {
+  async function build(found: Entry, entry: ReturnType<typeof entryFor>, key: string, idAware: boolean) {
     const issuedAt = now();
     let built: Awaited<ReturnType<typeof entry.build>>;
     try {
@@ -360,41 +368,50 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
         offer: offerTerms,
       },
       true,
+      idAware,
     );
     if (answer && "code" in answer && (answer.code === "NOT_ENOUGH_SOL" || answer === solUnavailable))
       budget.remember(key, { bytes: issued.transaction, fee: issued.feeLamports });
     return answer;
   }
 
-  async function quote(found: Entry, entry: ReturnType<typeof entryFor>, approvalId?: string) {
+  async function quote(
+    found: Entry,
+    entry: ReturnType<typeof entryFor>,
+    approvalId: string | undefined,
+    idAware: boolean,
+  ) {
     const { s } = found;
     const usdcOnly = "issueSale" in found && !!found.usdcMint;
     const choice = entry.combined ? (usdcOnly ? "usdc" : "token") : "swap";
     const key = budget.key(s, choice, found.context);
     const i = s.issuedSwap;
     const wait = await active(s);
-    if (wait && i?.approval) {
-      if (i.approval.id !== approvalId || !!i.sale !== entry.combined || !!i.sale?.usdcOnly !== usdcOnly)
-        return refusal(
-          409,
-          "APPROVAL_PENDING",
-          approvalWords(wait.kind, Math.max(1, Math.ceil((wait.expiresAt - now()) / 1000))),
-        );
+    if (wait || approvalId !== undefined) {
+      if (
+        !i?.approval ||
+        i.approval.id !== approvalId ||
+        !!i.sale !== entry.combined ||
+        !!i.sale?.usdcOnly !== usdcOnly
+      ) {
+        if (!wait) return stale;
+        return refusal(409, "APPROVAL_PENDING", approvalWords(wait.kind, wait.seconds));
+      }
       const blocked = await entry.balance?.();
       if (blocked) return blocked;
-      return offer(found, i, false);
+      return offer(found, i, false, idAware);
     }
-    if (approvalId) return stale;
     const blocked = await entry.balance?.();
     if (blocked) return blocked;
     if (
       i?.offer &&
-      !i.approval &&
+      s.kind === "app" &&
       !!i.sale === entry.combined &&
       !!i.sale?.usdcOnly === usdcOnly &&
       !(found.context && differs(s, found.context))
     ) {
-      const existing = await offer(found, i, false);
+      // App sessions have no buyer secret. Reuse eligible bytes but give each new press its own ID.
+      const existing = await offer(found, { ...i, approval: undefined }, false, idAware);
       if (existing !== SWAP_EXPIRED) return existing;
     }
     const previous = budget.previous(key);
@@ -408,12 +425,12 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
     if (store.get(s.id)?.revision !== s.revision) return undefined;
     const release = budget.start(s, entry.finishing);
     if (typeof release !== "function") return release;
-    const answer = await build(found, entry, key);
+    const answer = await build(found, entry, key, idAware);
     if (answer === undefined) release();
     return answer;
   }
 
-  function issueEntry(load: Load<Entry>, approvalId?: string) {
+  function issueEntry(load: Load<Entry>, approvalId: string | undefined, idAware: boolean) {
     return retry(load, async (found) => {
       const { s } = found;
       const entry = entryFor(found, store);
@@ -424,7 +441,7 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
         await busy;
         return undefined;
       }
-      const result = quote(found, entry, approvalId);
+      const result = quote(found, entry, approvalId, idAware);
       building.set(s.id, result);
       try {
         return await result;
@@ -471,7 +488,7 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
       if (approvalId && !store.discardIssue(s)) return undefined;
       return entry.notIssued;
     }
-    if (!approvalId || approvalId !== issued.approval?.id) return entry.notIssued;
+    if (!matchesApproval(issued, approvalId)) return s.kind === "app" && approvalId ? stale : entry.notIssued;
     const discard = (why: Refusal) => (store.discardIssue(s) ? why : undefined);
     if (!waiting(s)) return discard(stale);
     const blocked = await entry.balance?.();
@@ -502,7 +519,9 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
     return retry(load, async (found) => {
       const proof = await signedCopy(signed, found.s.wallet);
       if (proof && found.s.pendingSwap?.signature === proof.signature)
-        return approvalId && approvalId === found.s.issuedSwap?.approval?.id && !found.s.issuedSwap.sale
+        return found.s.issuedSwap &&
+          matchesApproval(found.s.issuedSwap, approvalId) &&
+          !found.s.issuedSwap.sale
           ? found
           : SWAP_NOT_ISSUED;
       return keep(found, signed, proof, approvalId);
@@ -520,7 +539,7 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
       const proof = await signedCopy(signed, s.wallet);
       // A repeat can arrive after finalization, when the Card has already sold.
       if (proof && s.pendingSwap?.signature === proof.signature)
-        return approvalId && approvalId === s.issuedSwap?.approval?.id && s.issuedSwap.sale
+        return s.issuedSwap?.sale && matchesApproval(s.issuedSwap, approvalId)
           ? { done: false, session: loaded }
           : SALE_NOT_ISSUED;
       if (proof && s.ended === "sold" && s.saleSignature === proof.signature)
@@ -660,8 +679,8 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
   return {
     approvalBlock,
     waiting,
-    issue: (load: Load<Swappable>, id?: string) => issueEntry(load, id),
-    issueSale: (load: Load<SaleWithSwap>, id?: string) => issueEntry(load, id),
+    issue: (load: Load<Swappable>, id?: string, idAware = true) => issueEntry(load, id, idAware),
+    issueSale: (load: Load<SaleWithSwap>, id?: string, idAware = true) => issueEntry(load, id, idAware),
     accept,
     acceptSale,
     report,

@@ -159,6 +159,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   const approval = (body?: Record<string, unknown>) =>
     typeof body?.approvalId === "string" ? body.approvalId : undefined;
   async function change(id: string, action: string, request: Request) {
+    const idAware = request.headers.get("x-kasor-approval") === "1";
     type Move = (session: Loaded) => Promise<Outcome>;
     const authorized = async (parse: (body: Record<string, unknown> | undefined) => Move | Refusal) => {
       const body = await readJson(request);
@@ -189,12 +190,12 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       case "keep-usdc":
         return authorized(() => sessions.keepUsdc);
       case "swap-quote":
-        return authorized((body) => (found) => sessions.swapQuote(found, approval(body)));
+        return authorized((body) => (found) => sessions.swapQuote(found, approval(body), idAware));
       case "cancel-approval":
         return authorized((body) => (found) => sessions.cancelApproval(found, approval(body)));
       case "sell-quote":
         return authorized(
-          (body) => (found) => sessions.sellQuote(found, body?.sellFor === "usdc", approval(body)),
+          (body) => (found) => sessions.sellQuote(found, body?.sellFor === "usdc", approval(body), idAware),
         );
       case "sold":
         return authorized((body) => {

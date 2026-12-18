@@ -84,7 +84,7 @@ async function combinedSale(
   };
   if (
     reviewedSale &&
-    (!reviewedSale.approvalId ||
+    (reviewedSale.approvalId !== issued.approvalId ||
       reviewedSale.amount !== pays ||
       reviewedSale.buyback !== issued.quote.inAmount ||
       reviewedSale.transaction.length !== issued.transaction.length ||

@@ -90,7 +90,8 @@ export function useCardCheckout({
 }) {
   const router = useRouter();
   const { openConnect, wallet } = useWallet();
-  const after = useCheckoutChoices({ id: session }).card(card, finding);
+  const choicesRun = useCheckoutChoices({ id: session });
+  const after = choicesRun.card(card, finding);
   const { choices, words, sold: soldFacts } = after;
   useEffect(() => after.sync(onSold), [after, onSold]);
 
@@ -100,7 +101,7 @@ export function useCardCheckout({
     else after.moves.sell();
   };
 
-  const waiting = useApprovalWait(after.approval);
+  const waiting = useApprovalWait(after.approval, choicesRun.read.refetch, choicesRun.windowEnd);
   const notice =
     waiting ??
     (typeof words.notice === "object"

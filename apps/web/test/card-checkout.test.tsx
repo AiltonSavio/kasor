@@ -1250,11 +1250,31 @@ it("approves the exact sale and swap bytes from the kept Card's gold button", as
   expect(posted[0]?.body).toEqual({ signature: SALE, secret: "secret", sellFor: "token" });
 });
 
+it("caps the sale countdown at the Buyback Window using server time even with a skewed phone clock", async () => {
+  const original = fetch;
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    url.endsWith("/bulk")
+      ? Response.json({
+          results: [
+            {
+              nftAddress: card.address,
+              available: true,
+              amount: "31000000",
+              buybackExpiresAt: new Date(1800000007000).toISOString(),
+            },
+          ],
+        })
+      : original(url, init),
+  );
+  session = { ...revealed, approval: { kind: "sale", seconds: 30, asOf: 1800000000000 } };
+  await mount();
+  expect(text()).toContain("try again in 7 seconds.");
+});
 it("reloads into a waiting sale without enabling another sale or Keep", async () => {
-  session = { ...revealed, approval: { kind: "sale", expiresAt: Date.now() + 30000 } };
+  session = { ...revealed, approval: { kind: "sale", seconds: 30, asOf: 1800000000000 } };
   await mount();
   expect(text()).toMatch(
-    /A sale is already waiting for your approval in your wallet. Approve it there, or wait \d+ seconds./,
+    /Another sale approval is open. If your wallet shows no request, try again in \d+ seconds./,
   );
   expect(gold()?.disabled).toBe(true);
   expect(button("Keep")?.disabled).toBe(true);

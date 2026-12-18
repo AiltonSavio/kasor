@@ -94,7 +94,7 @@ export type DepositQuote = {
 };
 
 export const STALE_APPROVAL = "This approval expired or was cancelled. Get a fresh price.";
-export type ApprovalWait = { kind: "sale" | "swap"; expiresAt: number };
+export type ApprovalWait = { kind: "sale" | "swap"; seconds: number; asOf: number };
 export function approvalWords(kind: ApprovalWait["kind"], seconds: number) {
-  return `A ${kind} is already waiting for your approval in your wallet. Approve it there, or wait ${seconds} seconds.`;
+  return `Another ${kind} approval is open. If your wallet shows no request, try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`;
 }

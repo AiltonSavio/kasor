@@ -544,7 +544,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
   function paidPart({ s, purchase, state }: Loaded) {
     const paid = paidFor(purchase);
     return {
-      approval: differs(s, contextOf({ s, purchase })) ? undefined : transactions.waiting(s),
+      approval:
+        s.kind === "app" || differs(s, contextOf({ s, purchase })) ? undefined : transactions.waiting(s),
       ...(state === "opened" && purchase?.packType && !replaceable(purchase)
         ? {
             confirming: {
@@ -923,8 +924,8 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     };
   }
 
-  async function swapQuote(first: Loaded, approvalId?: string) {
-    const result = await transactions.issue(swappable(first), approvalId);
+  async function swapQuote(first: Loaded, approvalId?: string, idAware = true) {
+    const result = await transactions.issue(swappable(first), approvalId, idAware);
     if ("code" in result) return refused(result);
     return done({ ...result, session: read(await refreshAfterWrite(first.s.id)) });
   }
@@ -972,18 +973,22 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
   }
 
   /** Asking reserves a message for approval. Only its signed copy can start a sale. */
-  async function sellQuote(first: Loaded, usdc = false, approvalId?: string) {
+  async function sellQuote(first: Loaded, usdc = false, approvalId?: string, idAware = true) {
     const next = playerAttempts(first);
-    const result = await transactions.issueSale(async () => {
-      const found = await next();
-      if ("code" in found) return found;
-      const prepared = await saleWithSwap(found, usdc);
-      if ("code" in prepared) return prepared;
-      const standard = found.purchase?.cardStandard;
-      if (standard ? standard !== "core" : prepared.swaps.knownNonCore?.(prepared.card))
-        return SALE_SWAP_UNFIT;
-      return prepared;
-    }, approvalId);
+    const result = await transactions.issueSale(
+      async () => {
+        const found = await next();
+        if ("code" in found) return found;
+        const prepared = await saleWithSwap(found, usdc);
+        if ("code" in prepared) return prepared;
+        const standard = found.purchase?.cardStandard;
+        if (standard ? standard !== "core" : prepared.swaps.knownNonCore?.(prepared.card))
+          return SALE_SWAP_UNFIT;
+        return prepared;
+      },
+      approvalId,
+      idAware,
+    );
     if ("code" in result) return refused(result);
     return done({ ...result, session: read(await refreshAfterWrite(first.s.id)) });
   }
@@ -1057,13 +1062,13 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
       const found = await next();
       if ("code" in found) return refused(found);
       const { s, state } = found;
+      if (s.unverifiedSwap) return refused(SALE_UNVERIFIED);
+      if (s.pendingSale || s.pendingSwap) return refused(SALE_ON_ITS_WAY);
       const blocked = !differs(s, contextOf(found)) && (await transactions.approvalBlock(s));
       if (blocked) return refused(blocked);
       if (s.ended === "kept") return done({ session: read(found) });
       if (s.ended) return refused(ENDED);
       if (!permits("keep", state)) return refused(NOT_REVEALED);
-      if (s.unverifiedSwap) return refused(SALE_UNVERIFIED);
-      if (s.pendingSale || s.pendingSwap) return refused(SALE_ON_ITS_WAY);
 
       if (store.end(s, "kept", now())) return done({ session: read(await refreshAfterWrite(s.id)) });
     }

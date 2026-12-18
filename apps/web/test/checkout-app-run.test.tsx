@@ -670,16 +670,21 @@ it("shows the retry notice through the jittered checkout wait", async () => {
 it("counts down a wallet approval after reload without asking again", async () => {
   vi.useFakeTimers();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const f = setup({ ...revealed, approval: { kind: "sale", expiresAt: Date.now() + 2000 } });
+  const f = setup({ ...revealed, approval: { kind: "sale", seconds: 2, asOf: 1234 } });
+  f.ports.cache.refresh = vi.fn();
   const host = document.createElement("div");
   const root = createRoot(host);
   try {
     await act(async () => root.render(<AppWindow run={f.run} facts={facts} network="mainnet" />));
     expect(host.textContent).toBe(
-      "A sale is already waiting for your approval in your wallet. Approve it there, or wait 2 seconds.",
+      "Another sale approval is open. If your wallet shows no request, try again in 2 seconds.",
     );
-    await act(async () => vi.advanceTimersByTimeAsync(2000));
-    expect(host.textContent).not.toContain("waiting for your approval");
+    vi.setSystemTime(Date.now() - 86400000);
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(host.textContent).toContain("try again in 1 second");
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(host.textContent).not.toContain("approval is open");
+    expect(f.ports.cache.refresh).toHaveBeenCalledTimes(1);
     expect(f.log).toEqual([]);
   } finally {
     await act(async () => root.unmount());
