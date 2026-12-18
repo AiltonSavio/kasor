@@ -12,6 +12,11 @@ export const SWAP_RULES = {
   headroomPct: 3n,
   maxImpact: THRESHOLDS.maxImpact,
   exactInTries: 3,
+  /**
+   * The most a swap may spend past the estimate made at CoinGecko's price. Jupiter's impact and the slip limit are
+   * measured from the pool's price at the quote, so a pool pushed down just before it would pass both.
+   */
+  maxOverEstimatePct: 10n,
 } as const;
 
 export type JupiterGet = (url: string) => Promise<{ status: number; body: unknown }>;
@@ -56,6 +61,7 @@ const isQuote = (b: unknown): b is RawQuote => {
 export class SwapBusy extends SwapRefused {}
 
 const NOT_ENOUGH = "You don't hold enough of it to cover the gap.";
+const UNDER_PRICE = `Its swap price is more than ${SWAP_RULES.maxOverEstimatePct}% under CoinGecko's price right now. Nothing was paid. Try again in a few minutes.`;
 const NO_ROUTE = "No swap route can sell it for USDC right now.";
 const BUSY = "The swap service is busy. Try again in a moment.";
 /** Jupiter turned the request away (its rate limit, or down): that says nothing about a route. */
@@ -122,6 +128,11 @@ export async function quoteSwap(
       mode === "ExactOut"
         ? { spendMax: BigInt(q.otherAmountThreshold), receiveMin: BigInt(q.outAmount) }
         : { spendMax: BigInt(q.inAmount), receiveMin: BigInt(q.otherAmountThreshold) };
+    if (
+      input.estimate > 0n &&
+      quote.spendMax * 100n > input.estimate * (100n + SWAP_RULES.maxOverEstimatePct)
+    )
+      throw new SwapRefused(UNDER_PRICE);
     if (quote.spendMax > input.spendable) throw new SwapRefused(NOT_ENOUGH);
     return { mode, ...quote, impact, raw: q };
   };

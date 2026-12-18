@@ -19,6 +19,7 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
       change24h: 2.443,
       listed: true,
       reserveUsd: 307001.2657096747,
+      poolUsd: 286080.5691,
       decimals: 6,
       image:
         "https://coin-images.coingecko.com/coins/images/102180225/large/g1i6vgqt2s0oe4tclnb3j8zbg8jz.?1794394690",
@@ -79,7 +80,7 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
     expect(fake.asked).toHaveLength(2);
   });
 
-  it("reads the safety checks: trust score, authorities, holders, the largest pool and when the oldest opened", async () => {
+  it("reads the safety checks: trust score, authorities, holders and when the oldest pool opened", async () => {
     const cg = createCoinGecko({ keys: KEYS, fetch: coinGeckoFake().fetch, now: () => RECORDED_AT });
     expect(await cg.safety(MINTS.mihao)).toEqual({
       trustScore: 88.17079529321353,
@@ -87,7 +88,6 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
       freezeAuthority: false,
       holders: 50173,
       top10Pct: 23.8702,
-      poolUsd: 285819.7835,
       firstPoolAt: Date.parse("2026-10-25T16:43:15Z"),
     });
     expect(await cg.safety(MINTS.xora)).toEqual({
@@ -96,7 +96,6 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
       freezeAuthority: false,
       holders: 185,
       top10Pct: 59.6245,
-      poolUsd: 6270.5534,
       firstPoolAt: Date.parse("2026-11-30T22:47:15Z"),
     });
     expect(await cg.safety(MINTS.unknown)).toBeUndefined();
@@ -118,7 +117,6 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
     const cg = createCoinGecko({ keys: KEYS, fetch: bare as typeof fetch, now: () => RECORDED_AT });
     expect(await cg.safety(MINTS.mihao)).toEqual({
       mintAuthority: true,
-      poolUsd: 285819.7835,
       firstPoolAt: Date.parse("2026-10-25T16:43:15Z"),
     });
   });

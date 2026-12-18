@@ -5,7 +5,7 @@ A split link from a published token page includes the token and page context and
 
 ## Check a wallet
 
-[Open the wallet preview locally](http://localhost:3000/check-wallet) or visit `/check-wallet` on the running Kasor site. Connect a Solana wallet or paste its public address, choose a Pack price or enter an amount, and check which tokens could cover the missing USDC. The preview reads mainnet balances, uses CoinGecko prices, liquidity and safety data, and shows Jupiter’s quoted spend and minimum USDC received. It works without a Loan or a signature. Start the web app with `pnpm dev`, with `COINGECKO_PRO_API_KEY` or `COINGECKO_DEMO_API_KEY` and `MAINNET_RPC_URL` (a mainnet RPC) in the server environment. The attribution symbol comes from the [CoinGecko brand kit](https://brand.coingecko.com/resources/brand-kit).
+[Open the wallet preview locally](http://localhost:3000/check-wallet) or visit `/check-wallet` on the running Kasor site. Connect a Solana wallet or paste its public address, choose a Pack price or enter an amount, and check which tokens could cover the missing USDC. The preview reads mainnet balances, uses CoinGecko prices and liquidity, and shows Jupiter’s quoted spend and minimum USDC received. It works without a Loan or a signature. Start the web app with `pnpm dev`, with `COINGECKO_PRO_API_KEY` or `COINGECKO_DEMO_API_KEY` and `MAINNET_RPC_URL` (a mainnet RPC) in the server environment. The attribution symbol comes from the [CoinGecko brand kit](https://brand.coingecko.com/resources/brand-kit).
 
 ## RPC on mainnet
 
@@ -84,16 +84,16 @@ are priced (`notRead` counts the rest). The page shows at most 30 rows and leave
 unless its page is published (`MY_TOKENS_LIMITS` and `myTokens` in `src/lib/tokenPack/held.ts`): a published page first, then
 the most dollars held, a token with no price last. Nothing is signed: a balance is public.
 
-CoinGecko supplies every number: each token's price and liquidity (`/onchain/networks/solana/tokens/multi`, 30 a request), its
-safety flags and pools (`/onchain/networks/solana/tokens/{address}/info` and `/pools`, read only for a token that passed
-every earlier rule, the 25 most valuable first) and USDC's price in the Player's currency (`/simple/price`). The server
+CoinGecko supplies every number: each token's price, liquidity and largest pool (`/onchain/networks/solana/tokens/multi`
+with its top pools, 30 a request) and USDC's price in the Player's currency (`/simple/price`). A payment reads nothing
+else about a token. The server
 holds the keys and the browser never sees them:
 
 - `COINGECKO_PRO_API_KEY`: the Analyst key, asked first.
 - `COINGECKO_DEMO_API_KEY`: the free Demo key, asked when the Analyst key is missing, refused, over its limit or down.
   CoinGecko's on-chain endpoints refuse requests with no key, so with neither key the route answers 503.
 
-Answers are kept a minute (prices, markets) or five (safety checks); a failed read is never kept. After a production
+Answers are kept a minute (prices, markets) or five (a token's checks, read for a deposit token and a sale into a token); a failed read is never kept. After a production
 build, `RPC_UPSTREAM_URL=… COINGECKO_PRO_API_KEY=… COINGECKO_DEMO_API_KEY=… CC_PARTNER_KEY_FILE=… node scripts/check-client-secrets.mjs` fails
 if a client chunk holds any of the keys, their variables' names or the key headers.
 
@@ -107,22 +107,20 @@ The rules, in order (`src/lib/tokenVerdict.ts`, `THRESHOLDS`); the first that fa
 | CoinGecko has a priced market for it | can't pay: "No market trades it." |
 | The Player's account for it is not frozen | can't pay |
 | Worth the gap and 3% more (the swap's 1% slip limit, its fees, the price moving before approval); SOL keeps 0.02 for fees | can't pay |
-| Its safety checks were read (only the 25 most valuable candidates are) and are published | can't pay |
-| Its oldest listed pool opened at least 72 hours ago (the oldest, not the top: new pools claiming billions pair with SOL and USDC every hour) | can't pay |
-| Ten wallets hold at most 80% | can't pay |
-| Its creator can no longer mint more of it, unless CoinGecko's trust score is 70 or more | can't pay |
-| Its creator can no longer freeze it, unless CoinGecko's trust score is 70 or more | can't pay |
-| CoinGecko's trust score (`gt_score`) is at least 50 | can't pay |
-| At least 500 wallets hold it | can't pay |
-| Selling the gap moves the price at most 5%, estimated against its largest listed pool as a constant-product pool (`gap / (reserve / 2 + gap)`; a token whose pools were not read, SOL and USDT, against all its liquidity) | can't pay |
+| Selling the gap moves the price at most 5%, estimated against its largest listed pool as a constant-product pool (`gap / (reserve / 2 + gap)`; a token with no pool listed, against all its liquidity) | can't pay |
 | ... and at most 1% | thin market |
 | Otherwise | can pay |
 
-SOL and USDT skip the safety rules: exchanges hold most SOL and new pools pair with it every hour. CoinGecko's honeypot flag is
-not a rule: it answers "unknown" for every Solana token. A mint or freeze authority does not stop a Player selling a token in
-the same transaction, but a creator who keeps one can dilute or lock the token, so it refuses a token CoinGecko trusts less
-than 70; bridged tokens keep a mint authority (Wormhole's WETH, trust 79) and still pay. A field CoinGecko leaves out (the
-Demo plan, a new token) is judged without: its rule passes. The exact slip comes from the swap quote, not from here. Screens
+Paying with a token is leaving it. The swap sells it for USDC in the Player's own wallet, signed by the Player alone,
+and Kasor never holds the token or takes it at a price of its own (CoinGecko's price only sizes the estimate above). So only the swap can cost her, and only the swap decides: the quote she
+approves is Jupiter's, refused past a 5% price move by Jupiter's own measure and bound to a 1% slip limit that fails the
+whole transaction (`quoteSwap` in `src/lib/tokenSwap.ts`). Both are measured from the pool's price at the quote, so the
+quote is also held to CoinGecko's price: one that spends over 10% more than the estimate above is refused
+(`SWAP_RULES.maxOverEstimatePct`), which covers a pool pushed down just before she swaps. Who holds the token, whether its creator can mint more or
+freeze it, how many wallets hold it, CoinGecko's trust score and the age of its market are risks of holding it, which she
+already does: none refuses a payment, and the sheet does not read or show them. They still decide where a Player enters
+a token: a deposit token is refused on them (`depositTokenVerdict`, the same file), and a sale into a token names what its
+creator can do (below). The exact slip comes from the swap quote, not from here. Screens
 that show these numbers carry "Powered by CoinGecko API", linked to https://www.coingecko.com/en/api with
 `?utm_source=kasor&utm_medium=referral` (the report's `attribution`).
 

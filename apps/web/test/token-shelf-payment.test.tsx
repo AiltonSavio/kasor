@@ -541,7 +541,7 @@ it("keeps the existing reason when the page token is held but cannot pay", async
   window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}`);
   await mount();
   await click("Rip · $");
-  await wait(() => host.textContent.includes("too new to trust its price"));
+  await wait(() => host.textContent.includes("It is frozen in your wallet"));
   expect(host.textContent).not.toContain("TROLL");
   expect(sign).not.toHaveBeenCalled();
 });
