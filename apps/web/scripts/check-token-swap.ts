@@ -1,6 +1,6 @@
 //   SIM_WALLET=<a mainnet wallet holding the token> [INPUT_MINT=<mint, default SOL>] [SHORT=<USDC base units, default 12200000>]
 //   [ESTIMATE=<token base units the gap takes, for the exact-in fallback>] pnpm exec tsx scripts/check-token-swap.ts
-import { address } from "@solana/kit";
+import { address, getCompiledTransactionMessageDecoder, getTransactionDecoder } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { toBase64 } from "../src/lib/chain";
 import { NETWORKS } from "../src/lib/config";
@@ -35,6 +35,20 @@ console.log(
 );
 const built = await swapTransaction(quote, owner);
 console.log(`transaction: ${built.transaction.length} bytes, the wallet alone signs it and pays its fee`);
+const message = getCompiledTransactionMessageDecoder().decode(
+  getTransactionDecoder().decode(built.transaction).messageBytes,
+);
+console.log(
+  `fee payer: ${message.staticAccounts[0]}, signatures required: ${message.header.numSignerAccounts}`,
+);
+if (message.header.numSignerAccounts !== 1 || message.staticAccounts[0] !== owner) {
+  console.log("FAIL: the wallet is not the transaction's only signer");
+  process.exit(1);
+}
+if (message.version !== "legacy" && message.version !== 0)
+  throw new Error(`unexpected message version ${message.version}`);
+for (const [i, ix] of message.instructions.entries())
+  console.log(`instruction ${i + 1}: ${message.staticAccounts[ix.programAddressIndex]}`);
 
 const [usdc] = await findAssociatedTokenPda({
   owner,
