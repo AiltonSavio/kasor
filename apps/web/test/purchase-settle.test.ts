@@ -729,7 +729,7 @@ describe("opening", () => {
     expect(w.alerts).toContain("different-card");
   });
 
-  it("marks a paid pack nobody opened overdue: Rip comes back, the payment stays listed", async () => {
+  it("marks a paid pack nobody opened overdue: Rip comes back for other Packs only, the payment stays listed", async () => {
     const p = await paidFor();
     lands(p.signature);
     await service.tickChain();
@@ -737,7 +737,11 @@ describe("opening", () => {
     await service.tickHousekeeping();
     expect(view(p.id)).toMatchObject({ payment: "paid", overdue: true, locksWallet: false });
     expect(service.list(p.wallet, undefined).purchases.map((x) => x.id)).toEqual([p.id]);
-    expect((await reserve()).status).toBe(200);
+    expect(await reserve()).toMatchObject({
+      status: 409,
+      body: { code: "PURCHASE_OPEN", purchase: { id: p.id } },
+    });
+    expect((await reserve(ana, "phone", { packType: "pokemon_50" })).status).toBe(200);
   });
 });
 

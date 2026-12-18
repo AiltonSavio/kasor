@@ -250,6 +250,22 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     }
   };
 
+  /**
+   * The wallet's payment that stops a new one for `packType`: the one holding the wallet lock, whatever its Pack, or a
+   * paid Pack of that type with no Card delivered and no resolution recorded. Time ends the lock, never the second.
+   */
+  const unresolvedFor = (wallet: string, packType: string): Purchase | undefined => {
+    const row = one(
+      `SELECT * FROM purchases WHERE network = ? AND wallet = ? AND (holds_lock = 1
+         OR (payment = 'paid' AND card <> 'delivered' AND resolution IS NULL AND pack_type = ?))
+       ORDER BY holds_lock DESC, created_at LIMIT 1`,
+      network,
+      wallet,
+      packType,
+    );
+    return row ? toPurchase(row) : undefined;
+  };
+
   const supersedeOthers = (wallet: string, keep: string, now: number) => {
     for (const other of all(
       "SELECT id FROM purchases WHERE network = ? AND wallet = ? AND id <> ? AND hold IN ('reserving','live')",
@@ -380,12 +396,8 @@ export function openPurchaseStore(options: { file: string; network: Network; now
             purchase,
           };
         }
-        const lock = one(
-          "SELECT * FROM purchases WHERE network = ? AND wallet = ? AND holds_lock = 1",
-          network,
-          wallet,
-        );
-        if (lock) return { kind: "refused", code: "PURCHASE_OPEN", purchase: toPurchase(lock) };
+        const open = unresolvedFor(wallet, input.packType);
+        if (open) return { kind: "refused", code: "PURCHASE_OPEN", purchase: open };
         const held = one(
           "SELECT id FROM purchases WHERE network = ? AND wallet = ? AND holder_hash = ? AND hold IN ('reserving','live')",
           network,
