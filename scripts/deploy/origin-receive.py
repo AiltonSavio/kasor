@@ -226,7 +226,7 @@ def prune_quarantine(folder):
         shutil.rmtree(expired)
 
 
-def copy_for_test(state, network, dest, *, allow_flat=False):
+def copy_for_test(state, network, dest, *, allow_flat=False, stopped=False):
     dest.mkdir()
     for file in FILES:
         source = state / "records" / file
@@ -237,8 +237,13 @@ def copy_for_test(state, network, dest, *, allow_flat=False):
             folder = state / "backup"
             if allow_flat and not folder.exists():
                 folder = state / "purchase-backups"  # the legacy mainnet account's name for it
-            source = max(folder.glob(f"purchases-{network}-*.sqlite"))
-            require(time.time() - source.stat().st_mtime < 1800)
+            backup = max(folder.glob(f"purchases-{network}-*.sqlite"))
+            if time.time() - backup.stat().st_mtime < 1800:
+                source = backup
+            else:
+                # A server that died stopped writing backups, and that is when a release is most needed.
+                # Nothing owns its file then, so the file itself is read. A running one with stale backups refuses.
+                require(stopped)
         require(source.is_file() and not source.is_symlink())
         with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as db, \
                 closing(sqlite3.connect(dest / file)) as out:
@@ -376,10 +381,10 @@ def note_served(root, commit, worker):
     if lines and (lines[-1]["commit"], lines[-1]["worker"]) == pair:
         return
     entry = dict(commit=commit, worker=worker, at=time.time())
-    # Every upload is a new Worker version, so a pair seen before can only be a return to it:
-    # the release it left is withdrawn and is never gone back to.
+    # Every upload is a new Worker version, so a pair seen before can only be a return to it: the pair it left
+    # is withdrawn, on every line that names it, and is never gone back to.
     if any((line["commit"], line["worker"]) == pair for line in lines):
-        entry["withdraws"] = lines[-1]["at"]
+        entry["withdraws"] = [lines[-1]["commit"], lines[-1]["worker"]]
     tmp = root / (SERVED + ".next")
     tmp.write_text("".join(json.dumps(line) + "\n" for line in [*lines[-49:], entry]))
     sync(tmp)
@@ -397,10 +402,19 @@ def schemas(release):
     return found
 
 
-def install(release):
+def install(release, kept=False):
     require(run("corepack", "pnpm@10.24.0", "--version", cwd=release) == "10.24.0")
-    run("corepack", "pnpm@10.24.0", "install", "--ignore-scripts", "--frozen-lockfile",
-        "--filter", "./apps/web...", cwd=release)
+    command = ("corepack", "pnpm@10.24.0", "install", "--ignore-scripts", "--frozen-lockfile",
+               "--filter", "./apps/web...")
+    if kept:
+        # A kept release was installed here once, so the server's own store holds every package it needs:
+        # going back must not wait on a registry. Only a store that lost one asks the network.
+        try:
+            run(*command, "--offline", cwd=release)
+            return
+        except subprocess.CalledProcessError:
+            pass
+    run(*command, cwd=release)
 
 
 def pull_record(site, enabled, records):
@@ -453,14 +467,15 @@ def serve(site, trial):
 
 
 def parse(site, command):
-    match = re.fullmatch(r"(deploy|rollback|finish|check|report|previous|back) (beta|mainnet) ([a-f0-9]{40})"
-                         r"(?: ([a-f0-9-]{36}) (beta|preview|apex))?", command)
-    require(match and match[2] == site and (match[1] == "check") == bool(match[4]))
-    return match[1], match[3], match[4], match[5]
+    match = re.fullmatch(r"(deploy|rollback|finish|check|report|previous|back|served) (beta|mainnet) ([a-f0-9]{40})"
+                         r"(?: ([a-f0-9-]{36}) (beta|preview|apex)| (release))?", command)
+    require(match and match[2] == site and (match[1] == "check") == bool(match[4])
+            and (not match[6] or match[1] == "deploy"))
+    return match[1], match[3], match[4], match[5], bool(match[6])
 
 
 def receive(site, command=None):
-    args = parse(site, command) if command else ("recover", None, None, None)
+    args = parse(site, command) if command else ("recover", None, None, None, False)
     with (Path.home() / site / "deploy.lock").open("a") as lock:
         started = time.monotonic()
         deadline = started + 300
@@ -479,7 +494,7 @@ def receive(site, command=None):
         change(site, *args)
 
 
-def change(site, action, commit, version, address):
+def change(site, action, commit, version, address, release_hold=False):
     network, port = SITES[site]
     root = Path.home() / site
     state = Path.home() / "state" / site
@@ -498,6 +513,12 @@ def change(site, action, commit, version, address):
 
     def sha(path):
         return (path / "COMMIT").read_text().strip()
+
+    def stopped():
+        try:
+            return unit("is-active", name) != "active"
+        except subprocess.CalledProcessError:
+            return True
 
     def active(path):
         return (path / "ENABLED").is_file() and (path / "ENABLED").read_text().strip() == sha(path)
@@ -571,8 +592,12 @@ def change(site, action, commit, version, address):
             seen = json.loads((root / "checked.json").read_text())
             if seen["commit"] == sha(current()):
                 note_served(root, seen["commit"], seen["worker"])
-        except Exception:
-            pass
+        except Exception as error:
+            try:
+                print(f"accepted release not recorded ({type(error).__name__}): going back will refuse "
+                      "until the next deploy", file=sys.stderr, flush=True)
+            except OSError:
+                pass
 
     def target():
         # Decided in one place for the question and for the switch, so the release the publisher was told
@@ -589,8 +614,8 @@ def change(site, action, commit, version, address):
             raise Refused("this server has no record of accepting the live release: "
                           "it keeps one from the first deploy after the receiver was installed")
         now = lines[-1]
-        withdrawn = {line.get("withdraws") for line in lines}
-        chosen = next((line for line in reversed(lines[:-1]) if line["at"] not in withdrawn
+        withdrawn = [line["withdraws"] for line in lines if "withdraws" in line]
+        chosen = next((line for line in reversed(lines[:-1]) if [line["commit"], line["worker"]] not in withdrawn
                        and (line["commit"], line["worker"]) != (now["commit"], now["worker"])), None)
         if not chosen:
             raise Refused("no earlier release is recorded")
@@ -664,6 +689,12 @@ def change(site, action, commit, version, address):
         else:
             listening(name, port)
         return
+    if action == "served":
+        # What the publisher asks after a finish it never heard back from: did the server accept this Worker?
+        lines = served(root)
+        require(lines and lines[-1]["commit"] == commit == sha(current()) and not pending.exists())
+        print(lines[-1]["worker"])
+        return
     if action == "previous":
         if sha(current()) != commit:
             raise Refused(f"the live release is {sha(current())}, not {commit}")
@@ -713,6 +744,17 @@ def change(site, action, commit, version, address):
             verify_enabled()
             print("unchanged", commit)
             return
+    if action == "deploy" and not release_hold:
+        try:
+            last = served(root)[-1:]
+        except Exception:
+            last = []
+        if last and "withdraws" in last[0]:
+            # The branch still holds what was gone back from, and any push would put it back: this one too,
+            # whatever else it carries. Only a person can say the branch no longer holds what broke.
+            raise Refused(f"release {last[0]['withdraws'][0]} was withdrawn by going back, and this site holds "
+                          "deploys until one is started by hand with the hold released (Deploy website, "
+                          "\"release hold\"), once the branch no longer holds what broke")
     if pending.exists() and (sha(current()) != commit or active(current()) or
                              (pending / "restoring").exists() or
                              time.time() - (pending / "started").stat().st_mtime >= ABANDONED_AFTER):
@@ -758,11 +800,11 @@ def change(site, action, commit, version, address):
             print("unchanged", sha(old))
             return
         with phase("install", 720):
-            install(candidate)
+            install(candidate, kept=bool(source))
         space(root, records)
         test.mkdir()
         with phase("copy_test", 180):
-            copy_for_test(state, network, test / "records")
+            copy_for_test(state, network, test / "records", stopped=stopped())
         link(root / "candidate", candidate)
         try:
             with phase("preflight", 240):

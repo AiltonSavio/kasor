@@ -52,8 +52,8 @@ The line is written at the accept itself, the moment a release is enabled, so ev
 writes it: the publisher's finish, a rollback that finds the release already enabled, the recovery timer. A deploy
 that changes only the Worker adds a line too, so the previous release may be the same origin with an older Worker;
 going back then moves the Worker alone and stops nothing. Every upload is a new Worker version, so a line equal to
-an earlier one can only be a return to it, and it marks the line it left as withdrawn. The target is always the
-newest line that is not withdrawn and differs from what is live, so a second run never returns to the release just
+an earlier one can only be a return to it, and it withdraws the commit and Worker version it left, on every line that
+names them. The target is always the newest line that is not withdrawn and differs from what is live, so a second run never returns to the release just
 left: it goes one further back if that release is still kept, else it refuses. A journal that does not end on the
 live release refuses; one that cannot be written never fails an accepted release.
 
@@ -67,9 +67,12 @@ A release stays until two newer ones are accepted, however long that takes. Clou
 own. A target whose folder is gone refuses. Disk: three installed releases as before, and during the switch the
 candidate and the stopped snapshot, which the free-space check counts as it does for a deploy.
 
-**The branch no longer matches the site.** The command says so when it ends: the branch still holds B, and the next
-push deploys forward as always. The session that ran it pushes a revert of B before anything else is pushed. A
-revert whose build inputs equal A's is answered "unchanged" by the server and switches nothing.
+**The branch no longer matches the site, so the site holds deploys.** The branch still holds B, and any push to it,
+or a deploy that was already waiting, would put B back with whatever else it carries. The server cannot tell a fix
+from an unrelated change on top of B. So after going back it refuses every deploy, saying which release was
+withdrawn, until one is started by hand with the hold released: Deploy website, "release hold", once the branch no
+longer holds what broke (its revert, or its fix). That deploy's accept ends the hold. A revert whose build inputs
+equal A's switches no origin and still ends it. Going back again is not a deploy and is not held.
 
 **Who may run it.** On the same word as a push to that branch. GitHub lets anyone with write access start it; it
 runs in the branch's GitHub environment with the deploy's secrets and in the deploy's concurrency group, so the two
@@ -77,29 +80,45 @@ never overlap. GitHub keeps one waiting run for a group: going back replaces a d
 replaces a waiting run of this one. A replaced run changed nothing.
 
 **A settings change is not crossed.** A Worker version carries its own secrets, so wA would bring back the values
-it was uploaded with, and the public check reads none of them. The publisher lists the Worker's versions and refuses
-when one made since wA came from a settings change, or when it cannot tell what made each.
+it was uploaded with, and the public check reads none of them. The publisher reads the Worker's versions from
+Cloudflare, page by page until it finds wA, and refuses unless every version made since came from an upload: a
+settings change, a change made in the dashboard, or a list it cannot read all refuse. The origin's own settings file
+is not versioned with a release: A runs on today's, and the trial start is what proves A starts on it.
 
 **Old receiver.** The receiver is installed by hand. A publisher that asks an older receiver for the previous
 release is refused by it and stops before touching the Worker.
 
+**A site that is down can still go back.** That is when it is needed most, so nothing in the path needs the live
+release to answer. The trial runs on the purchase backup when it is fresh; a server that died stopped writing
+backups, and then nothing owns its file, so the file itself is copied. A server still running with stale backups
+refuses, as a deploy always has. The command reads the release to leave from the site, and when the site names
+nothing, from what the last finished run printed; it can also be named by hand. Whatever it names is checked
+against what is really live. The kept release installs from the server's own package store, where its first
+install put every package; only a store that lost one asks the network.
+
+**An answer lost after the server accepted.** When only the Worker moved and the connection dropped during the
+finish, the publisher asks the server which Worker it last accepted. If it is the one just moved to, it stays.
+
 ## What it does not undo
 
 Durable Object migrations, KV writes, a moved kasor.app address, and anything B wrote that A reads wrongly without
-a schema change. A release that writes a new kind of row must raise the file's schema version; that is what makes
-the refusal work. The referral file is opened without a check of its tables, so there only the version protects.
+a schema change.
 
-A Worker-only step whose finish completed on the server while the publisher lost the connection leaves the journal
-naming a Worker the publisher then took back. Going back refuses until the next deploy; nothing else is affected.
+**A release that writes a new kind of row raises the file's schema version, by adding a migration, even one that
+changes no table.** That is what makes the refusal work, and it is enforced twice: the older build refuses to open
+a file whose version is above its own, and the list compared here names the release. The states of a Purchase and
+of a checkout session cannot change silently: the tables themselves refuse a value outside their lists, so a new
+state is a table change and a new version. What stays a rule and not a check is a new shape inside a text column
+with no migration. The referral file is opened without a check of its tables, so there only the version protects.
 
-## Not built
-
-Refusing a later deploy of the withdrawn release's exact build inputs. The revert is the rule; a guard in the deploy
-path is a separate decision.
+A payment signed under B and confirmed under A is the case every deploy already has: the row is one A knows, a
+held server answers "back in a moment", and the Purchase is settled from the chain when the payment finalizes.
 
 ## How to verify
 
 `python3 -B -m unittest test_origin test_publish` in `scripts/deploy`, and `test/record-schemas.test.ts` in
 `apps/web`. On beta, with the receiver installed: deploy A, deploy B, `scripts/deploy/back.sh beta`, read
-`x-kasor-origin` from the site (A's commit), and count the purchase rows before and after. The drill is also what
-proves the settings check against Cloudflare's real version list: the field it reads is `workers/triggered_by`.
+`x-kasor-origin` from the site (A's commit), and count the purchase rows before and after. Then push anything to
+beta: the deploy must be refused with the withdrawn release named, and pass when started by hand with the hold
+released. The drill is also what proves the settings check against Cloudflare's real version list: it reads
+`result.items`, `metadata.created_on` and `annotations["workers/triggered_by"]`, and expects "upload".

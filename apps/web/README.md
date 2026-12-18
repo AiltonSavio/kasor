@@ -731,6 +731,7 @@ after the build. Check it with `BASE_URL=http://127.0.0.1:8799 PACKS=none node s
 
 ```sh
 scripts/deploy/back.sh mainnet   # or beta
+scripts/deploy/back.sh mainnet <live origin commit> <live Worker version>   # when it cannot read them itself
 ```
 
 **Use it when** a release broke something that worked: the previous release is put back in minutes, and the fix
@@ -749,7 +750,8 @@ It refuses, changing nothing, and says why, when:
 - **B changed a record file's schema** ("release B changed purchases.sqlite from schema 2 to 3"). A cannot open
   today's records. Go forward: revert B on the branch and push; if the revert's build cannot open the file either,
   stop the origin, back up the records and run that schema's downgrade from its decision record first.
-- the Worker's settings changed since A's Worker version (going back would bring the old secrets back);
+- the Worker's settings changed since A's Worker version (going back would bring the old secrets back), or
+  Cloudflare's list of versions could not be read back to it;
 - something other than what the command read is live by the time it runs (a deploy landed first);
 - no earlier release is recorded or kept. The server records what it accepts from the first deploy after its
   receiver was installed with this command, keeps the live release, the one before and one older, and never goes
@@ -760,10 +762,24 @@ Going back and deploys share one queue. Started while a deploy runs, it waits fo
 what it read is no longer live: run it again if the new release is the one to leave. It replaces a deploy that was
 only waiting, which then never runs.
 
-**Afterwards the branch still holds B.** The run says so. Push a revert of B before anything else is pushed: the next
-deploy of that branch would put B back. A revert whose build inputs equal A's switches nothing. Every record file's
-schema version is listed in `src/server/record-schemas.json`; a migration raises its number there, and
-`test/record-schemas.test.ts` fails until it does.
+**A site that is down can still go back.** The command reads the live release from the site; when the site names
+nothing it takes what the last finished run printed ("Worker … / origin …"), or the two values given by hand. A dead
+origin's own records are copied for the trial once its backups are more than half an hour old, and the kept release
+installs from the server's package store without the network.
+
+**Afterwards the branch still holds B, and the site holds deploys.** Every deploy of that branch is refused, with
+the withdrawn release named, until one is started by hand with the hold released. So: push the revert of B or its
+fix (that push's own deploy is refused and shows red), then
+
+```sh
+gh workflow run deploy.yml --ref main -f site=mainnet -f release_hold=true   # beta: --ref beta -f site=beta
+```
+
+Release the hold only when the branch no longer holds what broke: the server cannot tell. A revert whose build
+inputs equal A's switches no origin. Every record file's schema version is listed in
+`src/server/record-schemas.json`; a migration raises its number there, and `test/record-schemas.test.ts` fails
+until it does. A release that writes a new kind of row adds a migration even if no table changes, so that an older
+release refuses the file.
 
 ### Recover a release
 
