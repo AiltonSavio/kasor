@@ -5416,7 +5416,7 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
 
 .toasts {
   position: fixed;
-  inset: calc(env(safe-area-inset-top, 0px) + 64px) 12px auto;
+  inset: calc(max(env(safe-area-inset-top, 0px), var(--toasts-under, 0px)) + 8px) 12px auto;
   width: auto;
   height: auto;
   max-height: none;
@@ -5434,7 +5434,7 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
 
 @media (min-width: 900px) {
   .toasts {
-    inset: 76px 20px auto auto;
+    inset: calc(var(--toasts-under, 0px) + 12px) 20px auto auto;
     width: 380px;
   }
 }
