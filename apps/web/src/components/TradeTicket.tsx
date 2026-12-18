@@ -58,6 +58,7 @@ import { CardZoom } from "./CardZoom";
 import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
+import { InPlace } from "./InPlace";
 import { LimitInfo } from "./LimitInfo";
 import { MarketLogo } from "./MarketLogo";
 import { Num } from "./Num";
@@ -67,6 +68,7 @@ import { RipAgainPanel } from "./RipAgainPanel";
 import { Segmented } from "./Segmented";
 import { TicketChart } from "./TicketChart";
 import { Tile } from "./Tile";
+import { ToastOf } from "./Toasts";
 import { useGlidingText } from "./useGlidingText";
 import { useHidden } from "./useHidden";
 import { useIndicator } from "./useIndicator";
@@ -285,9 +287,7 @@ export function TradeTicket({
   ) : null;
 
   const amountArea = !canBorrow ? (
-    <p className="error" role="alert">
-      {cannotBorrow}
-    </p>
+    <InPlace because="disabled">{cannotBorrow}</InPlace>
   ) : perpsTooSmall && loanRange && smallest !== undefined ? (
     <div className="perps-min">
       <p className="perps-min-line">
@@ -369,7 +369,7 @@ export function TradeTicket({
         />
       ) : null}
       {!range ? (
-        <p className="error">{tooLittleToBorrow(binding, formatUsdc(limits.minDraw))}</p>
+        <InPlace because="disabled">{tooLittleToBorrow(binding, formatUsdc(limits.minDraw))}</InPlace>
       ) : !inRange ? (
         <p className="muted amount-note" role="status">
           Borrow between {formatUsdc(range.min)} and {formatUsdc(range.max)}.
@@ -576,13 +576,9 @@ export function TradeTicket({
                 </>
               )}
               {emailField}
-              {perpsTooSmall && !error ? null : (
+              <ToastOf words={error} />
+              {perpsTooSmall ? null : (
                 <PinnedBar className="ticket-bar">
-                  {error ? (
-                    <p className="error" role="alert">
-                      {error}
-                    </p>
-                  ) : null}
                   {!perpsTooSmall ? (
                     <div className="ticket-actions">
                       <Segmented

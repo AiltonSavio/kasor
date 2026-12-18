@@ -33,6 +33,7 @@ import { within } from "@/lib/within";
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
+import { InPlace } from "./InPlace";
 import { SkLine } from "./Skeletons";
 import { TokenAmount } from "./TokenAmount";
 
@@ -331,9 +332,7 @@ function SheetBody({
     case "error":
       return (
         <>
-          <p className="error" role="alert">
-            {state.words}
-          </p>
+          <InPlace because="screen">{state.words}</InPlace>
           <div className="actions">
             <Button variant="primary" onClick={onRetry}>
               Try again
@@ -447,9 +446,7 @@ function SheetBody({
     case "failed":
       return (
         <>
-          <p className="error" role="alert">
-            {state.words}
-          </p>
+          <InPlace because="screen">{state.words}</InPlace>
           <div className="actions">
             {ended ? null : (
               <Button variant="primary" onClick={onBack}>
@@ -465,21 +462,9 @@ function SheetBody({
     case "unknown":
       return (
         <>
-          <p className="tp-unknown" role="alert">
-            <svg
-              width="28"
-              height="28"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <path d="M12 6v6l4 2" />
-            </svg>
-            {state.words}
-          </p>
+          <div className="tp-unknown">
+            <InPlace because="screen">{state.words}</InPlace>
+          </div>
           <div className="actions">
             <Button onClick={onClose}>Close</Button>
           </div>

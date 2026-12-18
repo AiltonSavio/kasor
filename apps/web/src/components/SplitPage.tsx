@@ -32,12 +32,14 @@ import type { AppWallet } from "@/lib/wallet/types";
 import { AnswerLabel } from "./AnswerLabel";
 import { Button } from "./Button";
 import { GlowSlab } from "./GlowSlab";
+import { InPlace } from "./InPlace";
 import { PackArt } from "./PackArt";
 import { SplitPageSkeleton } from "./PackSkeletons";
 import { useOffersOnScreen } from "./PageOffers";
 import { SiteHeader } from "./SiteHeader";
 import { SplitIcon } from "./SplitIcon";
 import { SplitRip } from "./SplitRip";
+import { ToastOf } from "./Toasts";
 import { useTokenPay } from "./TokenPaySheet";
 import { VaultStage } from "./VaultStage";
 import { useWallet } from "./WalletContext";
@@ -95,7 +97,7 @@ export function SplitPage({ split: address }: { split: string }) {
   if (split === null || !screen) {
     return (
       <SplitShell>
-        <p className="muted">This split could not be found.</p>
+        <InPlace because="screen">This split could not be found.</InPlace>
       </SplitShell>
     );
   }
@@ -329,11 +331,7 @@ export function SplitRunning({
             );
           })}
         </div>
-        {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        ) : null}
+        <ToastOf words={error} />
         {moneyBack ? (
           <p className="split-money-back">
             <SplitIcon name="refund" />

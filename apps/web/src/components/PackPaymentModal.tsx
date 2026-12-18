@@ -3,6 +3,7 @@
 import { PAYMENT_TITLE, type PackPayment, paymentLine } from "@/lib/packPayment";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
+import { InPlace } from "./InPlace";
 
 /** The pack's payment, taken before the rip screen opens, so the rip screen opens with a pack that can be ripped at once. */
 export function PackPaymentModal({
@@ -20,9 +21,7 @@ export function PackPaymentModal({
       {payment ? (
         failed ? (
           <div className="pack-payment">
-            <p className="error" role="alert">
-              {failed}
-            </p>
+            <InPlace because="screen">{failed}</InPlace>
             <Button onClick={onClose}>Back</Button>
           </div>
         ) : (

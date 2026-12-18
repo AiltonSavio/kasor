@@ -6,6 +6,7 @@ import type { StandardConnectFeature } from "@wallet-standard/features";
 import { useEffect, useState } from "react";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
+import { ToastOf } from "./Toasts";
 
 type ReadWallet = Wallet & { features: StandardConnectFeature };
 
@@ -111,11 +112,7 @@ export function PreviewConnect({
               address.
             </p>
           )}
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
+          <ToastOf words={error} />
         </div>
       </Dialog>
     </>

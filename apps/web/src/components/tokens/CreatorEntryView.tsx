@@ -19,6 +19,7 @@ import { useWallet } from "../WalletContext";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 
 import "./creator-entry.css";
+import { InPlace } from "@/components/InPlace";
 
 /** What the entry knows about the mint in its field, before Design page. */
 export type MintLookup =
@@ -157,12 +158,12 @@ export function CreatorEntryView({
           {status === "loading" ? (
             <p role="status">Loading tokens…</p>
           ) : status === "failed" ? (
-            <p role="alert">
+            <InPlace because="screen">
               Couldn’t load tokens.{" "}
               <Button size="text" onClick={retry}>
                 Retry
               </Button>
-            </p>
+            </InPlace>
           ) : !tokens.length ? (
             // The field's own mint is answered under the list: an empty wallet is not news beside a token found.
             !mint && <p>This wallet hasn't created a token</p>
@@ -227,7 +228,9 @@ export function CreatorEntryView({
           Design page
         </Button>
         {invalid && (
-          <p role="alert">Paste one Solana token mint address, or a link that names only that mint.</p>
+          <InPlace because="field">
+            Paste one Solana token mint address, or a link that names only that mint.
+          </InPlace>
         )}
       </form>
       {after}

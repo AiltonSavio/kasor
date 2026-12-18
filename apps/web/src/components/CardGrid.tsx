@@ -9,6 +9,7 @@ import { formatPrice } from "@/lib/packs";
 import { TIERS, tierOf, tierStyle } from "@/lib/rarity";
 import { timeAgo } from "@/lib/timeAgo";
 import { Button } from "./Button";
+import { InPlace } from "./InPlace";
 import { GridSkeleton } from "./Skeletons";
 
 const pullKey = (i: Item) => `${i.address}|${i.at ?? ""}`;
@@ -41,12 +42,14 @@ export function CardGrid({ code, view }: { code: string; view: PackView }) {
 
   if (read.isError && items.length === 0) {
     return (
-      <p className="muted grid-empty">
-        Could not read this list.{" "}
-        <button type="button" className="link" onClick={() => void read.refetch()}>
-          Try again
-        </button>
-      </p>
+      <div className="grid-empty">
+        <InPlace because="screen">
+          Could not read this list.{" "}
+          <button type="button" className="link" onClick={() => void read.refetch()}>
+            Try again
+          </button>
+        </InPlace>
+      </div>
     );
   }
   if (read.isPending) return <GridSkeleton onRetry={() => void read.refetch({ cancelRefetch: true })} />;

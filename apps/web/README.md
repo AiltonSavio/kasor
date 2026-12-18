@@ -363,6 +363,28 @@ with their price (`splitInvite` in `src/lib/packSplit/invite.ts`, drawn by `comp
 `next/og`). A split the server cannot read previews as Pack Split itself.
 
 
+## Errors and warnings
+
+An error or a warning is a toast: below the header on a phone, at the top right on a desktop, and inside the open
+sheet when there is one. A component passes only the kind, the words and at most one action:
+
+- `useToast()({ kind, text, action })` for something that just happened.
+- `<ToastOf words={error} />` for words a screen holds: the toast is there while the words are, and goes when they
+  clear, the component goes or the dialog around it closes.
+
+An error stays until it is dismissed, a warning eight seconds, a plain toast three; held words stay as long as
+they are held. The same message twice shows once, at most three are on screen, and a plain toast never pushes
+out an error. The rules are in `src/lib/toasts.ts`, the component in `src/components/Toasts.tsx`.
+
+Three problems are states of the screen and stay in the page, in one shared look, as
+`<InPlace because="field | screen | disabled">`: the words beside a field about that field, a screen or sheet
+whose whole content is the problem and its way out, and why a button cannot be pressed.
+
+`test/problems-are-toasts.test.ts` fails on a `role="alert"` or one of the old class names anywhere else. Its
+`NOT_MOVED_YET` list holds the checkout's files, which move last. Fixture screens: `/dev/screens/toasts` and
+`/dev/screens/toasts-sheet`. In a test, `toastsShown()` and `errorsShown()` (`test/helpers/toasts.ts`) read what
+is on screen.
+
 ## Rip again with a Card
 
 A Card’s Borrow can pay for another pack. Choose Rip again beside Perps
@@ -491,6 +513,15 @@ A legacy site from before token pages has no `checkout.sqlite` pair; setup creat
 legacy state first, exactly as the server would on its first start, so every later step finds four files.
 The legacy account stays available for recovery until a separate `server-setup.sh mainnet --archive`.
 For a failed cutover use `server-setup.sh mainnet --undo` only while the legacy state is authoritative.
+
+Alerts: `server-setup.sh <site> --alerts` installs a follower of the site's journal
+([kasor-alert.py](../../scripts/deploy/kasor-alert.py)) from the stage's `alert.env`, two lines:
+`ALERT_TELEGRAM_TOKEN` and `ALERT_TELEGRAM_CHAT`. It sends the operator one Telegram message when the origin logs
+`checkout-settlement-unverified` (a sale or swap that landed but could not be confirmed: the buyer was told it is
+being checked by hand), once for each session and signature, and when a `kasor-*` unit of the site fails, at most
+every ten minutes for one unit. An alert that cannot be sent stays owed and is tried again, and after a restart the
+follower reads on from the last line it wrote down. Setup sends a test message with the new settings before they
+replace the ones in use, and `--check` asks Telegram for the chat with the installed settings.
 Stop the new service and reconcile all activity first if activation began. The script requires a
 root-owned undo-safe marker in the private setup directory for that case. If the new service acted
 on records, keep those records and fix forward.
@@ -711,8 +742,9 @@ mainnet server opens checkouts once it sets `CHECKOUT_DB_FILE`. Devnet sales end
 
 In **Your communities**, choose **Set up a token community** (`/token-pack/preview`). Enter the mint, open Edit page, then choose Packs and publish.
 Your communities opens without a signature on its Published tab: the wallet's published pages with their visits,
-buyers, Packs and volume. The wallet signs a message only to save, publish, unpublish, edit or open the **Drafts** tab
-(drafts are private, so the server hands them only to a signature;
+buyers, Packs and volume. The wallet signs a message only to save, publish, unpublish or open the **Drafts** tab
+(drafts are private, so the server hands them only to a signature; Edit on a published page opens its published
+design unsigned, and signs only when the page holds saved changes it has not published;
 `BASE_URL=<a devnet server with the checkout on> node scripts/check-your-communities.mjs` checks that arrival signs nothing). Choose Colour, Links and Packs offered and review the phone and laptop previews.
 While a signature is asked for, the screen says it waits on the wallet, and a wallet that never answers ends the wait
 as it does in the checkout (`answering`, `src/lib/wallet/wait.ts`). A page sells its owner's choice of the Packs on

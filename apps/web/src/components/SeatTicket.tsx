@@ -12,7 +12,9 @@ import { useOnChange } from "@/lib/useOnChange";
 import { Button } from "./Button";
 import { CardZoom } from "./CardZoom";
 import { GlowSlab } from "./GlowSlab";
+import { InPlace } from "./InPlace";
 import { Tile } from "./Tile";
+import { ToastOf } from "./Toasts";
 
 type SeatRead = {
   address: string;
@@ -196,12 +198,8 @@ export function SeatTicket({
               chip={summary?.deadline.ok ? formatTimeLeft(summary.deadline.deadline - now) : undefined}
             />
           </div>
-          {problem ? <p className="muted">{problem}</p> : null}
-          {error ? (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          ) : null}
+          {problem ? <InPlace because="disabled">{problem}</InPlace> : null}
+          <ToastOf words={error} />
           <Button
             variant="primary"
             className="seat-ticket-take"

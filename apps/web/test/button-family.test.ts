@@ -213,6 +213,7 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
       "a How it works story in the footer's list of links: it opens a story, and reads as the links beside it",
   },
   "components/Dialog.tsx dialog-x": { count: 1, reason: "the dialog's icon-only close cross" },
+  "components/Toasts.tsx toast-x": { count: 1, reason: "the toast's icon-only Dismiss cross" },
   "components/PackTabs.tsx tab": { count: 1, reason: "a tab of a tablist, underlined text and not a box" },
   "components/tokens/Creator.tsx tab": {
     count: 1,

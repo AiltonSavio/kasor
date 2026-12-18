@@ -39,6 +39,7 @@ import { ActionWait } from "./ActionWait";
 import { Button } from "./Button";
 import { type BorrowView, borrowWords, isWaiting } from "./borrowWords";
 import { HeldCard } from "./HeldCard";
+import { InPlace } from "./InPlace";
 import { CardWait } from "./LazyCardWait";
 import { OwnedScreen } from "./OwnedScreen";
 import { ScreenUnderWait } from "./ScreenUnderWait";
@@ -431,7 +432,7 @@ export function OwnedCard({
     if (!limits || (!inCustody && arriving) || checkingTicket)
       return limitsFailed ? (
         <main className="screen" aria-live="polite">
-          <p>{LIMITS_UNREAD}</p>
+          <InPlace because="screen">{LIMITS_UNREAD}</InPlace>
           <Button onClick={() => void openTicket(selection, true)}>Try again</Button>
         </main>
       ) : (
@@ -453,13 +454,13 @@ export function OwnedCard({
       <HeldCard
         reveal={reveal}
         busy={busy}
-        message={
-          error ??
-          (noBorrow
+        refusal={error}
+        reason={
+          noBorrow
             ? undefined
             : (cannotBorrow ??
               liveRefusal ??
-              (borrowingOff ? "Borrowing is unavailable. You can take your Card back." : undefined)))
+              (borrowingOff ? "Borrowing is unavailable. You can take your Card back." : undefined))
         }
         onBorrow={noBorrow || borrowingOff || !borrowable ? undefined : () => void openTicket()}
         onTakeBack={giveBack}

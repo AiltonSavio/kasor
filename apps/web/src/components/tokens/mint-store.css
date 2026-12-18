@@ -534,7 +534,7 @@
 }
 .compare-row .info,
 .compare-action .rip,
-.compare-action .tk-problem a {
+.compare-action a {
   position: relative;
   z-index: 1;
 }

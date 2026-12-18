@@ -53,6 +53,7 @@ import { fixtureCardAddress, screenFixtureAnswer } from "./fixtureReads";
 import { isMyTokensFixture, MyTokensFixture } from "./my-tokens-fixtures";
 import { isRibbonFixture, RibbonFixture } from "./ribbon-fixtures";
 import { isSplitFixture, SplitFixture } from "./split-fixtures";
+import { ToastFixture } from "./toast-fixtures";
 
 const reveal: Reveal = {
   packType: "onepiece_50",
@@ -172,7 +173,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     return <SplitFixture name={name} />;
   }
   if (name === "ticket" && hidden.includes("perps")) notFound();
-  if (name === "held" && hidden.includes("borrow")) notFound();
+  if (name.startsWith("held") && hidden.includes("borrow")) notFound();
   const lending = !hidden.includes("borrow");
   if (isRibbonFixture(name)) return <RibbonFixture name={name} />;
   if (isMyTokensFixture(name)) return <MyTokensFixture name={name} />;
@@ -353,6 +354,27 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (name === "held") {
     return <HeldCard reveal={otter} busy={false} onBorrow={() => {}} onTakeBack={() => {}} />;
   }
+  if (name === "held-refused") {
+    return (
+      <HeldCard
+        reveal={otter}
+        busy={false}
+        refusal="The approval took too long and the transaction expired. Nothing was charged."
+        onBorrow={() => {}}
+        onTakeBack={() => {}}
+      />
+    );
+  }
+  if (name === "held-no-borrow") {
+    return (
+      <HeldCard
+        reveal={otter}
+        busy={false}
+        reason="Borrowing is unavailable. You can take your Card back."
+        onTakeBack={() => {}}
+      />
+    );
+  }
   if (name === "yours-no-wallet") {
     return (
       <div className="page">
@@ -413,6 +435,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       </div>
     );
   }
+  if (name === "toasts" || name === "toasts-sheet") return <ToastFixture sheet={name === "toasts-sheet"} />;
   if (name === "sale-confirm") {
     const quoting = new URLSearchParams(window.location.search).has("quoting");
     return (

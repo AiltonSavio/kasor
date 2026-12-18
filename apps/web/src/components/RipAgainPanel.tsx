@@ -16,9 +16,11 @@ import {
 } from "@/lib/ripAgain";
 import type { ChoiceOf } from "@/lib/ticketChoice";
 import { Button } from "./Button";
+import { InPlace } from "./InPlace";
 import { PackArt } from "./PackArt";
 import { PinnedBar } from "./PinnedBar";
 import { SkLine } from "./Skeletons";
+import { ToastOf } from "./Toasts";
 
 /**
  * Rip again, the Borrow sheet's third part: the packs this Card can fund, what it borrows towards the one picked and what
@@ -95,22 +97,14 @@ export function RipAgainPanel({
   return (
     <>
       {noTrade ? <p className="muted rip-no-trade">{NO_TRADE_OFFERED}</p> : null}
-      {cannotBorrow ? (
-        <p className="error" role="alert">
-          {cannotBorrow}
-        </p>
-      ) : null}
+      {cannotBorrow ? <InPlace because="disabled">{cannotBorrow}</InPlace> : null}
       {none ? <p className="rip-none">{none}</p> : null}
       {walletUnread ? (
-        <p className="error" role="alert">
-          We could not read your wallet's USDC from the Solana network.
-        </p>
+        <InPlace because="screen">We could not read your wallet's USDC from the Solana network.</InPlace>
       ) : null}
       {shown === undefined && packsUnread ? (
         <div className="rip-unread">
-          <p className="error" role="alert">
-            We could not read the packs.
-          </p>
+          <InPlace because="screen">We could not read the packs.</InPlace>
           <Button onClick={packsUnread}>Try again</Button>
         </div>
       ) : shown === undefined ? (
@@ -168,11 +162,7 @@ export function RipAgainPanel({
       ) : null}
       {emailField}
       <PinnedBar className="ticket-bar">
-        {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        ) : null}
+        <ToastOf words={error} />
         <div className="ticket-actions single">
           <Button variant="primary" sweep disabled={!canRip} onClick={rip}>
             {row ? `Rip again · ${formatPrice(row.pack.price)}` : "Rip again"}

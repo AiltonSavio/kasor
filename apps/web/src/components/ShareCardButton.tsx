@@ -18,6 +18,7 @@ import { useCardNames } from "@/lib/useCardNames";
 import { Button, buttonClass } from "./Button";
 import { Dialog } from "./Dialog";
 import { Segmented } from "./Segmented";
+import { ToastOf } from "./Toasts";
 
 type Render = (content: ShareCardContent, input: { imageUrl?: string }) => Promise<Blob>;
 type Copied = { by: "button" | "platform"; ok: boolean } | undefined;
@@ -177,11 +178,7 @@ export function ShareCardButton({
       <Button ref={button} variant="secondary" onClick={start} pending={busy && !open}>
         Share
       </Button>
-      {error && !open ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <ToastOf words={error} />
       {open && image
         ? createPortal(
             <Dialog open title="Share your result" onClose={close}>
@@ -234,11 +231,6 @@ export function ShareCardButton({
                         ? "Image copied: paste it into your post."
                         : null
                       : "This browser could not copy the image. Download it, then add it to your post."}
-                  </p>
-                ) : null}
-                {error ? (
-                  <p className="error" role="alert">
-                    {error}
                   </p>
                 ) : null}
               </div>
