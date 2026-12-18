@@ -1,0 +1,172 @@
+"""No network, journal or credentials: entries are plain dictionaries and the sender is a list."""
+import http.client
+import importlib.util
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+
+spec = importlib.util.spec_from_file_location("alert", Path(__file__).with_name("kasor-alert.py"))
+alert = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(alert)
+
+UNVERIFIED = {"level": "error", "msg": "checkout-settlement-unverified", "session": "s1", "kind": "sale",
+              "signature": "sig1", "reason": "proof read failed"}
+KEY = "checkout-settlement-unverified:s1|sale|sig1"
+
+
+def origin(line, site="mainnet", cursor=None):
+    return json.dumps({"_SYSTEMD_USER_UNIT": f"kasor-{site}.service", "MESSAGE": json.dumps(line),
+                       **({"__CURSOR": cursor} if cursor else {})})
+
+
+class Alert(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "seen.json"
+        self.sent = []
+        self.clock = 1000.0
+        self.answer = True
+        self.start()
+
+    def start(self, site="mainnet"):
+        def send(text):
+            if isinstance(self.answer, Exception):
+                raise self.answer
+            if self.answer:
+                self.sent.append(text)
+            return self.answer
+        self.follower = alert.Follower(site, alert.Record(self.path), send, now=lambda: self.clock)
+
+    def feed(self, lines):
+        for line in lines:
+            self.follower.read(line)
+            self.follower.settle()
+
+    def test_an_unverified_settlement_is_sent_once_with_its_facts(self):
+        self.feed([origin(UNVERIFIED), origin(UNVERIFIED)])
+        self.assertEqual(len(self.sent), 1)
+        for words in ("kasor.app:", "checked by hand", "session: s1", "kind: sale", "signature: sig1",
+                      "reason: proof read failed"):
+            self.assertIn(words, self.sent[0])
+
+    def test_a_replayed_line_is_not_sent_again_after_a_restart_but_another_sale_is(self):
+        self.feed([origin(UNVERIFIED)])
+        self.start()
+        self.feed([origin(UNVERIFIED), origin({**UNVERIFIED, "signature": "sig2"})])
+        self.assertEqual(len(self.sent), 2)
+        self.assertIn("sig2", self.sent[1])
+
+    def test_other_lines_other_units_and_broken_lines_are_ignored(self):
+        self.feed([
+            origin({"level": "error", "msg": "pack-split-alert"}),
+            origin(UNVERIFIED, site="beta"),
+            json.dumps({"_SYSTEMD_USER_UNIT": "kasor-mainnet.service", "MESSAGE": "[pack probe] {\"at\":1}"}),
+            json.dumps({"_SYSTEMD_USER_UNIT": "kasor-mainnet.service", "MESSAGE": [1, 2]}),
+            "not json", "[1]",
+        ])
+        self.assertEqual(self.sent, [])
+        self.assertEqual(self.follower.record.owed, [])
+
+    def test_a_failed_unit_is_sent_and_repeats_only_after_ten_minutes(self):
+        failed = json.dumps({"USER_UNIT": "kasor-mainnet.service", "UNIT_RESULT": "exit-code", "MESSAGE": "Failed"})
+        job = json.dumps({"USER_UNIT": "kasor-backup@mainnet.service", "JOB_RESULT": "failed", "MESSAGE": "Failed"})
+        self.feed([failed, failed, job])
+        self.assertEqual(self.sent, ["kasor.app: kasor-mainnet.service failed (exit-code).",
+                                     "kasor.app: kasor-backup@mainnet.service failed (failed)."])
+        self.clock += alert.REPEAT_AFTER - 1
+        self.feed([failed])
+        self.assertEqual(len(self.sent), 2)
+        self.clock += 1
+        self.feed([failed])
+        self.assertEqual(len(self.sent), 3)
+
+    def test_a_finished_or_stopped_unit_and_the_alert_unit_itself_are_not_failures(self):
+        self.feed([
+            json.dumps({"USER_UNIT": "kasor-recover@mainnet.service", "JOB_RESULT": "done", "MESSAGE": "Finished"}),
+            json.dumps({"USER_UNIT": "kasor-mainnet.service", "UNIT_RESULT": "success", "MESSAGE": "Stopped"}),
+            json.dumps({"USER_UNIT": "kasor-alert@mainnet.service", "UNIT_RESULT": "exit-code", "MESSAGE": "Failed"}),
+            json.dumps({"USER_UNIT": "other.service", "UNIT_RESULT": "exit-code", "MESSAGE": "Failed"}),
+        ])
+        self.assertEqual(self.sent, [])
+
+    def test_an_alert_that_cannot_leave_stays_owed_and_is_sent_later_with_growing_waits(self):
+        for failure in (False, OSError("no route"), http.client.IncompleteRead(b"")):
+            self.answer = failure
+            self.follower.retry_at = 0
+            self.follower.settle()
+        self.answer = False
+        self.follower.failures, self.follower.retry_at = 0, 0
+        self.feed([origin(UNVERIFIED)])
+        self.assertEqual([item["key"] for item in self.follower.record.owed], [KEY])
+        self.assertEqual(self.follower.retry_at, self.clock + alert.RETRY_FIRST)
+        self.answer = True
+        self.follower.settle()
+        self.assertEqual(self.sent, [])
+        self.clock += alert.RETRY_FIRST
+        self.answer = False
+        self.follower.settle()
+        self.assertEqual(self.follower.retry_at, self.clock + 2 * alert.RETRY_FIRST)
+        for _ in range(12):
+            self.clock = self.follower.retry_at
+            self.follower.settle()
+        self.assertEqual(self.follower.retry_at, self.clock + alert.RETRY_MOST)
+        self.feed([origin(UNVERIFIED)])
+        self.assertEqual(len(self.follower.record.owed), 1)
+        self.answer = True
+        self.clock = self.follower.retry_at
+        self.follower.settle()
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(self.follower.record.owed, [])
+
+    def test_an_owed_alert_survives_a_restart_and_a_sender_that_raises(self):
+        self.answer = http.client.BadStatusLine("x")
+        self.feed([origin(UNVERIFIED)])
+        self.assertEqual(self.sent, [])
+        self.answer = True
+        self.start()
+        self.follower.settle()
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("sig1", self.sent[0])
+
+    def test_the_follower_resumes_after_the_last_line_it_wrote_down(self):
+        self.assertEqual(alert.journal_command(None)[-1], "--lines=0")
+        self.feed([json.dumps({"MESSAGE": "noise", "__CURSOR": "c1"}), origin(UNVERIFIED, cursor="c2")])
+        self.start()
+        self.assertEqual(self.follower.record.cursor, "c2")
+        command = alert.journal_command(self.follower.record.cursor)
+        self.assertEqual(command, ["journalctl", "--user", "--follow", "--output=json", "--after-cursor=c2"])
+
+    def test_the_record_of_sent_alerts_is_bounded(self):
+        record = self.follower.record
+        for n in range(alert.KEPT + 20):
+            record.owe(f"k{n}", "t")
+            record.paid(record.owed[0], float(n))
+        record.save()
+        self.assertEqual(len(alert.Record(self.path).sent), alert.KEPT)
+        self.assertIn(f"k{alert.KEPT + 19}", record.sent)
+        self.assertNotIn("k0", record.sent)
+
+    def test_lines_arrive_whole_and_a_quiet_stream_gives_a_turn_to_retries(self):
+        read, write = os.pipe()
+        stream = os.fdopen(read, "rb", buffering=0)
+        self.addCleanup(stream.close)
+        source = alert.lines(stream, 0.05)
+        os.write(write, b"one\ntw")
+        self.assertEqual(next(source), "one")
+        self.assertIsNone(next(source))
+        os.write(write, b"o\n")
+        self.assertEqual(next(source), "two")
+        os.close(write)
+        self.assertEqual(list(source), [])
+
+    def test_settings_are_read_from_the_file(self):
+        path = self.path.with_name("alert.env")
+        path.write_text("ALERT_TELEGRAM_TOKEN=123:abc\nALERT_TELEGRAM_CHAT=42\n")
+        self.assertEqual(alert.settings(path), ("123:abc", "42"))
+
+
+if __name__ == "__main__":
+    unittest.main()

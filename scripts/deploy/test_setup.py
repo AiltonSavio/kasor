@@ -189,6 +189,50 @@ echo "ssh-ed25519 AAAAdeploy runner" > "$stage/deploy.pub"
             self.shell(real + "set -e; authorize", failure=True)
             self.assertFalse((self.path / "keys").exists())
 
+    def test_alerts_install_only_well_formed_settings_and_prove_them_first(self):
+        real = r"""eval "$(sed -n '/^alert_settings() {/,/^}/p;/^alerts() {/,/^}/p' server-setup.sh)"
+put() { event put "$1" "$2"; cat > /dev/null; }
+as_site() { event site "$@"; }
+"""
+        good = "ALERT_TELEGRAM_TOKEN=123456:" + "a" * 35 + "\nALERT_TELEGRAM_CHAT=42\n"
+        (self.path / "alert.env").write_text(good)
+        self.shell(real + "set -e; alerts")
+        events = (self.path / "events").read_text().splitlines()
+        home = str(self.path)
+        self.assertEqual(events, [
+            f"put 700 {home}/bin/kasor-alert.py",
+            f"put 600 {home}/.config/systemd/user/kasor-alert@.service",
+            f"put 600 {home}/state/alert.env.new",
+            f"site {home}/bin/kasor-alert.py mainnet test {home}/state/alert.env.new",
+            f"site mv -Tf {home}/state/alert.env.new {home}/state/alert.env",
+            "manager daemon-reload",
+            "manager enable kasor-alert@mainnet.service",
+            "manager restart kasor-alert@mainnet.service",
+        ])
+        (self.path / "events").unlink()
+        self.shell(real + 'as_site() { event site "$@"; [[ $3 != test ]]; }; set -e; alerts', failure=True)
+        failed = (self.path / "events").read_text()
+        self.assertNotIn("mv -Tf", failed)
+        self.assertNotIn("restart", failed)
+        for bad in ["ALERT_TELEGRAM_TOKEN=short\nALERT_TELEGRAM_CHAT=42\n",
+                    "ALERT_TELEGRAM_TOKEN=123456:" + "a" * 34 + "\nALERT_TELEGRAM_CHAT=42\n",
+                    good + "ALERT_TELEGRAM_CHAT=-1009",
+                    "ALERT_TELEGRAM_TOKEN=123456:" + "a" * 35 + "\nALERT_TELEGRAM_CHAT=me\n",
+                    good + "EXTRA=1\n", ""]:
+            (self.path / "events").unlink(missing_ok=True)
+            (self.path / "alert.env").write_text(bad)
+            self.shell(real + "set -e; alerts", failure=True)
+            self.assertFalse((self.path / "events").exists())
+
+    def test_check_covers_the_alert_follower_when_the_stage_has_its_settings(self):
+        source = Path(__file__).with_name("server-setup.sh").read_text()
+        check = source[source.index("if [[ ${1:-} == --check ]]"):source.index("phase=checked")]
+        self.assertIn('if [[ -f $stage/alert.env ]]', check)
+        self.assertIn('manager is-active --quiet "kasor-alert@$site.service"', check)
+        self.assertIn('cmp -s "$home/bin/kasor-alert.py" - < kasor-alert.py', check)
+        self.assertIn('cmp -s "$state/alert.env" - < "$stage/alert.env"', check)
+        self.assertIn('"$home/bin/kasor-alert.py" "$site" reach', check)
+
     def test_beta_drill_guard_and_tunnel_account(self):
         source = Path(__file__).with_name("server-setup.sh").read_text()
         self.assertLess(source.index("$base/beta-drilled"), source.index('run_plan "${2:-}"'))

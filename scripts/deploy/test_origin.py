@@ -1,5 +1,6 @@
 """No ports, credentials, network or system services. Real tar, SQLite and links."""
 import hashlib
+import re
 import importlib.util
 import io
 import json
@@ -314,7 +315,11 @@ class Origin(unittest.TestCase):
         self.send()
         receiver.receive("beta")
         self.assertNotEqual(self.live.resolve(),self.old)
-        then = time.time() - 901
+        then = time.time() - (receiver.ABANDONED_AFTER - 30)
+        os.utime(self.root / "pending/started", (then,then))
+        receiver.receive("beta")
+        self.assertNotEqual(self.live.resolve(),self.old)
+        then = time.time() - (receiver.ABANDONED_AFTER + 1)
         os.utime(self.root / "pending/started", (then,then))
         with (self.root / "deploy.lock").open("a") as lock:
             fcntl.flock(lock,fcntl.LOCK_EX)
@@ -323,6 +328,13 @@ class Origin(unittest.TestCase):
         receiver.receive("beta")
         self.assertEqual(self.live.resolve(),self.old)
         self.assertEqual(self.contents(),self.original)
+
+    def test_a_switch_is_not_abandoned_while_a_slow_publish_may_still_finish(self):
+        source = Path(receiver.__file__).read_text()
+        limits = dict(re.findall(r'phase\("(\w+)", (\d+)\)', source))
+        here = sum(int(limits[name]) for name in ("drain", "snapshot", "held_start"))
+        # The publisher's own steps after the switch: storage delete 60, Worker deploy 90, where 30, check 90, finish 210.
+        self.assertGreaterEqual(receiver.ABANDONED_AFTER, here + 60 + 90 + 30 + 90 + 210)
 
     def test_no_enabled_marker_fails_after_restart_without_restoring(self):
         self.send()
