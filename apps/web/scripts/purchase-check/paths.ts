@@ -265,7 +265,11 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
       let swapped: Simulated | undefined;
       let onSheet = sheet;
       const started = Date.now();
-      for (let press = 1, reached = 0, moved = false, refused = false; reached < options.presses; press++) {
+      /** Presses whose swap the chain refused, and presses that ran: one refusal in a path is the market. */
+      let refused = 0;
+      let landed = 0;
+      const tally = () => `${refused} of ${refused + landed} presses refused on the chain`;
+      for (let press = 1, moved = false; landed < options.presses; press++) {
         await sleep(options.waitMs);
         const after = `press ${press}, ${((Date.now() - started) / 1000).toFixed(0)} s after the quote`;
         view = await page_();
@@ -308,8 +312,8 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
           const [paid] = asked;
           if (asked.length !== 1 || !paid)
             throw new Stopped(after, `The wallet was asked ${asked.length} times, not once.`);
-          if (paid.error && !refused) {
-            refused = true;
+          if (paid.error) refused++;
+          if (paid.error && refused === 1) {
             say(
               "skip",
               after,
@@ -317,8 +321,9 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
             );
             continue;
           }
-          reached++;
-          if (paid.error) throw new Stopped(after, `The payment fails on the chain: ${failure(paid)}`);
+          if (paid.error)
+            throw new Stopped(after, `The payment fails on the chain (${tally()}): ${failure(paid)}`);
+          landed++;
           if (paid.signers !== 1 || paid.feePayer !== c.wallet)
             throw new Stopped(after, "The payment is not signed by the wallet alone.");
           const kept = paid.change[USDC] ?? 0n;
@@ -337,18 +342,19 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
         const least = pressed.swap.receiveMin ?? 0n;
         const run = await wallet.simulate(pressed.swap.transaction);
         wallet.asked();
-        if (run.error && !refused) {
+        if (run.error) refused++;
+        if (run.error && refused === 1) {
           // A swap the market moved past fails on the chain and the buyer keeps her tokens and presses again. One
           // such refusal is the market, and is said; a second in the same run is a fault.
-          refused = true;
           say("skip", after, `the swap was refused on the chain, so it is pressed again: ${failure(run)}`);
           continue;
         }
-        reached++;
         swapped = run;
         const rose = swapped.change[USDC] ?? 0n;
         const spent = -(swapped.change[c.mint] ?? 0n);
-        if (swapped.error) throw new Stopped(after, `The swap fails on the chain: ${failure(swapped)}`);
+        if (swapped.error)
+          throw new Stopped(after, `The swap fails on the chain (${tally()}): ${failure(swapped)}`);
+        landed++;
         if (swapped.signers !== 1 || swapped.feePayer !== c.wallet)
           throw new Stopped(after, "The swap is not signed by the wallet alone.");
         if (rose < least || view.balance + rose < due)
@@ -365,6 +371,7 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
         );
       }
 
+      say("pass", "the presses that ran on the chain", tally());
       if (sheet.single) return;
       // The Pack is paid for once the swap lands. Nothing landed, so the page is told the balance the swap would leave.
       afterSwap = view.balance + (swapped?.change[USDC] ?? 0n);
