@@ -131,6 +131,41 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
     expect(rows.map((r) => r.startsWith("<button"))).toEqual([false, true, false]);
   });
 
+  it("never says a token can pay once its live quote refused it, and gives the reason in one line", () => {
+    for (const name of ["refused", "short", "refused-only", "refused-no-usdc", "refused-covered"]) {
+      const html = render(STATES[name] as SheetState);
+      const state = STATES[name] as Extract<SheetState, { step: "list" }>;
+      const refused = state.report.tokens.find((t) => t.mint === state.refused?.mint)?.symbol;
+      expect(text(html), name).toMatch(new RegExp(`${refused} Can't pay now `));
+      expect(text(html), name).not.toContain(`${refused} Can pay`);
+      expect(html.match(/class="tp-reason"/g), name).toHaveLength(name.startsWith("refused-") ? 1 : 2);
+    }
+  });
+
+  it("after a refusal, offers the other tokens that pay or the USDC still to add, and Try again beside Close", () => {
+    const t = text(render(STATES.refused as SheetState));
+    expect(t).toContain("Pick another token, or add $12.20 more USDC and press Rip.");
+    expect(t).toContain("Try again");
+    expect(t).toContain("Close");
+  });
+
+  it("on a token's own page, names USDC as the way to pay: the amount missing, or plainly that the wallet holds none", () => {
+    expect(text(render(STATES["refused-only"] as SheetState))).toContain(
+      "Pay in USDC instead: add $12.20 more USDC to this wallet, then press Rip.",
+    );
+    expect(text(render(STATES["refused-no-usdc"] as SheetState))).toContain(
+      "This wallet holds no USDC. Add $25 USDC to it, then press Rip.",
+    );
+    expect(text(render(STATES["refused-covered"] as SheetState))).toContain(
+      "The $30 USDC in this wallet pays for it: close this and pay in USDC.",
+    );
+  });
+
+  it("says what is left to add for the Repay of a Loan and for a seat in their own words", () => {
+    expect(text(render(STATES["refused-only"] as SheetState, "loan"))).toContain("then press Repay.");
+    expect(text(render(STATES["refused-only"] as SheetState, "seat"))).toContain("then take your seat.");
+  });
+
   it("says a failed swap paid nothing and offers another token", () => {
     const t = text(render(STATES.failed));
     expect(t).toContain(SWAP_FAILED);

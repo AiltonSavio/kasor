@@ -1347,3 +1347,46 @@ it.each([true, false])("shows an unresolved swap even after Keep USDC (live swap
   expect(screen).not.toMatch(/31.00 USDC|Received|You kept|in your wallet/);
   expect(button("Keep USDC")).toBeUndefined();
 });
+
+it.each(["sale", "swap"] as const)(
+  "a %s the wallet never answers frees the Card's choices at the approval's expiry, and nothing is sent after it",
+  async (kind) => {
+    oneApproval = true;
+    if (kind === "swap") session = sold();
+    // The server holds the approval it handed out until it runs out or the page cancels it.
+    const original = fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const path = String(url);
+      if (path.endsWith(kind === "sale" ? "/sell-quote" : "/swap-quote")) {
+        const answered = await original(url, init);
+        session = { ...session, approval: { kind, seconds: 60, asOf: Date.now() } };
+        return Response.json({ ...(await answered.json()), session });
+      }
+      if (path.endsWith("/cancel-approval")) session = { ...session, approval: undefined };
+      return original(url, init);
+    });
+    await mount();
+    let late: ((signed: Uint8Array) => void) | undefined;
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      if (kind === "swap") await click("Get a quote into BONK");
+      sign.mockImplementationOnce(() => new Promise<Uint8Array>((resolve) => (late = resolve)));
+      if (kind === "sale") await tapGold();
+      else await click("Swap into BONK");
+      expect(sign).toHaveBeenCalledOnce();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(61_000)));
+      await settle();
+      expect(text()).toContain("This approval expired or was cancelled. Get a fresh price.");
+      expect(text()).not.toContain("approval is open");
+      if (kind === "sale") {
+        expect(gold()?.disabled).toBe(false);
+        expect(button("Keep")?.disabled).toBe(false);
+      } else expect(button("Keep USDC")?.disabled).toBe(false);
+      await act(async () => late?.(saleBytes));
+      await settle();
+      expect(posted.map((p) => p.path.split("/").pop())).not.toContain(kind === "sale" ? "sell" : "swap");
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

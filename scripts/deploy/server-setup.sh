@@ -239,12 +239,12 @@ archive_legacy() {
 
 main() {
   site=${1:-}
-  case "$site" in beta) network=devnet ;; mainnet) network=mainnet ;; *) echo 'usage: server-setup.sh beta|mainnet [--check|--undo|--archive|--logins|--alerts]' >&2; exit 2 ;; esac
+  case "$site" in beta) network=devnet ;; mainnet) network=mainnet ;; *) echo 'usage: server-setup.sh beta|mainnet [--check|--undo|--archive|--logins|--alerts|--receiver]' >&2; exit 2 ;; esac
   phase=prerequisites
   base=$HOME/kasor-bootstrap
   stage=$base/$site
   trap state_report EXIT
-  [[ $EUID == 0 && ( $# == 1 || ( $# == 2 && $2 =~ ^--(check|undo|archive|logins|alerts)$ ) ) ]]
+  [[ $EUID == 0 && ( $# == 1 || ( $# == 2 && $2 =~ ^--(check|undo|archive|logins|alerts|receiver)$ ) ) ]]
   cd "$(dirname "$0")"
   user=kasor-$site
   homes=$(useradd -D | sed -n 's/^HOME=//p')
@@ -296,6 +296,14 @@ main() {
     phase=complete
     return
   fi
+  if [[ ${2:-} == --receiver ]]; then
+    # Replaces the receiver of a finished site with this checkout's, and changes nothing else.
+    phase=receiver
+    [[ -f $stage/verified ]]
+    receiver
+    phase=complete
+    return
+  fi
   if [[ $site == beta && ! -f $stage/imported ]]; then [[ -d $stage/export ]]; fi
   run_plan "${2:-}"
 }
@@ -319,6 +327,8 @@ run_plan() {
     if [[ -f $stage/verified ]]; then
       phase=logins
       cmp -s <(logins) "$home/.ssh/authorized_keys"
+      phase=receiver
+      as_site cmp -s "$home/bin/origin-receive.py" - < origin-receive.py
       phase=port-protection
       as_site "$home/bin/origin-receive.py" "$site" check
       manager is-active --quiet "kasor-$site.service"
@@ -387,6 +397,13 @@ alert_settings() {
   [[ -s $1 && ! -L $1 && $(grep -c '' "$1") == 2 ]]
   [[ $(grep -cE '^ALERT_TELEGRAM_TOKEN=[0-9]+:[A-Za-z0-9_-]{35}$' "$1") == 1 ]]
   [[ $(grep -cE '^ALERT_TELEGRAM_CHAT=-?[0-9]+$' "$1") == 1 ]]
+}
+
+receiver() {
+  # A deploy never replaces the receiver. The running site keeps the copy it started with; the next deploy, timer or
+  # purchase check runs this one, which first proves itself against the running site.
+  put 700 "$home/bin/origin-receive.py" < origin-receive.py
+  as_site "$home/bin/origin-receive.py" "$site" check
 }
 
 alerts() {

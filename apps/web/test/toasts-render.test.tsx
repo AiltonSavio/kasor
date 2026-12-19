@@ -212,6 +212,42 @@ const Stale = ({ retry }: { retry: () => void }) => (
   <ToastOf kind="warning" words="Showing saved token details." action={{ label: "Try again", run: retry }} />
 );
 
+describe("where the toasts sit", () => {
+  const header = document.createElement("header");
+  header.className = "site-header";
+  const headerEndsAt = (bottom: number) => {
+    header.getBoundingClientRect = () => ({ bottom }) as DOMRect;
+  };
+  const under = () =>
+    document.querySelector<HTMLElement>(".toasts")?.style.getPropertyValue("--toasts-under");
+
+  beforeEach(() => document.body.prepend(header));
+  afterEach(() => header.remove());
+
+  it("just under the header while it shows", () => {
+    headerEndsAt(64);
+    say({ kind: "error", text: "The sale was refused." });
+    expect(under()).toBe("64px");
+  });
+
+  it("at the top of the window once the header has scrolled away, and back under it when it returns", () => {
+    headerEndsAt(64);
+    say({ kind: "error", text: "The sale was refused." });
+    headerEndsAt(-800);
+    act(() => void window.dispatchEvent(new Event("scroll")));
+    expect(under()).toBe("0px");
+    headerEndsAt(30);
+    act(() => void window.dispatchEvent(new Event("scroll")));
+    expect(under()).toBe("30px");
+  });
+
+  it("at the top of the window on a screen with no header", () => {
+    header.remove();
+    say({ kind: "error", text: "The sale was refused." });
+    expect(under()).toBe("0px");
+  });
+});
+
 describe("words a component holds", () => {
   const mount = (node: ReactNode = <Holder />) =>
     act(() => root.render(<ToastProvider>{node}</ToastProvider>));

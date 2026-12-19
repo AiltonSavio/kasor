@@ -3,13 +3,24 @@
 // signatures; nothing is signed or sent.
 //   MAINNET_RPC_URL=<a mainnet RPC with the DAS API> [SALE_TABLE=<Kasor's sale lookup table>] [ONLY=bonk,two]
 //     NEXT_PUBLIC_NETWORK=mainnet pnpm exec tsx scripts/check-sale-one-transaction.ts
+// GUARDS=1 simulates what a mainnet wallet signs instead: the unit limit raised to 460,000 and a Lighthouse assertion
+// on the holder appended, which the checkout's rule for a wallet's additions must accept.
 // PASS: every token marked `one` sells and swaps in one transaction. A token marked `two` may not fit without the sale
 // table (it then keeps two approvals), or may have no swap at this sale's size: both are only reported.
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
-import { type Address, address, getAddressDecoder } from "@solana/kit";
+import {
+  type Address,
+  address,
+  getAddressDecoder,
+  getCompiledTransactionMessageDecoder,
+  getCompiledTransactionMessageEncoder,
+  getTransactionDecoder,
+  getTransactionEncoder,
+} from "@solana/kit";
 import { parseLookupTable } from "../src/lib/lookupTable";
 import { parseSaleQuote, type SaleSwapDeps, SaleSwapUnfit, saleSwapBytes } from "../src/lib/saleSwap";
-import { quoteBuy, SwapRefused, swapInstructions } from "../src/lib/tokenSwap";
+import { computeBudgetInstruction, quoteBuy, SwapRefused, swapInstructions } from "../src/lib/tokenSwap";
+import { LIGHTHOUSE, walletAdditions } from "../src/server/checkout/walletAdditions";
 
 const RPC = process.env.MAINNET_RPC_URL;
 if (!RPC) throw new Error("MAINNET_RPC_URL (with the DAS API) is required");
@@ -27,6 +38,49 @@ const TOKENS: [name: string, mint: string, expected: "one" | "two"][] = [
   ["TWO copy (thin market)", "42oBezPPxYGpzyMUSwyQXw5tTzCwnSdbvV9Wm5N2pump", "two"],
 ];
 const only = process.env.ONLY?.toLowerCase().split(",");
+const guards = process.env.GUARDS === "1";
+
+/** The issued bytes as a wallet signs them: a raised unit limit, and one assertion that the fee payer is a wallet. */
+function withGuards(bytes: Uint8Array): Uint8Array {
+  const tx = getTransactionDecoder().decode(bytes);
+  const message = getCompiledTransactionMessageDecoder().decode(tx.messageBytes);
+  if (message.version !== 0) throw new Error("the sale is not a version 0 transaction");
+  const statics = message.staticAccounts.length;
+  // Lighthouse joins the static accounts last, so every account loaded from a table moves up one place.
+  const moved = (i: number) => (i >= statics ? i + 1 : i);
+  const raised = computeBudgetInstruction(2, 460_000n).data;
+  const changed = {
+    ...message,
+    header: {
+      ...message.header,
+      numReadonlyNonSignerAccounts: message.header.numReadonlyNonSignerAccounts + 1,
+    },
+    staticAccounts: [...message.staticAccounts, address(LIGHTHOUSE)],
+    instructions: [
+      ...message.instructions.map((ix, i) => ({
+        ...ix,
+        programAddressIndex: moved(ix.programAddressIndex),
+        accountIndices: ix.accountIndices?.map(moved),
+        data: i === 0 ? raised : ix.data,
+      })),
+      // AssertAccountInfoMulti: owned by the System program, and no data.
+      {
+        programAddressIndex: statics,
+        accountIndices: [0],
+        data: Uint8Array.from(Buffer.from("06050203000001000000000000000000", "hex")),
+      },
+    ],
+  };
+  const signedAs = new Uint8Array(
+    getTransactionEncoder().encode({
+      ...tx,
+      messageBytes: getCompiledTransactionMessageEncoder().encode(changed) as typeof tx.messageBytes,
+    }),
+  );
+  const rule = walletAdditions(bytes, signedAs);
+  if ("refused" in rule) throw new Error(`the checkout would refuse the wallet's additions: ${rule.refused}`);
+  return signedAs;
+}
 
 // biome-ignore lint/suspicious/noExplicitAny: loose JSON from three services
 type Json = Record<string, any>;
@@ -131,6 +185,7 @@ for (const [name, mint, expected] of TOKENS) {
     console.log(`${said}  ${name}: ${(error as Error).message}`);
     continue;
   }
+  if (guards) built = { ...built, bytes: withGuards(built.bytes) };
   const program = (await rpc("getAccountInfo", [mint, { encoding: "base64" }])).value.owner as string;
   const [out] = await findAssociatedTokenPda({
     owner: holder,
