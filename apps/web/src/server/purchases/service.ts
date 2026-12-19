@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { isAddress } from "@solana/kit";
-import { type TableEntries, tablesNamedIn } from "@/lib/composedPayment";
+import { type TableEntries, tablesFromLoaded, tablesNamedIn } from "@/lib/composedPayment";
 import type { Network } from "@/lib/config";
 import { OPEN_WINDOW_MS, type PackStuck, packStuck, REFUND_BY_MS } from "@/lib/packWait";
 import { checkDelivery } from "./delivery";
@@ -57,12 +57,17 @@ export type PurchaseDeps = {
       signatures: string[],
     ): Promise<{ contextSlot: number; values: (ChainStatus | null)[] } | undefined>;
     send(signedTransaction: string): Promise<void>;
-    /** The entries of active lookup tables, as the chain holds them; a table that is not there or not active is left out. */
+    /** The entries of lookup tables, as the chain holds them at finalized; one that is not there is left out. */
     lookupTables(addresses: string[]): Promise<Record<string, string[]>>;
     transaction(signature: string, commitment: "confirmed" | "finalized"): Promise<unknown>;
-    rawTransaction(
-      signature: string,
-    ): Promise<{ transaction: string; slot: number; blockTime: number; err: boolean } | null>;
+    /** `loaded`: the addresses the chain loaded from the transaction's lookup tables, in its order. */
+    rawTransaction(signature: string): Promise<{
+      transaction: string;
+      slot: number;
+      blockTime: number;
+      err: boolean;
+      loaded?: { writable: string[]; readonly: string[] };
+    } | null>;
     proofRpcs(): ProofRpc[];
     proofRpcFor(url: string): ProofRpc;
   };
@@ -454,16 +459,16 @@ export function createPurchaseService(deps: PurchaseDeps) {
     return messageHashOf(new Uint8Array(Buffer.from(p.unsignedTx, "base64"))) !== p.messageHash;
   };
 
-  /**
-   * `purchase` names the reservation a composed payment pays for: a transaction of the Player's own, with a swap in front
-   * of the Pack's payment, whose bytes the server did not issue and so cannot find by their hash.
-   */
   /** The lookup tables a transaction names, read from the chain; undefined when the chain did not answer. */
   async function tablesOf(bytes: Uint8Array): Promise<TableEntries | undefined> {
     const names = tablesNamedIn(bytes);
     return names.length ? chain.lookupTables(names).catch(() => undefined) : {};
   }
 
+  /**
+   * `purchase` names the reservation a composed payment pays for: a transaction of the Player's own, with a swap in front
+   * of the Pack's payment, whose bytes the server did not issue and so cannot find by their hash.
+   */
   async function submit(input: {
     signedTransaction: unknown;
     network: unknown;
@@ -1104,8 +1109,13 @@ export function createPurchaseService(deps: PurchaseDeps) {
       if (raw.err) return no("that transaction failed: nothing was paid");
       const bytes = new Uint8Array(Buffer.from(raw.transaction, "base64"));
       const issuedShape = await checkPackMessage(bytes, deps.template);
-      const tables = issuedShape.ok ? {} : await tablesOf(bytes);
-      if (!tables) return no("the chain did not answer for the transaction's lookup tables: try again");
+      // A landed payment is read by what the chain loaded for it: its tables may have been closed since.
+      const tables = issuedShape.ok
+        ? {}
+        : raw.loaded
+          ? tablesFromLoaded(bytes, raw.loaded)
+          : await tablesOf(bytes);
+      if (!tables) return no("the chain did not answer for the tables the transaction loads from: try again");
       // A payment Kasor composed is the Player's own transaction, not the vault's: it is read by its own rule.
       const checked = issuedShape.ok ? issuedShape : await checkComposedMessage(bytes, deps.template, tables);
       if (!checked.ok) {

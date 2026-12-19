@@ -62,7 +62,16 @@ async function world() {
     statusDown: false,
     sent: [] as string[],
     transactions: new Map<string, unknown>(),
-    raw: new Map<string, { transaction: string; slot: number; blockTime: number; err: boolean }>(),
+    raw: new Map<
+      string,
+      {
+        transaction: string;
+        slot: number;
+        blockTime: number;
+        err: boolean;
+        loaded?: { writable: string[]; readonly: string[] };
+      }
+    >(),
     proofs: [] as ProofRpc[],
     operatorRpc: undefined as ProofRpc | undefined,
     journalFails: false,
@@ -2202,6 +2211,34 @@ describe("a Pack paid by one transaction Kasor composed (a swap in front of the 
     expect(store.get(r.id)?.payment).toBe("unsigned");
     await service.tickForward();
     expect(w.sent).toEqual([]);
+  });
+
+  // Its table was deactivated and closed after the payment landed: the chain's own record of what it loaded still reads it.
+  it("adopts a landed recompiled payment by the addresses the chain loaded for it, when its table is gone", async () => {
+    const r = await reserved();
+    const c = await recompiledFor(r.transaction);
+    const entries = w.tables.get(TABLE) ?? [];
+    w.tables.clear();
+    // what the chain records: each lookup's writable loads in its order, then its read-only loads
+    const message = getCompiledTransactionMessageDecoder().decode(
+      getTransactionDecoder().decode(fromBase64(c.signed)).messageBytes,
+    );
+    if (message.version !== 0) throw new Error("a recompiled payment is a version 0 message");
+    const [lookup] = message.addressTableLookups ?? [];
+    const loaded = {
+      writable: (lookup?.writableIndexes ?? []).map((i) => entries[i] as string),
+      readonly: (lookup?.readonlyIndexes ?? []).map((i) => entries[i] as string),
+    };
+    w.raw.set(c.signature, {
+      transaction: c.signed,
+      slot: 7000,
+      blockTime: 1_799_999_000,
+      err: false,
+      loaded,
+    });
+    const result = await service.command({ id: "c1", action: "adopt", signature: c.signature });
+    expect(result).toMatchObject({ ok: true });
+    expect(store.get(r.id)).toMatchObject({ signature: c.signature, payment: "paid" });
   });
 
   it("adopts onto its reservation a landed payment Seed Vault recompiled through a lookup table", async () => {

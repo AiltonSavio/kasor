@@ -68,6 +68,40 @@ export function tablesNamedIn(bytes: Uint8Array): Address[] {
 }
 
 /**
+ * The tables a landed transaction loaded from, rebuilt from the addresses the chain recorded it loading (its
+ * `loadedAddresses`): a table deactivated or closed since still reads as it did. Undefined when they do not match its
+ * lookups, or one place would hold two addresses.
+ */
+export function tablesFromLoaded(
+  bytes: Uint8Array,
+  loaded: { writable: readonly string[]; readonly: readonly string[] },
+): TableEntries | undefined {
+  let lookups: ReturnType<typeof lookupsOf>;
+  try {
+    lookups = lookupsOf(decoded(bytes).message);
+  } catch {
+    return undefined;
+  }
+  const out: Record<string, string[]> = {};
+  const place = (addresses: readonly string[], pick: (l: (typeof lookups)[number]) => readonly number[]) => {
+    let at = 0;
+    for (const lookup of lookups) {
+      const entries = out[lookup.lookupTableAddress] ?? [];
+      out[lookup.lookupTableAddress] = entries;
+      for (const index of pick(lookup)) {
+        const address = addresses[at++];
+        if (!address || (entries[index] !== undefined && entries[index] !== address)) return false;
+        entries[index] = address;
+      }
+    }
+    return at === addresses.length;
+  };
+  if (!place(loaded.writable, (l) => l.writableIndexes) || !place(loaded.readonly, (l) => l.readonlyIndexes))
+    return undefined;
+  return out;
+}
+
+/**
  * An instruction of a compiled message, its accounts read where the chain reads them: in the message itself, then those
  * loaded from `tables`, every writable load before every read-only one. Undefined when one is not in the message or the
  * tables given.
@@ -270,7 +304,7 @@ export function paymentIn(bytes: Uint8Array, tables: TableEntries = {}): Payment
   if (!memo || !transfer)
     return no(
       "looked-up",
-      "the payment's accounts are neither in the transaction nor in the lookup tables read",
+      "the payment's accounts are neither in the transaction nor in the tables read for it",
     );
   const lookups = lookupsOf(message);
   return {

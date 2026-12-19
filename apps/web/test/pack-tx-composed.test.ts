@@ -90,6 +90,28 @@ describe("a Pack payment a wallet recompiled through a lookup table", () => {
     expect(result).toMatchObject({ ok: true, blockhash: BLOCKHASH, messageHash: messageHashOf(signed) });
   });
 
+  it("reads writable loads before read-only ones across two tables, as the chain does", async () => {
+    const pack = await issuedPack();
+    const [source, mint, treasury] = paymentAccounts(pack);
+    const SECOND = address("DBo1Mf4xMC64DGE4vWqRXTanJjtaD8hz191LexrFNU5H");
+    // the first table lends only the read-only mint, the second the two writable accounts
+    const tables = { [TABLE]: [mint as string], [SECOND]: [source as string, treasury as string] };
+    const transaction = getTransactionDecoder().decode(composed(pack));
+    const message = decompileTransactionMessage(
+      getCompiledTransactionMessageDecoder().decode(transaction.messageBytes),
+    );
+    const compressed = compressTransactionMessageUsingAddressLookupTables(message as never, {
+      [TABLE]: [address(mint as string)],
+      [SECOND]: [address(source as string), address(treasury as string)],
+    });
+    const signed = await signedBy(
+      new Uint8Array(getTransactionEncoder().encode(compileTransaction(compressed as never))),
+      [pack.player],
+    );
+    expect(tablesNamedIn(signed).toSorted()).toEqual([TABLE, SECOND].toSorted());
+    expect(checkComposedPack(signed, pack.bytes, tables)).toMatchObject({ ok: true });
+  });
+
   it("refuses it when the table read names another account at the place the transfer loads", async () => {
     const pack = await issuedPack();
     const entries = [SWAP_PROGRAM, ...paymentAccounts(pack)];
