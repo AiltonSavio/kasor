@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { linkWords, previewPictureUrl } from "@/lib/linkPreview";
+import { PICTURE, PICTURE_TYPE } from "@/lib/sharePicture";
 import { sharePreview } from "@/lib/sharePreview";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import { siteUrl } from "../siteUrl";
@@ -29,7 +30,11 @@ export async function tokenLinkMetadata(mint: string, pack: string | undefined):
       pack: facts.linked ? facts.pack : undefined,
     });
     const url = mintPath(mint);
-    const preview = sharePreview(previewTitle, description, previewPictureUrl(mint, facts.page, facts.pack));
+    const preview = sharePreview(previewTitle, description, {
+      url: previewPictureUrl(mint, facts.page, facts.pack),
+      ...PICTURE,
+      type: PICTURE_TYPE,
+    });
     return {
       title,
       description,

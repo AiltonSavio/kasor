@@ -2,11 +2,14 @@ import type { Hidden } from "../src/lib/hidden";
 import { legacyMintPath } from "../src/lib/routes";
 import { countryVerdict, HIDE_HEADER } from "../src/server/country";
 import { VISITOR_HEADER } from "../src/server/visitor";
+import { picturePath } from "./pictureCache";
 import { sharedPath } from "./publicCache";
 
 /** What the Worker's front door is handed for one request. `worker/index.ts` fills it from Cloudflare. */
 export type Front = {
   shared?: (request: Request, read: () => Promise<Response>) => Promise<Response>;
+  /** A link preview's picture from the edge's kept copy, drawn by `read` when there is none. */
+  pictures?: (request: Request, read: () => Promise<Response>) => Promise<Response>;
   network: "devnet" | "mainnet";
   country: string | undefined;
   /** Cloudflare's region code within `country` (ISO 3166-2 without the country). */
@@ -138,7 +141,13 @@ export async function serve(request: Request, front: Front): Promise<Response> {
     return front.app(forwarded);
   };
   const shared = request.method === "GET" && sharedPath(url.pathname);
-  const response = shared && front.shared ? await front.shared(forwarded, read) : await read();
+  const picture = request.method === "GET" && picturePath(url.pathname);
+  const response =
+    shared && front.shared
+      ? await front.shared(forwarded, read)
+      : picture && front.pictures
+        ? await front.pictures(forwarded, read)
+        : await read();
   const cachedImage = url.pathname === "/api/card-image" || url.pathname === "/api/tokens/image";
   if (url.pathname.startsWith("/api/") && (!response.ok || (!shared && !cachedImage))) {
     const privateResponse = new Response(response.body, response);

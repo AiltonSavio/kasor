@@ -12,7 +12,7 @@ export const SHARE_IMAGE = {
   alt: `${PRODUCT_NAME} · ${PRODUCT_LINE}`,
 };
 
-type Picture = string | typeof SHARE_IMAGE;
+type Picture = string | { url: string; width: number; height: number; type?: string; alt?: string };
 
 /** A page's preview in chats and posts (WhatsApp, Telegram, X, Discord): a large picture card with its title and description. */
 export function sharePreview(
