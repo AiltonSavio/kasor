@@ -82,7 +82,7 @@
     {
       "name": "your-pages-unpayable",
       "path": "/dev/screens/your-pages-unpayable",
-      "waitFor": ".token-card:only-child .token-unpayable .in-place"
+      "waitFor": ".token-card:only-child .unpayable-badge .info-btn"
     },
     {
       "name": "your-pages-declined",

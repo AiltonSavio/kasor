@@ -275,7 +275,7 @@ it("covers the three-token entry, a denied paste, loaded page stats and open she
     "your-pages-new": ".tokens-empty .btn",
     "your-pages-no-drafts": ".tokens-empty .btn",
     "your-pages-one": ".token-card:only-child .pack-face",
-    "your-pages-unpayable": ".token-card:only-child .token-unpayable .in-place",
+    "your-pages-unpayable": ".token-card:only-child .unpayable-badge .info-btn",
     "your-pages-empty": ".tokens-empty .btn",
     "creator-no-wallet": ".creator-entry .creator-side button.primary",
     "studio-catalogue":
