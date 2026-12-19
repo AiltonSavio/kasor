@@ -61,9 +61,7 @@ it.each(["locked", "corrupt", "unwritable", "missing secret", "mainnet", "held",
       await register();
       if (reason === "mainnet") {
         expect(
-          JSON.stringify(
-            mainnetTerms({ product: "Kasor", operator: "Ana", email: "ana@example.org", venue: "Venue" }),
-          ),
+          JSON.stringify(mainnetTerms({ product: "Kasor", email: "ana@example.org", venue: "Venue" })),
         ).toContain("wallet is shown in short form");
         vi.spyOn(config, "NETWORK", "get").mockReturnValue("mainnet");
         vi.stubEnv("SOCIAL_DB_FILE", file);

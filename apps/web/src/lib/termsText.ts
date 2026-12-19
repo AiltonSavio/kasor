@@ -2,7 +2,6 @@ import { PULL_NOTICE } from "./pullNotice";
 /** The names the Terms use. The vault that holds the Cards is described by its role, never named (its partner terms). */
 export type TermsNames = {
   product: string;
-  operator: string;
   email: string;
   venue: string;
 };
@@ -26,13 +25,11 @@ const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function termsAvailable(input: {
   network: "devnet" | "mainnet";
-  operatorName: string;
   operatorEmail: string;
   approved: boolean;
 }): boolean {
   if (input.network !== "mainnet") return true;
-  const named = input.operatorName.trim().length > 0 && EMAIL_SHAPE.test(input.operatorEmail.trim());
-  return named && input.approved;
+  return EMAIL_SHAPE.test(input.operatorEmail.trim()) && input.approved;
 }
 
 export function mainnetTerms(
@@ -49,7 +46,7 @@ export function mainnetTerms(
     {
       heading: "Who runs this",
       paragraphs: [
-        `${n.product} is run by ${n.operator}, an individual ("the operator"). There is no company behind it. You can write to ${n.email}.`,
+        `${n.product} is run by an individual ("the operator"), not by a company. You can write to ${n.email}.`,
         `${n.product} is operated independently. It is not endorsed, audited or guaranteed by ${unbacked.slice(0, -1).join(", ")} or by ${unbacked.at(-1)}, and ${unbacked.length > 2 ? "none" : "neither"} is responsible for it.`,
       ],
     },
@@ -69,7 +66,7 @@ export function mainnetTerms(
           {
             heading: "What a Loan is",
             paragraphs: [
-              `When you borrow, you borrow USDC from a pool against your Card. The lender is ${n.operator}, not the vault${offered.perps ? ` and not ${n.venue}` : ""}.`,
+              `When you borrow, you borrow USDC from a pool against your Card. The lender is the operator, not the vault${offered.perps ? ` and not ${n.venue}` : ""}.`,
               "Your Card moves into a custody account that only the program can move. While you owe nothing you can take it back at any time.",
               `You can borrow at most ${limits.maxDrawBps / 100}% of the buyback price shown to you, and the Loan is capped.`,
             ],

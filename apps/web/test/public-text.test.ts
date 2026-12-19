@@ -11,7 +11,6 @@ const allRisks = (offered = EVERY) =>
     .join("\n");
 const names: TermsNames = {
   product: "Kasor",
-  operator: "Ana Example",
   email: "ana@example.com",
   venue: "Phoenix",
 };
