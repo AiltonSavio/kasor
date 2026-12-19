@@ -32,6 +32,13 @@ export function collectorCrypt(vault: VaultApi = vaultApi()): PurchaseDeps["cc"]
       post("generatePack", { playerAddress, packType, turbo: false }),
     submit: (signedTransaction) => post("submitTransaction", { signedTransaction }),
     openPack: (memo) => post("openPack", { memo }),
+    async packStatus(memo) {
+      const res = await vault(`/api/pack/status?memo=${encodeURIComponent(memo)}`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      return { status: res.status, body: await res.json().catch(() => ({})) };
+    },
   };
 }
 
