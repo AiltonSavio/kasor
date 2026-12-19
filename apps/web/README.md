@@ -460,9 +460,10 @@ An error stays until it is dismissed, a warning eight seconds, a plain toast thr
 they are held. The same message twice shows once, at most three are on screen, and a plain toast never pushes
 out an error. The rules are in `src/lib/toasts.ts`, the component in `src/components/Toasts.tsx`.
 
-Three problems are states of the screen and stay in the page, in one shared look, as
-`<InPlace because="field | screen | disabled">`: the words beside a field about that field, a screen or sheet
-whose whole content is the problem and its way out, and why a button cannot be pressed.
+Four problems are states of the screen and stay in the page, in one shared look, as
+`<InPlace because="field | screen | disabled | state">`: the words beside a field about that field, a screen or sheet
+whose whole content is the problem and its way out, why a button cannot be pressed, and a standing fact about the
+thing shown (an owner's token that cannot pay now).
 
 A checkout's notice goes through `<CheckoutNotice notice={...} />`: `noticeKind` (`src/lib/checkoutRun/noticeKind.ts`)
 sorts its words into an error toast (a refusal or a failure, and any words nobody listed), a warning toast (a
@@ -681,8 +682,9 @@ its wallet may buy other Packs again, and that Pack stays held until its refund 
 Card and no refund on record (`released-unresolved`), once for each purchase; when Collector Crypt names a refund the
 chain proves but the lane only reports (`refund-found`), or one the chain does not prove (`refund-unproven`) or a day passes after a refund was due with none (`refund-missing`), once for
 each purchase; when the
-[purchase check](#purchase-check) after a deploy logs `purchase-check-failed`, once for each commit, path and step; and
-when a `kasor-*` unit of the site fails, at most every ten minutes for one unit. An alert that cannot be sent stays owed
+[purchase check](#purchase-check) after a deploy logs `purchase-check-failed`, once for each commit, path and step;
+when a published page's token can no longer pay for its cheapest Pack (`token-unpayable`), once for each token and
+UTC day; and when a `kasor-*` unit of the site fails, at most every ten minutes for one unit. An alert that cannot be sent stays owed
 and is tried again, and after a restart the
 follower reads on from the last line it wrote down. Setup sends a test message with the new settings before they
 replace the ones in use, and `--check` asks Telegram for the chat with the installed settings.
@@ -967,6 +969,11 @@ buyers, Packs and volume. The wallet signs a message only to save, publish, unpu
 (drafts are private, so the server hands them only to a signature; Edit on a published page opens its published
 design unsigned, and signs only when the page holds saved changes it has not published;
 `BASE_URL=<a devnet server with the checkout on> node scripts/check-your-communities.mjs` checks that arrival signs nothing). Choose Colour, Links and Packs offered and review the phone and laptop previews.
+On mainnet the origin checks every published page's token every ten minutes against the page's cheapest Pack on sale,
+under the rules a buyer's swap is held to (`tokenPayability`, `src/server/tokenPack/payable.ts`). While no swap sells
+that price of the token for USDC, the owner's card on Your communities and the editor say so, with since when; the
+first time is kept in `<CHECKOUT_DB_FILE>.pages.payable.json` across restarts, and the change logs `token-unpayable`
+for the operator's alert. A busy swap service or an unread price changes nothing. Fixture: `/dev/screens/your-pages-unpayable`.
 Only one publication per mint is live. Reset restores automatic defaults and preserves the draft and reports. Copy link opens
 `/tokens/<mint>`. Copy button gives a normal link that also attempts a desktop popup.
 No creator has App credentials or authority over a buyer’s wallet.

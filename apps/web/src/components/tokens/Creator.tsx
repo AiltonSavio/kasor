@@ -13,6 +13,7 @@ import {
   localDrafts,
   type PageList,
   publishedAccess,
+  publishedListRead,
   type SavedPage,
   type signedAction,
   useCreatorLists,
@@ -22,10 +23,12 @@ import { formatCents, formatShareDollars } from "@/lib/money";
 import { accentFor } from "@/lib/packs";
 import { CREATOR_PAGES } from "@/lib/routes";
 import { tokenSeal } from "@/lib/tokenMedallion";
-import { type Draft, type Owned, pagePacks } from "@/lib/tokenPack/community";
+import { type Draft, type Owned, pagePacks, type Unpayable } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
+import { unpayableWords } from "@/lib/tokenPack/unpayable";
 import { Button } from "../Button";
 import { CopyButton } from "../developers/CopyButton";
+import { InPlace } from "../InPlace";
 import { PackArt } from "../PackArt";
 import { Skeleton, SkLine } from "../Skeletons";
 import { ToastOf, useToast } from "../Toasts";
@@ -359,7 +362,7 @@ function TokenCard({
   busy: boolean;
   act: (row: SavedPage, publish: boolean) => void;
 }) {
-  const { mint, owned, live, stats } = page;
+  const { mint, owned, live, stats, unpayable } = page;
   const href = mintPath(mint);
   const { data } = useQuery(appearanceRead(mint));
   const label = data?.name || data?.symbol || shortAddress(mint);
@@ -407,6 +410,7 @@ function TokenCard({
       >
         {pack && <PackArt pack={pack} accent={accentFor(pack.price)} {...seal} />}
       </div>
+      {live && unpayable && <UnpayableNote token={label} unpayable={unpayable} />}
       <div className="page-actions">
         {live && <CopyButton text={origin + href} label="Copy link" />}
         <Button size="compact" disabled={busy || (!owned && !live)} onClick={() => act(page, false)}>
@@ -419,6 +423,17 @@ function TokenCard({
         )}
       </div>
     </li>
+  );
+}
+
+/** The owner's line while their published token cannot pay for its cheapest Pack. */
+function UnpayableNote({ token, unpayable }: { token: string; unpayable: Unpayable }) {
+  return (
+    <div className="token-unpayable">
+      <InPlace because="state" kind="warning">
+        {unpayableWords(token, unpayable)}
+      </InPlace>
+    </div>
   );
 }
 
@@ -467,6 +482,12 @@ export function Creator({
         ? "Check the links."
         : undefined;
   const local = saved?.id.startsWith("local-");
+  const { data: listed } = useQuery({
+    ...publishedListRead(wallet?.address ?? ""),
+    enabled: !!wallet && !!saved?.live && !fixture,
+  });
+  const unpayable = saved?.live ? listed?.pages.find((p) => p.id === saved.id)?.unpayable : undefined;
+  const { data: token } = useQuery({ ...appearanceRead(draft.mint), enabled: !!unpayable });
   function save(action: string) {
     if (!wallet) return;
     if (!approved) return;
@@ -489,6 +510,12 @@ export function Creator({
         {children}
         {saved?.live && (
           <>
+            {unpayable && (
+              <UnpayableNote
+                token={token?.name || token?.symbol || shortAddress(draft.mint)}
+                unpayable={unpayable}
+              />
+            )}
             <Share mint={draft.mint} />
             <Button size="small" disabled={busy || !approved} onClick={() => save("unpublish")}>
               Unpublish · reset to automatic

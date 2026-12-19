@@ -185,6 +185,10 @@
   width: 56cqw;
   margin: 4.8cqw 0 4.6cqw 3.6cqw;
 }
+.token-unpayable {
+  width: 56cqw;
+  margin: 4.8cqw 0 0 3.6cqw;
+}
 .my-pages .page-actions .btn {
   min-width: 0;
   min-height: 48px;
@@ -302,6 +306,10 @@
     width: 20.2cqw;
     right: 17.5cqw;
     top: 2cqw;
+  }
+  .token-card:only-child .token-unpayable {
+    width: 41cqw;
+    margin: 2.4cqw 0 0 5cqw;
   }
   .token-card:only-child .page-actions {
     width: 41cqw;
