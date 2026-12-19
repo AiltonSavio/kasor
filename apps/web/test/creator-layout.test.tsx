@@ -239,7 +239,6 @@ it.each([
       draft: { layout: "Default" },
     });
     await click("Edit");
-    await click("Edit page");
     const current = service.current(draft.mint);
     expect(
       (
@@ -270,7 +269,7 @@ it.each([
     warned.mockRestore();
     expect(stale).toMatchObject({ level: "warn", page: first.id, action: "publish" });
     expect(stale.stored).toBeGreaterThan(stale.sent);
-    await click("Done");
+    await click("Preview");
     expect(refusal()).toContain("This design changed");
     expect(reads.filter((p) => p.includes("publishedBy")).length).toBeGreaterThanOrEqual(2);
   } finally {

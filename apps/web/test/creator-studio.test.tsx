@@ -70,8 +70,7 @@ it("exposes the editable fields, shows one device, and keeps one main action", a
     expect(host.querySelector(".studio-heading")?.textContent).not.toContain("You can publish");
     expect(host.querySelector<HTMLButtonElement>("button.primary")?.disabled).toBe(false);
     expect(host.querySelector(".creator-tools")?.textContent).not.toContain("Sign each change");
-    await act(async () => host.querySelector<HTMLButtonElement>(".sheet-toggle")?.click());
-    expect(host.querySelector(".studio-heading")?.textContent).toBe("Edit pageDraftDone");
+    expect(host.querySelector(".studio-heading")?.textContent).toBe("Edit pageBonk pageDraft");
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -127,7 +126,7 @@ it("groups the recorded catalogue and lets every Pack be ticked, asking nothing 
   const root = createRoot(host);
   const packs = home.packs as Pack[];
   try {
-    await act(async () => root.render(<Editor mint="mint" approved packs={packs} sheet fixture />));
+    await act(async () => root.render(<Editor mint="mint" approved packs={packs} tab="Packs" fixture />));
     const groups = [...host.querySelectorAll(".studio-packs fieldset")];
     expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual([
       ...new Set(packs.map((p) => p.category.label)),
@@ -144,8 +143,6 @@ it("groups the recorded catalogue and lets every Pack be ticked, asking nothing 
     }
     expect(host.querySelector("#studio-inputs + .creator-tools button.primary")).toBeTruthy();
     const bulk = host.querySelector<HTMLButtonElement>(".studio-offer-heading button");
-    expect(bulk?.textContent).toBe("Select all");
-    await act(async () => bulk?.click());
     expect(host.querySelectorAll(".studio-packs :checked")).toHaveLength(packs.length);
     expect(bulk?.textContent).toBe("Clear");
     await act(async () => bulk?.click());
