@@ -259,6 +259,7 @@ export function openAppCheckout(ports: AppPorts) {
         const sent = await submitIssued(
           wallet,
           quote.transaction,
+          { clock, expires: quote.expires },
           current,
           (signed) => {
             sending = true;
