@@ -279,7 +279,7 @@ refresh: a link with a new query string gets a new preview.
 A Player whose USDC is short of a Pack's price still sees **Rip · $25** (Ailton, 2026-12-02: the button always says Rip), with
 "$12.80 USDC · any token you hold pays the rest" under it; Rip then opens the sheet (the gap as one figure, the tokens as picker rows with CoinGecko's picture of each, then the quote as a receipt). Under the quote's three rows a Pack's sheet says "Two approvals: the swap, then the Pack.", and "Extra USDC from the swap stays in your wallet." only when the swap returns extra, an exact-in sale (Ailton, 2026-12-18); fees, slippage and what follows Reveal are on the Risks page (`src/lib/termsText.ts`). On devnet the button says
 "Need $X more" as before: devnet USDC has no market. The token page's Rip follows the same rule (`ripAction`), and also says
-"Need $X more" on mainnet for a USDC destination, where there is no token to pay with. A short Rip opens no checkout. The sheet (`components/TokenPaySheet.tsx`) reads the verdicts above in
+"Need $X more" on mainnet for a USDC destination, where there is no token to pay with. A short Rip opens no checkout. The sheet (`components/TokenPaySheet.tsx`, its words, token list and steps in `components/tokenPay/`) reads the verdicts above in
 the browser language's currency (`playerCurrency`), lists the tokens with "can pay" first and quotes a pick through Jupiter's
 free Swap API (`lite-api.jup.ag/swap/v1`, no key, called from the browser; `src/lib/tokenSwap.ts`):
 

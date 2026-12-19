@@ -55,7 +55,7 @@ it("writes the credit in words only through CoinGeckoWords, beside a price no lo
   expect(using.sort()).toEqual([
     "components/OwnedScreen.tsx",
     "components/SiteFooter.tsx",
-    "components/TokenPaySheet.tsx",
+    "components/tokenPay/SheetBody.tsx",
   ]);
   const spelling = sources
     .filter(([, text]) => /(Price data|prices) by CoinGecko/.test(text))
