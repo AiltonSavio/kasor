@@ -41,6 +41,7 @@ import { PageVisit } from "./CommunityPage";
 import { choiceName, PackOffer, Pouch, SelectedOdds } from "./layouts/parts";
 import { MintHeader, MintLogo, TokenUnavailable } from "./MintHeader";
 import { PackScreen } from "./PackScreen";
+import { RowRip } from "./RowRip";
 import { RecoveryBlock } from "./ShelfRecovery";
 import { useTokenCheckout } from "./useTokenCheckout";
 import "./mint-store.css";
@@ -422,7 +423,7 @@ function TokenShelf(props: ShelfProps) {
     </>
   );
 }
-type LayoutProps = ShelfProps & { filters: ReactNode };
+export type LayoutProps = ShelfProps & { filters: ReactNode };
 function DefaultLayout({
   shelf: { shown, index, pack },
   choose,
@@ -458,38 +459,6 @@ function DefaultLayout({
       </div>
       <WhatsInside pack={pack} />
     </>
-  );
-}
-
-function RowRip({ item, props }: { item: Pack; props: LayoutProps }) {
-  const { shelf, rip, actionFor, busy, selectNow } = props;
-  const active = shelf.pack === item;
-  const action = actionFor?.(item.price);
-  const label = action?.label ?? `Rip · ${formatPrice(item.price)}`;
-  return (
-    <div className="row-rip" data-selected-price={active ? item.price : undefined}>
-      {active ? (
-        rip
-      ) : (
-        <Button
-          variant="primary"
-          sweep
-          className="rip"
-          aria-label={`${label} · ${item.name}`}
-          disabled={!selectNow || props.blocked?.(item.code) || busy || (!!action?.note && !action.offer)}
-          onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
-            const tile = event.currentTarget.closest<HTMLElement>("[data-choice]");
-            if (!selectNow?.(item.code) || tile?.dataset.choice !== item.code) return;
-            // Only the freshly selected checkout can authorize the press at this price.
-            tile
-              .querySelector<HTMLButtonElement>(`[data-selected-price="${item.price}"] button.rip`)
-              ?.click();
-          }}
-        >
-          {label}
-        </Button>
-      )}
-    </div>
   );
 }
 
