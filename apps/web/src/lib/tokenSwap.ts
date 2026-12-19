@@ -17,7 +17,7 @@ export const SWAP_RULES = {
    * (Jupiter's price limit, or out of compute) crossed SOL to USDC in one of its thin pools, which paid 2 to 16% under
    * the quote; every other route stayed within 0.2% over ten seconds. Leaving it out cost Fartcoin 0.003%.
    */
-  avoidDexes: "Raydium CLMM",
+  excludeDexes: "Raydium CLMM",
   /**
    * The most a swap may spend past the estimate made at CoinGecko's price. Jupiter's impact and the slip limit are
    * measured from the pool's price at the quote, so a pool pushed down just before it would pass both.
@@ -125,24 +125,33 @@ type SwapInput = {
 };
 
 /**
- * A swap of the token into at least the gap in USDC, on a route that avoids `SWAP_RULES.avoidDexes`. Where that route
- * is missing or refused (a token whose deep pool is there), every route is asked, under the same rules.
+ * A swap of the token into at least the gap in USDC, on a route without `SWAP_RULES.excludeDexes`. Where that route is
+ * missing or refused (a token whose deep pool is there), every route is asked under the same rules; if that is refused
+ * too, the first route's reason is the one said.
  */
 export async function quoteSwap(input: SwapInput, get: JupiterGet = jupiterGet): Promise<SwapQuote> {
   try {
-    return await quoteRoute(input, get, true);
-  } catch (error) {
-    if (!(error instanceof SwapRefused) || error instanceof SwapBusy) throw error;
-    return quoteRoute(input, get, false);
+    return await quoteRoute(input, get, SWAP_RULES.excludeDexes);
+  } catch (first) {
+    if (!(first instanceof SwapRefused) || first instanceof SwapBusy) throw first;
+    try {
+      return await quoteRoute(input, get, undefined);
+    } catch (error) {
+      throw error instanceof SwapRefused ? first : error;
+    }
   }
 }
 
-async function quoteRoute(input: SwapInput, get: JupiterGet, avoid: boolean): Promise<SwapQuote> {
+async function quoteRoute(
+  input: SwapInput,
+  get: JupiterGet,
+  excludeDexes: string | undefined,
+): Promise<SwapQuote> {
   const ask = (mode: SwapQuote["mode"], amount: bigint) =>
     get(
       `${JUPITER_SWAP}/quote?inputMint=${input.inputMint}&outputMint=${USDC}&amount=${amount}` +
         `&swapMode=${mode}&slippageBps=${SWAP_RULES.slippageBps}` +
-        (avoid ? `&excludeDexes=${encodeURIComponent(SWAP_RULES.avoidDexes)}` : "") +
+        (excludeDexes ? `&excludeDexes=${encodeURIComponent(excludeDexes)}` : "") +
         (input.maxAccounts ? `&maxAccounts=${input.maxAccounts}` : ""),
     );
   const accept = (mode: SwapQuote["mode"], q: RawQuote): SwapQuote => {

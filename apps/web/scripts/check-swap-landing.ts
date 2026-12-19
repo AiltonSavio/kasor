@@ -1,13 +1,13 @@
 // Mainnet, read-only: does a token payment's swap land, and if not, why. For a public holder of each token it quotes
 // the gap the way the press does (`quoteSwap`), builds the swap with Jupiter, and runs it on the chain unsigned at
 // several delays after the quote, twice each time: as built (1% price limit), and with a wide limit, which shows how far
-// the price it ran at was from the quote. Nothing is signed or sent. `EVERY_ROUTE=1` quotes as `main` did before
-// Raydium CLMM was left out.
+// the price it ran at was from the quote. Nothing is signed or sent. `EVERY_ROUTE=1` asks every route, Raydium CLMM
+// included, as the payment did before it was left out.
 //   [MAINNET_RPC_URL=<a mainnet RPC>] [RUNS=5] [DELAYS=0,4,10] [ONLY=two] [EVERY_ROUTE=1] NEXT_PUBLIC_NETWORK=mainnet \
 //     pnpm exec tsx scripts/check-swap-landing.ts
 import { address, getCompiledTransactionMessageDecoder, getTransactionDecoder } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
-import { jupiterGet, quoteSwap, type SwapQuote, swapTransaction } from "../src/lib/tokenSwap";
+import { JUPITER_SWAP, jupiterGet, quoteSwap, type SwapQuote, swapTransaction } from "../src/lib/tokenSwap";
 
 const RPC = process.env.MAINNET_RPC_URL ?? "https://api.mainnet-beta.solana.com";
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -118,7 +118,7 @@ for (const [name, mint, holder] of HOLDERS) {
   for (let run = 1; run <= RUNS; run++) {
     // The CoinGecko estimate the sheet would pass: here the reverse quote's amount, which is close enough.
     const reverse = await fetch(
-      `https://lite-api.jup.ag/swap/v1/quote?inputMint=${USDC}&outputMint=${mint}&amount=${SHORT}&swapMode=ExactIn&slippageBps=100`,
+      `${JUPITER_SWAP}/quote?inputMint=${USDC}&outputMint=${mint}&amount=${SHORT}&swapMode=ExactIn&slippageBps=100`,
     ).then((r) => r.json() as Promise<{ outAmount: string }>);
     const quote = await quoteSwap(
       { inputMint: mint, spendable: held, short: SHORT, estimate: BigInt(reverse.outAmount) },
@@ -136,7 +136,7 @@ for (const [name, mint, holder] of HOLDERS) {
     ]);
     const route = raw.routePlan.map((s) => `${s.swapInfo.label}(${s.swapInfo.ammKey.slice(0, 4)})`).join(">");
     console.log(
-      `  run ${run}: ${quote.mode} via ${route}, quoted ${raw.inAmount} in -> ${raw.outAmount} out, limit ${narrow.transaction.length}B CU ${unitLimit(narrow.transaction)}`,
+      `  run ${run}: ${quote.mode} via ${route}, quoted ${raw.inAmount} in -> ${raw.outAmount} out, ${narrow.transaction.length} bytes, compute limit ${unitLimit(narrow.transaction)}`,
     );
     for (const delay of DELAYS) {
       const wait = quotedAt + delay * 1000 - Date.now();

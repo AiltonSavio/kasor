@@ -312,7 +312,8 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
           const [paid] = asked;
           if (asked.length !== 1 || !paid)
             throw new Stopped(after, `The wallet was asked ${asked.length} times, not once.`);
-          if (paid.error && ++refused === 1) {
+          if (paid.error) refused++;
+          if (paid.error && refused === 1) {
             say(
               "skip",
               after,
@@ -341,7 +342,8 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
         const least = pressed.swap.receiveMin ?? 0n;
         const run = await wallet.simulate(pressed.swap.transaction);
         wallet.asked();
-        if (run.error && ++refused === 1) {
+        if (run.error) refused++;
+        if (run.error && refused === 1) {
           // A swap the market moved past fails on the chain and the buyer keeps her tokens and presses again. One
           // such refusal is the market, and is said; a second in the same run is a fault.
           say("skip", after, `the swap was refused on the chain, so it is pressed again: ${failure(run)}`);

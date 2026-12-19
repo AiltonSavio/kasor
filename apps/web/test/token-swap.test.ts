@@ -125,6 +125,22 @@ describe("quoteSwap: a swap into USDC that covers the gap", () => {
     },
   );
 
+  it.each([
+    [
+      "finds nothing",
+      [
+        { status: 400, body: noRoute },
+        { status: 400, body: noRoute },
+      ],
+    ],
+    ["is turned away", [{ status: 429, body: {} }]],
+  ])("keeps the reason of the route without Raydium CLMM when every route %s", async (_, after) => {
+    const jup = jupiter({ status: 200, body: solExactOut }, ...after);
+    await expect(
+      quoteSwap({ inputMint: SOL, spendable: 170_000_000n, short: GAP, estimate: 169_000_000n }, jup.get),
+    ).rejects.toThrow(new SwapShort(170_568_341n));
+  });
+
   it.each([{ inAmount: "1" }, { otherAmountThreshold: "bad" }, { otherAmountThreshold: "1" }])(
     "rejects a mismatched exact-in fallback %o",
     async (change) => {
