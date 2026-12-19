@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { fitSwap, SWAP_ROUTE_CAPS, SwapTooLarge } from "../src/lib/swapFit";
-import { SwapBusy, type SwapQuote, SwapRefused } from "../src/lib/tokenSwap";
+import { NO_ROUTE, SwapBusy, type SwapQuote, SwapRefused } from "../src/lib/tokenSwap";
 import { TransactionTooLarge } from "../src/lib/txs";
 
 describe("fitSwap: a route small enough to send with the Repay in one transaction", () => {
@@ -37,16 +37,14 @@ describe("fitSwap: a route small enough to send with the Repay in one transactio
 
   it("passes on why the token can't be quoted at all", async () => {
     const quote = async () => {
-      throw new SwapRefused("No swap route can sell it for USDC right now.");
+      throw new SwapRefused(NO_ROUTE);
     };
-    await expect(fitSwap("the Repay", { quote, build: async () => bytes })).rejects.toThrow(
-      "No swap route can sell it for USDC right now.",
-    );
+    await expect(fitSwap("the Repay", { quote, build: async () => bytes })).rejects.toThrow(NO_ROUTE);
   });
 
   it("after a route too large, a narrower one with no route at all reads as too large", async () => {
     const quote = vi.fn(async (cap: number) => {
-      if (cap < 40) throw new SwapRefused("No swap route can sell it for USDC right now.");
+      if (cap < 40) throw new SwapRefused(NO_ROUTE);
       return quoteAt(cap);
     });
     const build = async () => {
