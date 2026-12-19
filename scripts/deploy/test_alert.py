@@ -72,6 +72,22 @@ class Alert(unittest.TestCase):
         for words in ("kasor.app:", "written off", "purchase: p1", "wallet: AnaWallet", "signature: pay1"):
             self.assertIn(words, self.sent[1])
 
+    def test_a_refund_that_is_not_proven_and_one_that_never_came_are_each_sent_once(self):
+        unproven = {"level": "error", "msg": "purchase-alert", "event": "refund-unproven", "purchase": "p1",
+                    "signature": "pay1", "refund": "ref1", "why": "the buyer signed it"}
+        missing = {"level": "error", "msg": "purchase-alert", "event": "refund-missing", "purchase": "p2",
+                   "signature": "pay2"}
+        found = {"level": "error", "msg": "purchase-alert", "event": "refund-found", "purchase": "p3",
+                 "signature": "pay3", "refund": "ref3"}
+        self.feed([origin(unproven), origin(unproven), origin(missing), origin(missing), origin(found), origin(found)])
+        self.assertEqual(len(self.sent), 3)
+        for words in ("kasor.app:", "report only", "purchase: p3", "refund: ref3"):
+            self.assertIn(words, self.sent[2])
+        for words in ("kasor.app:", "does not prove", "purchase: p1", "refund: ref1", "why: the buyer signed it"):
+            self.assertIn(words, self.sent[0])
+        for words in ("kasor.app:", "a day after it was due", "purchase: p2", "signature: pay2"):
+            self.assertIn(words, self.sent[1])
+
     def test_other_purchase_alerts_are_not_sent(self):
         self.feed([origin({"level": "error", "msg": "purchase-alert", "event": "lane-late", "lane": "open"})])
         self.assertEqual(self.sent, [])

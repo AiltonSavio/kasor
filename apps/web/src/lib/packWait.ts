@@ -6,6 +6,8 @@
  */
 export const OPEN_WINDOW_MS = 2 * 60 * 60_000;
 export const REFUND_BY_MS = (3 * 60 + 10) * 60_000;
+/** The earliest a refund can have been paid: the first hourly run after 2 h 10 min. */
+export const REFUND_FROM_MS = (2 * 60 + 10) * 60_000;
 
 /**
  * `not-covered`: the machine had no Card for it; the server asks again until `tryUntil`. `not-opened`: its two hours

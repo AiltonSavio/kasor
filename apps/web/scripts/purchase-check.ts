@@ -13,6 +13,7 @@
 import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import { resolve } from "node:path";
+import { heldCards } from "./purchase-check/heldCard";
 import { alertLine, failed, type PathReport, printed } from "./purchase-check/report";
 import { networkOf, openSite } from "./purchase-check/site";
 
@@ -56,15 +57,12 @@ async function main(): Promise<number> {
   const options = { waitMs: Number(flag("wait") ?? 2) * 1000, presses: Number(flag("presses") ?? 2) };
 
   console.log(`Purchase check of ${base} (${network}), ${all.length} paths from ${file}\n`);
-  let card: ReturnType<typeof findCard> | undefined;
-  const held = () => {
-    card ??= findCard(site);
-    return card;
-  };
+  // Found once and shared by the sale paths; a Card that moves during the run is replaced past it.
+  const cards = heldCards((moved) => findCard(site, moved));
   const reports: PathReport[] = [];
   for (const c of all) {
     if (c.kind === "sheet") reports.push(await sheetPath(c));
-    else reports.push(await (c.kind === "pay" ? payPath(site, c, options) : sellPath(site, c, held)));
+    else reports.push(await (c.kind === "pay" ? payPath(site, c, options) : sellPath(site, c, cards)));
   }
   if (process.env.PURCHASE_CHECK_FORCE_FAIL === "1")
     reports.push({
