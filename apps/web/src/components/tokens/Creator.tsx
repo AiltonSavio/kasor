@@ -13,6 +13,7 @@ import {
   localDrafts,
   type PageList,
   publishedAccess,
+  publishedListRead,
   type SavedPage,
   type signedAction,
   useCreatorLists,
@@ -31,6 +32,7 @@ import { Skeleton, SkLine } from "../Skeletons";
 import { ToastOf, useToast } from "../Toasts";
 import { useWallet } from "../WalletContext";
 import { TokenMark } from "./CreatorEntryView";
+import { UnpayableBadge } from "./UnpayableBadge";
 
 export function useCreator() {
   const { wallet, openConnect } = useWallet();
@@ -359,16 +361,16 @@ function TokenCard({
   busy: boolean;
   act: (row: SavedPage, publish: boolean) => void;
 }) {
-  const { mint, owned, live, stats } = page;
+  const { mint, owned, live, stats, unpayable } = page;
   const href = mintPath(mint);
   const { data } = useQuery(appearanceRead(mint));
-  const label = data?.name || data?.symbol || shortAddress(mint);
+  const label = tokenLabel(mint, data);
   const draft = page.published?.draft ?? owned?.draft;
   const { data: packs } = useQuery({ ...packListRead(), enabled: !!draft && !fixture });
   const pack = packs && draft && pagePacks(packs, draft)[0];
   const seal = tokenSeal(data, draft);
   return (
-    <li className="token-card" data-live={live}>
+    <li className="token-card" data-live={live} data-unpayable={(live && !!unpayable) || undefined}>
       <div className="token-card-info">
         <div className="token-card-head">
           <TokenMark token={{ ...data, name: label }} />
@@ -407,6 +409,7 @@ function TokenCard({
       >
         {pack && <PackArt pack={pack} accent={accentFor(pack.price)} {...seal} />}
       </div>
+      {live && unpayable && <UnpayableBadge token={label} unpayable={unpayable} />}
       <div className="page-actions">
         {live && <CopyButton text={origin + href} label="Copy link" />}
         <Button size="compact" disabled={busy || (!owned && !live)} onClick={() => act(page, false)}>
@@ -421,6 +424,10 @@ function TokenCard({
     </li>
   );
 }
+
+/** How a token is named on the owner's screens: its name, else its symbol, else its shortened mint. */
+const tokenLabel = (mint: string, token?: { name?: string; symbol?: string }) =>
+  token?.name || token?.symbol || shortAddress(mint);
 
 function Share({ mint }: { mint: string }) {
   const href = window.location.origin + mintPath(mint);
@@ -467,6 +474,12 @@ export function Creator({
         ? "Check the links."
         : undefined;
   const local = saved?.id.startsWith("local-");
+  const { data: listed } = useQuery({
+    ...publishedListRead(wallet?.address ?? ""),
+    enabled: !!wallet && !!saved?.live && !fixture,
+  });
+  const unpayable = saved?.live ? listed?.pages.find((p) => p.id === saved.id)?.unpayable : undefined;
+  const { data: token } = useQuery({ ...appearanceRead(draft.mint), enabled: !!unpayable });
   function save(action: string) {
     if (!wallet) return;
     if (!approved) return;
@@ -489,6 +502,7 @@ export function Creator({
         {children}
         {saved?.live && (
           <>
+            {unpayable && <UnpayableBadge token={tokenLabel(draft.mint, token)} unpayable={unpayable} />}
             <Share mint={draft.mint} />
             <Button size="small" disabled={busy || !approved} onClick={() => save("unpublish")}>
               Unpublish · reset to automatic

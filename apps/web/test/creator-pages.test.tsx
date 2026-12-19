@@ -3,13 +3,50 @@ import { expect, it, vi } from "vitest";
 import { metadata } from "@/app/token-pack/pages/layout";
 import { MyPages } from "@/components/tokens/Creator";
 import { newDataClient } from "@/lib/data/client";
-import { pageListKey } from "@/lib/data/community";
+import { pageListKey, publishedListKey } from "@/lib/data/community";
+import { unpayableWords } from "@/lib/tokenPack/unpayable";
 import { withData } from "./helpers/dataRoot";
 
 vi.mock("@/components/WalletContext", () => ({ useWallet: () => ({ wallet: { address: "ben" } }) }));
 it("names the owner screen and its action in page metadata", () => {
   expect(metadata.title).toBe("Your communities | Kasor");
   expect(metadata.description).toContain("Set up a token community");
+});
+
+it("says since when holders can't pay with the token, the cheapest Pack's price and why", () => {
+  const since = Date.UTC(2026, 11, 18, 19, 7);
+  expect(unpayableWords("Bonk", { since, price: 25, reason: "No swap route to USDC now." }, "UTC")).toBe(
+    "Holders can't pay for the $25 Pack with Bonk since Dec 18, 19:07. No swap route to USDC now. More USDC liquidity for it brings it back.",
+  );
+  expect(unpayableWords("BRS", { since, price: 12.5, reason: "Why." }, "America/Sao_Paulo")).toMatch(
+    /^Holders can't pay for the \$12\.50 Pack with BRS since Dec 18, 16:07\./,
+  );
+});
+
+it("badges the Pack of a published token that cannot pay, greys it, and keeps why behind the badge's info", () => {
+  const client = newDataClient();
+  const live = (unpayable?: object) => ({
+    id: "a",
+    mint: "mint",
+    title: "Old title",
+    live: true,
+    stats: { visits: 15, buyers: 7, packs: 12, volume: "25000000", earned: "250000" },
+    ...(unpayable && { unpayable }),
+  });
+  const show = () => renderToStaticMarkup(withData(<MyPages open={() => {}} />, client));
+  client.setQueryData(publishedListKey("ben"), { pages: [live()] });
+  expect(show()).not.toContain("can&#x27;t pay");
+  expect(show()).not.toContain("data-unpayable");
+  const unpayable = { since: Date.UTC(2026, 11, 18, 19, 7), price: 25, reason: "No swap route to USDC now." };
+  client.setQueryData(publishedListKey("ben"), { pages: [live(unpayable)] });
+  const html = show();
+  expect(html).toMatch(/<li class="token-card" data-live="true" data-unpayable="true">/);
+  expect(html).toMatch(
+    /class="unpayable-badge">.*Can&#x27;t pay with mint…mint<.*aria-label="More about why holders can&#x27;t pay with mint…mint".*Holders can&#x27;t pay for the \$25 Pack with mint…mint since Dec 18, \d\d:\d\d\. No swap route to USDC now\./,
+  );
+  expect(html.indexOf("unpayable-badge")).toBeLessThan(html.indexOf("page-actions"));
+  client.setQueryData(pageListKey("ben"), { pages: [{ ...live(), stats: undefined }] });
+  expect(show()).toContain("Can&#x27;t pay with mint…mint");
 });
 
 it("shows the published link, edit for both and publish only for a draft", () => {

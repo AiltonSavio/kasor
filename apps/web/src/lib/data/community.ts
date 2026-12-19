@@ -1,7 +1,7 @@
 import { type QueryClient, queryOptions, skipToken, useQuery } from "@tanstack/react-query";
 import { toBase64 } from "../base64";
 import { NETWORK } from "../config";
-import type { Owned, Published, Totals } from "../tokenPack/community";
+import type { Owned, Published, Totals, Unpayable } from "../tokenPack/community";
 import { pageApi, type Source } from "../tokenPack/community";
 import type { AccessRefusal, SquadsProof } from "../tokenPack/control";
 import type { AppWallet } from "../wallet/types";
@@ -60,6 +60,8 @@ export type SavedPage = {
   stats?: Pick<Totals, "visits" | "packs" | "buyers" | "volume" | "earned">;
   owned?: Owned;
   published?: Published;
+  /** Set while the published page's token cannot pay for its cheapest Pack. */
+  unpayable?: Unpayable;
 };
 /**
  * `paid` is what Kasor has paid this wallet of its share so far, and `owed` what it still owes, both in USDC base units
@@ -98,15 +100,10 @@ export function usePageList(address: string | undefined) {
   return useQuery<PageList>({ queryKey: pageListKey(address ?? ""), queryFn: skipToken, gcTime: Infinity })
     .data?.pages;
 }
-/**
- * A wallet's pages as far as it has proved it holds them. The published ones, with what Kasor has paid and owes, are
- * read without a signature. Drafts are private: `showDrafts` signs for them, and nothing here signs on its own.
- */
-export function useCreatorLists(wallet: AppWallet | undefined, fixture: boolean) {
-  const address = wallet?.address ?? "";
-  const published = useQuery({
+/** A wallet's published pages, what Kasor paid and owes it: public, so read without a signature. */
+export function publishedListRead(address: string) {
+  return queryOptions({
     queryKey: publishedListKey(address),
-    enabled: !!wallet && !fixture,
     queryFn: async ({ signal }): Promise<PageList> => {
       const response = await fetch(`${pageApi}?publishedBy=${encodeURIComponent(address)}`, {
         signal,
@@ -120,13 +117,29 @@ export function useCreatorLists(wallet: AppWallet | undefined, fixture: boolean)
     staleTime: 0,
     retry: false,
   });
+}
+/**
+ * A wallet's pages as far as it has proved it holds them. The published ones, with what Kasor has paid and owes, are
+ * read without a signature. Drafts are private: `showDrafts` signs for them, and nothing here signs on its own.
+ */
+export function useCreatorLists(wallet: AppWallet | undefined, fixture: boolean) {
+  const address = wallet?.address ?? "";
+  const published = useQuery({ ...publishedListRead(address), enabled: !!wallet && !fixture });
   const signed = useQuery({ ...signedList(wallet), enabled: false });
   const held = signed.data?.pages;
   const live = published.data?.pages ?? [];
   const pages =
     held?.map((row) => {
       const current = live.find((p) => p.id === row.id);
-      return current ? { ...row, live: true, stats: current.stats, published: current.published } : row;
+      return current
+        ? {
+            ...row,
+            live: true,
+            stats: current.stats,
+            published: current.published,
+            unpayable: current.unpayable,
+          }
+        : row;
     }) ?? live;
   return {
     pages,

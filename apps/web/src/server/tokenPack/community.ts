@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { isAddress } from "@solana/kit";
 import type { Network } from "@/lib/config";
 import type { ClaimedPage } from "@/lib/tokenPack/claimed";
-import type { Draft, Published } from "@/lib/tokenPack/community";
+import type { Draft, Published, Unpayable } from "@/lib/tokenPack/community";
 import { actionsOff } from "@/lib/tokenPack/community";
 import type { AccessRefusal } from "@/lib/tokenPack/control";
 import { type CheckoutDeps, pageCheckout } from "../checkout/session";
@@ -28,6 +28,8 @@ type Deps = Pick<CheckoutDeps, "store" | "now"> & {
   delivered: Delivery;
   /** An owner's whole share by the operator's record (ADR 0018), in USDC base units: what payouts are made from. */
   earnedBy: (owner: string) => Promise<bigint>;
+  /** Since when a published page's token cannot pay for its cheapest Pack; undefined while it can, or unchecked. */
+  unpayable?: (mint: string) => Unpayable | undefined;
 };
 type Page = { id: string; owner: string; mint: string; revision: number; draft: string; live: string | null };
 const reply = (body: unknown, status = 200) =>
@@ -211,6 +213,7 @@ export function openCommunity(deps: Deps) {
           if (!page || disabled(row)) return [];
           if (page.draft.actions) page.draft.actions = actionsOff;
           const { visits, buyers, packs, volume, earned } = totals(row);
+          const unpayable = deps.unpayable?.(page.draft.mint);
           return [
             {
               id: page.id,
@@ -219,6 +222,7 @@ export function openCommunity(deps: Deps) {
               live: true,
               published: page,
               stats: { visits, buyers, packs, volume, earned },
+              ...(unpayable && { unpayable }),
             },
           ];
         });
@@ -545,6 +549,16 @@ export function openCommunity(deps: Deps) {
       );
     }
   }
+  /** Every page Players see now: its token and its Packs. */
+  const livePages = () =>
+    (
+      db
+        .prepare("SELECT * FROM pages WHERE network=? AND live IS NOT NULL ORDER BY rowid")
+        .all(network) as Page[]
+    ).flatMap((row) => {
+      const page = !disabled(row) && livePage(row);
+      return page ? [{ id: page.id, mint: page.draft.mint, packs: page.draft.packs }] : [];
+    });
   /** Every page of this network, for the operator: a page switched off is listed as it stands, not as live. */
   const pages = () =>
     (db.prepare("SELECT * FROM pages WHERE network=? ORDER BY rowid DESC").all(network) as Page[]).map(
@@ -553,5 +567,5 @@ export function openCommunity(deps: Deps) {
         return { id: row.id, owner: row.owner, mint: row.mint, title: draft.title, live: !!livePage(row) };
       },
     );
-  return { handle, published, current, owedOwner, pages, close: () => db.close() };
+  return { handle, published, current, owedOwner, pages, livePages, close: () => db.close() };
 }

@@ -618,6 +618,28 @@ it("lists only live snapshots and the five public totals by wallet without signi
   expect(await (await read(address(ben))).json()).toEqual({ pages: [], paid: "0", owed: "0" });
 });
 
+it("tells the owner, in their published list, since when their token cannot pay for its cheapest Pack", async () => {
+  // Ben's Frogs page sells the $25 and $50 Packs. Since 19:07 no swap route sells $25 of Frogs for USDC.
+  const { service, act, unpayable, blocked } = fixture();
+  const { id } = await (
+    await act({ action: "publish", draft: { ...draft, packs: ["pokemon_50", "pokemon_25"] } })
+  ).json();
+  await act({ action: "save", draft: { ...draft, mint: address(ben), title: "Draft only" } });
+  expect(service.livePages()).toEqual([{ id, mint: draft.mint, packs: ["pokemon_50", "pokemon_25"] }]);
+  const read = async () =>
+    (
+      await (
+        await service.handle(new Request(`https://kasor.test/api/checkout/pages?publishedBy=${address(ben)}`))
+      ).json()
+    ).pages[0];
+  expect((await read()).unpayable).toBeUndefined();
+  const since = Date.UTC(2026, 11, 18, 19, 7);
+  unpayable.set(draft.mint, { since, price: 25, reason: "No swap route to USDC now." });
+  expect((await read()).unpayable).toEqual({ since, price: 25, reason: "No swap route to USDC now." });
+  blocked.add(id);
+  expect(service.livePages()).toEqual([]);
+});
+
 it("tells an owner what Kasor still owes them: their share by the operator's record, less what Kasor has paid", async () => {
   // Ben earned $0.125 on each of three rips from his page and was paid for one.
   const { service, store, earned } = fixture();

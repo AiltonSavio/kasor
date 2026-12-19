@@ -42,6 +42,8 @@ function fixture(
   const earned = new Map<string, bigint>();
   /** Pages, owners and mints the operator switched off. */
   const blocked = new Set<string>();
+  /** Tokens the payability check found cannot pay, by mint. */
+  const unpayable = new Map<string, import("@/lib/tokenPack/community").Unpayable>();
   const file = join(dir, crypto.randomUUID());
   const service = openCommunity({
     lending,
@@ -55,6 +57,7 @@ function fixture(
     delivered: (id) =>
       delivered.has(id) ? { price: 25000000n, createdAt: reserved.get(id) ?? now } : undefined,
     earnedBy: async (owner) => earned.get(owner) ?? 0n,
+    unpayable: (mint) => unpayable.get(mint),
   });
   const post = async (body: unknown, origin?: string) =>
     service.handle(
@@ -91,6 +94,7 @@ function fixture(
     reserved,
     earned,
     blocked,
+    unpayable,
   };
 }
 
