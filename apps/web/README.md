@@ -455,7 +455,11 @@ pnpm --filter @kasor/web purchase-check --site http://localhost:3111  # a branch
   bought the Card, so the sale is built with the server's own builder (`saleIssuer`) from the site's Buyback Price;
   a sale and its swap that do not fit one transaction need Kasor's sale table, given as `SALE_LOOKUP_TABLE`.
 - The Card it sells is someone's: the first held Card of a Collector Crypt machine near $25 whose Buyback Price is
-  $60 or less. Nothing is offered to its holder and nothing is signed.
+  $60 or less, its holder read from the Card's own account on the chain. Nothing is offered to its holder and
+  nothing is signed. Its holder can sell or move it at any moment: a Card that has left its holder when a sale path
+  starts, or by the time its sale was refused, is set aside and the next one is used
+  (`scripts/purchase-check/heldCard.ts`). Two such Cards in one path leave it not run (`SKIP`), never failed. A
+  refusal while the holder still has the Card fails as before.
 - A Pack payment reserves a Pack for the wallet. Every run cancels what it reserved and reads the Purchase back as
   cancelled and unpaid. A path that pays also leaves one public checkout session, which reads abandoned after 30
   minutes.
