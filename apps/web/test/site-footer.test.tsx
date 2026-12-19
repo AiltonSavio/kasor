@@ -6,7 +6,6 @@ import { createRoot } from "./helpers/dataRoot";
 vi.mock("../src/lib/operator", () => ({
   TERMS_AVAILABLE_NOW: {
     network: "devnet",
-    operatorName: "Operator",
     operatorEmail: "hello@example.com",
     approved: false,
   },

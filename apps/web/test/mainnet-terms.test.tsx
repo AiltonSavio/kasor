@@ -7,7 +7,6 @@ import { createRoot, withData } from "./helpers/dataRoot";
 
 const NAMES = {
   product: "Kasor",
-  operator: "Operator",
   email: "hello@example.com",
   venue: "Phoenix",
 };
@@ -21,7 +20,6 @@ vi.mock("../src/lib/operator", () => ({
   TERMS_NAMES: NAMES,
   TERMS_AVAILABLE_NOW: {
     network: "mainnet",
-    operatorName: "Operator",
     operatorEmail: "hello@example.com",
     approved: true,
   },
