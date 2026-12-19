@@ -281,11 +281,11 @@ const SEAT_WORDS = {
   due: "seat",
   row: "Your seat",
   verb: "take seat",
-  next: "take your seat",
+  afterAdding: "take your seat",
 };
 const WORDS: Record<
   Purpose,
-  { title: string; due: string; row: string; approvals: string; verb: string; next: string }
+  { title: string; due: string; row: string; approvals: string; verb: string; afterAdding: string }
 > = {
   pack: {
     title: "Pay with a token you hold",
@@ -293,7 +293,7 @@ const WORDS: Record<
     row: "Pack",
     approvals: "Two approvals: the swap, then the Pack.",
     verb: "rip",
-    next: "press Rip",
+    afterAdding: "press Rip",
   },
   loan: {
     title: "Pay with a token you hold",
@@ -301,7 +301,7 @@ const WORDS: Record<
     row: "You owe",
     approvals: "One approval: the swap and the Repay go together. If either fails, neither happens.",
     verb: "repay",
-    next: "press Repay",
+    afterAdding: "press Repay",
   },
   seat: {
     ...SEAT_WORDS,
@@ -315,20 +315,20 @@ const WORDS: Record<
 };
 
 /**
- * What still pays once a token's quote refused it: another token in the list, or USDC, with what is left to add.
- * A token page lists its own token alone, so without `others` this names USDC only.
+ * What still pays once a token's quote refused it: another token in the list that can pay, else USDC, with what is
+ * left to add. A token's page lists its own token alone, so there it is always USDC.
  */
-function usdcInstead(report: VerdictsReport, purpose: Purpose, others: boolean) {
+function whatStillPays(report: VerdictsReport, purpose: Purpose, otherTokenPays: boolean) {
   const due = BigInt(report.due);
   const held = BigInt(report.usdcHeld);
-  const next = WORDS[purpose].next;
+  const afterAdding = WORDS[purpose].afterAdding;
   if (held >= due)
     return `The ${formatUsdc(held)} USDC in this wallet pays for it: close this and pay in USDC.`;
   const add = held === 0n ? `${formatShortfall(due)} USDC` : `${formatShortfall(due - held)} more USDC`;
-  if (others) return `Pick another token, or add ${add} and ${next}.`;
+  if (otherTokenPays) return `Pick another token, or add ${add} and ${afterAdding}.`;
   return held === 0n
-    ? `This wallet holds no USDC. Add ${add} to it, then ${next}.`
-    : `Pay in USDC instead: add ${add} to this wallet, then ${next}.`;
+    ? `This wallet holds no USDC. Add ${add} to it, then ${afterAdding}.`
+    : `Pay in USDC instead: add ${add} to this wallet, then ${afterAdding}.`;
 }
 
 /** The lines under a quote's rows: `children` is the status line (the approvals, the step under way or a note). */
@@ -433,7 +433,9 @@ function SheetBody({
       /** The token she pressed on has left the wallet: its refusal has no row to stand beside. */
       const gone = refused && !listed ? refused : undefined;
       const again = refused && listed && swaps ? refused.mint : undefined;
-      const others = state.report.tokens.some((t) => t.mint !== refused?.mint && t.verdict !== "cant-pay");
+      const otherTokenPays = state.report.tokens.some(
+        (t) => t.mint !== refused?.mint && t.verdict !== "cant-pay",
+      );
       return (
         <>
           <Gap report={state.report} purpose={purpose} />
@@ -453,7 +455,7 @@ function SheetBody({
           {refused && swaps ? (
             <>
               <p className="muted confirm-note" role="status">
-                {usdcInstead(state.report, purpose, others)}
+                {whatStillPays(state.report, purpose, otherTokenPays)}
               </p>
               <div className="actions">
                 {again ? <Button onClick={() => onPick(again)}>Try again</Button> : null}

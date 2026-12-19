@@ -123,10 +123,8 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
   it("never says a token can pay once its live quote refused it, and gives the reason in one line", () => {
     for (const name of ["refused", "short", "refused-only", "refused-no-usdc", "refused-covered"]) {
       const html = render(STATES[name] as SheetState);
-      const refused = (STATES[name] as Extract<SheetState, { step: "list" }>).refused?.mint.replace(
-        "-mint",
-        "",
-      );
+      const state = STATES[name] as Extract<SheetState, { step: "list" }>;
+      const refused = state.report.tokens.find((t) => t.mint === state.refused?.mint)?.symbol;
       expect(text(html), name).toMatch(new RegExp(`${refused} Can't pay now `));
       expect(text(html), name).not.toContain(`${refused} Can pay`);
       expect(html.match(/class="tp-reason"/g), name).toHaveLength(name.startsWith("refused-") ? 1 : 2);

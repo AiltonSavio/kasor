@@ -1,4 +1,5 @@
 import { SWAP_FAILED, SWAP_UNKNOWN, type SheetState } from "../../src/lib/tokenPay";
+import { NO_ROUTE } from "../../src/lib/tokenSwap";
 import { ATTRIBUTION, type TokenVerdict, type VerdictsReport } from "../../src/server/tokenVerdicts";
 
 // Ben rips a $25 pack holding 12.80 USDC: 12.20 short. He holds SOL (can pay), TROLL (thin market) and XORA (can't pay).
@@ -88,25 +89,25 @@ export const STATES: Record<string, SheetState> = {
   refused: {
     step: "list",
     report,
-    refused: { mint: "SOL-mint", words: "No swap route to USDC now." },
+    refused: { mint: "SOL-mint", words: NO_ROUTE },
   },
   // Ana on BRS's own page: the sheet lists BRS alone, and its only pool has lost its USDC since the report was read.
   "refused-only": {
     step: "list",
     report: { ...report, tokens: [brs] },
-    refused: { mint: "BRS-mint", words: "No swap route to USDC now." },
+    refused: { mint: "BRS-mint", words: NO_ROUTE },
   },
   // The same, from a wallet that holds no USDC at all.
   "refused-no-usdc": {
     step: "list",
     report: { ...report, usdcHeld: "0", short: "25000000", gap: "$25.00", heldLocal: "$0.00", tokens: [brs] },
-    refused: { mint: "BRS-mint", words: "No swap route to USDC now." },
+    refused: { mint: "BRS-mint", words: NO_ROUTE },
   },
   // She chose BRS over the $30.00 USDC she holds, which pays for the Pack by itself.
   "refused-covered": {
     step: "list",
     report: { ...report, usdcHeld: "30000000", short: "25000000", gap: "$25.00", heldLocal: "$30.00", tokens: [brs] },
-    refused: { mint: "BRS-mint", words: "No swap route to USDC now." },
+    refused: { mint: "BRS-mint", words: NO_ROUTE },
   },
   // The fresh quote at the press spends more SOL than Ben holds now.
   short: {

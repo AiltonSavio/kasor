@@ -130,11 +130,7 @@ describe("quoteSwap: a swap into USDC that covers the gap", () => {
     const jup = jupiter({ status: 200, body: solExactOut });
     await expect(
       quoteSwap({ inputMint: SOL, spendable: 1_000_000_000n, short: GAP, estimate: 150_000_000n }, jup.get),
-    ).rejects.toThrow(
-      new SwapRefused(
-        "Its swap price is more than 10% under CoinGecko's price right now. Nothing was paid. Try again in a few minutes.",
-      ),
-    );
+    ).rejects.toThrow(new SwapRefused("Swaps pay over 10% under CoinGecko's price now."));
   });
 
   it("takes a swap up to 10% over the estimate, and any swap when there is no estimate", async () => {
