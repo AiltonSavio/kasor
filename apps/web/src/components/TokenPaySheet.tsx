@@ -87,8 +87,7 @@ const PHASE_WORDS: Record<Purpose, Record<SwapPhase, string>> = {
 };
 /** A Pack whose swap and payment share one transaction. */
 const SINGLE_WORDS = {
-  approvals:
-    "One approval, on trial in this browser: the swap and the Pack go together. If either fails, neither happens.",
+  approvals: "One approval: the swap and the Pack go together. If either fails, neither happens.",
   preparing: "Preparing the swap and the Pack.",
   approving: "Approve in your wallet: the swap and the Pack go together.",
   confirming: "Swapping and paying for the Pack.",

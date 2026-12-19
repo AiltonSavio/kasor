@@ -111,11 +111,29 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts(list.current);
   }, []);
 
+  // The exit timers go with the provider. Its holders let go after it does, so an exit asked for then never starts.
+  const exits = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      for (const timer of exits.current) clearTimeout(timer);
+      exits.current.clear();
+    };
+  }, []);
+
   const dismiss = useCallback(
     (id: number) => {
       holders.current.delete(id);
+      const toast = list.current.find((t) => t.id === id);
+      if (gone.current || !toast || toast.leaving) return;
       change((l) => leaveToast(l, id));
-      setTimeout(() => change((l) => removeToast(l, id)), TOAST_EXIT_MS);
+      const timer = setTimeout(() => {
+        exits.current.delete(timer);
+        change((l) => removeToast(l, id));
+      }, TOAST_EXIT_MS);
+      exits.current.add(timer);
     },
     [change],
   );

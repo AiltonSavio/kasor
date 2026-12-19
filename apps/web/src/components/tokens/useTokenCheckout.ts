@@ -11,7 +11,6 @@ import { usePackList } from "@/lib/data/packs";
 import { usePurchases } from "@/lib/data/purchases";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { useUsdcBalance } from "@/lib/data/wallet";
-import { oneApprovalOn } from "@/lib/packOneApproval";
 import type { Published, Source } from "@/lib/tokenPack/community";
 import { useRip } from "../RipProvider";
 import { AttemptSheet } from "../TokenPaySheet";
@@ -66,8 +65,6 @@ export function useTokenCheckout({
     () => false,
   );
   const [arrival] = useState(initialId);
-  // Read as the page opens: a press of Rip rewrites the address, and a `one-approval` link with it.
-  const [oneApproval] = useState(() => oneApprovalOn());
   const { id, run, read, session, checkedWallet, requireWallet, swapsLive } = useCheckoutChoices({
     id: arrival,
     offersSale: false,
@@ -146,7 +143,7 @@ export function useTokenCheckout({
         wallet: checkedWallet,
         swaps: swapsLive,
         rip: shelf.pay,
-        oneApproval: swapsLive && oneApproval,
+        oneApproval: swapsLive,
         checkout: {
           onlyMint: shelf.mint,
           outputSymbol: destinationOf(shelf.mint) ? identity?.symbol : undefined,
