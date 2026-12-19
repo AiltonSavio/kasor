@@ -38,6 +38,7 @@ import { VaultStage } from "../VaultStage";
 import { WhatsInside } from "../WhatsInside";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 import { PageVisit } from "./CommunityPage";
+import { choiceName, PackOffer, Pouch, SelectedOdds } from "./layouts/parts";
 import { MintHeader, MintLogo, TokenUnavailable } from "./MintHeader";
 import { PackScreen } from "./PackScreen";
 import { RecoveryBlock } from "./ShelfRecovery";
@@ -357,7 +358,7 @@ export function StudioPage({ token, page, packs }: { token: TokenNames; page: Pu
   );
 }
 
-type ShelfProps = {
+export type ShelfProps = {
   layout: Layout;
   /** A payment of this wallet stops a Rip for this Pack. */
   blocked?: (code: string) => boolean;
@@ -457,63 +458,6 @@ function DefaultLayout({
       </div>
       <WhatsInside pack={pack} />
     </>
-  );
-}
-
-function PackOffer({ pack, rip }: { pack: Pack; rip: ReactNode }) {
-  return (
-    <>
-      <PackFacts pack={pack} sellBack />
-      {rip}
-    </>
-  );
-}
-
-function Pouch({
-  item,
-  seal,
-  active = false,
-  small = false,
-}: {
-  item: Pack;
-  seal: ShelfProps["seal"];
-  active?: boolean;
-  small?: boolean;
-}) {
-  return (
-    <div
-      data-tier={pouchPriceFor(item.price)}
-      className={active ? "layout-art community-face pack-lift" : "layout-art pack-lift"}
-    >
-      <PackArt
-        pack={item}
-        {...seal}
-        accent={accentFor(item.price)}
-        priority={active ? "high" : "low"}
-        sizes={small ? "56px" : "(max-width:800px) 42vw, 190px"}
-      />
-    </div>
-  );
-}
-
-// Use the short franchise name unless two Packs at the same price would look identical.
-function choiceName(item: Pack, shown: Pack[]) {
-  return shown.some(
-    (other) => other !== item && other.category.label === item.category.label && other.price === item.price,
-  )
-    ? item.name
-    : item.category.label;
-}
-
-function SelectedOdds({ pack, shown }: { pack: Pack; shown: Pack[] }) {
-  return (
-    <section className="selected-odds">
-      <h3 aria-live="polite">
-        <span className="visually-hidden">Odds and value</span> · {choiceName(pack, shown)}{" "}
-        {formatPrice(pack.price)}
-      </h3>
-      <WhatsInside pack={pack} />
-    </section>
   );
 }
 
