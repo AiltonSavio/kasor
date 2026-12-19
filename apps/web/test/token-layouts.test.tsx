@@ -155,7 +155,9 @@ it("moves across categories by keyboard and updates the preview when switched of
   vi.spyOn(HTMLIFrameElement.prototype, "contentDocument", "get").mockReturnValue(frame);
   root = createRoot(host);
   await act(async () =>
-    root.render(<Editor mint={mint} approved fixture sheet packs={packs} initial={{ ...page, draft }} />),
+    root.render(
+      <Editor mint={mint} approved fixture tab="Packs" packs={packs} initial={{ ...page, draft }} />,
+    ),
   );
   await act(async () =>
     Array.from(host.querySelectorAll("button"))
@@ -186,7 +188,9 @@ it("moves across categories by keyboard and updates the preview when switched of
 it("drops a Pack on a row in another franchise by touch", async () => {
   root = createRoot(host);
   await act(async () =>
-    root.render(<Editor mint={mint} approved fixture sheet packs={packs} initial={{ ...page, draft }} />),
+    root.render(
+      <Editor mint={mint} approved fixture tab="Packs" packs={packs} initial={{ ...page, draft }} />,
+    ),
   );
   const handles = host.querySelectorAll<HTMLButtonElement>(".studio-grip");
   const grip = handles[0];
@@ -351,7 +355,7 @@ it.each([false, true])(
     };
     await act(async () =>
       root.render(
-        <Editor mint={mint} approved sheet packs={catalogue} initial={{ ...page, draft: previous }} />,
+        <Editor mint={mint} approved tab="Packs" packs={catalogue} initial={{ ...page, draft: previous }} />,
       ),
     );
     const expected = marked ? previous.packs : codes;

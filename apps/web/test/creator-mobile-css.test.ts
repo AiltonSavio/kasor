@@ -22,14 +22,22 @@ it("centres the address in a 44px hit area while keeping a line of space in the 
   expect(rule).toContain("align-items: center;");
   expect(rule).toContain("margin-block: calc((1lh - 44px) / 2);");
 });
-it("gives the sheet a bounded panel in both states and reserves rows for the header, rip control, fields and Publish", () => {
-  expect(sheet).not.toMatch(/\.studio-panel \{[^}]*display: contents/);
-  expect(sheet).toMatch(/\.studio-panel \{[^}]*height: auto;[^}]*padding: 0;/);
-  expect(sheet).toMatch(
-    /\[data-expanded="true"\] \.studio-panel \{[^}]*grid-row: 2 \/ -1;[^}]*grid-template-rows: subgrid;/,
+it("shows one tab at a time on a phone, swapping the site's tab bar for the editor's bar", () => {
+  expect(sheet).toMatch(/:root:has\(\.studio-grid\) \{[^}]*--tab-h: 89px;/);
+  expect(sheet).toMatch(/:root:has\(\.studio-grid\) \.tabbar \{[^}]*display: none;/);
+  const hidden = sheet.split("}").find((rule) => rule.includes("[data-tab="));
+  expect(hidden).toMatch(/\{\s*display: none;\s*$/);
+  for (const rule of [
+    '.studio-grid[data-tab="Preview"] #studio-inputs',
+    '.studio-grid:not([data-tab="Preview"]) .studio-display',
+    '.studio-grid[data-tab="Design"] [data-part="Packs"]',
+    '.studio-grid[data-tab="Packs"] #studio-inputs > :not([data-part="Packs"], .unpayable-badge)',
+  ])
+    expect(hidden).toContain(rule);
+  expect(sheet).toMatch(/\.studio-panel > \.creator-tools \{[^}]*position: fixed;[^}]*bottom: 0;/);
+  expect(studio.split("@media")[0]).toMatch(
+    /\.studio-back,\s*\.studio-grid \.studio-tabs,\s*\.studio-phone-only \{\s*display: none;/,
   );
-  expect(sheet).toMatch(/#studio-inputs \{[^}]*grid-row: 3;[^}]*margin: 12px 0 0;/);
-  expect(sheet).toMatch(/\.studio-panel > \.creator-tools \{[^}]*grid-row: 4;/);
 });
 
 it("keeps the entry's 50px mint field and Paste space above the shared text input rule", () => {
@@ -82,7 +90,7 @@ it("uses the standard primary button height and contains the desktop scroll area
   expect(studio).not.toMatch(/\.creator-tools \.btn.primary \{[^}]*min-height/);
   expect(studio).not.toMatch(/#studio-inputs \{[^}]*margin: -5px;/);
 });
-it("keeps a publish refusal beside the button even if the sheet was closed during signing", () => {
-  expect(studio).toContain('.studio-drawer[data-expanded="false"] .creator-tools:not(:has([role="status"]))');
+it("keeps a publish refusal above Publish on every phone tab", () => {
   expect(studio).toMatch(/\.creator-tools \[role="status"\] \{[^}]*margin: 0;/);
+  expect(sheet).toMatch(/\.creator-tools small,\s*\.creator-tools \[role="status"\] \{[^}]*order: -1;/);
 });
