@@ -192,6 +192,16 @@
     { "name": "toasts", "path": "/dev/screens/toasts", "waitFor": ".toast.plain" },
     { "name": "toasts-sheet", "path": "/dev/screens/toasts-sheet", "waitFor": "dialog[open] .toast.error" },
     {
+      "name": "token-pay-refused",
+      "path": "/dev/screens/token-pay-refused",
+      "waitFor": "dialog[open] .tp-reason"
+    },
+    {
+      "name": "token-pay-refused-only",
+      "path": "/dev/screens/token-pay-refused-only",
+      "waitFor": "dialog[open] .tp-reason"
+    },
+    {
       "name": "busy-buttons",
       "path": "/dev/screens/busy-buttons",
       "waitFor": ".busy-preview .btn-ring"

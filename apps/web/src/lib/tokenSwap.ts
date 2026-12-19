@@ -70,7 +70,7 @@ export class SwapShort extends SwapRefused {
 export const impactWords = (impact: number) =>
   `Selling this much would move its price ${(impact * 100).toFixed(1)}%: too much to pay with.`;
 const UNDER_PRICE = `Its swap price is more than ${SWAP_RULES.maxOverEstimatePct}% under CoinGecko's price right now. Nothing was paid. Try again in a few minutes.`;
-const NO_ROUTE = "No swap route can sell it for USDC right now.";
+const NO_ROUTE = "No swap route to USDC now.";
 const BUSY = "The swap service is busy. Try again in a moment.";
 /** Jupiter turned the request away (its rate limit, or down): that says nothing about a route. */
 const turnedAway = (status: number) => status === 429 || status >= 500;

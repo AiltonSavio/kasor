@@ -459,7 +459,7 @@ it("a quote that spends much more of the token is shown in place and goes to the
 
 it.each([
   ["too little of the token now", () => new SwapShort(600_000_000n), "this swap needs 0.0459"],
-  ["no route", () => new SwapRefused("No swap route can sell it for USDC right now."), "No swap route"],
+  ["no route", () => new SwapRefused("No swap route to USDC now."), "No swap route"],
 ])("a fresh quote that is not sound says why and keeps Ben in the sheet: %s", async (_, refusal, words) => {
   atPress = refusal();
   await toTheSwap();
