@@ -78,11 +78,6 @@ export function MintStore({ mint }: { mint: string }) {
           {!gallery && header}
           <ToastOf
             kind="warning"
-            words={design.isRefetchError && !design.isFetching && "Showing the last published design."}
-            action={{ label: "Retry refresh", run: () => void design.refetch() }}
-          />
-          <ToastOf
-            kind="warning"
             words={read.isRefetchError && !read.isFetching && "Showing saved token details."}
             action={{ label: "Try again", run: () => void read.refetch() }}
           />

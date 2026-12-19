@@ -332,16 +332,21 @@ export function publicPageRead(mint: string) {
     gcTime: 0,
     staleTime: SHOWN_FOR.publicPage,
     retry: false,
-    refetchOnWindowFocus: "always",
+    refetchOnWindowFocus: false,
     queryFn: async ({ signal }) => {
-      const response = await fetch(`${pageApi}?mint=${encodeURIComponent(mint)}`, {
-        signal,
-        cache: "no-store",
-      });
-      if (response.status === 404) return null;
-      if (!response.ok) throw new Error("Could not refresh the token design.");
-      const page: Published | null = await response.json();
-      return page?.draft.mint === mint ? page : null;
+      try {
+        const response = await fetch(`${pageApi}?mint=${encodeURIComponent(mint)}`, {
+          signal,
+          cache: "no-store",
+        });
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error(`Could not refresh the token design (${response.status}).`);
+        const page: Published | null = await response.json();
+        return page?.draft.mint === mint ? page : null;
+      } catch (error) {
+        if (!signal?.aborted) console.warn("Could not refresh the token design:", error);
+        throw error;
+      }
     },
   });
 }
