@@ -42,9 +42,49 @@ describe("the claimed tokens' order", () => {
 });
 
 describe("tokens with nothing on Kasor yet", () => {
-  it("come after every token with a figure, largest market cap first, in every order", () => {
-    for (const sort of ["hot", "new", "volume"] as const)
-      expect(symbols(claimedOrder([PENGU, ...all, TRUMP], sort)).slice(-2)).toEqual(["TRUMP", "PENGU"]);
+  it("sort by market cap after packs or volume, with a claimed token with no market cap after them", () => {
+    expect(symbols(claimedOrder([PENGU, ...all, TRUMP], "hot"))).toEqual([
+      "CWIF",
+      "WIF",
+      "OLD",
+      "TRUMP",
+      "PENGU",
+      "BONK",
+    ]);
+    expect(symbols(claimedOrder([PENGU, ...all, TRUMP], "volume"))).toEqual([
+      "WIF",
+      "CWIF",
+      "OLD",
+      "TRUMP",
+      "PENGU",
+      "BONK",
+    ]);
+    expect(symbols(claimedOrder([PENGU, ...all, TRUMP], "new"))).toEqual([
+      "BONK",
+      "CWIF",
+      "WIF",
+      "OLD",
+      "TRUMP",
+      "PENGU",
+    ]);
+  });
+
+  it("ranks a claimed page with zero packs and no market cap below an unclaimed large token on Hot 7d and Volume, while packs sold still lead", () => {
+    const GREED = token("GREED", { claimed: true, packs: 0, recentPacks: 0, volume: "0", claimedAt: NOW });
+    expect(symbols(claimedOrder([GREED, PENGU, TRUMP], "hot"))).toEqual(["TRUMP", "PENGU", "GREED"]);
+    expect(symbols(claimedOrder([GREED, PENGU, TRUMP], "volume"))).toEqual(["TRUMP", "PENGU", "GREED"]);
+    expect(symbols(claimedOrder([GREED, PENGU, TRUMP, WIF], "hot"))).toEqual([
+      "WIF",
+      "TRUMP",
+      "PENGU",
+      "GREED",
+    ]);
+    expect(symbols(claimedOrder([GREED, PENGU, TRUMP, WIF], "volume"))).toEqual([
+      "WIF",
+      "TRUMP",
+      "PENGU",
+      "GREED",
+    ]);
   });
 });
 

@@ -13,8 +13,13 @@ export type CardImageOptions = {
   timeoutMs?: number;
 };
 
-export async function fetchCardImage(
+/**
+ * Fetches a PNG, JPEG or WebP image while enforcing `allowed` on the starting URL and every redirect hop,
+ * stripping caller headers and credentials, and capping both declared and streamed bytes.
+ */
+export async function fetchAllowedImage(
   start: string,
+  allowed: (url: string) => boolean,
   options: CardImageOptions = {},
 ): Promise<CardImageResult> {
   const doFetch = options.fetch ?? fetch;
@@ -23,7 +28,7 @@ export async function fetchCardImage(
   const signal = AbortSignal.timeout(options.timeoutMs ?? 10_000);
   let url = start;
   for (let hop = 0; hop <= maxHops; hop++) {
-    if (!isAllowedCardImage(url)) return { ok: false, status: 404, reason: "host not allowed" };
+    if (!allowed(url)) return { ok: false, status: 404, reason: "host not allowed" };
     let res: Response;
     try {
       res = await doFetch(url, {
@@ -82,4 +87,8 @@ export async function fetchCardImage(
     return { ok: true, type, bytes };
   }
   return { ok: false, status: 404, reason: "too many redirects" };
+}
+
+export function fetchCardImage(start: string, options: CardImageOptions = {}): Promise<CardImageResult> {
+  return fetchAllowedImage(start, isAllowedCardImage, options);
 }

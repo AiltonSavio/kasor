@@ -69,6 +69,40 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
     expect(markets.has(MINTS.mihao)).toBe(true);
   });
 
+  it("returns a listed token's name, symbol and image from listings() even when it has no price, reusing the markets cache", async () => {
+    const asked: string[] = [];
+    const cg = createCoinGecko({
+      keys: KEYS,
+      fetch: async (url) => {
+        asked.push(String(url));
+        return Response.json({
+          data: [
+            {
+              attributes: {
+                address: MINTS.mihao,
+                name: "Pot Of Greed",
+                symbol: "GREED",
+                image_url: "https://coin-images.coingecko.com/coins/images/1/large/greed.png",
+                price_usd: null,
+              },
+            },
+          ],
+        });
+      },
+      now: () => RECORDED_AT,
+    });
+    const markets = await cg.markets([MINTS.mihao, MINTS.unknown]);
+    expect(markets.size).toBe(0);
+    const listings = await cg.listings([MINTS.mihao, MINTS.unknown]);
+    expect(asked).toHaveLength(1);
+    expect(listings.get(MINTS.mihao)).toEqual({
+      name: "Pot Of Greed",
+      symbol: "GREED",
+      image: "https://coin-images.coingecko.com/coins/images/1/large/greed.png",
+    });
+    expect(listings.has(MINTS.unknown)).toBe(false);
+  });
+
   it("asks for at most 30 tokens a request", async () => {
     const fake = coinGeckoFake();
     const cg = createCoinGecko({ keys: KEYS, fetch: fake.fetch, now: () => RECORDED_AT });

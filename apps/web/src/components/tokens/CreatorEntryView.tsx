@@ -299,10 +299,10 @@ function Found({ lookup }: { lookup: MintLookup }) {
 }
 
 export function TokenMark({ token }: { token: TokenAppearance }) {
-  const [failed, setFailed] = useState(false);
-  return token.image && !failed ? (
-    // biome-ignore lint/performance/noImgElement: a token's picture from CoinGecko's image hosts, any size, not optimised by Next
-    <img src={token.image} alt="" onError={() => setFailed(true)} />
+  const [failed, setFailed] = useState<string>();
+  return token.image && failed !== token.image ? (
+    // biome-ignore lint/performance/noImgElement: a token's picture from CoinGecko's hosts or our bounded route, not optimised by Next
+    <img src={token.image} alt="" onError={() => setFailed(token.image)} />
   ) : (
     <i aria-hidden="true">
       {Array.from((token.symbol && cashtag(token.symbol).slice(1)) || token.name || "?")[0]?.toUpperCase()}

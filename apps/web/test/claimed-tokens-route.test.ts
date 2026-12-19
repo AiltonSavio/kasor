@@ -181,3 +181,89 @@ it("hands on only the list's own figures when an older server still sends what e
   expect(body.tokens.length).toBeGreaterThan(1);
   for (const token of body.tokens) expect(token).not.toHaveProperty("earned");
 });
+
+it("names a listed-but-unpriced claimed token from CoinGecko's listing, leaving price and market cap absent", async () => {
+  const GREED = "B8iB88kKJvwjba3fAqFA6dX4WTLRHvguJw7HCKCpump";
+  const fake = coinGeckoFake();
+  const asked: string[] = [];
+  const cg = createCoinGecko({
+    keys: KEYS,
+    now: () => RECORDED_AT,
+    fetch: (async (url: string | URL | Request, init?: RequestInit) => {
+      const s = String(url);
+      asked.push(s);
+      if (s.includes("/onchain/networks/solana/tokens/multi/")) {
+        return Response.json({
+          data: [
+            {
+              attributes: {
+                address: GREED,
+                name: "Pot Of Greed",
+                symbol: "GREED",
+                image_url: "https://coin-images.coingecko.com/coins/images/999/large/greed.png",
+                price_usd: null,
+              },
+            },
+          ],
+        });
+      }
+      return fake.fetch(url, init);
+    }) as typeof fetch,
+  });
+  const route = createClaimedTokens({
+    list: async () => [
+      { mint: GREED, claimed: true, claimedAt: RECORDED_AT, packs: 0, recentPacks: 0, volume: "0" },
+    ],
+    coingecko: () => cg,
+    now: () => RECORDED_AT,
+  });
+  const body = await (await route.handle(request())).json();
+  expect(body.tokens[0]).toEqual({
+    mint: GREED,
+    name: "Pot Of Greed",
+    symbol: "GREED",
+    image: "https://coin-images.coingecko.com/coins/images/999/large/greed.png",
+    claimed: true,
+    claimedAt: RECORDED_AT,
+    packs: 0,
+    recentPacks: 0,
+    volume: "0",
+  });
+  expect(body.tokens[0]).not.toHaveProperty("priceUsd");
+  expect(body.tokens[0]).not.toHaveProperty("marketCapUsd");
+  expect(asked.filter((u) => u.includes("/tokens/multi/"))).toHaveLength(1);
+});
+
+it("falls back to on-chain metadata for a claimed token CoinGecko does not list at all", async () => {
+  const GREED = "B8iB88kKJvwjba3fAqFA6dX4WTLRHvguJw7HCKCpump";
+  const fake = coinGeckoFake();
+  const cg = createCoinGecko({ keys: KEYS, fetch: fake.fetch, now: () => RECORDED_AT });
+  const route = createClaimedTokens({
+    list: async () => [
+      { mint: GREED, claimed: true, claimedAt: RECORDED_AT, packs: 0, recentPacks: 0, volume: "0" },
+    ],
+    coingecko: () => cg,
+    metadata: {
+      read: async (mint) =>
+        mint === GREED
+          ? { name: "Pot Of Greed", symbol: "GREED", imageUrl: "https://ipfs.io/ipfs/QmGreed" }
+          : undefined,
+    },
+    now: () => RECORDED_AT,
+  });
+  const body = await (await route.handle(request())).json();
+  expect(body.tokens[0]).toEqual({
+    mint: GREED,
+    name: "Pot Of Greed",
+    symbol: "GREED",
+    image: `/api/tokens/image?mint=${GREED}`,
+    fromMetadata: true,
+    claimed: true,
+    claimedAt: RECORDED_AT,
+    packs: 0,
+    recentPacks: 0,
+    volume: "0",
+  });
+  expect(body.tokens[0]).not.toHaveProperty("priceUsd");
+  expect(body.tokens[0]).not.toHaveProperty("marketCapUsd");
+});
