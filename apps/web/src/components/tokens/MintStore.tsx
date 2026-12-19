@@ -1,7 +1,6 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
@@ -12,7 +11,7 @@ import { usePackList } from "@/lib/data/packs";
 import { canRetryTokenRead, logoAccentRead, mintIdentityRead } from "@/lib/data/tokenPacks";
 import { parseEntrance } from "@/lib/entrance";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
-import { accentFor, formatPrice, type Pack } from "@/lib/packs";
+import { accentFor, type Pack } from "@/lib/packs";
 import { cardCheckoutPath } from "@/lib/routes";
 import { accentStyle, pageAccent } from "@/lib/tokenAccent";
 import { tokenSeal } from "@/lib/tokenMedallion";
@@ -32,13 +31,12 @@ import { pressedPack } from "../pressedPack";
 import { SiteHeader } from "../SiteHeader";
 import { ToastOf } from "../Toasts";
 import { VaultStage } from "../VaultStage";
-import { WhatsInside } from "../WhatsInside";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 import { PageVisit } from "./CommunityPage";
 import { Compare } from "./layouts/Compare";
 import { DefaultLayout } from "./layouts/Default";
 import { Gallery } from "./layouts/Gallery";
-import { choiceName, PackOffer, Pouch } from "./layouts/parts";
+import { Showcase } from "./layouts/Showcase";
 import { MintHeader, MintLogo, TokenUnavailable } from "./MintHeader";
 import { PackScreen } from "./PackScreen";
 import { RecoveryBlock } from "./ShelfRecovery";
@@ -419,39 +417,3 @@ function TokenShelf(props: ShelfProps) {
   );
 }
 export type LayoutProps = ShelfProps & { filters: ReactNode };
-function Showcase({ shelf: { shown, pack }, seal, choose, open, rip, filters }: LayoutProps) {
-  return (
-    <section className="layout-showcase">
-      <h2 className="layout-heading">Choose a Pack</h2>
-      {filters}
-      <div className="showcase-list">
-        {shown.map((item) => (
-          <Button
-            size="text"
-            variant="quiet"
-            key={item.code}
-            data-choice={item.code}
-            aria-pressed={item === pack}
-            onClick={() => choose(item.code)}
-          >
-            <Pouch item={item} seal={seal} small />
-            <span>{choiceName(item, shown)}</span>
-            <strong>{formatPrice(item.price)}</strong>
-          </Button>
-        ))}
-      </div>
-      <div className="showcase-focus">
-        <VaultStage className="pack-stage" glow={hexToRgb(accentFor(pack.price))}>
-          <Link href={open(pack.code)} className="pack-page-art" aria-label="See what's inside">
-            <PackArt pack={pack} {...seal} priority="high" accent={accentFor(pack.price)} />
-          </Link>
-        </VaultStage>
-        <Link href={open(pack.code)}>
-          See what's inside →<h2 className="pack-title">{pack.name} ›</h2>
-        </Link>
-        <PackOffer pack={pack} rip={rip} />
-        <WhatsInside pack={pack} />
-      </div>
-    </section>
-  );
-}
