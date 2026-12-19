@@ -164,9 +164,9 @@ async function splittable(code: string, deps: OpenSplitDeps): Promise<Splittable
   return { machine, pot, nextSplitId: config.nextSplitId };
 }
 
-/** What a pack's questions are priced from. A pull feed that is down prices nothing, and leaves the stock's questions alone. */
-const sources = async (machine: Pack, deps: OpenSplitDeps) => ({
-  pulls: await deps.pulls(machine.code).catch(() => undefined),
+/** What a pack's questions are priced from. Stock questions never read pull history, so skip fetching it for them. */
+const sources = async (machine: Pack, deps: OpenSplitDeps, needPulls: boolean) => ({
+  pulls: needPulls ? await deps.pulls(machine.code).catch(() => undefined) : undefined,
   stock: deps.stock(machine.code),
 });
 
@@ -175,7 +175,8 @@ export async function offeredQuestions(code: string, deps: OpenSplitDeps): Promi
   const target = await splittable(code, deps);
   if ("reason" in target) return [];
   const { machine, pot } = target;
-  const priceFrom = await sources(machine, deps);
+  const needPulls = QUESTIONS.some((id) => asked(id, code) && !stockQuestion(id));
+  const priceFrom = await sources(machine, deps, needPulls);
   const { stock } = priceFrom;
   if (stock && !(stockIsCurrent(machine, stock) && stockIsTallied(stock))) deps.staleStock(code);
   return QUESTIONS.flatMap((id) => {
@@ -208,7 +209,12 @@ export async function openSplit(
   if ("reason" in target) return target;
   const { machine, pot } = target;
 
-  const offered = offeredQuestion(input.question, machine, pot, await sources(machine, deps));
+  const offered = offeredQuestion(
+    input.question,
+    machine,
+    pot,
+    await sources(machine, deps, !stockQuestion(input.question)),
+  );
   if (!offered) return refuse("question-not-offered", "This question cannot be priced on this pack.");
   const { prices, cuts } = offered;
   const snapshot = offered.snapshot + (reservation ? pageStamp(reservation.context) : "");

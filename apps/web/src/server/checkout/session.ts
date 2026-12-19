@@ -10,6 +10,7 @@ import type {
 import { depositOf, rehearsedSwap } from "@/lib/checkout/swapMode";
 import { NETWORKS, type Network } from "@/lib/config";
 import { networkHides } from "@/lib/hidden";
+import { inGroups } from "@/lib/inGroups";
 import { USDC_DECIMALS } from "@/lib/money";
 import type { PackStuck } from "@/lib/packWait";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
@@ -388,9 +389,11 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
   const rankings = definiteCache<{ mint: string; count: number }[]>(60_000, now);
   async function mostOpened() {
     const end = now() + 1;
+    const rows = store.tokenReservations(end - 86_400_000, end);
+    const purchases = await Promise.all(rows.map((row) => deps.purchaseOf(row.purchase)));
     const totals = new Map<string, number>();
-    for (const row of store.tokenReservations(end - 86_400_000, end)) {
-      const purchase = await deps.purchaseOf(row.purchase);
+    for (const [i, row] of rows.entries()) {
+      const purchase = purchases[i];
       if (purchase?.payment === "paid" && purchase.delivered && purchase.card)
         totals.set(row.mint, (totals.get(row.mint) ?? 0) + 1);
     }
@@ -1121,13 +1124,19 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
   async function refreshWaiting(found: Loaded, wallet: string) {
     if (!isApp(found)) return NOT_FOUND;
     if (!WALLET.test(wallet)) return refusal(400, "BAD_REQUEST", "wallet is required.");
+    const earlier = store
+      .unfinished(found.app.id, now() - WAITING_FOR_MS)
+      .filter((row) => row.id !== found.s.id);
     const list = [];
-    for (const earlier of store.unfinished(found.app.id, now() - WAITING_FOR_MS)) {
-      if (earlier.id === found.s.id) continue;
-      const loaded = await refreshApp(earlier.id);
-      if (!loaded || loaded.app.id !== found.app.id || loaded.purchase?.wallet !== wallet) continue;
-      if (!permits("waiting", loaded.state)) continue;
-      list.push({ id: earlier.id, state: loaded.state, card: loaded.purchase.card ?? undefined });
+    const loaded = await inGroups(earlier, 6, (e) => refreshApp(e.id));
+    for (const [i, one] of loaded.entries()) {
+      if (!one || one.app.id !== found.app.id || one.purchase?.wallet !== wallet) continue;
+      if (!permits("waiting", one.state)) continue;
+      list.push({
+        id: (earlier[i] as (typeof earlier)[number]).id,
+        state: one.state,
+        card: one.purchase.card ?? undefined,
+      });
     }
     return { waiting: list };
   }
@@ -1173,9 +1182,11 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
    * not sold through the checkout.
    */
   async function record(appId?: string): Promise<RipRecord[]> {
+    const entries = store.appPurchases(appId);
+    const purchases = await Promise.all(entries.map((entry) => deps.purchaseOf(entry.purchaseId)));
     const rows: RipRecord[] = [];
-    for (const { session: s, purchaseId, packFeeBps } of store.appPurchases(appId)) {
-      const purchase = await deps.purchaseOf(purchaseId);
+    for (const [i, { session: s, purchaseId, packFeeBps }] of entries.entries()) {
+      const purchase = purchases[i];
       if (!earnsShare(purchase)) continue;
       // A rip bound before the fee record carries no rate: it owes nothing.
       if (packFeeBps === null) continue;
@@ -1204,9 +1215,11 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
    * unproven or a pack refunded owes nothing.
    */
   async function ownerRecord(owner?: string): Promise<OwnerRipRecord[]> {
+    const entries = store.ownerFees(owner);
+    const purchases = await Promise.all(entries.map((entry) => deps.purchaseOf(entry.purchase)));
     const rows: OwnerRipRecord[] = [];
-    for (const { session: s, purchase: purchaseId, boundAt, fee } of store.ownerFees(owner)) {
-      const purchase = await deps.purchaseOf(purchaseId);
+    for (const [i, { session: s, purchase: purchaseId, boundAt, fee }] of entries.entries()) {
+      const purchase = purchases[i];
       if (!earnsShare(purchase)) continue;
       if (!fee || !s.page || s.source === "direct") continue;
       // Also a pack reserved before the rule was recorded with its owner: an owner's own pack owes nothing.

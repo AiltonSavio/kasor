@@ -1,3 +1,4 @@
+import { inGroups } from "@/lib/inGroups";
 import type { ReferralStore } from "./store";
 
 export type PurchaseFacts = {
@@ -68,12 +69,15 @@ export async function reconcileReferrals(deps: {
     if (r.kind === "borrow" && r.loan) byLoan.set(r.loan, [...(byLoan.get(r.loan) ?? []), r]);
   for (const [loan, borrows] of byLoan) {
     const since = Math.min(...borrows.map((r) => r.boundAt)) / 1000 - CLOCK_MARGIN_SECS;
-    const landed: (LandedTx & { signature: string })[] = [];
-    for (const { signature, blockTime } of await deps.loanSignatures(loan)) {
-      if (blockTime !== null && blockTime < since) continue;
+    const recent = (await deps.loanSignatures(loan)).filter(
+      ({ blockTime }) => blockTime === null || blockTime >= since,
+    );
+    // A Loan lists up to 100 signatures: read them a few at a time, not all at once.
+    const txs = await inGroups(recent, 8, async ({ signature }) => {
       const tx = await deps.readLanded(signature);
-      if (tx) landed.push({ ...tx, signature });
-    }
+      return tx ? { ...tx, signature } : undefined;
+    });
+    const landed = txs.filter((tx): tx is LandedTx & { signature: string } => !!tx);
     for (const r of borrows) {
       const tx = landed.find((t) => t.messageHash === r.key);
       if (tx?.failed) {

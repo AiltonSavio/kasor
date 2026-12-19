@@ -335,10 +335,12 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
       ...more,
     }) as ExitRefusal;
 
-  // The blockhash does not depend on the Loan, so it is asked alongside it. A refusal below leaves it
-  // unawaited: its failure is caught here and reported only by the await that uses it.
+  // The blockhash (and Config for settle/forfeit, which always need it) do not depend on the Loan, so they are asked
+  // alongside it. A reclaim skips Config until the Loan is known to be drawn.
   const lifetimeRead = reading("blockhash", chain.getLatestBlockhash());
   lifetimeRead.catch(() => undefined);
+  const configRead = exit.kind === "reclaim" ? undefined : reading("config", readConfig(chain));
+  configRead?.catch(() => undefined);
   try {
     const loan = await reading("loan", readLoan(chain, exit.card));
     if (!loan) return refuse("loan-changed", `Card ${exit.card} has no Loan`);
@@ -376,7 +378,7 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
 
     const needsConfig = exit.kind !== "reclaim" || drawn;
     const [config, card, ourTable, lifetime] = await Promise.all([
-      needsConfig ? reading("config", readConfig(chain)) : undefined,
+      needsConfig ? (configRead ?? reading("config", readConfig(chain))) : undefined,
       lost ? undefined : reading("card", readExitCard(chain, exit.card, standard)),
       chain.lookupTableFor(standard).then(
         (tables): { tables: LookupTables } | { error?: unknown } => (tables ? { tables } : {}),

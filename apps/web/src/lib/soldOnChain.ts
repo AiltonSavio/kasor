@@ -65,8 +65,9 @@ const liveDeps: SalesDeps = {
     });
     if (!res.ok) return signatures.map(() => undefined);
     const answers = (await res.json()) as { id: number; result?: { meta?: { logMessages?: string[] } } }[];
+    const byId = new Map(answers.map((a) => [a.id, a]));
     return signatures.map((_, id) => {
-      const answer = answers.find((a) => a.id === id);
+      const answer = byId.get(id);
       return answer && "result" in answer ? [...(answer.result?.meta?.logMessages ?? [])] : undefined;
     });
   },

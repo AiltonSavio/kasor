@@ -652,10 +652,11 @@ export function createPurchaseService(deps: PurchaseDeps) {
     if (entries.length === 0) return;
     const answer = await chain.statuses(entries.map((e) => e.signature)).catch(() => undefined);
     if (!answer) return;
+    const deliveries: Promise<void>[] = [];
     for (const [i, entry] of entries.entries()) {
       const status = answer.values[i] ?? null;
       if (entry.kind === "delivery") {
-        await readDelivery(entry.id, entry.signature, status);
+        deliveries.push(readDelivery(entry.id, entry.signature, status));
         continue;
       }
       store.observe(
@@ -669,6 +670,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
         now(),
       );
     }
+    if (deliveries.length > 0) await Promise.all(deliveries);
   }
 
   async function tickChain(): Promise<void> {

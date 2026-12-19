@@ -69,6 +69,7 @@ export interface Chain {
   getConfig(): Promise<Config>;
   getLoan(address: Address): Promise<Loan | null>;
   getAccount(address: Address, options?: { finalized?: boolean }): Promise<RawAccount | null>;
+  getAccountSlice?(address: Address, offset: number, length: number): Promise<RawAccount | null>;
   getLatestBlockhash(): Promise<BlockhashLifetime>;
   /**
    * A compressed Card's leaf and proof from the DAS API, read now (`fetchCompressedCard`): `null` when the address is no live
@@ -301,6 +302,22 @@ export function createChain(options: ChainOptions): BotChain {
       : null;
   };
 
+  const getAccountSlice = async (
+    address: Address,
+    offset: number,
+    length: number,
+  ): Promise<RawAccount | null> => {
+    const { value } = await rpc
+      .getAccountInfo(address, {
+        commitment: "confirmed",
+        encoding: "base64",
+        dataSlice: { offset, length },
+      })
+      .send();
+    return value
+      ? { address, owner: value.owner, data: new Uint8Array(getBase64Encoder().encode(value.data[0])) }
+      : null;
+  };
   const ourTables: Record<CardStandard, LookupTables | undefined> = {
     core: options.lookupTables,
     pnft: options.pnftLookupTables,
@@ -428,6 +445,7 @@ export function createChain(options: ChainOptions): BotChain {
     },
 
     getAccount,
+    getAccountSlice,
 
     async getLatestBlockhash() {
       return (await rpc.getLatestBlockhash({ commitment: "confirmed" }).send()).value;
@@ -445,16 +463,20 @@ export function createChain(options: ChainOptions): BotChain {
       const signatures = await rpc
         .getSignaturesForAddress(loan, { limit: 10, commitment: "confirmed" })
         .send();
-      for (const entry of signatures) {
-        if (entry.err) continue;
-        const tx = await rpc
-          .getTransaction(entry.signature, {
-            maxSupportedTransactionVersion: 0,
-            encoding: "json",
-            commitment: "confirmed",
-          })
-          .send();
-        const exit = exitFromLogs(entry.signature, tx?.meta?.logMessages ?? [], loanNumber);
+      const ok = signatures.filter((entry) => !entry.err);
+      const txs = await Promise.all(
+        ok.map((entry) =>
+          rpc
+            .getTransaction(entry.signature, {
+              maxSupportedTransactionVersion: 0,
+              encoding: "json",
+              commitment: "confirmed",
+            })
+            .send(),
+        ),
+      );
+      for (const [i, entry] of ok.entries()) {
+        const exit = exitFromLogs(entry.signature, txs[i]?.meta?.logMessages ?? [], loanNumber);
         if (exit) return exit;
       }
       return null;
@@ -464,18 +486,19 @@ export function createChain(options: ChainOptions): BotChain {
       const signatures = await rpc
         .getSignaturesForAddress(loan, { limit: 10, commitment: "confirmed" })
         .send();
-      for (const entry of signatures) {
-        if (entry.err) continue;
-        const tx = await rpc
-          .getTransaction(entry.signature, {
-            maxSupportedTransactionVersion: 0,
-            encoding: "json",
-            commitment: "confirmed",
-          })
-          .send();
-        if (tx?.transaction.signatures.includes(attestorSignature as never)) return true;
-      }
-      return false;
+      const ok = signatures.filter((entry) => !entry.err);
+      const txs = await Promise.all(
+        ok.map((entry) =>
+          rpc
+            .getTransaction(entry.signature, {
+              maxSupportedTransactionVersion: 0,
+              encoding: "json",
+              commitment: "confirmed",
+            })
+            .send(),
+        ),
+      );
+      return txs.some((tx) => tx?.transaction.signatures.includes(attestorSignature as never));
     },
 
     async getBalance(address) {

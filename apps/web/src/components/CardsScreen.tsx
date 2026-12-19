@@ -75,6 +75,28 @@ export function NoCards({ connect }: { connect: () => void }) {
   );
 }
 
+function LivePendingPacks(props: Omit<Parameters<typeof PendingPacks>[0], "now">) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return <PendingPacks {...props} now={now} />;
+}
+
+function LiveYoursCollection(props: Omit<Parameters<typeof YoursCollection>[0], "now">) {
+  const [nowSeconds, setNowSeconds] = useState(() => BigInt(Math.floor(Date.now() / 1000)));
+  const hasCountdowns = props.rows.some(
+    (r) => r.deadline !== undefined || (r.kind === "owned" && r.windowEndsAt !== undefined),
+  );
+  useEffect(() => {
+    if (!hasCountdowns) return;
+    const id = setInterval(() => setNowSeconds(BigInt(Math.floor(Date.now() / 1000))), 1000);
+    return () => clearInterval(id);
+  }, [hasCountdowns]);
+  return <YoursCollection {...props} now={nowSeconds} />;
+}
+
 export function CardsScreen() {
   const { wallet, restoring, openConnect } = useWallet();
   const client = useQueryClient();
@@ -91,7 +113,6 @@ export function CardsScreen() {
   const deliveredLoans = useQueries({
     queries: deliveredCards.map((d) => ({ ...cardLoanRead(d.card), enabled: viewer !== undefined })),
   });
-  const [now, setNow] = useState(() => new Date());
   const [openedAt] = useState(() => Date.now());
   const delivered = viewer
     ? deliveredCards.flatMap((d, i) => {
@@ -114,11 +135,6 @@ export function CardsScreen() {
 
   const claim = useClaimBalance(viewer);
   const claimable = claim.claim ?? 0n;
-
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(id);
-  }, []);
 
   const marketsInUse = [
     ...new Set(
@@ -202,7 +218,7 @@ export function CardsScreen() {
     return out;
   }, [yours, collection, prices]);
 
-  const [, setSoldTick] = useState(0);
+  const [soldTick, setSoldTick] = useState(0);
   useEffect(() => {
     if (!wallet) return;
     let cancelled = false;
@@ -223,28 +239,25 @@ export function CardsScreen() {
     let cancelled = false;
     (async () => {
       const store = browserStore();
-      let changed = false;
-      for (const sale of sales) {
-        if (soldRecord(store, wallet.address, sale.card)) continue;
-        let name = "Your Card";
-        let imageUrl: string | undefined;
-        try {
-          const info = await client.fetchQuery(cardInfoRead(sale.card, wallet.address));
-          name = info.name;
-          imageUrl = info.imageUrl;
-        } catch {}
+      const missing = sales.filter((sale) => !soldRecord(store, wallet.address, sale.card));
+      if (missing.length === 0) return;
+      const infos = await Promise.all(
+        missing.map((sale) => client.fetchQuery(cardInfoRead(sale.card, wallet.address)).catch(() => null)),
+      );
+      if (cancelled) return;
+      for (const [i, sale] of missing.entries()) {
+        const info = infos[i];
         recordSold(store, wallet.address, {
           card: sale.card,
-          name,
-          imageUrl,
+          name: info?.name ?? "Your Card",
+          imageUrl: info?.imageUrl,
           refund: sale.received.toString(),
           price: sale.price.toString(),
           at: sale.at,
           signature: sale.signature,
         });
-        changed = true;
       }
-      if (changed && !cancelled) setSoldTick((n) => n + 1);
+      setSoldTick((n) => n + 1);
     })().catch(() => undefined);
     return () => {
       cancelled = true;
@@ -274,12 +287,18 @@ export function CardsScreen() {
     }),
   );
   const { data: checkouts, isPending: readingCheckouts } = useQuery(tokenCheckoutsOfRead(wallet?.address));
-  const sold = wallet
-    ? readSold(browserStore(), wallet.address).filter((r) => !rows.some((row) => row.card === r.card))
-    : [];
-  const nowSeconds = BigInt(Math.floor(now.getTime() / 1000));
+  const soldKey = wallet ? `${wallet.address}:${soldTick}` : "";
+  const soldCache = useRef<{ key: string; list: ReturnType<typeof readSold> } | undefined>(undefined);
+  if (soldCache.current?.key !== soldKey) {
+    soldCache.current = { key: soldKey, list: wallet ? readSold(browserStore(), wallet.address) : [] };
+  }
+  const storedSold = soldCache.current.list;
+  const sold = useMemo(
+    () => storedSold.filter((r) => !rows.some((row) => row.card === r.card)),
+    [storedSold, rows],
+  );
   const shape = yours
-    ? collectionLayout(named, origins, runs, nowSeconds)
+    ? collectionLayout(named, origins, runs, BigInt(Math.floor(Date.now() / 1000)))
         .shelves.map((shelf) => shelf.cards.length)
         .join()
     : undefined;
@@ -298,10 +317,9 @@ export function CardsScreen() {
   const fromPacks =
     wallet && purchases?.length ? (
       <Suspense fallback={null}>
-        <PendingPacks
+        <LivePendingPacks
           purchases={purchases}
           shown={shownCards}
-          now={now.getTime()}
           covered={(p) => coveredByCheckout(checkouts ?? [], p)}
         />
       </Suspense>
@@ -363,11 +381,10 @@ export function CardsScreen() {
             })}
           />
         ) : (
-          <YoursCollection
+          <LiveYoursCollection
             rows={named}
             origins={origins}
             tokens={tokens}
-            now={nowSeconds}
             runs={runs}
             sold={sold}
             wallet={viewer}

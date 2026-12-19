@@ -2,15 +2,16 @@ import { createHash } from "node:crypto";
 import { type Address, address, getAddressEncoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import type { RawAccount } from "../src/chain";
-import { hashProgramData, readProgramHash, UPGRADEABLE_LOADER } from "../src/program-hash";
+import { hashProgramData, ProgramHashWatch, readProgramHash, UPGRADEABLE_LOADER } from "../src/program-hash";
 
 const PROGRAM = address("CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF");
 const DATA = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
 const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
-function programData(elf: Uint8Array, padding = 0): Uint8Array {
+function programData(elf: Uint8Array, padding = 0, slot = 0n): Uint8Array {
   const out = new Uint8Array(45 + elf.length + padding);
   out[0] = 3;
+  new DataView(out.buffer).setBigUint64(4, slot, true);
   out.set(elf, 45);
   return out;
 }
@@ -54,5 +55,59 @@ describe("the hash of a deployed program", () => {
         /not an upgradeable program|programdata/,
       );
     }
+  });
+});
+
+describe("the watch on Collector Crypt's program", () => {
+  const tested = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 1]);
+  const upgraded = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 2]);
+
+  function chainOf(data: Uint8Array) {
+    const reads = { full: 0, header: 0 };
+    const chain = {
+      programData: data,
+      reads,
+      getConfig: async () => ({ ccProgram: PROGRAM }) as never,
+      getAccount: async (a: Address): Promise<RawAccount | null> => {
+        if (a === PROGRAM) return programAccount(DATA);
+        reads.full++;
+        return { address: DATA, owner: UPGRADEABLE_LOADER, data: chain.programData };
+      },
+      getAccountSlice: async (a: Address, offset: number, length: number): Promise<RawAccount | null> => {
+        reads.header++;
+        return {
+          address: a,
+          owner: UPGRADEABLE_LOADER,
+          data: chain.programData.slice(offset, offset + length),
+        };
+      },
+    };
+    return chain;
+  }
+
+  it("reads only the header while the deploy slot stays, and the whole program again after an upgrade", async () => {
+    const chain = chainOf(programData(tested, 0, 100n));
+    const watch = new ProgramHashWatch();
+    const unreadable = () => {};
+    expect(await watch.check(chain, sha(tested), unreadable)).toBeUndefined();
+    expect(await watch.check(chain, sha(tested), unreadable)).toBeUndefined();
+    expect(chain.reads).toEqual({ full: 1, header: 1 });
+    expect(watch.asTested).toBe(true);
+
+    chain.programData = programData(upgraded, 0, 200n);
+    expect(await watch.check(chain, sha(tested), unreadable)).toBe(sha(upgraded));
+    expect(chain.reads).toEqual({ full: 2, header: 2 });
+    expect(watch.asTested).toBe(false);
+  });
+
+  it("keeps its last decision when the header cannot be read", async () => {
+    const chain = chainOf(programData(tested, 0, 100n));
+    const watch = new ProgramHashWatch();
+    const errors: unknown[] = [];
+    await watch.check(chain, sha(tested), (e) => errors.push(e));
+    chain.getAccountSlice = async () => null;
+    expect(await watch.check(chain, sha(tested), (e) => errors.push(e))).toBeUndefined();
+    expect(errors).toHaveLength(1);
+    expect(watch.asTested).toBe(true);
   });
 });

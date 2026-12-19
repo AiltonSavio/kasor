@@ -28,18 +28,24 @@ export function toSummary(view: SplitView): SplitSummary {
 }
 
 export function splitOutcomes(file: string) {
-  const all = (): SplitSummary[] => {
-    if (!existsSync(file)) return [];
-    return readFileSync(file, "utf8")
-      .split("\n")
-      .flatMap((line) => {
+  let loaded: { list: SplitSummary[]; byAddress: Map<string, SplitSummary> } | undefined;
+  const ensureLoaded = () => {
+    if (loaded) return loaded;
+    const list: SplitSummary[] = [];
+    const byAddress = new Map<string, SplitSummary>();
+    if (existsSync(file)) {
+      for (const line of readFileSync(file, "utf8").split("\n")) {
         try {
           const s = JSON.parse(line) as SplitSummary | null;
-          return s && typeof s.address === "string" && s.outcome ? [s] : [];
-        } catch {
-          return [];
-        }
-      });
+          if (s && typeof s.address === "string" && s.outcome) {
+            list.push(s);
+            if (!byAddress.has(s.address)) byAddress.set(s.address, s);
+          }
+        } catch {}
+      }
+    }
+    loaded = { list, byAddress };
+    return loaded;
   };
   return {
     put: (view: SplitView, confirmation: Confirmation) => {
@@ -55,8 +61,12 @@ export function splitOutcomes(file: string) {
         },
       };
       appendFileSync(file, `${JSON.stringify(summary)}\n`, { mode: 0o600 });
+      if (loaded) {
+        loaded.list.push(summary);
+        if (!loaded.byAddress.has(summary.address)) loaded.byAddress.set(summary.address, summary);
+      }
     },
-    all,
-    byAddress: (address: string) => all().find((s) => s.address === address),
+    all: () => [...ensureLoaded().list],
+    byAddress: (address: string) => ensureLoaded().byAddress.get(address),
   };
 }

@@ -347,17 +347,48 @@ function byAnswer(tiers: TierTally[], answers: number, answerOf: (key: string) =
   return { chances, values };
 }
 
-const spreadOf = (chances: readonly number[]) => 100 * (Math.max(...chances) - Math.min(...chances));
+/** First index in sorted ascending `cuts` where `cuts[idx] > value`. */
+function upperBound(cuts: readonly number[], value: number): number {
+  let lo = 0;
+  let hi = cuts.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if ((cuts[mid] as number) <= value) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
 
-/** Every rising choice of `k` items of `list`. */
-function* choose<T>(list: readonly T[], k: number, from = 0): Generator<T[]> {
-  if (k === 0) {
-    yield [];
-    return;
+/**
+ * Cumulative chance prefix over sorted `candidates`: `prefix[i + 1]` holds the total chance of all Cards strictly
+ * below `candidates[i]`, and `prefix[candidates.length + 1]` holds the total chance of all Cards.
+ * For any strictly rising cut indices `i0 < i1 < ... < ik`, the band sums are adjacent differences of `prefix`.
+ * (`rarity` reverses band order relative to `era`, which leaves `min`, `max`, `spread`, and `<= 0` checks identical.)
+ */
+function cutChancePrefix(
+  candidates: readonly number[],
+  tiers: TierTally[],
+  valueOfKey: (key: string) => number | null,
+): Float64Array {
+  const m = candidates.length;
+  const buckets = new Float64Array(m + 1);
+  for (const { perCard, tally } of tiers) {
+    if (perCard === 0) continue;
+    for (const [key, v] of Object.entries(tally)) {
+      const chance = perCard * (v?.[0] ?? 0);
+      if (chance === 0) continue;
+      const val = valueOfKey(key);
+      const bucket = val === null ? 0 : upperBound(candidates, val);
+      buckets[bucket] = (buckets[bucket] ?? 0) + chance;
+    }
   }
-  for (let i = from; i <= list.length - k; i++) {
-    for (const rest of choose(list, k - 1, i + 1)) yield [list[i] as T, ...rest];
+  const prefix = new Float64Array(m + 2);
+  let sum = 0;
+  for (let i = 0; i <= m; i++) {
+    sum += buckets[i] ?? 0;
+    prefix[i + 1] = sum;
   }
+  return prefix;
 }
 
 /**
@@ -368,19 +399,87 @@ function cutsFor(question: StockQuestion, tiers: TierTally[]): number[] | undefi
   const { answers } = question;
   if (answers.kind !== "cut") return undefined;
   const candidates = answers.candidates([...new Set(tiers.flatMap((t) => Object.keys(t.tally)))]);
+  const m = candidates.length;
+  const prefix = cutChancePrefix(candidates, tiers, answers.valueOfKey);
+  const total = prefix[m + 1] ?? 0;
   let closest: { cuts: number[]; spread: number } | undefined;
+
   for (const count of [3, 2, 1]) {
-    let best: { cuts: number[]; spread: number } | undefined;
-    for (const cuts of choose(candidates, count)) {
-      const { chances } = byAnswer(tiers, count + 1, (key) =>
-        answers.answerOf(answers.valueOfKey(key), cuts),
-      );
-      if (chances.some((c) => c <= 0)) continue;
-      const spread = spreadOf(chances);
-      if (!best || spread < best.spread) best = { cuts, spread };
+    let bestSpread = Number.POSITIVE_INFINITY;
+    let bestI = -1;
+    let bestJ = -1;
+    let bestK = -1;
+
+    if (count === 3) {
+      for (let i = 0; i <= m - 3; i++) {
+        const c0 = prefix[i + 1] ?? 0;
+        if (c0 <= 0) continue;
+        for (let j = i + 1; j <= m - 2; j++) {
+          const pJ = prefix[j + 1] ?? 0;
+          const c1 = pJ - c0;
+          if (c1 <= 0) continue;
+          const min01 = Math.min(c0, c1);
+          const max01 = Math.max(c0, c1);
+          for (let k = j + 1; k <= m - 1; k++) {
+            const pK = prefix[k + 1] ?? 0;
+            const c2 = pK - pJ;
+            if (c2 <= 0) continue;
+            const c3 = total - pK;
+            if (c3 <= 0) continue;
+            const min = Math.min(min01, c2, c3);
+            const max = Math.max(max01, c2, c3);
+            const spread = 100 * (max - min);
+            if (spread < bestSpread) {
+              bestSpread = spread;
+              bestI = i;
+              bestJ = j;
+              bestK = k;
+            }
+          }
+        }
+      }
+    } else if (count === 2) {
+      for (let i = 0; i <= m - 2; i++) {
+        const c0 = prefix[i + 1] ?? 0;
+        if (c0 <= 0) continue;
+        for (let j = i + 1; j <= m - 1; j++) {
+          const pJ = prefix[j + 1] ?? 0;
+          const c1 = pJ - c0;
+          if (c1 <= 0) continue;
+          const c2 = total - pJ;
+          if (c2 <= 0) continue;
+          const spread = 100 * (Math.max(c0, c1, c2) - Math.min(c0, c1, c2));
+          if (spread < bestSpread) {
+            bestSpread = spread;
+            bestI = i;
+            bestJ = j;
+          }
+        }
+      }
+    } else {
+      for (let i = 0; i <= m - 1; i++) {
+        const c0 = prefix[i + 1] ?? 0;
+        if (c0 <= 0) continue;
+        const c1 = total - c0;
+        if (c1 <= 0) continue;
+        const spread = 100 * (c0 > c1 ? c0 - c1 : c1 - c0);
+        if (spread < bestSpread) {
+          bestSpread = spread;
+          bestI = i;
+        }
+      }
     }
-    if (best && best.spread <= SPREAD_LIMIT) return best.cuts;
-    if (best && (!closest || best.spread < closest.spread)) closest = best;
+
+    if (bestI >= 0) {
+      const cuts =
+        count === 3
+          ? [candidates[bestI] as number, candidates[bestJ] as number, candidates[bestK] as number]
+          : count === 2
+            ? [candidates[bestI] as number, candidates[bestJ] as number]
+            : [candidates[bestI] as number];
+      if (bestSpread <= SPREAD_LIMIT) return cuts;
+      if (!closest || bestSpread < closest.spread) closest = { cuts, spread: bestSpread };
+    }
   }
   return closest?.cuts;
 }

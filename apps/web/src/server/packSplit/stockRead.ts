@@ -98,8 +98,8 @@ export function listingPages(vault: VaultApi, paceMs = 1_000): StockPageRead {
     const res = await vault(path, { signal: AbortSignal.timeout(30_000) });
     if (!res.ok) throw new Error(`${path} answered ${res.status}`);
     const body = (await res.json()) as { nfts?: StockPage["nfts"]; hasMore?: unknown; nextCursor?: unknown };
-    await new Promise((done) => setTimeout(done, paceMs));
     const more = body.hasMore === true && typeof body.nextCursor === "string";
+    if (more) await new Promise((done) => setTimeout(done, paceMs));
     return { nfts: body.nfts ?? [], ...(more ? { next: body.nextCursor as string } : {}) };
   };
 }
