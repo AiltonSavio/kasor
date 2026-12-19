@@ -25,6 +25,11 @@ export type Draft = {
 };
 export type Published = { id: string; revision: number; draft: Draft };
 export type Owned = Published & { live: boolean };
+/**
+ * A published page's token that no swap route sells for USDC at its cheapest Pack's price (`price`, dollars), since
+ * `since` (ms); `reason` is the swap's refusal, in the words a buyer is shown.
+ */
+export type Unpayable = { since: number; price: number; reason: string };
 export type Source = "page" | "button";
 export type Totals = {
   source: Source | "all";

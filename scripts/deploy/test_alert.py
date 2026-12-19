@@ -108,6 +108,20 @@ class Alert(unittest.TestCase):
             self.assertIn(words, self.sent[0])
         self.assertIn("commit: c2", self.sent[1])
 
+    def test_a_token_that_can_no_longer_pay_is_sent_once_a_day(self):
+        lost = {"level": "error", "msg": "token-unpayable", "mint": "BRSmint", "day": "2026-12-18", "page": "p1",
+                "symbol": "BRS", "price": 25, "reason": "No swap route to USDC now.",
+                "since": "2026-12-18T19:07:00.000Z"}
+        again = {**lost, "page": "p2", "reason": "Swaps pay over 10% under CoinGecko's price now.",
+                 "since": "2026-12-18T22:00:00.000Z"}
+        self.feed([origin(lost), origin(again), origin({**lost, "mint": "BONKmint", "symbol": "BONK"})])
+        self.assertEqual(len(self.sent), 2)
+        for words in ("kasor.app:", "can no longer pay", "symbol: BRS", "mint: BRSmint", "price: 25",
+                      "reason: No swap route to USDC now.", "since: 2026-12-18T19:07:00.000Z"):
+            self.assertIn(words, self.sent[0])
+        self.feed([origin({**again, "day": "2026-12-19", "since": "2026-12-19T08:00:00.000Z"})])
+        self.assertEqual(len(self.sent), 3)
+
     def test_each_line_is_taken_only_from_the_unit_that_writes_it(self):
         self.feed([origin(CHECK), check(UNVERIFIED), check(CHECK, site="beta")])
         self.assertEqual(self.sent, [])

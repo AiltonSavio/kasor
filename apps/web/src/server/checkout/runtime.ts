@@ -4,7 +4,7 @@ import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import { address, getTransactionDecoder } from "@solana/kit";
 import { NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
 import { networkHides } from "@/lib/hidden";
-import { quoteBuy, swapsOn, swapTransaction } from "@/lib/tokenSwap";
+import { quoteBuy, quoteSwap, swapsOn, swapTransaction } from "@/lib/tokenSwap";
 import { type CoinGecko, coinGeckoKeys, createCoinGecko } from "@/server/coingecko";
 import { readDepositQuote } from "@/server/depositQuote";
 import { jsonRpc } from "@/server/purchases/clients";
@@ -13,8 +13,11 @@ import { stuckOf } from "@/server/purchases/service";
 import { effectiveHold, HOLD_MS, type PurchaseStore } from "@/server/purchases/store";
 import { READ_TX } from "@/server/readTx";
 import { openCommunity } from "@/server/tokenPack/community";
+import { tokenPayability } from "@/server/tokenPack/payable";
 import { packsOnSale } from "@/server/tokenPack/runtime";
 import { vaultApi } from "@/server/vaultApi";
+import { cycle } from "../originWork";
+import { openPacks } from "../packs";
 import { runningSaleAllowance } from "../saleAllowanceRuntime";
 import { type CheckoutApp, readAppsFile } from "./apps";
 import { createDemoRoutes } from "./demo";
@@ -50,6 +53,7 @@ export const BUYBACK_PAYERS: Record<Network, readonly string[]> = {
 };
 
 const APPS_CHECK_MS = 5000;
+const PAYABILITY_EVERY_MS = 10 * 60_000;
 
 const KEY = Symbol.for("kasor.checkout");
 type Running = {
@@ -187,6 +191,32 @@ function checkoutPurchase(store: PurchaseStore | undefined, id: string): Checkou
   };
 }
 
+/**
+ * Where tokens are swapped (mainnet) and this server serves, every published page's token is checked every ten minutes
+ * against its cheapest Pack: its owner sees since when it cannot pay, and the operator's alert hears the change.
+ */
+function watchPayability(community: ReturnType<typeof openCommunity>, env: NodeJS.ProcessEnv) {
+  const keys = coinGeckoKeys(env);
+  if (!swapsOn(NETWORK) || env.KASOR_MODE === "held" || !env.CHECKOUT_DB_FILE) return;
+  if (!keys.pro && !keys.demo) {
+    console.warn(JSON.stringify({ level: "warn", msg: "token-payability-off", reason: "no CoinGecko key" }));
+    return;
+  }
+  const coingecko = createCoinGecko({ keys });
+  const payability = tokenPayability({
+    file: `${env.CHECKOUT_DB_FILE}.pages.payable.json`,
+    now: Date.now,
+    pages: community.livePages,
+    packPrices: async () => new Map((await openPacks()).map((pack) => [pack.code, pack.price])),
+    markets: (mints) => coingecko.markets(mints),
+    quote: (ask) => quoteSwap(ask),
+    alert: (line) => console.error(JSON.stringify(line)),
+  });
+  cycle(payability.check);
+  setInterval(() => cycle(payability.check), PAYABILITY_EVERY_MS).unref();
+  return payability;
+}
+
 const blockedBySetting = (env: NodeJS.ProcessEnv) =>
   env.TOKEN_PACK_DISABLED?.split(",")
     .map((v) => v.trim())
@@ -213,6 +243,7 @@ export function checkoutRoutes(
     const keys = coinGeckoKeys(env);
     let coingecko: CoinGecko | undefined;
     let community: Running["community"];
+    let payability: ReturnType<typeof tokenPayability> | undefined;
     try {
       if (env.TOKEN_PACK_ORIGIN)
         community = openCommunity({
@@ -232,7 +263,9 @@ export function checkoutRoutes(
           // The same rows the operator board pays from; the routes exist by the time a request asks.
           earnedBy: async (owner) =>
             (await routes.ownerRecord(owner)).reduce((sum, r) => sum + BigInt(r.share), 0n),
+          unpayable: (mint) => payability?.unpayable(mint),
         });
+      payability = community && watchPayability(community, env);
     } catch (error) {
       console.warn(
         JSON.stringify({

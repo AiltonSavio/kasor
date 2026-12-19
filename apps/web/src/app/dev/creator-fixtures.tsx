@@ -16,6 +16,7 @@ import { PagesKnown } from "@/lib/data/creatorPages";
 import { packListRead } from "@/lib/data/packs";
 import { usdcRead } from "@/lib/data/wallet";
 import type { Pack } from "@/lib/packs";
+import { NO_ROUTE } from "@/lib/tokenSwap";
 import type { AppWallet } from "@/lib/wallet/types";
 import home from "../../../test/fixtures/home/packs.json";
 
@@ -53,6 +54,7 @@ export function Connected({
   one = false,
   declined = false,
   unsigned = false,
+  unpayable = false,
   usdc,
 }: {
   listed: boolean;
@@ -60,6 +62,8 @@ export function Connected({
   one?: boolean;
   declined?: boolean;
   unsigned?: boolean;
+  /** Bonk's published page has had no swap route for its $50 Pack since December 18, 19:07 UTC. */
+  unpayable?: boolean;
   usdc?: bigint;
 }) {
   const context = useWallet();
@@ -85,7 +89,15 @@ export function Connected({
         },
       }));
       cache.setQueryData(publishedListKey(BEN), {
-        pages: pages.filter((p) => p.live).map(({ owned, ...row }) => ({ ...row, published: owned })),
+        pages: pages
+          .filter((p) => p.live)
+          .map(({ owned, ...row }) => ({
+            ...row,
+            published: owned,
+            ...(unpayable && {
+              unpayable: { since: Date.UTC(2026, 11, 18, 19, 7), price: 50, reason: NO_ROUTE },
+            }),
+          })),
       });
       if (declined) {
         cache
@@ -225,17 +237,19 @@ export function PagesFixture({
   one,
   declined,
   unsigned,
+  unpayable,
   drafts,
 }: {
   empty: boolean;
   one?: boolean;
   declined?: boolean;
   unsigned?: boolean;
+  unpayable?: boolean;
   /** Open on the Drafts tab. */
   drafts?: boolean;
 }) {
   return (
-    <Connected listed={!empty} one={one} declined={declined} unsigned={unsigned}>
+    <Connected listed={!empty} one={one} declined={declined} unsigned={unsigned} unpayable={unpayable}>
       <main className="page token-studio">
         <SiteHeader />
         <MyPages fixture startOn={drafts || declined ? "drafts" : undefined} open={() => {}} />

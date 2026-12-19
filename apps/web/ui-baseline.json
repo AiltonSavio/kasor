@@ -80,6 +80,11 @@
       "waitFor": ".token-card:only-child .pack-face"
     },
     {
+      "name": "your-pages-unpayable",
+      "path": "/dev/screens/your-pages-unpayable",
+      "waitFor": ".token-card:only-child .token-unpayable .in-place"
+    },
+    {
       "name": "your-pages-declined",
       "path": "/dev/screens/your-pages-declined",
       "waitFor": ".draft-signin button"
