@@ -191,6 +191,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       "your-pages-drafts",
       "your-pages-no-drafts",
       "your-pages-new",
+      "your-pages-unpayable",
     ].includes(name)
   )
     return (
@@ -198,7 +199,8 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         declined={name === "your-pages-declined"}
         unsigned={name === "your-pages-new"}
         drafts={name === "your-pages-drafts" || name === "your-pages-no-drafts"}
-        one={name === "your-pages-one"}
+        one={name === "your-pages-one" || name === "your-pages-unpayable"}
+        unpayable={name === "your-pages-unpayable"}
         empty={name === "your-pages-empty" || name === "your-pages-new" || name === "your-pages-no-drafts"}
       />
     );

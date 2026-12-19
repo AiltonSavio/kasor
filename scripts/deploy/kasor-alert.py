@@ -11,7 +11,8 @@ import urllib.request
 from pathlib import Path
 
 SITES = {"beta": "beta.kasor.app", "mainnet": "kasor.app"}
-# Lines written for a person, each by one unit of the site: each is sent once for its own subject.
+# Lines written for a person, each by one unit of the site: each is sent once for its own subject, which is its first
+# three fields unless a fourth item names how many.
 WATCHED = {
     "checkout-settlement-unverified": (
         "kasor-{site}.service",
@@ -45,6 +46,14 @@ WATCHED = {
         "kasor-{site}.service",
         "a Pack that never opened has no refund on record a day after it was due. Check it with Collector Crypt.",
         ("purchase", "signature"),
+    ),
+    "token-unpayable": (
+        "kasor-{site}.service",
+        "a published page's token can no longer pay for its cheapest Pack: no swap sells it for USDC under the "
+        "payment rules, so its holders can only pay in USDC. Its owner sees it on Your communities; only more USDC "
+        "liquidity for it brings it back. Sent when it stops paying, at most once a day per token.",
+        ("mint", "day", "symbol", "page", "price", "reason", "since"),
+        2,
     ),
     "purchase-check-failed": (
         "kasor-purchase-check-{site}.service",
@@ -80,9 +89,9 @@ def classify(site, entry):
     watched = WATCHED.get(name)
     if not watched or entry.get("_SYSTEMD_USER_UNIT") != watched[0].format(site=site):
         return None
-    _, words, fields = watched
-    facts = [f"{field}: {line[field]}" for field in fields if isinstance(line.get(field), (str, int))]
-    subject = "|".join(str(line.get(field)) for field in fields[:3])
+    words, fields = watched[1], watched[2]
+    facts = [f"{field}: {line[field]}" for field in fields if isinstance(line.get(field), (str, int, float))]
+    subject = "|".join(str(line.get(field)) for field in fields[: watched[3] if len(watched) > 3 else 3])
     return (f"{name}:{subject}", False, "\n".join([f"{SITES[site]}: {words}", *facts]))
 
 

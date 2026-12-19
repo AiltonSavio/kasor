@@ -193,3 +193,51 @@ it.each([false, true])("returns to Your communities after publishing (already li
   expect(host.querySelector("[role=status]")).toBeNull();
   await act(async () => root.unmount());
 });
+
+it("tells the owner in the editor since when their published token cannot pay, and says nothing on a draft", async () => {
+  const { Creator } = await import("@/components/tokens/Creator");
+  const { publishedListKey } = await import("@/lib/data/community");
+  const { appearanceRead } = await import("@/lib/data/appearance");
+  const draft = {
+    mint: "mint",
+    title: "",
+    intro: "",
+    logo: "",
+    wrapper: "",
+    background: "",
+    ground: "#111111",
+    color: "#aaaaaa",
+    packs: ["pokemon_25"],
+    social: "",
+    prefer: "",
+    finish: "Classic" as const,
+  };
+  const unpayable = { since: Date.UTC(2026, 11, 18, 19, 7), price: 25, reason: "No swap route to USDC now." };
+  for (const live of [true, false]) {
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    root.client.setQueryData(publishedListKey("ben"), {
+      pages: [{ id: "saved", mint: "mint", title: "", live: true, unpayable }],
+    });
+    root.client.setQueryData(appearanceRead("mint").queryKey, { name: "Frogs", symbol: "frog" });
+    await act(async () =>
+      root.render(
+        <Creator
+          saved={{ id: "saved", revision: 1, live, draft }}
+          approved
+          invalid={false}
+          draft={draft}
+          onSaved={vi.fn()}
+          canPublish
+        />,
+      ),
+    );
+    const badge = host.querySelector(".unpayable-badge")?.textContent ?? "";
+    if (live)
+      expect(badge).toMatch(
+        /^Can't pay with FrogsHolders can't pay for the \$25 Pack with Frogs since Dec 18, /,
+      );
+    else expect(badge).toBe("");
+    await act(async () => root.unmount());
+  }
+});

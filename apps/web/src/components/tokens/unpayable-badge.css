@@ -1,0 +1,16 @@
+.unpayable-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 5px 8px 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--brass-pale);
+  background: #1a1408e6;
+  color: var(--brass-pale);
+  font-size: 14px;
+  line-height: 1.15;
+}
+.unpayable-badge .info-btn {
+  color: inherit;
+}
