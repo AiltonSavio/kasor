@@ -13,7 +13,6 @@ import { canRetryTokenRead, logoAccentRead, mintIdentityRead } from "@/lib/data/
 import { parseEntrance } from "@/lib/entrance";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { accentFor, formatPrice, type Pack } from "@/lib/packs";
-import { pouchPriceFor } from "@/lib/pouches";
 import { cardCheckoutPath } from "@/lib/routes";
 import { accentStyle, pageAccent } from "@/lib/tokenAccent";
 import { tokenSeal } from "@/lib/tokenMedallion";
@@ -25,7 +24,6 @@ import { Button } from "../Button";
 import { CheckoutNotice } from "../checkout/CheckoutNotice";
 import { PackArt } from "../PackArt";
 import { PackChips } from "../PackChips";
-import { PackFacts } from "../PackFacts";
 import { PackFilterEmpty } from "../PackFilterEmpty";
 import { TokenPacksSkeleton } from "../PackSkeletons";
 import { useOffersOnScreen } from "../PageOffers";
@@ -37,12 +35,12 @@ import { VaultStage } from "../VaultStage";
 import { WhatsInside } from "../WhatsInside";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 import { PageVisit } from "./CommunityPage";
+import { Compare } from "./layouts/Compare";
 import { DefaultLayout } from "./layouts/Default";
 import { Gallery } from "./layouts/Gallery";
 import { choiceName, PackOffer, Pouch } from "./layouts/parts";
 import { MintHeader, MintLogo, TokenUnavailable } from "./MintHeader";
 import { PackScreen } from "./PackScreen";
-import { RowRip } from "./RowRip";
 import { RecoveryBlock } from "./ShelfRecovery";
 import { useTokenCheckout } from "./useTokenCheckout";
 import "./mint-store.css";
@@ -421,63 +419,6 @@ function TokenShelf(props: ShelfProps) {
   );
 }
 export type LayoutProps = ShelfProps & { filters: ReactNode };
-function Compare(props: LayoutProps) {
-  const {
-    shelf: { shown, pack },
-    seal,
-    open,
-    filters,
-  } = props;
-  const tiers = new Set<number>();
-  const fan = shown
-    .filter((item) => {
-      const tier = pouchPriceFor(item.price);
-      if (tiers.has(tier)) return false;
-      tiers.add(tier);
-      return true;
-    })
-    .slice(0, 3);
-  return (
-    <section className="layout-compare">
-      <div className="compare-fan" aria-hidden="true">
-        {fan.map((item) => (
-          <Pouch key={item.code} item={item} seal={seal} />
-        ))}
-      </div>
-      {filters}
-      <div className="compare-head" aria-hidden="true">
-        <span>Pack</span>
-        <span>Price</span>
-        <span>Top pull and sale</span>
-      </div>
-      {shown.map((item) => {
-        const active = item === pack;
-        return (
-          <div className="compare-row" key={item.code} data-choice={item.code}>
-            <Link
-              className="compare-choice"
-              aria-label={`See what's inside ${item.name} ${formatPrice(item.price)}`}
-              prefetch={false}
-              href={open(item.code)}
-            >
-              <Pouch item={item} seal={seal} active={active} small />
-              <span>{choiceName(item, shown)}</span>
-              <strong>{formatPrice(item.price)}</strong>
-            </Link>
-            <PackFacts pack={item} sellBack />
-            <div className="compare-action">
-              <RowRip item={item} props={props} />
-            </div>
-            <span aria-hidden="true" className="compare-arrow">
-              ›
-            </span>
-          </div>
-        );
-      })}
-    </section>
-  );
-}
-
 function Showcase({ shelf: { shown, pack }, seal, choose, open, rip, filters }: LayoutProps) {
   return (
     <section className="layout-showcase">
