@@ -203,33 +203,35 @@ export type PaymentIn =
       /** How many accounts the transaction takes from lookup tables. */
       lookedUp: number;
     }
-  | { ok: false; reason: string };
+  | { ok: false; check: string; reason: string };
 
 /**
  * The Pack payment in a transaction: its one memo and the token transfer straight after it. Instructions may come before
  * the pair (a swap) and after it (a wallet's own guard): neither can change what the pair pays once the whole lands.
  */
 export function paymentIn(bytes: Uint8Array): PaymentIn {
-  const no = (reason: string): PaymentIn => ({ ok: false, reason });
+  // `check` is the short name a refusal is told by: on a phone, its page shows nothing more.
+  const no = (check: string, reason: string): PaymentIn => ({ ok: false, check, reason });
   let read: ReturnType<typeof decoded>;
   try {
     read = decoded(bytes);
   } catch {
-    return no("the transaction does not decode");
+    return no("decode", "the transaction does not decode");
   }
   const { message, signers } = read;
   const programs = message.instructions.map((ix) => message.staticAccounts[ix.programAddressIndex]);
-  if (programs.some((program) => !program)) return no("an instruction's program is not in the message");
+  if (programs.some((program) => !program))
+    return no("program", "an instruction's program is not in the message");
   const memos = programs.flatMap((program, i) =>
     program === MEMO_PROGRAM || program === MEMO_V1_PROGRAM ? [i] : [],
   );
-  if (memos.length > 1) return no("the transaction holds a second memo");
+  if (memos.length > 1) return no("second-memo", "the transaction holds a second memo");
   const at = memos[0];
   if (at === undefined || programs[at] !== MEMO_PROGRAM || programs[at + 1] !== TOKEN_PROGRAM)
-    return no("the transaction holds no memo followed by a token transfer");
+    return no("no-payment", "the transaction holds no memo followed by a token transfer");
   const memo = staticInstruction(message, at);
   const transfer = staticInstruction(message, at + 1);
-  if (!memo || !transfer) return no("the payment's accounts are not in the transaction itself");
+  if (!memo || !transfer) return no("looked-up", "the payment's accounts are not in the transaction itself");
   const lookups = "addressTableLookups" in message ? (message.addressTableLookups ?? []) : [];
   return {
     ok: true,

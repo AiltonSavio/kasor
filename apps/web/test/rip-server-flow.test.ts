@@ -6,6 +6,7 @@ import {
   followPurchase,
   NOT_SENT,
   NOTHING_PAID,
+  notSent,
   PackStillOpening,
   ripPack,
   UNCONFIRMED,
@@ -180,9 +181,39 @@ describe("a rip through the server", () => {
       submit: () => json({ error: "Kasor did not send this payment.", code: "HOLD_OVER", retry: false }, 409),
     });
     const error = await ripPack(wallet, PACK, () => undefined).catch((e) => e);
-    expect(describeError(error)).toBe(NOT_SENT);
+    expect(describeError(error)).toBe(`${NOT_SENT} Code: HOLD_OVER.`);
     expect(describeError(error)).not.toMatch(/not bought|nothing was paid/i);
     await vi.waitFor(() => expect(urls(server)).toContain("POST /api/purchases/cancel"));
+  });
+
+  // Ailton's phone has no console: the check that refused a composed payment is named on the page.
+  it("names the check that refused the payment after its words, and still gives the reservation back", async () => {
+    const server = stubPackServer({
+      submit: () =>
+        json(
+          {
+            error: "Kasor did not send this payment.",
+            code: "NOT_THIS_PAYMENT",
+            check: "blockhash",
+            retry: false,
+          },
+          409,
+        ),
+    });
+    const error = await ripPack(wallet, PACK, () => undefined).catch((e) => e);
+    expect(describeError(error)).toBe(`${NOT_SENT} Code: blockhash.`);
+    expect(notSent(error)).toBe(true);
+    await vi.waitFor(() => expect(urls(server)).toContain("POST /api/purchases/cancel"));
+  });
+
+  it("names the hold it found when the submit's answer was lost and the reservation is no longer live", async () => {
+    stubPackServer({
+      submit: () =>
+        json({ error: "The Solana network did not answer.", code: "BLOCKHASH", retry: true }, 503),
+      views: [view({ payment: "unsigned", hold: "lapsed" })],
+    });
+    const error = await ripPack(wallet, PACK, () => undefined).catch((e) => e);
+    expect(describeError(error)).toBe(`${NOT_SENT} Code: hold-lapsed.`);
   });
 
   it("stops following a Pack the server says cannot open now, so its words show at once", async () => {

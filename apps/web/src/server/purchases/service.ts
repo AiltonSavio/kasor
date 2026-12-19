@@ -465,8 +465,17 @@ export function createPurchaseService(deps: PurchaseDeps) {
       return refuse(400, "BAD_REQUEST", "signedTransaction is required.");
     const signed = input.signedTransaction;
     const unknown = refuse(400, "UNKNOWN_TRANSACTION", "This is not a transaction this server issued.");
-    const notSent = (code: string, purchase: Purchase): Reply =>
-      refuse(409, code, "Kasor did not send this payment.", { retry: false, purchase: view(purchase, true) });
+    // `check` names what a composed payment failed: a wallet that rewrites the transaction is told apart by it.
+    const notSent = (code: string, purchase: Purchase, failed?: { check: string; reason: string }): Reply => {
+      console.warn(
+        JSON.stringify({ level: "warn", msg: "payment-not-sent", purchase: purchase.id, code, ...failed }),
+      );
+      return refuse(409, code, "Kasor did not send this payment.", {
+        retry: false,
+        purchase: view(purchase, true),
+        ...failed,
+      });
+    };
     let bytes: Uint8Array;
     let hash: string;
     try {
@@ -482,7 +491,8 @@ export function createPurchaseService(deps: PurchaseDeps) {
       if (!named?.unsignedTx) return unknown;
       if (named.payment !== "unsigned") return notSent("ALREADY_SIGNED", named);
       const checked = checkComposedPack(bytes, new Uint8Array(Buffer.from(named.unsignedTx, "base64")));
-      if (!checked.ok) return notSent("NOT_THIS_PAYMENT", named);
+      if (!checked.ok)
+        return notSent("NOT_THIS_PAYMENT", named, { check: checked.check, reason: checked.reason });
       known = named;
       composed = checked;
     }

@@ -382,7 +382,12 @@ falls back to two approvals. `ripPack(…, { compose })` signs it in place of th
 Purchase on the submit. The server (`checkComposedPack`, `src/server/purchases/packTx.ts`) takes it only for a live
 reservation, only when the Player is its one signer and fee payer and it holds the issued memo, as its only memo
 instruction, with the issued transfer straight after it, under the issued payment's blockhash (so it expires when the
-vault's own would). A wallet may add instructions of its own after the pair. The operator's `adopt` reads a landed one
+vault's own would). A wallet may add instructions of its own after the pair. A composed payment it refuses is not
+sent: the reply and the server's `payment-not-sent` log line name the check that failed (`check`: `blockhash`,
+`memo`, `transfer`, `signers`, `extra-signer`, `fee-payer`, `signature`, `second-memo`, `no-payment`, `looked-up`,
+…), and the page says it after its words (or `hold-<state>` when the submit's answer was lost and the reservation is
+no longer live) ("Kasor did not send this payment. Code: blockhash."), so a phone wallet that rewrites the
+transaction is told apart from the browser. The operator's `adopt` reads a landed one
 by the same rule (`checkComposedMessage`), against its reservation's issued payment when the record holds one. From then on the Purchase is followed under that transaction's signature and
 blockhash, and it is sent through the server's own RPC alone: the vault's submit endpoint refuses a payment it did not
 build. The vault opening such a Pack is proven on devnet only. Check, against a running devnet server:

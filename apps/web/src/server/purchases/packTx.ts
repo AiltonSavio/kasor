@@ -211,7 +211,7 @@ export async function checkIssuedPack(
 
 export type ComposedCheck =
   | { ok: true; signature: string; messageHash: string; blockhash: string }
-  | { ok: false; reason: string };
+  | { ok: false; check: string; reason: string };
 
 const NOT_THE_PLAYERS = "the Player is not the transaction's only signer and fee payer";
 
@@ -220,16 +220,20 @@ function composedSignature(
   bytes: Uint8Array,
   found: Extract<PaymentIn, { ok: true }>,
   player: string,
-): { reason: string } | { signature: string; messageHash: string } {
-  if (found.feePayer !== player || found.signers.length !== 1 || found.signers[0] !== player)
-    return { reason: NOT_THE_PLAYERS };
+): { check: string; reason: string } | { signature: string; messageHash: string } {
+  if (found.feePayer !== player) return { check: "signers", reason: NOT_THE_PLAYERS };
+  if (found.signers.length !== 1 || found.signers[0] !== player)
+    return { check: "extra-signer", reason: NOT_THE_PLAYERS };
   // A fee payer the message marks read-only is refused by the chain, and would hold the Purchase until it expired.
   if (found.transfer.accounts?.[3]?.role !== AccountRole.WRITABLE_SIGNER)
-    return { reason: "the Player does not sign as the fee payer" };
+    return { check: "fee-payer", reason: "the Player does not sign as the fee payer" };
   const { messageBytes, signatures } = decode(bytes);
   const signature = signatures[0]?.[1];
   if (!signature || !verifies(signature, messageBytes, player))
-    return { reason: "the Player's signature is missing or is not a signature of this message" };
+    return {
+      check: "signature",
+      reason: "the Player's signature is missing or is not a signature of this message",
+    };
   return {
     signature: base58.decode(signature),
     messageHash: createHash("sha256").update(messageBytes).digest("hex"),
@@ -242,26 +246,26 @@ function composedSignature(
  * issued transfer straight after it, so a transaction that lands pays the vault exactly what the vault's own would have.
  */
 export function checkComposedPack(bytes: Uint8Array, issued: Uint8Array): ComposedCheck {
-  const refuse = (reason: string): ComposedCheck => ({ ok: false, reason });
+  const refuse = (check: string, reason: string): ComposedCheck => ({ ok: false, check, reason });
   let wanted: ReturnType<typeof issuedPayment>;
   try {
     wanted = issuedPayment(issued);
   } catch {
-    return refuse("the issued payment could not be read");
+    return refuse("issued", "the issued payment could not be read");
   }
   const found = paymentIn(bytes);
-  if (!found.ok) return refuse(found.reason);
+  if (!found.ok) return refuse(found.check, found.reason);
   // Said first: another wallet's payment for its own Pack differs in every account, and this is the reason to read.
-  if (found.feePayer !== wanted.player) return refuse(NOT_THE_PLAYERS);
+  if (found.feePayer !== wanted.player) return refuse("signers", NOT_THE_PLAYERS);
   if (!sameInstruction(wanted.memo, found.memo, wanted.player))
-    return refuse("the memo is not the memo of the issued payment");
+    return refuse("memo", "the memo is not the memo of the issued payment");
   if (!sameInstruction(wanted.transfer, found.transfer, wanted.player))
-    return refuse("the transfer is not the transfer of the issued payment");
+    return refuse("transfer", "the transfer is not the transfer of the issued payment");
   // The vault's own payment expires with its blockhash, and the vault may let go of the Pack then.
   if (found.blockhash !== wanted.blockhash)
-    return refuse("the payment's blockhash is not the issued payment's");
+    return refuse("blockhash", "the payment's blockhash is not the issued payment's");
   const signed = composedSignature(bytes, found, wanted.player);
-  if ("reason" in signed) return refuse(signed.reason);
+  if ("reason" in signed) return refuse(signed.check, signed.reason);
   return { ok: true, ...signed, blockhash: found.blockhash };
 }
 
