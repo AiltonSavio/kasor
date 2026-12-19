@@ -43,6 +43,7 @@ function describe(bytes: Uint8Array) {
     tables,
     blockhash: message.lifetimeToken,
     nonBudget: instructions.filter((ix) => keys[ix.programAddressIndex] !== COMPUTE_BUDGET),
+    data: instructions.map((ix) => Buffer.from(ix.data ?? []).toString("hex")),
     summary: {
       version: message.version,
       header: message.header,
@@ -78,19 +79,25 @@ export function saleTrace(bytes: Uint8Array) {
 
 type Summary = ReturnType<typeof describe>["summary"];
 
-function signedSummary(summary: Summary, issued?: Summary) {
+/**
+ * Programs outside the known list stay unnamed, except in instructions past the end of a session's own issue: what
+ * a wallet appended there is what explains the refusal, so its program and data are recorded.
+ */
+function signedSummary(summary: Summary, issued?: Summary, appended: string[] = []) {
   const trusted = new Set(issued?.instructions.map((ix) => ix.program));
+  const issuedCount = issued?.instructions.length ?? summary.instructions.length;
   return {
     ...summary,
-    instructions: summary.instructions.map((ix) => ({
-      ...ix,
-      program:
-        ix.program && (KNOWN_PROGRAMS.has(ix.program) || trusted.has(ix.program)) ? ix.program : "other",
-    })),
+    instructions: summary.instructions.map((ix, i) => {
+      const named = ix.program && (KNOWN_PROGRAMS.has(ix.program) || trusted.has(ix.program));
+      const data = appended[i - issuedCount];
+      return data === undefined ? { ...ix, program: named ? ix.program : "other" } : { ...ix, dataHex: data };
+    }),
   };
 }
 
 function difference(offer: string | undefined, bytes: Uint8Array, proxy: boolean) {
+  // The proxy matches an issue by guesswork, so only a session's refusal names what was appended.
   if (!offer && !proxy) return { unavailable: "missing-offer" };
   try {
     const b = describe(bytes);
@@ -100,7 +107,7 @@ function difference(offer: string | undefined, bytes: Uint8Array, proxy: boolean
     const index = longer.findIndex((_, i) => a.keys[i] !== b.keys[i]);
     return {
       issued: a.summary,
-      signed: signedSummary(b.summary, a.summary),
+      signed: signedSummary(b.summary, a.summary, proxy ? [] : b.data.slice(a.summary.instructions.length)),
       keysEqual: index === -1,
       firstKeyDifference: index === -1 ? null : index,
       blockhashEqual: a.blockhash === b.blockhash,
@@ -118,6 +125,7 @@ export function logMessageMismatch(
   source: string | { issuedMessageHash?: string; submittedMessageHash: string },
   offer: string | undefined,
   bytes: Uint8Array,
+  refused?: string,
 ) {
   console.warn(
     JSON.stringify({
@@ -125,6 +133,7 @@ export function logMessageMismatch(
       msg: "checkout-message-mismatch",
       code,
       ...(typeof source === "string" ? { session: source } : source),
+      ...(refused && { refused }),
       ...difference(offer, bytes, typeof source !== "string"),
     }),
   );

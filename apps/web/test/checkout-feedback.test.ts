@@ -4,6 +4,7 @@ import { CheckoutRefused, checkoutApi } from "@/lib/checkout/api";
 import type { WindowSession } from "@/lib/checkout/session";
 import { openAppCheckout } from "@/lib/checkoutRun/app";
 import { appScreen } from "@/lib/checkoutRun/appScreen";
+import { issueExpired } from "@/lib/checkoutRun/lifecycle";
 import { openCheckout } from "@/lib/checkoutRun/session";
 import { saleWords } from "@/lib/checkoutRun/words";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
@@ -83,6 +84,13 @@ it("reserves the tab bar height above the three checkout actions on phones", () 
   expect(css).toContain(
     ".owned-page:has(.owned-sell-usdc):has(.owned-keep):not(:has(.owned-sale > .two-line))",
   );
+});
+
+it("asks for no new price when the wallet changed the transaction it signed", () => {
+  expect(issueExpired(new CheckoutRefused("Your wallet changed this sale", 400, "WALLET_CHANGED"))).toBe(
+    false,
+  );
+  expect(issueExpired(new CheckoutRefused("Ask again", 400, "SALE_NOT_ISSUED"))).toBe(true);
 });
 
 const renewed = "That price expired. Here is the current one.";
