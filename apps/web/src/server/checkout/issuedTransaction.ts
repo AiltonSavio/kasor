@@ -12,6 +12,7 @@ import { type Refusal, refusal } from "./refusal";
 import type { ChainAttempts, CheckoutDeps, CheckoutSwaps } from "./session";
 import { messageHashOf, signedByWallet } from "./signed";
 import type { CheckoutStore, IssueContext, IssuedSwap, Pending, StoredSession, Swap } from "./store";
+import { walletAdditions } from "./walletAdditions";
 
 /** What the chain answers for one signature, its history searched; null when it has never seen it. */
 type Seen = { confirmationStatus: string | null; err: unknown } | null;
@@ -177,6 +178,15 @@ const SWAP_NOT_ISSUED = refusal(
   "SWAP_NOT_ISSUED",
   "This is not the swap Kasor issued for this sale. Ask for a fresh quote.",
 );
+/** The wallet signed something other than what it was handed, so a fresh quote would be refused the same way. */
+const walletChanged = (kind: "sale" | "swap") =>
+  refusal(
+    400,
+    "WALLET_CHANGED",
+    kind === "sale"
+      ? "Your wallet changed this sale before signing it, so Kasor did not send it. Nothing was sold."
+      : "Your wallet changed this swap before signing it, so Kasor did not send it. No swap was made.",
+  );
 const saleUsed = refusal(409, "SALE_USED", "This transaction already ended another checkout.");
 const swapUsed = refusal(409, "SWAP_USED", "This transaction is another checkout's.");
 const combinedUsed = refusal(409, "SALE_USED", "This transaction is another checkout's.");
@@ -487,11 +497,23 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
       );
       return approvalId ? stale : entry.notIssued;
     }
+    let extraFeeLamports = 0;
     if (issued.messageHash !== proof.messageHash) {
-      logMessageMismatch(entry.notIssued.code, s.id, issued.offer?.transaction, proof.bytes);
-      if (approvalId && approvalId !== issued.approval?.id) return stale;
-      if (approvalId && !store.discardIssue(s)) return undefined;
-      return entry.notIssued;
+      const offered = issued.offer && new Uint8Array(Buffer.from(issued.offer.transaction, "base64"));
+      const added =
+        offered && messageHashOf(offered) === issued.messageHash
+          ? walletAdditions(offered, proof.bytes)
+          : undefined;
+      if (!added || "refused" in added) {
+        // Only the approval this issue was handed for, compared with that issue, shows the wallet changed it.
+        const changed = !!added && !!approvalId && approvalId === issued.approval?.id;
+        const code = changed ? "WALLET_CHANGED" : entry.notIssued.code;
+        logMessageMismatch(code, s.id, issued.offer?.transaction, proof.bytes, added?.refused);
+        if (approvalId && approvalId !== issued.approval?.id) return stale;
+        if (approvalId && !store.discardIssue(s)) return undefined;
+        return changed ? walletChanged(entry.combined ? "sale" : "swap") : entry.notIssued;
+      }
+      extraFeeLamports = added.extraFeeLamports;
     }
     if (!matchesApproval(issued, approvalId)) return s.kind === "app" && approvalId ? stale : entry.notIssued;
     const discard = (why: Refusal) => (store.discardIssue(s) ? why : undefined);
@@ -499,7 +521,7 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
     const blocked = await entry.balance?.();
     if (blocked) return blocked.code === "SALE_FUNDS_SHORT" ? discard(blocked) : blocked;
     if (issued.offer) {
-      const cost = await funds(found, proof.bytes, issued.offer.feeLamports);
+      const cost = await funds(found, proof.bytes, issued.offer.feeLamports + extraFeeLamports);
       if ("code" in cost) return cost.code === "NOT_ENOUGH_SOL" ? discard(cost) : cost;
     }
     let height: bigint;
