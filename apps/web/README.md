@@ -638,7 +638,9 @@ Alerts: `server-setup.sh <site> --alerts` installs a follower of the site's jour
 `checkout-settlement-unverified` (a sale or swap that landed but could not be confirmed: the buyer was told it is
 being checked by hand), once for each session and signature; when a paid Pack was not opened in time (`paid-overdue`:
 its wallet may buy other Packs again, and that Pack stays held until its refund is recorded) or was written off with no
-Card and no refund on record (`released-unresolved`), once for each purchase; when the
+Card and no refund on record (`released-unresolved`), once for each purchase; when Collector Crypt names a refund the
+chain does not prove (`refund-unproven`) or a day passes after a refund was due with none (`refund-missing`), once for
+each purchase; when the
 [purchase check](#purchase-check) after a deploy logs `purchase-check-failed`, once for each commit, path and step; and
 when a `kasor-*` unit of the site fails, at most every ten minutes for one unit. An alert that cannot be sent stays owed
 and is tried again, and after a restart the

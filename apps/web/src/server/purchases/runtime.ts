@@ -286,6 +286,7 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
       forwardOff: env.PURCHASE_FORWARD === "off",
       openerOff: env.PURCHASE_OPENER === "off",
       proverOff: env.PURCHASE_PROVER === "off",
+      refundsOff: env.PURCHASE_REFUNDS === "off",
       cc: collectorCrypt(),
       chain,
     });
@@ -319,6 +320,9 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
         if (!running.paused && proofsReady) await service.tickOrigin();
       });
       every(running, "housekeeping", 30_000, () => service.tickHousekeeping());
+      every(running, "refunds", 5 * 60_000, async () => {
+        if (!running.paused && proofsReady) await service.tickRefunds();
+      });
       every(running, "cluster", 60_000, checkCluster);
       const adminDir = env.PURCHASE_ADMIN_DIR;
       if (adminDir)
