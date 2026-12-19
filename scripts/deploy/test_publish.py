@@ -208,7 +208,16 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
     def test_inputs(self):
         tree = b"100644 blob a\tapps/web/src/a.ts\0"
         original = inputs.fingerprint(tree, ["beta"])
-        for path in ["programs/token/src/lib.rs", "apps/web/test/a.ts", "tickets/x", "docs/x", "README.md", "scripts/deploy/test_origin.py"]:
+        for path in [
+            "programs/token/src/lib.rs",
+            "apps/web/test/a.ts",
+            "tickets/x",
+            "docs/x",
+            "README.md",
+            "scripts/deploy/test_origin.py",
+            "apps/web/scripts/operator-board.html",
+            "apps/web/scripts/operator-board.ts",
+        ]:
             self.assertEqual(inputs.scope(path), "skip")
         for path in ["apps/web/worker/index.ts","apps/web/wrangler.jsonc"]:
             self.assertEqual(inputs.scope(path), "worker")

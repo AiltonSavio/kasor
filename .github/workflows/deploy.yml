@@ -14,6 +14,8 @@ on:
       - '**/__tests__/**'
       - '**/*.test.[jt]s*'
       - '**/*.spec.[jt]s*'
+      - 'apps/web/scripts/operator-board.html'
+      - 'apps/web/scripts/operator-board.ts'
       - Cargo.lock
       - Cargo.toml
       - Anchor.toml
@@ -48,6 +50,9 @@ env:
 
 jobs:
   build:
+    permissions:
+      contents: read
+      actions: read
     if: >-
       github.repository == 'AiltonSavio/kasor' && !github.event.deleted &&
       ((github.ref == 'refs/heads/beta' && vars.DEPLOY_BETA == 'on' &&
@@ -63,9 +68,34 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-      - name: Install and run workspace lint, types and web tests
+      - name: Check whether this exact tree already passed CI
+        id: verified
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
         run: |
           echo "DEPLOY_DIR=$RUNNER_TEMP/kasor-deploy" >> "$GITHUB_ENV"
+          if [ "$EVENT_NAME" != "push" ]; then
+            echo "Non-push deploy ($EVENT_NAME): running full checks."
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          tree=$(git rev-parse HEAD^{tree})
+          python3 -B .github/scripts/verified_tree.py check \
+            --repo "$REPO" \
+            --tree "$tree" \
+            --require-deploy-tests \
+            --github-output "$GITHUB_OUTPUT" \
+            --github-summary "$GITHUB_STEP_SUMMARY" || echo "skip=false" >> "$GITHUB_OUTPUT"
+      - name: Install dependencies (tests already passed on this tree)
+        if: steps.verified.outputs.skip == 'true'
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+      - name: Install and run workspace lint, types and web tests
+        if: steps.verified.outputs.skip != 'true'
+        run: |
           corepack enable
           ./scripts/lint.sh --js-only
           pnpm --filter @kasor/web verify
@@ -89,6 +119,8 @@ jobs:
 
   deploy:
     needs: build
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'beta' }}
     steps:

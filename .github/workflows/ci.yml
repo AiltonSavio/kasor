@@ -11,46 +11,124 @@ concurrency:
 
 permissions:
   contents: read
-  security-events: write
 
 jobs:
   changes:
     name: Detect Changed Areas
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
+      tree: ${{ steps.detect.outputs.tree }}
       rust: ${{ steps.detect.outputs.rust }}
       sbf_or_sdk: ${{ steps.detect.outputs.sbf_or_sdk }}
+      skip_ci: ${{ steps.detect.outputs.skip_ci }}
+      verified_run_id: ${{ steps.detect.outputs.verified_run_id }}
+      verified_run_url: ${{ steps.detect.outputs.verified_run_url }}
     steps:
       - uses: actions/checkout@v4
-        if: github.event_name == 'pull_request'
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
       - id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
         run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "rust=true" >> "$GITHUB_OUTPUT"
-            echo "sbf_or_sdk=true" >> "$GITHUB_OUTPUT"
+          tree=$(git rev-parse HEAD^{tree})
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+
+          detect_areas() {
+            local diff_range="$1"
+            local changed
+            changed=$(git diff --name-only "$diff_range")
+            if printf '%s\n' "$changed" | grep -qE '^(programs/|Cargo\.toml|Cargo\.lock|Anchor\.toml|scripts/(build|test|lint|size)\.sh|\.github/workflows/ci\.yml|\.github/scripts/|\.sss-baseline\.json)'; then
+              need_rust=true
+            else
+              need_rust=false
+            fi
+            if printf '%s\n' "$changed" | grep -qE '^(programs/|packages/sdk/|Cargo\.toml|Cargo\.lock|Anchor\.toml|pnpm-lock\.yaml|scripts/(build|test|size)\.sh|\.github/workflows/ci\.yml|\.github/scripts/)'; then
+              need_sbf_or_sdk=true
+            else
+              need_sbf_or_sdk=false
+            fi
+          }
+
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            detect_areas "${PR_BASE_SHA}...${HEAD_SHA}"
+            echo "rust=$need_rust" >> "$GITHUB_OUTPUT"
+            echo "sbf_or_sdk=$need_sbf_or_sdk" >> "$GITHUB_OUTPUT"
+            echo "skip_ci=false" >> "$GITHUB_OUTPUT"
+            echo "verified_run_id=" >> "$GITHUB_OUTPUT"
+            echo "verified_run_url=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed=$(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.sha }}")
-          if printf '%s\n' "$changed" | grep -qE '^(programs/|Cargo\.toml|Cargo\.lock|Anchor\.toml|scripts/(build|test|lint|size)\.sh|\.github/workflows/ci\.yml|\.sss-baseline\.json)'; then
-            echo "rust=true" >> "$GITHUB_OUTPUT"
+
+          base_ci_sha=""
+          if [ "$EVENT_NAME" = "push" ] \
+            && [[ "$PUSH_BEFORE" =~ ^[0-9a-f]{40}$ ]] \
+            && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ] \
+            && git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null \
+            && git merge-base --is-ancestor "$PUSH_BEFORE" HEAD; then
+            detect_areas "${PUSH_BEFORE}..HEAD"
+            base_ci_sha="$PUSH_BEFORE"
           else
-            echo "rust=false" >> "$GITHUB_OUTPUT"
+            need_rust=true
+            need_sbf_or_sdk=true
           fi
-          if printf '%s\n' "$changed" | grep -qE '^(programs/|packages/sdk/|Cargo\.toml|Cargo\.lock|Anchor\.toml|scripts/(build|test|size)\.sh|\.github/workflows/ci\.yml)'; then
-            echo "sbf_or_sdk=true" >> "$GITHUB_OUTPUT"
-          else
+
+          check_args=(--repo "$REPO" --tree "$tree" --require-deploy-tests)
+          if [ "$need_rust" = "true" ]; then check_args+=(--require-rust); fi
+          if [ "$need_sbf_or_sdk" = "true" ]; then check_args+=(--require-sbf-or-sdk); fi
+          if [ "$EVENT_NAME" = "push" ] && [ -n "$base_ci_sha" ]; then
+            check_args+=(--require-base-ci-sha "$base_ci_sha" --require-base-ci-branch main)
+          fi
+
+          check_out=$(mktemp)
+          python3 -B .github/scripts/verified_tree.py check "${check_args[@]}" \
+            --github-output "$check_out" \
+            --github-summary "$GITHUB_STEP_SUMMARY" || printf 'skip=false\nverified_run_id=\nverified_run_url=\n' > "$check_out"
+
+          skip=$(grep -m1 '^skip=' "$check_out" | cut -d= -f2 || echo false)
+          run_id=$(grep -m1 '^verified_run_id=' "$check_out" | cut -d= -f2 || echo '')
+          run_url=$(grep -m1 '^verified_run_url=' "$check_out" | cut -d= -f2- || echo '')
+          rm -f "$check_out"
+
+          if [ "$skip" = "true" ]; then
+            echo "skip_ci=true" >> "$GITHUB_OUTPUT"
+            echo "rust=false" >> "$GITHUB_OUTPUT"
             echo "sbf_or_sdk=false" >> "$GITHUB_OUTPUT"
+            echo "verified_run_id=$run_id" >> "$GITHUB_OUTPUT"
+            echo "verified_run_url=$run_url" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip_ci=false" >> "$GITHUB_OUTPUT"
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "sbf_or_sdk=true" >> "$GITHUB_OUTPUT"
+            echo "verified_run_id=" >> "$GITHUB_OUTPUT"
+            echo "verified_run_url=" >> "$GITHUB_OUTPUT"
           fi
 
   solana-security:
     name: Solana Security Standard
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: needs.changes.outputs.skip_ci != 'true' && needs.changes.outputs.rust == 'true'
+    permissions:
+      contents: read
+      security-events: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Verify exact tree hash
+        env:
+          EXPECTED_TREE: ${{ needs.changes.outputs.tree }}
+        run: test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
       # v1.12.1, pinned by commit: the baseline's fingerprints are this version's.
       - uses: Copenhagen0x/solana-security-standard@f6b6a1374984e0e491b644b65418da4e8e420686
         with:
@@ -64,28 +142,49 @@ jobs:
   lint-and-verify:
     name: Lint, Unit Tests & Web Verify
     needs: changes
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
+      - name: Report reused verified CI run
+        if: needs.changes.outputs.skip_ci == 'true'
+        env:
+          TREE: ${{ needs.changes.outputs.tree }}
+          RUN_ID: ${{ needs.changes.outputs.verified_run_id }}
+          RUN_URL: ${{ needs.changes.outputs.verified_run_url }}
+        run: |
+          echo "Tree $TREE already passed CI in run $RUN_ID ($RUN_URL); skipping duplicate checks."
+          echo "Skipped duplicate checks: reused verified CI run [$RUN_ID]($RUN_URL) for tree \`$TREE\`." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v4
+        if: needs.changes.outputs.skip_ci != 'true'
+        with:
+          ref: ${{ github.sha }}
+      - name: Verify exact tree hash
+        if: needs.changes.outputs.skip_ci != 'true'
+        env:
+          EXPECTED_TREE: ${{ needs.changes.outputs.tree }}
+        run: test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
       - uses: dtolnay/rust-toolchain@1.97.1
-        if: needs.changes.outputs.rust == 'true'
+        if: needs.changes.outputs.skip_ci != 'true' && needs.changes.outputs.rust == 'true'
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-        if: needs.changes.outputs.rust == 'true'
+        if: needs.changes.outputs.skip_ci != 'true' && needs.changes.outputs.rust == 'true'
       - uses: pnpm/action-setup@v4
+        if: needs.changes.outputs.skip_ci != 'true'
       - uses: actions/setup-node@v4
+        if: needs.changes.outputs.skip_ci != 'true'
         with:
           node-version: 22
           cache: pnpm
       - name: Run workspace lint gates & ast-grep rule tests (full)
-        if: needs.changes.outputs.rust == 'true'
+        if: needs.changes.outputs.skip_ci != 'true' && needs.changes.outputs.rust == 'true'
         run: ./scripts/lint.sh
       - name: Run workspace lint gates & ast-grep rule tests (JS only)
-        if: needs.changes.outputs.rust != 'true'
+        if: needs.changes.outputs.skip_ci != 'true' && needs.changes.outputs.rust != 'true'
         run: ./scripts/lint.sh --js-only
       - name: Run Rust non-SBF unit & rule tests
-        if: needs.changes.outputs.rust == 'true'
+        if: needs.changes.outputs.skip_ci != 'true' && needs.changes.outputs.rust == 'true'
         run: >-
           cargo test -p kasor
           --lib
@@ -96,24 +195,43 @@ jobs:
           --test quote
           --test harness
       - name: Run Rust non-SBF pure property tests
-        if: needs.changes.outputs.rust == 'true'
+        if: needs.changes.outputs.skip_ci != 'true' && needs.changes.outputs.rust == 'true'
         run: cargo test -p kasor --test stateful_proptest pure_
       - name: Run web strict lint & unit tests
+        if: needs.changes.outputs.skip_ci != 'true'
         run: |
           pnpm --filter @kasor/web exec biome check --error-on-warnings .
           pnpm --filter @kasor/web test
       - name: Run service tests
+        if: needs.changes.outputs.skip_ci != 'true'
         run: pnpm --filter @kasor/service test
+      - name: Run deploy & CI helper tests
+        if: needs.changes.outputs.skip_ci != 'true'
+        run: |
+          python3 -B scripts/deploy/test_origin.py
+          python3 -B scripts/deploy/test_publish.py
+          python3 -B scripts/deploy/test_apex.py
+          python3 -B scripts/deploy/test_setup.py
+          python3 -B scripts/deploy/test_alert.py
+          python3 -B .github/scripts/test_verified_tree.py
 
   sbf-tests:
     name: SBF Build & Full LiteSVM / SDK Suite
     needs: changes
-    if: needs.changes.outputs.sbf_or_sdk == 'true'
+    if: needs.changes.outputs.skip_ci != 'true' && needs.changes.outputs.sbf_or_sdk == 'true'
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     env:
       AGAVE_VERSION: v2.3.11
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Verify exact tree hash
+        env:
+          EXPECTED_TREE: ${{ needs.changes.outputs.tree }}
+        run: test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
       - uses: dtolnay/rust-toolchain@1.97.1
       - uses: Swatinem/rust-cache@v2
       - uses: pnpm/action-setup@v4
@@ -155,3 +273,55 @@ jobs:
       - name: Disk left on the runner
         if: always()
         run: df -h / && du -sh target
+
+  record:
+    name: Record Verified Tree
+    needs: [changes, solana-security, lint-and-verify, sbf-tests]
+    permissions:
+      contents: read
+    if: >-
+      !cancelled() &&
+      needs.changes.outputs.skip_ci != 'true' &&
+      (
+        (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+        (github.event_name == 'push' && github.repository == 'AiltonSavio/kasor')
+      ) &&
+      needs.changes.result == 'success' &&
+      needs.lint-and-verify.result == 'success' &&
+      (needs.solana-security.result == 'success' || (needs.changes.outputs.rust != 'true' && needs.solana-security.result == 'skipped')) &&
+      (needs.sbf-tests.result == 'success' || (needs.changes.outputs.sbf_or_sdk != 'true' && needs.sbf-tests.result == 'skipped'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Write verified tree record
+        env:
+          EXPECTED_TREE: ${{ needs.changes.outputs.tree }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUST_CHECKED: ${{ needs.changes.outputs.rust }}
+          SBF_CHECKED: ${{ needs.changes.outputs.sbf_or_sdk }}
+        run: |
+          tree=$(git rev-parse HEAD^{tree})
+          test "$tree" = "$EXPECTED_TREE"
+          python3 -B .github/scripts/verified_tree.py write \
+            --tree "$tree" \
+            --repo "$REPO" \
+            --event "$EVENT_NAME" \
+            --run-id "$RUN_ID" \
+            --run-attempt "$RUN_ATTEMPT" \
+            --head-sha "$HEAD_SHA" \
+            --rust "$RUST_CHECKED" \
+            --sbf-or-sdk "$SBF_CHECKED" \
+            --output "$RUNNER_TEMP/verified-tree/record.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ci-tree-${{ needs.changes.outputs.tree }}
+          path: ${{ runner.temp }}/verified-tree/record.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
