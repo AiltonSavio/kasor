@@ -96,9 +96,9 @@ function signedSummary(summary: Summary, issued?: Summary, appended: string[] = 
   };
 }
 
-function difference(offer: string | undefined, bytes: Uint8Array, proxy: boolean) {
-  // The proxy matches an issue by guesswork, so only a session's refusal names what was appended.
-  if (!offer && !proxy) return { unavailable: "missing-offer" };
+function difference(offer: string | undefined, bytes: Uint8Array, guessed: boolean) {
+  // An issue matched by guesswork may not be the one signed, so only a refusal of a known issue names what was appended.
+  if (!offer && !guessed) return { unavailable: "missing-offer" };
   try {
     const b = describe(bytes);
     if (!offer) return { unavailable: "missing-offer", signed: signedSummary(b.summary) };
@@ -107,7 +107,7 @@ function difference(offer: string | undefined, bytes: Uint8Array, proxy: boolean
     const index = longer.findIndex((_, i) => a.keys[i] !== b.keys[i]);
     return {
       issued: a.summary,
-      signed: signedSummary(b.summary, a.summary, proxy ? [] : b.data.slice(a.summary.instructions.length)),
+      signed: signedSummary(b.summary, a.summary, guessed ? [] : b.data.slice(a.summary.instructions.length)),
       keysEqual: index === -1,
       firstKeyDifference: index === -1 ? null : index,
       blockhashEqual: a.blockhash === b.blockhash,
@@ -134,7 +134,8 @@ export function logMessageMismatch(
       code,
       ...(typeof source === "string" ? { session: source } : source),
       ...(refused && { refused }),
-      ...difference(offer, bytes, typeof source !== "string"),
+      // The proxy names its issue with the rule's refusal only when the rule matched it; otherwise by guesswork.
+      ...difference(offer, bytes, typeof source !== "string" && !refused),
     }),
   );
 }

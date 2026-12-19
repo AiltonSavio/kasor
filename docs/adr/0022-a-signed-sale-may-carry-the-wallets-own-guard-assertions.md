@@ -27,18 +27,36 @@ wallet changed the sale and nothing was sold.
 
 A signed transaction that is not the issued message is accepted only when all of this holds:
 
-- **Everything issued is there.** The first instructions are the issued ones, one for one and in order: same
-  program, same accounts, same data. The message has the same version, blockhash, fee payer and loaded accounts, and
-  every issued account keeps its role.
-- **The fee may differ within bounds.** The compute unit limit may be any value up to the chain's 1,400,000: a wallet
-  that tightens it to what it simulated can only make the transaction fail. The unit price may be any value that
-  keeps the priority fee at or under 1,000,000 lamports, the most Kasor itself issues. The SOL check before sending
-  counts the extra fee.
-- **Only assertions are added.** Every instruction after the issued ones goes to Lighthouse and is one of its
-  assertions. An added account is read-only and signs nothing.
+- **Everything issued is there.** The issued instructions, compute budget settings aside, come first among the signed
+  ones, one for one and in order: same program, same accounts, same data. The message has the same version, blockhash,
+  fee payer and loaded accounts, and every issued account keeps its role.
+- **The fee may differ within bounds.** Compute budget settings (the unit limit, the unit price and the loaded accounts
+  data limit) may sit anywhere, each at most once (amended 2026-12-19: a wallet that puts in a setting the issue lacked,
+  swaps their order or adds the loaded data limit was refused before). The compute unit limit may be any value up to
+  the chain's 1,400,000: a wallet that tightens it to what it simulated can only make the transaction fail. The unit
+  price may be any value that keeps the priority fee at or under 1,000,000 lamports, the most Kasor itself issues. A
+  message that sets no unit limit is counted by its bounds: the issued fee as the least it can be (no units), the
+  signed one as the most (200,000 units an instruction, up to the chain's most), so the extra is never under-counted.
+  The SOL check before sending counts the extra fee.
+- **Only assertions are added.** Every other instruction after the issued ones goes to a guard program trusted on the
+  sale's network and is one of its assertions. An added account is read-only and signs nothing. Lighthouse is trusted
+  on mainnet only (amended 2026-12-19): devnet's copy at the same address still has an upgrade authority.
 
-Anything else is refused, as before. Position by position is deliberate: the sale's signature check names
-instructions by their index, so an instruction in front would break it on chain anyway.
+Anything else is refused, as before. The issued instructions are compared position by position because the sale's
+signature check names instructions by their index. A compute budget setting is no instruction of the sale: it runs
+against no account, and one put in front can at most move the index that check reads, which fails the transaction.
+
+A refusal also says whether the signed transaction is still this issue: the same blockhash and fee payer, with every
+issued instruction other than a budget setting carried unchanged and in order. Then the wallet changed it, and the
+answer says so even for a press that carries no approval id (amended 2026-12-19); otherwise it may be an earlier
+issue's, and the answer asks for a fresh quote.
+
+The plain sale through Collector Crypt (amended 2026-12-19), the fallback when a sale and its swap cannot share one
+transaction, is matched by the vault proxy, not a session: by its message hash, else by this rule against the sales
+issued in the last hour with the same blockhash, never guessing between two. Collector Crypt signs that sale as its fee
+payer before the wallet does (seen on devnet), so a change, even one this rule allows, leaves its signature not
+covering the message and cannot land. Such a sale is answered as changed by the wallet and nothing is forwarded. A sale
+the rule accepts whose signatures all verify is forwarded as signed.
 
 Why this is safe to accept: an assertion can only make the whole transaction fail, so one that lands did exactly what
 was issued, and the proof of a sale still reads the chain for the Card leaving and the buyback paying. The wallet has
@@ -48,7 +66,11 @@ already signed, so refusing protects Kasor's records and not the buyer.
 
 - The stored, resent and settled bytes are the wallet's signed ones, and its signature names the sale; nothing
   compares them with the issued bytes after acceptance.
-- A wallet whose guard is another program, or that uses Lighthouse's memory instructions, is still refused. The
+- A wallet whose guard is another program, or that uses Lighthouse's memory instructions, is still refused, and so is
+  any guard on devnet. The
   refusal's record names the program and data of what was appended, so the list is extended from evidence.
 - The list holds one program because one was seen. Adding a program needs the same two facts: it cannot be changed,
-  and the instructions allowed only read.
+  and the instructions allowed only read. Both are facts about one network's copy.
+- A wallet that adds a static account already loaded from one of the issue's lookup tables makes a transaction the
+  chain refuses before it runs: the rule cannot see table contents, so it is accepted and then expires unsent, and
+  nothing is sold or charged.

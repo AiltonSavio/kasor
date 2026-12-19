@@ -32,9 +32,9 @@ const finalized = { confirmationStatus: "finalized", err: null };
 const confirmed = { confirmationStatus: "confirmed", err: null };
 type Seen = Awaited<ReturnType<SwapAttemptChain["status"]>>;
 
-async function checkout(start: "sold" | "card" | "usdc" = "sold") {
+async function checkout(start: "sold" | "card" | "usdc" = "sold", network: "devnet" | "mainnet" = "devnet") {
   const dir = mkdtempSync(join(tmpdir(), "issued-"));
-  const store = openCheckoutStore({ network: "devnet", file: join(dir, "checkout.sqlite") });
+  const store = openCheckoutStore({ network, file: join(dir, "checkout.sqlite") });
   onTestFinished(() => {
     store.close();
     rmSync(dir, { recursive: true, force: true });
@@ -139,6 +139,8 @@ async function checkout(start: "sold" | "card" | "usdc" = "sold") {
     return signAs(ana, result.transaction);
   };
   const accept = (signed: string) => lifecycle.accept(load, signed, approvalId);
+  /** A press from a tab older than approval ids. */
+  const acceptWithoutId = (signed: string) => lifecycle.accept(load, signed);
   const settle = () => lifecycle.settle(current(), async () => ({ amount: 41n, decimals: 6 }));
   return {
     lifecycle,
@@ -155,6 +157,7 @@ async function checkout(start: "sold" | "card" | "usdc" = "sold") {
     outcomes,
     issue,
     accept,
+    acceptWithoutId,
     settle,
     guarded: () => signAs(ana, wire(1, 40_000n, true).toString("base64")),
     overpriced: () => signAs(ana, wire(1, 10_000_000n).toString("base64")),
@@ -184,16 +187,35 @@ it("refuses a different message signed by the same wallet, and says the wallet c
   expect(w.current().issuedSwap).toBeNull();
 });
 
+it("says the wallet changed a swap pressed without an approval id, and asks for a fresh quote for another one", async () => {
+  const w = await checkout();
+  await w.issue();
+  expect(await w.acceptWithoutId(await w.overpriced())).toMatchObject({
+    code: "WALLET_CHANGED",
+    error: "Your wallet changed this swap before signing it, so Kasor did not send it. No swap was made.",
+  });
+  expect(await w.acceptWithoutId(await w.different())).toMatchObject({ code: "SWAP_NOT_ISSUED" });
+  expect(w.sent).toEqual([]);
+});
+
+it("refuses a guard's assertion on devnet, where the guard program can still be upgraded", async () => {
+  const w = await checkout();
+  await w.issue();
+  expect(await w.accept(await w.guarded())).toMatchObject({ code: "WALLET_CHANGED" });
+  expect(w.sent).toEqual([]);
+});
+
 it.each(["SALE", "SWAP"])(
   "keeps and sends the wallet's own bytes when it raised the fee and appended an assertion to the %s",
   async (kind) => {
-    const w = kind === "SALE" ? await combined() : await checkout();
+    const w = kind === "SALE" ? await combined("mainnet") : await checkout("sold", "mainnet");
     if (kind === "SWAP") await w.issue();
     const signed = await w.guarded();
     w.fees.length = 0;
     expect(await w.accept(signed)).not.toHaveProperty("code");
-    // 40,000 micro-lamports a unit over the chain's 1,400,000 units, less the issued 1 micro-lamport's 2 lamports.
-    expect(w.fees).toEqual([5000 + 56_000 - 2]);
+    // Neither message sets a unit limit: 40,000 micro-lamports a unit over at most 200,000 units for each of the
+    // signed three instructions, against the issued one micro-lamport's least of nothing.
+    expect(w.fees).toEqual([5000 + 24_000]);
     expect(w.sent).toEqual([{ bytes: signed, stored: signed }]);
     expect(w.current().pendingSwap).toMatchObject({
       signature: transactionSignature(Buffer.from(signed, "base64")),
@@ -278,8 +300,8 @@ it.each([
   if (outcome === "expired" || outcome === "refused") expect(after.issuedSwap).toBeNull();
 });
 
-async function combined() {
-  const w = await checkout("card");
+async function combined(network: "devnet" | "mainnet" = "devnet") {
+  const w = await checkout("card", network);
   const load = async () => ({ s: w.current() });
   const prepare = async ({ s }: { s: PublicSession }) => {
     if (!s.depositToken || s.ended) throw new Error("Card already sold");

@@ -111,14 +111,14 @@ it("accepts the issued sale with a raised budget and the wallet's three assertio
   const issued = s.wire(s.issuedInstructions);
   const signed = s.wire([...s.raised, s.sell, s.swap, ...s.guards]);
   // 460,000 units at 100,000 micro-lamports is 46,000 lamports; the issued 400,000 at 25,399 is 10,160.
-  expect(walletAdditions(issued, signed)).toEqual({ extraFeeLamports: 46_000 - 10_160 });
+  expect(walletAdditions(issued, signed, "mainnet")).toEqual({ extraFeeLamports: 46_000 - 10_160 });
 });
 
 it("accepts the additions when the sale loads accounts from a lookup table", async () => {
   const s = await sale();
   const issued = s.wire(s.issuedInstructions, { tables: true });
   const signed = s.wire([...s.issuedInstructions, ...s.guards.slice(0, 2)], { tables: true });
-  expect(walletAdditions(issued, signed)).toEqual({ extraFeeLamports: 0 });
+  expect(walletAdditions(issued, signed, "mainnet")).toEqual({ extraFeeLamports: 0 });
 });
 
 it("accepts a unit limit the wallet tightened to what it simulated", async () => {
@@ -128,7 +128,7 @@ it("accepts a unit limit the wallet tightened to what it simulated", async () =>
     ...s.issuedInstructions.slice(1),
     ...s.guards,
   ]);
-  expect(walletAdditions(s.wire(s.issuedInstructions), signed)).toEqual({ extraFeeLamports: 0 });
+  expect(walletAdditions(s.wire(s.issuedInstructions), signed, "mainnet")).toEqual({ extraFeeLamports: 0 });
 });
 
 it.each<[string, (s: Awaited<ReturnType<typeof sale>>) => Instruction[]]>([
@@ -185,13 +185,16 @@ it.each<[string, (s: Awaited<ReturnType<typeof sale>>) => Instruction[]]>([
     "a priority fee above the most Kasor issues",
     (s) => [s.raised[0], computeBudgetInstruction(3, 2_200_000n), s.sell, s.swap],
   ],
+  ["a unit limit set twice", (s) => [...s.raised, s.sell, computeBudgetInstruction(2, 500_000n), s.swap]],
   [
     "a compute budget instruction of another kind in the unit price's place",
     (s) => [s.raised[0], { ...s.raised[1], data: Uint8Array.of(1, 0, 0, 4, 0) }, s.sell, s.swap],
   ],
 ])("refuses %s", async (_, change) => {
   const s = await sale();
-  expect(walletAdditions(s.wire(s.issuedInstructions), s.wire(change(s)))).toHaveProperty("refused");
+  expect(walletAdditions(s.wire(s.issuedInstructions), s.wire(change(s)), "mainnet")).toHaveProperty(
+    "refused",
+  );
 });
 
 it("refuses another blockhash, other lookup tables and a transaction of another wallet", async () => {
@@ -200,9 +203,85 @@ it("refuses another blockhash, other lookup tables and a transaction of another 
   const issued = s.wire(s.issuedInstructions);
   const guarded = [...s.issuedInstructions, ...s.guards];
   expect(
-    walletAdditions(issued, s.wire(guarded, { blockhash: "11111111111111111111111111111111" })),
+    walletAdditions(issued, s.wire(guarded, { blockhash: "11111111111111111111111111111111" }), "mainnet"),
   ).toHaveProperty("refused");
-  expect(walletAdditions(issued, s.wire(guarded, { tables: true }))).toHaveProperty("refused");
-  expect(walletAdditions(issued, other.wire(other.issuedInstructions))).toHaveProperty("refused");
-  expect(walletAdditions(issued, new Uint8Array(3))).toHaveProperty("refused");
+  expect(walletAdditions(issued, s.wire(guarded, { tables: true }), "mainnet")).toHaveProperty("refused");
+  expect(walletAdditions(issued, other.wire(other.issuedInstructions), "mainnet")).toHaveProperty("refused");
+  expect(walletAdditions(issued, new Uint8Array(3), "mainnet")).toHaveProperty("refused");
+});
+
+it("accepts compute budget settings the wallet put in front, reordered or added", async () => {
+  const s = await sale();
+  const [limit, price] = s.issuedInstructions;
+  const issued = s.wire([limit, s.sell, s.swap]);
+  // 400,000 units at 100,000 micro-lamports is 40,000 lamports more than the issued limit with no price.
+  const loadedSize = { ...limit, data: Uint8Array.of(4, 0, 0, 4, 0) };
+  for (const signed of [
+    [price, limit, s.sell, s.swap, ...s.guards],
+    [{ ...price, data: s.raised[1].data }, limit, loadedSize, s.sell, s.swap, ...s.guards],
+  ])
+    expect(walletAdditions(issued, s.wire(signed), "mainnet")).toHaveProperty("extraFeeLamports");
+  expect(walletAdditions(issued, s.wire([s.raised[1], limit, s.sell, s.swap]), "mainnet")).toEqual({
+    extraFeeLamports: 40_000,
+  });
+  expect(
+    walletAdditions(s.wire(s.issuedInstructions), s.wire([s.sell, ...s.raised, s.swap]), "mainnet"),
+  ).toHaveProperty("extraFeeLamports");
+});
+
+it("counts the priority fee of a message that sets no unit limit by its bounds", async () => {
+  const s = await sale();
+  const [limit, price] = s.issuedInstructions;
+  // Issued with a price and no limit: the chain may give it as little as nothing, so all of the wallet's 46,000 is extra.
+  const unlimited = s.wire([s.raised[1], s.sell, s.swap]);
+  expect(walletAdditions(unlimited, s.wire([...s.raised, s.sell, s.swap, ...s.guards]), "mainnet")).toEqual({
+    extraFeeLamports: 46_000,
+  });
+  // Signed with no limit: six instructions may take 1,200,000 units, 30,479 lamports at 25,399, against the issued 10,160.
+  expect(
+    walletAdditions(
+      s.wire([limit, price, s.sell, s.swap]),
+      s.wire([price, s.sell, s.swap, ...s.guards]),
+      "mainnet",
+    ),
+  ).toEqual({ extraFeeLamports: 20_319 });
+});
+
+it("trusts the guard program on mainnet only, where it cannot be upgraded", async () => {
+  const s = await sale();
+  const issued = s.wire(s.issuedInstructions);
+  expect(walletAdditions(issued, s.wire([...s.issuedInstructions, ...s.guards]), "devnet")).toMatchObject({
+    refused: "an added instruction is not a wallet guard's",
+  });
+  expect(walletAdditions(issued, s.wire([...s.raised, s.sell, s.swap]), "devnet")).toEqual({
+    extraFeeLamports: 46_000 - 10_160,
+  });
+});
+
+it("says whether a refused transaction is this issue changed by the wallet or another transaction", async () => {
+  const s = await sale();
+  const other = await sale();
+  const issued = s.wire(s.issuedInstructions);
+  const verdict = (instructions: Instruction[], options?: { blockhash?: string }) =>
+    walletAdditions(issued, s.wire(instructions, options), "mainnet");
+  const changed = [
+    [...s.issuedInstructions, { programAddress: MEMO, data: Uint8Array.of(1) }],
+    [s.raised[0], computeBudgetInstruction(3, 2_200_000n), s.sell, s.swap],
+    [
+      ...s.issuedInstructions,
+      { ...s.guards[0], accounts: [{ address: s.stranger, role: AccountRole.WRITABLE }] },
+    ],
+    [s.guards[0], ...s.issuedInstructions],
+  ];
+  for (const instructions of changed)
+    expect(verdict(instructions)).toMatchObject({ refused: expect.any(String), fromIssue: true });
+  const others = [
+    verdict(s.issuedInstructions, { blockhash: "11111111111111111111111111111111" }),
+    verdict([...s.raised, { ...s.sell, data: Uint8Array.of(1, 2, 4) }, s.swap]),
+    verdict([...s.raised, s.swap, s.sell]),
+    walletAdditions(issued, other.wire(other.issuedInstructions), "mainnet"),
+    walletAdditions(issued, new Uint8Array(3), "mainnet"),
+  ];
+  for (const answer of others)
+    expect(answer).toMatchObject({ refused: expect.any(String), fromIssue: false });
 });

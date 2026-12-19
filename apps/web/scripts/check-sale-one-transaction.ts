@@ -77,7 +77,7 @@ function withGuards(bytes: Uint8Array): Uint8Array {
       messageBytes: getCompiledTransactionMessageEncoder().encode(changed) as typeof tx.messageBytes,
     }),
   );
-  const rule = walletAdditions(bytes, signedAs);
+  const rule = walletAdditions(bytes, signedAs, "mainnet");
   if ("refused" in rule) throw new Error(`the checkout would refuse the wallet's additions: ${rule.refused}`);
   return signedAs;
 }

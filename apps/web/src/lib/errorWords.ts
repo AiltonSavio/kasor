@@ -53,6 +53,7 @@ export function knownErrorWords(error: unknown): string | undefined {
   if (error instanceof CcError && error.status === 429) return TOO_MANY;
   // Kasor's own refusal, passed back on the vault's route: its words are the ones to show.
   if (error instanceof CcError && error.code === "SALES_PAUSED") return SALES_PAUSED;
+  if (error instanceof CcError && error.code === "WALLET_CHANGED") return error.message;
   if (error instanceof CcError && (CC_DEVELOPER_STRING.test(error.message) || error.fromCollectorCrypt)) {
     if (error.fromCollectorCrypt) console.error(error.message);
     return COLLECTOR_TROUBLE;
