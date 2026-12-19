@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kasor operator</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='1' y='1' width='62' height='62' rx='14' fill='%231A1409' stroke='%23C9A55C' stroke-width='3'/%3E%3Cpath fill='%23C9A55C' d='M46.45 15.5V16.39Q44.96 16.71 43.26 17.69Q41.56 18.67 39.69 20.86L33.86 27.81L44.72 44.72Q45.38 45.8 46.12 46.45Q46.87 47.1 48.08 47.57V48.5Q46.45 48.41 44.44 48.38Q42.44 48.36 40.81 48.36Q39.83 48.36 38.43 48.38Q37.03 48.41 34.89 48.5V47.57Q36.8 47.47 37.2 47.03Q37.59 46.59 36.85 45.47L30.09 34.52Q29.44 33.44 28.92 32.91Q28.41 32.37 27.9 32.14Q27.43 31.95 26.83 31.91V43.56Q26.83 45.24 27.08 46.08Q27.34 46.92 28.08 47.19Q28.83 47.47 30.32 47.57V48.5Q29.06 48.41 27.15 48.38Q25.24 48.36 23.28 48.36Q21.05 48.36 19.07 48.38Q17.08 48.41 15.92 48.5V47.57Q17.41 47.47 18.16 47.19Q18.9 46.92 19.16 46.08Q19.42 45.24 19.42 43.56V20.44Q19.42 18.72 19.16 17.9Q18.9 17.08 18.13 16.78Q17.36 16.48 15.92 16.43V15.5Q17.08 15.55 19.07 15.59Q21.05 15.64 23.28 15.64Q25.24 15.64 27.15 15.59Q29.06 15.55 30.32 15.5V16.43Q28.83 16.48 28.06 16.78Q27.29 17.08 27.06 17.9Q26.83 18.72 26.83 20.44V30.93Q28.69 30.79 30.18 29.81Q31.81 28.74 33.72 26.55L36.47 23.24Q38.25 21.14 38.55 19.62Q38.85 18.11 37.94 17.27Q37.03 16.43 35.17 16.39V15.5Q36.33 15.55 37.38 15.57Q38.43 15.59 39.57 15.62Q40.72 15.64 42.07 15.64Q43.42 15.64 44.51 15.59Q45.61 15.55 46.45 15.5Z'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
 <style>
@@ -71,8 +72,8 @@ header h1 { font-size: 13px; font-weight: 500; margin: 0; flex: 1; }
 .plot { display: inline-flex; flex-direction: column; max-width: 100%; min-width: 160px; }
 .bars .bar { flex: 0 1 24px; min-width: 3px; background: var(--run); border-radius: 4px 4px 0 0; position: relative; }
 .bars .bar:hover { filter: brightness(1.2); }
-.bars .bar:hover::after { content: attr(data-tip); position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, -6px);
-  background: var(--sel); color: var(--text); padding: 4px 8px; border-radius: 6px; white-space: nowrap; font-size: 12px; z-index: 2; }
+#tip { position: fixed; pointer-events: none; background: var(--sel); color: var(--text); padding: 4px 8px; border-radius: 6px;
+  white-space: nowrap; font-size: 12px; z-index: 10; }
 .axis { display: flex; justify-content: space-between; color: var(--faint); font-size: 11px; padding-top: 4px; }
 #status { color: var(--muted); font-size: 12px; max-width: 46ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 720px) { .app { grid-template-columns: 1fr; } nav { flex-direction: row; overflow: auto; } nav h2, .spacer, .net { display: none; } .row .why { display: none; } }
@@ -134,7 +135,7 @@ function chart() {
   const top = Math.max(...days.map((d) => Number(d.volume)));
   return `<div class="chart"><h3>Pack volume by day (UTC), most ${usd(top)}</h3><div class="plot"><div class="bars" role="img" aria-label="Pack volume by day">` +
     all.map((day) => { const d = by.get(day); const h = d ? Math.max(2, (Number(d.volume) / top) * 100) : 0;
-      return `<div class="bar" style="height:${h}%" data-tip="${day}: ${d ? `${usd(d.volume)}, ${d.packs} packs` : "no sales"}"></div>`; }).join("") +
+      return `<div class="bar" style="height:${h}%" data-tip="${day}: ${d ? `${usd(d.volume)}, ${d.packs} ${d.packs === 1 ? "pack" : "packs"}` : "no sales"}"></div>`; }).join("") +
     `</div><div class="axis"><span>${all[0]}</span><span>${all.at(-1)}</span></div></div></div>`;
 }
 
@@ -258,6 +259,29 @@ document.addEventListener("click", async (event) => {
   }
 });
 window.addEventListener("hashchange", render);
+// The day's label sits above its bar, kept inside the main pane: the list scrolls, so a label drawn inside it would be cut at its edge.
+const tip = Object.assign(document.createElement("div"), { id: "tip", hidden: true });
+document.body.append(tip);
+document.addEventListener(
+  "scroll",
+  () => {
+    tip.hidden = true;
+  },
+  true,
+);
+document.addEventListener("mouseover", (event) => {
+  const bar = event.target.closest?.(".bars .bar");
+  if (!bar) {
+    tip.hidden = true;
+    return;
+  }
+  tip.textContent = bar.dataset.tip;
+  tip.hidden = false;
+  const r = bar.getBoundingClientRect(), pane = document.querySelector("main").getBoundingClientRect();
+  const left = Math.min(Math.max(r.left + r.width / 2 - tip.offsetWidth / 2, pane.left + 8), pane.right - tip.offsetWidth - 8);
+  tip.style.left = `${left}px`;
+  tip.style.top = `${Math.max(r.top - tip.offsetHeight - 6, pane.top + 8)}px`;
+});
 render();
 load();
 </script>
