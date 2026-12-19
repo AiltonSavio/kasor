@@ -60,6 +60,7 @@ def make_valid_fixture(
     run = {
         "id": run_id,
         "event": event,
+        "head_branch": "main" if event == "push" else "feat/some-pr",
         "path": workflow_path,
         "status": run_status,
         "conclusion": run_conclusion,
@@ -472,6 +473,14 @@ class VerifiedTreeTests(unittest.TestCase):
                             REPO,
                             "--tree",
                             TREE,
+                            "--deployed-sha",
+                            HEAD_SHA,
+                            "--expected-blob",
+                            f".github/workflows/ci.yml={'1' * 40}",
+                            "--expected-blob",
+                            f".github/scripts/verified_tree.py={'2' * 40}",
+                            "--expected-blob",
+                            f"scripts/deploy/verify.sh={'3' * 40}",
                             "--require-deploy-tests",
                             "--github-output",
                             out,
@@ -634,7 +643,20 @@ class VerifiedTreeTests(unittest.TestCase):
         artifact, run, jobs_resp, record = make_valid_fixture(rust=False, sbf_or_sdk=False)
         base = "d" * 40
 
+        deployed_sha = "e" * 40
+        blobs = {
+            ".github/workflows/ci.yml": "1" * 40,
+            ".github/scripts/verified_tree.py": "2" * 40,
+            "scripts/deploy/verify.sh": "3" * 40,
+        }
+
         def fake_get_json(_self, path: str):
+            if path.endswith(f"/git/commits/{deployed_sha}"):
+                return {"tree": {"sha": TREE}}
+            if "/contents/" in path:
+                for p, sha in blobs.items():
+                    if p.replace("/", "%2F") in path or p in path:
+                        return {"type": "file", "sha": sha}
             if "/actions/runs?head_sha=" in path:
                 return {"workflow_runs": []}
             if "/actions/artifacts?" in path:
@@ -659,6 +681,14 @@ class VerifiedTreeTests(unittest.TestCase):
                                 REPO,
                                 "--tree",
                                 TREE,
+                                "--deployed-sha",
+                                deployed_sha,
+                                "--expected-blob",
+                                f".github/workflows/ci.yml={blobs['.github/workflows/ci.yml']}",
+                                "--expected-blob",
+                                f".github/scripts/verified_tree.py={blobs['.github/scripts/verified_tree.py']}",
+                                "--expected-blob",
+                                f"scripts/deploy/verify.sh={blobs['scripts/deploy/verify.sh']}",
                                 "--require-deploy-tests",
                                 "--require-base-ci-sha",
                                 base,
@@ -671,6 +701,135 @@ class VerifiedTreeTests(unittest.TestCase):
             self.assertEqual(rc, 0)
             with open(out, encoding="utf-8") as fh:
                 self.assertIn("skip=false\n", fh.read())
+
+    def test_rejects_non_main_push_record(self):
+        artifact, run, jobs_resp, record = make_valid_fixture(event="push")
+        run["head_branch"] = "throwaway-branch"
+        ok, reason = vt.verify_candidate(
+            artifact=artifact,
+            run=run,
+            jobs_resp=jobs_resp,
+            record=record,
+            repo=REPO,
+            tree=TREE,
+            require_rust=False,
+            require_sbf_or_sdk=False,
+            require_deploy_tests=True,
+        )
+        self.assertFalse(ok)
+        self.assertIn("main", reason)
+
+    def test_find_verified_run_checks_deployed_tree_push_tree_and_blobs(self):
+        deployed_sha = "e" * 40
+        blobs = {
+            ".github/workflows/ci.yml": "1" * 40,
+            ".github/scripts/verified_tree.py": "2" * 40,
+            "scripts/deploy/verify.sh": "3" * 40,
+        }
+        artifact, run, jobs_resp, record = make_valid_fixture(event="push")
+
+        def make_get_json(*, api_tree=TREE, run_tree=TREE, bad_blob=None):
+            def get_json(path: str):
+                if path == f"/repos/{REPO}/git/commits/{deployed_sha}":
+                    return {"tree": {"sha": api_tree}}
+                if path == f"/repos/{REPO}/git/commits/{HEAD_SHA}":
+                    return {"tree": {"sha": run_tree}}
+                if path.startswith(f"/repos/{REPO}/contents/"):
+                    for p, sha in blobs.items():
+                        if path.startswith(f"/repos/{REPO}/contents/{p}?"):
+                            return {"type": "file", "sha": "9" * 40 if p == bad_blob else sha}
+                if "/actions/artifacts?" in path:
+                    return {"total_count": 1, "artifacts": [artifact]}
+                if path.endswith(f"/runs/{RUN_ID}"):
+                    return run
+                if path.endswith(f"/runs/{RUN_ID}/attempts/1/jobs?per_page=100"):
+                    return jobs_resp
+                raise AssertionError(path)
+
+            return get_json
+
+        # Happy path: deployed tree, push commit tree, and all 3 blobs match.
+        self.assertIsNotNone(
+            vt.find_verified_run(
+                repo=REPO,
+                tree=TREE,
+                deployed_sha=deployed_sha,
+                expected_blobs=blobs,
+                require_rust=False,
+                require_sbf_or_sdk=False,
+                require_deploy_tests=True,
+                get_json=make_get_json(),
+                download_zip=lambda _r, _a: make_zip(record),
+                log=lambda _m: None,
+            )
+        )
+        # Deployed commit tree mismatch rejected.
+        self.assertIsNone(
+            vt.find_verified_run(
+                repo=REPO,
+                tree=TREE,
+                deployed_sha=deployed_sha,
+                expected_blobs=blobs,
+                require_rust=False,
+                require_sbf_or_sdk=False,
+                require_deploy_tests=True,
+                get_json=make_get_json(api_tree=OTHER_TREE),
+                download_zip=lambda _r, _a: make_zip(record),
+                log=lambda _m: None,
+            )
+        )
+        # Push run's commit tree mismatch rejected.
+        self.assertIsNone(
+            vt.find_verified_run(
+                repo=REPO,
+                tree=TREE,
+                deployed_sha=deployed_sha,
+                expected_blobs=blobs,
+                require_rust=False,
+                require_sbf_or_sdk=False,
+                require_deploy_tests=True,
+                get_json=make_get_json(run_tree=OTHER_TREE),
+                download_zip=lambda _r, _a: make_zip(record),
+                log=lambda _m: None,
+            )
+        )
+        # Any modified trusted blob rejected.
+        for bad in blobs:
+            self.assertIsNone(
+                vt.find_verified_run(
+                    repo=REPO,
+                    tree=TREE,
+                    deployed_sha=deployed_sha,
+                    expected_blobs=blobs,
+                    require_rust=False,
+                    require_sbf_or_sdk=False,
+                    require_deploy_tests=True,
+                    get_json=make_get_json(bad_blob=bad),
+                    download_zip=lambda _r, _a: make_zip(record),
+                    log=lambda _m: None,
+                ),
+                f"should reject mismatch in {bad}",
+            )
+
+    def test_workflows_pin_all_actions_and_share_verify_script(self):
+        import re
+
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        uses_re = re.compile(r"uses:\s*([^@\s]+)@([^\s]+)")
+        sha_re = re.compile(r"^[0-9a-f]{40}$")
+        for rel in (".github/workflows/ci.yml", ".github/workflows/deploy.yml"):
+            with open(os.path.join(repo_root, rel), encoding="utf-8") as fh:
+                text = fh.read()
+            matches = uses_re.findall(text)
+            self.assertTrue(matches, f"no uses: found in {rel}")
+            for action, ref in matches:
+                self.assertRegex(ref, sha_re, f"{rel}: action {action}@{ref} is not SHA-pinned")
+            self.assertIn("./scripts/deploy/verify.sh", text, f"{rel} must call shared verify.sh")
+            self.assertIn("vitest run --shard=${{ matrix.shard }}/3", text, f"{rel} must shard vitest 3 ways")
+        with open(os.path.join(repo_root, ".github/workflows/deploy.yml"), encoding="utf-8") as fh:
+            deploy_text = fh.read()
+        self.assertNotIn("apps/web/.next/cache", deploy_text)
+        self.assertNotIn("http.extraheader", deploy_text)
 
 
 if __name__ == "__main__":

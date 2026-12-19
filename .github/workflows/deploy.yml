@@ -77,6 +77,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           REPO: ${{ github.repository }}
+          DEPLOYED_SHA: ${{ github.sha }}
         run: |
           tree=$(git rev-parse HEAD^{tree})
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
@@ -85,12 +86,22 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          ci_blob=$(git rev-parse HEAD:.github/workflows/ci.yml)
+          script_blob=$(git rev-parse HEAD:.github/scripts/verified_tree.py)
+          verify_blob=$(git rev-parse HEAD:scripts/deploy/verify.sh)
+          check_out=$(mktemp)
           python3 -B .github/scripts/verified_tree.py check \
             --repo "$REPO" \
             --tree "$tree" \
+            --deployed-sha "$DEPLOYED_SHA" \
+            --expected-blob ".github/workflows/ci.yml=$ci_blob" \
+            --expected-blob ".github/scripts/verified_tree.py=$script_blob" \
+            --expected-blob "scripts/deploy/verify.sh=$verify_blob" \
             --require-deploy-tests \
-            --github-output "$GITHUB_OUTPUT" \
-            --github-summary "$GITHUB_STEP_SUMMARY" || echo "skip=false" >> "$GITHUB_OUTPUT"
+            --github-output "$check_out" \
+            --github-summary "$GITHUB_STEP_SUMMARY" || printf 'skip=false\nverified_run_id=\nverified_run_url=\n' > "$check_out"
+          cat "$check_out" >> "$GITHUB_OUTPUT"
+          rm -f "$check_out"
 
   build:
     needs: check-verified
@@ -106,13 +117,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-      - name: Cache Next.js build cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
-        with:
-          path: apps/web/.next/cache
-          key: nextjs-${{ runner.os }}-${{ env.SITE }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/src/**', 'apps/web/next.config.*', 'apps/web/package.json') }}
-          restore-keys: |
-            nextjs-${{ runner.os }}-${{ env.SITE }}-${{ hashFiles('pnpm-lock.yaml') }}-
       - name: Install dependencies
         run: |
           echo "DEPLOY_DIR=$RUNNER_TEMP/kasor-deploy" >> "$GITHUB_ENV"
@@ -146,16 +150,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-      - name: Run workspace lint, types and deploy tests
+      - name: Run shared deploy verification checks
         run: |
           corepack enable
-          ./scripts/lint.sh --js-only
-          pnpm --filter @kasor/web exec biome check --error-on-warnings .
-          python3 -B scripts/deploy/test_origin.py
-          python3 -B scripts/deploy/test_publish.py
-          python3 -B scripts/deploy/test_apex.py
-          python3 -B scripts/deploy/test_setup.py
-          python3 -B scripts/deploy/test_alert.py
+          ./scripts/deploy/verify.sh
 
   test-web:
     name: test-web (${{ matrix.shard }}/3)
@@ -238,11 +236,8 @@ jobs:
           npm ci --prefix "$cli" --ignore-scripts --no-audit --no-fund
           python3 -B scripts/deploy/unpack-worker.py "$RUNNER_TEMP/kasor-deploy/worker.tar.gz"
       - name: Refuse a superseded commit
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
-            fetch --depth=1 --no-tags origin "+refs/heads/$GITHUB_REF_NAME:refs/remotes/origin/$GITHUB_REF_NAME"
+          git fetch --depth=1 --no-tags origin "+refs/heads/$GITHUB_REF_NAME:refs/remotes/origin/$GITHUB_REF_NAME"
           python3 -B scripts/deploy/inputs.py superseded "refs/remotes/origin/$GITHUB_REF_NAME"
       - name: Prepare private Worker input
         env:

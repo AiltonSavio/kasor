@@ -20,7 +20,11 @@ API_HOST = "api.github.com"
 ARTIFACT_PREFIX = "ci-tree-"
 RECORD_FILENAME = "record.json"
 EXPECTED_WORKFLOW_PATH = ".github/workflows/ci.yml"
+EXPECTED_SCRIPT_PATH = ".github/scripts/verified_tree.py"
+EXPECTED_DEPLOY_VERIFY_PATH = "scripts/deploy/verify.sh"
+TRUSTED_BLOB_PATHS = (EXPECTED_WORKFLOW_PATH, EXPECTED_SCRIPT_PATH, EXPECTED_DEPLOY_VERIFY_PATH)
 ALLOWED_EVENTS = frozenset({"pull_request", "push"})
+TRUSTED_PUSH_BRANCH = "main"
 
 JOB_CHANGES = "Detect Changed Areas"
 JOB_LINT_SERVICE = "Lint & Service Verify"
@@ -180,6 +184,8 @@ def verify_candidate(
     event = run.get("event")
     if event not in ALLOWED_EVENTS:
         return False, f"disallowed event {event!r}"
+    if event == "push" and run.get("head_branch") != TRUSTED_PUSH_BRANCH:
+        return False, f"push run branch {run.get('head_branch')!r} is not {TRUSTED_PUSH_BRANCH!r}"
     if run.get("path") != EXPECTED_WORKFLOW_PATH:
         return False, f"unexpected workflow path {run.get('path')!r}"
     if run.get("status") != "completed":
@@ -313,10 +319,59 @@ class GitHubApiClient:
         )
 
 
+def commit_tree_sha(*, repo: str, commit_sha: str, get_json: Callable[[str], dict[str, Any]]) -> str | None:
+    if not SHA_RE.match(commit_sha):
+        return None
+    commit = get_json(f"/repos/{repo}/git/commits/{commit_sha}")
+    tree_obj = commit.get("tree")
+    if not isinstance(tree_obj, dict):
+        return None
+    tree_sha = tree_obj.get("sha")
+    if not isinstance(tree_sha, str) or not SHA_RE.match(tree_sha):
+        return None
+    return tree_sha
+
+
+def file_blob_sha(
+    *,
+    repo: str,
+    ref: str,
+    path: str,
+    get_json: Callable[[str], dict[str, Any]],
+) -> str | None:
+    if not SHA_RE.match(ref):
+        return None
+    encoded_path = "/".join(urllib.parse.quote(part, safe="") for part in path.split("/"))
+    resp = get_json(f"/repos/{repo}/contents/{encoded_path}?ref={ref}")
+    if resp.get("type") != "file":
+        return None
+    sha = resp.get("sha")
+    if not isinstance(sha, str) or not SHA_RE.match(sha):
+        return None
+    return sha
+
+
+def parse_expected_blobs(items: list[str]) -> dict[str, str]:
+    blobs: dict[str, str] = {}
+    for item in items:
+        if "=" not in item:
+            raise ValueError(f"invalid --expected-blob {item!r}, expected path=sha")
+        path, sha = item.split("=", 1)
+        if not path or not SHA_RE.match(sha):
+            raise ValueError(f"invalid --expected-blob {item!r}")
+        blobs[path] = sha
+    for required_path in TRUSTED_BLOB_PATHS:
+        if required_path not in blobs:
+            raise ValueError(f"missing required --expected-blob for {required_path}")
+    return blobs
+
+
 def find_verified_run(
     *,
     repo: str,
     tree: str,
+    deployed_sha: str | None = None,
+    expected_blobs: dict[str, str] | None = None,
     require_rust: bool,
     require_sbf_or_sdk: bool,
     require_deploy_tests: bool,
@@ -327,6 +382,19 @@ def find_verified_run(
     if not REPO_RE.match(repo):
         raise ValueError(f"invalid repository: {repo!r}")
     name = artifact_name_for_tree(tree)
+
+    if deployed_sha is not None:
+        api_tree = commit_tree_sha(repo=repo, commit_sha=deployed_sha, get_json=get_json)
+        if api_tree != tree:
+            log(f"Deployed commit {deployed_sha} tree ({api_tree}) does not equal {tree}; failing closed.")
+            return None
+
+    if expected_blobs is not None:
+        for required_path in TRUSTED_BLOB_PATHS:
+            if required_path not in expected_blobs or not SHA_RE.match(expected_blobs[required_path]):
+                log(f"Missing or invalid expected blob for {required_path}; failing closed.")
+                return None
+
     query_name = urllib.parse.quote(name, safe="")
 
     candidates: list[dict[str, Any]] = []
@@ -385,17 +453,48 @@ def find_verified_run(
             require_sbf_or_sdk=require_sbf_or_sdk,
             require_deploy_tests=require_deploy_tests,
         )
-        if ok:
-            return {
-                "run_id": run["id"],
-                "run_attempt": run["run_attempt"],
-                "html_url": run["html_url"],
-                "event": run["event"],
-                "head_sha": run["head_sha"],
-                "artifact_id": artifact_id,
-                "tree": tree,
-            }
-        log(f"Skipping artifact {artifact_id} (run {run_id}): {reason}")
+        if not ok:
+            log(f"Skipping artifact {artifact_id} (run {run_id}): {reason}")
+            continue
+
+        run_head_sha = run["head_sha"]
+        if run["event"] == "push":
+            try:
+                run_tree = commit_tree_sha(repo=repo, commit_sha=run_head_sha, get_json=get_json)
+            except (urllib.error.URLError, ValueError, KeyError, json.JSONDecodeError, OSError) as exc:
+                log(f"Skipping artifact {artifact_id} (run {run_id}): commit tree check failed: {exc}")
+                continue
+            if run_tree != tree:
+                log(
+                    f"Skipping artifact {artifact_id} (run {run_id}): "
+                    f"push commit tree {run_tree!r} != {tree!r}"
+                )
+                continue
+
+        if expected_blobs is not None:
+            blob_mismatch = None
+            try:
+                for path, want_sha in expected_blobs.items():
+                    got_sha = file_blob_sha(repo=repo, ref=run_head_sha, path=path, get_json=get_json)
+                    if got_sha != want_sha:
+                        blob_mismatch = f"blob {path} at {run_head_sha} is {got_sha!r}, expected {want_sha!r}"
+                        break
+            except (urllib.error.URLError, ValueError, KeyError, json.JSONDecodeError, OSError) as exc:
+                log(f"Skipping artifact {artifact_id} (run {run_id}): blob check failed: {exc}")
+                continue
+            if blob_mismatch is not None:
+                log(f"Skipping artifact {artifact_id} (run {run_id}): {blob_mismatch}")
+                continue
+
+        return {
+            "run_id": run["id"],
+            "run_attempt": run["run_attempt"],
+            "html_url": run["html_url"],
+            "event": run["event"],
+            "head_sha": run["head_sha"],
+            "artifact_id": artifact_id,
+            "tree": tree,
+        }
 
     return None
 
@@ -485,9 +584,14 @@ def cmd_check(args: argparse.Namespace) -> int:
                 )
                 require_rust = True
                 require_sbf_or_sdk = True
+        if not args.deployed_sha or not SHA_RE.match(args.deployed_sha):
+            raise ValueError("missing or invalid --deployed-sha")
+        expected_blobs = parse_expected_blobs(args.expected_blob)
         match = find_verified_run(
             repo=args.repo,
             tree=args.tree,
+            deployed_sha=args.deployed_sha,
+            expected_blobs=expected_blobs,
             require_rust=require_rust,
             require_sbf_or_sdk=require_sbf_or_sdk,
             require_deploy_tests=args.require_deploy_tests,
@@ -541,6 +645,8 @@ def main(argv: list[str] | None = None) -> int:
     p_check = sub.add_parser("check")
     p_check.add_argument("--repo", required=True)
     p_check.add_argument("--tree", required=True)
+    p_check.add_argument("--deployed-sha", required=True)
+    p_check.add_argument("--expected-blob", action="append", default=[])
     p_check.add_argument("--require-rust", action="store_true")
     p_check.add_argument("--require-sbf-or-sdk", action="store_true")
     p_check.add_argument("--require-deploy-tests", action="store_true")
