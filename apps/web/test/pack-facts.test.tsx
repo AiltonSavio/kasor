@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PackFacts } from "../src/components/PackFacts";
@@ -50,8 +50,10 @@ describe("a pack's facts line", () => {
   });
 
   it("the token shelf and Pack detail share the facts line, and both say a Card sells back", () => {
-    const src = ["layouts/parts.tsx", "PackScreen.tsx"]
-      .map((file) => readFileSync(new URL(`../src/components/tokens/${file}`, import.meta.url), "utf8"))
+    const tokens = new URL("../src/components/tokens/", import.meta.url);
+    const src = readdirSync(tokens, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".tsx"))
+      .map((file) => readFileSync(new URL(file, tokens), "utf8"))
       .join("\n");
     expect(src.match(/<PackFacts pack=\{pack\} sellBack \/>/g)).toHaveLength(2);
     expect(src).not.toContain('className="pack-facts"');
