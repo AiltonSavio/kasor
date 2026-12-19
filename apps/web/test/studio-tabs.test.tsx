@@ -167,3 +167,52 @@ it("starts on Kasor's gold and offers no colour that disappears on the dark grou
   ]);
   expect(swatches[0].checked).toBe(true);
 });
+
+/** The Packs tab's rows by code, top to bottom, with each grip placed 50px below the last. */
+async function packRows() {
+  await mount({ tab: "Packs" });
+  const grips = [...host.querySelectorAll<HTMLButtonElement>(".studio-grip")];
+  grips.forEach((el, i) => {
+    el.getBoundingClientRect = () => new DOMRect(0, 50 + i * 50, 44, 44);
+    el.setPointerCapture = vi.fn();
+    // A touch is captured by the element it lands on from the start.
+    el.hasPointerCapture = () => true;
+  });
+  const touch = (type: string, y: number) =>
+    act(async () => {
+      grips[0].dispatchEvent(
+        new PointerEvent(type, { bubbles: true, button: 0, pointerType: "touch", pointerId: 3, clientY: y }),
+      );
+    });
+  const swipe = async (y: number) => {
+    const move = new Event("touchmove", { bubbles: true, cancelable: true });
+    grips[0].dispatchEvent(move);
+    await touch("pointermove", y);
+    return move.defaultPrevented;
+  };
+  const order = () =>
+    [...host.querySelectorAll<HTMLInputElement>(".studio-packs input")].map((i) => i.dataset.code);
+  return { touch, swipe, order };
+}
+
+it("lets a thumb on a Pack's dots scroll the page without moving the Pack", async () => {
+  const { touch, swipe, order } = await packRows();
+  await touch("pointerdown", 70);
+  expect(await swipe(170)).toBe(false);
+  await touch("pointerup", 170);
+  expect(order()).toEqual(packs.map((p) => p.code));
+});
+
+it("picks a Pack up by touch only after a press and hold, then holds the page still", async () => {
+  vi.useFakeTimers();
+  try {
+    const { touch, swipe, order } = await packRows();
+    await touch("pointerdown", 70);
+    await act(async () => vi.advanceTimersByTime(400));
+    expect(await swipe(120)).toBe(true);
+    await touch("pointerup", 120);
+    expect(order()).toEqual([packs[1].code, packs[0].code, packs[2].code]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
