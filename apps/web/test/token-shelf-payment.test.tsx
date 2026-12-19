@@ -2,6 +2,7 @@
 
 import { address } from "@solana/kit";
 import { focusManager } from "@tanstack/react-query";
+import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import { act, type ReactNode, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { useTokenPay } from "@/components/TokenPaySheet";
@@ -19,6 +20,8 @@ import type { Published } from "@/lib/tokenPack/community";
 import { SHEET_WAIT, SWAP_FAILED, SWAP_SLOW, SWAP_UNKNOWN } from "@/lib/tokenPay";
 import { NO_ROUTE, SwapRefused, SwapShort } from "@/lib/tokenSwap";
 import { MOBILE_WALLET_NAME } from "@/lib/wallet/phone";
+import { connectStandardWallet } from "@/lib/wallet/standard";
+import type { AppWallet } from "@/lib/wallet/types";
 import { APPROVAL_WAIT } from "@/lib/wallet/wait";
 import homePacks from "./fixtures/home/packs.json";
 import { BEN_REPORT } from "./fixtures/token-pay";
@@ -50,9 +53,9 @@ const benWallet = () => ({
   isCurrent: () => connected,
 });
 const wallet = benWallet();
-let walletNow: ReturnType<typeof benWallet> | undefined = wallet;
+let walletNow: AppWallet | undefined = wallet;
 const walletListeners = new Set<() => void>();
-const setWalletNow = (next: ReturnType<typeof benWallet> | undefined) =>
+const setWalletNow = (next: AppWallet | undefined) =>
   act(async () => {
     walletNow = next;
     for (const listener of walletListeners) listener();
@@ -1123,3 +1126,165 @@ it("shows only the decline words when declining in the wallet, with no design wa
   expect(seen()).not.toContain("Showing the last published design");
   expect(seen()).not.toContain("Retry refresh");
 });
+
+it("drops a late signature after switching wallets in the page, submits nothing, and cancels the reservation once", async () => {
+  balance = 25_000_000n;
+  const pendingSign = Promise.withResolvers<Uint8Array>();
+  sign.mockImplementationOnce(() => pendingSign.promise);
+  let submits = 0;
+  let cancels = 0;
+  const request = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url === "/api/cc/submitTransaction") {
+      submits++;
+      return Response.json({ signature: "late" });
+    }
+    if (url === "/api/purchases/cancel") {
+      cancels++;
+      return Response.json({});
+    }
+    return request(url, init);
+  });
+  await mount();
+  await click("Rip · $");
+  await wait(() => sign.mock.calls.length === 1);
+  await setWalletNow(undefined);
+  await setWalletNow({
+    name: "Solflare",
+    address: address("11111111111111111111111111111112"),
+    signTransaction: vi.fn(async (tx: Uint8Array) => tx),
+    isCurrent: () => true,
+  });
+  await wait(
+    () => !!button("Rip · $") && host.querySelector("button.rip")?.getAttribute("aria-busy") !== "true",
+  );
+  // The old wallet's popup resolves after the switch.
+  await act(async () => {
+    pendingSign.resolve(new Uint8Array([7]));
+  });
+  await settle();
+  expect(submits).toBe(0);
+  expect(cancels).toBe(1);
+});
+
+it("drops a late signature when a wallet-standard change event switches accounts, submits nothing, and cancels once", async () => {
+  balance = 25_000_000n;
+  const pendingSign = Promise.withResolvers<Uint8Array>();
+  let signCalls = 0;
+  const listeners = new Set<() => void>();
+  const account: WalletAccount = {
+    address: BEN_REPORT.wallet,
+    publicKey: new Uint8Array(32),
+    chains: ["solana:devnet"],
+    features: [],
+  };
+  let accounts: WalletAccount[] = [account];
+  const adapter = {
+    version: "1.0.0",
+    name: "Jupiter",
+    icon: "data:image/svg+xml;base64,AAA",
+    chains: ["solana:devnet"],
+    get accounts() {
+      return accounts;
+    },
+    features: {
+      "standard:connect": {
+        version: "1.0.0",
+        connect: async () => ({ accounts }),
+      },
+      "standard:events": {
+        version: "1.0.0",
+        on: (event: string, listener: () => void) => {
+          if (event === "change") listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      },
+      "solana:signTransaction": {
+        version: "1.0.0",
+        supportedTransactionVersions: [0],
+        signTransaction: async () => {
+          signCalls++;
+          return [{ signedTransaction: await pendingSign.promise }];
+        },
+      },
+    },
+  } as unknown as Wallet;
+  walletNow = await connectStandardWallet(adapter);
+  let submits = 0;
+  let cancels = 0;
+  const request = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url === "/api/cc/submitTransaction") {
+      submits++;
+      return Response.json({ signature: "late" });
+    }
+    if (url === "/api/purchases/cancel") {
+      cancels++;
+      return Response.json({});
+    }
+    return request(url, init);
+  });
+  await mount();
+  await click("Rip · $");
+  await wait(() => signCalls === 1);
+  // Switch account inside the wallet extension via standard:events "change".
+  accounts = [{ ...account, address: "11111111111111111111111111111112" }];
+  for (const listener of listeners) listener();
+  await wait(
+    () => !!button("Rip · $") && host.querySelector("button.rip")?.getAttribute("aria-busy") !== "true",
+  );
+  await act(async () => {
+    pendingSign.resolve(new Uint8Array([7]));
+  });
+  await settle();
+  expect(submits).toBe(0);
+  expect(cancels).toBe(1);
+});
+
+it.each(["open", "reserve"] as const)(
+  "re-reads the published design when checkout answers PAGE_CHANGED on %s",
+  async (step) => {
+    page = club();
+    balance = 25_000_000n;
+    const updated = { ...page, revision: 2, draft: { ...page.draft, color: "#123456" } };
+    const request = fetch;
+    let pageReads = 0;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.startsWith("/api/checkout/pages?")) {
+        pageReads++;
+        return Response.json(pageReads === 1 ? page : updated);
+      }
+      if (step === "open" && url === "/api/checkout/sessions" && init?.method === "POST")
+        return Response.json(
+          {
+            code: "PAGE_CHANGED",
+            error: "This community page changed or is unavailable. Open its link again.",
+          },
+          { status: 409 },
+        );
+      if (step === "reserve" && url === "/api/cc/generatePack")
+        return Response.json(
+          {
+            code: "PAGE_CHANGED",
+            error: "This community page changed or is unavailable. Open its link again.",
+          },
+          { status: 409 },
+        );
+      return request(url, init);
+    });
+    await mount();
+    await wait(
+      () =>
+        host.querySelector<HTMLElement>(".mint-store")?.style.getPropertyValue("--token-accent") ===
+        "#5fae84",
+    );
+    await click("Rip · $");
+    await wait(
+      () =>
+        host.querySelector<HTMLElement>(".mint-store")?.style.getPropertyValue("--token-accent") ===
+        "#123456",
+    );
+    expect(pageReads).toBe(2);
+    expect(sign).not.toHaveBeenCalled();
+  },
+);

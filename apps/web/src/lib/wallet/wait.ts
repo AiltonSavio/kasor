@@ -97,9 +97,19 @@ export function answering<W extends AppWallet>(wallet: W, signal?: AbortSignal):
   const awayApp = wallet.name === MOBILE_WALLET_NAME;
   const sign = wallet.signMessage;
   const asked = async (ask: () => Promise<Uint8Array>) => {
-    const answer = await awaitApproval(ask, { awayApp, signal });
-    if (wallet.isCurrent?.() === false) throw new Error(NOT_CURRENT);
-    return answer;
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    if (signal?.aborted || wallet.isCurrent?.() === false) controller.abort();
+    signal?.addEventListener("abort", abort, { once: true });
+    const off = wallet.onLeave?.(abort);
+    try {
+      const answer = await awaitApproval(ask, { awayApp, signal: controller.signal });
+      if (wallet.isCurrent?.() === false) throw new Error(NOT_CURRENT);
+      return answer;
+    } finally {
+      off?.();
+      signal?.removeEventListener("abort", abort);
+    }
   };
   return {
     ...wallet,
