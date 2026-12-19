@@ -882,6 +882,14 @@ class BotSettings(unittest.TestCase):
         written = self.state / "bots.env"
         self.assertEqual(written.read_text(), first)
         self.assertEqual(written.stat().st_mode & 0o777, 0o600)
+        # Private from its first byte, whatever the process's umask.
+        os.umask(0o022)
+        try:
+            with patch.object(os, "chmod", side_effect=AssertionError("chmod after create")):
+                self.write(first)
+        finally:
+            os.umask(0o077)
+        self.assertEqual(written.stat().st_mode & 0o777, 0o600)
         # No release, live or pending, is read or needed: a deploy whose release is unchanged still lands the change.
         self.write("TELEGRAM_BOT=on\r\n\n" + f"TELEGRAM_BOT_TOKEN={FAKE_TELEGRAM}\n")
         self.assertEqual(written.read_text(), f"TELEGRAM_BOT=on\nTELEGRAM_BOT_TOKEN={FAKE_TELEGRAM}\n")
@@ -894,7 +902,7 @@ class BotSettings(unittest.TestCase):
         for text in (f"TELEGRAM_BOT=yes\n", f"PATH=/tmp\n", f"TELEGRAM_BOT_TOKEN={FAKE_TELEGRAM} x\n",
                      f"DISCORD_BOT_TOKEN={FAKE_TELEGRAM}\n", "TELEGRAM_BOT=on\nTELEGRAM_BOT=off\n",
                      f"export TELEGRAM_BOT_TOKEN={FAKE_TELEGRAM}\n", "TELEGRAM_BOT=on\n" * 300,
-                     f"TELEGRAM_BOT_TOKEN='{FAKE_TELEGRAM}'\n"):
+                     f"TELEGRAM_BOT_TOKEN='{FAKE_TELEGRAM}'\n", "TELEGRAM_BOT=\u00f6n\n"):
             out, err = io.StringIO(), io.StringIO()
             with self.assertRaises(RuntimeError), redirect_stderr(err):
                 self.assertEqual(self.write(text), "")
