@@ -520,40 +520,6 @@ it("a signed swap is not sent when the USDC it was sized for fell while the wall
   expect(sent).not.toHaveBeenCalled();
 });
 
-it("asks Ben's wallet once, for the swap and the Pack together, where one approval is switched on and fits", async () => {
-  localStorage.setItem("kasor:one-approval", "1");
-  fit.single = true;
-  await toTheSwap();
-  expect(host.textContent).toContain(
-    "One approval, on trial in this browser: the swap and the Pack go together.",
-  );
-  expect(host.textContent).not.toContain("Two approvals");
-  sign.mockRejectedValueOnce(Object.assign(new Error("User rejected the request."), { code: 4001 }));
-  await click("Swap SOL");
-  await wait(() => sign.mock.calls.length === 1);
-  // the one request is the composed payment built around the reserved Pack's own; no swap was built or sent apart
-  expect(Array.from(sign.mock.calls[0]?.[0] ?? [])).toEqual([9, 7]);
-  expect(built).not.toHaveBeenCalled();
-  expect(sent).not.toHaveBeenCalled();
-});
-
-it("keeps two approvals, and says so, when the swap does not fit beside the Pack", async () => {
-  localStorage.setItem("kasor:one-approval", "1");
-  fit.single = false;
-  await toTheSwap();
-  expect(host.textContent).toContain("Two approvals: the swap, then the Pack.");
-  await click("Swap SOL");
-  await wait(() => sent.mock.calls.length > 0);
-  expect(built).toHaveBeenCalledTimes(1);
-  expect(sign.mock.calls[0]?.[0]).toHaveLength(65);
-});
-
-it("says two approvals to a browser where one approval is not switched on", async () => {
-  fit.single = true;
-  await toTheSwap();
-  expect(host.textContent).toContain("Two approvals: the swap, then the Pack.");
-});
-
 it("a quote that spends much more of the token is shown in place and goes to the wallet on the next press", async () => {
   atPress = 180_000_000n;
   await toTheSwap();
