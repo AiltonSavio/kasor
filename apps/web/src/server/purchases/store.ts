@@ -659,6 +659,13 @@ export function openPurchaseStore(options: { file: string; network: Network; now
 
     queueAlertOnce,
 
+    /** Whether one of these alerts was ever stored for the purchase, sent or not. */
+    alerted(purchaseId: string, events: readonly string[]): boolean {
+      return events.some((event) =>
+        one("SELECT 1 AS x FROM pending_alerts WHERE purchase_id = ? AND event = ?", purchaseId, event),
+      );
+    },
+
     pendingAlerts(): { id: number; purchaseId: string; event: string; detail: Record<string, unknown> }[] {
       return all("SELECT * FROM pending_alerts WHERE sent_at IS NULL ORDER BY id").map((r) => ({
         id: Number(r.id),

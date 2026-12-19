@@ -975,7 +975,9 @@ export function createPurchaseService(deps: PurchaseDeps) {
       if (
         p.payment === "paid" &&
         p.card === "none" &&
-        at - p.createdAt > REFUND_BY_MS + REFUND_ASKED_FOR_MS
+        at - p.createdAt > REFUND_BY_MS + REFUND_ASKED_FOR_MS &&
+        // the operator already heard about this Pack's refund: one refund alert for each Pack
+        !store.alerted(p.id, ["refund-found", "refund-unproven"])
       ) {
         queueOnce("refund-missing", p.id, { signature: p.signature });
       }

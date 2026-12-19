@@ -191,6 +191,33 @@ it("records a refund only when the lane is set to record, and stops with it off"
   ]);
 });
 
+it("sends each Pack one refund alert: a reported refund is not followed by a missing one", async () => {
+  const p = paid();
+  refundedSays(p, "refund-1");
+  refundOnChain("refund-1");
+  refunds = "report";
+  for (now = T0 + REFUND_FROM_MS; now < T0 + REFUND_BY_MS + 24 * HOUR + 20 * MINUTE; now += 10 * MINUTE) {
+    await service.tickRefunds();
+    await service.tickHousekeeping();
+  }
+
+  expect(alerts.filter((a) => a.startsWith("refund"))).toEqual(["refund-found"]);
+  expect(store.get(p.id)?.resolution).toBeNull();
+});
+
+it("sends one unproven alert for a Pack however often it is asked", async () => {
+  paid();
+  const p = store.unfinished()[0];
+  refundedSays({ id: p.id, memo: p.memo ?? "", payment: p.signature ?? "", wallet: ANA }, "swap-1");
+  refundOnChain("swap-1", ANA, ANA);
+  for (now = T0 + REFUND_FROM_MS; now < T0 + REFUND_BY_MS + 24 * HOUR + 20 * MINUTE; now += 10 * MINUTE) {
+    await service.tickRefunds();
+    await service.tickHousekeeping();
+  }
+
+  expect(alerts.filter((a) => a.startsWith("refund"))).toEqual(["refund-unproven"]);
+});
+
 it("does not ask before Collector Crypt's refund run can have paid her", async () => {
   paid();
   now = T0 + REFUND_FROM_MS - 1;
