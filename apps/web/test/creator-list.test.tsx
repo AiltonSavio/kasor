@@ -6,6 +6,7 @@ import { NETWORK } from "@/lib/config";
 import { pageListKey, type SavedPage } from "@/lib/data/community";
 import type { Owned } from "@/lib/tokenPack/community";
 import { createRoot } from "./helpers/dataRoot";
+import { readFrom } from "./helpers/toasts";
 
 const wallet = vi.hoisted(() => ({ address: "ben", signMessage: vi.fn() }));
 vi.mock("@/components/WalletContext", () => ({ useWallet: () => ({ wallet }) }));
@@ -98,7 +99,7 @@ function screen(open: (page: Owned, access: unknown) => void = () => {}) {
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 5));
       });
-      expect(host.textContent).toContain(text);
+      expect(readFrom(host)).toContain(text);
     });
   };
   const button = (words: string) =>

@@ -101,7 +101,7 @@ export const NOTHING_PAID = "Nothing was paid. Your pack was not bought.";
 export const STILL_OPENING = "Your pack is still opening. It will appear in Your Cards.";
 export const UNCONFIRMED =
   "We could not confirm this payment yet. Check Your Cards in a moment before you try again.";
-const OTHER_TAB = "A pack is already being bought in another tab. Finish it there first.";
+export const OTHER_TAB = "A pack is already being bought in another tab. Finish it there first.";
 const PRICE_CHANGED = "This pack's price has changed. Reload the page and try again.";
 const PACKS_PAUSED = "Packs are paused for a moment. Nothing was paid. Try again.";
 

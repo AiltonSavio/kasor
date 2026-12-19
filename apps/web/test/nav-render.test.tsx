@@ -163,7 +163,10 @@ describe("the bar and the page on a phone", () => {
       expect(css, bar).toMatch(
         new RegExp(`\\.${bar} \\{[^}]*padding: [^;]*calc\\(14px \\+ var\\(--floor\\)\\);`),
       );
-    expect(css).toMatch(/\.toasts \{[^}]*inset: calc\(env\(safe-area-inset-top, 0px\) \+ 64px\) 12px auto;/);
+    // `--toasts-under` is where the header ends on screen, 0 once it has scrolled away (components/Toasts.tsx).
+    expect(css).toMatch(
+      /\.toasts \{[^}]*inset: calc\(max\(env\(safe-area-inset-top, 0px\), var\(--toasts-under, 0px\)\) \+ 8px\) 12px auto;/,
+    );
   });
 
   it("only a phone has the bar: a wide screen has the header's links instead", () => {

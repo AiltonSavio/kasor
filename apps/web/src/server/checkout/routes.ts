@@ -6,11 +6,13 @@ import { type CheckoutApp, keyMatches } from "./apps";
 import { CHECKOUT_OFF, type Refusal, refusal } from "./refusal";
 import {
   type CheckoutDeps,
+  CheckoutUnread,
   createCheckoutSessions,
   isApp,
   type Loaded,
   NOT_FOUND,
   type Outcome,
+  PURCHASE_UNREAD,
   queryOutcome,
   sha256,
   WRONG_KEY,
@@ -228,6 +230,16 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     record,
     ownerRecord,
     async handle(request: Request): Promise<Response> {
+      try {
+        return await answer(request);
+      } catch (error) {
+        if (error instanceof CheckoutUnread) return refuse(PURCHASE_UNREAD);
+        throw error;
+      }
+    },
+  };
+  async function answer(request: Request): Promise<Response> {
+    {
       const { pathname, searchParams } = new URL(request.url);
       const wallet = searchParams.get("wallet") ?? "";
       const parts = pathname.split("/").filter(Boolean);
@@ -270,6 +282,6 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       if (get && action === "result") return forApp(id, request, false);
       if (request.method === "POST" && action) return change(id, action, request);
       return refuse(refusal(404, "NOT_FOUND", "Not found."));
-    },
-  };
+    }
+  }
 }

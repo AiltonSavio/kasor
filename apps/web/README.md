@@ -390,8 +390,13 @@ Three problems are states of the screen and stay in the page, in one shared look
 `<InPlace because="field | screen | disabled">`: the words beside a field about that field, a screen or sheet
 whose whole content is the problem and its way out, and why a button cannot be pressed.
 
-`test/problems-are-toasts.test.ts` fails on a `role="alert"` or one of the old class names anywhere else. Its
-`NOT_MOVED_YET` list holds the checkout's files, which move last. Fixture screens: `/dev/screens/toasts` and
+A checkout's notice goes through `<CheckoutNotice notice={...} />`: `noticeKind` (`src/lib/checkoutRun/noticeKind.ts`)
+sorts its words into an error toast (a refusal or a failure, and any words nobody listed), a warning toast (a
+decline, an expired price, changed terms) or a note that stays in the page (where the checkout is, such as
+"Checking your Pack payment"). A notice with a token amount drawn in it stays beside the buttons it explains. A new
+note or warning is added to the lists in that file.
+
+`test/problems-are-toasts.test.ts` fails on a `role="alert"` or one of the old class names anywhere else. Fixture screens: `/dev/screens/toasts` and
 `/dev/screens/toasts-sheet`. In a test, `toastsShown()` and `errorsShown()` (`test/helpers/toasts.ts`) read what
 is on screen.
 
@@ -438,8 +443,10 @@ pnpm --filter @kasor/web purchase-check --site http://localhost:3111  # a branch
   `"token"`; `sell` sells a held Card `"for": "usdc"` or for the token `mint`; `sheet` asks only what the sheet of
   tokens says for a gap of `price` dollars, which a devnet server answers too (it reads the wallet on mainnet), so a
   branch's verdicts are checked on a local server. `--only <words>` keeps the paths whose title has them.
-- Paying with a token presses the swap button twice, 4 seconds apart (`--presses`, `--wait`), so a quote that moved
-  since the sheet opened is met. A press the sheet answers with new amounts is pressed again once.
+- Paying with a token presses the swap button twice, 2 seconds apart (`--presses`, `--wait`), so a quote that moved
+  since the sheet opened is met. A press the sheet answers with new amounts is pressed again once. So is a swap
+  the chain refuses (the market moved past its price limit, or it ran out of compute): the buyer keeps her tokens
+  and presses again, the run says so as `SKIP`, and a second refusal in the same path fails it.
 - What it cannot run, it says (`SKIP`): the Pack payment after a swap spends USDC that only a swap sent for real
   would bring, so it is issued and released but not run; the checkout's own sale route answers only the device that
   bought the Card, so the sale is built with the server's own builder (`saleIssuer`) from the site's Buyback Price;
@@ -453,6 +460,13 @@ pnpm --filter @kasor/web purchase-check --site http://localhost:3111  # a branch
   network, so the command asks it which one it refuses; `--network devnet|mainnet` names it when the server cannot
   say. kasor.app refuses visitors
   from the United States with a 451, the API included, so it does not run from there.
+
+A release on the server installs the web app's packages alone, so the workspace packages the page imports from
+source have no `node_modules` there: `scripts/purchase-check/resolve.mjs` finds their imports from the web app, and
+`test/purchase-check-install.test.ts` fails when anything the check loads imports a package the web app does not
+declare. To try it as the server runs it: in a clean checkout, `corepack pnpm@10.24.0 install --ignore-scripts
+--frozen-lockfile --filter ./apps/web...`, then from `apps/web`,
+`node node_modules/tsx/dist/cli.mjs scripts/purchase-check.ts --journal`.
 
 After a deploy that leaves kasor.app on the mainnet Worker, the publisher asks the server for one run of the default
 paths (`purchase-check mainnet <commit>` to the receiver, which runs the live release's script as the unit
@@ -579,9 +593,12 @@ Alerts: `server-setup.sh <site> --alerts` installs a follower of the site's jour
 ([kasor-alert.py](../../scripts/deploy/kasor-alert.py)) from the stage's `alert.env`, two lines:
 `ALERT_TELEGRAM_TOKEN` and `ALERT_TELEGRAM_CHAT`. It sends the operator one Telegram message when the origin logs
 `checkout-settlement-unverified` (a sale or swap that landed but could not be confirmed: the buyer was told it is
-being checked by hand), once for each session and signature, when the [purchase check](#purchase-check) after a
-deploy logs `purchase-check-failed`, once for each commit, path and step, and when a `kasor-*` unit of the site fails,
-at most every ten minutes for one unit. An alert that cannot be sent stays owed and is tried again, and after a restart the
+being checked by hand), once for each session and signature; when a paid Pack was not opened in time (`paid-overdue`:
+its wallet may buy other Packs again, and that Pack stays held until its refund is recorded) or was written off with no
+Card and no refund on record (`released-unresolved`), once for each purchase; when the
+[purchase check](#purchase-check) after a deploy logs `purchase-check-failed`, once for each commit, path and step; and
+when a `kasor-*` unit of the site fails, at most every ten minutes for one unit. An alert that cannot be sent stays owed
+and is tried again, and after a restart the
 follower reads on from the last line it wrote down. Setup sends a test message with the new settings before they
 replace the ones in use, and `--check` asks Telegram for the chat with the installed settings.
 Stop the new service and reconcile all activity first if activation began. The script requires a

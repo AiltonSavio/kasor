@@ -256,7 +256,7 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
       let swapped: Simulated | undefined;
       let onSheet = sheet;
       const started = Date.now();
-      for (let press = 1, reached = 0, moved = false; reached < options.presses; press++) {
+      for (let press = 1, reached = 0, moved = false, refused = false; reached < options.presses; press++) {
         await sleep(options.waitMs);
         const after = `press ${press}, ${((Date.now() - started) / 1000).toFixed(0)} s after the quote`;
         view = await page_();
@@ -290,10 +290,18 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
           continue;
         }
         moved = false;
-        reached++;
         const least = pressed.swap.receiveMin ?? 0n;
-        swapped = await wallet.simulate(pressed.swap.transaction);
+        const run = await wallet.simulate(pressed.swap.transaction);
         wallet.asked();
+        if (run.error && !refused) {
+          // A swap the market moved past fails on the chain and the buyer keeps her tokens and presses again. One
+          // such refusal is the market, and is said; a second in the same run is a fault.
+          refused = true;
+          say("skip", after, `the swap was refused on the chain, so it is pressed again: ${failure(run)}`);
+          continue;
+        }
+        reached++;
+        swapped = run;
         const rose = swapped.change[USDC] ?? 0n;
         const spent = -(swapped.change[c.mint] ?? 0n);
         if (swapped.error) throw new Stopped(after, `The swap fails on the chain: ${failure(swapped)}`);

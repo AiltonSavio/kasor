@@ -1098,14 +1098,21 @@ export function createPurchaseService(deps: PurchaseDeps) {
     if (action === "write-off") {
       if (!p) return no("write-off needs a purchase");
       if (staleRevision(p)) return no("the purchase has changed since the command was written");
-      return finishFor(p, () =>
-        store.resolve(p.id, { kind: "written-off", note }, now())
-          ? { ok: true, message: `purchase ${p.id} is written off` }
-          : {
-              ok: false,
-              message: "only an overdue, paid, undelivered purchase can be written off, with a note",
-            },
-      );
+      return finishFor(p, () => {
+        if (!store.resolve(p.id, { kind: "written-off", note }, now()))
+          return {
+            ok: false,
+            message: "only an overdue, paid, undelivered purchase can be written off, with a note",
+          };
+        // The wallet may pay for this Pack again though no Card and no refund is on record: a person must know.
+        deps.alert("released-unresolved", {
+          purchase: p.id,
+          wallet: p.wallet,
+          signature: p.signature,
+          by: "written-off",
+        });
+        return { ok: true, message: `purchase ${p.id} is written off` };
+      });
     }
     return no(`unknown action ${action}`);
   }

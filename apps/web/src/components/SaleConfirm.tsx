@@ -3,6 +3,7 @@
 import { type SaleOffer, saleConfirmWords } from "@/lib/sale";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
+import { InPlace } from "./InPlace";
 import { SkLine } from "./Skeletons";
 
 export type SaleAsk =
@@ -30,9 +31,7 @@ export function SaleConfirm({
     <Dialog open={ask !== undefined} title="Sell this Card?" onClose={selling ? () => {} : onBack}>
       <div className="sale-confirm">
         {ask?.phase === "failed" ? (
-          <p className="error" role="alert">
-            {ask.message}
-          </p>
+          <InPlace because="screen">{ask.message}</InPlace>
         ) : (
           <>
             <dl className="sale-split confirm-rows" aria-busy={words === undefined}>

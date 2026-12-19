@@ -20,8 +20,8 @@ export function ToastFixture({ sheet }: { sheet: boolean }) {
     if (sheet) return;
     toast({
       kind: "warning",
-      text: "Your balance or the swap quote changed.",
-      action: { label: "Get a fresh quote", run: () => {} },
+      text: "Showing saved token details.",
+      action: { label: "Try again", run: () => {} },
     });
     // Said again before its three seconds end, so a screenshot always finds it.
     const copied = () => toast({ kind: "plain", text: "Address copied" });
