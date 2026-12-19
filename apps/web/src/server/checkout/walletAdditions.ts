@@ -2,7 +2,6 @@ import { isDeepStrictEqual } from "node:util";
 import { getCompiledTransactionMessageDecoder, getTransactionDecoder } from "@solana/kit";
 import type { Network } from "@/lib/config";
 import { COMPUTE_BUDGET, MAX_PRIORITY_LAMPORTS } from "@/lib/tokenSwap";
-import { refusal } from "./refusal";
 
 /**
  * Lighthouse, the guard program wallets append assertions to on mainnet. There it has no upgrade authority, and its
@@ -21,22 +20,13 @@ const UNIT_LIMIT = 2;
 const UNIT_PRICE = 3;
 const LOADED_DATA_LIMIT = 4;
 
-/** The wallet signed something other than what it was handed, so a fresh quote would be refused the same way. */
-export const walletChanged = (kind: "sale" | "swap") =>
-  refusal(
-    400,
-    "WALLET_CHANGED",
-    kind === "sale"
-      ? "Your wallet changed this sale before signing it, so Kasor did not send it. Nothing was sold."
-      : "Your wallet changed this swap before signing it, so Kasor did not send it. No swap was made.",
-  );
-
 type Instruction = { program: string | undefined; accounts: string[]; data: Uint8Array };
 
+const decode = (bytes: Uint8Array) =>
+  getCompiledTransactionMessageDecoder().decode(getTransactionDecoder().decode(bytes).messageBytes);
+
 function read(bytes: Uint8Array) {
-  const message = getCompiledTransactionMessageDecoder().decode(
-    getTransactionDecoder().decode(bytes).messageBytes,
-  );
+  const message = decode(bytes);
   if (message.version === 1) return undefined;
   const keys = message.staticAccounts;
   const { numSignerAccounts, numReadonlySignerAccounts, numReadonlyNonSignerAccounts } = message.header;
@@ -70,8 +60,7 @@ function read(bytes: Uint8Array) {
 /** The blockhash a transaction names; undefined when it cannot be read. */
 export function blockhashOf(bytes: Uint8Array): string | undefined {
   try {
-    return getCompiledTransactionMessageDecoder().decode(getTransactionDecoder().decode(bytes).messageBytes)
-      .lifetimeToken;
+    return decode(bytes).lifetimeToken;
   } catch {
     return undefined;
   }

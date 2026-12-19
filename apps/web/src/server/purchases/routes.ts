@@ -1,8 +1,8 @@
 import type { Network } from "@/lib/config";
 import { SALES_PAUSED } from "@/lib/salePaused";
 import { logMessageMismatch, saleTrace } from "@/server/checkout/messageMismatch";
-import { CHECKOUT_OFF, type Refusal } from "@/server/checkout/refusal";
-import { blockhashOf, walletAdditions, walletChanged } from "@/server/checkout/walletAdditions";
+import { CHECKOUT_OFF, changedByWallet, type Refusal } from "@/server/checkout/refusal";
+import { blockhashOf, walletAdditions } from "@/server/checkout/walletAdditions";
 import { createLimiter, limitMessage } from "@/server/limiter";
 import type { SalePaused } from "@/server/saleAllowance";
 import { type VaultApi, vaultApi } from "@/server/vaultApi";
@@ -113,7 +113,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
    * The one sale issued within the hour that a signed transaction is, changed by the wallet (the checkout's rule,
    * `walletAdditions`), with the rule's verdict; undefined when it is none of them, or more than one.
    */
-  function changedSale(bytes: Uint8Array) {
+  function matchedSale(bytes: Uint8Array) {
     const blockhash = blockhashOf(bytes);
     const cutoff = now() - SALE_MS;
     const found = [...diagnostics].flatMap(([issuedHash, d]) => {
@@ -214,7 +214,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
 
     let saleHash: string | undefined;
     let unknownHash: string | undefined;
-    let changed: ReturnType<typeof changedSale>;
+    let matched: ReturnType<typeof matchedSale>;
     let bytes: Uint8Array | undefined;
     if (typeof signed === "string") {
       try {
@@ -224,28 +224,24 @@ export function createPackRoutes(deps: PackRouteDeps) {
         const isPurchase = "service" in pack && pack.service.isPurchase(hash);
         const sale = !isPurchase && !carriesPackMemo(bytes);
         const issued = sale && (issuedSales.get(hash) ?? 0) >= now() - SALE_MS;
-        changed = sale && !issued ? changedSale(bytes) : undefined;
-        if (issued || changed) saleHash = hash;
+        matched = sale && !issued ? matchedSale(bytes) : undefined;
+        if (issued || matched) saleHash = hash;
         else if (!isPurchase) unknownHash = hash;
       } catch {}
     }
-    if (changed && saleHash && bytes) {
-      const refused =
-        "refused" in changed.verdict
-          ? changed.verdict.refused
-          : signaturesVerify(bytes)
-            ? undefined
-            : // Collector Crypt signs its sale before the wallet does, so its signature cannot cover a change.
-              "a signature does not cover the changed message";
+    if (matched && saleHash && bytes) {
+      // Collector Crypt signs its sale before the wallet does, so its signature cannot cover what a wallet changed.
+      const uncovered = !signaturesVerify(bytes) && "a signature does not cover the changed message";
+      const refused = "refused" in matched.verdict ? matched.verdict.refused : uncovered;
       if (refused) {
         logMessageMismatch(
           "WALLET_CHANGED",
-          { issuedMessageHash: changed.issuedHash, submittedMessageHash: saleHash },
-          changed.offer,
+          { issuedMessageHash: matched.issuedHash, submittedMessageHash: saleHash },
+          matched.offer,
           bytes,
           refused,
         );
-        const answer = walletChanged("sale");
+        const answer = changedByWallet("sale");
         return json(answer.status, { error: answer.error, code: answer.code });
       }
     }

@@ -16,6 +16,7 @@ import {
 } from "@solana/kit";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { transactionSignature } from "@/lib/chain";
+import type { Network } from "@/lib/config";
 import { COMPUTE_BUDGET, computeBudgetInstruction } from "@/lib/tokenSwap";
 import {
   issuedTransactions,
@@ -32,7 +33,7 @@ const finalized = { confirmationStatus: "finalized", err: null };
 const confirmed = { confirmationStatus: "confirmed", err: null };
 type Seen = Awaited<ReturnType<SwapAttemptChain["status"]>>;
 
-async function checkout(start: "sold" | "card" | "usdc" = "sold", network: "devnet" | "mainnet" = "devnet") {
+async function checkout(start: "sold" | "card" | "usdc" = "sold", network: Network = "devnet") {
   const dir = mkdtempSync(join(tmpdir(), "issued-"));
   const store = openCheckoutStore({ network, file: join(dir, "checkout.sqlite") });
   onTestFinished(() => {
@@ -300,7 +301,7 @@ it.each([
   if (outcome === "expired" || outcome === "refused") expect(after.issuedSwap).toBeNull();
 });
 
-async function combined(network: "devnet" | "mainnet" = "devnet") {
+async function combined(network: Network = "devnet") {
   const w = await checkout("card", network);
   const load = async () => ({ s: w.current() });
   const prepare = async ({ s }: { s: PublicSession }) => {

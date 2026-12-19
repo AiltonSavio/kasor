@@ -44,7 +44,10 @@ A signed transaction that is not the issued message is accepted only when all of
 
 Anything else is refused, as before. The issued instructions are compared position by position because the sale's
 signature check names instructions by their index. A compute budget setting is no instruction of the sale: it runs
-against no account, and one put in front can at most move the index that check reads, which fails the transaction.
+against no account, and a real mainnet sale simulated with a loaded accounts data limit in front of it, its signature
+check one place later, still ran whole (`GUARDS=front` in `apps/web/scripts/check-sale-one-transaction.ts`). So
+settings may sit anywhere (amended 2026-12-19; before, every issued instruction kept its place, budget settings
+included).
 
 A refusal also says whether the signed transaction is still this issue: the same blockhash and fee payer, with every
 issued instruction other than a budget setting carried unchanged and in order. Then the wallet changed it, and the
@@ -67,8 +70,8 @@ already signed, so refusing protects Kasor's records and not the buyer.
 - The stored, resent and settled bytes are the wallet's signed ones, and its signature names the sale; nothing
   compares them with the issued bytes after acceptance.
 - A wallet whose guard is another program, or that uses Lighthouse's memory instructions, is still refused, and so is
-  any guard on devnet. The
-  refusal's record names the program and data of what was appended, so the list is extended from evidence.
+  any guard on devnet. The refusal's record names the program and data of what was appended, so the list is extended
+  from evidence.
 - The list holds one program because one was seen. Adding a program needs the same two facts: it cannot be changed,
   and the instructions allowed only read. Both are facts about one network's copy.
 - A wallet that adds a static account already loaded from one of the issue's lookup tables makes a transaction the

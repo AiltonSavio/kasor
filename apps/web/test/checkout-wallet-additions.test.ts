@@ -185,7 +185,6 @@ it.each<[string, (s: Awaited<ReturnType<typeof sale>>) => Instruction[]]>([
     "a priority fee above the most Kasor issues",
     (s) => [s.raised[0], computeBudgetInstruction(3, 2_200_000n), s.sell, s.swap],
   ],
-  ["a unit limit set twice", (s) => [...s.raised, s.sell, computeBudgetInstruction(2, 500_000n), s.swap]],
   [
     "a compute budget instruction of another kind in the unit price's place",
     (s) => [s.raised[0], { ...s.raised[1], data: Uint8Array.of(1, 0, 0, 4, 0) }, s.sell, s.swap],
@@ -227,6 +226,15 @@ it("accepts compute budget settings the wallet put in front, reordered or added"
   expect(
     walletAdditions(s.wire(s.issuedInstructions), s.wire([s.sell, ...s.raised, s.swap]), "mainnet"),
   ).toHaveProperty("extraFeeLamports");
+});
+
+it("refuses a compute budget setting given twice", async () => {
+  const s = await sale();
+  const twice = s.wire([...s.raised, s.sell, computeBudgetInstruction(2, 500_000n), s.swap]);
+  expect(walletAdditions(s.wire(s.issuedInstructions), twice, "mainnet")).toEqual({
+    refused: "a compute budget setting is given twice",
+    fromIssue: true,
+  });
 });
 
 it("counts the priority fee of a message that sets no unit limit by its bounds", async () => {

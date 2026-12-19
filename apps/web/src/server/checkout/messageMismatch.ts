@@ -134,7 +134,6 @@ export function logMessageMismatch(
       code,
       ...(typeof source === "string" ? { session: source } : source),
       ...(refused && { refused }),
-      // The proxy names its issue with the rule's refusal only when the rule matched it; otherwise by guesswork.
       ...difference(offer, bytes, typeof source !== "string" && !refused),
     }),
   );

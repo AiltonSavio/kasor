@@ -13,6 +13,7 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import type { Network } from "@/lib/config";
 import { SALES_PAUSED } from "@/lib/salePaused";
 import { computeBudgetInstruction } from "@/lib/tokenSwap";
 import { LIGHTHOUSE } from "@/server/checkout/walletAdditions";
@@ -75,7 +76,7 @@ function setup(
     checkout?: "off" | CheckoutGate;
     /** What the buyback's allowance reads as: absent, this server reads none. */
     allowance?: bigint | "unknown";
-    network?: "devnet" | "mainnet";
+    network?: Network;
   } = {},
 ) {
   const calls: Call[] = [];
@@ -586,7 +587,7 @@ describe("sales and Quotes through the same proxy", () => {
         assertion,
       ]),
     );
-    const sale = (network: "devnet" | "mainnet") => {
+    const sale = (network: Network) => {
       const submitted: string[] = [];
       const routes = setup({
         network,

@@ -8,11 +8,11 @@ import { issueBudget } from "./issueBudget";
 import { differs } from "./issueContext";
 import { SolCheckFailed, shortSol, solUnavailable } from "./issueFunds";
 import { logMessageMismatch } from "./messageMismatch";
-import { type Refusal, refusal } from "./refusal";
+import { changedByWallet, type Refusal, refusal } from "./refusal";
 import type { ChainAttempts, CheckoutDeps, CheckoutSwaps } from "./session";
 import { messageHashOf, signedByWallet } from "./signed";
 import type { CheckoutStore, IssueContext, IssuedSwap, Pending, StoredSession, Swap } from "./store";
-import { walletAdditions, walletChanged } from "./walletAdditions";
+import { walletAdditions } from "./walletAdditions";
 
 /** What the chain answers for one signature, its history searched; null when it has never seen it. */
 type Seen = { confirmationStatus: string | null; err: unknown } | null;
@@ -503,7 +503,7 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
         logMessageMismatch(code, s.id, issued.offer?.transaction, proof.bytes, added?.refused);
         if (approvalId && approvalId !== issued.approval?.id) return stale;
         if (approvalId && !store.discardIssue(s)) return undefined;
-        return changed ? walletChanged(entry.combined ? "sale" : "swap") : entry.notIssued;
+        return changed ? changedByWallet(entry.combined ? "sale" : "swap") : entry.notIssued;
       }
       extraFeeLamports = added.extraFeeLamports;
     }
