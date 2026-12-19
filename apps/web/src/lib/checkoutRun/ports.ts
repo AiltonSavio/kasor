@@ -163,6 +163,7 @@ export function browserPorts(
 /** A wallet answer only belongs to the visit and account that asked for it. */
 export function walletVisit(wallet: AppWallet | undefined) {
   let active = false;
+  let controller = new AbortController();
   const connected = () => wallet && active && wallet.isCurrent?.() !== false;
   const requireWallet = () => {
     if (!connected()) throw new Error("Reconnect the original wallet to continue.");
@@ -170,8 +171,10 @@ export function walletVisit(wallet: AppWallet | undefined) {
   return {
     enter() {
       active = true;
+      controller = new AbortController();
       return () => {
         active = false;
+        controller.abort();
       };
     },
     connected,
@@ -184,7 +187,7 @@ export function walletVisit(wallet: AppWallet | undefined) {
         (async (message: Uint8Array) => {
           requireWallet();
           if (!wallet.signMessage) throw new Error("Connect a wallet that can sign messages.");
-          const signed = await answering(wallet).signMessage?.(message);
+          const signed = await answering(wallet, controller.signal).signMessage?.(message);
           if (!signed) throw new Error("Connect a wallet that can sign messages.");
           requireWallet();
           return signed;
@@ -192,7 +195,7 @@ export function walletVisit(wallet: AppWallet | undefined) {
       async signTransaction(transaction: Uint8Array) {
         requireWallet();
         // An approval always ends, so no step of the checkout waits on a wallet for good.
-        const signed = await answering(wallet).signTransaction(transaction);
+        const signed = await answering(wallet, controller.signal).signTransaction(transaction);
         requireWallet();
         return signed;
       },

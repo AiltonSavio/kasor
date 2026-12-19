@@ -35,21 +35,31 @@ const browserTab: Tab = {
  */
 export function awaitApproval<T>(
   ask: () => Promise<T>,
-  { awayApp, tab = browserTab }: { awayApp: boolean; tab?: Tab },
+  { awayApp, tab = browserTab, signal }: { awayApp: boolean; tab?: Tab; signal?: AbortSignal },
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error(NOT_CURRENT));
+      return;
+    }
     let back: ReturnType<typeof setTimeout> | undefined;
     let away = tab.hidden();
+    const onAbort = () => {
+      end();
+      reject(new Error(NOT_CURRENT));
+    };
     const end = () => {
       clearTimeout(whole);
       clearTimeout(back);
       stop();
+      signal?.removeEventListener("abort", onAbort);
     };
     const giveUp = () => {
       end();
       reject(new ApprovalUnanswered());
     };
     const whole = setTimeout(giveUp, APPROVAL_WAIT.wholeMs);
+    signal?.addEventListener("abort", onAbort, { once: true });
     const stop = tab.watch(() => {
       clearTimeout(back);
       if (tab.hidden()) away = true;
@@ -83,11 +93,11 @@ export const NOT_CURRENT = "Reconnect the original wallet to continue.";
  * The wallet with every approval, of a transaction or of a message, bounded by `awaitApproval`. An answer that comes
  * once the wallet no longer has this account connected is dropped.
  */
-export function answering<W extends AppWallet>(wallet: W): W {
+export function answering<W extends AppWallet>(wallet: W, signal?: AbortSignal): W {
   const awayApp = wallet.name === MOBILE_WALLET_NAME;
   const sign = wallet.signMessage;
   const asked = async (ask: () => Promise<Uint8Array>) => {
-    const answer = await awaitApproval(ask, { awayApp });
+    const answer = await awaitApproval(ask, { awayApp, signal });
     if (wallet.isCurrent?.() === false) throw new Error(NOT_CURRENT);
     return answer;
   };

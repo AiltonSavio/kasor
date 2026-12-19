@@ -141,3 +141,25 @@ it("drops the answer of a wallet whose account was disconnected while it was ask
   } as never as import("@/lib/wallet/types").AppWallet);
   await expect(wallet.signTransaction(new Uint8Array(1))).rejects.toThrow("Reconnect the original wallet");
 });
+
+it("stops waiting immediately when its abort signal fires, and drops a late signature", async () => {
+  const t = tab();
+  const wallet = Promise.withResolvers<Uint8Array>();
+  const controller = new AbortController();
+  const asked = awaitApproval(() => wallet.promise, {
+    awayApp: false,
+    tab: t.port,
+    signal: controller.signal,
+  });
+  const seen = await settled(asked);
+  expect(seen).not.toHaveBeenCalled();
+  controller.abort();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(seen).toHaveBeenCalledTimes(1);
+  expect(seen.mock.calls[0]?.[0]).toMatchObject({ message: "Reconnect the original wallet to continue." });
+  wallet.resolve(SIGNED);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(seen).toHaveBeenCalledTimes(1);
+  expect(t.watching()).toBe(0);
+  expect(vi.getTimerCount()).toBe(0);
+});
