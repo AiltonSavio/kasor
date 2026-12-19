@@ -73,14 +73,14 @@ export async function saleIssue<T>(ask: () => Promise<T>) {
 }
 
 /** When an issued approval stops being usable, on the run's clock: the server's seconds left, counted from its answer. */
-type Deadline = { clock: Pick<CheckoutPorts["clock"], "now">; at: number };
+type ApprovalExpiry = { clock: Pick<CheckoutPorts["clock"], "now">; expires: number };
 
 const expired = () => new CheckoutRefused(STALE_APPROVAL, 409, "APPROVAL_EXPIRED");
 
 export async function submitIssued<S extends Session>(
   wallet: Pick<NonNullable<CheckoutPorts["wallet"]>, "sign">,
   transaction: Uint8Array,
-  deadline: Deadline,
+  expiry: ApprovalExpiry,
   active: () => boolean,
   send: (signed: Uint8Array) => Promise<S>,
   cancel: () => Promise<void>,
@@ -93,8 +93,8 @@ export async function submitIssued<S extends Session>(
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const left = deadline.at - deadline.clock.now();
-    if (!(left > 0)) throw expired();
+    const left = expiry.expires - expiry.clock.now();
+    if (left <= 0) throw expired();
     // A wallet that never answers holds the checkout only until the approval can no longer be used.
     signed = await Promise.race([
       wallet.sign(transaction),
@@ -102,8 +102,8 @@ export async function submitIssued<S extends Session>(
         timer = setTimeout(() => reject(expired()), left);
       }),
     ]);
-    // A tab left for the wallet app runs its timers late: an answer past the deadline is as late as none.
-    if (deadline.clock.now() >= deadline.at) throw expired();
+    // A tab left for the wallet app runs its timers late: an answer after the expiry is as late as none.
+    if (expiry.clock.now() >= expiry.expires) throw expired();
   } catch (error) {
     const cancelling = cancel().catch(() => undefined);
     if (!(error instanceof CheckoutRefused && error.code === "APPROVAL_EXPIRED")) await cancelling;
