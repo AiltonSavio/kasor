@@ -16,7 +16,7 @@ import homePacks from "./fixtures/home/packs.json";
 import { BEN_REPORT } from "./fixtures/token-pay";
 import { createRoot, type Root } from "./helpers/dataRoot";
 import { noPurchases } from "./helpers/purchases";
-import { readFrom, toastsShown } from "./helpers/toasts";
+import { readFrom } from "./helpers/toasts";
 
 /** The screen with the toasts it says things in: one tree, so a re-render keeps its state. */
 const ToastedStore = () => (
@@ -873,7 +873,38 @@ it("keeps keyboard focus on the same inactive Compare button after checkout refu
   if (!target) throw Error(selector);
   target.focus();
   await act(async () => target.click());
-  await wait(() => !!toastsShown().length);
+  await wait(() => !!document.body.textContent?.includes("You declined in your wallet."));
   expect(host.querySelector(selector)).toBe(target);
   expect(document.activeElement).toBe(target);
+});
+it("says a refused press's words once, as a toast, in a row of Packs", async () => {
+  catalogue.push(other);
+  const request = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.startsWith("/api/checkout/pages"))
+      return Response.json({
+        id: "store",
+        revision: 1,
+        draft: {
+          mint,
+          title: "Frog",
+          color: "#ffee33",
+          layout: "Compare",
+          packs: [code, other.code],
+          arranged: true,
+          social: "",
+        },
+      });
+    if (url === "/api/checkout/sessions")
+      return Response.json({ error: "You declined in your wallet." }, { status: 409 });
+    return request(url, init);
+  });
+  await mount();
+  const selector = '[data-choice="other_25"] .rip';
+  await wait(() => !!host.querySelector(selector));
+  await act(async () => host.querySelector<HTMLButtonElement>(selector)?.click());
+  const declined = "You declined in your wallet.";
+  await wait(() => !!document.body.textContent?.includes(declined));
+  expect(document.body.textContent?.split(declined)).toHaveLength(2);
+  expect(host.textContent).not.toContain(declined);
 });

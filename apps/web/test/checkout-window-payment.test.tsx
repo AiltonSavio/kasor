@@ -13,6 +13,7 @@ import {
 } from "@/lib/checkout/payment";
 import type { WindowSession } from "@/lib/checkout/session";
 import type { Pack } from "@/lib/packs";
+import { SWAP_UNKNOWN } from "@/lib/tokenPay";
 import { MOBILE_WALLET_NAME } from "@/lib/wallet/phone";
 import { APPROVAL_WAIT } from "@/lib/wallet/wait";
 import homePacks from "./fixtures/home/packs.json";
@@ -41,7 +42,7 @@ const walletOf = (owner: string) => ({
   signTransaction: sign,
   isCurrent: () => true,
 });
-let wallet: ReturnType<typeof walletOf>;
+let wallet: ReturnType<typeof walletOf> | undefined;
 /** What the chain says of a swap whose confirmation the window never saw. */
 let earlierSwap: "unknown" | "landed" | "failed";
 let listHangs: boolean;
@@ -258,6 +259,45 @@ it("lets Ben leave when his wallet app never answers the swap", async () => {
   await tabIs("visible");
   await wait(() => seen().includes("Your wallet did not answer."));
   expect(sent).not.toHaveBeenCalled();
+  await click("Close");
+  await wait(() => !host.querySelector(".token-pay"));
+  await wait(() => !!button("Rip · $25"));
+});
+
+it("keeps an unconfirmed swap's words while Ben's wallet disconnects and reconnects, and Close ends the Rip", async () => {
+  sent.mockRejectedValueOnce(new Error("lost response"));
+  await mount();
+  await click("Rip · $25");
+  await click("$40.00");
+  await click("Swap SOL");
+  const sheet = () => host.querySelector(".token-pay")?.textContent ?? "";
+  await wait(() => sheet().includes(SWAP_UNKNOWN));
+  wallet = undefined;
+  await catalogue(listed);
+  expect(sheet()).toContain(SWAP_UNKNOWN);
+  wallet = walletOf(BEN_REPORT.wallet);
+  await catalogue(listed);
+  expect(sheet()).toContain(SWAP_UNKNOWN);
+  expect(button("Swap SOL")).toBeUndefined();
+  await click("Close");
+  await wait(() => !host.querySelector(".token-pay"));
+  await wait(() => !!button("Rip · $25"));
+});
+
+it("ends a swap whose wallet disconnected while it was asked on words Ben can close, and sends nothing", async () => {
+  const answer = Promise.withResolvers<Uint8Array>();
+  sign.mockImplementationOnce(() => answer.promise);
+  await mount();
+  await click("Rip · $25");
+  await click("$40.00");
+  await click("Swap SOL");
+  await wait(() => sign.mock.calls.length === 1);
+  wallet = undefined;
+  await catalogue(listed);
+  await act(async () => answer.resolve(new Uint8Array(65)));
+  await wait(() => !!host.querySelector(".token-pay")?.textContent?.includes(CHANGED));
+  expect(sent).not.toHaveBeenCalled();
+  wallet = walletOf(BEN_REPORT.wallet);
   await click("Close");
   await wait(() => !host.querySelector(".token-pay"));
   await wait(() => !!button("Rip · $25"));

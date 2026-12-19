@@ -1,8 +1,10 @@
 import { expect, it } from "vitest";
+import { ripPayments } from "@/lib/checkoutRun/ripAttempt";
 import { openCheckout } from "@/lib/checkoutRun/session";
 import { walletPayments } from "@/lib/checkoutRun/walletPayments";
+import { DECLINED } from "@/lib/rpcRetry";
 import type { PurchaseView } from "@/server/purchases/service";
-import { paid, shelfPorts } from "./helpers/shelf-ports";
+import { pack, paid, shelfPorts } from "./helpers/shelf-ports";
 
 const NOW = 10 * 86_400_000;
 const bought = (over: Partial<PurchaseView> = {}): PurchaseView => ({
@@ -79,6 +81,53 @@ it("drops a queued Rip when the record answers with a payment that stops it", as
   await view().sync();
   expect(view().pending).toBe(false);
   expect(f.requests).toEqual([]);
+});
+
+it("ends a Rip queued before her record answered when the record stops its Pack, and leaves the page buyable", async () => {
+  const { f, view } = page(undefined);
+  const payments = ripPayments();
+  f.io.payments = payments;
+  const other = { ...pack, code: "two", name: "Two" };
+  f.facts.packs = [pack, other];
+  f.io.live = async () => ({ packs: [pack, other], balance: 25000000n });
+  // The checkout a press opens offers every Pack on sale.
+  const open = f.ports.server.open;
+  f.ports.server.open = async (body) => {
+    const answer = await open(body);
+    return { ...answer, session: { ...answer.session, packs: ["one", "two"] } };
+  };
+
+  // Ana taps Rip on "one" before her record has answered; it says her payment for "one" is unresolved.
+  await view().rip();
+  expect(payments.current()).toMatchObject({ pack: { code: "one" } });
+  f.facts.payments = walletPayments("Ana", [bought()], NOW);
+  await view().sync();
+  expect(payments.current()).toBeUndefined();
+  expect(view().pending).toBe(false);
+  expect(view().recovery).toMatchObject({ purchase: { id: "p1" } });
+  expect(f.requests).toEqual([]);
+
+  // Another Pack is still hers to buy: its payment goes to her wallet, which she declines this time.
+  f.facts.code = "two";
+  expect(view().blockedFor("two")).toBe(false);
+  const rip = f.io.rip;
+  f.io.rip = async (chosen) => {
+    f.log.push(`asked ${chosen.code}`);
+    throw new Error(DECLINED);
+  };
+  await view().rip();
+  expect(f.log).toContain("asked two");
+  expect(payments.current()).toBeUndefined();
+  f.io.rip = rip;
+
+  // Once the first payment resolves, Rip on its Pack pays.
+  f.facts.code = "one";
+  f.facts.payments = walletPayments("Ana", [bought({ resolution: "refunded" })], NOW);
+  await view().sync();
+  expect(view().ripButton.disabled).toBe(false);
+  await view().rip();
+  expect(f.log.filter((line) => line.startsWith("sign"))).toEqual(["sign payment pack"]);
+  expect(payments.current()).toBeUndefined();
 });
 
 it("says so and reads again when her purchase record cannot be read: that is not nothing owed", async () => {

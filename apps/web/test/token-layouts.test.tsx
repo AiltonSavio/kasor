@@ -387,6 +387,16 @@ it.each([false, true])(
       buttons[1].click();
       if (rapid) buttons[2].click();
     });
+    // The wallet's balance is still being read: B's Rip waits for it, and C's press changes nothing.
+    expect(new URLSearchParams(location.search).get("pack")).toBe("onepiece_50");
+    expect(host.querySelector('[data-choice="onepiece_50"] .rip')?.textContent).toBe("Rip · $50");
+    expect(host.querySelector('[data-choice="onepiece_50"] .rip')?.getAttribute("aria-busy")).toBe("true");
+    // Gallery draws the selected Pack's Rip in its sidebar too: every busy Rip is B's.
+    for (const busy of host.querySelectorAll('.rip[aria-busy="true"]')) {
+      expect(busy.textContent).toBe("Rip · $50");
+      expect(busy.closest("[data-choice]")?.getAttribute("data-choice") ?? "onepiece_50").toBe("onepiece_50");
+    }
+    expect(host.querySelector<HTMLButtonElement>('[data-choice="pokemon_250"] .rip')?.disabled).toBe(true);
     expect(start).toHaveBeenCalledTimes(1);
     expect(payments.current()).toMatchObject({
       wallet: wallet.address,
@@ -459,6 +469,14 @@ it.each(["Gallery", "Compare"] as const)(
       host.querySelector<HTMLButtonElement>('[data-choice="pokemon_250"] .rip')?.click();
       buttons[0].click();
     });
+    expect(new URLSearchParams(location.search).get("pack")).toBe("pokemon_250");
+    expect(host.querySelector('[data-choice="pokemon_250"] .rip')?.textContent).toBe("Rip · $250");
+    expect(host.querySelector('[data-choice="pokemon_250"] .rip')?.getAttribute("aria-busy")).toBe("true");
+    for (const busy of host.querySelectorAll('.rip[aria-busy="true"]')) {
+      expect(busy.textContent).toBe("Rip · $250");
+      expect(busy.closest("[data-choice]")?.getAttribute("data-choice") ?? "pokemon_250").toBe("pokemon_250");
+    }
+    expect(rip).not.toHaveBeenCalled();
     expect(start).toHaveBeenCalledTimes(1);
     expect(payments.current()).toMatchObject({
       pack: { code: "pokemon_250", price: 250 },

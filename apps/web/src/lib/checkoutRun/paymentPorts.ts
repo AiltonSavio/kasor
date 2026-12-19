@@ -53,9 +53,14 @@ export function paymentPorts(
       const payment = inputPayment(id);
       const sentBy = walletSwap(wallet.address);
       const signature = transactionSignature(signed);
-      payment.start({ signature, lastValidBlockHeight: height });
-      sentBy.start({ signature, lastValidBlockHeight: height });
       try {
+        // A swap already recorded for this checkout or this wallet may still land: this one is refused unsent.
+        try {
+          payment.start({ signature, lastValidBlockHeight: height });
+          sentBy.start({ signature, lastValidBlockHeight: height });
+        } catch (error) {
+          throw new NotSent(error);
+        }
         const sent = await sendAndConfirm(signed, height);
         payment.finish(signature, true);
         sentBy.finish(signature);

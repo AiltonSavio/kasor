@@ -183,6 +183,7 @@ export function checkoutShelf(
           : checking || session?.confirming
             ? CHECKING_PAYMENT
             : undefined;
+    /** Any Pack's Rip as this wallet would see it; the selected Pack's is `ripButton`. */
     const actionFor = (price: number | undefined) =>
       ripAction({
         price,
@@ -201,6 +202,7 @@ export function checkoutShelf(
     const sessionBlocked = !!wait || !!retryWait || !!session?.pack || !!session?.confirming;
     const paymentBlocked = sessionBlocked || !!stoppedBy;
     const blockedFor = (other: string) => sessionBlocked || typeof ripStopped(f.payments, other) === "object";
+    const shortOf = !paymentBlocked && action.note === "short" && !action.offer && pack;
     function checkPack() {
       if (f.wallet !== undefined && session?.wallet !== f.wallet) return;
       if (!retryWait || !active() || id !== cache.id() || session !== state().session) return;
@@ -389,8 +391,17 @@ export function checkoutShelf(
       else if (!action.note) await pay();
     }
     async function press(resume?: "waiting" | "retried") {
-      if (paymentBlocked) return;
       const payments = io.payments;
+      if (paymentBlocked) {
+        // A queued press whose Pack a payment now stops ends here, before anything was asked: the page shows that
+        // payment and sells its other Packs.
+        const queuedAttempt = resume ? payments?.current() : undefined;
+        if (queuedAttempt && !queuedAttempt.sheet) {
+          queuedAttempt.finish();
+          queuedAttempt.close();
+        }
+        return;
+      }
       if (!payments || !pack || !f.wallet) return rip(resume === "retried");
       const attempt = resume ? payments.current() : payments.start(pack, f.wallet);
       if (!attempt?.canPay) return;
@@ -580,18 +591,30 @@ export function checkoutShelf(
       recovery: recoveries[0],
       recoveries,
       ripButton: {
-        balanceHint: action.note === "short" && !(f.starterRefusal && !f.balance) && !wait,
         label: action.label,
         disabled: paymentBlocked || (!!action.note && !action.offer),
-        hint:
-          !paymentBlocked && action.note === "short" && !action.offer && pack
-            ? shortHint({ price: pack.price, balance: f.balance, starterRefusal: f.starterRefusal })
-            : undefined,
+        hint: shortOf
+          ? shortHint({ price: shortOf.price, balance: f.balance, starterRefusal: f.starterRefusal })
+          : undefined,
+        /** The hint is the balance's own explanation, which a compact row of Packs leaves out. */
+        balanceHint: !!shortOf && !(f.starterRefusal && !f.balance),
       },
-      /** The wallet's USDC now, while the Pack is still the one pressed and that USDC is short of its price. */
+      /**
+       * The wallet's USDC now, while the press's attempt may still pay, its Pack is the one pressed and that USDC is short
+       * of its price.
+       */
       async check(due: bigint) {
-        const seen = io.payments?.current()?.pack ?? pack;
-        if (!active() || !id || id !== cache.id() || !seen || packTerms(seen).price !== due || sending)
+        const attempt = io.payments?.current();
+        const seen = attempt?.pack ?? pack;
+        if (
+          !active() ||
+          !id ||
+          id !== cache.id() ||
+          !seen ||
+          packTerms(seen).price !== due ||
+          sending ||
+          (attempt && !attempt.canPay)
+        )
           throw new Error(CHANGED);
         const { balance } = await prepare(due, "input", seen);
         if (balance >= due) throw new Error(BALANCE_CHANGED);
