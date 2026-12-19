@@ -75,6 +75,72 @@ describe("quoteSwap: a swap into USDC that covers the gap", () => {
     expect(q.get("outputMint")).toBe("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
   });
 
+  it("asks for a route without Raydium CLMM, whose thin SOL to USDC pools ran 2 to 16% under their quote", async () => {
+    const jup = jupiter({ status: 200, body: solExactOut });
+    await quoteSwap(
+      { inputMint: SOL, spendable: 1_000_000_000n, short: GAP, estimate: 169_000_000n },
+      jup.get,
+    );
+    expect(jup.asked[0].searchParams.get("excludeDexes")).toBe("Raydium CLMM");
+  });
+
+  it("asks again with every route when none is found without Raydium CLMM", async () => {
+    const jup = jupiter(
+      { status: 400, body: noRoute },
+      { status: 400, body: noRoute },
+      { status: 200, body: solExactOut },
+    );
+    const quote = await quoteSwap(
+      { inputMint: SOL, spendable: 1_000_000_000n, short: GAP, estimate: 169_000_000n },
+      jup.get,
+    );
+    expect(quote).toMatchObject({ mode: "ExactOut", spendMax: 170_568_341n, receiveMin: GAP });
+    expect(jup.asked.map((u) => u.searchParams.get("excludeDexes"))).toEqual([
+      "Raydium CLMM",
+      "Raydium CLMM",
+      null,
+    ]);
+  });
+
+  it.each([
+    ["moves the price over 5%", { priceImpactPct: "0.062" }],
+    [
+      "spends over 10% past CoinGecko's estimate",
+      { otherAmountThreshold: "190000000", inAmount: "188118812" },
+    ],
+    ["spends more than the wallet holds", { otherAmountThreshold: "1100000000", inAmount: "1089108911" }],
+  ])(
+    "asks again with every route when the route without Raydium CLMM %s, for a token whose deep pool is there",
+    async (_, worse) => {
+      const jup = jupiter(
+        { status: 200, body: { ...solExactOut, ...worse } },
+        { status: 200, body: solExactOut },
+      );
+      const quote = await quoteSwap(
+        { inputMint: SOL, spendable: 1_000_000_000n, short: GAP, estimate: 169_000_000n },
+        jup.get,
+      );
+      expect(quote).toMatchObject({ mode: "ExactOut", spendMax: 170_568_341n, receiveMin: GAP });
+      expect(jup.asked[1].searchParams.get("excludeDexes")).toBeNull();
+    },
+  );
+
+  it.each([
+    [
+      "finds nothing",
+      [
+        { status: 400, body: noRoute },
+        { status: 400, body: noRoute },
+      ],
+    ],
+    ["is turned away", [{ status: 429, body: {} }]],
+  ])("keeps the reason of the route without Raydium CLMM when every route %s", async (_, after) => {
+    const jup = jupiter({ status: 200, body: solExactOut }, ...after);
+    await expect(
+      quoteSwap({ inputMint: SOL, spendable: 170_000_000n, short: GAP, estimate: 169_000_000n }, jup.get),
+    ).rejects.toThrow(new SwapShort(170_568_341n));
+  });
+
   it.each([{ inAmount: "1" }, { otherAmountThreshold: "bad" }, { otherAmountThreshold: "1" }])(
     "rejects a mismatched exact-in fallback %o",
     async (change) => {
@@ -126,11 +192,12 @@ describe("quoteSwap: a swap into USDC that covers the gap", () => {
     expect(second).toBeGreaterThan((2_550_280_000n * 1_016n) / 1_000n);
   });
 
-  it("refuses a swap priced more than 10% under CoinGecko's: 0.1706 SOL where 0.15 was estimated", async () => {
-    const jup = jupiter({ status: 200, body: solExactOut });
+  it("refuses a swap priced more than 10% under CoinGecko's on every route: 0.1706 SOL where 0.15 was estimated", async () => {
+    const jup = jupiter({ status: 200, body: solExactOut }, { status: 200, body: solExactOut });
     await expect(
       quoteSwap({ inputMint: SOL, spendable: 1_000_000_000n, short: GAP, estimate: 150_000_000n }, jup.get),
     ).rejects.toThrow(new SwapRefused("Swaps pay over 10% under CoinGecko's price now."));
+    expect(jup.asked.map((u) => u.searchParams.get("excludeDexes"))).toEqual(["Raydium CLMM", null]);
   });
 
   it("takes a swap up to 10% over the estimate, and any swap when there is no estimate", async () => {
@@ -143,18 +210,52 @@ describe("quoteSwap: a swap into USDC that covers the gap", () => {
     expect((await at(0n)).spendMax).toBe(170_568_341n);
   });
 
-  it("refuses a swap that would spend more than the wallet can", async () => {
-    const jup = jupiter({ status: 200, body: solExactOut });
+  it("refuses a swap that would spend more than the wallet can on every route", async () => {
+    const jup = jupiter({ status: 200, body: solExactOut }, { status: 200, body: solExactOut });
     await expect(
       quoteSwap({ inputMint: SOL, spendable: 170_000_000n, short: GAP, estimate: 169_000_000n }, jup.get),
     ).rejects.toThrow(new SwapShort(170_568_341n));
+    expect(jup.asked.map((u) => u.searchParams.get("excludeDexes"))).toEqual(["Raydium CLMM", null]);
   });
 
-  it("refuses a sale that moves the price more than 5%", async () => {
-    const jup = jupiter({ status: 200, body: { ...solExactOut, priceImpactPct: "0.062" } });
+  it("refuses a sale that moves the price more than 5% on every route", async () => {
+    const moves = { status: 200, body: { ...solExactOut, priceImpactPct: "0.062" } };
+    const jup = jupiter(moves, moves);
     await expect(
       quoteSwap({ inputMint: SOL, spendable: 1_000_000_000n, short: GAP, estimate: 169_000_000n }, jup.get),
     ).rejects.toThrow(new SwapRefused("Selling this much would move its price 6.2%: too much to pay with."));
+    expect(jup.asked.map((u) => u.searchParams.get("excludeDexes"))).toEqual(["Raydium CLMM", null]);
+  });
+
+  it("never takes an exact-in sale whose least pays short of the gap, on either route", async () => {
+    const asked: URL[] = [];
+    // Every exact-in sale, whatever it sells, pays at least $12.00 of the $12.20 gap.
+    const get = async (url: string) => {
+      const u = new URL(url);
+      asked.push(u);
+      if (u.searchParams.get("swapMode") === "ExactOut") return { status: 400, body: noRoute };
+      const inAmount = u.searchParams.get("amount");
+      return {
+        status: 200,
+        body: { ...mihaoExactIn, inAmount, outAmount: "12121212", otherAmountThreshold: "12000000" },
+      };
+    };
+    await expect(
+      quoteSwap({ inputMint: MIHAO, spendable: 50_000_000_000n, short: GAP, estimate: 2_476_000_000n }, get),
+    ).rejects.toThrow(new SwapRefused("No swap route to USDC now."));
+    const avoided = asked.map(
+      (u) => `${u.searchParams.get("swapMode")} ${u.searchParams.get("excludeDexes")}`,
+    );
+    expect(avoided).toEqual([
+      "ExactOut Raydium CLMM",
+      "ExactIn Raydium CLMM",
+      "ExactIn Raydium CLMM",
+      "ExactIn Raydium CLMM",
+      "ExactOut null",
+      "ExactIn null",
+      "ExactIn null",
+      "ExactIn null",
+    ]);
   });
 
   it.each([429, 503])(
@@ -174,15 +275,16 @@ describe("quoteSwap: a swap into USDC that covers the gap", () => {
   );
 
   it("asks for no exact-in sale without an estimate of what the gap takes", async () => {
-    const jup = jupiter({ status: 400, body: noRoute });
+    const jup = jupiter({ status: 400, body: noRoute }, { status: 400, body: noRoute });
     await expect(
       quoteSwap({ inputMint: MIHAO, spendable: 5_000_000_000n, short: GAP, estimate: 0n }, jup.get),
     ).rejects.toThrow(new SwapRefused("No swap route to USDC now."));
-    expect(jup.asked).toHaveLength(1);
+    expect(jup.asked.map((u) => u.searchParams.get("swapMode"))).toEqual(["ExactOut", "ExactOut"]);
   });
 
-  it("says so when no route exists either way", async () => {
-    const jup = jupiter({ status: 400, body: noRoute }, { status: 400, body: noRoute });
+  it("says so when no route exists either way, with or without Raydium CLMM", async () => {
+    const none = { status: 400, body: noRoute };
+    const jup = jupiter(none, none, none, none);
     await expect(
       quoteSwap(
         { inputMint: MIHAO, spendable: 5_000_000_000n, short: GAP, estimate: 2_476_000_000n },
