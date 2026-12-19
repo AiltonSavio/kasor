@@ -113,6 +113,7 @@ describe("a Pack payment Kasor composed, as the server reads it", () => {
     const signed = await signedBy(composed(pack, [second, swap(pack)]), [pack.player]);
     expect(checkComposedPack(signed, pack.bytes)).toMatchObject({
       ok: false,
+      check: "second-memo",
       reason: expect.stringMatching(/second memo/),
     });
   });
@@ -203,6 +204,7 @@ describe("a Pack payment Kasor composed, as the server reads it", () => {
     ]);
     expect(checkComposedPack(signed, pack.bytes)).toEqual({
       ok: false,
+      check: "blockhash",
       reason: "the payment's blockhash is not the issued payment's",
     });
   });
