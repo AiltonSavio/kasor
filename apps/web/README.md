@@ -345,8 +345,10 @@ What a payment is held to, on the token page and in an App's checkout window ali
   pays still cover the price (`checkSwapCovers`).
   One guard: a fresh quote that spends over 3% more of the token than the sheet showed, or at a price over 3% worse
   (`SPEND_REVIEW_PCT`), replaces the sheet's amounts and waits for one more press. A fresh quote that is not sound
-  puts the reason beside the token (how much more the swap needs, when the wallet holds too little) with
-  **Try again** and the other tokens; the payment attempt stays open. `test/token-checkout-payment.test.ts` fails
+  marks the token "Can't pay now" with the reason beside it (how much more the swap needs, when the wallet holds too
+  little), then names what still pays: another token in the list, or USDC with the amount still to add (or that the
+  wallet's USDC already pays), with **Try again** and **Close**; the payment attempt stays open. A token's own page
+  lists that token alone, so there the sheet names USDC only. `test/token-checkout-payment.test.ts` fails
   when a condition in `src` compares two quotes' `spendMax`, `receiveMin` or `impact` for equality.
 - **One swap at a time.** Both surfaces record a swap's signature before sending it, under its checkout
   (`inputPayment`) and under its wallet (`walletSwap`), so neither a reload nor a second tab or checkout offers another
@@ -363,8 +365,9 @@ What a payment is held to, on the token page and in an App's checkout window ali
   reads before a wallet is asked end too (`PREPARE_WAIT`, 30 seconds): a Pack list or balance request that never
   answers is dropped, and Rip can be pressed again.
 
-Payment fixtures at `/dev/screens/token-pay-<state>` (`loading`, `no-funds`, `short-usdc`, `list`, `refused`, `short`,
-`none`, `quoting`, `quote`, `moved`, `thin`, `approving`, `failed`, `unknown`, `error`), from `test/fixtures/token-pay.ts`.
+Payment fixtures at `/dev/screens/token-pay-<state>` (`loading`, `no-funds`, `short-usdc`, `list`, `refused`,
+`refused-only`, `refused-no-usdc`, `refused-covered`, `short`, `none`, `quoting`, `quote`, `moved`, `thin`,
+`approving`, `failed`, `unknown`, `error`), from `test/fixtures/token-pay.ts`.
 
 ## Repay with a token you hold (ticket 113, mainnet only)
 
