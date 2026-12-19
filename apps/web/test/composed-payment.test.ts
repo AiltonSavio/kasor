@@ -2,7 +2,6 @@ import {
   AccountRole,
   type Address,
   address,
-  type Blockhash,
   decompileTransactionMessage,
   getAddressDecoder,
   getCompiledTransactionMessageDecoder,
@@ -17,7 +16,6 @@ import captured from "./fixtures/pack-tx-versioned-memo.json";
 
 const bytes = (base64: string) => new Uint8Array(Buffer.from(base64, "base64"));
 const PLAYER = address(captured.wallet);
-const BLOCKHASH = "5cnQL2hsaL51wf9gjvDjzChiqacJ82wFbfJzTYHXRpCN" as Blockhash;
 const USDC = address("Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr");
 const SWAP_PROGRAM = address("JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
 const PLAYER_USDC = address("7orbrzQYPvvMfdKP8ffWfnoZahaDEsaeaWechDjqEKaP");
@@ -48,10 +46,17 @@ const compose = (front: Instruction[], lookupTables: Record<Address, Address[]> 
     computeUnits: 150_000,
     unitPrice: 1000n,
     lookupTables,
-    blockhash: BLOCKHASH,
   });
 
 describe("one transaction that swaps and then pays for the Pack", () => {
+  // The vault's own payment stops being valid with its blockhash; the composed one must not land later than it could.
+  it("takes the issued payment's blockhash, so it expires when the vault's own payment would", () => {
+    const issued = bytes(captured.transaction);
+    const built = paymentIn(compose([swapOf([routeAccount(1)])]));
+    expect(issuedPayment(issued).blockhash).toMatch(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+    expect(built.ok && built.blockhash).toBe(issuedPayment(issued).blockhash);
+  });
+
   it("reads the memo and the transfer out of the payment Collector Crypt issued", () => {
     const issued = issuedPayment(bytes(captured.transaction));
     expect(Buffer.from(issued.memo.data as Uint8Array).toString()).toBe(captured.payMemo);
@@ -136,6 +141,16 @@ describe("one transaction that swaps and then pays for the Pack", () => {
     expect(tags).toEqual([2, 3, 1]);
   });
 
+  // Ticket 354 saw a real swap use every unit Jupiter had measured for it and fail: alone that costs a fee, here it
+  // would also fail the Pack.
+  it("gives the swap a quarter more compute than it was measured at, and the payment its own", () => {
+    const { messageBytes } = getTransactionDecoder().decode(compose([swapOf([routeAccount(1)])]));
+    const read = decompileTransactionMessage(getCompiledTransactionMessageDecoder().decode(messageBytes));
+    const limit = read.instructions[0]?.data as Uint8Array;
+    expect(limit[0]).toBe(2);
+    expect(new DataView(limit.buffer, limit.byteOffset).getUint32(1, true)).toBe(150_000 * 1.25 + 60_000);
+  });
+
   it("refuses a swap that would lock more than 64 accounts, though its bytes fit", () => {
     const route = Array.from({ length: 62 }, (_, n) => routeAccount(n + 1));
     expect(() => compose([swapOf(route)], { [TABLE]: route })).toThrow(TransactionTooLarge);
@@ -191,7 +206,6 @@ describe("one transaction that swaps and then pays for the Pack", () => {
         computeUnits: 0,
         unitPrice: 0n,
         lookupTables: {},
-        blockhash: BLOCKHASH,
       }),
     ).toThrow(/another wallet/);
   });

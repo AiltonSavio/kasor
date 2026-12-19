@@ -42,8 +42,27 @@ it("resumes the paid Pack across reload and never pays again", async () => {
   f.put(revealed);
   await run.shelf(f.facts, f.io).sync();
   await run.shelf(f.facts, f.io).sync();
-  expect(f.log).toEqual(["begin confirming", "opening", "begin opening", "land pack otter"]);
+  expect(f.log).toEqual(["begin confirming", "opening", "begin opening", "save", "land pack otter"]);
   expect(f.requests).toEqual([]);
+});
+
+it("pays a Pack the wallet's USDC is short of when the payment carries its own swap", async () => {
+  const f = shelfPorts(opened);
+  // Ana holds $3 of the $25: one transaction swaps her token and pays the Pack.
+  f.facts.balance = 3000000n;
+  const run = openCheckout(f.ports);
+  expect(await run.shelf(f.facts, f.io).pay(async (issued) => issued)).toBe(true);
+  expect(f.log.filter((x) => x.startsWith("sheet"))).toEqual([]);
+  expect(f.log).toContain("sign composed payment pack");
+  expect(f.log).toContain("land pack otter");
+});
+
+it("still refuses a short wallet a payment with no swap in it", async () => {
+  const f = shelfPorts(opened);
+  f.facts.balance = 3000000n;
+  const run = openCheckout(f.ports);
+  expect(await run.shelf(f.facts, f.io).pay()).toBe(false);
+  expect(f.log.filter((x) => x.startsWith("sign"))).toEqual([]);
 });
 
 it("checks the community revision and the shortfall, then pays only from settled USDC", async () => {
@@ -233,7 +252,7 @@ it.each(["priced", "offline"])(
     if (outcome === "priced") price.resolve({ available: true, price: 31000000n, expiresAt: undefined });
     else price.reject(new Error("Offline"));
     await landing;
-    expect(f.log).toEqual(["begin opening", ...(outcome === "priced" ? ["save"] : []), "land pack otter"]);
+    expect(f.log).toEqual(["begin opening", "save", "land pack otter"]);
   },
 );
 it("finishes the signed rip after the shelf leaves", async () => {

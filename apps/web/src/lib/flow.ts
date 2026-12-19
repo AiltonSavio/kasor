@@ -180,8 +180,17 @@ const cancelPurchase = (id: string) =>
 const FOLLOW_MS = 240_000;
 const POLL_MS = 500;
 
-/** A pack bought and opened: its Card, priced, and the purchase that paid for it. */
-export type Ripped = Reveal & { paymentSignature: string; purchaseId: string };
+/**
+ * A pack bought and opened: its Card and the purchase that paid for it. Its Buyback Price is undefined when Collector
+ * Crypt had none in time: the Card is still delivered, and its screen reads the price itself.
+ */
+export type Ripped = Omit<Reveal, "buyback"> & {
+  buyback: bigint | undefined;
+  paymentSignature: string;
+  purchaseId: string;
+};
+
+export const priced = (ripped: Ripped): ripped is Ripped & Reveal => ripped.buyback !== undefined;
 
 /** Buys a pack and opens it. `fundedBy` names the Loan whose borrowed money pays for it, kept in the purchase record. */
 export async function ripPack(
@@ -353,13 +362,13 @@ export async function followPurchase(
   onCard?.(card);
 
   onStage("pricing");
-  const availability = await readBuyback(card.address);
-  ripMark("priced");
+  const availability = await readBuyback(card.address).catch(() => undefined);
+  if (availability) ripMark("priced");
 
   return {
     card,
-    buyback: availability.price,
-    buybackEndsAt: availability.expiresAt,
+    buyback: availability?.price,
+    buybackEndsAt: availability?.expiresAt,
     paymentSignature,
     packType: packType ?? "",
     purchaseId: purchase.id,

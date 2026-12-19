@@ -17,7 +17,7 @@ import type { RipAttempt } from "@/lib/checkoutRun/ripAttempt";
 import { USDC_MINT } from "@/lib/config";
 import { tokenVerdictsRead, UNREADABLE } from "@/lib/data/tokenVerdicts";
 import { formatCents, formatShortfall, formatUsdc } from "@/lib/money";
-import { type Compose, composer, fitPackSwap } from "@/lib/packOneApproval";
+import { type Compose, composer, fitPackSwap, TABLE_UNREADABLE } from "@/lib/packOneApproval";
 import { fitSeatQuote, seatTransaction } from "@/lib/packSplit/tokenSeat";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import { tokenFigure } from "@/lib/tokenAmount";
@@ -87,7 +87,8 @@ const PHASE_WORDS: Record<Purpose, Record<SwapPhase, string>> = {
 };
 /** A Pack whose swap and payment share one transaction. */
 const SINGLE_WORDS = {
-  approvals: "One approval: the swap and the Pack go together. If either fails, neither happens.",
+  approvals:
+    "One approval, on trial in this browser: the swap and the Pack go together. If either fails, neither happens.",
   preparing: "Preparing the swap and the Pack.",
   approving: "Approve in your wallet: the swap and the Pack go together.",
   confirming: "Swapping and paying for the Pack.",
@@ -617,7 +618,7 @@ type TokenPayOptions =
       wallet: AppWallet | undefined;
       /** Given `compose`, the Pack is paid by the one transaction it builds: the swap in front of the Pack's payment. */
       rip: (compose?: Compose) => Promise<boolean>;
-      /** Offer one approval where the swap fits beside the Pack's payment. */
+      /** Offer one approval where the swap fits beside the Pack's payment, in a checkout only. */
       oneApproval?: boolean;
       swaps?: boolean;
       /**
@@ -816,7 +817,7 @@ export function useTokenPay(options: TokenPayOptions) {
         const pack = { player: address(wallet.address), mint: USDC_MINT, price: due };
         const fit = await fitPackSwap(pack, (maxAccounts) => quoteSwap({ ...input, maxAccounts }));
         // The sheet said one approval: a route that no longer fits is picked again, and then says two.
-        if (!fit.single) throw new SwapRefused(ROUTE_CHANGED);
+        if (!fit.single) throw new SwapRefused(fit.unread ? TABLE_UNREADABLE : ROUTE_CHANGED);
         quote = fit.quote;
       } else quote = await quoteSwap(input);
       if (freshQuoteStep(state.quote, quote, { need, held }) === "review")

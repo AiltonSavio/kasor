@@ -183,6 +183,8 @@ function CardForViewer({
   const latest = useRef(0);
   const waiting = useRef(false);
   const fromRip = useRef(false);
+  /** The rip's saved reveal is on screen: a read that cannot catch up leaves it there. */
+  const fromStash = useRef(false);
   const [catchingUp, setCatchingUp] = useState(false);
   const shown = useRef(false);
   /** `fresh` after an action or a retry: nothing the Card screen decides on is taken from the cache then. */
@@ -213,8 +215,10 @@ function CardForViewer({
           return await read(fresh || attempt > 0);
         } catch {}
       }
-      if (ticket === latest.current && !fromRip.current && !shown.current) setFailed(true);
-      finishRip();
+      if (ticket === latest.current && !shown.current && !(fromRip.current && fromStash.current))
+        setFailed(true);
+      // A rip with no saved reveal (its price was late) keeps catching up on Try again.
+      if (fromStash.current) finishRip();
 
       /** The three reads start together; each lands in the cache as it arrives. Asked again, they are read afresh. */
       async function read(again: boolean) {
@@ -291,10 +295,11 @@ function CardForViewer({
   const waitingForViewer = restoring && !viewer;
   useEffect(() => {
     if (waitingForViewer) return;
-    const ripped =
-      !initialTrade.current && isJustRipped(sessionStorage, card, viewer) ? stashedReveal(card) : undefined;
-    fromRip.current = ripped !== undefined;
-    setCatchingUp(ripped !== undefined);
+    const justRipped = !initialTrade.current && isJustRipped(sessionStorage, card, viewer);
+    const ripped = justRipped ? stashedReveal(card) : undefined;
+    fromRip.current = justRipped;
+    fromStash.current = ripped !== undefined;
+    setCatchingUp(justRipped);
     shown.current = false;
     setFailed(false);
     if (ripped) ripMark("screen-read");

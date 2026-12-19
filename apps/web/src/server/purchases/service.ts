@@ -101,9 +101,6 @@ export type PurchaseView = {
 export type Reply = { status: number; body: unknown; replayed?: true };
 export type PurchaseService = ReturnType<typeof createPurchaseService>;
 
-/** How often, and how far apart, a composed payment's blockhash is read again before it is called expired. */
-const BLOCKHASH_REREADS = 2;
-const BLOCKHASH_REREAD_MS = 700;
 const FORWARD_AT = [0, 2000, 5000, 10_000, 20_000, 40_000, 60_000];
 const STATUS_PAGE = 256;
 const RECENT_MS = 10 * 60_000;
@@ -493,13 +490,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
 
     if (!signaturesVerify(bytes)) return notSent("BAD_SIGNATURE", known);
     const blockhash = composed?.blockhash ?? known.blockhash;
-    let valid = blockhash ? await chain.blockhashValid(blockhash).catch(() => undefined) : undefined;
-    // The browser may have taken a composed payment's blockhash from a node ahead of ours: one reading does not end it.
-    for (let again = 0; composed && blockhash && !valid?.valid && again < BLOCKHASH_REREADS; again++) {
-      await wait(BLOCKHASH_REREAD_MS);
-      // A reading that fails leaves nothing known: the payment is then held back as unread, never ended as expired.
-      valid = await chain.blockhashValid(blockhash).catch(() => undefined);
-    }
+    const valid = blockhash ? await chain.blockhashValid(blockhash).catch(() => undefined) : undefined;
     const current = store.get(known.id) ?? known;
     if (current.payment !== "unsigned") return { status: 200, body: { purchase: view(current, true) } };
     if (valid && !valid.valid) return notSent("EXPIRED_BYTES", current);
@@ -1103,6 +1094,17 @@ export function createPurchaseService(deps: PurchaseDeps) {
           return { ok: true, message: `purchase ${known.id} is ${store.get(known.id)?.payment}` };
         }
         const reserved = store.byMemo(checked.memo);
+        // A composed payment is held to the one issued for its reservation, as on submit: its own memo and transfer
+        // only say the vault's shape, not the Pack's price.
+        if (
+          reserved &&
+          !issuedShape.ok &&
+          !(
+            reserved.unsignedTx &&
+            checkComposedPack(bytes, new Uint8Array(Buffer.from(reserved.unsignedTx, "base64"))).ok
+          )
+        )
+          return no(`not the payment issued for purchase ${reserved.id}`);
         if (reserved) {
           const landed = { seen: "finalized" as const, err: false, contextSlot: raw.slot, slot: raw.slot };
           const taken =

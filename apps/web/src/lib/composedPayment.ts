@@ -22,8 +22,6 @@ import { assertFits, TransactionTooLarge } from "./txs";
 export const MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
 /** No account has this address, so a table entry blanked with it is never matched. */
 const NOT_LOOKED_UP = "" as Address;
-/** The most compute units one transaction may ask for. */
-const MAX_UNITS = 1_400_000;
 /** The swap's own unit limit (tag 2) and unit price (tag 3) give way to ours; its heap or data-size requests stay. */
 const setsUnitsOrPrice = (ix: Instruction) =>
   ix.programAddress === COMPUTE_BUDGET && (ix.data?.[0] === 2 || ix.data?.[0] === 3);
@@ -34,6 +32,15 @@ const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 
 /** The compute units of a Pack's memo and transfer: 43,453 measured on devnet with a 116-byte memo. */
 export const PACK_PAYMENT_UNITS = 60_000;
+/** The most compute units one transaction may ask for. */
+const MAX_UNITS = 1_400_000;
+/**
+ * The limit for a swap measured at `swapUnits` and the Pack's payment behind it. The swap gets a quarter more than its
+ * measure: a route that uses every measured unit fails, and here it would fail the Pack with it. The fee is the unit
+ * price times this limit, so the room costs a quarter more priority fee.
+ */
+const unitLimit = (swapUnits: number) =>
+  Math.min(Math.ceil(swapUnits * 1.25) + PACK_PAYMENT_UNITS, MAX_UNITS);
 
 type Message = ReturnType<ReturnType<typeof getCompiledTransactionMessageDecoder>["decode"]>;
 type Compiled = Message & { version: "legacy" | 0 };
@@ -77,7 +84,13 @@ function staticInstruction(message: Compiled, index: number): Instruction | unde
   };
 }
 
-export type IssuedPayment = { memo: Instruction; transfer: Instruction; player: Address };
+/** `blockhash`: the issued payment's, which also bounds how late the composed one may land. */
+export type IssuedPayment = {
+  memo: Instruction;
+  transfer: Instruction;
+  player: Address;
+  blockhash: Blockhash;
+};
 
 /** The memo and the transfer of the payment Collector Crypt issued for a Pack, exactly as its transaction has them. */
 export function issuedPayment(issued: Uint8Array): IssuedPayment {
@@ -94,13 +107,14 @@ export function issuedPayment(issued: Uint8Array): IssuedPayment {
   if (!player || signers.length !== 2 || signers[1] !== player || memo.accounts?.length)
     throw new Error("This is not a Pack payment.");
   if (all.indexOf(memo) > all.indexOf(transfer)) throw new Error("This is not a Pack payment.");
-  return { memo, transfer, player };
+  return { memo, transfer, player, blockhash: message.lifetimeToken as Blockhash };
 }
 
 /**
  * One transaction the Player alone signs: `front` (a swap into USDC), then the Pack's memo and its transfer to the vault's
- * treasury exactly as issued. It lands whole or not at all, so a swap that fails pays nothing and a payment that fails
- * undoes the swap. Throws `TransactionTooLarge` past Solana's limit.
+ * treasury exactly as issued, under the issued blockhash, so it can land no later than the vault's own payment could. It
+ * lands whole or not at all, so a swap that fails pays nothing and a payment that fails undoes the swap. Throws
+ * `TransactionTooLarge` past Solana's limit.
  */
 export function composePackPayment(input: {
   issued: Uint8Array;
@@ -109,9 +123,8 @@ export function composePackPayment(input: {
   computeUnits: number;
   unitPrice: bigint;
   lookupTables: Record<Address, Address[]>;
-  blockhash: Blockhash;
 }): Uint8Array {
-  const { memo, transfer, player } = issuedPayment(input.issued);
+  const { memo, transfer, player, blockhash } = issuedPayment(input.issued);
   if (player !== input.player) throw new Error("This Pack payment was issued for another wallet.");
   // The server checks the payment without reading a lookup table, so its accounts stay in the message itself. A table
   // keeps its length: an entry's place in it is the index the chain reads, so a kept account's place is blanked, never
@@ -126,15 +139,11 @@ export function composePackPayment(input: {
   const message = pipe(
     createTransactionMessage({ version: 0 }),
     (m) => setTransactionMessageFeePayer(input.player, m),
-    (m) =>
-      setTransactionMessageLifetimeUsingBlockhash(
-        { blockhash: input.blockhash, lastValidBlockHeight: 0n },
-        m,
-      ),
+    (m) => setTransactionMessageLifetimeUsingBlockhash({ blockhash, lastValidBlockHeight: 0n }, m),
     (m) =>
       appendTransactionMessageInstructions(
         [
-          computeBudgetInstruction(2, BigInt(Math.min(input.computeUnits + PACK_PAYMENT_UNITS, MAX_UNITS))),
+          computeBudgetInstruction(2, BigInt(unitLimit(input.computeUnits))),
           computeBudgetInstruction(3, input.unitPrice),
           ...input.front.filter((ix) => !setsUnitsOrPrice(ix)),
           memo,

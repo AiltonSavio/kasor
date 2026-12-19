@@ -131,10 +131,11 @@ describe("a rip through the server", () => {
     expect(reveal).toMatchObject({ card: { address: CARD }, buyback: 51_000_000n });
   });
 
-  it("stops waiting for a Buyback Price that is never answered", async () => {
+  it("stops waiting for a Buyback Price that is never answered, and still shows Ana her Card without one", async () => {
     Object.assign(BUYBACK_WAIT, { requestMs: 5, gapMs: 1, wholeMs: 60 });
     stubPackServer({ price: () => new Promise<Response>(() => {}) });
-    await expect(ripPack(wallet, PACK, () => undefined)).rejects.toThrow("No Buyback Price");
+    const reveal = await ripPack(wallet, PACK, () => undefined);
+    expect(reveal).toMatchObject({ card: { address: CARD }, buyback: undefined });
   });
 
   it("sends the same browser key with the reservation and with its cancel", async () => {
@@ -372,6 +373,29 @@ it("waits out gateway gaps and refreshes the reservation only after the server e
     expect(server.calls[0]).toEqual(server.calls[1]);
     expect(server.calls[2]?.body?.attempt).not.toBe(server.calls[1]?.body?.attempt);
     expect(signTransaction).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each([
+  ["fails", () => json({ error: "upstream" }, 502)],
+  ["has no price for 20 seconds", () => json({ available: false })],
+])("delivers a paid Pack's Card with no price when its Buyback Price read %s", async (_, price) => {
+  vi.useFakeTimers();
+  try {
+    stubPackServer({ price });
+    const stage = vi.fn();
+    const result = followPurchase("p".repeat(32), stage);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await result).toMatchObject({
+      card: { address: CARD, name: "Zoro" },
+      buyback: undefined,
+      buybackEndsAt: undefined,
+      paymentSignature: "sig",
+      purchaseId: "p".repeat(32),
+    });
+    expect(stage).toHaveBeenLastCalledWith("pricing");
   } finally {
     vi.useRealTimers();
   }

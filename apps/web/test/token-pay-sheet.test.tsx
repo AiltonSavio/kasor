@@ -67,7 +67,9 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
 
   it("says one approval, and never two, when the swap and the Pack share one transaction", () => {
     const t = text(render({ ...STATES.quote, single: true } as SheetState));
-    expect(t).toContain("One approval: the swap and the Pack go together. If either fails, neither happens.");
+    expect(t).toContain(
+      "One approval, on trial in this browser: the swap and the Pack go together. If either fails, neither happens.",
+    );
     expect(t).not.toContain("Two approvals");
     const approving = text(
       render({ ...STATES.quote, step: "swapping", phase: "approving", single: true } as SheetState),

@@ -46,6 +46,7 @@ export type ShelfPorts = {
   drop: () => void;
   resume: (id: string, card: string) => void;
   begin: (pack: Pack, session: PublicSessionView, stage?: Stage) => Tear;
+  /** Given `compose`, the Pack is paid by the one transaction it builds: a swap in front of the Pack's payment. */
   rip: (
     pack: Pack,
     session: PublicSessionView,
@@ -463,18 +464,17 @@ export function checkoutShelf(
           };
           try {
             const buyback = await io.price(card.address).catch(() => undefined);
-            if (buyback?.available)
-              io.save(
-                {
-                  card,
-                  buyback: buyback.price,
-                  buybackEndsAt: buyback.expiresAt,
-                  packType: code,
-                  paymentSignature: session.pack?.signature ?? "",
-                  purchaseId: "",
-                },
-                session.wallet,
-              );
+            io.save(
+              {
+                card,
+                buyback: buyback?.available ? buyback.price : undefined,
+                buybackEndsAt: buyback?.available ? buyback.expiresAt : undefined,
+                packType: code,
+                paymentSignature: session.pack?.signature ?? "",
+                purchaseId: "",
+              },
+              session.wallet,
+            );
           } finally {
             tear.deliver({ card });
           }

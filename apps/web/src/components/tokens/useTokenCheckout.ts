@@ -66,6 +66,8 @@ export function useTokenCheckout({
     () => false,
   );
   const [arrival] = useState(initialId);
+  // Read as the page opens: a press of Rip rewrites the address, and a `one-approval` link with it.
+  const [oneApproval] = useState(() => oneApprovalOn());
   const { id, run, read, session, checkedWallet, requireWallet, swapsLive } = useCheckoutChoices({
     id: arrival,
     offersSale: false,
@@ -144,7 +146,7 @@ export function useTokenCheckout({
         wallet: checkedWallet,
         swaps: swapsLive,
         rip: shelf.pay,
-        oneApproval: swapsLive && oneApprovalOn(),
+        oneApproval: swapsLive && oneApproval,
         checkout: {
           onlyMint: shelf.mint,
           outputSymbol: destinationOf(shelf.mint) ? identity?.symbol : undefined,
