@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { isAddress } from "@solana/kit";
 import type { Network } from "@/lib/config";
-import { OPEN_WINDOW_MS, type PackStuck, packStuck } from "@/lib/packWait";
+import { OPEN_WINDOW_MS, type PackStuck, packStuck, REFUND_BY_MS } from "@/lib/packWait";
 import { checkDelivery } from "./delivery";
 import { findOrigin, type ProofRpc, proveExpiry, searchOrigin } from "./expiryProof";
 import {
@@ -11,11 +11,13 @@ import {
   type PackTemplate,
   signaturesVerify,
 } from "./packTx";
+import { refundNamed, refundProof } from "./refund";
 import {
   type CardInput,
   type FundedBy,
   type Purchase,
   type PurchaseStore,
+  REFUND_ASKED_FOR_MS,
   type Seen,
   UNHEARD_WAIT_MS,
 } from "./store";
@@ -37,10 +39,14 @@ export type PurchaseDeps = {
   forwardOff?: boolean;
   openerOff?: boolean;
   proverOff?: boolean;
+  /** No refund is asked about or recorded by the lane; the operator's command still records one. */
+  refundsOff?: boolean;
   cc: {
     generatePack(player: string, packType: string): Promise<CcAnswer>;
     submit(signedTransaction: string): Promise<CcAnswer>;
     openPack(memo: string): Promise<CcAnswer>;
+    /** Collector Crypt's record of one Pack, by its memo: whether and how it was refunded. */
+    packStatus(memo: string): Promise<CcAnswer>;
   };
   chain: {
     blockhashValid(blockhash: string): Promise<{ valid: boolean; slot: number } | undefined>;
@@ -107,6 +113,9 @@ const ORIGIN_TURN_MS = 5000;
 const FRESH_MS = 3 * 60_000;
 const ROWS_A_DAY_ALERT = 10_000;
 const URGENT_AFTER_MS = OPEN_WINDOW_MS - 30 * 60_000;
+/** A stuck Pack is asked about at most this often, and at most this many in one turn. */
+const REFUND_ASK_EVERY_MS = 10 * 60_000;
+const REFUNDS_A_TURN = 3;
 /** What `openPack` answers for a memo it does not have, which is also what it answers for a pack past its two hours. */
 const NO_SUCH_PACK = /no spin transaction found/i;
 /** `openPack`'s 409 when the machine has no Card to cover the Pack: nothing was drawn and the Pack stays unopened. */
@@ -863,6 +872,62 @@ export function createPurchaseService(deps: PurchaseDeps) {
     }
   }
 
+  const refundAsked = new Map<string, number>();
+  let refunding = false;
+
+  /**
+   * Asks Collector Crypt whether a Pack that never opened was refunded, and records a refund it names only once the chain
+   * shows the buyer was paid back from Collector Crypt's own account. Anything less records nothing: the operator is told
+   * once, and the refund command stays.
+   */
+  async function tickRefunds(): Promise<void> {
+    if (refunding || deps.refundsOff) return;
+    refunding = true;
+    try {
+      const at = now();
+      const candidates = store.refundCandidates(at);
+      const ids = new Set(candidates.map((p) => p.id));
+      for (const id of refundAsked.keys()) if (!ids.has(id)) refundAsked.delete(id);
+      const due = candidates
+        .filter((p) => at - (refundAsked.get(p.id) ?? 0) >= REFUND_ASK_EVERY_MS)
+        .sort((a, b) => (refundAsked.get(a.id) ?? 0) - (refundAsked.get(b.id) ?? 0))
+        .slice(0, REFUNDS_A_TURN);
+      for (const p of due) {
+        refundAsked.set(p.id, at);
+        await checkRefund(p);
+      }
+    } finally {
+      refunding = false;
+    }
+  }
+
+  async function checkRefund(p: Purchase): Promise<void> {
+    if (!p.memo || !p.signature || !p.mint || p.amount === null || p.paidSlot === null) return;
+    const answer = await deps.cc.packStatus(p.memo).catch(() => undefined);
+    if (answer?.status !== 200) return;
+    const paid = {
+      wallet: p.wallet,
+      mint: p.mint,
+      amount: p.amount,
+      paidSlot: p.paidSlot,
+      signature: p.signature,
+    };
+    const refund = refundNamed(answer.body, paid);
+    if (!refund) return;
+    const tx = await chain.transaction(refund, "finalized").catch(() => undefined);
+    // not finalized yet, or the node did not answer: ask again later
+    if (!tx) return;
+    const unproven = (why: string) =>
+      store.queueAlertOnce(p.id, "refund-unproven", { signature: p.signature, refund, why }, now());
+    const proof = refundProof(tx, paid, [
+      ...deps.template.treasuries,
+      ...(p.destination ? [p.destination] : []),
+    ]);
+    if (!proof.ok) return void unproven(proof.why);
+    const recorded = store.refundedByVault(p.id, refund, now());
+    if (recorded === "taken") unproven("that transaction is already recorded for another purchase");
+  }
+
   async function tickHousekeeping(): Promise<void> {
     const at = now();
     store.markOverdue(at);
@@ -892,6 +957,13 @@ export function createPurchaseService(deps: PurchaseDeps) {
         at - p.createdAt > URGENT_AFTER_MS
       ) {
         queueOnce("paid-unopened-urgent", p.id, { signature: p.signature, minutesLeft: 30 });
+      }
+      if (
+        p.payment === "paid" &&
+        p.card === "none" &&
+        at - p.createdAt > REFUND_BY_MS + REFUND_ASKED_FOR_MS
+      ) {
+        queueOnce("refund-missing", p.id, { signature: p.signature });
       }
       if (p.card === "candidate" && p.candidateAt !== null && at - p.candidateAt > 10 * 60_000) {
         queueOnce("candidate-undelivered", p.id, { signature: p.openSignature });
@@ -1131,6 +1203,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
     tickOrigin,
     tickProof,
     tickHousekeeping,
+    tickRefunds,
     list(wallet: string, before: { deliveredAt: number; id: string } | undefined) {
       const listed = store.listForWallet(wallet, { now: now(), windowMs, limit: 50, before });
       return {
