@@ -796,10 +796,67 @@ scripts/cloudflare.sh devnet deploy
 For a local preview from apps/web use `scripts/cloudflare.sh devnet preview`
 after the build. Check it with `BASE_URL=http://127.0.0.1:8799 PACKS=none node scripts/check-worker.mjs`.
 
+### Go back to the previous release
+
+```sh
+scripts/deploy/back.sh mainnet   # or beta
+scripts/deploy/back.sh mainnet <live origin commit> <live Worker version>   # when it cannot read them itself
+```
+
+**Use it when** a release broke something that worked: the previous release is put back in minutes, and the fix
+follows without the site waiting for it. **Do not use it for** a path that never worked: the previous release does
+not have it either, so fix forward by the fast lane. Run it on the same word as a push to that branch.
+
+Ana ships A, then B, and B breaks Sell. The command reads from the site what is live (B's commit and Worker
+version), starts **Go back to the previous release** on the site's branch, and waits. The server installs a fresh
+copy of A, proves it on a copy of today's records, then switches exactly as a deploy does: the same drain, held
+start, Worker move, public check, accept and report, and the same rollback to B if any step before the accept fails.
+The site ends on A's code with every payment recorded under B. **Records never go back.**
+[The decision record](../../docs/adr/0024-a-site-goes-back-to-its-previous-release-on-todays-records.md) has the rules.
+
+It refuses, changing nothing, and says why, when:
+
+- **B changed a record file's schema** ("release B changed purchases.sqlite from schema 2 to 3"). A cannot open
+  today's records. Go forward: revert B on the branch and push; if the revert's build cannot open the file either,
+  stop the origin, back up the records and run that schema's downgrade from its decision record first.
+- the Worker's settings changed since A's Worker version (going back would bring the old secrets back), or
+  Cloudflare's list of versions could not be read back to it;
+- something other than what the command read is live by the time it runs (a deploy landed first);
+- no earlier release is recorded or kept. The server records what it accepts from the first deploy after its
+  receiver was installed with this command, keeps the live release, the one before and one older, and never goes
+  back to a release it has already left;
+- the server's receiver is older than the command (install the reviewed `origin-receive.py`, as above).
+
+Going back and deploys share one queue. Started while a deploy runs, it waits for it and then refuses, because
+what it read is no longer live: run it again if the new release is the one to leave. It replaces a deploy that was
+only waiting, which then never runs.
+
+**A site that is down can still go back.** The command reads the live release from the site; when the site names
+nothing it takes what the last finished run printed ("Worker … / origin …"), or the two values given by hand. A dead
+origin's own records are copied for the trial once its backups are more than half an hour old, and the kept release
+installs from the server's package store, asking the network only for a package the store lost; it must end with
+exactly the packages the kept release has.
+
+**Afterwards the branch still holds B, and the site holds deploys.** Every deploy of that branch is refused, with
+the withdrawn release and its Worker version named, until one is started by hand naming that hold. So: push the
+revert of B or its fix (that push's own deploy is refused and shows red), then
+
+```sh
+gh workflow run deploy.yml --ref main -f site=mainnet -f release_hold=<the withdrawn Worker version>   # beta: --ref beta -f site=beta
+```
+
+The go-back's last line and every refusal give that Worker version. Release the hold only when the branch no longer
+holds what broke: the server cannot tell. Running an old run again releases nothing, since it names an older hold,
+and the withdrawn commit itself stays refused. A revert whose build
+inputs equal A's switches no origin. Every record file's schema version is listed in
+`src/server/record-schemas.json`; a migration raises its number there, and `test/record-schemas.test.ts` fails
+until it does. A release that writes a new kind of row adds a migration even if no table changes, so that an older
+release refuses the file.
+
 ### Recover a release
 
-After acceptance, revert the bad change on the deployment branch and push the reviewed fix. Keep
-the current records. If an older build refuses their schema, ship a compatible fix forward.
+After acceptance, go back to the previous release (above), or revert the bad change on the deployment branch and
+push the reviewed fix. Keep the current records. If an older build refuses their schema, ship a compatible fix forward.
 **Never restore a pre-deploy snapshot over purchases accepted since the deploy.**
 
 A timer checks for abandoned switches every minute. After 15 minutes, or before a different

@@ -14,10 +14,11 @@ import unittest
 SCRIPT = Path(__file__).resolve().parent
 OLD = "1" * 36
 NEW = "2" * 36
+BEFORE = "3" * 36
 
 
 class Publish(unittest.TestCase):
-    def execute(self, failure="", settings="false", site="beta", owner="kasor-beta", forced=""):
+    def execute(self, failure="", settings="false", site="beta", owner="kasor-beta", back=False, release="", forced=""):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             web = root / "apps/web"
@@ -31,6 +32,20 @@ echo "$*" >> "$DEPLOY_DIR/log"
 echo "phase refused 1.234s" >&2
 echo "filtered text" >&2
 if [[ $FAIL == unchanged && "$*" == *" deploy "* ]]; then printf "unchanged %040d\n" 1; fi
+if [[ "$*" == *" previous "* ]]; then
+  if [[ $FAIL == old-receiver ]]; then exit 1; fi
+  if [[ $FAIL == format ]]; then echo "refused: release c changed purchases.sqlite from schema 2 to 3"; exit 3; fi
+  if [[ $FAIL == drift ]]; then printf "%040d $BEFORE $NEW\n" 7; else printf "%040d $BEFORE $OLD\n" 7; fi
+fi
+if [[ ($FAIL == worker-only || $FAIL == finish-heard || $FAIL == finish-lost) && "$*" == *" back "* ]]; then printf "unchanged %040d\n" 7; fi
+if [[ $FAIL == switch && "$*" == *" back "* ]]; then exit 1; fi
+if [[ "$*" == *" served "* ]]; then
+  if [[ $FAIL == finish-heard ]]; then echo "$BEFORE"; else exit 1; fi
+fi
+if [[ $FAIL == held && "$*" == *" deploy "* && "$*" != *" release $BEFORE" ]]; then
+  echo "refused: release c was withdrawn by going back"; exit 3
+fi
+if [[ $FAIL == late-refusal && "$*" == *" back "* ]]; then echo "refused: a switch is pending"; exit 3; fi
 if [[ $FAIL == stall && "$*" == *" deploy "* ]]; then
   echo "phase receive 600.000s" >&2; echo "received 4096 bytes" >&2; exit 1
 fi
@@ -38,12 +53,35 @@ if [[ $FAIL == outage && "$*" == *" report "* ]]; then exit 1; fi
 if [[ $FAIL == finish* && "$*" == *" finish "* ]]; then exit 255; fi
 if [[ "$*" == *" rollback "* ]]; then
   if [[ $FAIL == finish-unknown ]]; then exit 255; fi
-  if [[ $FAIL == finish-accepted ]]; then echo accepted; fi
+  if [[ $FAIL == finish-accepted || $FAIL == finish-heard || $FAIL == finish-lost ]]; then echo accepted; fi
 fi
 if [[ $FAIL == purchase && "$*" == *" purchase-check "* ]]; then exit 1; fi
 [[ $FAIL != check || "$*" != *" check "* ]]
 '''),
                 (root / "curl", '''
+if [[ $* == *"/versions?"* ]]; then
+  echo "$*" >> "$DEPLOY_DIR/log"
+  [[ $FAIL != unreadable ]] || exit 22
+  # The shape Cloudflare answered on beta: id, number, metadata (source, created_on) and annotations, where a
+  # version Wrangler uploaded says "version_upload". Cloudflare's reference names it "upload".
+  by=version_upload
+  case $FAIL in settings) by=secret ;; rollback) by=rollback ;; promotion) by=promotion ;; newname) by=something_new ;;
+    missing) by= ;; esac
+  item() {
+    local note='"workers/triggered_by":"'"$3"'"'
+    [[ -n $3 ]] || note=
+    printf '{"annotations":{%s},"id":"%s","metadata":{"author_email":"x","author_id":"x","created_on":"2026-12-18T%s:01:02.345678Z","modified_on":"2026-12-18T%s:01:02.345678Z","source":"wrangler"},"number":%s}' \
+      "$note" "$1" "$2" "$2" "$2"
+  }
+  if [[ $* == *"&page=1" ]]; then
+    printf '{"success":true,"errors":[],"messages":[],"result":{"items":[%s,%s]}}' "$(item "$OLD" 12 version_upload)" "$(item x 11 "$by")"
+  elif [[ $* == *"&page=2" && $FAIL != far ]]; then
+    printf '{"success":true,"errors":[],"messages":[],"result":{"items":[%s]}}' "$(item "$BEFORE" 10 upload)"
+  else
+    printf '{"success":true,"errors":[],"messages":[],"result":{"items":[%s]}}' "$(item y 09 version_upload)"
+  fi
+  exit
+fi
 [[ $FAIL != owner ]] || exit 22
 # The owner moves to kasor after the first lookups when FAIL=moved, as an apex switch during the deploy would.
 if [[ $FAIL == moved ]] && (( $(cat "$DEPLOY_DIR/lookups" 2>/dev/null || echo 0) >= 1 )); then OWNER=kasor; fi
@@ -73,18 +111,19 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
 ''')]:
                 path.write_text("#!/bin/bash\n" + body)
                 path.chmod(0o700)
-            result = subprocess.run(["bash", SCRIPT / "publish.sh", site, "a" * 40], cwd=root,
+            result = subprocess.run(["bash", SCRIPT / "publish.sh", site, "back" if back else "a" * 40], cwd=root,
                                     capture_output=True, text=True, env={
                                         "PATH": f"{temp}:{os.environ['PATH']}", "DEPLOY_DIR": temp, "WRANGLER_BIN": str(root / "wrangler"),
-                                        "OLD": OLD, "NEW": NEW, "FAIL": failure, "OWNER": owner,
-                                        "UPDATE_SETTINGS": settings, "FORCE_PURCHASE_ALERT": forced, "ORIGIN_SSH_HOST": "example.org",
+                                        "OLD": OLD, "NEW": NEW, "BEFORE": BEFORE, "FAIL": failure, "OWNER": owner,
+                                        "LEAVE_COMMIT": "c" * 40, "LEAVE_WORKER": BEFORE if failure == "moved-on" else OLD,
+                                        "UPDATE_SETTINGS": settings, "RELEASE_HOLD": release, "FORCE_PURCHASE_ALERT": forced, "ORIGIN_SSH_HOST": "example.org",
                                         "ORIGIN_SSH_KEY": "fake", "ORIGIN_SSH_KNOWN_HOSTS": "fake",
                                         "CLOUDFLARE_API_TOKEN": "fake", "CLOUDFLARE_ACCOUNT_ID": "fake"})
             if failure in ("owner", "unknown"):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("kasor.app is not on one known Worker", result.stderr)
                 return (root / "log").read_text() if (root / "log").exists() else ""
-            failed = failure not in ("", "outage", "unchanged", "purchase")
+            failed = failure not in ("", "outage", "unchanged", "worker-only", "purchase") and not (failure == "held" and release == BEFORE)
             self.stdout = result.stdout
             if failure == "stall":
                 self.assertIn("received 4096 bytes", result.stderr)
@@ -94,8 +133,12 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
                 self.assertIn("phase refused 1.234s", result.stderr)
             if failure == "outage":
                 self.assertIn("::error::Origin accepted", result.stdout)
-            self.assertEqual((root / "version").read_text().strip(), OLD if failed and not failure.startswith("finish-") else NEW)
-            return (root / "log").read_text()
+            landed = BEFORE if back else NEW
+            self.assertEqual((root / "version").read_text().strip(),
+                             OLD if failed and failure not in ("finish-unknown", "finish-accepted", "finish-heard") else landed)
+            self.reason = result.stderr
+            self.said = result.stdout
+            return (root / "log").read_text() if (root / "log").exists() else ""
 
     def test_public_and_upload_failures_restore_both(self):
         for failure in ["deploy", "check"]:
@@ -199,6 +242,91 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
         self.assertIn(" rollback mainnet ", log)
         self.assertIn(f"versions deploy {OLD}@100% --env mainnet", log)
 
+    def test_going_back_moves_the_origin_and_the_worker_to_the_previous_release_together(self):
+        log = self.execute(back=True)
+        steps = [line for line in log.splitlines() if "example.org" in line or "versions deploy" in line]
+        target = "%040d" % 7
+        self.assertEqual([step.split("example.org ")[-1] for step in steps], [
+            f"previous beta {'c' * 40}", f"back beta {target}", f"versions deploy {BEFORE}@100% --env beta --yes",
+            f"check beta {target} {BEFORE} beta", f"finish beta {target}", f"report beta {target}"])
+        self.assertNotIn("upload", log)
+        self.assertNotIn("scan", log)
+        # The target was made before the newest page of versions: the list is read on until it is found.
+        self.assertIn("workers/scripts/kasor-beta/versions?per_page=100&page=2", log)
+        self.assertEqual(self.execute(back=True, site="mainnet").count("workers/scripts/kasor/versions?"), 2)
+        self.assertIn(f"Left: origin {'c' * 40} on Worker {OLD}. The branch still holds it, and this site now holds "
+                      f"deploys. Push its revert or its fix, then start Deploy website by hand with release hold {OLD}.", self.said)
+
+    def test_going_back_refuses_before_anything_changes(self):
+        for failure, reason in [
+                ("format", "Not gone back: release c changed purchases.sqlite from schema 2 to 3. Nothing was changed."),
+                ("old-receiver", "the server refused without a reason or did not answer"),
+                ("moved-on", f"the live Worker is {OLD}, not {BEFORE}"),
+                ("drift", f"the server last accepted Worker {NEW}, but {OLD} is live"),
+                ("settings", f"the Worker's settings changed since version {BEFORE}"),
+                # Only an upload keeps the settings. Every other way a version is made refuses, and so does a name
+                # Cloudflare may add later or a version that says nothing.
+                ("rollback", f"the Worker's settings changed since version {BEFORE}"),
+                ("promotion", f"the Worker's settings changed since version {BEFORE}"),
+                ("newname", f"the Worker's settings changed since version {BEFORE}"),
+                ("missing", f"the Worker's settings changed since version {BEFORE}"),
+                ("far", "its versions could not be read"),
+                ("unreadable", "its versions could not be read")]:
+            log = self.execute(failure, back=True)
+            self.assertIn(reason, self.reason, failure)
+            self.assertNotIn(" back ", log)
+            self.assertNotIn("versions deploy", log)
+            self.assertNotIn("rollback", log)
+
+    def test_a_refusal_at_the_switch_rolls_nothing_back(self):
+        log = self.execute("late-refusal", back=True)
+        self.assertIn("Not gone back: a switch is pending. Nothing was changed.", self.reason)
+        self.assertNotIn("rollback", log)
+        self.assertNotIn("versions deploy", log)
+        self.assertNotIn("Deployment failed", self.reason)
+
+    def test_a_failed_switch_back_restores_what_was_live(self):
+        log = self.execute("switch", back=True)
+        self.assertIn("rollback beta", log)
+        self.assertNotIn("versions deploy", log)
+        log = self.execute("check", back=True)
+        self.assertIn("rollback beta", log)
+        self.assertIn(f"versions deploy {OLD}@100%", log)
+
+    def test_a_worker_only_step_back_the_server_accepted_is_left_in_place_when_its_answer_was_lost(self):
+        log = self.execute("finish-heard", back=True)
+        self.assertIn("served beta", log)
+        self.assertNotIn(f"versions deploy {OLD}@100%", log)
+        self.assertIn(f"The server accepted Worker {BEFORE}. It is left in place", self.reason)
+        # A server that cannot say so gets the Worker that was live back, as before.
+        log = self.execute("finish-lost", back=True)
+        self.assertIn(f"versions deploy {OLD}@100%", log)
+
+    def test_a_held_site_refuses_a_deploy_and_says_how_to_release_it(self):
+        log = self.execute("held")
+        self.assertIn("release c was withdrawn by going back", self.reason)
+        self.assertNotIn(f"versions deploy {NEW}@100%", log)
+        log = self.execute("held", release=BEFORE)
+        self.assertIn("deploy beta " + "a" * 40 + " release " + BEFORE, log)
+        self.assertIn(f"versions deploy {NEW}@100%", log)
+        # GitHub hands an unset text input over as an empty value, and a careless one as anything.
+        for unset in "", "false", "true", "release":
+            self.assertNotIn(" release", self.execute(release=unset).split("deploy beta")[1].splitlines()[0])
+
+    def test_going_back_on_kasor_app_checks_a_purchase_on_the_release_it_put_live(self):
+        target = "%040d" % 7
+        log = self.execute(back=True, site="mainnet", owner="kasor")
+        self.assertTrue(log.rstrip().endswith(" purchase-check mainnet " + target), log)
+        self.assertNotIn("purchase-check mainnet back", log)
+        self.assertLess(log.index(" report mainnet "), log.index(" purchase-check mainnet "))
+        log = self.execute("worker-only", back=True, site="mainnet", owner="kasor")
+        self.assertTrue(log.rstrip().endswith(" purchase-check mainnet " + target), log)
+
+    def test_a_worker_only_step_back_moves_the_worker_alone(self):
+        log = self.execute("worker-only", back=True)
+        self.assertIn(f"versions deploy {BEFORE}@100%", log)
+        self.assertIn("finish beta", log)
+
     def test_success(self):
         log = self.execute()
         self.assertNotIn("settings", log)
@@ -208,6 +336,66 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
         log = self.execute(site="mainnet", settings="true")
         self.assertIn("mainnet settings", log)
         self.assertIn("kasor-mainnet@example.org finish mainnet ", log)
+
+
+class Back(unittest.TestCase):
+    def test_the_workflow_shares_the_deploys_group_and_names_the_release_to_leave(self):
+        workflows = SCRIPT.parents[1] / ".github/workflows"
+        back, deploy = (workflows / "back.yml").read_text(), (workflows / "deploy.yml").read_text()
+        group = "  group: website-${{ github.ref_name }}\n  cancel-in-progress: false\n"
+        self.assertIn(group, back)
+        self.assertIn(group, deploy)
+        self.assertIn("RELEASE_HOLD: ${{ github.event_name == 'workflow_dispatch' && inputs.release_hold || '' }}", deploy)
+        for line in ['publish.sh "$SITE" back', "LEAVE_COMMIT: ${{ inputs.leave_commit }}",
+                     "LEAVE_WORKER: ${{ inputs.leave_worker }}",
+                     # Without bash's pipefail the step would end on tee's status, and a refusal would read as done.
+                     "        shell: bash\n        run: scripts/deploy/publish.sh", "environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'beta' }}"]:
+            self.assertIn(line, back)
+
+    def command(self, headers, watch=0, job="success", named=()):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name, body in [
+                    ("curl", f'echo "$*" >> "{root}/log"; printf \'{headers}\''),
+                    ("gh", f'echo "$*" >> "{root}/log"\nif [[ $2 == list ]]; then cat "{root}/run" 2>/dev/null || echo 0; fi\n'
+                           f'if [[ $2 == view && $* == *--log* ]]; then echo "x Worker {"7" * 36} / origin {"d" * 40}"; '
+                           f'elif [[ $2 == view ]]; then echo {job}; fi\n'
+                           f'if [[ $2 == run ]]; then echo 9 > "{root}/run"; fi\nif [[ $2 == watch ]]; then exit {watch}; fi'),
+                    ("sleep", "")]:
+                (root / name).write_text("#!/bin/bash\n" + body)
+                (root / name).chmod(0o700)
+            result = subprocess.run(["bash", SCRIPT / "back.sh", "mainnet", *named], capture_output=True, text=True,
+                                    env={"PATH": f"{temp}:{os.environ['PATH']}"})
+            return result, (root / "log").read_text() if (root / "log").exists() else ""
+
+    def test_the_command_names_the_live_release_it_read_from_the_site(self):
+        commit, worker = "c" * 40, "1" * 36
+        result, log = self.command(f"HTTP/2 400\\r\\nX-Kasor-Origin: {commit}\\r\\nx-kasor-version: {worker}\\r\\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("https://kasor.app/api/cc/generatePack", log)
+        self.assertIn(f"workflow run back.yml --ref main -f site=mainnet -f leave_commit={commit} -f leave_worker={worker}", log)
+        self.assertIn("run watch 9 --exit-status", log)
+        result, _ = self.command(f"HTTP/2 400\\r\\nx-kasor-origin: {commit}\\r\\nx-kasor-version: {worker}\\r\\n", watch=1)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("A cancelled run changed nothing", result.stderr)
+        # A run whose job was skipped (the site's deploys are switched off) ends without failing.
+        result, _ = self.command(f"HTTP/2 400\\r\\nx-kasor-origin: {commit}\\r\\nx-kasor-version: {worker}\\r\\n", job="skipped")
+        self.assertEqual(result.returncode, 1)
+
+    def test_a_site_that_is_down_is_left_by_what_the_last_finished_run_put_live(self):
+        result, log = self.command("HTTP/2 503\\r\\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"-f leave_commit={'d' * 40} -f leave_worker={'7' * 36}", log)
+        self.assertIn("The site does not name its release", result.stderr)
+
+    def test_the_release_to_leave_can_be_named_by_hand(self):
+        result, log = self.command("HTTP/2 503\\r\\n", named=("e" * 40, "8" * 36))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"-f leave_commit={'e' * 40} -f leave_worker={'8' * 36}", log)
+        self.assertNotIn("generatePack", log)
+        result, log = self.command("HTTP/2 503\\r\\n", named=("e" * 40,))
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn("workflow run", log)
 
 
 class Artifact(unittest.TestCase):
