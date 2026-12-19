@@ -1,7 +1,8 @@
 import type { Network } from "@/lib/config";
 import { SALES_PAUSED } from "@/lib/salePaused";
 import { logMessageMismatch, saleTrace } from "@/server/checkout/messageMismatch";
-import { CHECKOUT_OFF, type Refusal } from "@/server/checkout/refusal";
+import { CHECKOUT_OFF, changedByWallet, type Refusal } from "@/server/checkout/refusal";
+import { blockhashOf, walletAdditions } from "@/server/checkout/walletAdditions";
 import { createLimiter, limitMessage } from "@/server/limiter";
 import type { SalePaused } from "@/server/saleAllowance";
 import { type VaultApi, vaultApi } from "@/server/vaultApi";
@@ -104,8 +105,24 @@ export function createPackRoutes(deps: PackRouteDeps) {
   const submitLimit = createLimiter({ windowMs: 60_000, max: 30, now });
   const readLimit = createLimiter({ windowMs: 60_000, max: 120, now });
   const issuedSales = new Map<string, number>();
-  type SaleDiagnostic = { issuedAt: number; serialized: string; trace: string };
+  /** The last sales issued, by message hash: to accept or name what a wallet changed, and to diagnose the rest. */
+  type SaleDiagnostic = { issuedAt: number; serialized: string; trace: string; blockhash?: string };
   const diagnostics = new Map<string, SaleDiagnostic>();
+
+  /**
+   * The one sale issued within the hour that a signed transaction is, changed by the wallet (the checkout's rule,
+   * `walletAdditions`), with the rule's verdict; undefined when it is none of them, or more than one.
+   */
+  function matchedSale(bytes: Uint8Array) {
+    const blockhash = blockhashOf(bytes);
+    const cutoff = now() - SALE_MS;
+    const found = [...diagnostics].flatMap(([issuedHash, d]) => {
+      if (!blockhash || d.issuedAt < cutoff || d.blockhash !== blockhash) return [];
+      const verdict = walletAdditions(Buffer.from(d.serialized, "base64"), bytes, deps.network);
+      return "refused" in verdict && !verdict.fromIssue ? [] : [{ issuedHash, offer: d.serialized, verdict }];
+    });
+    return found.length === 1 ? found[0] : undefined;
+  }
 
   // Unlike checkout, the proxy receives no session or purchase id. Never guess between two issues.
   function diagnoseUnknown(bytes: Uint8Array, submittedMessageHash: string) {
@@ -177,7 +194,12 @@ export function createPackRoutes(deps: PackRouteDeps) {
         const oldest = diagnostics.keys().next();
         if (!oldest.done) diagnostics.delete(oldest.value);
       }
-      diagnostics.set(hash, { issuedAt: at, serialized: Buffer.from(bytes).toString("base64"), trace });
+      diagnostics.set(hash, {
+        issuedAt: at,
+        serialized: Buffer.from(bytes).toString("base64"),
+        trace,
+        blockhash: blockhashOf(bytes),
+      });
     } catch {}
   }
 
@@ -192,6 +214,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
 
     let saleHash: string | undefined;
     let unknownHash: string | undefined;
+    let matched: ReturnType<typeof matchedSale>;
     let bytes: Uint8Array | undefined;
     if (typeof signed === "string") {
       try {
@@ -199,15 +222,32 @@ export function createPackRoutes(deps: PackRouteDeps) {
         const hash = messageHashOf(bytes);
         const pack = deps.purchases("read");
         const isPurchase = "service" in pack && pack.service.isPurchase(hash);
-        if (!isPurchase && !carriesPackMemo(bytes) && (issuedSales.get(hash) ?? 0) >= now() - SALE_MS)
-          saleHash = hash;
+        const sale = !isPurchase && !carriesPackMemo(bytes);
+        const issued = sale && (issuedSales.get(hash) ?? 0) >= now() - SALE_MS;
+        matched = sale && !issued ? matchedSale(bytes) : undefined;
+        if (issued || matched) saleHash = hash;
         else if (!isPurchase) unknownHash = hash;
       } catch {}
     }
-    if (saleHash && bytes) {
-      if (body.network !== undefined && body.network !== deps.network) {
-        return json(400, { error: `This server is on ${deps.network}.`, code: "WRONG_NETWORK" });
+    if (saleHash && body.network !== undefined && body.network !== deps.network)
+      return json(400, { error: `This server is on ${deps.network}.`, code: "WRONG_NETWORK" });
+    if (matched && saleHash && bytes) {
+      // Collector Crypt signs its sale before the wallet does, so its signature cannot cover what a wallet changed.
+      const uncovered = !signaturesVerify(bytes) && "a signature does not cover the changed message";
+      const refused = "refused" in matched.verdict ? matched.verdict.refused : uncovered;
+      if (refused) {
+        logMessageMismatch(
+          "WALLET_CHANGED",
+          { issuedMessageHash: matched.issuedHash, submittedMessageHash: saleHash },
+          matched.offer,
+          bytes,
+          refused,
+        );
+        const answer = changedByWallet("sale");
+        return json(answer.status, { error: answer.error, code: answer.code });
       }
+    }
+    if (saleHash && bytes) {
       if (!signaturesVerify(bytes)) {
         return json(400, { error: "The sale is not signed.", code: "BAD_SIGNATURE" });
       }

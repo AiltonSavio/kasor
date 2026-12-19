@@ -4,7 +4,10 @@
 //   MAINNET_RPC_URL=<a mainnet RPC with the DAS API> [SALE_TABLE=<Kasor's sale lookup table>] [ONLY=bonk,two]
 //     NEXT_PUBLIC_NETWORK=mainnet pnpm exec tsx scripts/check-sale-one-transaction.ts
 // GUARDS=1 simulates what a mainnet wallet signs instead: the unit limit raised to 460,000 and a Lighthouse assertion
-// on the holder appended, which the checkout's rule for a wallet's additions must accept.
+// on the holder appended, which the checkout's rule for a wallet's additions must accept. GUARDS=front also puts a
+// loaded accounts data limit in front of every issued instruction, as a wallet adding one may: the sale's signature
+// check then sits one place later. GUARDS=between puts it right after the signature check instead, between it and the
+// buyback that reads it.
 // PASS: every token marked `one` sells and swaps in one transaction. A token marked `two` may not fit without the sale
 // table (it then keeps two approvals), or may have no swap at this sale's size: both are only reported.
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
@@ -38,7 +41,9 @@ const TOKENS: [name: string, mint: string, expected: "one" | "two"][] = [
   ["TWO copy (thin market)", "42oBezPPxYGpzyMUSwyQXw5tTzCwnSdbvV9Wm5N2pump", "two"],
 ];
 const only = process.env.ONLY?.toLowerCase().split(",");
-const guards = process.env.GUARDS === "1";
+const placed =
+  process.env.GUARDS === "front" || process.env.GUARDS === "between" ? process.env.GUARDS : undefined;
+const guards = process.env.GUARDS === "1" || placed !== undefined;
 
 /** The issued bytes as a wallet signs them: a raised unit limit, and one assertion that the fee payer is a wallet. */
 function withGuards(bytes: Uint8Array): Uint8Array {
@@ -49,6 +54,9 @@ function withGuards(bytes: Uint8Array): Uint8Array {
   // Lighthouse joins the static accounts last, so every account loaded from a table moves up one place.
   const moved = (i: number) => (i >= statics ? i + 1 : i);
   const raised = computeBudgetInstruction(2, 460_000n).data;
+  const [budget] = message.instructions;
+  // The most the chain allows, so the setting moves the sale's instructions without limiting them.
+  const loadedLimit = Uint8Array.of(4, 0, 0, 0, 4);
   const changed = {
     ...message,
     header: {
@@ -57,12 +65,20 @@ function withGuards(bytes: Uint8Array): Uint8Array {
     },
     staticAccounts: [...message.staticAccounts, address(LIGHTHOUSE)],
     instructions: [
-      ...message.instructions.map((ix, i) => ({
-        ...ix,
-        programAddressIndex: moved(ix.programAddressIndex),
-        accountIndices: ix.accountIndices?.map(moved),
-        data: i === 0 ? raised : ix.data,
-      })),
+      ...message.instructions.flatMap((ix, i) => {
+        const setting = { programAddressIndex: budget.programAddressIndex, data: loadedLimit };
+        const own = {
+          ...ix,
+          programAddressIndex: moved(ix.programAddressIndex),
+          accountIndices: ix.accountIndices?.map(moved),
+          data: i === 0 ? raised : ix.data,
+        };
+        if (placed === "front" && i === 0) return [setting, own];
+        const check =
+          message.staticAccounts[ix.programAddressIndex] === "Ed25519SigVerify111111111111111111111111111";
+        if (placed === "between" && check) return [own, setting];
+        return [own];
+      }),
       // AssertAccountInfoMulti: owned by the System program, and no data.
       {
         programAddressIndex: statics,
@@ -77,7 +93,7 @@ function withGuards(bytes: Uint8Array): Uint8Array {
       messageBytes: getCompiledTransactionMessageEncoder().encode(changed) as typeof tx.messageBytes,
     }),
   );
-  const rule = walletAdditions(bytes, signedAs);
+  const rule = walletAdditions(bytes, signedAs, "mainnet");
   if ("refused" in rule) throw new Error(`the checkout would refuse the wallet's additions: ${rule.refused}`);
   return signedAs;
 }
