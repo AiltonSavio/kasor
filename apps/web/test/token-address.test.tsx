@@ -29,7 +29,7 @@ it("keeps the picture and canonical URL independent of the referral", async () =
     openGraph: {
       title: "SOL | Kasor",
       url: `/tokens/${mint}`,
-      images: [`/tokens/${mint}/share-image?v=7`],
+      images: [{ url: `/tokens/${mint}/share-image?v=7`, type: "image/jpeg" }],
     },
   });
   expect(reads.page).toHaveBeenCalledWith(mint);
@@ -37,7 +37,7 @@ it("keeps the picture and canonical URL independent of the referral", async () =
   expect(automatic.alternates?.canonical).toBe(`/tokens/${mint}`);
   expect(automatic.openGraph).toMatchObject({
     url: `/tokens/${mint}`,
-    images: [`/tokens/${mint}/share-image?v=0`],
+    images: [{ url: `/tokens/${mint}/share-image?v=0`, type: "image/jpeg" }],
   });
   expect(automatic.twitter).toMatchObject({ card: "summary_large_image" });
 });

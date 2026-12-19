@@ -145,3 +145,27 @@ it("hands the published design for Edit without a signature, and shows by its re
   expect((await publishedAccess(wallet, draft.mint)).design?.revision).not.toBe((await listed()).revision);
   expect(wallet.signMessage).not.toHaveBeenCalled();
 });
+it("draws a published page's link pictures once, so the owner's first share has its picture at once", async () => {
+  const { wallet, client } = setup();
+  const packs = ["pokemon_25", "onepiece_50", "pokemon_50", "onepiece_100", "pokemon_100"];
+  const page = await creatorRequest<{ revision: number }>(client, wallet, {
+    action: "publish",
+    draft: { ...draft, packs },
+  });
+  const pictures = () =>
+    vi
+      .mocked(fetch)
+      .mock.calls.map(([url]) => String(url))
+      .filter((url) => url.includes("/share-image"));
+  await vi.waitFor(() => expect(pictures()).toHaveLength(4));
+  // Its revision and each Pack, as the link previews name them; the first four Packs only, one after another.
+  expect(pictures()).toEqual(
+    packs.slice(0, 4).map((code) => `/tokens/${draft.mint}/share-image?v=${page.revision}&pack=${code}`),
+  );
+});
+it("draws no picture for a page saved but not published", async () => {
+  const { wallet, client } = setup();
+  await creatorRequest(client, wallet, { action: "save", draft });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("/share-image"))).toBe(false);
+});

@@ -29,21 +29,25 @@ async function files(url: string) {
   return new Response(readFileSync(join(PUBLIC, url)));
 }
 const render = (over: Partial<Parameters<typeof renderSharePicture>[0]> = {}, d = deps(), fetcher = files) =>
-  renderSharePicture({ mint: MINT, ...over }, d, fetcher);
+  renderSharePicture({ mint: MINT, v: "0", ...over }, d, fetcher);
 
 async function pixels(response: Response) {
-  const png = Buffer.from(await response.arrayBuffer());
-  const image = sharp(png);
-  return { meta: await image.metadata(), raw: await image.raw().toBuffer(), png };
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const image = sharp(bytes);
+  return { meta: await image.metadata(), raw: await image.raw().toBuffer(), bytes };
 }
 
 describe("the link preview's picture, served", () => {
-  it("is a 1200 by 630 PNG for the token and its Pack", async () => {
-    const response = await render({ pack: "onepiece_50" });
+  it.each([
+    ["a token page", undefined],
+    ["a ?pack= link", "onepiece_50"],
+  ])("is a 1200 by 630 JPEG under 300 KB for %s, small enough for WhatsApp to show", async (_, pack) => {
+    const response = await render(pack ? { pack } : {});
     expect(response.status).toBe(200);
-    expect(response.headers.get("content-type")).toBe("image/png");
-    const { meta } = await pixels(response);
-    expect(meta).toMatchObject({ format: "png", width: 1200, height: 630 });
+    expect(response.headers.get("content-type")).toBe("image/jpeg");
+    const { meta, bytes } = await pixels(response);
+    expect(meta).toMatchObject({ format: "jpeg", width: 1200, height: 630 });
+    expect(bytes.length).toBeLessThan(300_000);
   });
 
   it("asks for the Pack's PNG art and the token's logo, and nothing else", async () => {
@@ -71,7 +75,7 @@ describe("the link preview's picture, served", () => {
       return files(url);
     });
     expect(response.status).toBe(200);
-    expect((await pixels(response)).meta).toMatchObject({ format: "png", width: 1200, height: 630 });
+    expect((await pixels(response)).meta).toMatchObject({ format: "jpeg", width: 1200, height: 630 });
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
@@ -141,8 +145,33 @@ describe("the link preview's picture, served", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
-  it("keeps a whole picture for an hour: its address names the page's revision and the Pack", async () => {
-    expect((await render({ pack: "onepiece_50" })).headers.get("cache-control")).toBe("public, max-age=3600");
+  it("keeps a whole picture for a day: its address names the page's revision and the Pack", async () => {
+    expect((await render({ pack: "onepiece_50" })).headers.get("cache-control")).toBe(
+      "public, max-age=86400",
+    );
+  });
+
+  it("is not kept when the link's Pack is not on the page: it draws another Pack than its address names", async () => {
+    const response = await render({ pack: "pokemon_25" });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it.each([
+    ["names a revision the page is not at", "7"],
+    ["names no revision", undefined],
+  ])("is not kept when its address %s, so a later revision's address is never filled early", async (_, v) => {
+    const page = async () =>
+      ({
+        id: "d".repeat(32),
+        revision: 6,
+        draft: { mint: MINT, title: "Wif Club", color: "", packs: ["onepiece_50"] },
+      }) as never;
+    const response = await render({ pack: "onepiece_50", v }, deps({ page }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const current = await render({ pack: "onepiece_50", v: "6" }, deps({ page }));
+    expect(current.headers.get("cache-control")).toBe("public, max-age=86400");
   });
 
   it("refuses, and is not kept, when the page cannot be read, so it is not drawn as a page-less token", async () => {

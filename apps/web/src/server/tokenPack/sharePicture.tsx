@@ -1,14 +1,19 @@
 import { isAddress } from "@solana/kit";
 import { ImageResponse } from "next/og";
 import { SharePicture } from "@/components/SharePicture";
-import { PICTURE, shareArtUrl } from "@/lib/sharePicture";
+import { PICTURE, PICTURE_TYPE, shareArtUrl } from "@/lib/sharePicture";
 import { staticAssets } from "../host";
+import { pngToJpeg } from "../pictureJpeg";
 import { type Fetcher, pictureAsset } from "../previewAssets";
 import { previewDeps } from "./previewDeps";
 import { type PreviewDeps, readPreviewFacts } from "./previewFacts";
 
-/** A picture that is whole is kept an hour: its address names the page's revision and the Pack it draws. */
-const WHOLE = "public, max-age=3600";
+/**
+ * A picture that is whole is kept a day. What it draws cannot go stale sooner: the page's title and its Packs change only
+ * with its revision, which is in the address; the Pack's name and price are fixed by the code in the address; the
+ * token's name and logo rarely change; and it draws no market price.
+ */
+const WHOLE = "public, max-age=86400";
 /** A picture drawn without something it should have had is not kept, so the next ask tries again. */
 const PARTIAL = "no-store";
 
@@ -26,8 +31,13 @@ export function siteFetcher(origin: string): Fetcher {
   };
 }
 
+/**
+ * The picture for `mint`, opening on Pack `pack`. `v` is the page revision its address names: a picture is whole only
+ * when the page is at that revision and the Pack drawn is the one asked for, so no address is ever filled with a
+ * picture of another page or Pack.
+ */
 export async function renderSharePicture(
-  ask: { mint: string; pack?: string; fallback?: boolean },
+  ask: { mint: string; pack?: string; v?: string; fallback?: boolean },
   deps: PreviewDeps = previewDeps,
   fetcher: Fetcher = siteFetcher("http://localhost"),
 ): Promise<Response> {
@@ -45,9 +55,11 @@ export async function renderSharePicture(
     pack ? pictureAsset(shareArtUrl(pack.price, pack.category), fetcher) : undefined,
   ]);
   const name = page?.title || token?.name || token?.symbol || undefined;
-  // Whole: the token and the Packs were read, and every image the picture draws was loaded.
-  const whole = !facts.degraded && Boolean(name) && Boolean(pack) && (!token?.image || logo) && Boolean(art);
-  return new ImageResponse(
+  // Whole: the token and the Packs were read, every image the picture draws was loaded, and it is what its address names.
+  const named = ask.v === String(page?.revision ?? 0) && (!ask.pack || pack?.code === ask.pack);
+  const whole =
+    named && !facts.degraded && Boolean(name) && Boolean(pack) && (!token?.image || logo) && Boolean(art);
+  const png = new ImageResponse(
     <SharePicture
       fallback={ask.fallback}
       facts={{
@@ -56,6 +68,11 @@ export async function renderSharePicture(
         ...(pack ? { pack: { name: pack.name, price: pack.price, ...(art ? { art } : {}) } } : {}),
       }}
     />,
-    { ...PICTURE, headers: { "cache-control": whole ? WHOLE : PARTIAL } },
+    PICTURE,
   );
+  // The renderer writes only PNG, about 600 KB for this picture; chat apps drop a picture that large or slow.
+  const jpeg = await pngToJpeg(new Uint8Array(await png.arrayBuffer()));
+  return new Response(jpeg, {
+    headers: { "content-type": PICTURE_TYPE, "cache-control": whole ? WHOLE : PARTIAL },
+  });
 }
