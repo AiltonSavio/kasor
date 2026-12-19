@@ -15,6 +15,7 @@ import type { AppWallet } from "@/lib/wallet/types";
 import homePacks from "./fixtures/home/packs.json";
 import { BEN_REPORT } from "./fixtures/token-pay";
 import { createRoot, type Root } from "./helpers/dataRoot";
+import { noPurchases } from "./helpers/purchases";
 import { readFrom } from "./helpers/toasts";
 
 /** The screen with the toasts it says things in: one tree, so a re-render keeps its state. */
@@ -144,6 +145,7 @@ beforeEach(() => {
   unexpected = [];
   ripped = () => new Promise(() => {});
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.startsWith("/api/purchases?")) return noPurchases(url);
     if (url === `/api/packs/${code}?view=cards`) return Response.json({ items: [] });
     if (url === "/api/packs") return Response.json({ packs: catalogue });
     if (url === `/api/tokens/${mint}`)
@@ -238,6 +240,49 @@ it("opens a link to a Pack that left the page on the page's first Pack, ready to
   expect(host.querySelector(".pack-title")?.textContent).toBe(pack.name);
   expect(button("Rip · $")).toBeTruthy();
   expect(document.querySelector("title")).toBeNull();
+});
+
+it("shows Ben a Pack he paid for that never opened, and no Rip for it, on a page that names no checkout", async () => {
+  const request = fetch;
+  const paidAt = Date.now() - 3 * 3_600_000;
+  const payment = `${"5".repeat(87)}1`;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+    url.startsWith("/api/purchases?")
+      ? Response.json({
+          network: "devnet",
+          wallet: ben.address,
+          seq: 7,
+          purchases: [
+            {
+              id: "p1",
+              revision: 4,
+              network: "devnet",
+              wallet: ben.address,
+              packType: code,
+              createdAt: paidAt,
+              updatedAt: paidAt,
+              payment: "paid",
+              signature: payment,
+              chain: { seen: "finalized", error: false },
+              locksWallet: false,
+              overdue: true,
+              stuck: { kind: "not-opened", tryUntil: paidAt + 7_200_000, refundBy: paidAt + 11_400_000 },
+            },
+          ],
+        })
+      : request(url, init),
+  );
+  await mount();
+  await wait(() => !!host.querySelector(".shelf-recovery"));
+
+  const recovery = host.querySelector(".shelf-recovery");
+  expect(recovery?.textContent).toContain("could not be opened in time");
+  expect(recovery?.querySelector("a")?.getAttribute("href")).toContain(payment);
+  const rip = host.querySelector<HTMLButtonElement>("main button.rip");
+  expect(rip?.disabled).toBe(true);
+  await act(async () => rip?.click());
+  expect(opens).toEqual([]);
+  expect(window.location.search).not.toContain("session=");
 });
 
 it("opens Connect from Rip without a wallet and stays on the token page", async () => {
@@ -367,6 +412,8 @@ it("says on the shelf that a paid Pack is still opening, and moves to its Card o
   await mount();
   await click("Rip · $");
   await wait(() => seen().includes(STILL_OPENING));
+  expect(host.querySelector(".shelf-recovery")?.textContent).toContain(STILL_OPENING);
+  expect(seen().split(STILL_OPENING)).toHaveLength(2);
   expect(rip.fail).toHaveBeenCalledTimes(1);
   expect(begin).toHaveBeenCalledTimes(1);
   stored = {
@@ -617,6 +664,186 @@ it.each(["queued", "immediate"])(
     expect(opens).toHaveLength(1);
   },
 );
+
+it("waits for an empty cached catalogue to refresh without a Pack parameter", async () => {
+  window.history.replaceState(null, "", `/tokens/${mint}`);
+  const request = fetch;
+  const refresh = Promise.withResolvers<void>();
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url === "/api/packs") await refresh.promise;
+    return request(url, init);
+  });
+  root = createRoot(host);
+  root.client.setQueryData(["packs"], [], { updatedAt: Date.now() - 3600000 });
+  await act(async () => root?.render(<ToastedStore />));
+  await wait(() => !!host.querySelector(".tk-token"));
+  expect(seen()).not.toContain("No Packs are on sale right now.");
+  await act(async () => refresh.resolve());
+  await wait(() => !!button("Rip · $"));
+});
+function recoverySession(layout: string, stuck?: PublicSessionView["stuck"]) {
+  const second = homePacks.packs.find((p) => p.code === "pokemon_50") as Pack;
+  catalogue.push(second);
+  const request = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+    url.startsWith("/api/checkout/pages")
+      ? Response.json({
+          id: "store",
+          revision: 1,
+          draft: {
+            mint,
+            title: "Frog",
+            color: "#ffee33",
+            layout,
+            packs: [code, second.code],
+            arranged: true,
+            social: "",
+          },
+        })
+      : request(url, init),
+  );
+  window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}&session=${id}`);
+  checkoutSecrets.keep(id, "secret");
+  stored = {
+    ...opened(),
+    state: "paid",
+    pack: { code, price: "25000000", signature: "4".repeat(88) },
+    stuck,
+  };
+  balance = 100_000_000n;
+  return second;
+}
+for (const layout of ["Default", "Showcase", "Gallery", "Compare"]) {
+  it.each([false, true])(
+    `${layout} holds a single paid receipt above filtered and empty lists (refunded %s)`,
+    async (refunded) => {
+      const second = recoverySession(
+        layout,
+        refunded
+          ? { kind: "refunded", refund: "5".repeat(88) }
+          : { kind: "not-opened", tryUntil: 1, refundBy: 2 },
+      );
+      await mount();
+      await wait(() => seen().includes(refunded ? "vault refunded" : "paid for but could not"));
+      const receipt = () => {
+        const links = host.querySelectorAll(`a[href*="${refunded ? "555555555" : "444444444"}"]`);
+        expect(links).toHaveLength(1);
+        expect(links[0].closest("[data-choice],.gallery-sidebar,.showcase-focus,.tk-pack")).toBeNull();
+        const block = host.querySelector(".shelf-recovery");
+        expect(block?.textContent).toContain(pack?.name);
+        expect(block?.textContent).toContain("$25");
+        expect(block?.contains(links[0])).toBe(true);
+      };
+      receipt();
+      await act(async () => host.querySelector<HTMLButtonElement>('[data-chip="pokemon"]')?.click());
+      await act(async () => root?.render(<ToastedStore />));
+      receipt();
+      const buttons = Array.from(host.querySelectorAll<HTMLButtonElement>("button.rip"));
+      expect(buttons.length).toBeGreaterThan(0);
+      for (const b of buttons) {
+        expect(b.textContent).toContain("$50");
+        expect(b.disabled).toBe(!refunded);
+      }
+      expect(!!host.querySelector('[data-because="disabled"]')).toBe(!refunded);
+      await act(async () => {
+        catalogue = catalogue.filter((p) => p !== second);
+        root?.client.setQueryData(["packs"], catalogue);
+      });
+      receipt();
+      expect(host.querySelector(".rip")).toBeNull();
+      await act(async () => {
+        catalogue = [];
+        root?.client.setQueryData(["packs"], []);
+      });
+      receipt();
+      expect(paymentRequest).not.toHaveBeenCalled();
+    },
+  );
+}
+it("puts Gallery's payment block under the token header and above the Pack list, filtered or not", async () => {
+  const second = recoverySession("Gallery", { kind: "not-opened", tryUntil: 1, refundBy: 2 });
+  await mount();
+  await wait(() => !!host.querySelector(".shelf-recovery"));
+  const between = (list: string) => {
+    const block = host.querySelector(".shelf-recovery");
+    const header = host.querySelector(".tk-token");
+    const packs = host.querySelector(list);
+    expect(host.querySelectorAll(".shelf-recovery")).toHaveLength(1);
+    expect(header?.compareDocumentPosition(block as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(block?.compareDocumentPosition(packs as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  };
+  between(".gallery-grid");
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-chip="pokemon"]')?.click());
+  await act(async () => {
+    catalogue = catalogue.filter((p) => p !== second);
+    root?.client.setQueryData(["packs"], catalogue);
+  });
+  await wait(() => !host.querySelector(".gallery-grid"));
+  between(".tk-filters");
+});
+it.each(["Gallery", "Compare"])(
+  "%s keeps Check Pack after four minutes without the paid Pack or catalogue",
+  async (layout) => {
+    recoverySession(layout);
+    vi.useFakeTimers();
+    try {
+      await mount();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      expect(begin).toHaveBeenCalledOnce();
+      catalogue = [];
+      await act(async () => {
+        root?.client.setQueryData(["packs"], []);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(241000);
+      });
+      expect(host.querySelector(".shelf-recovery")?.textContent).toContain("$25");
+      expect(button("Check Pack")).toBeTruthy();
+      const request = fetch;
+      let reads = 0;
+      vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+        if (url === `/api/checkout/sessions/${id}`) reads++;
+        return request(url, init);
+      });
+      await act(async () => button("Check Pack")?.click());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3500);
+      });
+      expect(reads).toBeGreaterThan(0);
+      expect(button("Check Pack")).toBeUndefined();
+      expect(paymentRequest).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+it("keeps the paid receipt when the catalogue cannot load", async () => {
+  recoverySession("Default", { kind: "checking" });
+  const request = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+    url === "/api/packs" ? Response.json({}, { status: 503 }) : request(url, init),
+  );
+  vi.useFakeTimers();
+  try {
+    await mount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4500);
+    });
+    expect(button("Retry loading Packs")).toBeTruthy();
+    expect(host.querySelector(".shelf-recovery")?.textContent).toContain("$25");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it("shows a held paid session when the catalogue is empty on arrival", async () => {
+  recoverySession("Default", { kind: "checking" });
+  catalogue = [];
+  await mount();
+  await wait(() => !!host.querySelector(".shelf-recovery"));
+  expect(host.querySelector(".shelf-recovery")?.textContent).toContain(pack?.name);
+});
 it("keeps keyboard focus on the same inactive Compare button after checkout refusal", async () => {
   catalogue.push(other);
   const request = fetch;
@@ -649,61 +876,6 @@ it("keeps keyboard focus on the same inactive Compare button after checkout refu
   await wait(() => !!document.body.textContent?.includes("You declined in your wallet."));
   expect(host.querySelector(selector)).toBe(target);
   expect(document.activeElement).toBe(target);
-});
-
-function heldOn(layout: string, codes = [code, other.code]) {
-  catalogue.push(other);
-  const request = fetch;
-  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
-    url.startsWith("/api/checkout/pages")
-      ? Response.json({
-          id: "store",
-          revision: 1,
-          draft: { mint, title: "Frog", color: "#ffee33", layout, packs: codes, arranged: true, social: "" },
-        })
-      : request(url, init),
-  );
-  window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}&session=${id}`);
-  checkoutSecrets.keep(id, "secret");
-  stored = {
-    ...opened(),
-    state: "paid",
-    pack: { code, price: "25000000", signature: "4".repeat(88) },
-    stuck: { kind: "not-opened", tryUntil: 1, refundBy: 2 },
-  };
-}
-const stuckWords = () =>
-  [...host.querySelectorAll(".in-place")].filter((p) =>
-    p.textContent.includes("could not be opened in time"),
-  );
-for (const layout of ["Default", "Showcase", "Gallery", "Compare"]) {
-  it(`${layout} says why a paid Pack cannot open, with its payment's link, under the selected Pack's Rip`, async () => {
-    heldOn(layout);
-    await mount();
-    await wait(() => stuckWords().length > 0);
-    const places = stuckWords().map((words) => {
-      expect(words.querySelector('a[href*="444444444"]')).toBeTruthy();
-      const rip = words.parentElement?.querySelector<HTMLButtonElement>("button.rip");
-      expect(rip?.textContent).toContain("$25");
-      expect(rip?.disabled).toBe(true);
-      return words.closest(".gallery-sidebar")
-        ? "sidebar"
-        : (words.closest("[data-choice]")?.getAttribute("data-choice") ?? "");
-    });
-    // Gallery draws the selected Pack's Rip twice, in its sidebar for a desktop and in the Pack's tile for a phone.
-    expect(places).toEqual(layout === "Gallery" ? ["sidebar", code] : [layout === "Compare" ? code : ""]);
-    for (const row of host.querySelectorAll<HTMLButtonElement>(`[data-choice="${other.code}"] button.rip`))
-      expect(row.disabled).toBe(true);
-    expect(paymentRequest).not.toHaveBeenCalled();
-  });
-}
-it("Gallery keeps a paid Pack's words in its sidebar when the address names a Pack the page no longer sells", async () => {
-  heldOn("Gallery", [other.code]);
-  await mount();
-  await wait(() => stuckWords().length > 0);
-  const sidebar = host.querySelector(".gallery-sidebar .gallery-action");
-  expect(sidebar?.textContent).toContain("Choose a Pack to continue.");
-  expect(sidebar?.querySelector(".in-place")?.textContent).toContain("could not be opened in time");
 });
 it("says a refused press's words once, as a toast, in a row of Packs", async () => {
   catalogue.push(other);

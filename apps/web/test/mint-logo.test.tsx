@@ -5,7 +5,10 @@ import { MintStore } from "@/components/tokens/MintStore";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { createRoot } from "./helpers/dataRoot";
 
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({}), useSearchParams: () => new URLSearchParams() }));
+vi.mock("@/components/tokens/useTokenCheckout", () => ({
+  useTokenCheckout: () => ({ ripButton: { disabled: true }, recoveries: [] }),
+}));
 vi.mock("@/components/SiteHeader", () => ({ SiteHeader: () => null }));
 vi.mock("@/lib/data/community", () => ({ usePublicPage: () => ({ data: null }) }));
 vi.mock("@/lib/data/packs", () => ({ usePackList: () => ({ packs: [] }) }));

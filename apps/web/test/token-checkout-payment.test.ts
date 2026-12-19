@@ -187,3 +187,26 @@ it("reads the wallet again for the same payment and keeps whole and shortfall ve
     data.clear();
   }
 });
+
+it("holds a wallet's unconfirmed swap against every checkout, until the chain says how it ended", async () => {
+  const { walletSwap } = await import("@/lib/checkout/inputPayment");
+  const storage = new Map<string, string>();
+  const port = {
+    setItem: (key: string, value: string) => void storage.set(key, value),
+    getItem: (key: string) => storage.get(key) ?? null,
+    removeItem: (key: string) => void storage.delete(key),
+  };
+  const attempt = { signature: "5".repeat(88), lastValidBlockHeight: 55n };
+  const chain = { status: async () => undefined, blockHeight: async () => 55n };
+  // Ana's $12.20 swap went out from one tab; a second tab, on another checkout, asks before offering its own.
+  walletSwap("Ana", port).start(attempt);
+  expect(await walletSwap("Ana", port).pending(chain)).toBe(true);
+  expect(await walletSwap("Ben", port).pending(chain)).toBe(false);
+  expect(await walletSwap("Ana", port).pending({ ...chain, blockHeight: async () => 56n })).toBe(false);
+  expect(await walletSwap("Ana", port).pending(chain)).toBe(false);
+  walletSwap("Ana", port).start(attempt);
+  walletSwap("Ana", port).finish("another signature");
+  expect(await walletSwap("Ana", port).pending(chain)).toBe(true);
+  walletSwap("Ana", port).finish(attempt.signature);
+  expect(await walletSwap("Ana", port).pending(chain)).toBe(false);
+});

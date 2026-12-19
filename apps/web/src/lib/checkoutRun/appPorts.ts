@@ -12,6 +12,7 @@ import { prepareCardSale, priced, ripPack, submitSigned } from "../flow";
 import { swapsOn } from "../tokenSwap";
 import type { AppWallet } from "../wallet/types";
 import type { AppPorts } from "./app";
+import { guarded } from "./ripAttempt";
 
 export function appPorts(
   data: QueryClient,
@@ -77,7 +78,7 @@ export function appPorts(
         submit: submitSigned,
       };
     },
-    async rip(s, pack) {
+    async rip(s, pack, guard) {
       const wallet = requireWallet();
       const look = checkoutScene(s.look, s.app);
       const rip = ripper.begin(pack, {
@@ -90,7 +91,7 @@ export function appPorts(
         sealName: look.seal?.name,
       });
       try {
-        const reveal = await ripPack(wallet, pack, rip.setStage, {
+        const reveal = await ripPack(guarded(wallet, guard), pack, rip.setStage, {
           onCard: (c) => rip.expect(c),
           checkout: { id: s.id, kind: "app" },
         });

@@ -1,4 +1,4 @@
-import { BALANCE_CHANGED, CHANGED } from "../checkout/payment";
+import { BALANCE_CHANGED, CHANGED, PREVIOUS_SWAP } from "../checkout/payment";
 import { STALE_APPROVAL } from "../checkout/session";
 import { OTHER_TAB, UNCONFIRMED } from "../flow";
 import { LAST_STILL_OPENING } from "../purchaseWords";
@@ -41,6 +41,7 @@ const WARNINGS = new Set([
   STALE_APPROVAL,
   CHANGED,
   BALANCE_CHANGED,
+  PREVIOUS_SWAP,
   UNCONFIRMED,
   OTHER_TAB,
   LAST_STILL_OPENING,

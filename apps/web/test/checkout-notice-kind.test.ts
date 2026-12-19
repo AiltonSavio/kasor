@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { BALANCE_CHANGED, CHANGED } from "@/lib/checkout/payment";
+import { BALANCE_CHANGED, CHANGED, PREVIOUS_SWAP } from "@/lib/checkout/payment";
 import { approvalWords, STALE_APPROVAL } from "@/lib/checkout/session";
 import { CHECKING_OWNERSHIP } from "@/lib/checkoutRun/card";
 import { noticeKind } from "@/lib/checkoutRun/noticeKind";
@@ -52,6 +52,7 @@ it.each([
   STALE_APPROVAL,
   CHANGED,
   BALANCE_CHANGED,
+  PREVIOUS_SWAP,
   UNCONFIRMED,
   OTHER_TAB,
   LAST_STILL_OPENING,

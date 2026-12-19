@@ -1,23 +1,28 @@
 // @vitest-environment happy-dom
 
 import { address } from "@solana/kit";
-import { act, type ReactNode } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { act, type ReactNode, useSyncExternalStore } from "react";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { useTokenPay } from "@/components/TokenPaySheet";
 import { MintStore } from "@/components/tokens/MintStore";
 import { NotSent } from "@/lib/chain";
 import { CHANGED } from "@/lib/checkout/payment";
 import { checkoutSecrets } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
+import * as attempts from "@/lib/checkoutRun/ripAttempt";
 import { checkoutInputRead } from "@/lib/data/checkout";
+import { publicPageRead } from "@/lib/data/community";
 import type { Pack } from "@/lib/packs";
 import { NEUTRAL_SEAL } from "@/lib/tokenMedallion";
 import type { Published } from "@/lib/tokenPack/community";
-import { SWAP_FAILED, SWAP_UNKNOWN } from "@/lib/tokenPay";
+import { SHEET_WAIT, SWAP_FAILED, SWAP_SLOW, SWAP_UNKNOWN } from "@/lib/tokenPay";
 import { NO_ROUTE, SwapRefused, SwapShort } from "@/lib/tokenSwap";
+import { MOBILE_WALLET_NAME } from "@/lib/wallet/phone";
+import { APPROVAL_WAIT } from "@/lib/wallet/wait";
 import homePacks from "./fixtures/home/packs.json";
 import { BEN_REPORT } from "./fixtures/token-pay";
 import { createRoot, type Root } from "./helpers/dataRoot";
+import { noPurchases } from "./helpers/purchases";
 import { readFrom } from "./helpers/toasts";
 
 // The token page's shelf runs the token checkout: these are its payment rules, from Rip to signing.
@@ -33,12 +38,24 @@ const sign = vi.fn(async (transaction: Uint8Array) => {
   if (transaction[0] === 7) throw new Error("Pack payment failed.");
   return transaction;
 });
-const wallet = {
-  name: "Ben",
+let walletName: string;
+/** Ben's wallet as the wallet context hands it: a reconnect hands a new object for the same address. */
+const benWallet = () => ({
+  get name() {
+    return walletName;
+  },
   address: address(BEN_REPORT.wallet),
   signTransaction: sign,
   isCurrent: () => connected,
-};
+});
+const wallet = benWallet();
+let walletNow = wallet;
+const walletListeners = new Set<() => void>();
+const reconnect = () =>
+  act(async () => {
+    walletNow = benWallet();
+    for (const listener of walletListeners) listener();
+  });
 let mint: string;
 let symbol: string;
 let connected: boolean;
@@ -77,7 +94,18 @@ vi.mock("@/components/Dialog", () => ({
     ) : null,
 }));
 vi.mock("@/components/RipProvider", () => ({ useRip: () => ({ begin }) }));
-vi.mock("@/components/WalletContext", () => ({ useWallet: () => ({ wallet, openConnect: vi.fn() }) }));
+vi.mock("@/components/WalletContext", () => ({
+  useWallet: () => ({
+    wallet: useSyncExternalStore(
+      (listener) => {
+        walletListeners.add(listener);
+        return () => walletListeners.delete(listener);
+      },
+      () => walletNow,
+    ),
+    openConnect: vi.fn(),
+  }),
+}));
 vi.mock("@/lib/chain", async (original) => ({
   ...(await original<typeof import("@/lib/chain")>()),
   rpc: {
@@ -113,7 +141,7 @@ vi.mock("@/lib/tokenSwap", async (original) => ({
   ...(await original<typeof import("@/lib/tokenSwap")>()),
   swapsOn: () => net.swapsLive,
   quoteSwap: async ({ inputMint, short }: { inputMint: string; short: bigint }) => {
-    quote(inputMint, short);
+    await quote(inputMint, short);
     const fresh = quote.mock.calls.length > 1 ? atPress : undefined;
     if (fresh instanceof Error) throw fresh;
     return {
@@ -155,6 +183,15 @@ const click = async (words: string) => {
   await act(async () => button(words)?.click());
 };
 
+const WAIT = { ...APPROVAL_WAIT };
+const STEPS = { ...SHEET_WAIT };
+/** Ana's phone puts her wallet app in front of the browser, or brings the browser back. */
+const tabIs = (state: "hidden" | "visible") =>
+  act(async () => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+
 let host: HTMLElement;
 const seen = () => readFrom(host);
 let root: Root | undefined;
@@ -173,6 +210,8 @@ beforeEach(() => {
   // the two-approval path unless a test says the swap fits beside the Pack's payment
   fit.single = false;
   connected = true;
+  walletName = "Ben";
+  walletNow = wallet;
   net.swapsLive = true;
   balance = 12_800_000n;
   balanceReads = 0;
@@ -186,6 +225,7 @@ beforeEach(() => {
   reserve = () => {};
   atPress = undefined;
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.startsWith("/api/purchases?")) return noPurchases(url);
     if (url === "/api/cc/generatePack") {
       reserve();
       return Response.json({ transaction: "Bw==", purchase: { id: "order" } });
@@ -212,6 +252,8 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  Object.assign(APPROVAL_WAIT, WAIT);
+  Object.assign(SHEET_WAIT, STEPS);
   vi.useRealTimers();
   expect(unexpected).toEqual([]);
   act(() => root?.unmount());
@@ -223,7 +265,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("swaps SOL just once for a SOL Pack and pays in USDC after a failed payment, on the next visit too", async () => {
+it("swaps SOL just once for a SOL Pack and asks for the Pack payment in USDC after a failed one, on the next visit too", async () => {
   await mount();
   await click("Rip · $");
   await click("$40.00");
@@ -350,8 +392,8 @@ it("limits a SOL Pack to SOL and USDC even when Ben holds other tokens", async (
   expect(sign).not.toHaveBeenCalled();
 });
 
-// Ben's sheet listed his tokens against the $12.20 gap. USDC that arrives makes the token pay the whole Pack, which
-// is another sheet: Rip opens it.
+// Ben's sheet listed his tokens against the $12.20 gap. USDC that arrives to cover the Pack pays for it: Rip pays from
+// it, and no swap is made for it.
 it("stops a token payment whose USDC came to cover the Pack before the swap", async () => {
   await mount();
   await click("Rip · $");
@@ -464,6 +506,44 @@ it("asks Ben's wallet once, for the swap and the Pack together, in any browser w
   expect(sent).not.toHaveBeenCalled();
 });
 
+// Ben's first Rip opens his checkout, and the page reads it again while the sheet appears: the sheet pays with the page
+// as it is when he presses, not as it was while that read was out.
+it.each([
+  ["two approvals", false],
+  ["one approval", true],
+])(
+  "asks for the Pack payment after a swap whose sheet opened while the new checkout was read (%s)",
+  async (_, single) => {
+    fit.single = single;
+    const reading = Promise.withResolvers<void>();
+    const request = fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url === `/api/checkout/sessions/${id}`) await reading.promise;
+      return request(url, init);
+    });
+    if (single)
+      sign.mockRejectedValueOnce(Object.assign(new Error("User rejected the request."), { code: 4001 }));
+    await mount();
+    await click("Rip · $");
+    await wait(() => !!button("$40.00"));
+    await act(async () => reading.resolve());
+    await click("$40.00");
+    await click("Swap SOL");
+    if (single) {
+      await wait(() => sign.mock.calls.length === 1);
+      expect(Array.from(sign.mock.calls[0]?.[0] ?? [])).toEqual([9, 7]);
+      expect(sent).not.toHaveBeenCalled();
+    } else {
+      await wait(() => sign.mock.calls.length === 2);
+      expect(sent).toHaveBeenCalledTimes(1);
+      // The Pack payment was asked of the wallet; this fixture's wallet then fails it, and the page says so.
+      expect(Array.from(sign.mock.calls[1]?.[0] ?? [])).toEqual([7]);
+      await wait(() => seen().includes("Pack payment failed."));
+    }
+    expect(opens).toHaveLength(1);
+  },
+);
+
 it("keeps two approvals, and says so, when the swap does not fit beside the Pack", async () => {
   fit.single = false;
   await toTheSwap();
@@ -534,7 +614,17 @@ it("hands the shelf's seal to the opening and rechecks every pullable tier befor
 
 it("hands the opening the community name and neutral seal when neither creator nor token has a logo", async () => {
   balance = 32_000_000n;
-  page = {
+  page = club();
+  await mount();
+  await click("Rip · $");
+  await wait(() => begin.mock.calls.length > 0);
+  expect(begin).toHaveBeenCalledWith(
+    expect.objectContaining({ code }),
+    expect.objectContaining({ sealImage: undefined, sealPath: NEUTRAL_SEAL, sealName: "Solana Club" }),
+  );
+});
+function club(): Published {
+  return {
     id: "page",
     revision: 1,
     draft: {
@@ -552,14 +642,7 @@ it("hands the opening the community name and neutral seal when neither creator n
       prefer: "",
     },
   };
-  await mount();
-  await click("Rip · $");
-  await wait(() => begin.mock.calls.length > 0);
-  expect(begin).toHaveBeenCalledWith(
-    expect.objectContaining({ code }),
-    expect.objectContaining({ sealImage: undefined, sealPath: NEUTRAL_SEAL, sealName: "Solana Club" }),
-  );
-});
+}
 
 it.each(["confirmed", "failed", "unknown"])(
   "shows the swap result when its Pack disappears during confirmation (%s)",
@@ -635,6 +718,214 @@ it("keeps an uncertain result visible even when the last Pack disappears", async
   await act(async () => held.reject(new Error("lost response")));
   await wait(() => seen().includes(SWAP_UNKNOWN));
   expect(sign).toHaveBeenCalledTimes(1);
+});
+
+const bigger = { ...pack, code: "other_50", name: "Other Pack", price: 50 };
+async function catalogue(packs: Pack[]) {
+  listed = packs;
+  await act(async () => {
+    await root?.client.invalidateQueries({ queryKey: ["packs"] });
+  });
+  await wait(() => host.querySelector(".pack-title")?.textContent === packs[0].name);
+}
+async function approve() {
+  await click("Rip · $");
+  await click("$40.00");
+  await click("Swap SOL");
+  await wait(() => sign.mock.calls.length === 1);
+}
+it("allows a fresh Rip after a decline when the Pack left and returned during approval", async () => {
+  const approval = Promise.withResolvers<Uint8Array>();
+  sign.mockImplementationOnce(() => approval.promise);
+  await mount();
+  await approve();
+  await catalogue([bigger]);
+  await catalogue([pack]);
+  await act(async () => approval.reject(Object.assign(new Error("User rejected"), { code: 4001 })));
+  await wait(() => seen().includes("You declined"));
+  expect(button("Rip · $")).toBeUndefined();
+  await click("Close");
+  await click("Rip · $");
+  await click("$40.00");
+  await click("Swap SOL");
+  await wait(() => sent.mock.calls.length === 1);
+  await wait(() => seen().includes("Pack payment failed."));
+});
+it.each([
+  ["the swap", 1],
+  ["the Pack payment", 2],
+])(
+  "lets Ana leave when her wallet app never answers %s, sends nothing, and takes a fresh Rip",
+  async (_, asks) => {
+    walletName = MOBILE_WALLET_NAME;
+    APPROVAL_WAIT.afterReturnMs = 40;
+    if (asks === 2) sign.mockImplementationOnce(async (transaction: Uint8Array) => transaction);
+    sign.mockImplementationOnce(() => new Promise(() => {}));
+    await mount();
+    await click("Rip · $");
+    await click("$40.00");
+    await click("Swap SOL");
+    await wait(() => sign.mock.calls.length === asks);
+    await tabIs("hidden");
+    await tabIs("visible");
+    await wait(() => seen().includes("Your wallet did not answer."));
+    expect(sent).toHaveBeenCalledTimes(asks - 1);
+    await click("Close");
+    await wait(() => !host.querySelector(".token-pay"));
+    await click("Rip · $");
+    // An unanswered swap sent nothing, so she is offered her tokens again; a confirmed one left USDC that pays.
+    if (asks === 1) await wait(() => !!host.querySelector(".token-pay"));
+    else {
+      await wait(() => sign.mock.calls.length === 3);
+      expect(host.querySelector(".token-pay")).toBeNull();
+      expect(sent).toHaveBeenCalledTimes(1);
+    }
+  },
+);
+
+it("lets Ana leave a swap that cannot be prepared in time, with nothing asked of her wallet", async () => {
+  SHEET_WAIT.preparingMs = 40;
+  building = new Promise(() => {});
+  await mount();
+  await click("Rip · $");
+  await click("$40.00");
+  await click("Swap SOL");
+  await wait(() => seen().includes(SWAP_SLOW));
+  expect(sign).not.toHaveBeenCalled();
+  await click("Close");
+  await wait(() => !host.querySelector(".token-pay"));
+});
+
+it("lets Ana leave a swap that is not confirmed in time, and never offers another over it", async () => {
+  SHEET_WAIT.confirmingMs = 40;
+  sent.mockImplementationOnce(() => new Promise(() => {}));
+  await mount();
+  await click("Rip · $");
+  await click("$40.00");
+  await click("Swap SOL");
+  await wait(() => seen().includes(SWAP_UNKNOWN));
+  expect(sign).toHaveBeenCalledTimes(1);
+  await click("Close");
+  await click("Rip · $");
+  await wait(() => /Check(ing)? your (last|previous) swap/.test(seen()));
+  expect(host.querySelector(".token-pay")).toBeNull();
+});
+
+const sheetText = () => host.querySelector(".token-pay")?.textContent ?? "";
+const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  });
+
+it.each([
+  ["failed", SWAP_SLOW],
+  ["unknown", SWAP_UNKNOWN],
+] as const)(
+  "keeps a %s swap's result on screen when Ben's wallet reconnects, and Close ends it",
+  async (outcome, words) => {
+    if (outcome === "failed") {
+      SHEET_WAIT.preparingMs = 40;
+      building = new Promise(() => {});
+    } else {
+      SHEET_WAIT.confirmingMs = 40;
+      sent.mockImplementationOnce(() => new Promise(() => {}));
+    }
+    await toTheSwap();
+    await click("Swap SOL");
+    await wait(() => sheetText().includes(words));
+    await reconnect();
+    await settle();
+    expect(sheetText()).toContain(words);
+    expect(button("Swap SOL")).toBeUndefined();
+    await click("Close");
+    await wait(() => !host.querySelector(".token-pay"));
+  },
+);
+
+it.each([
+  ["after its result", "before"],
+  ["while the swap is prepared, two approvals", "during"],
+  ["while the swap is prepared, one approval", "single"],
+] as const)(
+  "a press on an attempt that ended %s ends on a screen Ben can close, with nothing asked",
+  async (_, when) => {
+    const payments = attempts.ripPayments();
+    const shared = vi.spyOn(attempts, "ripPayments").mockReturnValue(payments);
+    onTestFinished(() => shared.mockRestore());
+    if (when === "single") fit.single = true;
+    const held = Promise.withResolvers<void>();
+    if (when === "during") building = held.promise;
+    await toTheSwap();
+    if (when === "single") quote.mockImplementationOnce(() => held.promise);
+    const end = () => act(async () => payments.current()?.finish());
+    if (when === "before") await end();
+    await click("Swap SOL");
+    if (when !== "before") {
+      await wait(() => (when === "single" ? quote.mock.calls.length === 2 : built.mock.calls.length === 1));
+      await end();
+      await act(async () => held.resolve());
+    }
+    await wait(() => sheetText().includes(CHANGED));
+    expect(sign).not.toHaveBeenCalled();
+    expect(sent).not.toHaveBeenCalled();
+    await click("Close");
+    await wait(() => !host.querySelector(".token-pay"));
+  },
+);
+
+it("offers the $25 gap for a $50 Pack without losing the earlier swap", async () => {
+  const confirmation = Promise.withResolvers<void>();
+  sent.mockImplementationOnce(() => confirmation.promise);
+  await mount();
+  await approve();
+  await wait(() => sent.mock.calls.length === 1);
+  await catalogue([bigger]);
+  await act(async () => confirmation.resolve());
+  await click("Close");
+  await wait(() => root?.client.getQueryData(checkoutInputRead(id).queryKey) === "swapped");
+  const next = "b".repeat(32);
+  const request = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url === "/api/checkout/sessions" && init?.method === "POST") {
+      stored = { ...opened(), id: next, packs: [bigger.code] };
+      return Response.json({ session: stored, secret: "second" });
+    }
+    if (url === `/api/checkout/sessions/${next}`) return Response.json({ session: stored });
+    return request(url, init);
+  });
+  verdicts = () => ({ ...BEN_REPORT, due: "50000000", short: "25000000", gap: "$25.00" });
+  await click("Rip · $50");
+  await wait(() => !!button("$40.00"));
+  expect(host.querySelector(".tp-gap-figure")?.textContent).toBe("$25.00");
+  expect(seen()).toContain("You need $25 more USDC.");
+  expect(new URLSearchParams(window.location.search).get("session")).toBe(next);
+  expect(root?.client.getQueryData(checkoutInputRead(id).queryKey)).toBe("swapped");
+  expect(sent).toHaveBeenCalledTimes(1);
+});
+it("keeps the approval and result across a creator revision", async () => {
+  page = club();
+  const approval = Promise.withResolvers<Uint8Array>();
+  sign.mockImplementationOnce(() => approval.promise);
+  const confirmation = Promise.withResolvers<void>();
+  sent.mockImplementationOnce(() => confirmation.promise);
+  await mount();
+  await approve();
+  page = { ...page, revision: 2, draft: { ...page.draft, color: "#123456" } };
+  await act(async () => {
+    root?.client.setQueryData(publicPageRead(mint).queryKey, page);
+  });
+  await wait(
+    () =>
+      host.querySelector<HTMLElement>(".mint-store")?.style.getPropertyValue("--token-accent") === "#123456",
+  );
+  expect.soft(seen()).toContain("Approve the swap");
+  expect.soft(button("Rip · $")).toBeUndefined();
+  await act(async () => approval.resolve(new Uint8Array(65)));
+  await wait(() => sent.mock.calls.length === 1);
+  await act(async () => confirmation.reject(new Error("lost response")));
+  await wait(() => seen().includes(SWAP_UNKNOWN));
+  await click("Close");
+  expect(host.querySelector(".token-pay")).toBeNull();
 });
 
 it.each([

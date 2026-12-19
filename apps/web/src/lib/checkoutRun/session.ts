@@ -15,7 +15,7 @@ import { PRICE_RENEWED, QUOTE_EXPIRED, RESUMED, SWAP_DECLINED, SWAP_NOT_LANDED, 
 export type Offer = TokenSaleOffer & { buyback: bigint };
 export type CheckoutState = {
   session?: PublicSessionView;
-  queued?: { code: string; phase: "waiting" | "retrying" | "retried" };
+  queued?: { code: string; wallet: string; phase: "waiting" | "retrying" | "retried" };
   stillOpening?: boolean;
   waitTimedOut?: boolean;
   busy?: "checking" | "keeping" | "keeping-usdc" | "recovering" | "selling" | "quoting" | "swapping";

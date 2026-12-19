@@ -20,7 +20,7 @@ it.each([
   const f = shelfPorts(session);
   const run = openCheckout(f.ports);
   const shelf = run.shelf({ ...f.facts, heldElsewhere: undefined, packs: undefined }, f.io);
-  expect(shelf.ripButton.hint).toContain(words);
+  expect(shelf.recovery?.words).toContain(words);
   expect(shelf.ripButton.disabled).toBe(true);
   await shelf.rip();
   await shelf.sync();
@@ -33,7 +33,7 @@ it("checks an address with a session before offering Rip, even before hydration"
   f.ports.cache.current = () => undefined;
   const run = openCheckout(f.ports);
   const shelf = run.shelf({ ...f.facts, hydrated: false }, f.io);
-  expect(shelf.ripButton.hint).toContain("Checking your Pack payment");
+  expect(shelf.recovery?.words).toContain("Checking your Pack payment");
   expect(shelf.ripButton.disabled).toBe(true);
   await shelf.rip();
   expect(run.state().queued).toBeFalsy();
@@ -59,7 +59,8 @@ it("keeps the wait visible through the delivered Card's price read without repor
   f.io.price = () => price.promise;
   f.put(revealed);
   const landing = shelf().sync();
-  expect(shelf().ripButton).toMatchObject({ disabled: true, hint: expect.stringContaining("opening") });
+  expect(shelf().ripButton.disabled).toBe(true);
+  expect(shelf().recovery?.words).toContain("opening");
   expect(shelf().notice).toBeUndefined();
   price.resolve(undefined);
   await landing;
@@ -306,7 +307,7 @@ it("stops polling a refused checkout despite retained data", () => {
   expect(tokenCheckoutSettling(paid, { error })).toBe(false);
 });
 
-it("releases the wait at four minutes and lets Rip recheck without paying again", async () => {
+it("releases the wait at four minutes and lets Check Pack recheck without paying again", async () => {
   const f = shelfPorts(paid);
   f.ports.swapsLive = false;
   const run = openCheckout(f.ports);
@@ -314,10 +315,10 @@ it("releases the wait at four minutes and lets Rip recheck without paying again"
   await shelf().sync();
   f.advance(240000);
   f.facts.balance = 0n;
-  expect(shelf().ripButton.disabled).toBe(false);
-  expect(shelf().notice).toContain("still opening");
+  expect(shelf().ripButton.disabled).toBe(true);
+  expect(shelf().recovery?.words).toContain("still opening");
   expect(tokenCheckoutSettling(paid, run.state())).toBe(false);
-  await shelf().rip();
+  shelf().recovery?.check?.();
   await shelf().sync();
   expect(f.log).toEqual(["begin opening", "fail", "begin opening"]);
   expect(f.requests).toEqual([]);
@@ -363,9 +364,9 @@ it("offers Check Pack on time even if the paid Pack is off sale", async () => {
   const shelf = () => run.shelf(f.facts, f.io);
   await shelf().sync();
   f.advance(240000);
-  expect(shelf().ripButton).toMatchObject({ label: "Check Pack", disabled: false });
-  expect(shelf().notice).toMatch(/paid.*Check Pack/);
-  await shelf().rip();
+  expect(shelf().ripButton.disabled).toBe(true);
+  expect(shelf().recovery?.words).toMatch(/paid.*Check Pack/);
+  shelf().recovery?.check?.();
   await shelf().sync();
   expect(tokenCheckoutSettling(paid, run.state())).toBe(true);
   f.put(revealed);
