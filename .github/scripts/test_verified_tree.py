@@ -830,6 +830,10 @@ class VerifiedTreeTests(unittest.TestCase):
             deploy_text = fh.read()
         self.assertNotIn("apps/web/.next/cache", deploy_text)
         self.assertNotIn("http.extraheader", deploy_text)
+        self.assertIn(
+            "if: ${{ !cancelled() && needs.build.result == 'success' && needs.verify-gate.result == 'success' }}",
+            deploy_text,
+        )
 
 
 if __name__ == "__main__":
