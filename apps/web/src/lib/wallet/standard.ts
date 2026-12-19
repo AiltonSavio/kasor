@@ -89,7 +89,7 @@ export async function connectStandardWallet(wallet: Wallet, input?: { silent: tr
     onLeave: events
       ? (listener) =>
           events.on("change", () => {
-            if (!isCurrent()) listener();
+            if (wallet.accounts.length > 0 && !isCurrent()) listener();
           })
       : undefined,
     signMessage: messages
