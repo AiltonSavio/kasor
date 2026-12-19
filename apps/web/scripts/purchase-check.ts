@@ -6,7 +6,7 @@
 //
 //   pnpm --filter @kasor/web purchase-check [--site kasor.app | beta | http://localhost:3111] [--cases <file>]
 //     [--only <words in a path's title>] [--wait <seconds between quote and press, default 2>] [--presses <n, default 2>]
-//     [--network devnet|mainnet] [--journal] [--one-approval]
+//     [--network devnet|mainnet] [--journal]
 //
 // Exit 0: every path passed. 1: a step failed. 2: the check could not run.
 // The site's README section "Purchase check" has the rest.
@@ -57,7 +57,6 @@ async function main(): Promise<number> {
   const options = {
     waitMs: Number(flag("wait") ?? 2) * 1000,
     presses: Number(flag("presses") ?? 2),
-    oneApproval: process.argv.includes("--one-approval"),
   };
 
   console.log(`Purchase check of ${base} (${network}), ${all.length} paths from ${file}\n`);

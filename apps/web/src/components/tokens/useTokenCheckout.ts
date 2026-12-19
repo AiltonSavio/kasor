@@ -8,7 +8,6 @@ import { checkoutInputRead } from "@/lib/data/checkout";
 import { usePackList } from "@/lib/data/packs";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { useUsdcBalance } from "@/lib/data/wallet";
-import { oneApprovalOn } from "@/lib/packOneApproval";
 import { stuckNotice } from "@/lib/purchaseWords";
 import type { Published, Source } from "@/lib/tokenPack/community";
 import { useRip } from "../RipProvider";
@@ -126,7 +125,7 @@ export function useTokenCheckout({
     wallet: checkedWallet,
     swaps: swapsLive,
     rip: shelf.pay,
-    oneApproval: swapsLive && oneApprovalOn(),
+    oneApproval: swapsLive,
     checkout: {
       onlyMint: shelf.mint,
       outputSymbol: destinationOf(shelf.mint) ? identity?.symbol : undefined,

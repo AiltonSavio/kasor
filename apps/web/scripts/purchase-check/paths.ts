@@ -37,8 +37,7 @@ export type PayCase = { kind: "pay"; with: "usdc" | "token"; mint: string; price
 export type SellCase = { kind: "sell"; for: "usdc" | "token"; mint: string; wallet?: string; card?: string };
 export type SheetCase = { kind: "sheet"; mint: string; price: number; wallet: string };
 export type Case = PayCase | SellCase | SheetCase;
-/** `oneApproval`: the page as it is where one approval is switched on, the swap inside the Pack's payment. */
-export type Options = { waitMs: number; presses: number; oneApproval?: boolean };
+export type Options = { waitMs: number; presses: number };
 
 export const titleOf = (c: Case) =>
   c.kind === "sheet"
@@ -243,11 +242,10 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
       sheet = sheetReduce(sheet, { type: "pick", mint: token.mint });
       try {
         const input = quoteInput(listed, token);
-        const fit = options.oneApproval
-          ? await fitPackSwap({ player: wallet.address, mint: address(USDC), price: due }, (maxAccounts) =>
-              quoteSwap({ ...input, maxAccounts }),
-            )
-          : { quote: await quoteSwap(input), single: undefined };
+        const fit = await fitPackSwap(
+          { player: wallet.address, mint: address(USDC), price: due },
+          (maxAccounts) => quoteSwap({ ...input, maxAccounts }),
+        );
         sheet = sheetReduce(sheet, { type: "quoted", mint: token.mint, ...fit });
       } catch (error) {
         throw new Stopped("the quote the sheet shows", wordsOf(error));
@@ -257,7 +255,7 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
       say(
         "pass",
         "the quote the sheet shows",
-        `spends at most ${units(first.spendMax, token.decimals)} ${token.symbol}, pays at least ${formatUsdc(first.receiveMin)}, moves the price ${(first.impact * 100).toFixed(2)}%${options.oneApproval ? (sheet.single ? ", one approval" : ", two approvals: the swap does not fit beside the Pack's payment") : ""}`,
+        `spends at most ${units(first.spendMax, token.decimals)} ${token.symbol}, pays at least ${formatUsdc(first.receiveMin)}, moves the price ${(first.impact * 100).toFixed(2)}%${sheet.single ? ", one approval" : ", two approvals: the swap does not fit beside the Pack's payment"}`,
       );
       if (!ports.swapsLive)
         throw new Stopped("pressing the swap button", "Swaps do not run on this network.", "skip");
