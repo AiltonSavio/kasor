@@ -136,6 +136,16 @@ describe("one transaction that swaps and then pays for the Pack", () => {
     expect(tags).toEqual([2, 3, 1]);
   });
 
+  // Ticket 354 saw a real swap use every unit Jupiter had measured for it and fail: alone that costs a fee, here it
+  // would also fail the Pack.
+  it("gives the swap a quarter more compute than it was measured at, and the payment its own", () => {
+    const { messageBytes } = getTransactionDecoder().decode(compose([swapOf([routeAccount(1)])]));
+    const read = decompileTransactionMessage(getCompiledTransactionMessageDecoder().decode(messageBytes));
+    const limit = read.instructions[0]?.data as Uint8Array;
+    expect(limit[0]).toBe(2);
+    expect(new DataView(limit.buffer, limit.byteOffset).getUint32(1, true)).toBe(150_000 * 1.25 + 60_000);
+  });
+
   it("refuses a swap that would lock more than 64 accounts, though its bytes fit", () => {
     const route = Array.from({ length: 62 }, (_, n) => routeAccount(n + 1));
     expect(() => compose([swapOf(route)], { [TABLE]: route })).toThrow(TransactionTooLarge);

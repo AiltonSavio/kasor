@@ -326,6 +326,9 @@ build. The vault opening such a Pack is proven on devnet only. Check, against a 
 Whether live mainnet routes fit beside a $25 Pack's payment (read-only, nothing reserved or sent):
 `NEXT_PUBLIC_NETWORK=mainnet pnpm exec tsx scripts/check-composed-pack-size.ts`; on 2026-12-18 seven of seven tokens
 fit at the widest route cap, the largest at 1,154 of 1,232 bytes.
+Whether the composed payment runs with a real swap in front (mainnet, simulated unsigned for public holders, nothing
+reserved or sent): `NEXT_PUBLIC_NETWORK=mainnet pnpm exec tsx scripts/check-composed-pack-mainnet.ts`. A run that fails
+must leave the treasury unchanged: Jupiter's price limit (6001) and a swap past its measured compute are the usual causes.
 
 The purchase file is at schema 3 for this: a composed payment takes the place of the issued transaction's signature,
 message, blockhash and slot once, in the write that accepts it; the memo, amount, mint, destination and issued bytes stay

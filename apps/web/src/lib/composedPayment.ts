@@ -22,8 +22,6 @@ import { assertFits, TransactionTooLarge } from "./txs";
 export const MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
 /** No account has this address, so a table entry blanked with it is never matched. */
 const NOT_LOOKED_UP = "" as Address;
-/** The most compute units one transaction may ask for. */
-const MAX_UNITS = 1_400_000;
 /** The swap's own unit limit (tag 2) and unit price (tag 3) give way to ours; its heap or data-size requests stay. */
 const setsUnitsOrPrice = (ix: Instruction) =>
   ix.programAddress === COMPUTE_BUDGET && (ix.data?.[0] === 2 || ix.data?.[0] === 3);
@@ -34,6 +32,15 @@ const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 
 /** The compute units of a Pack's memo and transfer: 43,453 measured on devnet with a 116-byte memo. */
 export const PACK_PAYMENT_UNITS = 60_000;
+/** The most compute units one transaction may ask for. */
+const MAX_UNITS = 1_400_000;
+/**
+ * The limit for a swap measured at `swapUnits` and the Pack's payment behind it. The swap gets a quarter more than its
+ * measure: a route that uses every measured unit fails, and here it would fail the Pack with it. The fee is the unit
+ * price times this limit, so the room costs a quarter more priority fee.
+ */
+const unitLimit = (swapUnits: number) =>
+  Math.min(Math.ceil(swapUnits * 1.25) + PACK_PAYMENT_UNITS, MAX_UNITS);
 
 type Message = ReturnType<ReturnType<typeof getCompiledTransactionMessageDecoder>["decode"]>;
 type Compiled = Message & { version: "legacy" | 0 };
@@ -134,7 +141,7 @@ export function composePackPayment(input: {
     (m) =>
       appendTransactionMessageInstructions(
         [
-          computeBudgetInstruction(2, BigInt(Math.min(input.computeUnits + PACK_PAYMENT_UNITS, MAX_UNITS))),
+          computeBudgetInstruction(2, BigInt(unitLimit(input.computeUnits))),
           computeBudgetInstruction(3, input.unitPrice),
           ...input.front.filter((ix) => !setsUnitsOrPrice(ix)),
           memo,
