@@ -15,6 +15,12 @@ export const NO_PHONE_WALLET = "No Solana wallet app found on this phone.";
 
 export const PHONE_WALLET_UNREACHABLE = "Could not reach your phone's wallet. Open it and try again.";
 
+/** The wallet was asked to sign and its session ended with no answer: nothing was signed, so nothing was sent. */
+export const PHONE_WALLET_CLOSED = "Your wallet closed before it answered, so nothing was sent. Try again.";
+
+/** Any other failure inside a wallet's own library. Its text names sockets, codes and features, and stays in the console. */
+export const WALLET_FAILED = "Your wallet could not finish that. Try again.";
+
 export const ON_CHAIN_FAILURE =
   "The transaction failed on the Solana network, so nothing changed (a small fee may be taken).";
 
@@ -58,14 +64,25 @@ export function walletDeclined(error: unknown): boolean {
   return false;
 }
 
+/** Mobile Wallet Adapter's words for a request left pending when the session ended. */
+const NO_ANSWER = /before a response was received/;
+
 export function phoneWalletFailureWords(error: unknown): string | undefined {
   for (let e: unknown = error, depth = 0; e instanceof Error && depth < 4; e = e.cause, depth++) {
     if (e.name !== "SolanaMobileWalletAdapterError") continue;
     const code = (e as { code?: unknown }).code;
     if (code === "ERROR_ASSOCIATION_CANCELLED") return undefined;
+    if (code === "ERROR_SESSION_CLOSED" && NO_ANSWER.test(e.message)) return PHONE_WALLET_CLOSED;
     return code === "ERROR_WALLET_NOT_FOUND" ? NO_PHONE_WALLET : PHONE_WALLET_UNREACHABLE;
   }
   return undefined;
+}
+
+/** An error thrown by a wallet's library, not by this app: Wallet Standard, a wallet adapter or Mobile Wallet Adapter. */
+export function fromWalletLibrary(error: unknown): boolean {
+  for (let e: unknown = error, depth = 0; e instanceof Error && depth < 4; e = e.cause, depth++)
+    if (/Wallet\w*Error$/.test(e.name)) return true;
+  return false;
 }
 
 export function rpcTurnedAway(error: unknown): boolean {

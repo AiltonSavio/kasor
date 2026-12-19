@@ -22,6 +22,8 @@ import { shortSwapNotice } from "../tokens/ShortSwapNotice";
 import "./checkout.css";
 
 import type { ApprovalTerms, CheckoutScreen, DepositShown } from "@/lib/checkoutRun/appScreen";
+import { InPlace } from "../InPlace";
+import { CheckoutNotice } from "./CheckoutNotice";
 
 export type { CheckoutScreen, DepositShown, SwapShown } from "@/lib/checkoutRun/appScreen";
 
@@ -125,13 +127,14 @@ function SolNeed({ lamports }: { lamports: number }) {
     </>
   );
 }
-function Notice({ notice }: { notice: AppNotice }) {
-  return typeof notice === "string" ? (
-    notice
-  ) : (
-    <>
+/** What the window was refused with: words as a toast, and the SOL she is short of beside the button it stops. */
+function Notice({ notice }: { notice: AppNotice | undefined }) {
+  return typeof notice === "object" ? (
+    <InPlace because="disabled">
       Not enough SOL. <SolNeed lamports={notice.solNeedLamports} />
-    </>
+    </InPlace>
+  ) : (
+    <CheckoutNotice notice={notice} />
   );
 }
 function Terms({ terms }: { terms: ApprovalTerms }) {
@@ -206,16 +209,10 @@ function SoldInToken({
       <>
         {lead}
         <DepositLine deposit={deposit} appName={appName} />
-        {swap?.error ? (
-          <p className="checkout-error" role="alert">
-            <Notice notice={swap.error} />
-          </p>
-        ) : null}
+        <Notice notice={swap?.error} />
         {screen.priceFailed ? (
           <>
-            <p className="checkout-error" role="alert">
-              We could not read the token price.
-            </p>
+            <InPlace because="screen">We could not read the token price.</InPlace>
             <Button variant="primary" onClick={on.retryDeposit}>
               Try again
             </Button>
@@ -234,16 +231,8 @@ function SoldInToken({
       <DepositLine deposit={deposit} appName={appName} />
       {deposit.verdict === "thin-market" && !why ? <p className="checkout-note">{deposit.reason}</p> : null}
       {why ? <p className="checkout-note">{why}</p> : null}
-      {swap?.error ? (
-        <p className="checkout-error" role="alert">
-          <Notice notice={swap.error} />
-        </p>
-      ) : null}
-      {screen.short ? (
-        <p className="checkout-note" role="alert">
-          {shortSwapNotice({ ...screen.short, token: deposit })}
-        </p>
-      ) : null}
+      <Notice notice={swap?.error} />
+      {screen.short ? <CheckoutNotice notice={shortSwapNotice({ ...screen.short, token: deposit })} /> : null}
       {screen.terms ? <Terms terms={screen.terms} /> : null}
       {why ? (
         depositUsdc
@@ -367,9 +356,7 @@ function Body({
     case "failed":
       return (
         <>
-          <p className="checkout-error" role="alert">
-            {screen.message}
-          </p>
+          <InPlace because="screen">{screen.message}</InPlace>
           <Button variant="primary" onClick={on.back}>
             Back to {appName}
           </Button>
@@ -380,12 +367,12 @@ function Body({
       return (
         <>
           <h2 className="checkout-heading">Deposit with a pack</h2>
-          {screen.error ? (
-            <p className="checkout-error" role="alert">
-              <Notice notice={screen.error} />
-            </p>
-          ) : null}
           {/* With no packs and an error, the error is why: the list was not read, so none is said to be off sale. */}
+          {screen.packs.length === 0 && typeof screen.error === "string" ? (
+            <InPlace because="screen">{screen.error}</InPlace>
+          ) : (
+            <Notice notice={screen.error} />
+          )}
           {screen.packs.length === 0 && screen.error ? null : (
             <PackChoice
               offers={screen.packs}
@@ -421,11 +408,7 @@ function Body({
             {screen.card ? `You pulled ${screen.card.name}.` : "Your pack is still opening."} Finish it here
             before you buy another.
           </p>
-          {screen.error ? (
-            <p className="checkout-error" role="alert">
-              <Notice notice={screen.error} />
-            </p>
-          ) : null}
+          <Notice notice={screen.error} />
           <Button variant="primary" onClick={on.continueWaiting}>
             Continue with it
           </Button>
@@ -473,19 +456,15 @@ function Body({
           </p>
           <DepositLine deposit={screen.deposit} appName={appName} />
           {screen.short ? (
-            <p className="checkout-note" role="alert">
-              {shortSwapNotice({
+            <CheckoutNotice
+              notice={shortSwapNotice({
                 ...screen.short,
                 token: screen.deposit === "reading" ? undefined : screen.deposit,
               })}
-            </p>
+            />
           ) : null}
           {screen.terms ? <Terms terms={screen.terms} /> : null}
-          {screen.error ? (
-            <p className="checkout-error" role="alert">
-              <Notice notice={screen.error} />
-            </p>
-          ) : null}
+          <Notice notice={screen.error} />
           <Button
             variant="primary"
             onClick={on.sell}

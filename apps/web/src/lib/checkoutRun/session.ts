@@ -56,7 +56,7 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
       return;
     }
     if (error instanceof CheckoutRefused && error.code === "APPROVAL_PENDING") void cache.refresh();
-    const message = error instanceof CheckoutRefused ? checkoutError(error) : (error as Error).message;
+    const message = checkoutError(error);
     change({ notice: swap ? `${message} ${USDC_STAYS}` : message });
   };
   function tick() {

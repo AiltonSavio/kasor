@@ -59,7 +59,7 @@ try {
       throw new Error(`Waiting for ${expr}: ${(await tab.read()).text.slice(0, 650)}`);
   };
   const rip = 'document.querySelector("main button.rip")';
-  const refusal = 'document.querySelector("main .tk-problem[role=alert]")';
+  const refusal = 'document.querySelector(".toast:is(.error, .warning)")';
   let tab = await visit(shelf);
   await wait(`${rip}?.innerText.includes("Rip · $${pack.price}")`);
   await tab.js(`${rip}.click()`);

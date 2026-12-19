@@ -24,11 +24,14 @@ import { BackToCards } from "./BackToCards";
 import { Button } from "./Button";
 import { CardZoom } from "./CardZoom";
 import { Countdown } from "./Countdown";
+import { CheckoutNotice } from "./checkout/CheckoutNotice";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
+import { InPlace } from "./InPlace";
 import { Pill } from "./Pill";
 import { SkLine } from "./Skeletons";
+import { ToastOf } from "./Toasts";
 import { TokenAmount } from "./TokenAmount";
 import { Treasury } from "./Treasury";
 import type { CheckoutBar } from "./tokens/CardCheckout";
@@ -173,15 +176,11 @@ export function OwnedScreen({
               </span>
               {end !== undefined ? <Countdown kind="window" endsAt={Math.floor(end / 1000)} /> : null}
             </div>
-            {error ? (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            ) : null}
+            <ToastOf words={error} />
             {paused ? (
-              <p className="owned-checkout-notice" role="status">
+              <InPlace because="disabled" kind="warning">
                 {SALES_PAUSED}
-              </p>
+              </InPlace>
             ) : null}
             {lending.borrow ? (
               <Button
@@ -396,11 +395,7 @@ function CheckoutChoices({
   const salePrice = tokenSale?.buyback === undefined ? price : formatUsdc(tokenSale.buyback);
   return (
     <>
-      {checkout.notice ? (
-        <p className="owned-checkout-notice" role="status">
-          {checkout.notice}
-        </p>
-      ) : null}
+      <CheckoutNotice notice={checkout.notice} />
       {checkout.recover ? (
         <Button size="compact" onClick={checkout.recover}>
           Resume with wallet
