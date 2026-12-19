@@ -186,7 +186,9 @@ try {
     assert(await waitFor(marks(["page", null, null, null])), "the home screen lights Home");
     await send("Page.navigate", { url: base + tokenPage });
     assert(
-      await waitFor(`${links}[1]?.pathname === "/tokens" && ${marks([null, "true", null, null])}`),
+      await waitFor(
+        `location.pathname === '${tokenPage}' && ${links}[1]?.pathname === "/tokens" && ${marks([null, "true", null, null])}`,
+      ),
       "a token's page lights Tokens, which leads to the list",
     );
     await js(`${links}[2].click()`);
