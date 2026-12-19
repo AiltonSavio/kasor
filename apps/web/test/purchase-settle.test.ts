@@ -3,11 +3,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   AccountRole,
+  address,
   appendTransactionMessageInstructions,
   type Blockhash,
   compileTransaction,
+  compressTransactionMessageUsingAddressLookupTables,
   createTransactionMessage,
+  decompileTransactionMessage,
   getBase58Decoder,
+  getCompiledTransactionMessageDecoder,
+  getTransactionDecoder,
   getTransactionEncoder,
   type KeyPairSigner,
   pipe,
@@ -49,12 +54,24 @@ async function world() {
       | ((memo: string) => Promise<{ status: number; body: unknown; retryAfterMs?: number }>),
     contextSlot: 5000,
     validHashes: undefined as Set<string> | undefined,
+    /** Lookup tables on chain, by address; `tablesDown` makes every read of them fail. */
+    tables: new Map<string, string[]>(),
+    tablesDown: false,
     statuses: new Map<string, Status>(),
     statusCalls: [] as string[][],
     statusDown: false,
     sent: [] as string[],
     transactions: new Map<string, unknown>(),
-    raw: new Map<string, { transaction: string; slot: number; blockTime: number; err: boolean }>(),
+    raw: new Map<
+      string,
+      {
+        transaction: string;
+        slot: number;
+        blockTime: number;
+        err: boolean;
+        loaded?: { writable: string[]; readonly: string[] };
+      }
+    >(),
     proofs: [] as ProofRpc[],
     operatorRpc: undefined as ProofRpc | undefined,
     journalFails: false,
@@ -113,6 +130,12 @@ function deps(w: World, store: PurchaseStore): PurchaseDeps {
       },
       async send(signed) {
         w.sent.push(signed);
+      },
+      async lookupTables(addresses) {
+        if (w.tablesDown) throw new Error("rpc down");
+        return Object.fromEntries(
+          addresses.flatMap((a) => (w.tables.has(a) ? [[a, w.tables.get(a) ?? []]] : [])),
+        );
       },
       async transaction(signature) {
         return w.transactions.get(signature) ?? null;
@@ -2141,6 +2164,92 @@ describe("a Pack paid by one transaction Kasor composed (a swap in front of the 
   }
   const submit = (signed: string, purchase?: string) =>
     service.submit({ signedTransaction: signed, network: "devnet", purchase });
+  const TABLE = "jg9YrwYVak6zGAuNiM5cvZnhgFe4jDpGFUXR3UDa2Mi";
+  /** Seed Vault's recompile: every account its table lists, the payment's own included, is loaded from the table. */
+  async function recompiledFor(issued: string, player: KeyPairSigner = ana) {
+    const unsigned = composePackPayment({
+      issued: fromBase64(issued),
+      player: player.address,
+      front: [],
+      computeUnits: 100_000,
+      unitPrice: 1000n,
+      lookupTables: {},
+    });
+    const transfer = issuedPayment(fromBase64(issued)).transfer;
+    const entries = (transfer.accounts ?? []).map((a) => a.address).filter((a) => a !== player.address);
+    w.tables.set(TABLE, entries);
+    const message = decompileTransactionMessage(
+      getCompiledTransactionMessageDecoder().decode(getTransactionDecoder().decode(unsigned).messageBytes),
+    );
+    const compressed = compressTransactionMessageUsingAddressLookupTables(message as never, {
+      [address(TABLE)]: entries.map((a) => address(a)),
+    });
+    const signed = await signedBy(
+      new Uint8Array(getTransactionEncoder().encode(compileTransaction(compressed as never))),
+      [player],
+    );
+    return { signed: base64(signed), signature: getBase58Decoder().decode(signed.subarray(1, 65)) };
+  }
+
+  it("accepts one Seed Vault recompiled through a lookup table, reading the table from the chain, and sends it", async () => {
+    const r = await reserved();
+    const c = await recompiledFor(r.transaction);
+    const s = await submit(c.signed, r.id);
+    expect(s.status).toBe(202);
+    expect(store.get(r.id)).toMatchObject({ payment: "accepted", signature: c.signature });
+    await service.tickForward();
+    expect(w.sent).toEqual([c.signed]);
+  });
+
+  it("waits, sending nothing, when the chain does not answer for the lookup table", async () => {
+    const r = await reserved();
+    const c = await recompiledFor(r.transaction);
+    w.tablesDown = true;
+    const s = await submit(c.signed, r.id);
+    expect(s.status).toBe(503);
+    expect(s.body).toMatchObject({ code: "TABLES", retry: true });
+    expect(store.get(r.id)?.payment).toBe("unsigned");
+    await service.tickForward();
+    expect(w.sent).toEqual([]);
+  });
+
+  // Its table was deactivated and closed after the payment landed: the chain's own record of what it loaded still reads it.
+  it("adopts a landed recompiled payment by the addresses the chain loaded for it, when its table is gone", async () => {
+    const r = await reserved();
+    const c = await recompiledFor(r.transaction);
+    const entries = w.tables.get(TABLE) ?? [];
+    w.tables.clear();
+    // what the chain records: each lookup's writable loads in its order, then its read-only loads
+    const message = getCompiledTransactionMessageDecoder().decode(
+      getTransactionDecoder().decode(fromBase64(c.signed)).messageBytes,
+    );
+    if (message.version !== 0) throw new Error("a recompiled payment is a version 0 message");
+    const [lookup] = message.addressTableLookups ?? [];
+    const loaded = {
+      writable: (lookup?.writableIndexes ?? []).map((i) => entries[i] as string),
+      readonly: (lookup?.readonlyIndexes ?? []).map((i) => entries[i] as string),
+    };
+    w.raw.set(c.signature, {
+      transaction: c.signed,
+      slot: 7000,
+      blockTime: 1_799_999_000,
+      err: false,
+      loaded,
+    });
+    const result = await service.command({ id: "c1", action: "adopt", signature: c.signature });
+    expect(result).toMatchObject({ ok: true });
+    expect(store.get(r.id)).toMatchObject({ signature: c.signature, payment: "paid" });
+  });
+
+  it("adopts onto its reservation a landed payment Seed Vault recompiled through a lookup table", async () => {
+    const r = await reserved();
+    const c = await recompiledFor(r.transaction);
+    w.raw.set(c.signature, { transaction: c.signed, slot: 7000, blockTime: 1_799_999_000, err: false });
+    expect(await service.command({ id: "c1", action: "adopt", signature: c.signature })).toMatchObject({
+      ok: true,
+    });
+    expect(store.get(r.id)).toMatchObject({ signature: c.signature, payment: "paid", paidSlot: 7000 });
+  });
 
   it("accepts it for its reservation, sends it to the chain itself and never to the vault, then opens the Pack", async () => {
     const r = await reserved();

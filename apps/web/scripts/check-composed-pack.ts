@@ -6,26 +6,40 @@
 // The server needs PURCHASE_DB_FILE and CHECKOUT_DB_FILE of its own.
 //
 //   BASE_URL=http://localhost:<port> WALLET_KEY_FILE=<key file with devnet SOL and USDC> [PACK=eifootball_25] [PRICE=25] \
-//     [LOOKUP_TABLE=<a devnet lookup table>] pnpm exec tsx scripts/check-composed-pack.ts
+//     [LOOKUP_TABLE=<a devnet lookup table> | RECOMPILE=1] pnpm exec tsx scripts/check-composed-pack.ts
 //
 // With LOOKUP_TABLE the unit goes to another USDC account the table lists and the transaction loads it from the table,
 // as a swap's accounts are loaded: it lands only when the table positions the transaction names are the chain's own.
+// With RECOMPILE=1 the transaction is recompiled as Seed Vault Wallet does before it signs: a new table lists the
+// payment's own accounts (the Player's USDC account, the mint, the treasury's account), and every account it lists is
+// loaded from it, so the server must read the payment through the table and Collector Crypt must open it so.
 import { readFileSync } from "node:fs";
+import { getCreateLookupTableInstructions } from "@kasor/sdk";
 import {
   type Address,
   address,
+  appendTransactionMessageInstructions,
+  compileTransaction,
+  compressTransactionMessageUsingAddressLookupTables,
   createKeyPairSignerFromBytes,
+  createTransactionMessage,
+  decompileTransactionMessage,
   getBase58Decoder,
+  getCompiledTransactionMessageDecoder,
   getTransactionDecoder,
   getTransactionEncoder,
   partiallySignTransaction,
+  pipe,
+  setTransactionMessageFeePayerSigner,
+  setTransactionMessageLifetimeUsingBlockhash,
+  signTransactionMessageWithSigners,
 } from "@solana/kit";
 import {
   findAssociatedTokenPda,
   getTransferCheckedInstruction,
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
-import { rpc } from "../src/lib/chain";
+import { rpc, sendAndConfirm } from "../src/lib/chain";
 import { tokenCheckoutApi } from "../src/lib/checkout/api";
 import { composePackPayment, issuedPayment, paymentIn, sameInstruction } from "../src/lib/composedPayment";
 import { NETWORK, USDC_MINT } from "../src/lib/config";
@@ -93,6 +107,51 @@ const dustTo = (destination: Address) =>
   });
 let destination = usdcAccount;
 
+/** The vault's devnet treasury account, where a Pack's USDC goes. */
+const TREASURY = address(process.env.TREASURY ?? "9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq");
+const recompile = process.env.RECOMPILE === "1" ? await paymentTable() : undefined;
+
+/** A new table listing the payment's own accounts, read back once finalized: the server reads tables at finalized. */
+async function paymentTable() {
+  const recentSlot = await rpc.getSlot({ commitment: "finalized" }).send();
+  const entries = [usdcAccount, USDC_MINT, TREASURY];
+  const { lookupTable, instructions } = await getCreateLookupTableInstructions({
+    authority: player,
+    payer: player,
+    recentSlot,
+    addresses: entries,
+  });
+  const { value: latest } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
+  const message = pipe(
+    createTransactionMessage({ version: 0 }),
+    (m) => setTransactionMessageFeePayerSigner(player, m),
+    (m) => setTransactionMessageLifetimeUsingBlockhash(latest, m),
+    (m) => appendTransactionMessageInstructions(instructions, m),
+  );
+  const signed = await signTransactionMessageWithSigners(message);
+  const created = await sendAndConfirm(new Uint8Array(getTransactionEncoder().encode(signed)));
+  console.log("table", lookupTable, "created by", created);
+  for (let i = 0; i < 60; i++) {
+    const read = await loadLookupTables([lookupTable]).catch(() => undefined);
+    if (read?.[lookupTable]?.length === entries.length)
+      return { table: lookupTable, entries: read[lookupTable] };
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error("The new lookup table was not finalized in a minute.");
+}
+
+/** The composed transaction as Seed Vault Wallet signs it: recompiled, every account the table lists loaded from it. */
+function recompiled(bytes: Uint8Array, table: { table: Address; entries: Address[] }) {
+  const message = decompileTransactionMessage(
+    getCompiledTransactionMessageDecoder().decode(getTransactionDecoder().decode(bytes).messageBytes),
+  );
+  const compressed = compressTransactionMessageUsingAddressLookupTables(message as never, {
+    [table.table]: table.entries,
+  });
+  return new Uint8Array(getTransactionEncoder().encode(compileTransaction(compressed as never)));
+}
+let paymentLoaded = 0;
+
 // Every Pack is bought through a checkout; a destination of null keeps a sold Card's USDC as USDC.
 const checkout = await tokenCheckoutApi.open({ wallet: player.address, destination: null });
 let kept = false;
@@ -106,7 +165,7 @@ const ripped = await ripPack(
     async compose(issued) {
       const named = new Set<string>(issuedPayment(issued).transfer.accounts?.map((a) => a.address));
       if (TABLE) destination = await listedUsdcAccount(lookupTables[TABLE] ?? [], named);
-      const bytes = composePackPayment({
+      const composedBytes = composePackPayment({
         issued,
         player: player.address,
         front: [dustTo(destination)],
@@ -114,7 +173,22 @@ const ripped = await ripPack(
         unitPrice: 1000n,
         lookupTables,
       });
-      const [theirs, ours] = [issuedPayment(issued), paymentIn(bytes)];
+      const bytes = recompile ? recompiled(composedBytes, recompile) : composedBytes;
+      const tables = recompile ? { [recompile.table]: recompile.entries } : {};
+      const [theirs, ours] = [issuedPayment(issued), paymentIn(bytes, tables)];
+      if (recompile) {
+        // The transfer's accounts the message does not write out, counted where the chain reads them.
+        const message = getCompiledTransactionMessageDecoder().decode(
+          getTransactionDecoder().decode(bytes).messageBytes,
+        );
+        if (message.version !== 0) throw new Error("A recompiled payment is a version 0 message.");
+        const transfer = message.instructions.findLast(
+          (ix) => message.staticAccounts[ix.programAddressIndex] === TOKEN_PROGRAM_ADDRESS,
+        );
+        paymentLoaded = (transfer?.accountIndices ?? []).filter(
+          (i) => i >= message.staticAccounts.length,
+        ).length;
+      }
       kept =
         ours.ok &&
         ours.signers.length === 1 &&
@@ -134,6 +208,11 @@ report.named(
   ripped.paymentSignature === signature,
 );
 if (TABLE) report.named(`the unit's destination ${destination} was loaded from the table`, lookedUp > 0);
+if (recompile)
+  report.named(
+    `the payment's accounts were loaded from the new table ${recompile.table}, ${lookedUp} loads in all`,
+    paymentLoaded === 3 && lookedUp >= 3,
+  );
 report.named(`the Pack opened: ${ripped.card.name} (${ripped.card.address})`, Boolean(ripped.card.address));
 const landed = await rpc
   .getTransaction(signature as never, {

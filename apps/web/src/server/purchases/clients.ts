@@ -1,3 +1,4 @@
+import { lookupTableEntries } from "@/lib/lookupTable";
 import { type VaultApi, vaultApi } from "../vaultApi";
 import type { Block, ProofRpc } from "./expiryProof";
 import type { CcAnswer, ChainStatus, PurchaseDeps } from "./service";
@@ -126,6 +127,21 @@ export function solanaChain(
       ]);
       return { valid: r.value, slot: r.context.slot };
     },
+    async lookupTables(addresses) {
+      const r = await call<{ value: ({ owner: string; data: [string, string] } | null)[] }>(
+        "getMultipleAccounts",
+        [addresses, { commitment: "finalized", encoding: "base64" }],
+      );
+      const out: Record<string, string[]> = {};
+      addresses.forEach((table, i) => {
+        try {
+          out[table] = lookupTableEntries(r.value[i] ?? null);
+        } catch {
+          // Not a lookup table: the transaction cannot load from it, and its payment is not read through it.
+        }
+      });
+      return out;
+    },
     async statuses(signatures) {
       const r = await call<{
         context: { slot: number };
@@ -153,7 +169,7 @@ export function solanaChain(
       const r = await call<{
         slot: number;
         blockTime: number | null;
-        meta: { err: unknown } | null;
+        meta: { err: unknown; loadedAddresses?: { writable: string[]; readonly: string[] } } | null;
         transaction: [string, string];
       } | null>("getTransaction", [
         signature,
@@ -165,6 +181,7 @@ export function solanaChain(
         slot: r.slot,
         blockTime: r.blockTime ?? 0,
         err: r.meta.err !== null,
+        ...(r.meta.loadedAddresses && { loaded: r.meta.loadedAddresses }),
       };
     },
     proofRpcs: () => proofs,
