@@ -121,6 +121,16 @@ it("accepts the additions when the sale loads accounts from a lookup table", asy
   expect(walletAdditions(issued, signed)).toEqual({ extraFeeLamports: 0 });
 });
 
+it("accepts a unit limit the wallet tightened to what it simulated", async () => {
+  const s = await sale();
+  const signed = s.wire([
+    computeBudgetInstruction(2, 180_000n),
+    ...s.issuedInstructions.slice(1),
+    ...s.guards,
+  ]);
+  expect(walletAdditions(s.wire(s.issuedInstructions), signed)).toEqual({ extraFeeLamports: 0 });
+});
+
 it.each<[string, (s: Awaited<ReturnType<typeof sale>>) => Instruction[]]>([
   [
     "an instruction to another program appended",
@@ -168,8 +178,8 @@ it.each<[string, (s: Awaited<ReturnType<typeof sale>>) => Instruction[]]>([
   ],
   ["a guard instruction with no data", (s) => [...s.issuedInstructions, { ...s.guards[0], data: undefined }]],
   [
-    "a lowered compute unit limit",
-    (s) => [computeBudgetInstruction(2, 399_999n), ...s.issuedInstructions.slice(1)],
+    "a compute unit limit above the chain's most",
+    (s) => [computeBudgetInstruction(2, 1_400_001n), computeBudgetInstruction(3, 1n), s.sell, s.swap],
   ],
   [
     "a priority fee above the most Kasor issues",

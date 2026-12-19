@@ -67,7 +67,7 @@ function priority(instructions: Instruction[]) {
 }
 
 /**
- * Whether a signed transaction is the issued one with only what a wallet may add: a higher compute unit limit, another
+ * Whether a signed transaction is the issued one with only what a wallet may add: another compute unit limit, another
  * unit price, and Lighthouse assertions after the issued instructions. Everything issued must be there unchanged and
  * in order, with the same signers, blockhash and lookup tables, and no account may gain a role. An assertion can only
  * make the whole transaction fail, so one that lands did exactly what was issued.
@@ -114,8 +114,9 @@ export function walletAdditions(
   }
 
   const [ours, theirs] = [priority(issued.instructions), priority(signed.instructions)];
-  if (theirs.limit !== undefined && (theirs.limit < (ours.limit ?? 0n) || theirs.limit > MAX_UNITS))
-    return { refused: "the compute unit limit is lower than issued or above the chain's most" };
+  // A limit set too low only makes the transaction fail, so a wallet may tighten it to what it simulated.
+  if (theirs.limit !== undefined && theirs.limit > MAX_UNITS)
+    return { refused: "the compute unit limit is above the chain's most" };
   const cap = ours.lamports > BigInt(MAX_PRIORITY_LAMPORTS) ? ours.lamports : BigInt(MAX_PRIORITY_LAMPORTS);
   if (theirs.lamports > cap) return { refused: "the priority fee is above the most Kasor issues" };
   return { extraFeeLamports: Number(theirs.lamports > ours.lamports ? theirs.lamports - ours.lamports : 0n) };
