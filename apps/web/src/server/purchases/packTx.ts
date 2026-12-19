@@ -221,8 +221,9 @@ function composedSignature(
   found: Extract<PaymentIn, { ok: true }>,
   player: string,
 ): { check: string; reason: string } | { signature: string; messageHash: string } {
-  if (found.feePayer !== player || found.signers.length !== 1 || found.signers[0] !== player)
-    return { check: "signers", reason: NOT_THE_PLAYERS };
+  if (found.feePayer !== player) return { check: "signers", reason: NOT_THE_PLAYERS };
+  if (found.signers.length !== 1 || found.signers[0] !== player)
+    return { check: "extra-signer", reason: NOT_THE_PLAYERS };
   // A fee payer the message marks read-only is refused by the chain, and would hold the Purchase until it expired.
   if (found.transfer.accounts?.[3]?.role !== AccountRole.WRITABLE_SIGNER)
     return { check: "fee-payer", reason: "the Player does not sign as the fee payer" };

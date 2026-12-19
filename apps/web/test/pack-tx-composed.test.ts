@@ -121,8 +121,10 @@ describe("a Pack payment Kasor composed, as the server reads it", () => {
   it("refuses the vault's own payment handed in as a composed one", async () => {
     const pack = await issuedPack();
     const signed = await signedBy(pack.bytes, [pack.player]);
+    // the vault pays its own payment's fee
     expect(checkComposedPack(signed, pack.bytes)).toMatchObject({
       ok: false,
+      check: "signers",
       reason: expect.stringMatching(/only signer and fee payer/),
     });
   });
@@ -207,6 +209,42 @@ describe("a Pack payment Kasor composed, as the server reads it", () => {
       check: "blockhash",
       reason: "the payment's blockhash is not the issued payment's",
     });
+  });
+
+  it("tells a second signer apart from a fee paid by another account", async () => {
+    const pack = await issuedPack();
+    const found = paymentIn(composed(pack));
+    if (!found.ok) throw new Error(found.reason);
+    const other = await generateKeyPairSigner();
+    const cosigned = pipe(
+      createTransactionMessage({ version: 0 }),
+      (m) => setTransactionMessageFeePayer(pack.player.address, m),
+      (m) =>
+        setTransactionMessageLifetimeUsingBlockhash(
+          { blockhash: found.blockhash as never, lastValidBlockHeight: 0n },
+          m,
+        ),
+      (m) =>
+        appendTransactionMessageInstructions(
+          [
+            {
+              ...swap(pack),
+              accounts: [
+                ...(swap(pack).accounts ?? []),
+                { address: other.address, role: AccountRole.READONLY_SIGNER },
+              ],
+            },
+            found.memo,
+            found.transfer,
+          ],
+          m,
+        ),
+    );
+    const signed = await signedBy(
+      new Uint8Array(getTransactionEncoder().encode(compileTransaction(cosigned))),
+      [pack.player, other],
+    );
+    expect(checkComposedPack(signed, pack.bytes)).toMatchObject({ ok: false, check: "extra-signer" });
   });
 
   it("refuses a memo whose transfer does not come straight after it", async () => {

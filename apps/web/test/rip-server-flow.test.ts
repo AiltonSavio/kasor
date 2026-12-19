@@ -186,6 +186,16 @@ describe("a rip through the server", () => {
     await vi.waitFor(() => expect(urls(server)).toContain("POST /api/purchases/cancel"));
   });
 
+  it("names the hold it found when the submit's answer was lost and the reservation is no longer live", async () => {
+    stubPackServer({
+      submit: () =>
+        json({ error: "The Solana network did not answer.", code: "BLOCKHASH", retry: true }, 503),
+      views: [view({ payment: "unsigned", hold: "lapsed" })],
+    });
+    const error = await ripPack(wallet, PACK, () => undefined).catch((e) => e);
+    expect(describeError(error)).toBe(`${NOT_SENT} Code: hold-lapsed.`);
+  });
+
   it("stops following a Pack the server says cannot open now, so its words show at once", async () => {
     const stuck = { kind: "not-covered" as const, tryUntil: 7_200_000, refundBy: 11_400_000 };
     stubPackServer({ views: [view({ payment: "paid", signature: "sig", stuck })] });

@@ -99,9 +99,13 @@ export type Reveal = { card: Card; buyback: bigint; buybackEndsAt: Date | undefi
 export const NOT_SENT = "Kasor did not send this payment.";
 /** A payment Kasor refused to send: its words end with the server's short name for why, when it gave one. */
 export const notSent = (error: unknown) => error instanceof Error && error.message.startsWith(NOT_SENT);
-const notSentWords = (body: Json | undefined) => {
+const notSentWords = (body: Json | undefined, hold?: string) => {
   const code =
-    typeof body?.check === "string" ? body.check : typeof body?.code === "string" ? body.code : undefined;
+    typeof body?.check === "string"
+      ? body.check
+      : typeof body?.code === "string"
+        ? body.code
+        : hold && `hold-${hold}`;
   return code && /^[\w-]{1,40}$/.test(code) ? `${NOT_SENT} Code: ${code}.` : NOT_SENT;
 };
 export const NOTHING_PAID = "Nothing was paid. Your pack was not bought.";
@@ -299,7 +303,7 @@ export async function ripPack(
     if (known && known.payment !== "unsigned") break;
     if (definite || (known && known.hold !== "live")) {
       void cancelPurchase(purchase.id);
-      throw new Error(notSentWords(definite ? sent.body : undefined));
+      throw new Error(notSentWords(definite ? sent.body : undefined, known?.hold));
     }
     if (attempt >= 4) throw new PackStillOpening(purchase.id, true);
     await sleep(1000);
