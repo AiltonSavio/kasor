@@ -1,6 +1,22 @@
+import {
+  AccountRole,
+  type Address,
+  appendTransactionMessageInstructions,
+  type Blockhash,
+  compileTransaction,
+  createTransactionMessage,
+  getTransactionDecoder,
+  getTransactionEncoder,
+  type Instruction,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+} from "@solana/kit";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import type { Network } from "@/lib/config";
 import { SALES_PAUSED } from "@/lib/salePaused";
 import { computeBudgetInstruction } from "@/lib/tokenSwap";
+import { LIGHTHOUSE } from "@/server/checkout/walletAdditions";
 import { messageHashOf } from "@/server/purchases/packTx";
 import { createPackRoutes } from "@/server/purchases/routes";
 import type { PurchaseService, Reply } from "@/server/purchases/service";
@@ -11,6 +27,29 @@ const asSale = <T extends { programAddress: unknown }>(ixs: T[]): T[] =>
   ixs.map((ix, i) =>
     i === 1 ? ({ ...ix, programAddress: MEMO, data: new TextEncoder().encode("sale") } as T) : ix,
   );
+
+/** A plain sale as Collector Crypt issues it: the seller pays the fee and is its only signer. */
+const plainSale = (seller: Address, instructions: Instruction[]) =>
+  Buffer.from(
+    getTransactionEncoder().encode(
+      pipe(
+        createTransactionMessage({ version: "legacy" }),
+        (m) => setTransactionMessageFeePayer(seller, m),
+        (m) =>
+          setTransactionMessageLifetimeUsingBlockhash(
+            {
+              blockhash: "4uQeVj5tqViQh7yWWGStvkEG1Zmhx6uasJtWCJziofM" as Blockhash,
+              lastValidBlockHeight: 1n,
+            },
+            m,
+          ),
+        (m) => appendTransactionMessageInstructions(instructions, m),
+        (m) => compileTransaction(m),
+      ),
+    ),
+  ).toString("base64");
+/** Above the most Kasor issues: 20,000,000,000 micro-lamports over the test sale's 80,000 units is 1,600,000 lamports. */
+const overpriced = computeBudgetInstruction(3, 20_000_000_000n);
 
 type Call = { method: string; args: unknown[] };
 type Refusal = { status: number; code: string; error: string };
@@ -37,6 +76,7 @@ function setup(
     checkout?: "off" | CheckoutGate;
     /** What the buyback's allowance reads as: absent, this server reads none. */
     allowance?: bigint | "unknown";
+    network?: Network;
   } = {},
 ) {
   const calls: Call[] = [];
@@ -81,7 +121,7 @@ function setup(
       options.checkout === undefined
         ? undefined
         : () => (options.checkout === "off" ? undefined : (options.checkout as CheckoutGate)),
-    network: "devnet",
+    network: options.network ?? "devnet",
     purchases: (use) =>
       options.paused
         ? { paused: options.paused, configured: options.configured }
@@ -455,22 +495,22 @@ describe("sales and Quotes through the same proxy", () => {
     expect(await paid.json()).toEqual(sale);
   });
 
-  it("diagnoses a repriced buyback without forwarding it or changing the purchase refusal", async () => {
+  it("says the wallet changed a repriced buyback, logs what changed, and forwards nothing", async () => {
     const factory = await packFactory();
     const ana = await newPlayer();
     const sale = await factory.build(ana.address, { change: asSale });
     const other = await factory.build(ana.address, { change: asSale });
     const edited = await factory.build(ana.address, {
       blockhash: sale.blockhash,
-      change: (ixs) => [...asSale(ixs).slice(0, -1), computeBudgetInstruction(3, 40_000n)],
+      change: (ixs) => [...asSale(ixs).slice(0, -1), overpriced],
     });
     const signed = await signAs(ana, edited.transaction);
-    const body = { code: "UNKNOWN_TRANSACTION", error: "This is not a transaction this server issued." };
+    const unknown = { code: "UNKNOWN_TRANSACTION", error: "This is not a transaction this server issued." };
     let at = 10_000_000;
     const offers = [sale, other];
     const { routes, upstreamCalls } = setup({
       now: () => at,
-      submitReply: { status: 400, body },
+      submitReply: { status: 400, body: unknown },
       upstream: () => Response.json({ serializedTransaction: offers.shift()?.transaction }),
     });
     await routes.cc("buyback", post({}));
@@ -485,30 +525,159 @@ describe("sales and Quotes through the same proxy", () => {
         post({ signedTransaction: signed, network: "devnet" }),
       );
       expect(response.status).toBe(400);
-      expect(await response.json()).toEqual(body);
       expect(upstreamCalls).toHaveLength(2);
+      return response.json();
     };
-    await submit();
+    expect(await submit()).toEqual({
+      code: "WALLET_CHANGED",
+      error: "Your wallet changed this sale before signing it, so Kasor did not send it. Nothing was sold.",
+    });
     expect(warn).toHaveBeenCalledTimes(1);
     const line = JSON.parse(warn.mock.calls[0][0]);
     expect(line).toMatchObject({
       level: "warn",
       msg: "checkout-message-mismatch",
-      code: "UNKNOWN_TRANSACTION",
+      code: "WALLET_CHANGED",
       issuedMessageHash: messageHashOf(Buffer.from(sale.transaction, "base64")),
+      refused: "the priority fee is above the most Kasor issues",
       keysEqual: true,
       blockhashEqual: true,
       nonBudgetInstructionsEqual: true,
     });
     expect(line.issued.instructions.at(-1).budget.value).toBe("20000");
-    expect(line.signed.instructions.at(-1).budget.value).toBe("40000");
+    expect(line.signed.instructions.at(-1).budget.value).toBe("20000000000");
     expect(warn.mock.calls[0][0]).not.toContain(ana.address);
     at += 3_600_001;
-    await submit();
+    expect(await submit()).toEqual(unknown);
     expect(warn).toHaveBeenCalledTimes(2);
     const expired = JSON.parse(warn.mock.calls[1][0]);
-    expect(expired).toMatchObject({ unavailable: "missing-offer", signed: line.signed });
+    expect(expired).toMatchObject({
+      code: "UNKNOWN_TRANSACTION",
+      unavailable: "missing-offer",
+      signed: line.signed,
+    });
     expect(expired.issued).toBeUndefined();
+  });
+
+  it("forwards a plain sale the wallet signed with its own budget and guard's assertions, on mainnet only", async () => {
+    const ana = await newPlayer();
+    const [vault, usdc] = (await Promise.all([newPlayer(), newPlayer()])).map((p) => p.address);
+    const sell: Instruction = {
+      programAddress: MEMO,
+      accounts: [
+        { address: ana.address, role: AccountRole.WRITABLE_SIGNER },
+        { address: usdc, role: AccountRole.WRITABLE },
+        { address: vault, role: AccountRole.READONLY },
+      ],
+      data: new TextEncoder().encode("sale"),
+    };
+    const budget = [computeBudgetInstruction(2, 400_000n), computeBudgetInstruction(3, 25_399n)];
+    const issued = plainSale(ana.address, [...budget, sell]);
+    const assertion: Instruction = {
+      programAddress: LIGHTHOUSE as Address,
+      accounts: [{ address: ana.address, role: AccountRole.READONLY }],
+      data: Uint8Array.of(6, 5, 3, 0),
+    };
+    const guarded = await signAs(
+      ana,
+      plainSale(ana.address, [
+        computeBudgetInstruction(2, 460_000n),
+        computeBudgetInstruction(3, 100_000n),
+        sell,
+        assertion,
+      ]),
+    );
+    const sale = (network: Network) => {
+      const submitted: string[] = [];
+      const routes = setup({
+        network,
+        upstream: (url, body) => {
+          if (url.endsWith("/buyback")) return Response.json({ serializedTransaction: issued });
+          submitted.push(body);
+          return Response.json({ signature: "sale-sig", confirmationStatus: "finalized" });
+        },
+      });
+      const submit = async (signedTransaction: string) => {
+        await routes.routes.cc("buyback", post({}));
+        return routes.routes.cc("submitTransaction", post({ signedTransaction, network }));
+      };
+      return { ...routes, submitted, submit };
+    };
+
+    const mainnet = sale("mainnet");
+    const sent = await mainnet.submit(guarded);
+    expect(sent.status).toBe(200);
+    expect(mainnet.submitted).toEqual([JSON.stringify({ signedTransaction: guarded })]);
+    expect(mainnet.calls).toEqual([]);
+
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => {
+      warn.mockRestore();
+    });
+    const words = {
+      code: "WALLET_CHANGED",
+      error: "Your wallet changed this sale before signing it, so Kasor did not send it. Nothing was sold.",
+    };
+    const devnet = sale("devnet");
+    const refused = await devnet.submit(guarded);
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual(words);
+    const transfer = await signAs(
+      ana,
+      plainSale(ana.address, [...budget, sell, { programAddress: MEMO, data: Uint8Array.of(1) }]),
+    );
+    const elsewhere = sale("mainnet");
+    await elsewhere.routes.cc("buyback", post({}));
+    const wrongNetwork = await elsewhere.routes.cc(
+      "submitTransaction",
+      post({ signedTransaction: transfer, network: "devnet" }),
+    );
+    expect(await wrongNetwork.json()).toMatchObject({ code: "WRONG_NETWORK" });
+    const other = await mainnet.submit(transfer);
+    expect(await other.json()).toEqual(words);
+    expect(devnet.submitted).toEqual([]);
+    expect(mainnet.submitted).toHaveLength(1);
+    expect(warn.mock.calls.map(([line]) => JSON.parse(line).refused)).toEqual([
+      "an added instruction is not a wallet guard's",
+      "an added instruction is not a wallet guard's",
+    ]);
+  });
+
+  it("says the wallet changed a sale Collector Crypt signed first, as its signature no longer covers it", async () => {
+    const factory = await packFactory();
+    const ana = await newPlayer();
+    const sale = await factory.build(ana.address, { change: asSale });
+    // Within the rule's bounds, but the fee payer signed the issued message, not this one.
+    const repriced = await factory.build(ana.address, {
+      blockhash: sale.blockhash,
+      change: (ixs) => [...asSale(ixs).slice(0, -1), computeBudgetInstruction(3, 40_000n)],
+    });
+    // What a wallet would hand back: its change, still carrying the fee payer's signature of the issued message.
+    const decode = (base64: string) => getTransactionDecoder().decode(Buffer.from(base64, "base64"));
+    const changed = decode(repriced.transaction);
+    const issuedSignature = decode(sale.transaction).signatures[factory.feePayer as Address];
+    const handedBack = Buffer.from(
+      getTransactionEncoder().encode({
+        ...changed,
+        signatures: { ...changed.signatures, [factory.feePayer]: issuedSignature },
+      }),
+    ).toString("base64");
+    const { routes, upstreamCalls } = setup({
+      upstream: () => Response.json({ serializedTransaction: sale.transaction }),
+    });
+    await routes.cc("buyback", post({}));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => {
+      warn.mockRestore();
+    });
+    const response = await routes.cc(
+      "submitTransaction",
+      post({ signedTransaction: await signAs(ana, handedBack), network: "devnet" }),
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "WALLET_CHANGED" });
+    expect(upstreamCalls).toHaveLength(1);
+    expect(JSON.parse(warn.mock.calls[0][0]).refused).toBe("a signature does not cover the changed message");
   });
 
   it("evicts only the oldest diagnostic at 201 sales and still accepts its exact message", async () => {
@@ -545,7 +714,7 @@ describe("sales and Quotes through the same proxy", () => {
     for (const { blockhash } of [first, second]) {
       const edited = await factory.build(ana.address, {
         blockhash,
-        change: (ixs) => [...asSale(ixs).slice(0, -1), computeBudgetInstruction(3, 40_000n)],
+        change: (ixs) => [...asSale(ixs).slice(0, -1), overpriced],
       });
       expect((await submit(edited.transaction)).status).toBe(400);
     }

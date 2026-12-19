@@ -4,7 +4,7 @@ import re
 import importlib.util
 import io
 import json
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 import fcntl
 import time
 import os
@@ -49,6 +49,8 @@ class Origin(unittest.TestCase):
             (self.records / receiver.FILES[0]).read_bytes())
         self.original = self.contents()
         self.events = []
+        self.installs = []
+        self.installed = []
         self.invocation = 1
         self.logs = {}
         self.suppress_enabled = False
@@ -69,7 +71,7 @@ class Origin(unittest.TestCase):
         self.assertEqual(network, "devnet")
         if port == 3316:
             self.assertEqual(self.contents(), self.original)
-        if port == self.failure and commit != OLD:
+        if port == self.failure and commit != OLD and commit != getattr(self, "probe_live", None):
             raise RuntimeError("failed probe")
 
     def run_command(self, *args, **kwargs):
@@ -77,7 +79,11 @@ class Origin(unittest.TestCase):
             self.assertEqual(args[1], "pnpm@10.24.0")
             if args[2] == "--version":
                 return "10.24.0"
-            self.assertEqual(args[2:], ("install", "--ignore-scripts", "--frozen-lockfile", "--filter", "./apps/web..."))
+            self.installs.append("store first" if "--prefer-offline" in args else "online")
+            self.assertEqual([a for a in args[2:] if a != "--prefer-offline"],
+                             ["install", "--ignore-scripts", "--frozen-lockfile", "--filter", "./apps/web..."])
+            for package in self.installed:
+                (Path(kwargs["cwd"]) / "node_modules/.pnpm" / package).mkdir(parents=True)
             return ""
         if args[0] == "journalctl":
             return self.logs[args[-1].split("=")[1]]
@@ -116,10 +122,13 @@ class Origin(unittest.TestCase):
             (root / "extra-wal").touch()
         return "active" if action == "is-active" else f"{self.invocation:032x}"
 
-    def send(self, action="deploy", commit=NEW, extra=None):
+    def send(self, action="deploy", commit=NEW, extra=None, formats=None, release=None):
         data = io.BytesIO()
         with tarfile.open(fileobj=data, mode="w:gz") as archive:
-            for file, content in [("COMMIT", commit), ("SITE", "beta"), ("apps/web/.next/BUILD_ID", "ok")]:
+            files = [("COMMIT", commit), ("SITE", "beta"), ("apps/web/.next/BUILD_ID", "ok")]
+            if formats:
+                files.append((receiver.SCHEMAS, json.dumps(formats)))
+            for file, content in files:
                 item = tarfile.TarInfo(file)
                 item.size = len(content)
                 archive.addfile(item, io.BytesIO(content.encode()))
@@ -127,7 +136,7 @@ class Origin(unittest.TestCase):
                 archive.addfile(tarfile.TarInfo(extra))
         data.seek(0)
         with patch.object(sys, "stdin", Mock(buffer=data)):
-            receiver.receive("beta", f"{action} beta {commit}")
+            receiver.receive("beta", f"{action} beta {commit}" + (f" release {release * 36}" if release else ""))
 
     def test_export_reads_the_legacy_layout_and_only_the_export_does(self):
         legacy = self.state.parent / "legacy"
@@ -491,6 +500,301 @@ class Origin(unittest.TestCase):
             install.assert_not_called()
         self.assertNotIn(("stop", "kasor-beta"), self.events)
         self.assertEqual(self.live.resolve(), self.old)
+
+    def ship(self, letter, worker, formats={"purchases.sqlite": 2}):
+        """One accepted release: deployed, checked on its Worker version, finished."""
+        self.send(commit=letter * 40, formats=formats)
+        self.accept_on(letter, worker)
+
+    def accept_on(self, letter, worker):
+        receiver.receive("beta", f"check beta {letter * 40} {worker * 36} beta")
+        self.send("finish", letter * 40)
+        self.original = self.contents()
+
+    def pay(self):
+        db = sqlite3.connect(self.records / receiver.FILES[0])
+        db.execute("create table payment (n integer)")
+        db.close()
+        (self.state / "backup/purchases-devnet-1.sqlite").write_bytes((self.records / receiver.FILES[0]).read_bytes())
+        self.original = self.contents()
+
+    def paid(self):
+        db = sqlite3.connect(self.records / receiver.FILES[0])
+        try:
+            return bool(db.execute("select 1 from sqlite_master where name = 'payment'").fetchall())
+        finally:
+            db.close()
+
+    def ask(self, command):
+        out = io.StringIO()
+        with redirect_stdout(out), patch.object(sys, "stdin", Mock(buffer=io.BytesIO())):
+            receiver.receive("beta", command)
+        return out.getvalue().strip()
+
+    def journal(self):
+        return [json.loads(line) for line in (self.root / receiver.SERVED).read_text().splitlines()]
+
+    def test_going_back_puts_the_previous_release_on_todays_records(self):
+        self.ship("b", "1")
+        kept = self.live.resolve()
+        (kept / "node_modules").mkdir()
+        (kept / "apps/web/.next/cache").mkdir()
+        self.ship("c", "2")
+        self.pay()
+        self.assertEqual(self.ask(f"previous beta {'c' * 40}"), f"{'b' * 40} {'1' * 36} {'2' * 36}")
+        self.assertNotIn(("stop", "kasor-beta"), self.events[-3:])
+        self.assertEqual(self.ask(f"back beta {'b' * 40}"), "")
+        back = self.live.resolve()
+        self.assertNotEqual(back, kept)
+        self.assertEqual((back / "COMMIT").read_text(), "b" * 40)
+        # A candidate like any other: held until the public check, with a fresh install and no old cache.
+        self.assertFalse((back / "ENABLED").exists())
+        self.assertFalse((back / "node_modules").exists() or (back / "apps/web/.next/cache").exists())
+        self.assertEqual(json.loads(receiver.marker("kasor-beta").read_text())["mode"], "held")
+        self.accept_on("b", "1")
+        self.assertTrue(self.paid())
+        self.assertEqual((back / "ENABLED").read_text(), "b" * 40)
+        lines = self.journal()
+        self.assertEqual([(line["commit"][0], line["worker"][0]) for line in lines], [("b", "1"), ("c", "2"), ("b", "1")])
+        self.assertEqual(lines[-1]["withdraws"], ["c" * 40, "2" * 36])
+        # The folder it copied from is gone; the release it left is kept, and never gone back to.
+        self.assertFalse(kept.exists())
+        self.assertEqual(sorted(p.name[:1] for p in (self.root / "releases").iterdir()), ["a", "b", "c"])
+        with self.assertRaisesRegex(receiver.Refused, "no earlier release is recorded"):
+            self.ask(f"previous beta {'b' * 40}")
+
+    def test_a_second_step_back_skips_the_withdrawn_release(self):
+        for letter, worker in ("b", "1"), ("c", "2"), ("d", "3"):
+            self.ship(letter, worker)
+        self.ask(f"back beta {'c' * 40}")
+        self.accept_on("c", "2")
+        self.assertEqual(self.ask(f"previous beta {'c' * 40}"), f"{'b' * 40} {'1' * 36} {'2' * 36}")
+
+    def test_a_changed_record_schema_refuses_and_names_the_release_before_anything_stops(self):
+        self.ship("b", "1")
+        self.ship("c", "2", formats={"purchases.sqlite": 3, "new.sqlite": 1})
+        self.events.clear()
+        for command in f"previous beta {'c' * 40}", f"back beta {'b' * 40}":
+            with self.assertRaisesRegex(receiver.Refused, f"release {'c' * 40} changed purchases.sqlite from "
+                                        f"schema 2 to 3: {'b' * 40} cannot open today's records. Go forward: revert"):
+                self.ask(command)
+        self.assertEqual([event for event in self.events if event[0] in ("stop", "start", "restart")], [])
+        self.assertEqual(self.contents(), self.original)
+
+    def test_a_file_only_the_newer_release_opens_does_not_refuse(self):
+        self.ship("b", "1")
+        self.ship("c", "2", formats={"purchases.sqlite": 2, "new.sqlite": 1})
+        self.assertTrue(self.ask(f"previous beta {'c' * 40}").startswith("b" * 40))
+
+    def test_a_release_without_its_record_schema_versions_refuses(self):
+        self.ship("b", "1", formats=None)
+        self.ship("c", "2")
+        with self.assertRaisesRegex(receiver.Refused, f"release {'b' * 40} was built before"):
+            self.ask(f"previous beta {'c' * 40}")
+
+    def test_going_back_refuses_when_another_release_is_live_or_none_was_recorded(self):
+        with self.assertRaisesRegex(receiver.Refused, "no record of accepting the live release"):
+            self.ask(f"previous beta {OLD}")
+        self.ship("b", "1")
+        with self.assertRaisesRegex(receiver.Refused, "no earlier release is recorded"):
+            self.ask(f"previous beta {'b' * 40}")
+        self.ship("c", "2")
+        with self.assertRaisesRegex(receiver.Refused, f"the live release is {'c' * 40}, not {'b' * 40}"):
+            self.ask(f"previous beta {'b' * 40}")
+        with self.assertRaises(RuntimeError):
+            self.ask(f"back beta {'d' * 40}")
+        self.send(commit="d" * 40)
+        with self.assertRaisesRegex(receiver.Refused, "a switch is pending"):
+            self.ask(f"previous beta {'d' * 40}")
+        self.assertTrue((self.root / "pending").exists())
+
+    def test_a_release_no_longer_kept_refuses(self):
+        self.ship("b", "1")
+        self.ship("c", "2")
+        shutil.rmtree(next(p for p in (self.root / "releases").iterdir() if p.name.startswith("b")))
+        with self.assertRaisesRegex(receiver.Refused, f"release {'b' * 40} is no longer kept"):
+            self.ask(f"previous beta {'c' * 40}")
+
+    def test_a_worker_only_step_back_stops_nothing(self):
+        self.ship("b", "1")
+        self.accept_on("b", "2")
+        self.assertEqual(self.ask(f"previous beta {'b' * 40}"), f"{'b' * 40} {'1' * 36} {'2' * 36}")
+        self.events.clear()
+        self.assertEqual(self.ask(f"back beta {'b' * 40}"), "unchanged " + "b" * 40)
+        self.accept_on("b", "1")
+        self.assertNotIn(("stop", "kasor-beta"), self.events)
+        self.assertEqual(self.journal()[-1]["withdraws"], [self.journal()[-2]["commit"], self.journal()[-2]["worker"]])
+
+    def test_a_release_that_cannot_run_on_todays_records_is_never_started_live(self):
+        self.ship("b", "1")
+        self.ship("c", "2")
+        self.pay()
+        current = self.live.resolve()
+        self.events.clear()
+        self.failure = 3316
+        with self.assertRaisesRegex(RuntimeError, "failed probe"):
+            self.ask(f"back beta {'b' * 40}")
+        self.assertNotIn(("stop", "kasor-beta"), self.events)
+        self.assertEqual(self.live.resolve(), current)
+        self.assertEqual(self.contents(), self.original)
+
+    def test_a_failed_switch_back_leaves_the_live_release_with_every_payment(self):
+        self.ship("b", "1")
+        self.ship("c", "2")
+        self.pay()
+        current = self.live.resolve()
+        self.failure = 3216
+        self.probe_live = "c" * 40
+        with self.assertRaisesRegex(RuntimeError, "failed probe"):
+            self.ask(f"back beta {'b' * 40}")
+        self.assertEqual(self.live.resolve(), current)
+        self.assertTrue(self.paid())
+        self.assertEqual(json.loads(receiver.marker("kasor-beta").read_text())["mode"], "enabled")
+        self.assertEqual(len(self.journal()), 2)
+        self.assertEqual(sorted(p.name[:1] for p in (self.root / "releases").iterdir()), ["a", "b", "c"])
+
+    def test_an_accept_that_finish_never_saw_still_withdraws_the_release_left(self):
+        self.ship("b", "1")
+        self.ship("c", "2")
+        self.ask(f"back beta {'b' * 40}")
+        receiver.receive("beta", f"check beta {'b' * 40} {'1' * 36} beta")
+        self.suppress_enabled = True
+        with self.assertRaises(RuntimeError):
+            self.send("finish", "b" * 40)
+        self.assertEqual(self.journal()[-1]["withdraws"], [self.journal()[-2]["commit"], self.journal()[-2]["worker"]])
+        self.suppress_enabled = False
+        self.stopped.add("kasor-beta")
+        self.assertEqual(self.ask(f"rollback beta {'b' * 40}"), "accepted")
+        self.assertEqual(len(self.journal()), 3)
+        self.assertEqual(self.journal()[-1]["withdraws"], [self.journal()[-2]["commit"], self.journal()[-2]["worker"]])
+        with self.assertRaisesRegex(receiver.Refused, "no earlier release is recorded"):
+            self.ask(f"previous beta {'b' * 40}")
+
+    def test_a_journal_that_cannot_be_written_never_fails_an_accepted_release(self):
+        self.ship("b", "1")
+        said = io.StringIO()
+        with patch.object(receiver, "note_served", side_effect=OSError), redirect_stderr(said):
+            self.ship("c", "2")
+        self.assertIn("accepted release not recorded (OSError)", said.getvalue())
+        self.assertEqual((self.live / "ENABLED").read_text(), "c" * 40)
+        with self.assertRaisesRegex(receiver.Refused, "no record of accepting the live release"):
+            self.ask(f"previous beta {'c' * 40}")
+
+    def test_a_release_gone_back_from_is_never_chosen_again_however_often_it_was_live(self):
+        for letter, worker in ("b", "1"), ("c", "2"), ("d", "3"):
+            self.ship(letter, worker)
+        for letter, worker in ("c", "2"), ("b", "1"):
+            self.ask(f"back beta {letter * 40}")
+            self.accept_on(letter, worker)
+        # c was live twice: when it was deployed and when it was gone back to. Leaving it withdraws both.
+        self.assertTrue(any(p.name.startswith("c") for p in (self.root / "releases").iterdir()))
+        with self.assertRaisesRegex(receiver.Refused, "no earlier release is recorded"):
+            self.ask(f"previous beta {'b' * 40}")
+
+    def test_after_going_back_a_deploy_is_refused_until_the_hold_is_released(self):
+        self.ship("b", "1")
+        self.ship("c", "2")
+        self.ask(f"back beta {'b' * 40}")
+        self.accept_on("b", "1")
+        self.events.clear()
+        with self.assertRaisesRegex(receiver.Refused, f"release {'c' * 40} on Worker {'2' * 36} was withdrawn by going back"):
+            self.send(commit="d" * 40)
+        self.assertNotIn(("stop", "kasor-beta"), self.events)
+        self.assertFalse((self.root / "pending").exists())
+        # The same commit again is the plainest case: a rerun of the withdrawn release's own deploy.
+        with self.assertRaises(receiver.Refused):
+            self.send(commit="c" * 40)
+        # The release names the hold it ends, by the withdrawn Worker version the refusal gave.
+        with self.assertRaisesRegex(receiver.Refused, f"on Worker {'2' * 36} was withdrawn .* release hold {'2' * 36}"):
+            self.send(commit="d" * 40, release="9")
+        # Releasing the hold never lets the withdrawn commit itself back in.
+        with self.assertRaisesRegex(receiver.Refused, "is the release that was withdrawn"):
+            self.send(commit="c" * 40, release="2")
+        self.assertFalse((self.root / "pending").exists())
+        self.send("deploy", "d" * 40, formats={"purchases.sqlite": 2}, release="2")
+        self.accept_on("d", "4")
+        self.assertEqual(self.live.resolve().name[:1], "d")
+        self.send(commit="e" * 40, formats={"purchases.sqlite": 2})
+        self.accept_on("e", "5")
+
+    def test_a_rerun_of_the_run_that_released_one_hold_does_not_release_the_next(self):
+        self.ship("b", "1")
+        self.ship("c", "2")
+        self.ask(f"back beta {'b' * 40}")
+        self.accept_on("b", "1")
+        self.send("deploy", "d" * 40, formats={"purchases.sqlite": 2}, release="2")
+        self.accept_on("d", "4")
+        # The fix broke too: gone back from it. The old run, run again, still says "release 2" for commit d.
+        self.ask(f"back beta {'b' * 40}")
+        self.accept_on("b", "1")
+        self.events.clear()
+        with self.assertRaises(receiver.Refused):
+            self.send("deploy", "d" * 40, release="2")
+        with self.assertRaisesRegex(receiver.Refused, f"release hold {'4' * 36}"):
+            self.send("deploy", "e" * 40, release="2")
+        self.assertNotIn(("stop", "kasor-beta"), self.events)
+        self.assertEqual(self.live.resolve().name[:1], "b")
+
+    def test_a_worker_only_step_back_holds_the_next_deploy_too(self):
+        self.ship("b", "1")
+        self.accept_on("b", "2")
+        self.ask(f"back beta {'b' * 40}")
+        self.accept_on("b", "1")
+        # The origin commit is still the live, good one: what was withdrawn is said by its Worker version.
+        with self.assertRaisesRegex(receiver.Refused, f"release {'b' * 40} on Worker {'2' * 36} was withdrawn by going back"):
+            self.send(commit="d" * 40)
+
+    def test_a_journal_in_another_shape_refuses_going_back_and_holds_nothing(self):
+        self.ship("b", "1")
+        self.ship("c", "2")
+        lines = self.journal()
+        lines[-1]["withdraws"] = 3.0
+        (self.root / receiver.SERVED).write_text("".join(json.dumps(line) + "\n" for line in lines))
+        with self.assertRaisesRegex(receiver.Refused, "cannot be read"):
+            self.ask(f"previous beta {'c' * 40}")
+        self.send(commit="d" * 40)
+
+    def test_a_dead_origin_with_stale_backups_is_proven_on_its_own_stopped_records(self):
+        self.ship("b", "1")
+        self.ship("c", "2")
+        self.pay()
+        old = time.time() - 7200
+        os.utime(self.state / "backup/purchases-devnet-1.sqlite", (old, old))
+        # Still running, a stale backup means the live file cannot be read safely: refuse, as a deploy always has.
+        with self.assertRaises(RuntimeError):
+            self.ask(f"back beta {'b' * 40}")
+        self.assertEqual(self.live.resolve().name[:1], "c")
+        self.stopped.add("kasor-beta")
+        self.ask(f"back beta {'b' * 40}")
+        self.accept_on("b", "1")
+        self.assertTrue(self.paid())
+        self.assertEqual(json.loads(receiver.marker("kasor-beta").read_text())["mode"], "enabled")
+
+    def test_going_back_installs_from_the_servers_store_and_ends_with_the_same_packages(self):
+        self.installed = ["next@1", "@img+sharp-linux-x64@1"]
+        self.ship("b", "1")
+        self.ship("c", "2")
+        self.installs.clear()
+        self.ask(f"back beta {'b' * 40}")
+        self.assertEqual(self.installs, ["store first"])
+        self.send("rollback", "b" * 40)
+        # An optional package the store lost is skipped without an error. The candidate must hold what the kept
+        # release holds, or it is not that release.
+        self.installed = ["next@1"]
+        self.events.clear()
+        with self.assertRaises(RuntimeError):
+            self.ask(f"back beta {'b' * 40}")
+        self.assertNotIn(("stop", "kasor-beta"), self.events)
+        self.assertEqual(self.live.resolve().name[:1], "c")
+        self.installs.clear()
+        self.send(commit="d" * 40)
+        self.assertEqual(self.installs, ["online"])
+
+    def test_the_server_says_which_worker_it_last_accepted_for_the_live_release(self):
+        self.ship("b", "1")
+        self.assertEqual(self.ask(f"served beta {'b' * 40}"), "1" * 36)
+        with self.assertRaises(RuntimeError):
+            self.ask(f"served beta {'c' * 40}")
 
     def test_bad_input(self):
         for command in [f"deploy mainnet {NEW}", f"deploy beta {NEW};", "deploy beta ../"]:

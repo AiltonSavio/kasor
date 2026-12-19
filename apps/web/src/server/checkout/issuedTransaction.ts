@@ -8,7 +8,7 @@ import { issueBudget } from "./issueBudget";
 import { differs } from "./issueContext";
 import { SolCheckFailed, shortSol, solUnavailable } from "./issueFunds";
 import { logMessageMismatch } from "./messageMismatch";
-import { type Refusal, refusal } from "./refusal";
+import { changedByWallet, type Refusal, refusal } from "./refusal";
 import type { ChainAttempts, CheckoutDeps, CheckoutSwaps } from "./session";
 import { messageHashOf, signedByWallet } from "./signed";
 import type { CheckoutStore, IssueContext, IssuedSwap, Pending, StoredSession, Swap } from "./store";
@@ -178,15 +178,6 @@ const SWAP_NOT_ISSUED = refusal(
   "SWAP_NOT_ISSUED",
   "This is not the swap Kasor issued for this sale. Ask for a fresh quote.",
 );
-/** The wallet signed something other than what it was handed, so a fresh quote would be refused the same way. */
-const walletChanged = (kind: "sale" | "swap") =>
-  refusal(
-    400,
-    "WALLET_CHANGED",
-    kind === "sale"
-      ? "Your wallet changed this sale before signing it, so Kasor did not send it. Nothing was sold."
-      : "Your wallet changed this swap before signing it, so Kasor did not send it. No swap was made.",
-  );
 const saleUsed = refusal(409, "SALE_USED", "This transaction already ended another checkout.");
 const swapUsed = refusal(409, "SWAP_USED", "This transaction is another checkout's.");
 const combinedUsed = refusal(409, "SALE_USED", "This transaction is another checkout's.");
@@ -502,16 +493,17 @@ export function issuedTransactions(deps: Pick<CheckoutDeps, "store" | "now" | "c
       const offered = issued.offer && new Uint8Array(Buffer.from(issued.offer.transaction, "base64"));
       const added =
         offered && messageHashOf(offered) === issued.messageHash
-          ? walletAdditions(offered, proof.bytes)
+          ? walletAdditions(offered, proof.bytes, s.network)
           : undefined;
       if (!added || "refused" in added) {
-        // Only the approval this issue was handed for, compared with that issue, shows the wallet changed it.
-        const changed = !!added && !!approvalId && approvalId === issued.approval?.id;
+        // The approval this issue was handed for shows the wallet changed it; with no approval, the transaction must
+        // still carry this issue's own instructions, or it may be an earlier issue's.
+        const changed = !!added && (approvalId ? approvalId === issued.approval?.id : added.fromIssue);
         const code = changed ? "WALLET_CHANGED" : entry.notIssued.code;
         logMessageMismatch(code, s.id, issued.offer?.transaction, proof.bytes, added?.refused);
         if (approvalId && approvalId !== issued.approval?.id) return stale;
         if (approvalId && !store.discardIssue(s)) return undefined;
-        return changed ? walletChanged(entry.combined ? "sale" : "swap") : entry.notIssued;
+        return changed ? changedByWallet(entry.combined ? "sale" : "swap") : entry.notIssued;
       }
       extraFeeLamports = added.extraFeeLamports;
     }
