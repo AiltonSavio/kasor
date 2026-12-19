@@ -25,13 +25,13 @@ describe("what a page hides", () => {
 
 describe("where perps trades are offered", () => {
   it("the navigation has no Predictions destination", () => {
-    expect(navItems("/").map((i) => i.label)).toEqual(["Packs", "Tokens", "Your Cards", "Your communities"]);
+    expect(navItems("/").map((i) => i.label)).toEqual(["Home", "Tokens", "Your Cards", "Your communities"]);
   });
 
   it("the footer links neither the screen nor its story", () => {
     const labels = footerGroups({ terms: true }).flatMap((g) => g.items.map((i) => i.label));
     expect(labels.filter((l) => /predict/i.test(l))).toEqual([]);
-    expect(labels).toContain("Packs");
+    expect(labels).toContain("Home");
   });
 
   it("the Borrow sheet offers Perps only, whatever the address asked for", () => {

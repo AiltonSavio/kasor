@@ -33,7 +33,7 @@ it("mainnet navigation, footer and overview offer Packs even with all creator sw
   expect(html).toContain("Rip a pack");
   expect(html).toContain("Your Cards");
   expect(navItems("/").map((item) => item.label)).toEqual([
-    "Packs",
+    "Home",
     "Tokens",
     "Your Cards",
     "Your communities",

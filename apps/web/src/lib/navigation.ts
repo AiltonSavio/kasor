@@ -1,14 +1,14 @@
 import type { Network } from "./config";
-import { CARDS, CREATOR_PAGES, HOME, mintPath, parseRoute, type Route, TOKENS } from "./routes";
+import { CARDS, CREATOR_PAGES, HOME, parseRoute, type Route, TOKENS } from "./routes";
 
-export type Tab = "packs" | "tokens" | "cards" | "communities";
+export type Tab = "home" | "tokens" | "cards" | "communities";
 
 /** `needsWallet`: a screen that is a wallet's own. A tap with none connected asks for one first, then goes on. */
 /** `short`: the phone tab bar's label, where four share the width, when `label` is too long for it. */
 export type Destination = { tab: Tab; label: string; short?: string; href: string; needsWallet?: true };
 
 export const DESTINATIONS: readonly Destination[] = [
-  { tab: "packs", label: "Packs", href: HOME },
+  { tab: "home", label: "Home", href: HOME },
   { tab: "tokens", label: "Tokens", href: TOKENS },
   { tab: "cards", label: "Your Cards", href: CARDS },
   {
@@ -21,13 +21,13 @@ export const DESTINATIONS: readonly Destination[] = [
 ];
 
 const TAB_OF: Record<Route["name"], Tab | undefined> = {
-  home: undefined,
-  "token-page": "packs",
+  home: "home",
+  "token-page": "tokens",
   "wallet-link": undefined,
-  "split-pack": "packs",
-  split: "packs",
+  "split-pack": "tokens",
+  split: "tokens",
   tokens: "tokens",
-  "token-buy": "packs",
+  "token-buy": "tokens",
   cards: "cards",
   card: "cards",
   ticket: "cards",
@@ -42,7 +42,7 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
 };
 
 const ROOT_OF: Record<Tab, Route["name"]> = {
-  packs: "token-page",
+  home: "home",
   tokens: "tokens",
   cards: "cards",
   communities: "creator-pages",
@@ -69,12 +69,10 @@ export function showsDevnetFunds(path: string): boolean {
 export type NavItem = Destination & { current: "page" | "true" | undefined };
 
 export function navItems(path: string): NavItem[] {
-  const parsed = parseRoute(path);
-  const route = parsed.name;
+  const route = parseRoute(path).name;
   const tab = TAB_OF[route];
   return DESTINATIONS.map((d) => ({
     ...d,
-    href: d.tab === "packs" && parsed.name === "token-page" ? mintPath(parsed.mint) : d.href,
     current: d.tab !== tab ? undefined : ROOT_OF[d.tab] === route ? "page" : "true",
   }));
 }

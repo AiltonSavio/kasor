@@ -44,31 +44,29 @@ beforeEach(() => {
 });
 
 describe("the phone's tab bar", () => {
-  it("is a navigation of Packs, Tokens, Your Cards and Your communities, each an icon with a label", () => {
+  it("is a navigation of Home, Tokens, Your Cards and Your communities, each an icon with a label", () => {
     const html = renderToStaticMarkup(<TabBar />);
     expect(html).toMatch(/^<nav class="tabbar" aria-label="Main">/);
     expect(links(html)).toEqual([
-      { label: "Packs", href: "/", current: undefined, icon: true },
+      { label: "Home", href: "/", current: "page", icon: true },
       { label: "Tokens", href: "/tokens", current: undefined, icon: true },
       { label: "Your Cards", href: "/cards", current: undefined, icon: true },
       { label: "Communities", href: "/token-pack/pages", current: undefined, icon: true },
     ]);
   });
 
-  it("marks Packs on a token's page and no tab on the home screen", () => {
+  it("marks Home on the home screen, and Tokens on a token's page, where Tokens leads back to the list", () => {
     const current = () => links(renderToStaticMarkup(<TabBar />)).map((l) => l.current);
-    expect(current()).toEqual([undefined, undefined, undefined, undefined]);
+    expect(current()).toEqual(["page", undefined, undefined, undefined]);
     const bonk = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
     state.path = `/tokens/${bonk}`;
     for (const nav of [<TabBar key="bar" />, <HeaderLinks key="header" />])
-      expect(links(renderToStaticMarkup(nav))[0]?.href).toBe(state.path);
-    expect(current()).toEqual(["page", undefined, undefined, undefined]);
-    expect(links(renderToStaticMarkup(<HeaderLinks />)).map((l) => l.current)).toEqual([
-      "page",
-      undefined,
-      undefined,
-      undefined,
-    ]);
+      expect(links(renderToStaticMarkup(nav)).map((l) => [l.href, l.current])).toEqual([
+        ["/", undefined],
+        ["/tokens", "true"],
+        ["/cards", undefined],
+        ["/token-pack/pages", undefined],
+      ]);
   });
 
   it("marks the tab of the screen the Player is on, a screen under a tab included", () => {
@@ -107,7 +105,7 @@ describe("the phone's tab bar", () => {
       state.wallet = wallet;
       state.path = "/token-pack/pages";
       const expected = (communities: string) => [
-        ["Packs", "/", undefined],
+        ["Home", "/", undefined],
         ["Tokens", "/tokens", undefined],
         ["Your Cards", "/cards", undefined],
         [communities, "/token-pack/pages", "page"],
@@ -191,7 +189,7 @@ describe("the wide screen's header links", () => {
     const html = renderToStaticMarkup(<HeaderLinks />);
     expect(html).toMatch(/^<nav class="links header-nav" aria-label="Main">/);
     expect(links(html).map((l) => [l.label, l.href, l.current])).toEqual([
-      ["Packs", "/", undefined],
+      ["Home", "/", undefined],
       ["Tokens", "/tokens", undefined],
       ["Your Cards", "/cards", undefined],
       ["Your communities", "/token-pack/pages", undefined],
@@ -212,7 +210,7 @@ describe("the wide screen's header links", () => {
     const html = renderToStaticMarkup(<SiteHeader />);
     expect(links(html).map((l) => l.label)).toEqual([
       "Kasor",
-      "Packs",
+      "Home",
       "Tokens",
       "Your Cards",
       "Your communities",

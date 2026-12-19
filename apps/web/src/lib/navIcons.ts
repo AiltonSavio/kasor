@@ -26,7 +26,7 @@ const listIcon = (): IconShape[] => [
   { d: "M114 62H198M114 120H178M114 178H158", kind: "line" },
 ];
 export const NAV_ICON: Record<Tab, { id: string; shapes: () => IconShape[] }> = {
-  packs: { id: "pack", shapes: packIcon },
+  home: { id: "pack", shapes: packIcon },
   tokens: { id: "list", shapes: listIcon },
   cards: { id: "slab", shapes: cardsIcon },
   communities: { id: "coin", shapes: coinIcon },
