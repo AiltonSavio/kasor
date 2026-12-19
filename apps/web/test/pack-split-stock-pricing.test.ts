@@ -186,6 +186,45 @@ describe("the questions priced from what the pack holds", () => {
     expect(offeredQuestion("rarity", pack, POT, { stock: lumpy })?.odds).toEqual([33, 33, 34]);
   });
 
+  it("keeps the first cuts when two choices are as even, however the chances are summed", () => {
+    // Nine Cards of one chance each: 6, 30 and 400 leave 2, 2, 2 and 3 of them; 6, 30 and 750 leave 2, 2, 3 and 2.
+    const card = (count: number): [number, number] => [count, count * 1000];
+    const even: StockValues = {
+      date: "2026-12-19",
+      tiers: [
+        {
+          n: 9,
+          from: 1,
+          meanCents: 1000,
+          tallies: { population: { "5": card(3), "250": card(3), "500": card(3) } },
+        },
+        {
+          n: 6,
+          from: 2,
+          meanCents: 1000,
+          tallies: {
+            population: {
+              "3": card(1),
+              "20": card(1),
+              "25": card(1),
+              "300": card(1),
+              "1500": card(1),
+              "7500": card(1),
+            },
+          },
+        },
+      ],
+    };
+    const pack = {
+      ev: 3,
+      tiers: [
+        { key: "common", odds: 0.1, from: 1, to: 2, stock: 9 },
+        { key: "uncommon", odds: 0.2, from: 2, to: 3, stock: 6 },
+      ] satisfies Tier[],
+    };
+    expect(cutsOn(stockQuestion("rarity") as StockQuestion, pack, even)).toEqual([6, 30, 400]);
+  });
+
   it("is not offered on a reading taken before Cards were tallied, nor on a stale one", () => {
     const untallied = { ...STOCK_50, tiers: STOCK_50.tiers.map(({ tallies: _, ...t }) => t) };
     expect(offeredQuestion("rarity", EIPOKEMON_50, POT_50, { stock: untallied })).toBeUndefined();

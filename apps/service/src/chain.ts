@@ -463,20 +463,16 @@ export function createChain(options: ChainOptions): BotChain {
       const signatures = await rpc
         .getSignaturesForAddress(loan, { limit: 10, commitment: "confirmed" })
         .send();
-      const ok = signatures.filter((entry) => !entry.err);
-      const txs = await Promise.all(
-        ok.map((entry) =>
-          rpc
-            .getTransaction(entry.signature, {
-              maxSupportedTransactionVersion: 0,
-              encoding: "json",
-              commitment: "confirmed",
-            })
-            .send(),
-        ),
-      );
-      for (const [i, entry] of ok.entries()) {
-        const exit = exitFromLogs(entry.signature, txs[i]?.meta?.logMessages ?? [], loanNumber);
+      for (const entry of signatures) {
+        if (entry.err) continue;
+        const tx = await rpc
+          .getTransaction(entry.signature, {
+            maxSupportedTransactionVersion: 0,
+            encoding: "json",
+            commitment: "confirmed",
+          })
+          .send();
+        const exit = exitFromLogs(entry.signature, tx?.meta?.logMessages ?? [], loanNumber);
         if (exit) return exit;
       }
       return null;
@@ -486,19 +482,18 @@ export function createChain(options: ChainOptions): BotChain {
       const signatures = await rpc
         .getSignaturesForAddress(loan, { limit: 10, commitment: "confirmed" })
         .send();
-      const ok = signatures.filter((entry) => !entry.err);
-      const txs = await Promise.all(
-        ok.map((entry) =>
-          rpc
-            .getTransaction(entry.signature, {
-              maxSupportedTransactionVersion: 0,
-              encoding: "json",
-              commitment: "confirmed",
-            })
-            .send(),
-        ),
-      );
-      return txs.some((tx) => tx?.transaction.signatures.includes(attestorSignature as never));
+      for (const entry of signatures) {
+        if (entry.err) continue;
+        const tx = await rpc
+          .getTransaction(entry.signature, {
+            maxSupportedTransactionVersion: 0,
+            encoding: "json",
+            commitment: "confirmed",
+          })
+          .send();
+        if (tx?.transaction.signatures.includes(attestorSignature as never)) return true;
+      }
+      return false;
     },
 
     async getBalance(address) {
