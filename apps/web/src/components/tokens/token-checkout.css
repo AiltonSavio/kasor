@@ -61,11 +61,6 @@
   text-align: right;
   text-decoration: none;
 }
-.tc-notice {
-  margin: 0;
-  color: var(--error);
-}
-
 .tc-box {
   overflow-wrap: anywhere;
 }

@@ -91,12 +91,21 @@ importers:
       '@solana-mobile/wallet-standard-mobile':
         specifier: ^0.7.1
         version: 0.7.1(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)(utf-8-validate@6.1.0)
+      '@solana-program/address-lookup-table':
+        specifier: ^0.16.0
+        version: 0.16.0(@solana/kit@8.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)(utf-8-validate@6.1.0))
+      '@solana-program/compute-budget':
+        specifier: ^0.20.0
+        version: 0.20.0(@solana/kit@8.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)(utf-8-validate@6.1.0))
       '@solana-program/token':
         specifier: ^0.18.0
         version: 0.18.0(@solana/kit@8.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)(utf-8-validate@6.1.0))
       '@solana/kit':
         specifier: ^8.6.0
         version: 8.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)(utf-8-validate@6.1.0)
+      '@solana/program-client-core':
+        specifier: ^8.6.0
+        version: 8.6.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)
       '@solana/wallet-standard-features':
         specifier: ^1.5.0
         version: 1.5.0

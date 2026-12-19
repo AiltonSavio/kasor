@@ -6,7 +6,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { shortAddress } from "@/lib/accountMenu";
-import { tokenPageTitle } from "@/lib/brand";
 import { hexToRgb } from "@/lib/carousel";
 import { NETWORK } from "@/lib/config";
 import { usePublicPage } from "@/lib/data/community";
@@ -24,7 +23,9 @@ import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenNames } from "@/lib/tokenPack/token";
 import { packPrices } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
+import { CheckoutNotice } from "../checkout/CheckoutNotice";
 import { ExplorerLink } from "../ExplorerLink";
+import { InPlace } from "../InPlace";
 import { PackArt } from "../PackArt";
 import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
@@ -38,6 +39,7 @@ import { PinnedBar } from "../PinnedBar";
 import { PriceFilter } from "../PriceFilter";
 import { pressedPack } from "../pressedPack";
 import { SiteHeader } from "../SiteHeader";
+import { ToastOf } from "../Toasts";
 import { useBriefly } from "../useBriefly";
 import { VaultStage } from "../VaultStage";
 import { WhatsInside } from "../WhatsInside";
@@ -100,25 +102,18 @@ export function MintStore({ mint }: { mint: string }) {
         <TokenPacksSkeleton label="Reading token" header pack={onePack} />
       ) : (
         <>
-          <title>{tokenPageTitle(read.data)}</title>
           {page && <PageVisit id={page.id} source={source} />}
           {!gallery && header}
-          {design.isRefetchError && (
-            <p role="status">
-              Showing the last published design.{" "}
-              <Button size="text" onClick={() => void design.refetch()}>
-                Retry refresh
-              </Button>
-            </p>
-          )}
-          {read.isRefetchError && (
-            <p role="status">
-              Showing saved token details.{" "}
-              <Button variant="quiet" size="text" onClick={() => void read.refetch()}>
-                Try again
-              </Button>
-            </p>
-          )}
+          <ToastOf
+            kind="warning"
+            words={design.isRefetchError && !design.isFetching && "Showing the last published design."}
+            action={{ label: "Retry refresh", run: () => void design.refetch() }}
+          />
+          <ToastOf
+            kind="warning"
+            words={read.isRefetchError && !read.isFetching && "Showing saved token details."}
+            action={{ label: "Try again", run: () => void read.refetch() }}
+          />
           {failed ? (
             <Button onClick={catalogue.retry}>Retry loading Packs</Button>
           ) : loading ? (
@@ -400,20 +395,16 @@ function Shelf({
   const problems = (
     <>
       {stuck && (
-        <p className="tk-problem" role="status">
+        <InPlace because="disabled" kind="warning">
           {stuck.text}{" "}
           <ExplorerLink
             signature={stuck.signature}
             network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
             what={stuck.refund ? "refund" : "payment"}
           />
-        </p>
+        </InPlace>
       )}
-      {checkout.notice && (
-        <p className="tk-problem" role="alert">
-          {checkout.notice}
-        </p>
-      )}
+      <CheckoutNotice notice={checkout.notice} />
     </>
   );
   const rip = (
@@ -470,7 +461,7 @@ function Shelf({
     );
   return (
     <>
-      {missing && !checkingMissing && <p role="status">{MISSING_PACK}</p>}
+      {missing && !checkingMissing && <ToastOf words={MISSING_PACK} kind="warning" />}
       <TokenShelf
         layout={pageLayout(page?.draft.layout)}
         header={header}

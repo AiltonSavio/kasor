@@ -17,7 +17,7 @@ NEW = "2" * 36
 
 
 class Publish(unittest.TestCase):
-    def execute(self, failure="", settings="false", site="beta", owner="kasor-beta"):
+    def execute(self, failure="", settings="false", site="beta", owner="kasor-beta", forced=""):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             web = root / "apps/web"
@@ -40,6 +40,7 @@ if [[ "$*" == *" rollback "* ]]; then
   if [[ $FAIL == finish-unknown ]]; then exit 255; fi
   if [[ $FAIL == finish-accepted ]]; then echo accepted; fi
 fi
+if [[ $FAIL == purchase && "$*" == *" purchase-check "* ]]; then exit 1; fi
 [[ $FAIL != check || "$*" != *" check "* ]]
 '''),
                 (root / "curl", '''
@@ -76,14 +77,15 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
                                     capture_output=True, text=True, env={
                                         "PATH": f"{temp}:{os.environ['PATH']}", "DEPLOY_DIR": temp, "WRANGLER_BIN": str(root / "wrangler"),
                                         "OLD": OLD, "NEW": NEW, "FAIL": failure, "OWNER": owner,
-                                        "UPDATE_SETTINGS": settings, "ORIGIN_SSH_HOST": "example.org",
+                                        "UPDATE_SETTINGS": settings, "FORCE_PURCHASE_ALERT": forced, "ORIGIN_SSH_HOST": "example.org",
                                         "ORIGIN_SSH_KEY": "fake", "ORIGIN_SSH_KNOWN_HOSTS": "fake",
                                         "CLOUDFLARE_API_TOKEN": "fake", "CLOUDFLARE_ACCOUNT_ID": "fake"})
             if failure in ("owner", "unknown"):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("kasor.app is not on one known Worker", result.stderr)
                 return (root / "log").read_text() if (root / "log").exists() else ""
-            failed = failure not in ("", "outage", "unchanged")
+            failed = failure not in ("", "outage", "unchanged", "purchase")
+            self.stdout = result.stdout
             if failure == "stall":
                 self.assertIn("received 4096 bytes", result.stderr)
             self.assertEqual(result.returncode, int(failed or failure == "outage"), result.stderr)
@@ -144,6 +146,21 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
         log = self.execute("unchanged")
         self.assertIn(f" check beta {1:040d} {NEW}", log)
         self.assertIn(f" finish beta {1:040d}", log)
+
+    def test_a_purchase_is_checked_last_on_kasor_app_only_and_its_failure_fails_nothing(self):
+        log = self.execute(site="mainnet", owner="kasor")
+        self.assertTrue(log.rstrip().endswith(" purchase-check mainnet " + "a" * 40), log)
+        self.assertLess(log.index(" report mainnet "), log.index(" purchase-check mainnet "))
+        log = self.execute("purchase", site="mainnet", owner="kasor")
+        self.assertIn("::warning::", self.stdout)
+        self.assertNotIn("rollback", log)
+        self.assertNotIn("purchase-check", self.execute())
+        self.assertNotIn("purchase-check", self.execute(site="mainnet", owner="kasor-beta"))
+        self.assertIn("purchase-check", self.execute("outage", site="mainnet", owner="kasor"))
+
+    def test_the_purchase_check_names_the_pushed_commit_and_can_be_told_to_fail(self):
+        log = self.execute("unchanged", site="mainnet", owner="kasor", forced="true")
+        self.assertTrue(log.rstrip().endswith(" purchase-check mainnet " + "a" * 40 + " forced"), log)
 
     def test_inputs(self):
         tree = b"100644 blob a\tapps/web/src/a.ts\0"

@@ -132,7 +132,7 @@ it.each(layouts)("orders %s, shares facts, checkout and detail links", async (la
   ).toBe(true);
   params = new URLSearchParams({ pack: "gone", details: "1" });
   await render();
-  expect(host.textContent).toContain("That Pack is no longer on this page.");
+  expect(document.body.textContent).toContain("That Pack is no longer on this page.");
   params = new URLSearchParams({ pack: packs[0].code, details: "1", entrance: "telegram" });
   await render();
   expect(host.querySelector("[data-detail]")?.getAttribute("data-detail")).toBe(packs[0].code);

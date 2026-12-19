@@ -3,6 +3,7 @@ set -euo pipefail
 umask 077
 site=$1
 commit=$2
+pushed=$2
 case "$site" in beta|mainnet) ;; *) exit 2 ;; esac
 here=$(cd "$(dirname "$0")" && pwd)
 [[ $commit =~ ^[0-9a-f]{40}$ && $ORIGIN_SSH_HOST =~ ^[a-zA-Z0-9.-]+$ ]]
@@ -113,4 +114,15 @@ if ! remote report; then
   status=1
 fi
 echo "Worker $current / origin $commit"
+# Last, and gating nothing: the server walks a purchase and a sale on kasor.app up to the signature. It runs there
+# because kasor.app refuses this runner's country. A failed step exits clean there and reaches the operator through
+# the alert follower, as does a check that started and could not finish.
+if [[ $address == apex ]]; then
+  commit=$pushed
+  echo "Check a purchase"
+  forced=()
+  if [[ ${FORCE_PURCHASE_ALERT:-false} == true ]]; then forced=(forced); fi
+  remote purchase-check "${forced[@]}" ||
+    echo "::warning::The purchase check could not run. The deploy stands. No alert goes out if the server never started it: is its receiver this checkout's (server-setup.sh mainnet --check)?"
+fi
 exit "$status"

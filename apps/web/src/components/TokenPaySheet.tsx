@@ -5,14 +5,22 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { CoinGeckoWords } from "@/components/tokens/CoinGeckoLink";
 import { sendAndConfirm } from "@/lib/chain";
-import { checkedInput, checkInputQuote } from "@/lib/checkout/payment";
+import {
+  listedTokens,
+  type Pressed,
+  pressedSwap,
+  quoteInput,
+  signedSwapPays,
+} from "@/lib/checkout/inputSwap";
 import { tokenVerdictsRead, UNREADABLE } from "@/lib/data/tokenVerdicts";
-import { formatCents, formatExact, formatShortfall, formatUsdc } from "@/lib/money";
+import { formatCents, formatShortfall, formatUsdc } from "@/lib/money";
 import { fitSeatQuote, seatTransaction } from "@/lib/packSplit/tokenSeat";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import { tokenFigure } from "@/lib/tokenAmount";
 import {
   INITIAL_SHEET,
+  PRICE_MOVED,
+  type Refusal,
   SEAT_OPEN_UNKNOWN,
   type SheetState,
   SWAP_FAILED,
@@ -22,7 +30,7 @@ import {
   swapAndSeat,
   swapThenRip,
 } from "@/lib/tokenPay";
-import { quoteSwap, SWAP_RULES, type SwapQuote, SwapRefused, swapTransaction } from "@/lib/tokenSwap";
+import { quoteSwap, SWAP_RULES, type SwapQuote, SwapRefused, SwapShort } from "@/lib/tokenSwap";
 import { THRESHOLDS } from "@/lib/tokenVerdict";
 import type { AppWallet } from "@/lib/wallet/types";
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
@@ -37,11 +45,13 @@ const VERDICT_WORDS: Record<TokenVerdict["verdict"], string> = {
   "thin-market": "Thin market",
   "cant-pay": "Can't pay",
 };
+/** A token whose live quote refused it, whatever the report said of it. */
+const REFUSED_WORDS = "Can't pay now";
 const PHASE_WORDS: Record<Purpose, Record<SwapPhase, string>> = {
   pack: {
     preparing: "Preparing the swap.",
-    approving: "Approve the swap in your wallet. The pack is the second approval.",
-    confirming: "Swapping into USDC. The pack payment comes next.",
+    approving: "Approve the swap in your wallet. The Pack is the second approval.",
+    confirming: "Swapping into USDC. The Pack payment comes next.",
   },
   loan: {
     preparing: "Preparing the swap.",
@@ -60,6 +70,11 @@ const PHASE_WORDS: Record<Purpose, Record<SwapPhase, string>> = {
   },
 };
 const NO_QUOTE = "No swap quote can be read right now. Try again in a moment.";
+/** Why a token cannot pay right now, with what the swap needs of it when the wallet holds too little. */
+const refusalOf = (error: unknown) => ({
+  words: error instanceof SwapRefused ? error.message : NO_QUOTE,
+  needed: error instanceof SwapShort ? error.needed : undefined,
+});
 
 export function AnyTokenLine({ held }: { held: bigint }) {
   const sol = useId();
@@ -126,7 +141,7 @@ function TokenRows({
   onPick,
 }: {
   report: VerdictsReport;
-  refused?: { mint: string; words: string };
+  refused?: Refusal;
   quoting?: string;
   /** Off on devnet: each token's verdict shows, and none can be picked. */
   swaps: boolean;
@@ -136,23 +151,42 @@ function TokenRows({
   return (
     <ul className="tp-rows">
       {report.tokens.map((t) => {
-        const refusal = refused?.mint === t.mint ? refused.words : undefined;
-        const pickable = swaps && t.verdict !== "cant-pay" && !refusal;
-        const reason = refusal ?? (t.verdict === "cant-pay" ? t.reason : undefined);
+        const refusedNow = refused?.mint === t.mint ? refused : undefined;
+        const pickable = swaps && t.verdict !== "cant-pay" && !refusedNow;
+        const held = BigInt(t.amount);
+        const reason = refusedNow ? (
+          <InPlace because="disabled">
+            {refusedNow.needed !== undefined && refusedNow.needed > held ? (
+              <>
+                Not enough in the wallet: this swap needs{" "}
+                <TokenAmount amount={refusedNow.needed - held} decimals={t.decimals} token={t} how="up" />{" "}
+                more
+              </>
+            ) : (
+              refusedNow.words
+            )}
+          </InPlace>
+        ) : t.verdict === "cant-pay" ? (
+          t.reason
+        ) : undefined;
         const inside = (
           <>
             <TokenIcon token={t} />
             <span className="tp-name">
               <span className="tp-symbol">{t.symbol}</span>
-              <span className={`tp-verdict ${t.verdict}`}>
-                {quoting === t.mint ? "Getting a quote" : VERDICT_WORDS[t.verdict]}
+              <span className={`tp-verdict ${refusedNow ? "cant-pay" : t.verdict}`}>
+                {quoting === t.mint
+                  ? "Getting a quote"
+                  : refusedNow
+                    ? REFUSED_WORDS
+                    : VERDICT_WORDS[t.verdict]}
               </span>
             </span>
             <span className="tp-held">
               <span className="tp-amount">{tokenFigure(BigInt(t.amount), t.decimals)}</span>
               <span className="tp-value">{t.value}</span>
             </span>
-            {reason ? <span className="tp-reason">{reason}</span> : null}
+            {reason ? <div className="tp-reason">{reason}</div> : null}
           </>
         );
         return (
@@ -182,7 +216,6 @@ export function TokenPaySheet({
   purpose = "pack",
   payable = true,
   swaps = true,
-  outputSymbol,
   singleToken,
   state,
   onPick,
@@ -197,7 +230,6 @@ export function TokenPaySheet({
   payable?: boolean;
   /** Whether a token can be picked at all: off on devnet for a pack, where only the verdicts show. */
   swaps?: boolean;
-  outputSymbol?: string;
   singleToken?: boolean;
   state: SheetState;
   onPick: (mint: string) => void;
@@ -227,7 +259,6 @@ export function TokenPaySheet({
           purpose={purpose}
           payable={payable}
           swaps={swaps}
-          outputSymbol={outputSymbol}
           singleToken={singleToken}
           state={state}
           onPick={onPick}
@@ -241,17 +272,28 @@ export function TokenPaySheet({
   );
 }
 
+const EXTRA_USDC = "Extra USDC from the swap stays in your wallet.";
+
 export type Purpose = "pack" | "loan" | "seat" | "seat-open";
 
-const SEAT_WORDS = { title: "Pay your seat with a token", due: "seat", row: "Your seat", verb: "take seat" };
-const WORDS: Record<Purpose, { title: string; due: string; row: string; approvals: string; verb: string }> = {
+const SEAT_WORDS = {
+  title: "Pay your seat with a token",
+  due: "seat",
+  row: "Your seat",
+  verb: "take seat",
+  afterAdding: "take your seat",
+};
+const WORDS: Record<
+  Purpose,
+  { title: string; due: string; row: string; approvals: string; verb: string; afterAdding: string }
+> = {
   pack: {
     title: "Pay with a token you hold",
     due: "pack",
     row: "Pack",
-    approvals:
-      "Two approvals: first the swap, then the pack. If the pack fails after the swap, the USDC stays in your wallet.",
+    approvals: "Two approvals: the swap, then the Pack.",
     verb: "rip",
+    afterAdding: "press Rip",
   },
   loan: {
     title: "Pay with a token you hold",
@@ -259,6 +301,7 @@ const WORDS: Record<Purpose, { title: string; due: string; row: string; approval
     row: "You owe",
     approvals: "One approval: the swap and the Repay go together. If either fails, neither happens.",
     verb: "repay",
+    afterAdding: "press Repay",
   },
   seat: {
     ...SEAT_WORDS,
@@ -271,11 +314,63 @@ const WORDS: Record<Purpose, { title: string; due: string; row: string; approval
   },
 };
 
+/**
+ * What still pays once a token's quote refused it: another token in the list that can pay, else USDC, with what is
+ * left to add. A token's page lists its own token alone, so there it is always USDC.
+ */
+function whatStillPays(report: VerdictsReport, purpose: Purpose, otherTokenPays: boolean) {
+  const due = BigInt(report.due);
+  const held = BigInt(report.usdcHeld);
+  const afterAdding = WORDS[purpose].afterAdding;
+  if (held >= due)
+    return `The ${formatUsdc(held)} USDC in this wallet pays for it: close this and pay in USDC.`;
+  const add = held === 0n ? `${formatShortfall(due)} USDC` : `${formatShortfall(due - held)} more USDC`;
+  if (otherTokenPays) return `Pick another token, or add ${add} and ${afterAdding}.`;
+  return held === 0n
+    ? `This wallet holds no USDC. Add ${add} to it, then ${afterAdding}.`
+    : `Pay in USDC instead: add ${add} to this wallet, then ${afterAdding}.`;
+}
+
+/** The lines under a quote's rows: `children` is the status line (the approvals, the step under way or a note). */
+function QuoteNotes({ purpose, quote, children }: { purpose: Purpose; quote: SwapQuote; children: string }) {
+  const moves =
+    quote.impact > THRESHOLDS.thinImpact
+      ? `This sale moves its price ${(quote.impact * 100).toFixed(1)}%.`
+      : undefined;
+  const status = (
+    <p className="muted confirm-note" role="status">
+      {children}
+    </p>
+  );
+  // A Pack's sheet says the approvals, then one more line only when this swap has something to add: fees, slippage
+  // and what follows Reveal are on the Risks page.
+  if (purpose === "pack") {
+    const more = [moves, quote.mode === "ExactIn" ? EXTRA_USDC : undefined].filter(Boolean).join(" ");
+    return (
+      <>
+        {status}
+        {more ? <p className="muted confirm-note">{more}</p> : null}
+        <CoinGeckoWords />
+      </>
+    );
+  }
+  const surplus =
+    quote.mode === "ExactIn" ? "Anything above the gap stays in your wallet as USDC." : undefined;
+  return (
+    <>
+      {surplus || moves ? (
+        <p className="muted confirm-note">{[surplus, moves].filter(Boolean).join(" ")}</p>
+      ) : null}
+      <CoinGeckoWords />
+      {status}
+    </>
+  );
+}
+
 function SheetBody({
   purpose = "pack",
   payable = true,
   swaps = true,
-  outputSymbol,
   singleToken,
   state,
   onPick,
@@ -332,13 +427,22 @@ function SheetBody({
         </>
       );
     case "list":
-    case "quoting":
+    case "quoting": {
+      const refused = state.step === "list" ? state.refused : undefined;
+      const listed = state.report.tokens.some((t) => t.mint === refused?.mint);
+      /** The token she pressed on has left the wallet: its refusal has no row to stand beside. */
+      const gone = refused && !listed ? refused : undefined;
+      const again = refused && listed && swaps ? refused.mint : undefined;
+      const otherTokenPays = state.report.tokens.some(
+        (t) => t.mint !== refused?.mint && t.verdict !== "cant-pay",
+      );
       return (
         <>
           <Gap report={state.report} purpose={purpose} />
+          {gone ? <InPlace because="screen">{gone.words}</InPlace> : null}
           <TokenRows
             report={state.report}
-            refused={state.step === "list" ? state.refused : undefined}
+            refused={refused}
             quoting={state.step === "quoting" ? state.token.mint : undefined}
             swaps={swaps}
             onPick={onPick}
@@ -348,9 +452,21 @@ function SheetBody({
               Pay for this Pack in USDC.
             </p>
           )}
+          {refused && swaps ? (
+            <>
+              <p className="muted confirm-note" role="status">
+                {whatStillPays(state.report, purpose, otherTokenPays)}
+              </p>
+              <div className="actions">
+                {again ? <Button onClick={() => onPick(again)}>Try again</Button> : null}
+                <Button onClick={onClose}>Close</Button>
+              </div>
+            </>
+          ) : null}
           <CoinGeckoWords />
         </>
       );
+    }
     case "quote":
     case "swapping": {
       const { token, quote, report } = state;
@@ -385,29 +501,12 @@ function SheetBody({
               <dd>{report.dueLocal}</dd>
             </div>
           </dl>
-          {quote.mode === "ExactIn" || quote.impact > THRESHOLDS.thinImpact ? (
-            <p className="muted confirm-note">
-              {quote.mode === "ExactIn" ? "Anything above the gap stays in your wallet as USDC. " : ""}
-              {quote.impact > THRESHOLDS.thinImpact
-                ? `This sale moves its price ${(quote.impact * 100).toFixed(1)}%.`
-                : ""}
-            </p>
+          {state.step === "quote" && state.moved ? (
+            <InPlace because="screen" kind="warning">
+              {PRICE_MOVED}
+            </InPlace>
           ) : null}
-          {outputSymbol ? (
-            <p className="muted confirm-note">
-              {singleToken && (
-                <>
-                  This swap costs a swap fee and SOL for the network. The Pack payment uses{" "}
-                  {formatExact(BigInt(report.due) - BigInt(report.short))} from your existing balance.{" "}
-                </>
-              )}
-              After Reveal, keep the Card or sell for USDC. Swapping that USDC into {outputSymbol} costs a
-              second swap fee plus SOL for the network. The amount depends on the Card. Review the quote
-              before approving, with up to {SWAP_RULES.slippageBps / 100}% slippage.
-            </p>
-          ) : null}
-          <CoinGeckoWords />
-          <p className="muted confirm-note" role="status">
+          <QuoteNotes purpose={purpose} quote={quote}>
             {!payable
               ? "Pay for this seat in USDC."
               : state.step === "quote" && state.note
@@ -415,7 +514,7 @@ function SheetBody({
                 : swapping
                   ? PHASE_WORDS[purpose][state.phase]
                   : WORDS[purpose].approvals}
-          </p>
+          </QuoteNotes>
           <div className="actions tp-actions">
             {payable ? (
               <Button variant="primary" onClick={onSwap} pending={swapping}>
@@ -478,10 +577,15 @@ type TokenPayOptions =
       wallet: AppWallet | undefined;
       rip: () => Promise<boolean>;
       swaps?: boolean;
+      /**
+       * A checkout's own guards: `check` throws unless the Pack is still the one pressed, at its price, and answers
+       * the wallet's USDC that goes toward it. The swap is quoted again for the gap it leaves before the wallet is
+       * asked. `send` records the swap.
+       */
       checkout?: {
         onlyMint?: string;
         outputSymbol?: string;
-        check: (due: bigint, short: bigint) => Promise<void>;
+        check: (due: bigint) => Promise<bigint>;
         send: (signed: Uint8Array, height: bigint) => Promise<string>;
       };
     }
@@ -545,11 +649,7 @@ export function useTokenPay(options: TokenPayOptions) {
           onlyMint,
         ),
       );
-      if (!onlyMint) return report;
-      const tokens = report.tokens.filter((t) => t.mint === onlyMint);
-      if (!tokens.length && (report.incomplete !== false || report.notListed !== 0))
-        throw new SwapRefused(UNREADABLE);
-      return { ...report, tokens };
+      return listedTokens(report, onlyMint);
     },
     [data, seat, onlyMint],
   );
@@ -599,15 +699,10 @@ export function useTokenPay(options: TokenPayOptions) {
                     { quote: (maxAccounts) => quoteSwap({ ...input, maxAccounts }) },
                   )
               : quoteSwap;
-        const quote = await quoteFor({
-          inputMint: mint,
-          spendable: BigInt(token.amount),
-          short: BigInt(state.report.short),
-          estimate: BigInt(token.spend ?? "0"),
-        });
+        const quote = await quoteFor(quoteInput(state.report, token));
         dispatch({ type: "quoted", mint, quote });
       } catch (e) {
-        dispatch({ type: "refused", mint, words: e instanceof SwapRefused ? e.message : NO_QUOTE });
+        dispatch({ type: "refused", mint, ...refusalOf(e) });
       }
     },
     [state, options, wallet],
@@ -646,32 +741,49 @@ export function useTokenPay(options: TokenPayOptions) {
     const checkout = options.purpose === "pack" ? options.checkout : undefined;
     const then = options.purpose === "pack" ? options.rip : options.open;
     onStep("preparing");
-    let built: Awaited<ReturnType<typeof swapTransaction>>;
+    const due = BigInt(state.report.due);
+    let swap: Extract<Pressed, { step: "wallet" }>["swap"];
+    /** The wallet's tokens as read at this press: a refusal is told against them, not against what the sheet showed. */
+    let read: VerdictsReport | undefined;
+    const behind = checkout && {
+      check: checkout.check,
+      tokens: async () => {
+        read = await balances(wallet);
+        return read;
+      },
+    };
     try {
-      let quote = state.quote;
-      if (checkout) {
-        await checkout.check(BigInt(state.report.due), BigInt(state.report.short));
-        const report = await balances(wallet);
-        const mint = state.token.mint;
-        const token = checkedInput(state.report, mint, report);
-        quote = await quoteSwap({
-          inputMint: mint,
-          spendable: BigInt(token.amount),
-          short: BigInt(report.short),
-          estimate: BigInt(token.spend ?? "0"),
+      const prepared = await pressedSwap(state, wallet.address, behind);
+      if (opened.selection.signal.aborted) return;
+      if (prepared.step === "review")
+        return dispatch({
+          type: "requoted",
+          report: read ?? state.report,
+          token: prepared.token,
+          quote: prepared.quote,
         });
-        checkInputQuote({ report: state.report, mint, quote: state.quote }, report, quote);
-      }
-      built = await swapTransaction(quote, wallet.address);
+      swap = prepared.swap;
     } catch (e) {
       if (opened.selection.signal.aborted) return;
+      // The token cannot pay right now: the payment is still hers to make, with this token later or another one.
+      if (checkout && e instanceof SwapRefused)
+        return dispatch({ type: "refused", mint: state.token.mint, ...refusalOf(e), report: read });
       const words = e instanceof SwapRefused || (checkout && e instanceof Error) ? e.message : SWAP_FAILED;
       return dispatch({ type: "outcome", outcome: { kind: "failed", words } });
     }
     if (opened.selection.signal.aborted) return;
     setOpen({ ...opened, submitted: true });
-    const outcome = await swapThenRip(built, {
-      sign: (tx) => wallet.signTransaction(tx),
+    const outcome = await swapThenRip(swap, {
+      async sign(tx) {
+        const signed = await wallet.signTransaction(tx);
+        // Her USDC may have moved while the wallet was asked: the swap is sent only while it still pays for the Pack.
+        try {
+          if (checkout) await signedSwapPays(due, checkout, swap.receiveMin ?? 0n);
+        } catch (error) {
+          throw new SwapRefused(error instanceof Error ? error.message : SWAP_FAILED);
+        }
+        return signed;
+      },
       send: checkout?.send ?? sendAndConfirm,
       onStep,
       rip: async () => {
@@ -691,7 +803,6 @@ export function useTokenPay(options: TokenPayOptions) {
       payable={payable}
       swaps={options.purpose !== "pack" || options.swaps !== false}
       singleToken={!!onlyMint}
-      outputSymbol={options.purpose === "pack" ? options.checkout?.outputSymbol : undefined}
       state={state}
       onPick={(mint) => void pick(mint)}
       onBack={() => (onlyMint ? setOpen(false) : dispatch({ type: "back" }))}

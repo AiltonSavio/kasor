@@ -1,4 +1,5 @@
 import { SWAP_FAILED, SWAP_UNKNOWN, type SheetState } from "../../src/lib/tokenPay";
+import { NO_ROUTE } from "../../src/lib/tokenSwap";
 import { ATTRIBUTION, type TokenVerdict, type VerdictsReport } from "../../src/server/tokenVerdicts";
 
 // Ben rips a $25 pack holding 12.80 USDC: 12.20 short. He holds SOL (can pay), TROLL (thin market) and XORA (can't pay).
@@ -60,6 +61,11 @@ const exactIn = {
   raw: {},
 } as const;
 
+const brs = token("BRS", "can-pay", "Worth $40.00. About $12.20 of it covers the gap.", {
+  amount: "48000000000",
+  decimals: 6,
+});
+
 const cantPay = report.tokens.map((t) => ({ ...t, verdict: "cant-pay" as const }));
 
 /** The sheet in each of its states, for the tests and the fixture screens (`/dev/screens/token-pay-<state>`). */
@@ -75,13 +81,39 @@ export const STATES: Record<string, SheetState> = {
   approving: { step: "swapping", report, token: sol, quote: exactOut, phase: "approving" },
   confirming: { step: "swapping", report, token: sol, quote: exactOut, phase: "confirming" },
   declined: { step: "quote", report, token: sol, quote: exactOut, note: "You declined in your wallet. Nothing was paid." },
+  // The price moved before the press: the fresh quote spends over 3% more, so its amounts are shown for one more press.
+  moved: { step: "quote", report, token: sol, quote: { ...exactOut, spendMax: 180_000_000n }, moved: true },
   failed: { step: "failed", report, token: sol, words: SWAP_FAILED },
   unknown: { step: "unknown", words: SWAP_UNKNOWN },
   none: { step: "list", report: { ...report, tokens: cantPay } },
   refused: {
     step: "list",
     report,
-    refused: { mint: "SOL-mint", words: "No swap route can sell it for USDC right now." },
+    refused: { mint: "SOL-mint", words: NO_ROUTE },
+  },
+  // Ana on BRS's own page: the sheet lists BRS alone, and its only pool has lost its USDC since the report was read.
+  "refused-only": {
+    step: "list",
+    report: { ...report, tokens: [brs] },
+    refused: { mint: "BRS-mint", words: NO_ROUTE },
+  },
+  // The same, from a wallet that holds no USDC at all.
+  "refused-no-usdc": {
+    step: "list",
+    report: { ...report, usdcHeld: "0", short: "25000000", gap: "$25.00", heldLocal: "$0.00", tokens: [brs] },
+    refused: { mint: "BRS-mint", words: NO_ROUTE },
+  },
+  // She chose BRS over the $30.00 USDC she holds, which pays for the Pack by itself.
+  "refused-covered": {
+    step: "list",
+    report: { ...report, usdcHeld: "30000000", short: "25000000", gap: "$25.00", heldLocal: "$30.00", tokens: [brs] },
+    refused: { mint: "BRS-mint", words: NO_ROUTE },
+  },
+  // The fresh quote at the press spends more SOL than Ben holds now.
+  short: {
+    step: "list",
+    report,
+    refused: { mint: "SOL-mint", words: "You don't hold enough of it to cover the gap.", needed: 600_000_000n },
   },
 };
 

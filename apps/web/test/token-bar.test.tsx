@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ToastProvider } from "@/components/Toasts";
 import { MintStore } from "@/components/tokens/MintStore";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import type { Pack } from "@/lib/packs";
@@ -40,7 +41,13 @@ async function open(search: string) {
     decimals: 6,
     image,
   });
-  await act(async () => root.render(<MintStore mint={mint} />));
+  await act(async () =>
+    root.render(
+      <ToastProvider>
+        <MintStore mint={mint} />
+      </ToastProvider>,
+    ),
+  );
   await act(async () => {
     await vi.advanceTimersByTimeAsync(50);
   });
@@ -144,12 +151,11 @@ it("opens only the requested Pack with its entrance on the back link", async () 
     `/tokens/${mint}?pack=${packs[1].code}&entrance=discord`,
   );
 });
-it("puts a missing Pack notice above the normal shelf without opening a substitute", async () => {
+it("says a missing Pack in a toast over the normal shelf, standing on the first Pack", async () => {
   await open("?pack=gone&details=1&entrance=share");
   expect(host.querySelector(".mint-pack")).toBeNull();
-  expect(host.querySelector(".tk-filters")?.previousElementSibling?.textContent).toBe(
-    "That Pack is no longer on this page.",
-  );
+  expect(document.body.textContent).toContain("That Pack is no longer on this page.");
+  expect(host.textContent).not.toContain("That Pack is no longer on this page.");
   expect(host.querySelector(".pack-title")?.textContent).toBe(packs[0].name);
 });
 

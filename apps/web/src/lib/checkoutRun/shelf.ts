@@ -61,7 +61,7 @@ export type ShelfFacts = {
 };
 const soldOutPack = (pack: Pack) =>
   pack.tiers.some((tier) => tier.odds > 0 && tier.stock !== undefined && tier.stock <= 0);
-const CHECKING_SWAP = "Checking your last swap. No new payment is needed yet.";
+export const CHECKING_SWAP = "Checking your last swap. No new payment is needed yet.";
 const BALANCE_UNREAD =
   "Kasor can't read your USDC balance right now. Check your connection, then tap Rip again.";
 const NOT_OFFERED = "This Pack is not on sale. Pick another from the token's Packs.";
@@ -444,12 +444,15 @@ export function checkoutShelf(
         /** The hint is the balance's own explanation, which a compact row of Packs leaves out. */
         balanceHint: !!shortOf && !(f.starterRefusal && !f.balance),
       },
-      async check(due: bigint, short: bigint) {
+      /**
+       * The wallet's USDC that goes toward the Pack now, while the Pack is still the one pressed: none of it when it
+       * covers the price, as the token then pays for the whole Pack.
+       */
+      async check(due: bigint) {
         if (!active() || !id || id !== cache.id() || !pack || packTerms(pack).price !== due || sending)
           throw new Error(CHANGED);
         const { balance } = await prepare(due, "input");
-        if (short !== (balance >= due ? due : due - balance))
-          throw new Error("Your USDC balance changed. Review the payment options again.");
+        return balance >= due ? 0n : balance;
       },
       async send(signed: Uint8Array, height: bigint) {
         io.requireWallet();

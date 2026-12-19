@@ -192,7 +192,7 @@ try {
     // Rips on the token page, as a Player does. Devnet Packs change as they are ripped, and one is refused (before any
     // payment) until the server reads it again: each try takes the next Pack the server offers.
     const rip = 'document.querySelector("main button.rip")';
-    const refusal = 'document.querySelector("main .tk-problem[role=alert]")';
+    const refusal = 'document.querySelector(".toast:is(.error, .warning)")';
     let connected = false;
     for (let tries = 0; ; tries++) {
       assert(tries < 12, "No devnet Pack up to $50 could be ripped in 12 tries");

@@ -64,6 +64,7 @@ it.each([
     "location",
     "history",
     "ResizeObserver",
+    "MutationObserver",
     "Event",
   ] as const)
     vi.stubGlobal(k, win[k]);
@@ -231,7 +232,7 @@ it.each([
     expect(wallet.signMessage).toHaveBeenCalledTimes(signatures);
     await click("Default");
     await click("Publish changes");
-    expect(host.querySelector(".creator-tools [role=status]")?.textContent).toBeUndefined();
+    expect(document.querySelector('[role="alert"]')).toBeNull();
     expect(await client.fetchQuery(publicPageRead(draft.mint))).toMatchObject({
       revision: 3,
       draft: { layout: "Default" },
@@ -255,7 +256,7 @@ it.each([
         .find((b) => b.textContent === "Publish changes")
         ?.click();
     });
-    const refusal = () => host.querySelector(".creator-tools [role=status]")?.textContent;
+    const refusal = () => document.body.textContent;
     await vi.waitFor(async () => {
       await act(async () => {
         await new Promise((r) => setTimeout(r, 10));

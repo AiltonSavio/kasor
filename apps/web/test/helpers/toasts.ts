@@ -18,3 +18,9 @@ export const errorsShown = () =>
   toastsShown()
     .filter((t) => t.kind === "error")
     .map((t) => t.text);
+
+/** Everything a Player can read: the page under `host`, then the toasts that are not on their way out. */
+export const readFrom = (host: Element) =>
+  `${host.textContent ?? ""} ${toastsShown()
+    .map((t) => t.text)
+    .join(" ")}`;
