@@ -225,3 +225,5 @@ try {
 } finally {
   await browser.stop();
 }
+
+// Exact-tree reuse check comment for beta verification.
