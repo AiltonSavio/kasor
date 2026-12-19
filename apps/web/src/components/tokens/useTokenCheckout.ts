@@ -7,6 +7,7 @@ import { paymentPorts } from "@/lib/checkoutRun/paymentPorts";
 import type { RipPayments } from "@/lib/checkoutRun/ripAttempt";
 import { walletPayments } from "@/lib/checkoutRun/walletPayments";
 import { checkoutInputRead } from "@/lib/data/checkout";
+import { publicPageRead } from "@/lib/data/community";
 import { usePackList } from "@/lib/data/packs";
 import { usePurchases } from "@/lib/data/purchases";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
@@ -108,6 +109,7 @@ export function useTokenCheckout({
       connect: openConnect,
       requireWallet,
       retryPayments: record.retry,
+      refreshPage: () => void data.invalidateQueries({ queryKey: publicPageRead(requestedMint).queryKey }),
       /** Puts the opened checkout in the address, so a reload resumes the same Purchase. */
       resumeAt: place.resumeAt,
       drop: place.drop,

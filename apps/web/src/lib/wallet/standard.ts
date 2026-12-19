@@ -2,7 +2,7 @@ import { address } from "@solana/kit";
 import type { SolanaSignMessageFeature } from "@solana/wallet-standard-features";
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
-import type { StandardDisconnectFeature } from "@wallet-standard/features";
+import type { StandardDisconnectFeature, StandardEventsFeature } from "@wallet-standard/features";
 import { CHAIN } from "../config";
 import { isCapable } from "./capability";
 import { MOBILE_WALLET_NAME } from "./phone";
@@ -79,10 +79,19 @@ export async function connectStandardWallet(wallet: Wallet, input?: { silent: tr
   if (!account) throw new Error(`${wallet.name} gave no Solana account`);
   const messages = (wallet.features as Partial<SolanaSignMessageFeature>)["solana:signMessage"];
   const leave = (wallet.features as Partial<StandardDisconnectFeature>)["standard:disconnect"];
+  const events = (wallet.features as Partial<StandardEventsFeature>)["standard:events"];
+  const isCurrent = () =>
+    wallet.accounts.some((a) => a.address === account.address && a.chains.includes(CHAIN));
   return {
     name: wallet.name,
     address: address(account.address),
-    isCurrent: () => wallet.accounts.some((a) => a.address === account.address && a.chains.includes(CHAIN)),
+    isCurrent,
+    onLeave: events
+      ? (listener) =>
+          events.on("change", () => {
+            if (!isCurrent()) listener();
+          })
+      : undefined,
     signMessage: messages
       ? async (message) => {
           const [result] = await messages.signMessage({ account, message });

@@ -1123,3 +1123,91 @@ it("shows only the decline words when declining in the wallet, with no design wa
   expect(seen()).not.toContain("Showing the last published design");
   expect(seen()).not.toContain("Retry refresh");
 });
+
+it("drops a late signature after a wallet switch, submits nothing, and cancels the reservation once", async () => {
+  balance = 25_000_000n;
+  const pendingSign = Promise.withResolvers<Uint8Array>();
+  sign.mockImplementationOnce(() => pendingSign.promise);
+  let submits = 0;
+  let cancels = 0;
+  const request = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url === "/api/cc/submitTransaction") {
+      submits++;
+      return Response.json({ signature: "late" });
+    }
+    if (url === "/api/purchases/cancel") {
+      cancels++;
+      return Response.json({});
+    }
+    return request(url, init);
+  });
+  await mount();
+  await click("Rip · $");
+  await wait(() => sign.mock.calls.length === 1);
+  await setWalletNow(undefined);
+  await setWalletNow({
+    name: "Solflare",
+    address: address("11111111111111111111111111111112"),
+    signTransaction: vi.fn(async (tx: Uint8Array) => tx),
+    isCurrent: () => true,
+  });
+  await wait(
+    () => !!button("Rip · $") && host.querySelector("button.rip")?.getAttribute("aria-busy") !== "true",
+  );
+  // The old wallet's popup resolves after the switch.
+  await act(async () => {
+    pendingSign.resolve(new Uint8Array([7]));
+  });
+  await settle();
+  expect(submits).toBe(0);
+  expect(cancels).toBe(1);
+});
+
+it.each(["open", "reserve"] as const)(
+  "re-reads the published design when checkout answers PAGE_CHANGED on %s",
+  async (step) => {
+    page = club();
+    balance = 25_000_000n;
+    const updated = { ...page, revision: 2, draft: { ...page.draft, color: "#123456" } };
+    const request = fetch;
+    let pageReads = 0;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.startsWith("/api/checkout/pages?")) {
+        pageReads++;
+        return Response.json(pageReads === 1 ? page : updated);
+      }
+      if (step === "open" && url === "/api/checkout/sessions" && init?.method === "POST")
+        return Response.json(
+          {
+            code: "PAGE_CHANGED",
+            error: "This community page changed or is unavailable. Open its link again.",
+          },
+          { status: 409 },
+        );
+      if (step === "reserve" && url === "/api/cc/generatePack")
+        return Response.json(
+          {
+            code: "PAGE_CHANGED",
+            error: "This community page changed or is unavailable. Open its link again.",
+          },
+          { status: 409 },
+        );
+      return request(url, init);
+    });
+    await mount();
+    await wait(
+      () =>
+        host.querySelector<HTMLElement>(".mint-store")?.style.getPropertyValue("--token-accent") ===
+        "#5fae84",
+    );
+    await click("Rip · $");
+    await wait(
+      () =>
+        host.querySelector<HTMLElement>(".mint-store")?.style.getPropertyValue("--token-accent") ===
+        "#123456",
+    );
+    expect(pageReads).toBe(2);
+    expect(sign).not.toHaveBeenCalled();
+  },
+);

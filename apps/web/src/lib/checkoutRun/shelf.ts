@@ -38,6 +38,8 @@ export type ShelfPorts = {
   retryBalance: () => Promise<void>;
   /** Reads the wallet's purchase record again. */
   retryPayments: () => void;
+  /** Re-reads the page's published design when checkout says it changed. */
+  refreshPage?: () => void;
   input: (id: string) => Promise<Input>;
   send: (id: string, signed: Uint8Array, height: bigint) => Promise<string>;
   /** Opens the sheet that offers a swap for what the wallet is short of `due`. */
@@ -85,6 +87,11 @@ export type Recovery =
   | { purchase: PurchaseView; session?: undefined; words?: undefined; check?: undefined };
 const soldOutPack = (pack: Pack) =>
   pack.tiers.some((tier) => tier.odds > 0 && tier.stock !== undefined && tier.stock <= 0);
+const isPageChanged = (error: unknown) =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  (error as { code?: unknown }).code === "PAGE_CHANGED";
 export const CHECKING_SWAP = "Checking your last swap. No new payment is needed yet.";
 const BALANCE_UNREAD =
   "Kasor can't read your USDC balance right now. Check your connection, then tap Rip again.";
@@ -348,13 +355,17 @@ export function checkoutShelf(
             gaveUpOn = state().session;
             change({ stillOpening: true, notice: error.message });
           } else if (walletDeclined(error)) change({ notice: DECLINED });
-          else fail(error);
+          else {
+            if (isPageChanged(error)) io.refreshPage?.();
+            fail(error);
+          }
           return false;
         } finally {
           cache.changed(s.wallet);
           await cache.refresh();
         }
       } catch (error) {
+        if (isPageChanged(error)) io.refreshPage?.();
         fail(error);
         return false;
       } finally {
