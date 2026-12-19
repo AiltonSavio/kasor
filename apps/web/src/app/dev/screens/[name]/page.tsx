@@ -149,7 +149,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   useEffect(() => {
     if (!mounted || name !== "studio-catalogue") return;
     const fields = document.getElementById("studio-inputs");
-    const heading = fields?.querySelector(".studio-packs")?.previousElementSibling;
+    const heading = fields?.querySelector(".studio-offer-heading");
     if (fields && heading)
       fields.scrollTop = heading.getBoundingClientRect().top - fields.getBoundingClientRect().top;
   }, [mounted, name]);
@@ -241,7 +241,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
                     pack,
                   ]
             }
-            sheet={name === "studio-sheet" || name === "studio-catalogue"}
+            tab={name === "studio-sheet" ? "Design" : name === "studio-catalogue" ? "Packs" : undefined}
             device={name === "studio-laptop" ? "Laptop" : "Phone"}
           />
         </main>

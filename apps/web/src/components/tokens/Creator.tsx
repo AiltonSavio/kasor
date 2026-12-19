@@ -453,6 +453,8 @@ export function Creator({
   invalid,
   canPublish,
   fixture,
+  leave,
+  onInvalid,
 }: {
   saved?: Owned;
   onSaved: (page: Owned) => void;
@@ -462,10 +464,13 @@ export function Creator({
   canPublish: boolean;
   children?: ReactNode;
   fixture?: boolean;
+  leave?: (href: string) => void;
+  onInvalid?: () => void;
 }) {
   const { busy, run, wallet, message } = useCreator();
   const toast = useToast();
   const router = useRouter();
+  const go = leave ?? ((href: string) => router.replace(href));
   const reason = busy
     ? "Waiting for your wallet…"
     : !canPublish
@@ -488,7 +493,7 @@ export function Creator({
       (page) => {
         if (local && saved) clearPublishedDraft(wallet.address, saved);
         if (action === "publish") {
-          router.replace(CREATOR_PAGES);
+          go(CREATOR_PAGES);
           return;
         }
         onSaved(page);
@@ -517,10 +522,11 @@ export function Creator({
           disabled={!approved || !canPublish}
           onClick={() => {
             if (invalid) {
+              onInvalid?.();
               document.querySelector("#studio-inputs [role=alert]")?.scrollIntoView({ block: "nearest" });
               return;
             }
-            if (fixture) router.replace("/dev/screens/your-pages-one");
+            if (fixture) go("/dev/screens/your-pages-one");
             else save("publish");
           }}
         >
