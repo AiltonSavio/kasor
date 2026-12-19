@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 
+import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MOBILE_WALLET_NAME } from "@/lib/wallet/phone";
+import { connectStandardWallet } from "@/lib/wallet/standard";
 import { APPROVAL_WAIT, ApprovalUnanswered, answering, awaitApproval } from "@/lib/wallet/wait";
 import { within } from "@/lib/within";
 
@@ -161,5 +163,105 @@ it("stops waiting immediately when its abort signal fires, and drops a late sign
   await vi.advanceTimersByTimeAsync(0);
   expect(seen).toHaveBeenCalledTimes(1);
   expect(t.watching()).toBe(0);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("aborts a pending approval immediately when the wallet-standard change event switches accounts", async () => {
+  const account: WalletAccount = {
+    address: "CsAcFh1vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z52QZP",
+    publicKey: new Uint8Array(32),
+    chains: ["solana:devnet"],
+    features: [],
+  };
+  let accounts = [account];
+  const listeners = new Set<() => void>();
+  const pending = Promise.withResolvers<Uint8Array>();
+  const adapter = {
+    version: "1.0.0",
+    name: "Jupiter",
+    icon: "data:image/svg+xml;base64,AAA",
+    chains: ["solana:devnet"],
+    get accounts() {
+      return accounts;
+    },
+    features: {
+      "standard:connect": {
+        version: "1.0.0",
+        connect: async () => ({ accounts }),
+      },
+      "standard:events": {
+        version: "1.0.0",
+        on: (event: string, listener: () => void) => {
+          if (event === "change") listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      },
+      "solana:signTransaction": {
+        version: "1.0.0",
+        supportedTransactionVersions: [0],
+        signTransaction: async () => [{ signedTransaction: await pending.promise }],
+      },
+    },
+  } as unknown as Wallet;
+  const wallet = answering(await connectStandardWallet(adapter));
+  const asked = wallet.signTransaction(new Uint8Array([1]));
+  expect(listeners.size).toBe(1);
+  // Switch account inside the wallet extension without disconnecting in the page UI.
+  accounts = [{ ...account, address: "other" }];
+  for (const listener of listeners) listener();
+  await expect(asked).rejects.toThrow("Reconnect the original wallet");
+  expect(listeners.size).toBe(0);
+  pending.resolve(SIGNED);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("does not abort when wallet-standard accounts briefly go empty and return to the same account", async () => {
+  const account: WalletAccount = {
+    address: "CsAcFh1vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z52QZP",
+    publicKey: new Uint8Array(32),
+    chains: ["solana:devnet"],
+    features: [],
+  };
+  let accounts: WalletAccount[] = [account];
+  const listeners = new Set<() => void>();
+  const pending = Promise.withResolvers<Uint8Array>();
+  const adapter = {
+    version: "1.0.0",
+    name: "Jupiter",
+    icon: "data:image/svg+xml;base64,AAA",
+    chains: ["solana:devnet"],
+    get accounts() {
+      return accounts;
+    },
+    features: {
+      "standard:connect": {
+        version: "1.0.0",
+        connect: async () => ({ accounts }),
+      },
+      "standard:events": {
+        version: "1.0.0",
+        on: (event: string, listener: () => void) => {
+          if (event === "change") listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      },
+      "solana:signTransaction": {
+        version: "1.0.0",
+        supportedTransactionVersions: [0],
+        signTransaction: async () => [{ signedTransaction: await pending.promise }],
+      },
+    },
+  } as unknown as Wallet;
+  const wallet = answering(await connectStandardWallet(adapter));
+  const asked = wallet.signTransaction(new Uint8Array([1]));
+  // Accounts briefly clear during a wallet refresh, then return to the same account.
+  accounts = [];
+  for (const listener of listeners) listener();
+  accounts = [account];
+  for (const listener of listeners) listener();
+  pending.resolve(SIGNED);
+  expect(await asked).toBe(SIGNED);
+  expect(listeners.size).toBe(0);
   expect(vi.getTimerCount()).toBe(0);
 });
