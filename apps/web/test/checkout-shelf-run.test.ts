@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { TIMED_OUT } from "@/lib/checkoutRun/journey";
+import { ripPayments } from "@/lib/checkoutRun/ripAttempt";
 import { openCheckout } from "@/lib/checkoutRun/session";
 import { PackStillOpening, UNCONFIRMED } from "@/lib/flow";
 import { revealed } from "./helpers/checkout-ports";
@@ -45,25 +46,6 @@ it("resumes the paid Pack across reload and never pays again", async () => {
   expect(f.requests).toEqual([]);
 });
 
-it("pays a Pack the wallet's USDC is short of when the payment carries its own swap", async () => {
-  const f = shelfPorts(opened);
-  // Ana holds $3 of the $25: one transaction swaps her token and pays the Pack.
-  f.facts.balance = 3000000n;
-  const run = openCheckout(f.ports);
-  expect(await run.shelf(f.facts, f.io).pay(async (issued) => issued)).toBe(true);
-  expect(f.log.filter((x) => x.startsWith("sheet"))).toEqual([]);
-  expect(f.log).toContain("sign composed payment pack");
-  expect(f.log).toContain("land pack otter");
-});
-
-it("still refuses a short wallet a payment with no swap in it", async () => {
-  const f = shelfPorts(opened);
-  f.facts.balance = 3000000n;
-  const run = openCheckout(f.ports);
-  expect(await run.shelf(f.facts, f.io).pay()).toBe(false);
-  expect(f.log.filter((x) => x.startsWith("sign"))).toEqual([]);
-});
-
 it("checks the community revision and the shortfall, then pays only from settled USDC", async () => {
   const f = shelfPorts();
   f.facts.community = { page: "frog", revision: 3, source: "button" };
@@ -71,7 +53,7 @@ it("checks the community revision and the shortfall, then pays only from settled
   const run = openCheckout(f.ports);
   const view = () => run.shelf(f.facts, f.io);
   await view().rip();
-  expect(f.log).toEqual(["address pack", "sheet 25000000 false"]);
+  expect(f.log).toEqual(["address pack", "sheet 25000000"]);
   expect(await view().check(25000000n)).toBe(12800000n);
   await view().send(Uint8Array.of(1), 42n);
   f.facts.input = "pending";
@@ -92,11 +74,11 @@ it("checks the community revision and the shortfall, then pays only from settled
     "sign payment pack",
   ]);
 });
-it("counts no USDC toward a Pack it already covers, and refuses a pending or settled input swap", async () => {
+it("answers the USDC held before approval, and refuses USDC that covers the Pack and a pending or settled input swap", async () => {
   const f = shelfPorts(opened);
   const run = openCheckout(f.ports);
   const shelf = run.shelf(f.facts, f.io);
-  expect(await shelf.check(25000000n)).toBe(0n);
+  await expect(shelf.check(25000000n)).rejects.toThrow("balance changed");
   for (const input of ["swapped", "pending"] as const) {
     f.facts.input = input;
     await expect(shelf.check(25000000n)).rejects.toThrow("previous swap");
@@ -140,7 +122,8 @@ it("closes a timed out wait and resumes delivery without a second payment", asyn
   await run.shelf(f.facts, f.io).sync();
   f.advance(240000);
   expect(run.state().notice).toContain("still opening");
-  await run.shelf(f.facts, f.io).rip();
+  run.shelf(f.facts, f.io).recovery?.check?.();
+  expect(run.state().waitTimedOut).toBe(false);
   f.put(revealed);
   await run.shelf(f.facts, f.io).sync();
   expect(f.log).toEqual(["begin opening", "fail", "resume pack otter"]);
@@ -203,6 +186,8 @@ it("keeps an uncertain Pack payment in the wait across another tap", async () =>
   };
   await run.shelf(f.facts, f.io).rip();
   expect(run.state().stillOpening).toBe(true);
+  f.put(opened);
+  expect(run.shelf(f.facts, f.io).paymentBlocked).toBe(true);
   await run.shelf(f.facts, f.io).rip();
   f.put(paid);
   await run.shelf(f.facts, f.io).sync();
@@ -327,4 +312,255 @@ it("does not restore a cancelled Rip when a balance retry finishes", async () =>
   await run.shelf(f.facts, f.io).sync();
   expect(f.requests).toEqual([]);
   expect(f.log).toEqual([]);
+});
+
+it("gives only one swap approval to a Rip and never lets an old Close release the next Rip", () => {
+  const payments = ripPayments();
+  const first = payments.start(pack, "Ana");
+  if (!first) throw Error("Expected a payment attempt");
+  expect(first.approve()).toBe(true);
+  expect(first.approve()).toBe(false);
+  first.select();
+  first.select(pack, "Ana");
+  expect(first.canPay).toBe(false);
+  expect(first.cancelled).toBe(false);
+  first.close();
+  expect(payments.start(pack, "Ana")).toBeUndefined();
+  first.finish();
+  first.close();
+  const second = payments.start(pack, "Ana");
+  if (!second) throw Error("Expected a fresh payment attempt");
+  expect(second.controller).not.toBe(first.controller);
+  first.close();
+  expect(payments.current()).toBe(second);
+  second.select({ ...pack, price: 50 }, "Ana");
+  expect(second.cancelled).toBe(true);
+  expect(payments.current()).toBeUndefined();
+});
+
+it("pays from USDC that a fresh read shows, and offers no second swap", async () => {
+  const f = shelfPorts(opened);
+  // Ana's $25 swap landed; the page still shows her balance from before it.
+  f.facts.input = "swapped";
+  f.facts.balance = 0n;
+  f.io.live = async () => ({ packs: [pack], balance: 25000000n });
+  const run = openCheckout(f.ports);
+  await run.shelf(f.facts, f.io).rip();
+  expect(f.log.filter((x) => x.startsWith("sheet"))).toEqual([]);
+  expect(f.log).toContain("sign payment pack");
+  expect(JSON.stringify(f.requests)).not.toContain("POST");
+});
+
+it("pays a Pack the wallet's USDC is short of when the payment carries its own swap", async () => {
+  const f = shelfPorts(opened);
+  // Ana holds $3 of the $25: one transaction swaps her token and pays the Pack.
+  f.facts.balance = 3000000n;
+  f.io.live = async () => ({ packs: [pack], balance: 3000000n });
+  const run = openCheckout(f.ports);
+  expect(await run.shelf(f.facts, f.io).pay(async (issued) => issued)).toBe(true);
+  expect(f.log.filter((x) => x.startsWith("sheet"))).toEqual([]);
+  expect(f.log).toContain("sign composed payment pack");
+  expect(f.log).toContain("land pack otter");
+});
+
+it("still refuses a short wallet a payment with no swap in it", async () => {
+  const f = shelfPorts(opened);
+  f.facts.balance = 3000000n;
+  f.io.live = async () => ({ packs: [pack], balance: 3000000n });
+  const run = openCheckout(f.ports);
+  expect(await run.shelf(f.facts, f.io).pay()).toBe(false);
+  expect(f.log.filter((x) => x.startsWith("sign"))).toEqual([]);
+});
+
+it("drops a queued Rip when another wallet is connected before the balance arrives", async () => {
+  const f = shelfPorts();
+  const run = openCheckout(f.ports);
+  const view = (wallet: string, balance?: bigint) => run.shelf({ ...f.facts, wallet, balance }, f.io);
+  await view("Ana").rip();
+  expect(view("Ana").pending).toBe(true);
+  await view("Ben", 25000000n).sync();
+  await view("Ben", 25000000n).sync();
+  expect(view("Ben", 25000000n).pending).toBe(false);
+  expect(f.requests).toEqual([]);
+  expect(f.log).toEqual([]);
+});
+
+it("pays a Pack whose odds changed after Rip was pressed, without asking again", async () => {
+  const f = shelfPorts();
+  const run = openCheckout(f.ports);
+  // Same code, price and stock: only the odds are different. The page shows them; the payment is not stopped.
+  const changed = { ...pack, tiers: pack.tiers.map((tier) => ({ ...tier, odds: 0.2 })) };
+  f.io.live = async () => ({ packs: [changed], balance: 25000000n });
+  await run.shelf(f.facts, f.io).rip();
+  expect(run.state().notice).toBeUndefined();
+  expect(f.log).toContain("sign payment pack");
+  expect(f.log).toContain("save");
+});
+
+it("drops the wallet's answer when the Pack's price changed while it was asked", async () => {
+  const f = shelfPorts();
+  f.io.payments = ripPayments();
+  const run = openCheckout(f.ports);
+  // The page's list refreshes while Ana's wallet shows the $25 payment: the Pack now costs $50.
+  const changed = { ...pack, price: 50 };
+  f.whileApproving(() => run.shelf({ ...f.facts, packs: [changed] }, f.io).sync());
+  await run.shelf(f.facts, f.io).rip();
+  expect(f.log).toContain("sign payment pack");
+  expect(f.log).not.toContain("confirming");
+  expect(f.log).not.toContain("save");
+  expect(run.state().notice).toContain("changed");
+});
+
+it("drops the wallet's answer when another wallet was connected while it was asked", async () => {
+  const f = shelfPorts();
+  f.io.payments = ripPayments();
+  const run = openCheckout(f.ports);
+  f.whileApproving(() => run.shelf({ ...f.facts, wallet: "Ben" }, f.io).sync());
+  await run.shelf(f.facts, f.io).rip();
+  expect(f.log).not.toContain("confirming");
+  expect(f.log).not.toContain("save");
+});
+
+it("drops the wallet's answer when a fresh read has another price, before the page shows it", async () => {
+  const f = shelfPorts();
+  f.io.payments = ripPayments();
+  const run = openCheckout(f.ports);
+  // Ana's tab was hidden behind her wallet app: the list it shows is the old one, and a fresh read is not.
+  const changed = { ...pack, price: 50 };
+  f.whileApproving(() => {
+    f.io.live = async () => ({ packs: [changed], balance: 25000000n });
+  });
+  await run.shelf(f.facts, f.io).rip();
+  expect(f.log).toContain("sign payment pack");
+  expect(f.log).not.toContain("confirming");
+  expect(run.state().notice).toContain("changed");
+});
+
+it("offers no swap on a first Rip when a fresh read shows USDC the page had not seen", async () => {
+  const f = shelfPorts();
+  // Ana swapped on another screen: this page still shows $0, and no swap was ever made from it.
+  f.facts.balance = 0n;
+  f.io.live = async () => ({ packs: [pack], balance: 25000000n });
+  const run = openCheckout(f.ports);
+  await run.shelf(f.facts, f.io).rip();
+  expect(f.log.filter((x) => x.startsWith("sheet"))).toEqual([]);
+  expect(f.log).toContain("sign payment pack");
+});
+it("releases only a server-confirmed refund and starts the next payment in a fresh checkout", async () => {
+  const f = shelfPorts({ ...paid, stuck: { kind: "checking" } });
+  const run = openCheckout(f.ports);
+  run.subscribe(() => {});
+  const shelf = () => run.shelf(f.facts, f.io);
+  await shelf().sync();
+  expect(shelf().ripButton.disabled).toBe(true);
+  f.put({ ...paid, stuck: { kind: "not-opened", tryUntil: 1, refundBy: 2 } });
+  await shelf().sync();
+  expect(shelf().ripButton.disabled).toBe(true);
+  f.put({ ...paid, stuck: { kind: "refunded", refund: "refund" } });
+  await shelf().sync();
+  expect(shelf().id).toBeUndefined();
+  expect(shelf().ripButton.disabled).toBe(false);
+  f.put(opened);
+  await shelf().rip();
+  expect(f.requests[0]).toMatchObject(["POST", "/api/checkout/sessions", expect.anything()]);
+});
+it("keeps the refund receipt for its wallet until another wallet connects", async () => {
+  const f = shelfPorts({ ...paid, stuck: { kind: "refunded", refund: "refund" } });
+  f.facts.wallet = undefined;
+  const run = openCheckout(f.ports);
+  run.subscribe(() => {});
+  const shelf = () => run.shelf(f.facts, f.io);
+  await shelf().sync();
+  await shelf().sync();
+  expect(shelf().recovery).toBeUndefined();
+  f.facts.wallet = "Ana";
+  await shelf().sync();
+  expect(shelf().recovery?.session?.stuck?.kind).toBe("refunded");
+  f.facts.wallet = undefined;
+  await shelf().sync();
+  expect(shelf().recovery).toBeUndefined();
+  f.facts.wallet = "Ana";
+  expect(shelf().recovery?.session?.stuck?.kind).toBe("refunded");
+  f.facts.wallet = "Ben";
+  expect(shelf().recovery).toBeUndefined();
+  await shelf().sync();
+  f.facts.wallet = "Ana";
+  await shelf().sync();
+  expect(shelf().recovery).toBeUndefined();
+});
+it("lets Rip pay again, unpromised, once the server no longer holds an uncertain payment", async () => {
+  const f = shelfPorts();
+  const run = openCheckout(f.ports);
+  run.subscribe(() => {});
+  const shelf = () => run.shelf(f.facts, f.io);
+  const rip = f.io.rip;
+  f.io.rip = async (...args) => {
+    await rip(...args);
+    throw new PackStillOpening("order");
+  };
+  await shelf().rip();
+  expect(run.state().stillOpening).toBe(true);
+  // Accepted and unconfirmed, or its read not in yet: the shelf stays held.
+  f.put({ ...opened, confirming: { code: "one" } });
+  await shelf().sync();
+  expect(shelf().paymentBlocked).toBe(true);
+  f.facts.loading = true;
+  f.put(opened);
+  await shelf().sync();
+  expect(shelf().paymentBlocked).toBe(true);
+  f.facts.loading = false;
+  // The server's own word that the payment failed, expired or was never sent.
+  await shelf().sync();
+  expect(run.state().stillOpening).toBe(false);
+  expect(shelf()).toMatchObject({ paymentBlocked: false, recovery: undefined, notice: UNCONFIRMED });
+  expect(shelf().ripButton.disabled).toBe(false);
+  f.io.rip = rip;
+  await shelf().rip();
+  expect(f.log.filter((x) => x.startsWith("sign"))).toEqual(["sign payment pack", "sign payment pack"]);
+});
+it("keeps an uncertain payment held on the read it gave up on, and lets go on a later unpaid read", async () => {
+  const f = shelfPorts();
+  const run = openCheckout(f.ports);
+  run.subscribe(() => {});
+  const shelf = () => run.shelf(f.facts, f.io);
+  f.io.rip = async (_, __, ___, guard) => {
+    await guard.before();
+    await guard.after();
+    throw new PackStillOpening("order");
+  };
+  await shelf().rip();
+  expect(run.state().session).toBe(opened);
+  await shelf().sync();
+  expect(run.state().stillOpening).toBe(true);
+  expect(shelf().paymentBlocked).toBe(true);
+  f.put({ ...opened });
+  await shelf().sync();
+  expect(shelf().paymentBlocked).toBe(false);
+});
+it.each([
+  ["paid", paid],
+  ["accepted", { ...opened, confirming: { code: "one" } }],
+] as const)("offers Check Pack when the Rip's own follow gives up on a Pack %s", async (_, held) => {
+  const f = shelfPorts();
+  const run = openCheckout(f.ports);
+  run.subscribe(() => {});
+  const shelf = () => run.shelf(f.facts, f.io);
+  const rip = f.io.rip;
+  f.io.rip = async (...args) => {
+    await rip(...args);
+    throw new PackStillOpening("order");
+  };
+  await shelf().rip();
+  f.put(held);
+  await shelf().sync();
+  expect(shelf().paymentBlocked).toBe(true);
+  expect(shelf().recovery?.check).toBeDefined();
+  shelf().recovery?.check?.();
+  await shelf().sync();
+  expect(f.log.at(-1)).toBe(`begin ${held.state === "paid" ? "opening" : "confirming"}`);
+  expect(shelf().paymentBlocked).toBe(true);
+  expect(shelf().recovery?.check).toBeUndefined();
+  f.put(revealed);
+  await shelf().sync();
+  expect(f.log.filter((x) => x.startsWith("sign"))).toEqual(["sign payment pack"]);
 });

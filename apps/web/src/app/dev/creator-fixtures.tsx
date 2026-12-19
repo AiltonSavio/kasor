@@ -30,7 +30,8 @@ export const entryPack = {
 };
 const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const FROG = "FRoG8fUkDbWexEaZ2bSL7r6yUaC2h3o3HzKvQ2kXxQ2k";
-const BEN = "9xBen222222222222222222222222222222222222222";
+/** The wallet `Connected` connects. */
+export const BEN = "9xBen222222222222222222222222222222222222222";
 const SAVED: SavedPage[] = [
   {
     id: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4",

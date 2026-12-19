@@ -73,6 +73,9 @@ export function usePurchases(wallet: string | undefined) {
   }, [wallet, client]);
   return {
     purchases: read.data?.purchases,
+    /** The list could not be read: what the wallet has paid for is not known. */
+    failed: read.isError,
+    retry: () => void read.refetch(),
     /** After a purchase starts or ends: this tab and the others read the list again now. */
     refresh: (of: string) => {
       void client.invalidateQueries({ queryKey: purchasesRead(of).queryKey });

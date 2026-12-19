@@ -5,13 +5,24 @@ import { Window } from "happy-dom";
 import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Editor } from "@/app/token-pack/preview/Editor";
+import { ToastProvider } from "@/components/Toasts";
 import { MintStore } from "@/components/tokens/MintStore";
+import * as attempts from "@/lib/checkoutRun/ripAttempt";
+import { purchasesRead } from "@/lib/data/purchases";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { usdcRead } from "@/lib/data/wallet";
+import type { PurchaseView } from "@/lib/purchaseView";
 import { type Draft, layouts, pageLayout, studioDraft } from "@/lib/tokenPack/community";
 import { validateDraft } from "@/server/tokenPack/design";
 import home from "./fixtures/home/packs.json";
 import { createRoot } from "./helpers/dataRoot";
+
+/** The screen with the toasts it says things in: one tree, so a re-render keeps its state. */
+const ToastedStore = () => (
+  <ToastProvider>
+    <MintStore mint={mint} />
+  </ToastProvider>
+);
 
 const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const packs = [home.packs[0], home.packs[10]] as import("@/lib/packs").Pack[];
@@ -71,9 +82,11 @@ let root: ReturnType<typeof createRoot>;
 afterEach(() => {
   if (root) act(() => root.unmount());
   connected = false;
+  recorded = [];
   publish.mockClear();
   rip.mockClear();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 it("round trips the original draft and an ordered edit", async () => {
   expect(await validateDraft(draft)).toEqual(draft);
@@ -100,7 +113,7 @@ it.each(layouts)("orders %s, shares facts, checkout and detail links", async (la
   const render = () =>
     act(async () => {
       window.history.replaceState(null, "", `/tokens/${mint}?${params}`);
-      root.render(<MintStore mint={mint} />);
+      root.render(<ToastedStore />);
     });
   await render();
   expect(Array.from(host.querySelectorAll("[data-choice]"), (el) => el.getAttribute("data-choice"))).toEqual([
@@ -198,6 +211,8 @@ it("drops a Pack on a row in another franchise by touch", async () => {
   expect(host.querySelector(".studio-position")?.textContent).toContain("2 of 2");
 });
 
+/** What the connected wallet's purchase record lists. */
+let recorded: PurchaseView[] = [];
 async function openOffers(layout: Draft["layout"], codes = ["pokemon_25", "pokemon_250"], arranged?: true) {
   root = createRoot(host);
   root.client.setQueryData(mintIdentityRead(mint).queryKey, {
@@ -207,9 +222,17 @@ async function openOffers(layout: Draft["layout"], codes = ["pokemon_25", "pokem
     symbol: "BONK",
     decimals: 5,
   });
+  // Her purchase record has answered, and answers the same on a refetch.
+  const record = { network: "devnet", wallet: wallet.address, seq: 1, purchases: recorded };
+  vi.stubGlobal("fetch", async (url: string) =>
+    String(url).startsWith("/api/purchases?")
+      ? Response.json(record)
+      : Promise.reject(new Error(`unexpected ${url}`)),
+  );
+  root.client.setQueryData(purchasesRead(wallet.address).queryKey, record);
   page.draft = { ...draft, layout, packs: codes, arranged };
   window.history.replaceState(null, "", `/tokens/${mint}`);
-  const render = () => act(async () => root.render(<MintStore mint={mint} />));
+  const render = () => act(async () => root.render(<ToastedStore />));
   await render();
   return async (selector: string) => {
     const target = host.querySelector<HTMLElement>(selector);
@@ -226,6 +249,38 @@ function odds() {
     host.querySelector(".odds-value")?.textContent,
   ];
 }
+
+it.each(["Gallery", "Compare"] as const)(
+  "%s offers Ana no Rip on the row of a Pack she paid for that never opened, and still offers the other row",
+  async (layout) => {
+    connected = true;
+    const paidAt = Date.now() - 3 * 3_600_000;
+    recorded = [
+      {
+        id: "p1",
+        revision: 4,
+        network: "devnet",
+        wallet: wallet.address,
+        packType: "pokemon_250",
+        createdAt: paidAt,
+        updatedAt: paidAt,
+        payment: "paid",
+        signature: `${"5".repeat(87)}1`,
+        chain: { seen: "finalized", error: false },
+        locksWallet: false,
+        overdue: true,
+        stuck: { kind: "not-opened", tryUntil: paidAt + 7_200_000, refundBy: paidAt + 11_400_000 },
+      },
+    ];
+    await openOffers(layout);
+    await act(async () => root.client.setQueryData(usdcRead(wallet.address).queryKey, 930_500_000n));
+
+    const rip = (code: string) => host.querySelector<HTMLButtonElement>(`[data-choice="${code}"] button.rip`);
+    expect(rip("pokemon_250")?.disabled).toBe(true);
+    expect(rip("pokemon_25")?.disabled).toBe(false);
+    expect(host.querySelector(".shelf-recovery")?.textContent).toContain("could not be opened in time");
+  },
+);
 
 it("Gallery identifies the selected Pack and uses its odds at wallet connect", async () => {
   const select = await openOffers("Gallery");
@@ -315,6 +370,9 @@ it.each([false, true])(
   "a connected Gallery press starts B at its price exactly once (rapid C %s)",
   async (rapid) => {
     connected = true;
+    const payments = attempts.ripPayments();
+    vi.spyOn(attempts, "ripPayments").mockReturnValue(payments);
+    const start = vi.spyOn(payments, "start");
     await openOffers("Gallery", ["pokemon_25", "onepiece_50", "pokemon_250"], true);
     expect(
       host.querySelector('[data-choice="pokemon_25"] .gallery-choice')?.getAttribute("aria-pressed"),
@@ -339,6 +397,12 @@ it.each([false, true])(
       expect(busy.closest("[data-choice]")?.getAttribute("data-choice") ?? "onepiece_50").toBe("onepiece_50");
     }
     expect(host.querySelector<HTMLButtonElement>('[data-choice="pokemon_250"] .rip')?.disabled).toBe(true);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(payments.current()).toMatchObject({
+      wallet: wallet.address,
+      pack: { code: "onepiece_50", price: 50 },
+      terms: { price: 50000000n },
+    });
     expect(rip).not.toHaveBeenCalled();
   },
 );
@@ -372,6 +436,9 @@ it.each(["Gallery", "Compare"] as const)(
   "%s buys only the filtered Pack at its shown terms despite a rapid second press",
   async (layout) => {
     connected = true;
+    const payments = attempts.ripPayments();
+    vi.spyOn(attempts, "ripPayments").mockReturnValue(payments);
+    const start = vi.spyOn(payments, "start");
     const select = await openOffers(layout, ["onepiece_50", "pokemon_25", "pokemon_250"], true);
     await select('[data-chip="pokemon"]');
     expect(host.querySelector('[data-choice="onepiece_50"]')).toBeNull();
@@ -410,6 +477,11 @@ it.each(["Gallery", "Compare"] as const)(
       expect(busy.closest("[data-choice]")?.getAttribute("data-choice") ?? "pokemon_250").toBe("pokemon_250");
     }
     expect(rip).not.toHaveBeenCalled();
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(payments.current()).toMatchObject({
+      pack: { code: "pokemon_250", price: 250 },
+      terms: { price: 250000000n },
+    });
     expect(location.search).not.toContain("details");
   },
 );
@@ -585,7 +657,7 @@ it("Gallery names the sticky offer and requires a new choice after a same-price 
   const offer = () => host.querySelector(".gallery-sidebar .gallery-action");
   expect(offer()?.textContent).toContain("Pokémon Meadow · $25See inside");
   page.draft = { ...page.draft, packs: ["eipokemon_25"] };
-  await act(async () => root.render(<MintStore mint={mint} />));
+  await act(async () => root.render(<ToastedStore />));
   expect(offer()?.textContent).toContain("Choose a Pack");
   expect(offer()?.querySelector(".rip,a")).toBeNull();
   await select('[data-chip="pokemon"]');

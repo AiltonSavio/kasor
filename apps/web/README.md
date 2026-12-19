@@ -297,21 +297,45 @@ held. A swap that fails, expires or is declined pays nothing (`swapThenRip` in `
 confirmation is lost may have landed, so no payment follows and the Player is told to check their USDC. If the swap lands
 and the Pack payment does not, the USDC stays in the wallet and Rip pays with it.
 
-**The swap's quote is not held** (Ailton, 2026-12-18: "it should just go with the new quote"). On the token page the
-press takes a fresh quote and goes to the wallet on it whenever it is sound on its own: the token can still pay
-(`payableInput`), the quote covers the gap and the wallet holds what it spends (`freshQuoteStep`, both in
-`src/lib/checkout/payment.ts`), inside the 1% slippage and 5% impact limits `quoteSwap` sets. It is never compared
-for equality with the quote the sheet showed: a small token's price moves between the two almost every time, and
-the wallet shows the final amounts. The gap is the Pack's price less the USDC that goes toward it at the press (the
-shelf's `check` answers that USDC), so USDC that moved is covered by the fresh quote too. Once the wallet has
-signed, the swap is sent only while that USDC and the least the swap pays still cover the price
-(`checkSwapCovers`). One guard: a fresh quote that spends over 3% more of the token than the sheet showed, or at a
-price over 3% worse (`SPEND_REVIEW_PCT`), replaces the sheet's amounts and waits for one more press. A fresh quote
-that is not sound marks the token "Can't pay now" with the reason beside it (how much more the swap needs, when the
-wallet holds too little), then names what still pays: another token in the list, or USDC with the amount still to
-add (or that the wallet's USDC already pays), with **Try again** and **Close**. A token's own page lists that token
-alone, so there the sheet names USDC only. `test/token-checkout-payment.test.ts` fails when a condition in
-`src` compares two quotes' `spendMax`, `receiveMin` or `impact` for equality.
+What a payment is held to, on the token page and in an App's checkout window alike:
+
+- **The Pack and price of the press.** One press of Rip is one payment attempt (`RipAttempt` in
+  `src/lib/checkoutRun/ripAttempt.ts`) that keeps the Pack, its price and the wallet that pressed. The page compares
+  them with a fresh read before the swap, before the wallet is asked and again once it has answered (`guarded`, and
+  the swap's own check): a tab hidden behind a wallet app shows an old list, so what is on screen is not trusted. If
+  the price, the stock or the wallet changed, neither the swap nor the Pack payment it signed is sent, and the buyer is
+  told. Odds and contents are not held (Ailton, 2026-12-17): the page shows them as they are now and no payment is
+  stopped to ask about them. The purchase server's price check is as before.
+- **The swap's quote is not held** (Ailton, 2026-12-18: "it should just go with the new quote"). The press takes a
+  fresh quote and goes to the wallet on it whenever it is sound on its own: the token can still pay (`payableInput`),
+  the quote covers the gap and the wallet holds what it spends (`freshQuoteStep`, both in
+  `src/lib/checkout/payment.ts`), inside the 1% slippage and 5% impact limits `quoteSwap` sets. It is never compared
+  for equality with the quote the sheet showed: a small token's price moves between the two almost every time, and
+  the wallet shows the final amounts. The gap is the Pack's price less the USDC held at the press (the checkout's
+  `check` answers that USDC), so USDC that moved is covered by the fresh quote too; only USDC that now pays for the
+  Pack alone stops the swap. Once the wallet has signed, the swap is sent only while the USDC held and the least it
+  pays still cover the price (`checkSwapCovers`).
+  One guard: a fresh quote that spends over 3% more of the token than the sheet showed, or at a price over 3% worse
+  (`SPEND_REVIEW_PCT`), replaces the sheet's amounts and waits for one more press. A fresh quote that is not sound
+  marks the token "Can't pay now" with the reason beside it (how much more the swap needs, when the wallet holds too
+  little), then names what still pays: another token in the list, or USDC with the amount still to add (or that the
+  wallet's USDC already pays), with **Try again** and **Close**; the payment attempt stays open. A token's own page
+  lists that token alone, so there the sheet names USDC only. `test/token-checkout-payment.test.ts` fails
+  when a condition in `src` compares two quotes' `spendMax`, `receiveMin` or `impact` for equality.
+- **One swap at a time.** Both surfaces record a swap's signature before sending it, under its checkout
+  (`inputPayment`) and under its wallet (`walletSwap`), so neither a reload nor a second tab or checkout offers another
+  swap until the chain says how the first ended. A swap that failed or was declined
+  ends its attempt: the sheet offers Close, and Rip starts a new one.
+- **USDC already held.** When a fresh balance read covers the price, Rip pays from it: no swap is offered for money the
+  wallet holds, as after a swap whose Pack payment did not follow.
+- **A wallet that never answers.** The checkout's wallet is wrapped by `answering` (`src/lib/wallet/wait.ts`): an approval
+  ends with the wallet's answer or, 20 seconds after the buyer is back on the tab from a phone's wallet app, or three
+  minutes in any case, with "Your wallet did not answer". The page sends only what a wallet hands back, so nothing was
+  sent, and a signature that comes later is dropped. The sheet's own steps are bounded too (`SHEET_WAIT` in
+  `src/lib/tokenPay.ts`): a swap not prepared in 30 seconds paid nothing, and one not confirmed in two minutes reads as
+  unconfirmed, with its record still following the signature that was sent. Each ends on a screen with Close. The
+  reads before a wallet is asked end too (`PREPARE_WAIT`, 30 seconds): a Pack list or balance request that never
+  answers is dropped, and Rip can be pressed again.
 
 One approval is built and switched off: until it is proven with a real Pack on mainnet, only a browser with
 `localStorage["kasor:one-approval"] = "1"` is offered it, on the token page's shelf (an App's checkout window keeps two).
@@ -554,7 +578,7 @@ Preserve and reconcile writes made after that snapshot.
 - The operator board ([ADR 0019](../../docs/adr/0019-partner-payouts-are-signed-by-the-operator-and-recorded-from-the-chain.md)): `KASOR_URL=<the running server> CHECKOUT_RECORD_KEY_FILE=<key file> BOARD_RPC_URL=<an RPC of the same network that serves transaction history> NEXT_PUBLIC_NETWORK=<network> pnpm exec tsx scripts/operator-board.ts [--port 4750]` serves a private page on this machine only (the public site refuses `/api/internal/*` and a server behind the Worker refuses whatever lacks the Worker's secret, so for such a site `KASOR_URL` is an SSH forward to the server's own port, opened with the board's key that `server-setup.sh <site> --logins` installs from `board.pub` in the stage, and `BOARD_ORIGIN_AUTH` is that secret; set `BOARD_SHARED_ORIGIN=<https origin>` when a private network's proxy, such as `tailscale serve`, also gives it an HTTPS address; the board still listens on this machine alone and refuses every other name): sales by day, Pack, door, page and app; what each page's owner has earned and been paid; the token pages with a switch that turns one off. Its Payouts view checks every row against the chain, then builds a round the operator signs in a browser wallet; the server records it from the chain (`POST /api/internal/checkout-payouts`). `BOARD_MIN_PAYOUT_USDC` (default 1) is the least a wallet is paid in a round; a wallet with no USDC account is left for a later round. It keeps the payouts it sent under `BOARD_STATE_DIR`, so one whose answer was lost is not paid again, and only one board runs per state folder (Linux only: the lock is an abstract socket that goes when its board exits). A sent payout the chain does not show stays spoken for: no read from an RPC behind a load balancer proves a transaction absent, and calling a landed payout dead would pay its wallets twice. After a few minutes the board marks it "not on chain yet"; once an explorer finds no such transaction, the operator runs the board once with `--not-landed <signature>` and its wallets are paid in the next round. The server needs `CHECKOUT_RECORD_KEY` set to the same key.
 - The monthly fee reconciliation: The operator reads each of our machines' figures since launch from Collector Crypt's Earnings tab into a file, with the moment they read it (`{ "readAt": "2027-01-31T18:00:00Z", "machines": { "yu07w_vortex_25": { "packs": 1, "packFees": "0.25", "buybackFees": "0.25", "boughtBack": 1 } } }`), then `KASOR_URL=<the running server> CHECKOUT_RECORD_KEY_FILE=<key file> pnpm exec tsx scripts/fee-reconcile.ts <file>` prints Kasor's record for each machine beside the tab's, what token page owners have earned and are still owed, and every difference with its likely cause (a pack request without the partner key, a Card sold on Kasor's own screens or on Collector Crypt's own site, a fee that is not 2%). It exits 1 on any difference. Kasor's record counts a pack reserved before the reading once it is paid and delivered, and the sale's half once a checkout saw the Card sold: Kasor's own Rip screen keeps no record of a sale, so Cards from packs bought there always show as a buyback gap.
 - A public checkout session (ADR 0016) has no App: `POST /api/checkout/sessions` with `{ destination, wallet }` opens one for the Packs on sale now and answers its secret once; Keep, `/sold`, `/sell-quote`, `/sell`, `/swap-quote` and `/swap` need that secret. Where swaps run, `/sell-quote` builds the Card's sale and its swap as one transaction for the wallet alone to sign and `/sell` takes it signed ([ADR 0017](../../docs/adr/0017-a-sale-and-its-swap-are-one-transaction-the-player-signs.md)); `SALE_SWAP_UNFIT` means the sale takes two approvals. The server reads Kasor's sale lookup table from `SALE_LOOKUP_TABLE` (made with `pnpm create-sale-lookup-table` in `apps/service`, its addresses from `scripts/sale-table-entries.ts`); without it only one-pool routes fit. Checks: `scripts/check-sale-one-transaction-devnet.ts` (devnet, through the routes) and `scripts/check-sale-one-transaction.ts` (mainnet, simulated, nothing sent). `GET /api/checkout/sessions?wallet=` lists a wallet's paid, unfinished public sessions; `GET /api/checkout/cards?wallet=` names, for each of the wallet's delivered Cards, the session, token and creator's page it was bought through (a Card it does not name came from Kasor's own Packs). The Card's screen and Your Cards decide Borrow and Rip again from it with `lendingOn` (`src/lib/lendingOn.ts`). It runs only when the server is given the Packs on sale (`packsOnSale`); without it a public open answers `CHECKOUT_OFF`. The swap is issued by the server, signed by the wallet, sent by the server and settled from finalized answers only; swaps run on mainnet only, and SOL is not offered as a destination.
-- An unfinished public checkout resumes where its Purchase stands (`checkoutReturnPath` in `src/lib/checkout/tokenJourney.ts`): once its Card is known, on the Card's screen with `?session=`, where it offers the checkout's choices or shows the receipt; before that, on the token page with the Pack chosen and `&session=`, where `shelfStep` (`src/lib/checkout/shelfStep.ts`) puts the rip's wait over the page until the Pack opens and then lands on the Card. A paid Pack that cannot open now (the machine is out of Cards, its two hours are over, or it was refunded) gets no wait: the Purchase carries `stuck` (`packStuck` in `src/lib/packWait.ts`, from Collector Crypt's rules: two hours to open, a refund from 2 h 10 min on the next hourly run), and the token page and Your Cards say why with `stuckNotice` (`src/lib/purchaseWords.ts`) and the payment's or the refund's link. The old address `/tokens/<mint>/buy/<pack>` only redirects to the token page.
+- An unfinished public checkout resumes where its Purchase stands (`checkoutReturnPath` in `src/lib/checkout/tokenJourney.ts`): once its Card is known, on the Card's screen with `?session=`, where it offers the checkout's choices or shows the receipt; before that, on the token page with the Pack chosen and `&session=`, where `shelfStep` (`src/lib/checkout/shelfStep.ts`) puts the rip's wait over the page until the Pack opens and then lands on the Card. A paid Pack that cannot open now (the machine is out of Cards, its two hours are over, or it was refunded) gets no wait: the Purchase carries `stuck` (`packStuck` in `src/lib/packWait.ts`, from Collector Crypt's rules: two hours to open, a refund from 2 h 10 min on the next hourly run), and the token page and Your Cards say why with `stuckNotice` (`src/lib/purchaseWords.ts`) and the payment's or the refund's link. Above its Packs, in every layout and every tab and whether or not the address names a checkout, the token page also shows each unresolved payment of the connected wallet from that wallet's own purchase record (`walletPayments` and `ripStopped` in `src/lib/checkoutRun/walletPayments.ts`, drawn by `src/components/tokens/ShelfRecovery.tsx`): a Pack whose payment is unresolved offers no Rip, a payment that holds the wallet or has no Pack type on record holds every Pack, and a record that has not been read holds them too. The old address `/tokens/<mint>/buy/<pack>` only redirects to the token page.
 - A deposit token's price and checks use the CoinGecko keys above. The swap into it runs on mainnet only: `SIM_WALLET=<a mainnet wallet holding USDC> [OUTPUT_MINT=<mint>] [USDC=<base units>] pnpm exec tsx scripts/check-deposit-swap.ts` quotes, builds and simulates it without signing.
 
 ## Hosting on Cloudflare

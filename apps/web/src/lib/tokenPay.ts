@@ -4,6 +4,7 @@ import { definitelyNotLanded, NotSent } from "./chain";
 import { phoneWalletFailureWords, walletDeclined } from "./rpcRetry";
 import { type SwapQuote, SwapRefused } from "./tokenSwap";
 import { cashtag } from "./tokenTicker";
+import { ApprovalUnanswered } from "./wallet/wait";
 
 export const SWAP_FAILED =
   "The swap did not go through. Nothing was paid and your tokens are still in your wallet.";
@@ -11,6 +12,14 @@ export const SWAP_UNKNOWN =
   "We could not confirm the swap yet. No pack was bought. Check your USDC before trying again.";
 
 export const ROUTE_CHANGED = "Its swap no longer fits one approval. Pick it again.";
+
+export const SWAP_SLOW = "The swap could not be prepared in time. Nothing was paid. Try again.";
+
+/**
+ * How long the sheet waits on its own steps before the buyer may leave: the reads and the quote before her wallet is
+ * asked, and the swap's confirmation, which is past the life of its blockhash.
+ */
+export const SHEET_WAIT = { preparingMs: 30_000, confirmingMs: 120_000 };
 
 export const SEAT_OPEN_UNKNOWN =
   "We could not confirm the swap yet. No split was opened. Check your USDC before trying again.";
@@ -53,6 +62,8 @@ export async function sendSwap(
     signed = await deps.sign(swap.transaction);
   } catch (error) {
     if (walletDeclined(error)) return { kind: "declined" };
+    // Nothing was sent, but only her wallet can say what it did with the request: a state she leaves, not a retry.
+    if (error instanceof ApprovalUnanswered) return { kind: "unknown", words: error.message };
     if (error instanceof SwapRefused) return { kind: "failed", words: error.message };
     return { kind: "failed", words: phoneWalletFailureWords(error) ?? SWAP_FAILED };
   }
@@ -126,13 +137,13 @@ export type SheetState =
     }
   | { step: "failed"; report: VerdictsReport; token: TokenVerdict; words: string }
   | { step: "unknown"; words: string }
+  | { step: "paymentRequested" }
   | { step: "done" };
 
 /** Why a token cannot pay right now. `needed`: what the swap spends of it, when the wallet holds less. */
 export type Refusal = { mint: string; words: string; needed?: bigint };
 
 export type SheetEvent =
-  | { type: "cancelPreparation" }
   | { type: "open" }
   | { type: "loaded"; report: VerdictsReport; pageToken?: string }
   | { type: "unreadable"; words: string }
@@ -152,12 +163,10 @@ export const INITIAL_SHEET: SheetState = { step: "loading" };
 
 export const PRICE_MOVED =
   "The price moved, so this spends more than before. Check the amount, then press again.";
-const DECLINED_SWAP = "You declined in your wallet. Nothing was paid.";
+export const DECLINED_SWAP = "You declined in your wallet. Nothing was paid.";
 
 export function sheetReduce(state: SheetState, event: SheetEvent): SheetState {
   switch (event.type) {
-    case "cancelPreparation":
-      return state.step === "swapping" && state.phase === "preparing" ? INITIAL_SHEET : state;
     case "open":
       return state.step === "swapping" ? state : INITIAL_SHEET;
     case "loaded":

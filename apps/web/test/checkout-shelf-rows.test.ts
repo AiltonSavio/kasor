@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { ripPayments } from "@/lib/checkoutRun/ripAttempt";
 import { openCheckout } from "@/lib/checkoutRun/session";
 import { ripAction } from "@/lib/ripAction";
 import { DECLINED } from "@/lib/rpcRetry";
@@ -53,43 +54,50 @@ it("marks the hint under Rip as the balance's explanation only when that is what
 it("blocks every other Pack's Rip from a press until its payment ends, read at the moment of a later press", async () => {
   const f = shelfPorts();
   f.ports.swapsLive = false;
+  const payments = ripPayments();
+  f.io.payments = payments;
   const run = openCheckout(f.ports);
   run.subscribe(() => {});
   const shown = run.shelf(f.facts, f.io);
-  expect(shown.paymentBlocked()).toBe(false);
-  // Ana presses before her balance is read: the Rip waits for it, and the shelf drawn before the press sees it.
+  expect(shown.blockedFor("other")).toBe(false);
+  expect(payments.current()).toBeUndefined();
+  // Ana presses before her balance is read: the Rip waits for it, and its payment attempt holds the page meanwhile.
   await run.shelf({ ...f.facts, balance: undefined }, f.io).rip();
   expect(run.state().queued).toBeTruthy();
-  expect(shown.paymentBlocked()).toBe(true);
+  expect(payments.current()).toMatchObject({ wallet: "Ana", pack: { code: "one" } });
   // Her wallet declines the payment: nothing holds the shelf any more.
   f.io.rip = async () => {
     throw new Error(DECLINED);
   };
   await run.shelf(f.facts, f.io).sync();
   expect(run.state().queued).toBeUndefined();
-  expect(run.shelf(f.facts, f.io).paymentBlocked()).toBe(false);
+  expect(payments.current()).toBeUndefined();
+  expect(run.shelf(f.facts, f.io).blockedFor("other")).toBe(false);
   expect(f.log.filter((x) => x.startsWith("sign"))).toEqual([]);
 });
 
 it("blocks every other Pack's Rip while the wallet is asked to pay", async () => {
   const f = shelfPorts();
   f.ports.swapsLive = false;
+  const payments = ripPayments();
+  f.io.payments = payments;
   const run = openCheckout(f.ports);
   const answer = Promise.withResolvers<void>();
   const rip = f.io.rip;
-  let asked: boolean | undefined;
+  let asked: unknown;
   f.io.rip = async (...args) => {
-    asked = run.shelf(f.facts, f.io).paymentBlocked();
+    asked = payments.current();
     await answer.promise;
     return rip(...args);
   };
   const press = run.shelf(f.facts, f.io).rip();
   await Promise.resolve();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(asked).toBe(true);
+  expect(asked).toMatchObject({ wallet: "Ana", pack: { code: "one" } });
   answer.resolve();
   await press;
   expect(f.log).toContain("sign payment pack");
+  expect(payments.current()).toBeUndefined();
 });
 
 it.each([
@@ -101,7 +109,8 @@ it.each([
   run.subscribe(() => {});
   const shelf = () => run.shelf(f.facts, f.io);
   await shelf().sync();
-  expect(shelf().paymentBlocked()).toBe(true);
+  expect(shelf().paymentBlocked).toBe(true);
+  expect(shelf().blockedFor("other")).toBe(true);
   expect(shelf().ripButton.disabled).toBe(true);
 });
 
@@ -114,7 +123,8 @@ it("leaves an opened checkout's other Packs free and changes nothing by being re
   const log = [...f.log];
   const state = run.state();
   const shelf = run.shelf(f.facts, f.io);
-  expect(shelf.paymentBlocked()).toBe(false);
+  expect(shelf.paymentBlocked).toBe(false);
+  expect(shelf.blockedFor("other")).toBe(false);
   shelf.actionFor(50);
   expect(f.requests).toHaveLength(requests);
   expect(f.log).toEqual(log);

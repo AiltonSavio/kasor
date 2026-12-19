@@ -12,10 +12,12 @@ import { paymentPorts } from "../../src/lib/checkoutRun/paymentPorts";
 import { browserPorts } from "../../src/lib/checkoutRun/ports";
 import { openCheckout } from "../../src/lib/checkoutRun/session";
 import type { ShelfPorts } from "../../src/lib/checkoutRun/shelf";
+import { walletPayments } from "../../src/lib/checkoutRun/walletPayments";
 import { CC_API, NETWORK, NETWORKS } from "../../src/lib/config";
 import { buybackRead } from "../../src/lib/data/cards";
 import { checkoutInputRead, saleRouteRead } from "../../src/lib/data/checkout";
 import { publicPageRead } from "../../src/lib/data/community";
+import { purchasesRead } from "../../src/lib/data/purchases";
 import { mintIdentityRead } from "../../src/lib/data/tokenPacks";
 import { tokenVerdictsRead } from "../../src/lib/data/tokenVerdicts";
 import { holderKey } from "../../src/lib/holderKey";
@@ -159,8 +161,9 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
       resumeAt() {},
       drop() {},
       resume() {},
-      show: (due, whole) => {
-        shown = { due, whole };
+      retryPayments() {},
+      show: (due) => {
+        shown = { due, whole: false };
       },
       begin: () => ({ setStage() {}, expect() {}, fail() {}, deliver() {} }),
     };
@@ -185,6 +188,12 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
           packs,
           hydrated: true,
           heldElsewhere: false,
+          // The wallet's own purchase record, as the page reads it: a payment still open holds the Rip button back.
+          payments: walletPayments(
+            c.wallet,
+            (await data.fetchQuery({ ...purchasesRead(c.wallet), staleTime: 0 })).purchases,
+            Date.now(),
+          ),
           input,
         },
         io,

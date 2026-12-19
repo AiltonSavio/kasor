@@ -80,7 +80,31 @@ it("centres See inside in a 44px desktop Gallery target", () => {
     /\.gallery-action a \{[^}]*display: flex;[^}]*align-items: center;[^}]*min-height: 44px;/,
   );
 });
-it("keeps an inline explorer link's 44px target: a 20px icon with a 12px reach on every side", () => {
+it("keeps the payment block's own look inside the Gallery list", () => {
+  const layoutRule = css.indexOf(":is(.layout-gallery, .layout-compare, .layout-showcase) strong {");
+  const own = css.search(/\.shelf-recovery strong \{[^}]*font: inherit;[^}]*font-weight: 700;/);
+  expect(own).toBeGreaterThan(layoutRule);
+  expect(css).toMatch(/\.shelf-recovery \.explorer-icon:not\(:hover\) \{[^}]*color: var\(--steel\);/);
+});
+it("keeps Compare's payment block clear of the Pack fan at every desktop width", () => {
+  const desktop = css.split("@media (min-width: 801px) {").slice(1).join("");
+  const fan = desktop.match(/\n {2}\.compare-fan \{([^}]*)\}/)?.[1] ?? "";
+  const right = fan.match(/right: (\d+)%;/)?.[1];
+  const width = Number(fan.match(/width: (\d+)px;/)?.[1]);
+  expect(right && width).toBeTruthy();
+  const reserve = desktop.match(
+    /\.tk-stage:has\(\.layout-compare\) \.shelf-recovery \{[^}]*margin-right: calc\((\d+)% \+ (\d+)px\);/,
+  );
+  // The fan's right offset, its width, and room for its tilted outer Packs and a gap.
+  expect(reserve?.[1]).toBe(right);
+  expect(Number(reserve?.[2])).toBeGreaterThanOrEqual(width + 40);
+});
+it("puts the payment block's explorer link right after its words, with Check Pack at the right", () => {
+  expect(css).toMatch(/\.shelf-recovery \{[^}]*display: flow-root;/);
+  expect(css).toMatch(/\.shelf-recovery > :is\(strong, p\) \{[^}]*display: inline;/);
+  expect(css).toMatch(/\.shelf-recovery > button \{[^}]*position: relative;[^}]*float: right;/);
+  expect(css).not.toMatch(/\.shelf-recovery \.in-place \{[^}]*flex:/);
+  // Inline in the words, the link keeps its 44px target: a 20px icon with a 12px reach on every side.
   const global = readFileSync("src/app/globals.css", "utf8");
   expect(global).toMatch(/\.explorer-icon \{[^}]*width: 20px;[^}]*height: 20px;/);
   expect(global).toMatch(/\.explorer-icon::after \{[^}]*position: absolute;[^}]*inset: -12px;/);
