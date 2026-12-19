@@ -313,6 +313,42 @@ add (or that the wallet's USDC already pays), with **Try again** and **Close**. 
 alone, so there the sheet names USDC only. `test/token-checkout-payment.test.ts` fails when a condition in
 `src` compares two quotes' `spendMax`, `receiveMin` or `impact` for equality.
 
+One approval is built and switched off: until it is proven with a real Pack on mainnet, only a browser with
+`localStorage["kasor:one-approval"] = "1"` is offered it, on the token page's shelf (an App's checkout window keeps two).
+A token page opened with `one-approval=1` in its address sets that for the browser (a phone has no console), and
+`one-approval=0` clears it; the sheet then says "One approval, on trial in this browser".
+There the sheet decides when it shows a quote (`fitPackSwap`, `src/lib/packOneApproval.ts`): the swap is measured, route
+caps 40, 30 then 24, beside a payment of the vault's shape, before any Pack is reserved. A swap that fits says "One
+approval"; the press (`pressedSwap`) measures the fresh quote again, the sheet closes and Rip pays with the composed
+transaction. One that fits at no cap keeps the unrestricted quote and says "Two approvals". A route that stops fitting
+between the quote and the press sends her back to pick again. A wallet may raise the unit limit and append its own guard
+instructions (Lighthouse) after the pair: the server reads the pair, not the rest. `composePackPayment`
+(`src/lib/composedPayment.ts`) builds one transaction the Player alone signs and pays the fee of: a swap's instructions,
+then the Pack's memo and transfer exactly as the vault issued them. It lands whole or not at all, so a swap that fails pays
+nothing and a payment that fails undoes the swap; past Solana's size limit it throws `TransactionTooLarge` and the caller
+falls back to two approvals. `ripPack(…, { compose })` signs it in place of the vault's own payment and names its
+Purchase on the submit. The server (`checkComposedPack`, `src/server/purchases/packTx.ts`) takes it only for a live
+reservation, only when the Player is its one signer and fee payer and it holds the issued memo, as its only memo
+instruction, with the issued transfer straight after it, under the issued payment's blockhash (so it expires when the
+vault's own would). A wallet may add instructions of its own after the pair. The operator's `adopt` reads a landed one
+by the same rule (`checkComposedMessage`), against its reservation's issued payment when the record holds one. From then on the Purchase is followed under that transaction's signature and
+blockhash, and it is sent through the server's own RPC alone: the vault's submit endpoint refuses a payment it did not
+build. The vault opening such a Pack is proven on devnet only. Check, against a running devnet server:
+`BASE_URL=<server> WALLET_KEY_FILE=<key> pnpm exec tsx scripts/check-composed-pack.ts`.
+Whether live mainnet routes fit beside a $25 Pack's payment (read-only, nothing reserved or sent):
+`NEXT_PUBLIC_NETWORK=mainnet pnpm exec tsx scripts/check-composed-pack-size.ts`; on 2026-12-18 seven of seven tokens
+fit at the widest route cap, the largest at 1,154 of 1,232 bytes.
+Whether the composed payment runs with a real swap in front (mainnet, simulated unsigned for public holders, nothing
+reserved or sent): `NEXT_PUBLIC_NETWORK=mainnet pnpm exec tsx scripts/check-composed-pack-mainnet.ts`. A run that fails
+must leave the treasury unchanged: Jupiter's price limit (6001) and a swap past its measured compute are the usual causes.
+
+The purchase file is at schema 3 for this: a composed payment takes the place of the issued transaction's signature,
+message, blockhash and slot once, in the write that accepts it; the memo, amount, mint, destination and issued bytes stay
+fixed. Opening a schema 2 file copies it to `<file>.v2.<UTC time>.bak` first, and the build before refuses a schema 3
+file. To go back to that build, stop the origin, back up the file and restore the old guard by hand with the statements in
+[ADR 0002](../../docs/adr/0002-server-settles-paid-packs.md) ("Version 3"). Rows already paid by a composed payment
+stay readable there.
+
 Payment fixtures at `/dev/screens/token-pay-<state>` (`loading`, `no-funds`, `short-usdc`, `list`, `refused`,
 `refused-only`, `refused-no-usdc`, `refused-covered`, `short`, `none`, `quoting`, `quote`, `moved`, `thin`,
 `approving`, `failed`, `unknown`, `error`), from `test/fixtures/token-pay.ts`.
@@ -450,12 +486,20 @@ pnpm --filter @kasor/web purchase-check --site http://localhost:3111  # a branch
   since the sheet opened is met. A press the sheet answers with new amounts is pressed again once. So is a swap
   the chain refuses (the market moved past its price limit, or it ran out of compute): the buyer keeps her tokens
   and presses again, the run says so as `SKIP`, and a second refusal in the same path fails it.
+- `--one-approval` walks a token payment as a browser switched to one approval does: the sheet's quote is measured
+  beside the Pack's payment, the press reserves the Pack, and the one transaction the wallet is asked for (the swap,
+  the vault's memo and its transfer) is run on the chain unsigned. It passes when that transaction runs whole and spends
+  none of the wallet's own USDC; a swap that does not fit is said as two approvals and walked as before.
 - What it cannot run, it says (`SKIP`): the Pack payment after a swap spends USDC that only a swap sent for real
   would bring, so it is issued and released but not run; the checkout's own sale route answers only the device that
   bought the Card, so the sale is built with the server's own builder (`saleIssuer`) from the site's Buyback Price;
   a sale and its swap that do not fit one transaction need Kasor's sale table, given as `SALE_LOOKUP_TABLE`.
 - The Card it sells is someone's: the first held Card of a Collector Crypt machine near $25 whose Buyback Price is
-  $60 or less. Nothing is offered to its holder and nothing is signed.
+  $60 or less, its holder read from the Card's own account on the chain. Nothing is offered to its holder and
+  nothing is signed. Its holder can sell or move it at any moment: a Card that has left its holder when a sale path
+  starts, or by the time its sale was refused, is set aside and the next one is used
+  (`scripts/purchase-check/heldCard.ts`). Two such Cards in one path leave it not run (`SKIP`), never failed. A
+  refusal while the holder still has the Card fails as before.
 - A Pack payment reserves a Pack for the wallet. Every run cancels what it reserved and reads the Purchase back as
   cancelled and unpaid. A path that pays also leaves one public checkout session, which reads abandoned after 30
   minutes.
@@ -598,7 +642,9 @@ Alerts: `server-setup.sh <site> --alerts` installs a follower of the site's jour
 `checkout-settlement-unverified` (a sale or swap that landed but could not be confirmed: the buyer was told it is
 being checked by hand), once for each session and signature; when a paid Pack was not opened in time (`paid-overdue`:
 its wallet may buy other Packs again, and that Pack stays held until its refund is recorded) or was written off with no
-Card and no refund on record (`released-unresolved`), once for each purchase; when the
+Card and no refund on record (`released-unresolved`), once for each purchase; when Collector Crypt names a refund the
+chain proves but the lane only reports (`refund-found`), or one the chain does not prove (`refund-unproven`) or a day passes after a refund was due with none (`refund-missing`), once for
+each purchase; when the
 [purchase check](#purchase-check) after a deploy logs `purchase-check-failed`, once for each commit, path and step; and
 when a `kasor-*` unit of the site fails, at most every ten minutes for one unit. An alert that cannot be sent stays owed
 and is tried again, and after a restart the

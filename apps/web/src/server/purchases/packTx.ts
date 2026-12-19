@@ -1,12 +1,21 @@
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import {
+  AccountRole,
   address,
   getBase58Decoder,
   getBase58Encoder,
   getCompiledTransactionMessageDecoder,
   getTransactionDecoder,
+  type ReadonlyUint8Array,
 } from "@solana/kit";
+import {
+  issuedPayment,
+  MEMO_PROGRAM,
+  type PaymentIn,
+  paymentIn,
+  sameInstruction,
+} from "@/lib/composedPayment";
 
 export type PackTemplate = {
   feePayer: string;
@@ -29,7 +38,6 @@ export type PackMessage = {
 export type PackCheck = PackMessage | { ok: false; reason: string };
 
 const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
-const MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
 /**
  * A pack's memo: its id, `:open`, and since December 2026 on devnet a version and a hash (`:open:v22142:cd6d…`). The id's
  * prefix names who sold the pack: `cc-` on Collector Crypt's own site, a partner's own on mainnet (`jupiter-`, `trust-`).
@@ -72,6 +80,37 @@ export function signaturesVerify(bytes: Uint8Array): boolean {
   } catch {
     return false;
   }
+}
+
+/** A Pack's transfer: `transferChecked` of USDC from the Player's own USDC account to a treasury of the vault. */
+async function paidTransfer(
+  data: ReadonlyUint8Array,
+  named: readonly (string | undefined)[],
+  template: PackTemplate,
+  player: string,
+): Promise<{ amount: number; mint: string; destination: string } | { reason: string }> {
+  const no = (reason: string) => ({ reason });
+  if (data.length !== 10 || data[0] !== TRANSFER_CHECKED) return no("the transfer is not a transferChecked");
+  if (data[9] !== USDC_DECIMALS) return no("the transfer does not use six decimals");
+  const raw = new DataView(data.buffer, data.byteOffset, data.byteLength).getBigUint64(1, true);
+  if (raw > BigInt(Number.MAX_SAFE_INTEGER)) return no("the transfer amount is out of range");
+  const amount = Number(raw);
+  if (named.length !== 4 && named.length !== 5) return no("the transfer names the wrong number of accounts");
+  const [source, mint, destination, authority, extra] = named;
+  if (mint !== template.usdcMint) return no("the transfer's mint is not this network's USDC");
+  if (authority !== player || (extra !== undefined && extra !== player)) {
+    return no("the transfer's authority is not the Player");
+  }
+  if (!destination || !template.treasuries.includes(destination)) {
+    return no("the transfer does not pay a known treasury account of the vault");
+  }
+  const [playerUsdc] = await findAssociatedTokenPda({
+    owner: address(player),
+    tokenProgram: TOKEN_PROGRAM_ADDRESS,
+    mint: address(template.usdcMint),
+  });
+  if (source !== playerUsdc) return no("the transfer's source is not the Player's USDC account");
+  return { amount, mint, destination };
 }
 
 export async function checkPackMessage(
@@ -131,28 +170,14 @@ export async function checkPackMessage(
   const memo = MEMO_OPEN.exec(memoText)?.[1];
   if (!memo) return no("the memo is not a pack memo: an id, :open, and at most a version");
 
-  const data = transferIx?.data ?? new Uint8Array();
-  if (data.length !== 10 || data[0] !== TRANSFER_CHECKED) return no("the transfer is not a transferChecked");
-  if (data[9] !== USDC_DECIMALS) return no("the transfer does not use six decimals");
-  const raw = new DataView(data.buffer, data.byteOffset, data.byteLength).getBigUint64(1, true);
-  if (raw > BigInt(Number.MAX_SAFE_INTEGER)) return no("the transfer amount is out of range");
-  const amount = Number(raw);
-  const named = (transferIx?.accountIndices ?? []).map((i) => accounts[i]);
-  if (named.length !== 4 && named.length !== 5) return no("the transfer names the wrong number of accounts");
-  const [source, mint, destination, authority, extra] = named;
-  if (mint !== template.usdcMint) return no("the transfer's mint is not this network's USDC");
-  if (authority !== player || (extra !== undefined && extra !== player)) {
-    return no("the transfer's authority is not the Player");
-  }
-  if (!destination || !template.treasuries.includes(destination)) {
-    return no("the transfer does not pay a known treasury account of the vault");
-  }
-  const [playerUsdc] = await findAssociatedTokenPda({
-    owner: address(player),
-    tokenProgram: TOKEN_PROGRAM_ADDRESS,
-    mint: address(template.usdcMint),
-  });
-  if (source !== playerUsdc) return no("the transfer's source is not the Player's USDC account");
+  const paid = await paidTransfer(
+    transferIx?.data ?? new Uint8Array(),
+    (transferIx?.accountIndices ?? []).map((i) => accounts[i]),
+    template,
+    player,
+  );
+  if ("reason" in paid) return no(paid.reason);
+  const { amount, mint, destination } = paid;
   if (expected.price !== undefined && amount !== expected.price) {
     return no(`the transfer amount ${amount} is not the pack's price ${expected.price}`);
   }
@@ -182,6 +207,85 @@ export async function checkIssuedPack(
   if (checked.memo !== memo) return no("the transaction's memo is not the memo of the answer");
   if (checked.playerSigned) return no("the Player's signature is already present");
   return checked;
+}
+
+export type ComposedCheck =
+  | { ok: true; signature: string; messageHash: string; blockhash: string }
+  | { ok: false; reason: string };
+
+const NOT_THE_PLAYERS = "the Player is not the transaction's only signer and fee payer";
+
+/** The Player's signature on a composed payment whose one signer, paying its fee, is the Player. */
+function composedSignature(
+  bytes: Uint8Array,
+  found: Extract<PaymentIn, { ok: true }>,
+  player: string,
+): { reason: string } | { signature: string; messageHash: string } {
+  if (found.feePayer !== player || found.signers.length !== 1 || found.signers[0] !== player)
+    return { reason: NOT_THE_PLAYERS };
+  // A fee payer the message marks read-only is refused by the chain, and would hold the Purchase until it expired.
+  if (found.transfer.accounts?.[3]?.role !== AccountRole.WRITABLE_SIGNER)
+    return { reason: "the Player does not sign as the fee payer" };
+  const { messageBytes, signatures } = decode(bytes);
+  const signature = signatures[0]?.[1];
+  if (!signature || !verifies(signature, messageBytes, player))
+    return { reason: "the Player's signature is missing or is not a signature of this message" };
+  return {
+    signature: base58.decode(signature),
+    messageHash: createHash("sha256").update(messageBytes).digest("hex"),
+  };
+}
+
+/**
+ * A Pack payment Kasor composed (a swap's instructions around the Pack's payment) against the payment the vault issued
+ * for that Pack. It passes only when the Player alone signed it and it holds the issued memo, as its only memo, and the
+ * issued transfer straight after it, so a transaction that lands pays the vault exactly what the vault's own would have.
+ */
+export function checkComposedPack(bytes: Uint8Array, issued: Uint8Array): ComposedCheck {
+  const refuse = (reason: string): ComposedCheck => ({ ok: false, reason });
+  let wanted: ReturnType<typeof issuedPayment>;
+  try {
+    wanted = issuedPayment(issued);
+  } catch {
+    return refuse("the issued payment could not be read");
+  }
+  const found = paymentIn(bytes);
+  if (!found.ok) return refuse(found.reason);
+  // Said first: another wallet's payment for its own Pack differs in every account, and this is the reason to read.
+  if (found.feePayer !== wanted.player) return refuse(NOT_THE_PLAYERS);
+  if (!sameInstruction(wanted.memo, found.memo, wanted.player))
+    return refuse("the memo is not the memo of the issued payment");
+  if (!sameInstruction(wanted.transfer, found.transfer, wanted.player))
+    return refuse("the transfer is not the transfer of the issued payment");
+  // The vault's own payment expires with its blockhash, and the vault may let go of the Pack then.
+  if (found.blockhash !== wanted.blockhash)
+    return refuse("the payment's blockhash is not the issued payment's");
+  const signed = composedSignature(bytes, found, wanted.player);
+  if ("reason" in signed) return refuse(signed.reason);
+  return { ok: true, ...signed, blockhash: found.blockhash };
+}
+
+/**
+ * A composed Pack payment read with no issued payment to hold it to: what the operator's `adopt` has of a payment that
+ * landed and the record does not know. It is held to the network's USDC, the vault's treasuries and a Pack's memo.
+ */
+export async function checkComposedMessage(bytes: Uint8Array, template: PackTemplate): Promise<PackCheck> {
+  const found = paymentIn(bytes);
+  if (!found.ok) return no(found.reason);
+  const player = found.feePayer;
+  const memo = MEMO_OPEN.exec(Buffer.from(found.memo.data ?? new Uint8Array()).toString("utf8"))?.[1];
+  if (!memo || found.memo.accounts?.length)
+    return no("the memo is not a pack memo: an id, :open, and at most a version");
+  const paid = await paidTransfer(
+    new Uint8Array(found.transfer.data ?? new Uint8Array()),
+    (found.transfer.accounts ?? []).map((a) => a.address),
+    template,
+    player,
+  );
+  if ("reason" in paid) return no(paid.reason);
+  const signed = composedSignature(bytes, found, player);
+  if ("reason" in signed) return no(signed.reason);
+  return { ok: true, memo, ...signed, blockhash: found.blockhash, ...paid, player, playerSigned: true };
 }
 
 export function carriesPackMemo(bytes: Uint8Array): boolean {

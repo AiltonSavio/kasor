@@ -704,7 +704,7 @@ describe("the file", () => {
     db.close();
     expect(() => openPurchaseStore({ file, network: "devnet" })).toThrow(/newer/);
     const fix = new DatabaseSync(file);
-    fix.exec("PRAGMA user_version = 2");
+    fix.exec("PRAGMA user_version = 3");
     fix.close();
     store = openPurchaseStore({ file, network: "devnet" });
   });

@@ -62,6 +62,62 @@ describe("a rip through the server", () => {
     expect(server.calls[1]?.body).toMatchObject({ network: "devnet", signedTransaction: "AAAA" });
   });
 
+  it("pays with a composed transaction: signs what the composer built from the issued payment and names the Purchase", async () => {
+    const server = stubPackServer();
+    const signedBytes: Uint8Array[] = [];
+    const signer = {
+      ...(wallet as object),
+      signTransaction: async (tx: Uint8Array) => {
+        signedBytes.push(tx);
+        return tx;
+      },
+    } as never;
+    const issued: Uint8Array[] = [];
+    const reveal = await ripPack(signer, PACK, () => undefined, {
+      compose: async (bytes) => {
+        issued.push(bytes);
+        return Uint8Array.from([9, 9, 9]);
+      },
+    });
+    expect(reveal).toMatchObject({ card: { address: CARD }, purchaseId: "p".repeat(32) });
+    // "AAAA" is the issued payment the stub server answers with
+    expect(issued.map((b) => Buffer.from(b).toString("base64"))).toEqual(["AAAA"]);
+    expect(signedBytes).toEqual([Uint8Array.from([9, 9, 9])]);
+    expect(server.calls[1]?.body).toEqual({
+      network: "devnet",
+      signedTransaction: Buffer.from([9, 9, 9]).toString("base64"),
+      purchase: "p".repeat(32),
+    });
+  });
+
+  it("when the composed transaction cannot be built, signs nothing, gives the reservation back and says why", async () => {
+    const server = stubPackServer();
+    let asked = 0;
+    const signer = {
+      ...(wallet as object),
+      signTransaction: async (tx: Uint8Array) => {
+        asked++;
+        return tx;
+      },
+    } as never;
+    const why = new Error("Its swap is too large to send with the Pack.");
+    await expect(
+      ripPack(signer, PACK, () => undefined, {
+        compose: async () => {
+          throw why;
+        },
+      }),
+    ).rejects.toBe(why);
+    expect(asked).toBe(0);
+    expect(urls(server)).toEqual(["POST /api/cc/generatePack", "POST /api/purchases/cancel"]);
+  });
+
+  it("names no Purchase on the submit of the vault's own payment", async () => {
+    const server = stubPackServer();
+    await ripPack(wallet, PACK, () => undefined);
+    expect(server.calls[1]?.body).toEqual({ network: "devnet", signedTransaction: "AAAA" });
+  });
+
   it("sends the same browser key with the reservation and with its cancel", async () => {
     const server = stubPackServer();
     const declined = {

@@ -1,21 +1,25 @@
 import { createHash } from "node:crypto";
 import { isAddress } from "@solana/kit";
 import type { Network } from "@/lib/config";
-import { OPEN_WINDOW_MS, type PackStuck, packStuck } from "@/lib/packWait";
+import { OPEN_WINDOW_MS, type PackStuck, packStuck, REFUND_BY_MS } from "@/lib/packWait";
 import { checkDelivery } from "./delivery";
 import { findOrigin, type ProofRpc, proveExpiry, searchOrigin } from "./expiryProof";
 import {
+  checkComposedMessage,
+  checkComposedPack,
   checkIssuedPack,
   checkPackMessage,
   messageHashOf,
   type PackTemplate,
   signaturesVerify,
 } from "./packTx";
+import { type RefundMode, refundNamed, refundProof } from "./refund";
 import {
   type CardInput,
   type FundedBy,
   type Purchase,
   type PurchaseStore,
+  REFUND_ASKED_FOR_MS,
   type Seen,
   UNHEARD_WAIT_MS,
 } from "./store";
@@ -37,10 +41,14 @@ export type PurchaseDeps = {
   forwardOff?: boolean;
   openerOff?: boolean;
   proverOff?: boolean;
+  /** What the refund lane may do; `report` when not given. The operator's command records a refund in every mode. */
+  refunds?: RefundMode;
   cc: {
     generatePack(player: string, packType: string): Promise<CcAnswer>;
     submit(signedTransaction: string): Promise<CcAnswer>;
     openPack(memo: string): Promise<CcAnswer>;
+    /** Collector Crypt's record of one Pack, by its memo: whether and how it was refunded. */
+    packStatus(memo: string): Promise<CcAnswer>;
   };
   chain: {
     blockhashValid(blockhash: string): Promise<{ valid: boolean; slot: number } | undefined>;
@@ -107,6 +115,9 @@ const ORIGIN_TURN_MS = 5000;
 const FRESH_MS = 3 * 60_000;
 const ROWS_A_DAY_ALERT = 10_000;
 const URGENT_AFTER_MS = OPEN_WINDOW_MS - 30 * 60_000;
+/** A stuck Pack is asked about at most this often, and at most this many in one turn. */
+const REFUND_ASK_EVERY_MS = 10 * 60_000;
+const REFUNDS_A_TURN = 3;
 /** What `openPack` answers for a memo it does not have, which is also what it answers for a pack past its two hours. */
 const NO_SUCH_PACK = /no spin transaction found/i;
 /** `openPack`'s 409 when the machine has no Card to cover the Pack: nothing was drawn and the Pack stays unopened. */
@@ -434,35 +445,63 @@ export function createPurchaseService(deps: PurchaseDeps) {
     return { status: 200, body: { transaction, purchase: view(issued, true) } };
   }
 
-  async function submit(input: { signedTransaction: unknown; network: unknown }): Promise<Reply> {
+  /** A Purchase paid by a transaction Kasor composed: its record holds the vault's issued payment under another hash. */
+  const isComposed = (p: Purchase) => {
+    if (!p.unsignedTx || !p.messageHash) return false;
+    return messageHashOf(new Uint8Array(Buffer.from(p.unsignedTx, "base64"))) !== p.messageHash;
+  };
+
+  /**
+   * `purchase` names the reservation a composed payment pays for: a transaction of the Player's own, with a swap in front
+   * of the Pack's payment, whose bytes the server did not issue and so cannot find by their hash.
+   */
+  async function submit(input: {
+    signedTransaction: unknown;
+    network: unknown;
+    purchase?: unknown;
+  }): Promise<Reply> {
     if (input.network !== network) return refuse(400, "WRONG_NETWORK", `This server is on ${network}.`);
     if (typeof input.signedTransaction !== "string")
       return refuse(400, "BAD_REQUEST", "signedTransaction is required.");
     const signed = input.signedTransaction;
+    const unknown = refuse(400, "UNKNOWN_TRANSACTION", "This is not a transaction this server issued.");
+    const notSent = (code: string, purchase: Purchase): Reply =>
+      refuse(409, code, "Kasor did not send this payment.", { retry: false, purchase: view(purchase, true) });
     let bytes: Uint8Array;
     let hash: string;
     try {
       bytes = new Uint8Array(Buffer.from(signed, "base64"));
       hash = messageHashOf(bytes);
     } catch {
-      return refuse(400, "UNKNOWN_TRANSACTION", "This is not a transaction this server issued.");
+      return unknown;
     }
-    const known = store.byMessageHash(hash);
-    if (!known) return refuse(400, "UNKNOWN_TRANSACTION", "This is not a transaction this server issued.");
+    let known = store.byMessageHash(hash);
+    let composed: { signature: string; messageHash: string; blockhash: string } | undefined;
+    if (!known) {
+      const named = typeof input.purchase === "string" ? store.get(input.purchase) : undefined;
+      if (!named?.unsignedTx) return unknown;
+      if (named.payment !== "unsigned") return notSent("ALREADY_SIGNED", named);
+      const checked = checkComposedPack(bytes, new Uint8Array(Buffer.from(named.unsignedTx, "base64")));
+      if (!checked.ok) return notSent("NOT_THIS_PAYMENT", named);
+      known = named;
+      composed = checked;
+    }
     if (known.payment !== "unsigned") return { status: 200, body: { purchase: view(known, true) } };
 
-    const notSent = (code: string, purchase: Purchase): Reply =>
-      refuse(409, code, "Kasor did not send this payment.", { retry: false, purchase: view(purchase, true) });
     if (!signaturesVerify(bytes)) return notSent("BAD_SIGNATURE", known);
-    const valid = known.blockhash
-      ? await chain.blockhashValid(known.blockhash).catch(() => undefined)
-      : undefined;
+    const blockhash = composed?.blockhash ?? known.blockhash;
+    const valid = blockhash ? await chain.blockhashValid(blockhash).catch(() => undefined) : undefined;
     const current = store.get(known.id) ?? known;
     if (current.payment !== "unsigned") return { status: 200, body: { purchase: view(current, true) } };
     if (valid && !valid.valid) return notSent("EXPIRED_BYTES", current);
+    // An expiry proof starts from the slot the blockhash was seen valid at, so a composed payment waits for that reading.
+    if (composed && !valid)
+      return refuse(503, "BLOCKHASH", "The Solana network did not answer. The payment was not sent.", {
+        retry: true,
+      });
 
     const at = now();
-    const refusal = store.acceptRefusal(hash, at);
+    const refusal = composed ? store.composedRefusal(current.id, at) : store.acceptRefusal(hash, at);
     if (refusal) return notSent(refusal, current);
     try {
       deps.journal(
@@ -472,7 +511,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
           network,
           wallet: current.wallet,
           memo: current.memo,
-          signature: current.signature,
+          signature: composed?.signature ?? current.signature,
           signedTx: signed,
         }),
       );
@@ -482,9 +521,11 @@ export function createPurchaseService(deps: PurchaseDeps) {
         retry: true,
       });
     }
-    const accepted = store.accept(hash, signed, true, at);
-    if (accepted.kind === "unknown")
-      return refuse(400, "UNKNOWN_TRANSACTION", "This is not a transaction this server issued.");
+    const accepted =
+      composed && valid
+        ? store.acceptComposed(current.id, signed, { ...composed, hintSlot: valid.slot }, at)
+        : store.accept(hash, signed, true, at);
+    if (accepted.kind === "unknown") return unknown;
     if (accepted.kind === "known") return { status: 200, body: { purchase: view(accepted.purchase, true) } };
     if (accepted.kind === "refused") return notSent(accepted.code, accepted.purchase);
     return { status: 202, body: { purchase: view(accepted.purchase, true) } };
@@ -507,7 +548,11 @@ export function createPurchaseService(deps: PurchaseDeps) {
 
   async function forwardOne(p: Purchase): Promise<void> {
     if (!p.signedTx || !p.signature || p.acceptedAt === null) return;
-    const [answer] = await Promise.allSettled([cc.submit(p.signedTx), chain.send(p.signedTx)]);
+    // The vault's submit endpoint takes only the payment it issued: a composed one reaches the chain through ours alone.
+    const [, answer] = await Promise.allSettled([
+      chain.send(p.signedTx),
+      ...(isComposed(p) ? [] : [cc.submit(p.signedTx)]),
+    ]);
     const at = now();
     const attempts = p.forwardAttempts + 1;
     const scheduled = p.acceptedAt + (FORWARD_AT[attempts] ?? 0);
@@ -516,7 +561,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
     let status: number | undefined;
     let code: string | undefined;
     let named: string | undefined;
-    if (answer.status === "fulfilled") {
+    if (answer?.status === "fulfilled") {
       const body = obj(answer.value.body);
       status = answer.value.status;
       code = str(body?.code);
@@ -863,6 +908,76 @@ export function createPurchaseService(deps: PurchaseDeps) {
     }
   }
 
+  const refundAsked = new Map<string, number>();
+  let refunding = false;
+
+  /**
+   * Asks Collector Crypt whether a Pack that never opened was refunded, and records a refund it names only once the chain
+   * shows the buyer was paid back from Collector Crypt's own account. Anything less records nothing: the operator is told
+   * once, and the refund command stays.
+   */
+  async function tickRefunds(): Promise<void> {
+    if (refunding || deps.refunds === "off") return;
+    refunding = true;
+    try {
+      const at = now();
+      const candidates = store.refundCandidates(at);
+      const ids = new Set(candidates.map((p) => p.id));
+      for (const id of refundAsked.keys()) if (!ids.has(id)) refundAsked.delete(id);
+      const due = candidates
+        .filter((p) => at - (refundAsked.get(p.id) ?? 0) >= REFUND_ASK_EVERY_MS)
+        .sort((a, b) => (refundAsked.get(a.id) ?? 0) - (refundAsked.get(b.id) ?? 0))
+        .slice(0, REFUNDS_A_TURN);
+      for (const p of due) {
+        refundAsked.set(p.id, at);
+        await checkRefund(p);
+      }
+    } finally {
+      refunding = false;
+    }
+  }
+
+  async function checkRefund(p: Purchase): Promise<void> {
+    if (!p.memo || !p.signature || !p.mint || p.amount === null || p.paidSlot === null) return;
+    const answer = await deps.cc.packStatus(p.memo).catch(() => undefined);
+    if (answer?.status !== 200) return;
+    const paid = {
+      wallet: p.wallet,
+      mint: p.mint,
+      amount: p.amount,
+      paidSlot: p.paidSlot,
+      signature: p.signature,
+    };
+    const refund = refundNamed(answer.body, paid);
+    if (!refund) return;
+    const tx = await chain.transaction(refund, "finalized").catch(() => undefined);
+    // not finalized yet, or the node did not answer: ask again later
+    if (!tx) return;
+    const unproven = (why: string) =>
+      store.queueAlertOnce(p.id, "refund-unproven", { signature: p.signature, refund, why }, now());
+    const proof = refundProof(tx, paid, [
+      ...deps.template.treasuries,
+      ...(p.destination ? [p.destination] : []),
+    ]);
+    if (!proof.ok) return void unproven(proof.why);
+    if ((deps.refunds ?? "report") === "report")
+      return void store.queueAlertOnce(p.id, "refund-found", { signature: p.signature, refund }, now());
+    let recorded: ReturnType<typeof store.refundedByVault>;
+    try {
+      recorded = store.refundedByVault(p.id, refund, now());
+    } catch (error) {
+      // the purchase file refused the write: say so now, from memory, as the stored alert may fail the same way
+      deps.alert("refund-unproven", {
+        purchase: p.id,
+        signature: p.signature,
+        refund,
+        why: `the refund could not be written: ${String(error)}`,
+      });
+      return;
+    }
+    if (recorded === "taken") unproven("that transaction is already recorded for another purchase");
+  }
+
   async function tickHousekeeping(): Promise<void> {
     const at = now();
     store.markOverdue(at);
@@ -892,6 +1007,15 @@ export function createPurchaseService(deps: PurchaseDeps) {
         at - p.createdAt > URGENT_AFTER_MS
       ) {
         queueOnce("paid-unopened-urgent", p.id, { signature: p.signature, minutesLeft: 30 });
+      }
+      if (
+        p.payment === "paid" &&
+        p.card === "none" &&
+        at - p.createdAt > REFUND_BY_MS + REFUND_ASKED_FOR_MS &&
+        // the operator already heard about this Pack's refund: one refund alert for each Pack
+        !store.alerted(p.id, ["refund-found", "refund-unproven"])
+      ) {
+        queueOnce("refund-missing", p.id, { signature: p.signature });
       }
       if (p.card === "candidate" && p.candidateAt !== null && at - p.candidateAt > 10 * 60_000) {
         queueOnce("candidate-undelivered", p.id, { signature: p.openSignature });
@@ -950,8 +1074,13 @@ export function createPurchaseService(deps: PurchaseDeps) {
       if (!raw) return no("the chain has no finalized transaction with that signature");
       if (raw.err) return no("that transaction failed: nothing was paid");
       const bytes = new Uint8Array(Buffer.from(raw.transaction, "base64"));
-      const checked = await checkPackMessage(bytes, deps.template);
-      if (!checked.ok) return no(`not a pack payment: ${checked.reason}`);
+      const issuedShape = await checkPackMessage(bytes, deps.template);
+      // A payment Kasor composed is the Player's own transaction, not the vault's: it is read by its own rule.
+      const checked = issuedShape.ok ? issuedShape : await checkComposedMessage(bytes, deps.template);
+      if (!checked.ok) {
+        const vaults = issuedShape.ok ? "" : `${issuedShape.reason}; nor a composed one: `;
+        return no(`not a pack payment: ${vaults}${checked.reason}`);
+      }
       if (checked.signature !== signature || !signaturesVerify(bytes))
         return no("the transaction is not fully signed");
       return finish(() => {
@@ -963,6 +1092,40 @@ export function createPurchaseService(deps: PurchaseDeps) {
             now(),
           );
           return { ok: true, message: `purchase ${known.id} is ${store.get(known.id)?.payment}` };
+        }
+        const reserved = store.byMemo(checked.memo);
+        // A composed payment is held to the one issued for its reservation, as on submit: its own memo and transfer
+        // only say the vault's shape, not the Pack's price.
+        if (
+          reserved &&
+          !issuedShape.ok &&
+          !(
+            reserved.unsignedTx &&
+            checkComposedPack(bytes, new Uint8Array(Buffer.from(reserved.unsignedTx, "base64"))).ok
+          )
+        )
+          return no(`not the payment issued for purchase ${reserved.id}`);
+        if (reserved) {
+          const landed = { seen: "finalized" as const, err: false, contextSlot: raw.slot, slot: raw.slot };
+          const taken =
+            reserved.wallet === checked.player &&
+            store.acceptLanded(
+              reserved.id,
+              raw.transaction,
+              {
+                signature,
+                messageHash: checked.messageHash,
+                blockhash: checked.blockhash,
+                hintSlot: raw.slot,
+              },
+              now(),
+            );
+          if (!taken)
+            return no(
+              `purchase ${reserved.id} already holds this Pack's memo under another payment or wallet`,
+            );
+          store.observe(reserved.id, landed, now());
+          return { ok: true, message: `purchase ${reserved.id} is ${store.get(reserved.id)?.payment}` };
         }
         const adopted = store.adopt(
           {
@@ -1131,6 +1294,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
     tickOrigin,
     tickProof,
     tickHousekeeping,
+    tickRefunds,
     list(wallet: string, before: { deliveredAt: number; id: string } | undefined) {
       const listed = store.listForWallet(wallet, { now: now(), windowMs, limit: 50, before });
       return {

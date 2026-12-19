@@ -337,6 +337,14 @@ describe("the pack routes", () => {
     expect(upstreamCalls).toEqual([]);
   });
 
+  it("hands the service the Purchase a composed payment names, and never sends that payment to the vault", async () => {
+    const { routes, calls, upstreamCalls } = setup();
+    const body = { signedTransaction: "AAAA", network: "devnet", purchase: "p".repeat(32) };
+    expect((await routes.cc("submitTransaction", post(body))).status).toBe(202);
+    expect(calls[0]).toEqual({ method: "submit", args: [body] });
+    expect(upstreamCalls).toEqual([]);
+  });
+
   it("refuses a body over 16 KB and a body that is not JSON", async () => {
     const { routes, calls } = setup();
     expect(

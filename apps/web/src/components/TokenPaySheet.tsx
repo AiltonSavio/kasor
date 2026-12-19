@@ -12,8 +12,10 @@ import {
   quoteInput,
   signedSwapPays,
 } from "@/lib/checkout/inputSwap";
+import { USDC_MINT } from "@/lib/config";
 import { tokenVerdictsRead, UNREADABLE } from "@/lib/data/tokenVerdicts";
 import { formatCents, formatShortfall, formatUsdc } from "@/lib/money";
+import { type Compose, composer, fitPackSwap } from "@/lib/packOneApproval";
 import { fitSeatQuote, seatTransaction } from "@/lib/packSplit/tokenSeat";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import { tokenFigure } from "@/lib/tokenAmount";
@@ -68,6 +70,14 @@ const PHASE_WORDS: Record<Purpose, Record<SwapPhase, string>> = {
     approving: "Approve the swap in your wallet. The seat is the second approval.",
     confirming: "Swapping into USDC. The seat comes next.",
   },
+};
+/** A Pack whose swap and payment share one transaction. */
+const SINGLE_WORDS = {
+  approvals:
+    "One approval, on trial in this browser: the swap and the Pack go together. If either fails, neither happens.",
+  preparing: "Preparing the swap and the Pack.",
+  approving: "Approve in your wallet: the swap and the Pack go together.",
+  confirming: "Swapping and paying for the Pack.",
 };
 const NO_QUOTE = "No swap quote can be read right now. Try again in a moment.";
 /** Why a token cannot pay right now, with what the swap needs of it when the wallet holds too little. */
@@ -471,6 +481,7 @@ function SheetBody({
     case "swapping": {
       const { token, quote, report } = state;
       const swapping = state.step === "swapping";
+      const single = purpose === "pack" && !!state.single;
       return (
         <>
           <div className="tp-spend">
@@ -512,8 +523,10 @@ function SheetBody({
               : state.step === "quote" && state.note
                 ? state.note
                 : swapping
-                  ? PHASE_WORDS[purpose][state.phase]
-                  : WORDS[purpose].approvals}
+                  ? (single ? SINGLE_WORDS : PHASE_WORDS[purpose])[state.phase]
+                  : single
+                    ? SINGLE_WORDS.approvals
+                    : WORDS[purpose].approvals}
           </QuoteNotes>
           <div className="actions tp-actions">
             {payable ? (
@@ -575,7 +588,10 @@ type TokenPayOptions =
       purpose: "pack";
       packCode?: string;
       wallet: AppWallet | undefined;
-      rip: () => Promise<boolean>;
+      /** Given `compose`, the Pack is paid by the one transaction it builds: the swap in front of the Pack's payment. */
+      rip: (compose?: Compose) => Promise<boolean>;
+      /** Offer one approval where the swap fits beside the Pack's payment, in a checkout only. */
+      oneApproval?: boolean;
       swaps?: boolean;
       /**
        * A checkout's own guards: `check` throws unless the Pack is still the one pressed, at its price, and answers
@@ -699,8 +715,14 @@ export function useTokenPay(options: TokenPayOptions) {
                     { quote: (maxAccounts) => quoteSwap({ ...input, maxAccounts }) },
                   )
               : quoteSwap;
-        const quote = await quoteFor(quoteInput(state.report, token));
-        dispatch({ type: "quoted", mint, quote });
+        const input = quoteInput(state.report, token);
+        // One approval belongs to a checkout's Pack: the press checks it again as it checks the swap.
+        if (options.purpose === "pack" && options.oneApproval && options.checkout && wallet) {
+          const pack = { player: address(wallet.address), mint: USDC_MINT, price: BigInt(state.report.due) };
+          const fit = await fitPackSwap(pack, (maxAccounts) => quoteSwap({ ...input, maxAccounts }));
+          return dispatch({ type: "quoted", mint, ...fit });
+        }
+        dispatch({ type: "quoted", mint, quote: await quoteFor(input) });
       } catch (e) {
         dispatch({ type: "refused", mint, ...refusalOf(e) });
       }
@@ -761,7 +783,16 @@ export function useTokenPay(options: TokenPayOptions) {
           report: read ?? state.report,
           token: prepared.token,
           quote: prepared.quote,
+          single: prepared.single,
         });
+      if (prepared.step === "single") {
+        if (options.purpose !== "pack") return;
+        // The sheet leaves and the page pays, as for a Pack paid with USDC: the Pack is reserved, the transaction is
+        // built around its payment and the wallet is asked once. Only the page knows how the payment ended.
+        setOpen(false);
+        await options.rip(composer(prepared.quote, address(wallet.address)));
+        return;
+      }
       swap = prepared.swap;
     } catch (e) {
       if (opened.selection.signal.aborted) return;

@@ -20,6 +20,7 @@ import { mintIdentityRead } from "../../src/lib/data/tokenPacks";
 import { tokenVerdictsRead } from "../../src/lib/data/tokenVerdicts";
 import { holderKey } from "../../src/lib/holderKey";
 import { formatUsdc } from "../../src/lib/money";
+import { composer, fitPackSwap } from "../../src/lib/packOneApproval";
 import { packTerms } from "../../src/lib/ripAgain";
 import { DECLINED } from "../../src/lib/rpcRetry";
 import { parseSaleQuote, SaleSwapUnfit } from "../../src/lib/saleSwap";
@@ -27,6 +28,7 @@ import { INITIAL_SHEET, PRICE_MOVED, type SheetState, sheetReduce } from "../../
 import { quoteSwap } from "../../src/lib/tokenSwap";
 import { saleIssuer } from "../../src/server/checkout/saleIssue";
 import type { VerdictsReport } from "../../src/server/tokenVerdicts";
+import { type Held, type heldCards as HeldCardsOf, heldCards, sellingHeld } from "./heldCard";
 import { type PathReport, runPath, type StepState, Stopped, wordsOf } from "./report";
 import { rpcCall, type Site } from "./site";
 import { type Simulated, watchWallet } from "./watchWallet";
@@ -35,7 +37,8 @@ export type PayCase = { kind: "pay"; with: "usdc" | "token"; mint: string; price
 export type SellCase = { kind: "sell"; for: "usdc" | "token"; mint: string; wallet?: string; card?: string };
 export type SheetCase = { kind: "sheet"; mint: string; price: number; wallet: string };
 export type Case = PayCase | SellCase | SheetCase;
-export type Options = { waitMs: number; presses: number };
+/** `oneApproval`: the page as it is where one approval is switched on, the swap inside the Pack's payment. */
+export type Options = { waitMs: number; presses: number; oneApproval?: boolean };
 
 export const titleOf = (c: Case) =>
   c.kind === "sheet"
@@ -45,6 +48,7 @@ export const titleOf = (c: Case) =>
       : `Sell a Card for ${c.for === "usdc" ? "USDC" : `the token ${short(c.mint)}`}`;
 
 type Say = (state: StepState, what: string, words: string) => void;
+type HeldCards = ReturnType<typeof HeldCardsOf>;
 const USDC = NETWORKS[NETWORK].usdcMint;
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 function short(a: string) {
@@ -238,8 +242,13 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
       const listed = sheet.report;
       sheet = sheetReduce(sheet, { type: "pick", mint: token.mint });
       try {
-        const quote = await quoteSwap(quoteInput(listed, token));
-        sheet = sheetReduce(sheet, { type: "quoted", mint: token.mint, quote });
+        const input = quoteInput(listed, token);
+        const fit = options.oneApproval
+          ? await fitPackSwap({ player: wallet.address, mint: address(USDC), price: due }, (maxAccounts) =>
+              quoteSwap({ ...input, maxAccounts }),
+            )
+          : { quote: await quoteSwap(input), single: undefined };
+        sheet = sheetReduce(sheet, { type: "quoted", mint: token.mint, ...fit });
       } catch (error) {
         throw new Stopped("the quote the sheet shows", wordsOf(error));
       }
@@ -248,7 +257,7 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
       say(
         "pass",
         "the quote the sheet shows",
-        `spends at most ${units(first.spendMax, token.decimals)} ${token.symbol}, pays at least ${formatUsdc(first.receiveMin)}, moves the price ${(first.impact * 100).toFixed(2)}%`,
+        `spends at most ${units(first.spendMax, token.decimals)} ${token.symbol}, pays at least ${formatUsdc(first.receiveMin)}, moves the price ${(first.impact * 100).toFixed(2)}%${options.oneApproval ? (sheet.single ? ", one approval" : ", two approvals: the swap does not fit beside the Pack's payment") : ""}`,
       );
       if (!ports.swapsLive)
         throw new Stopped("pressing the swap button", "Swaps do not run on this network.", "skip");
@@ -282,6 +291,7 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
             report: read ?? onSheet.report,
             token: pressed.token,
             quote: pressed.quote,
+            single: pressed.single,
           });
           if (next.step !== "quote") throw new Stopped(after, `The sheet shows "${next.step}".`);
           onSheet = next;
@@ -290,6 +300,40 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
           continue;
         }
         moved = false;
+        if (pressed.step === "single") {
+          // The page reserves the Pack, builds the swap around its payment and asks the wallet once; the watch-only
+          // wallet runs that one transaction on the chain and declines, and the page gives the Pack back.
+          await view.shelf.pay(composer(pressed.quote, wallet.address));
+          const asked = wallet.asked();
+          const [paid] = asked;
+          if (asked.length !== 1 || !paid)
+            throw new Stopped(after, `The wallet was asked ${asked.length} times, not once.`);
+          if (paid.error && !refused) {
+            refused = true;
+            say(
+              "skip",
+              after,
+              `the payment was refused on the chain, so it is pressed again: ${failure(paid)}`,
+            );
+            continue;
+          }
+          reached++;
+          if (paid.error) throw new Stopped(after, `The payment fails on the chain: ${failure(paid)}`);
+          if (paid.signers !== 1 || paid.feePayer !== c.wallet)
+            throw new Stopped(after, "The payment is not signed by the wallet alone.");
+          const kept = paid.change[USDC] ?? 0n;
+          if (kept < 0n)
+            throw new Stopped(
+              after,
+              `The payment would spend ${formatUsdc(-kept)} of the wallet's own USDC.`,
+            );
+          say(
+            "pass",
+            after,
+            `the wallet is asked once, for the swap and the Pack together: ${units(-(paid.change[c.mint] ?? 0n), token.decimals)} ${token.symbol} for the ${formatUsdc(due)} Pack, ${formatUsdc(kept)} left over as USDC (run on the chain unsigned, ${paid.bytes} bytes, ${paid.units} units)`,
+          );
+          continue;
+        }
         const least = pressed.swap.receiveMin ?? 0n;
         const run = await wallet.simulate(pressed.swap.transaction);
         wallet.asked();
@@ -321,6 +365,7 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
         );
       }
 
+      if (sheet.single) return;
       // The Pack is paid for once the swap lands. Nothing landed, so the page is told the balance the swap would leave.
       afterSwap = view.balance + (swapped?.change[USDC] ?? 0n);
       view = await page_();
@@ -394,7 +439,7 @@ const priceIn = (code: string) => Number(/_(\d+)$/.exec(code)?.[1] ?? Number.MAX
  * A Card its winner still holds and Collector Crypt quotes, of an ordinary price, from the newest pulls of Collector
  * Crypt's machines, those priced nearest $25 first. (Kasor's own Packs have too few Cards still held to look there.)
  */
-export async function findCard(site: Site): Promise<{ card: string; wallet: string }> {
+export async function findCard(site: Site, moved: ReadonlySet<string> = new Set()): Promise<Held> {
   const until = Date.now() + 20_000;
   const machines = await ask(`${CC_API}/api/machines`);
   const listed = (machines.body.machines ?? machines.body.data ?? []) as { code?: string }[];
@@ -420,7 +465,10 @@ export async function findCard(site: Site): Promise<{ card: string; wallet: stri
       const card = pulled[i] as string;
       const holder = asset?.ownership?.owner;
       // A Card that has left its winner mostly sits with a marketplace, which Collector Crypt does not quote.
-      if (!holder || holder !== pulls[i]?.winner || asset?.interface !== "MplCoreAsset") continue;
+      if (moved.has(card) || !holder || holder !== pulls[i]?.winner || asset?.interface !== "MplCoreAsset")
+        continue;
+      // The search index can lag a sale: the chain itself says who holds the Card now.
+      if (!(await holdsOnChain(site, { card, wallet: holder }))) continue;
       const quote = await buybackQuote(holder, card);
       if (quote.status !== 200) continue;
       try {
@@ -440,86 +488,121 @@ export async function findCard(site: Site): Promise<{ card: string; wallet: stri
   );
 }
 
-/** A held Card sold for USDC, or for a token in the same transaction, as the checkout server issues the sale. */
-export function sellPath(site: Site, c: SellCase, held: () => Promise<{ card: string; wallet: string }>) {
-  const mint = c.for === "usdc" ? USDC : c.mint;
-  return runPath(titleOf(c), async (say) => {
-    const { card, wallet: seller } = c.card && c.wallet ? { card: c.card, wallet: c.wallet } : await held();
-    const data = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const price = await data.fetchQuery(buybackRead(card));
-    if (!price?.available)
-      throw new Stopped("the Card's Buyback Price", "Collector Crypt offers none now.", "skip");
-    if (price.paused) throw new Stopped("the Card's Buyback Price", "Selling is paused for this price.");
-    say(
-      "pass",
-      "the Card's Buyback Price",
-      `${formatUsdc(price.price)} for ${short(card)}, held by ${short(seller)}`,
-    );
-    if (c.for === "token") {
-      const route = await data.fetchQuery(saleRouteRead(mint, price.price));
-      if (!route)
-        throw new Stopped(
-          "Sell for the token is offered",
-          "No swap into this token is available right now. You keep the USDC.",
-        );
-      say("pass", "Sell for the token is offered", "a swap route takes the sale's USDC");
-    }
-    say(
-      "skip",
-      "the checkout's own sale route",
-      "it answers only the device that bought the Card, so the sale is built here with the server's own builder",
-    );
-    const issue = saleIssuer({
-      network: NETWORK,
-      // Browsers are not served the fee read; the sale is run on the chain below either way.
-      rpc: async <T>(method: string, params: unknown[]) =>
-        (method === "getFeeForMessage" ? { value: 5000 } : await rpcCall<T>(site.base, method, params)) as T,
-      buybackQuote,
-      saleTable: process.env.SALE_LOOKUP_TABLE,
-      log: () => {},
-    });
-    let issued: Awaited<ReturnType<typeof issue>>;
-    try {
-      issued = await issue({ wallet: seller, card, mint });
-    } catch (error) {
-      if (error instanceof SaleSwapUnfit && c.for === "token" && !process.env.SALE_LOOKUP_TABLE)
-        throw new Stopped(
-          "the sale and its swap as one transaction",
-          `${error.message} Without Kasor's sale table (SALE_LOOKUP_TABLE) it takes two approvals: the sale, then the swap.`,
+/** Whether `wallet` holds the Core Card now, read from the Card's own account: its owner follows its one-byte key. */
+export async function holdsOnChain(site: Site, { card, wallet }: Held): Promise<boolean> {
+  const account = await rpcCall<{ value: { data: [string, string] } | null }>(site.base, "getAccountInfo", [
+    card,
+    { encoding: "base64", commitment: "confirmed" },
+  ]);
+  if (!account.value) return false;
+  const data = Buffer.from(account.value.data[0], "base64");
+  return data.length >= 33 && getAddressDecoder().decode(data.subarray(1, 33)) === wallet;
+}
+
+/**
+ * A held Card sold for USDC, or for a token in the same transaction, as the checkout server issues the sale. The
+ * Card is someone else's: one that moves during the check is set aside and another is sold (`heldCard.ts`).
+ */
+export function sellPath(site: Site, c: SellCase, cards: HeldCards) {
+  return runPath(titleOf(c), (say) =>
+    sellingHeld(
+      c.card && c.wallet ? fixedCard({ card: c.card, wallet: c.wallet }) : cards,
+      (held) => holdsOnChain(site, held),
+      (held) => sellHeld(site, c, held, say),
+      (held) =>
+        say(
           "skip",
-        );
-      throw new Stopped("the sale as the server issues it", wordsOf(error));
-    }
-    const wallet = watchWallet(site.base, seller, { mints: [...new Set([USDC, mint])], accounts: [card] });
-    const run = await wallet.simulate(issued.transaction);
-    if (run.error) throw new Stopped("the sale on the chain", `It fails: ${failure(run)}`);
-    const owner = run.after[card] && getAddressDecoder().decode(run.after[card].data.subarray(1, 33));
-    if (!owner || owner === address(seller))
-      throw new Stopped("the sale on the chain", "The Card stays in the wallet.");
-    const usdc = run.change[USDC] ?? 0n;
-    if (c.for === "usdc") {
-      if (usdc !== issued.sale)
-        throw new Stopped(
-          "the sale on the chain",
-          `It pays ${formatUsdc(usdc)}, not the quoted ${formatUsdc(issued.sale)}.`,
-        );
-      say(
-        "pass",
-        "the sale on the chain",
-        `the Card leaves and ${formatUsdc(usdc)} arrives (run unsigned: ${run.units} units)`,
-      );
-      return;
-    }
-    const received = run.change[mint] ?? 0n;
-    if (usdc !== 0n || received < issued.minOut)
+          "the Card to sell",
+          `${short(held.card)} is no longer with ${short(held.wallet)}, so it is set aside`,
+        ),
+    ),
+  );
+}
+
+/** A Card named in the cases file: set aside once it has moved, with nothing to take its place. */
+const fixedCard = (held: Held) =>
+  heldCards(async (moved) => {
+    if (moved.has(held.card))
+      throw new Stopped("a Card to sell", `${short(held.card)} has left ${short(held.wallet)}.`, "skip");
+    return held;
+  });
+
+async function sellHeld(site: Site, c: SellCase, { card, wallet: seller }: Held, say: Say) {
+  const mint = c.for === "usdc" ? USDC : c.mint;
+  const data = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const price = await data.fetchQuery(buybackRead(card));
+  if (!price?.available)
+    throw new Stopped("the Card's Buyback Price", "Collector Crypt offers none now.", "skip");
+  if (price.paused) throw new Stopped("the Card's Buyback Price", "Selling is paused for this price.");
+  say(
+    "pass",
+    "the Card's Buyback Price",
+    `${formatUsdc(price.price)} for ${short(card)}, held by ${short(seller)}`,
+  );
+  if (c.for === "token") {
+    const route = await data.fetchQuery(saleRouteRead(mint, price.price));
+    if (!route)
       throw new Stopped(
-        "the sale and its swap on the chain",
-        `USDC changes by ${usdc} and the token by ${received}, under the quote's least ${issued.minOut}.`,
+        "Sell for the token is offered",
+        "No swap into this token is available right now. You keep the USDC.",
+      );
+    say("pass", "Sell for the token is offered", "a swap route takes the sale's USDC");
+  }
+  say(
+    "skip",
+    "the checkout's own sale route",
+    "it answers only the device that bought the Card, so the sale is built here with the server's own builder",
+  );
+  const issue = saleIssuer({
+    network: NETWORK,
+    // Browsers are not served the fee read; the sale is run on the chain below either way.
+    rpc: async <T>(method: string, params: unknown[]) =>
+      (method === "getFeeForMessage" ? { value: 5000 } : await rpcCall<T>(site.base, method, params)) as T,
+    buybackQuote,
+    saleTable: process.env.SALE_LOOKUP_TABLE,
+    log: () => {},
+  });
+  let issued: Awaited<ReturnType<typeof issue>>;
+  try {
+    issued = await issue({ wallet: seller, card, mint });
+  } catch (error) {
+    if (error instanceof SaleSwapUnfit && c.for === "token" && !process.env.SALE_LOOKUP_TABLE)
+      throw new Stopped(
+        "the sale and its swap as one transaction",
+        `${error.message} Without Kasor's sale table (SALE_LOOKUP_TABLE) it takes two approvals: the sale, then the swap.`,
+        "skip",
+      );
+    throw new Stopped("the sale as the server issues it", wordsOf(error));
+  }
+  const wallet = watchWallet(site.base, seller, { mints: [...new Set([USDC, mint])], accounts: [card] });
+  const run = await wallet.simulate(issued.transaction);
+  if (run.error) throw new Stopped("the sale on the chain", `It fails: ${failure(run)}`);
+  const owner = run.after[card] && getAddressDecoder().decode(run.after[card].data.subarray(1, 33));
+  if (!owner || owner === address(seller))
+    throw new Stopped("the sale on the chain", "The Card stays in the wallet.");
+  const usdc = run.change[USDC] ?? 0n;
+  if (c.for === "usdc") {
+    if (usdc !== issued.sale)
+      throw new Stopped(
+        "the sale on the chain",
+        `It pays ${formatUsdc(usdc)}, not the quoted ${formatUsdc(issued.sale)}.`,
       );
     say(
       "pass",
-      "the sale and its swap on the chain",
-      `one approval: the Card leaves, all ${formatUsdc(issued.sale)} is swapped and ${received} token units arrive, at least the quoted ${issued.minOut} (run unsigned: ${run.units} units)`,
+      "the sale on the chain",
+      `the Card leaves and ${formatUsdc(usdc)} arrives (run unsigned: ${run.units} units)`,
     );
-  });
+    return;
+  }
+  const received = run.change[mint] ?? 0n;
+  if (usdc !== 0n || received < issued.minOut)
+    throw new Stopped(
+      "the sale and its swap on the chain",
+      `USDC changes by ${usdc} and the token by ${received}, under the quote's least ${issued.minOut}.`,
+    );
+  say(
+    "pass",
+    "the sale and its swap on the chain",
+    `one approval: the Card leaves, all ${formatUsdc(issued.sale)} is swapped and ${received} token units arrive, at least the quoted ${issued.minOut} (run unsigned: ${run.units} units)`,
+  );
 }

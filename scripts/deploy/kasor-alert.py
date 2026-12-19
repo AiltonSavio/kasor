@@ -29,6 +29,23 @@ WATCHED = {
         "a paid Pack with no Card and no refund on record was written off: its wallet may pay for that Pack again.",
         ("purchase", "wallet", "signature", "by"),
     ),
+    "purchase-alert:refund-unproven": (
+        "kasor-{site}.service",
+        "Collector Crypt says a Pack that never opened was refunded, but the chain does not prove it. Nothing was "
+        "recorded: check the refund and record it with the refund command.",
+        ("purchase", "signature", "refund", "why"),
+    ),
+    "purchase-alert:refund-found": (
+        "kasor-{site}.service",
+        "Collector Crypt refunded a Pack that never opened, and the chain shows the buyer was paid back. Kasor did "
+        "not record it (report only): check the refund and record it with the refund command.",
+        ("purchase", "signature", "refund"),
+    ),
+    "purchase-alert:refund-missing": (
+        "kasor-{site}.service",
+        "a Pack that never opened has no refund on record a day after it was due. Check it with Collector Crypt.",
+        ("purchase", "signature"),
+    ),
     "purchase-check-failed": (
         "kasor-purchase-check-{site}.service",
         "the check of a purchase after a deploy failed. Nothing was rolled back: the site is as deployed.",

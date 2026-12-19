@@ -6,13 +6,14 @@
 //
 //   pnpm --filter @kasor/web purchase-check [--site kasor.app | beta | http://localhost:3111] [--cases <file>]
 //     [--only <words in a path's title>] [--wait <seconds between quote and press, default 2>] [--presses <n, default 2>]
-//     [--network devnet|mainnet] [--journal]
+//     [--network devnet|mainnet] [--journal] [--one-approval]
 //
 // Exit 0: every path passed. 1: a step failed. 2: the check could not run.
 // The site's README section "Purchase check" has the rest.
 import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import { resolve } from "node:path";
+import { heldCards } from "./purchase-check/heldCard";
 import { alertLine, failed, type PathReport, printed } from "./purchase-check/report";
 import { networkOf, openSite } from "./purchase-check/site";
 
@@ -53,18 +54,19 @@ async function main(): Promise<number> {
   const all = ((JSON.parse(readFileSync(file, "utf8")) as Record<string, Case[]>)[network] ?? []).filter(
     (c) => !only || titleOf(c).toLowerCase().includes(only),
   );
-  const options = { waitMs: Number(flag("wait") ?? 2) * 1000, presses: Number(flag("presses") ?? 2) };
+  const options = {
+    waitMs: Number(flag("wait") ?? 2) * 1000,
+    presses: Number(flag("presses") ?? 2),
+    oneApproval: process.argv.includes("--one-approval"),
+  };
 
   console.log(`Purchase check of ${base} (${network}), ${all.length} paths from ${file}\n`);
-  let card: ReturnType<typeof findCard> | undefined;
-  const held = () => {
-    card ??= findCard(site);
-    return card;
-  };
+  // Found once and shared by the sale paths; a Card that moves during the run is replaced past it.
+  const cards = heldCards((moved) => findCard(site, moved));
   const reports: PathReport[] = [];
   for (const c of all) {
     if (c.kind === "sheet") reports.push(await sheetPath(c));
-    else reports.push(await (c.kind === "pay" ? payPath(site, c, options) : sellPath(site, c, held)));
+    else reports.push(await (c.kind === "pay" ? payPath(site, c, options) : sellPath(site, c, cards)));
   }
   if (process.env.PURCHASE_CHECK_FORCE_FAIL === "1")
     reports.push({

@@ -5,6 +5,7 @@ import { CHANGED, checkPayment, destinationOf } from "../checkout/payment";
 import type { PublicSessionView } from "../checkout/session";
 import { NETWORKS } from "../config";
 import { PackStillOpening, type Ripped, type RipStage } from "../flow";
+import type { Compose } from "../packOneApproval";
 import type { Pack } from "../packs";
 import { ripAction, shortHint } from "../ripAction";
 import { packTerms } from "../ripAgain";
@@ -37,7 +38,14 @@ export type ShelfPorts = {
   drop: () => void;
   resume: (id: string, card: string) => void;
   begin: (pack: Pack, session: PublicSessionView, stage?: Stage) => Tear;
-  rip: (pack: Pack, session: PublicSessionView, tear: Tear, check: () => Promise<void>) => Promise<Ripped>;
+  /** Given `compose`, the Pack is paid by the one transaction it builds: a swap in front of the Pack's payment. */
+  rip: (
+    pack: Pack,
+    session: PublicSessionView,
+    tear: Tear,
+    check: () => Promise<void>,
+    compose?: Compose,
+  ) => Promise<Ripped>;
   save: (reveal: Ripped, wallet: string) => void;
   price: (address: string) => Promise<BulkBuyback | null | undefined>;
 };
@@ -177,7 +185,8 @@ export function checkoutShelf(
       if (active()) io.resumeAt(fresh.session.id);
       return fresh.session;
     }
-    async function prepare(cost: bigint, kind: "payment" | "input") {
+    /** `swapped`: the payment carries its own swap, so the wallet's USDC is short of the Pack by design. */
+    async function prepare(cost: bigint, kind: "payment" | "input", swapped = false) {
       io.requireWallet();
       if (!f.wallet || !pack || mismatch) throw new Error(NOT_OFFERED);
       const wallet = f.wallet;
@@ -210,16 +219,25 @@ export function checkoutShelf(
       io.requireWallet();
       if (kind === "input" && !swapsLive) throw new Error(CHANGED);
       const order = { session: s, cost, offer: pack, mint, swaps: swapsLive, wallet };
-      checkPayment(order, kind === "payment" ? fresh : { ...fresh, balance: undefined });
-      return { s, balance: fresh.balance, check: async () => checkPayment(order, await live()) };
+      const held = kind === "payment" && !swapped;
+      checkPayment(order, held ? fresh : { ...fresh, balance: undefined });
+      return {
+        s,
+        balance: fresh.balance,
+        check: async () => {
+          const now = await live();
+          checkPayment(order, swapped ? { ...now, balance: undefined } : now);
+        },
+      };
     }
-    async function pay(input = false) {
+    /** `compose`: pay with the one transaction it builds, a swap in front of the Pack's payment. */
+    async function pay(input = false, compose?: Compose) {
       if (wait || refused || waitTimedOut) return false;
       if (!active() || id !== cache.id() || !pack || !f.wallet || state().busy || ripping) return false;
       change({ busy: "checking", notice: undefined });
       const due = packTerms(pack).price;
       try {
-        const { s, balance, check } = await prepare(due, input ? "input" : "payment");
+        const { s, balance, check } = await prepare(due, input ? "input" : "payment", !!compose);
         if (!active()) return false;
         if (input) {
           io.show(due, balance >= due);
@@ -240,6 +258,7 @@ export function checkoutShelf(
               },
             },
             check,
+            compose,
           );
           io.save(reveal, s.wallet);
           tear.deliver(reveal);
@@ -408,7 +427,7 @@ export function checkoutShelf(
       mint,
       sync,
       rip: () => rip(),
-      pay: () => pay(),
+      pay: (compose?: Compose) => pay(false, compose),
       notice:
         problem ??
         (stuck && (stillOpening || waitTimedOut)
