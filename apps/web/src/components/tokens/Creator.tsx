@@ -23,17 +23,16 @@ import { formatCents, formatShareDollars } from "@/lib/money";
 import { accentFor } from "@/lib/packs";
 import { CREATOR_PAGES } from "@/lib/routes";
 import { tokenSeal } from "@/lib/tokenMedallion";
-import { type Draft, type Owned, pagePacks, type Unpayable } from "@/lib/tokenPack/community";
+import { type Draft, type Owned, pagePacks } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
-import { unpayableWords } from "@/lib/tokenPack/unpayable";
 import { Button } from "../Button";
 import { CopyButton } from "../developers/CopyButton";
-import { InPlace } from "../InPlace";
 import { PackArt } from "../PackArt";
 import { Skeleton, SkLine } from "../Skeletons";
 import { ToastOf, useToast } from "../Toasts";
 import { useWallet } from "../WalletContext";
 import { TokenMark } from "./CreatorEntryView";
+import { UnpayableBadge } from "./UnpayableBadge";
 
 export function useCreator() {
   const { wallet, openConnect } = useWallet();
@@ -376,7 +375,7 @@ function TokenCard({
   const pack = packs && draft && pagePacks(packs, draft)[0];
   const seal = tokenSeal(data, draft);
   return (
-    <li className="token-card" data-live={live}>
+    <li className="token-card" data-live={live} data-unpayable={(live && !!unpayable) || undefined}>
       <div className="token-card-info">
         <div className="token-card-head">
           <TokenMark token={{ ...data, name: label }} />
@@ -415,7 +414,7 @@ function TokenCard({
       >
         {pack && <PackArt pack={pack} accent={accentFor(pack.price)} {...seal} />}
       </div>
-      {live && unpayable && <UnpayableNote token={label} unpayable={unpayable} />}
+      {live && unpayable && <UnpayableBadge token={label} unpayable={unpayable} />}
       <div className="page-actions">
         {live && <CopyButton text={origin + href} label="Copy link" />}
         <Button size="compact" disabled={busy || (!owned && !live)} onClick={() => act(page, false)}>
@@ -434,17 +433,6 @@ function TokenCard({
 /** How a token is named on the owner's screens: its name, else its symbol, else its shortened mint. */
 const tokenLabel = (mint: string, token?: { name?: string; symbol?: string }) =>
   token?.name || token?.symbol || shortAddress(mint);
-
-/** The owner's line while their published token cannot pay for its cheapest Pack. */
-function UnpayableNote({ token, unpayable }: { token: string; unpayable: Unpayable }) {
-  return (
-    <div className="token-unpayable">
-      <InPlace because="state" kind="warning">
-        {unpayableWords(token, unpayable)}
-      </InPlace>
-    </div>
-  );
-}
 
 function Share({ mint }: { mint: string }) {
   const href = window.location.origin + mintPath(mint);
@@ -519,7 +507,7 @@ export function Creator({
         {children}
         {saved?.live && (
           <>
-            {unpayable && <UnpayableNote token={tokenLabel(draft.mint, token)} unpayable={unpayable} />}
+            {unpayable && <UnpayableBadge token={tokenLabel(draft.mint, token)} unpayable={unpayable} />}
             <Share mint={draft.mint} />
             <Button size="small" disabled={busy || !approved} onClick={() => save("unpublish")}>
               Unpublish · reset to automatic

@@ -232,9 +232,12 @@ it("tells the owner in the editor since when their published token cannot pay, a
         />,
       ),
     );
-    const note = host.querySelector('.in-place[data-because="state"]')?.textContent ?? "";
-    if (live) expect(note).toMatch(/^Holders can't pay for the \$25 Pack with Frogs since Dec 18, /);
-    else expect(note).toBe("");
+    const badge = host.querySelector(".unpayable-badge")?.textContent ?? "";
+    if (live)
+      expect(badge).toMatch(
+        /^Can't pay with FrogsHolders can't pay for the \$25 Pack with Frogs since Dec 18, /,
+      );
+    else expect(badge).toBe("");
     await act(async () => root.unmount());
   }
 });

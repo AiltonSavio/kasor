@@ -23,7 +23,7 @@ it("says since when holders can't pay with the token, the cheapest Pack's price 
   );
 });
 
-it("shows the owner's line only on a published token that cannot pay", () => {
+it("badges the Pack of a published token that cannot pay, greys it, and keeps why behind the badge's info", () => {
   const client = newDataClient();
   const live = (unpayable?: object) => ({
     id: "a",
@@ -35,14 +35,18 @@ it("shows the owner's line only on a published token that cannot pay", () => {
   });
   const show = () => renderToStaticMarkup(withData(<MyPages open={() => {}} />, client));
   client.setQueryData(publishedListKey("ben"), { pages: [live()] });
-  expect(show()).not.toContain("can't pay");
+  expect(show()).not.toContain("can&#x27;t pay");
+  expect(show()).not.toContain("data-unpayable");
   const unpayable = { since: Date.UTC(2026, 11, 18, 19, 7), price: 25, reason: "No swap route to USDC now." };
   client.setQueryData(publishedListKey("ben"), { pages: [live(unpayable)] });
-  expect(show()).toMatch(
-    /data-kind="warning"[^>]*>.*Holders can&#x27;t pay for the \$25 Pack with [^<]+ since Dec 18/,
+  const html = show();
+  expect(html).toMatch(/<li class="token-card" data-live="true" data-unpayable="true">/);
+  expect(html).toMatch(
+    /class="unpayable-badge">.*Can&#x27;t pay with mint…mint<.*aria-label="More about why holders can&#x27;t pay with mint…mint".*Holders can&#x27;t pay for the \$25 Pack with mint…mint since Dec 18, \d\d:\d\d\. No swap route to USDC now\./,
   );
+  expect(html.indexOf("unpayable-badge")).toBeLessThan(html.indexOf("page-actions"));
   client.setQueryData(pageListKey("ben"), { pages: [{ ...live(), stats: undefined }] });
-  expect(show()).toContain("Holders can&#x27;t pay for the $25 Pack");
+  expect(show()).toContain("Can&#x27;t pay with mint…mint");
 });
 
 it("shows the published link, edit for both and publish only for a draft", () => {

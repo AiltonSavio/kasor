@@ -488,10 +488,9 @@ An error stays until it is dismissed, a warning eight seconds, a plain toast thr
 they are held. The same message twice shows once, at most three are on screen, and a plain toast never pushes
 out an error. The rules are in `src/lib/toasts.ts`, the component in `src/components/Toasts.tsx`.
 
-Four problems are states of the screen and stay in the page, in one shared look, as
-`<InPlace because="field | screen | disabled | state">`: the words beside a field about that field, a screen or sheet
-whose whole content is the problem and its way out, why a button cannot be pressed, and a standing fact about the
-thing shown (an owner's token that cannot pay now).
+Three problems are states of the screen and stay in the page, in one shared look, as
+`<InPlace because="field | screen | disabled">`: the words beside a field about that field, a screen or sheet
+whose whole content is the problem and its way out, and why a button cannot be pressed.
 
 A checkout's notice goes through `<CheckoutNotice notice={...} />`: `noticeKind` (`src/lib/checkoutRun/noticeKind.ts`)
 sorts its words into an error toast (a refusal or a failure, and any words nobody listed), a warning toast (a
@@ -1004,7 +1003,8 @@ sale; once none of that choice is on sale it sells every Pack on sale, on its sh
 On mainnet the origin checks every published page's token every ten minutes against the cheapest Pack the page sells
 (`pagePacks` of the Packs on sale), with the buyer's own check of its market (`verdictFor`) and the swap rules a buyer's
 swap is held to (`tokenPayability`, `src/server/tokenPack/payable.ts`). While no swap sells
-that price of the token for USDC, the owner's card on Your communities and the editor say so, with since when; the
+that price of the token for USDC, the owner's card on Your communities greys its Pack under a "Can't pay with <token>"
+badge, and the editor shows the badge; its info says since when and why. The
 first time is kept in `<CHECKOUT_DB_FILE>.pages.payable.json` across restarts, and the change logs `token-unpayable`
 for the operator's alert. A busy swap service or an unread price changes nothing. Fixture: `/dev/screens/your-pages-unpayable`.
 Only one publication per mint is live. Reset restores automatic defaults and preserves the draft and reports. Copy link opens
