@@ -183,7 +183,7 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "the lightbox's icon-only close cross",
   },
-  "components/TokenPaySheet.tsx tp-row": {
+  "components/tokenPay/TokenList.tsx tp-row": {
     count: 1,
     reason: "a token choice drawn as a list row with its value and verdict",
   },
