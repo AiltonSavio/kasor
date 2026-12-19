@@ -331,18 +331,17 @@ export function checkoutShelf(
           };
           try {
             const buyback = await io.price(card.address).catch(() => undefined);
-            if (buyback?.available)
-              io.save(
-                {
-                  card,
-                  buyback: buyback.price,
-                  buybackEndsAt: buyback.expiresAt,
-                  packType: code,
-                  paymentSignature: session.pack?.signature ?? "",
-                  purchaseId: "",
-                },
-                session.wallet,
-              );
+            io.save(
+              {
+                card,
+                buyback: buyback?.available ? buyback.price : undefined,
+                buybackEndsAt: buyback?.available ? buyback.expiresAt : undefined,
+                packType: code,
+                paymentSignature: session.pack?.signature ?? "",
+                purchaseId: "",
+              },
+              session.wallet,
+            );
           } finally {
             tear.deliver({ card });
           }

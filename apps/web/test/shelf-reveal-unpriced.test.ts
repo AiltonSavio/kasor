@@ -1,12 +1,16 @@
+// @vitest-environment happy-dom
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
+import { packOf, stashedReveal } from "@/lib/cardData";
 import { paymentPorts } from "@/lib/checkoutRun/paymentPorts";
 import { openCheckout } from "@/lib/checkoutRun/session";
-import type { Ripped } from "@/lib/flow";
+import { isJustRipped } from "@/lib/justRipped";
 import { shelfPorts } from "./helpers/shelf-ports";
 import { CARD, stubPackServer } from "./support/packServer";
 
 afterEach(() => {
+  sessionStorage.clear();
+  localStorage.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -21,10 +25,10 @@ it.each([
   vi.useFakeTimers();
   stubPackServer({ price });
   const f = shelfPorts();
-  const saved: Ripped[] = [];
-  f.io.rip = paymentPorts(new QueryClient(), ana as never).rip;
-  f.io.save = (reveal) => {
-    saved.push(reveal);
+  const ports = paymentPorts(new QueryClient(), ana as never);
+  f.io.rip = ports.rip;
+  f.io.save = (reveal, wallet) => {
+    ports.save(reveal, wallet);
     f.log.push("save");
   };
   const run = openCheckout(f.ports);
@@ -44,6 +48,9 @@ it.each([
     `land pack ${CARD}`,
     "refresh",
   ]);
-  expect(saved).toMatchObject([{ card: { address: CARD }, buyback: undefined, purchaseId: "p".repeat(32) }]);
+  // The Card's screen reads the Card and its price itself: it knows the rip and its Pack, and has no reveal to show.
+  expect(isJustRipped(sessionStorage, CARD, "Ana")).toBe(true);
+  expect(packOf(CARD)).toBe("one");
+  expect(stashedReveal(CARD)).toBeUndefined();
   expect(run.state().notice).toBeUndefined();
 });

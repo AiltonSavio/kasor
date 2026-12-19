@@ -63,7 +63,7 @@ it("keeps the wait visible through the delivered Card's price read without repor
   expect(shelf().notice).toBeUndefined();
   price.resolve(undefined);
   await landing;
-  expect(f.log).toEqual(["begin opening", "land pack otter"]);
+  expect(f.log).toEqual(["begin opening", "save", "land pack otter"]);
 });
 
 it("waits for a token price before saying there is no swap", () => {

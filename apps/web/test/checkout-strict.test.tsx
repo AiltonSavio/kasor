@@ -155,7 +155,7 @@ it.each(["pay", "input", "wait", "resume", "drop"] as const)("StrictMode shelf %
   const delivery = ["begin pay", "sign payment pack", "confirming", "save", "land pack otter", "refresh"];
   expect(f.log).toEqual(
     {
-      wait: ["begin confirming", "opening", "land pack otter"],
+      wait: ["begin confirming", "opening", "save", "land pack otter"],
       resume: ["resume pack otter"],
       drop: ["drop"],
       pay: ["address pack", ...delivery],

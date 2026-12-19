@@ -1,5 +1,5 @@
 import { stashReveal } from "./cardData";
-import { priced, type Ripped } from "./flow";
+import type { Ripped } from "./flow";
 import { markJustRipped } from "./justRipped";
 import { saveReceipt } from "./receipts";
 
@@ -8,7 +8,7 @@ import { saveReceipt } from "./receipts";
  * Card with no price yet leaves no reveal: its screen reads the Card and its price itself.
  */
 export function keepRipped(ripped: Ripped, wallet: string): void {
-  if (priced(ripped)) stashReveal(ripped);
+  stashReveal(ripped);
   saveReceipt(ripped.card.address, "purchase", ripped.paymentSignature);
   markJustRipped(sessionStorage, ripped.card.address, wallet, ripped.purchaseId);
 }
