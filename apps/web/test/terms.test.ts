@@ -6,7 +6,6 @@ import { PHYSICAL_CARD_GUIDE } from "../src/lib/vaultPartner";
 
 const names: TermsNames = {
   product: "Kasor",
-  operator: "Ana Example Silva",
   email: "ana@example.com",
   venue: "Phoenix",
 };
@@ -18,21 +17,16 @@ const text = (n: TermsNames = names, offered = LENT) =>
 const riskTexts = (offered = LENT) =>
   riskGroups(names, offered).flatMap((g) => g.risks.map((r) => `${r.title}. ${r.text}`));
 
-describe("the mainnet Terms page exists only with an operator named and the text approved", () => {
+describe("the mainnet Terms page exists only with a contact email and the text approved", () => {
   const ok = {
-    operatorName: "Ana Example Silva",
     operatorEmail: "ana@example.com",
     approved: true,
   };
-  it("renders on mainnet when the name and email are set and the text is approved", () => {
+  it("renders on mainnet when the email is set and the text is approved", () => {
     expect(termsAvailable({ network: "mainnet", ...ok })).toBe(true);
   });
-  it("does not render on mainnet until the text is approved, as with an empty name", () => {
+  it("does not render on mainnet until the text is approved", () => {
     expect(termsAvailable({ network: "mainnet", ...ok, approved: false })).toBe(false);
-  });
-  it("does not render on mainnet while the name is empty", () => {
-    expect(termsAvailable({ network: "mainnet", ...ok, operatorName: "" })).toBe(false);
-    expect(termsAvailable({ network: "mainnet", ...ok, operatorName: "   " })).toBe(false);
   });
   it("does not render on mainnet while the email is empty or not an address", () => {
     expect(termsAvailable({ network: "mainnet", ...ok, operatorEmail: "" })).toBe(false);
@@ -42,7 +36,6 @@ describe("the mainnet Terms page exists only with an operator named and the text
     expect(
       termsAvailable({
         network: "mainnet",
-        operatorName: "",
         operatorEmail: "",
         approved: true,
       }),
@@ -52,7 +45,6 @@ describe("the mainnet Terms page exists only with an operator named and the text
     expect(
       termsAvailable({
         network: "devnet",
-        operatorName: "",
         operatorEmail: "",
         approved: false,
       }),
@@ -62,17 +54,16 @@ describe("the mainnet Terms page exists only with an operator named and the text
 
 describe("the mainnet Terms with lending on say what the ticket lists", () => {
   const all = text();
-  it("names the operator, as an individual, with the contact email, and says the app is independent", () => {
-    expect(all).toContain("Ana Example Silva");
+  it("says an individual runs it, with the contact email, and that the app is independent", () => {
     expect(all).toContain("ana@example.com");
     expect(all).toMatch(/individual/i);
     expect(all).toMatch(/operated independently/i);
     expect(all).toMatch(/not endorsed/i);
   });
-  it("defines the operator once, by full name, and calls them the operator afterwards", () => {
-    expect(all).toContain('run by Ana Example Silva, an individual ("the operator")');
-    expect(all).toMatch(/lender is Ana Example Silva/);
-    expect(all.split("Ana Example Silva").length - 1).toBeLessThanOrEqual(3);
+  it("names no person or company: the operator is defined once, by role", () => {
+    expect(all).toContain('run by an individual ("the operator"), not by a company');
+    expect(all).toMatch(/lender is the operator/);
+    expect(all).not.toMatch(/Ailton|Sacramento/);
   });
   it("says the 1% Draw fee beside the 2% fee inside the Pack's price", () => {
     expect(all).toContain("A fee of 1% of the amount you borrow");
@@ -230,11 +221,11 @@ describe("the Risks with lending and the trade on keep every statement of the sp
 });
 
 describe("the operator in the config file", () => {
-  it("is Ailton, with the accents, and Kasor's contact address; the text is approved", async () => {
-    const { OPERATOR_EMAIL, OPERATOR_NAME, TERMS_APPROVED, TERMS_AVAILABLE_NOW } = await import(
-      "../src/lib/operator"
-    );
-    expect(OPERATOR_NAME).toBe("Ailton Sávio Sacramento Júnior");
+  it("names no one, gives Kasor's contact address, and the text is approved", async () => {
+    const operator = await import("../src/lib/operator");
+    const { OPERATOR_EMAIL, TERMS_APPROVED, TERMS_AVAILABLE_NOW, TERMS_NAMES } = operator;
+    expect(JSON.stringify(operator)).not.toMatch(/Ailton|Sacramento/);
+    expect(TERMS_NAMES).not.toHaveProperty("operator");
     expect(OPERATOR_EMAIL).toBe("hello@kasor.app");
     expect(TERMS_APPROVED).toBe(true);
     expect(termsAvailable({ ...TERMS_AVAILABLE_NOW, network: "mainnet" })).toBe(true);
