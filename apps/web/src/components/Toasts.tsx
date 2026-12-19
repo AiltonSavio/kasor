@@ -25,6 +25,7 @@ import {
   shownAs,
   TOAST_EXIT_MS,
   type Toast,
+  type ToastAction,
   type ToastAsk,
   type ToastKind,
 } from "@/lib/toasts";
@@ -50,25 +51,41 @@ export const useToast = () => useContext(ToastContext).show;
 export function useToastOf(
   words: string | undefined | null | false,
   kind: Exclude<ToastKind, "plain"> = "error",
+  action?: ToastAction,
 ) {
   const { hold } = useContext(ToastContext);
   const said = useContext(DialogOpen) && words;
+  // The newest `run` is the one pressed; only a new label is a new toast.
+  const run = useRef(action?.run);
+  run.current = action?.run;
+  const label = action?.label;
   useEffect(() => {
-    if (said) return hold({ kind, text: said, held: true });
-  }, [said, kind, hold]);
+    if (said)
+      return hold({
+        kind,
+        text: said,
+        held: true,
+        action: label === undefined ? undefined : { label, run: () => run.current?.() },
+      });
+  }, [said, kind, label, hold]);
 }
 
 /** `useToastOf` for a branch of a screen: says `words` while this is rendered, and draws nothing. */
 export function ToastOf({
   words,
   kind,
+  action,
 }: {
   words: string | undefined | null | false;
   kind?: Exclude<ToastKind, "plain">;
+  action?: ToastAction;
 }) {
-  useToastOf(words, kind);
+  useToastOf(words, kind, action);
   return null;
 }
+
+/** The bar a toast sits under: the site's header, or the header of the window an app opens. */
+const HEADER = ".site-header, .checkout-head";
 
 /** The modal dialog on top makes everything outside it inert, so the toasts go inside it. */
 function topModal(): Element | undefined {
@@ -149,12 +166,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const any = toasts.length > 0;
   useEffect(() => {
     if (!region || !any) return;
+    // Just under the header while any of it shows, and at the top of the window once it has scrolled away.
+    const under = () => {
+      const header = document.querySelector(HEADER)?.getBoundingClientRect();
+      region.style.setProperty("--toasts-under", `${Math.max(0, Math.round(header?.bottom ?? 0))}px`);
+    };
     const place = () => {
       const host = topModal() ?? document.body;
       if (region.parentElement !== host) host.appendChild(region);
       if (region.showPopover && !region.matches(":popover-open")) region.showPopover();
+      under();
     };
     place();
+    const moved = { capture: true, passive: true };
+    window.addEventListener("scroll", under, moved);
+    window.addEventListener("resize", under, moved);
     const watch = new MutationObserver(place);
     watch.observe(document.body, {
       subtree: true,
@@ -164,6 +190,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     });
     return () => {
       watch.disconnect();
+      window.removeEventListener("scroll", under, moved);
+      window.removeEventListener("resize", under, moved);
       region.remove();
     };
   }, [region, any]);

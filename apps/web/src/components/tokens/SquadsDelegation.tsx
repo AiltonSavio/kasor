@@ -4,6 +4,7 @@ import { shortAddress } from "@/lib/accountMenu";
 import { delegationMemo, type SquadsProof } from "@/lib/tokenPack/control";
 import { Button } from "../Button";
 import { CopyButton } from "../developers/CopyButton";
+import { ToastOf } from "../Toasts";
 
 /**
  * A token whose update authority is a Squads v4 vault: the multisig names the wallet that manages the page with one
@@ -62,7 +63,7 @@ export function SquadsDelegation({
           {busy ? "Checking the memo…" : "Check the memo"}
         </Button>
       </form>
-      {message && <p role="status">{message}</p>}
+      <ToastOf words={message} />
     </section>
   );
 }

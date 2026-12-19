@@ -7,6 +7,7 @@ import type { SellFor } from "@/lib/checkout/sellFor";
 import { STALE_APPROVAL } from "@/lib/checkout/session";
 import { CARDS } from "@/lib/routes";
 import { Button } from "../Button";
+import { CheckoutNotice } from "../checkout/CheckoutNotice";
 import type { AmountToken } from "../TokenAmount";
 import { useWallet } from "../WalletContext";
 import { SwapQuote, type SwapTerms } from "./CheckoutRows";
@@ -169,11 +170,7 @@ export function SwapPanel({ step }: { step: SwapStep }) {
   return (
     <section className="sold-swap" aria-label={`Swap into ${symbol}`}>
       <h2 className="sold-swap-title">Swap into {symbol}</h2>
-      {notice ? (
-        <p className="tc-notice" role="alert">
-          {notice}
-        </p>
-      ) : null}
+      <CheckoutNotice notice={notice} />
       {quote && decimals !== undefined ? (
         <SwapQuote quote={quote} token={{ symbol, image }} decimals={decimals} untitled />
       ) : null}

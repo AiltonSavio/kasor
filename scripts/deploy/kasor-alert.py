@@ -18,6 +18,17 @@ WATCHED = {
         "a sale or swap landed but could not be confirmed. The buyer was told it is being checked by hand.",
         ("session", "kind", "signature", "reason"),
     ),
+    "purchase-alert:paid-overdue": (
+        "kasor-{site}.service",
+        "a Pack was paid for and not opened in time. Its wallet may buy other Packs again; this Pack stays held "
+        "until its refund is recorded.",
+        ("purchase", "signature"),
+    ),
+    "purchase-alert:released-unresolved": (
+        "kasor-{site}.service",
+        "a paid Pack with no Card and no refund on record was written off: its wallet may pay for that Pack again.",
+        ("purchase", "wallet", "signature", "by"),
+    ),
     "purchase-check-failed": (
         "kasor-purchase-check-{site}.service",
         "the check of a purchase after a deploy failed. Nothing was rolled back: the site is as deployed.",
@@ -45,13 +56,17 @@ def classify(site, entry):
         line = json.loads(message)
     except ValueError:
         return None
-    watched = WATCHED.get(line.get("msg")) if isinstance(line, dict) else None
+    if not isinstance(line, dict):
+        return None
+    # The purchase lanes write every alert under one message and name it in `event`.
+    name = f"purchase-alert:{line.get('event')}" if line.get("msg") == "purchase-alert" else line.get("msg")
+    watched = WATCHED.get(name)
     if not watched or entry.get("_SYSTEMD_USER_UNIT") != watched[0].format(site=site):
         return None
     _, words, fields = watched
-    facts = [f"{name}: {line[name]}" for name in fields if isinstance(line.get(name), (str, int))]
-    subject = "|".join(str(line.get(name)) for name in fields[:3])
-    return (f"{line['msg']}:{subject}", False, "\n".join([f"{SITES[site]}: {words}", *facts]))
+    facts = [f"{field}: {line[field]}" for field in fields if isinstance(line.get(field), (str, int))]
+    subject = "|".join(str(line.get(field)) for field in fields[:3])
+    return (f"{name}:{subject}", False, "\n".join([f"{SITES[site]}: {words}", *facts]))
 
 
 class Record:
