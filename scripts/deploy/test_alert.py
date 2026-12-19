@@ -81,7 +81,7 @@ class Alert(unittest.TestCase):
         self.assertEqual(len(self.sent), 2)
         for words in ("kasor.app:", "does not prove", "purchase: p1", "refund: ref1", "why: the buyer signed it"):
             self.assertIn(words, self.sent[0])
-        for words in ("kasor.app:", "stopped asking", "purchase: p2", "signature: pay2"):
+        for words in ("kasor.app:", "a day after it was due", "purchase: p2", "signature: pay2"):
             self.assertIn(words, self.sent[1])
 
     def test_other_purchase_alerts_are_not_sent(self):

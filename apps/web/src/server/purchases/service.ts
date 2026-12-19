@@ -924,7 +924,19 @@ export function createPurchaseService(deps: PurchaseDeps) {
       ...(p.destination ? [p.destination] : []),
     ]);
     if (!proof.ok) return void unproven(proof.why);
-    const recorded = store.refundedByVault(p.id, refund, now());
+    let recorded: ReturnType<typeof store.refundedByVault>;
+    try {
+      recorded = store.refundedByVault(p.id, refund, now());
+    } catch (error) {
+      // the purchase file refused the write: say so now, from memory, as the stored alert may fail the same way
+      deps.alert("refund-unproven", {
+        purchase: p.id,
+        signature: p.signature,
+        refund,
+        why: `the refund could not be written: ${String(error)}`,
+      });
+      return;
+    }
     if (recorded === "taken") unproven("that transaction is already recorded for another purchase");
   }
 

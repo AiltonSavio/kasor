@@ -37,7 +37,7 @@ WATCHED = {
     ),
     "purchase-alert:refund-missing": (
         "kasor-{site}.service",
-        "a Pack that never opened has no refund a day after it was due. Kasor stopped asking Collector Crypt.",
+        "a Pack that never opened has no refund on record a day after it was due. Check it with Collector Crypt.",
         ("purchase", "signature"),
     ),
     "purchase-check-failed": (

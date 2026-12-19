@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { REFUND_BY_MS, REFUND_FROM_MS } from "@/lib/packWait";
 import { createPurchaseService, type PurchaseDeps, type PurchaseService } from "@/server/purchases/service";
 import { openPurchaseStore, type PurchaseStore } from "@/server/purchases/store";
@@ -68,6 +68,7 @@ beforeEach(() => {
   service = createPurchaseService(deps);
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   store.close();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -287,6 +288,21 @@ it("records one transaction as the refund of one purchase only, and tells the op
 
   expect([store.get(ana.id)?.resolution, store.get(ben.id)?.resolution]).toEqual(["refunded", null]);
   expect(alerts).toContain("refund-unproven");
+});
+
+it("tells the operator at once when the purchase file refuses to record a proven refund", async () => {
+  const p = paid();
+  refundedSays(p, "refund-1");
+  refundOnChain("refund-1");
+  now = T0 + REFUND_FROM_MS;
+  vi.spyOn(store, "refundedByVault").mockImplementation(() => {
+    throw new Error("SQLITE_BUSY");
+  });
+
+  await service.tickRefunds();
+
+  expect(alerts).toEqual(["refund-unproven"]);
+  expect(store.get(p.id)?.resolution).toBeNull();
 });
 
 it("stops asking a day after the refund was due, and tells the operator once", async () => {
