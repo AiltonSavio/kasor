@@ -73,6 +73,6 @@ export function refundProof(
   }
   const amount = BigInt(p.amount);
   if (gained < amount) return no("the buyer's own token accounts did not gain the Pack's price");
-  if (left < amount) return no("the Pack's price did not leave Collector Crypt's account");
+  if (left < amount) return no("the Pack's price did not leave the vault's account");
   return { ok: true };
 }
