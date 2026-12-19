@@ -62,16 +62,23 @@ if [[ $FAIL == purchase && "$*" == *" purchase-check "* ]]; then exit 1; fi
 if [[ $* == *"/versions?"* ]]; then
   echo "$*" >> "$DEPLOY_DIR/log"
   [[ $FAIL != unreadable ]] || exit 22
-  by=upload
-  if [[ $FAIL == settings ]]; then by=secret; fi
-  if [[ $FAIL == dashboard ]]; then by=dash; fi
-  item() { printf '{"id":"%s","metadata":{"created_on":"2026-12-18T%s:00:00Z"},"annotations":{"workers/triggered_by":"%s"}}' "$@"; }
+  # The shape Cloudflare answered on beta: id, number, metadata (source, created_on) and annotations, where a
+  # version Wrangler uploaded says "version_upload". Cloudflare's reference names it "upload".
+  by=version_upload
+  case $FAIL in settings) by=secret ;; rollback) by=rollback ;; promotion) by=promotion ;; newname) by=something_new ;;
+    missing) by= ;; esac
+  item() {
+    local note='"workers/triggered_by":"'"$3"'"'
+    [[ -n $3 ]] || note=
+    printf '{"annotations":{%s},"id":"%s","metadata":{"author_email":"x","author_id":"x","created_on":"2026-12-18T%s:01:02.345678Z","modified_on":"2026-12-18T%s:01:02.345678Z","source":"wrangler"},"number":%s}' \
+      "$note" "$1" "$2" "$2" "$2"
+  }
   if [[ $* == *"&page=1" ]]; then
-    printf '{"success":true,"result":{"items":[%s,%s]}}' "$(item "$OLD" 12 upload)" "$(item x 11 "$by")"
+    printf '{"success":true,"errors":[],"messages":[],"result":{"items":[%s,%s]}}' "$(item "$OLD" 12 version_upload)" "$(item x 11 "$by")"
   elif [[ $* == *"&page=2" && $FAIL != far ]]; then
-    printf '{"success":true,"result":{"items":[%s]}}' "$(item "$BEFORE" 10 upload)"
+    printf '{"success":true,"errors":[],"messages":[],"result":{"items":[%s]}}' "$(item "$BEFORE" 10 upload)"
   else
-    printf '{"success":true,"result":{"items":[%s]}}' "$(item y 09 upload)"
+    printf '{"success":true,"errors":[],"messages":[],"result":{"items":[%s]}}' "$(item y 09 version_upload)"
   fi
   exit
 fi
@@ -257,8 +264,12 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
                 ("moved-on", f"the live Worker is {OLD}, not {BEFORE}"),
                 ("drift", f"the server last accepted Worker {NEW}, but {OLD} is live"),
                 ("settings", f"the Worker's settings changed since version {BEFORE}"),
-                # Only an upload is known to keep the settings: a change made in the dashboard is refused too.
-                ("dashboard", f"the Worker's settings changed since version {BEFORE}"),
+                # Only an upload keeps the settings. Every other way a version is made refuses, and so does a name
+                # Cloudflare may add later or a version that says nothing.
+                ("rollback", f"the Worker's settings changed since version {BEFORE}"),
+                ("promotion", f"the Worker's settings changed since version {BEFORE}"),
+                ("newname", f"the Worker's settings changed since version {BEFORE}"),
+                ("missing", f"the Worker's settings changed since version {BEFORE}"),
                 ("far", "its versions could not be read"),
                 ("unreadable", "its versions could not be read")]:
             log = self.execute(failure, back=True)
