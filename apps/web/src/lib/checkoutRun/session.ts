@@ -165,6 +165,7 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
       const sent = await submitIssued(
         wallet,
         quote.transaction,
+        { clock, expires: quote.expires },
         core.active,
         (signed) => server.sendSwap(session.id, secret, signed, quote.approvalId),
         () => server.cancelApproval(session.id, secret, quote.approvalId),
