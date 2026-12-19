@@ -434,7 +434,19 @@ export function openCommunity(deps: Deps) {
         );
         return reply({ network, from, to, rows });
       }
-      if (old && revision !== old.revision) return changed();
+      if (old && revision !== old.revision) {
+        console.warn(
+          JSON.stringify({
+            level: "warn",
+            msg: "page-change-stale",
+            page: old.id,
+            action,
+            sent: revision,
+            stored: old.revision,
+          }),
+        );
+        return changed();
+      }
       if (action === "unpublish" && old) {
         if (!old.live) return changed();
         const error = await check();

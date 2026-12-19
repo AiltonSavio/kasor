@@ -9,6 +9,7 @@ import { usePackList } from "@/lib/data/packs";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { CREATOR_SMALL_ART_TO, preloadVault } from "@/lib/stageArt";
 import { tokenSeal } from "@/lib/tokenMedallion";
+import { pagePacks } from "@/lib/tokenPack/community";
 import { mintFromText } from "@/lib/tokenPack/mintFromText";
 import { cashtag } from "@/lib/tokenTicker";
 import { Button } from "../Button";
@@ -313,7 +314,7 @@ function LivePouch({ mint, token }: { mint: string; token?: TokenAppearance }) {
   const catalogue = usePackList(undefined, { live: true });
   const { data: page, isPending } = usePublicPage(mint);
   const { data: identity } = useQuery(mintIdentityRead(mint));
-  const pack = catalogue.packs?.find((p) => !page || page.draft.packs.includes(p.code));
+  const pack = catalogue.packs && (page ? pagePacks(catalogue.packs, page.draft) : catalogue.packs)[0];
 
   const known = identity ?? token;
   const seal = tokenSeal(

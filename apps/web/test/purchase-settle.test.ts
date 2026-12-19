@@ -14,7 +14,7 @@ import {
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { composePackPayment, issuedPayment } from "@/lib/composedPayment";
 import type { Block, ProofRpc } from "@/server/purchases/expiryProof";
 import { checkPackMessage } from "@/server/purchases/packTx";
@@ -140,6 +140,7 @@ beforeEach(async () => {
   ana = await newPlayer();
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   store.close();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -2216,13 +2217,23 @@ describe("a Pack paid by one transaction Kasor composed (a swap in front of the 
   });
 
   it("refuses another wallet's payment for another reservation's Pack", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const r = await reserved();
     const ben = await newPlayer();
     const other = await reserved(ben);
     const wrongPack = await composedFor(other.transaction, ben);
     const a = await submit(wrongPack.signed, r.id);
     expect(a.status).toBe(409);
-    expect(a.body).toMatchObject({ code: "NOT_THIS_PAYMENT", retry: false });
+    expect(a.body).toMatchObject({ code: "NOT_THIS_PAYMENT", check: "signers", retry: false });
+    // the operator reads which check refused it in the server's log
+    expect(warn.mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({
+        msg: "payment-not-sent",
+        purchase: r.id,
+        code: "NOT_THIS_PAYMENT",
+        check: "signers",
+      }),
+    );
     expect(store.get(r.id)).toMatchObject({ payment: "unsigned", hold: "live" });
     expect(w.journal).toEqual([]);
     await service.tickForward();
