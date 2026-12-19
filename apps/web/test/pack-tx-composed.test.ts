@@ -52,7 +52,6 @@ const composed = (pack: IssuedPack, front: Instruction[] = [swap(pack)], issued 
     computeUnits: 100_000,
     unitPrice: 1000n,
     lookupTables: {},
-    blockhash: BLOCKHASH,
   });
 
 describe("a Pack payment Kasor composed, as the server reads it", () => {
@@ -182,6 +181,29 @@ describe("a Pack payment Kasor composed, as the server reads it", () => {
     expect(checkComposedPack(guarded, pack.bytes)).toMatchObject({
       ok: true,
       messageHash: messageHashOf(guarded),
+    });
+  });
+
+  it("refuses a payment whose blockhash is not the issued payment's: it could land after the vault's own expired", async () => {
+    const pack = await issuedPack();
+    const found = paymentIn(composed(pack));
+    if (!found.ok) throw new Error(found.reason);
+    const later = pipe(
+      createTransactionMessage({ version: 0 }),
+      (m) => setTransactionMessageFeePayer(pack.player.address, m),
+      (m) =>
+        setTransactionMessageLifetimeUsingBlockhash(
+          { blockhash: "7dTrzw6Wk6LqbFA6g6xRCqEDYa8rDtUyXtBXPVuZTaLb" as never, lastValidBlockHeight: 0n },
+          m,
+        ),
+      (m) => appendTransactionMessageInstructions([swap(pack), found.memo, found.transfer], m),
+    );
+    const signed = await signedBy(new Uint8Array(getTransactionEncoder().encode(compileTransaction(later))), [
+      pack.player,
+    ]);
+    expect(checkComposedPack(signed, pack.bytes)).toEqual({
+      ok: false,
+      reason: "the payment's blockhash is not the issued payment's",
     });
   });
 

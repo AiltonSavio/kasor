@@ -1,17 +1,10 @@
-import {
-  AccountRole,
-  type Address,
-  type Blockhash,
-  generateKeyPairSigner,
-  type Instruction,
-} from "@solana/kit";
+import { AccountRole, type Address, generateKeyPairSigner, type Instruction } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { paymentIn } from "../src/lib/composedPayment";
 import { composer, fitPackSwap, paymentShape } from "../src/lib/packOneApproval";
 import type { SwapQuote } from "../src/lib/tokenSwap";
 import { DEVNET_USDC, issuedPack } from "./support/issuedPack";
 
-const BLOCKHASH = "3oEXRJPtoJbfxHgPPx7A1XAH38auGd7GdE2spxMprhNr" as Blockhash;
 const quoteAt = (cap?: number): SwapQuote => ({
   mode: "ExactOut",
   spendMax: 1n,
@@ -38,7 +31,6 @@ const deps = (size: (quote: SwapQuote) => number) => ({
     tables: [],
   }),
   loadLookupTables: async () => ({}),
-  blockhash: async () => BLOCKHASH,
 });
 
 describe("one approval or two, decided when the quote is shown", () => {

@@ -104,7 +104,6 @@ const ripped = await ripPack(
   {
     checkout: { id: checkout.session.id, kind: "public" },
     async compose(issued) {
-      const { value } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
       const named = new Set<string>(issuedPayment(issued).transfer.accounts?.map((a) => a.address));
       if (TABLE) destination = await listedUsdcAccount(lookupTables[TABLE] ?? [], named);
       const bytes = composePackPayment({
@@ -114,7 +113,6 @@ const ripped = await ripPack(
         computeUnits: 0,
         unitPrice: 1000n,
         lookupTables,
-        blockhash: value.blockhash,
       });
       const [theirs, ours] = [issuedPayment(issued), paymentIn(bytes)];
       kept =

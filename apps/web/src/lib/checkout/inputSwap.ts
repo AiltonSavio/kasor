@@ -2,7 +2,7 @@ import type { Address } from "@solana/kit";
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
 import { USDC_MINT } from "../config";
 import { UNREADABLE } from "../data/tokenVerdicts";
-import { fitPackSwap } from "../packOneApproval";
+import { fitPackSwap, TABLE_UNREADABLE } from "../packOneApproval";
 import { ROUTE_CHANGED } from "../tokenPay";
 import { quoteSwap, type SwapQuote, SwapRefused, swapTransaction } from "../tokenSwap";
 import { BALANCE_CHANGED, checkSwapCovers, freshQuoteStep, payableInput } from "./payment";
@@ -81,7 +81,7 @@ export async function pressedSwap(
       quoteSwap({ ...input, maxAccounts }),
     );
     // The sheet said one approval: a route that no longer fits is picked again, and then says two.
-    if (!fit.single) throw new SwapRefused(ROUTE_CHANGED);
+    if (!fit.single) throw new SwapRefused(fit.unread ? TABLE_UNREADABLE : ROUTE_CHANGED);
     quote = fit.quote;
   } else quote = await quoteSwap(input);
   if (freshQuoteStep(shown.quote, quote, { need, held }) === "review")

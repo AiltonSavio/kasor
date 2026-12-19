@@ -130,7 +130,6 @@ for (const [name, mint] of TOKENS) {
           computeUnits: swap.computeUnits,
           unitPrice: swap.unitPrice,
           lookupTables: await tablesOf(swap.tables),
-          blockhash: BLOCKHASH,
         });
       },
     });

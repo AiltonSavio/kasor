@@ -76,9 +76,11 @@ From `apps/web`: `pnpm exec vitest run test/purchase-record-file.test.ts test/pu
 ## Version 3: a payment Kasor composed
 
 A Pack can be paid by one transaction the Player alone signs: a swap into USDC, then
-the Pack's memo and transfer exactly as the vault issued them. Its signature, message
-and blockhash are not known when the Pack is reserved, so version 3 lets them, with the
-slot the blockhash was seen valid at, take the place of the issued transaction's once,
+the Pack's memo and transfer exactly as the vault issued them, under the issued
+transaction's blockhash, so it can land no later than the vault's own payment could (the
+server refuses another blockhash). Its signature and message are not known when the Pack
+is reserved, so version 3 lets them, with the blockhash and the slot it was seen valid at,
+take the place of the issued transaction's once,
 in the write that moves the payment from `unsigned` to `accepted`. The memo, the amount,
 the mint, the destination and the issued bytes stay fixed, and after that write the
 signature is fixed again. A separate table for the composed transaction was not chosen:
@@ -119,7 +121,9 @@ Never go back by restoring the `.v2` snapshot once a composed payment has been t
 payment recorded since would be missing, and the previous build cannot adopt a composed
 one. The operator's `adopt` records a landed composed payment on its own reservation when
 the record still holds that reservation as unsigned (a restore, or a stop between the
-journal line and the write).
+journal line and the write), and only when it passes the same check against that
+reservation's issued payment as on submit: a transaction a buyer sends herself with her
+memo and a smaller transfer is refused.
 
 Then start the previous build. No row is lost: a Purchase already paid by a composed
 payment keeps that payment's signature and is followed and opened as before. The

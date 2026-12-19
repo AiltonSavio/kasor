@@ -257,6 +257,9 @@ export function checkComposedPack(bytes: Uint8Array, issued: Uint8Array): Compos
     return refuse("the memo is not the memo of the issued payment");
   if (!sameInstruction(wanted.transfer, found.transfer, wanted.player))
     return refuse("the transfer is not the transfer of the issued payment");
+  // The vault's own payment expires with its blockhash, and the vault may let go of the Pack then.
+  if (found.blockhash !== wanted.blockhash)
+    return refuse("the payment's blockhash is not the issued payment's");
   const signed = composedSignature(bytes, found, wanted.player);
   if ("reason" in signed) return refuse(signed.reason);
   return { ok: true, ...signed, blockhash: found.blockhash };

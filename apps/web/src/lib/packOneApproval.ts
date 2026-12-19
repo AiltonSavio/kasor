@@ -13,7 +13,6 @@ import {
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
-import { rpc } from "./chain";
 import { composePackPayment, MEMO_PROGRAM } from "./composedPayment";
 import { loadLookupTables } from "./lookupTable";
 import { fitSwap, SwapTooLarge } from "./swapFit";
@@ -37,16 +36,14 @@ export function oneApprovalOn(storage: Pick<Storage, "getItem"> | undefined = gl
 type Deps = {
   swapInstructions: typeof swapInstructions;
   loadLookupTables: typeof loadLookupTables;
-  blockhash: () => Promise<Blockhash>;
 };
 
 const live: Deps = {
   swapInstructions,
   loadLookupTables,
-  blockhash: async () => (await rpc.getLatestBlockhash({ commitment: "confirmed" }).send()).value.blockhash,
 };
 
-const TABLE_UNREADABLE = "The swap's route could not be read. Nothing was paid. Try again.";
+export const TABLE_UNREADABLE = "The swap's route could not be read. Nothing was paid. Try again.";
 
 /** The swap of `quote` in front of whatever payment the vault issues: one transaction, one signature. */
 export function composer(quote: SwapQuote, player: Address, deps: Deps = live): Compose {
@@ -62,7 +59,6 @@ export function composer(quote: SwapQuote, player: Address, deps: Deps = live): 
       computeUnits: swap.computeUnits,
       unitPrice: swap.unitPrice,
       lookupTables,
-      blockhash: await deps.blockhash(),
     });
   };
 }
@@ -125,9 +121,8 @@ export async function fitPackSwap(
   pack: { player: Address; mint: Address; price: bigint },
   quote: (maxAccounts?: number) => Promise<SwapQuote>,
   deps: Deps = live,
-): Promise<{ quote: SwapQuote; single: boolean }> {
+): Promise<{ quote: SwapQuote; single: boolean; unread?: true }> {
   const shape = await paymentShape(pack.player, pack.mint, pack.price);
-  const measured: Deps = { ...deps, blockhash: async () => SHAPE_BLOCKHASH };
   try {
     const fit = await fitSwap<number>("the Pack", {
       quote,
@@ -135,7 +130,7 @@ export async function fitPackSwap(
         composer(
           candidate,
           pack.player,
-          measured,
+          deps,
         )(shape).catch((error: unknown) => {
           throw error instanceof TransactionTooLarge ? error : new Unmeasured();
         }),
@@ -143,6 +138,7 @@ export async function fitPackSwap(
     return { quote: fit.quote, single: true };
   } catch (error) {
     if (!(error instanceof SwapTooLarge) && !(error instanceof Unmeasured)) throw error;
-    return { quote: await quote(), single: false };
+    const unread = error instanceof Unmeasured ? { unread: true as const } : {};
+    return { quote: await quote(), single: false, ...unread };
   }
 }

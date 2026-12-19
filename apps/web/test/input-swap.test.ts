@@ -174,6 +174,11 @@ describe("a press where the sheet offered one approval", () => {
     expect(swap.swapTransaction).not.toHaveBeenCalled();
   });
 
+  it("says the route could not be read, not that it stopped fitting, when the swap could not be measured", async () => {
+    one.fitPackSwap.mockResolvedValue({ quote: quote(), single: false, unread: true });
+    await expect(pressedSwap(shown(), WALLET, behind)).rejects.toThrow("The swap's route could not be read");
+  });
+
   it("shows a quote that spends over 3% more first, still as one approval", async () => {
     const fresh = quote({ spendMax: 152_000_000n });
     one.fitPackSwap.mockResolvedValue({ quote: fresh, single: true });

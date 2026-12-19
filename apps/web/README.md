@@ -325,8 +325,9 @@ nothing and a payment that fails undoes the swap; past Solana's size limit it th
 falls back to two approvals. `ripPack(…, { compose })` signs it in place of the vault's own payment and names its
 Purchase on the submit. The server (`checkComposedPack`, `src/server/purchases/packTx.ts`) takes it only for a live
 reservation, only when the Player is its one signer and fee payer and it holds the issued memo, as its only memo
-instruction, with the issued transfer straight after it. A wallet may add instructions of its own after the pair. The
-operator's `adopt` reads a landed one by the same rule (`checkComposedMessage`). From then on the Purchase is followed under that transaction's signature and
+instruction, with the issued transfer straight after it, under the issued payment's blockhash (so it expires when the
+vault's own would). A wallet may add instructions of its own after the pair. The operator's `adopt` reads a landed one
+by the same rule (`checkComposedMessage`), against its reservation's issued payment when the record holds one. From then on the Purchase is followed under that transaction's signature and
 blockhash, and it is sent through the server's own RPC alone: the vault's submit endpoint refuses a payment it did not
 build. The vault opening such a Pack is proven on devnet only. Check, against a running devnet server:
 `BASE_URL=<server> WALLET_KEY_FILE=<key> pnpm exec tsx scripts/check-composed-pack.ts`.

@@ -1,9 +1,21 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Blockhash, getBase58Decoder, type KeyPairSigner } from "@solana/kit";
+import {
+  AccountRole,
+  appendTransactionMessageInstructions,
+  type Blockhash,
+  compileTransaction,
+  createTransactionMessage,
+  getBase58Decoder,
+  getTransactionEncoder,
+  type KeyPairSigner,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+} from "@solana/kit";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { composePackPayment } from "@/lib/composedPayment";
+import { composePackPayment, issuedPayment } from "@/lib/composedPayment";
 import type { Block, ProofRpc } from "@/server/purchases/expiryProof";
 import { checkPackMessage } from "@/server/purchases/packTx";
 import { createPurchaseService, type PurchaseDeps, type PurchaseService } from "@/server/purchases/service";
@@ -2108,7 +2120,6 @@ describe("review round 2", () => {
 });
 
 describe("a Pack paid by one transaction Kasor composed (a swap in front of the Pack's payment)", () => {
-  const COMPOSED_HASH = "7dTrzw6Wk6LqbFA6g6xRCqEDYa8rDtUyXtBXPVuZTaLb";
   const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
   const fromBase64 = (text: string) => new Uint8Array(Buffer.from(text, "base64"));
 
@@ -2120,7 +2131,6 @@ describe("a Pack paid by one transaction Kasor composed (a swap in front of the 
       computeUnits: 100_000,
       unitPrice,
       lookupTables: {},
-      blockhash: COMPOSED_HASH as Blockhash,
     });
     const signed = await signedBy(unsigned, [player]);
     return { signed: base64(signed), signature: getBase58Decoder().decode(signed.subarray(1, 65)) };
@@ -2138,7 +2148,7 @@ describe("a Pack paid by one transaction Kasor composed (a swap in front of the 
       payment: "accepted",
       hold: "used",
       signature: c.signature,
-      blockhash: COMPOSED_HASH,
+      blockhash: issuedPayment(fromBase64(r.transaction)).blockhash,
       hintSlot: 5000,
       signedTx: c.signed,
     });
@@ -2285,17 +2295,6 @@ describe("a Pack paid by one transaction Kasor composed (a swap in front of the 
     expect(w.sent).toEqual([store.get(r.id)?.signedTx]);
   });
 
-  it("takes a second reading of a blockhash the chain does not know yet, from a node behind the browser's", async () => {
-    const r = await reserved();
-    const c = await composedFor(r.transaction);
-    w.validHashes = new Set();
-    w.onValidCheck = () => {
-      w.onValidCheck = undefined;
-      w.validHashes = undefined;
-    };
-    expect((await submit(c.signed, r.id)).status).toBe(202);
-  });
-
   it("adopts a composed payment found on chain that the record does not hold, and opens it", async () => {
     const pack = await w.factory.build(ana.address);
     const c = await composedFor(pack.transaction);
@@ -2328,6 +2327,48 @@ describe("a Pack paid by one transaction Kasor composed (a swap in front of the 
     });
     expect(store.get(r.id)).toMatchObject({ signature: c.signature, payment: "paid", paidSlot: 7000 });
     expect(service.list(ana.address, undefined).purchases).toHaveLength(1);
+  });
+
+  // Ana sends her own transaction with her reservation's memo and one micro-USDC, then asks support to adopt it.
+  it("will not adopt onto a reservation a composed payment that pays less than the issued one", async () => {
+    const r = await reserved();
+    const issued = issuedPayment(fromBase64(r.transaction));
+    const short = new Uint8Array(issued.transfer.data as Uint8Array);
+    new DataView(short.buffer).setBigUint64(1, 1n, true);
+    const message = pipe(
+      createTransactionMessage({ version: 0 }),
+      (m) => setTransactionMessageFeePayer(ana.address, m),
+      (m) =>
+        setTransactionMessageLifetimeUsingBlockhash(
+          { blockhash: issued.blockhash as Blockhash, lastValidBlockHeight: 0n },
+          m,
+        ),
+      (m) =>
+        appendTransactionMessageInstructions(
+          [
+            issued.memo,
+            {
+              ...issued.transfer,
+              data: short,
+              accounts: issued.transfer.accounts?.map((a, i) =>
+                i === 3 ? { ...a, role: AccountRole.WRITABLE_SIGNER } : a,
+              ),
+            },
+          ],
+          m,
+        ),
+    );
+    const signed = await signedBy(
+      new Uint8Array(getTransactionEncoder().encode(compileTransaction(message))),
+      [ana],
+    );
+    const signature = getBase58Decoder().decode(signed.subarray(1, 65));
+    w.raw.set(signature, { transaction: base64(signed), slot: 7000, blockTime: 1_799_999_000, err: false });
+    expect(await service.command({ id: "c1", action: "adopt", signature })).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/not the payment issued for purchase/),
+    });
+    expect(store.get(r.id)).toMatchObject({ payment: "unsigned" });
   });
 
   it("will not adopt a composed payment onto a reservation already paid another way", async () => {

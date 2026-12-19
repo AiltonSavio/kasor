@@ -84,7 +84,13 @@ function staticInstruction(message: Compiled, index: number): Instruction | unde
   };
 }
 
-export type IssuedPayment = { memo: Instruction; transfer: Instruction; player: Address };
+/** `blockhash`: the issued payment's, which also bounds how late the composed one may land. */
+export type IssuedPayment = {
+  memo: Instruction;
+  transfer: Instruction;
+  player: Address;
+  blockhash: Blockhash;
+};
 
 /** The memo and the transfer of the payment Collector Crypt issued for a Pack, exactly as its transaction has them. */
 export function issuedPayment(issued: Uint8Array): IssuedPayment {
@@ -101,13 +107,14 @@ export function issuedPayment(issued: Uint8Array): IssuedPayment {
   if (!player || signers.length !== 2 || signers[1] !== player || memo.accounts?.length)
     throw new Error("This is not a Pack payment.");
   if (all.indexOf(memo) > all.indexOf(transfer)) throw new Error("This is not a Pack payment.");
-  return { memo, transfer, player };
+  return { memo, transfer, player, blockhash: message.lifetimeToken as Blockhash };
 }
 
 /**
  * One transaction the Player alone signs: `front` (a swap into USDC), then the Pack's memo and its transfer to the vault's
- * treasury exactly as issued. It lands whole or not at all, so a swap that fails pays nothing and a payment that fails
- * undoes the swap. Throws `TransactionTooLarge` past Solana's limit.
+ * treasury exactly as issued, under the issued blockhash, so it can land no later than the vault's own payment could. It
+ * lands whole or not at all, so a swap that fails pays nothing and a payment that fails undoes the swap. Throws
+ * `TransactionTooLarge` past Solana's limit.
  */
 export function composePackPayment(input: {
   issued: Uint8Array;
@@ -116,9 +123,8 @@ export function composePackPayment(input: {
   computeUnits: number;
   unitPrice: bigint;
   lookupTables: Record<Address, Address[]>;
-  blockhash: Blockhash;
 }): Uint8Array {
-  const { memo, transfer, player } = issuedPayment(input.issued);
+  const { memo, transfer, player, blockhash } = issuedPayment(input.issued);
   if (player !== input.player) throw new Error("This Pack payment was issued for another wallet.");
   // The server checks the payment without reading a lookup table, so its accounts stay in the message itself. A table
   // keeps its length: an entry's place in it is the index the chain reads, so a kept account's place is blanked, never
@@ -133,11 +139,7 @@ export function composePackPayment(input: {
   const message = pipe(
     createTransactionMessage({ version: 0 }),
     (m) => setTransactionMessageFeePayer(input.player, m),
-    (m) =>
-      setTransactionMessageLifetimeUsingBlockhash(
-        { blockhash: input.blockhash, lastValidBlockHeight: 0n },
-        m,
-      ),
+    (m) => setTransactionMessageLifetimeUsingBlockhash({ blockhash, lastValidBlockHeight: 0n }, m),
     (m) =>
       appendTransactionMessageInstructions(
         [

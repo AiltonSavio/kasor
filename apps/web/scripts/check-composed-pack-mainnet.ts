@@ -85,8 +85,6 @@ const deps = {
       ]),
     ) as Record<Address, Address[]>;
   },
-  blockhash: async () =>
-    (await rpc("getLatestBlockhash", [{ commitment: "confirmed" }])).value.blockhash as Blockhash,
 };
 
 /** A payment as the vault issues one, for this wallet, to the vault's real treasury: no Pack is behind its memo. */
