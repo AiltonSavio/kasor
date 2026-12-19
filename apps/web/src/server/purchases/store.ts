@@ -1,12 +1,14 @@
 import { randomBytes } from "node:crypto";
 import type { SQLInputValue } from "node:sqlite";
 import type { Network } from "@/lib/config";
-import { OPEN_WINDOW_MS } from "@/lib/packWait";
+import { OPEN_WINDOW_MS, REFUND_BY_MS, REFUND_FROM_MS } from "@/lib/packWait";
 import { num, openRecordFile, type Row, str } from "../recordFile";
 import { purchaseFile } from "./file";
 
 export const HOLD_MS = 120_000;
 export const OVERDUE_MS = OPEN_WINDOW_MS + 15 * 60_000;
+/** How long after its refund was due a stuck Pack is still asked about. */
+export const REFUND_ASKED_FOR_MS = 24 * 60 * 60_000;
 export const MAX_HOLDS = 50;
 export const OPEN_FOR_MS = 7 * 86_400_000;
 export const UNHEARD_WAIT_MS = 30_000;
@@ -736,6 +738,13 @@ export function openPurchaseStore(options: { file: string; network: Network; now
 
     queueAlertOnce,
 
+    /** Whether one of these alerts was ever stored for the purchase, sent or not. */
+    alerted(purchaseId: string, events: readonly string[]): boolean {
+      return events.some((event) =>
+        one("SELECT 1 AS x FROM pending_alerts WHERE purchase_id = ? AND event = ?", purchaseId, event),
+      );
+    },
+
     pendingAlerts(): { id: number; purchaseId: string; event: string; detail: Record<string, unknown> }[] {
       return all("SELECT * FROM pending_alerts WHERE sent_at IS NULL ORDER BY id").map((r) => ({
         id: Number(r.id),
@@ -913,6 +922,54 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     needingOrigin(): Purchase[] {
       return all(
         "SELECT * FROM purchases WHERE payment = 'accepted' AND origin_slot IS NULL ORDER BY accepted_at, rowid",
+      ).map(toPurchase);
+    },
+
+    /**
+     * Records a refund Kasor proved itself, only while no Card is on its way: none chosen, none delivered, no open call in
+     * flight. A transaction already recorded as another purchase's refund, or that is another purchase's payment, is
+     * taken.
+     */
+    refundedByVault(id: string, signature: string, now: number): "recorded" | "card" | "taken" | "resolved" {
+      return tx(() => {
+        const p = get(id);
+        if (!p || p.resolution || p.payment !== "paid") return "resolved";
+        if (p.card !== "none" || p.openInflightAt !== null) return "card";
+        if (
+          one(
+            "SELECT 1 AS x FROM purchases WHERE resolution_signature = ? OR signature = ?",
+            signature,
+            signature,
+          )
+        )
+          return "taken";
+        return update(
+          id,
+          {
+            resolution: "refunded",
+            resolution_signature: signature,
+            resolution_note: "pack status and chain",
+            resolved_at: now,
+            holds_lock: 0,
+          },
+          "resolution IS NULL AND payment = 'paid' AND card = 'none' AND open_inflight_at IS NULL",
+          "resolved-refunded",
+          now,
+        )
+          ? "recorded"
+          : "card";
+      });
+    },
+
+    /** Paid Packs with no Card that Collector Crypt may have refunded by now, oldest first. */
+    refundCandidates(now: number): Purchase[] {
+      return all(
+        `SELECT * FROM purchases WHERE payment = 'paid' AND card = 'none' AND resolution IS NULL
+           AND open_inflight_at IS NULL AND memo IS NOT NULL AND signature IS NOT NULL AND paid_slot IS NOT NULL
+           AND amount IS NOT NULL AND mint IS NOT NULL AND created_at <= ? AND created_at > ?
+         ORDER BY created_at, rowid`,
+        now - REFUND_FROM_MS,
+        now - REFUND_BY_MS - REFUND_ASKED_FOR_MS,
       ).map(toPurchase);
     },
 
