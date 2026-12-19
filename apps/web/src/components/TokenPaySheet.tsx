@@ -2,7 +2,7 @@
 
 import { address } from "@solana/kit";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { CoinGeckoWords } from "@/components/tokens/CoinGeckoLink";
 import { sendAndConfirm } from "@/lib/chain";
 import {
@@ -878,12 +878,30 @@ export function useTokenPay(options: TokenPayOptions) {
   return { show, sheet, swappedOnly, forget };
 }
 
-/** Mounted once per payment attempt, independent of the visible Pack and creator revision. */
+/**
+ * Mounted once per payment attempt, independent of the visible Pack and creator revision. The attempt is the one it
+ * mounted with; the page's pay, check and send are called as the page is when they run, since the checkout a press
+ * opened may have been read again after the sheet appeared.
+ */
 export function AttemptSheet(
   options: Extract<TokenPayOptions, { purpose: "pack" }> & { attempt: RipAttempt },
 ) {
-  const [original] = useState(options);
-  const { sheet, show } = useTokenPay(original);
+  const [attempt] = useState(options.attempt);
+  const latest = useRef(options);
+  useLayoutEffect(() => {
+    latest.current = options;
+  });
+  const checkout = options.checkout;
+  const { sheet, show } = useTokenPay({
+    ...options,
+    attempt,
+    rip: (compose) => latest.current.rip(compose),
+    checkout: checkout && {
+      ...checkout,
+      check: (due) => (latest.current.checkout ?? checkout).check(due),
+      send: (signed, height) => (latest.current.checkout ?? checkout).send(signed, height),
+    },
+  });
   const request = options.attempt.sheet;
   useEffect(() => {
     if (request) show(request.due);

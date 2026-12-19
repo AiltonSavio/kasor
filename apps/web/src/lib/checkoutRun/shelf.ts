@@ -391,8 +391,17 @@ export function checkoutShelf(
       else if (!action.note) await pay();
     }
     async function press(resume?: "waiting" | "retried") {
-      if (paymentBlocked) return;
       const payments = io.payments;
+      if (paymentBlocked) {
+        // A queued press whose Pack a payment now stops ends here, before anything was asked: the page shows that
+        // payment and sells its other Packs.
+        const queuedAttempt = resume ? payments?.current() : undefined;
+        if (queuedAttempt && !queuedAttempt.sheet) {
+          queuedAttempt.finish();
+          queuedAttempt.close();
+        }
+        return;
+      }
       if (!payments || !pack || !f.wallet) return rip(resume === "retried");
       const attempt = resume ? payments.current() : payments.start(pack, f.wallet);
       if (!attempt?.canPay) return;

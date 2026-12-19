@@ -482,6 +482,45 @@ it("asks Ben's wallet once, for the swap and the Pack together, where one approv
   expect(sent).not.toHaveBeenCalled();
 });
 
+// Ben's first Rip opens his checkout, and the page reads it again while the sheet appears: the sheet pays with the page
+// as it is when he presses, not as it was while that read was out.
+it.each([
+  ["two approvals", false],
+  ["one approval", true],
+])(
+  "asks for the Pack payment after a swap whose sheet opened while the new checkout was read (%s)",
+  async (_, single) => {
+    localStorage.setItem("kasor:one-approval", "1");
+    fit.single = single;
+    const reading = Promise.withResolvers<void>();
+    const request = fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url === `/api/checkout/sessions/${id}`) await reading.promise;
+      return request(url, init);
+    });
+    if (single)
+      sign.mockRejectedValueOnce(Object.assign(new Error("User rejected the request."), { code: 4001 }));
+    await mount();
+    await click("Rip · $");
+    await wait(() => !!button("$40.00"));
+    await act(async () => reading.resolve());
+    await click("$40.00");
+    await click("Swap SOL");
+    if (single) {
+      await wait(() => sign.mock.calls.length === 1);
+      expect(Array.from(sign.mock.calls[0]?.[0] ?? [])).toEqual([9, 7]);
+      expect(sent).not.toHaveBeenCalled();
+    } else {
+      await wait(() => sign.mock.calls.length === 2);
+      expect(sent).toHaveBeenCalledTimes(1);
+      // The Pack payment was asked of the wallet; this fixture's wallet then fails it, and the page says so.
+      expect(Array.from(sign.mock.calls[1]?.[0] ?? [])).toEqual([7]);
+      await wait(() => seen().includes("Pack payment failed."));
+    }
+    expect(opens).toHaveLength(1);
+  },
+);
+
 it("keeps two approvals, and says so, when the swap does not fit beside the Pack", async () => {
   localStorage.setItem("kasor:one-approval", "1");
   fit.single = false;
