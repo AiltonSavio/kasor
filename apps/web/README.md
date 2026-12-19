@@ -288,6 +288,10 @@ free Swap API (`lite-api.jup.ag/swap/v1`, no key, called from the browser; `src/
   stays in the wallet as USDC.
 - 1% slippage. A quote that would spend more than the wallet can (SOL keeps 0.02) or moves the price more than 5% is refused,
   with the reason beside the token. Jupiter turning a request away (429, 5xx) reads as busy, never as "no route".
+- Routes leave out Raydium CLMM (`SWAP_RULES.excludeDexes`): on mainnet in December 2026 Jupiter sent the SOL to USDC leg
+  through thin pools there that ran 2 to 16% under their quote, so the swap hit the 1% limit about one press in four.
+  Where no route without it passes the rules above (a token whose deep pool is there), every route is asked, under the
+  same rules, and if those are refused too the first reason is said. `scripts/check-swap-landing.ts` measures it: read-only, it runs quoted swaps on the chain unsigned.
 - Jupiter builds the swap's transaction; it is refused unless the Player is its only signer and pays its fee.
 - CoinGecko attribution follows its brand guide: the official CoinGecko API lockup for dark grounds (`public/coingecko-api.svg`,
   from CoinGecko's Brand Kit, unaltered) with "Data powered by" beside it, linked to its API page.
@@ -490,7 +494,8 @@ pnpm --filter @kasor/web purchase-check --site http://localhost:3111  # a branch
 - Paying with a token presses the swap button twice, 2 seconds apart (`--presses`, `--wait`), so a quote that moved
   since the sheet opened is met. A press the sheet answers with new amounts is pressed again once. So is a swap
   the chain refuses (the market moved past its price limit, or it ran out of compute): the buyer keeps her tokens
-  and presses again, the run says so as `SKIP`, and a second refusal in the same path fails it.
+  and presses again, the run says so as `SKIP`, and a second refusal in the same path fails it. Each path says how
+  many presses the chain refused of those it ran: with `--presses 20`, a path that passes landed at least 20 of 21.
 - `--one-approval` walks a token payment as a browser switched to one approval does: the sheet's quote is measured
   beside the Pack's payment, the press reserves the Pack, and the one transaction the wallet is asked for (the swap,
   the vault's memo and its transfer) is run on the chain unsigned. It passes when that transaction runs whole and spends
