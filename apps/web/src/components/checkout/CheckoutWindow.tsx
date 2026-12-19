@@ -262,34 +262,34 @@ export function CheckoutWindow() {
     attempt.finish();
     attempt.close();
   };
-  const tokenPaySheet =
-    attempt?.sheet && wallet ? (
-      <AttemptSheet
-        key={attempt.number}
-        attempt={attempt}
-        purpose="pack"
-        wallet={wallet}
-        swaps={swapsOn(NETWORK)}
-        rip={async () => {
-          const paid = await payAttempt(attempt);
-          if (!paid) setSwappedOnly(true);
-          return paid;
-        }}
-        checkout={{
-          async check(due) {
-            if (packTerms(attempt.pack).price !== due) throw new Error(CHANGED);
-            const balance = await check(attempt);
-            if (balance >= due) throw new Error(BALANCE_CHANGED);
-            await noSwapOnItsWay();
-            return balance;
-          },
-          send: (signed, height) => {
-            if (!id) throw new NotSent("Checkout unavailable");
-            return now.current.pays.send(id, signed, height);
-          },
-        }}
-      />
-    ) : null;
+  // The sheet stays while its attempt does, whatever the wallet does meanwhile: its result is Ben's to read and close.
+  const tokenPaySheet = attempt?.sheet ? (
+    <AttemptSheet
+      key={attempt.number}
+      attempt={attempt}
+      purpose="pack"
+      wallet={wallet}
+      swaps={swapsOn(NETWORK)}
+      rip={async () => {
+        const paid = await payAttempt(attempt);
+        if (!paid) setSwappedOnly(true);
+        return paid;
+      }}
+      checkout={{
+        async check(due) {
+          if (packTerms(attempt.pack).price !== due) throw new Error(CHANGED);
+          const balance = await check(attempt);
+          if (balance >= due) throw new Error(BALANCE_CHANGED);
+          await noSwapOnItsWay();
+          return balance;
+        },
+        send: (signed, height) => {
+          if (!id) throw new NotSent("Checkout unavailable");
+          return now.current.pays.send(id, signed, height);
+        },
+      }}
+    />
+  ) : null;
   const facts: AppFacts = {
     cardFacts: showFacts ? cardFacts(record) : undefined,
     failed: !id

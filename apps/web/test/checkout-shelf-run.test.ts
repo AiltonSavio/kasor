@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { CHANGED } from "@/lib/checkout/payment";
 import { TIMED_OUT } from "@/lib/checkoutRun/journey";
 import { ripPayments } from "@/lib/checkoutRun/ripAttempt";
 import { openCheckout } from "@/lib/checkoutRun/session";
@@ -84,6 +85,29 @@ it("answers the USDC held before approval, and refuses USDC that covers the Pack
     await expect(shelf.check(25000000n)).rejects.toThrow("previous swap");
   }
   expect(f.log).toEqual(["read", "read", "read"]);
+});
+it("refuses the swap's check once the press's attempt has ended, before reading the wallet", async () => {
+  const f = shelfPorts();
+  const payments = ripPayments();
+  // The page opens the sheet on the press's attempt, as the token page does.
+  f.io = {
+    ...f.io,
+    payments,
+    show(due) {
+      const attempt = payments.current();
+      if (attempt) attempt.sheet = { due };
+    },
+  };
+  f.facts.balance = 12800000n;
+  const run = openCheckout(f.ports);
+  const view = () => run.shelf(f.facts, f.io);
+  await view().rip();
+  expect(payments.current()?.sheet).toEqual({ due: 25000000n });
+  expect(await view().check(25000000n)).toBe(12800000n);
+  const reads = f.log.length;
+  payments.current()?.finish();
+  await expect(view().check(25000000n)).rejects.toThrow(CHANGED);
+  expect(f.log).toHaveLength(reads);
 });
 it.each(["kept", "sold", "revealed"] as const)("resumes a cached %s Card once", async (state) => {
   const f = shelfPorts({ ...revealed, state });

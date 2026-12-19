@@ -3,6 +3,8 @@ import { NETWORK } from "../config";
 
 type InputAttempt = { signature: string; lastValidBlockHeight: bigint };
 type StoragePort = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+/** Another swap is recorded and may still land: no swap is sent beside it. */
+const UNSETTLED = "Check the previous swap before paying.";
 
 /** Keep the signature before sending. A missing response never means another swap is needed. */
 export function inputPayment(id: string, storage: StoragePort = localStorage) {
@@ -15,7 +17,7 @@ export function inputPayment(id: string, storage: StoragePort = localStorage) {
   };
   return {
     start({ signature, lastValidBlockHeight }: InputAttempt) {
-      if (storage.getItem(key)) throw new Error("Check the previous swap before paying.");
+      if (storage.getItem(key)) throw new Error(UNSETTLED);
       storage.setItem(key, JSON.stringify({ signature, lastValidBlockHeight: String(lastValidBlockHeight) }));
     },
     finish,
@@ -54,7 +56,10 @@ export function walletSwap(wallet: string, storage: StoragePort = localStorage) 
     if (raw && JSON.parse(raw).signature === signature) storage.removeItem(key);
   };
   return {
+    /** Two tabs may both have offered a swap: the one that records first is sent, the other is refused. */
     start({ signature, lastValidBlockHeight }: InputAttempt) {
+      const raw = storage.getItem(key);
+      if (raw && JSON.parse(raw).signature !== signature) throw new Error(UNSETTLED);
       storage.setItem(key, JSON.stringify({ signature, lastValidBlockHeight: String(lastValidBlockHeight) }));
     },
     finish,

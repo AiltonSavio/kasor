@@ -774,6 +774,8 @@ export function useTokenPay(options: TokenPayOptions) {
     const checkout = options.purpose === "pack" ? options.checkout : undefined;
     const then = options.purpose === "pack" ? options.rip : options.open;
     onStep("preparing");
+    /** The attempt may no longer pay, and the wallet was not asked: the sheet ends on words Ben can close. */
+    const ended = () => dispatch({ type: "outcome", outcome: { kind: "failed", words: CHANGED } });
     const due = BigInt(state.report.due);
     let swap: Extract<Pressed, { step: "wallet" }>["swap"];
     /** The wallet's tokens as read at this press: a refusal is told against them, not against what the sheet showed. */
@@ -802,7 +804,8 @@ export function useTokenPay(options: TokenPayOptions) {
           single: prepared.single,
         });
       if (prepared.step === "single") {
-        if (options.purpose !== "pack" || (attempt && !attempt.approve())) return;
+        if (options.purpose !== "pack") return;
+        if (attempt && !attempt.approve()) return ended();
         // The sheet leaves and the page pays, as for a Pack paid with USDC: the Pack is reserved, the transaction is
         // built around its payment and the wallet is asked once. Only the page knows how the payment ended.
         setOpen(false);
@@ -822,12 +825,13 @@ export function useTokenPay(options: TokenPayOptions) {
       const words = named ? e.message : SWAP_FAILED;
       return dispatch({ type: "outcome", outcome: { kind: "failed", words } });
     }
-    if (attempt && !attempt.approve()) return;
+    if (attempt && !attempt.approve()) return ended();
     const outcome = await swapThenRip(swap, {
       async sign(tx) {
         const signed = await wallet.signTransaction(tx);
         // The Pack, the balance or the wallet may have changed while the wallet was asked, and a tab hidden behind a
-        // wallet app shows an old list: a fresh check decides whether the answer is sent.
+        // wallet app shows an old list: an attempt that ended says so first, and a fresh check decides the rest.
+        if (attempt && !attempt.canPay) throw new SwapRefused(CHANGED);
         try {
           if (checkout) await signedSwapPays(due, checkout, swap.receiveMin ?? 0n);
         } catch (error) {
@@ -902,9 +906,14 @@ export function AttemptSheet(
       send: (signed, height) => (latest.current.checkout ?? checkout).send(signed, height),
     },
   });
+  // Each request opens the sheet once: a wallet that reconnects gives `show` a new identity, never a new request, and the
+  // sheet keeps what it shows.
   const request = options.attempt.sheet;
+  const shown = useRef<typeof request>(undefined);
   useEffect(() => {
-    if (request) show(request.due);
+    if (!request || shown.current === request) return;
+    shown.current = request;
+    show(request.due);
   }, [request, show]);
   return sheet;
 }

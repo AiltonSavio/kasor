@@ -599,10 +599,22 @@ export function checkoutShelf(
         /** The hint is the balance's own explanation, which a compact row of Packs leaves out. */
         balanceHint: !!shortOf && !(f.starterRefusal && !f.balance),
       },
-      /** The wallet's USDC now, while the Pack is still the one pressed and that USDC is short of its price. */
+      /**
+       * The wallet's USDC now, while the press's attempt may still pay, its Pack is the one pressed and that USDC is short
+       * of its price.
+       */
       async check(due: bigint) {
-        const seen = io.payments?.current()?.pack ?? pack;
-        if (!active() || !id || id !== cache.id() || !seen || packTerms(seen).price !== due || sending)
+        const attempt = io.payments?.current();
+        const seen = attempt?.pack ?? pack;
+        if (
+          !active() ||
+          !id ||
+          id !== cache.id() ||
+          !seen ||
+          packTerms(seen).price !== due ||
+          sending ||
+          (attempt && !attempt.canPay)
+        )
           throw new Error(CHANGED);
         const { balance } = await prepare(due, "input", seen);
         if (balance >= due) throw new Error(BALANCE_CHANGED);
