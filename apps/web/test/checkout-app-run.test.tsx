@@ -715,3 +715,36 @@ it("keeps an App Card with displayed sale terms without contacting cancel", asyn
   expect(cancel).not.toHaveBeenCalled();
   expect(f.run.state().session?.state).toBe("kept");
 });
+
+it.each(["sale", "swap"])(
+  "frees an App %s at its approval's expiry when the wallet never answers, review time included",
+  async (kind) => {
+    vi.useFakeTimers();
+    try {
+      const f = setup(kind === "sale" ? revealed : sold);
+      f.ports.clock.now = () => Date.now();
+      const press = () => (kind === "sale" ? f.run.sell(facts) : f.run.swap(facts));
+      await press();
+      // Ana reads the terms for 52 of the approval's 60 seconds, then approves.
+      await vi.advanceTimersByTimeAsync(52_000);
+      let answer: ((signed: Uint8Array) => void) | undefined;
+      const wallet = f.ports.wallet ?? expect.fail();
+      wallet.sign = vi.fn(() => new Promise<Uint8Array>((resolve) => (answer = resolve)));
+      const signing = press();
+      await vi.advanceTimersByTimeAsync(7_000);
+      expect(f.run.state().busy).toBeDefined();
+      await vi.advanceTimersByTimeAsync(1_000);
+      await signing;
+      expect(wallet.sign).toHaveBeenCalledOnce();
+      expect(f.run.state().busy).toBeUndefined();
+      expect(f.run.state().notice).toBe("This approval expired or was cancelled. Get a fresh price.");
+      answer?.(Uint8Array.of(9));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(f.log).not.toContainEqual(
+        expect.arrayContaining(["POST", rootPath + (kind === "sale" ? "sell" : "swap")]),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

@@ -381,3 +381,101 @@ it.each(["timeout", "404"])("still asks the public server to Keep after cancel %
     f.leave();
   }
 });
+
+/** Ana presses, her wallet never answers, and the approval Kasor handed her runs out 60 seconds after it was issued. */
+function silentWallet(initial: typeof revealed) {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const f = visit(initial);
+  f.ports.clock.now = () => Date.now();
+  const wallet = f.ports.wallet ?? expect.fail();
+  let answer: ((signed: Uint8Array) => void) | undefined;
+  wallet.sign = () =>
+    new Promise((resolve) => {
+      answer = resolve;
+    });
+  // The release must not wait on the server acknowledging the cancel.
+  const cancel = vi.fn(() => new Promise<void>(() => {}));
+  f.ports.server.cancelApproval = cancel;
+  return { ...f, cancel, answer: (signed: Uint8Array) => answer?.(signed) };
+}
+
+it.each([
+  ["sale", revealed, "sell"],
+  ["swap", sold, "swap"],
+] as const)(
+  "a %s the wallet never answers frees the checkout at the approval's expiry, and its late signature is never sent",
+  async (_, initial, sent) => {
+    const f = silentWallet(initial);
+    if (sent === "swap") {
+      await f.run.quote();
+      // Ana reads the quote for 45 of its 60 seconds before pressing.
+      await vi.advanceTimersByTimeAsync(45_000);
+    }
+    const press = sent === "sell" ? f.run.sell(offer) : f.run.swap();
+    await settle();
+    expect(f.run.state().busy).toBe(sent === "sell" ? "selling" : "swapping");
+    await vi.advanceTimersByTimeAsync(sent === "sell" ? 59_000 : 14_000);
+    expect(f.run.state().busy).toBeDefined();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await press;
+    expect(f.run.state().busy).toBeUndefined();
+    expect(f.run.state().notice).toBe("This approval expired or was cancelled. Get a fresh price.");
+    expect(f.cancel).toHaveBeenCalledExactlyOnceWith("pack", "secret", "approval");
+    f.answer(Uint8Array.of(9));
+    await settle();
+    expect(f.log).not.toContain(sent);
+    if (sent === "sell") expect(await f.run.keep()).toBe(true);
+    else expect(await f.run.keepUsdc()).toBe(true);
+  },
+);
+
+it.each([
+  [59_999, true],
+  [60_000, false],
+])(
+  "a signature that arrives %i ms after the sale was issued, before any timer runs, is sent: %s",
+  async (late, sends) => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const f = visit();
+    f.ports.clock.now = () => Date.now();
+    const wallet = f.ports.wallet ?? expect.fail();
+    // A phone that left the tab for the wallet app: its timers ran late, the clock did not.
+    wallet.sign = async () => {
+      vi.setSystemTime(Date.now() + late);
+      return Uint8Array.of(10);
+    };
+    await f.run.sell(offer);
+    expect(f.log.includes("sell")).toBe(sends);
+    if (!sends)
+      expect(f.run.state().notice).toBe("This approval expired or was cancelled. Get a fresh price.");
+  },
+);
+
+it("a reviewed lower price, confirmed with only seconds left, frees the checkout when those seconds run out", async () => {
+  const f = silentWallet(revealed);
+  const higher = { ...offer, about: { ...offer.about, amount: 180_000_000_000n } };
+  const sellQuote = f.ports.server.sellQuote;
+  let issued = Date.now();
+  f.ports.server.sellQuote = async (...args) => {
+    const issue = await sellQuote(...args);
+    issue.quote.validForSecs = Math.floor((issued + 60_000 - Date.now()) / 1000);
+    return issue;
+  };
+  issued = Date.now();
+  await f.run.sell(higher);
+  expect(f.run.state().reviewedSale?.approvalId).toBe("approval");
+  // Ana reads the lower price for 50 seconds, then confirms it.
+  await vi.advanceTimersByTimeAsync(50_000);
+  const press = f.run.sell(higher);
+  await vi.advanceTimersByTimeAsync(10_000);
+  await press;
+  expect(f.run.state().busy).toBeUndefined();
+  expect(f.run.state().notice).toBe("This approval expired or was cancelled. Get a fresh price.");
+  expect(f.log).not.toContain("sell");
+});
