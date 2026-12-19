@@ -147,6 +147,8 @@ export function useTokenCheckout({
     },
     pending: shelf.pending || tokenPay.swapping,
     rip: shelf.rip,
+    actionFor: shelf.actionFor,
+    paymentBlocked: shelf.paymentBlocked,
     ripButton: shelf.ripButton,
     tokenPaySheet: shelf.showSheet || tokenPay.submitted ? tokenPay.sheet : null,
   };
