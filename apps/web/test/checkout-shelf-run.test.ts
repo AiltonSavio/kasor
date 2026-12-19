@@ -41,7 +41,7 @@ it("resumes the paid Pack across reload and never pays again", async () => {
   f.put(revealed);
   await run.shelf(f.facts, f.io).sync();
   await run.shelf(f.facts, f.io).sync();
-  expect(f.log).toEqual(["begin confirming", "opening", "begin opening", "land pack otter"]);
+  expect(f.log).toEqual(["begin confirming", "opening", "begin opening", "save", "land pack otter"]);
   expect(f.requests).toEqual([]);
 });
 
@@ -248,7 +248,7 @@ it.each(["priced", "offline"])(
     if (outcome === "priced") price.resolve({ available: true, price: 31000000n, expiresAt: undefined });
     else price.reject(new Error("Offline"));
     await landing;
-    expect(f.log).toEqual(["begin opening", ...(outcome === "priced" ? ["save"] : []), "land pack otter"]);
+    expect(f.log).toEqual(["begin opening", "save", "land pack otter"]);
   },
 );
 it("finishes the signed rip after the shelf leaves", async () => {

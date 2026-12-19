@@ -358,6 +358,29 @@ it("waits out gateway gaps and refreshes the reservation only after the server e
   }
 });
 
+it.each([
+  ["fails", () => json({ error: "upstream" }, 502)],
+  ["has no price for 20 seconds", () => json({ available: false })],
+])("delivers a paid Pack's Card with no price when its Buyback Price read %s", async (_, price) => {
+  vi.useFakeTimers();
+  try {
+    stubPackServer({ price });
+    const stage = vi.fn();
+    const result = followPurchase("p".repeat(32), stage);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await result).toMatchObject({
+      card: { address: CARD, name: "Zoro" },
+      buyback: undefined,
+      buybackEndsAt: undefined,
+      paymentSignature: "sig",
+      purchaseId: "p".repeat(32),
+    });
+    expect(stage).toHaveBeenLastCalledWith("pricing");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("shows a waiting message on a gateway gap while reading an existing payment", async () => {
   vi.useFakeTimers();
   try {
