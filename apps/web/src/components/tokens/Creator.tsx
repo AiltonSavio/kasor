@@ -375,7 +375,7 @@ function TokenCard({
         <div className="token-card-head">
           <TokenMark token={{ ...data, name: label }} />
           <h2>{label}</h2>
-          <p>{live ? "✓ Published" : "○ Draft"}</p>
+          <p>{live ? "✓ Published" : data?.fromMetadata ? `○ Draft · ${shortAddress(mint)}` : "○ Draft"}</p>
           {live && (
             <a href={fixture ? origin + href : href}>
               {host}

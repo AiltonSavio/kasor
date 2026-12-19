@@ -123,4 +123,25 @@ describe("the Tokens page", () => {
     expect(first).toContain('aria-disabled="true"');
     expect(text(table(many(5), 1))).not.toContain("Page 1 of 1");
   });
+
+  it("shows dashes for price and market cap on an unpriced token, and keeps the short address visible beside a metadata name", () => {
+    const GREED: ClaimedToken = {
+      mint: "B8iB88kKJvwjba3fAqFA6dX4WTLRHvguJw7HCKCpump",
+      name: "Pot Of Greed",
+      symbol: "GREED",
+      image: "/api/tokens/image?mint=B8iB88kKJvwjba3fAqFA6dX4WTLRHvguJw7HCKCpump",
+      fromMetadata: true,
+      claimed: true,
+      packs: 0,
+      recentPacks: 0,
+      volume: "0",
+    };
+    const html = table([GREED]);
+    const words = text(html);
+    expect(words).toContain("Pot Of Greed");
+    expect(words).toContain("GREED");
+    expect(words).toContain("B8iB…pump");
+    expect(html).toContain('data-label="Price">–<');
+    expect(html).toContain('data-label="Market cap">–<');
+  });
 });

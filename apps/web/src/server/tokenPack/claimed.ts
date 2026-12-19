@@ -8,9 +8,10 @@ import type { ClaimedList, ClaimedPage, ClaimedToken } from "@/lib/tokenPack/cla
 export type { ClaimedPage };
 
 import type { Market } from "@/lib/tokenVerdict";
-import { type CoinGecko, CoinGeckoUnavailable, type LargeToken } from "../coingecko";
+import { type CoinGecko, CoinGeckoUnavailable, type LargeToken, type Listing } from "../coingecko";
 import { definiteCache } from "../definiteCache";
 import { publicJson } from "../publicCache";
+import { metadataNames, type TokenMetadata, type TokenMetadataReader } from "../tokenMetadata";
 import { tokenNames } from "./read";
 
 /** A priced list is kept and shared a minute; one CoinGecko couldn't price ten seconds, then CoinGecko is asked again. */
@@ -29,19 +30,36 @@ const figuresOf = ({ mint, claimed, claimedAt, packs, recentPacks, volume }: Cla
   volume,
 });
 
-function priced(sent: ClaimedPage[], markets: Map<string, Market>, largest: LargeToken[]): ClaimedList {
+function priced(
+  sent: ClaimedPage[],
+  markets: Map<string, Market>,
+  listings: Map<string, Listing>,
+  metadata: Map<string, TokenMetadata>,
+  largest: LargeToken[],
+): ClaimedList {
   const pages = sent.map(figuresOf);
   const large = new Map(largest.map((t) => [t.mint, t]));
   const tokens = pages.map((page): ClaimedToken => {
     const market = markets.get(page.mint);
     const known = large.get(page.mint);
     if (!market && known) return { ...known, ...page };
-    return {
-      ...tokenNames(page.mint, market ?? { symbol: "" }),
-      ...(market ? { priceUsd: market.priceUsd } : {}),
-      ...(market?.marketCapUsd === undefined ? {} : { marketCapUsd: market.marketCapUsd }),
-      ...page,
-    };
+    if (market) {
+      return {
+        ...tokenNames(page.mint, market),
+        priceUsd: market.priceUsd,
+        ...(market.marketCapUsd === undefined ? {} : { marketCapUsd: market.marketCapUsd }),
+        ...page,
+      };
+    }
+    const listing = listings.get(page.mint);
+    if (listing && (listing.name || listing.symbol || listing.image)) {
+      return { ...tokenNames(page.mint, listing), ...page };
+    }
+    const meta = metadata.get(page.mint);
+    if (meta) {
+      return { ...metadataNames(page.mint, meta), fromMetadata: true, ...page };
+    }
+    return { ...tokenNames(page.mint, { symbol: "" }), ...page };
   });
   const listed = new Set(pages.map((p) => p.mint));
   const fill = largest
@@ -55,24 +73,54 @@ export function createClaimedTokens(deps: {
   list: () => Promise<ClaimedPage[]>;
   /** Undefined when the server has no CoinGecko key. */
   coingecko: () => CoinGecko | undefined;
+  /** On-chain metadata fallback when CoinGecko has no listing for a mint yet. */
+  metadata?: TokenMetadataReader;
   now?: () => number;
 }) {
   type Kept = { list: ClaimedList; seconds: number };
   const kept = definiteCache<Kept>(({ seconds }) => seconds * 1000, deps.now);
+  async function readMetadata(
+    pages: ClaimedPage[],
+    markets: Map<string, Market>,
+    listings: Map<string, Listing>,
+    largest: LargeToken[],
+  ): Promise<Map<string, TokenMetadata>> {
+    const out = new Map<string, TokenMetadata>();
+    if (!deps.metadata) return out;
+    const large = new Set(largest.map((t) => t.mint));
+    const missing = pages
+      .map((p) => p.mint)
+      .filter((mint) => {
+        if (markets.has(mint) || large.has(mint)) return false;
+        const listing = listings.get(mint);
+        return !(listing && (listing.name || listing.symbol || listing.image));
+      });
+    await Promise.all(
+      [...new Set(missing)].map(async (mint) => {
+        const meta = await deps.metadata?.read(mint);
+        if (meta) out.set(mint, meta);
+      }),
+    );
+    return out;
+  }
   async function read(): Promise<Kept> {
     const pages = await deps.list();
     try {
       const coingecko = deps.coingecko();
       if (!coingecko) throw new CoinGeckoUnavailable();
+      const mints = pages.map((p) => p.mint);
       const [markets, largest] = await Promise.all([
-        pages.length ? coingecko.markets(pages.map((p) => p.mint)) : new Map<string, Market>(),
+        pages.length ? coingecko.markets(mints) : new Map<string, Market>(),
         coingecko.largest(),
       ]);
-      return { list: priced(pages, markets, largest), seconds: KEPT_SECONDS.priced };
+      // Reuses `markets`' warm cache so a follow-up read of listed-but-unpriced tokens costs no extra request.
+      const listings = pages.length ? await coingecko.listings(mints) : new Map<string, Listing>();
+      const metadata = await readMetadata(pages, markets, listings, largest);
+      return { list: priced(pages, markets, listings, metadata, largest), seconds: KEPT_SECONDS.priced };
     } catch (error) {
       if (!(error instanceof CoinGeckoUnavailable)) throw error;
       // The figures stand without prices.
-      return { list: priced(pages, new Map(), []), seconds: KEPT_SECONDS.unpriced };
+      return { list: priced(pages, new Map(), new Map(), new Map(), []), seconds: KEPT_SECONDS.unpriced };
     }
   }
   return {
