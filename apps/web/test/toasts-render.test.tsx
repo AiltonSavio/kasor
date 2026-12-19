@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, type ReactNode, useState } from "react";
+import { act, type ReactNode, StrictMode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Dialog } from "@/components/Dialog";
@@ -248,10 +248,9 @@ describe("where the toasts sit", () => {
   });
 });
 
-describe("words a component holds", () => {
-  const mount = (node: ReactNode = <Holder />) =>
-    act(() => root.render(<ToastProvider>{node}</ToastProvider>));
+const mount = (node: ReactNode = <Holder />) => act(() => root.render(<ToastProvider>{node}</ToastProvider>));
 
+describe("words a component holds", () => {
   it("are a toast while held, replaced when they change and gone when they clear", () => {
     mount();
     expect(toasts()).toHaveLength(0);
@@ -302,5 +301,37 @@ describe("words a component holds", () => {
     expect(toasts()).toHaveLength(1);
     mount(<Sheet open={false} />);
     expect(toasts()).toHaveLength(0);
+  });
+});
+
+describe("when the page that showed them is gone", () => {
+  it("held words leave no timer running", () => {
+    mount();
+    act(() => set("The sale was refused."));
+    act(() => root.unmount());
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a toast dismissed by hand leaves no timer running", () => {
+    say({ kind: "error", text: "The sale was refused." });
+    press(toasts()[0]?.querySelector("button[aria-label='Dismiss']"));
+    act(() => root.unmount());
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a provider React mounts twice in development still takes a dismissed toast away", () => {
+    act(() =>
+      root.render(
+        <StrictMode>
+          <ToastProvider>
+            <Caller />
+          </ToastProvider>
+        </StrictMode>,
+      ),
+    );
+    say({ kind: "error", text: "The sale was refused." });
+    press(toasts()[0]?.querySelector("button[aria-label='Dismiss']"));
+    act(() => void vi.advanceTimersByTime(150));
+    expect(document.querySelector(".toast")).toBeNull();
   });
 });

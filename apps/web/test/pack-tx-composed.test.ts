@@ -3,6 +3,7 @@ import {
   address,
   appendTransactionMessageInstructions,
   compileTransaction,
+  compressTransactionMessageUsingAddressLookupTables,
   createTransactionMessage,
   decompileTransactionMessage,
   generateKeyPairSigner,
@@ -15,7 +16,7 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
 import { describe, expect, it } from "vitest";
-import { composePackPayment, paymentIn } from "../src/lib/composedPayment";
+import { composePackPayment, paymentIn, tablesNamedIn } from "../src/lib/composedPayment";
 import {
   checkComposedMessage,
   checkComposedPack,
@@ -53,6 +54,84 @@ const composed = (pack: IssuedPack, front: Instruction[] = [swap(pack)], issued 
     unitPrice: 1000n,
     lookupTables: {},
   });
+
+const TABLE = address("jg9YrwYVak6zGAuNiM5cvZnhgFe4jDpGFUXR3UDa2Mi");
+
+/** A wallet's recompile, as Seed Vault's: every account a table lists is loaded from it, the payment's own included. */
+async function recompiled(pack: IssuedPack, entries: string[]) {
+  const transaction = getTransactionDecoder().decode(composed(pack));
+  const message = decompileTransactionMessage(
+    getCompiledTransactionMessageDecoder().decode(transaction.messageBytes),
+  );
+  const compressed = compressTransactionMessageUsingAddressLookupTables(message as never, {
+    [TABLE]: entries.map((a) => address(a)),
+  });
+  return signedBy(new Uint8Array(getTransactionEncoder().encode(compileTransaction(compressed as never))), [
+    pack.player,
+  ]);
+}
+
+/** The payment's accounts a table may list: every one but the Player, who signs. */
+function paymentAccounts(pack: IssuedPack): string[] {
+  const found = paymentIn(composed(pack));
+  if (!found.ok) throw new Error(found.reason);
+  return (found.transfer.accounts ?? []).map((a) => a.address).filter((a) => a !== pack.player.address);
+}
+
+describe("a Pack payment a wallet recompiled through a lookup table", () => {
+  it("is read through the table it names, by the same rule as one written out", async () => {
+    const pack = await issuedPack();
+    const entries = [SWAP_PROGRAM, ...paymentAccounts(pack)];
+    const signed = await recompiled(pack, entries);
+    const found = paymentIn(signed);
+    expect(found).toMatchObject({ ok: false, check: "looked-up" });
+    expect(tablesNamedIn(signed)).toEqual([TABLE]);
+    const result = checkComposedPack(signed, pack.bytes, { [TABLE]: entries });
+    expect(result).toMatchObject({ ok: true, blockhash: BLOCKHASH, messageHash: messageHashOf(signed) });
+  });
+
+  it("reads writable loads before read-only ones across two tables, as the chain does", async () => {
+    const pack = await issuedPack();
+    const [source, mint, treasury] = paymentAccounts(pack);
+    const SECOND = address("DBo1Mf4xMC64DGE4vWqRXTanJjtaD8hz191LexrFNU5H");
+    // the first table lends only the read-only mint, the second the two writable accounts
+    const tables = { [TABLE]: [mint as string], [SECOND]: [source as string, treasury as string] };
+    const transaction = getTransactionDecoder().decode(composed(pack));
+    const message = decompileTransactionMessage(
+      getCompiledTransactionMessageDecoder().decode(transaction.messageBytes),
+    );
+    const compressed = compressTransactionMessageUsingAddressLookupTables(message as never, {
+      [TABLE]: [address(mint as string)],
+      [SECOND]: [address(source as string), address(treasury as string)],
+    });
+    const signed = await signedBy(
+      new Uint8Array(getTransactionEncoder().encode(compileTransaction(compressed as never))),
+      [pack.player],
+    );
+    expect(tablesNamedIn(signed).toSorted()).toEqual([TABLE, SECOND].toSorted());
+    expect(checkComposedPack(signed, pack.bytes, tables)).toMatchObject({ ok: true });
+  });
+
+  it("refuses it when the table read names another account at the place the transfer loads", async () => {
+    const pack = await issuedPack();
+    const entries = [SWAP_PROGRAM, ...paymentAccounts(pack)];
+    const signed = await recompiled(pack, entries);
+    const other = (await generateKeyPairSigner()).address;
+    expect(
+      checkComposedPack(signed, pack.bytes, { [TABLE]: entries.map((a) => (a === DEVNET_USDC ? other : a)) }),
+    ).toMatchObject({ ok: false, check: "transfer" });
+  });
+
+  it("refuses it when the table read is shorter than the place the transfer loads", async () => {
+    const pack = await issuedPack();
+    const entries = [SWAP_PROGRAM, ...paymentAccounts(pack)];
+    const signed = await recompiled(pack, entries);
+    expect(checkComposedPack(signed, pack.bytes, { [TABLE]: entries.slice(0, 1) })).toMatchObject({
+      ok: false,
+      check: "looked-up",
+    });
+  });
+});
 
 describe("a Pack payment Kasor composed, as the server reads it", () => {
   it("accepts the Player's signed transaction that ends with the issued memo and transfer", async () => {

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { isAddress } from "@solana/kit";
+import { type TableEntries, tablesFromLoaded, tablesNamedIn } from "@/lib/composedPayment";
 import type { Network } from "@/lib/config";
 import { OPEN_WINDOW_MS, type PackStuck, packStuck, REFUND_BY_MS } from "@/lib/packWait";
 import { checkDelivery } from "./delivery";
@@ -56,10 +57,17 @@ export type PurchaseDeps = {
       signatures: string[],
     ): Promise<{ contextSlot: number; values: (ChainStatus | null)[] } | undefined>;
     send(signedTransaction: string): Promise<void>;
+    /** The entries of lookup tables, as the chain holds them at finalized; one that is not there is left out. */
+    lookupTables(addresses: string[]): Promise<Record<string, string[]>>;
     transaction(signature: string, commitment: "confirmed" | "finalized"): Promise<unknown>;
-    rawTransaction(
-      signature: string,
-    ): Promise<{ transaction: string; slot: number; blockTime: number; err: boolean } | null>;
+    /** `loaded`: the addresses the chain loaded from the transaction's lookup tables, in its order. */
+    rawTransaction(signature: string): Promise<{
+      transaction: string;
+      slot: number;
+      blockTime: number;
+      err: boolean;
+      loaded?: { writable: string[]; readonly: string[] };
+    } | null>;
     proofRpcs(): ProofRpc[];
     proofRpcFor(url: string): ProofRpc;
   };
@@ -451,6 +459,12 @@ export function createPurchaseService(deps: PurchaseDeps) {
     return messageHashOf(new Uint8Array(Buffer.from(p.unsignedTx, "base64"))) !== p.messageHash;
   };
 
+  /** The lookup tables a transaction names, read from the chain; undefined when the chain did not answer. */
+  async function tablesOf(bytes: Uint8Array): Promise<TableEntries | undefined> {
+    const names = tablesNamedIn(bytes);
+    return names.length ? chain.lookupTables(names).catch(() => undefined) : {};
+  }
+
   /**
    * `purchase` names the reservation a composed payment pays for: a transaction of the Player's own, with a swap in front
    * of the Pack's payment, whose bytes the server did not issue and so cannot find by their hash.
@@ -490,7 +504,17 @@ export function createPurchaseService(deps: PurchaseDeps) {
       const named = typeof input.purchase === "string" ? store.get(input.purchase) : undefined;
       if (!named?.unsignedTx) return unknown;
       if (named.payment !== "unsigned") return notSent("ALREADY_SIGNED", named);
-      const checked = checkComposedPack(bytes, new Uint8Array(Buffer.from(named.unsignedTx, "base64")));
+      // A wallet may load the payment's accounts from the transaction's lookup tables: read as the chain will read them.
+      const tables = await tablesOf(bytes);
+      if (!tables)
+        return refuse(503, "TABLES", "The Solana network did not answer. The payment was not sent.", {
+          retry: true,
+        });
+      const checked = checkComposedPack(
+        bytes,
+        new Uint8Array(Buffer.from(named.unsignedTx, "base64")),
+        tables,
+      );
       if (!checked.ok)
         return notSent("NOT_THIS_PAYMENT", named, { check: checked.check, reason: checked.reason });
       known = named;
@@ -1085,8 +1109,15 @@ export function createPurchaseService(deps: PurchaseDeps) {
       if (raw.err) return no("that transaction failed: nothing was paid");
       const bytes = new Uint8Array(Buffer.from(raw.transaction, "base64"));
       const issuedShape = await checkPackMessage(bytes, deps.template);
+      // A landed payment is read by what the chain loaded for it: its tables may have been closed since.
+      const tables = issuedShape.ok
+        ? {}
+        : raw.loaded
+          ? tablesFromLoaded(bytes, raw.loaded)
+          : await tablesOf(bytes);
+      if (!tables) return no("the chain did not answer for the tables the transaction loads from: try again");
       // A payment Kasor composed is the Player's own transaction, not the vault's: it is read by its own rule.
-      const checked = issuedShape.ok ? issuedShape : await checkComposedMessage(bytes, deps.template);
+      const checked = issuedShape.ok ? issuedShape : await checkComposedMessage(bytes, deps.template, tables);
       if (!checked.ok) {
         const vaults = issuedShape.ok ? "" : `${issuedShape.reason}; nor a composed one: `;
         return no(`not a pack payment: ${vaults}${checked.reason}`);
@@ -1111,7 +1142,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
           !issuedShape.ok &&
           !(
             reserved.unsignedTx &&
-            checkComposedPack(bytes, new Uint8Array(Buffer.from(reserved.unsignedTx, "base64"))).ok
+            checkComposedPack(bytes, new Uint8Array(Buffer.from(reserved.unsignedTx, "base64")), tables).ok
           )
         )
           return no(`not the payment issued for purchase ${reserved.id}`);

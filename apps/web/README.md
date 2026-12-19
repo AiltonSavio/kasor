@@ -341,11 +341,10 @@ What a payment is held to, on the token page and in an App's checkout window ali
   reads before a wallet is asked end too (`PREPARE_WAIT`, 30 seconds): a Pack list or balance request that never
   answers is dropped, and Rip can be pressed again.
 
-One approval is built and switched off: until it is proven with a real Pack on mainnet, only a browser with
-`localStorage["kasor:one-approval"] = "1"` is offered it, on the token page's shelf (an App's checkout window keeps two).
-A token page opened with `one-approval=1` in its address sets that for the browser (a phone has no console), and
-`one-approval=0` clears it; the sheet then says "One approval, on trial in this browser".
-There the sheet decides when it shows a quote (`fitPackSwap`, `src/lib/packOneApproval.ts`): the swap is measured, route
+One approval is on for every buyer on the token page's shelf (an App's checkout window keeps two). It was proven with
+a real $25 Pack on mainnet on 2026-12-19, paid with a token through Seed Vault Wallet on a phone, which recompiled the
+transaction through Jupiter's lookup table and appended its own guards; the Pack opened three seconds later.
+The sheet decides when it shows a quote (`fitPackSwap`, `src/lib/packOneApproval.ts`): the swap is measured, route
 caps 40, 30 then 24, beside a payment of the vault's shape, before any Pack is reserved. A swap that fits says "One
 approval"; the press (`pressedSwap`) measures the fresh quote again, the sheet closes and Rip pays with the composed
 transaction. One that fits at no cap keeps the unrestricted quote and says "Two approvals". A route that stops fitting
@@ -358,7 +357,10 @@ falls back to two approvals. `ripPack(…, { compose })` signs it in place of th
 Purchase on the submit. The server (`checkComposedPack`, `src/server/purchases/packTx.ts`) takes it only for a live
 reservation, only when the Player is its one signer and fee payer and it holds the issued memo, as its only memo
 instruction, with the issued transfer straight after it, under the issued payment's blockhash (so it expires when the
-vault's own would). A wallet may add instructions of its own after the pair. A composed payment it refuses is not
+vault's own would). A wallet may add instructions of its own after the pair, and may recompile it so that the pair's
+accounts are loaded from the transaction's lookup tables (Seed Vault Wallet does): the server reads those tables from
+the chain (`chain.lookupTables`) and checks the pair as the chain will read it (`paymentIn(bytes, tables)`);
+`RECOMPILE=1` in `scripts/check-composed-pack.ts` proves it on devnet. A composed payment it refuses is not
 sent: the reply and the server's `payment-not-sent` log line name the check that failed (`check`: `blockhash`,
 `memo`, `transfer`, `signers`, `extra-signer`, `fee-payer`, `signature`, `second-memo`, `no-payment`, `looked-up`,
 …), and the page says it after its words (or `hold-<state>` when the submit's answer was lost and the reservation is
@@ -520,10 +522,10 @@ pnpm --filter @kasor/web purchase-check --site http://localhost:3111  # a branch
   the chain refuses (the market moved past its price limit, or it ran out of compute): the buyer keeps her tokens
   and presses again, the run says so as `SKIP`, and a second refusal in the same path fails it. Each path says how
   many presses the chain refused of those it ran: with `--presses 20`, a path that passes landed at least 20 of 21.
-- `--one-approval` walks a token payment as a browser switched to one approval does: the sheet's quote is measured
-  beside the Pack's payment, the press reserves the Pack, and the one transaction the wallet is asked for (the swap,
-  the vault's memo and its transfer) is run on the chain unsigned. It passes when that transaction runs whole and spends
-  none of the wallet's own USDC; a swap that does not fit is said as two approvals and walked as before.
+- A token payment is walked as the page offers it: the sheet's quote is measured beside the Pack's payment, the press
+  reserves the Pack, and the one transaction the wallet is asked for (the swap, the vault's memo and its transfer) is
+  run on the chain unsigned. It passes when that transaction runs whole and spends none of the wallet's own USDC; a
+  swap that does not fit is said as two approvals and walked as before.
 - What it cannot run, it says (`SKIP`): the Pack payment after a swap spends USDC that only a swap sent for real
   would bring, so it is issued and released but not run; the checkout's own sale route answers only the device that
   bought the Card, so the sale is built with the server's own builder (`saleIssuer`) from the site's Buyback Price;

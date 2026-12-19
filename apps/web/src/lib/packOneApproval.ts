@@ -22,27 +22,6 @@ import { TransactionTooLarge } from "./txs";
 /** Builds, from the payment the vault issued for a Pack, the one transaction the wallet signs. */
 export type Compose = (issued: Uint8Array) => Promise<Uint8Array>;
 
-const SWITCH = "kasor:one-approval";
-
-/**
- * One approval is offered only where this browser was switched to it, until it is proven with a real Pack. A page
- * opened with `one-approval=1` in its address switches this browser on, and `one-approval=0` off: a phone browser has
- * no console to set it with.
- */
-export function oneApprovalOn(
-  search: string = globalThis.location?.search ?? "",
-  storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | undefined = globalThis.localStorage,
-) {
-  try {
-    const asked = new URLSearchParams(search).get("one-approval");
-    if (asked === "1") storage?.setItem(SWITCH, "1");
-    if (asked === "0") storage?.removeItem(SWITCH);
-    return storage?.getItem(SWITCH) === "1";
-  } catch {
-    return false;
-  }
-}
-
 type Deps = {
   swapInstructions: typeof swapInstructions;
   loadLookupTables: typeof loadLookupTables;
