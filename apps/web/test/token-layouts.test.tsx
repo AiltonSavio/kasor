@@ -199,16 +199,21 @@ it("drops a Pack on a row in another franchise by touch", async () => {
   handles.forEach((el, i) => {
     el.getBoundingClientRect = () => new DOMRect(0, 50 + i * 50, 44, 44);
   });
-  for (const [type, y] of [
-    ["pointerdown", 70],
-    ["pointermove", 120],
-    ["pointerup", 120],
-  ] as const) {
-    await act(async () => {
+  const touch = (type: string, y: number) =>
+    act(async () => {
       grip.dispatchEvent(
         new PointerEvent(type, { bubbles: true, pointerType: "touch", pointerId: 2, clientY: y }),
       );
     });
+  vi.useFakeTimers();
+  try {
+    await touch("pointerdown", 70);
+    // The finger holds the dots before it drags, so the page scrolls under a swipe instead.
+    await act(async () => vi.advanceTimersByTime(400));
+    await touch("pointermove", 120);
+    await touch("pointerup", 120);
+  } finally {
+    vi.useRealTimers();
   }
   expect(grip.setPointerCapture).toHaveBeenCalledWith(2);
   expect(host.querySelector(".studio-packs input")?.getAttribute("data-code")).toBe(packs[1].code);

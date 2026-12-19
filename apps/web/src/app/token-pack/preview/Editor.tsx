@@ -1,7 +1,15 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal, flushSync } from "react-dom";
 import { Button } from "@/components/Button";
 import { CategoryGlyph } from "@/components/CategoryGlyph";
@@ -28,6 +36,8 @@ import { InPlace } from "@/components/InPlace";
 
 type Device = keyof typeof deviceSizes;
 const TABS = ["Preview", "Design", "Packs"] as const;
+/** How long a finger holds a Pack's dots before the Pack moves with it. */
+const HOLD_MS = 300;
 type Tab = (typeof TABS)[number];
 /**
  * On a phone the editor shows one tab at a time. Design and Packs sit on one history entry, so Android back returns to
@@ -164,6 +174,25 @@ export function Editor({
   const [position, announce] = useState("");
   const list = useRef<HTMLDivElement>(null);
   const [target, setTarget] = useState<string>();
+  // A finger on a Pack's dots scrolls the page unless it holds still first: only then is the Pack picked up.
+  const held = useRef<{ y: number; lifted: boolean; timer?: number }>(undefined);
+  function lift(p: Pack, grip: HTMLElement, pointerId: number) {
+    if (!held.current) return;
+    held.current.lifted = true;
+    grip.setPointerCapture(pointerId);
+    setTarget(p.code);
+  }
+  function drop() {
+    clearTimeout(held.current?.timer);
+    held.current = undefined;
+    setTarget(undefined);
+  }
+  useEffect(() => {
+    const rows = list.current;
+    const still = (e: TouchEvent) => held.current?.lifted && e.preventDefault();
+    rows?.addEventListener("touchmove", still, { passive: false });
+    return () => rows?.removeEventListener("touchmove", still);
+  }, []);
   function move(p: Pack, to: number) {
     const from = rows.indexOf(p);
     if (to === from || to < 0 || to >= rows.length) return;
@@ -332,7 +361,7 @@ export function Editor({
                   {allSelected ? "Clear" : "Select all"}
                 </Button>
               </div>
-              <p className="studio-phone-only">Drag the dots to change the order buyers see.</p>
+              <p className="studio-phone-only">Hold the dots, then drag to change the order.</p>
               <div className="studio-packs" ref={list}>
                 {groups.map((items) => (
                   <fieldset aria-label={items[0].category.label} key={items[0].code}>
@@ -351,19 +380,30 @@ export function Editor({
                           }}
                           onPointerDown={(e: PointerEvent<HTMLButtonElement>) => {
                             if (e.button !== 0) return;
-                            e.currentTarget.setPointerCapture(e.pointerId);
-                            setTarget(p.code);
+                            const grip = e.currentTarget;
+                            const { pointerId } = e;
+                            held.current = { y: e.clientY, lifted: false };
+                            if (e.pointerType !== "touch" && e.pointerType !== "pen")
+                              lift(p, grip, pointerId);
+                            else
+                              held.current.timer = window.setTimeout(() => lift(p, grip, pointerId), HOLD_MS);
                           }}
                           onPointerMove={(e: PointerEvent<HTMLButtonElement>) => {
-                            if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                            const hold = held.current;
+                            if (!hold) return;
+                            if (!hold.lifted) {
+                              if (Math.abs(e.clientY - hold.y) > 8) drop();
+                              return;
+                            }
                             scrollNear(e.clientY);
                             setTarget(rows[rowAt(e.clientY)].code);
                           }}
                           onPointerUp={(e: PointerEvent<HTMLButtonElement>) => {
-                            if (e.currentTarget.hasPointerCapture(e.pointerId)) move(p, rowAt(e.clientY));
-                            setTarget(undefined);
+                            if (held.current?.lifted) move(p, rowAt(e.clientY));
+                            drop();
                           }}
-                          onLostPointerCapture={() => setTarget(undefined)}
+                          onPointerCancel={drop}
+                          onContextMenu={(e: MouseEvent) => e.preventDefault()}
                         >
                           <svg width="18" height="22" aria-hidden="true" fill="currentColor">
                             {[5, 13].map((x) =>
