@@ -311,7 +311,14 @@ that is not sound puts the reason beside the token (how much more the swap needs
 little) with **Try again** and the other tokens. `test/token-checkout-payment.test.ts` fails when a condition in
 `src` compares two quotes' `spendMax`, `receiveMin` or `impact` for equality.
 
-One approval is built underneath and no screen uses it yet: the sheet still takes two. `composePackPayment`
+One approval is built and switched off: until it is proven with a real Pack on mainnet, only a browser with
+`localStorage["kasor:one-approval"] = "1"` is offered it, on the token page's shelf (an App's checkout window keeps two).
+There the sheet decides when it shows a quote (`fitPackSwap`, `src/lib/packOneApproval.ts`): the swap is measured, route
+caps 40, 30 then 24, beside a payment of the vault's shape, before any Pack is reserved. A swap that fits says "One
+approval"; the press (`pressedSwap`) measures the fresh quote again, the sheet closes and Rip pays with the composed
+transaction. One that fits at no cap keeps the unrestricted quote and says "Two approvals". A route that stops fitting
+between the quote and the press sends her back to pick again. A wallet may raise the unit limit and append its own guard
+instructions (Lighthouse) after the pair: the server reads the pair, not the rest. `composePackPayment`
 (`src/lib/composedPayment.ts`) builds one transaction the Player alone signs and pays the fee of: a swap's instructions,
 then the Pack's memo and transfer exactly as the vault issued them. It lands whole or not at all, so a swap that fails pays
 nothing and a payment that fails undoes the swap; past Solana's size limit it throws `TransactionTooLarge` and the caller
@@ -473,6 +480,10 @@ pnpm --filter @kasor/web purchase-check --site http://localhost:3111  # a branch
   since the sheet opened is met. A press the sheet answers with new amounts is pressed again once. So is a swap
   the chain refuses (the market moved past its price limit, or it ran out of compute): the buyer keeps her tokens
   and presses again, the run says so as `SKIP`, and a second refusal in the same path fails it.
+- `--one-approval` walks a token payment as a browser switched to one approval does: the sheet's quote is measured
+  beside the Pack's payment, the press reserves the Pack, and the one transaction the wallet is asked for (the swap,
+  the vault's memo and its transfer) is run on the chain unsigned. It passes when that transaction runs whole and spends
+  none of the wallet's own USDC; a swap that does not fit is said as two approvals and walked as before.
 - What it cannot run, it says (`SKIP`): the Pack payment after a swap spends USDC that only a swap sent for real
   would bring, so it is issued and released but not run; the checkout's own sale route answers only the device that
   bought the Card, so the sale is built with the server's own builder (`saleIssuer`) from the site's Buyback Price;

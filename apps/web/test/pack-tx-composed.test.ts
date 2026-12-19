@@ -4,7 +4,10 @@ import {
   appendTransactionMessageInstructions,
   compileTransaction,
   createTransactionMessage,
+  decompileTransactionMessage,
   generateKeyPairSigner,
+  getCompiledTransactionMessageDecoder,
+  getTransactionDecoder,
   getTransactionEncoder,
   type Instruction,
   pipe,
@@ -141,6 +144,45 @@ describe("a Pack payment Kasor composed, as the server reads it", () => {
     const pack = await issuedPack();
     const guarded = await signedBy(withInstructionAfter(composed(pack), pack), [pack.player]);
     expect(checkComposedPack(guarded, pack.bytes)).toMatchObject({ ok: true });
+  });
+
+  // A Seed Vault wallet appends three Lighthouse assertions and raises the unit limit before it signs (seen on a sale,
+  // 2026-12-18): the payment is then another message than the one built, and still the Pack's payment.
+  it("accepts a payment its wallet raised the unit limit of and appended guard assertions to", async () => {
+    const pack = await issuedPack();
+    const built = decompileTransactionMessage(
+      getCompiledTransactionMessageDecoder().decode(
+        getTransactionDecoder().decode(composed(pack)).messageBytes,
+      ),
+    );
+    const lighthouse = address("L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95");
+    const assertion = (tag: number): Instruction => ({
+      programAddress: lighthouse,
+      accounts: [{ address: pack.source, role: AccountRole.READONLY }],
+      data: Uint8Array.from([tag, 0, 1, 2]),
+    });
+    const [limit, ...rest] = built.instructions;
+    expect(limit?.data?.[0]).toBe(2);
+    const raised: Instruction = {
+      programAddress: address("ComputeBudget111111111111111111111111111111"),
+      data: Uint8Array.from([2, 0x40, 0x0d, 0x03, 0]),
+    };
+    const message = pipe(
+      createTransactionMessage({ version: 0 }),
+      (m) => setTransactionMessageFeePayer(pack.player.address, m),
+      (m) =>
+        setTransactionMessageLifetimeUsingBlockhash({ blockhash: BLOCKHASH, lastValidBlockHeight: 0n }, m),
+      (m) =>
+        appendTransactionMessageInstructions([raised, ...rest, assertion(4), assertion(5), assertion(13)], m),
+    );
+    const guarded = await signedBy(
+      new Uint8Array(getTransactionEncoder().encode(compileTransaction(message))),
+      [pack.player],
+    );
+    expect(checkComposedPack(guarded, pack.bytes)).toMatchObject({
+      ok: true,
+      messageHash: messageHashOf(guarded),
+    });
   });
 
   it("refuses a memo whose transfer does not come straight after it", async () => {
