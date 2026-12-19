@@ -127,6 +127,7 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
                                         "CLOUDFLARE_API_TOKEN": "fake", "CLOUDFLARE_ACCOUNT_ID": "fake",
                                         **({"ORIGIN_BOTS": bots} if bots else {}),
                                         **({"GITHUB_ACTIONS": "true"} if actions else {})})
+            self.bots_file_left = (root / "bots").exists()
             received = root / "bots-received"
             self.bots_received = received.read_text() if received.exists() else None
             if failure in ("owner", "unknown"):
@@ -373,6 +374,7 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
         log = self.execute(bots=settings)
         self.assertIn("bots-scan beta scan 600 " + settings, log)
         log = self.execute("botscan", bots=settings)
+        self.assertFalse(self.bots_file_left)
         self.assertNotIn(" bots beta ", log)
         self.assertNotIn(" deploy beta ", log)
         self.assertNotIn("T" * 35, self.said + self.reason)

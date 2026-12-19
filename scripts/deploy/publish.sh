@@ -88,8 +88,10 @@ address=$(where) || { echo "kasor.app is not on one known Worker" >&2; exit 1; }
 [[ $back == true ]] || worker scan || { echo "Worker scan failed" >&2; exit 1; }
 if [[ -f $DEPLOY_DIR/bots ]]; then
   echo "Worker scan for the bots' tokens"
-  SETTINGS="$DEPLOY_DIR/bots" scripts/cloudflare.sh "$site" scan >/dev/null 2>&1 || { echo "Worker scan failed" >&2; exit 1; }
+  scanned=0
+  SETTINGS="$DEPLOY_DIR/bots" scripts/cloudflare.sh "$site" scan >/dev/null 2>&1 || scanned=$?
   rm -f -- "$DEPLOY_DIR/bots"
+  ((scanned == 0)) || { echo "Worker scan failed" >&2; exit 1; }
 fi
 previous=$(version)
 echo "Previous Worker $previous"

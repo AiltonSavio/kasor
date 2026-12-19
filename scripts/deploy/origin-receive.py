@@ -458,6 +458,7 @@ def bots(site):
     # A refusal names no line: the values are secrets.
     text = sys.stdin.buffer.read(4097)
     require(len(text) <= 4096)
+    require(text.isascii())
     settings = {}
     for line in text.decode("ascii").splitlines():
         if not line.strip():
@@ -468,8 +469,9 @@ def bots(site):
         settings[name] = value
     target = Path.home() / "state" / site / "bots.env"
     new = target.with_name("bots.env.new")
-    with new.open("w") as file:
-        os.chmod(new, 0o600)
+    new.unlink(missing_ok=True)
+    # Created private, so the tokens are never readable by another account, even for a moment.
+    with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
         file.write("".join(f"{name}={value}\n" for name, value in settings.items()))
         file.flush()
         os.fsync(file.fileno())
