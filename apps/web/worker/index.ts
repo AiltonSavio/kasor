@@ -9,6 +9,7 @@ import { hitStored, type Limit } from "../src/server/limiter";
 import { type Probe, readStoredProbes, recordStoredProbe } from "../src/server/probeStore";
 import { afterAnswer } from "./afterAnswer";
 import { serve } from "./entry";
+import { keptPicture } from "./pictureCache";
 import { fromEdge } from "./publicCache";
 
 type Env = {
@@ -110,6 +111,14 @@ export default {
       },
       shared: (forwarded, read) =>
         fromEdge(
+          forwarded,
+          read,
+          (caches as CacheStorage & { default: Cache }).default,
+          (work) => ctx.waitUntil(work),
+          network,
+        ),
+      pictures: (forwarded, read) =>
+        keptPicture(
           forwarded,
           read,
           (caches as CacheStorage & { default: Cache }).default,

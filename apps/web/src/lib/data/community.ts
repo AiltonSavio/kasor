@@ -1,6 +1,7 @@
 import { type QueryClient, queryOptions, skipToken, useQuery } from "@tanstack/react-query";
 import { toBase64 } from "../base64";
 import { NETWORK } from "../config";
+import { previewPictureUrl } from "../linkPreview";
 import type { Owned, Published, Totals, Unpayable } from "../tokenPack/community";
 import { pageApi, type Source } from "../tokenPack/community";
 import type { AccessRefusal, SquadsProof } from "../tokenPack/control";
@@ -306,11 +307,32 @@ export async function creatorRequest<T>(
     return signedAction<T>(wallet, input);
   const { pages, ...page } = await signedAction<Owned & PageList>(wallet, { ...input, includeDrafts: true });
   holdList(client, wallet.address, pages);
+  if (action === "publish") void warmPictures(page);
   if (action !== "save") {
     await client.invalidateQueries({ queryKey: publicKey(page.draft.mint) });
     await client.invalidateQueries({ queryKey: publishedListKey(wallet.address) });
   }
   return page as T;
+}
+
+/** The most of a page's Packs whose pictures a publish draws: each draw counts in the link previews' one CoinGecko limit. */
+const WARMED_PICTURES = 4;
+
+/**
+ * Asks once for the link picture of each of a newly published page's first Packs, one after another. The edge keeps each
+ * where the owner is, the likeliest first to share it, so that share has its picture at once. A plain link's picture
+ * names the Pack it draws, so on a page of up to four Packs it is one of these.
+ */
+async function warmPictures(page: Published) {
+  for (const code of page.draft.packs.slice(0, WARMED_PICTURES)) {
+    try {
+      const picture = await fetch(previewPictureUrl(page.draft.mint, page, { code }), { priority: "low" });
+      // Read to the end: the edge keeps the picture while it is being sent.
+      await picture.arrayBuffer();
+    } catch {
+      // A picture not drawn now is drawn by the first chat app that asks.
+    }
+  }
 }
 
 const publicKey = (mint: string) => ["public-page", NETWORK, mint] as const;

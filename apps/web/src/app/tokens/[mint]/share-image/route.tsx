@@ -7,7 +7,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ mint
   const { mint } = await params;
   const { searchParams, origin } = new URL(request.url);
   return renderSharePicture(
-    { mint, pack: searchParams.get("pack") ?? undefined },
+    { mint, pack: searchParams.get("pack") ?? undefined, v: searchParams.get("v") ?? undefined },
     undefined,
     siteFetcher(origin),
   );

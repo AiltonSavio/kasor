@@ -263,9 +263,18 @@ names the Pack and its price when the link carries `?pack=` and the page sells t
 The picture is `/tokens/<mint>/share-image?v=<page revision>&pack=<code>`
 (`src/server/tokenPack/sharePicture.tsx` reads, `src/components/SharePicture.tsx` draws): the token's logo and name
 beside the Pouch of the linked Pack, else the page's first Pack. A token with no name and no logo gets Kasor's mark
-in the logo's place. A picture drawn without something it should have had is sent `no-store`; a whole one is kept an
-hour. The old `/token-pack/<id>/opengraph-image` address serves the same picture. `/dev/share-picture?mint=&pack=`
-shows it at 1200x630 and 320x168.
+in the logo's place. A picture drawn without something it should have had is sent `no-store`; a whole one is kept a
+day (it draws no market price, and a page edit changes `v`). The old `/token-pack/<id>/opengraph-image` address serves
+the same picture. `/dev/share-picture?mint=&pack=` shows it at 1200x630 and 320x168.
+
+The renderer writes a PNG of about 600 KB, too heavy and slow for WhatsApp, which builds a preview in the sender's
+browser before sending. The route sends it as a JPEG at quality 85 (`src/server/pictureJpeg.ts`), about 125 KB, and
+the page's `og:image` says `image/jpeg`, 1200x630. A picture is whole only when it draws the page at the revision `v`
+names and the Pack `pack` names, so no address is filled early or with another Pack. The Worker keeps each whole
+picture in Cloudflare's cache of its location, keyed by the full address and the network (`worker/pictureCache.ts`):
+a kept copy is sent without drawing, marked `x-kasor-cache: hit` (`miss` when drawn); a refusal or a `no-store`
+picture is never kept. The old `opengraph-image` address names no revision, so it is never kept. Publishing a page asks
+for the pictures of its first four Packs once, from the owner's browser, so the owner's first share finds them kept.
 
 The picture's renderer cannot decode WebP, so `public/packs/share` holds a PNG copy of every Pouch. After changing a
 Pouch's art run `node scripts/share-pack-art.mjs` and commit the copies with `scripts/share-pack-art.json`;

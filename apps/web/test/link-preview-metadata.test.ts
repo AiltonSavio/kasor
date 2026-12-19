@@ -31,7 +31,11 @@ async function metadataFor(search: Record<string, string | undefined> = {}): Pro
   const { generateMetadata } = await import("@/app/tokens/[mint]/page");
   return generateMetadata({ params: Promise.resolve({ mint: MINT }), searchParams: Promise.resolve(search) });
 }
-const imageOf = (m: Metadata, key: "openGraph" | "twitter") => [m[key]?.images ?? []].flat().map(String)[0];
+const picturesOf = (m: Metadata, key: "openGraph" | "twitter") => [m[key]?.images ?? []].flat();
+const imageOf = (m: Metadata, key: "openGraph" | "twitter") => {
+  const first = picturesOf(m, key)[0];
+  return typeof first === "object" && first && "url" in first ? String(first.url) : String(first);
+};
 
 describe("a token page's link preview", () => {
   it("names the token and shows its picture, with no Pack in the link", async () => {
@@ -43,6 +47,13 @@ describe("a token page's link preview", () => {
     expect(m.description).toBe("Rip graded card Packs with dogwifhat on Kasor.");
     expect(imageOf(m, "openGraph")).toBe(`/tokens/${MINT}/share-image?v=0&pack=onepiece_50`);
     expect(imageOf(m, "twitter")).toBe(imageOf(m, "openGraph"));
+  });
+
+  it("tells chat apps the picture is a 1200 by 630 JPEG, so they can lay out the card before it loads", async () => {
+    use();
+    const m = await metadataFor({ pack: "pokemon_50" });
+    for (const key of ["openGraph", "twitter"] as const)
+      expect(picturesOf(m, key)[0]).toMatchObject({ width: 1200, height: 630, type: "image/jpeg" });
   });
 
   it("names the Pack and its price when the link's Pack is on the page", async () => {
