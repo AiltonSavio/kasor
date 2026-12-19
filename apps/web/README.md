@@ -315,6 +315,8 @@ alone, so there the sheet names USDC only. `test/token-checkout-payment.test.ts`
 
 One approval is built and switched off: until it is proven with a real Pack on mainnet, only a browser with
 `localStorage["kasor:one-approval"] = "1"` is offered it, on the token page's shelf (an App's checkout window keeps two).
+A token page opened with `one-approval=1` in its address sets that for the browser (a phone has no console), and
+`one-approval=0` clears it; the sheet then says "One approval, on trial in this browser".
 There the sheet decides when it shows a quote (`fitPackSwap`, `src/lib/packOneApproval.ts`): the swap is measured, route
 caps 40, 30 then 24, beside a payment of the vault's shape, before any Pack is reserved. A swap that fits says "One
 approval"; the press (`pressedSwap`) measures the fresh quote again, the sheet closes and Rip pays with the composed

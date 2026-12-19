@@ -449,7 +449,9 @@ it("asks Ben's wallet once, for the swap and the Pack together, where one approv
   localStorage.setItem("kasor:one-approval", "1");
   fit.single = true;
   await toTheSwap();
-  expect(host.textContent).toContain("One approval: the swap and the Pack go together.");
+  expect(host.textContent).toContain(
+    "One approval, on trial in this browser: the swap and the Pack go together.",
+  );
   expect(host.textContent).not.toContain("Two approvals");
   sign.mockRejectedValueOnce(Object.assign(new Error("User rejected the request."), { code: 4001 }));
   await click("Swap SOL");
@@ -469,6 +471,20 @@ it("keeps two approvals, and says so, when the swap does not fit beside the Pack
   await wait(() => sent.mock.calls.length > 0);
   expect(built).toHaveBeenCalledTimes(1);
   expect(sign.mock.calls[0]?.[0]).toHaveLength(65);
+});
+
+// Ailton's phone browser has no console: the trial is switched on and off for one browser by a link.
+it("a link with one-approval=1 switches this browser to the trial of one approval, and one-approval=0 back", async () => {
+  fit.single = true;
+  window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}&one-approval=1`);
+  await toTheSwap();
+  expect(localStorage.getItem("kasor:one-approval")).toBe("1");
+  expect(host.textContent).toContain("One approval, on trial in this browser:");
+  act(() => root?.unmount());
+  window.history.replaceState(null, "", `/tokens/${mint}?pack=${code}&one-approval=0`);
+  await toTheSwap();
+  expect(localStorage.getItem("kasor:one-approval")).toBeNull();
+  expect(host.textContent).toContain("Two approvals: the swap, then the Pack.");
 });
 
 it("says two approvals to a browser where one approval is not switched on", async () => {
