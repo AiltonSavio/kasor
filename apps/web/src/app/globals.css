@@ -10477,17 +10477,16 @@ a.tk-mine-tile:hover {
     gap: 10px;
     padding-right: 10px;
   }
+  /* On a phone the four Cards fan out above the title, and the search follows straight after them. */
   .tk-hero {
+    --tk-slab-w: min(27vw, 118px);
     min-height: 0;
-    padding: 200px 20px 250px;
-  }
-  .tk-hero[data-searching="true"] {
-    padding-bottom: 28px;
+    padding: calc(var(--tk-slab-w) * 1.78 + 44px) 20px 40px;
   }
   .tk-slabs {
     inset: 0;
     height: auto;
-    mask-image: linear-gradient(transparent, black 96px, black calc(100% - 90px), transparent);
+    mask-image: none;
   }
   .tk-title {
     font-size: 46px;
@@ -10497,33 +10496,35 @@ a.tk-mine-tile:hover {
     margin: 10px 0 22px;
   }
   .tk-slab {
-    width: 150px;
+    width: var(--tk-slab-w);
     opacity: 1;
+    bottom: auto;
   }
   .tk-slab:nth-child(1) {
-    left: 5%;
-    top: -76px;
-    bottom: auto;
-    transform: rotate(-9deg);
+    left: calc(50% - var(--tk-slab-w) * 0.89);
+    top: 12px;
+    transform: rotate(-5deg);
+    z-index: 2;
   }
   .tk-slab:nth-child(2) {
-    right: 5%;
-    top: -62px;
-    transform: rotate(10deg);
+    left: calc(50% - var(--tk-slab-w) * 0.11);
+    right: auto;
+    top: 14px;
+    transform: rotate(5deg);
+    z-index: 2;
   }
   .tk-slab:nth-child(3) {
-    left: 6%;
-    top: auto;
-    bottom: -40px;
-    transform: rotate(11deg);
+    left: calc(50% - var(--tk-slab-w) * 1.67);
+    top: 28px;
+    transform: rotate(-14deg);
+    z-index: 1;
   }
   .tk-slab:nth-child(4) {
-    right: 6%;
-    bottom: -52px;
-    transform: rotate(-12deg);
-  }
-  .tk-hero[data-searching="true"] .tk-slab:nth-child(n + 3) {
-    display: none;
+    left: calc(50% + var(--tk-slab-w) * 0.67);
+    right: auto;
+    top: 30px;
+    transform: rotate(14deg);
+    z-index: 1;
   }
   .tk-find-row {
     min-height: 56px;

@@ -208,7 +208,7 @@ try {
         const phone = await js(
           `(() => ({ runs: getComputedStyle(document.querySelector(".tk-strip-track")).animationName, slabs: [...document.querySelectorAll(".tk-slab")].filter((i) => i.getClientRects().length).length, wide: document.documentElement.scrollWidth <= innerWidth }))()`,
         );
-        assert.deepEqual(phone, { runs: "tk-strip-run", slabs: 2, wide: true });
+        assert.deepEqual(phone, { runs: "tk-strip-run", slabs: 4, wide: true });
         await send("Emulation.setDeviceMetricsOverride", {
           width: 1440,
           height: 900,
