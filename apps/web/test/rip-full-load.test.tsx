@@ -144,3 +144,26 @@ it("plays it on no other page, not a minute after delivery, and not for a rip th
   await load(CARD_SCREEN);
   expect(seen).toEqual([]);
 });
+
+it("gives a reload before the reveal hands over no fresh minute", async () => {
+  await deliver();
+  await act(async () => vi.advanceTimersByTime(40_000));
+  await load(CARD_SCREEN);
+  await act(async () => vi.advanceTimersByTime(25_000));
+  seen.length = 0;
+  await load(CARD_SCREEN);
+  expect(seen).toEqual([]);
+});
+
+it("lands as before when the browser refuses the tab's storage", async () => {
+  const blocked = vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
+    throw new DOMException("The operation is insecure.", "SecurityError");
+  });
+  const opened = vi.fn();
+  await load(CARD_SCREEN);
+  const rip = rips.begin(PACK, { walletName: "Seeker", session: SESSION });
+  await act(async () => rip.deliver(REVEAL, opened));
+  expect(opened).toHaveBeenCalledOnce();
+  expect(seen.at(-1)?.stage).toBe("delivered");
+  blocked.mockRestore();
+});

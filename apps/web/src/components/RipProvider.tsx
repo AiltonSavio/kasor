@@ -20,7 +20,7 @@ import { coverPage } from "@/lib/pageTransition";
 import type { Rect } from "@/lib/rip3d/handover";
 import type { PurchaseStage } from "@/lib/rip3d/words";
 import { fetchRipFacts } from "@/lib/ripDetails";
-import { forgetLandingRip, keepLandingRip, takeLandingRip } from "@/lib/ripLanding";
+import { forgetLandingRip, keepLandingRip, landingRip } from "@/lib/ripLanding";
 import { ripMark } from "@/lib/ripTiming";
 import { PackPaymentModal } from "./PackPaymentModal";
 import { preloadScene } from "./ripPreload";
@@ -83,11 +83,7 @@ type BeginOptions = {
   back?: string | null;
 };
 /** What a delivered rip needs to play its reveal after a full page load of its Card's screen. */
-type Landing = {
-  pack: Pack;
-  card: Delivered["card"];
-  options: Omit<BeginOptions, "from" | "stage" | "stayOnPage" | "scene">;
-};
+type Landing = { pack: Pack; card: Delivered["card"]; options: BeginOptions };
 
 type Ctx = { begin: (pack: Pack, options?: BeginOptions) => RipController };
 const RipContext = createContext<Ctx | undefined>(undefined);
@@ -182,7 +178,7 @@ export function RipProvider({ children }: { children: ReactNode }) {
         if (!options.stayOnPage) {
           const { from: _from, stage: _stage, stayOnPage: _stay, scene: _scene, ...kept } = options;
           const landing: Landing = { pack, card: reveal.card, options: kept };
-          keepLandingRip(sessionStorage, reveal.card.address, landing, Date.now());
+          keepLandingRip(reveal.card.address, landing, Date.now());
         }
         mine((a) => ({ ...to(a, "delivered"), reveal }));
         askFacts(reveal.card.address);
@@ -197,15 +193,15 @@ export function RipProvider({ children }: { children: ReactNode }) {
 
   // The move to the Card's screen became a full page load: the delivered rip plays its reveal here.
   useLayoutEffect(() => {
-    const landing = takeLandingRip<Landing>(sessionStorage, window.location.pathname, Date.now());
+    const landing = landingRip<Landing>(window.location.pathname, Date.now());
     if (landing)
       begin(landing.pack, { ...landing.options, stage: "delivered" }).deliver(
         { card: landing.card },
         () => {},
       );
   }, [begin]);
-  const done = useCallback(() => {
-    forgetLandingRip(sessionStorage);
+  const ended = useCallback(() => {
+    forgetLandingRip();
     setActive(undefined);
   }, []);
 
@@ -214,7 +210,7 @@ export function RipProvider({ children }: { children: ReactNode }) {
   const focusOnLanding = useRef(false);
   const close = useCallback(() => setActive((a) => (a?.failed ? undefined : a)), []);
   const handOver = useCallback(() => {
-    forgetLandingRip(sessionStorage);
+    forgetLandingRip();
     focusOnLanding.current = true;
     setActive((a) => (a ? { ...a, handedOver: true } : a));
   }, []);
@@ -240,7 +236,7 @@ export function RipProvider({ children }: { children: ReactNode }) {
         <Fragment key={active.id}>
           <PageHeld pressed={active.from?.el} />
           <Suspense fallback={null}>
-            <RipOverlay active={active} reduced={reduced.current} onHandOver={handOver} onDone={done} />
+            <RipOverlay active={active} reduced={reduced.current} onHandOver={handOver} onDone={ended} />
           </Suspense>
         </Fragment>
       ) : null}
