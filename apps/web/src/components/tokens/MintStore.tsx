@@ -10,36 +10,28 @@ import { usePublicPage } from "@/lib/data/community";
 import { usePackList } from "@/lib/data/packs";
 import { canRetryTokenRead, logoAccentRead, mintIdentityRead } from "@/lib/data/tokenPacks";
 import { parseEntrance } from "@/lib/entrance";
-import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { accentFor, type Pack } from "@/lib/packs";
 import { cardCheckoutPath } from "@/lib/routes";
 import { accentStyle, pageAccent } from "@/lib/tokenAccent";
 import { tokenSeal } from "@/lib/tokenMedallion";
-import { type Layout, type Published, pageLayout, pagePacks } from "@/lib/tokenPack/community";
+import { type Published, pageLayout, pagePacks } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenNames } from "@/lib/tokenPack/token";
-import { packPrices } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
 import { CheckoutNotice } from "../checkout/CheckoutNotice";
 import { PackArt } from "../PackArt";
-import { PackChips } from "../PackChips";
-import { PackFilterEmpty } from "../PackFilterEmpty";
 import { TokenPacksSkeleton } from "../PackSkeletons";
 import { useOffersOnScreen } from "../PageOffers";
-import { PriceFilter } from "../PriceFilter";
 import { pressedPack } from "../pressedPack";
 import { SiteHeader } from "../SiteHeader";
 import { ToastOf } from "../Toasts";
 import { VaultStage } from "../VaultStage";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 import { PageVisit } from "./CommunityPage";
-import { Compare } from "./layouts/Compare";
-import { DefaultLayout } from "./layouts/Default";
-import { Gallery } from "./layouts/Gallery";
-import { Showcase } from "./layouts/Showcase";
 import { MintHeader, MintLogo, TokenUnavailable } from "./MintHeader";
 import { PackScreen } from "./PackScreen";
 import { RecoveryBlock } from "./ShelfRecovery";
+import { TokenShelf, useShelf } from "./TokenShelf";
 import { useTokenCheckout } from "./useTokenCheckout";
 import "./mint-store.css";
 
@@ -308,18 +300,6 @@ function Shelf({
   );
 }
 
-function useShelf(packs: Pack[], selected?: string, details = false) {
-  const [chip, setChip] = useState(ALL.id);
-  const [price, setPrice] = useState<number>();
-  const prices = packPrices(packs);
-  const inChip = filterPacks(packs, chip);
-  const filtered = inChip.filter((p) => !price || p.price === price);
-  const shown = details ? packs.filter((p) => p.code === selected) : filtered;
-  const index = indexAfterChip(selected, shown);
-  const pack = shown[index];
-  return { packs, chip, setChip, price, setPrice, prices, inChip, shown, index, pack };
-}
-
 export function StudioPage({ token, page, packs }: { token: TokenNames; page: Published; packs: Pack[] }) {
   const accent = pageAccent(page.draft.color);
   const seal = tokenSeal(token, page.draft);
@@ -351,69 +331,3 @@ export function StudioPage({ token, page, packs }: { token: TokenNames; page: Pu
     </TokenPage>
   );
 }
-
-export type ShelfProps = {
-  layout: Layout;
-  /** A payment of this wallet stops a Rip for this Pack. */
-  blocked?: (code: string) => boolean;
-  missingChoice?: boolean;
-  busy?: boolean;
-  header?: ReactNode;
-  /** The payment block, drawn under `header` when the layout draws the header itself. */
-  recovery?: ReactNode;
-  actionFor?: ReturnType<typeof useTokenCheckout>["actionFor"];
-  selectNow?: (code: string) => boolean;
-  shelf: ReturnType<typeof useShelf>;
-  choose: (code?: string) => void;
-  seal: ReturnType<typeof tokenSeal>;
-  open: (code: string) => string;
-  rip: ReactNode;
-  onOpen: (code: string) => void;
-};
-function TokenShelf(props: ShelfProps) {
-  const { shelf, choose, seal, layout } = props;
-  const { packs, chip, setChip, price, setPrice, prices, inChip, pack } = shelf;
-  const View = { Default: DefaultLayout, Gallery, Compare, Showcase }[layout];
-  const filters = (
-    <div className="tk-filters">
-      <PackChips
-        chips={chipsFor(packs, chip)}
-        chosen={chip}
-        onChoose={(id) => {
-          setChip(id);
-          if (layout !== "Gallery" || !props.missingChoice) choose();
-        }}
-      />
-      <PriceFilter
-        prices={prices}
-        value={price}
-        packs={inChip}
-        onChange={(value) => {
-          setPrice(value);
-          if (layout !== "Gallery" || !props.missingChoice) choose();
-        }}
-      />
-    </div>
-  );
-  return pack ? (
-    <View {...props} filters={filters} />
-  ) : (
-    <>
-      {props.header}
-      {props.recovery}
-      {filters}
-      <PackFilterEmpty
-        catalogue={packs}
-        chip={chip}
-        price={price}
-        {...seal}
-        onFilter={(to) => {
-          setChip(to.chip);
-          setPrice(to.price);
-          choose(to.pack?.code);
-        }}
-      />
-    </>
-  );
-}
-export type LayoutProps = ShelfProps & { filters: ReactNode };

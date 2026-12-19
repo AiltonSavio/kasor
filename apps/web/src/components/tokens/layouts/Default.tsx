@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { PackCarousel } from "../../PackCarousel";
 import { WhatsInside } from "../../WhatsInside";
-import type { LayoutProps } from "../MintStore";
+import type { LayoutProps } from "../TokenShelf";
 import { PackOffer } from "./parts";
 
 /** The shelf's Pack on a phone is 70% of its case, sized by the screen's height (`mint-store.css`); wider screens keep the carousel's own size. */

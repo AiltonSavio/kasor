@@ -4,7 +4,7 @@ import { pouchPriceFor } from "@/lib/pouches";
 import { PackArt } from "../../PackArt";
 import { PackFacts } from "../../PackFacts";
 import { WhatsInside } from "../../WhatsInside";
-import type { ShelfProps } from "../MintStore";
+import type { ShelfProps } from "../TokenShelf";
 
 export function PackOffer({ pack, rip }: { pack: Pack; rip: ReactNode }) {
   return (

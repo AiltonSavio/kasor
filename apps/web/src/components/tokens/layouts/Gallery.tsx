@@ -2,8 +2,8 @@ import Link from "next/link";
 import { formatPrice } from "@/lib/packs";
 import { Button } from "../../Button";
 import { PackFacts } from "../../PackFacts";
-import type { LayoutProps } from "../MintStore";
 import { RowRip } from "../RowRip";
+import type { LayoutProps } from "../TokenShelf";
 import { choiceName, PackOffer, Pouch, SelectedOdds } from "./parts";
 
 export function Gallery(props: LayoutProps) {

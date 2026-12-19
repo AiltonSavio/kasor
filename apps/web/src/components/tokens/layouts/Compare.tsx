@@ -2,8 +2,8 @@ import Link from "next/link";
 import { formatPrice } from "@/lib/packs";
 import { pouchPriceFor } from "@/lib/pouches";
 import { PackFacts } from "../../PackFacts";
-import type { LayoutProps } from "../MintStore";
 import { RowRip } from "../RowRip";
+import type { LayoutProps } from "../TokenShelf";
 import { choiceName, Pouch } from "./parts";
 
 export function Compare(props: LayoutProps) {

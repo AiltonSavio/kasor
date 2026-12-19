@@ -1,6 +1,6 @@
 import { formatPrice, type Pack } from "@/lib/packs";
 import { Button } from "../Button";
-import type { LayoutProps } from "./MintStore";
+import type { LayoutProps } from "./TokenShelf";
 
 export function RowRip({ item, props }: { item: Pack; props: LayoutProps }) {
   const { shelf, rip, actionFor, busy, selectNow } = props;

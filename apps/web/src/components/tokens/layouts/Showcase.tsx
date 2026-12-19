@@ -5,7 +5,7 @@ import { Button } from "../../Button";
 import { PackArt } from "../../PackArt";
 import { VaultStage } from "../../VaultStage";
 import { WhatsInside } from "../../WhatsInside";
-import type { LayoutProps } from "../MintStore";
+import type { LayoutProps } from "../TokenShelf";
 import { choiceName, PackOffer, Pouch } from "./parts";
 
 export function Showcase({ shelf: { shown, pack }, seal, choose, open, rip, filters }: LayoutProps) {
