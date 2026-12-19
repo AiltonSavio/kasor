@@ -5,12 +5,13 @@
 // Each step prints PASS, or FAIL with the words the buyer would read. A Pack it reserves is given back before it ends.
 //
 //   pnpm --filter @kasor/web purchase-check [--site kasor.app | beta | http://localhost:3111] [--cases <file>]
-//     [--only <words in a path's title>] [--wait <seconds between quote and press, default 4>] [--presses <n, default 2>]
+//     [--only <words in a path's title>] [--wait <seconds between quote and press, default 2>] [--presses <n, default 2>]
 //     [--network devnet|mainnet] [--journal]
 //
 // Exit 0: every path passed. 1: a step failed. 2: the check could not run.
 // The site's README section "Purchase check" has the rest.
 import { readFileSync } from "node:fs";
+import { register } from "node:module";
 import { resolve } from "node:path";
 import { alertLine, failed, type PathReport, printed } from "./purchase-check/report";
 import { networkOf, openSite } from "./purchase-check/site";
@@ -24,6 +25,7 @@ function flag(name: string): string | undefined {
 
 async function main(): Promise<number> {
   const started = Date.now();
+  register("./purchase-check/resolve.mjs", import.meta.url);
   const named = flag("site") ?? process.env.BASE_URL ?? "kasor.app";
   const base = (SITES[named] ?? named).replace(/\/$/, "");
   const told = flag("network");
@@ -51,7 +53,7 @@ async function main(): Promise<number> {
   const all = ((JSON.parse(readFileSync(file, "utf8")) as Record<string, Case[]>)[network] ?? []).filter(
     (c) => !only || titleOf(c).toLowerCase().includes(only),
   );
-  const options = { waitMs: Number(flag("wait") ?? 4) * 1000, presses: Number(flag("presses") ?? 2) };
+  const options = { waitMs: Number(flag("wait") ?? 2) * 1000, presses: Number(flag("presses") ?? 2) };
 
   console.log(`Purchase check of ${base} (${network}), ${all.length} paths from ${file}\n`);
   let card: ReturnType<typeof findCard> | undefined;
