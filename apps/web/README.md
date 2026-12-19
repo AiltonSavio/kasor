@@ -307,12 +307,15 @@ shelf's `check` answers that USDC), so USDC that moved is covered by the fresh q
 signed, the swap is sent only while that USDC and the least the swap pays still cover the price
 (`checkSwapCovers`). One guard: a fresh quote that spends over 3% more of the token than the sheet showed, or at a
 price over 3% worse (`SPEND_REVIEW_PCT`), replaces the sheet's amounts and waits for one more press. A fresh quote
-that is not sound puts the reason beside the token (how much more the swap needs, when the wallet holds too
-little) with **Try again** and the other tokens. `test/token-checkout-payment.test.ts` fails when a condition in
+that is not sound marks the token "Can't pay now" with the reason beside it (how much more the swap needs, when the
+wallet holds too little), then names what still pays: another token in the list, or USDC with the amount still to
+add (or that the wallet's USDC already pays), with **Try again** and **Close**. A token's own page lists that token
+alone, so there the sheet names USDC only. `test/token-checkout-payment.test.ts` fails when a condition in
 `src` compares two quotes' `spendMax`, `receiveMin` or `impact` for equality.
 
-Payment fixtures at `/dev/screens/token-pay-<state>` (`loading`, `no-funds`, `short-usdc`, `list`, `refused`, `short`,
-`none`, `quoting`, `quote`, `moved`, `thin`, `approving`, `failed`, `unknown`, `error`), from `test/fixtures/token-pay.ts`.
+Payment fixtures at `/dev/screens/token-pay-<state>` (`loading`, `no-funds`, `short-usdc`, `list`, `refused`,
+`refused-only`, `refused-no-usdc`, `refused-covered`, `short`, `none`, `quoting`, `quote`, `moved`, `thin`,
+`approving`, `failed`, `unknown`, `error`), from `test/fixtures/token-pay.ts`.
 
 ## Repay with a token you hold (ticket 113, mainnet only)
 
