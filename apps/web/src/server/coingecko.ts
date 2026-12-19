@@ -336,6 +336,19 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
 
     markets: readMarkets,
 
+    /** Each token CoinGecko listed (priced or not), sharing `markets`' cache so a follow-up read costs no request. */
+    async listings(mints: string[]): Promise<Map<string, Listing>> {
+      await readMarkets(mints);
+      const out = new Map<string, Listing>();
+      for (const m of mints) {
+        const hit = markets.get(m);
+        if (!hit || now() - hit.at >= MARKET_TTL_MS) continue;
+        const listing = hit.market ?? hit.listing;
+        if (listing) out.set(m, listing);
+      }
+      return out;
+    },
+
     /** One token's market and when CoinGecko was asked for it: a kept answer is up to `MARKET_TTL_MS` old. */
     async market(mint: string): Promise<{ market: Market; readAt: number } | undefined> {
       await readMarkets([mint]);

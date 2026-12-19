@@ -314,3 +314,31 @@ it.each([
     ]);
   },
 );
+
+it.each(["/api/card-image", "/api/tokens/image"])(
+  "keeps cache-control on a 200 %s answer and forces no-store on failures",
+  async (path) => {
+    const ok = await serve(
+      get(`${path}?mint=${mint}`),
+      front({
+        app: async () =>
+          new Response(new Uint8Array([1, 2, 3]), {
+            status: 200,
+            headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" },
+          }),
+      }).f,
+    );
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("cache-control")).toBe("public, max-age=86400");
+
+    const failed = await serve(
+      get(`${path}?mint=${mint}`),
+      front({
+        app: async () =>
+          new Response("not found", { status: 404, headers: { "cache-control": "public, max-age=86400" } }),
+      }).f,
+    );
+    expect(failed.status).toBe(404);
+    expect(failed.headers.get("cache-control")).toBe("no-store");
+  },
+);

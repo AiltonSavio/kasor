@@ -7,6 +7,7 @@ import type { TokenNames } from "@/lib/tokenPack/token";
 import type { TokenTicker } from "@/lib/tokenTicker";
 import { type CoinGecko, CoinGeckoNoPrice, CoinGeckoUnavailable } from "../coingecko";
 import { limitMessage, type SharedLimiter } from "../limiter";
+import { metadataNames, type TokenMetadataReader } from "../tokenMetadata";
 import { visitorAddress } from "../visitor";
 import { findTokens, readFacts, readIdentity, readTokenPacks, type TokenPackDeps, tokenNames } from "./read";
 
@@ -15,6 +16,8 @@ const MAX_QUERY = 64;
 type Deps = Omit<TokenPackDeps, "coingecko"> & {
   /** Undefined when the server has no CoinGecko key. */
   coingecko: (() => CoinGecko) | undefined;
+  /** On-chain metadata fallback when CoinGecko has no listing for a mint yet. */
+  metadata?: TokenMetadataReader;
   /** One count for the three addresses, kept for every instance of the server. */
   limiter: SharedLimiter;
 };
@@ -33,9 +36,10 @@ const UNAVAILABLE = () =>
     code: "PRICES_UNAVAILABLE",
     error: "Token prices can't be read right now. Try again in a minute.",
   });
-const UNKNOWN = () =>
+const UNKNOWN = (token?: TokenNames) =>
   reply(404, {
     code: "UNKNOWN_TOKEN",
+    ...(token ? { token } : {}),
     error:
       "CoinGecko lists no Solana token at this address. Check you copied the token's mint, not a wallet or a pool.",
   });
@@ -83,7 +87,9 @@ export function createTokenPackApi(deps: Deps) {
         request,
         async (full) => {
           const identity = await readIdentity(mint, full);
-          return identity ? reply(200, identity, { "cache-control": "public, max-age=60" }) : UNKNOWN();
+          if (identity) return reply(200, identity, { "cache-control": "public, max-age=60" });
+          const meta = await deps.metadata?.read(mint);
+          return UNKNOWN(meta ? metadataNames(mint, meta) : undefined);
         },
         mint,
       );

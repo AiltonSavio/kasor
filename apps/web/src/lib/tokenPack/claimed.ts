@@ -11,6 +11,8 @@ export type ClaimedToken = {
   name: string;
   symbol: string;
   image?: string;
+  /** True when the name/ticker/icon came from creator-chosen on-chain metadata rather than CoinGecko. */
+  fromMetadata?: true;
   /** From CoinGecko; absent when it has no price for the token or can't be read. */
   priceUsd?: number;
   marketCapUsd?: number;
@@ -39,12 +41,12 @@ export const CLAIMED_SORTS = ["hot", "new", "volume"] as const;
 export type ClaimedSort = (typeof CLAIMED_SORTS)[number];
 
 const compare = (a: bigint, b: bigint) => (a > b ? -1 : a < b ? 1 : 0);
-// Ties go to a Claimed token, then to the larger market cap: the largest tokens lead while Kasor has no figures yet.
-const tie = (a: ClaimedToken, b: ClaimedToken) =>
-  Number(b.claimed) - Number(a.claimed) || (b.marketCapUsd ?? -1) - (a.marketCapUsd ?? -1);
+// Ties go to the larger market cap; a token with no market cap sorts after every token that has one.
+const tie = (a: ClaimedToken, b: ClaimedToken) => (b.marketCapUsd ?? -1) - (a.marketCapUsd ?? -1);
 const RULES: Record<ClaimedSort, (a: ClaimedToken, b: ClaimedToken) => number> = {
   hot: (a, b) => b.recentPacks - a.recentPacks || b.packs - a.packs || tie(a, b),
-  new: (a, b) => (b.claimedAt ?? -1) - (a.claimedAt ?? -1) || tie(a, b),
+  new: (a, b) =>
+    (b.claimedAt ?? -1) - (a.claimedAt ?? -1) || Number(b.claimed) - Number(a.claimed) || tie(a, b),
   volume: (a, b) => compare(BigInt(a.volume), BigInt(b.volume)) || b.packs - a.packs || tie(a, b),
 };
 /** The tokens in the order a sort names: most ripped this week, newest claim, or most volume. */
