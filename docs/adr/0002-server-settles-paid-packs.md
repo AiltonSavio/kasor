@@ -94,7 +94,16 @@ transfer straight after it, so one that lands pays the vault exactly what the va
 payment would. Instructions before the pair (the swap) and after it (a wallet's guard)
 are allowed: neither can change what the pair pays. The swap's accounts are loaded from
 lookup tables at their real positions; a table entry the payment names is skipped in
-place, never removed, because an entry's position is what the chain reads. It sends it
+place, never removed, because an entry's position is what the chain reads. A wallet may
+recompile the transaction before it signs and load the pair's own accounts from those
+tables too (Seed Vault Wallet does, seen on mainnet 2026-12-19): the server then reads the
+tables the transaction names from the chain, at finalized, and checks the pair as the
+chain will read it. An entry never changes once written, and a closed table's address
+cannot be made again, so the address read is the one the chain loads; a table that is not
+there or not active leaves the pair unread and the payment refused, and a read that fails
+is answered "try again" with nothing sent. On devnet on 2026-12-19 a payment whose
+transfer loaded the Player's USDC account, the mint and the treasury's account from a
+table was taken by the server and opened by the vault. It sends it
 through its own RPC alone: the vault's submit endpoint refuses a payment it did not
 build (seen on devnet: 400, "no top-level ed25519 quote instruction"). That the vault
 opens such a Pack was seen on devnet on 2026-12-18, with instructions before and after

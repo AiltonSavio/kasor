@@ -15,6 +15,7 @@ import {
   type PaymentIn,
   paymentIn,
   sameInstruction,
+  type TableEntries,
 } from "@/lib/composedPayment";
 
 export type PackTemplate = {
@@ -244,8 +245,14 @@ function composedSignature(
  * A Pack payment Kasor composed (a swap's instructions around the Pack's payment) against the payment the vault issued
  * for that Pack. It passes only when the Player alone signed it and it holds the issued memo, as its only memo, and the
  * issued transfer straight after it, so a transaction that lands pays the vault exactly what the vault's own would have.
+ * A wallet may load the pair's accounts from the transaction's lookup tables: `tables` is what the chain holds in them, read
+ * by the caller, and the pair is checked as the chain will read it.
  */
-export function checkComposedPack(bytes: Uint8Array, issued: Uint8Array): ComposedCheck {
+export function checkComposedPack(
+  bytes: Uint8Array,
+  issued: Uint8Array,
+  tables: TableEntries = {},
+): ComposedCheck {
   const refuse = (check: string, reason: string): ComposedCheck => ({ ok: false, check, reason });
   let wanted: ReturnType<typeof issuedPayment>;
   try {
@@ -253,7 +260,7 @@ export function checkComposedPack(bytes: Uint8Array, issued: Uint8Array): Compos
   } catch {
     return refuse("issued", "the issued payment could not be read");
   }
-  const found = paymentIn(bytes);
+  const found = paymentIn(bytes, tables);
   if (!found.ok) return refuse(found.check, found.reason);
   // Said first: another wallet's payment for its own Pack differs in every account, and this is the reason to read.
   if (found.feePayer !== wanted.player) return refuse("signers", NOT_THE_PLAYERS);
@@ -273,8 +280,12 @@ export function checkComposedPack(bytes: Uint8Array, issued: Uint8Array): Compos
  * A composed Pack payment read with no issued payment to hold it to: what the operator's `adopt` has of a payment that
  * landed and the record does not know. It is held to the network's USDC, the vault's treasuries and a Pack's memo.
  */
-export async function checkComposedMessage(bytes: Uint8Array, template: PackTemplate): Promise<PackCheck> {
-  const found = paymentIn(bytes);
+export async function checkComposedMessage(
+  bytes: Uint8Array,
+  template: PackTemplate,
+  tables: TableEntries = {},
+): Promise<PackCheck> {
+  const found = paymentIn(bytes, tables);
   if (!found.ok) return no(found.reason);
   const player = found.feePayer;
   const memo = MEMO_OPEN.exec(Buffer.from(found.memo.data ?? new Uint8Array()).toString("utf8"))?.[1];

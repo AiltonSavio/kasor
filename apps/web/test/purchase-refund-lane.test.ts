@@ -56,6 +56,7 @@ beforeEach(() => {
     },
     chain: {
       blockhashValid: async () => undefined,
+      lookupTables: async () => ({}),
       statuses: async () => undefined,
       send: async () => {},
       transaction: async (signature: string) => transactions.get(signature) ?? null,

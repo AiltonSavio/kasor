@@ -42,7 +42,9 @@ async function loadOurTable(which: "pnftTable" | "compressedTable"): Promise<Rec
 const ALT_PROGRAM = "AddressLookupTab1e1111111111111111111111111";
 const ACTIVE = 2n ** 64n - 1n;
 
-function activeTableEntries(account: { owner: string; data: readonly [string, string] } | null): Address[] {
+export function activeTableEntries(
+  account: { owner: string; data: readonly [string, string] } | null,
+): Address[] {
   if (!account || account.owner !== ALT_PROGRAM) throw new Error(TABLE_UNREADABLE);
   const data = fromBase64(account.data[0]);
   if (data.length < META_SIZE) throw new Error(TABLE_UNREADABLE);

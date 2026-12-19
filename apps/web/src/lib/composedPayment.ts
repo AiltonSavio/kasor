@@ -52,16 +52,51 @@ function decoded(bytes: Uint8Array): { message: Compiled; signers: string[] } {
   return { message: message as Compiled, signers: Object.keys(tx.signatures) };
 }
 
-/** An instruction of a compiled message whose accounts are all in the message itself; undefined when one is looked up. */
-function staticInstruction(message: Compiled, index: number): Instruction | undefined {
+/** Lookup tables' entries by table address, as the chain holds them. */
+export type TableEntries = Readonly<Record<string, readonly string[]>>;
+
+const lookupsOf = (message: Compiled) =>
+  "addressTableLookups" in message ? (message.addressTableLookups ?? []) : [];
+
+/** The lookup tables a transaction loads accounts from: what a reader needs to see its payment's accounts. */
+export function tablesNamedIn(bytes: Uint8Array): Address[] {
+  try {
+    return lookupsOf(decoded(bytes).message).map((l) => l.lookupTableAddress);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * An instruction of a compiled message, its accounts read where the chain reads them: in the message itself, then those
+ * loaded from `tables`, every writable load before every read-only one. Undefined when one is not in the message or the
+ * tables given.
+ */
+function messageInstruction(message: Compiled, index: number, tables: TableEntries): Instruction | undefined {
   const { staticAccounts, header } = message;
   const ix = message.instructions[index];
   const programAddress = ix && staticAccounts[ix.programAddressIndex];
   if (!ix || !programAddress) return undefined;
+  const lookups = lookupsOf(message);
+  const loaded = [
+    ...lookups.flatMap((l) => l.writableIndexes.map((i) => tables[l.lookupTableAddress]?.[i])),
+    ...lookups.flatMap((l) => l.readonlyIndexes.map((i) => tables[l.lookupTableAddress]?.[i])),
+  ];
+  const writableLoads = lookups.reduce((n, l) => n + l.writableIndexes.length, 0);
   const lastWritableSigner = header.numSignerAccounts - header.numReadonlySignerAccounts;
   const lastWritable = staticAccounts.length - header.numReadonlyNonSignerAccounts;
   const accounts = [];
   for (const i of ix.accountIndices ?? []) {
+    if (i >= staticAccounts.length) {
+      const at = i - staticAccounts.length;
+      const account = loaded[at];
+      if (!account) return undefined;
+      accounts.push({
+        address: account as Address,
+        role: at < writableLoads ? AccountRole.WRITABLE : AccountRole.READONLY,
+      });
+      continue;
+    }
     const account = staticAccounts[i];
     if (!account) return undefined;
     const signer = i < header.numSignerAccounts;
@@ -95,7 +130,8 @@ export type IssuedPayment = {
 /** The memo and the transfer of the payment Collector Crypt issued for a Pack, exactly as its transaction has them. */
 export function issuedPayment(issued: Uint8Array): IssuedPayment {
   const { message, signers } = decoded(issued);
-  const all = message.instructions.map((_, i) => staticInstruction(message, i));
+  // The vault's own payment loads nothing from a table: an issue that did is not read as one.
+  const all = message.instructions.map((_, i) => messageInstruction(message, i, {}));
   const only = (program: string) => {
     const found = all.filter((ix) => ix?.programAddress === program);
     if (found.length !== 1 || !found[0]) throw new Error("This is not a Pack payment.");
@@ -209,7 +245,7 @@ export type PaymentIn =
  * The Pack payment in a transaction: its one memo and the token transfer straight after it. Instructions may come before
  * the pair (a swap) and after it (a wallet's own guard): neither can change what the pair pays once the whole lands.
  */
-export function paymentIn(bytes: Uint8Array): PaymentIn {
+export function paymentIn(bytes: Uint8Array, tables: TableEntries = {}): PaymentIn {
   // `check` is the short name a refusal is told by: on a phone, its page shows nothing more.
   const no = (check: string, reason: string): PaymentIn => ({ ok: false, check, reason });
   let read: ReturnType<typeof decoded>;
@@ -229,10 +265,14 @@ export function paymentIn(bytes: Uint8Array): PaymentIn {
   const at = memos[0];
   if (at === undefined || programs[at] !== MEMO_PROGRAM || programs[at + 1] !== TOKEN_PROGRAM)
     return no("no-payment", "the transaction holds no memo followed by a token transfer");
-  const memo = staticInstruction(message, at);
-  const transfer = staticInstruction(message, at + 1);
-  if (!memo || !transfer) return no("looked-up", "the payment's accounts are not in the transaction itself");
-  const lookups = "addressTableLookups" in message ? (message.addressTableLookups ?? []) : [];
+  const memo = messageInstruction(message, at, tables);
+  const transfer = messageInstruction(message, at + 1, tables);
+  if (!memo || !transfer)
+    return no(
+      "looked-up",
+      "the payment's accounts are neither in the transaction nor in the lookup tables read",
+    );
+  const lookups = lookupsOf(message);
   return {
     ok: true,
     version: message.version,

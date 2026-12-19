@@ -330,7 +330,10 @@ falls back to two approvals. `ripPack(…, { compose })` signs it in place of th
 Purchase on the submit. The server (`checkComposedPack`, `src/server/purchases/packTx.ts`) takes it only for a live
 reservation, only when the Player is its one signer and fee payer and it holds the issued memo, as its only memo
 instruction, with the issued transfer straight after it, under the issued payment's blockhash (so it expires when the
-vault's own would). A wallet may add instructions of its own after the pair. A composed payment it refuses is not
+vault's own would). A wallet may add instructions of its own after the pair, and may recompile it so that the pair's
+accounts are loaded from the transaction's lookup tables (Seed Vault Wallet does): the server reads those tables from
+the chain (`chain.lookupTables`) and checks the pair as the chain will read it (`paymentIn(bytes, tables)`);
+`RECOMPILE=1` in `scripts/check-composed-pack.ts` proves it on devnet. A composed payment it refuses is not
 sent: the reply and the server's `payment-not-sent` log line name the check that failed (`check`: `blockhash`,
 `memo`, `transfer`, `signers`, `extra-signer`, `fee-payer`, `signature`, `second-memo`, `no-payment`, `looked-up`,
 …), and the page says it after its words (or `hold-<state>` when the submit's answer was lost and the reservation is
