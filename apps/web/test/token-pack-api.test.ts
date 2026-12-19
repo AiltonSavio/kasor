@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Pack } from "@/lib/packs";
 import { createCoinGecko } from "@/server/coingecko";
 import { createLimiter } from "@/server/limiter";
+import type { TokenMetadataReader } from "@/server/tokenMetadata";
 import { createTokenPackApi } from "@/server/tokenPack/api";
 import { coinGeckoFake, MINTS, type Refusal } from "./support/coingeckoFake";
 
@@ -15,6 +16,7 @@ function api(
     perMinute?: number;
     fetch?: typeof fetch;
     catalogue?: () => Promise<{ at: number; packs: Pack[] } | undefined>;
+    metadata?: TokenMetadataReader;
   } = {},
 ) {
   const fake = coinGeckoFake(over.refuse ? { pro: over.refuse } : {});
@@ -30,6 +32,7 @@ function api(
               now: () => RECORDED_AT,
             }),
     catalogue: over.catalogue ?? (async () => ({ at: RECORDED_AT, packs: [] })),
+    metadata: over.metadata,
     network: "devnet",
     limiter: { hit: async (key) => local.hit(key) },
   });
@@ -80,6 +83,28 @@ describe("GET /api/tokens/<mint>", () => {
     const res = await api().handlers.identity(get(`/api/tokens/${MINTS.unknown}`), MINTS.unknown);
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({ code: "UNKNOWN_TOKEN" });
+  });
+
+  it("includes on-chain metadata names and bounded image path on 404 UNKNOWN_TOKEN when CoinGecko has no listing", async () => {
+    const res = await api({
+      metadata: {
+        read: async () => ({
+          name: "Pot Of Greed",
+          symbol: "GREED",
+          imageUrl: "https://ipfs.io/ipfs/QmGreed",
+        }),
+      },
+    }).handlers.identity(get(`/api/tokens/${MINTS.unknown}`), MINTS.unknown);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({
+      code: "UNKNOWN_TOKEN",
+      token: {
+        mint: MINTS.unknown,
+        name: "Pot Of Greed",
+        symbol: "GREED",
+        image: `/api/tokens/image?mint=${MINTS.unknown}`,
+      },
+    });
   });
 
   it("tells Ana a known mint has no price and lets her retry, including on repeated searches and shared links", async () => {

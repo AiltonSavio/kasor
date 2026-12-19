@@ -1,3 +1,7 @@
+"use client";
+
+import { useState } from "react";
+import { shortAddress } from "@/lib/accountMenu";
 import { mintPath, tokensPath } from "@/lib/routes";
 import {
   CLAIMED_COLUMNS,
@@ -21,11 +25,20 @@ const HOME_COUNT = 6;
 
 type Ranked = ClaimedToken & { rank: number };
 
-/** A token's round logo, or its first letter when it has none. */
+/** A token's round logo, or its first letter when it has none or fails to load. */
 export function TokenMark({ token }: { token: { image?: string; symbol: string } }) {
-  return token.image ? (
-    // biome-ignore lint/performance/noImgElement: a token's picture comes from CoinGecko's hosts, not ours.
-    <img className="tk-claimed-mark" src={token.image} alt="" width={48} height={48} loading="lazy" />
+  const [failed, setFailed] = useState<string>();
+  return token.image && failed !== token.image ? (
+    // biome-ignore lint/performance/noImgElement: a token's picture comes from CoinGecko's hosts or our bounded route, not ours.
+    <img
+      className="tk-claimed-mark"
+      src={token.image}
+      alt=""
+      width={48}
+      height={48}
+      loading="lazy"
+      onError={() => setFailed(token.image)}
+    />
   ) : (
     <span className="tk-claimed-mark tk-claimed-letter" aria-hidden="true">
       {token.symbol.slice(0, 1)}
@@ -41,6 +54,9 @@ function Names({ token }: { token: Ranked }) {
       <span className="tk-claimed-name">
         <strong>{token.name}</strong>
         {token.symbol !== token.name ? <span className="tk-claimed-symbol">{token.symbol}</span> : null}
+        {token.fromMetadata && token.name !== shortAddress(token.mint) ? (
+          <span className="tk-claimed-symbol">{shortAddress(token.mint)}</span>
+        ) : null}
       </span>
       <svg
         className="tk-claimed-go"

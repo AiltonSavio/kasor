@@ -139,7 +139,8 @@ export async function serve(request: Request, front: Front): Promise<Response> {
   };
   const shared = request.method === "GET" && sharedPath(url.pathname);
   const response = shared && front.shared ? await front.shared(forwarded, read) : await read();
-  if (url.pathname.startsWith("/api/") && (!response.ok || (!shared && url.pathname !== "/api/card-image"))) {
+  const cachedImage = url.pathname === "/api/card-image" || url.pathname === "/api/tokens/image";
+  if (url.pathname.startsWith("/api/") && (!response.ok || (!shared && !cachedImage))) {
     const privateResponse = new Response(response.body, response);
     privateResponse.headers.set("cache-control", "no-store");
     return privateResponse;

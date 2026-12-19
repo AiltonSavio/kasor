@@ -58,13 +58,17 @@ export function cardRecord(marketApi: string, fetchFn: typeof fetch = fetch) {
 type RpcError = { code: number; message: string };
 
 export function jsonRpc(url: string, fetchFn: typeof fetch = fetch) {
-  return async function call<T>(method: string, params: unknown[] | Record<string, unknown>): Promise<T> {
+  return async function call<T>(
+    method: string,
+    params: unknown[] | Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<T> {
     const res = await fetchFn(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
       cache: "no-store",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: signal ?? AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`RPC answered ${res.status} to ${method}`);
     const json = (await res.json()) as { result?: T; error?: RpcError };
