@@ -125,6 +125,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 1
       - name: Verify exact tree hash
         env:
           EXPECTED_TREE: ${{ needs.changes.outputs.tree }}
@@ -139,52 +140,41 @@ jobs:
           baseline: .sss-baseline.json
           upload-sarif: true
 
-  lint-and-verify:
-    name: Lint, Unit Tests & Web Verify
+  lint-and-service:
+    name: Lint & Service Verify
     needs: changes
+    if: needs.changes.outputs.skip_ci != 'true'
     permissions:
       contents: read
     runs-on: ubuntu-latest
     steps:
-      - name: Report reused verified CI run
-        if: needs.changes.outputs.skip_ci == 'true'
-        env:
-          TREE: ${{ needs.changes.outputs.tree }}
-          RUN_ID: ${{ needs.changes.outputs.verified_run_id }}
-          RUN_URL: ${{ needs.changes.outputs.verified_run_url }}
-        run: |
-          echo "Tree $TREE already passed CI in run $RUN_ID ($RUN_URL); skipping duplicate checks."
-          echo "Skipped duplicate checks: reused verified CI run [$RUN_ID]($RUN_URL) for tree \`$TREE\`." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v4
-        if: needs.changes.outputs.skip_ci != 'true'
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 1
       - name: Verify exact tree hash
-        if: needs.changes.outputs.skip_ci != 'true'
         env:
           EXPECTED_TREE: ${{ needs.changes.outputs.tree }}
         run: test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
       - uses: dtolnay/rust-toolchain@1.97.1
-        if: needs.changes.outputs.skip_ci != 'true' && needs.changes.outputs.rust == 'true'
+        if: needs.changes.outputs.rust == 'true'
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-        if: needs.changes.outputs.skip_ci != 'true' && needs.changes.outputs.rust == 'true'
+        if: needs.changes.outputs.rust == 'true'
       - uses: pnpm/action-setup@v4
-        if: needs.changes.outputs.skip_ci != 'true'
       - uses: actions/setup-node@v4
-        if: needs.changes.outputs.skip_ci != 'true'
         with:
           node-version: 22
           cache: pnpm
       - name: Run workspace lint gates & ast-grep rule tests (full)
-        if: needs.changes.outputs.skip_ci != 'true' && needs.changes.outputs.rust == 'true'
+        if: needs.changes.outputs.rust == 'true'
         run: ./scripts/lint.sh
       - name: Run workspace lint gates & ast-grep rule tests (JS only)
-        if: needs.changes.outputs.skip_ci != 'true' && needs.changes.outputs.rust != 'true'
+        if: needs.changes.outputs.rust != 'true'
         run: ./scripts/lint.sh --js-only
       - name: Run Rust non-SBF unit & rule tests
-        if: needs.changes.outputs.skip_ci != 'true' && needs.changes.outputs.rust == 'true'
+        if: needs.changes.outputs.rust == 'true'
         run: >-
           cargo test -p kasor
           --lib
@@ -195,18 +185,13 @@ jobs:
           --test quote
           --test harness
       - name: Run Rust non-SBF pure property tests
-        if: needs.changes.outputs.skip_ci != 'true' && needs.changes.outputs.rust == 'true'
+        if: needs.changes.outputs.rust == 'true'
         run: cargo test -p kasor --test stateful_proptest pure_
-      - name: Run web strict lint & unit tests
-        if: needs.changes.outputs.skip_ci != 'true'
-        run: |
-          pnpm --filter @kasor/web exec biome check --error-on-warnings .
-          pnpm --filter @kasor/web test
+      - name: Run web strict biome check
+        run: pnpm --filter @kasor/web exec biome check --error-on-warnings .
       - name: Run service tests
-        if: needs.changes.outputs.skip_ci != 'true'
         run: pnpm --filter @kasor/service test
       - name: Run deploy & CI helper tests
-        if: needs.changes.outputs.skip_ci != 'true'
         run: |
           python3 -B scripts/deploy/test_origin.py
           python3 -B scripts/deploy/test_publish.py
@@ -214,6 +199,69 @@ jobs:
           python3 -B scripts/deploy/test_setup.py
           python3 -B scripts/deploy/test_alert.py
           python3 -B .github/scripts/test_verified_tree.py
+
+  web-tests:
+    name: Web Tests (${{ matrix.shard }}/3)
+    needs: changes
+    if: needs.changes.outputs.skip_ci != 'true'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+      - name: Verify exact tree hash
+        env:
+          EXPECTED_TREE: ${{ needs.changes.outputs.tree }}
+        run: test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run web unit tests (shard ${{ matrix.shard }}/3)
+        run: pnpm --filter @kasor/web exec vitest run --shard=${{ matrix.shard }}/3
+
+  lint-and-verify:
+    name: Lint, Unit Tests & Web Verify
+    needs: [changes, lint-and-service, web-tests]
+    if: always()
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check all verification jobs passed
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          SKIP_CI: ${{ needs.changes.outputs.skip_ci }}
+          TREE: ${{ needs.changes.outputs.tree }}
+          RUN_ID: ${{ needs.changes.outputs.verified_run_id }}
+          RUN_URL: ${{ needs.changes.outputs.verified_run_url }}
+          LINT_RESULT: ${{ needs.lint-and-service.result }}
+          WEB_RESULT: ${{ needs.web-tests.result }}
+        run: |
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "::error::Detect Changed Areas did not succeed ($CHANGES_RESULT)"
+            exit 1
+          fi
+          if [ "$SKIP_CI" = "true" ]; then
+            echo "Tree $TREE already passed CI in run $RUN_ID ($RUN_URL); skipping duplicate checks."
+            echo "Skipped duplicate checks: reused verified CI run [$RUN_ID]($RUN_URL) for tree \`$TREE\`." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$LINT_RESULT" != "success" ] || [ "$WEB_RESULT" != "success" ]; then
+            echo "::error::Verification incomplete (lint-and-service=$LINT_RESULT, web-tests=$WEB_RESULT)"
+            exit 1
+          fi
+          echo "All lint, service, deploy, and web test shards passed for tree $TREE."
 
   sbf-tests:
     name: SBF Build & Full LiteSVM / SDK Suite
@@ -228,6 +276,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 1
       - name: Verify exact tree hash
         env:
           EXPECTED_TREE: ${{ needs.changes.outputs.tree }}
@@ -295,6 +344,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 1
       - name: Write verified tree record
         env:
           EXPECTED_TREE: ${{ needs.changes.outputs.tree }}
@@ -317,6 +367,7 @@ jobs:
             --head-sha "$HEAD_SHA" \
             --rust "$RUST_CHECKED" \
             --sbf-or-sdk "$SBF_CHECKED" \
+            --web-shards 3 \
             --output "$RUNNER_TEMP/verified-tree/record.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

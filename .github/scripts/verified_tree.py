@@ -23,10 +23,12 @@ EXPECTED_WORKFLOW_PATH = ".github/workflows/ci.yml"
 ALLOWED_EVENTS = frozenset({"pull_request", "push"})
 
 JOB_CHANGES = "Detect Changed Areas"
+JOB_LINT_SERVICE = "Lint & Service Verify"
 JOB_LINT = "Lint, Unit Tests & Web Verify"
 JOB_SECURITY = "Solana Security Standard"
 JOB_SBF = "SBF Build & Full LiteSVM / SDK Suite"
 JOB_RECORD = "Record Verified Tree"
+WEB_SHARD_PREFIX = "Web Tests ("
 
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -83,6 +85,7 @@ def build_record(
     head_sha: str,
     rust: bool,
     sbf_or_sdk: bool,
+    web_shards: int = 3,
 ) -> dict[str, Any]:
     if not SHA_RE.match(tree):
         raise ValueError(f"invalid tree hash: {tree!r}")
@@ -92,6 +95,8 @@ def build_record(
         raise ValueError(f"unsupported event: {event!r}")
     if not _is_pos_int(run_id) or not _is_pos_int(run_attempt):
         raise ValueError("run_id and run_attempt must be positive integers")
+    if not _is_pos_int(web_shards):
+        raise ValueError("web_shards must be a positive integer")
     if not SHA_RE.match(head_sha):
         raise ValueError(f"invalid head_sha: {head_sha!r}")
     return {
@@ -105,6 +110,7 @@ def build_record(
         "checks": {
             "js_lint_verify": True,
             "deploy_tests": True,
+            "web_shards": web_shards,
             "rust": bool(rust),
             "sbf_or_sdk": bool(sbf_or_sdk),
         },
@@ -190,8 +196,8 @@ def verify_candidate(
         return False, "invalid run head_sha"
 
     html_url = run.get("html_url")
-    expected_url_re = rf"^https://github\.com/{re.escape(repo)}/actions/runs/{run_id}(?:/attempts/\d+)?$"
-    if not isinstance(html_url, str) or not re.match(expected_url_re, html_url):
+    expected_url_re = rf"https://github\.com/{re.escape(repo)}/actions/runs/{run_id}(?:/attempts/\d+)?"
+    if not isinstance(html_url, str) or not re.fullmatch(expected_url_re, html_url):
         return False, "unexpected run html_url"
 
     if record.get("version") != 1 or type(record.get("version")) is not int:
@@ -216,6 +222,9 @@ def verify_candidate(
         return False, "js_lint_verify not recorded"
     if require_deploy_tests and checks.get("deploy_tests") is not True:
         return False, "deploy_tests not recorded"
+    web_shards = checks.get("web_shards")
+    if not _is_pos_int(web_shards):
+        return False, "web_shards missing or invalid"
     if require_rust and checks.get("rust") is not True:
         return False, "rust checks not recorded"
     if require_sbf_or_sdk and checks.get("sbf_or_sdk") is not True:
@@ -241,7 +250,8 @@ def verify_candidate(
             return False, f"job {name!r} conclusion is {conclusion!r}"
         conclusions[name] = conclusion
 
-    required_jobs = [JOB_CHANGES, JOB_LINT, JOB_RECORD]
+    required_jobs = [JOB_CHANGES, JOB_LINT_SERVICE, JOB_LINT, JOB_RECORD]
+    required_jobs.extend(f"{WEB_SHARD_PREFIX}{i}/{web_shards})" for i in range(1, web_shards + 1))
     if require_rust:
         required_jobs.append(JOB_SECURITY)
     if require_sbf_or_sdk:
@@ -250,6 +260,12 @@ def verify_candidate(
     for job_name in required_jobs:
         if conclusions.get(job_name) != "success":
             return False, f"required job {job_name!r} did not succeed"
+
+    extra_shards = [
+        name for name in conclusions if name.startswith(WEB_SHARD_PREFIX) and name not in required_jobs
+    ]
+    if extra_shards:
+        return False, f"unexpected web test shard jobs: {extra_shards!r}"
 
     return True, "ok"
 
@@ -401,6 +417,7 @@ def cmd_write(args: argparse.Namespace) -> int:
         head_sha=args.head_sha,
         rust=_parse_bool_flag(args.rust),
         sbf_or_sdk=_parse_bool_flag(args.sbf_or_sdk),
+        web_shards=args.web_shards,
     )
     os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
     with open(args.output, "w", encoding="utf-8") as handle:
@@ -517,6 +534,7 @@ def main(argv: list[str] | None = None) -> int:
     p_write.add_argument("--head-sha", required=True)
     p_write.add_argument("--rust", required=True)
     p_write.add_argument("--sbf-or-sdk", required=True)
+    p_write.add_argument("--web-shards", type=int, default=3)
     p_write.add_argument("--output", required=True)
     p_write.set_defaults(func=cmd_write)
 

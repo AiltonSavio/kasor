@@ -71,6 +71,10 @@ def make_valid_fixture(
     }
     jobs = [
         {"name": vt.JOB_CHANGES, "status": "completed", "conclusion": "success"},
+        {"name": vt.JOB_LINT_SERVICE, "status": "completed", "conclusion": "success"},
+        {"name": "Web Tests (1/3)", "status": "completed", "conclusion": "success"},
+        {"name": "Web Tests (2/3)", "status": "completed", "conclusion": "success"},
+        {"name": "Web Tests (3/3)", "status": "completed", "conclusion": "success"},
         {"name": vt.JOB_LINT, "status": "completed", "conclusion": "success"},
         {
             "name": vt.JOB_SECURITY,
@@ -94,6 +98,7 @@ def make_valid_fixture(
         head_sha=HEAD_SHA,
         rust=rust,
         sbf_or_sdk=sbf_or_sdk,
+        web_shards=3,
     )
     return artifact, run, jobs_resp, record
 
@@ -345,6 +350,56 @@ class VerifiedTreeTests(unittest.TestCase):
         artifact, run, jobs_resp, record = make_valid_fixture()
         jobs_resp["jobs"].append({"name": vt.JOB_LINT, "status": "completed", "conclusion": "success"})
         jobs_resp["total_count"] = len(jobs_resp["jobs"])
+        self.assertFalse(
+            vt.verify_candidate(
+                artifact=artifact,
+                run=run,
+                jobs_resp=jobs_resp,
+                record=record,
+                repo=REPO,
+                tree=TREE,
+                require_rust=False,
+                require_sbf_or_sdk=False,
+                require_deploy_tests=True,
+            )[0]
+        )
+
+    def test_rejects_missing_or_failed_web_test_shard(self):
+        artifact, run, jobs_resp, record = make_valid_fixture()
+        jobs_resp["jobs"][3]["conclusion"] = "failure"
+        ok, reason = vt.verify_candidate(
+            artifact=artifact,
+            run=run,
+            jobs_resp=jobs_resp,
+            record=record,
+            repo=REPO,
+            tree=TREE,
+            require_rust=False,
+            require_sbf_or_sdk=False,
+            require_deploy_tests=True,
+        )
+        self.assertFalse(ok)
+        self.assertIn("failure", reason)
+
+        artifact, run, jobs_resp, record = make_valid_fixture()
+        jobs_resp["jobs"] = [j for j in jobs_resp["jobs"] if j["name"] != "Web Tests (3/3)"]
+        jobs_resp["total_count"] = len(jobs_resp["jobs"])
+        ok, reason = vt.verify_candidate(
+            artifact=artifact,
+            run=run,
+            jobs_resp=jobs_resp,
+            record=record,
+            repo=REPO,
+            tree=TREE,
+            require_rust=False,
+            require_sbf_or_sdk=False,
+            require_deploy_tests=True,
+        )
+        self.assertFalse(ok)
+        self.assertIn("Web Tests (3/3)", reason)
+
+        artifact, run, jobs_resp, record = make_valid_fixture()
+        run["html_url"] = f"https://github.com/{REPO}/actions/runs/{RUN_ID}\n"
         self.assertFalse(
             vt.verify_candidate(
                 artifact=artifact,
