@@ -254,6 +254,7 @@ jobs:
           ORIGIN_SSH_KEY: ${{ secrets.ORIGIN_SSH_KEY }}
           ORIGIN_SSH_KNOWN_HOSTS: ${{ secrets.ORIGIN_SSH_KNOWN_HOSTS }}
           ORIGIN_SSH_HOST: ${{ secrets.ORIGIN_SSH_HOST }}
+          ORIGIN_BOTS: ${{ secrets.ORIGIN_BOTS }}
           UPDATE_SETTINGS: ${{ github.event_name == 'workflow_dispatch' && inputs.settings }}
           RELEASE_HOLD: ${{ github.event_name == 'workflow_dispatch' && inputs.release_hold || '' }}
           FORCE_PURCHASE_ALERT: ${{ github.event_name == 'workflow_dispatch' && inputs.purchase_alert }}
