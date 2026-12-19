@@ -71,7 +71,10 @@ describe("the cue on the middle pack", () => {
 });
 
 it("the token shelf draws its Pack info still", () => {
-  const shelf = readFileSync(join(import.meta.dirname, "../src/components/tokens/MintStore.tsx"), "utf8");
+  const shelf = readFileSync(
+    join(import.meta.dirname, "../src/components/tokens/layouts/Default.tsx"),
+    "utf8",
+  );
   expect(shelf).toContain('className="tk-pack pack-info still"');
   expect(css).toMatch(/\.pack-info\.still\s*\{\s*animation:\s*none;/);
 });

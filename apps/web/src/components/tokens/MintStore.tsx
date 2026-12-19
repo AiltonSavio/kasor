@@ -24,7 +24,6 @@ import { packPrices } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
 import { CheckoutNotice } from "../checkout/CheckoutNotice";
 import { PackArt } from "../PackArt";
-import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
 import { PackFacts } from "../PackFacts";
 import { PackFilterEmpty } from "../PackFilterEmpty";
@@ -38,6 +37,7 @@ import { VaultStage } from "../VaultStage";
 import { WhatsInside } from "../WhatsInside";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 import { PageVisit } from "./CommunityPage";
+import { DefaultLayout } from "./layouts/Default";
 import { choiceName, PackOffer, Pouch, SelectedOdds } from "./layouts/parts";
 import { MintHeader, MintLogo, TokenUnavailable } from "./MintHeader";
 import { PackScreen } from "./PackScreen";
@@ -45,10 +45,6 @@ import { RowRip } from "./RowRip";
 import { RecoveryBlock } from "./ShelfRecovery";
 import { useTokenCheckout } from "./useTokenCheckout";
 import "./mint-store.css";
-
-/** The shelf's Pack on a phone is 70% of its case, sized by the screen's height (`mint-store.css`); wider screens keep the carousel's own size. */
-const SHELF_PACK_SIZES =
-  "(max-width: 800px) min(52vw, max(99px, calc((100svh - 485px) * 0.483))), min(41.44vw, clamp(99px, calc((100svh - 480px) * 0.3864), 246px), 246px)";
 
 const MISSING_PACK = "That Pack is no longer on this page.";
 
@@ -424,44 +420,6 @@ function TokenShelf(props: ShelfProps) {
   );
 }
 export type LayoutProps = ShelfProps & { filters: ReactNode };
-function DefaultLayout({
-  shelf: { shown, index, pack },
-  choose,
-  seal,
-  open,
-  rip,
-  onOpen,
-  filters,
-}: LayoutProps) {
-  return (
-    <>
-      {filters}
-      <PackCarousel
-        {...seal}
-        sizes={SHELF_PACK_SIZES}
-        key={shown.map((p) => p.code).join(",")}
-        packs={shown}
-        index={index}
-        onIndex={(i) => choose(shown[i].code)}
-        onOpen={(i) => onOpen(shown[i].code)}
-        leaving={false}
-      />
-      <div className="tk-pack pack-info still">
-        <h2 className="pack-title">
-          {pack.name}
-          <Link href={open(pack.code)} aria-label="See what's inside" className="pack-title-link">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-            </svg>
-          </Link>
-        </h2>
-        <PackOffer pack={pack} rip={rip} />
-      </div>
-      <WhatsInside pack={pack} />
-    </>
-  );
-}
-
 function Gallery(props: LayoutProps) {
   const {
     shelf: { shown, pack },
