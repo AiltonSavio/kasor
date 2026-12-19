@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { address } from "@solana/kit";
+import { focusManager } from "@tanstack/react-query";
 import { act, type ReactNode, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { useTokenPay } from "@/components/TokenPaySheet";
@@ -23,7 +24,7 @@ import homePacks from "./fixtures/home/packs.json";
 import { BEN_REPORT } from "./fixtures/token-pay";
 import { createRoot, type Root } from "./helpers/dataRoot";
 import { noPurchases } from "./helpers/purchases";
-import { readFrom } from "./helpers/toasts";
+import { readFrom, toastsShown } from "./helpers/toasts";
 
 // The token page's shelf runs the token checkout: these are its payment rules, from Rip to signing.
 const pack = (homePacks.packs as Pack[]).find((p) => p.code === "eionepiece_25");
@@ -49,13 +50,14 @@ const benWallet = () => ({
   isCurrent: () => connected,
 });
 const wallet = benWallet();
-let walletNow = wallet;
+let walletNow: ReturnType<typeof benWallet> | undefined = wallet;
 const walletListeners = new Set<() => void>();
-const reconnect = () =>
+const setWalletNow = (next: ReturnType<typeof benWallet> | undefined) =>
   act(async () => {
-    walletNow = benWallet();
+    walletNow = next;
     for (const listener of walletListeners) listener();
   });
+const reconnect = () => setWalletNow(benWallet());
 let mint: string;
 let symbol: string;
 let connected: boolean;
@@ -1020,4 +1022,104 @@ it("says too little SOL when the wallet holds only the reserve", async () => {
     "A $25 Pack is paid in USDC, or in SOL. Add either to this wallet then press Rip again.Close",
   );
   await click("Close");
+});
+
+it("keeps a published design quiet on screen when a background re-read fails and ignores window focus", async () => {
+  page = club();
+  const request = fetch;
+  let pageReads = 0;
+  let pageFails = false;
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  onTestFinished(() => warn.mockRestore());
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.startsWith("/api/checkout/pages?")) {
+      pageReads++;
+      if (pageFails) return new Response(null, { status: 503 });
+    }
+    return request(url, init);
+  });
+  await mount();
+  await wait(() => !!button("Rip · $"));
+  const beforeFocus = pageReads;
+  pageFails = true;
+  await act(async () => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+  await settle();
+  expect(pageReads).toBe(beforeFocus);
+  await act(async () => {
+    await root?.client.refetchQueries({ queryKey: publicPageRead(mint).queryKey });
+  });
+  expect(pageReads).toBe(beforeFocus + 1);
+  expect(toastsShown()).toEqual([]);
+  expect(seen()).not.toContain("Showing the last published design");
+  expect(seen()).not.toContain("Retry refresh");
+  expect(host.querySelector<HTMLElement>(".mint-store")?.style.getPropertyValue("--token-accent")).toBe(
+    "#5fae84",
+  );
+});
+
+it.each([
+  ["USDC payment", "usdc"],
+  ["one-approval swap", "single"],
+] as const)(
+  "ends with Rip ready and no endless spinner when switching wallets during %s",
+  async (_, mode) => {
+    if (mode === "usdc") balance = 25_000_000n;
+    else fit.single = true;
+    sign.mockImplementationOnce(() => new Promise(() => {}));
+    await mount();
+    if (mode === "usdc") {
+      await click("Rip · $");
+    } else {
+      await click("Rip · $");
+      await click("$40.00");
+      await wait(() => !!button("Swap SOL"));
+      await click("Swap SOL");
+    }
+    await wait(() => sign.mock.calls.length === 1);
+    expect(host.querySelector("button.rip")?.getAttribute("aria-busy")).toBe("true");
+    // Disconnect the first wallet, then connect a different wallet.
+    await setWalletNow(undefined);
+    const solflareSign = vi.fn(async (tx: Uint8Array) => tx);
+    await setWalletNow({
+      name: "Solflare",
+      address: address("11111111111111111111111111111112"),
+      signTransaction: solflareSign,
+      isCurrent: () => true,
+    });
+    await wait(
+      () => !!button("Rip · $") && host.querySelector("button.rip")?.getAttribute("aria-busy") !== "true",
+    );
+    expect(host.querySelector(".token-pay")).toBeNull();
+    expect(toastsShown()).toEqual([]);
+  },
+);
+
+it("shows only the decline words when declining in the wallet, with no design warning", async () => {
+  page = club();
+  balance = 25_000_000n;
+  const request = fetch;
+  let pageFails = false;
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  onTestFinished(() => warn.mockRestore());
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.startsWith("/api/checkout/pages?") && pageFails) return new Response(null, { status: 503 });
+    return request(url, init);
+  });
+  sign.mockImplementationOnce(async () => {
+    pageFails = true;
+    // Wallet popup closes and returns focus to the page as the decline arrives.
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    throw Object.assign(new Error("User rejected the request."), { code: 4001 });
+  });
+  await mount();
+  await click("Rip · $");
+  await wait(() => seen().includes("You declined in your wallet."));
+  await settle();
+  expect(toastsShown()).toEqual([{ kind: "warning", text: "You declined in your wallet." }]);
+  expect(seen()).not.toContain("Showing the last published design");
+  expect(seen()).not.toContain("Retry refresh");
 });
