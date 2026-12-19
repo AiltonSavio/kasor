@@ -50,8 +50,8 @@ WATCHED = {
     "token-unpayable": (
         "kasor-{site}.service",
         "a published page's token can no longer pay for its cheapest Pack: no swap sells it for USDC under the "
-        "payment rules, so its holders are turned away. Its owner sees it on Your communities; only more liquidity "
-        "in its pools brings it back. Sent once a day per token.",
+        "payment rules, so its holders can only pay in USDC. Its owner sees it on Your communities; only more USDC "
+        "liquidity for it brings it back. Sent when it stops paying, at most once a day per token.",
         ("mint", "day", "symbol", "page", "price", "reason", "since"),
         2,
     ),

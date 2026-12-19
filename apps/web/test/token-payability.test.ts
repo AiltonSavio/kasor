@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { NO_ROUTE, SwapBusy, SwapRefused } from "@/lib/tokenSwap";
+import type { Market } from "@/lib/tokenVerdict";
 import { tokenPayability } from "@/server/tokenPack/payable";
 
 const BRS = "BRSxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
@@ -15,8 +16,9 @@ afterEach(() => {
 });
 
 /**
- * BRS's page sells the $25 and $50 Pokémon Packs; BONK's the $50 one. Jupiter answers as `routes` says for each mint,
- * and every quote asked is kept in `asked`.
+ * BRS's page sells the $25 and $50 Pokémon Packs; BONK's the $50 one. CoinGecko prices BRS at $0.50 over a $51,150
+ * market (selling $25 moves it 1/1024) and BONK at $0.25 over $204,700 ($50 moves it 1/2048). Jupiter answers as
+ * `routes` says for each mint, and every quote asked is kept in `asked`.
  */
 function world(
   file = join(folders[folders.push(mkdtempSync(join(tmpdir(), "payable-"))) - 1], "payable.json"),
@@ -30,22 +32,23 @@ function world(
   const asked: { mint: string; short: bigint; estimate: bigint }[] = [];
   const alerts: Record<string, unknown>[] = [];
   const prices = { down: false };
+  const onSale = [
+    { code: "pokemon_25", price: 25 },
+    { code: "pokemon_50", price: 50 },
+  ];
+  const markets = new Map<string, Market>([
+    [BRS, { symbol: "BRS", priceUsd: 0.5, decimals: 6, reserveUsd: 51_150 }],
+    [BONK, { symbol: "BONK", priceUsd: 0.25, decimals: 5, reserveUsd: 204_700 }],
+  ]);
   const keeper = () =>
     tokenPayability({
       file,
       now: () => clock,
       pages: () => pages,
-      packPrices: async () =>
-        new Map([
-          ["pokemon_25", 25],
-          ["pokemon_50", 50],
-        ]),
+      onSale: async () => onSale,
       markets: async () => {
         if (prices.down) throw new Error("CoinGecko is away");
-        return new Map([
-          [BRS, { symbol: "BRS", priceUsd: 0.5, decimals: 6, reserveUsd: 1000 }],
-          [BONK, { symbol: "BONK", priceUsd: 0.00002, decimals: 5, reserveUsd: 1e7 }],
-        ]);
+        return markets;
       },
       quote: async ({ inputMint, short, estimate }) => {
         asked.push({ mint: inputMint, short, estimate });
@@ -65,6 +68,8 @@ function world(
     asked,
     alerts,
     prices,
+    onSale,
+    markets,
     advance: (ms: number) => {
       clock += ms;
     },
@@ -72,13 +77,35 @@ function world(
   };
 }
 
-it("asks for the cheapest Pack of each published page, sized at CoinGecko's price", async () => {
+it("asks for the cheapest Pack each published page sells, sized as a buyer's swap is", async () => {
   const w = world();
   await w.keeper().check();
+  // $25 and 1/1024 of it at $0.50 is 50.048828125 BRS; $50 and 1/2048 of it at $0.25 is 200.09765625 BONK.
   expect(w.asked).toEqual([
-    { mint: BRS, short: 25_000_000n, estimate: 50_000_000n },
-    { mint: BONK, short: 50_000_000n, estimate: 250_000_000_000n },
+    { mint: BRS, short: 25_000_000n, estimate: 50_048_829n },
+    { mint: BONK, short: 50_000_000n, estimate: 20_009_766n },
   ]);
+});
+
+it("falls back to every Pack on sale when none of a page's own is, as the page itself does", async () => {
+  const w = world();
+  w.pages[1] = { id: "bonk-page", mint: BONK, packs: ["pokemon_1000"] };
+  await w.keeper().check();
+  expect(w.asked[1]).toMatchObject({ mint: BONK, short: 25_000_000n });
+});
+
+it("turns a token away before any quote where a buyer is: no market, or too thin a one", async () => {
+  const w = world();
+  const keeper = w.keeper();
+  w.markets.delete(BRS);
+  w.markets.set(BONK, { symbol: "BONK", priceUsd: 0.25, decimals: 5, reserveUsd: 100 });
+  await keeper.check();
+  expect(w.asked).toEqual([]);
+  expect(keeper.unpayable(BRS)?.reason).toBe("No market trades it.");
+  expect(keeper.unpayable(BONK)?.reason).toBe(
+    "Its market holds $100.00. Selling about $75.00 of it would move the price 50.0%: too much to pay with.",
+  );
+  expect(w.alerts.map((a) => a.mint)).toEqual([BRS, BONK]);
 });
 
 it("says since when a token cannot pay, keeps that time while it stays so, and alerts once on the change", async () => {
@@ -147,6 +174,18 @@ it("learns nothing from a busy swap service or an unread price", async () => {
   expect(w.asked).toEqual([]);
   expect(keeper.unpayable(BRS)?.since).toBe(since);
   expect(w.alerts).toHaveLength(1);
+});
+
+it("keeps what it knew while nothing is on sale at all", async () => {
+  const w = world();
+  const keeper = w.keeper();
+  w.routes[BRS] = "none";
+  await keeper.check();
+  w.onSale.length = 0;
+  w.asked.length = 0;
+  await keeper.check();
+  expect(w.asked).toEqual([]);
+  expect(keeper.unpayable(BRS)?.reason).toBe(NO_ROUTE);
 });
 
 it("checks no token without a published page, and forgets one whose page is gone", async () => {

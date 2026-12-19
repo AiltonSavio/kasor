@@ -1001,8 +1001,9 @@ While a signature is asked for, the screen says it waits on the wallet, and a wa
 as it does in the checkout (`answering`, `src/lib/wallet/wait.ts`). A page sells its owner's choice of the Packs on
 sale; once none of that choice is on sale it sells every Pack on sale, on its shelf and in its checkout alike
 (`pagePacks`, `src/lib/tokenPack/community.ts`).
-On mainnet the origin checks every published page's token every ten minutes against the page's cheapest Pack on sale,
-under the rules a buyer's swap is held to (`tokenPayability`, `src/server/tokenPack/payable.ts`). While no swap sells
+On mainnet the origin checks every published page's token every ten minutes against the cheapest Pack the page sells
+(`pagePacks` of the Packs on sale), with the buyer's own check of its market (`verdictFor`) and the swap rules a buyer's
+swap is held to (`tokenPayability`, `src/server/tokenPack/payable.ts`). While no swap sells
 that price of the token for USDC, the owner's card on Your communities and the editor say so, with since when; the
 first time is kept in `<CHECKOUT_DB_FILE>.pages.payable.json` across restarts, and the change logs `token-unpayable`
 for the operator's alert. A busy swap service or an unread price changes nothing. Fixture: `/dev/screens/your-pages-unpayable`.

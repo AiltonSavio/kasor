@@ -14,10 +14,10 @@ import { effectiveHold, HOLD_MS, type PurchaseStore } from "@/server/purchases/s
 import { READ_TX } from "@/server/readTx";
 import { openCommunity } from "@/server/tokenPack/community";
 import { tokenPayability } from "@/server/tokenPack/payable";
-import { packsOnSale } from "@/server/tokenPack/runtime";
+import { packsOnSale, tokenCoinGecko } from "@/server/tokenPack/runtime";
 import { vaultApi } from "@/server/vaultApi";
 import { cycle } from "../originWork";
-import { openPacks } from "../packs";
+import { currentPacks } from "../packs";
 import { runningSaleAllowance } from "../saleAllowanceRuntime";
 import { type CheckoutApp, readAppsFile } from "./apps";
 import { createDemoRoutes } from "./demo";
@@ -196,18 +196,19 @@ function checkoutPurchase(store: PurchaseStore | undefined, id: string): Checkou
  * against its cheapest Pack: its owner sees since when it cannot pay, and the operator's alert hears the change.
  */
 function watchPayability(community: ReturnType<typeof openCommunity>, env: NodeJS.ProcessEnv) {
-  const keys = coinGeckoKeys(env);
   if (!swapsOn(NETWORK) || env.KASOR_MODE === "held" || !env.CHECKOUT_DB_FILE) return;
-  if (!keys.pro && !keys.demo) {
+  const coingecko = tokenCoinGecko();
+  if (!coingecko) {
     console.warn(JSON.stringify({ level: "warn", msg: "token-payability-off", reason: "no CoinGecko key" }));
     return;
   }
-  const coingecko = createCoinGecko({ keys });
   const payability = tokenPayability({
     file: `${env.CHECKOUT_DB_FILE}.pages.payable.json`,
     now: Date.now,
     pages: community.livePages,
-    packPrices: async () => new Map((await openPacks()).map((pack) => [pack.code, pack.price])),
+    // The list the checkout sells from (`packsOnSale`), read without a visitor's request.
+    onSale: async () =>
+      (await currentPacks({ requireStatus: true })).map(({ code, price }) => ({ code, price })),
     markets: (mints) => coingecko.markets(mints),
     quote: (ask) => quoteSwap(ask),
     alert: (line) => console.error(JSON.stringify(line)),

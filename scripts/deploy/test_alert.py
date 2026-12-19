@@ -116,7 +116,7 @@ class Alert(unittest.TestCase):
                  "since": "2026-12-18T22:00:00.000Z"}
         self.feed([origin(lost), origin(again), origin({**lost, "mint": "BONKmint", "symbol": "BONK"})])
         self.assertEqual(len(self.sent), 2)
-        for words in ("kasor.app:", "can no longer pay", "symbol: BRS", "mint: BRSmint", "price: 25",
+        for words in ("kasor.app:", "can no longer pay", "at most once a day", "symbol: BRS", "mint: BRSmint", "price: 25",
                       "reason: No swap route to USDC now.", "since: 2026-12-18T19:07:00.000Z"):
             self.assertIn(words, self.sent[0])
         self.feed([origin({**again, "day": "2026-12-19", "since": "2026-12-19T08:00:00.000Z"})])

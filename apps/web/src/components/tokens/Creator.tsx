@@ -370,7 +370,7 @@ function TokenCard({
   const { mint, owned, live, stats, unpayable } = page;
   const href = mintPath(mint);
   const { data } = useQuery(appearanceRead(mint));
-  const label = data?.name || data?.symbol || shortAddress(mint);
+  const label = tokenLabel(mint, data);
   const draft = page.published?.draft ?? owned?.draft;
   const { data: packs } = useQuery({ ...packListRead(), enabled: !!draft && !fixture });
   const pack = packs && draft && pagePacks(packs, draft)[0];
@@ -430,6 +430,10 @@ function TokenCard({
     </li>
   );
 }
+
+/** How a token is named on the owner's screens: its name, else its symbol, else its shortened mint. */
+const tokenLabel = (mint: string, token?: { name?: string; symbol?: string }) =>
+  token?.name || token?.symbol || shortAddress(mint);
 
 /** The owner's line while their published token cannot pay for its cheapest Pack. */
 function UnpayableNote({ token, unpayable }: { token: string; unpayable: Unpayable }) {
@@ -515,12 +519,7 @@ export function Creator({
         {children}
         {saved?.live && (
           <>
-            {unpayable && (
-              <UnpayableNote
-                token={token?.name || token?.symbol || shortAddress(draft.mint)}
-                unpayable={unpayable}
-              />
-            )}
+            {unpayable && <UnpayableNote token={tokenLabel(draft.mint, token)} unpayable={unpayable} />}
             <Share mint={draft.mint} />
             <Button size="small" disabled={busy || !approved} onClick={() => save("unpublish")}>
               Unpublish · reset to automatic

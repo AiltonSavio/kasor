@@ -16,7 +16,7 @@ it("names the owner screen and its action in page metadata", () => {
 it("says since when holders can't pay with the token, the cheapest Pack's price and why", () => {
   const since = Date.UTC(2026, 11, 18, 19, 7);
   expect(unpayableWords("Bonk", { since, price: 25, reason: "No swap route to USDC now." }, "UTC")).toBe(
-    "Holders can't pay for the $25 Pack with Bonk since Dec 18, 19:07. No swap route to USDC now. More USDC in its pools brings it back.",
+    "Holders can't pay for the $25 Pack with Bonk since Dec 18, 19:07. No swap route to USDC now. More USDC liquidity for it brings it back.",
   );
   expect(unpayableWords("BRS", { since, price: 12.5, reason: "Why." }, "America/Sao_Paulo")).toMatch(
     /^Holders can't pay for the \$12\.50 Pack with BRS since Dec 18, 16:07\./,

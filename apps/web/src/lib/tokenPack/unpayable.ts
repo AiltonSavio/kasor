@@ -12,5 +12,5 @@ export function unpayableWords(token: string, { since, price, reason }: Unpayabl
     hourCycle: "h23",
     timeZone,
   }).format(since);
-  return `Holders can't pay for the ${dollars(price)} Pack with ${token} since ${at}. ${reason} More USDC in its pools brings it back.`;
+  return `Holders can't pay for the ${dollars(price)} Pack with ${token} since ${at}. ${reason} More USDC liquidity for it brings it back.`;
 }
