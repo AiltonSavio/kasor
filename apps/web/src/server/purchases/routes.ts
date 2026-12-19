@@ -229,6 +229,8 @@ export function createPackRoutes(deps: PackRouteDeps) {
         else if (!isPurchase) unknownHash = hash;
       } catch {}
     }
+    if (saleHash && body.network !== undefined && body.network !== deps.network)
+      return json(400, { error: `This server is on ${deps.network}.`, code: "WRONG_NETWORK" });
     if (matched && saleHash && bytes) {
       // Collector Crypt signs its sale before the wallet does, so its signature cannot cover what a wallet changed.
       const uncovered = !signaturesVerify(bytes) && "a signature does not cover the changed message";
@@ -246,9 +248,6 @@ export function createPackRoutes(deps: PackRouteDeps) {
       }
     }
     if (saleHash && bytes) {
-      if (body.network !== undefined && body.network !== deps.network) {
-        return json(400, { error: `This server is on ${deps.network}.`, code: "WRONG_NETWORK" });
-      }
       if (!signaturesVerify(bytes)) {
         return json(400, { error: "The sale is not signed.", code: "BAD_SIGNATURE" });
       }

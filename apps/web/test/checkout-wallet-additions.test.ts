@@ -228,6 +228,21 @@ it("accepts compute budget settings the wallet put in front, reordered or added"
   ).toHaveProperty("extraFeeLamports");
 });
 
+it("accepts a wallet that dropped every compute budget setting, and the program's key with them", async () => {
+  const s = await sale();
+  const bare = s.wire([s.sell, s.swap, ...s.guards]);
+  expect(walletAdditions(s.wire(s.issuedInstructions), bare, "mainnet")).toEqual({ extraFeeLamports: 0 });
+});
+
+it("caps the wallet's priority fee at the most Kasor's own issue could pay", async () => {
+  const s = await sale();
+  const price = computeBudgetInstruction(3, 2_000_000n);
+  // Issued with no limit, three instructions may take 600,000 units: 1,200,000 lamports at 2,000,000 micro-lamports.
+  const issued = s.wire([price, s.sell, s.swap]);
+  const signed = s.wire([computeBudgetInstruction(2, 550_000n), price, s.sell, s.swap, ...s.guards]);
+  expect(walletAdditions(issued, signed, "mainnet")).toEqual({ extraFeeLamports: 1_100_000 });
+});
+
 it("refuses a compute budget setting given twice", async () => {
   const s = await sale();
   const twice = s.wire([...s.raised, s.sell, computeBudgetInstruction(2, 500_000n), s.swap]);

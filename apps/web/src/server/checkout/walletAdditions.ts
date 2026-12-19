@@ -141,6 +141,8 @@ export function walletAdditions(
   if (roles.size !== signed.roles.length) return refuse("an account is named twice");
   if (signed.roles[0]?.[0] !== issued.roles[0]?.[0]) return refuse("another fee payer");
   for (const [key, role] of issued.roles) {
+    // A wallet that drops every budget setting drops the program's key with them.
+    if (key === COMPUTE_BUDGET && !roles.has(key)) continue;
     if (roles.get(key) !== role) return refuse("an issued account is missing or changed its role");
     roles.delete(key);
   }
@@ -161,12 +163,13 @@ export function walletAdditions(
       return refuse("an added guard instruction is not an assertion");
   }
 
-  // The issued fee as the least it can be and the signed one as the most, so the extra is never under-counted.
+  // The issued fee as the least it can be and the signed one as the most, so the extra is never under-counted; the cap
+  // is the most Kasor's own issue could pay.
   const [ours, theirs] = [priority(issued.instructions), priority(signed.instructions)];
   // A limit set too low only makes the transaction fail, so a wallet may tighten it to what it simulated.
   if (theirs.limit !== undefined && theirs.limit > MAX_UNITS)
     return refuse("the compute unit limit is above the chain's most");
-  const cap = ours.least > BigInt(MAX_PRIORITY_LAMPORTS) ? ours.least : BigInt(MAX_PRIORITY_LAMPORTS);
+  const cap = ours.most > BigInt(MAX_PRIORITY_LAMPORTS) ? ours.most : BigInt(MAX_PRIORITY_LAMPORTS);
   if (theirs.most > cap) return refuse("the priority fee is above the most Kasor issues");
   return { extraFeeLamports: Number(theirs.most > ours.least ? theirs.most - ours.least : 0n) };
 }

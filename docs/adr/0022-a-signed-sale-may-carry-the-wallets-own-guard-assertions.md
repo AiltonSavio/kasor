@@ -34,10 +34,11 @@ A signed transaction that is not the issued message is accepted only when all of
   data limit) may sit anywhere, each at most once (amended 2026-12-19: a wallet that puts in a setting the issue lacked,
   swaps their order or adds the loaded data limit was refused before). The compute unit limit may be any value up to
   the chain's 1,400,000: a wallet that tightens it to what it simulated can only make the transaction fail. The unit
-  price may be any value that keeps the priority fee at or under 1,000,000 lamports, the most Kasor itself issues. A
-  message that sets no unit limit is counted by its bounds: the issued fee as the least it can be (no units), the
-  signed one as the most (200,000 units an instruction, up to the chain's most), so the extra is never under-counted.
-  The SOL check before sending counts the extra fee.
+  price may be any value that keeps the priority fee at or under 1,000,000 lamports or the most Kasor's own issue could
+  pay, whichever is more. A message that sets no unit limit is counted by its bounds: the issued fee as the least it
+  can be (no units), the signed one as the most (200,000 units an instruction, up to the chain's most), so the extra is
+  never under-counted. The SOL check before sending counts the extra fee. A setting may also be dropped, and with the
+  last one the Compute Budget program's key.
 - **Only assertions are added.** Every other instruction after the issued ones goes to a guard program trusted on the
   sale's network and is one of its assertions. An added account is read-only and signs nothing. Lighthouse is trusted
   on mainnet only (amended 2026-12-19): devnet's copy at the same address still has an upgrade authority.
@@ -45,7 +46,8 @@ A signed transaction that is not the issued message is accepted only when all of
 Anything else is refused, as before. The issued instructions are compared position by position because the sale's
 signature check names instructions by their index. A compute budget setting is no instruction of the sale: it runs
 against no account, and a real mainnet sale simulated with a loaded accounts data limit in front of it, its signature
-check one place later, still ran whole (`GUARDS=front` in `apps/web/scripts/check-sale-one-transaction.ts`). So
+check one place later, still ran whole, and so did one with the setting between that check and the buyback that reads
+it (`GUARDS=front` and `GUARDS=between` in `apps/web/scripts/check-sale-one-transaction.ts`, a Core Card). So
 settings may sit anywhere (amended 2026-12-19; before, every issued instruction kept its place, budget settings
 included).
 
@@ -57,7 +59,7 @@ issue's, and the answer asks for a fresh quote.
 The plain sale through Collector Crypt (amended 2026-12-19), the fallback when a sale and its swap cannot share one
 transaction, is matched by the vault proxy, not a session: by its message hash, else by this rule against the sales
 issued in the last hour with the same blockhash, never guessing between two. Collector Crypt signs that sale as its fee
-payer before the wallet does (seen on devnet), so a change, even one this rule allows, leaves its signature not
+payer before the wallet does (read on devnet and on mainnet), so a change, even one this rule allows, leaves its signature not
 covering the message and cannot land. Such a sale is answered as changed by the wallet and nothing is forwarded. A sale
 the rule accepts whose signatures all verify is forwarded as signed.
 

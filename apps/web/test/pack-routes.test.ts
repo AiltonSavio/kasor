@@ -626,6 +626,13 @@ describe("sales and Quotes through the same proxy", () => {
       ana,
       plainSale(ana.address, [...budget, sell, { programAddress: MEMO, data: Uint8Array.of(1) }]),
     );
+    const elsewhere = sale("mainnet");
+    await elsewhere.routes.cc("buyback", post({}));
+    const wrongNetwork = await elsewhere.routes.cc(
+      "submitTransaction",
+      post({ signedTransaction: transfer, network: "devnet" }),
+    );
+    expect(await wrongNetwork.json()).toMatchObject({ code: "WRONG_NETWORK" });
     const other = await mainnet.submit(transfer);
     expect(await other.json()).toEqual(words);
     expect(devnet.submitted).toEqual([]);

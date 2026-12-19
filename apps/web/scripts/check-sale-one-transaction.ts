@@ -6,7 +6,8 @@
 // GUARDS=1 simulates what a mainnet wallet signs instead: the unit limit raised to 460,000 and a Lighthouse assertion
 // on the holder appended, which the checkout's rule for a wallet's additions must accept. GUARDS=front also puts a
 // loaded accounts data limit in front of every issued instruction, as a wallet adding one may: the sale's signature
-// check then sits one place later.
+// check then sits one place later. GUARDS=between puts it right after the signature check instead, between it and the
+// buyback that reads it.
 // PASS: every token marked `one` sells and swaps in one transaction. A token marked `two` may not fit without the sale
 // table (it then keeps two approvals), or may have no swap at this sale's size: both are only reported.
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
@@ -40,8 +41,9 @@ const TOKENS: [name: string, mint: string, expected: "one" | "two"][] = [
   ["TWO copy (thin market)", "42oBezPPxYGpzyMUSwyQXw5tTzCwnSdbvV9Wm5N2pump", "two"],
 ];
 const only = process.env.ONLY?.toLowerCase().split(",");
-const guards = process.env.GUARDS === "1" || process.env.GUARDS === "front";
-const inFront = process.env.GUARDS === "front";
+const placed =
+  process.env.GUARDS === "front" || process.env.GUARDS === "between" ? process.env.GUARDS : undefined;
+const guards = process.env.GUARDS === "1" || placed !== undefined;
 
 /** The issued bytes as a wallet signs them: a raised unit limit, and one assertion that the fee payer is a wallet. */
 function withGuards(bytes: Uint8Array): Uint8Array {
@@ -63,13 +65,20 @@ function withGuards(bytes: Uint8Array): Uint8Array {
     },
     staticAccounts: [...message.staticAccounts, address(LIGHTHOUSE)],
     instructions: [
-      ...(inFront ? [{ programAddressIndex: budget.programAddressIndex, data: loadedLimit }] : []),
-      ...message.instructions.map((ix, i) => ({
-        ...ix,
-        programAddressIndex: moved(ix.programAddressIndex),
-        accountIndices: ix.accountIndices?.map(moved),
-        data: i === 0 ? raised : ix.data,
-      })),
+      ...message.instructions.flatMap((ix, i) => {
+        const setting = { programAddressIndex: budget.programAddressIndex, data: loadedLimit };
+        const own = {
+          ...ix,
+          programAddressIndex: moved(ix.programAddressIndex),
+          accountIndices: ix.accountIndices?.map(moved),
+          data: i === 0 ? raised : ix.data,
+        };
+        if (placed === "front" && i === 0) return [setting, own];
+        const check =
+          message.staticAccounts[ix.programAddressIndex] === "Ed25519SigVerify111111111111111111111111111";
+        if (placed === "between" && check) return [own, setting];
+        return [own];
+      }),
       // AssertAccountInfoMulti: owned by the System program, and no data.
       {
         programAddressIndex: statics,
