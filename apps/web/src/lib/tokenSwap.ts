@@ -13,6 +13,12 @@ export const SWAP_RULES = {
   maxImpact: THRESHOLDS.maxImpact,
   exactInTries: 3,
   /**
+   * Left out of a payment's route. Measured on mainnet 2026-12-18, every Fartcoin and TWO swap the chain refused
+   * (Jupiter's price limit, or out of compute) crossed SOL to USDC in one of its thin pools, which paid 2 to 16% under
+   * the quote; every other route stayed within 0.2% over ten seconds. Leaving it out cost Fartcoin 0.003%.
+   */
+  avoidDexes: "Raydium CLMM",
+  /**
    * The most a swap may spend past the estimate made at CoinGecko's price. Jupiter's impact and the slip limit are
    * measured from the pool's price at the quote, so a pool pushed down just before it would pass both.
    */
@@ -110,20 +116,33 @@ function checkedQuote(
   return body;
 }
 
-export async function quoteSwap(
-  input: {
-    inputMint: string;
-    spendable: bigint;
-    short: bigint;
-    estimate: bigint;
-    maxAccounts?: number;
-  },
-  get: JupiterGet = jupiterGet,
-): Promise<SwapQuote> {
+type SwapInput = {
+  inputMint: string;
+  spendable: bigint;
+  short: bigint;
+  estimate: bigint;
+  maxAccounts?: number;
+};
+
+/**
+ * A swap of the token into at least the gap in USDC, on a route that avoids `SWAP_RULES.avoidDexes`. Where that route
+ * is missing or refused (a token whose deep pool is there), every route is asked, under the same rules.
+ */
+export async function quoteSwap(input: SwapInput, get: JupiterGet = jupiterGet): Promise<SwapQuote> {
+  try {
+    return await quoteRoute(input, get, true);
+  } catch (error) {
+    if (!(error instanceof SwapRefused) || error instanceof SwapBusy) throw error;
+    return quoteRoute(input, get, false);
+  }
+}
+
+async function quoteRoute(input: SwapInput, get: JupiterGet, avoid: boolean): Promise<SwapQuote> {
   const ask = (mode: SwapQuote["mode"], amount: bigint) =>
     get(
       `${JUPITER_SWAP}/quote?inputMint=${input.inputMint}&outputMint=${USDC}&amount=${amount}` +
         `&swapMode=${mode}&slippageBps=${SWAP_RULES.slippageBps}` +
+        (avoid ? `&excludeDexes=${encodeURIComponent(SWAP_RULES.avoidDexes)}` : "") +
         (input.maxAccounts ? `&maxAccounts=${input.maxAccounts}` : ""),
     );
   const accept = (mode: SwapQuote["mode"], q: RawQuote): SwapQuote => {
