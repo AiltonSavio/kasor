@@ -83,6 +83,9 @@ function deps(w: World, store: PurchaseStore): PurchaseDeps {
         if (w.open) return w.open(memo);
         return { status: 200, body: { success: true, code: "WAITING_FOR_WEBHOOK", memo } };
       },
+      async packStatus(memo) {
+        return { status: 200, body: { memo, pack: null } };
+      },
     },
     chain: {
       async blockhashValid(blockhash) {
