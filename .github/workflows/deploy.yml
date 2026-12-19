@@ -27,6 +27,10 @@ on:
         description: Replace Worker secrets from the environment file
         type: boolean
         default: false
+      release_hold:
+        description: The withdrawn Worker version, to release the hold left by going back (the branch no longer holds what broke)
+        type: string
+        default: ''
       purchase_alert:
         description: Make the purchase check after a mainnet deploy fail, to prove its alert arrives
         type: boolean
@@ -125,6 +129,7 @@ jobs:
           ORIGIN_SSH_KNOWN_HOSTS: ${{ secrets.ORIGIN_SSH_KNOWN_HOSTS }}
           ORIGIN_SSH_HOST: ${{ secrets.ORIGIN_SSH_HOST }}
           UPDATE_SETTINGS: ${{ github.event_name == 'workflow_dispatch' && inputs.settings }}
+          RELEASE_HOLD: ${{ github.event_name == 'workflow_dispatch' && inputs.release_hold || '' }}
           FORCE_PURCHASE_ALERT: ${{ github.event_name == 'workflow_dispatch' && inputs.purchase_alert }}
         run: scripts/deploy/publish.sh "$SITE" "$GITHUB_SHA"
       - name: Remove private inputs and artifacts
