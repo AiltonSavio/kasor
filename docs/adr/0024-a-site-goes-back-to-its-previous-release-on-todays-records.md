@@ -83,8 +83,10 @@ replaces a waiting run of this one. A replaced run changed nothing.
 
 **A settings change is not crossed.** A Worker version carries its own secrets, so wA would bring back the values
 it was uploaded with, and the public check reads none of them. The publisher reads the Worker's versions from
-Cloudflare, page by page until it finds wA, and refuses unless every version made since came from an upload: a
-settings change, a change made in the dashboard, or a list it cannot read all refuse. The origin's own settings file
+Cloudflare, page by page until it finds wA, and refuses unless every version made since came from an upload
+(`workers/triggered_by` is "version_upload" in what Cloudflare returns, "upload" in its reference): a secret
+change, a rollback, a promotion, a name not seen before, a version that names nothing, or a list it cannot read all
+refuse. Cloudflare publishes no list of the names, so an unknown one refuses rather than passes. The origin's own settings file
 is not versioned with a release: A runs on today's, and the trial start is what proves A starts on it.
 
 **Old receiver.** The receiver is installed by hand. A publisher that asks an older receiver for the previous
@@ -125,4 +127,5 @@ held server answers "back in a moment", and the Purchase is settled from the cha
 `x-kasor-origin` from the site (A's commit), and count the purchase rows before and after. Then push anything to
 beta: the deploy must be refused with the withdrawn release named, and pass when started by hand with the hold
 released. The drill is also what proves the settings check against Cloudflare's real version list: it reads
-`result.items`, `metadata.created_on` and `annotations["workers/triggered_by"]`, and expects "upload".
+`result.items`, `metadata.created_on` and `annotations["workers/triggered_by"]`. The first drill showed the
+name an upload really carries, "version_upload", which the check first refused.

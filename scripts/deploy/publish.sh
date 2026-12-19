@@ -18,7 +18,8 @@ fi
 export SETTINGS="$DEPLOY_DIR/worker"
 # A Worker version carries its own settings: going back to one from before a settings change would bring the old
 # values back, and the public check reads none of them. Only an upload is known to keep them, so every version made
-# since the target must be one. Cloudflare lists versions a page at a time, newest first: read on until the target.
+# since the target must be one. Cloudflare names an upload "version_upload" in what it returns (its reference says
+# "upload"); a secret change, a rollback, a promotion, a name not seen before or none at all refuses. Cloudflare lists versions a page at a time, newest first: read on until the target.
 settled() {
   local page seen=[] more script=kasor
   if [[ $site == beta ]]; then script=kasor-beta; fi
@@ -31,7 +32,7 @@ settled() {
     if jq -e --arg target "$1" 'any(.id == $target)' <<<"$seen" >/dev/null; then
       jq -e --arg target "$1" '(map(select(.id == $target))[0].metadata.created_on) as $made
         | ($made | type == "string") and
-          ([.[] | select(.metadata.created_on > $made) | .annotations["workers/triggered_by"]] | all(. == "upload"))' \
+          ([.[] | select(.metadata.created_on > $made) | .annotations["workers/triggered_by"]] | all(. == "version_upload" or . == "upload"))' \
         <<<"$seen" >/dev/null
       return
     fi
