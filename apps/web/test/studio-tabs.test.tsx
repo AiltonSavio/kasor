@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Editor } from "@/app/token-pack/preview/Editor";
 import type { Pack } from "@/lib/packs";
 import { CREATOR_PAGES } from "@/lib/routes";
+import { KASOR_GOLD } from "@/lib/tokenAccent";
 import { studioDesign } from "../src/app/dev/creator-fixtures";
 import home from "./fixtures/home/packs.json";
 import { createRoot } from "./helpers/dataRoot";
@@ -145,4 +146,24 @@ it("scrolls the page while a Pack is dragged to the edge of a phone screen", asy
   await at("pointerdown", 400);
   await at("pointermove", 690);
   expect(scrollBy).toHaveBeenCalledWith(0, 14);
+});
+
+it("names the page by its symbol, or by a short mint when the token has no name", async () => {
+  await mount();
+  expect(host.querySelector(".studio-heading h1 .studio-phone-only")?.textContent).toBe("BONK page");
+  await act(async () =>
+    root.render(<Editor packs={packs} mint="fAqFA6dX4WTLRHvgsJw7HCKCpump" approved fixture metadata={{}} />),
+  );
+  expect(host.querySelector(".studio-heading h1 .studio-phone-only")?.textContent).toBe("fAqF…pump page");
+});
+
+it("starts on Kasor's gold and offers no colour that disappears on the dark ground", async () => {
+  await mount();
+  const swatches = [...host.querySelectorAll<HTMLInputElement>('.studio-colours input[type="radio"]')];
+  expect(swatches.map((s) => s.getAttribute("aria-label"))).toEqual([
+    `Colour ${KASOR_GOLD}`,
+    "Colour #efaad1",
+    "Colour #f5eee4",
+  ]);
+  expect(swatches[0].checked).toBe(true);
 });

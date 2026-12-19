@@ -429,7 +429,7 @@
     white-space: nowrap;
   }
   .studio-heading {
-    justify-self: end;
+    justify-content: flex-end;
     min-width: 0;
     margin: 0;
     gap: 8px;
@@ -502,7 +502,6 @@
   }
   .studio-device[data-device] {
     width: 100%;
-    max-height: max(280px, calc(100dvh - 330px));
     padding: 0;
     margin: 0;
     overflow: hidden;

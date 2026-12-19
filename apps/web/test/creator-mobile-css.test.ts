@@ -90,6 +90,9 @@ it("uses the standard primary button height and contains the desktop scroll area
   expect(studio).not.toMatch(/\.creator-tools \.btn.primary \{[^}]*min-height/);
   expect(studio).not.toMatch(/#studio-inputs \{[^}]*margin: -5px;/);
 });
+it("sizes the phone preview by its own width, so the browser bar coming and going never resizes it", () => {
+  expect(sheet).not.toMatch(/\.studio-device\[data-device\] \{[^}]*(?:dvh|vh|max-height)/);
+});
 it("keeps a publish refusal above Publish on every phone tab", () => {
   expect(studio).toMatch(/\.creator-tools \[role="status"\] \{[^}]*margin: 0;/);
   expect(sheet).toMatch(/\.creator-tools small,\s*\.creator-tools \[role="status"\] \{[^}]*order: -1;/);

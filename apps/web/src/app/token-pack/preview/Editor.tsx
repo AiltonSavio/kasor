@@ -10,16 +10,18 @@ import { Creator } from "@/components/tokens/Creator";
 import type { Holding } from "@/components/tokens/CreatorEntryView";
 import { StudioPage } from "@/components/tokens/MintStore";
 
+import { shortAddress } from "@/lib/accountMenu";
 import type { TokenAppearance } from "@/lib/data/appearance";
 
 import { usePackList } from "@/lib/data/packs";
 import { logoAccentRead, mintIdentityRead } from "@/lib/data/tokenPacks";
 import { formatPrice, type Pack } from "@/lib/packs";
 import { CREATOR_PAGES } from "@/lib/routes";
+import { KASOR_GOLD } from "@/lib/tokenAccent";
 import { tokenSeal } from "@/lib/tokenMedallion";
 import { layouts, type Owned, orderedPacks, pageLayout, studioDraft } from "@/lib/tokenPack/community";
 import { TryRip } from "./TryRip";
-import { groundFor, ink, paletteFor } from "./theme";
+import { groundFor, ink } from "./theme";
 import { deviceSizes, editorLinks, linkFields } from "./validation";
 import "./preview.css";
 import { InPlace } from "@/components/InPlace";
@@ -134,8 +136,7 @@ export function Editor({
   const [links, setLinks] = useState(() => linkFields(previous?.social ?? ""));
   const [accent, setAccent] = useState(previous?.color);
   const logo = useQuery(logoAccentRead(metadata?.image));
-  const suggested = logo.data?.fromLogo ? logo.data.accent : paletteFor(mint);
-  const color = accent ?? suggested;
+  const color = accent ?? KASOR_GOLD;
   const social = editorLinks(links);
   const invalid = social === undefined;
   const [layout, setLayout] = useState(pageLayout(previous?.layout));
@@ -258,7 +259,9 @@ export function Editor({
           <div className="studio-heading">
             <h1 className="screen-title">
               <span className="studio-desk-only">Edit page</span>
-              <span className="studio-phone-only">{token.symbol || token.name} page</span>
+              <span className="studio-phone-only">
+                {metadata?.symbol || metadata?.name || shortAddress(mint)} page
+              </span>
             </h1>
             <span className="studio-state" data-live={state === "Published"}>
               {state}
@@ -394,7 +397,14 @@ export function Editor({
               <div className="studio-colours">
                 Colour
                 <div>
-                  {[...new Set([suggested, "#efaad1", "#f5eee4", "#14181d"])].map((c) => (
+                  {[
+                    ...new Set([
+                      KASOR_GOLD,
+                      logo.data?.fromLogo ? logo.data.accent : KASOR_GOLD,
+                      "#efaad1",
+                      "#f5eee4",
+                    ]),
+                  ].map((c) => (
                     <label key={c} style={{ background: c, color: ink(c) }}>
                       <input
                         type="radio"
