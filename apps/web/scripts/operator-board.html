@@ -72,8 +72,8 @@ header h1 { font-size: 13px; font-weight: 500; margin: 0; flex: 1; }
 .plot { display: inline-flex; flex-direction: column; max-width: 100%; min-width: 160px; }
 .bars .bar { flex: 0 1 24px; min-width: 3px; background: var(--run); border-radius: 4px 4px 0 0; position: relative; }
 .bars .bar:hover { filter: brightness(1.2); }
-.bars .bar:hover::after { content: attr(data-tip); position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, -6px);
-  background: var(--sel); color: var(--text); padding: 4px 8px; border-radius: 6px; white-space: nowrap; font-size: 12px; z-index: 2; }
+#tip { position: fixed; pointer-events: none; background: var(--sel); color: var(--text); padding: 4px 8px; border-radius: 6px;
+  white-space: nowrap; font-size: 12px; z-index: 10; }
 .axis { display: flex; justify-content: space-between; color: var(--faint); font-size: 11px; padding-top: 4px; }
 #status { color: var(--muted); font-size: 12px; max-width: 46ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 720px) { .app { grid-template-columns: 1fr; } nav { flex-direction: row; overflow: auto; } nav h2, .spacer, .net { display: none; } .row .why { display: none; } }
@@ -135,7 +135,7 @@ function chart() {
   const top = Math.max(...days.map((d) => Number(d.volume)));
   return `<div class="chart"><h3>Pack volume by day (UTC), most ${usd(top)}</h3><div class="plot"><div class="bars" role="img" aria-label="Pack volume by day">` +
     all.map((day) => { const d = by.get(day); const h = d ? Math.max(2, (Number(d.volume) / top) * 100) : 0;
-      return `<div class="bar" style="height:${h}%" data-tip="${day}: ${d ? `${usd(d.volume)}, ${d.packs} packs` : "no sales"}"></div>`; }).join("") +
+      return `<div class="bar" style="height:${h}%" data-tip="${day}: ${d ? `${usd(d.volume)}, ${d.packs} ${d.packs === 1 ? "pack" : "packs"}` : "no sales"}"></div>`; }).join("") +
     `</div><div class="axis"><span>${all[0]}</span><span>${all.at(-1)}</span></div></div></div>`;
 }
 
@@ -259,6 +259,29 @@ document.addEventListener("click", async (event) => {
   }
 });
 window.addEventListener("hashchange", render);
+// The day's label sits above its bar, kept inside the main pane: the list scrolls, so a label drawn inside it would be cut at its edge.
+const tip = Object.assign(document.createElement("div"), { id: "tip", hidden: true });
+document.body.append(tip);
+document.addEventListener(
+  "scroll",
+  () => {
+    tip.hidden = true;
+  },
+  true,
+);
+document.addEventListener("mouseover", (event) => {
+  const bar = event.target.closest?.(".bars .bar");
+  if (!bar) {
+    tip.hidden = true;
+    return;
+  }
+  tip.textContent = bar.dataset.tip;
+  tip.hidden = false;
+  const r = bar.getBoundingClientRect(), pane = document.querySelector("main").getBoundingClientRect();
+  const left = Math.min(Math.max(r.left + r.width / 2 - tip.offsetWidth / 2, pane.left + 8), pane.right - tip.offsetWidth - 8);
+  tip.style.left = `${left}px`;
+  tip.style.top = `${Math.max(r.top - tip.offsetHeight - 6, pane.top + 8)}px`;
+});
 render();
 load();
 </script>
