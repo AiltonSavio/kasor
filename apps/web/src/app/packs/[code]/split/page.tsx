@@ -1,10 +1,14 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { SplitPackScreen } from "@/components/SplitPackScreen";
 import { NETWORK } from "@/lib/config";
+import { pageTitle } from "@/lib/linkPreview";
 import { HOME } from "@/lib/routes";
 import { supportsTokenSplit } from "@/lib/tokenPack/community";
 import { mintPath, mintProblem } from "@/lib/tokenPack/mintPath";
 import { canonicalPage } from "@/server/tokenPack/published";
+
+export const metadata: Metadata = { title: pageTitle("Split a Pack") };
 
 export default async function Page({
   params,

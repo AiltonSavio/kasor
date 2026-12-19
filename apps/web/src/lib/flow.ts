@@ -97,11 +97,22 @@ export type RipStage = "reconnecting" | "reserving" | "paying" | "confirming" | 
 export type Reveal = { card: Card; buyback: bigint; buybackEndsAt: Date | undefined; packType: string };
 
 export const NOT_SENT = "Kasor did not send this payment.";
+/** A payment Kasor refused to send: its words end with the server's short name for why, when it gave one. */
+export const notSent = (error: unknown) => error instanceof Error && error.message.startsWith(NOT_SENT);
+const notSentWords = (body: Json | undefined, hold?: string) => {
+  const code =
+    typeof body?.check === "string"
+      ? body.check
+      : typeof body?.code === "string"
+        ? body.code
+        : hold && `hold-${hold}`;
+  return code && /^[\w-]{1,40}$/.test(code) ? `${NOT_SENT} Code: ${code}.` : NOT_SENT;
+};
 export const NOTHING_PAID = "Nothing was paid. Your pack was not bought.";
 export const STILL_OPENING = "Your pack is still opening. It will appear in Your Cards.";
 export const UNCONFIRMED =
   "We could not confirm this payment yet. Check Your Cards in a moment before you try again.";
-const OTHER_TAB = "A pack is already being bought in another tab. Finish it there first.";
+export const OTHER_TAB = "A pack is already being bought in another tab. Finish it there first.";
 const PRICE_CHANGED = "This pack's price has changed. Reload the page and try again.";
 const PACKS_PAUSED = "Packs are paused for a moment. Nothing was paid. Try again.";
 
@@ -174,8 +185,17 @@ const cancelPurchase = (id: string) =>
 const FOLLOW_MS = 240_000;
 const POLL_MS = 500;
 
-/** A pack bought and opened: its Card, priced, and the purchase that paid for it. */
-export type Ripped = Reveal & { paymentSignature: string; purchaseId: string };
+/**
+ * A pack bought and opened: its Card and the purchase that paid for it. Its Buyback Price is undefined when Collector
+ * Crypt had none in time: the Card is still delivered, and its screen reads the price itself.
+ */
+export type Ripped = Omit<Reveal, "buyback"> & {
+  buyback: bigint | undefined;
+  paymentSignature: string;
+  purchaseId: string;
+};
+
+export const priced = (ripped: Ripped): ripped is Ripped & Reveal => ripped.buyback !== undefined;
 
 /** Buys a pack and opens it. `fundedBy` names the Loan whose borrowed money pays for it, kept in the purchase record. */
 export async function ripPack(
@@ -187,7 +207,13 @@ export async function ripPack(
     onCard,
     onPurchase,
     checkout,
+    compose,
   }: {
+    /**
+     * Builds the one transaction that pays: other instructions (a swap into USDC), then the issued payment's memo and
+     * transfer. When it throws, nothing was signed and the reservation is given back.
+     */
+    compose?: (issued: Uint8Array) => Promise<Uint8Array>;
     fundedBy?: LoanRef;
     onCard?: (card: Card) => void;
     onPurchase?: (purchaseId: string) => void;
@@ -248,8 +274,10 @@ export async function ripPack(
 
   let signed: Uint8Array;
   try {
+    const issued = fromBase64(transaction);
+    const toSign = compose ? await compose(issued) : issued;
     onStage("paying");
-    signed = await wallet.signTransaction(fromBase64(transaction));
+    signed = await wallet.signTransaction(toSign);
   } catch (error) {
     void cancelPurchase(purchase.id);
     throw error;
@@ -263,7 +291,8 @@ export async function ripPack(
       "/api/cc/submitTransaction",
       {
         method: "POST",
-        body: { signedTransaction, network: NETWORK },
+        // The server finds its own issued payment by its bytes, and a composed one by the Purchase it pays for.
+        body: { signedTransaction, network: NETWORK, ...(compose ? { purchase: purchase.id } : {}) },
       },
       15_000,
       () => onStage("reconnecting"),
@@ -274,7 +303,7 @@ export async function ripPack(
     if (known && known.payment !== "unsigned") break;
     if (definite || (known && known.hold !== "live")) {
       void cancelPurchase(purchase.id);
-      throw new Error(NOT_SENT);
+      throw new Error(notSentWords(definite ? sent.body : undefined, known?.hold));
     }
     if (attempt >= 4) throw new PackStillOpening(purchase.id, true);
     await sleep(1000);
@@ -338,13 +367,13 @@ export async function followPurchase(
   onCard?.(card);
 
   onStage("pricing");
-  const availability = await readBuyback(card.address);
-  ripMark("priced");
+  const availability = await readBuyback(card.address).catch(() => undefined);
+  if (availability) ripMark("priced");
 
   return {
     card,
-    buyback: availability.price,
-    buybackEndsAt: availability.expiresAt,
+    buyback: availability?.price,
+    buybackEndsAt: availability?.expiresAt,
     paymentSignature,
     packType: packType ?? "",
     purchaseId: purchase.id,

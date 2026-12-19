@@ -41,8 +41,27 @@ it("resumes the paid Pack across reload and never pays again", async () => {
   f.put(revealed);
   await run.shelf(f.facts, f.io).sync();
   await run.shelf(f.facts, f.io).sync();
-  expect(f.log).toEqual(["begin confirming", "opening", "begin opening", "land pack otter"]);
+  expect(f.log).toEqual(["begin confirming", "opening", "begin opening", "save", "land pack otter"]);
   expect(f.requests).toEqual([]);
+});
+
+it("pays a Pack the wallet's USDC is short of when the payment carries its own swap", async () => {
+  const f = shelfPorts(opened);
+  // Ana holds $3 of the $25: one transaction swaps her token and pays the Pack.
+  f.facts.balance = 3000000n;
+  const run = openCheckout(f.ports);
+  expect(await run.shelf(f.facts, f.io).pay(async (issued) => issued)).toBe(true);
+  expect(f.log.filter((x) => x.startsWith("sheet"))).toEqual([]);
+  expect(f.log).toContain("sign composed payment pack");
+  expect(f.log).toContain("land pack otter");
+});
+
+it("still refuses a short wallet a payment with no swap in it", async () => {
+  const f = shelfPorts(opened);
+  f.facts.balance = 3000000n;
+  const run = openCheckout(f.ports);
+  expect(await run.shelf(f.facts, f.io).pay()).toBe(false);
+  expect(f.log.filter((x) => x.startsWith("sign"))).toEqual([]);
 });
 
 it("checks the community revision and the shortfall, then pays only from settled USDC", async () => {
@@ -53,7 +72,7 @@ it("checks the community revision and the shortfall, then pays only from settled
   const view = () => run.shelf(f.facts, f.io);
   await view().rip();
   expect(f.log).toEqual(["address pack", "sheet 25000000 false"]);
-  await view().check(25000000n, 12200000n);
+  expect(await view().check(25000000n)).toBe(12800000n);
   await view().send(Uint8Array.of(1), 42n);
   f.facts.input = "pending";
   await view().rip();
@@ -73,14 +92,14 @@ it("checks the community revision and the shortfall, then pays only from settled
     "sign payment pack",
   ]);
 });
-it("rechecks the shortfall before approval and refuses a pending or settled input swap", async () => {
+it("counts no USDC toward a Pack it already covers, and refuses a pending or settled input swap", async () => {
   const f = shelfPorts(opened);
   const run = openCheckout(f.ports);
   const shelf = run.shelf(f.facts, f.io);
-  await expect(shelf.check(25000000n, 100n)).rejects.toThrow("balance changed");
+  expect(await shelf.check(25000000n)).toBe(0n);
   for (const input of ["swapped", "pending"] as const) {
     f.facts.input = input;
-    await expect(shelf.check(25000000n, 25000000n)).rejects.toThrow("previous swap");
+    await expect(shelf.check(25000000n)).rejects.toThrow("previous swap");
   }
   expect(f.log).toEqual(["read", "read", "read"]);
 });
@@ -229,7 +248,7 @@ it.each(["priced", "offline"])(
     if (outcome === "priced") price.resolve({ available: true, price: 31000000n, expiresAt: undefined });
     else price.reject(new Error("Offline"));
     await landing;
-    expect(f.log).toEqual(["begin opening", ...(outcome === "priced" ? ["save"] : []), "land pack otter"]);
+    expect(f.log).toEqual(["begin opening", "save", "land pack otter"]);
   },
 );
 it("finishes the signed rip after the shelf leaves", async () => {

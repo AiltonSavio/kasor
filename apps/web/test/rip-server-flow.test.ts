@@ -5,6 +5,7 @@ import {
   followPurchase,
   NOT_SENT,
   NOTHING_PAID,
+  notSent,
   PackStillOpening,
   ripPack,
   UNCONFIRMED,
@@ -62,6 +63,62 @@ describe("a rip through the server", () => {
     expect(server.calls[1]?.body).toMatchObject({ network: "devnet", signedTransaction: "AAAA" });
   });
 
+  it("pays with a composed transaction: signs what the composer built from the issued payment and names the Purchase", async () => {
+    const server = stubPackServer();
+    const signedBytes: Uint8Array[] = [];
+    const signer = {
+      ...(wallet as object),
+      signTransaction: async (tx: Uint8Array) => {
+        signedBytes.push(tx);
+        return tx;
+      },
+    } as never;
+    const issued: Uint8Array[] = [];
+    const reveal = await ripPack(signer, PACK, () => undefined, {
+      compose: async (bytes) => {
+        issued.push(bytes);
+        return Uint8Array.from([9, 9, 9]);
+      },
+    });
+    expect(reveal).toMatchObject({ card: { address: CARD }, purchaseId: "p".repeat(32) });
+    // "AAAA" is the issued payment the stub server answers with
+    expect(issued.map((b) => Buffer.from(b).toString("base64"))).toEqual(["AAAA"]);
+    expect(signedBytes).toEqual([Uint8Array.from([9, 9, 9])]);
+    expect(server.calls[1]?.body).toEqual({
+      network: "devnet",
+      signedTransaction: Buffer.from([9, 9, 9]).toString("base64"),
+      purchase: "p".repeat(32),
+    });
+  });
+
+  it("when the composed transaction cannot be built, signs nothing, gives the reservation back and says why", async () => {
+    const server = stubPackServer();
+    let asked = 0;
+    const signer = {
+      ...(wallet as object),
+      signTransaction: async (tx: Uint8Array) => {
+        asked++;
+        return tx;
+      },
+    } as never;
+    const why = new Error("Its swap is too large to send with the Pack.");
+    await expect(
+      ripPack(signer, PACK, () => undefined, {
+        compose: async () => {
+          throw why;
+        },
+      }),
+    ).rejects.toBe(why);
+    expect(asked).toBe(0);
+    expect(urls(server)).toEqual(["POST /api/cc/generatePack", "POST /api/purchases/cancel"]);
+  });
+
+  it("names no Purchase on the submit of the vault's own payment", async () => {
+    const server = stubPackServer();
+    await ripPack(wallet, PACK, () => undefined);
+    expect(server.calls[1]?.body).toEqual({ network: "devnet", signedTransaction: "AAAA" });
+  });
+
   it("sends the same browser key with the reservation and with its cancel", async () => {
     const server = stubPackServer();
     const declined = {
@@ -104,9 +161,39 @@ describe("a rip through the server", () => {
       submit: () => json({ error: "Kasor did not send this payment.", code: "HOLD_OVER", retry: false }, 409),
     });
     const error = await ripPack(wallet, PACK, () => undefined).catch((e) => e);
-    expect(describeError(error)).toBe(NOT_SENT);
+    expect(describeError(error)).toBe(`${NOT_SENT} Code: HOLD_OVER.`);
     expect(describeError(error)).not.toMatch(/not bought|nothing was paid/i);
     await vi.waitFor(() => expect(urls(server)).toContain("POST /api/purchases/cancel"));
+  });
+
+  // Ailton's phone has no console: the check that refused a composed payment is named on the page.
+  it("names the check that refused the payment after its words, and still gives the reservation back", async () => {
+    const server = stubPackServer({
+      submit: () =>
+        json(
+          {
+            error: "Kasor did not send this payment.",
+            code: "NOT_THIS_PAYMENT",
+            check: "blockhash",
+            retry: false,
+          },
+          409,
+        ),
+    });
+    const error = await ripPack(wallet, PACK, () => undefined).catch((e) => e);
+    expect(describeError(error)).toBe(`${NOT_SENT} Code: blockhash.`);
+    expect(notSent(error)).toBe(true);
+    await vi.waitFor(() => expect(urls(server)).toContain("POST /api/purchases/cancel"));
+  });
+
+  it("names the hold it found when the submit's answer was lost and the reservation is no longer live", async () => {
+    stubPackServer({
+      submit: () =>
+        json({ error: "The Solana network did not answer.", code: "BLOCKHASH", retry: true }, 503),
+      views: [view({ payment: "unsigned", hold: "lapsed" })],
+    });
+    const error = await ripPack(wallet, PACK, () => undefined).catch((e) => e);
+    expect(describeError(error)).toBe(`${NOT_SENT} Code: hold-lapsed.`);
   });
 
   it("stops following a Pack the server says cannot open now, so its words show at once", async () => {
@@ -297,6 +384,29 @@ it("waits out gateway gaps and refreshes the reservation only after the server e
     expect(server.calls[0]).toEqual(server.calls[1]);
     expect(server.calls[2]?.body?.attempt).not.toBe(server.calls[1]?.body?.attempt);
     expect(signTransaction).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each([
+  ["fails", () => json({ error: "upstream" }, 502)],
+  ["has no price for 20 seconds", () => json({ available: false })],
+])("delivers a paid Pack's Card with no price when its Buyback Price read %s", async (_, price) => {
+  vi.useFakeTimers();
+  try {
+    stubPackServer({ price });
+    const stage = vi.fn();
+    const result = followPurchase("p".repeat(32), stage);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await result).toMatchObject({
+      card: { address: CARD, name: "Zoro" },
+      buyback: undefined,
+      buybackEndsAt: undefined,
+      paymentSignature: "sig",
+      purchaseId: "p".repeat(32),
+    });
+    expect(stage).toHaveBeenLastCalledWith("pricing");
   } finally {
     vi.useRealTimers();
   }

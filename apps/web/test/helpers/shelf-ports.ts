@@ -73,9 +73,9 @@ export function shelfPorts(initial?: PublicSessionView) {
         },
       };
     },
-    async rip(_, s, rip, check) {
+    async rip(_, s, rip, check, compose) {
       await check();
-      log.push(`sign payment ${s.id}`);
+      log.push(compose ? `sign composed payment ${s.id}` : `sign payment ${s.id}`);
       rip.setStage("confirming");
       return {
         card: {

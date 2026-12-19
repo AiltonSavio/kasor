@@ -5,7 +5,7 @@ import { buybackRead, keepRevealPrice } from "../data/cards";
 import { checkoutInputRead } from "../data/checkout";
 import { packListRead } from "../data/packs";
 import { usdcRead } from "../data/wallet";
-import { ripPack } from "../flow";
+import { priced, ripPack } from "../flow";
 import { keepRipped } from "../keepRipped";
 import type { AppWallet } from "../wallet/types";
 import type { ShelfPorts } from "./shelf";
@@ -39,7 +39,7 @@ export function paymentPorts(
         void data.invalidateQueries({ queryKey: checkoutInputRead(id).queryKey });
       }
     },
-    async rip(pack, checkout, tear, check) {
+    async rip(pack, checkout, tear, check, compose) {
       if (!wallet) throw new NotSent("Checkout unavailable");
       return ripPack(
         {
@@ -51,14 +51,12 @@ export function paymentPorts(
         },
         pack,
         tear.setStage,
-        { onCard: tear.expect, checkout },
+        { onCard: tear.expect, checkout, compose },
       );
     },
     price: (address) => data.fetchQuery(buybackRead(address)),
     save(reveal, address) {
-      if (reveal.purchaseId) {
-        keepRevealPrice(data, reveal);
-      }
+      if (reveal.purchaseId && priced(reveal)) keepRevealPrice(data, reveal);
       keepRipped(reveal, address);
     },
   };

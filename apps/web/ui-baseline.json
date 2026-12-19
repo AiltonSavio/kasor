@@ -18,6 +18,36 @@
   "clockRuns": "^split-(filling|refunded|buying)",
   "clock": "2026-11-27T12:00:00Z",
   "screens": [
+    {
+      "name": "token-layout-showcase",
+      "path": "/dev/screens/token-layout-showcase",
+      "waitFor": ".showcase-list .pack-face"
+    },
+    {
+      "name": "token-layout-compare",
+      "path": "/dev/screens/token-layout-compare",
+      "waitFor": ".compare-row .pack-face"
+    },
+    {
+      "name": "token-layout-gallery",
+      "path": "/dev/screens/token-layout-gallery",
+      "waitFor": ".gallery-grid .pack-face"
+    },
+    {
+      "name": "token-layout-default",
+      "path": "/dev/screens/token-layout-default",
+      "waitFor": ".carousel .pack-face"
+    },
+    {
+      "name": "token-shelf-gallery-short",
+      "path": "/dev/screens/token-shelf-gallery-short",
+      "waitFor": ".gallery-grid .rip[aria-label^='Need $156.95 more']"
+    },
+    {
+      "name": "token-shelf-compare-short",
+      "path": "/dev/screens/token-shelf-compare-short",
+      "waitFor": ".compare-row .rip[aria-label^='Need $156.95 more']"
+    },
     { "name": "wallet-link", "path": "/dev/screens/wallet-link", "waitFor": ".actions a" },
     {
       "name": "your-pages",
@@ -191,6 +221,26 @@
     },
     { "name": "toasts", "path": "/dev/screens/toasts", "waitFor": ".toast.plain" },
     { "name": "toasts-sheet", "path": "/dev/screens/toasts-sheet", "waitFor": "dialog[open] .toast.error" },
+    {
+      "name": "token-pay-refused",
+      "path": "/dev/screens/token-pay-refused",
+      "waitFor": "dialog[open] .tp-reason"
+    },
+    {
+      "name": "token-pay-refused-only",
+      "path": "/dev/screens/token-pay-refused-only",
+      "waitFor": "dialog[open] .tp-reason"
+    },
+    {
+      "name": "token-pay-refused-no-usdc",
+      "path": "/dev/screens/token-pay-refused-no-usdc",
+      "waitFor": "dialog[open] .tp-reason"
+    },
+    {
+      "name": "token-pay-refused-covered",
+      "path": "/dev/screens/token-pay-refused-covered",
+      "waitFor": "dialog[open] .tp-reason"
+    },
     {
       "name": "busy-buttons",
       "path": "/dev/screens/busy-buttons",

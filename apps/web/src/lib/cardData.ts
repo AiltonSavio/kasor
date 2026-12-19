@@ -1,7 +1,7 @@
 import { formatTimeLeft } from "./borrow";
 import type { CardInfo } from "./cardInfo";
 import { type BulkBuyback, parseBulkAvailable } from "./cards";
-import type { Reveal } from "./flow";
+import type { Reveal, Ripped } from "./flow";
 import type { OpenLoan } from "./loans";
 
 const KEY = (card: string) => `kasor:reveal:${card}`;
@@ -25,8 +25,11 @@ export function packOf(card: string): string | undefined {
   }
 }
 
-export function stashReveal(reveal: Reveal): void {
+/** Keeps a rip for its Card's screen: the Pack it came from always, the reveal only once it is priced. */
+export function stashReveal(reveal: Pick<Ripped, "card" | "buyback" | "buybackEndsAt" | "packType">): void {
   try {
+    if (reveal.packType) localStorage.setItem(PACK_OF(reveal.card.address), reveal.packType);
+    if (reveal.buyback === undefined) return;
     const s: Stored = {
       name: reveal.card.name,
       imageUrl: reveal.card.imageUrl,
@@ -36,7 +39,6 @@ export function stashReveal(reveal: Reveal): void {
       rarity: reveal.card.rarity,
     };
     sessionStorage.setItem(KEY(reveal.card.address), JSON.stringify(s));
-    if (reveal.packType) localStorage.setItem(PACK_OF(reveal.card.address), reveal.packType);
   } catch {}
 }
 

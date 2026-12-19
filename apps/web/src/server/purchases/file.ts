@@ -220,6 +220,22 @@ const delivered =
 const additions = alerts + funding + delivered;
 /** Schema 2: what Collector Crypt's last open answer refused with (`PACK_NOT_COVERED`). */
 const TO_V2 = "ALTER TABLE purchases ADD COLUMN open_refusal TEXT;";
+/**
+ * Schema 3: a payment Kasor composed for a Purchase (a swap in front of the Pack's payment) is a transaction of its own.
+ * It takes the place of the issued one's signature, message, blockhash and slot once, in the write that accepts it. The
+ * memo, the amount, the mint, the destination and the issued bytes stay fixed.
+ */
+const TO_V3 = `DROP TRIGGER issued_is_fixed;
+CREATE TRIGGER issued_is_fixed BEFORE UPDATE ON purchases
+WHEN OLD.memo IS NOT NULL AND (NEW.memo IS NOT OLD.memo
+  OR NEW.unsigned_tx IS NOT OLD.unsigned_tx OR NEW.amount IS NOT OLD.amount OR NEW.mint IS NOT OLD.mint
+  OR NEW.destination IS NOT OLD.destination OR NEW.handed_at IS NOT OLD.handed_at
+  OR ((NEW.signature IS NOT OLD.signature OR NEW.message_hash IS NOT OLD.message_hash
+      OR NEW.blockhash IS NOT OLD.blockhash OR NEW.hint_slot IS NOT OLD.hint_slot)
+    AND NOT (OLD.payment = 'unsigned' AND NEW.payment = 'accepted' AND NEW.signed_tx IS NOT NULL
+      AND NEW.signature IS NOT NULL AND NEW.message_hash IS NOT NULL AND NEW.blockhash IS NOT NULL
+      AND NEW.hint_slot IS NOT NULL)))
+BEGIN SELECT RAISE(ABORT, 'the issued transaction is fixed'); END;`;
 const sales =
   "CREATE TABLE issued_sales (message_hash TEXT PRIMARY KEY, wallet TEXT NOT NULL, card TEXT NOT NULL, issued_at INTEGER NOT NULL);";
 
@@ -240,8 +256,12 @@ function complete(db: DatabaseSync) {
   return matchesSchema(db, base(db) + TRIGGERS + additions);
 }
 
-function current(db: DatabaseSync) {
+function second(db: DatabaseSync) {
   return matchesSchema(db, base(db) + TRIGGERS + additions + TO_V2);
+}
+
+function current(db: DatabaseSync) {
+  return matchesSchema(db, base(db) + TRIGGERS + additions + TO_V2 + TO_V3);
 }
 
 export const purchaseFile = {
@@ -249,13 +269,18 @@ export const purchaseFile = {
   exclusive: true,
   pragmas: "PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;",
   migrations: [
-    (db: DatabaseSync) => db.exec(TABLES + TRIGGERS + additions + TO_V2),
+    (db: DatabaseSync) => db.exec(TABLES + TRIGGERS + additions + TO_V2 + TO_V3),
     (db: DatabaseSync) => db.exec(TO_V2),
+    (db: DatabaseSync) => db.exec(TO_V3),
   ] as const,
 
   validate(db: DatabaseSync, version: number) {
-    if (version === 2) {
+    if (version === 3) {
       if (current(db)) return;
+      throw new Error("The purchase file does not match schema 3");
+    }
+    if (version === 2) {
+      if (second(db)) return;
       throw new Error("The purchase file does not match schema 2");
     }
     if (complete(db)) return;

@@ -108,8 +108,8 @@ try {
       await tab.js("window.holdConfirm = true; window.heldReads = 0");
       await tab.js(`${rip}.click()`);
       await sleep(500);
-      await wait(`${submittedCount} > ${sent} || document.querySelector("main .tk-problem[role=alert]")`);
-      const refusal = await tab.js(`document.querySelector("main .tk-problem[role=alert]")?.innerText`);
+      await wait(`${submittedCount} > ${sent} || document.querySelector(".toast:is(.error, .warning)")`);
+      const refusal = await tab.js(`document.querySelector(".toast:is(.error, .warning)")?.innerText`);
       if (!refusal) {
         // Paid and sent, its confirmation held back: the payment wait is up and the scene is not, not even loading.
         await wait("window.heldReads > 0", 30000);

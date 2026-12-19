@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { PRODUCT_NAME } from "@/lib/brand";
+import { pageTitle } from "@/lib/linkPreview";
 
 export const metadata: Metadata = {
-  title: `Your communities · ${PRODUCT_NAME}`,
+  title: pageTitle("Your communities"),
   description: "Set up a token community, edit its Pack page and track sales and earnings.",
 };
 

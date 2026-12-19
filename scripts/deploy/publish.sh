@@ -3,6 +3,7 @@ set -euo pipefail
 umask 077
 site=$1
 commit=$2
+pushed=$2
 case "$site" in beta|mainnet) ;; *) exit 2 ;; esac
 here=$(cd "$(dirname "$0")" && pwd)
 # "back" in place of a commit puts the site back on the release before the live one (docs/adr/0024). The caller
@@ -188,5 +189,17 @@ fi
 echo "Worker $current / origin $commit"
 if [[ $back == true ]]; then
   echo "Left: origin $left on Worker $previous. The branch still holds it, and this site now holds deploys. Push its revert or its fix, then start Deploy website by hand with release hold $previous."
+fi
+# Last, and gating nothing: the server walks a purchase and a sale on kasor.app up to the signature. It runs there
+# because kasor.app refuses this runner's country. A failed step exits clean there and reaches the operator through
+# the alert follower, as does a check that started and could not finish.
+if [[ $address == apex ]]; then
+  # A deploy names the commit pushed; going back names the release it put live, which is what runs there now.
+  if [[ $back != true ]]; then commit=$pushed; fi
+  echo "Check a purchase"
+  forced=()
+  if [[ ${FORCE_PURCHASE_ALERT:-false} == true ]]; then forced=(forced); fi
+  remote purchase-check "${forced[@]}" ||
+    echo "::warning::The purchase check could not run. The deploy stands. No alert goes out if the server never started it: is its receiver this checkout's (server-setup.sh mainnet --check)?"
 fi
 exit "$status"

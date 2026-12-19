@@ -116,13 +116,13 @@ describe("ripping another pack with a Card's Loan", () => {
     expect(d.follow).not.toHaveBeenCalled();
   });
 
-  it("a failure once the payment was sent, such as pricing the Card, follows the same purchase on the next try", async () => {
+  it("a failure once the payment was sent, such as a lost connection, follows the same purchase on the next try", async () => {
     const d = deps({
       rip: vi.fn(async (_w, _p, onStage: (s: string) => void, more: { onPurchase: (id: string) => void }) => {
         onStage("reserving");
         more.onPurchase("p2");
         onStage("confirming");
-        throw new Error("No Buyback Price is available for this Card");
+        throw new TypeError("fetch failed");
       }),
     });
     expect(await afterDraw(d)).toMatchObject({ ok: false, again: { purchaseId: "p2" } });

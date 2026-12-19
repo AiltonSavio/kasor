@@ -8,7 +8,7 @@ import { NETWORK } from "../config";
 import { keepRevealPrice } from "../data/cards";
 import { checkoutSessionRead, readSessionNow } from "../data/checkout";
 import { walletChanged } from "../data/client";
-import { prepareCardSale, ripPack, submitSigned } from "../flow";
+import { prepareCardSale, priced, ripPack, submitSigned } from "../flow";
 import { swapsOn } from "../tokenSwap";
 import type { AppWallet } from "../wallet/types";
 import type { AppPorts } from "./app";
@@ -94,7 +94,7 @@ export function appPorts(
           onCard: (c) => rip.expect(c),
           checkout: { id: s.id, kind: "app" },
         });
-        keepRevealPrice(data, reveal);
+        if (priced(reveal)) keepRevealPrice(data, reveal);
         const fresh = await readSessionNow(data, checkoutSessionRead(s.id)).catch(() => undefined);
         if (!fresh || fresh.state === "opened" || fresh.state === "paid")
           cache.put({

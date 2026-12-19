@@ -5,6 +5,7 @@ import { CHANGED, checkPayment, destinationOf } from "../checkout/payment";
 import type { PublicSessionView } from "../checkout/session";
 import { NETWORKS } from "../config";
 import { PackStillOpening, type Ripped, type RipStage } from "../flow";
+import type { Compose } from "../packOneApproval";
 import type { Pack } from "../packs";
 import { ripAction, shortHint } from "../ripAction";
 import { packTerms } from "../ripAgain";
@@ -37,7 +38,14 @@ export type ShelfPorts = {
   drop: () => void;
   resume: (id: string, card: string) => void;
   begin: (pack: Pack, session: PublicSessionView, stage?: Stage) => Tear;
-  rip: (pack: Pack, session: PublicSessionView, tear: Tear, check: () => Promise<void>) => Promise<Ripped>;
+  /** Given `compose`, the Pack is paid by the one transaction it builds: a swap in front of the Pack's payment. */
+  rip: (
+    pack: Pack,
+    session: PublicSessionView,
+    tear: Tear,
+    check: () => Promise<void>,
+    compose?: Compose,
+  ) => Promise<Ripped>;
   save: (reveal: Ripped, wallet: string) => void;
   price: (address: string) => Promise<BulkBuyback | null | undefined>;
 };
@@ -61,7 +69,7 @@ export type ShelfFacts = {
 };
 const soldOutPack = (pack: Pack) =>
   pack.tiers.some((tier) => tier.odds > 0 && tier.stock !== undefined && tier.stock <= 0);
-const CHECKING_SWAP = "Checking your last swap. No new payment is needed yet.";
+export const CHECKING_SWAP = "Checking your last swap. No new payment is needed yet.";
 const BALANCE_UNREAD =
   "Kasor can't read your USDC balance right now. Check your connection, then tap Rip again.";
 const NOT_OFFERED = "This Pack is not on sale. Pick another from the token's Packs.";
@@ -152,14 +160,18 @@ export function checkoutShelf(
           : checking || session?.confirming
             ? CHECKING_PAYMENT
             : undefined;
-    const action = ripAction({
-      price: pack?.price,
-      hasWallet: !!f.wallet,
-      balance: f.balance,
-      leaving: false,
-      starterOnItsWay: !!f.starterOnItsWay,
-      swaps: swapsLive && destinationOf(mint) !== null,
-    });
+    /** Any Pack's Rip as this wallet would see it; the selected Pack's is `ripButton`. */
+    const actionFor = (price: number | undefined) =>
+      ripAction({
+        price,
+        hasWallet: !!f.wallet,
+        balance: f.balance,
+        leaving: false,
+        starterOnItsWay: !!f.starterOnItsWay,
+        swaps: swapsLive && destinationOf(mint) !== null,
+      });
+    const action = actionFor(pack?.price);
+    const shortOf = !wait && !retryWait && action.note === "short" && !action.offer && pack;
     const notReady = screen.kind === "loading" || (!!f.wallet && f.balance === undefined && !f.balanceFailed);
     const pendingInput = swapsLive && id && (!f.input || f.input === "pending" || f.inputFailed);
     async function opened(address: string) {
@@ -177,7 +189,8 @@ export function checkoutShelf(
       if (active()) io.resumeAt(fresh.session.id);
       return fresh.session;
     }
-    async function prepare(cost: bigint, kind: "payment" | "input") {
+    /** `swapped`: the payment carries its own swap, so the wallet's USDC is short of the Pack by design. */
+    async function prepare(cost: bigint, kind: "payment" | "input", swapped = false) {
       io.requireWallet();
       if (!f.wallet || !pack || mismatch) throw new Error(NOT_OFFERED);
       const wallet = f.wallet;
@@ -210,16 +223,25 @@ export function checkoutShelf(
       io.requireWallet();
       if (kind === "input" && !swapsLive) throw new Error(CHANGED);
       const order = { session: s, cost, offer: pack, mint, swaps: swapsLive, wallet };
-      checkPayment(order, kind === "payment" ? fresh : { ...fresh, balance: undefined });
-      return { s, balance: fresh.balance, check: async () => checkPayment(order, await live()) };
+      const held = kind === "payment" && !swapped;
+      checkPayment(order, held ? fresh : { ...fresh, balance: undefined });
+      return {
+        s,
+        balance: fresh.balance,
+        check: async () => {
+          const now = await live();
+          checkPayment(order, swapped ? { ...now, balance: undefined } : now);
+        },
+      };
     }
-    async function pay(input = false) {
+    /** `compose`: pay with the one transaction it builds, a swap in front of the Pack's payment. */
+    async function pay(input = false, compose?: Compose) {
       if (wait || refused || waitTimedOut) return false;
       if (!active() || id !== cache.id() || !pack || !f.wallet || state().busy || ripping) return false;
       change({ busy: "checking", notice: undefined });
       const due = packTerms(pack).price;
       try {
-        const { s, balance, check } = await prepare(due, input ? "input" : "payment");
+        const { s, balance, check } = await prepare(due, input ? "input" : "payment", !!compose);
         if (!active()) return false;
         if (input) {
           io.show(due, balance >= due);
@@ -240,6 +262,7 @@ export function checkoutShelf(
               },
             },
             check,
+            compose,
           );
           io.save(reveal, s.wallet);
           tear.deliver(reveal);
@@ -331,18 +354,17 @@ export function checkoutShelf(
           };
           try {
             const buyback = await io.price(card.address).catch(() => undefined);
-            if (buyback?.available)
-              io.save(
-                {
-                  card,
-                  buyback: buyback.price,
-                  buybackEndsAt: buyback.expiresAt,
-                  packType: code,
-                  paymentSignature: session.pack?.signature ?? "",
-                  purchaseId: "",
-                },
-                session.wallet,
-              );
+            io.save(
+              {
+                card,
+                buyback: buyback?.available ? buyback.price : undefined,
+                buybackEndsAt: buyback?.available ? buyback.expiresAt : undefined,
+                packType: code,
+                paymentSignature: session.pack?.signature ?? "",
+                purchaseId: "",
+              },
+              session.wallet,
+            );
           } finally {
             tear.deliver({ card });
           }
@@ -409,7 +431,7 @@ export function checkoutShelf(
       mint,
       sync,
       rip: () => rip(),
-      pay: () => pay(),
+      pay: (compose?: Compose) => pay(false, compose),
       notice:
         problem ??
         (stuck && (stillOpening || waitTimedOut)
@@ -417,6 +439,14 @@ export function checkoutShelf(
           : (declinedHold(notice, session?.confirming?.holdUntil) ??
             (typeof notice === "string" ? notice : undefined))),
       pending: busy === "checking" || !!queued,
+      actionFor,
+      /** Whether a press or a held payment owns the checkout now, so no other Pack's Rip may start: read at the press. */
+      paymentBlocked: () => {
+        const now = state();
+        return (
+          !!wait || !!now.session?.pack || !!now.session?.confirming || !!now.busy || !!now.queued || ripping
+        );
+      },
       showSheet: (!session || session.wallet === f.wallet) && screen.kind === "pay",
       ripButton: {
         label: retryWait ? "Check Pack" : action.label,
@@ -426,16 +456,21 @@ export function checkoutShelf(
             ? stuck
               ? undefined
               : wait
-            : !wait && !retryWait && action.note === "short" && !action.offer && pack
-              ? shortHint({ price: pack.price, balance: f.balance, starterRefusal: f.starterRefusal })
+            : shortOf
+              ? shortHint({ price: shortOf.price, balance: f.balance, starterRefusal: f.starterRefusal })
               : undefined,
+        /** The hint is the balance's own explanation, which a compact row of Packs leaves out. */
+        balanceHint: !!shortOf && !(f.starterRefusal && !f.balance),
       },
-      async check(due: bigint, short: bigint) {
+      /**
+       * The wallet's USDC that goes toward the Pack now, while the Pack is still the one pressed: none of it when it
+       * covers the price, as the token then pays for the whole Pack.
+       */
+      async check(due: bigint) {
         if (!active() || !id || id !== cache.id() || !pack || packTerms(pack).price !== due || sending)
           throw new Error(CHANGED);
         const { balance } = await prepare(due, "input");
-        if (short !== (balance >= due ? due : due - balance))
-          throw new Error("Your USDC balance changed. Review the payment options again.");
+        return balance >= due ? 0n : balance;
       },
       async send(signed: Uint8Array, height: bigint) {
         io.requireWallet();

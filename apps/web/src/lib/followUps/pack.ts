@@ -73,12 +73,12 @@ export function pack(over: Partial<PackExternals> = {}): FollowUp<"pack"> {
             );
         return { ok: true, placed: { ripped } };
       } catch (e) {
-        const { NOT_SENT, NOTHING_PAID, PackStillOpening } = await flow();
+        const { notSent, NOTHING_PAID, PackStillOpening } = await flow();
         const message = e instanceof Error ? e.message : "";
         const follow =
           e instanceof PackStillOpening
             ? e.purchaseId
-            : message === NOTHING_PAID || message === NOT_SENT
+            : message === NOTHING_PAID || notSent(e)
               ? undefined
               : (carry?.purchaseId ?? (stage && SENT.has(stage) ? purchaseId : undefined));
         if (follow) {

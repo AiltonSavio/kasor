@@ -56,7 +56,7 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
       return;
     }
     if (error instanceof CheckoutRefused && error.code === "APPROVAL_PENDING") void cache.refresh();
-    const message = error instanceof CheckoutRefused ? checkoutError(error) : (error as Error).message;
+    const message = checkoutError(error);
     change({ notice: swap ? `${message} ${USDC_STAYS}` : message });
   };
   function tick() {
@@ -165,6 +165,7 @@ export function openCheckout(ports: CheckoutPorts, visit: { notified?: string } 
       const sent = await submitIssued(
         wallet,
         quote.transaction,
+        { clock, expires: quote.expires },
         core.active,
         (signed) => server.sendSwap(session.id, secret, signed, quote.approvalId),
         () => server.cancelApproval(session.id, secret, quote.approvalId),

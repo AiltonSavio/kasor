@@ -2,7 +2,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  AccountRole,
+  type Address,
   appendTransactionMessageInstruction,
+  appendTransactionMessageInstructions,
   type Blockhash,
   compileTransaction,
   createTransactionMessage,
@@ -22,6 +25,7 @@ import {
 import { logMessageMismatch } from "@/server/checkout/messageMismatch";
 import type { CheckoutSwaps } from "@/server/checkout/routes";
 import { openCheckoutStore, type PublicSession } from "@/server/checkout/store";
+import { LIGHTHOUSE } from "@/server/checkout/walletAdditions";
 import { MEMO, newPlayer, signAs } from "./support/packs";
 
 const finalized = { confirmationStatus: "finalized", err: null };
@@ -60,7 +64,7 @@ async function checkout(start: "sold" | "card" | "usdc" = "sold") {
       now(),
     );
   const current = () => store.get("ana") as PublicSession;
-  const wire = (memo: number, price = 1n) =>
+  const wire = (memo: number, price = 1n, guarded = false) =>
     pipe(
       createTransactionMessage({ version: 0 }),
       (m) => setTransactionMessageFeePayer(wallet, m),
@@ -74,11 +78,27 @@ async function checkout(start: "sold" | "card" | "usdc" = "sold") {
         ),
       (m) => appendTransactionMessageInstruction(computeBudgetInstruction(3, price), m),
       (m) => appendTransactionMessageInstruction({ programAddress: MEMO, data: Uint8Array.of(memo) }, m),
+      (m) =>
+        guarded
+          ? appendTransactionMessageInstruction(
+              {
+                programAddress: LIGHTHOUSE as Address,
+                accounts: [{ address: wallet, role: AccountRole.READONLY }],
+                data: Uint8Array.of(6, 5, 0),
+              },
+              m,
+            )
+          : m,
       (m) => Buffer.from(getTransactionEncoder().encode(compileTransaction(m))),
     );
+  const fees: number[] = [];
   const sent: { bytes: string; stored?: string | null }[] = [];
   const swaps: CheckoutSwaps = {
     balance: async () => 31_000_000n,
+    sol: async (_wallet, _bytes, fee) => {
+      fees.push(fee);
+      return { balance: 1_000_000, need: fee };
+    },
     issue: async () => ({
       transaction: wire(1),
       validUntil: 100n,
@@ -129,13 +149,15 @@ async function checkout(start: "sold" | "card" | "usdc" = "sold") {
     clock,
     store,
     sent,
+    fees,
     answers,
     chain,
     outcomes,
     issue,
     accept,
     settle,
-    repriced: () => signAs(ana, wire(1, 40_000n).toString("base64")),
+    guarded: () => signAs(ana, wire(1, 40_000n, true).toString("base64")),
+    overpriced: () => signAs(ana, wire(1, 10_000_000n).toString("base64")),
     different: () => signAs(ana, wire(2).toString("base64")),
   };
 }
@@ -151,12 +173,39 @@ it("stores the signed copy before sending and resends those bytes after a lost a
   expect(w.sent).toEqual([send, send]);
 });
 
-it("refuses a different message signed by the same wallet", async () => {
+it("refuses a different message signed by the same wallet, and says the wallet changed it", async () => {
   const w = await checkout();
   await w.issue();
-  expect(await w.accept(await w.different())).toMatchObject({ code: "SWAP_NOT_ISSUED" });
+  expect(await w.accept(await w.different())).toMatchObject({
+    code: "WALLET_CHANGED",
+    error: "Your wallet changed this swap before signing it, so Kasor did not send it. No swap was made.",
+  });
   expect(w.sent).toEqual([]);
+  expect(w.current().issuedSwap).toBeNull();
 });
+
+it.each(["SALE", "SWAP"])(
+  "keeps and sends the wallet's own bytes when it raised the fee and appended an assertion to the %s",
+  async (kind) => {
+    const w = kind === "SALE" ? await combined() : await checkout();
+    if (kind === "SWAP") await w.issue();
+    const signed = await w.guarded();
+    w.fees.length = 0;
+    expect(await w.accept(signed)).not.toHaveProperty("code");
+    // 40,000 micro-lamports a unit over the chain's 1,400,000 units, less the issued 1 micro-lamport's 2 lamports.
+    expect(w.fees).toEqual([5000 + 56_000 - 2]);
+    expect(w.sent).toEqual([{ bytes: signed, stored: signed }]);
+    expect(w.current().pendingSwap).toMatchObject({
+      signature: transactionSignature(Buffer.from(signed, "base64")),
+      bytes: signed,
+    });
+    await (kind === "SALE" ? w.lifecycle.settleSale(w.current(), async () => undefined) : w.settle());
+    expect(w.sent).toEqual([
+      { bytes: signed, stored: signed },
+      { bytes: signed, stored: signed },
+    ]);
+  },
+);
 
 it("refuses a signature already used for a sale", async () => {
   const w = await checkout();
@@ -259,7 +308,10 @@ it("issues against the Card and respects the buyback Quote's shorter lifetime", 
   expect(w.current().saleAmount).toBeNull();
   expect(w.quote.quote.validForSecs).toBe(10);
   const other = await combined();
-  expect(await other.accept(await other.different())).toMatchObject({ code: "SALE_NOT_ISSUED" });
+  expect(await other.accept(await other.different())).toMatchObject({
+    code: "WALLET_CHANGED",
+    error: "Your wallet changed this sale before signing it, so Kasor did not send it. Nothing was sold.",
+  });
   w.clock.time = 11_000;
   expect(await w.accept()).toMatchObject({ code: "APPROVAL_EXPIRED" });
   expect(w.sent).toEqual([]);
@@ -432,15 +484,15 @@ it("refuses the same used signature for a combined sale and a report", async () 
   expect(w.sent).toEqual([]);
 });
 
-it.each(["SALE", "SWAP"])("logs one structural difference and still refuses a repriced %s", async (kind) => {
+it.each(["SALE", "SWAP"])("logs one structural difference and refuses an overpriced %s", async (kind) => {
   const w = kind === "SALE" ? await combined() : await checkout();
   if (kind === "SWAP") await w.issue();
-  const signed = await w.repriced();
+  const signed = await w.overpriced();
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   onTestFinished(() => {
     warn.mockRestore();
   });
-  const code = `${kind}_NOT_ISSUED`;
+  const code = "WALLET_CHANGED";
   expect(await w.accept(signed)).toMatchObject({ code });
   expect(w.sent).toEqual([]);
   expect(warn).toHaveBeenCalledTimes(1);
@@ -465,14 +517,54 @@ it.each(["SALE", "SWAP"])("logs one structural difference and still refuses a re
     msg: "checkout-message-mismatch",
     code,
     session: expect.any(String),
+    refused: "the priority fee is above the most Kasor issues",
     issued: summary("1"),
-    signed: summary("40000"),
+    signed: summary("10000000"),
     keysEqual: true,
     firstKeyDifference: null,
     blockhashEqual: true,
     lookupsEqual: true,
     nonBudgetInstructionsEqual: true,
   });
+});
+
+it("records the program and data of what a wallet appended to a session's issue, and not for the proxy", async () => {
+  const payer = (await newPlayer()).address;
+  const appended = (await newPlayer()).address;
+  const wire = (...programs: Address[]) =>
+    pipe(
+      createTransactionMessage({ version: 0 }),
+      (m) => setTransactionMessageFeePayer(payer, m),
+      (m) =>
+        setTransactionMessageLifetimeUsingBlockhash(
+          {
+            blockhash: "4uQeVj5tqViQh7yWWGStvkEG1Zmhx6uasJtWCJziofM" as Blockhash,
+            lastValidBlockHeight: 100n,
+          },
+          m,
+        ),
+      (m) =>
+        appendTransactionMessageInstructions(
+          programs.map((programAddress) => ({ programAddress, data: Uint8Array.of(171, 205) })),
+          m,
+        ),
+      (m) => Buffer.from(getTransactionEncoder().encode(compileTransaction(m))),
+    );
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  onTestFinished(() => {
+    warn.mockRestore();
+  });
+  const issued = wire(MEMO).toString("base64");
+  const signed = wire(MEMO, appended);
+  logMessageMismatch("WALLET_CHANGED", "ana", issued, signed, "an added instruction is not a wallet guard's");
+  logMessageMismatch("UNKNOWN_TRANSACTION", { submittedMessageHash: "hash" }, issued, signed);
+  const [session, proxy] = warn.mock.calls.map(([line]) => JSON.parse(line));
+  expect(session.refused).toBe("an added instruction is not a wallet guard's");
+  expect(session.signed.instructions).toEqual([
+    { program: MEMO, accounts: 0, dataLength: 2 },
+    { program: appended, accounts: 0, dataLength: 2, dataHex: "abcd" },
+  ]);
+  expect(proxy.signed.instructions[1]).toEqual({ program: "other", accounts: 0, dataLength: 2 });
 });
 
 it("keeps the session missing-offer warning independent of the submitted bytes", () => {

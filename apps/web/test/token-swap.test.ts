@@ -12,7 +12,14 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
 import { describe, expect, it } from "vitest";
-import { quoteBuy, quoteSwap, SwapRefused, swapInstructions, swapTransaction } from "../src/lib/tokenSwap";
+import {
+  quoteBuy,
+  quoteSwap,
+  SwapRefused,
+  SwapShort,
+  swapInstructions,
+  swapTransaction,
+} from "../src/lib/tokenSwap";
 import noRoute from "./fixtures/jupiter/jupiter-quote-exactout-refused-mihao.json";
 import mihaoExactIn from "./fixtures/jupiter/jupiter-quote-mihao.json";
 import solExactOut from "./fixtures/jupiter/jupiter-quote-sol.json";
@@ -123,11 +130,7 @@ describe("quoteSwap: a swap into USDC that covers the gap", () => {
     const jup = jupiter({ status: 200, body: solExactOut });
     await expect(
       quoteSwap({ inputMint: SOL, spendable: 1_000_000_000n, short: GAP, estimate: 150_000_000n }, jup.get),
-    ).rejects.toThrow(
-      new SwapRefused(
-        "Its swap price is more than 10% under CoinGecko's price right now. Nothing was paid. Try again in a few minutes.",
-      ),
-    );
+    ).rejects.toThrow(new SwapRefused("Swaps pay over 10% under CoinGecko's price now."));
   });
 
   it("takes a swap up to 10% over the estimate, and any swap when there is no estimate", async () => {
@@ -144,7 +147,7 @@ describe("quoteSwap: a swap into USDC that covers the gap", () => {
     const jup = jupiter({ status: 200, body: solExactOut });
     await expect(
       quoteSwap({ inputMint: SOL, spendable: 170_000_000n, short: GAP, estimate: 169_000_000n }, jup.get),
-    ).rejects.toThrow(new SwapRefused("You don't hold enough of it to cover the gap."));
+    ).rejects.toThrow(new SwapShort(170_568_341n));
   });
 
   it("refuses a sale that moves the price more than 5%", async () => {
@@ -174,7 +177,7 @@ describe("quoteSwap: a swap into USDC that covers the gap", () => {
     const jup = jupiter({ status: 400, body: noRoute });
     await expect(
       quoteSwap({ inputMint: MIHAO, spendable: 5_000_000_000n, short: GAP, estimate: 0n }, jup.get),
-    ).rejects.toThrow(new SwapRefused("No swap route can sell it for USDC right now."));
+    ).rejects.toThrow(new SwapRefused("No swap route to USDC now."));
     expect(jup.asked).toHaveLength(1);
   });
 
@@ -185,7 +188,7 @@ describe("quoteSwap: a swap into USDC that covers the gap", () => {
         { inputMint: MIHAO, spendable: 5_000_000_000n, short: GAP, estimate: 2_476_000_000n },
         jup.get,
       ),
-    ).rejects.toThrow(new SwapRefused("No swap route can sell it for USDC right now."));
+    ).rejects.toThrow(new SwapRefused("No swap route to USDC now."));
   });
 });
 
