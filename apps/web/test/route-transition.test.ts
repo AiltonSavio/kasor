@@ -76,6 +76,6 @@ describe("shared elements", () => {
     expect(css).toMatch(/\.pack-page-art \{\s*view-transition-name: pack-art/);
     expect(css).toMatch(/\.stage-slab \{\s*view-transition-name: card-hero/);
     expect(read("../src/components/YoursList.tsx")).toMatch(/className="yours-thumb"\s+hero/);
-    expect(read("../src/components/tokens/MintStore.tsx")).toContain('className="pack-page-art"');
+    expect(read("../src/components/tokens/Shelf.tsx")).toContain('className="pack-page-art"');
   });
 });

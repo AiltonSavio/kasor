@@ -13,10 +13,11 @@ describe("no spotlight over a pack's own page", () => {
   });
 
   it("the pack page and its skeleton stand on a stage without the beam", () => {
-    expect(src("tokens/MintStore.tsx")).toMatch(/<VaultStage className="pack-stage" spotlight=\{false\}/);
+    expect(src("tokens/Shelf.tsx")).toMatch(/<VaultStage className="pack-stage" spotlight=\{false\}/);
     expect(src("PackSkeletons.tsx")).toMatch(/<VaultStage className="pack-stage" spotlight=\{false\}/);
     for (const file of [
       "tokens/MintStore.tsx",
+      "tokens/Shelf.tsx",
       "tokens/layouts/Showcase.tsx",
       "PackSkeletons.tsx",
       "PackCarousel.tsx",
