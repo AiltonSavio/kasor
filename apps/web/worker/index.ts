@@ -133,6 +133,7 @@ export default {
             },
           }
         : {}),
+      channels: { sharedSecret: env.ORIGIN_SHARED_SECRET },
       mark: (page, hide) =>
         new HTMLRewriter()
           .on("html", {

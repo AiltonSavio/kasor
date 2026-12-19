@@ -18,7 +18,8 @@ BEFORE = "3" * 36
 
 
 class Publish(unittest.TestCase):
-    def execute(self, failure="", settings="false", site="beta", owner="kasor-beta", back=False, release="", forced=""):
+    def execute(self, failure="", settings="false", site="beta", owner="kasor-beta", back=False, release="", forced="",
+                bots="", actions=False):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             web = root / "apps/web"
@@ -29,6 +30,7 @@ class Publish(unittest.TestCase):
             for path, body in [
                 (root / "ssh", '''
 echo "$*" >> "$DEPLOY_DIR/log"
+if [[ "$*" == *" bots "* ]]; then cat > "$DEPLOY_DIR/bots-received"; [[ $FAIL != bots ]]; exit; fi
 echo "phase refused 1.234s" >&2
 echo "filtered text" >&2
 if [[ $FAIL == unchanged && "$*" == *" deploy "* ]]; then printf "unchanged %040d\n" 1; fi
@@ -105,6 +107,10 @@ else
 fi
 '''),
                 (web / "scripts/cloudflare.sh", '''
+if [[ ${SETTINGS##*/} == bots ]]; then
+  echo "bots-scan $* $(stat -c %a "$SETTINGS") $(cat "$SETTINGS")" >> "$DEPLOY_DIR/log"
+  [[ $FAIL != botscan ]]; exit
+fi
 echo "$*" >> "$DEPLOY_DIR/log"
 if [[ $2 == upload ]]; then echo "$NEW"; fi
 [[ "$FAIL" != "$2" ]]
@@ -118,7 +124,11 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
                                         "LEAVE_COMMIT": "c" * 40, "LEAVE_WORKER": BEFORE if failure == "moved-on" else OLD,
                                         "UPDATE_SETTINGS": settings, "RELEASE_HOLD": release, "FORCE_PURCHASE_ALERT": forced, "ORIGIN_SSH_HOST": "example.org",
                                         "ORIGIN_SSH_KEY": "fake", "ORIGIN_SSH_KNOWN_HOSTS": "fake",
-                                        "CLOUDFLARE_API_TOKEN": "fake", "CLOUDFLARE_ACCOUNT_ID": "fake"})
+                                        "CLOUDFLARE_API_TOKEN": "fake", "CLOUDFLARE_ACCOUNT_ID": "fake",
+                                        **({"ORIGIN_BOTS": bots} if bots else {}),
+                                        **({"GITHUB_ACTIONS": "true"} if actions else {})})
+            received = root / "bots-received"
+            self.bots_received = received.read_text() if received.exists() else None
             if failure in ("owner", "unknown"):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("kasor.app is not on one known Worker", result.stderr)
@@ -346,6 +356,42 @@ if [[ $2 == upload ]]; then echo "$NEW"; fi
         self.assertIn("mainnet settings", log)
         self.assertIn("kasor-mainnet@example.org finish mainnet ", log)
 
+    def test_the_bots_settings_reach_the_server_before_anything_moves_even_when_the_release_is_unchanged(self):
+        settings = "TELEGRAM_BOT=off\nTELEGRAM_BOT_TOKEN=123456789:" + "T" * 35
+        for failure in ("", "unchanged"):
+            log = self.execute(failure, bots=settings)
+            self.assertEqual(self.bots_received, settings + "\n")
+            lines = log.splitlines()
+            sent = next(i for i, line in enumerate(lines) if " bots beta " in line)
+            self.assertLess(sent, next(i for i, line in enumerate(lines) if " deploy beta " in line))
+            self.assertNotIn("T" * 35, self.said + self.reason)
+        self.execute()
+        self.assertIsNone(self.bots_received)
+
+    def test_the_worker_is_searched_for_the_bots_tokens_before_anything_moves(self):
+        settings = "TELEGRAM_BOT=off\nTELEGRAM_BOT_TOKEN=123456789:" + "T" * 35
+        log = self.execute(bots=settings)
+        self.assertIn("bots-scan beta scan 600 " + settings, log)
+        log = self.execute("botscan", bots=settings)
+        self.assertNotIn(" bots beta ", log)
+        self.assertNotIn(" deploy beta ", log)
+        self.assertNotIn("T" * 35, self.said + self.reason)
+        self.execute("badbots", bots="TELEGRAM_BOT=$(id)")
+        self.assertIsNone(self.bots_received)
+
+    def test_on_github_the_bots_tokens_are_masked_in_the_log(self):
+        token = "123456789:" + "T" * 35
+        self.execute(bots=f"TELEGRAM_BOT=off\nTELEGRAM_BOT_TOKEN={token}", actions=True)
+        self.assertIn(f"::add-mask::{token}\n", self.said)
+        self.assertNotIn("::add-mask::off", self.said)
+        self.execute(bots=f"TELEGRAM_BOT_TOKEN={token}")
+        self.assertNotIn(token, self.said)
+
+    def test_refused_bots_settings_change_nothing(self):
+        log = self.execute("bots", bots="TELEGRAM_BOT=off")
+        self.assertNotIn(" deploy beta ", log)
+        self.assertIn("The server refused the bots' settings", self.reason)
+
 
 class Back(unittest.TestCase):
     def test_the_workflow_shares_the_deploys_group_and_names_the_release_to_leave(self):
@@ -405,6 +451,27 @@ class Back(unittest.TestCase):
         result, log = self.command("HTTP/2 503\\r\\n", named=("e" * 40,))
         self.assertEqual(result.returncode, 2)
         self.assertNotIn("workflow run", log)
+
+
+class WorkerInput(unittest.TestCase):
+    def build(self, extra):
+        with tempfile.TemporaryDirectory() as temp:
+            Path(temp, "settings").write_text(
+                "RPC_UPSTREAM_URL=https://rpc.test/?k=1\nNEXT_PUBLIC_SITE_URL=https://beta.kasor.app\n"
+                "NEXT_PUBLIC_NETWORK=devnet\n" + extra)
+            result = subprocess.run(["node", SCRIPT / "build-input.mjs"], capture_output=True, text=True,
+                                    env={"PATH": os.environ["PATH"], "DEPLOY_DIR": temp, "SITE": "beta"})
+            return result, (Path(temp, "worker").read_text() if Path(temp, "worker").exists() else None)
+
+    def test_the_bots_settings_never_become_a_workers(self):
+        result, worker = self.build("")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("RPC_UPSTREAM_URL=", worker)
+        for extra in ("TELEGRAM_BOT_TOKEN=123456789:" + "T" * 35 + "\n", "DISCORD_BOT=on\n"):
+            result, worker = self.build(extra)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIsNone(worker)
+            self.assertNotIn("T" * 35, result.stdout + result.stderr)
 
 
 class Artifact(unittest.TestCase):
