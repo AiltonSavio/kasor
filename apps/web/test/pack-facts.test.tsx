@@ -50,7 +50,9 @@ describe("a pack's facts line", () => {
   });
 
   it("the token shelf and Pack detail share the facts line, and both say a Card sells back", () => {
-    const src = readFileSync(new URL("../src/components/tokens/MintStore.tsx", import.meta.url), "utf8");
+    const src = ["MintStore.tsx", "PackScreen.tsx"]
+      .map((file) => readFileSync(new URL(`../src/components/tokens/${file}`, import.meta.url), "utf8"))
+      .join("\n");
     expect(src.match(/<PackFacts pack=\{pack\} sellBack \/>/g)).toHaveLength(2);
     expect(src).not.toContain('className="pack-facts"');
   });

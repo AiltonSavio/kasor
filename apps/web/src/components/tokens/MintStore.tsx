@@ -28,11 +28,8 @@ import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
 import { PackFacts } from "../PackFacts";
 import { PackFilterEmpty } from "../PackFilterEmpty";
-import { PackScreenShell } from "../PackScreenShell";
 import { TokenPacksSkeleton } from "../PackSkeletons";
-import { PackTabs } from "../PackTabs";
 import { useOffersOnScreen } from "../PageOffers";
-import { PinnedBar } from "../PinnedBar";
 import { PriceFilter } from "../PriceFilter";
 import { pressedPack } from "../pressedPack";
 import { SiteHeader } from "../SiteHeader";
@@ -42,6 +39,7 @@ import { WhatsInside } from "../WhatsInside";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 import { PageVisit } from "./CommunityPage";
 import { MintHeader, MintLogo, TokenUnavailable } from "./MintHeader";
+import { PackScreen } from "./PackScreen";
 import { RecoveryBlock } from "./ShelfRecovery";
 import { useTokenCheckout } from "./useTokenCheckout";
 import "./mint-store.css";
@@ -723,32 +721,5 @@ function Showcase({ shelf: { shown, pack }, seal, choose, open, rip, filters }: 
         <WhatsInside pack={pack} />
       </div>
     </section>
-  );
-}
-
-/** One Pack's own screen on a token's page: its name and facts, the Pack large on the stage, what is inside, Rip pinned. */
-function PackScreen({
-  pack,
-  back,
-  mark,
-  rip,
-  art,
-}: {
-  pack: Pack;
-  back: string;
-  /** The token's small logo beside the back arrow. */
-  mark: ReactNode;
-  /** The Rip button with whatever it has to say under it. */
-  rip: ReactNode;
-  art: ReactNode;
-}) {
-  return (
-    <PackScreenShell back={back} mark={mark}>
-      <h2 className="pack-title">{pack.name}</h2>
-      <PackFacts pack={pack} sellBack />
-      {art}
-      <PackTabs key={pack.code} pack={pack} />
-      <PinnedBar className="rip-bar">{rip}</PinnedBar>
-    </PackScreenShell>
   );
 }
