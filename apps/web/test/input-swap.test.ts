@@ -9,7 +9,14 @@ vi.mock("../src/lib/tokenSwap", async (original) => ({
   ...swap,
 }));
 
+const one = vi.hoisted(() => ({ fitPackSwap: vi.fn() }));
+vi.mock("../src/lib/packOneApproval", async (original) => ({
+  ...(await original<typeof import("../src/lib/packOneApproval")>()),
+  ...one,
+}));
+
 import { listedTokens, pressedSwap, quoteInput, signedSwapPays } from "../src/lib/checkout/inputSwap";
+import { USDC_MINT } from "../src/lib/config";
 
 const WALLET = address("AerjL6BnbiCGan4Ti74XLBP2wAm21AoTntwPPPbfiHTn");
 const BRS = "BRSxQRUaGswjLs7ewcH7uXj3r7SgmfKSSLLXyCKHZtUo";
@@ -49,6 +56,7 @@ const built = { transaction: new Uint8Array([1]), lastValidBlockHeight: 9n };
 beforeEach(() => {
   swap.quoteSwap.mockReset();
   swap.swapTransaction.mockReset().mockResolvedValue(built);
+  one.fitPackSwap.mockReset();
 });
 
 describe("the tokens a sheet lists", () => {
@@ -132,6 +140,59 @@ describe("a press of the swap button", () => {
     await expect(refused).rejects.toThrow("The Pack or its terms changed");
     expect(swap.quoteSwap).not.toHaveBeenCalled();
     expect(swap.swapTransaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("a press where the sheet offered one approval", () => {
+  const shown = () => ({ report: report([token()]), token: token(), quote: quote(), single: true });
+  const behind = { check: async () => 0n, tokens: async () => report([token()]) };
+
+  it("measures the fresh quote against the Pack's payment and builds no swap of its own", async () => {
+    const fresh = quote({ spendMax: 147_000_000n });
+    one.fitPackSwap.mockImplementation(
+      async (_pack, quoteFor: (maxAccounts?: number) => Promise<SwapQuote>) => ({
+        quote: await quoteFor(30),
+        single: true,
+      }),
+    );
+    swap.quoteSwap.mockResolvedValue(fresh);
+    expect(await pressedSwap(shown(), WALLET, behind)).toEqual({ step: "single", quote: fresh });
+    expect(one.fitPackSwap.mock.calls[0]?.[0]).toEqual({
+      player: WALLET,
+      mint: USDC_MINT,
+      price: 25_000_000n,
+    });
+    expect(swap.quoteSwap).toHaveBeenCalledWith(
+      expect.objectContaining({ short: 25_000_000n, maxAccounts: 30 }),
+    );
+    expect(swap.swapTransaction).not.toHaveBeenCalled();
+  });
+
+  it("is refused, to be picked again, when the fresh route no longer fits one transaction", async () => {
+    one.fitPackSwap.mockResolvedValue({ quote: quote(), single: false });
+    await expect(pressedSwap(shown(), WALLET, behind)).rejects.toThrow("no longer fits one approval");
+    expect(swap.swapTransaction).not.toHaveBeenCalled();
+  });
+
+  it("says the route could not be read, not that it stopped fitting, when the swap could not be measured", async () => {
+    one.fitPackSwap.mockResolvedValue({ quote: quote(), single: false, unread: true });
+    await expect(pressedSwap(shown(), WALLET, behind)).rejects.toThrow("The swap's route could not be read");
+  });
+
+  it("shows a quote that spends over 3% more first, still as one approval", async () => {
+    const fresh = quote({ spendMax: 152_000_000n });
+    one.fitPackSwap.mockResolvedValue({ quote: fresh, single: true });
+    expect(await pressedSwap(shown(), WALLET, behind)).toEqual({
+      step: "review",
+      token: token(),
+      quote: fresh,
+      single: true,
+    });
+  });
+
+  it("is never one approval without a checkout behind the sheet", async () => {
+    expect(await pressedSwap(shown(), WALLET)).toEqual({ step: "wallet", swap: built });
+    expect(one.fitPackSwap).not.toHaveBeenCalled();
   });
 });
 

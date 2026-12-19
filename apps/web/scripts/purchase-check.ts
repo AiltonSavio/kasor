@@ -6,7 +6,7 @@
 //
 //   pnpm --filter @kasor/web purchase-check [--site kasor.app | beta | http://localhost:3111] [--cases <file>]
 //     [--only <words in a path's title>] [--wait <seconds between quote and press, default 2>] [--presses <n, default 2>]
-//     [--network devnet|mainnet] [--journal]
+//     [--network devnet|mainnet] [--journal] [--one-approval]
 //
 // Exit 0: every path passed. 1: a step failed. 2: the check could not run.
 // The site's README section "Purchase check" has the rest.
@@ -54,7 +54,11 @@ async function main(): Promise<number> {
   const all = ((JSON.parse(readFileSync(file, "utf8")) as Record<string, Case[]>)[network] ?? []).filter(
     (c) => !only || titleOf(c).toLowerCase().includes(only),
   );
-  const options = { waitMs: Number(flag("wait") ?? 2) * 1000, presses: Number(flag("presses") ?? 2) };
+  const options = {
+    waitMs: Number(flag("wait") ?? 2) * 1000,
+    presses: Number(flag("presses") ?? 2),
+    oneApproval: process.argv.includes("--one-approval"),
+  };
 
   console.log(`Purchase check of ${base} (${network}), ${all.length} paths from ${file}\n`);
   // Found once and shared by the sale paths; a Card that moves during the run is replaced past it.

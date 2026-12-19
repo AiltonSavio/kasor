@@ -39,7 +39,7 @@ export function paymentPorts(
         void data.invalidateQueries({ queryKey: checkoutInputRead(id).queryKey });
       }
     },
-    async rip(pack, checkout, tear, check) {
+    async rip(pack, checkout, tear, check, compose) {
       if (!wallet) throw new NotSent("Checkout unavailable");
       return ripPack(
         {
@@ -51,7 +51,7 @@ export function paymentPorts(
         },
         pack,
         tear.setStage,
-        { onCard: tear.expect, checkout },
+        { onCard: tear.expect, checkout, compose },
       );
     },
     price: (address) => data.fetchQuery(buybackRead(address)),

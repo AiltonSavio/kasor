@@ -1,6 +1,9 @@
 import type { Address } from "@solana/kit";
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
+import { USDC_MINT } from "../config";
 import { UNREADABLE } from "../data/tokenVerdicts";
+import { fitPackSwap, TABLE_UNREADABLE } from "../packOneApproval";
+import { ROUTE_CHANGED } from "../tokenPay";
 import { quoteSwap, type SwapQuote, SwapRefused, swapTransaction } from "../tokenSwap";
 import { BALANCE_CHANGED, checkSwapCovers, freshQuoteStep, payableInput } from "./payment";
 
@@ -39,16 +42,19 @@ type Built = Awaited<ReturnType<typeof swapTransaction>>;
 export type Pressed =
   /** The swap goes to the wallet. `receiveMin` is the least it pays, where a checkout stands behind it. */
   | { step: "wallet"; swap: Built & { receiveMin?: bigint } }
+  /** The swap goes in front of the Pack's payment, in the one transaction the wallet is asked for (one approval). */
+  | { step: "single"; quote: SwapQuote }
   /** The fresh quote is far enough from the one shown to be shown first. */
-  | { step: "review"; token: TokenVerdict; quote: SwapQuote };
+  | { step: "review"; token: TokenVerdict; quote: SwapQuote; single?: true };
 
 /**
  * What a press of the swap button comes to before the wallet is asked. A checkout's payment is checked again first,
  * the wallet's tokens are read again and the swap is quoted again for the gap as it is now; anything that stops it
- * throws the words the buyer reads.
+ * throws the words the buyer reads. Where the sheet offered one approval (`single`, a checkout's Pack only) the fresh
+ * quote must still fit one transaction with the Pack's payment, and the swap is built later, around that payment.
  */
 export async function pressedSwap(
-  shown: { report: VerdictsReport; token: TokenVerdict; quote: SwapQuote },
+  shown: { report: VerdictsReport; token: TokenVerdict; quote: SwapQuote; single?: boolean },
   wallet: Address,
   checkout?: InputCheckout,
 ): Promise<Pressed> {
@@ -63,14 +69,24 @@ export async function pressedSwap(
   const sizedFor = BigInt(read.short);
   if (sizedFor <= 0n) throw new Error(BALANCE_CHANGED);
   const held = BigInt(token.amount);
-  const quote = await quoteSwap({
+  const input = {
     inputMint: token.mint,
     spendable: held,
     short: need,
     estimate: (BigInt(token.spend ?? "0") * need) / sizedFor,
-  });
+  };
+  let quote: SwapQuote;
+  if (shown.single) {
+    const fit = await fitPackSwap({ player: wallet, mint: USDC_MINT, price: due }, (maxAccounts) =>
+      quoteSwap({ ...input, maxAccounts }),
+    );
+    // The sheet said one approval: a route that no longer fits is picked again, and then says two.
+    if (!fit.single) throw new SwapRefused(fit.unread ? TABLE_UNREADABLE : ROUTE_CHANGED);
+    quote = fit.quote;
+  } else quote = await quoteSwap(input);
   if (freshQuoteStep(shown.quote, quote, { need, held }) === "review")
-    return { step: "review", token, quote };
+    return shown.single ? { step: "review", token, quote, single: true } : { step: "review", token, quote };
+  if (shown.single) return { step: "single", quote };
   const built = await swapTransaction(quote, wallet);
   return { step: "wallet", swap: { ...built, receiveMin: quote.receiveMin } };
 }

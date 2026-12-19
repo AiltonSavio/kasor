@@ -216,7 +216,11 @@ export function createPackRoutes(deps: PackRouteDeps) {
 
     const p = deps.purchases();
     if ("paused" in p) return pausedReply(p.configured ? "unknown" : "none");
-    const reply = await p.service.submit({ signedTransaction: signed, network: body.network });
+    const reply = await p.service.submit({
+      signedTransaction: signed,
+      network: body.network,
+      purchase: body.purchase,
+    });
     if (
       unknownHash &&
       bytes &&

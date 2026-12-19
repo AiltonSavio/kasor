@@ -20,6 +20,7 @@ import { mintIdentityRead } from "../../src/lib/data/tokenPacks";
 import { tokenVerdictsRead } from "../../src/lib/data/tokenVerdicts";
 import { holderKey } from "../../src/lib/holderKey";
 import { formatUsdc } from "../../src/lib/money";
+import { composer, fitPackSwap } from "../../src/lib/packOneApproval";
 import { packTerms } from "../../src/lib/ripAgain";
 import { DECLINED } from "../../src/lib/rpcRetry";
 import { parseSaleQuote, SaleSwapUnfit } from "../../src/lib/saleSwap";
@@ -36,7 +37,8 @@ export type PayCase = { kind: "pay"; with: "usdc" | "token"; mint: string; price
 export type SellCase = { kind: "sell"; for: "usdc" | "token"; mint: string; wallet?: string; card?: string };
 export type SheetCase = { kind: "sheet"; mint: string; price: number; wallet: string };
 export type Case = PayCase | SellCase | SheetCase;
-export type Options = { waitMs: number; presses: number };
+/** `oneApproval`: the page as it is where one approval is switched on, the swap inside the Pack's payment. */
+export type Options = { waitMs: number; presses: number; oneApproval?: boolean };
 
 export const titleOf = (c: Case) =>
   c.kind === "sheet"
@@ -240,8 +242,13 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
       const listed = sheet.report;
       sheet = sheetReduce(sheet, { type: "pick", mint: token.mint });
       try {
-        const quote = await quoteSwap(quoteInput(listed, token));
-        sheet = sheetReduce(sheet, { type: "quoted", mint: token.mint, quote });
+        const input = quoteInput(listed, token);
+        const fit = options.oneApproval
+          ? await fitPackSwap({ player: wallet.address, mint: address(USDC), price: due }, (maxAccounts) =>
+              quoteSwap({ ...input, maxAccounts }),
+            )
+          : { quote: await quoteSwap(input), single: undefined };
+        sheet = sheetReduce(sheet, { type: "quoted", mint: token.mint, ...fit });
       } catch (error) {
         throw new Stopped("the quote the sheet shows", wordsOf(error));
       }
@@ -250,7 +257,7 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
       say(
         "pass",
         "the quote the sheet shows",
-        `spends at most ${units(first.spendMax, token.decimals)} ${token.symbol}, pays at least ${formatUsdc(first.receiveMin)}, moves the price ${(first.impact * 100).toFixed(2)}%`,
+        `spends at most ${units(first.spendMax, token.decimals)} ${token.symbol}, pays at least ${formatUsdc(first.receiveMin)}, moves the price ${(first.impact * 100).toFixed(2)}%${options.oneApproval ? (sheet.single ? ", one approval" : ", two approvals: the swap does not fit beside the Pack's payment") : ""}`,
       );
       if (!ports.swapsLive)
         throw new Stopped("pressing the swap button", "Swaps do not run on this network.", "skip");
@@ -284,6 +291,7 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
             report: read ?? onSheet.report,
             token: pressed.token,
             quote: pressed.quote,
+            single: pressed.single,
           });
           if (next.step !== "quote") throw new Stopped(after, `The sheet shows "${next.step}".`);
           onSheet = next;
@@ -292,6 +300,40 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
           continue;
         }
         moved = false;
+        if (pressed.step === "single") {
+          // The page reserves the Pack, builds the swap around its payment and asks the wallet once; the watch-only
+          // wallet runs that one transaction on the chain and declines, and the page gives the Pack back.
+          await view.shelf.pay(composer(pressed.quote, wallet.address));
+          const asked = wallet.asked();
+          const [paid] = asked;
+          if (asked.length !== 1 || !paid)
+            throw new Stopped(after, `The wallet was asked ${asked.length} times, not once.`);
+          if (paid.error && !refused) {
+            refused = true;
+            say(
+              "skip",
+              after,
+              `the payment was refused on the chain, so it is pressed again: ${failure(paid)}`,
+            );
+            continue;
+          }
+          reached++;
+          if (paid.error) throw new Stopped(after, `The payment fails on the chain: ${failure(paid)}`);
+          if (paid.signers !== 1 || paid.feePayer !== c.wallet)
+            throw new Stopped(after, "The payment is not signed by the wallet alone.");
+          const kept = paid.change[USDC] ?? 0n;
+          if (kept < 0n)
+            throw new Stopped(
+              after,
+              `The payment would spend ${formatUsdc(-kept)} of the wallet's own USDC.`,
+            );
+          say(
+            "pass",
+            after,
+            `the wallet is asked once, for the swap and the Pack together: ${units(-(paid.change[c.mint] ?? 0n), token.decimals)} ${token.symbol} for the ${formatUsdc(due)} Pack, ${formatUsdc(kept)} left over as USDC (run on the chain unsigned, ${paid.bytes} bytes, ${paid.units} units)`,
+          );
+          continue;
+        }
         const least = pressed.swap.receiveMin ?? 0n;
         const run = await wallet.simulate(pressed.swap.transaction);
         wallet.asked();
@@ -323,6 +365,7 @@ export function payPath(site: Site, c: PayCase, options: Options): Promise<PathR
         );
       }
 
+      if (sheet.single) return;
       // The Pack is paid for once the swap lands. Nothing landed, so the page is told the balance the swap would leave.
       afterSwap = view.balance + (swapped?.change[USDC] ?? 0n);
       view = await page_();

@@ -1,12 +1,26 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { KeyPairSigner } from "@solana/kit";
+import {
+  AccountRole,
+  appendTransactionMessageInstructions,
+  type Blockhash,
+  compileTransaction,
+  createTransactionMessage,
+  getBase58Decoder,
+  getTransactionEncoder,
+  type KeyPairSigner,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+} from "@solana/kit";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { composePackPayment, issuedPayment } from "@/lib/composedPayment";
 import type { Block, ProofRpc } from "@/server/purchases/expiryProof";
 import { checkPackMessage } from "@/server/purchases/packTx";
 import { createPurchaseService, type PurchaseDeps, type PurchaseService } from "@/server/purchases/service";
 import { HOLD_MS, OVERDUE_MS, openPurchaseStore, type PurchaseStore } from "@/server/purchases/store";
+import { signedBy } from "./support/issuedPack";
 import { newPlayer, openAnswer, packFactory, sendTransaction, signAs } from "./support/packs";
 
 const T0 = 1_800_000_000_000;
@@ -2105,5 +2119,286 @@ describe("review round 2", () => {
     ).toMatchObject({ ok: true });
     expect(view(p.id)).toMatchObject({ resolution: "refunded" });
     expect(view(p.id).card).toBeUndefined();
+  });
+});
+
+describe("a Pack paid by one transaction Kasor composed (a swap in front of the Pack's payment)", () => {
+  const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+  const fromBase64 = (text: string) => new Uint8Array(Buffer.from(text, "base64"));
+
+  async function composedFor(issued: string, player: KeyPairSigner = ana, unitPrice = 1000n) {
+    const unsigned = composePackPayment({
+      issued: fromBase64(issued),
+      player: player.address,
+      front: [],
+      computeUnits: 100_000,
+      unitPrice,
+      lookupTables: {},
+    });
+    const signed = await signedBy(unsigned, [player]);
+    return { signed: base64(signed), signature: getBase58Decoder().decode(signed.subarray(1, 65)) };
+  }
+  const submit = (signed: string, purchase?: string) =>
+    service.submit({ signedTransaction: signed, network: "devnet", purchase });
+
+  it("accepts it for its reservation, sends it to the chain itself and never to the vault, then opens the Pack", async () => {
+    const r = await reserved();
+    const issuedSignature = store.get(r.id)?.signature;
+    const c = await composedFor(r.transaction);
+    const s = await submit(c.signed, r.id);
+    expect(s.status).toBe(202);
+    expect(store.get(r.id)).toMatchObject({
+      payment: "accepted",
+      hold: "used",
+      signature: c.signature,
+      blockhash: issuedPayment(fromBase64(r.transaction)).blockhash,
+      hintSlot: 5000,
+      signedTx: c.signed,
+    });
+    expect(c.signature).not.toBe(issuedSignature);
+    expect(w.journal).toHaveLength(1);
+    expect(w.journal[0]).toContain(c.signature);
+
+    for (let i = 0; i < 8; i++) {
+      w.now += 60_000;
+      await service.tickForward();
+    }
+    expect(w.submits).toEqual([]);
+    expect(w.sent.length).toBeGreaterThan(0);
+    expect(new Set(w.sent)).toEqual(new Set([c.signed]));
+    expect(store.get(r.id)?.forwardDone).toBe(true);
+
+    const p = store.get(r.id) as { memo: string; wallet: string };
+    lands(c.signature);
+    const { card } = delivers(p);
+    await tickAll();
+    expect(view(r.id)).toMatchObject({ payment: "paid", card: { address: card, final: true } });
+    expect(w.opens).toEqual([p.memo]);
+    expect(w.alerts).toEqual([]);
+  });
+
+  it("answers the same signed transaction again with the Purchase, and sends nothing twice over", async () => {
+    const r = await reserved();
+    const c = await composedFor(r.transaction);
+    expect((await submit(c.signed, r.id)).status).toBe(202);
+    const again = await submit(c.signed, r.id);
+    expect(again.status).toBe(200);
+    expect(again.body).toMatchObject({ purchase: { id: r.id, payment: "accepted" } });
+    expect(w.journal).toHaveLength(1);
+  });
+
+  it("after it, refuses the vault's own payment for the same Pack: one Pack is never paid twice", async () => {
+    const r = await reserved();
+    const c = await composedFor(r.transaction);
+    expect((await submit(c.signed, r.id)).status).toBe(202);
+    const theirs = await signAs(ana, r.transaction);
+    expect(await submit(theirs)).toMatchObject({ status: 400, body: { code: "UNKNOWN_TRANSACTION" } });
+    expect(await submit(theirs, r.id)).toMatchObject({
+      status: 409,
+      body: { code: "ALREADY_SIGNED", retry: false },
+    });
+    await service.tickForward();
+    expect(w.sent).toEqual([c.signed]);
+    expect(w.submits).toEqual([]);
+    expect(store.get(r.id)?.signature).toBe(c.signature);
+  });
+
+  it("after the vault's own payment was accepted, refuses a composed one for the same Pack", async () => {
+    const r = await reserved();
+    const theirs = await signAs(ana, r.transaction);
+    expect((await submit(theirs)).status).toBe(202);
+    const c = await composedFor(r.transaction);
+    const reply = await submit(c.signed, r.id);
+    expect(reply.status).toBe(409);
+    expect(reply.body).toMatchObject({ code: "ALREADY_SIGNED", retry: false });
+    expect(store.get(r.id)?.signedTx).toBe(theirs);
+    expect(w.journal).toHaveLength(1);
+  });
+
+  it("refuses another wallet's payment for another reservation's Pack", async () => {
+    const r = await reserved();
+    const ben = await newPlayer();
+    const other = await reserved(ben);
+    const wrongPack = await composedFor(other.transaction, ben);
+    const a = await submit(wrongPack.signed, r.id);
+    expect(a.status).toBe(409);
+    expect(a.body).toMatchObject({ code: "NOT_THIS_PAYMENT", retry: false });
+    expect(store.get(r.id)).toMatchObject({ payment: "unsigned", hold: "live" });
+    expect(w.journal).toEqual([]);
+    await service.tickForward();
+    expect(w.sent).toEqual([]);
+  });
+
+  it("refuses one with no reservation named, or a reservation it does not hold", async () => {
+    const r = await reserved();
+    const c = await composedFor(r.transaction);
+    expect(await submit(c.signed)).toMatchObject({ status: 400, body: { code: "UNKNOWN_TRANSACTION" } });
+    expect(await submit(c.signed, "f".repeat(32))).toMatchObject({
+      status: 400,
+      body: { code: "UNKNOWN_TRANSACTION" },
+    });
+    expect(store.get(r.id)?.payment).toBe("unsigned");
+  });
+
+  it("refuses one whose blockhash has expired, and waits when the chain cannot say", async () => {
+    const r = await reserved();
+    const c = await composedFor(r.transaction);
+    w.validHashes = new Set();
+    const expired = await submit(c.signed, r.id);
+    expect(expired.status).toBe(409);
+    expect(expired.body).toMatchObject({ code: "EXPIRED_BYTES", retry: false });
+
+    const down = createPurchaseService({
+      ...deps(w, store),
+      chain: {
+        ...deps(w, store).chain,
+        blockhashValid: async () => {
+          throw new Error("rpc down");
+        },
+      },
+    });
+    const waiting = await down.submit({ signedTransaction: c.signed, network: "devnet", purchase: r.id });
+    expect(waiting.status).toBe(503);
+    expect(waiting.body).toMatchObject({ code: "BLOCKHASH", retry: true });
+    expect(store.get(r.id)?.payment).toBe("unsigned");
+    expect(w.journal).toEqual([]);
+  });
+
+  it("when the swap in front fails the whole transaction fails: the Pack is not paid, never opened, and Rip is free again", async () => {
+    const r = await reserved();
+    const c = await composedFor(r.transaction);
+    expect((await submit(c.signed, r.id)).status).toBe(202);
+    await service.tickForward();
+    lands(c.signature, "finalized", true);
+    await service.tickChain();
+    await service.tickOpen();
+    expect(view(r.id)).toMatchObject({ payment: "failed", locksWallet: false });
+    expect(w.opens).toEqual([]);
+    expect((await reserve()).status).toBe(200);
+  });
+
+  it("of two different composed payments for one reservation, records and sends only the first", async () => {
+    const r = await reserved();
+    const first = await composedFor(r.transaction);
+    const second = await composedFor(r.transaction, ana, 2000n);
+    expect(second.signature).not.toBe(first.signature);
+    // the second arrives while the first waits on the chain's reading of its blockhash
+    let racing: Promise<unknown> | undefined;
+    w.onValidCheck = () => {
+      w.onValidCheck = undefined;
+      racing = submit(second.signed, r.id);
+    };
+    const [a, b] = [await submit(first.signed, r.id), await racing];
+    const accepted = [a, b].filter((reply) => (reply as { status: number }).status === 202);
+    expect(accepted).toHaveLength(1);
+    expect(w.journal).toHaveLength(1);
+    const kept = store.get(r.id)?.signature as string;
+    expect(w.journal[0]).toContain(kept);
+    await service.tickForward();
+    expect(w.sent).toEqual([store.get(r.id)?.signedTx]);
+  });
+
+  it("adopts a composed payment found on chain that the record does not hold, and opens it", async () => {
+    const pack = await w.factory.build(ana.address);
+    const c = await composedFor(pack.transaction);
+    w.raw.set(c.signature, { transaction: c.signed, slot: 7000, blockTime: 1_799_999_000, err: false });
+    expect(await service.command({ id: "c1", action: "adopt", signature: c.signature })).toMatchObject({
+      ok: true,
+    });
+    const [adopted] = service.list(ana.address, undefined).purchases as { id: string }[];
+    expect(store.get(adopted?.id as string)).toMatchObject({
+      memo: pack.memo,
+      signature: c.signature,
+      payment: "paid",
+      paidSlot: 7000,
+      amount: 50_000_000,
+    });
+    delivers({ memo: pack.memo, wallet: ana.address });
+    await service.tickOpen();
+    await service.tickChain();
+    expect(store.get(adopted?.id as string)?.card).toBe("delivered");
+  });
+
+  // The record was restored from before the payment was accepted, or the server stopped between the two: the
+  // reservation is still unsigned and its payment is finalized on chain.
+  it("adopts a landed composed payment onto its own reservation, still unsigned in the record", async () => {
+    const r = await reserved();
+    const c = await composedFor(r.transaction);
+    w.raw.set(c.signature, { transaction: c.signed, slot: 7000, blockTime: 1_799_999_000, err: false });
+    expect(await service.command({ id: "c1", action: "adopt", signature: c.signature })).toMatchObject({
+      ok: true,
+    });
+    expect(store.get(r.id)).toMatchObject({ signature: c.signature, payment: "paid", paidSlot: 7000 });
+    expect(service.list(ana.address, undefined).purchases).toHaveLength(1);
+  });
+
+  // Ana sends her own transaction with her reservation's memo and one micro-USDC, then asks support to adopt it.
+  it("will not adopt onto a reservation a composed payment that pays less than the issued one", async () => {
+    const r = await reserved();
+    const issued = issuedPayment(fromBase64(r.transaction));
+    const short = new Uint8Array(issued.transfer.data as Uint8Array);
+    new DataView(short.buffer).setBigUint64(1, 1n, true);
+    const message = pipe(
+      createTransactionMessage({ version: 0 }),
+      (m) => setTransactionMessageFeePayer(ana.address, m),
+      (m) =>
+        setTransactionMessageLifetimeUsingBlockhash(
+          { blockhash: issued.blockhash as Blockhash, lastValidBlockHeight: 0n },
+          m,
+        ),
+      (m) =>
+        appendTransactionMessageInstructions(
+          [
+            issued.memo,
+            {
+              ...issued.transfer,
+              data: short,
+              accounts: issued.transfer.accounts?.map((a, i) =>
+                i === 3 ? { ...a, role: AccountRole.WRITABLE_SIGNER } : a,
+              ),
+            },
+          ],
+          m,
+        ),
+    );
+    const signed = await signedBy(
+      new Uint8Array(getTransactionEncoder().encode(compileTransaction(message))),
+      [ana],
+    );
+    const signature = getBase58Decoder().decode(signed.subarray(1, 65));
+    w.raw.set(signature, { transaction: base64(signed), slot: 7000, blockTime: 1_799_999_000, err: false });
+    expect(await service.command({ id: "c1", action: "adopt", signature })).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/not the payment issued for purchase/),
+    });
+    expect(store.get(r.id)).toMatchObject({ payment: "unsigned" });
+  });
+
+  it("will not adopt a composed payment onto a reservation already paid another way", async () => {
+    const r = await reserved();
+    const first = await composedFor(r.transaction);
+    const second = await composedFor(r.transaction, ana, 2000n);
+    expect((await submit(first.signed, r.id)).status).toBe(202);
+    w.raw.set(second.signature, {
+      transaction: second.signed,
+      slot: 7000,
+      blockTime: 1_799_999_000,
+      err: false,
+    });
+    expect(await service.command({ id: "c1", action: "adopt", signature: second.signature })).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/already holds this Pack's memo/),
+    });
+    expect(store.get(r.id)?.signature).toBe(first.signature);
+  });
+
+  it("refuses one after the reservation's hold has ended", async () => {
+    const r = await reserved();
+    const c = await composedFor(r.transaction);
+    w.now += HOLD_MS + 1;
+    const reply = await submit(c.signed, r.id);
+    expect(reply.status).toBe(409);
+    expect(reply.body).toMatchObject({ code: "HOLD_OVER", retry: false });
+    expect(w.journal).toEqual([]);
   });
 });

@@ -187,7 +187,13 @@ export async function ripPack(
     onCard,
     onPurchase,
     checkout,
+    compose,
   }: {
+    /**
+     * Builds the one transaction that pays: other instructions (a swap into USDC), then the issued payment's memo and
+     * transfer. When it throws, nothing was signed and the reservation is given back.
+     */
+    compose?: (issued: Uint8Array) => Promise<Uint8Array>;
     fundedBy?: LoanRef;
     onCard?: (card: Card) => void;
     onPurchase?: (purchaseId: string) => void;
@@ -248,8 +254,10 @@ export async function ripPack(
 
   let signed: Uint8Array;
   try {
+    const issued = fromBase64(transaction);
+    const toSign = compose ? await compose(issued) : issued;
     onStage("paying");
-    signed = await wallet.signTransaction(fromBase64(transaction));
+    signed = await wallet.signTransaction(toSign);
   } catch (error) {
     void cancelPurchase(purchase.id);
     throw error;
@@ -263,7 +271,8 @@ export async function ripPack(
       "/api/cc/submitTransaction",
       {
         method: "POST",
-        body: { signedTransaction, network: NETWORK },
+        // The server finds its own issued payment by its bytes, and a composed one by the Purchase it pays for.
+        body: { signedTransaction, network: NETWORK, ...(compose ? { purchase: purchase.id } : {}) },
       },
       15_000,
       () => onStage("reconnecting"),
