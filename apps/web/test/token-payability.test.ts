@@ -87,11 +87,14 @@ it("asks for the cheapest Pack each published page sells, sized as a buyer's swa
   ]);
 });
 
-it("falls back to every Pack on sale when none of a page's own is, as the page itself does", async () => {
+it("asks nothing for a page none of whose own Packs is on sale, since the page sells nothing", async () => {
   const w = world();
   w.pages[1] = { id: "bonk-page", mint: BONK, packs: ["pokemon_1000"] };
-  await w.keeper().check();
-  expect(w.asked[1]).toMatchObject({ mint: BONK, short: 25_000_000n });
+  const keeper = w.keeper();
+  await keeper.check();
+  expect(w.asked.map((ask) => ask.mint)).toEqual([BRS]);
+  expect(keeper.unpayable(BONK)).toBeUndefined();
+  expect(w.alerts).toEqual([]);
 });
 
 it("turns a token away before any quote where a buyer is: no market, or too thin a one", async () => {
