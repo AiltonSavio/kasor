@@ -2,6 +2,7 @@ import type { Hidden } from "../src/lib/hidden";
 import { legacyMintPath } from "../src/lib/routes";
 import { countryVerdict, HIDE_HEADER } from "../src/server/country";
 import { VISITOR_HEADER } from "../src/server/visitor";
+import { type Channels, platformCall } from "./hooks";
 import { picturePath } from "./pictureCache";
 import { sharedPath } from "./publicCache";
 
@@ -21,6 +22,8 @@ export type Front = {
   origin?: (request: Request) => Promise<Response>;
   /** Writes what is hidden on the page's `<html>`. */
   mark(response: Response, hide: Hidden[]): Response;
+  /** Checks the Telegram and Discord calls on `/api/hooks/` (`worker/hooks.ts`). */
+  channels?: Channels;
   /** Waits between tries of a page's read while the origin restarts; a timer unless a test passes its own. */
   wait?: (ms: number) => Promise<void>;
 };
@@ -65,6 +68,9 @@ export async function serve(request: Request, front: Front): Promise<Response> {
     url.protocol = "https:";
     return Response.redirect(url, 308);
   }
+  // A platform's call, checked before the country rules: Telegram's and Discord's servers are not visitors.
+  if (url.pathname === "/api/hooks" || url.pathname.startsWith("/api/hooks/"))
+    return platformCall(request, url, front.network, front.channels, front.origin);
   // Routes one of our servers calls on the other; a visitor has no business there.
   if (url.pathname.startsWith("/api/internal/")) return new Response(null, { status: 404 });
   const verdict = countryVerdict({

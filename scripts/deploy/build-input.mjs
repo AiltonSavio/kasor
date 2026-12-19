@@ -11,6 +11,8 @@ const lines = [];
 for (const [name,value] of Object.entries(settings)) {
   if (!/^[A-Z][A-Z0-9_]*$/.test(name) || /(_FILE|_DIR)$/.test(name) ||
     /^(PATH|HOME|NODE_OPTIONS|BASH_ENV|CLOUDFLARE_.*|WRANGLER_.*|GITHUB_.*|LD_.*|KASOR_HOST)$/.test(name) ||
+    // The community bots' settings are the origin's alone (ORIGIN_BOTS).
+    /^(TELEGRAM|DISCORD)_BOT(_TOKEN)?$/.test(name) ||
     /[\r\n]/.test(value)) throw Error("Unsupported Worker setting");
   if (process.env.GITHUB_ACTIONS && value && !name.startsWith("NEXT_PUBLIC_"))
     console.log(`::add-mask::${value.replaceAll("%","%25")}`);

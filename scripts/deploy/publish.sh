@@ -48,6 +48,18 @@ export WRANGLER_BIN="${WRANGLER_BIN:-$DEPLOY_DIR/cli/node_modules/.bin/wrangler}
 printf '%s\n' "$ORIGIN_SSH_KEY" > "$DEPLOY_DIR/identity"
 printf '%s\n' "$ORIGIN_SSH_KNOWN_HOSTS" > "$DEPLOY_DIR/hosts"
 unset ORIGIN_SSH_KEY ORIGIN_SSH_KNOWN_HOSTS
+# The bots' settings are the origin's alone (docs/adr/0023): the Worker never gets them, and its build is searched for
+# their tokens. The search reads them as a settings file, so nothing but names and plain values may be in them.
+bots=${ORIGIN_BOTS:-}
+unset ORIGIN_BOTS
+if [[ $back != true && -n $bots ]]; then
+  while IFS= read -r line; do
+    [[ -z $line || $line =~ ^[A-Z_]+=[A-Za-z0-9:._-]*$ ]] || { echo "The bots' settings are not names and plain values" >&2; exit 1; }
+    # GitHub masks a secret of several lines only whole: each token is masked on its own.
+    if [[ ${GITHUB_ACTIONS:-} == true && $line == *_TOKEN=?* ]]; then echo "::add-mask::${line#*=}"; fi
+  done <<<"$bots"
+  printf '%s\n' "$bots" > "$DEPLOY_DIR/bots"
+fi
 cd apps/web
 remote() {
   local status=0
@@ -74,6 +86,11 @@ where() {
 }
 address=$(where) || { echo "kasor.app is not on one known Worker" >&2; exit 1; }
 [[ $back == true ]] || worker scan || { echo "Worker scan failed" >&2; exit 1; }
+if [[ -f $DEPLOY_DIR/bots ]]; then
+  echo "Worker scan for the bots' tokens"
+  SETTINGS="$DEPLOY_DIR/bots" scripts/cloudflare.sh "$site" scan >/dev/null 2>&1 || { echo "Worker scan failed" >&2; exit 1; }
+  rm -f -- "$DEPLOY_DIR/bots"
+fi
 previous=$(version)
 echo "Previous Worker $previous"
 if [[ $back == true ]]; then
@@ -92,6 +109,13 @@ if [[ $back == true ]]; then
   esac
   echo "Going back from $left to $commit"
 fi
+# The community bots' settings go to the server on their own, before anything moves, so a deploy whose release is
+# unchanged still lands a changed setting. With no setting in the environment, what the server holds stays.
+if [[ $back != true && -n $bots ]]; then
+  echo "Bots' settings"
+  printf '%s\n' "$bots" | remote bots >/dev/null || { echo "The server refused the bots' settings. Nothing was changed." >&2; exit 1; }
+fi
+unset bots
 upload=false
 mode=unknown
 contacted=false
