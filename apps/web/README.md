@@ -969,8 +969,9 @@ buyers, Packs and volume. The wallet signs a message only to save, publish, unpu
 (drafts are private, so the server hands them only to a signature; Edit on a published page opens its published
 design unsigned, and signs only when the page holds saved changes it has not published;
 `BASE_URL=<a devnet server with the checkout on> node scripts/check-your-communities.mjs` checks that arrival signs nothing). Choose Colour, Links and Packs offered and review the phone and laptop previews.
-On mainnet the origin checks every published page's token every ten minutes against the page's cheapest Pack on sale,
-under the rules a buyer's swap is held to (`tokenPayability`, `src/server/tokenPack/payable.ts`). While no swap sells
+On mainnet the origin checks every published page's token every ten minutes against the cheapest Pack the page sells
+(`pagePacks` of the Packs on sale), with the buyer's own check of its market (`verdictFor`) and the swap rules a buyer's
+swap is held to (`tokenPayability`, `src/server/tokenPack/payable.ts`). While no swap sells
 that price of the token for USDC, the owner's card on Your communities and the editor say so, with since when; the
 first time is kept in `<CHECKOUT_DB_FILE>.pages.payable.json` across restarts, and the change logs `token-unpayable`
 for the operator's alert. A busy swap service or an unread price changes nothing. Fixture: `/dev/screens/your-pages-unpayable`.
