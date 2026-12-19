@@ -70,6 +70,8 @@ async function combinedSale(
     change({ twoApprovals: true, reviewedSale: undefined });
     return reviewedSale ? "stop" : "two";
   }
+  // Time spent reviewing a lower price counts against the approval.
+  const expiry = { clock: ports.clock, expires: ports.clock.now() + issued.quote.validForSecs * 1000 };
   const cancel = () => server.cancelApproval(id, secret, issued.approvalId);
   if (!active()) {
     await cancel().catch(() => undefined);
@@ -103,6 +105,7 @@ async function combinedSale(
     sent = await submitIssued(
       wallet,
       issued.transaction,
+      expiry,
       active,
       (signed) => server.sendSale(id, secret, signed, issued.approvalId),
       cancel,

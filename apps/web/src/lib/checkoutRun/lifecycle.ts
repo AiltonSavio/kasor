@@ -1,5 +1,5 @@
 import { CheckoutRefused } from "../checkout/api";
-import type { PublicSessionView, WindowSession } from "../checkout/session";
+import { type PublicSessionView, STALE_APPROVAL, type WindowSession } from "../checkout/session";
 import type { CheckoutPorts } from "./ports";
 
 export function issueExpired(error: unknown) {
@@ -72,9 +72,15 @@ export async function saleIssue<T>(ask: () => Promise<T>) {
   }
 }
 
+/** When an issued approval stops being usable, on the run's clock: the server's seconds left, counted from its answer. */
+type ApprovalExpiry = { clock: Pick<CheckoutPorts["clock"], "now">; expires: number };
+
+const expired = () => new CheckoutRefused(STALE_APPROVAL, 409, "APPROVAL_EXPIRED");
+
 export async function submitIssued<S extends Session>(
   wallet: Pick<NonNullable<CheckoutPorts["wallet"]>, "sign">,
   transaction: Uint8Array,
+  expiry: ApprovalExpiry,
   active: () => boolean,
   send: (signed: Uint8Array) => Promise<S>,
   cancel: () => Promise<void>,
@@ -85,11 +91,25 @@ export async function submitIssued<S extends Session>(
     await cancel().catch(() => undefined);
     return;
   }
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    signed = await wallet.sign(transaction);
+    const left = expiry.expires - expiry.clock.now();
+    if (left <= 0) throw expired();
+    // A wallet that never answers holds the checkout only until the approval can no longer be used.
+    signed = await Promise.race([
+      wallet.sign(transaction),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(expired()), left);
+      }),
+    ]);
+    // A tab left for the wallet app runs its timers late: an answer after the expiry is as late as none.
+    if (expiry.clock.now() >= expiry.expires) throw expired();
   } catch (error) {
-    await cancel().catch(() => undefined);
+    const cancelling = cancel().catch(() => undefined);
+    if (!(error instanceof CheckoutRefused && error.code === "APPROVAL_EXPIRED")) await cancelling;
     throw error;
+  } finally {
+    clearTimeout(timer);
   }
   if (active()) return send(signed);
   await cancel().catch(() => undefined);
