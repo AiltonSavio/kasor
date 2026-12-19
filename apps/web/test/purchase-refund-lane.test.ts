@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { REFUND_BY_MS, REFUND_FROM_MS } from "@/lib/packWait";
+import { type RefundMode, refundMode } from "@/server/purchases/refund";
 import { createPurchaseService, type PurchaseDeps, type PurchaseService } from "@/server/purchases/service";
 import { openPurchaseStore, type PurchaseStore } from "@/server/purchases/store";
 
@@ -21,7 +22,7 @@ let asked: string[];
 let answers: Map<string, unknown>;
 let transactions: Map<string, unknown>;
 let alerts: string[];
-let refundsOff: boolean;
+let refunds: RefundMode;
 let n = 0;
 
 beforeEach(() => {
@@ -32,7 +33,7 @@ beforeEach(() => {
   answers = new Map();
   transactions = new Map();
   alerts = [];
-  refundsOff = false;
+  refunds = "record";
   const deps = {
     store,
     template: { feePayer: "fee", usdcMint: "usdc", treasuries: ["Treasury"] },
@@ -40,8 +41,8 @@ beforeEach(() => {
     priceOf: async () => PRICE,
     alert: (event: string) => alerts.push(event),
     journal: () => {},
-    get refundsOff() {
-      return refundsOff;
+    get refunds() {
+      return refunds;
     },
     cc: {
       generatePack: async () => ({ status: 500, body: {} }),
@@ -164,6 +165,30 @@ it("records the refund Collector Crypt names once the chain shows Ana was paid b
       now,
     }),
   ).toMatchObject({ kind: "created" });
+});
+
+it("by default only names a proven refund to the operator, and leaves the purchase as it is", async () => {
+  const p = paid();
+  refundedSays(p, "refund-1");
+  refundOnChain("refund-1");
+  now = T0 + REFUND_FROM_MS;
+  refunds = refundMode(undefined);
+
+  await service.tickRefunds();
+  await service.tickHousekeeping();
+
+  expect(refunds).toBe("report");
+  expect(store.get(p.id)?.resolution).toBeNull();
+  expect(alerts.filter((a) => a.startsWith("refund"))).toEqual(["refund-found"]);
+});
+
+it("records a refund only when the lane is set to record, and stops with it off", () => {
+  expect([refundMode("record"), refundMode("off"), refundMode("yes"), refundMode("")]).toEqual([
+    "record",
+    "off",
+    "report",
+    "report",
+  ]);
 });
 
 it("does not ask before Collector Crypt's refund run can have paid her", async () => {
@@ -320,7 +345,7 @@ it("stops asking a day after the refund was due, and tells the operator once", a
 
 it("asks nothing with the refund lane switched off", async () => {
   paid();
-  refundsOff = true;
+  refunds = "off";
   now = T0 + REFUND_FROM_MS;
 
   await service.tickRefunds();

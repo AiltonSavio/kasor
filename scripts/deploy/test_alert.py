@@ -77,8 +77,12 @@ class Alert(unittest.TestCase):
                     "signature": "pay1", "refund": "ref1", "why": "the buyer signed it"}
         missing = {"level": "error", "msg": "purchase-alert", "event": "refund-missing", "purchase": "p2",
                    "signature": "pay2"}
-        self.feed([origin(unproven), origin(unproven), origin(missing), origin(missing)])
-        self.assertEqual(len(self.sent), 2)
+        found = {"level": "error", "msg": "purchase-alert", "event": "refund-found", "purchase": "p3",
+                 "signature": "pay3", "refund": "ref3"}
+        self.feed([origin(unproven), origin(unproven), origin(missing), origin(missing), origin(found), origin(found)])
+        self.assertEqual(len(self.sent), 3)
+        for words in ("kasor.app:", "report only", "purchase: p3", "refund: ref3"):
+            self.assertIn(words, self.sent[2])
         for words in ("kasor.app:", "does not prove", "purchase: p1", "refund: ref1", "why: the buyer signed it"):
             self.assertIn(words, self.sent[0])
         for words in ("kasor.app:", "a day after it was due", "purchase: p2", "signature: pay2"):

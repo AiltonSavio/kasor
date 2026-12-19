@@ -35,6 +35,12 @@ WATCHED = {
         "recorded: check the refund and record it with the refund command.",
         ("purchase", "signature", "refund", "why"),
     ),
+    "purchase-alert:refund-found": (
+        "kasor-{site}.service",
+        "Collector Crypt refunded a Pack that never opened, and the chain shows the buyer was paid back. Kasor did "
+        "not record it (report only): check the refund and record it with the refund command.",
+        ("purchase", "signature", "refund"),
+    ),
     "purchase-alert:refund-missing": (
         "kasor-{site}.service",
         "a Pack that never opened has no refund on record a day after it was due. Check it with Collector Crypt.",

@@ -1,3 +1,12 @@
+/**
+ * What the refund lane may do (`PURCHASE_REFUNDS`). `report`, the default until a real refund has been seen on mainnet:
+ * a proven refund is named to the operator and the purchase is left as it is. `record`: a proven refund is recorded.
+ * `off`: nothing is asked.
+ */
+export type RefundMode = "off" | "report" | "record";
+export const refundMode = (setting: string | undefined): RefundMode =>
+  setting === "record" ? "record" : setting === "off" ? "off" : "report";
+
 /** What a refund is checked against: the purchase's own payment. */
 export type RefundedPurchase = {
   wallet: string;

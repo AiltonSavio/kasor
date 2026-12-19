@@ -18,6 +18,7 @@ import { partnerKeyRequired } from "@/server/vaultApi";
 import { applyCommandFiles } from "./adminFolder";
 import { collectorCrypt, proofRpc, solanaChain } from "./clients";
 import type { PackTemplate } from "./packTx";
+import { refundMode } from "./refund";
 import { createPurchaseService, type PurchaseService } from "./service";
 import { openPurchaseStore, type PurchaseStore } from "./store";
 
@@ -276,7 +277,7 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
       forwardOff: env.PURCHASE_FORWARD === "off",
       openerOff: env.PURCHASE_OPENER === "off",
       proverOff: env.PURCHASE_PROVER === "off",
-      refundsOff: env.PURCHASE_REFUNDS === "off",
+      refunds: refundMode(env.PURCHASE_REFUNDS),
       cc: collectorCrypt(),
       chain,
     });

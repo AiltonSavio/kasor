@@ -11,7 +11,7 @@ import {
   type PackTemplate,
   signaturesVerify,
 } from "./packTx";
-import { refundNamed, refundProof } from "./refund";
+import { type RefundMode, refundNamed, refundProof } from "./refund";
 import {
   type CardInput,
   type FundedBy,
@@ -39,8 +39,8 @@ export type PurchaseDeps = {
   forwardOff?: boolean;
   openerOff?: boolean;
   proverOff?: boolean;
-  /** No refund is asked about or recorded by the lane; the operator's command still records one. */
-  refundsOff?: boolean;
+  /** What the refund lane may do; `report` when not given. The operator's command records a refund in every mode. */
+  refunds?: RefundMode;
   cc: {
     generatePack(player: string, packType: string): Promise<CcAnswer>;
     submit(signedTransaction: string): Promise<CcAnswer>;
@@ -881,7 +881,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
    * once, and the refund command stays.
    */
   async function tickRefunds(): Promise<void> {
-    if (refunding || deps.refundsOff) return;
+    if (refunding || deps.refunds === "off") return;
     refunding = true;
     try {
       const at = now();
@@ -924,6 +924,8 @@ export function createPurchaseService(deps: PurchaseDeps) {
       ...(p.destination ? [p.destination] : []),
     ]);
     if (!proof.ok) return void unproven(proof.why);
+    if ((deps.refunds ?? "report") === "report")
+      return void store.queueAlertOnce(p.id, "refund-found", { signature: p.signature, refund }, now());
     let recorded: ReturnType<typeof store.refundedByVault>;
     try {
       recorded = store.refundedByVault(p.id, refund, now());
