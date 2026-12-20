@@ -3,7 +3,6 @@
 import { type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { Pack } from "../packs";
-import { packTerms } from "../ripAgain";
 import { SHOWN_FOR } from "./client";
 import { readPacks } from "./readPacks";
 import { readShowsSavedCopy } from "./savedVisit";
@@ -20,7 +19,11 @@ export const packListRead = () =>
 
 /** A pack's price and stock read afresh through the cache, for a Draw to pay it: never a saved or kept copy. */
 export async function freshPackTerms(client: QueryClient, code: string) {
-  const listed = (await client.fetchQuery({ ...packListRead(), staleTime: 0 })).find((p) => p.code === code);
+  const [{ packTerms }, list] = await Promise.all([
+    import("../ripAgain"),
+    client.fetchQuery({ ...packListRead(), staleTime: 0 }),
+  ]);
+  const listed = list.find((p) => p.code === code);
   return listed && packTerms(listed);
 }
 

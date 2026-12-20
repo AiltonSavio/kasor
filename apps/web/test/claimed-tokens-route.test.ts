@@ -96,6 +96,7 @@ describe("the claimed tokens' list", () => {
     expect(first.headers.get("cache-control")).toBe(
       "public, max-age=0, s-maxage=60, stale-while-revalidate=1",
     );
+    expect(Number(first.headers.get("x-kasor-refresh-at"))).toBe(RECORDED_AT + 30_000);
     for (let visitor = 0; visitor < 20; visitor++) await route.handle(request());
     expect(fake.asked.map((url) => new URL(url).pathname.replace("/api/v3", ""))).toEqual([
       `/onchain/networks/solana/tokens/multi/${MINTS.mihao},${MINTS.xora}`,

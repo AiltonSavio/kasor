@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { permanentRedirect } from "next/navigation";
+import { permanentRedirect, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { MintPage } from "@/components/tokens/MintPage";
-import { TokenFindScreen } from "@/components/tokens/TokenScreens";
+import { TokenFindScreen } from "@/components/tokens/TokenFindScreen";
 import { PRODUCT_LINE } from "@/lib/brand";
 import { HOME_PAGE_TITLE } from "@/lib/linkPreview";
 import { legacyMintPath } from "@/lib/routes";
@@ -26,7 +25,14 @@ export default async function Page({
     }
     const target = legacyMintPath(params);
     if (target) permanentRedirect(target);
-    return <MintPage query={query} />;
+    const tokens = params.getAll("token");
+    const first = tokens[0] || "invalid";
+    const rest = new URLSearchParams(params);
+    rest.delete("token");
+    for (const extra of tokens.slice(1)) rest.append("token", extra);
+    const qs = rest.toString();
+    // Temporary redirect keeps home free of MintStore and its stylesheet while /tokens/[mint] renders NotAMint.
+    redirect(`/tokens/${encodeURIComponent(first)}${qs ? `?${qs}` : ""}`);
   }
   return (
     <Suspense>
