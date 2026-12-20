@@ -7,10 +7,11 @@ import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
 import { termsAvailable } from "@/lib/termsAvailable";
 import { useGuide } from "./GuideProvider";
 import { IntentLink } from "./IntentLink";
+import { NavLink } from "./NavLink";
 import { Seal } from "./Seal";
 import { CoinGeckoWords } from "./tokens/CoinGeckoLink";
 import { useHidden } from "./useHidden";
-import { useShownNetwork } from "./useNav";
+import { useNavItems, useShownNetwork } from "./useNav";
 
 const DevnetStrip =
   process.env.NEXT_PUBLIC_NETWORK === "mainnet"
@@ -20,6 +21,7 @@ const DevnetStrip =
 export function SiteFooter() {
   const network = useShownNetwork();
   const groups = footerGroups({
+    nav: useNavItems(),
     hidden: useHidden(),
     terms: termsAvailable({ ...TERMS_AVAILABLE_NOW, network }),
   });
@@ -74,6 +76,7 @@ function FootItem({ item }: { item: FooterItem }) {
   const { openGuide } = useGuide();
   if (item.kind === "chain") return <SolanaLogo name={item.label} />;
   if (item.kind === "screen") return <IntentLink href={item.href}>{item.label}</IntentLink>;
+  if (item.kind === "destination") return <NavLink item={item.item}>{item.label}</NavLink>;
   return (
     <button type="button" className="link" onClick={() => void openGuide()}>
       {item.label}

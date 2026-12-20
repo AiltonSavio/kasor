@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { PRODUCT_LINE } from "../src/lib/brand";
-import { FOOTER_INDEPENDENT, footerGroups, X_URL } from "../src/lib/footer";
+import { FOOTER_INDEPENDENT, footerGroups as groupsWith, X_URL } from "../src/lib/footer";
+import { navItems } from "../src/lib/navigation";
+
+const footerGroups = (args: Omit<Parameters<typeof groupsWith>[0], "nav">) =>
+  groupsWith({ nav: navItems("/"), ...args });
 
 const labels = (groups: ReturnType<typeof footerGroups>, title: string) =>
   groups.find((g) => g.title === title)?.items.map((i) => i.label);
@@ -10,11 +14,15 @@ describe("the footer's link groups", () => {
     const groups = footerGroups({ terms: true });
     expect(groups.map((g) => g.title)).toEqual(["Product", "Learn", "Network"]);
     expect(groups.map((g) => g.id)).toEqual(["product", "learn", "network"]);
-    expect(groups[0]?.items).toEqual([
-      { kind: "screen", label: "Home", href: "/" },
-      { kind: "screen", label: "Tokens", href: "/tokens" },
-      { kind: "screen", label: "Your Cards", href: "/cards" },
-      { kind: "screen", label: "Your communities", href: "/token-pack/pages" },
+    expect(
+      groups[0]?.items.map((i) =>
+        i.kind === "destination" ? [i.label, i.item.href, i.item.needsWallet === true] : i,
+      ),
+    ).toEqual([
+      ["Home", "/", false],
+      ["Tokens", "/tokens", false],
+      ["Your Cards", "/cards", false],
+      ["Your communities", "/token-pack/pages", true],
     ]);
     expect(groups[1]?.items).toEqual([
       { kind: "guide", label: "How it works" },

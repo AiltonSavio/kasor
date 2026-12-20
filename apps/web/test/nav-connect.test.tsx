@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HeaderLinks, TabBar } from "../src/components/Navigation";
+import { SiteFooter } from "../src/components/SiteFooter";
+import { createRoot } from "./helpers/dataRoot";
 
 const state = vi.hoisted(() => ({
   path: "/cards",
@@ -18,19 +19,26 @@ vi.mock("next/navigation", () => ({
 vi.mock("../src/components/WalletContext", () => ({
   useWallet: () => ({ wallet: state.wallet, restoring: state.restoring, openConnect: state.openConnect }),
 }));
+vi.mock("../src/components/GuideProvider", () => ({
+  useGuide: () => ({ openGuide: async () => "finished" }),
+}));
 
 const push = vi.fn();
 const router = { push, prefetch: vi.fn() } as never;
 let node: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
-const draw = (nav: "bar" | "header") =>
-  act(async () =>
+type Nav = "bar" | "header" | "footer";
+const NAV: Record<Nav, () => React.JSX.Element> = { bar: TabBar, header: HeaderLinks, footer: SiteFooter };
+const draw = (nav: Nav) => {
+  const Links = NAV[nav];
+  return act(async () =>
     root.render(
       <AppRouterContext.Provider value={router}>
-        {nav === "bar" ? <TabBar /> : <HeaderLinks />}
+        <Links />
       </AppRouterContext.Provider>,
     ),
   );
+};
 /** True when the link's own navigation went ahead (nothing stopped the click). */
 const tap = (label: string) => {
   // The tab bar writes Your communities as Communities, where four tabs share the width.
@@ -67,7 +75,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it.each(["bar", "header"] as const)(
+it.each(["bar", "header", "footer"] as const)(
   "with no wallet, Your communities in the %s opens the connect dialog and goes on once she connects",
   async (nav) => {
     await draw(nav);
@@ -107,7 +115,7 @@ it("a connected wallet goes straight there; the other tabs never ask for a walle
   expect(push).not.toHaveBeenCalled();
 });
 
-describe.each(["bar", "header"] as const)(
+describe.each(["bar", "header", "footer"] as const)(
   "Your communities in the %s, tapped while the remembered wallet is still being restored",
   (nav) => {
     beforeEach(async () => {
@@ -151,3 +159,42 @@ describe.each(["bar", "header"] as const)(
     });
   },
 );
+
+it("with the bar, the header and the footer all drawn, as on every screen, one tap asks once and goes once", async () => {
+  await act(async () =>
+    root.render(
+      <AppRouterContext.Provider value={router}>
+        <HeaderLinks />
+        <TabBar />
+        <SiteFooter />
+      </AppRouterContext.Provider>,
+    ),
+  );
+  const footerLink = [...node.querySelectorAll("footer a")].find((a) => a.textContent === "Your communities");
+  act(() =>
+    footerLink?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 })),
+  );
+  expect(state.openConnect).toHaveBeenCalledTimes(1);
+  state.wallet = { address: "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR" };
+  await act(async () =>
+    root.render(
+      <AppRouterContext.Provider value={router}>
+        <HeaderLinks />
+        <TabBar />
+        <SiteFooter />
+      </AppRouterContext.Provider>,
+    ),
+  );
+  expect(push).toHaveBeenCalledTimes(1);
+  expect(push).toHaveBeenCalledWith("/token-pack/pages");
+  expect(state.openConnect).toHaveBeenCalledTimes(1);
+});
+
+it("the footer's link to the screen she is on takes her to its top, as the tab does", async () => {
+  const scrollTo = vi.fn();
+  vi.stubGlobal("scrollTo", scrollTo);
+  await draw("footer");
+  expect(tap("Your Cards")).toBe(false);
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+  expect(tap("Home")).toBe(true);
+});
