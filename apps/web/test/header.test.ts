@@ -19,7 +19,7 @@ describe("the header's order is the order SiteHeader writes", () => {
 
   it("every screen renders the one SiteHeader, never its own", () => {
     for (const file of [
-      "tokens/TokenScreens.tsx",
+      "tokens/TokenFrame.tsx",
       "tokens/MintStore.tsx",
       "CardScreen.tsx",
       "CardsScreen.tsx",

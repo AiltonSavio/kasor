@@ -9,8 +9,10 @@ export function publicPolicy(seconds: number) {
   if (seconds < 1) return "no-store";
   return `public, max-age=0, s-maxage=${seconds}, stale-while-revalidate=1`;
 }
-export function publicJson(body: unknown, seconds: number) {
-  return Response.json(body, { headers: { "cache-control": publicPolicy(seconds) } });
+export function publicJson(body: unknown, seconds: number, refreshAt?: number) {
+  const headers: Record<string, string> = { "cache-control": publicPolicy(seconds) };
+  if (refreshAt !== undefined && seconds >= 1) headers[REFRESH_AT_HEADER] = String(refreshAt);
+  return Response.json(body, { headers });
 }
 
 export function splitPriceLifetime(

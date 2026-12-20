@@ -38,7 +38,7 @@ export const packPhotosRead = (code: string) =>
   queryOptions({
     queryKey: ["pack", code, "photos"],
     queryFn: async (): Promise<string[]> => {
-      const res = await fetch(`/api/packs/${encodeURIComponent(code)}?view=cards`, { cache: "no-cache" });
+      const res = await fetch(`/api/packs/${encodeURIComponent(code)}?view=cards`);
       if (!res.ok) throw new Error(`pack page answered ${res.status}`);
       const page = (await res.json()) as PackCardPage;
       return page.items.flatMap((item) => item.image ?? []);

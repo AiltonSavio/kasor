@@ -24,5 +24,5 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
       { error: "Not available now" },
       { status: 503, headers: { "retry-after": "10", "cache-control": "no-store" } },
     );
-  return publicJson(page, freshFor);
+  return publicJson(page, freshFor, Date.now() + Math.floor(freshFor * 500));
 }

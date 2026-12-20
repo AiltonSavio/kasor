@@ -11,7 +11,7 @@ import {
   useState,
 } from "react";
 import { onConfirmed } from "@/lib/confirmed";
-import { starterIsFor } from "@/lib/ripAction";
+import { starterIsFor } from "@/lib/starterFor";
 import { connectDevWallet, DEV_WALLET_ENABLED } from "@/lib/wallet/dev";
 import { reconnectStandardWallet } from "@/lib/wallet/standard";
 import type { AppWallet } from "@/lib/wallet/types";

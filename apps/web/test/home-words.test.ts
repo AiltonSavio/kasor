@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/components/tokens/TokenScreens", () => ({
+vi.mock("@/components/tokens/TokenFindScreen", () => ({
   TokenFindScreen: () => null,
+}));
+vi.mock("@/components/tokens/TokenScreens", () => ({
   TokensScreen: () => null,
 }));
 

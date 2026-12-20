@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { formatUsdc } from "@/lib/money";
-import { TIER_KEYS } from "@/lib/packs";
+import { TIER_KEYS } from "@/lib/packTiers";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { DEFAULT_SHAPE, type YoursSizes } from "@/lib/yoursShape";
 import { BackToCards } from "./BackToCards";

@@ -52,7 +52,7 @@ export function TokenFindView({
           <div className="tk-slabs" aria-hidden="true">
             {slabs.slice(0, 4).map((src) => (
               // biome-ignore lint/performance/noImgElement: Collector Crypt's own card image
-              <img className="tk-slab" key={src} src={src} alt="" loading="lazy" />
+              <img className="tk-slab" key={src} src={src} alt="" decoding="async" />
             ))}
           </div>
         ) : null}
