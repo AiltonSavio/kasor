@@ -47,12 +47,12 @@ jobs:
             local diff_range="$1"
             local changed
             changed=$(git diff --name-only "$diff_range")
-            if printf '%s\n' "$changed" | grep -qE '^(programs/|Cargo\.toml|Cargo\.lock|Anchor\.toml|package\.json|pnpm-workspace\.yaml|rust-toolchain\.toml|\.cargo/|scripts/(build|test|lint|size)\.sh|\.github/workflows/ci\.yml|\.github/scripts/|\.sss-baseline\.json)'; then
+            if printf '%s\n' "$changed" | grep -qE '^(programs/|Cargo\.toml|Cargo\.lock|Anchor\.toml|package\.json|pnpm-workspace\.yaml|rust-toolchain\.toml|\.cargo/|packages/sdk/test/fixtures/lenient-rule-set-vectors\.json|scripts/(build|test|lint|size|program-key)\.sh|\.github/workflows/ci\.yml|\.github/scripts/|\.github/actions/|\.sss-baseline\.json)'; then
               need_rust=true
             else
               need_rust=false
             fi
-            if printf '%s\n' "$changed" | grep -qE '^(programs/|packages/sdk/|Cargo\.toml|Cargo\.lock|Anchor\.toml|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|rust-toolchain\.toml|\.cargo/|scripts/(build|test|size)\.sh|\.github/workflows/ci\.yml|\.github/scripts/)'; then
+            if printf '%s\n' "$changed" | grep -qE '^(programs/|packages/sdk/|Cargo\.toml|Cargo\.lock|Anchor\.toml|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|rust-toolchain\.toml|\.cargo/|scripts/(build|test|size|program-key)\.sh|\.github/workflows/ci\.yml|\.github/scripts/|\.github/actions/)'; then
               need_sbf_or_sdk=true
             else
               need_sbf_or_sdk=false
@@ -204,7 +204,9 @@ jobs:
       - name: Run service tests
         run: pnpm --filter @kasor/service test
       - name: Run CI helper tests
-        run: python3 -B .github/scripts/test_verified_tree.py
+        run: |
+          python3 -B .github/scripts/test_verified_tree.py
+          python3 -B scripts/test-build-reuse.py
 
   web-tests:
     name: Web Tests (${{ matrix.shard }}/3)
@@ -277,7 +279,8 @@ jobs:
       contents: read
     runs-on: ubuntu-latest
     env:
-      AGAVE_VERSION: v2.3.11
+      # The tests may use a build restored from the cache for this program key (scripts/build.sh says when).
+      KASOR_REUSE_BUILD: "1"
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -287,47 +290,101 @@ jobs:
         env:
           EXPECTED_TREE: ${{ needs.changes.outputs.tree }}
         run: test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
-      - uses: dtolnay/rust-toolchain@da2b554c362a8fbda0a607a8a294b84449b1f5a4
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
           cache: pnpm
-      - name: Cache Agave / cargo-build-sbf
-        id: agave-cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - name: Install the program build tools
+        id: tools
+        uses: ./.github/actions/program-tools
+      # Only the Rust suite compiles much; with a cached program build an SDK-only run compiles nothing.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        if: needs.changes.outputs.rust == 'true'
+      - name: Restore the program build for this key
+        id: program-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
-          path: ~/.cache/agave/${{ env.AGAVE_VERSION }}
-          key: agave-${{ runner.os }}-${{ env.AGAVE_VERSION }}
-      - name: Install Agave / cargo-build-sbf
-        run: |
-          AGAVE_DIR="$HOME/.cache/agave/$AGAVE_VERSION"
-          if [ ! -x "$AGAVE_DIR/solana-release/bin/cargo-build-sbf" ]; then
-            mkdir -p "$AGAVE_DIR"
-            curl -sSfL "https://github.com/anza-xyz/agave/releases/download/$AGAVE_VERSION/solana-release-x86_64-unknown-linux-gnu.tar.bz2" \
-              | tar -xj -C "$AGAVE_DIR"
-          fi
-          echo "$AGAVE_DIR/solana-release/bin" >> "$GITHUB_PATH"
-      - name: Install the Anchor CLI
-        env:
-          ANCHOR_VERSION: 0.31.1
-          ANCHOR_SHA256: 5e5f8fc0f75f2c3dc5cceb082a7f735d09be2207540291ffad370eb5b2dc959b
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          curl -sSfL -o "$HOME/.local/bin/anchor" \
-            "https://github.com/coral-xyz/anchor/releases/download/v$ANCHOR_VERSION/anchor-$ANCHOR_VERSION-x86_64-unknown-linux-gnu"
-          echo "$ANCHOR_SHA256  $HOME/.local/bin/anchor" | sha256sum --check
-          chmod +x "$HOME/.local/bin/anchor"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          "$HOME/.local/bin/anchor" --version
+          path: |
+            target/deploy/*.so
+            target/deploy/build-key
+            target/idl/kasor.json
+          key: kasor-program-${{ steps.tools.outputs.key }}
       - name: Build, check the IDL and run the Rust and SDK suites
+        if: needs.changes.outputs.rust == 'true'
         run: ./scripts/test.sh
+      - name: Build, check the IDL and run the SDK suite (nothing the Rust suite reads changed)
+        if: needs.changes.outputs.rust != 'true'
+        run: ./scripts/test.sh --no-rust-suite
       - name: The program's size, hash and sBPF version
         run: ./scripts/size.sh
+      - name: Warn when the build has no stamp
+        if: hashFiles('target/deploy/build-key') == ''
+        run: >-
+          echo "::warning::target/deploy/build-key is missing: an input of scripts/program-key.sh changed during the
+          job, so this build is not cached. build.sh's log names the input."
+      - name: Save the program build for this key
+        if: steps.program-cache.outputs.cache-hit != 'true' && hashFiles('target/deploy/build-key') != ''
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            target/deploy/*.so
+            target/deploy/build-key
+            target/idl/kasor.json
+          key: kasor-program-${{ steps.tools.outputs.key }}
+      - name: Files the build and tests changed in the checkout
+        if: always()
+        run: git status --porcelain --ignored -- . ':!target' ':!node_modules' ':!**/node_modules'
       - name: Disk left on the runner
         if: always()
         run: df -h / && du -sh target
+
+  program-cache:
+    name: Program Build Cache
+    # A push to main whose tree already passed CI runs no SBF job, so nothing saves main's build, and only main's
+    # caches reach every pull request. This job saves it once per program key.
+    needs: changes
+    if: github.event_name == 'push' && needs.changes.outputs.skip_ci == 'true'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    env:
+      KASOR_REUSE_BUILD: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+      - name: Install the program build tools
+        id: tools
+        uses: ./.github/actions/program-tools
+      - name: Look for the program build of this key
+        id: program-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            target/deploy/*.so
+            target/deploy/build-key
+            target/idl/kasor.json
+          key: kasor-program-${{ steps.tools.outputs.key }}
+          lookup-only: true
+      - name: Build the program
+        if: steps.program-cache.outputs.cache-hit != 'true'
+        run: ./scripts/build.sh
+      - name: Warn when the build has no stamp
+        if: hashFiles('target/deploy/build-key') == ''
+        run: >-
+          echo "::warning::target/deploy/build-key is missing: an input of scripts/program-key.sh changed during the
+          job, so this build is not cached. build.sh's log names the input."
+      - name: Save the program build for this key
+        if: steps.program-cache.outputs.cache-hit != 'true' && hashFiles('target/deploy/build-key') != ''
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            target/deploy/*.so
+            target/deploy/build-key
+            target/idl/kasor.json
+          key: kasor-program-${{ steps.tools.outputs.key }}
 
   record:
     name: Record Verified Tree
