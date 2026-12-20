@@ -55,6 +55,16 @@ describe("the phone's tab bar", () => {
     ]);
   });
 
+  it("draws a house for Home, two coins for Tokens, a slab for Your Cards and a storefront for Communities", () => {
+    const html = renderToStaticMarkup(<TabBar />);
+    expect([...html.matchAll(/data-icon="([^"]+)"/g)].map((m) => m[1])).toEqual([
+      "house",
+      "coins",
+      "slab",
+      "store",
+    ]);
+  });
+
   it("marks Home on the home screen, and Tokens on a token's page, where Tokens leads back to the list", () => {
     const current = () => links(renderToStaticMarkup(<TabBar />)).map((l) => l.current);
     expect(current()).toEqual(["page", undefined, undefined, undefined]);
