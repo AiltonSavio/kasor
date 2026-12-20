@@ -287,8 +287,16 @@ export async function squadsDelegation(
   if (!isAddress(multisig)) return { reason: "bad-proof", words: "Enter the Squads multisig's address." };
   if (!/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(signature))
     return { reason: "bad-proof", words: "Enter the memo transaction's signature." };
-  let index = -1;
-  for (let i = 0; i < 256 && index < 0; i++) if ((await squadsVault(multisig, i)) === vault) index = i;
+  let index = (await squadsVault(multisig, 0)) === vault ? 0 : -1;
+  const BATCH = 16;
+  for (let start = 1; start < 256 && index < 0; start += BATCH) {
+    const end = Math.min(256, start + BATCH);
+    const derived = await Promise.all(
+      Array.from({ length: end - start }, (_, k) => squadsVault(multisig, start + k)),
+    );
+    const hit = derived.indexOf(vault);
+    if (hit >= 0) index = start + hit;
+  }
   if (index < 0)
     return {
       reason: "not-the-vault",

@@ -119,17 +119,18 @@ async function pnftRefusal(
     const refusal = PNFT_REFUSALS[problem];
     return refuse(refusal.reason, refusal.message);
   };
-  const metadata = readPnftMetadata(input.card, await chain.getAccount(metadataAddress));
+  const { holder } = input;
+  const holding = await custodyHolding(holder, input.card);
+  const [metadataAccount, token, record] = await Promise.all([
+    chain.getAccount(metadataAddress),
+    chain.getAccount(holding.token),
+    chain.getAccount(holding.record),
+  ]);
+  const metadata = readPnftMetadata(input.card, metadataAccount);
   if (!metadata.ok) return decide(metadata.problem, metadata.detail);
   const ruleSet = metadata.ruleSet === null ? null : await chain.getAccount(metadata.ruleSet);
   const revision = checkRuleSetRevision(metadata.ruleSet, ruleSet, reviewedRevision);
   if (!revision.ok) return decide(revision.problem, revision.detail);
-  const { holder } = input;
-  const holding = await custodyHolding(holder, input.card);
-  const [token, record] = await Promise.all([
-    chain.getAccount(holding.token),
-    chain.getAccount(holding.record),
-  ]);
   const held = await readCustodyHolding({ card: input.card, custody: holder, token, record });
   if (!held.ok) return decide(held.problem, held.detail);
   return null;
@@ -182,18 +183,22 @@ async function legacyRefusal(deps: CardDeps, input: Holding): Promise<Failure | 
     const refusal = LEGACY_REFUSALS[problem];
     return refuse(refusal.reason, refusal.message);
   };
-  const metadata = readLegacyMetadata(
-    input.card,
-    await chain.getAccount(await findPnftMetadataAddress(input.card)),
-  );
-  if (!metadata.ok) return decide(metadata.problem, metadata.detail);
   const { holder } = input;
-  const expectedAddress = await findPnftTokenAddress(holder, input.card);
+  const [metadataAddress, expectedAddress] = await Promise.all([
+    findPnftMetadataAddress(input.card),
+    findPnftTokenAddress(holder, input.card),
+  ]);
+  const [metadataAccount, tokenAccount] = await Promise.all([
+    chain.getAccount(metadataAddress),
+    chain.getAccount(expectedAddress),
+  ]);
+  const metadata = readLegacyMetadata(input.card, metadataAccount);
+  if (!metadata.ok) return decide(metadata.problem, metadata.detail);
   const held = readLegacyHolding({
     card: input.card,
     holder,
     expectedAddress,
-    token: await chain.getAccount(expectedAddress),
+    token: tokenAccount,
   });
   if (!held.ok) return decide(held.problem, held.detail);
   return null;

@@ -69,6 +69,7 @@ export interface Chain {
   getConfig(): Promise<Config>;
   getLoan(address: Address): Promise<Loan | null>;
   getAccount(address: Address, options?: { finalized?: boolean }): Promise<RawAccount | null>;
+  getAccountSlice?(address: Address, offset: number, length: number): Promise<RawAccount | null>;
   getLatestBlockhash(): Promise<BlockhashLifetime>;
   /**
    * A compressed Card's leaf and proof from the DAS API, read now (`fetchCompressedCard`): `null` when the address is no live
@@ -301,6 +302,22 @@ export function createChain(options: ChainOptions): BotChain {
       : null;
   };
 
+  const getAccountSlice = async (
+    address: Address,
+    offset: number,
+    length: number,
+  ): Promise<RawAccount | null> => {
+    const { value } = await rpc
+      .getAccountInfo(address, {
+        commitment: "confirmed",
+        encoding: "base64",
+        dataSlice: { offset, length },
+      })
+      .send();
+    return value
+      ? { address, owner: value.owner, data: new Uint8Array(getBase64Encoder().encode(value.data[0])) }
+      : null;
+  };
   const ourTables: Record<CardStandard, LookupTables | undefined> = {
     core: options.lookupTables,
     pnft: options.pnftLookupTables,
@@ -428,6 +445,7 @@ export function createChain(options: ChainOptions): BotChain {
     },
 
     getAccount,
+    getAccountSlice,
 
     async getLatestBlockhash() {
       return (await rpc.getLatestBlockhash({ commitment: "confirmed" }).send()).value;

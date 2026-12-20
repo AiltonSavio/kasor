@@ -195,12 +195,14 @@ async function readYours(client: QueryClient, owner: string): Promise<Yours> {
     Promise.all(loans.map((l) => client.fetchQuery(cardInfoRead(l.card, owner)))),
     Promise.all(shownOwned.map((c) => client.fetchQuery(cardPictureRead(c)))),
   ]);
+  const infoByCard = new Map(loans.map((l, i) => [l.card as string, infos[i]]));
+  const pictureByCard = new Map(shownOwned.map((c, i) => [c.address as string, pictures[i] ?? undefined]));
   return assembleYours({
     loans,
     owned,
     offers,
-    info: (card) => infos[loans.findIndex((l) => l.card === card)],
-    picture: (card) => pictures[shownOwned.findIndex((c) => c.address === card)] ?? undefined,
+    info: (card) => infoByCard.get(card),
+    picture: (card) => pictureByCard.get(card),
   });
 }
 
@@ -222,6 +224,7 @@ export function useYours(player: string | undefined, includeUnpriced = false) {
   const picturesByCard = new Map<string, string | undefined>(
     shownOwned.map((c, i) => [c.address, pictures[i]?.data ?? undefined]),
   );
+  const infoByCard = new Map((loans.data ?? []).map((l, i) => [l.card as string, infos[i]?.data]));
   const priced = cards.length === 0 || offers.data !== undefined;
   const yours =
     player && loans.data && owned.data && priced
@@ -229,7 +232,7 @@ export function useYours(player: string | undefined, includeUnpriced = false) {
           loans: loans.data,
           owned: owned.data,
           offers: offers.data ?? new Map(),
-          info: (card) => infos[loans.data.findIndex((l) => l.card === card)]?.data,
+          info: (card) => infoByCard.get(card),
           picture: (card) => picturesByCard.get(card),
         })
       : undefined;

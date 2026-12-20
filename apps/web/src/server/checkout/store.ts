@@ -575,7 +575,7 @@ const SALE_SWAP_OPEN = `(${SELLABLE}) AND pending_sale IS NULL AND swap_signatur
 
 export function openCheckoutStore(options: { file: string; network: Network }) {
   const { network } = options;
-  const { db, tx } = openRecordFile({
+  const { db, tx, prepare } = openRecordFile({
     ...options,
     name: "checkout",
     readBigInts: true,
@@ -598,13 +598,13 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
   });
 
   const get = (id: string) => {
-    const row = db.prepare("SELECT * FROM sessions WHERE id = ? AND network = ?").get(id, network) as
+    const row = prepare("SELECT * FROM sessions WHERE id = ? AND network = ?").get(id, network) as
       | Row
       | undefined;
     return row ? toSession(row) : undefined;
   };
   const list = (sql: string, ...values: SQLInputValue[]) =>
-    (db.prepare(sql).all(...values) as Row[]).map(toSession);
+    (prepare(sql).all(...values) as Row[]).map(toSession);
   // An absent binding is different from a known App or USDC purchase.
   function purchaseBinding(id: string): StoredSession | undefined {
     return list(
@@ -616,12 +616,11 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
   }
   /** Every Purchase bound to the sessions `where` picks, with the Pack Fee and owner it was bound under. */
   const bindings = (where: string, ...values: SQLInputValue[]) =>
-    db
-      .prepare(
-        `SELECT s.*, p.purchase_id AS bound_purchase, p.bound_at AS bound_at, p.pack_fee_bps AS bound_bps,
-         p.fee_owner AS bound_owner FROM sessions s JOIN session_purchases p ON s.id = p.session
-         WHERE s.network = ? AND ${where}`,
-      )
+    prepare(
+      `SELECT s.*, p.purchase_id AS bound_purchase, p.bound_at AS bound_at, p.pack_fee_bps AS bound_bps,
+       p.fee_owner AS bound_owner FROM sessions s JOIN session_purchases p ON s.id = p.session
+       WHERE s.network = ? AND ${where}`,
+    )
       .all(network, ...values)
       .map((row) => ({
         session: toSession(row as Row),
@@ -643,11 +642,9 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
    */
   const change = (s: StoredSession, set: string, values: SQLInputValue[], when = "1"): boolean => {
     try {
-      const result = db
-        .prepare(
-          `UPDATE sessions SET ${set}, revision = revision + 1 WHERE id = ? AND network = ? AND revision = ? AND (${when})`,
-        )
-        .run(...values, s.id, network, s.revision);
+      const result = prepare(
+        `UPDATE sessions SET ${set}, revision = revision + 1 WHERE id = ? AND network = ? AND revision = ? AND (${when})`,
+      ).run(...values, s.id, network, s.revision);
       return Number(result.changes) === 1;
     } catch (error) {
       if (String(error).includes("UNIQUE")) return false;
@@ -663,12 +660,13 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
     },
     /** A purchase can only be bound once. Exclude App deposits and checkouts without a destination mint. */
     tokenReservations(start: number, end: number) {
-      return db
-        .prepare(`SELECT s.deposit_token AS mint, p.purchase_id AS purchase
+      return prepare(`SELECT s.deposit_token AS mint, p.purchase_id AS purchase
         FROM session_purchases p JOIN sessions s ON p.session=s.id
         WHERE s.network=? AND s.kind='public' AND s.deposit_token IS NOT NULL
-          AND p.bound_at>=? AND p.bound_at<?`)
-        .all(network, start, end) as { mint: string; purchase: string }[];
+          AND p.bound_at>=? AND p.bound_at<?`).all(network, start, end) as {
+        mint: string;
+        purchase: string;
+      }[];
     },
     pagePurchases(page: string, start: number): BoundPurchase[] {
       return bound("s.kind='public' AND s.page_id=? AND p.bound_at>=?", page, start);

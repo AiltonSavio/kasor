@@ -24,13 +24,16 @@ export type PnftCard = {
 const _MINT_AT = 33;
 const NAMES_AT = 65;
 
+const textDecoder = new TextDecoder();
+const addressDecoder = getAddressDecoder();
+
 function readPadded(data: Uint8Array, at: number): { value: string; next: number } | undefined {
   if (at + 4 > data.length) return undefined;
   const length = new DataView(data.buffer, data.byteOffset, data.byteLength).getUint32(at, true);
   const end = at + 4 + length;
   if (end > data.length) return undefined;
   // Token Metadata stores names and URIs padded with zero bytes to a fixed length.
-  const text = new TextDecoder().decode(data.subarray(at + 4, end)).replace(/\0+$/, "");
+  const text = textDecoder.decode(data.subarray(at + 4, end)).replace(/\0+$/, "");
   return { value: text, next: end };
 }
 
@@ -72,10 +75,9 @@ export type TokenHolding = { mint: Address; owner: Address; amount: bigint };
 
 export function readTokenHolding(data: Uint8Array): TokenHolding | undefined {
   if (data.length < 72) return undefined;
-  const decoder = getAddressDecoder();
   return {
-    mint: decoder.decode(data.subarray(0, 32)),
-    owner: decoder.decode(data.subarray(32, 64)),
+    mint: addressDecoder.decode(data.subarray(0, 32)),
+    owner: addressDecoder.decode(data.subarray(32, 64)),
     amount: new DataView(data.buffer, data.byteOffset, data.byteLength).getBigUint64(64, true),
   };
 }

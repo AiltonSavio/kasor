@@ -588,14 +588,6 @@ async function attest(
     seat = checked;
   }
 
-  const window = await deps.cc.buybackWindow(card);
-  if (window.kind === "busy")
-    return unavailable("collector-crypt-busy", "the Collector Crypt request queue is full");
-  if (window.kind === "unreachable") return unavailable("collector-crypt-unreachable", window.detail);
-  if (window.kind === "no-buyback")
-    return refuse("no-buyback", "Collector Crypt offers no buyback for this Card.");
-  const windowEnd = window.windowEnd;
-
   const minLifetime = deps.quoteMinLifetimeSecs ?? BigInt(QUOTE_MIN_LIFETIME_SECS);
   if (BigInt(quote.expiresAt) - now < minLifetime) {
     return refuse(
@@ -637,10 +629,23 @@ async function attest(
     );
   }
 
-  if (deps.allowance !== "off") {
-    const refusal = await checkAllowance(deps, { policy: config.ccPolicy, quote });
-    if (refusal) return refusal;
-  }
+  const [window, allowanceRefusal, poolResult] = await Promise.all([
+    deps.cc.buybackWindow(card),
+    deps.allowance !== "off"
+      ? checkAllowance(deps, { policy: config.ccPolicy, quote })
+      : Promise.resolve(null),
+    readPoolFunds(deps.chain, config).then(
+      (funds) => ({ ok: true as const, funds }),
+      (error: unknown) => ({ ok: false as const, error }),
+    ),
+  ]);
+  if (window.kind === "busy")
+    return unavailable("collector-crypt-busy", "the Collector Crypt request queue is full");
+  if (window.kind === "unreachable") return unavailable("collector-crypt-unreachable", window.detail);
+  if (window.kind === "no-buyback")
+    return refuse("no-buyback", "Collector Crypt offers no buyback for this Card.");
+  const windowEnd = window.windowEnd;
+  if (allowanceRefusal) return allowanceRefusal;
 
   const price = BigInt(quote.price);
   const plan = planDraw({
@@ -652,12 +657,8 @@ async function attest(
   });
   const refused = (r: Refusal) => refuse(r.reason, r.message);
   if (!plan.ok && !SIZE_AND_FEE.has(plan.error)) return refused(drawRefusal(plan));
-  let poolFunds: bigint | undefined;
-  try {
-    poolFunds = await readPoolFunds(deps.chain, config);
-  } catch (error) {
-    return chainUnreachable(error);
-  }
+  if (!poolResult.ok) return chainUnreachable(poolResult.error);
+  const poolFunds = poolResult.funds;
   if (!plan.ok && plan.error !== "FeeAboveMax") return refused(drawRefusal(plan));
   const short = poolRefusal(principal, poolFunds);
   if (short) return refused(short);

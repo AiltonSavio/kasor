@@ -9,6 +9,7 @@ import { address } from "@solana/kit";
 import { rpc } from "../lib/chain";
 import { CORE_PROGRAM, NETWORK, type Network } from "../lib/config";
 import { type CoreVerdict, coreVerdict, type PullCounts, type TierShare } from "../lib/coreShare";
+import { inGroups } from "../lib/inGroups";
 import { TIER_KEYS, type TierKey } from "../lib/packs";
 import { chainReaders, chunk, METADATA_BATCH, readLegacyCard, readPnftCard } from "../lib/pnftCards";
 import { sharedWindow, type WindowOptions } from "./rateLimit";
@@ -275,39 +276,55 @@ export function batchesOf(addresses: string[], size = 100): string[][] {
 
 export type PnftSupported = (mints: string[]) => Promise<Set<string>>;
 
-export const pnftSupportedOnChain: PnftSupported = async (mints) => {
-  const found = new Set<string>();
-  for (const batch of chunk(mints, METADATA_BATCH)) {
-    const metadata = await chainReaders.readMetadata(batch.map((m) => address(m)));
-    metadata.forEach((data, i) => {
-      const card = data ? readPnftCard(data) : undefined;
-      if (card?.borrowable && card.mint === batch[i]) found.add(card.mint);
-    });
-  }
-  return found;
-};
+/** Batched RPC reads in flight at once, so a big pack does not trip the provider's rate limit. */
+const RPC_AT_ONCE = 4;
 
-export const legacySupportedOnChain: PnftSupported = async (mints) => {
-  const found = new Set<string>();
-  for (const batch of chunk(mints, METADATA_BATCH)) {
-    const metadata = await chainReaders.readMetadata(batch.map((m) => address(m)));
+async function tokenStandardsOnChain(
+  mints: string[],
+  readPnft: boolean,
+  readLegacy: boolean,
+): Promise<{ pnfts: Set<string>; legacies: Set<string> }> {
+  const pnfts = new Set<string>();
+  const legacies = new Set<string>();
+  if (mints.length === 0 || (!readPnft && !readLegacy)) return { pnfts, legacies };
+  const results = await inGroups(chunk(mints, METADATA_BATCH), RPC_AT_ONCE, async (batch) => ({
+    batch,
+    metadata: await chainReaders.readMetadata(batch.map((m) => address(m))),
+  }));
+  for (const { batch, metadata } of results) {
     metadata.forEach((data, i) => {
-      const card = data ? readLegacyCard(data) : undefined;
-      if (card && card.mint === batch[i]) found.add(card.mint);
+      if (!data) return;
+      if (readPnft) {
+        const card = readPnftCard(data);
+        if (card?.borrowable && card.mint === batch[i]) pnfts.add(card.mint);
+      }
+      if (readLegacy) {
+        const card = readLegacyCard(data);
+        if (card && card.mint === batch[i]) legacies.add(card.mint);
+      }
     });
   }
-  return found;
-};
+  return { pnfts, legacies };
+}
+
+export const pnftSupportedOnChain: PnftSupported = async (mints) =>
+  (await tokenStandardsOnChain(mints, true, false)).pnfts;
+
+export const legacySupportedOnChain: PnftSupported = async (mints) =>
+  (await tokenStandardsOnChain(mints, false, true)).legacies;
 
 export const ownersOnChain: OwnersOf = async (addresses) => {
   const out = new Map<string, string | undefined>();
-  for (const batch of batchesOf(addresses)) {
+  const results = await inGroups(batchesOf(addresses), RPC_AT_ONCE, async (batch) => {
     const { value } = await rpc
       .getMultipleAccounts(
         batch.map((a) => address(a)),
         { encoding: "base64", dataSlice: { offset: 0, length: 0 } },
       )
       .send();
+    return { batch, value };
+  });
+  for (const { batch, value } of results) {
     for (const [j, a] of batch.entries()) out.set(a, value[j]?.owner);
   }
   return out;
@@ -402,12 +419,18 @@ async function evaluate(pack: CorePack, deps: VerdictDeps): Promise<CoreVerdict 
     const all = found.flatMap((s) => s.addresses);
     owners = await (deps.owners ?? ownersOnChain)(all);
     const mints = [...new Set(all)].filter((a) => owners.get(a) === TOKEN_PROGRAM_ADDRESS);
-    pnfts =
-      !pnftOn || mints.length === 0 ? new Set() : await (deps.pnftSupported ?? pnftSupportedOnChain)(mints);
-    legacies =
-      !legacyOn || mints.length === 0
-        ? new Set()
-        : await (deps.legacySupported ?? legacySupportedOnChain)(mints);
+    if (pnftOn && legacyOn && !deps.pnftSupported && !deps.legacySupported) {
+      ({ pnfts, legacies } = await tokenStandardsOnChain(mints, true, true));
+    } else {
+      [pnfts, legacies] = await Promise.all([
+        !pnftOn || mints.length === 0
+          ? new Set<string>()
+          : (deps.pnftSupported ?? pnftSupportedOnChain)(mints),
+        !legacyOn || mints.length === 0
+          ? new Set<string>()
+          : (deps.legacySupported ?? legacySupportedOnChain)(mints),
+      ]);
+    }
   } catch {
     return undefined;
   }

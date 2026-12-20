@@ -1,3 +1,4 @@
+import { inGroups } from "@/lib/inGroups";
 import { TOKEN_LOGO_HOSTS } from "@/lib/rip3d/cardImage";
 import type { Market, Safety } from "@/lib/tokenVerdict";
 import { definiteCache } from "./definiteCache";
@@ -283,8 +284,9 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
       return hit && now() - hit.at < MARKET_TTL_MS ? hit : undefined;
     };
     const missing = [...new Set(mints)].filter((m) => !fresh(m));
-    for (let i = 0; i < missing.length; i += MULTI_MAX) {
-      const chunk = missing.slice(i, i + MULTI_MAX);
+    const chunks: string[][] = [];
+    for (let i = 0; i < missing.length; i += MULTI_MAX) chunks.push(missing.slice(i, i + MULTI_MAX));
+    const readChunk = async (chunk: string[]) => {
       const at = now();
       const { body, found: ok } = await ask(
         `/onchain/networks/solana/tokens/multi/${chunk.join(",")}?include=top_pools`,
@@ -308,7 +310,8 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
       if (markets.size >= MARKETS_PRUNE_AT)
         for (const [m, hit] of markets) if (at - hit.at >= MARKET_TTL_MS) markets.delete(m);
       for (const m of chunk) markets.set(m, { at, market: undefined, ...found.get(m) });
-    }
+    };
+    await inGroups(chunks, 4, readChunk);
     const out = new Map<string, Market>();
     for (const m of mints) {
       const market = fresh(m)?.market;

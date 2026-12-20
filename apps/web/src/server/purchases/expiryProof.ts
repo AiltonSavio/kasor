@@ -98,13 +98,19 @@ export async function findOrigin(
   hintSlot: number,
   lookups = ORIGIN_LOOKUPS,
 ): Promise<number | undefined> {
-  let resumeAt: number | undefined;
-  for (;;) {
-    const result = await searchOrigin(rpc, blockhash, hintSlot, { resumeAt, lookups });
-    if ("found" in result) return result.found;
-    if ("exhausted" in result) return undefined;
-    resumeAt = result.resumeAt - 1;
+  const top = hintSlot + 2;
+  const floor = Math.max(top - lookups + 1, 1);
+  for (let slot = top; slot >= floor; slot -= FETCH_AT_ONCE) {
+    const batch: number[] = [];
+    for (let i = 0; i < FETCH_AT_ONCE && slot - i >= floor; i++) batch.push(slot - i);
+    const reads = await Promise.all(
+      batch.map((s) => rpc.block(s, false, "confirmed").catch(() => undefined)),
+    );
+    for (const [i, block] of reads.entries()) {
+      if (block?.blockhash === blockhash) return batch[i];
+    }
   }
+  return undefined;
 }
 
 async function proveOrphan(

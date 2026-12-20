@@ -53,7 +53,7 @@ export function openCommunity(deps: Deps) {
   const { now, network } = deps;
   const proof = walletProof(deps);
   const checkout = pageCheckout(deps);
-  const { db } = openRecordFile({
+  const { db, prepare } = openRecordFile({
     file: deps.file,
     network,
     name: "creator page",
@@ -74,11 +74,9 @@ export function openCommunity(deps: Deps) {
   });
 
   const delegations = (mint: string): Delegation[] =>
-    db
-      .prepare(
-        "SELECT mint,vault,multisig,vault_index AS 'index',delegate,slot FROM delegations WHERE network=? AND mint=?",
-      )
-      .all(network, mint) as Delegation[];
+    prepare(
+      "SELECT mint,vault,multisig,vault_index AS 'index',delegate,slot FROM delegations WHERE network=? AND mint=?",
+    ).all(network, mint) as Delegation[];
   /** Keeps the newest delegation per (mint, vault); an older one, or another wallet in the same slot, is refused. */
   function storeDelegation(d: Delegation, signature: string): Omit<AccessRefusal, "vault"> | undefined {
     const held = db
@@ -106,7 +104,7 @@ export function openCommunity(deps: Deps) {
   const access = (wallet: string, mint: string, entry = false) =>
     tokenAccess(network, deps.rpc, wallet, mint, { entry, delegations });
   const find = (id: string) =>
-    db.prepare("SELECT * FROM pages WHERE id=? AND network=?").get(id, network) as Page | undefined;
+    prepare("SELECT * FROM pages WHERE id=? AND network=?").get(id, network) as Page | undefined;
   const disabled = (page: Pick<Page, "id" | "owner" | "mint">) =>
     deps.blocked?.().some((x) => x === page.id || x === page.owner || x === page.mint);
   function livePage(row: Page | undefined): Published | undefined {
@@ -120,11 +118,9 @@ export function openCommunity(deps: Deps) {
   }
   // Independent publications remain historical records until explicitly republished.
   function current(mint: string, includeDisabled = false) {
-    const rows = db
-      .prepare(
-        "SELECT id FROM pages WHERE network=? AND mint=? AND live IS NOT NULL AND json_extract(live,'$.canonical')=1",
-      )
-      .all(network, mint);
+    const rows = prepare(
+      "SELECT id FROM pages WHERE network=? AND mint=? AND live IS NOT NULL AND json_extract(live,'$.canonical')=1",
+    ).all(network, mint);
     for (const row of rows) {
       const page = includeDisabled ? livePage(find(String(row.id))) : published(String(row.id));
       if (page) return page;
@@ -139,15 +135,22 @@ export function openCommunity(deps: Deps) {
       deps.delivered,
       (source) =>
         Number(
-          db.prepare("SELECT sum(n) AS count FROM visits WHERE page=? AND source=?").get(row.id, source)
+          prepare("SELECT sum(n) AS count FROM visits WHERE page=? AND source=?").get(row.id, source)
             ?.count ?? 0,
         ),
     )[0];
-  /** When the page went live: an edit republished keeps it. A page published before it was kept has none. */
-  const claimedAt = (row: Page): number | undefined => {
-    const at = row.live ? JSON.parse(row.live).publishedAt : undefined;
-    return typeof at === "number" ? at : undefined;
+  /** True when `id` has a canonical, non-disabled live page — without loading its inline image blobs. */
+  const isPublished = (id: string): boolean => {
+    const row = prepare(
+      "SELECT owner, mint, json_extract(live,'$.canonical') AS canonical FROM pages WHERE id=? AND network=? AND live IS NOT NULL",
+    ).get(id, network) as { owner: string; mint: string; canonical: number | null } | undefined;
+    return !!row && row.canonical === 1 && !disabled({ id, owner: row.owner, mint: row.mint });
   };
+  /** When the page went live: an edit republished keeps it. A page published before it was kept has none. */
+  const claimedAtFrom = (publishedAt: unknown): number | undefined =>
+    typeof publishedAt === "number" ? publishedAt : undefined;
+  const claimedAt = (row: Page): number | undefined =>
+    row.live ? claimedAtFrom(JSON.parse(row.live).publishedAt) : undefined;
   /** Delivered Packs, volume and Packs this week of `reserved`: public figures, so never the Owner share. */
   const figures = (reserved: BoundPurchase[]) => {
     const since = (start: number) =>
@@ -161,13 +164,15 @@ export function openCommunity(deps: Deps) {
    * other token a Pack was delivered for, with its Packs and volume and no owner.
    */
   const claimed = () => {
-    const pages = (
+    const rows = (
       db
-        .prepare("SELECT * FROM pages WHERE network=? AND live IS NOT NULL ORDER BY rowid")
-        .all(network) as Page[]
-    ).filter((row) => livePage(row) && !disabled(row));
-    const tokens: ClaimedPage[] = pages.map((row) => {
-      const at = claimedAt(row);
+        .prepare(
+          "SELECT id, owner, mint, json_extract(live,'$.publishedAt') AS published_at FROM pages WHERE network=? AND live IS NOT NULL AND json_extract(live,'$.canonical')=1 ORDER BY rowid",
+        )
+        .all(network) as { id: string; owner: string; mint: string; published_at: unknown }[]
+    ).filter((row) => !disabled(row));
+    const tokens: ClaimedPage[] = rows.map((row) => {
+      const at = claimedAtFrom(row.published_at);
       return {
         mint: row.mint,
         claimed: true,
@@ -250,12 +255,18 @@ export function openCommunity(deps: Deps) {
       const alias = url.searchParams.get("resolve");
       if (alias !== null) {
         if (url.searchParams.size !== 1 || !/^[a-f0-9]{32}$/.test(alias)) return invalid();
-        const row = find(alias);
+        const row = db
+          .prepare(
+            "SELECT owner, mint, live IS NOT NULL AS has_live, json_extract(draft,'$.linked') AS linked FROM pages WHERE id=? AND network=?",
+          )
+          .get(alias, network) as
+          | { owner: string; mint: string; has_live: number; linked: number | null }
+          | undefined;
         // Before resets retained the alias, only a visit or reservation can distinguish a retired page from a private draft.
         return row &&
-          !disabled(row) &&
-          (row.live ||
-            JSON.parse(row.draft).linked === true ||
+          !disabled({ id: alias, owner: row.owner, mint: row.mint }) &&
+          (row.has_live === 1 ||
+            row.linked === 1 ||
             db.prepare("SELECT 1 FROM visits WHERE page=? LIMIT 1").get(alias) ||
             checkout.pagePurchases(alias, 0).length)
           ? reply({ mint: row.mint })
@@ -299,7 +310,7 @@ export function openCommunity(deps: Deps) {
       }
       const body = JSON.parse(Buffer.concat(parts).toString());
       if (typeof body.visit === "string" && (body.source === "button" || body.source === "page")) {
-        if (!published(body.visit)) return invalid();
+        if (!isPublished(body.visit)) return invalid();
         db.prepare("INSERT INTO visits VALUES(?,?,?,1) ON CONFLICT(page,day,source) DO UPDATE SET n=n+1").run(
           body.visit,
           new Date(now()).toISOString().slice(0, 10),
@@ -561,12 +572,29 @@ export function openCommunity(deps: Deps) {
     });
   /** Every page of this network, for the operator: a page switched off is listed as it stands, not as live. */
   const pages = () =>
-    (db.prepare("SELECT * FROM pages WHERE network=? ORDER BY rowid DESC").all(network) as Page[]).map(
-      (row) => {
-        const draft = (livePage(row)?.draft ?? JSON.parse(row.draft)) as Draft;
-        return { id: row.id, owner: row.owner, mint: row.mint, title: draft.title, live: !!livePage(row) };
-      },
-    );
+    (
+      db
+        .prepare(
+          "SELECT id, owner, mint, json_extract(live,'$.canonical') AS canonical, json_extract(live,'$.draft.title') AS live_title, json_extract(draft,'$.title') AS draft_title FROM pages WHERE network=? ORDER BY rowid DESC",
+        )
+        .all(network) as {
+        id: string;
+        owner: string;
+        mint: string;
+        canonical: number | null;
+        live_title: string | null;
+        draft_title: string | null;
+      }[]
+    ).map((row) => {
+      const live = row.canonical === 1;
+      return {
+        id: row.id,
+        owner: row.owner,
+        mint: row.mint,
+        title: String((live ? row.live_title : row.draft_title) ?? ""),
+        live,
+      };
+    });
   return {
     handle,
     published,
