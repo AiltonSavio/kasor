@@ -3,7 +3,8 @@
 # target/idl/kasor.json. That is every file under programs/ except the programs' tests (no build reads them), the
 # workspace's Cargo.toml, Cargo.lock and Anchor.toml, any rust-toolchain file or .cargo config, build.sh itself (the
 # recipe and its platform-tools version), and the versions of cargo-build-sbf, the Anchor CLI and the rustc that builds
-# the IDL. Two checkouts with the same key build the same bytes. It fails when one of those tools is missing.
+# the IDL (the Anchor CLI takes a nightly toolchain when one is installed). Two checkouts with the same key build the
+# same bytes. It fails when one of those tools is missing.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/share/solana/install/active_release/bin:$HOME/.cargo/bin:$PATH"
@@ -17,4 +18,5 @@ export PATH="$HOME/.local/share/solana/install/active_release/bin:$HOME/.cargo/b
   cargo build-sbf --version
   anchor --version
   rustc --version
+  if grep -q '^nightly' <<<"$(rustup toolchain list 2>/dev/null)"; then rustc +nightly --version; fi
 } | sha256sum | cut -d' ' -f1

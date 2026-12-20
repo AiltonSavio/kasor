@@ -34,7 +34,8 @@ out=""
 while [ $# -gt 0 ]; do [ "$1" = --out ] && out=$2; shift; done
 echo '{"idl": true}' > "$out"
 """,
-    "rustc": 'echo "rustc 1.97.1 (stub)"\n',
+    "rustc": 'if [ "${1:-}" = +nightly ]; then echo "rustc ${NIGHTLY:-1.99.0-nightly}"; else echo "rustc 1.97.1 (stub)"; fi\n',
+    "rustup": 'echo "1.97.1-x86_64-unknown-linux-gnu (default)"\n[ -n "${HAS_NIGHTLY:-}" ] && echo "nightly-x86_64-unknown-linux-gnu"\nexit 0\n',
     "pnpm": 'echo "pnpm $*" >> "$STUB_LOG"\n',
     "readelf": 'echo "  Flags:                             0x3"\n',
 }
@@ -117,6 +118,9 @@ class Reuse(BuildCase):
             lambda: self.write("scripts/build.sh", (self.repo / "scripts/build.sh").read_text() + "\n"),
             lambda: self.env.update(SBF_VERSION="4.4.2"),
             lambda: self.env.update(ANCHOR_STUB_VERSION="0.32.0"),
+            # The Anchor CLI builds the IDL with a nightly toolchain when one is installed.
+            lambda: self.env.update(HAS_NIGHTLY="1"),
+            lambda: self.env.update(NIGHTLY="1.99.0-nightly (later)"),
         ]
         self.run_script("build.sh", KASOR_REUSE_BUILD="1")
         for change in changes:
