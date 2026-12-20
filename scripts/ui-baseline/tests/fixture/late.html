@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Late</title>
+<style>body { margin: 0; font: 16px/1.5 sans-serif; } main { padding: 16px; } .wide { width: 700px; height: 20px; }</style>
+</head>
+<body>
+<main><h1>Hub</h1><div id="root"></div></main>
+<script>
+  // A screen that draws in stages, like an app that mounts, then loads its data, then its panels.
+  const root = document.getElementById("root");
+  const add = (html) => root.insertAdjacentHTML("beforeend", html);
+  setTimeout(() => add("<p>Loading</p>"), 900);
+  setTimeout(() => add("<p>Profile</p>"), 1800);
+  setTimeout(() => add('<div class="wide"></div>'), 2700);
+</script>
+</body>
+</html>

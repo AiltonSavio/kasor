@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>A screen that breaks no rule</title>
+<style>
+  body { margin: 0; font: 16px/1.5 sans-serif; color: #111; background: #fff; }
+  main { padding: 16px 16px 96px; }
+  .card { border: 1px solid #555; padding: 12px; }
+  button { min-width: 48px; min-height: 48px; font: inherit; color: #fff; background: #114; border: 0; }
+  .tall { height: 900px; }
+  .info { position: relative; width: 24px; height: 24px; min-width: 0; min-height: 0; padding: 0; border-radius: 12px; }
+  .info::after { content: ""; position: absolute; inset: -10px; }
+  summary { padding: 12px 0; }
+  .field label { display: block; font-size: 12px; line-height: 15px; }
+  .field input { display: block; box-sizing: border-box; width: 100%; height: 44px; font: inherit; }
+  .stack { position: relative; height: 48px; }
+  .stack .under { position: absolute; left: 0; top: 12px; margin: 0; }
+  .stack .over { position: absolute; inset: 0; background: #114; color: #fff; }
+  .stack .over span { position: absolute; left: 0; top: 12px; }
+  .crop { width: 108px; height: 108px; overflow: hidden; background: #f4e4bc; }
+  .crop div { width: 172px; height: 173px; margin: -20px 0 0 -32px; background: #963; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; height: 64px; background: #eee; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Match result</h1>
+  <div class="card"><p>You won 12 Gemas.</p></div>
+  <p><button type="button" class="info" aria-label="More about the prize">i</button></p>
+  <details><summary>How do I redeem?</summary><p>From your Vault, at any time.</p></details>
+  <details><summary>Is my deposit ever charged?</summary><p>No. Only the yield pays for play.</p></details>
+  <div class="field"><label for="code">Invite code</label><input id="code" type="text"></div>
+  <div class="stack"><p class="under">12.7K</p><div class="over"><span>PRACTICE</span></div></div>
+  <div class="crop"><div></div></div>
+  <div class="tall"></div>
+  <p>The prize is in your Vault.</p>
+</main>
+<div class="bar"><button type="button">Claim</button></div>
+</body>
+</html>
