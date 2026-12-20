@@ -153,7 +153,7 @@ shares the Pack catalogue across tokens. The public edge cache holds JSON only.
   and without the largest tokens), so a visitor costs CoinGecko nothing. The figures come from the origin's
   `GET /api/checkout/pages?claimed=1`, counted from delivered Packs only, kept there half a minute: a Claimed token's are
   the totals its owner reads for their own page; an unpublished or switched-off page is left out. The home shows the
-  first six as tiles under its search (`TokenTiles`); the Tokens page (`/tokens`, a tab after Packs) shows them all in a
+  first six as tiles under its search (`TokenTiles`); the Tokens page (`/tokens`, a tab after Home) shows them all in a
   table, twelve a page (`TokensTable`, `?sort=` and `?page=`). Each order is Packs this week, newest claim or volume
   (`claimedOrder`); ties go to a Claimed token, then to the larger market cap.
 

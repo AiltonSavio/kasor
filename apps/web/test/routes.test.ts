@@ -24,13 +24,13 @@ describe("the app's addresses", () => {
     expect(parseRoute("/packs/pokemon_25/split/more")).toEqual({ name: "unknown" });
   });
 
-  it("gives a token's Packs a screen named by its full mint, under the Packs tab, so a copied link opens the same token", () => {
+  it("gives a token's Packs a screen named by its full mint, under the Tokens tab, so a copied link opens the same token", () => {
     const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
     expect(mintPath(mint)).toBe(`/tokens/${mint}`);
     expect(parseRoute(`${mintPath(mint)}?q=x`)).toEqual({ name: "token-page", mint });
     expect(parseRoute(`/?token=${mint}&pack=abc`)).toEqual({ name: "token-page", mint });
     expect(parseRoute(TOKENS)).toEqual({ name: "tokens" });
-    expect(tabOf(mintPath(mint))).toBe("packs");
+    expect(tabOf(mintPath(mint))).toBe("tokens");
     expect(tabOf(TOKENS)).toBe("tokens");
   });
 
@@ -38,7 +38,7 @@ describe("the app's addresses", () => {
     const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
     const old = `/tokens/${mint}/buy/onepiece_25`;
     expect(parseRoute(`${old}?session=abc`)).toEqual({ name: "token-buy", mint, code: "onepiece_25" });
-    expect(tabOf(old)).toBe("packs");
+    expect(tabOf(old)).toBe("tokens");
   });
 
   it("maps shared Pack links to home and Card links to the Card", () => {
