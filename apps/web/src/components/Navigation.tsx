@@ -16,13 +16,17 @@ function NavLink({ item, className, children }: { item: NavItem; className: stri
   const path = useScreenPath();
   const connected = wallet !== undefined;
   useEffect(() => {
-    if (connected && item.needsWallet && navState.takeWanted(item.href, path)) router?.push(item.href);
-  }, [connected, item.needsWallet, item.href, path, router]);
+    if (!item.needsWallet) return;
+    if (connected) {
+      if (navState.takeWanted(item.href, path)) router?.push(item.href);
+    } else if (!restoring && navState.takeRestoreFailed(item.href, path)) openConnect();
+  }, [connected, restoring, item.needsWallet, item.href, path, router, openConnect]);
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
-    const tap = tapOn(item, { connected: connected || restoring });
+    const tap = tapOn(item, { connected, restoring });
     if (tap === "go" || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     if (tap === "top") return scrollToTop();
+    if (tap === "wait") return navState.wantAfterRestore(item.href, path);
     navState.wantAfterConnect(item.href, path);
     openConnect();
   };

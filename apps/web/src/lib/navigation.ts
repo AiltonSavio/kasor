@@ -77,12 +77,12 @@ export function navItems(path: string): NavItem[] {
   }));
 }
 
-/** `connected` is false only once it is known that no wallet is connected: a wallet still being restored counts. */
+/** "wait": a wallet's own screen tapped while the remembered wallet is still being restored; its end decides go or connect. */
 export function tapOn(
   item: NavItem,
-  { connected = true }: { connected?: boolean } = {},
-): "top" | "go" | "connect" {
-  if (item.needsWallet && !connected) return "connect";
+  { connected = true, restoring = false }: { connected?: boolean; restoring?: boolean } = {},
+): "top" | "go" | "connect" | "wait" {
+  if (item.needsWallet && !connected) return restoring ? "wait" : "connect";
   return item.current === "page" ? "top" : "go";
 }
 
@@ -92,7 +92,7 @@ export type Flow = (typeof FULL_SCREEN_FLOWS)[number];
 export function createNavState() {
   const flows = new Set<symbol>();
   let standIn: { path: string; network: Network | undefined } | undefined;
-  let wanted: { href: string; from: string } | undefined;
+  let wanted: { href: string; from: string; restoring?: true } | undefined;
   const listeners = new Set<() => void>();
   const changed = () => {
     for (const fn of listeners) fn();
@@ -120,6 +120,23 @@ export function createNavState() {
     /** A tap that asked for a wallet first: where it was going, and the screen it was tapped on. */
     wantAfterConnect(href: string, from: string): void {
       wanted = { href, from };
+    },
+    /** A tap that waits for the remembered wallet's restore: it goes on if the wallet comes back, else asks for one. */
+    wantAfterRestore(href: string, from: string): void {
+      wanted = { href, from, restoring: true };
+    },
+    /**
+     * Once a restore ends with no wallet: true, one time, for a tap that waited on it while she is still on that screen.
+     * The tap then waits for a connect like any other.
+     */
+    takeRestoreFailed(href: string, at: string): boolean {
+      if (wanted?.href !== href || !wanted.restoring) return false;
+      if (wanted.from !== at) {
+        wanted = undefined;
+        return false;
+      }
+      wanted = { href, from: at };
+      return true;
     },
     /** Once a wallet is connected: true, one time, for the tap's own destination while she is still on that screen. */
     takeWanted(href: string, at: string): boolean {
