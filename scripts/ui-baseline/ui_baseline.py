@@ -35,7 +35,8 @@ for pages that draw or deal something at random. "ports" are other laptop server
 Screenshots are always taken inside one pinned container image, IMAGE below (Playwright's toHaveScreenshot), so a page
 gives the same pixels wherever it runs: text is drawn by the image's fonts and font settings, not the machine's. A
 person's run goes over ssh to the machine UI_BASELINE_HOST names, which pulls the image once and runs it in a bwrap
-sandbox, without root; laptop servers reach it through an SSH tunnel on the same port. CI's job runs in the same image
+sandbox, without root; laptop servers reach it through an SSH tunnel on the same port. On that machine itself,
+UI_BASELINE_HOST=local does the same with no ssh. CI's job runs in the same image
 and passes --here. A screen
 with no approved PNG gets one written and counts as a failure until that run is repeated. A screenshot that differs is
 taken once more before it is reported, because a dev server compiling a page for the first time can give one wrong frame. Changing IMAGE, or the
@@ -350,7 +351,11 @@ def listening(port):
 # ---------- the render machine ----------
 
 def ssh(command, check=False, **kwargs):
-    run = subprocess.run([*SSH, HOST, command], **kwargs)
+    """Runs a shell command on the render machine, from its home folder: over ssh, or here when HOST is "local"."""
+    if HOST == "local":
+        run = subprocess.run(["bash", "-c", command], cwd=HOME, **kwargs)
+    else:
+        run = subprocess.run([*SSH, HOST, command], **kwargs)
     if run.returncode == 255:
         raise Problem(f"could not reach the render machine over ssh ({HOST})")
     if check and run.returncode:
@@ -432,7 +437,8 @@ def ensure_runner():
 
 
 def open_ports(ports):
-    return ports_to_open(listeners(ports)) if ports else []
+    """The laptop ports to tunnel to the render machine; none when it is this machine."""
+    return ports_to_open(listeners(ports)) if ports and HOST != "local" else []
 
 
 def pack(plan, baseline_dir, names):
@@ -561,7 +567,7 @@ def run_here(plan, baseline_dir, approved, results, update):
 def run_there(plan, baseline_dir, approved, results, update, name, ports):
     """Runs Playwright in the image on the render machine, and brings its run folder back to RESULTS."""
     if not HOST:
-        raise Problem("set UI_BASELINE_HOST to the ssh host that renders the screens, or run in the image with --here")
+        raise Problem("set UI_BASELINE_HOST to the ssh host that renders the screens (local on that machine itself), or run in the image with --here")
     runner = ensure_runner()
     forwards = open_ports(ports)
     run = f"{REMOTE_RUNS}/{name}-{secrets.token_hex(4)}"

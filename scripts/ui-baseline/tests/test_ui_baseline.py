@@ -283,6 +283,21 @@ class Ssh(unittest.TestCase):
         self.assertIn("exit 2", str(caught.exception))
 
 
+class LocalRenderMachine(unittest.TestCase):
+    """UI_BASELINE_HOST=local: a session on the render machine itself runs the image there, with no ssh."""
+
+    def test_runs_the_command_here_without_ssh(self):
+        with mock.patch.object(ub.subprocess, "run", return_value=ub.subprocess.CompletedProcess([], 0)) as run, \
+                mock.patch.object(ub, "HOST", "local"):
+            ub.ssh("test -f x")
+        self.assertEqual(run.call_args.args[0], ["bash", "-c", "test -f x"])
+        self.assertEqual(run.call_args.kwargs["cwd"], ub.HOME)
+
+    def test_needs_no_tunnel_to_its_own_servers(self):
+        with mock.patch.object(ub, "HOST", "local"), mock.patch.object(ub, "listeners", side_effect=AssertionError("probed")):
+            self.assertEqual(ub.open_ports([3111]), [])
+
+
 class EmptyShard(unittest.TestCase):
     def test_a_shard_with_no_screens_passes_and_leaves_an_empty_rules_folder(self):
         folder = tempfile.mkdtemp()
