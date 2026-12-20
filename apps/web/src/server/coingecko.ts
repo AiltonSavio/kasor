@@ -389,12 +389,14 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
           per_page: String(LARGEST_COUNT),
           page: "1",
         });
-        const { body } = await ask(`/coins/markets?${q}`);
-        const mints = await solanaMints.get("all", async () => {
-          const list = await ask("/coins/list?include_platform=true");
-          if (!Array.isArray(list.body)) throw new CoinGeckoUnavailable();
-          return parseSolanaMints(list.body);
-        });
+        const [{ body }, mints] = await Promise.all([
+          ask(`/coins/markets?${q}`),
+          solanaMints.get("all", async () => {
+            const list = await ask("/coins/list?include_platform=true");
+            if (!Array.isArray(list.body)) throw new CoinGeckoUnavailable();
+            return parseSolanaMints(list.body);
+          }),
+        ]);
         return parseLargest(body, mints);
       });
     },

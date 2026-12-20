@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
-import { type GuideOffers, ONLY_RIP } from "@/lib/guideChoices";
+import { type GuideOffers, ONLY_RIP } from "@/lib/guideOffers";
 
 const OffersContext = createContext<{
   offers: GuideOffers;

@@ -14,23 +14,15 @@ import { DECLARED_LIMITS, type LoanTerms } from "./borrow";
 import { EMAIL_ON } from "./emailOn";
 import { formatUsdc } from "./money";
 import { type Offered, offeredOn } from "./siteOffers";
+import { termsAvailable } from "./termsAvailable";
 import { PHYSICAL_CARD_GUIDE } from "./vaultPartner";
+
+export { termsAvailable };
 
 /** The fee inside every Pack's price, and the worked example the Terms give for it. */
 const FEE_PCT = PACK_FEE_BPS / 100;
 const EXAMPLE_PRICE = 25_000_000n;
 const EXAMPLE_FEE = feeOf(EXAMPLE_PRICE, PACK_FEE_BPS).packFee;
-
-const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-export function termsAvailable(input: {
-  network: "devnet" | "mainnet";
-  operatorEmail: string;
-  approved: boolean;
-}): boolean {
-  if (input.network !== "mainnet") return true;
-  return EMAIL_SHAPE.test(input.operatorEmail.trim()) && input.approved;
-}
 
 export function mainnetTerms(
   n: TermsNames,

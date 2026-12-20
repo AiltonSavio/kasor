@@ -1,16 +1,15 @@
+import { type GuideOffers, ONLY_RIP } from "./guideOffers";
 import type { StoryId } from "./guideState";
 import { tornPackArt } from "./guideSteps";
 import { storySteps } from "./guideStories";
 import type { Hidden } from "./hidden";
 import { borrowUseWords } from "./offers";
 import { SAMPLE_CARD } from "./sampleCard";
-import { actionsOff, type CreatorActions } from "./tokenPack/community";
+
+export type { GuideOffers };
+export { ONLY_RIP };
 
 export type GuideChoice = { story: StoryId; title: string; line: string; art: string[] };
-
-/** What the page on screen offers beside Rip, in a creator's own switches; with none said, it offers only Rip. */
-export type GuideOffers = CreatorActions;
-export const ONLY_RIP: GuideOffers = actionsOff;
 
 const SLAB = SAMPLE_CARD.imageUrl;
 

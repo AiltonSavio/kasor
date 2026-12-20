@@ -1,155 +1,26 @@
 "use client";
 
-import { isAddress } from "@solana/kit";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { InPlace } from "@/components/InPlace";
-import { trendingCoinsRead } from "@/lib/data/coinRange";
 import { useMyTokens } from "@/lib/data/myTokens";
-import { packPhotosRead } from "@/lib/data/packPages";
 import { usePackList } from "@/lib/data/packs";
-import {
-  canRetryTokenRead,
-  claimedTokensRead,
-  TokenReadError,
-  useFoundTokens,
-  useTokenPacks,
-} from "@/lib/data/tokenPacks";
+import { canRetryTokenRead, claimedTokensRead, TokenReadError, useTokenPacks } from "@/lib/data/tokenPacks";
 import { HOME, MY_TOKENS, mintPath, tokensPath } from "@/lib/routes";
 import { CLAIMED_SORTS, type ClaimedSort } from "@/lib/tokenPack/claimed";
-import { FINDER_WAIT_MS, seededRandom, slabPacks, slabPhotos } from "@/lib/tokenPack/slabs";
 import type { PackFilter } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
 import { IntentLink } from "../IntentLink";
-import { SiteHeader } from "../SiteHeader";
 import { useViewer } from "../useViewer";
 import { useWallet } from "../WalletContext";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 import { MyTokensView } from "./MyTokensView";
-import { TokenFindView } from "./TokenFindView";
+import { TokenFrame as Frame, tokenErrorMessage as messageOf } from "./TokenFrame";
 import { TokenPackDetails, TokenPacksView } from "./TokenPacksView";
-import { TokensHead, type TokensOrder, TokensTable, TokensTableSkeleton, TokenTiles } from "./TokensView";
+import { TokensHead, type TokensOrder, TokensTable, TokensTableSkeleton } from "./TokensView";
 
-function Frame({
-  back,
-  action,
-  children,
-}: {
-  action?: ReactNode;
-  back?: { href: string; label: string };
-  children: ReactNode;
-}) {
-  return (
-    <div className="page tk-page">
-      <SiteHeader />
-      <div className="pack-page-bar tk-head">
-        {back ? (
-          <IntentLink href={back.href} className="tk-back">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-            </svg>
-            {back.label}
-          </IntentLink>
-        ) : null}
-        {action}
-      </div>
-      <main className="tk-stage">{children}</main>
-    </div>
-  );
-}
-
-const messageOf = (error: unknown) =>
-  error instanceof TokenReadError ? error.message : "This can't be read right now. Try again.";
-
-/** Which of these pictures the browser has drawn-ready, and whether every one has loaded or failed. */
-function useLoadedImages(urls: readonly string[]): { loaded: string[]; settled: boolean } {
-  const [state, setState] = useState<Record<string, boolean>>({});
-  const key = urls.join(" ");
-  useEffect(() => {
-    let live = true;
-    for (const url of key ? key.split(" ") : []) {
-      const image = new Image();
-      const done = (ok: boolean) => () => {
-        if (live) setState((s) => (url in s ? s : { ...s, [url]: ok }));
-      };
-      image.onload = done(true);
-      image.onerror = done(false);
-      image.src = url;
-    }
-    return () => {
-      live = false;
-    };
-  }, [key]);
-  return { loaded: urls.filter((url) => state[url]), settled: urls.every((url) => url in state) };
-}
-
-/**
- * Four photos of real Cards for this visit: a Pack drawn from each of four franchises, then one Card of its first
- * page. `settled` once every photo is ready to draw, or cannot be had.
- */
-function useSlabs(): { slabs: string[]; settled: boolean } {
-  const [seed] = useState(() => Math.random());
-  const list = usePackList();
-  const codes = list.packs ? slabPacks(list.packs, seededRandom(seed)) : [];
-  const reads = useQueries({ queries: codes.map((code) => packPhotosRead(code)) });
-  const read = reads.every((r) => !r.isPending);
-  const photos = read
-    ? slabPhotos(
-        reads.map((r) => r.data ?? []),
-        seededRandom(seed + 0.5),
-      )
-    : [];
-  const images = useLoadedImages(photos);
-  const listSettled = list.packs !== undefined || list.failed;
-  return { slabs: images.loaded, settled: listSettled && read && images.settled };
-}
-
-/** True once `ms` have passed since the screen was drawn. */
-function useWaited(ms: number): boolean {
-  const [waited, setWaited] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setWaited(true), ms);
-    return () => clearTimeout(timer);
-  }, [ms]);
-  return waited;
-}
-
-/** Find a token by name, ticker or mint. The words stay in the address (`?q=`), so a search can be shared too. */
-export function TokenFindScreen() {
-  const router = useRouter();
-  const query = useSearchParams().get("q")?.trim() ?? "";
-  const trending = useQuery(trendingCoinsRead());
-  const found = useFoundTokens(query);
-  const claimed = useQuery(claimedTokensRead());
-  const [order, setOrder] = useState<ClaimedSort>("hot");
-  const art = useSlabs();
-  const waited = useWaited(FINDER_WAIT_MS);
-  // The finder shows itself whole: its trends and its Card photos arrive with its title and search, not after them.
-  const ready = waited || (!trending.isPending && art.settled);
-  return (
-    <Frame>
-      <div className="tk-home" data-ready={ready}>
-        <TokenFindView
-          query={query}
-          trends={trending.data}
-          trendsStale={trending.isRefetchError}
-          slabs={art.slabs}
-          loading={query ? found.isPending : trending.isPending}
-          report={found.data}
-          error={found.isError ? messageOf(found.error) : undefined}
-          onQuery={(words) => {
-            const next = words.trim();
-            if (isAddress(next)) router.push(mintPath(next));
-            else if (next && next === query) void found.refetch();
-            else router.push(next ? `${HOME}?q=${encodeURIComponent(next)}` : HOME);
-          }}
-        />
-        {query ? null : <TokenTiles tokens={claimed.data} sort={order} onSort={setOrder} />}
-      </div>
-    </Frame>
-  );
-}
+export { TokenFindScreen } from "./TokenFindScreen";
 
 const sortOf = (words: string | null): ClaimedSort => CLAIMED_SORTS.find((sort) => sort === words) ?? "hot";
 

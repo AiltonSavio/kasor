@@ -50,6 +50,13 @@ it("redirects at Next too and refuses a second mint on the destination", async (
   ).rejects.toMatchObject({
     digest: expect.stringContaining(`/tokens/${mint}?pack=onepiece_50&ref=ana&tag=a&tag=b;308`),
   });
+  await expect(
+    Home({
+      searchParams: Promise.resolve({ token: "not-a-mint" }),
+    }),
+  ).rejects.toMatchObject({
+    digest: expect.stringContaining("/tokens/not-a-mint;307"),
+  });
   const page = await Token({ ...props, searchParams: Promise.resolve({ token: mint }) });
   expect(page.props.query.token).toEqual([mint, mint]);
 });

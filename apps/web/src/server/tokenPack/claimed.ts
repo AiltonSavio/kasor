@@ -127,7 +127,7 @@ export function createClaimedTokens(deps: {
     async handle(_request: Request): Promise<Response> {
       try {
         const { list, seconds } = await kept.get("all", read);
-        return publicJson(list, seconds);
+        return publicJson(list, seconds, (deps.now ?? Date.now)() + Math.floor(seconds * 500));
       } catch {
         return Response.json(
           { error: "The list of tokens is away for a moment. Try again shortly." },

@@ -1,16 +1,21 @@
 "use client";
 
+import { lazy, Suspense } from "react";
 import { PRODUCT_LINE, PRODUCT_NAME } from "@/lib/brand";
 import { FOOTER_INDEPENDENT, type FooterItem, footerGroups, X_URL } from "@/lib/footer";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
-import { termsAvailable } from "@/lib/termsText";
-import { DevnetStrip } from "./DevnetStrip";
+import { termsAvailable } from "@/lib/termsAvailable";
 import { useGuide } from "./GuideProvider";
 import { IntentLink } from "./IntentLink";
 import { Seal } from "./Seal";
 import { CoinGeckoWords } from "./tokens/CoinGeckoLink";
 import { useHidden } from "./useHidden";
 import { useShownNetwork } from "./useNav";
+
+const DevnetStrip =
+  process.env.NEXT_PUBLIC_NETWORK === "mainnet"
+    ? () => null
+    : lazy(() => import("./DevnetStrip").then((m) => ({ default: m.DevnetStrip })));
 
 export function SiteFooter() {
   const network = useShownNetwork();
@@ -39,7 +44,11 @@ export function SiteFooter() {
               </li>
             ))}
           </ul>
-          {group.id === "network" ? <DevnetStrip /> : null}
+          {group.id === "network" ? (
+            <Suspense fallback={null}>
+              <DevnetStrip />
+            </Suspense>
+          ) : null}
         </section>
       ))}
       <div className="foot-base">

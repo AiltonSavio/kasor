@@ -3,12 +3,13 @@ import { CcError } from "./cc";
 import { NETWORK, type Network } from "./config";
 import { ownMachine, vaultCodeOf } from "./ownMachines";
 import { MIXED_NAMES, PACK_NAMES } from "./packNames";
+import { TIER_KEYS, type TierKey } from "./packTiers";
 import { pouchFor } from "./pouches";
 
 const CENT = 10_000n;
 
-export type TierKey = "common" | "uncommon" | "rare" | "epic";
-export const TIER_KEYS: TierKey[] = ["common", "uncommon", "rare", "epic"];
+export type { TierKey };
+export { TIER_KEYS };
 
 export type Tier = { key: TierKey; odds: number; from: number; to: number; stock: number | undefined };
 

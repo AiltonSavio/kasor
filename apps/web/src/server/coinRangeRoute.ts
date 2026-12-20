@@ -14,7 +14,7 @@ import {
 } from "./coins/coinRange";
 import { definiteCache } from "./definiteCache";
 import { createLimiter, limitMessage } from "./limiter";
-import { publicPolicy } from "./publicCache";
+import { publicPolicy, REFRESH_AT_HEADER } from "./publicCache";
 import { visitorAddress } from "./visitor";
 
 /** A coin's range moves by the hour. */
@@ -46,10 +46,16 @@ async function readRange(coingecko: CoinGecko, mint: string, nowSec: number): Pr
   return { state: "measured", coin, pool, ...holds };
 }
 
-async function fromCoinGecko(read: () => Promise<{ body: unknown; seconds: number }>): Promise<Response> {
+async function fromCoinGecko(
+  read: () => Promise<{ body: unknown; seconds: number }>,
+  now: () => number,
+): Promise<Response> {
   try {
     const { body, seconds } = await read();
-    return reply(200, body, { "cache-control": publicPolicy(seconds) });
+    return reply(200, body, {
+      "cache-control": publicPolicy(seconds),
+      ...(seconds >= 1 ? { [REFRESH_AT_HEADER]: String(now() + Math.floor(seconds * 500)) } : {}),
+    });
   } catch (e) {
     if (e instanceof CoinGeckoUnavailable) return reply(503, { error: COIN_WORDS.unavailable });
     throw e;
@@ -101,10 +107,13 @@ export function createCoinRoutes(deps: {
 
   return {
     trending: (_request: Request) =>
-      fromCoinGecko(async () => ({
-        body: { coins: await trending.get("solana", chips) },
-        seconds: EDGE_SECONDS.trending,
-      })),
+      fromCoinGecko(
+        async () => ({
+          body: { coins: await trending.get("solana", chips) },
+          seconds: EDGE_SECONDS.trending,
+        }),
+        now,
+      ),
     range: async (request: Request, mint: string) => {
       if (!isAddress(mint)) return reply(400, { error: COIN_WORDS.notAddress });
       const hit = limiter.hit(visitorAddress(request));
@@ -117,7 +126,7 @@ export function createCoinRoutes(deps: {
       return fromCoinGecko(async () => {
         const range = await rangeOf(mint);
         return { body: range, seconds: missed(range) ? EDGE_SECONDS.miss : EDGE_SECONDS.range };
-      });
+      }, now);
     },
   };
 }
