@@ -96,7 +96,7 @@ export function WalletChoices({
           Open in Solflare
         </Button>
         <Button variant="quiet" href={path}>
-          Continue in browser
+          Continue in the browser
         </Button>
       </div>
     </main>
