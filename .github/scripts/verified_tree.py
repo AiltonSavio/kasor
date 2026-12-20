@@ -32,6 +32,7 @@ JOB_LINT = "Lint, Unit Tests & Web Verify"
 JOB_SECURITY = "Solana Security Standard"
 JOB_SBF = "SBF Build & Full LiteSVM / SDK Suite"
 JOB_RECORD = "Record Verified Tree"
+JOB_SCREENS = "Screens"
 WEB_SHARD_PREFIX = "Web Tests ("
 
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -89,6 +90,7 @@ def build_record(
     head_sha: str,
     rust: bool,
     sbf_or_sdk: bool,
+    screens: bool = False,
     web_shards: int = 3,
 ) -> dict[str, Any]:
     if not SHA_RE.match(tree):
@@ -117,6 +119,7 @@ def build_record(
             "web_shards": web_shards,
             "rust": bool(rust),
             "sbf_or_sdk": bool(sbf_or_sdk),
+            "screens": bool(screens),
         },
     }
 
@@ -152,6 +155,7 @@ def verify_candidate(
     require_rust: bool,
     require_sbf_or_sdk: bool,
     require_deploy_tests: bool,
+    require_screens: bool = False,
 ) -> tuple[bool, str]:
     expected_name = artifact_name_for_tree(tree)
     if artifact.get("name") != expected_name:
@@ -235,6 +239,8 @@ def verify_candidate(
         return False, "rust checks not recorded"
     if require_sbf_or_sdk and checks.get("sbf_or_sdk") is not True:
         return False, "sbf_or_sdk checks not recorded"
+    if require_screens and checks.get("screens") is not True:
+        return False, "screens checks not recorded"
 
     jobs = jobs_resp.get("jobs")
     total_count = jobs_resp.get("total_count")
@@ -262,6 +268,8 @@ def verify_candidate(
         required_jobs.append(JOB_SECURITY)
     if require_sbf_or_sdk:
         required_jobs.append(JOB_SBF)
+    if require_screens:
+        required_jobs.append(JOB_SCREENS)
 
     for job_name in required_jobs:
         if conclusions.get(job_name) != "success":
@@ -376,6 +384,7 @@ def find_verified_run(
     require_sbf_or_sdk: bool,
     require_deploy_tests: bool,
     get_json: Callable[[str], dict[str, Any]],
+    require_screens: bool = False,
     download_zip: Callable[[str, int], bytes],
     log: Callable[[str], None] = lambda msg: print(msg, file=sys.stderr),
 ) -> dict[str, Any] | None:
@@ -452,6 +461,7 @@ def find_verified_run(
             require_rust=require_rust,
             require_sbf_or_sdk=require_sbf_or_sdk,
             require_deploy_tests=require_deploy_tests,
+            require_screens=require_screens,
         )
         if not ok:
             log(f"Skipping artifact {artifact_id} (run {run_id}): {reason}")
@@ -516,6 +526,7 @@ def cmd_write(args: argparse.Namespace) -> int:
         head_sha=args.head_sha,
         rust=_parse_bool_flag(args.rust),
         sbf_or_sdk=_parse_bool_flag(args.sbf_or_sdk),
+        screens=_parse_bool_flag(args.screens),
         web_shards=args.web_shards,
     )
     os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
@@ -569,7 +580,8 @@ def cmd_check(args: argparse.Namespace) -> int:
         client = GitHubApiClient(token)
         require_rust = args.require_rust
         require_sbf_or_sdk = args.require_sbf_or_sdk
-        if args.require_base_ci_sha and (not require_rust or not require_sbf_or_sdk):
+        require_screens = args.require_screens
+        if args.require_base_ci_sha and not (require_rust and require_sbf_or_sdk and require_screens):
             base_ok = base_commit_ci_green(
                 repo=args.repo,
                 base_sha=args.require_base_ci_sha,
@@ -579,11 +591,12 @@ def cmd_check(args: argparse.Namespace) -> int:
             if not base_ok:
                 print(
                     f"Base commit {args.require_base_ci_sha} does not have a green CI run on "
-                    f"{args.require_base_ci_branch}; requiring full Rust and SBF checks.",
+                    f"{args.require_base_ci_branch}; requiring full Rust, SBF and screens checks.",
                     file=sys.stderr,
                 )
                 require_rust = True
                 require_sbf_or_sdk = True
+                require_screens = True
         if not args.deployed_sha or not SHA_RE.match(args.deployed_sha):
             raise ValueError("missing or invalid --deployed-sha")
         expected_blobs = parse_expected_blobs(args.expected_blob)
@@ -595,6 +608,7 @@ def cmd_check(args: argparse.Namespace) -> int:
             require_rust=require_rust,
             require_sbf_or_sdk=require_sbf_or_sdk,
             require_deploy_tests=args.require_deploy_tests,
+            require_screens=require_screens,
             get_json=client.get_json,
             download_zip=client.download_artifact_zip,
         )
@@ -638,6 +652,7 @@ def main(argv: list[str] | None = None) -> int:
     p_write.add_argument("--head-sha", required=True)
     p_write.add_argument("--rust", required=True)
     p_write.add_argument("--sbf-or-sdk", required=True)
+    p_write.add_argument("--screens", default="false")
     p_write.add_argument("--web-shards", type=int, default=3)
     p_write.add_argument("--output", required=True)
     p_write.set_defaults(func=cmd_write)
@@ -649,6 +664,7 @@ def main(argv: list[str] | None = None) -> int:
     p_check.add_argument("--expected-blob", action="append", default=[])
     p_check.add_argument("--require-rust", action="store_true")
     p_check.add_argument("--require-sbf-or-sdk", action="store_true")
+    p_check.add_argument("--require-screens", action="store_true")
     p_check.add_argument("--require-deploy-tests", action="store_true")
     p_check.add_argument("--require-base-ci-sha")
     p_check.add_argument("--require-base-ci-branch", default="main")
