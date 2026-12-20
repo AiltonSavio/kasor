@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>A screen that breaks every rule</title>
+<style>
+  body { margin: 0; font: 16px/1.5 sans-serif; color: #111; background: #fff; }
+  .wide { width: 500px; height: 10px; }
+  .card { border: 1px solid #555; width: 100px; }
+  .card .long { width: 150px; height: 10px; }
+  .tag { border: 1px solid #555; width: 60px; white-space: nowrap; }
+  .over { margin-top: -40px; }
+  .tall { height: 900px; }
+  .tiny { width: 20px; height: 20px; padding: 0; border: 0; color: #fff; background: #114; font-size: 10px; }
+  .faint { color: #ccc; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; height: 64px; background: #eee; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Match result</h1>
+  <div class="wide"></div>
+  <div class="card"><div class="long"></div></div>
+  <div class="tag">Spilling label text</div>
+  <p class="first">First line of text</p>
+  <p class="over">Second line on top</p>
+  <button type="button" class="tiny">x</button>
+  <p class="faint">Hard to read</p>
+  <img src="/missing.png" width="10" height="10">
+  <div class="tall"></div>
+  <p class="last">The last line</p>
+</main>
+<div class="bar"></div>
+<script>
+  console.error("the prize could not be read");
+  setTimeout(() => { throw new Error("claim is not a function"); }, 0);
+</script>
+</body>
+</html>

@@ -36,6 +36,7 @@ def make_valid_fixture(
     *,
     rust: bool = False,
     sbf_or_sdk: bool = False,
+    screens: bool = False,
     event: str = "pull_request",
     tree: str = TREE,
     run_id: int = RUN_ID,
@@ -87,6 +88,7 @@ def make_valid_fixture(
             "status": "completed",
             "conclusion": "success" if sbf_or_sdk else "skipped",
         },
+        {"name": vt.JOB_SCREENS, "status": "completed", "conclusion": "success" if screens else "skipped"},
         {"name": vt.JOB_RECORD, "status": "completed", "conclusion": "success"},
     ]
     jobs_resp = {"total_count": len(jobs), "jobs": jobs}
@@ -99,9 +101,59 @@ def make_valid_fixture(
         head_sha=HEAD_SHA,
         rust=rust,
         sbf_or_sdk=sbf_or_sdk,
+        screens=screens,
         web_shards=3,
     )
     return artifact, run, jobs_resp, record
+
+
+def verify(artifact, run, jobs_resp, record, *, require_screens):
+    return vt.verify_candidate(
+        artifact=artifact,
+        run=run,
+        jobs_resp=jobs_resp,
+        record=record,
+        repo=REPO,
+        tree=TREE,
+        require_rust=False,
+        require_sbf_or_sdk=False,
+        require_screens=require_screens,
+        require_deploy_tests=True,
+    )
+
+
+class ScreensTests(unittest.TestCase):
+    def test_a_run_that_compared_the_screens_covers_a_web_push(self):
+        ok, reason = verify(*make_valid_fixture(screens=True), require_screens=True)
+        self.assertTrue(ok, reason)
+
+    def test_a_run_without_the_screens_does_not_cover_a_web_push(self):
+        ok, reason = verify(*make_valid_fixture(screens=False), require_screens=True)
+        self.assertFalse(ok)
+        self.assertEqual(reason, "screens checks not recorded")
+
+    def test_a_record_of_screens_needs_the_screens_job_to_have_passed(self):
+        artifact, run, jobs_resp, record = make_valid_fixture(screens=True)
+        for job in jobs_resp["jobs"]:
+            if job["name"] == vt.JOB_SCREENS:
+                job["conclusion"] = "skipped"
+        ok, reason = verify(artifact, run, jobs_resp, record, require_screens=True)
+        self.assertFalse(ok)
+        self.assertIn(vt.JOB_SCREENS, reason)
+
+    def test_a_push_that_leaves_the_screens_alone_does_not_need_them(self):
+        ok, reason = verify(*make_valid_fixture(screens=False), require_screens=False)
+        self.assertTrue(ok, reason)
+
+    def test_write_records_the_screens(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "record.json")
+            args = ["write", "--tree", TREE, "--repo", REPO, "--event", "pull_request", "--run-id", str(RUN_ID),
+                    "--run-attempt", "1", "--head-sha", HEAD_SHA, "--rust", "false", "--sbf-or-sdk", "false",
+                    "--screens", "true", "--output", out]
+            self.assertEqual(vt.main(args), 0)
+            with open(out, encoding="utf-8") as fh:
+                self.assertIs(json.load(fh)["checks"]["screens"], True)
 
 
 class VerifiedTreeTests(unittest.TestCase):

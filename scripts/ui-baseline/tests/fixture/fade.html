@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fade</title>
+<style>body { margin: 0; font: 16px/1.5 sans-serif; } main { padding: 16px; } .wide { width: 700px; height: 20px; }</style>
+</head>
+<body>
+<main id="main" style="opacity: 0"><h1>Hub</h1></main>
+<script>
+  // A fade-in timed by the clock, the way React Native's Animated does it on the web.
+  const main = document.getElementById("main");
+  const start = Date.now();
+  const frame = () => {
+    const progress = Math.min(1, (Date.now() - start) / 400);
+    main.style.opacity = String(progress);
+    if (progress < 1) requestAnimationFrame(frame);
+    else main.insertAdjacentHTML("beforeend", '<div class="wide"></div>');
+  };
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>
