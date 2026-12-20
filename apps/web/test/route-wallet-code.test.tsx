@@ -89,4 +89,21 @@ describe("with a remembered wallet", () => {
     expect(node.querySelector(".empty-line")).toBeNull();
     expect(node.querySelector("h1")?.textContent).toBe("Your Cards");
   });
+
+  it("/cards says so in place when its Cards' code can't be downloaded, and Try again loads the page anew", async () => {
+    localStorage.setItem("kasor:wallet", "standard:Phantom");
+    localStorage.setItem("kasor:wallet-address", ADDRESS);
+    vi.doMock("@/components/YourCards", () => {
+      throw new Error("Failed to fetch dynamically imported module");
+    });
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload });
+    const node = await openRoute("cards");
+    await vi.waitFor(() => expect(node.querySelector(".in-place")).toBeTruthy());
+    expect(node.querySelector(".in-place")?.textContent).toBe("Your Cards can't be shown right now.");
+    expect(node.querySelector("h1")?.textContent).toBe("Your Cards");
+    const again = [...node.querySelectorAll("button")].find((b) => b.textContent === "Try again");
+    await act(async () => again?.click());
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
 });
