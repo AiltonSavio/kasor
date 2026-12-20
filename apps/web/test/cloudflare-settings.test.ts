@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -135,5 +136,39 @@ describe("the search of a build for a secret", () => {
     symlinkSync(join(d, "absent-optional-package"), join(d, "sharp-link"));
     writeFileSync(join(d, "chunk.js"), "const k = 'sk-value-0123456789abcdef';");
     expect(findValues([d], { A_KEY: "sk-value-0123456789abcdef" }).map((f) => f.name)).toEqual(["A_KEY"]);
+  });
+
+  it("never makes a bot's token a Worker secret, yet searches every build for it", () => {
+    const telegram = `123456789:${"T".repeat(35)}`;
+    const discord = `${"M".repeat(26)}.Gabcde.${"x".repeat(38)}`;
+    const { secrets, left, originOnly } = workerSecrets(
+      ["TELEGRAM_BOT", "TELEGRAM_BOT_TOKEN", "DISCORD_BOT_TOKEN", "ALLOWED_PLAYERS"],
+      { TELEGRAM_BOT: "on", TELEGRAM_BOT_TOKEN: telegram, DISCORD_BOT_TOKEN: discord, ALLOWED_PLAYERS: "*" },
+      "devnet",
+    );
+    expect(secrets).toEqual({ ALLOWED_PLAYERS: "*" });
+    expect(left).toEqual(["TELEGRAM_BOT", "TELEGRAM_BOT_TOKEN", "DISCORD_BOT_TOKEN"]);
+    const out = dir();
+    writeFileSync(join(out, "chunk.js"), `const t = "${discord}";`);
+    expect(findValues([out], { ...secrets, ...originOnly })).toEqual([
+      { name: "DISCORD_BOT_TOKEN", file: join(out, "chunk.js") },
+    ]);
+  });
+
+  it("refuses to set a Worker's secrets from a file that holds a bot's token, before calling Wrangler", () => {
+    const file = join(dir(), "settings.env");
+    writeFileSync(file, `ALLOWED_PLAYERS=*\nTELEGRAM_BOT_TOKEN=123456789:${"T".repeat(35)}\n`);
+    const put = spawnSync(process.execPath, ["scripts/cloudflare-settings.mjs", "put", "beta", file], {
+      env: {
+        ...process.env,
+        ALLOWED_PLAYERS: "*",
+        TELEGRAM_BOT_TOKEN: `123456789:${"T".repeat(35)}`,
+        WRANGLER_BIN: "/bin/false",
+      },
+      encoding: "utf8",
+    });
+    expect(put.status).toBe(2);
+    expect(put.stderr).toContain("TELEGRAM_BOT_TOKEN belongs to the origin");
+    expect(put.stderr + put.stdout).not.toContain("T".repeat(35));
   });
 });

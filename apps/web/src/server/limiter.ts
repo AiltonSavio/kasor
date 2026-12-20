@@ -17,12 +17,16 @@ function admit(times: number[], at: number, limit: Limit): { ok: true; times: nu
 export function createLimiter(options: Limit & { now?: () => number }) {
   const now = options.now ?? (() => Date.now());
   const hits = new Map<string, number[]>();
+  let lastPruneAt = Number.NEGATIVE_INFINITY;
+  const pruneEveryMs = Math.min(options.windowMs, 10_000);
 
   const prune = (at: number) => {
+    lastPruneAt = at;
+    const cutoff = at - options.windowMs;
     for (const [key, times] of hits) {
-      const recent = times.filter((t) => t > at - options.windowMs);
+      const recent = times.filter((t) => t > cutoff);
       if (recent.length === 0) hits.delete(key);
-      else hits.set(key, recent);
+      else if (recent.length !== times.length) hits.set(key, recent);
     }
   };
 
@@ -32,7 +36,7 @@ export function createLimiter(options: Limit & { now?: () => number }) {
       const admitted = admit(hits.get(key) ?? [], at, options);
       if (!("times" in admitted)) return admitted;
       hits.set(key, admitted.times);
-      if (hits.size > 5000) prune(at);
+      if (hits.size > 5000 && (at - lastPruneAt >= pruneEveryMs || hits.size > 10_000)) prune(at);
       return { ok: true };
     },
   };

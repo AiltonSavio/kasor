@@ -200,11 +200,11 @@ export type FundedBy = { card: string; loanNumber: string };
 export function openPurchaseStore(options: { file: string; network: Network; now?: () => number }) {
   const { network } = options;
   const clock = options.now ?? Date.now;
-  const { db, tx } = openRecordFile({ ...purchaseFile, file: options.file, network });
+  const { db, tx, prepare } = openRecordFile({ ...purchaseFile, file: options.file, network });
 
-  const all = (sql: string, ...params: SQLInputValue[]) => db.prepare(sql).all(...params) as Row[];
-  const one = (sql: string, ...params: SQLInputValue[]) => db.prepare(sql).get(...params) as Row | undefined;
-  const run = (sql: string, ...params: SQLInputValue[]) => Number(db.prepare(sql).run(...params).changes);
+  const all = (sql: string, ...params: SQLInputValue[]) => prepare(sql).all(...params) as Row[];
+  const one = (sql: string, ...params: SQLInputValue[]) => prepare(sql).get(...params) as Row | undefined;
+  const run = (sql: string, ...params: SQLInputValue[]) => Number(prepare(sql).run(...params).changes);
 
   const get = (id: string) => {
     const row = one("SELECT * FROM purchases WHERE id = ?", id);

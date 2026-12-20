@@ -8,6 +8,22 @@ import { useRibbonTape } from "@/lib/useRibbonTape";
 
 type Tape = { url: string; aspect: number };
 
+const tapeCache = new Map<string, Tape>();
+
+function cachedTape(content: Parameters<typeof drawTape>[0], font: string): Tape {
+  const key = `${content?.key ?? ""}\0${font}`;
+  const hit = tapeCache.get(key);
+  if (hit) return hit;
+  const t = drawTape(content, font);
+  const tape = { url: t.canvas.toDataURL("image/png"), aspect: t.aspect };
+  if (tapeCache.size >= 64) {
+    const oldest = tapeCache.keys().next().value;
+    if (oldest !== undefined) tapeCache.delete(oldest);
+  }
+  tapeCache.set(key, tape);
+  return tape;
+}
+
 /**
  * The yellow ribbon round a slab: the Destination token the Card was bought for (`from`), else Kasor's wordmark. A
  * fixture passes fixed words as `ribbon`: only a ring whose words come from a live price carries `data-ticker`, which
@@ -23,8 +39,7 @@ export function TickerRing({ from, ribbon }: { from: RibbonFrom; ribbon?: Ribbon
   const content = useRibbonTape(ribbon ?? read);
   // Until the words are read the band turns plain, so a slab never waits bare and never keeps another Card's words.
   useEffect(() => {
-    const t = drawTape(content, getComputedStyle(document.body).fontFamily);
-    setTape({ url: t.canvas.toDataURL("image/png"), aspect: t.aspect });
+    setTape(cachedTape(content, getComputedStyle(document.body).fontFamily));
   }, [content]);
 
   useEffect(() => {

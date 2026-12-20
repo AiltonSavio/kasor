@@ -435,6 +435,59 @@ def pull_record(site, enabled, records):
         os.environ.pop("SOCIAL_ID_SECRET", None)
 
 
+# The community bots' settings (docs/adr/0023), sent by each deploy from the site's GitHub environment. A bot runs
+# only when its switch says "on" and its token is here; the server reads the file again when it changes.
+BOT_SETTINGS = {
+    "TELEGRAM_BOT": r"on|off",
+    "DISCORD_BOT": r"on|off",
+    "TELEGRAM_BOT_TOKEN": r"[0-9]{6,12}:[A-Za-z0-9_-]{30,64}",
+    "DISCORD_BOT_TOKEN": r"[A-Za-z0-9_-]{16,40}\.[A-Za-z0-9_-]{4,12}\.[A-Za-z0-9_-]{20,64}",
+}
+
+
+def bots_request(site, command):
+    """`bots <site> <commit>`: the bots' settings follow on the connection."""
+    match = re.fullmatch(r"bots (beta|mainnet) [a-f0-9]{40}", command)
+    if match:
+        require(match[1] == site)
+    return bool(match)
+
+
+def bots(site):
+    # Written apart from any release, so a deploy that changes nothing else still lands a changed setting.
+    # A refusal names no line: the values are secrets.
+    text = sys.stdin.buffer.read(4097)
+    require(len(text) <= 4096)
+    require(text.isascii())
+    settings = {}
+    for line in text.decode("ascii").splitlines():
+        if not line.strip():
+            continue
+        name, equals, value = line.partition("=")
+        require(equals and name in BOT_SETTINGS and name not in settings
+                and re.fullmatch(BOT_SETTINGS[name], value))
+        settings[name] = value
+    target = Path.home() / "state" / site / "bots.env"
+    new = target.with_name("bots.env.new")
+    new.unlink(missing_ok=True)
+    # Created private, so the tokens are never readable by another account, even for a moment.
+    with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
+        file.write("".join(f"{name}={value}\n" for name, value in settings.items()))
+        file.flush()
+        os.fsync(file.fileno())
+    new.replace(target)
+    sync(target.parent)
+
+
+def bot_settings(site, enabled):
+    # Only the enabled live server may call a platform; a trial or held one is never told where the tokens are.
+    os.environ.pop("BOTS_FILE", None)
+    os.environ.pop("BOTS_OFF_FILE", None)
+    if enabled:
+        state = Path.home() / "state" / site
+        os.environ.update(BOTS_FILE=str(state / "bots.env"), BOTS_OFF_FILE=str(state / "bots.off"))
+
+
 def serve(site, trial):
     # systemd loads the server-only EnvironmentFile. Override every mutable path.
     root = Path.home() / site
@@ -470,6 +523,7 @@ def serve(site, trial):
         REFERRAL_DB_FILE=str(records / FILES[3]), PURCHASE_BACKUP_DIR=str((state if enabled else scratch) / "backup"),
     )
     pull_record(site, enabled, records)
+    bot_settings(site, enabled)
     os.chdir(release / "apps/web")
     os.execlp("node", "node", "scripts/origin.mjs")
 
@@ -962,6 +1016,9 @@ if __name__ == "__main__":
         require(site in SITES and pwd.getpwuid(os.getuid()).pw_name == "kasor-" + site)
         if len(sys.argv) == 2:
             command = os.environ["SSH_ORIGINAL_COMMAND"]
+            if bots_request(site, command):
+                bots(site)
+                sys.exit(0)
             asked = purchase_check_request(site, command)
             if asked:
                 if not has_purchase_check(site):

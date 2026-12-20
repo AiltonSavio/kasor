@@ -8,7 +8,9 @@ import sys
 
 def scope(path):
     if (path.startswith(("docs/", "tickets/", ".specs/", "programs/"))
-            or re.search(r"(^|/)test_[^/]+\.py$", path) or path.endswith(".md") or path in ("Cargo.lock", "Cargo.toml", "Anchor.toml")
+            or path in ("Cargo.lock", "Cargo.toml", "Anchor.toml",
+                        "apps/web/scripts/operator-board.html", "apps/web/scripts/operator-board.ts")
+            or re.search(r"(^|/)test_[^/]+\.py$", path) or path.endswith(".md")
             or re.search(r"(^|/)(tests?|__tests__)/|\.(test|spec)\.[cm]?[jt]sx?$", path)):
         return "skip"
     if path.startswith(("apps/web/worker/", "apps/web/wrangler.", "apps/web/open-next.config.",

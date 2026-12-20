@@ -14,6 +14,8 @@ on:
       - '**/__tests__/**'
       - '**/*.test.[jt]s*'
       - '**/*.spec.[jt]s*'
+      - 'apps/web/scripts/operator-board.html'
+      - 'apps/web/scripts/operator-board.ts'
       - Cargo.lock
       - Cargo.toml
       - Anchor.toml
@@ -47,7 +49,10 @@ env:
   SITE: ${{ github.ref == 'refs/heads/main' && 'mainnet' || 'beta' }}
 
 jobs:
-  build:
+  check-verified:
+    permissions:
+      contents: read
+      actions: read
     if: >-
       github.repository == 'AiltonSavio/kasor' && !github.event.deleted &&
       ((github.ref == 'refs/heads/beta' && vars.DEPLOY_BETA == 'on' &&
@@ -55,25 +60,68 @@ jobs:
        (github.ref == 'refs/heads/main' && vars.DEPLOY_MAINNET == 'on' &&
         (github.event_name == 'push' || inputs.site == 'mainnet')))
     runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.verified.outputs.skip }}
+      verified_run_id: ${{ steps.verified.outputs.verified_run_id }}
+      verified_run_url: ${{ steps.verified.outputs.verified_run_url }}
+      tree: ${{ steps.verified.outputs.tree }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Check whether this exact tree already passed CI
+        id: verified
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          DEPLOYED_SHA: ${{ github.sha }}
+        run: |
+          tree=$(git rev-parse HEAD^{tree})
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT_NAME" != "push" ]; then
+            echo "Non-push deploy ($EVENT_NAME): running full checks."
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          ci_blob=$(git rev-parse HEAD:.github/workflows/ci.yml)
+          script_blob=$(git rev-parse HEAD:.github/scripts/verified_tree.py)
+          verify_blob=$(git rev-parse HEAD:scripts/deploy/verify.sh)
+          check_out=$(mktemp)
+          python3 -B .github/scripts/verified_tree.py check \
+            --repo "$REPO" \
+            --tree "$tree" \
+            --deployed-sha "$DEPLOYED_SHA" \
+            --expected-blob ".github/workflows/ci.yml=$ci_blob" \
+            --expected-blob ".github/scripts/verified_tree.py=$script_blob" \
+            --expected-blob "scripts/deploy/verify.sh=$verify_blob" \
+            --require-deploy-tests \
+            --github-output "$check_out" \
+            --github-summary "$GITHUB_STEP_SUMMARY" || printf 'skip=false\nverified_run_id=\nverified_run_url=\n' > "$check_out"
+          cat "$check_out" >> "$GITHUB_OUTPUT"
+          rm -f "$check_out"
+
+  build:
+    needs: check-verified
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-      - name: Install and run workspace lint, types and web tests
+      - name: Install dependencies
         run: |
           echo "DEPLOY_DIR=$RUNNER_TEMP/kasor-deploy" >> "$GITHUB_ENV"
           corepack enable
-          ./scripts/lint.sh --js-only
-          pnpm --filter @kasor/web verify
-          python3 -B scripts/deploy/test_origin.py
-          python3 -B scripts/deploy/test_publish.py
-          python3 -B scripts/deploy/test_apex.py
-          python3 -B scripts/deploy/test_setup.py
-          python3 -B scripts/deploy/test_alert.py
+          pnpm install --frozen-lockfile
       - name: Build both artifacts with public inputs
         run: |
           mkdir "$DEPLOY_DIR"
@@ -87,14 +135,90 @@ jobs:
           compression-level: 0
           retention-days: 1
 
+  test-lint:
+    needs: check-verified
+    if: needs.check-verified.outputs.skip != 'true'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Run shared deploy verification checks
+        run: |
+          corepack enable
+          ./scripts/deploy/verify.sh
+
+  test-web:
+    name: test-web (${{ matrix.shard }}/3)
+    needs: check-verified
+    if: needs.check-verified.outputs.skip != 'true'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Install and run web tests (shard ${{ matrix.shard }}/3)
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm --filter @kasor/web exec vitest run --shard=${{ matrix.shard }}/3
+
+  verify-gate:
+    needs: [check-verified, test-lint, test-web]
+    if: always() && needs.check-verified.result == 'success'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm checks passed or exact tree was already verified
+        env:
+          SKIP: ${{ needs.check-verified.outputs.skip }}
+          TREE: ${{ needs.check-verified.outputs.tree }}
+          RUN_ID: ${{ needs.check-verified.outputs.verified_run_id }}
+          RUN_URL: ${{ needs.check-verified.outputs.verified_run_url }}
+          LINT_RESULT: ${{ needs.test-lint.result }}
+          WEB_RESULT: ${{ needs.test-web.result }}
+        run: |
+          if [ "$SKIP" = "true" ]; then
+            echo "Tree $TREE already passed CI in run $RUN_ID ($RUN_URL); deploy tests skipped."
+            echo "Skipped deploy tests: reused verified CI run [$RUN_ID]($RUN_URL) for tree \`$TREE\`." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$LINT_RESULT" != "success" ] || [ "$WEB_RESULT" != "success" ]; then
+            echo "::error::Deploy verification incomplete (test-lint=$LINT_RESULT, test-web=$WEB_RESULT)"
+            exit 1
+          fi
+          echo "All deploy lint, Python, and web test shards passed for tree $TREE."
+
   deploy:
-    needs: build
+    needs: [build, verify-gate]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.verify-gate.result == 'success' }}
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'beta' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          fetch-depth: 0
+          fetch-depth: 1
           ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -113,7 +237,9 @@ jobs:
           npm ci --prefix "$cli" --ignore-scripts --no-audit --no-fund
           python3 -B scripts/deploy/unpack-worker.py "$RUNNER_TEMP/kasor-deploy/worker.tar.gz"
       - name: Refuse a superseded commit
-        run: python3 -B scripts/deploy/inputs.py superseded "refs/remotes/origin/$GITHUB_REF_NAME"
+        run: |
+          git fetch --depth=1 --no-tags origin "+refs/heads/$GITHUB_REF_NAME:refs/remotes/origin/$GITHUB_REF_NAME"
+          python3 -B scripts/deploy/inputs.py superseded "refs/remotes/origin/$GITHUB_REF_NAME"
       - name: Prepare private Worker input
         env:
           WORKER_SETTINGS: ${{ secrets.WORKER_SETTINGS }}
@@ -128,6 +254,7 @@ jobs:
           ORIGIN_SSH_KEY: ${{ secrets.ORIGIN_SSH_KEY }}
           ORIGIN_SSH_KNOWN_HOSTS: ${{ secrets.ORIGIN_SSH_KNOWN_HOSTS }}
           ORIGIN_SSH_HOST: ${{ secrets.ORIGIN_SSH_HOST }}
+          ORIGIN_BOTS: ${{ secrets.ORIGIN_BOTS }}
           UPDATE_SETTINGS: ${{ github.event_name == 'workflow_dispatch' && inputs.settings }}
           RELEASE_HOLD: ${{ github.event_name == 'workflow_dispatch' && inputs.release_hold || '' }}
           FORCE_PURCHASE_ALERT: ${{ github.event_name == 'workflow_dispatch' && inputs.purchase_alert }}

@@ -67,7 +67,7 @@ function toReferral(r: Row): Referral {
 
 export function openReferralStore(options: { file: string; network: Network }) {
   const { network } = options;
-  const { db } = openRecordFile({
+  const { db, prepare } = openRecordFile({
     ...options,
     name: "referral",
     readBigInts: true,
@@ -77,7 +77,7 @@ export function openReferralStore(options: { file: string; network: Network }) {
       db.prepare("SELECT network FROM referrals WHERE network <> ? LIMIT 1").get(network)?.network,
   });
   const all = (sql: string, ...params: SQLInputValue[]) =>
-    (db.prepare(sql).all(...params) as Row[]).map(toReferral);
+    (prepare(sql).all(...params) as Row[]).map(toReferral);
 
   return {
     network,

@@ -198,17 +198,25 @@ export async function fetchLastExit(
     const history = await rpc
       .getSignaturesForAddress(loanAddress, { limit: 50, commitment: "confirmed" })
       .send();
-    for (const entry of history) {
-      if (entry.err) continue;
-      const tx = await rpc
-        .getTransaction(entry.signature as Signature, {
-          maxSupportedTransactionVersion: 0,
-          encoding: "json",
-          commitment: "confirmed",
-        })
-        .send();
-      const exit = exitForPlayer([tx?.meta?.logMessages ?? []], viewer, card);
-      if (exit) return { ...exit, signature: entry.signature };
+    const ok = history.filter((entry) => !entry.err);
+    const BATCH = 8;
+    for (let i = 0; i < ok.length; i += BATCH) {
+      const batch = ok.slice(i, i + BATCH);
+      const txs = await Promise.all(
+        batch.map((entry) =>
+          rpc
+            .getTransaction(entry.signature as Signature, {
+              maxSupportedTransactionVersion: 0,
+              encoding: "json",
+              commitment: "confirmed",
+            })
+            .send(),
+        ),
+      );
+      for (const [j, entry] of batch.entries()) {
+        const exit = exitForPlayer([txs[j]?.meta?.logMessages ?? []], viewer, card);
+        if (exit) return { ...exit, signature: entry.signature };
+      }
     }
   } catch {
     return undefined;

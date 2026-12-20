@@ -173,6 +173,19 @@ export function openRecordFile(options: Options) {
 
   const db = new DatabaseSync(file, { readBigInts });
   const tx = <T>(body: () => T) => transaction(db, body);
+  const statements = new Map<string, ReturnType<DatabaseSync["prepare"]>>();
+  const prepare = (sql: string) => {
+    let stmt = statements.get(sql);
+    if (!stmt) {
+      stmt = db.prepare(sql);
+      if (statements.size >= 128) {
+        const oldest = statements.keys().next().value;
+        if (oldest !== undefined) statements.delete(oldest);
+      }
+      statements.set(sql, stmt);
+    }
+    return stmt;
+  };
   try {
     // An exclusive WAL owner must select locking_mode before SQLite first reads the WAL.
     if (options.exclusive) {
@@ -228,7 +241,7 @@ export function openRecordFile(options: Options) {
         apply(step, from + 1);
       }
     }
-    return { db, tx };
+    return { db, tx, prepare };
   } catch (error) {
     db.close();
     throw error;

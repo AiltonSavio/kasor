@@ -476,7 +476,10 @@ export class RipScene {
     this.warm();
   }
 
+  private cachedSlabRect: { at: number; rect: Rect | undefined } | undefined;
+
   resize(width: number, height: number): void {
+    this.cachedSlabRect = undefined;
     this.viewWidth = width;
     this.viewHeight = height;
     this.camera.aspect = width / height;
@@ -717,7 +720,6 @@ export class RipScene {
       const g = sheet.mesh.geometry;
       (g.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
       g.computeVertexNormals();
-      g.computeBoundingSphere();
     }
   }
 
@@ -829,23 +831,25 @@ export class RipScene {
     this.drawTearLine(state, torn, dt);
 
     const fallMs = torn ? sinceMs : 0;
-    stripPositions(
-      COLS,
-      STRIP_ROWS,
-      this.tear.side,
-      torn ? 1 : this.tear.front,
-      torn ? clamp01(fallMs / 400) : 0,
-      this.strip.positions,
-      state.finger,
-    );
-    (this.strip.mesh.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
-    this.strip.mesh.geometry.computeVertexNormals();
-    this.strip.mesh.geometry.computeBoundingSphere();
     const drop = stripFall(torn ? fallMs - 250 : 0);
+    const stripVisible = (torn ? drop.opacity > 0.01 : true) && (torn || this.tear.front > 0 || whole);
+    this.strip.mesh.visible = stripVisible;
+    if (stripVisible) {
+      stripPositions(
+        COLS,
+        STRIP_ROWS,
+        this.tear.side,
+        torn ? 1 : this.tear.front,
+        torn ? clamp01(fallMs / 400) : 0,
+        this.strip.positions,
+        state.finger,
+      );
+      (this.strip.mesh.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
+      this.strip.mesh.geometry.computeVertexNormals();
+    }
     this.strip.mesh.position.set(drop.x, drop.y, drop.z);
     this.strip.mesh.rotation.z = (this.tear.side === "left" ? -1 : 1) * drop.spin;
     this.stripMaterial.opacity = drop.opacity;
-    this.strip.mesh.visible = (torn ? drop.opacity > 0.01 : true) && (torn || this.tear.front > 0 || whole);
 
     const charge = smooth(1250, HOLD_AT_MS, e);
 
@@ -938,7 +942,10 @@ export class RipScene {
     const restPos = new THREE.Vector3(0, -0.42, 0.2);
     const restScale = 0.91;
     const ch = 1 / this.cardAspect;
-    const rect = this.getSlabRect() ?? {
+    if (!this.cachedSlabRect || this.timeMs - this.cachedSlabRect.at >= 250) {
+      this.cachedSlabRect = { at: this.timeMs, rect: this.getSlabRect() };
+    }
+    const rect = this.cachedSlabRect.rect ?? {
       left: this.viewWidth * 0.1,
       top: this.viewHeight * 0.08,
       width: this.viewWidth * 0.8,
