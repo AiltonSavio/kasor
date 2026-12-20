@@ -124,9 +124,6 @@ class Reuse(BuildCase):
             lambda: self.write("scripts/build.sh", (self.repo / "scripts/build.sh").read_text() + "\n"),
             lambda: self.env.update(SBF_VERSION="4.4.2"),
             lambda: self.env.update(ANCHOR_STUB_VERSION="0.32.0"),
-            # The Anchor CLI builds the IDL with a nightly toolchain when one is installed.
-            lambda: self.env.update(HAS_NIGHTLY="1"),
-            lambda: self.env.update(NIGHTLY="1.99.0-nightly (later)"),
         ]
         self.run_script("build.sh", KASOR_REUSE_BUILD="1")
         for change in changes:
@@ -138,6 +135,12 @@ class Reuse(BuildCase):
         self.run_script("build.sh", KASOR_REUSE_BUILD="1")
         self.write("programs/kasor/tests/draw.rs", "#[test] fn draw_more() {}\n")
         self.write("packages/sdk/src/index.ts", "export const changed = 1;\n")
+        self.run_script("build.sh", KASOR_REUSE_BUILD="1")
+        self.assertEqual(self.sbf_builds(), [])
+
+    def test_a_nightly_the_idl_build_installs_meanwhile_does_not_spoil_the_stamp(self):
+        self.run_script("build.sh", KASOR_REUSE_BUILD="1")
+        self.env.update(HAS_NIGHTLY="1")
         self.run_script("build.sh", KASOR_REUSE_BUILD="1")
         self.assertEqual(self.sbf_builds(), [])
 
