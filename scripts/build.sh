@@ -24,9 +24,13 @@ key=""
 if [ "${SBF_OUT_DIR:-target/deploy}" = target/deploy ] && [ -z "${SBF_ARGS:-}" ] && [ "${SBPF_ARCH:-v3}" = v3 ]; then
   if [ "${KASOR_REUSE_BUILD:-}" = 1 ]; then
     key=$(./scripts/program-key.sh)
-    if [ -f "$stamp" ] && [ "$(stamp_for "$key" 2>/dev/null)" = "$(cat "$stamp")" ]; then
-      echo "build.sh: reusing the build of program key $key" >&2
-      exit 0
+    if [ -f "$stamp" ]; then
+      if [ "$(stamp_for "$key" 2>/dev/null)" = "$(cat "$stamp")" ]; then
+        echo "build.sh: reusing the build of program key $key" >&2
+        exit 0
+      fi
+      echo "build.sh: the stamped build does not match this checkout (< stamp, > now); building" >&2
+      diff "$stamp" <(stamp_for "$key" 2>&1) >&2 || true
     fi
   fi
   rm -f "$stamp"

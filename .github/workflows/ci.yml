@@ -327,6 +327,9 @@ jobs:
             target/deploy/build-key
             target/idl/kasor.json
           key: kasor-program-${{ steps.tools.outputs.key }}
+      - name: Files the build and tests changed in the checkout
+        if: always()
+        run: git status --porcelain --ignored -- . ':!target' ':!node_modules' ':!**/node_modules'
       - name: Disk left on the runner
         if: always()
         run: df -h / && du -sh target

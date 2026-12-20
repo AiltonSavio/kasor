@@ -144,8 +144,10 @@ class Reuse(BuildCase):
     def test_an_output_changed_after_the_build_is_not_trusted(self):
         self.run_script("build.sh", KASOR_REUSE_BUILD="1")
         (self.repo / "target/deploy/kasor.so").write_text("a manual build-sbf of a mutant\n")
-        self.run_script("build.sh", KASOR_REUSE_BUILD="1")
+        result = self.run_script("build.sh", KASOR_REUSE_BUILD="1")
         self.assertEqual(len(self.sbf_builds()), 3)
+        self.assertIn("does not match", result.stderr)
+        self.assertRegex(result.stderr, r"> [0-9a-f]{64}  target/deploy/kasor.so")
 
     def test_without_the_setting_every_build_is_from_source(self):
         self.run_script("build.sh", KASOR_REUSE_BUILD="1")
