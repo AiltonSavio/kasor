@@ -1,0 +1,45 @@
+name: Screens parity experiment
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  shots:
+    name: Screens (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install the runner and its Chromium
+        working-directory: apps/web/ui-baseline/runner
+        run: npm install --no-fund --no-audit && npx playwright install --with-deps chromium
+      - name: Start the app's server
+        working-directory: apps/web
+        run: |
+          (pnpm exec next dev -p 3111 > "$RUNNER_TEMP/next.log" 2>&1 &)
+          timeout 120 bash -c 'until curl -sf -o /dev/null http://localhost:3111/; do sleep 2; done'
+      - name: Shoot and compare
+        env:
+          UI_BASELINE_RUN: ${{ runner.temp }}/run
+        run: |
+          start=$(date +%s)
+          python3 apps/web/ui-baseline/plan.py apps/web/ui-baseline.json http://localhost:3111 "$UI_BASELINE_RUN" ${{ matrix.shard }} 4
+          (cd apps/web/ui-baseline/runner && npx playwright test --workers=2 > "$UI_BASELINE_RUN/playwright.log" 2>&1) || true
+          echo "shots took $(( $(date +%s) - start ))s"
+          python3 apps/web/ui-baseline/summary.py "$UI_BASELINE_RUN/report.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: screens-${{ matrix.shard }}
+          path: ${{ runner.temp }}/run
+          retention-days: 3
