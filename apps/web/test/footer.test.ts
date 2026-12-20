@@ -11,7 +11,7 @@ describe("the footer's link groups", () => {
     expect(groups.map((g) => g.title)).toEqual(["Product", "Learn", "Network"]);
     expect(groups.map((g) => g.id)).toEqual(["product", "learn", "network"]);
     expect(groups[0]?.items).toEqual([
-      { kind: "screen", label: "Packs", href: "/" },
+      { kind: "screen", label: "Home", href: "/" },
       { kind: "screen", label: "Tokens", href: "/tokens" },
       { kind: "screen", label: "Your Cards", href: "/cards" },
       { kind: "screen", label: "Your communities", href: "/token-pack/pages" },

@@ -120,6 +120,6 @@ it("baselines each shelf screen on a token's page, with its checkout in the addr
     const url = new URL(entry?.path ?? "", "http://fixture");
     expect(url.pathname).toBe(`/dev/screens/${name}`);
     expect(url.searchParams.get("session")).toBe(w.session ? SHELF_SESSION : null);
-    expect(tabOf(fixtureStandsFor(url.pathname) ?? "")).toBe("packs");
+    expect(tabOf(fixtureStandsFor(url.pathname) ?? "")).toBe("tokens");
   }
 });

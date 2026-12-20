@@ -97,7 +97,7 @@ it("a connected wallet, or one still being restored, goes straight there; the ot
   state.path = "/terms";
   await draw("bar");
   expect(tap("Your Cards")).toBe(true);
-  expect(tap("Packs")).toBe(true);
+  expect(tap("Home")).toBe(true);
   expect(state.openConnect).not.toHaveBeenCalled();
   state.restoring = true;
   await draw("bar");

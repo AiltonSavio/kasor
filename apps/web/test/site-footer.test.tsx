@@ -98,7 +98,7 @@ describe("the footer", () => {
 
   it("links the two destinations", () => {
     const host = footer();
-    expect(link(host, "Packs")?.getAttribute("href")).toBe("/");
+    expect(link(host, "Home")?.getAttribute("href")).toBe("/");
     expect(link(host, "Predictions")).toBeUndefined();
     expect(link(host, "Your Cards")?.getAttribute("href")).toBe("/cards");
   });
