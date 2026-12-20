@@ -15,7 +15,13 @@ SCRIPTS = ("build.sh", "size.sh", "test.sh", "program-key.sh")
 STUBS = {
     "cargo": r"""
 echo "cargo $*" >> "$STUB_LOG"
-if [ "$1 $2" = "build-sbf --version" ]; then echo "solana-cargo-build-sbf ${SBF_VERSION:-2.3.11}"; exit 0; fi
+# Like the real one, it names the platform tools' rustc only once a build has downloaded them.
+if [ "$1 $2" = "build-sbf --version" ]; then
+  echo "solana-cargo-build-sbf ${SBF_VERSION:-2.3.11}"
+  echo "platform-tools v1.48"
+  [ -f "$STUB_COUNT" ] && echo "rustc 1.84.1"
+  exit 0
+fi
 if [ "$1" = test ]; then exit 0; fi
 manifest="" out=""
 while [ $# -gt 0 ]; do
@@ -154,6 +160,14 @@ class Reuse(BuildCase):
         self.run_script("build.sh")
         self.assertEqual(len(self.sbf_builds()), 3)
         self.assertFalse((self.repo / "target/deploy/build-key").exists())
+
+    def test_the_key_fails_without_a_tool_it_names(self):
+        for tool in ("cargo", "anchor"):
+            (self.repo / ".stubs" / tool).write_text("#!/usr/bin/env bash\nexit 127\n")
+            result = subprocess.run(
+                [str(self.repo / "scripts/program-key.sh")], cwd=self.repo, env=self.env, capture_output=True, text=True
+            )
+            self.assertNotEqual(result.returncode, 0, tool)
 
 
 class Size(BuildCase):

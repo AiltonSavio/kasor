@@ -8,6 +8,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/share/solana/install/active_release/bin:$HOME/.cargo/bin:$PATH"
+# cargo-build-sbf's first line only: the rest names the default platform tools and, once a build has downloaded them,
+# their rustc. build.sh pins the platform tools itself.
+sbf=$(cargo build-sbf --version)
+sbf=${sbf%%$'\n'*}
+anchor=$(anchor --version)
+rustc=$(rustc --version)
+nightly=""
+if grep -q '^nightly' <<<"$(rustup toolchain list 2>/dev/null)"; then nightly=$(rustc +nightly --version); fi
 {
   {
     find programs -type f -not -regex 'programs/[^/]*/tests/.*' -not -regex 'programs/[^/]*/target/.*'
@@ -15,8 +23,5 @@ export PATH="$HOME/.local/share/solana/install/active_release/bin:$HOME/.cargo/b
     [ -d .cargo ] && find .cargo -type f
     echo scripts/build.sh
   } | LC_ALL=C sort | xargs -d '\n' sha256sum
-  cargo build-sbf --version
-  anchor --version
-  rustc --version
-  if grep -q '^nightly' <<<"$(rustup toolchain list 2>/dev/null)"; then rustc +nightly --version; fi
+  printf '%s\n' "$sbf" "$anchor" "$rustc" "$nightly"
 } | sha256sum | cut -d' ' -f1
