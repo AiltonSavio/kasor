@@ -19,7 +19,7 @@ import { NEUTRAL_SEAL } from "@/lib/tokenMedallion";
 import type { Published } from "@/lib/tokenPack/community";
 import { SHEET_WAIT, SWAP_FAILED, SWAP_SLOW, SWAP_UNKNOWN } from "@/lib/tokenPay";
 import { NO_ROUTE, SwapRefused, SwapShort } from "@/lib/tokenSwap";
-import { MOBILE_WALLET_NAME } from "@/lib/wallet/phone";
+import { MOBILE_WALLET_NAME } from "@/lib/wallet/names";
 import { connectStandardWallet } from "@/lib/wallet/standard";
 import type { AppWallet } from "@/lib/wallet/types";
 import { APPROVAL_WAIT } from "@/lib/wallet/wait";

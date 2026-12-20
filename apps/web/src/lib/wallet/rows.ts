@@ -1,4 +1,4 @@
-import { MOBILE_WALLET_NAME } from "./phone";
+import { MOBILE_WALLET_NAME } from "./names";
 
 export const PHONE_WALLET_LABEL = "Wallet app on this phone";
 

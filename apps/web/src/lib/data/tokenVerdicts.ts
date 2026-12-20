@@ -3,8 +3,7 @@ import type { CreatorHoldings, VerdictsReport } from "@/server/tokenVerdicts";
 import { playerCurrency } from "../localMoney";
 import { SwapRefused } from "../tokenSwap";
 import { SHOWN_FOR, walletRead } from "./client";
-
-export const UNREADABLE = "Your tokens can't be read right now. Try again in a minute.";
+import { UNREADABLE } from "./tokenWords";
 
 /** What this wallet can swap for the USDC gap, or for the whole price when requested. */
 export const tokenVerdictsRead = (

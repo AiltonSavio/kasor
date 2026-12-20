@@ -1,5 +1,5 @@
 import { isCapable, type WalletRegistration } from "./wallet/capability";
-import { MOBILE_WALLET_NAME } from "./wallet/phone";
+import { MOBILE_WALLET_NAME } from "./wallet/names";
 
 type BrowserWallets = {
   phantom?: unknown;

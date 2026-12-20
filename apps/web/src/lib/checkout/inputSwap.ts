@@ -1,7 +1,7 @@
 import type { Address } from "@solana/kit";
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
 import { USDC_MINT } from "../config";
-import { UNREADABLE } from "../data/tokenVerdicts";
+import { UNREADABLE } from "../data/tokenWords";
 import { fitPackSwap, TABLE_UNREADABLE } from "../packOneApproval";
 import { ROUTE_CHANGED } from "../tokenPay";
 import { quoteSwap, type SwapQuote, SwapRefused, swapTransaction } from "../tokenSwap";

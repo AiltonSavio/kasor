@@ -1,5 +1,3 @@
-export const MOBILE_WALLET_NAME = "Mobile Wallet Adapter";
-
 /** Whether one of Mobile Wallet Adapter's prompts is on the page: it shows each by attaching it to the body. */
 const phoneWalletPromptShown = () =>
   [...document.body.children].some((el) => el.localName.startsWith("mobile-wallet-adapter-"));

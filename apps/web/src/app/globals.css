@@ -9304,11 +9304,6 @@ button.tp-row:is(:active, [aria-busy="true"])::after {
   gap: 4px;
 }
 
-.tk-label {
-  color: var(--muted);
-  font-size: 13px;
-}
-
 .tk-meta {
   margin: 0;
   color: var(--muted);

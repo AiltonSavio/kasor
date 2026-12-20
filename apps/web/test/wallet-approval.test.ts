@@ -2,7 +2,7 @@
 
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { MOBILE_WALLET_NAME } from "@/lib/wallet/phone";
+import { MOBILE_WALLET_NAME } from "@/lib/wallet/names";
 import { connectStandardWallet } from "@/lib/wallet/standard";
 import { APPROVAL_WAIT, ApprovalUnanswered, answering, awaitApproval } from "@/lib/wallet/wait";
 import { within } from "@/lib/within";
