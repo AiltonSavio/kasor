@@ -9,6 +9,8 @@ export async function register() {
   startReferrals();
   await startSplitRunner();
   const mode = process.env.KASOR_MODE;
+  // Only the enabled live origin is told where the bots' settings are; held and trial servers never call a platform.
+  const stopBots = mode === "enabled" ? (await import("@/server/channels/runtime")).startBots() : undefined;
   if (mode) {
     const { checkoutRoutes, closeCheckout } = await import("@/server/checkout/runtime");
     const { drainCycles } = await import("@/server/originWork");
@@ -19,6 +21,7 @@ export async function register() {
     (globalThis as unknown as { [shutdown]: (requests: Promise<void>) => Promise<void> })[shutdown] = async (
       requests,
     ) => {
+      stopBots?.();
       await Promise.all([requests, drainCycles()]);
       closeCheckout();
       referrals.close();

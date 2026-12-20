@@ -20,6 +20,8 @@ const KEY_FILES = { ATTESTOR_KEY_FILE: "ATTESTOR_KEY", DRIP_FUNDER_KEY_FILE: "DR
 const TEXT_KEY_FILES = { CC_PARTNER_KEY_FILE: "CC_PARTNER_KEY" };
 /** Read only by the Node server that owns the Purchases, the referrals and the Pack Split lane. */
 const NODE_ONLY = /^(PURCHASE_DB_FILE|REFERRAL_DB_FILE|DRIP_STATE_FILE|PACK_SPLIT_.*)$/;
+/** The community bots' settings: the origin's alone (`ORIGIN_BOTS`), never a Worker's, and their tokens are searched for. */
+const BOT_SETTINGS = /^(TELEGRAM|DISCORD)_BOT(_TOKEN)?$/;
 /**
  * What a build is searched for: a key, or a URL that carries one (a query, a login or a path, as a provider's endpoint or
  * a webhook has). A bare host such as a public RPC endpoint is no secret and is in the libraries' own code.
@@ -79,16 +81,20 @@ function keyText(path) {
 export function workerSecrets(names, env, network) {
   /** @type {Record<string,string>} */
   const secrets = {};
+  /** @type {Record<string,string>} */
+  const originOnly = {};
   const left = [];
   for (const name of names) {
     const value = env[name];
-    if (!value || NODE_ONLY.test(name) || name.startsWith("NEXT_PUBLIC_")) left.push(name);
+    if (value && BOT_SETTINGS.test(name) && isSecret(name, value)) originOnly[name] = value;
+    if (!value || NODE_ONLY.test(name) || BOT_SETTINGS.test(name) || name.startsWith("NEXT_PUBLIC_"))
+      left.push(name);
     else if (/^DRIP_FUNDER_KEY(_FILE)?$/.test(name) && network === "mainnet") left.push(name);
     else if (KEY_FILES[name]) secrets[KEY_FILES[name]] = keyJson(value);
     else if (TEXT_KEY_FILES[name]) secrets[TEXT_KEY_FILES[name]] = keyText(value);
     else secrets[name] = value;
   }
-  return { secrets, left };
+  return { secrets, left, originOnly };
 }
 
 /** @param {string} dir
@@ -141,12 +147,20 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     );
     process.exit(2);
   }
-  const { secrets, left } = workerSecrets(settingNames(file), process.env, network);
+  const { secrets, left, originOnly } = workerSecrets(settingNames(file), process.env, network);
+  const bots = Object.keys(originOnly);
+  if (command !== "scan" && bots.length > 0) {
+    console.error(
+      `${bots.join(", ")} belongs to the origin (ORIGIN_BOTS) and never to a Worker: remove it from ${file}`,
+    );
+    process.exit(2);
+  }
   if (command === "scan") {
-    const found = findValues(dirs, secrets);
+    const searchedFor = { ...secrets, ...originOnly };
+    const found = findValues(dirs, searchedFor);
     for (const f of found) console.error(`FAIL  the value of ${f.name} is in ${f.file}`);
     if (found.length > 0) process.exit(1);
-    const searched = Object.keys(secrets).filter((name) => isSecret(name, secrets[name]));
+    const searched = Object.keys(searchedFor).filter((name) => isSecret(name, searchedFor[name]));
     console.log(`PASS  no value of ${searched.join(", ")} under ${dirs.join(", ")}`);
   } else if (command === "dev-vars") {
     const lines = Object.entries(secrets).map(([name, value]) => `${name}='${value}'`);

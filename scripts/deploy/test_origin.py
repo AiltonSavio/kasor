@@ -850,6 +850,78 @@ class PurchaseCheck(unittest.TestCase):
                                      "PURCHASE_CHECK_FORCE_FAIL": "1"})
 
 
+FAKE_TELEGRAM = "123456789:" + "T" * 35
+FAKE_DISCORD = "M" * 26 + ".Gabcde." + "x" * 38
+
+
+class BotSettings(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = Path(folder.name)
+        self.enterContext(patch.dict(os.environ, HOME=str(self.home)))
+        self.state = self.home / "state/beta"
+        self.state.mkdir(parents=True)
+
+    def write(self, text):
+        out = io.StringIO()
+        with patch.object(sys, "stdin", Mock(buffer=io.BytesIO(text.encode()))), redirect_stdout(out):
+            receiver.bots("beta")
+        return out.getvalue()
+
+    def test_only_its_own_exact_command_for_this_site_is_a_request(self):
+        self.assertTrue(receiver.bots_request("beta", f"bots beta {NEW}"))
+        for other in (f"bots beta {NEW};id", f"bots beta {NEW} x", "bots beta main", f"deploy beta {NEW}"):
+            self.assertFalse(receiver.bots_request("beta", other))
+        with self.assertRaises(RuntimeError):
+            receiver.bots_request("beta", f"bots mainnet {NEW}")
+
+    def test_the_settings_are_written_whole_and_private_and_a_change_replaces_them(self):
+        first = f"TELEGRAM_BOT=off\nTELEGRAM_BOT_TOKEN={FAKE_TELEGRAM}\nDISCORD_BOT=off\nDISCORD_BOT_TOKEN={FAKE_DISCORD}\n"
+        self.write(first)
+        written = self.state / "bots.env"
+        self.assertEqual(written.read_text(), first)
+        self.assertEqual(written.stat().st_mode & 0o777, 0o600)
+        # Private from its first byte, whatever the process's umask.
+        os.umask(0o022)
+        try:
+            with patch.object(os, "chmod", side_effect=AssertionError("chmod after create")):
+                self.write(first)
+        finally:
+            os.umask(0o077)
+        self.assertEqual(written.stat().st_mode & 0o777, 0o600)
+        # No release, live or pending, is read or needed: a deploy whose release is unchanged still lands the change.
+        self.write("TELEGRAM_BOT=on\r\n\n" + f"TELEGRAM_BOT_TOKEN={FAKE_TELEGRAM}\n")
+        self.assertEqual(written.read_text(), f"TELEGRAM_BOT=on\nTELEGRAM_BOT_TOKEN={FAKE_TELEGRAM}\n")
+        self.write("")
+        self.assertEqual(written.read_text(), "")
+        self.assertEqual(sorted(p.name for p in self.state.iterdir()), ["bots.env"])
+
+    def test_anything_else_is_refused_and_nothing_is_written_or_said(self):
+        (self.state / "bots.env").write_text("kept\n")
+        for text in (f"TELEGRAM_BOT=yes\n", f"PATH=/tmp\n", f"TELEGRAM_BOT_TOKEN={FAKE_TELEGRAM} x\n",
+                     f"DISCORD_BOT_TOKEN={FAKE_TELEGRAM}\n", "TELEGRAM_BOT=on\nTELEGRAM_BOT=off\n",
+                     f"export TELEGRAM_BOT_TOKEN={FAKE_TELEGRAM}\n", "TELEGRAM_BOT=on\n" * 300,
+                     f"TELEGRAM_BOT_TOKEN='{FAKE_TELEGRAM}'\n", "TELEGRAM_BOT=\u00f6n\n"):
+            out, err = io.StringIO(), io.StringIO()
+            with self.assertRaises(RuntimeError), redirect_stderr(err):
+                self.assertEqual(self.write(text), "")
+            self.assertNotIn(FAKE_TELEGRAM, out.getvalue() + err.getvalue())
+        self.assertEqual((self.state / "bots.env").read_text(), "kept\n")
+        self.assertEqual(sorted(p.name for p in self.state.iterdir()), ["bots.env"])
+
+    def test_only_the_enabled_live_server_is_told_where_the_settings_are(self):
+        for enabled in (True, False):
+            with patch.dict(os.environ, BOTS_FILE="/elsewhere", BOTS_OFF_FILE="/elsewhere.off"):
+                receiver.bot_settings("beta", enabled)
+                if enabled:
+                    self.assertEqual(os.environ["BOTS_FILE"], str(self.state / "bots.env"))
+                    self.assertEqual(os.environ["BOTS_OFF_FILE"], str(self.state / "bots.off"))
+                else:
+                    self.assertNotIn("BOTS_FILE", os.environ)
+                    self.assertNotIn("BOTS_OFF_FILE", os.environ)
+
+
 class Probes(unittest.TestCase):
     def test_listener_inode_must_belong_to_main_pid(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(receiver,"run",return_value="42"):
