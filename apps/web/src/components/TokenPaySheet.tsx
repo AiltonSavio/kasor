@@ -14,7 +14,8 @@ import {
 import { CHANGED } from "@/lib/checkout/payment";
 import type { RipAttempt } from "@/lib/checkoutRun/ripAttempt";
 import { USDC_MINT } from "@/lib/config";
-import { tokenVerdictsRead, UNREADABLE } from "@/lib/data/tokenVerdicts";
+import { tokenVerdictsRead } from "@/lib/data/tokenVerdicts";
+import { UNREADABLE } from "@/lib/data/tokenWords";
 import { formatShortfall, formatUsdc } from "@/lib/money";
 import { type Compose, composer, fitPackSwap } from "@/lib/packOneApproval";
 import { fitSeatQuote, seatTransaction } from "@/lib/packSplit/tokenSeat";

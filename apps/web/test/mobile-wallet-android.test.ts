@@ -6,7 +6,7 @@ import { SolanaMobileWalletAdapterWalletName } from "@solana-mobile/wallet-stand
 import { beforeAll, describe, expect, it } from "vitest";
 import { CHAIN } from "../src/lib/config";
 import { registerMobileWallet } from "../src/lib/wallet/mobile";
-import { MOBILE_WALLET_NAME } from "../src/lib/wallet/phone";
+import { MOBILE_WALLET_NAME } from "../src/lib/wallet/names";
 import { listStandardWallets } from "../src/lib/wallet/standard";
 
 const ANDROID_CHROME =

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TokenPacksScreen } from "@/components/tokens/TokenScreens";
+import { TokenPacksScreen } from "@/components/tokens/TokenPacksScreen";
 import { TokenReadError, tokenPacksRead } from "@/lib/data/tokenPacks";
 import type { TokenPacksReport } from "@/lib/tokenPack/token";
 import { createRoot } from "./helpers/dataRoot";

@@ -5,7 +5,7 @@ import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import type { StandardDisconnectFeature, StandardEventsFeature } from "@wallet-standard/features";
 import { CHAIN } from "../config";
 import { isCapable } from "./capability";
-import { MOBILE_WALLET_NAME } from "./phone";
+import { MOBILE_WALLET_NAME } from "./names";
 import type { AppWallet } from "./types";
 
 export function listStandardWallets(): Wallet[] {

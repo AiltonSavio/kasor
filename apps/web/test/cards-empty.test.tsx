@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { fixtureStandsFor } from "@/app/dev/devScreens";
-import { CardsScreen } from "@/components/CardsScreen";
+import { YourCards } from "@/components/YourCards";
 import { buybacksRead, loansRead, ownedCardsRead, salesRead } from "@/lib/data/cards";
 import { cardOriginsRead, tokenCheckoutsOfRead } from "@/lib/data/checkout";
 import { newDataClient } from "@/lib/data/client";
@@ -16,7 +16,6 @@ import { withData } from "./helpers/dataRoot";
 
 const wallet = "CarlaWallet1111111111111111111111111111111";
 vi.mock("@/components/WalletContext", () => ({ useWallet: () => ({ wallet: { address: wallet } }) }));
-vi.mock("@/components/SiteHeader", () => ({ SiteHeader: () => <header /> }));
 afterEach(() => localStorage.clear());
 
 function screen(
@@ -63,7 +62,7 @@ function screen(
   }
   seed?.(client);
   const host = document.createElement("div");
-  host.innerHTML = renderToStaticMarkup(withData(<CardsScreen />, client));
+  host.innerHTML = renderToStaticMarkup(withData(<YourCards viewer={wallet} />, client));
   client.clear();
   return host;
 }

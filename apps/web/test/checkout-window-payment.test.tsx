@@ -14,7 +14,7 @@ import {
 import type { WindowSession } from "@/lib/checkout/session";
 import type { Pack } from "@/lib/packs";
 import { SWAP_UNKNOWN } from "@/lib/tokenPay";
-import { MOBILE_WALLET_NAME } from "@/lib/wallet/phone";
+import { MOBILE_WALLET_NAME } from "@/lib/wallet/names";
 import { APPROVAL_WAIT } from "@/lib/wallet/wait";
 import homePacks from "./fixtures/home/packs.json";
 import { BEN_REPORT } from "./fixtures/token-pay";

@@ -5,7 +5,7 @@ import { playerCurrency } from "../localMoney";
 import { type HeldToken, type HeldTokens, myTokens } from "../tokenPack/held";
 import { SHOWN_FOR, walletRead } from "./client";
 import { claimedTokensRead } from "./tokenPacks";
-import { UNREADABLE } from "./tokenVerdicts";
+import { UNREADABLE } from "./tokenWords";
 
 /** The tokens this wallet holds, for My tokens: a public read of its balances, so nothing is signed for it. */
 export const heldTokensRead = (wallet: string, locale: string) =>

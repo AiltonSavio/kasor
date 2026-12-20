@@ -1,4 +1,4 @@
-import { MOBILE_WALLET_NAME } from "./phone";
+import { MOBILE_WALLET_NAME } from "./names";
 import type { AppWallet } from "./types";
 
 export const APPROVAL_UNANSWERED =
