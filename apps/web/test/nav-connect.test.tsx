@@ -2,7 +2,7 @@
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HeaderLinks, TabBar } from "../src/components/Navigation";
 
 const state = vi.hoisted(() => ({
@@ -93,15 +93,12 @@ it("does not take her to Your communities when she left the screen before connec
   expect(push).not.toHaveBeenCalled();
 });
 
-it("a connected wallet, or one still being restored, goes straight there; the other tabs never ask for a wallet", async () => {
+it("a connected wallet goes straight there; the other tabs never ask for a wallet, even while one is restored", async () => {
   state.path = "/terms";
+  state.restoring = true;
   await draw("bar");
   expect(tap("Your Cards")).toBe(true);
   expect(tap("Home")).toBe(true);
-  expect(state.openConnect).not.toHaveBeenCalled();
-  state.restoring = true;
-  await draw("bar");
-  expect(tap("Your communities")).toBe(true);
   state.restoring = false;
   state.wallet = { address: "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR" };
   await draw("bar");
@@ -109,3 +106,48 @@ it("a connected wallet, or one still being restored, goes straight there; the ot
   expect(state.openConnect).not.toHaveBeenCalled();
   expect(push).not.toHaveBeenCalled();
 });
+
+describe.each(["bar", "header"] as const)(
+  "Your communities in the %s, tapped while the remembered wallet is still being restored",
+  (nav) => {
+    beforeEach(async () => {
+      state.path = "/";
+      state.restoring = true;
+      await draw(nav);
+      expect(tap("Your communities")).toBe(false);
+      expect(state.openConnect).not.toHaveBeenCalled();
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it("goes there once the wallet comes back", async () => {
+      state.restoring = false;
+      state.wallet = { address: "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR" };
+      await draw(nav);
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(push).toHaveBeenCalledWith("/token-pack/pages");
+      expect(state.openConnect).not.toHaveBeenCalled();
+    });
+
+    it("opens the connect dialog when it does not come back, and goes on once she connects", async () => {
+      state.restoring = false;
+      await draw(nav);
+      expect(state.openConnect).toHaveBeenCalledTimes(1);
+      expect(push).not.toHaveBeenCalled();
+      await draw(nav);
+      expect(state.openConnect).toHaveBeenCalledTimes(1);
+      state.wallet = { address: "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR" };
+      await draw(nav);
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(push).toHaveBeenCalledWith("/token-pack/pages");
+    });
+
+    it("asks for nothing when she left the screen before the restore ended", async () => {
+      state.path = "/cards";
+      await draw(nav);
+      state.restoring = false;
+      await draw(nav);
+      expect(state.openConnect).not.toHaveBeenCalled();
+      expect(push).not.toHaveBeenCalled();
+    });
+  },
+);

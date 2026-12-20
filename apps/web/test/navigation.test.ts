@@ -265,6 +265,28 @@ describe("a tap on Your communities", () => {
       expect(tapOn(item, { connected: false })).not.toBe("connect");
   });
 
+  it("waits while a remembered wallet is still being restored, and only for a wallet's own screen", () => {
+    expect(tapOn(tokens(HOME), { connected: false, restoring: true })).toBe("wait");
+    expect(tapOn(tokens("/token-pack/pages"), { connected: false, restoring: true })).toBe("wait");
+    expect(tapOn(tokens(HOME), { connected: true, restoring: true })).toBe("go");
+    for (const item of navItems(CARDS).filter((i) => i.tab !== "communities"))
+      expect(tapOn(item, { connected: false, restoring: true })).not.toBe("wait");
+  });
+
+  it("a tap that waited on a restore that failed asks for a wallet once, then goes on after the connect", () => {
+    const nav = createNavState();
+    nav.wantAfterConnect("/token-pack/pages", HOME);
+    expect(nav.takeRestoreFailed("/token-pack/pages", HOME)).toBe(false);
+    nav.wantAfterRestore("/token-pack/pages", HOME);
+    expect(nav.takeRestoreFailed(CARDS, HOME)).toBe(false);
+    expect(nav.takeRestoreFailed("/token-pack/pages", HOME)).toBe(true);
+    expect(nav.takeRestoreFailed("/token-pack/pages", HOME)).toBe(false);
+    expect(nav.takeWanted("/token-pack/pages", HOME)).toBe(true);
+    nav.wantAfterRestore("/token-pack/pages", HOME);
+    expect(nav.takeRestoreFailed("/token-pack/pages", CARDS)).toBe(false);
+    expect(nav.takeWanted("/token-pack/pages", HOME)).toBe(false);
+  });
+
   it("opens the screen for a connected wallet, and scrolls it to the top when she is on it", () => {
     expect(tapOn(tokens(HOME), { connected: true })).toBe("go");
     expect(tapOn(tokens("/token-pack/preview"), { connected: true })).toBe("go");
