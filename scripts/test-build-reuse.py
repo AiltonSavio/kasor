@@ -147,6 +147,13 @@ class Reuse(BuildCase):
         self.run_script("build.sh", KASOR_REUSE_BUILD="1")
         self.assertEqual(len(self.sbf_builds()), 3)
 
+    def test_a_moved_input_is_named_when_the_stamp_no_longer_matches(self):
+        self.run_script("build.sh", KASOR_REUSE_BUILD="1")
+        self.env.update(ANCHOR_STUB_VERSION="0.32.0")
+        result = self.run_script("build.sh", KASOR_REUSE_BUILD="1")
+        self.assertIn("< anchor-cli 0.31.1", result.stderr)
+        self.assertIn("> anchor-cli 0.32.0", result.stderr)
+
     def test_an_output_changed_after_the_build_is_not_trusted(self):
         self.run_script("build.sh", KASOR_REUSE_BUILD="1")
         (self.repo / "target/deploy/kasor.so").write_text("a manual build-sbf of a mutant\n")
