@@ -1,0 +1,49 @@
+name: Program build tools
+description: >-
+  Installs what scripts/build.sh and scripts/program-key.sh need (Rust, Agave's cargo-build-sbf, the Anchor CLI) and
+  prints the program key, the cache key of the build.
+outputs:
+  key:
+    description: scripts/program-key.sh's hash of the program sources and tool versions
+    value: ${{ steps.key.outputs.key }}
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@da2b554c362a8fbda0a607a8a294b84449b1f5a4
+    - name: Cache Agave / cargo-build-sbf
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      with:
+        path: ~/.cache/agave/v2.3.11
+        key: agave-${{ runner.os }}-v2.3.11
+    - name: Install Agave / cargo-build-sbf
+      shell: bash
+      env:
+        AGAVE_VERSION: v2.3.11
+      run: |
+        AGAVE_DIR="$HOME/.cache/agave/$AGAVE_VERSION"
+        if [ ! -x "$AGAVE_DIR/solana-release/bin/cargo-build-sbf" ]; then
+          mkdir -p "$AGAVE_DIR"
+          curl -sSfL "https://github.com/anza-xyz/agave/releases/download/$AGAVE_VERSION/solana-release-x86_64-unknown-linux-gnu.tar.bz2" \
+            | tar -xj -C "$AGAVE_DIR"
+        fi
+        echo "$AGAVE_DIR/solana-release/bin" >> "$GITHUB_PATH"
+    - name: Install the Anchor CLI
+      shell: bash
+      env:
+        ANCHOR_VERSION: 0.31.1
+        ANCHOR_SHA256: 5e5f8fc0f75f2c3dc5cceb082a7f735d09be2207540291ffad370eb5b2dc959b
+      run: |
+        mkdir -p "$HOME/.local/bin"
+        curl -sSfL -o "$HOME/.local/bin/anchor" \
+          "https://github.com/coral-xyz/anchor/releases/download/v$ANCHOR_VERSION/anchor-$ANCHOR_VERSION-x86_64-unknown-linux-gnu"
+        echo "$ANCHOR_SHA256  $HOME/.local/bin/anchor" | sha256sum --check
+        chmod +x "$HOME/.local/bin/anchor"
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        "$HOME/.local/bin/anchor" --version
+    - name: The program key
+      id: key
+      shell: bash
+      run: |
+        key=$(./scripts/program-key.sh)
+        echo "Program key $key"
+        echo "key=$key" >> "$GITHUB_OUTPUT"
