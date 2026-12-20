@@ -9047,8 +9047,9 @@ body.borrow-arrived .card-wait .card-wait-card {
 }
 
 .token-pay {
+  --tp-row-gap: 14px;
   display: grid;
-  gap: 14px;
+  gap: var(--tp-row-gap);
 }
 
 .tp-gap {
@@ -10435,8 +10436,16 @@ a.tk-mine-tile:hover {
 }
 
 .token-pay .cg-words {
+  position: relative;
   justify-self: center;
   align-self: center;
+}
+
+/* The tap reaches across the gaps above and below the 15px line, up to the rows beside it and never onto them. */
+.token-pay .cg-words::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--tp-row-gap)) 0;
 }
 
 .tk-find + .tk-credit,
