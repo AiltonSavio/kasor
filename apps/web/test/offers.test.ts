@@ -29,7 +29,9 @@ describe("where perps trades are offered", () => {
   });
 
   it("the footer links neither the screen nor its story", () => {
-    const labels = footerGroups({ terms: true }).flatMap((g) => g.items.map((i) => i.label));
+    const labels = footerGroups({ nav: navItems("/"), terms: true }).flatMap((g) =>
+      g.items.map((i) => i.label),
+    );
     expect(labels.filter((l) => /predict/i.test(l))).toEqual([]);
     expect(labels).toContain("Home");
   });
@@ -44,7 +46,7 @@ describe("where perps trades are hidden", () => {
   const hidden = ["perps"] as const;
 
   it("the footer and navigation agree on both destinations", () => {
-    const product = footerGroups({ terms: true }).find((g) => g.id === "product");
+    const product = footerGroups({ nav: navItems("/"), terms: true }).find((g) => g.id === "product");
     expect(product?.items.map((item) => item.label)).toEqual(navItems("/").map((item) => item.label));
   });
 
