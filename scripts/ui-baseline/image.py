@@ -83,12 +83,27 @@ def remove(path):
 
 
 def inside(rootfs, name):
-    """The path NAME has in the image, refusing one whose folders lead out of it through a symlink."""
-    path = os.path.join(rootfs, name)
-    real = os.path.realpath(os.path.dirname(path))
-    if real != rootfs and not real.startswith(rootfs + os.sep):
-        raise Problem(f"a layer writes outside the image through a link: {name}")
-    return path
+    """Where NAME is in the image, reading its folders' links as a container does: an absolute target starts at the
+    image's root, and ".." stops there. So no link can lead a layer onto this machine's files."""
+    path, hops = rootfs, 0
+    parts = [p for p in os.path.dirname(name).split("/") if p not in ("", ".")]
+    while parts:
+        part = parts.pop(0)
+        if part == "..":
+            path = os.path.dirname(path) if path != rootfs else rootfs
+            continue
+        candidate = os.path.join(path, part)
+        if os.path.islink(candidate):
+            hops += 1
+            if hops > 40:
+                raise Problem(f"too many links on the way to {name}")
+            target = os.readlink(candidate)
+            parts = [p for p in target.split("/") if p not in ("", ".")] + parts
+            if target.startswith("/"):
+                path = rootfs
+            continue
+        path = candidate
+    return os.path.join(path, os.path.basename(name))
 
 
 def unpack(stream, rootfs):
@@ -99,26 +114,28 @@ def unpack(stream, rootfs):
             name = os.path.normpath(member.name.lstrip("/"))
             if name.startswith(".."):
                 raise Problem(f"a layer writes outside the image: {member.name}")
-            folder, base = os.path.split(name)
+            base = os.path.basename(name)
             if base == ".wh..wh..opq":
-                here = inside(rootfs, os.path.join(folder, base))
-                here = os.path.dirname(here)
+                here = os.path.dirname(inside(rootfs, name))
                 for child in os.listdir(here) if os.path.isdir(here) else []:
-                    if os.path.join(folder, child) not in written:
+                    if os.path.join(here, child) not in written:
                         remove(os.path.join(here, child))
                 continue
             if base.startswith(".wh."):
-                remove(inside(rootfs, os.path.join(folder, base[4:])))
+                remove(inside(rootfs, os.path.join(os.path.dirname(name), base[4:])))
                 continue
             if member.ischr() or member.isblk() or member.isfifo():
                 continue
             target = inside(rootfs, name)
-            if not member.isdir() and (os.path.lexists(target)):
+            if not member.isdir() and os.path.lexists(target):
                 remove(target)
-            member.name = name
+            # The folders on the way are real folders now, so tar writes exactly at the resolved place.
+            member.name = os.path.relpath(target, rootfs)
+            if member.islnk():
+                member.linkname = os.path.relpath(inside(rootfs, os.path.normpath(member.linkname.lstrip("/"))), rootfs)
             member.mode |= 0o200 if not member.issym() else 0
             tar.extract(member, rootfs, set_attrs=not member.issym(), filter="fully_trusted")
-            written.add(name)
+            written.add(target)
         tar.members = []
 
 

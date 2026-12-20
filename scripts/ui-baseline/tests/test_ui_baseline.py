@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import ui_baseline as ub  # noqa: E402
@@ -271,6 +272,30 @@ class Shards(unittest.TestCase):
         for bad in ("0/3", "4/3", "3", "a/b", "1/0"):
             with self.assertRaises(ub.Problem):
                 ub.shard(self.RUNS, bad)
+
+
+class Ssh(unittest.TestCase):
+    def test_a_failed_remote_step_is_the_tool_s_own_message(self):
+        failed = ub.subprocess.CompletedProcess([], 2)
+        with mock.patch.object(ub.subprocess, "run", return_value=failed), mock.patch.object(ub, "HOST", "render"):
+            with self.assertRaises(ub.Problem) as caught:
+                ub.ssh("mkdir -p runs/x && tar x -C runs/x", check=True)
+        self.assertIn("exit 2", str(caught.exception))
+
+
+class EmptyShard(unittest.TestCase):
+    def test_a_shard_with_no_screens_passes_and_leaves_an_empty_rules_folder(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(ub.shutil.rmtree, folder, True)
+        with open(os.path.join(folder, "ui-baseline.json"), "w") as f:
+            json.dump({"baseUrl": "http://localhost:1", "viewports": ["390x844"], "screens": [{"name": "a", "path": "/a"}]}, f)
+        results = os.path.join(folder, "run")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = ub.main(["--manifest", os.path.join(folder, "ui-baseline.json"), "--shard", "2/2", "--here", "--results", results])
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertEqual(os.listdir(os.path.join(results, "rules")), [])
+        self.assertIn("nothing to check", out.getvalue())
 
 
 class JudgeShards(unittest.TestCase):

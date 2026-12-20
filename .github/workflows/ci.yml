@@ -292,6 +292,9 @@ jobs:
     # The screenshots are approved in this image, by digest, on every machine (IMAGE in scripts/ui-baseline/ui_baseline.py).
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      # Playwright's advice for its image: Docker's 64 MB /dev/shm can crash Chromium on a tall page.
+      options: --ipc=host
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -343,6 +346,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:

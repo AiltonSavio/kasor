@@ -55,13 +55,35 @@ class Layers(unittest.TestCase):
         image.unpack(layer(("dev", "dir", b""), ("dev/null", "dev", b"")), self.root)
         self.assertEqual(os.listdir(os.path.join(self.root, "dev")), [])
 
-    def test_a_layer_cannot_write_through_a_link_that_leaves_the_image(self):
+    def test_an_absolute_link_points_into_the_image_as_it_does_in_a_container(self):
+        image.unpack(layer(("run", "dir", b""), ("var", "dir", b""), ("var/run", "link", "/run")), self.root)
+        image.unpack(layer(("var/run/lock", "file", b"x")), self.root)
+        self.assertEqual(self.read("run/lock"), b"x")
+
+    def test_a_link_to_a_folder_of_this_machine_stays_in_the_image(self):
         outside = tempfile.mkdtemp()
         self.addCleanup(image.shutil.rmtree, outside, True)
         image.unpack(layer(("out", "link", outside)), self.root)
-        with self.assertRaises(image.Problem):
-            image.unpack(layer(("out/planted", "file", b"x")), self.root)
+        image.unpack(layer(("out/planted", "file", b"x")), self.root)
         self.assertEqual(os.listdir(outside), [])
+        self.assertEqual(self.read(outside.lstrip("/") + "/planted"), b"x")
+
+    def test_a_link_that_climbs_stops_at_the_image_s_root(self):
+        image.unpack(layer(("up", "link", "../../../.."),), self.root)
+        image.unpack(layer(("up/planted", "file", b"x")), self.root)
+        self.assertEqual(self.read("planted"), b"x")
+        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(self.root), "planted")))
+
+    def test_a_hard_link_resolves_its_target_in_the_image(self):
+        image.unpack(layer(("bin", "link", "/usr/bin"), ("usr", "dir", b""), ("usr/bin", "dir", b""), ("usr/bin/a", "file", b"x")), self.root)
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tar:
+            info = tarfile.TarInfo("usr/bin/b")
+            info.type, info.linkname = tarfile.LNKTYPE, "bin/a"
+            tar.addfile(info)
+        buf.seek(0)
+        image.unpack(buf, self.root)
+        self.assertEqual(self.read("usr/bin/b"), b"x")
 
     def test_a_layer_cannot_climb_out_by_name(self):
         with self.assertRaises(image.Problem):

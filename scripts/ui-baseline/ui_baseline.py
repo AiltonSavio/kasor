@@ -349,10 +349,12 @@ def listening(port):
 
 # ---------- the render machine ----------
 
-def ssh(command, **kwargs):
+def ssh(command, check=False, **kwargs):
     run = subprocess.run([*SSH, HOST, command], **kwargs)
     if run.returncode == 255:
         raise Problem(f"could not reach the render machine over ssh ({HOST})")
+    if check and run.returncode:
+        raise Problem(f"this failed on the render machine (exit {run.returncode}): {command}")
     return run
 
 
@@ -611,14 +613,19 @@ def main(argv):
     plan["only"] = select(runs, args.only)
     if args.shard:
         plan["only"] = shard(plan["only"], args.shard)
+    results = os.path.abspath(args.results) if args.results else os.path.join(RESULTS, name, time.strftime("%Y%m%d-%H%M%S"))
+    if os.path.exists(results) and os.listdir(results):
+        raise Problem(f"{results} is not empty; give --results a new folder")
+    if not plan["only"]:
+        # More shards than screens: this one has none, and the others cover every run.
+        os.makedirs(os.path.join(results, "rules"))
+        say(f"shard {args.shard} has no runs: nothing to check")
+        return 0
     ports = tunnel_ports(plan, manifest.get("ports") or [])
     dead = [port for port in ports if not listening(port)]
     if dead:
         raise Problem(f"nothing is listening on laptop port {', '.join(map(str, dead))}; start the dev server first")
 
-    results = os.path.abspath(args.results) if args.results else os.path.join(RESULTS, name, time.strftime("%Y%m%d-%H%M%S"))
-    if os.path.exists(results) and os.listdir(results):
-        raise Problem(f"{results} is not empty; give --results a new folder")
     approved = expected & set(present)
     where = "on this machine, in the image" if args.here else "in the image on the render machine"
     say(f"checking {len(plan['only'])} of {len(runs)} runs {where} ({len(expected)} take a screenshot)")
