@@ -228,7 +228,10 @@ def prune_quarantine(folder):
 
 def copy_for_test(state, network, dest, *, allow_flat=False, stopped=False):
     dest.mkdir()
-    for file in FILES:
+    files = FILES
+    if network == "devnet" and (state / "records/rooms.sqlite").exists():
+        files += ("rooms.sqlite",)
+    for file in files:
         source = state / "records" / file
         if allow_flat and not (state / "records").exists():
             source = state / file
@@ -263,7 +266,7 @@ def backup(site):
             if not (release / "ENABLED").is_file():
                 return
             require((release / "ENABLED").read_text().strip() == (release / "COMMIT").read_text().strip())
-            # Only these four SQLite snapshots and the acceptance journal leave
+            # Only the listed SQLite snapshots and the acceptance journal leave
             # this account. Never walk the state tree or open live purchases.
             copy_for_test(state, SITES[site][0], dest)
             journal = state / "backup/accepted.jsonl"
@@ -488,6 +491,14 @@ def bot_settings(site, enabled):
         os.environ.update(BOTS_FILE=str(state / "bots.env"), BOTS_OFF_FILE=str(state / "bots.off"))
 
 
+def room_record(network, records):
+    os.environ.pop("ROOMS_DB_FILE", None)
+    if network == "devnet":
+        path = records / "rooms.sqlite"
+        require(not path.is_symlink())
+        os.environ["ROOMS_DB_FILE"] = str(path)
+
+
 def serve(site, trial):
     # systemd loads the server-only EnvironmentFile. Override every mutable path.
     root = Path.home() / site
@@ -522,6 +533,7 @@ def serve(site, trial):
         PURCHASE_DB_FILE=str(records / FILES[0]), CHECKOUT_DB_FILE=str(records / FILES[1]),
         REFERRAL_DB_FILE=str(records / FILES[3]), PURCHASE_BACKUP_DIR=str((state if enabled else scratch) / "backup"),
     )
+    room_record(network, records)
     pull_record(site, enabled, records)
     bot_settings(site, enabled)
     os.chdir(release / "apps/web")

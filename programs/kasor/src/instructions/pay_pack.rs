@@ -137,6 +137,8 @@ pub fn pay_pack_handler(ctx: Context<PayPack>, expiry: i64) -> Result<()> {
     check!(payment.memo == pack.memo, KasorError::MemoMismatch);
     let memo: [u8; PACK_MEMO_LEN] = pack
         .memo
+        .get(..PACK_MEMO_LEN)
+        .ok_or_else(|| fail(KasorError::PackMalformed))?
         .try_into()
         .map_err(|_| fail(KasorError::PackMalformed))?;
 

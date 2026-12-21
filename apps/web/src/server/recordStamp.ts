@@ -15,7 +15,7 @@ export function stamp(db: DatabaseSync, network: Network) {
 
 export function networkGuard(
   name: string,
-  table: "sessions" | "pages" | "purchases" | "pulls" | "board_games",
+  table: "sessions" | "pages" | "rooms" | "purchases" | "pulls" | "board_games",
   stampedAt: number,
 ) {
   return (db: DatabaseSync, network: Network, version: number) => {

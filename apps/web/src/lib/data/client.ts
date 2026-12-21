@@ -28,6 +28,8 @@ export const SHOWN_FOR = {
   fillingSplits: 10_000,
   /** A running Pack Split's own page, at the pace it was read before. */
   split: 4_000,
+  /** Keep the two seats current while another Player joins or leaves. */
+  room: 4_000,
   /** The table: a wallet's Cards and Loans are read again on each screen's arrival. */
   yours: 0,
   /** The table: a Card's record and picture, 5 minutes. */

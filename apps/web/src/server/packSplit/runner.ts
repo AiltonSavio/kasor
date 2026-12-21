@@ -1,4 +1,5 @@
 import type { SplitCard } from "@kasor/sdk";
+import { getCompiledTransactionMessageDecoder, getTransactionDecoder } from "@solana/kit";
 import { CcError, type CustodyQuote, parseCustodyQuote } from "@/lib/cc";
 import type { SplitContext } from "@/lib/tokenPack/community";
 import { checkDelivery } from "../purchases/delivery";
@@ -72,7 +73,7 @@ const obj = (v: unknown): Record<string, unknown> | undefined =>
 const str = (v: unknown) => (typeof v === "string" && v.length > 0 ? v : undefined);
 /**
  * Collector Crypt's answers name a pack by `cc-<uuid>`, and `openPack` takes that; the memo written on chain, which the
- * split keeps, has ":open" after it.
+ * split keeps as a 44-byte prefix, adds ":open" and may also carry the signed terms.
  */
 const OPEN = ":open";
 
@@ -126,7 +127,17 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
       alert(split, "split-pack-refused", { status: answer.status });
       return;
     }
-    await chain.buy(split, { transaction, memo: `${memo}${OPEN}` });
+    // The program verifies this exact second instruction against the signed message.
+    const tx = getTransactionDecoder().decode(Buffer.from(transaction, "base64"));
+    const message = getCompiledTransactionMessageDecoder().decode(tx.messageBytes);
+    const payment =
+      message.version === "legacy" ? Buffer.from(message.instructions[1]?.data ?? []).toString("utf8") : "";
+    const prefix = `${memo}${OPEN}`;
+    if (payment !== prefix && !payment.startsWith(`${prefix}:`)) {
+      alert(split, "split-pack-refused", { status: answer.status });
+      return;
+    }
+    await chain.buy(split, { transaction, memo: payment });
   }
 
   async function delivered(split: SplitView) {

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +9,7 @@ import { openCheckoutStore } from "@/server/checkout/store";
 import { openPurchaseStore } from "@/server/purchases/store";
 import schemas from "@/server/record-schemas.json";
 import { openReferralStore } from "@/server/referrals/store";
+import { openMatching } from "@/server/rooms/matching";
 import { openCommunity } from "@/server/tokenPack/community";
 
 const dir = mkdtempSync(join(tmpdir(), "schemas-"));
@@ -22,6 +24,14 @@ test("record-schemas.json names the schema version each store's own code creates
   const checkout = openCheckoutStore({ file: at("checkout.sqlite"), network });
   const stores = [
     openBoard({ file: at("board.sqlite"), network, now: () => 0 }),
+    openMatching({
+      file: at("rooms.sqlite"),
+      network,
+      now: Date.now,
+      randomBytes,
+      identity: async () => true,
+      catalog: async () => [],
+    }),
     openPurchaseStore({ file: at("purchases.sqlite"), network }),
     openReferralStore({ file: at("referrals.sqlite"), network }),
     openCommunity({
@@ -56,6 +66,19 @@ test("record-schemas.json names the schema version each store's own code creates
       "checkout.sqlite.pages",
       "purchases.sqlite",
       "referrals.sqlite",
+      "rooms.sqlite",
     ].sort(),
   );
+});
+test("even an empty rooms file rejects another network and reopens on its own", () => {
+  const options = {
+    file: join(dir, "empty-rooms.sqlite"),
+    now: Date.now,
+    randomBytes,
+    identity: async () => true,
+    catalog: async () => [],
+  };
+  openMatching({ ...options, network: "devnet" }).close();
+  expect(() => openMatching({ ...options, network: "mainnet" })).toThrow("holds devnet rows");
+  openMatching({ ...options, network: "devnet" }).close();
 });

@@ -17,6 +17,7 @@ import { splitChain } from "./chain";
 import { mainnetPulls } from "./feed";
 import { type OpenSplitDeps, offeredQuestions } from "./open";
 import { checkedInStock } from "./packStock";
+import { runnerKey as KEY } from "./pages";
 import type { StockValues } from "./pricing";
 import { buyTriesFile, splitRecords } from "./records";
 import { createSplitRunner, type SplitRunnerDeps, type SplitView } from "./runner";
@@ -46,7 +47,6 @@ function settings(env: NodeJS.ProcessEnv): Settings | { off: string } | undefine
   return { keyFile, recordsFile, table };
 }
 
-const KEY = Symbol.for("kasor.packSplitRunner");
 type Lane = {
   timers: ReturnType<typeof setInterval>[];
   lock: DatabaseSync;

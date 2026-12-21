@@ -7993,7 +7993,7 @@
           {
             "name": "memo",
             "docs": [
-              "The pack's memo once it is paid for (`cc-<uuid>:open`)."
+              "The first 44 bytes of the signed Pack memo (`cc-<uuid>:open`), without any terms."
             ],
             "type": {
               "array": [

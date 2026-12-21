@@ -342,7 +342,7 @@ pub struct PackSplit {
     pub buy_deadline: i64,
     pub decide_deadline: i64,
     pub state: SplitState,
-    /// The pack's memo once it is paid for (`cc-<uuid>:open`).
+    /// The first 44 bytes of the signed Pack memo (`cc-<uuid>:open`), without any terms.
     pub memo: [u8; 44],
     pub card: Pubkey,
     pub true_answer: u8,

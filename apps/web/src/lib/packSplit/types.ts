@@ -33,7 +33,24 @@ export type SplitStateName = "Open" | "Full" | "Paid" | "Done" | "Refunding" | "
 /** A split a Player holds an Answer in, with its pack when the pack is still offered. */
 export type SeatedSplit = { split: SplitSummary; pack?: Pack | undefined };
 
+export type SplitScore =
+  | {
+      unscored: "no-page-context" | "not-delivered" | "reimbursed" | "winner-unverified" | "value-unverified";
+    }
+  | {
+      scored: {
+        mint: string;
+        split: string;
+        winner: string;
+        card: string;
+        insuredValueCents: number;
+        memo: string;
+        delivery: string;
+      };
+    };
+
 export type SplitSummary = {
+  score?: SplitScore;
   context?: SplitContext;
   address: string;
   id: string;

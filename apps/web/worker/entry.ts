@@ -36,7 +36,7 @@ const unmarkedGateway = (answer: Response) =>
 const held = (answer: Response) => answer.status === 503 && answer.headers.get("x-kasor-held") === "1";
 
 const BOARD_READ = "/api/games/board";
-const ORIGIN_OWNED = [BOARD_READ, "/api/cc", "/api/purchases", "/api/split", "/api/checkout"];
+const ORIGIN_OWNED = [BOARD_READ, "/api/cc", "/api/purchases", "/api/split", "/api/rooms", "/api/checkout"];
 
 export const ownedByOrigin = (pathname: string) =>
   ORIGIN_OWNED.some((root) => pathname === root || pathname.startsWith(`${root}/`));
