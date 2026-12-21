@@ -20,6 +20,8 @@ export * from "./pnft";
 export * from "./pool";
 export * from "./programLogs";
 export * from "./reclaim";
+export * from "./roomProof";
+export * from "./rooms";
 export * from "./ruleSet";
 export * from "./settle";
 export * from "./settleRule";

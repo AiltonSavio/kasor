@@ -1,0 +1,196 @@
+{
+  "rule": "kasor_rooms::terms (Terms::hash, bit_of, pack_of_seat), mirrored by roomTermsHash, bitOf and packOfSeat in packages/sdk/src/rooms.ts",
+  "defaults": {
+    "terms": {
+      "kind": 0,
+      "ruleVersion": 1,
+      "room": "b9327020b20f8076155e0fe77552d5e0f149e38c3bbe6cd358b547dab0630e7a",
+      "seats": [
+        {
+          "player": "Fz4qnGawk2JzvC2tB2zPEgvrwFCawC4p2M2aK3hvExqK",
+          "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
+        },
+        {
+          "player": "Cv8JVZfFkBuRTzL6qgT1csGTdraHyKguneS1gWWZ5tf",
+          "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
+        }
+      ],
+      "packs": [
+        {
+          "code": "eionepiece_25",
+          "price": 25000000
+        },
+        {
+          "code": "eionepiece_50",
+          "price": 50000000
+        }
+      ],
+      "entry": 37500000,
+      "cutoff": 1795000600
+    },
+    "randomness": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "cases": [
+    {
+      "name": "an even first byte gives the first Pack to the first seat",
+      "given": {},
+      "expect": {
+        "termsHash": "72d97e31a47d7121602487e3bbfe61348a5838a8a37c8d7851b66524a5dbf60e",
+        "bit": 0,
+        "packOfSeat": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "an odd first byte reverses the pair",
+      "given": {
+        "randomness": "0100000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expect": {
+        "termsHash": "72d97e31a47d7121602487e3bbfe61348a5838a8a37c8d7851b66524a5dbf60e",
+        "bit": 1,
+        "packOfSeat": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "name": "only the lowest bit of the first byte counts: even",
+      "given": {
+        "randomness": "feffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "expect": {
+        "termsHash": "72d97e31a47d7121602487e3bbfe61348a5838a8a37c8d7851b66524a5dbf60e",
+        "bit": 0,
+        "packOfSeat": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "only the lowest bit of the first byte counts: odd",
+      "given": {
+        "randomness": "ff00000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expect": {
+        "termsHash": "72d97e31a47d7121602487e3bbfe61348a5838a8a37c8d7851b66524a5dbf60e",
+        "bit": 1,
+        "packOfSeat": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "name": "the seats in the other order are another roster",
+      "given": {
+        "terms": {
+          "seats": [
+            {
+              "player": "Cv8JVZfFkBuRTzL6qgT1csGTdraHyKguneS1gWWZ5tf",
+              "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
+            },
+            {
+              "player": "Fz4qnGawk2JzvC2tB2zPEgvrwFCawC4p2M2aK3hvExqK",
+              "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "termsHash": "2239fdf6df832b0200a579e98408af64f5e636066f3a92f87b3a0a8a155f7b8c",
+        "bit": 0,
+        "packOfSeat": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "a seat playing for another community is another roster",
+      "given": {
+        "terms": {
+          "seats": [
+            {
+              "player": "Fz4qnGawk2JzvC2tB2zPEgvrwFCawC4p2M2aK3hvExqK",
+              "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
+            },
+            {
+              "player": "Cv8JVZfFkBuRTzL6qgT1csGTdraHyKguneS1gWWZ5tf",
+              "mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "termsHash": "f58b58aeb1f3f9f9c3b187973705d02188cabd6460cf0df4a741b4eb7de3d1af",
+        "bit": 0,
+        "packOfSeat": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "another cutoff is another roster",
+      "given": {
+        "terms": {
+          "cutoff": 1795000601
+        }
+      },
+      "expect": {
+        "termsHash": "30960720ecd7a3d11c675a05096c061e6ca6af5ab30f9e64db2c144cf280adf8",
+        "bit": 0,
+        "packOfSeat": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "another Pack is another roster",
+      "given": {
+        "terms": {
+          "packs": [
+            {
+              "code": "eionepiece_25",
+              "price": 25000000
+            },
+            {
+              "code": "eionepiece_100",
+              "price": 50000000
+            }
+          ]
+        }
+      },
+      "expect": {
+        "termsHash": "03e5af4963a2559c06d5fa37a52f5bc9a51211adc24834e7f42f574e6c7325d5",
+        "bit": 0,
+        "packOfSeat": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "another room is another roster",
+      "given": {
+        "terms": {
+          "room": "5f636185021e316ed22e5dab76e00ec62d2608843237cc32e86b82a08c3198db"
+        }
+      },
+      "expect": {
+        "termsHash": "52d3f783a3002222fff23c49847154869e158e4994335a5f230c96ee0afcd811",
+        "bit": 0,
+        "packOfSeat": [
+          0,
+          1
+        ]
+      }
+    }
+  ]
+}

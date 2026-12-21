@@ -212,6 +212,9 @@ jobs:
       - name: Run Rust non-SBF pure property tests
         if: needs.changes.outputs.rust == 'true'
         run: cargo test -p kasor --test stateful_proptest pure_
+      - name: Run the rooms program's non-SBF rule tests
+        if: needs.changes.outputs.rust == 'true'
+        run: cargo test -p kasor_rooms --lib --test terms
       - name: Run service tests
         run: pnpm --filter @kasor/service test
       - name: Run CI helper tests
