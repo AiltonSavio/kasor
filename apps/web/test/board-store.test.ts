@@ -242,12 +242,15 @@ it("opens a file that counted each Card once, keeps its games and its orders, an
   old.prepare("INSERT INTO board_games(evidence) VALUES (?)").run(JSON.stringify(split()));
   old.prepare("INSERT INTO board_pulls VALUES ('devnet','split','a',0,?,?)").run(pull.order, pull.card);
   old.close();
-  for (let i = 0; i < 2; i++) {
+  for (const [total, games] of [
+    [3500, 1],
+    [7000, 2],
+  ]) {
     const s = open();
     try {
-      s.record(split());
-      s.record(pulledAgain("b"));
+      expect(s.week().rows).toMatchObject([{ total, games }]);
       expect(() => s.record({ ...split("c"), pulls: split().pulls })).toThrow(/UNIQUE.*board_pulls/);
+      s.record(pulledAgain("b"));
       expect(s.week().rows).toMatchObject([{ total: 7000, games: 2 }]);
     } finally {
       s.close();
