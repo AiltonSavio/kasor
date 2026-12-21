@@ -8,10 +8,10 @@ import { publicPageRead } from "./community";
 import { packPagesRead, splitPricesRead } from "./packPages";
 import { usePackList } from "./packs";
 
-function useExpired(updatedAt: number, windowMs: number) {
+function useExpired(updatedAt: number, windowMs: number, ages: boolean) {
   const [, check] = useReducer((n: number) => n + 1, 0);
   const deadline = updatedAt + 2 * windowMs;
-  const expired = Date.now() >= deadline;
+  const expired = ages && Date.now() >= deadline;
   useEffect(() => {
     if (!updatedAt || expired) return;
     const timer = setTimeout(check, Math.max(0, deadline - Date.now()) + 1);
@@ -23,16 +23,20 @@ function useExpired(updatedAt: number, windowMs: number) {
 export function useGames(
   mint: string,
   selected: string,
-  { policy = modePolicy, stale = false }: { policy?: ModePolicy; stale?: boolean } = {},
+  {
+    policy = modePolicy,
+    stale = false,
+    ages = true,
+  }: { policy?: ModePolicy; stale?: boolean; ages?: boolean } = {},
 ) {
   const catalog = usePackList(undefined, { live: true });
-  const catalogExpired = useExpired(catalog.dataUpdatedAt, SHOWN_FOR.packs);
+  const catalogExpired = useExpired(catalog.dataUpdatedAt, SHOWN_FOR.packs, ages);
   const design = useQuery({
     ...publicPageRead(mint),
     staleTime: SHOWN_FOR.splitPrices,
     refetchInterval: SHOWN_FOR.splitPrices,
   });
-  const designExpired = useExpired(design.dataUpdatedAt, SHOWN_FOR.splitPrices);
+  const designExpired = useExpired(design.dataUpdatedAt, SHOWN_FOR.splitPrices, ages);
   const page = design.isError ? "failed" : designExpired ? undefined : design.data;
   const listed = catalog.packs?.some((p) => p.code === selected);
   const pulls = useInfiniteQuery({ ...packPagesRead(selected, "pulls"), enabled: !!listed });
@@ -40,7 +44,7 @@ export function useGames(
     ...splitPricesRead(listed && splitQuery(NETWORK, page, selected) ? selected : undefined),
     refetchInterval: SHOWN_FOR.splitPrices,
   });
-  const pricesExpired = useExpired(prices.dataUpdatedAt, SHOWN_FOR.splitPrices);
+  const pricesExpired = useExpired(prices.dataUpdatedAt, SHOWN_FOR.splitPrices, ages);
   return {
     design,
     catalog,

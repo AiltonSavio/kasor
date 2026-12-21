@@ -515,12 +515,12 @@
     {
       "name": "games-cheaper",
       "path": "/dev/games/cheaper?pack=eionepiece_25",
-      "waitFor": ".games-list article"
+      "waitFor": ".games-list article[aria-label=\"Pack Split\"]:not([data-state=\"waiting\"])"
     },
     {
       "name": "games-room",
       "path": "/dev/games/room?pack=eionepiece_25",
-      "waitFor": ".games-list article"
+      "waitFor": ".games-list article[aria-label=\"Pack Split\"]:not([data-state=\"waiting\"])"
     },
     {
       "name": "games-failed",
@@ -530,27 +530,27 @@
     {
       "name": "games-stale",
       "path": "/dev/games/stale?pack=eionepiece_25",
-      "waitFor": ".games-list article"
+      "waitFor": ".games-list article[aria-label=\"Pack Split\"]:not([data-state=\"waiting\"])"
     },
     {
       "name": "games-empty",
       "path": "/dev/games/empty?pack=eionepiece_25",
-      "waitFor": ".games-list article"
+      "waitFor": ".games-list article[aria-label=\"Pack Split\"]:not([data-state=\"waiting\"])"
     },
     {
       "name": "games-changed",
       "path": "/dev/games/changed?pack=onepiece_50",
-      "waitFor": ".games-list article"
+      "waitFor": ".games-list article[aria-label=\"Pack Split\"]:not([data-state=\"waiting\"])"
     },
     {
       "name": "games-full",
       "path": "/dev/games/full?pack=eionepiece_25",
-      "waitFor": ".games-list article"
+      "waitFor": ".games-list article[aria-label=\"Pack Split\"]:not([data-state=\"waiting\"])"
     },
     {
       "name": "games-expired",
       "path": "/dev/games/expired?pack=eionepiece_25",
-      "waitFor": ".games-list article"
+      "waitFor": ".games-list article[aria-label=\"Pack Split\"]:not([data-state=\"waiting\"])"
     },
     {
       "name": "token-page-no-price",

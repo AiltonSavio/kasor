@@ -23,7 +23,7 @@ import { BattleArt, RoomArt, SplitArt } from "./GameArt";
 import { MintLogo } from "./MintHeader";
 import "./games.css";
 
-type Props = { mint: string; fixture?: { policy: ModePolicy; stale: boolean } };
+type Props = { mint: string; fixture?: { policy: ModePolicy; stale: boolean; ages?: false } };
 export function Games(props: Props) {
   return NETWORK === "devnet" ? <GamesScreen {...props} /> : null;
 }

@@ -57,7 +57,10 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
       {entry ? (
         <MintStore mint={checkoutBonk.mint} />
       ) : (
-        <Games mint={checkoutBonk.mint} fixture={{ policy: policies[state], stale: state === "stale" }} />
+        <Games
+          mint={checkoutBonk.mint}
+          fixture={{ policy: policies[state], stale: state === "stale", ages: false }}
+        />
       )}
     </QueryClientProvider>
   );
