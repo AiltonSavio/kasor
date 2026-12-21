@@ -523,3 +523,11 @@ for (const phase of ["before", "after"]) {
       });
   }
 }
+
+it("a second seat that arrives past the join cutoff is told so, and the first Entry is returned", async () => {
+  const w = await start(0);
+  w.state.clock = w.current().joinCutoff + 1n;
+  await expect(step(w)).resolves.toBe("JoinTooLate");
+  expect(count(w, "joinRoom")).toBe(0);
+  expect(w.cash.players).toEqual([100000000n, 100000000n]);
+});

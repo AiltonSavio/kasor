@@ -152,6 +152,7 @@ export function createRoomRunner({ now, alert, store, vault, chain }: RoomRunner
     const memo = payMemo.split(":")[0];
     if (!memo || !payMemo.startsWith(`${memo}:open:`)) fail("InvalidSlotMemo");
     const delivery = await chain.delivery(slot, memo);
+    // A Pack nobody is assigned stays unopened: the Vault refunds its price to the Slot, and the sweep returns it.
     if (!delivery) return release ? false : open(room, i, memo);
     const { card, transaction } = delivery;
     const location = await chain.location(card);
@@ -183,7 +184,7 @@ export function createRoomRunner({ now, alert, store, vault, chain }: RoomRunner
       if (r.state === "Open") {
         if (clock > r.joinCutoff) {
           await chain.expireRoom(room);
-          return;
+          return second ? ("JoinTooLate" as const) : undefined;
         }
         if (second) {
           await chain.joinRoom(room, second);
@@ -234,7 +235,7 @@ export function createRoomRunner({ now, alert, store, vault, chain }: RoomRunner
           if (await handover(room, r, i, false)) return;
         }
         const actions: Promise<unknown>[] = [];
-        if (r.owed[seat] > 0n) actions.push(chain.payOwed(room, seat));
+        if (r.owed[seat] > 0n) actions.push(chain.payOwed(room, seat).then(() => false));
         if (slot.state === "GivenUp" || (slot.state === "Paid" && r.state === "Unwound")) {
           actions.push(handover(room, r, i, true));
         }
