@@ -21,18 +21,27 @@ export const modePolicy: ModePolicy = {
 };
 type Pair = { low: Pack; high: Pack };
 
+/** The dearest Pack a room takes, in dollars: the rooms program's own limit. */
+const ROOM_TOP_PRICE = 500;
+/** Collector Crypt sells some prices twice in one collection. The code's prefix, before the collection, tells them apart. */
+const familyOf = (pack: Pack) => pack.code.startsWith("ei");
+
 /** Pair the selected Pack with the next price on sale in its collection, looking down only at the top. */
 export function roomPair(catalog: readonly Pack[], selectedCode: string): Pair | undefined {
   const selected = catalog.find((pack) => pack.code === selectedCode);
-  if (!selected) return;
-  let above: Pack | undefined;
-  let below: Pack | undefined;
-  for (const pack of catalog) {
-    if (pack.category.id !== selected.category.id) continue;
-    if (pack.price > selected.price && (!above || pack.price < above.price)) above = pack;
-    if (pack.price < selected.price && (!below || pack.price > below.price)) below = pack;
-  }
+  if (!selected || selected.price > ROOM_TOP_PRICE) return;
+  const others = catalog
+    .filter((pack) => pack.category.id === selected.category.id && pack.price <= ROOM_TOP_PRICE)
+    .sort(
+      (a, b) =>
+        a.price - b.price ||
+        Number(familyOf(b) === familyOf(selected)) - Number(familyOf(a) === familyOf(selected)) ||
+        (a.code < b.code ? -1 : 1),
+    );
+  const above = others.find((pack) => pack.price > selected.price);
   if (above) return { low: selected, high: above };
+  const next = others.findLast((pack) => pack.price < selected.price)?.price;
+  const below = others.find((pack) => pack.price === next);
   if (below) return { low: below, high: selected };
 }
 
@@ -135,7 +144,10 @@ export function gamesFor({ network, page, selected, catalog, stale, questions, p
     const room = { kind: "room", name: "Mystery Pack Rooms", seats: "2 seats" } as const;
     const pair = roomPair(catalog, selected);
     if (!pair) {
-      const reason = "This Game needs a second Pack price in this collection.";
+      const reason =
+        pack && pack.price > ROOM_TOP_PRICE
+          ? `Mystery Pack Rooms use Packs up to ${formatPrice(ROOM_TOP_PRICE)}.`
+          : "This Game needs a second Pack price in this collection.";
       return { ...room, rules: reason, downside: "", ...offer("unsupported", undefined, reason) };
     }
     const low = parseUsdc(String(pair.low.price));
