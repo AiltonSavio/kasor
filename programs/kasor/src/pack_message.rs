@@ -104,18 +104,36 @@ fn instruction<'a>(r: &mut Reader<'a>, keys: &[Pubkey]) -> Result<Ix<'a>> {
     })
 }
 
-pub fn is_pack_memo(memo: &[u8]) -> bool {
-    let Some(uuid) = memo
-        .strip_prefix(b"cc-")
-        .and_then(|m| m.strip_suffix(b":open"))
-    else {
-        return false;
-    };
-    uuid.len() == 36
-        && uuid.iter().enumerate().all(|(i, c)| match i {
+fn is_uuid(text: &[u8]) -> bool {
+    text.len() == 36
+        && text.iter().enumerate().all(|(i, c)| match i {
             8 | 13 | 18 | 23 => *c == b'-',
             _ => c.is_ascii_digit() || (b'a'..=b'f').contains(c),
         })
+}
+
+/// The legacy open memo or that memo with a pool version and terms hash.
+pub fn is_pack_memo(memo: &[u8]) -> bool {
+    let mut parts = memo.split(|byte| *byte == b':');
+    let Some(id) = parts.next().and_then(|id| id.strip_prefix(b"cc-")) else {
+        return false;
+    };
+    if !is_uuid(id) || parts.next() != Some(b"open") {
+        return false;
+    }
+    let Some(version) = parts.next() else {
+        return true;
+    };
+    let (Some(terms), None) = (parts.next(), parts.next()) else {
+        return false;
+    };
+    let lower_hex = |c: &u8| c.is_ascii_digit() || (b'a'..=b'f').contains(c);
+    version
+        .strip_prefix(b"v")
+        .is_some_and(|n| (1..=10).contains(&n.len()) && n.iter().all(u8::is_ascii_digit))
+        && terms
+            .strip_prefix(b"c")
+            .is_some_and(|hash| hash.len() == 64 && hash.iter().all(lower_hex))
 }
 
 pub fn parse_pack_message(message: &[u8]) -> Result<PackMessage<'_>> {

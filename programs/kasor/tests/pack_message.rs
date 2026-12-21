@@ -1,7 +1,7 @@
 use anchor_lang::error::Error;
 use base64::Engine;
 use kasor::errors::KasorError;
-use kasor::pack_message::parse_pack_message;
+use kasor::pack_message::{is_pack_memo, parse_pack_message};
 use solana_sdk::pubkey::Pubkey;
 use std::str::FromStr;
 
@@ -86,4 +86,28 @@ fn refuses_any_message_that_is_not_exactly_a_pack_payment() {
         refusal(&decimals, "a transfer with other decimals"),
         malformed
     );
+}
+
+#[test]
+fn a_pack_memo_accepts_either_no_terms_or_a_complete_version_and_hash() {
+    let id = "cc-5f90fd5e-f32d-402e-b013-55a3aa701628";
+    let hash = "5ca6f57e371cb40282a94ac96bd9b30fea3e4c6daba68dce47adcd55f31f460e";
+    let ok = |memo: String| is_pack_memo(memo.as_bytes());
+    assert!(ok(format!("{id}:open:v22564:c{hash}")));
+    assert!(ok(format!("{id}:open:v1:c{hash}")));
+    assert!(ok(format!("{id}:open:v1234567890:c{hash}")));
+    assert!(ok(format!("{id}:open")));
+    assert!(!ok(format!("{id}:open:")));
+    assert!(!ok(format!("{id}:open:v1")));
+    assert!(!ok(format!("{id}:open:vx:c{hash}")));
+    assert!(!ok(format!("{id}:open:v1:c{hash}0")));
+    assert!(!ok(format!("{}:open", id.to_uppercase())));
+    assert!(!ok(format!("{id}:open:v:c{hash}")));
+    assert!(!ok(format!("{id}:open:v12345678901:c{hash}")));
+    assert!(!ok(format!("{id}:open:v22564:c{}", &hash[1..])));
+    assert!(!ok(format!("{id}:open:v22564:c{}", hash.to_uppercase())));
+    assert!(!ok(format!("{id}:open:v22564:c{hash}:more")));
+    assert!(!ok(format!("{id}:gift:v22564:c{hash}")));
+    assert!(!ok(format!("jupiter-{}:open:v22564:c{hash}", &id[3..])));
+    assert!(!ok(format!("{}:open:v22564:c{hash}", id.to_uppercase())));
 }

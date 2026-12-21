@@ -94,6 +94,8 @@ describe("the Worker's front door", () => {
       "/api/purchases/12",
       "/api/purchases/cancel",
       "/api/split/open",
+      "/api/rooms",
+      "/api/rooms/status",
       "/api/split/list",
       "/api/checkout/sessions",
       "/api/checkout/sessions/0123/result",

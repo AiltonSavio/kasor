@@ -3,8 +3,8 @@ import type { Network } from "@/lib/config";
 import type { CreatorActions, SplitContext } from "@/lib/tokenPack/community";
 import { supportsTokenSplit } from "@/lib/tokenPack/community";
 import { type OpenSplitDeps, offeredQuestions, openSplit } from "../packSplit/open";
+import { publicActions } from "../packSplit/pages";
 import { stockQuestion } from "../packSplit/questions";
-import { pageActions, tokenPageAvailability } from "./pageActions";
 
 type Dependencies = {
   network: Network;
@@ -56,7 +56,7 @@ export async function tokenSplit(body: Record<string, unknown>, deps: Dependenci
       page.revision === context.revision &&
       page.draft.mint === context.mint &&
       page.draft.packs.includes(machine) &&
-      pageActions(page.draft.actions, tokenPageAvailability(deps.network)).split
+      publicActions(deps.network, page.draft).split
     );
   };
   if (!current()) return denied;
