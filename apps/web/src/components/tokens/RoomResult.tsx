@@ -1,6 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { tileName, titleSize } from "@/lib/cardName";
 import { hexToRgb } from "@/lib/carousel";
@@ -10,9 +10,11 @@ import { resultRead } from "@/lib/data/rooms";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import type { GameResult, Pull } from "@/lib/games/result";
 import type { RoomError } from "@/lib/games/rooms";
+import { markTestTraffic } from "@/lib/games/traffic";
 import { formatShareDollars } from "@/lib/money";
 import { accentFor } from "@/lib/packs";
 import { againPath, cardPath, gamesPath, resultPath, TOKENS } from "@/lib/routes";
+import { shareLink } from "@/lib/shareLink";
 import { Button } from "../Button";
 import { CardImage } from "../CardImage";
 import { InPlace } from "../InPlace";
@@ -178,19 +180,16 @@ function Loaded({ id, seat }: { id: string; seat?: 0 | 1 }) {
   const { wallet, restoring } = useWallet();
   const query = useQuery({ ...resultRead(id, wallet?.address), enabled: !restoring });
   const [copied, setCopied] = useState(false);
+  useEffect(markTestTraffic, []);
   const toast = useToast();
   const result = query.data?.result;
   async function share() {
     // Built from the room and the Seat alone, so nothing else in this address can travel with it.
     const url = new URL(resultPath(id, result?.you), location.origin).href;
     try {
-      if (navigator.share) await navigator.share({ title: "Mystery Pack Rooms", url });
-      else {
-        await navigator.clipboard.writeText(url);
-        setCopied(true);
-      }
-    } catch (error) {
-      if ((error as Error).name !== "AbortError") toast({ kind: "error", text: "Could not share the link." });
+      if ((await shareLink("Mystery Pack Rooms", url)) === "copied") setCopied(true);
+    } catch {
+      toast({ kind: "error", text: "Could not share the link." });
     }
   }
   if (result) return <ResultPanel {...{ result, seat, copied }} onShare={() => void share()} />;

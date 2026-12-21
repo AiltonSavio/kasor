@@ -15,7 +15,7 @@ import type { Measures } from "@/lib/games/measures";
 import { againPath, gamesPath, resultPath, roomPath } from "@/lib/routes";
 import { boardStore } from "@/server/board";
 import home from "./fixtures/home/packs.json";
-import { bonk, room as evidence } from "./helpers/board";
+import { bonk, room as evidence, wif } from "./helpers/board";
 import { createRoot } from "./helpers/dataRoot";
 
 const addressChanged = vi.hoisted(() => new Set<() => void>());
@@ -147,14 +147,14 @@ const measures = async () => {
   });
   return (await (await report(request)).json()) as { real: Measures; test: Measures };
 };
-async function finish(id: string) {
+async function finish(id: string, mints = [bonk, bonk]) {
   const cards = await Promise.all([generateKeyPairSigner(), generateKeyPairSigner()]);
   const game = { ...evidence(id), handoverMs: Date.now() };
   game.pulls.forEach((p, i) => {
     p.card = cards[i].address;
-    p.mint = bonk;
-    p.symbol = "BONK";
     p.seat = i ? 0 : 1;
+    p.mint = mints[p.seat];
+    p.symbol = p.mint === bonk ? "BONK" : "WIF";
   });
   boardStore()?.record(game);
 }
@@ -258,4 +258,65 @@ it("a host who opens their own link after disconnecting is not an invitation ope
   await lobby(location.pathname + location.search + location.hash, undefined);
   await says("Reserve a seat");
   expect((await measures()).real.invites).toMatchObject({ opened: 0, anonymous: 0 });
+});
+it("after a mixed rematch each Player's address keeps their own token", async () => {
+  const [ana, wil] = await Promise.all([player(), player()]);
+  await lobby(roomPath(bonk, code), ana);
+  await says("Find a Player");
+  await press("Find a Player");
+  await says("Leave");
+  await lobby(roomPath(wif, code), wil, wif);
+  await says("Find a Player");
+  await press("Find a Player");
+  await says("Both seats taken");
+  const id = roomId();
+  await finish(id, [bonk, wif]);
+  await lobby(againPath(bonk, code, id), ana);
+  await says("Play again");
+  await press("Play again");
+  await says("Share invite");
+  await lobby(againPath(wif, code, id), wil, wif);
+  await says("Play again");
+  await press("Play again");
+  await says("Both seats taken");
+  expect(roomId()).not.toBe(id);
+  expect(location.pathname).toContain(wif);
+});
+it("a price that changed under Ana still leads her to the rematch Ben opened", async () => {
+  const { ana, ben, id } = await played();
+  await lobby(againPath(bonk, code, id), ben);
+  await says("Play again");
+  rise = 4;
+  await lobby(againPath(bonk, code, id), ben);
+  await says("Entry 41.50 test USDC");
+  await press("Play again");
+  await says("Share invite");
+  rise = 0;
+  await lobby(againPath(bonk, code, id), ana);
+  await says("Entry 37.50 test USDC");
+  rise = 4;
+  await press("Play again");
+  await says("Terms changed");
+  await press("Review current Packs");
+  await says("Entry 41.50 test USDC");
+  await press("Play again");
+  await says("Both seats taken");
+});
+it("a rematch the other Player left can be shared again from its own address", async () => {
+  const { ana, ben, id } = await played();
+  const again = againPath(bonk, code, id);
+  for (const one of [ana, ben]) {
+    await lobby(again, one);
+    await says("Play again");
+    await press("Play again");
+    await says("Leave");
+  }
+  await says("Both seats taken");
+  const next = roomPath(bonk, code, roomId());
+  await press("Leave");
+  await says("Play again");
+  await lobby(next, ana);
+  await says("Share invite");
+  await press("Share invite");
+  expect(shared.at(-1)).toBe(`https://kasor.test${again}`);
 });

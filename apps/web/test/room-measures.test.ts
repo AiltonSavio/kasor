@@ -164,9 +164,9 @@ it("test traffic is reported apart and never uses up a wallet's first game", () 
     open("r", "bot", 2, { test: true }),
   ];
   const visits = [
-    { day: 0, mint: bonk, test: false, count: 7 },
-    { day: 1, mint: wif, test: false, count: 2 },
-    { day: 1, mint: wif, test: true, count: 30 },
+    { test: false, count: 7 },
+    { test: false, count: 2 },
+    { test: true, count: 30 },
   ];
   const real = measure(facts(rooms, opens, visits), now);
   expect(real).toMatchObject({
@@ -193,6 +193,39 @@ it("the report puts each rate's numbers beside it and says when there is nothing
   expect(lines).toContain("Pairs that played again within 24 hours: 100% (1 of 1)");
   expect(lines).toContain("Finished rooms that were recovered: 0% (0 of 2)");
   expect(lines).toContain(
-    "Private rooms: 1 made, 1 filled in a median 2 min, 0 expired empty, 1 delivered, 0 recovered",
+    "Private rooms: 1 made, 1 filled in a median 2 min, expired empty 0% (0 of 1), 1 delivered, 0 recovered",
   );
+});
+
+it("an invited wallet whose room was unwound still came by invitation when its rematch is delivered", () => {
+  const unwound = fact("r1", "private", ["ana", "ben"], 1, { finish: { state: "recovered", at: null } });
+  const rooms = [unwound, fact("r2", "again", ["ana", "ben"], 2, { previous: "r1" })];
+  const m = measure(facts(rooms, [open("r1", "ben", 1)]), now);
+  expect(m.invites).toMatchObject({ opened: 1, completed: 1 });
+  expect(m.firstGames).toEqual({ host: 1, invited: 1, public: 0, again: 0 });
+});
+it("two test wallets that were matched and left are not a real room", () => {
+  const joins = ["bot", "bot2"].map((player) => ({ player, how: "public" as const, test: true }));
+  const left = fact("r1", "public", ["bot", "bot2"], 1, {
+    seats: [],
+    joins,
+    cancelled: true,
+    finish: undefined,
+  });
+  expect(measure(facts([left]), now).paths.public).toMatchObject({ created: 0, filled: 0 });
+  expect(measure(facts([left]), now, true).paths.public).toMatchObject({ created: 1, filled: 1 });
+});
+it("a real Player's room stays real after a test wallet joined it and left", () => {
+  const room = fact("r1", "public", ["ana"], 1);
+  room.joins.push({ player: "bot", how: "public", test: true });
+  expect(measure(facts([room]), now).paths.public.created).toBe(1);
+});
+it("the time to recovery runs from both Seats being taken, over the rooms whose end has a time", () => {
+  const back = (id: string, minutes: number | null) =>
+    fact(id, "private", ["ana", id], 1, {
+      finish: { state: "recovered", at: minutes === null ? null : hour + (2 + minutes) * minute },
+    });
+  const m = measure(facts([back("r1", 10), back("r2", 30), back("r3", null)]), now);
+  expect(m.recovery).toEqual({ ms: 20 * minute, of: 2 });
+  expect(reportLines(m).join("\n")).toContain("paid back in a median 20 min (2 of 3 with a time)");
 });

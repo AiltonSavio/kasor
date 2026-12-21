@@ -3,7 +3,7 @@ import { toBase64 } from "../base64";
 import { NETWORK } from "../config";
 import type { ResultAnswer } from "../games/result";
 import type { Leave, Reserve, RoomResult } from "../games/rooms";
-import { firstOpening, firstVisit, testTraffic } from "../games/traffic";
+import { firstOpening, firstVisit, isTestTraffic, markTestTraffic } from "../games/traffic";
 import type { AppWallet } from "../wallet/types";
 import { answering } from "../wallet/wait";
 import { SHOWN_FOR, walletRead } from "./client";
@@ -46,16 +46,19 @@ export function resultRead(id: string, wallet?: string) {
     queryKey: wallet ? walletRead(wallet, "result", NETWORK, id) : ["result", NETWORK, id],
     queryFn: () => request<ResultAnswer>(q),
     staleTime: 0,
-    // A finished room still changes while a Card's value is being verified.
-    refetchInterval: ({ state }) =>
-      !state.data?.result || state.data.result.pulls.some((p) => p.cents === null) ? SHOWN_FOR.room : false,
+    // Asked again until the room has finished and each Card's value is verified.
+    refetchInterval: ({ state: { data } }) =>
+      data?.error === "ResultPending" || data?.result?.pulls.some((p) => p.cents === null)
+        ? SHOWN_FOR.room
+        : false,
   });
 }
 
 /** Counts are a side note to the page: one that does not arrive changes nothing the Player sees. */
 const note = (event: object) =>
-  void request(undefined, { ...event, ...(testTraffic() ? { test: true } : {}) }).catch(() => {});
+  void request(undefined, { ...event, ...(isTestTraffic() ? { test: true } : {}) }).catch(() => {});
 export function noteVisit(mint: string) {
+  markTestTraffic();
   if (firstVisit(mint)) note({ event: "games", mint });
 }
 export function noteOpening(id: string, secret: string, wallet?: string) {
@@ -69,7 +72,7 @@ export async function roomAction(
   const sign = answering(wallet).signMessage;
   if (!sign) throw new Error("Connect a wallet that can sign messages.");
   const payload = JSON.stringify(
-    input.action === "reserve-room" && testTraffic() ? { ...input, test: true } : input,
+    input.action === "reserve-room" && isTestTraffic() ? { ...input, test: true } : input,
   );
   const ask = { wallet: wallet.address, payload };
   const challenge = await request<RoomResult & { message?: string }>(undefined, ask);

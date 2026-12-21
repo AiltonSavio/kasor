@@ -9,13 +9,17 @@ import { tokenCoinGecko } from "../tokenPack/runtime";
 import { openMatching } from "./matching";
 
 const now = Date.now;
-let current: { file: string; matches: ReturnType<typeof openMatching> } | undefined;
+// Each route's bundle has its own copy of this module; the process has one set of rooms.
+const key = Symbol.for("kasor.rooms");
+const slot = globalThis as unknown as {
+  [key]?: { file: string; matches: ReturnType<typeof openMatching> };
+};
 
 /** This server's rooms, or nothing where they are not open. */
 export function roomMatching() {
   const file = process.env.ROOMS_DB_FILE;
   if (NETWORK !== "devnet" || !file) return;
-  if (current?.file === file) return current.matches;
+  if (slot[key]?.file === file) return slot[key].matches;
   const matches = openMatching({
     file,
     network: NETWORK,
@@ -42,7 +46,7 @@ export function roomMatching() {
       return list.packs;
     },
   });
-  current?.matches.close();
-  current = { file, matches };
+  slot[key]?.matches.close();
+  slot[key] = { file, matches };
   return matches;
 }

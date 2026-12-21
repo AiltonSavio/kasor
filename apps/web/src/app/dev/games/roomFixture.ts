@@ -67,8 +67,7 @@ export function roomFixture(state: string): ComponentProps<typeof RoomPanel> | u
   };
   if (state === "again-offered") room.seats = [rival];
   if (state === "finished") room.seats.push(rival);
-  if (both)
-    room.seats.push({ player: "Wil11111111111111111111111111111111111111111", mint: full ? mint : wif });
+  if (both) room.seats.push({ ...rival, mint: full ? mint : wif });
   return {
     ...base,
     fixedNow: room.cutoff - 540000,

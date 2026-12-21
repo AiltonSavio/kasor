@@ -4,11 +4,16 @@ const TEST = "kasor:test-traffic";
 const visited = (mint: string) => `kasor:games-visit:${NETWORK}:${mint}`;
 const opened = (id: string, wallet = "") => `kasor:invite-opened:${id}:${wallet}`;
 
-/** An automated browser, or one opened once with `?traffic=test`: it is counted apart from Players. */
-export function testTraffic(): boolean {
-  if (navigator.webdriver) return true;
+/** `?traffic=test` marks this browser for good, since the address changes as rooms are made. */
+export function markTestTraffic() {
   try {
     if (new URLSearchParams(location.search).get("traffic") === "test") localStorage.setItem(TEST, "1");
+  } catch {}
+}
+/** An automated browser, or a marked one: it is counted apart from Players. */
+export function isTestTraffic(): boolean {
+  if (navigator.webdriver) return true;
+  try {
     return localStorage.getItem(TEST) === "1";
   } catch {
     return false;

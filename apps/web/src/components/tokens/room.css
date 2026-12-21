@@ -33,9 +33,6 @@
 [data-layout="preview"] .room-table {
   padding-bottom: calc(var(--after) + 44px);
 }
-.room-panel .room-away {
-  opacity: 0.5;
-}
 .room-felt {
   position: relative;
   height: var(--table-height);
@@ -115,6 +112,9 @@
     0 0 0 4px var(--ground),
     0 6px 12px rgb(0 0 0 / 0.6),
     inset 0 1px 0 var(--brass-pale);
+}
+.room-away .room-disc {
+  opacity: 0.5;
 }
 .room-disc .tk-logo {
   width: 100%;

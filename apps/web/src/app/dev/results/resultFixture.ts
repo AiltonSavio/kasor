@@ -1,5 +1,6 @@
-import { board, type GameEvidence } from "@/lib/games/board";
-import type { GameResult } from "@/lib/games/result";
+import { board, finishOf, type GameEvidence } from "@/lib/games/board";
+import { type GameResult, gameResult } from "@/lib/games/result";
+import type { Room } from "@/lib/games/rooms";
 
 const bonk = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const wif = "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm";
@@ -52,27 +53,25 @@ export function resultFixture(state: string): GameResult | undefined {
     game.pulls[1].state = "compensated";
     game.pulls[1].card = "";
   }
-  return {
+  const packs: Room["terms"]["packs"] = [
+    { code: "eionepiece_25", name: "One Piece Calm Sea", price: "25000000" },
+    { code: "eionepiece_50", name: "One Piece Trade Wind", price: "50000000" },
+  ];
+  const room: Room = {
     id,
-    code: "eionepiece_25",
-    now,
-    packs: [
-      { code: "eionepiece_25", name: "One Piece Calm Sea", price: "25000000" },
-      { code: "eionepiece_50", name: "One Piece Trade Wind", price: "50000000" },
-    ],
+    kind: "private",
+    state: "finished",
+    code: packs[0].code,
+    mint: bonk,
+    cutoff: now,
+    terms: { network: "devnet", version: 1, mode: "room", packs, entry: "37500000", hash: "a".repeat(64) },
     seats: [
       { player: ana, mint: bonk },
       { player: wil, mint: other },
     ],
-    finish: state === "recovered" ? "recovered" : state === "called-off" ? "unwound" : "delivered",
-    pulls: game.pulls.map((p) => ({
-      pack: p.index as 0 | 1,
-      seat: p.seat,
-      ...(p.card ? { card: p.card } : {}),
-      cents: p.insuredCents === p.checkedCents ? p.insuredCents : null,
-      state: p.state,
-    })),
-    delta: board([game], "devnet", now, "fixtures").delta(id),
-    ...(state === "shared" ? {} : { you: 0 }),
   };
+  const finish = finishOf(game);
+  if (!finish) return;
+  const delta = board([game], "devnet", now, "fixtures").delta(id);
+  return gameResult(room, game, finish, { delta, now, wallet: state === "shared" ? undefined : ana });
 }

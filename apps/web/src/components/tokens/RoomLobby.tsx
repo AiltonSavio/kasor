@@ -9,11 +9,12 @@ import { noteOpening, roomAction, roomRead } from "@/lib/data/rooms";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { explorerAddressUrl } from "@/lib/explorer";
 import { testAmount } from "@/lib/games/availability";
-import type { RoomResult } from "@/lib/games/rooms";
-import { firstOpening, testTraffic } from "@/lib/games/traffic";
+import type { Room, RoomResult } from "@/lib/games/rooms";
+import { firstOpening, markTestTraffic } from "@/lib/games/traffic";
 import { formatShareDollars } from "@/lib/money";
 import { accentFor, categoryOf } from "@/lib/packs";
 import { againPath, gamesPath, resultPath, roomPath } from "@/lib/routes";
+import { shareLink } from "@/lib/shareLink";
 import { Button } from "../Button";
 import { Dialog } from "../Dialog";
 import { ExplorerIconLink } from "../ExplorerLink";
@@ -167,7 +168,9 @@ export function RoomPanel({
   const state = room?.state;
   const ended = endedStatus(result);
   const privateRoom = room?.kind === "private";
-  const fresh = roomPath(mint, room?.code ?? code);
+  const fresh = again
+    ? againPath(again.you.mint, room?.code ?? code, again.id)
+    : roomPath(mint, room?.code ?? code);
   const preview = !ended && (!room || (!mine && (again || (privateRoom && invite))));
   const near =
     preview && again
@@ -273,7 +276,7 @@ export function RoomPanel({
               <Button variant="primary" href={resultPath(room.id, seatOf(room.seats, wallet))}>
                 See the result
               </Button>
-            ) : ended && (!changed || room) ? (
+            ) : ended && (!changed || (room && !again)) ? (
               <Button variant="primary" href={fresh}>
                 {changed ? "Review current Packs" : "Start a new room"}
               </Button>
@@ -389,6 +392,9 @@ export function RoomPanel({
   );
 }
 
+/** The token this wallet plays for in a room, or the one the room was made for. */
+const mintOf = (room: Room, wallet?: string) =>
+  room.seats.find((s) => s.player === wallet)?.mint ?? room.mint;
 function seatOf(seats: { player: string }[], wallet?: string) {
   const index = seats.findIndex((s) => s.player === wallet);
   return index < 0 ? undefined : index;
@@ -442,7 +448,7 @@ function LiveRoom({
   const data = query.data?.room && id === null && (restoring || query.isError) ? undefined : query.data;
   const room = data?.room;
   useEffect(() => {
-    testTraffic();
+    markTestTraffic();
     function readFragment() {
       setSecret(location.hash.match(/^#invite=([a-f0-9]{32})$/)?.[1] ?? "");
     }
@@ -453,7 +459,7 @@ function LiveRoom({
   useEffect(() => {
     // A rematch keeps the address both Players share until it is full, then it is a room like any other.
     if (!room || (again && !(room.mine && room.state === "reserved"))) return;
-    const source = room.kind === "private" ? room.mint : mint;
+    const source = room.kind === "private" ? mintOf(room, wallet?.address) : mint;
     if (id === null || source !== mint || (room.kind === "private" && code !== room.code)) {
       window.history.replaceState(
         null,
@@ -461,7 +467,7 @@ function LiveRoom({
         roomPath(source, room.kind === "private" ? room.code : code, room.id) + (id ? location.hash : ""),
       );
     }
-  }, [room, mint, code, id, again]);
+  }, [room, mint, code, id, again, wallet?.address]);
   const openedRoom = room?.kind === "private" && !room.mine && !again ? room.id : undefined;
   useEffect(() => {
     if (openedRoom && secret && !connecting) noteOpening(openedRoom, secret, wallet?.address);
@@ -470,6 +476,7 @@ function LiveRoom({
     if (pending) return;
     if (action === "review") {
       setChanged(undefined);
+      void query.refetch();
       return;
     }
     if (!wallet) {
@@ -481,15 +488,11 @@ function LiveRoom({
       const rival = data?.again?.rival;
       if (action === "share" && room && (secret || rival)) {
         const path =
-          again && rival
-            ? againPath(rival.mint, room.code, again)
+          data?.again && rival
+            ? againPath(rival.mint, room.code, data.again.id)
             : `${roomPath(room.mint, room.code, room.id)}#invite=${secret}`;
         const url = new URL(path, location.origin).href;
-        if (navigator.share) await navigator.share({ title: "Mystery Pack Rooms", url });
-        else {
-          await navigator.clipboard.writeText(url);
-          setCopied(true);
-        }
+        if ((await shareLink("Mystery Pack Rooms", url)) === "copied") setCopied(true);
         return;
       }
       const fresh = await client.fetchQuery(options);
@@ -520,8 +523,8 @@ function LiveRoom({
         if (!terms || action === "share") return;
         const own = data?.again?.you.mint ?? mint;
         const choice =
-          action === "again" && again
-            ? ({ kind: action, again, mint: own, code } as const)
+          action === "again" && data?.again
+            ? ({ kind: action, again: data.again.id, mint: own, code } as const)
             : action === "invite" && room
               ? ({ kind: action, id: room.id, secret, mint: room.mint, code: room.code } as const)
               : action === "public" || action === "private"
@@ -532,7 +535,7 @@ function LiveRoom({
       }
       if (!active.current || wallet.isCurrent?.() === false) return;
       if (response.error === "TermsChanged") {
-        setChanged({ ...response, room });
+        setChanged({ ...response, room, again: data?.again });
         return;
       }
       if (response.error) {
@@ -546,7 +549,8 @@ function LiveRoom({
       const next = response.room;
       if (!next) return;
       const key = roomRead(code, next.id, wallet.address).queryKey;
-      client.setQueryData(key, { room: next });
+      client.setQueryData(key, { room: next, again: data?.room?.id === next.id ? data.again : undefined });
+      // The host may look at their own link later with no wallet connected: that is not an invitation opened.
       if (response.secret) firstOpening(next.id);
       if (again && (action === "again" || action === "leave")) {
         await query.refetch();
@@ -566,7 +570,7 @@ function LiveRoom({
           null,
           "",
           roomPath(
-            next.kind === "private" ? next.mint : mint,
+            next.kind === "private" ? mintOf(next, wallet.address) : mint,
             next.kind === "private" ? next.code : code,
             next.id,
           ) + fragment,
