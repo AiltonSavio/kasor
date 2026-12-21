@@ -3,6 +3,7 @@ language: rust
 severity: error
 files:
   - programs/kasor/tests/**/*.rs
+  - programs/kasor_rooms/tests/**/*.rs
 ignores:
   # Metaplex decoder parity tests compare `Option::None` against Metaplex's `from_bytes().is_err()`.
   - programs/kasor/tests/pnft_decode.rs

@@ -21,8 +21,8 @@ python3 scripts/check-doc-links.py
 if [ "$JS_ONLY" -eq 0 ]; then
   export PATH="$HOME/.local/share/solana/install/active_release/bin:$HOME/.cargo/bin:$PATH"
   cargo fmt --all -- --check
-  cargo clippy -p kasor -p cc_stub -p cpi_relay --lib -- -D warnings
-  cargo clippy -p kasor -p cc_stub -p cpi_relay --tests -- \
+  cargo clippy -p kasor -p kasor_rooms -p cc_stub -p cpi_relay -p vrf_stub --lib -- -D warnings
+  cargo clippy -p kasor -p kasor_rooms -p cc_stub -p cpi_relay -p vrf_stub --tests -- \
     -A clippy::unwrap_used \
     -A clippy::expect_used \
     -A clippy::indexing_slicing \

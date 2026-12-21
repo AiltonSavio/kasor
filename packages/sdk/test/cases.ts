@@ -19,8 +19,8 @@ function laidOver(defaults: CaseObject, given: CaseObject): CaseObject {
   return out;
 }
 
-export function readCases(rule: string): SharedCase[] {
-  const url = new URL(`../../../programs/kasor/tests/cases/${rule}.json`, import.meta.url);
+export function readCases(rule: string, program = "kasor"): SharedCase[] {
+  const url = new URL(`../../../programs/${program}/tests/cases/${rule}.json`, import.meta.url);
   const file = JSON.parse(readFileSync(url, "utf8"), exactNumbers) as {
     defaults: CaseObject;
     cases: SharedCase[];
