@@ -30,7 +30,12 @@ export function roomFixture(state: string): ComponentProps<typeof RoomPanel> | u
     ],
   };
   const wallet = "Ana11111111111111111111111111111111111111111";
-  const base = { mint, code, wallet, symbols: { [mint]: "BONK", [wif]: "WIF" } };
+  const base = {
+    mint,
+    code,
+    wallet,
+    identities: { [mint]: checkoutBonk, [wif]: { symbol: "WIF", image: "/dev/token-logos/wif.png" } },
+  };
   if (state === "choosing" || state === "terms-changed")
     return { ...base, result: { terms, error: state === "choosing" ? undefined : "TermsChanged" } };
   const full = state === "link-full",

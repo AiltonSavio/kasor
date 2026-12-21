@@ -9,6 +9,7 @@ import { roomFixture } from "@/app/dev/games/roomFixture";
 import { checkoutBonk, gamesAnswer } from "@/app/dev/screens/[name]/fixtureReads";
 import { Games } from "@/components/tokens/Games";
 import { RoomLobby, RoomPanel } from "@/components/tokens/RoomLobby";
+import { explorerAddressUrl } from "@/lib/explorer";
 import { tabOf } from "@/lib/navigation";
 import { parseRoute, roomPath } from "@/lib/routes";
 import home from "./fixtures/home/packs.json";
@@ -18,18 +19,47 @@ vi.mock("@/components/SiteHeader", () => ({ SiteHeader: () => null }));
 it.each([
   ["choosing", "Invite a friend", "Find a Player"],
   ["waiting-private", "Share invite", "Leave"],
-  ["waiting-public", "Finding a Player", "Leave"],
-  ["reserved", "Both seats reserved", "Paying for seats is not open yet"],
+  ["waiting-public", "9 min left", "Leave"],
+  ["reserved", "Both seats taken", "Paying opens soon"],
   ["expired", "Room expired", "Start a new room"],
   ["cancelled", "Room cancelled", "Start a new room"],
   ["link-full", "Room full", "Start a new room"],
-  ["terms-changed", "Terms changed", "Review"],
-])("renders %s with the pair, entry, odds and next action", (state, label, action) => {
+  ["terms-changed", "Terms changed", "Review current Packs"],
+])("renders %s with two Pack faces and its next action", (state, label, action) => {
   const fixture = roomFixture(state);
   if (!fixture) throw new Error(state);
   const html = renderToStaticMarkup(withData(<RoomPanel {...fixture} />));
-  for (const text of [label, action, "Calm Sea", "Trade Wind", "37.50 test USDC", "50%"])
-    expect(html).toContain(text);
+  expect(html.match(/class="pack-img pack-face"/g)).toHaveLength(2);
+  for (const text of [label, action]) expect(html).toContain(text);
+  for (const old of [
+    "Two Players,",
+    "fair random pick",
+    "less than your entry",
+    "No payment",
+    "Playing for",
+    "Seat 1",
+    "Seat 2",
+    "<summary",
+    "Choose how to play",
+    "Paying for seats",
+  ])
+    expect(html).not.toContain(old);
+  if (state === "choosing") {
+    for (const text of [
+      "Mystery Pack Rooms",
+      "One Piece Calm Sea",
+      "One Piece Trade Wind",
+      "$25",
+      "$50",
+      "50% chance of either Pack",
+      "BONK",
+      "DezX…B263",
+    ])
+      expect(html).toContain(text);
+  }
+  if (state.startsWith("waiting") || state === "choosing") expect(html).toContain("Entry 37.50 test USDC");
+  else expect(html).not.toContain("test USDC");
+  if (state !== "waiting-private") expect(html).not.toContain("Share invite");
   if (["expired", "cancelled", "link-full", "terms-changed"].includes(state)) {
     expect(html).toContain('data-because="screen"');
     expect(html).toContain(`<span>${label}</span>`);
@@ -37,7 +67,8 @@ it.each([
   if (state === "reserved") {
     expect(html).toContain("WIF");
     expect(html).toContain("BONK");
-    expect(html).toContain("<time");
+    expect(html).toContain("You");
+    expect(html).not.toContain("<time");
     expect(html).toContain("Leave");
   }
   if (state === "link-full") expect(html).not.toContain("Leave");
@@ -66,6 +97,7 @@ vi.mock("@/server/packCatalogue", () => ({
 }));
 it.each([
   "joins and leaves",
+  "opens the full mint and explorer from the seat before reserving",
   "shows a failed initial read in place",
   "toasts a refused reservation",
   "toasts a refused leave",
@@ -185,6 +217,17 @@ it.each([
       return;
     }
     await until(() => host.textContent?.includes("Invite a friend") ?? false);
+    if (scenario.startsWith("opens the full mint")) {
+      const mark = host.querySelector<HTMLButtonElement>('.room-near button[aria-haspopup="dialog"]');
+      expect(mark?.querySelector(".tk-logo")).toBeTruthy();
+      await act(async () => mark?.click());
+      const detail = host.querySelector("dialog[open]");
+      expect(detail?.textContent).toContain(mint);
+      expect(detail?.querySelector("a")?.getAttribute("href")).toBe(explorerAddressUrl(mint, "mainnet"));
+      await act(async () => detail?.querySelector<HTMLButtonElement>("button")?.click());
+      expect(writes).toBe(0);
+      return;
+    }
     await press("Invite a friend");
     if (scenario.includes("refused reservation")) {
       expect(toastWords()).toContain("This address is not a token mint.");
@@ -234,9 +277,10 @@ it.each([
     await until(() => host.textContent?.includes("Reserve a seat") ?? false);
     expect(host.textContent).not.toContain("Leave");
     await press("Reserve a seat");
-    await until(() => host.textContent?.includes("Both seats reserved") ?? false);
+    await until(() => host.textContent?.includes("Both seats taken") ?? false);
+    expect(host.querySelector(".room-near")?.textContent).toContain("You");
     await press("Leave");
-    await until(() => host.textContent?.includes("One seat open") ?? false);
+    await until(() => host.textContent?.includes("Reserve a seat") ?? false);
     history.replaceState(null, "", roomPath(mint, code));
     priceChange = 1;
     context.wallet = ana;
@@ -265,10 +309,10 @@ it.each([
     vi.unstubAllEnvs();
   }
 });
-it("gives the mint summary a 44px phone tap target", () => {
-  expect(
-    readFileSync("src/components/tokens/room.css", "utf8").split("@media (max-width: 600px) {").at(1),
-  ).toMatch(/\.room-panel summary \{[^}]*min-height: 44px;/);
+it("gives the mint mark a 44px tap target", () => {
+  expect(readFileSync("src/components/tokens/room.css", "utf8")).toMatch(
+    /\.room-mark \{[^}]*min-width: 44px;[^}]*min-height: 44px;/,
+  );
 });
 it("shows accessible minutes then seconds and keeps Leave when prices changed", () => {
   const fixture = roomFixture("waiting-public");
@@ -286,7 +330,8 @@ it("shows accessible minutes then seconds and keeps Leave when prices changed", 
         />,
       ),
     );
-    expect(html).toContain(`Waiting ends in ${label}`);
+    expect(html).toContain('role="status" aria-atomic="true"');
+    expect(html).toContain(`${label} left`);
     expect(html).not.toContain("Prices changed");
     expect(html).toContain("Leave");
   }

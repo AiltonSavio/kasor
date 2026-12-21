@@ -3,19 +3,26 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
+import { hexToRgb } from "@/lib/carousel";
 import { NETWORK } from "@/lib/config";
 import { roomAction, roomRead } from "@/lib/data/rooms";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
+import { explorerAddressUrl } from "@/lib/explorer";
 import { testAmount } from "@/lib/games/availability";
 import type { RoomResult } from "@/lib/games/rooms";
 import { formatShareDollars } from "@/lib/money";
+import { accentFor, categoryOf } from "@/lib/packs";
 import { gamesPath, roomPath } from "@/lib/routes";
 import { Button } from "../Button";
+import { Dialog } from "../Dialog";
+import { ExplorerIconLink } from "../ExplorerLink";
 import { InPlace } from "../InPlace";
+import { PackArt } from "../PackArt";
 import { SiteHeader } from "../SiteHeader";
 import { SplitIcon } from "../SplitIcon";
 import { ToastOf, useToast } from "../Toasts";
 import { useWallet } from "../WalletContext";
+import { MintLogo } from "./MintHeader";
 import "./games.css";
 import "./room.css";
 
@@ -24,18 +31,11 @@ const statuses = {
   expired: "Room expired",
   cancelled: "Room cancelled",
   full: "Room full",
-  reserved: "Both seats reserved",
-  choosing: "Choose how to play",
-  open: "One seat open",
-  private: "Waiting for a friend",
-  public: "Finding a Player",
 };
-function statusOf({ room, error }: RoomResult): keyof typeof statuses {
-  if (error === "TermsChanged") return "changed";
-  if (!room) return "choosing";
-  if (room.state === "waiting") return room.mine ? room.kind : "open";
-  if (room.state === "reserved" && !room.mine) return "full";
-  return room.state;
+function endedStatus({ room, error }: RoomResult) {
+  if (error === "TermsChanged") return statuses.changed;
+  if (room?.state === "reserved" && !room.mine) return statuses.full;
+  if (room?.state === "expired" || room?.state === "cancelled") return statuses[room.state];
 }
 type Notices = Partial<Record<NonNullable<RoomResult["error"]>, string>>;
 const actionNotices: Notices = {
@@ -62,21 +62,64 @@ type PanelProps = {
   refreshFailed?: boolean;
   copied?: boolean;
   onAction?: (action: Action) => void;
-  symbols?: Record<string, string>;
+  identities?: Record<string, { symbol: string; image?: string }>;
 };
-function Mint({ mint, symbol }: { mint: string; symbol?: string }) {
-  const identity = useQuery({ ...mintIdentityRead(mint), enabled: !symbol });
+type Detail = { mint: string; symbol: string };
+function Seat({
+  mint,
+  player,
+  wallet,
+  identities,
+  inspect,
+}: Pick<PanelProps, "mint" | "wallet" | "identities"> & {
+  player?: string;
+  inspect: (detail: Detail) => void;
+}) {
+  const fixture = identities?.[mint];
+  const identity = useQuery({ ...mintIdentityRead(mint), enabled: !fixture });
+  const { symbol = "Token", image } = fixture ?? identity.data ?? {};
   return (
-    <details>
-      <summary>
-        <bdi>{symbol ?? identity.data?.symbol ?? "Token"}</bdi> · {shortAddress(mint)}
-      </summary>
-      <code>{mint}</code>
-    </details>
+    <>
+      <Button
+        variant="quiet"
+        className="room-mark"
+        aria-label={`Inspect ${symbol} mint`}
+        aria-haspopup="dialog"
+        onClick={() => inspect({ mint, symbol })}
+      >
+        <span className="room-disc">
+          <MintLogo key={image} image={image} size={112} />
+        </span>
+      </Button>
+      <div className="room-caption">
+        {player && <strong title={player}>{player === wallet ? "You" : shortAddress(player)}</strong>}
+        <bdi>{symbol}</bdi>
+        {!player && <span>{shortAddress(mint)}</span>}
+      </div>
+    </>
   );
 }
 
-function Countdown({ cutoff, waiting, fixedNow }: { cutoff: number; waiting: boolean; fixedNow?: number }) {
+function OpenSeat() {
+  return (
+    <span className="room-disc room-open">
+      <svg
+        width="50%"
+        viewBox="0 0 32 32"
+        role="img"
+        aria-label="Open seat"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        fill="none"
+      >
+        <circle cx="16" cy="10" r="5" />
+        <path d="M6 27v-2a10 8 0 0 1 20 0v2" strokeLinecap="round" />
+      </svg>
+    </span>
+  );
+}
+
+function Countdown({ cutoff, fixedNow }: { cutoff: number; fixedNow?: number }) {
   const [now, setNow] = useState(() => fixedNow ?? Date.now());
   useEffect(() => {
     if (fixedNow !== undefined || now >= cutoff) return;
@@ -86,11 +129,10 @@ function Countdown({ cutoff, waiting, fixedNow }: { cutoff: number; waiting: boo
   const left = cutoff - (fixedNow ?? now);
   const amount = left >= 60000 ? `${Math.ceil(left / 60000)} min` : `${Math.ceil(left / 1000)} sec`;
   return (
-    <p role="status" aria-atomic="true">
-      <time dateTime={new Date(cutoff).toISOString()}>
-        {left <= 0 ? "Time is up" : `${waiting ? "Waiting" : "Reservation"} ends in ${amount}`}
-      </time>
-    </p>
+    <div className="room-time" role="status" aria-atomic="true">
+      <SplitIcon name="clock" size={18} />
+      <time dateTime={new Date(cutoff).toISOString()}>{left <= 0 ? "Time is up" : `${amount} left`}</time>
+    </div>
   );
 }
 
@@ -105,171 +147,190 @@ export function RoomPanel({
   refreshFailed,
   copied,
   onAction,
-  symbols,
+  identities,
 }: PanelProps) {
-  const { room, error } = result;
+  const { room } = result;
   const terms = room?.terms ?? result.terms;
   const mine = room?.mine;
-  const changed = error === "TermsChanged";
-  const full = room?.state === "reserved" && !mine;
-  const ended = room?.state === "expired" || room?.state === "cancelled" || full;
+  const changed = result.error === "TermsChanged";
+  const [detail, inspect] = useState<Detail>();
+  if (!terms) return null;
+  const state = room?.state;
+  const ended = endedStatus(result);
   const privateRoom = room?.kind === "private";
-  const status = statuses[statusOf(result)];
   const fresh = roomPath(mint, room?.code ?? code);
-  const representation = privateRoom ? room.mint : mint;
-  const amount = (price: string) => formatShareDollars(BigInt(price));
+  const preview = !ended && (!room || (!mine && privateRoom && invite));
+  const near = preview ? { mint: privateRoom ? room.mint : mint } : room?.seats[mine?.index ?? 0];
+  const far = room?.seats[preview || mine?.index === 1 ? 0 : 1];
+  const packs = terms.packs.map((pack) => ({
+    ...pack,
+    price: Number(pack.price) / 1_000_000,
+    amount: formatShareDollars(BigInt(pack.price)).replace(/\.00$/, ""),
+    category: categoryOf(pack.code, pack.name),
+  }));
+  const selected = packs.find((pack) => pack.code === code) ?? packs[0];
+  const accent = { "--split-accent": hexToRgb(accentFor(selected.price)).join(" ") } as React.CSSProperties;
+  const seatProps = { wallet, identities, inspect };
   return (
     <div className="page">
       <SiteHeader />
-      <main className="games room-lobby">
-        <Button variant="quiet" size="compact" href={gamesPath(mint, code)}>
-          ‹ Back to Games
-        </Button>
-        <h1>Mystery Pack Rooms</h1>
-        <section className="room-panel">
-          {ended || changed ? (
-            <InPlace because="screen" kind="warning">
-              {status}
-            </InPlace>
-          ) : (
-            <h2 role="status">{status}</h2>
-          )}
-          {terms && (
-            <>
-              <div className="room-pair">
-                {terms.packs.map((pack) => (
-                  <div key={pack.code}>
-                    <strong>{amount(pack.price)}</strong>
+      <main className="games room-lobby" aria-label="Mystery Pack Rooms" style={accent}>
+        <section className="room-panel" data-layout={ended ? "ended" : preview ? "preview" : state}>
+          {preview && <h1>Mystery Pack Rooms</h1>}
+          <div className="room-table">
+            <div className="room-felt" aria-hidden="true" />
+            <div className="room-far">{far ? <Seat {...seatProps} {...far} /> : <OpenSeat />}</div>
+            {room && !ended && !preview && state === "waiting" && (
+              <Countdown cutoff={room.cutoff} fixedNow={fixedNow} />
+            )}
+            <div className="room-pair">
+              {packs.map((pack) => (
+                <div className="room-pack" key={pack.code}>
+                  <div className="room-pouch">
+                    <PackArt
+                      pack={pack}
+                      accent={accentFor(pack.price)}
+                      sizes="(min-width: 900px) 140px, 80px"
+                    />
+                  </div>
+                  <div className={preview ? "room-price" : "visually-hidden"}>
+                    <strong>{pack.amount}</strong>
                     <span>{pack.name}</span>
                   </div>
-                ))}
-              </div>
-              <strong>Entry {testAmount(BigInt(terms.entry))} each</strong>
-              <p>
-                Two Players, a {amount(terms.packs[0].price)} and a {amount(terms.packs[1].price)} Pack. A
-                fair random pick gives each a 50% chance of either.
-              </p>
-              <p>
-                The {amount(terms.packs[0].price)} Pack costs{" "}
-                {amount(String(BigInt(terms.entry) - BigInt(terms.packs[0].price)))} less than your entry.
-              </p>
-            </>
-          )}
-          {room ? (
-            <>
-              <ol>
-                {[0, 1].map((index) => {
-                  const seat = room.seats[index];
-                  return (
-                    <li key={index === 0 ? "first" : "second"}>
-                      <span>Seat {index + 1}</span>
-                      {seat ? (
-                        <div>
-                          <strong title={seat.player}>
-                            {seat.player === wallet ? "You · " : ""}
-                            {shortAddress(seat.player)}
-                          </strong>
-                          <Mint mint={seat.mint} symbol={symbols?.[seat.mint]} />
-                        </div>
-                      ) : (
-                        <span>{ended ? "Closed" : "Open"}</span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-              {(!ended || full) && (
-                <Countdown cutoff={room.cutoff} waiting={room.state === "waiting"} fixedNow={fixedNow} />
-              )}
-              <ToastOf
-                kind="warning"
-                words={
-                  !!mine &&
-                  result.pricesChanged &&
-                  "Prices changed. Your seat still shows the original entry. You can leave and start a new room."
-                }
-              />
-            </>
-          ) : null}
-          {!mine && !ended && !changed && (
-            <div>
-              Playing for <Mint mint={representation} symbol={symbols?.[representation]} />
+                </div>
+              ))}
+              <svg
+                className="room-shuffle"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3.4-1.4 5-3.6M14 9.6C15.5 7.4 17 6 19 6h2m-3-3 3 3-3 3" />
+              </svg>
             </div>
-          )}
-          {room?.state === "reserved" ? (
-            <p>Paying for seats is not open yet.</p>
+            <div className="room-near">{near ? <Seat {...seatProps} {...near} /> : <OpenSeat />}</div>
+            {!ended && state !== "reserved" && (
+              <div className="room-entry">
+                <strong>Entry {testAmount(BigInt(terms.entry))}</strong>
+                {preview && <span>50% chance of either Pack</span>}
+              </div>
+            )}
+          </div>
+          {ended ? (
+            <InPlace because="screen" kind="warning">
+              {ended}
+            </InPlace>
           ) : (
-            !ended && <p>No payment is taken. You can leave while your seat is reserved.</p>
+            state === "reserved" && (
+              <div className="room-taken" role="status">
+                <h2>Both seats taken</h2>
+                <p>Paying opens soon</p>
+              </div>
+            )
           )}
+          <ToastOf
+            kind="warning"
+            words={
+              !!mine &&
+              result.pricesChanged &&
+              "Prices changed. Your seat still shows the original entry. You can leave and start a new room."
+            }
+          />
           <ToastOf words={refreshFailed && "Could not refresh the seats. Trying again…"} />
-          {ended || (changed && room) ? (
-            <Button variant="primary" href={fresh}>
-              Start a new room
-            </Button>
-          ) : changed ? (
-            <Button onClick={() => onAction?.("review")}>Review current Packs</Button>
-          ) : !room ? (
-            <>
+          <div className="room-actions">
+            {ended && (!changed || room) ? (
+              <Button variant="primary" href={fresh}>
+                {changed ? "Review current Packs" : "Start a new room"}
+              </Button>
+            ) : changed ? (
+              <Button variant="primary" onClick={() => onAction?.("review")}>
+                Review current Packs
+              </Button>
+            ) : !room ? (
+              <>
+                <Button
+                  variant="primary"
+                  className="split-invite"
+                  disabled={!!pending}
+                  pending={pending === "private"}
+                  onClick={() => onAction?.("private")}
+                >
+                  <SplitIcon name="invite" size={18} />
+                  Invite a friend
+                </Button>
+                <Button
+                  disabled={!!pending}
+                  pending={pending === "public"}
+                  onClick={() => onAction?.("public")}
+                >
+                  Find a Player
+                </Button>
+              </>
+            ) : mine ? (
+              <>
+                {privateRoom &&
+                  room.state === "waiting" &&
+                  (invite ? (
+                    <Button variant="primary" className="split-invite" onClick={() => onAction?.("share")}>
+                      <SplitIcon name="invite" size={18} />
+                      {copied ? "Link copied" : "Share invite"}
+                    </Button>
+                  ) : (
+                    <ToastOf kind="warning" words="Open the original invitation to share it again." />
+                  ))}
+                <Button
+                  variant="quiet"
+                  disabled={!!pending}
+                  pending={pending === "leave"}
+                  onClick={() => onAction?.("leave")}
+                >
+                  Leave
+                </Button>
+              </>
+            ) : privateRoom && invite ? (
               <Button
                 variant="primary"
-                sweep
-                className="split-invite"
                 disabled={!!pending}
-                pending={pending === "private"}
-                onClick={() => onAction?.("private")}
+                pending={pending === "invite"}
+                onClick={() => onAction?.("invite")}
               >
-                <SplitIcon name="invite" size={18} />
-                Invite a friend
+                Reserve a seat
               </Button>
-              <Button
-                disabled={!!pending}
-                pending={pending === "public"}
-                onClick={() => onAction?.("public")}
-              >
-                Find a Player
-              </Button>
-            </>
-          ) : mine ? (
-            <>
-              {privateRoom &&
-                room.state === "waiting" &&
-                (invite ? (
-                  <Button
-                    variant="primary"
-                    sweep
-                    className="split-invite"
-                    onClick={() => onAction?.("share")}
-                  >
-                    <SplitIcon name="invite" size={18} />
-                    {copied ? "Link copied" : "Share invite"}
-                  </Button>
-                ) : (
-                  <p>Open the original invitation to share it again.</p>
-                ))}
-              <Button disabled={!!pending} pending={pending === "leave"} onClick={() => onAction?.("leave")}>
-                Leave
-              </Button>
-            </>
-          ) : privateRoom && invite ? (
-            <Button
-              variant="primary"
-              disabled={!!pending}
-              pending={pending === "invite"}
-              onClick={() => onAction?.("invite")}
-            >
-              Reserve a seat
-            </Button>
-          ) : (
-            <>
-              <p>
-                {privateRoom
-                  ? "Use the original invitation to join."
-                  : "Public seats are matched automatically."}
-              </p>
-              <Button href={fresh}>Start a new room</Button>
-            </>
-          )}
+            ) : (
+              <>
+                <ToastOf
+                  kind="warning"
+                  words={
+                    privateRoom
+                      ? "Use the original invitation to join."
+                      : "Public seats are matched automatically."
+                  }
+                />
+                <Button href={fresh}>Start a new room</Button>
+              </>
+            )}
+          </div>
         </section>
+        <Dialog
+          open={!!detail}
+          title={`${detail?.symbol ?? "Token"} mint`}
+          onClose={() => inspect(undefined)}
+        >
+          {detail && (
+            <div className="room-address">
+              <code>{detail.mint}</code>
+              <ExplorerIconLink
+                name={`View ${detail.symbol}'s mint on the explorer`}
+                title={detail.mint}
+                href={explorerAddressUrl(detail.mint, "mainnet")}
+              />
+            </div>
+          )}
+        </Dialog>
       </main>
     </div>
   );
