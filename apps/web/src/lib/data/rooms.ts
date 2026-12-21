@@ -6,8 +6,8 @@ import type { AppWallet } from "../wallet/types";
 import { answering } from "../wallet/wait";
 import { SHOWN_FOR, walletRead } from "./client";
 
-async function request<T>(query = "", body?: unknown): Promise<T> {
-  const response = await fetch(`/api/rooms${query}`, {
+async function request<T>(query?: URLSearchParams, body?: unknown): Promise<T> {
+  const response = await fetch(query ? `/api/rooms?${query}` : "/api/rooms", {
     cache: "no-store",
     ...(body
       ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }
@@ -28,7 +28,7 @@ export function roomRead(code: string, id: string | null, wallet?: string) {
   if (wallet) q.set("wallet", wallet);
   return queryOptions({
     queryKey: wallet ? walletRead(wallet, "room", NETWORK, id, code) : ["room", NETWORK, id, code],
-    queryFn: () => request<RoomResult>(`?${q}`),
+    queryFn: () => request<RoomResult>(q),
     staleTime: 0,
     refetchInterval: SHOWN_FOR.room,
   });
@@ -42,7 +42,7 @@ export async function roomAction(
   if (!sign) throw new Error("Connect a wallet that can sign messages.");
   const payload = JSON.stringify(input);
   const ask = { wallet: wallet.address, payload };
-  const challenge = await request<RoomResult & { message?: string }>("", ask);
+  const challenge = await request<RoomResult & { message?: string }>(undefined, ask);
   if (challenge.error) return challenge;
   const { message } = challenge;
   if (!message) throw new Error("Rooms are not open yet.");
@@ -68,5 +68,5 @@ export async function roomAction(
   )
     throw new Error("The request changed. Try again.");
   const signature = toBase64(await sign(encoder.encode(message)));
-  return request<RoomResult>("", { ...ask, message, signature });
+  return request<RoomResult>(undefined, { ...ask, message, signature });
 }

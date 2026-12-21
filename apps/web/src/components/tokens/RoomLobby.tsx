@@ -11,12 +11,45 @@ import type { RoomResult } from "@/lib/games/rooms";
 import { formatShareDollars } from "@/lib/money";
 import { gamesPath, roomPath } from "@/lib/routes";
 import { Button } from "../Button";
+import { InPlace } from "../InPlace";
 import { SiteHeader } from "../SiteHeader";
 import { SplitIcon } from "../SplitIcon";
+import { ToastOf, useToast } from "../Toasts";
 import { useWallet } from "../WalletContext";
 import "./games.css";
 import "./room.css";
 
+const statuses = {
+  changed: "Terms changed",
+  expired: "Room expired",
+  cancelled: "Room cancelled",
+  full: "Room full",
+  reserved: "Both seats reserved",
+  choosing: "Choose how to play",
+  open: "One seat open",
+  private: "Waiting for a friend",
+  public: "Finding a Player",
+};
+function statusOf({ room, error }: RoomResult): keyof typeof statuses {
+  if (error === "TermsChanged") return "changed";
+  if (!room) return "choosing";
+  if (room.state === "waiting") return room.mine ? room.kind : "open";
+  if (room.state === "reserved" && !room.mine) return "full";
+  return room.state;
+}
+type Notices = Partial<Record<NonNullable<RoomResult["error"]>, string>>;
+const actionNotices: Notices = {
+  NotToken: "This address is not a token mint.",
+  IdentityUnavailable: "Could not verify this token. Try again.",
+  StaleReservation: "You already left this seat. Start again to reserve a new one.",
+  AlreadyReserved: "You already have a seat for these Packs. Open Games to return to it.",
+  BadInvite: "This invitation is invalid. Ask for the original link.",
+};
+const readNotices: Notices = {
+  RoomsClosed: "Not open yet",
+  RoomMissing: "Room not found",
+  PackUnavailable: "This Pack is unavailable.",
+};
 type Action = "private" | "public" | "invite" | "leave" | "review" | "share";
 type PanelProps = {
   mint: string;
@@ -26,7 +59,7 @@ type PanelProps = {
   invite?: boolean;
   fixedNow?: number;
   pending?: Action;
-  notice?: string;
+  refreshFailed?: boolean;
   copied?: boolean;
   onAction?: (action: Action) => void;
   symbols?: Record<string, string>;
@@ -69,7 +102,7 @@ export function RoomPanel({
   invite,
   fixedNow,
   pending,
-  notice,
+  refreshFailed,
   copied,
   onAction,
   symbols,
@@ -81,23 +114,7 @@ export function RoomPanel({
   const full = room?.state === "reserved" && !mine;
   const ended = room?.state === "expired" || room?.state === "cancelled" || full;
   const privateRoom = room?.kind === "private";
-  const status = changed
-    ? "Terms changed"
-    : room?.state === "expired"
-      ? "Room expired"
-      : room?.state === "cancelled"
-        ? "Room cancelled"
-        : full
-          ? "Room full"
-          : room?.state === "reserved"
-            ? "Both seats reserved"
-            : !room
-              ? "Choose how to play"
-              : !mine
-                ? "One seat open"
-                : privateRoom
-                  ? "Waiting for a friend"
-                  : "Finding a Player";
+  const status = statuses[statusOf(result)];
   const fresh = roomPath(mint, room?.code ?? code);
   const representation = privateRoom ? room.mint : mint;
   const amount = (price: string) => formatShareDollars(BigInt(price));
@@ -110,7 +127,13 @@ export function RoomPanel({
         </Button>
         <h1>Mystery Pack Rooms</h1>
         <section className="room-panel">
-          <h2 role="status">{status}</h2>
+          {ended || changed ? (
+            <InPlace because="screen" kind="warning">
+              {status}
+            </InPlace>
+          ) : (
+            <h2 role="status">{status}</h2>
+          )}
           {terms && (
             <>
               <div className="room-pair">
@@ -158,12 +181,14 @@ export function RoomPanel({
               {(!ended || full) && (
                 <Countdown cutoff={room.cutoff} waiting={room.state === "waiting"} fixedNow={fixedNow} />
               )}
-              {mine && result.pricesChanged && (
-                <p role="status">
-                  Prices changed. Your seat still shows the original entry. You can leave and start a new
-                  room.
-                </p>
-              )}
+              <ToastOf
+                kind="warning"
+                words={
+                  !!mine &&
+                  result.pricesChanged &&
+                  "Prices changed. Your seat still shows the original entry. You can leave and start a new room."
+                }
+              />
             </>
           ) : null}
           {!mine && !ended && !changed && (
@@ -176,7 +201,7 @@ export function RoomPanel({
           ) : (
             !ended && <p>No payment is taken. You can leave while your seat is reserved.</p>
           )}
-          {notice && <p role="alert">{notice}</p>}
+          <ToastOf words={refreshFailed && "Could not refresh the seats. Trying again…"} />
           {ended || (changed && room) ? (
             <Button variant="primary" href={fresh}>
               Start a new room
@@ -286,7 +311,7 @@ function LiveRoom({
   const options = roomRead(code, id, wallet?.address);
   const query = useQuery(options);
   const [pending, setPending] = useState<Action>();
-  const [notice, setNotice] = useState<string>();
+  const toast = useToast();
   const [changed, setChanged] = useState<RoomResult>();
   const [secret, setSecret] = useState("");
   const [copied, setCopied] = useState(false);
@@ -315,7 +340,6 @@ function LiveRoom({
   }, [room, mint, code, id]);
   async function act(action: Action) {
     if (pending) return;
-    setNotice(undefined);
     if (action === "review") {
       setChanged(undefined);
       return;
@@ -347,7 +371,7 @@ function LiveRoom({
         fresh.room?.mine?.index !== room?.mine?.index ||
         fresh.room?.state !== room?.state
       ) {
-        setNotice("The room changed. Check the seats and try again.");
+        toast({ kind: "warning", text: "The room changed. Check the seats and try again." });
         return;
       }
       let response: RoomResult;
@@ -376,19 +400,10 @@ function LiveRoom({
         return;
       }
       if (response.error) {
-        setNotice(
-          response.error === "NotToken"
-            ? "This address is not a token mint."
-            : response.error === "IdentityUnavailable"
-              ? "Could not verify this token. Try again."
-              : response.error === "StaleReservation"
-                ? "You already left this seat. Start again to reserve a new one."
-                : response.error === "AlreadyReserved"
-                  ? "You already have a seat for these Packs. Open Games to return to it."
-                  : response.error === "BadInvite"
-                    ? "This invitation is invalid. Ask for the original link."
-                    : "The room changed. Check the seats and try again.",
-        );
+        toast({
+          kind: "error",
+          text: actionNotices[response.error] ?? "The room changed. Check the seats and try again.",
+        });
         await query.refetch();
         return;
       }
@@ -417,22 +432,15 @@ function LiveRoom({
         );
       }
     } catch {
-      setNotice("Could not finish that request. Check your wallet and try again.");
+      if (active.current && wallet.isCurrent?.() !== false)
+        toast({ kind: "error", text: "Could not finish that request. Check your wallet and try again." });
     } finally {
       setPending(undefined);
     }
   }
   if (!data?.room && !data?.terms) {
-    const why =
-      query.isPending || restoring
-        ? "Checking rooms…"
-        : query.data?.error === "RoomsClosed"
-          ? "Not open yet"
-          : query.data?.error === "RoomMissing"
-            ? "Room not found"
-            : query.data?.error === "PackUnavailable"
-              ? "This Pack is unavailable."
-              : "Could not load the room.";
+    const refusal = query.data?.error && readNotices[query.data.error];
+    const why = query.isPending || restoring ? "Checking rooms…" : (refusal ?? "Could not load the room.");
     return (
       <div className="page">
         <SiteHeader />
@@ -441,7 +449,11 @@ function LiveRoom({
             ‹ Back to Games
           </Button>
           <h1>Mystery Pack Rooms</h1>
-          <p role="status">{why}</p>
+          {query.isPending || restoring ? (
+            <p role="status">{why}</p>
+          ) : (
+            <InPlace because="screen">{why}</InPlace>
+          )}
           {!query.isPending && !restoring && <Button onClick={() => void query.refetch()}>Try again</Button>}
         </main>
       </div>
@@ -452,7 +464,7 @@ function LiveRoom({
       {...{ mint, code, pending, copied }}
       wallet={wallet?.address}
       result={changed ?? data}
-      notice={notice ?? (query.isError ? "Could not refresh the seats. Trying again…" : undefined)}
+      refreshFailed={query.isError}
       invite={!!secret}
       onAction={act}
     />

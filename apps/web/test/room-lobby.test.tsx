@@ -30,6 +30,10 @@ it.each([
   const html = renderToStaticMarkup(withData(<RoomPanel {...fixture} />));
   for (const text of [label, action, "Calm Sea", "Trade Wind", "37.50 test USDC", "50%"])
     expect(html).toContain(text);
+  if (["expired", "cancelled", "link-full", "terms-changed"].includes(state)) {
+    expect(html).toContain('data-because="screen"');
+    expect(html).toContain(`<span>${label}</span>`);
+  }
   if (state === "reserved") {
     expect(html).toContain("WIF");
     expect(html).toContain("BONK");
@@ -62,6 +66,10 @@ vi.mock("@/server/packCatalogue", () => ({
 }));
 it.each([
   "joins and leaves",
+  "shows a failed initial read in place",
+  "toasts a refused reservation",
+  "toasts a refused leave",
+  "holds a toast when a cached room fails to refresh",
   "drops a pending private response on wallet switch",
   "drops a pending private response on unmount",
 ])("signed Games lobby %s", async (scenario) => {
@@ -76,6 +84,7 @@ it.each([
     "document",
     "history",
     "location",
+    "MutationObserver",
     "HTMLElement",
     "HTMLAnchorElement",
     "Node",
@@ -90,6 +99,8 @@ it.each([
   const code = "eionepiece_25";
   const urls: string[] = [];
   let writes = 0;
+  const toastWords = () =>
+    document.body.querySelector(".toast:not(.leaving) .toast-words")?.textContent ?? "";
   const payments = vi.fn();
   async function wallet() {
     const signer = await generateKeyPairSigner();
@@ -109,7 +120,23 @@ it.each([
     urls.push(path);
     if (path.startsWith("/api/rooms")) {
       const request = new Request(new URL(path, location.href), init);
-      if (init?.method !== "POST") return GET(request);
+      if (init?.method !== "POST") {
+        if (
+          (scenario.includes("initial read") && path.includes("?pack=")) ||
+          (scenario.includes("refresh") && path.includes("?id="))
+        )
+          return new Response(null, { status: 503 });
+        return GET(request);
+      }
+      const body = JSON.parse(String(init.body));
+      if (
+        body.signature &&
+        (scenario.includes("refused reservation") ||
+          (scenario.includes("refused leave") && JSON.parse(body.payload).action === "leave-room"))
+      ) {
+        writes++;
+        return Response.json({ error: scenario.includes("reservation") ? "NotToken" : "SeatChanged" });
+      }
       const response = await POST(request);
       if (JSON.parse(String(init.body)).signature) {
         writes++;
@@ -149,8 +176,21 @@ it.each([
     expect(host.querySelector('a[href*="/games/room"]')?.getAttribute("href")).toBe(roomPath(mint, code));
     history.replaceState(null, "", roomPath(mint, code));
     await show();
+    if (scenario.includes("initial read")) {
+      await until(
+        () =>
+          host.querySelector('.in-place[data-because="screen"]')?.textContent === "Could not load the room.",
+      );
+      expect(host.textContent).toContain("Try again");
+      return;
+    }
     await until(() => host.textContent?.includes("Invite a friend") ?? false);
     await press("Invite a friend");
+    if (scenario.includes("refused reservation")) {
+      expect(toastWords()).toContain("This address is not a token mint.");
+      expect(host.textContent).not.toContain("This address is not a token mint.");
+      return;
+    }
     if (scenario.startsWith("drops")) {
       context.wallet = ben;
       if (scenario.endsWith("unmount")) await act(async () => root.render(null));
@@ -179,6 +219,16 @@ it.each([
     const secret = location.hash.slice(8);
     await show();
     expect(host.textContent).toContain("Share invite");
+    if (scenario.includes("refused leave")) {
+      await press("Leave");
+      expect(toastWords()).toContain("The room changed. Check the seats and try again.");
+      return;
+    }
+    if (scenario.includes("refresh")) {
+      await until(() => toastWords().includes("Could not refresh the seats. Trying again…"));
+      expect(host.textContent).toContain("Leave");
+      return;
+    }
     context.wallet = ben;
     await show();
     await until(() => host.textContent?.includes("Reserve a seat") ?? false);
@@ -194,7 +244,11 @@ it.each([
     await until(() => location.search.includes("id="));
     await show();
     await until(() => host.textContent?.includes("Leave") ?? false);
-    expect(host.textContent).toContain("Prices changed");
+    await until(() =>
+      toastWords().includes(
+        "Prices changed. Your seat still shows the original entry. You can leave and start a new room.",
+      ),
+    );
     await press("Leave");
     await until(() => host.textContent?.includes("Room cancelled") ?? false);
     history.replaceState(null, "", roomPath(mint, code));
@@ -233,7 +287,7 @@ it("shows accessible minutes then seconds and keeps Leave when prices changed", 
       ),
     );
     expect(html).toContain(`Waiting ends in ${label}`);
-    expect(html).toContain("Prices changed");
+    expect(html).not.toContain("Prices changed");
     expect(html).toContain("Leave");
   }
 });

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { isAddress } from "@solana/kit";
 import { NETWORK } from "@/lib/config";
 import type { Leave, Reserve } from "@/lib/games/rooms";
+import { CoinGeckoNoPrice } from "@/server/coingecko";
 import { createLimiter } from "@/server/limiter";
 import { catalogueToSellFrom } from "@/server/packCatalogue";
 import { openMatching } from "@/server/rooms/matching";
@@ -27,7 +28,13 @@ function open(file: string, origin: string) {
     identity: async (mint) => {
       const coingecko = tokenCoinGecko();
       if (!coingecko) throw new Error("Token identity unavailable");
-      return (await readIdentity(mint, { coingecko }))?.mint === mint;
+      try {
+        return Boolean(await readIdentity(mint, { coingecko }));
+      } catch (error) {
+        // Representation needs a listed token. Only the Packs set the entry price.
+        if (error instanceof CoinGeckoNoPrice) return true;
+        throw error;
+      }
     },
     catalog: async () => {
       const list = await catalogueToSellFrom();
@@ -109,7 +116,7 @@ async function route(request: Request) {
       id = `${input.id}:${seat}`;
     } else {
       const proposal = await matches.propose({ ...input, wallet });
-      if (!proposal.binding) return json(proposal);
+      if ("error" in proposal) return json(proposal);
       id = proposal.binding;
     }
     return json({ message: proof.challenge({ ...action, id }) });

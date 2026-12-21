@@ -2,6 +2,7 @@ import { generateKeyPairSigner, signBytes } from "@solana/kit";
 import { afterEach, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/rooms/route";
 import { toBase64 } from "@/lib/base64";
+import { CoinGeckoNoPrice } from "@/server/coingecko";
 import home from "./fixtures/home/packs.json";
 
 const config = vi.hoisted(() => ({ network: "devnet" }));
@@ -11,8 +12,17 @@ vi.mock("@/lib/config", async (original) => ({
     return config.network;
   },
 }));
-vi.mock("@/server/tokenPack/runtime", () => ({ tokenCoinGecko: () => ({}) }));
-vi.mock("@/server/tokenPack/read", () => ({ readIdentity: async (mint: string) => ({ mint }) }));
+const bonk = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+const wif = "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm";
+vi.mock("@/server/tokenPack/runtime", () => ({
+  tokenCoinGecko: () => ({
+    async market(mint: string) {
+      if (mint === "1".repeat(32)) return undefined;
+      if (mint === wif) throw new CoinGeckoNoPrice({ symbol: "WIF" });
+      return { market: { symbol: "BONK", decimals: 5, priceUsd: 0.00001 }, readAt: Date.now() };
+    },
+  }),
+}));
 vi.mock("@/server/packCatalogue", () => ({ catalogueToSellFrom: async () => ({ ...home, at: Date.now() }) }));
 const url = "https://kasor.test/api/rooms";
 const get = (query = "") => GET(new Request(url + query));
@@ -62,6 +72,19 @@ it("refuses bad proof, proof for another wallet, altered mint and replay before 
   expect(secret).toBeTruthy();
   expect(await (await post(data)).json()).toEqual({ error: "BadProof" });
   expect(await (await get(`?id=${room.id}`)).text()).not.toContain(secret);
+  const invalid = await post({
+    wallet: ben.address,
+    payload: JSON.stringify({
+      action: "reserve-room",
+      kind: "invite",
+      id: room.id,
+      secret: "0".repeat(32),
+      mint,
+      code,
+      hash: terms.hash,
+    }),
+  });
+  expect(await invalid.json()).toEqual({ error: "BadInvite" });
   const leave = await signed({ action: "leave-room", id: room.id, mint });
   expect((await (await post(leave)).json()).room.state).toBe("cancelled");
 });
@@ -143,4 +166,23 @@ it("rejects an arbitrary queue hash before issuing a challenge", async () => {
     hash: "0".repeat(64),
   });
   expect((await (await post({ wallet, payload })).json()).error).toBe("TermsChanged");
+});
+it.each([
+  ["priced token", bonk, true],
+  ["non-token", "1".repeat(32), false],
+  ["listed token without a price", wif, true],
+] as const)("checks the token-page identity before seating a %s", async (_, mint, accepted) => {
+  vi.stubEnv("ROOMS_DB_FILE", ":memory:");
+  const code = "eionepiece_25";
+  const { terms } = await (await get(`?pack=${code}`)).json();
+  const player = await generateKeyPairSigner();
+  const ask = {
+    wallet: player.address,
+    payload: JSON.stringify({ action: "reserve-room", kind: "private", code, mint, hash: terms.hash }),
+  };
+  const { message } = await (await post(ask)).json();
+  const signature = toBase64(await signBytes(player.keyPair.privateKey, new TextEncoder().encode(message)));
+  const result = await (await post({ ...ask, message, signature })).json();
+  if (accepted) expect(result).toMatchObject({ room: { seats: [{ player: player.address, mint }] } });
+  else expect(result).toEqual({ error: "NotToken" });
 });

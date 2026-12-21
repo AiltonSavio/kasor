@@ -162,6 +162,19 @@ export function openMatching({
       prepare("SELECT generation FROM generations WHERE player=? AND queue=?").get(wallet, hash)
         ?.generation ?? 0,
     );
+  function invited(
+    input: Extract<Reserve, { kind: "invite" }>,
+    terms: Terms | undefined,
+  ): { room: Row } | { error: NonNullable<RoomResult["error"]>; terms?: Terms } {
+    const room = row(input.id);
+    if (!room) return { error: "RoomMissing" };
+    if (room.invite !== digest(input.secret)) return { error: "BadInvite" };
+    if (room.state === "expired") return { error: "Expired" };
+    if (room.state === "cancelled") return { error: "Cancelled" };
+    if (room.mint !== input.mint) return { error: "WrongMint" };
+    if (room.code !== input.code || room.queue !== terms?.hash) return { error: "TermsChanged", terms };
+    return { room };
+  }
   async function reserve(
     input: Reserve & { wallet: string },
     proposal?: { id: string; target?: string; generation: number },
@@ -177,15 +190,14 @@ export function openMatching({
     return run<RoomResult>((at) => {
       if (proposal && proposal.generation !== generation(wallet, hash)) return { error: "StaleReservation" };
       let room: Row | undefined;
+      let deadline: number;
       if (input.kind === "invite") {
-        room = row(input.id);
-        if (!room) return { error: "RoomMissing" };
-        if (room.invite !== digest(input.secret)) return { error: "BadInvite" };
-        if (room.state === "expired") return { error: "Expired" };
-        if (room.state === "cancelled") return { error: "Cancelled" };
-        if (room.mint !== mint) return { error: "WrongMint" };
-        if (room.code !== code || room.queue !== terms?.hash) return { error: "TermsChanged", terms };
-      }
+        const link = invited(input, terms);
+        if ("error" in link) return link;
+        room = link.room;
+        // An invitee inherits the link’s waiting cutoff even if the host leaves.
+        deadline = Number(room.cutoff);
+      } else deadline = at + duration[input.kind];
       if (!terms || terms.hash !== hash) return { error: "TermsChanged", terms };
       const existing = held(wallet, hash);
       if (existing) {
@@ -200,7 +212,6 @@ export function openMatching({
       const id = String(room?.id ?? (proposed && !row(proposed) ? proposed : proposal?.id) ?? random(32));
       let secret: string | undefined;
       if (!room) {
-        if (input.kind === "invite") return { error: "RoomMissing" };
         if (row(id)) return { error: "RoomChanged" };
         if (input.kind === "private") secret = random(16);
         else prepare("DELETE FROM proposals WHERE queue=? AND id=?").run(hash, id);
@@ -212,7 +223,7 @@ export function openMatching({
           code,
           mint,
           secret ? digest(secret) : null,
-          at + duration[input.kind],
+          deadline,
           at,
         );
       } else {
@@ -220,15 +231,7 @@ export function openMatching({
       }
       prepare(
         "INSERT INTO seats(room,queue,player,mint,reservation,deadline,code) VALUES(?,?,?,?,?,?,?)",
-      ).run(
-        id,
-        hash,
-        wallet,
-        mint,
-        random(16),
-        at + duration[input.kind === "public" ? "public" : "private"],
-        code,
-      );
+      ).run(id, hash, wallet, mint, random(16), deadline, code);
       return { room: stored(id, wallet), ...(secret ? { secret } : {}) };
     });
   }
@@ -266,6 +269,12 @@ export function openMatching({
     const terms = await quote(input.code);
     return run((at) => {
       if (!terms || terms.hash !== input.hash) return { error: "TermsChanged" as const, terms };
+      if (input.kind === "invite") {
+        const link = invited(input, terms);
+        if ("error" in link) return link;
+        if (link.room.state === "reserved" && held(input.wallet, input.hash) !== input.id)
+          return { error: "RoomFull" as const };
+      }
       const revision = generation(input.wallet, input.hash);
       if (input.kind !== "public")
         return { binding: `${input.kind === "invite" ? input.id : random(32)}:${revision}` };

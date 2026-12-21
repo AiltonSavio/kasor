@@ -261,3 +261,13 @@ it("reads derive expiry under another writer without modifying rows and mutation
     rmSync(dir, { recursive: true, force: true });
   }
 });
+it("the host leaving keeps the private link's original end and refuses the next join as Expired", async () => {
+  const { invite, reserve, leave, advance } = await setup();
+  const link = await invite();
+  advance(50 * 60000);
+  expect((await reserve("Ben", bonk, link)).room?.state).toBe("reserved");
+  advance(5 * 60000);
+  expect(leave(link.id).room).toMatchObject({ state: "waiting", cutoff: 60 * 60000 });
+  advance(45 * 60000);
+  expect((await reserve("Wil", bonk, link)).error).toBe("Expired");
+});
