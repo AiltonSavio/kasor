@@ -107,7 +107,7 @@ function same(a: Id, b: Id) {
 
 export function createRoomRunner(
   { now, alert, store, vault, chain }: RoomRunnerDeps,
-  options: { open?: boolean; skipOpening?: Index } = {},
+  options: { open?: boolean } = {},
 ) {
   async function prepare(room: Address, i: Index, pack: RoomPack) {
     const record = await store.read(room, i);
@@ -172,7 +172,7 @@ export function createRoomRunner(
     if (!memo || !payMemo.startsWith(`${memo}:open:`)) fail("InvalidSlotMemo");
     const delivery = await chain.delivery(slot, memo, (await store.read(room, i)).receipt);
     // A Pack nobody is assigned stays unopened: the Vault refunds its price to the Slot, and the sweep returns it.
-    if (!delivery) return release || options.skipOpening === i ? false : open(room, i, memo);
+    if (!delivery) return release ? false : open(room, i, memo);
     const { card, transaction } = delivery;
     const location = await chain.location(card);
     if (!location || location.owner !== slot) {

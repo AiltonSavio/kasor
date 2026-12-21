@@ -28,7 +28,12 @@ import {
   sendRoomTransaction,
   tokenBalance,
 } from "../src/server/rooms/chain";
-import { createRoomRunner, type RoomRunnerDeps, type Snapshot } from "../src/server/rooms/runner";
+import {
+  createRoomRunner,
+  type Receipt,
+  type RoomRunnerDeps,
+  type Snapshot,
+} from "../src/server/rooms/runner";
 import { atomicJson, roomStore } from "../src/server/rooms/store";
 import { roomVault } from "../src/server/rooms/vault";
 import { signerOf } from "../src/server/serverKey";
@@ -38,6 +43,33 @@ const mint = address(NETWORKS.devnet.usdcMint);
 const community = address("DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263");
 const unit = 1000000n;
 type Mode = "deliver" | "compensate-one";
+export function devnetVault(
+  mode: Mode,
+  snapshot: () => Snapshot,
+  vault: RoomRunnerDeps["vault"],
+  onOpened: (memo: string, receipt: Receipt) => void,
+): RoomRunnerDeps["vault"] {
+  const withheld = (memo: string) =>
+    mode === "compensate-one" && memo === snapshot().room?.slots[1].memo.split(":")[0];
+  return {
+    ...vault,
+    async openingStatus(memo) {
+      return withheld(memo) ? "absent" : vault.openingStatus(memo);
+    },
+    async openPack(memo) {
+      if (withheld(memo)) {
+        throw Object.assign(new Error("Only Slot 0 opens in compensate-one mode"), {
+          name: "PackPaymentNotSeen",
+        });
+      }
+      const receipt = await vault.openPack(memo);
+      if (!receipt) throw Error("Missing Vault receipt");
+      onOpened(memo, receipt);
+      return receipt;
+    },
+  };
+}
+
 export function parsePacks(input: string) {
   const packs = input.split(",").map((item) => {
     const match = /^([^,:\s]+):(\d+)(?:\.(\d{1,6}))?$/.exec(item);
@@ -210,6 +242,7 @@ export async function main(
     run.links[a.signature] = link("tx", a.signature);
     observe("attempt", a);
   };
+  let snapshot: Snapshot;
   const chain = await roomChain({
     roomId,
     usdcMint: mint,
@@ -225,14 +258,17 @@ export async function main(
       for (const row of history) run.links[row.signature] = link("tx", row.signature);
       observe(`history-${slot}`, history);
     },
-    onSnapshot: (s) => observe("snapshot", s),
+    onSnapshot: (s) => {
+      snapshot = s;
+      observe("snapshot", s);
+    },
     onDelivery: (d) => {
       run.links[d.signature] = link("tx", d.signature);
       observe("delivery", d);
     },
     onLocation: (card, l) => observe("location", { card, ...l }),
   });
-  let snapshot = await chain.read(at.room);
+  snapshot = await chain.read(at.room);
   let initial = await funds();
   if (!store) return;
   if (!snapshot.room) {
@@ -269,15 +305,15 @@ export async function main(
     const funded = await funds();
     if (funded.balances.some((amount) => amount < entry)) throw Error("Player funding not finalized");
   }
-  const vault = roomVault();
-  const open = vault.openPack;
-  vault.openPack = async (memo) => {
-    const receipt = await open(memo);
-    if (!receipt) throw Error("Missing Vault receipt");
-    run.links[receipt.signature] = link("tx", receipt.signature);
-    observe("opening", { memo, ...receipt });
-    return receipt;
-  };
+  const vault = devnetVault(
+    mode,
+    () => snapshot,
+    roomVault(),
+    (memo, receipt) => {
+      run.links[receipt.signature] = link("tx", receipt.signature);
+      observe("opening", { memo, ...receipt });
+    },
+  );
   const generate = vault.generatePack;
   vault.generatePack = async (slot, code) => {
     const order = await generate(slot, code);
@@ -305,7 +341,7 @@ export async function main(
       vault,
       alert: (room, index, reason, card) => observe("alert", { room, index, reason, card }),
     },
-    { open: true, skipOpening: mode === "compensate-one" ? 1 : undefined },
+    { open: true },
   );
   const seat = (i: number) => ({ player: run.players[i], mint: community });
   if (!snapshot.room) await runner.create({ roomId, first: seat(0), packs, entry });

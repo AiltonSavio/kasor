@@ -2,11 +2,13 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildSignedTransaction, KASOR_ROOMS_PROGRAM_ADDRESS } from "@kasor/sdk";
+import { buildSignedTransaction, findRoomAddress, KASOR_ROOMS_PROGRAM_ADDRESS } from "@kasor/sdk";
 import { address, blockhash, generateKeyPairSigner, getAddressEncoder } from "@solana/kit";
 import { expect, it, vi } from "vitest";
 import { NETWORKS } from "@/lib/config";
-import { fundingInstructions, main, parsePacks, progress } from "../scripts/room-devnet";
+import { createRoomRunner } from "@/server/rooms/runner";
+import { devnetVault, fundingInstructions, main, parsePacks, progress } from "../scripts/room-devnet";
+import { fakeRoom, offer, second } from "./funded-room-fake";
 
 it("computes exact entries across price pairs", () => {
   expect(parsePacks("a:250,b:500").entry).toBe(375000000n);
@@ -86,3 +88,60 @@ it("locks a sending run before reading or changing the run record", async () => 
     rmSync(dir, { recursive: true });
   }
 });
+
+it.each(["saved orders", "Slot 1 opening", "empty store"] as const)(
+  "compensate-one resumes with %s, opens only Slot 0 and compensates Slot 1",
+  async (restart) => {
+    const w = await fakeRoom();
+    const room = await findRoomAddress(offer.roomId);
+    const openPack = vi.fn(async (memo: string) => {
+      await w.deps.vault.openPack(memo);
+      return { card: w.arrive(0), signature: "delivery" };
+    });
+    const vault = () =>
+      devnetVault(
+        "compensate-one",
+        () => w.snapshot,
+        { ...w.deps.vault, openPack },
+        () => {},
+      );
+    const resume = () => createRoomRunner({ ...w.deps, vault: vault() }, { open: true });
+    await resume().create(offer);
+    const step = () => resume().step(offer.roomId, second);
+    for (let i = 0; i < 3; i++) await step();
+    const savedOrder = await w.deps.store.read(room, 1);
+    w.assign(1);
+    if (restart === "Slot 1 opening") {
+      await step();
+      await step();
+      await w.deps.store.save(room, 1, { ...savedOrder, opening: true });
+      w.state.uncertain = true;
+      expect(await vault().openingStatus("cc-0")).toBe("unknown");
+      expect(await vault().openingStatus("cc-1")).toBe("absent");
+    } else if (restart === "empty store") {
+      await w.deps.store.save(room, 0, {});
+      await w.deps.store.save(room, 1, {});
+    }
+    await expect(vault().openPack("cc-1")).rejects.toMatchObject({ name: "PackPaymentNotSeen" });
+    await step();
+    await step();
+    const slot = w.current().slots[1];
+    w.state.clock = slot.limit;
+    await step();
+    expect(w.current().slots.map((s) => s.state)).toEqual(["Delivered", "Paid"]);
+    expect((await w.deps.store.read(room, 1)).opening).toBe(false);
+    w.state.clock++;
+    await step();
+    expect(slot.state).toBe("Compensated");
+    expect(w.current().owed).toEqual([offer.packs[1].price, 0n]);
+    await step();
+    expect(w.current().owed).toEqual([0n, 0n]);
+    // Earlier runs left Slot 1's original order untouched, with no opening flag.
+    await w.deps.store.save(room, 1, savedOrder);
+    const settled = [...w.effects];
+    await step();
+    expect(w.effects).toEqual(settled);
+    expect(openPack.mock.calls).toEqual([["cc-0"]]);
+    expect(w.alerts).toEqual([]);
+  },
+);
