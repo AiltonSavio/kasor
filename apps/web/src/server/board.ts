@@ -1,0 +1,170 @@
+import { NETWORK, type Network } from "@/lib/config";
+import { board, type GameEvidence, updateEvidence, weekOf } from "@/lib/games/board";
+import { openRecordFile } from "./recordFile";
+import { matchesSchema, networkGuard, stamp } from "./recordStamp";
+
+// Keep the original pulls together. Verification and reversal apply to the entire game.
+const schema = `
+CREATE TABLE board_games (
+ evidence TEXT NOT NULL CHECK(json_valid(evidence)),
+ network TEXT GENERATED ALWAYS AS (json_extract(evidence,'$.network')) STORED NOT NULL,
+ kind TEXT GENERATED ALWAYS AS (json_extract(evidence,'$.kind')) STORED NOT NULL,
+ game_id TEXT GENERATED ALWAYS AS (json_extract(evidence,'$.id')) STORED NOT NULL,
+ handover_ms INTEGER GENERATED ALWAYS AS (json_extract(evidence,'$.handoverMs')) STORED,
+ UNIQUE(network,kind,game_id)
+);
+CREATE INDEX board_week ON board_games(handover_ms);
+CREATE TABLE board_pulls (
+ network TEXT NOT NULL,
+ kind TEXT NOT NULL,
+ game_id TEXT NOT NULL,
+ pull_index INTEGER NOT NULL CHECK(pull_index IN (0,1)),
+ order_ref TEXT,
+ card TEXT,
+ PRIMARY KEY(network,kind,game_id,pull_index),
+ UNIQUE(network,order_ref),
+ UNIQUE(network,card),
+ FOREIGN KEY(network,kind,game_id) REFERENCES board_games(network,kind,game_id)
+);
+`;
+
+function cents(value: number | null) {
+  return value === null || (Number.isSafeInteger(value) && value >= 0 && value <= 100_000_000);
+}
+function valid(game: GameEvidence, network: Network) {
+  if (
+    !game ||
+    network !== "devnet" ||
+    game.network !== network ||
+    game.kind !== "mystery" ||
+    game.fixture !== false ||
+    typeof game.id !== "string" ||
+    !game.id.trim() ||
+    typeof game.invalidated !== "boolean" ||
+    typeof game.unwound !== "boolean" ||
+    (game.handoverMs !== null && !Number.isSafeInteger(game.handoverMs)) ||
+    !Array.isArray(game.pulls) ||
+    game.pulls.length > 2
+  )
+    return false;
+  for (let i = 0; i < game.pulls.length; i++) {
+    const p = game.pulls[i];
+    if (
+      !Object.hasOwn(game.pulls, i) ||
+      !p ||
+      typeof p !== "object" ||
+      Array.isArray(p) ||
+      p.index !== i ||
+      typeof p.symbol !== "string" ||
+      typeof p.order !== "string" ||
+      typeof p.card !== "string" ||
+      (p.mint !== null && typeof p.mint !== "string") ||
+      !["verified", "pending", "compensated", "failed"].includes(p.state) ||
+      !cents(p.insuredCents) ||
+      !cents(p.checkedCents)
+    )
+      return false;
+  }
+  return true;
+}
+
+export function openBoard({ file, network, now }: { file: string; network: Network; now: () => number }) {
+  const { db, prepare, tx } = openRecordFile({
+    file,
+    network,
+    name: "board",
+    exclusive: true,
+    pragmas: "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;",
+    migrations: [
+      (db) => {
+        db.exec(schema);
+        stamp(db, network);
+      },
+    ],
+    validate(db) {
+      if (!matchesSchema(db, schema)) throw new Error("The board file does not match schema 1");
+    },
+    otherNetwork: networkGuard("board", "board_games", 1),
+  });
+  function decode(raw: unknown): GameEvidence | undefined {
+    try {
+      const game = JSON.parse(String(raw));
+      return valid(game, network) ? game : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  function find(id: string): GameEvidence | undefined {
+    const row = prepare(
+      "SELECT evidence FROM board_games WHERE network=? AND kind='mystery' AND game_id=?",
+    ).get(network, id);
+    return row && decode(row.evidence);
+  }
+  function record(game: GameEvidence) {
+    if (!valid(game, network)) throw new Error("Invalid board evidence");
+    tx(() => {
+      const previous = find(game.id);
+      const next = updateEvidence(previous, game);
+      if (!next) throw new Error("Conflicting original pull");
+      if (previous === next) return;
+      prepare(`INSERT INTO board_games(evidence) VALUES (?)
+ ON CONFLICT(network,kind,game_id) DO UPDATE SET evidence=excluded.evidence`).run(JSON.stringify(next));
+      for (const p of next.pulls) {
+        prepare(`INSERT INTO board_pulls(network,kind,game_id,pull_index,order_ref,card)
+ VALUES (?,?,?,?,?,?)
+ ON CONFLICT(network,kind,game_id,pull_index) DO UPDATE SET
+ order_ref=coalesce(board_pulls.order_ref,excluded.order_ref),
+ card=coalesce(board_pulls.card,excluded.card)`).run(
+          network,
+          next.kind,
+          next.id,
+          p.index,
+          p.order || null,
+          p.card || null,
+        );
+      }
+    });
+  }
+  function read(at: number, current: number) {
+    const { start, end } = weekOf(at);
+    const rows = prepare(`SELECT evidence FROM board_games WHERE (handover_ms>=? AND handover_ms<?)
+ OR (handover_ms IS NULL AND ?)`).all(start, end, Number(current >= start && current < end));
+    return board(
+      rows.map((row) => decode(row.evidence)).filter((game) => game !== undefined),
+      network,
+      at,
+    );
+  }
+  return {
+    record,
+    week(at?: number) {
+      const current = now();
+      return read(at ?? current, current).week;
+    },
+    delta(id: string) {
+      const game = find(id);
+      if (!game) return;
+      const current = now();
+      return read(game.handoverMs ?? current, current).delta(id);
+    },
+    close: () => {
+      if (slot[key]?.record === record) delete slot[key];
+      db.close();
+    },
+  };
+}
+
+const key = Symbol.for("kasor.board");
+const slot = globalThis as unknown as { [key]?: ReturnType<typeof openBoard> };
+export function boardStore() {
+  const file = process.env.BOARD_DB_FILE;
+  if (
+    !file ||
+    NETWORK !== "devnet" ||
+    process.env.KASOR_HOST === "cloudflare" ||
+    process.env.KASOR_MODE === "held"
+  )
+    return;
+  slot[key] ??= openBoard({ file, network: NETWORK, now: Date.now });
+  return slot[key];
+}

@@ -11,6 +11,7 @@ import { explorerAddressUrl } from "@/lib/explorer";
 import { gamesLine, type ModePolicy, testAmount } from "@/lib/games/availability";
 import { gamesBackPath, trackGamesReturn } from "@/lib/games/focus";
 import { accentFor, formatPrice } from "@/lib/packs";
+import { BOARD } from "@/lib/routes";
 import { tokenSeal } from "@/lib/tokenMedallion";
 import { pagePacks } from "@/lib/tokenPack/community";
 import { Button } from "../Button";
@@ -60,7 +61,12 @@ function GamesScreen({ mint, fixture }: Props) {
         <Button variant="quiet" size="compact" href={back}>
           ‹ Back to Packs
         </Button>
-        <h1>Games</h1>
+        <div className="games-heading">
+          <h1>Games</h1>
+          <Button href={BOARD} variant="quiet" size="compact">
+            Weekly board
+          </Button>
+        </div>
         <p className="games-mint">
           Playing for
           <MintLogo key={identity.data?.image} image={identity.data?.image} size={20} />

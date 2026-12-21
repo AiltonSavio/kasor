@@ -17,6 +17,7 @@ export const TERMS_RISKS_ID = "risks";
 export const TERMS_RISKS = `${TERMS}#${TERMS_RISKS_ID}`;
 export const packPath = (code: string) => `/packs/${encodeURIComponent(code)}`;
 export const TOKENS = "/tokens";
+export const BOARD = "/games/board";
 /** One page of Kasor's list of tokens in one order: the first page of the default order is the list's own address. */
 export function tokensPath(sort: "hot" | "new" | "volume", page: number) {
   const query = new URLSearchParams();
@@ -78,6 +79,7 @@ export const splitPath = (split: string) => `/splits/${encodeURIComponent(split)
 export type Route =
   | { name: "home" }
   | { name: "token-page"; mint: string }
+  | { name: "board" }
   | { name: "games"; mint: string }
   | { name: "wallet-link"; mint: string }
   | { name: "cards" }
@@ -106,6 +108,7 @@ export function parseRoute(path: string): Route {
     return mint === null ? { name: "home" } : { name: "token-page", mint };
   }
   if (first === "open" && second && parts.length === 2) return { name: "wallet-link", mint: second };
+  if (clean === BOARD) return { name: "board" };
   if (clean === CREATOR_PAGES) return { name: "creator-pages" };
   if (clean === CREATOR_STUDIO) return { name: "creator-studio" };
   if (clean === CHECK_WALLET) return { name: "check-wallet" };

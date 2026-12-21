@@ -89,6 +89,7 @@ describe("the Worker's front door", () => {
   it("passes the pack, Purchase, Pack Split and checkout routes to the server that owns their records", async () => {
     const { f, seen } = front();
     const originPaths = [
+      "/api/games/board",
       "/api/cc/generatePack",
       "/api/purchases",
       "/api/purchases/12",
@@ -342,3 +343,9 @@ it.each(["/api/card-image", "/api/tokens/image"])(
     expect(failed.headers.get("cache-control")).toBe("no-store");
   },
 );
+
+it("keeps the weekly board off the other network before forwarding", async () => {
+  const { f, seen } = front({ network: "mainnet" });
+  expect((await serve(get("/api/games/board"), f)).status).toBe(404);
+  expect(seen).toEqual([]);
+});

@@ -8,6 +8,8 @@ import { type Query, QueryCache, QueryClient, type QueryKey } from "@tanstack/re
  */
 export const SHOWN_FOR = {
   packs: 60_000,
+  /** Refresh the weekly standings and remaining time each minute. */
+  board: 60_000,
   /** The server keeps CoinGecko's trending pools ten minutes. */
   coinTrending: 10 * 60_000,
   /** Public Pack totals have a one-minute cache at checkout. */

@@ -1,0 +1,102 @@
+.weekly-board,
+.board-result {
+  width: 100%;
+  max-width: 660px;
+  margin: 0 auto 48px;
+  padding: 0 20px;
+  color: var(--ivory);
+  line-height: 1.4;
+}
+.weekly-board h1,
+.board-result h2 {
+  font: 400 clamp(36px, 9vw, 52px) / 1.08 var(--font-display);
+  margin: 8px 0;
+}
+.board-result h2 {
+  font-size: 26px;
+}
+.weekly-board p,
+.board-result p,
+.board-label,
+.board-score span,
+.weekly-board small {
+  color: var(--steel);
+  font-size: 14px;
+}
+.weekly-board .board-time {
+  margin: 0 0 4px;
+}
+.weekly-board strong,
+.board-result strong,
+.weekly-board .btn,
+.board-result .btn {
+  color: var(--brass-pale);
+}
+.weekly-board .btn,
+.board-result .btn {
+  min-height: 44px;
+  width: fit-content;
+  padding-inline: 0;
+}
+.weekly-board ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.board-label,
+.board-score {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--steel);
+}
+.board-label {
+  margin-top: 12px;
+  padding-bottom: 6px;
+}
+.weekly-board li {
+  display: grid;
+  grid-template-columns: auto 30px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--steel) 28%, transparent);
+}
+.weekly-board .token-mark-letter {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--btn-fill-pressed);
+  color: var(--brass-pale);
+}
+.weekly-board summary {
+  display: grid;
+  align-content: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.weekly-board small {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.weekly-board bdi,
+.weekly-board code,
+.board-score strong {
+  overflow-wrap: anywhere;
+}
+.weekly-board code {
+  font-size: 12px;
+  user-select: all;
+}
+.weekly-board .num,
+.board-score strong {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.board-score strong .num {
+  font: inherit;
+  color: inherit;
+}
