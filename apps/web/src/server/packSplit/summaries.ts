@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import { questionText } from "./pricing";
 import type { Confirmation, SplitView } from "./runner";
+import { splitScore } from "./score";
 
 export function toSummary(view: SplitView): SplitSummary {
   const text = view.question
@@ -52,6 +53,7 @@ export function splitOutcomes(file: string) {
       const summary: SplitSummary = {
         ...toSummary(view),
         state: "Closed",
+        score: splitScore(view, confirmation),
         outcome: {
           card: confirmation.card.address,
           answer: confirmation.answer,

@@ -3,11 +3,11 @@ import { isAddress } from "@solana/kit";
 import type { Network } from "@/lib/config";
 import type { ClaimedPage } from "@/lib/tokenPack/claimed";
 import type { Draft, Published, Unpayable } from "@/lib/tokenPack/community";
-import { actionsOff } from "@/lib/tokenPack/community";
 import type { AccessRefusal } from "@/lib/tokenPack/control";
 import { type CheckoutDeps, pageCheckout } from "../checkout/session";
 import type { BoundPurchase } from "../checkout/store";
 import { createLimiter } from "../limiter";
+import { publicActions } from "../packSplit/pages";
 import { openRecordFile } from "../recordFile";
 import { matchesSchema, networkGuard, stamp } from "../recordStamp";
 import type { Rpc } from "../tokenVerdicts";
@@ -216,7 +216,7 @@ export function openCommunity(deps: Deps) {
         const pages = rowsFor(publisher).flatMap((row) => {
           const page = livePage(row);
           if (!page || disabled(row)) return [];
-          if (page.draft.actions) page.draft.actions = actionsOff;
+          if (page.draft.actions) page.draft.actions = publicActions(network, page.draft);
           const { visits, buyers, packs, volume, earned } = totals(row);
           const unpayable = deps.unpayable?.(page.draft.mint);
           return [
@@ -283,7 +283,7 @@ export function openCommunity(deps: Deps) {
         return mint && !url.searchParams.has("social")
           ? reply(null)
           : reply({ error: "This design is unpublished or disabled." }, 404);
-      if (page.draft.actions) page.draft.actions = actionsOff;
+      if (page.draft.actions) page.draft.actions = publicActions(network, page.draft);
       if (url.searchParams.get("social") === "1") {
         const art = await socialArt(page.draft);
         if (published(page.id)?.revision !== page.revision) return changed();

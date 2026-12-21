@@ -138,3 +138,33 @@ it("a token Split invite keeps USDC seats without advertising an unavailable swa
   expect(button("Pay with another token ›")).toBeUndefined();
   expect(button("Take Not PSA for $5.78")).toBeDefined();
 });
+
+it.each(["revised", "disabled", "removed from the list"])(
+  "joins the original invitation after its page is %s",
+  async (change) => {
+    const context = {
+      network: "devnet",
+      page: "a".repeat(32),
+      mint: CARLA,
+      source: "page",
+      revision: 1,
+    } as const;
+    split = gradeSplit({ context });
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(url);
+      return Response.json(
+        change === "removed from the list"
+          ? null
+          : { revision: change === "revised" ? 2 : 1, draft: { actions: { split: false } } },
+      );
+    });
+    await act(async () => root.render(<SplitPage split={split.address} />));
+    expect(node.textContent).toContain("What grade?");
+    expect(node.textContent).toContain("22m left");
+    await act(async () => button("Take Not PSA for $5.78")?.click());
+    expect(join).toHaveBeenCalledWith(expect.objectContaining({ address: CARLA }), split, 3, {
+      client: root.client,
+    });
+    expect(asked.some((url) => url.includes("/pages") || url.includes("/split/open"))).toBe(false);
+  },
+);

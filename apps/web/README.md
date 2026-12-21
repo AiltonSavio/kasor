@@ -37,6 +37,10 @@ three are set, and shows the pack page's Split switch only then:
   `SERVER_KEY_FILE=<server key> PACK_SPLIT_LOOKUP_TABLE=<table> CONFIRM=send pnpm exec tsx scripts/extend-split-table-devnet.ts`.
   A compressed Card is read with the DAS API (`getAsset`, `getAssetProof`), so the server's RPC must answer them.
 
+On devnet, `PACK_SPLIT_PAGES` optionally lists token mints separated by commas. Only a listed page whose
+owner enabled Split can offer new Splits while the runner is active. Unset or empty disables every page.
+Removing a mint leaves existing invitations valid. Borrow and Rip again stay off on public pages.
+
 A split asks "How rare is it?" on every pack, and each pack type its own questions: Pokémon single or dual type,
 region and type family; One Piece Straw Hat or not; Riftbound the champion's role; sports the era (ADR 0013, the table
 `STOCK_QUESTIONS` in `src/server/packSplit/questions.ts`). They are priced from each pack's stated odds and its stock in `src/server/packSplit/pack-stock.json`, which counts
