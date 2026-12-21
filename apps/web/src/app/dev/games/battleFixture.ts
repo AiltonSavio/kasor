@@ -23,9 +23,7 @@ const [luffy, sabo] = fixtureCards.map(({ address, fullName, image }) => ({
 const from: Record<string, string> = {
   choosing: "choosing",
   waiting: "waiting-private",
-  pay: "pay",
-  invited: "pay-waiting",
-  "pay-waiting": "pay-waiting",
+  invited: "invited",
   buying: "play-buying",
   "packs-bought": "play-assigning",
   "packs-late": "play-assigning",
@@ -43,7 +41,7 @@ const ends: Record<string, BattleEnd> = {
   none: { winner: "none", values: ["31000000", null] },
 };
 
-/** Ana (Seat 0) and Wil in a Pack Battle, moment by moment. Ana looks at it, except in "invited". */
+/** Ana (Seat 0) and Wil in a Pack Battle, moment by moment. Ana looks at it. */
 export function battleFixture(state: string): Panel | undefined {
   const base = Object.hasOwn(from, state) ? roomFixture(from[state]) : undefined;
   if (!base) return;
@@ -60,7 +58,6 @@ export function battleFixture(state: string): Panel | undefined {
   });
   return {
     ...base,
-    ...(state === "invited" ? { wallet: room?.seats[1].player } : {}),
     hold: state === "opening",
     result: {
       ...base.result,

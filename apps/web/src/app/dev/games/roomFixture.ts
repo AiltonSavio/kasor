@@ -5,6 +5,8 @@ import { checkoutBonk } from "../screens/[name]/fixtureReads";
 
 const signature = (n: number) => `${n}`.repeat(88);
 const picture = "/dev/games/one-piece-1.webp";
+/** The rooms whose first Player paid and waits. "invited" and "again-offered" are what the second one sees. */
+const alone = ["waiting-private", "waiting-public", "invited", "again-offered", "again-waiting"];
 /** Ana's room with Ben once both Seats are taken, moment by moment. Ana is Seat 0 and gets the $50 Pack. */
 function playFixture(state: string, now: number): Play | undefined {
   const bought = [
@@ -26,25 +28,18 @@ function playFixture(state: string, now: number): Play | undefined {
     packs: [{ state: "unpaid" }, { state: "unpaid" }],
     receipts: [],
   };
+  const waiting: Play = {
+    ...base,
+    stage: "joining",
+    entries: ["paid", "due"],
+    cutoff: now + 24 * 60_000,
+    receipts: bought.slice(0, 1),
+  };
   const proof = "ProofDev111111111111111111111111111111111111";
   const plays: Record<string, Play> = {
-    pay: base,
     "pay-sent": { ...base, entries: ["sent", "due"] },
-    "pay-waiting": {
-      ...base,
-      stage: "joining",
-      entries: ["paid", "due"],
-      cutoff: now + 24 * 60_000,
-      receipts: bought.slice(0, 1),
-    },
-    "pay-leaving": {
-      ...base,
-      stage: "joining",
-      entries: ["paid", "due"],
-      cutoff: now + 24 * 60_000,
-      leaving: true,
-      receipts: bought.slice(0, 1),
-    },
+    ...Object.fromEntries(alone.map((name) => [name, waiting])),
+    "pay-leaving": { ...waiting, leaving: true },
     "play-buying": { ...base, stage: "paying", entries: ["paid", "paid"], receipts: bought.slice(0, 2) },
     "play-assigning": {
       ...base,
@@ -121,9 +116,8 @@ function playFixture(state: string, now: number): Play | undefined {
   return plays[state];
 }
 const states = [
-  "pay",
+  ...alone,
   "pay-sent",
-  "pay-waiting",
   "pay-leaving",
   "play-buying",
   "play-assigning",
@@ -133,16 +127,11 @@ const states = [
   "play-given-up",
   "play-refunded",
   "choosing",
-  "waiting-private",
-  "waiting-public",
-  "reserved",
   "expired",
   "cancelled",
   "link-full",
   "terms-changed",
   "again",
-  "again-offered",
-  "again-waiting",
   "finished",
 ];
 export function roomFixture(state: string): ComponentProps<typeof RoomPanel> | undefined {
@@ -169,32 +158,35 @@ export function roomFixture(state: string): ComponentProps<typeof RoomPanel> | u
     identities: { [mint]: checkoutBonk, [wif]: { symbol: "WIF", image: "/dev/token-logos/wif.png" } },
   };
   if (state === "choosing" || state === "terms-changed")
-    return { ...base, result: { terms, error: state === "choosing" ? undefined : "TermsChanged" } };
+    return {
+      ...base,
+      result: { paying: true, terms, error: state === "choosing" ? undefined : "TermsChanged" },
+    };
   const full = state === "link-full",
-    played = /^(pay|play-)/.test(state),
-    both = state === "reserved" || played || full;
+    played = state.startsWith("play-"),
+    guest = state === "invited" || state === "again-offered",
+    both = played || full;
   const rival = { player: "Wil11111111111111111111111111111111111111111", mint: wif };
   const again = { id: "c".repeat(64), entry: "37500000", you: { player: wallet, mint }, rival };
-  if (state === "again") return { ...base, result: { terms: { ...terms, entry: "42500000" }, again } };
+  if (state === "again")
+    return { ...base, result: { paying: true, terms: { ...terms, entry: "42500000" }, again } };
   const room: Room = {
     mint,
     code,
     terms,
     id: "b".repeat(64),
     cutoff: Date.UTC(2026, 11, 21, 18, 30),
-    kind: state === "waiting-public" || state === "reserved" || played ? "public" : "private",
+    kind: state === "waiting-public" || played ? "public" : "private",
     state: both
       ? "reserved"
       : state === "expired" || state === "cancelled" || state === "finished"
         ? state
         : "waiting",
     seats: state === "cancelled" ? [] : [{ player: wallet, mint }],
-    mine:
-      full || ["expired", "cancelled", "finished", "again-offered"].includes(state)
-        ? undefined
-        : { index: 0 },
+    mine: full || guest || ["expired", "cancelled", "finished"].includes(state) ? undefined : { index: 0 },
   };
-  if (state === "again-offered") room.seats = [rival];
+  // The invitation is for BONK, whoever sent it.
+  if (guest) room.seats = [state === "invited" ? { ...rival, mint } : rival];
   if (state === "finished") room.seats.push(rival);
   if (both) room.seats.push({ ...rival, mint: full ? mint : wif });
   return {
@@ -204,7 +196,8 @@ export function roomFixture(state: string): ComponentProps<typeof RoomPanel> | u
     result: {
       room,
       ...(state.startsWith("again") ? { again } : {}),
-      ...(played ? { paying: true, play: playFixture(state, room.cutoff - 540000) } : {}),
+      paying: true,
+      play: playFixture(state, room.cutoff - 540000),
     },
     invite: !state.startsWith("again") && room.kind === "private",
   };

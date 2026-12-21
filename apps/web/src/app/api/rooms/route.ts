@@ -5,6 +5,7 @@ import { gameResult, type ResultAnswer } from "@/lib/games/result";
 import type { Leave, Reserve } from "@/lib/games/rooms";
 import { boardStore } from "@/server/board";
 import { createLimiter } from "@/server/limiter";
+import { idPattern, tokenPattern, validReserve } from "@/server/rooms/ask";
 import { withPlay } from "@/server/rooms/funded";
 import { roomMatching } from "@/server/rooms/runtime";
 import { visitorAddress } from "@/server/visitor";
@@ -27,26 +28,10 @@ function proofFor(origin: string) {
 }
 type Matching = NonNullable<ReturnType<typeof roomMatching>>;
 type Action = ({ action: "reserve-room" } & Reserve) | ({ action: "leave-room" } & Leave);
-const idPattern = /^[0-9a-f]{64}$/;
-const tokenPattern = /^[0-9a-f]{32}$/;
 function valid(input: Action) {
   if (!input || typeof input.mint !== "string" || !isAddress(input.mint)) return false;
   if (input.action === "leave-room") return typeof input.id === "string" && idPattern.test(input.id);
-  return (
-    input.action === "reserve-room" &&
-    typeof input.code === "string" &&
-    typeof input.hash === "string" &&
-    idPattern.test(input.hash) &&
-    (input.test === undefined || input.test === true) &&
-    (input.kind === "public" ||
-      input.kind === "private" ||
-      (input.kind === "again" && typeof input.again === "string" && idPattern.test(input.again)) ||
-      (input.kind === "invite" &&
-        typeof input.id === "string" &&
-        idPattern.test(input.id) &&
-        typeof input.secret === "string" &&
-        tokenPattern.test(input.secret)))
-  );
+  return input.action === "reserve-room" && validReserve(input);
 }
 
 function resultOf(matches: Matching, id: string, wallet?: string): ResultAnswer {
@@ -88,7 +73,7 @@ async function route(request: Request) {
     const q = url.searchParams,
       wallet = q.get("wallet") ?? undefined;
     if (q.has("result")) return json(resultOf(matches, q.get("result") ?? "", wallet));
-    if (q.has("again")) return json(await matches.again(q.get("again") ?? "", wallet));
+    if (q.has("again")) return json(await withPlay(await matches.again(q.get("again") ?? "", wallet)));
     if (q.has("id")) return json(await withPlay(await matches.inspect(q.get("id") ?? "", wallet)));
     if (q.has("pack")) return json(await withPlay(await matches.mine(q.get("pack") ?? "", wallet)));
     return json({ open: true });

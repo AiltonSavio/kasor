@@ -34,6 +34,8 @@ export type PlayDeps = {
   record(game: GameEvidence): void;
   /** Frees the Seats of a room that ended with no game. */
   release(id: string): void;
+  /** Frees the Seat of a second Player whose payment never landed. */
+  vacate(id: string, player: string): void;
   alert(event: string, detail: Record<string, unknown>): void;
 };
 const indices = [0, 1] as const;
@@ -202,6 +204,10 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean } = {}) {
         const { room: after } = await read(game, chain);
         if (after && (kind === "open" || (kind === "join" && after.state !== "Open"))) continue;
         records.dropEntry(room, seat, kind, entry.signature);
+        if (kind === "join") {
+          records.seat(id);
+          deps.vacate(id, game.seats[1].player);
+        } else if (kind === "open") deps.release(id);
       } catch (error) {
         alert("room-history", { room: id, reason: String(error) });
       }

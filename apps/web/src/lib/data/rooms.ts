@@ -2,7 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { toBase64 } from "../base64";
 import { NETWORK } from "../config";
 import type { ResultAnswer } from "../games/result";
-import type { EntryError, Leave, Reserve, RoomResult } from "../games/rooms";
+import type { EntryError, Reserve, RoomError, RoomResult, Terms } from "../games/rooms";
 import { firstOpening, firstVisit, isTestTraffic, markTestTraffic } from "../games/traffic";
 import type { AppWallet } from "../wallet/types";
 import { answering } from "../wallet/wait";
@@ -65,57 +65,47 @@ export function noteOpening(id: string, secret: string, wallet?: string) {
   if (firstOpening(id, wallet)) note({ event: "invite", id, secret, wallet });
 }
 
-export async function roomAction(
-  wallet: AppWallet,
-  input: ({ action: "reserve-room" } & Reserve) | ({ action: "leave-room" } & Leave),
-) {
-  const sign = answering(wallet).signMessage;
-  if (!sign) throw new Error("Connect a wallet that can sign messages.");
-  const payload = JSON.stringify(
-    input.action === "reserve-room" && isTestTraffic() ? { ...input, test: true } : input,
-  );
-  const ask = { wallet: wallet.address, payload };
-  const challenge = await request<RoomResult & { message?: string }>(undefined, ask);
-  if (challenge.error) return challenge;
-  const { message } = challenge;
-  if (!message) throw new Error("Rooms are not open yet.");
-  const encoder = new TextEncoder();
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(payload)));
-  const hash = Array.from(digest, (n) => n.toString(16).padStart(2, "0")).join("");
-  const lines = message.split("\n");
-  const [id, binding, ...extra] = (lines[5] ?? "").split(":");
-  const expected = "id" in input ? input.id : undefined;
-  if (
-    extra.length !== 0 ||
-    !binding ||
-    (input.action === "leave-room" ? !/^[a-f0-9]{64}$/.test(binding) : !/^\d+$/.test(binding)) ||
-    lines.length !== 10 ||
-    lines[0] !== "Kasor Token Pack v2" ||
-    lines[1] !== window.location.origin ||
-    lines[2] !== NETWORK ||
-    lines[3] !== wallet.address ||
-    lines[4] !== input.action ||
-    (expected ? id !== expected : !/^[a-f0-9]{64}(\/[a-f0-9]{64})?$/.test(id)) ||
-    lines[6] !== hash ||
-    lines[7] !== input.mint
-  )
-    throw new Error("The request changed. Try again.");
-  const signature = toBase64(await sign(encoder.encode(message)));
-  return request<RoomResult>(undefined, { ...ask, message, signature });
+const entryPath = "/api/rooms/entry";
+async function signedBy(wallet: AppWallet, transaction: string) {
+  const bytes = Uint8Array.from(atob(transaction), (c) => c.charCodeAt(0));
+  return toBase64(await answering(wallet).signTransaction(bytes));
+}
+export type SeatTaken = { id: string; secret?: string };
+type NoSeat = { error: EntryError | RoomError; terms?: Terms };
+/** Pays for a Seat and takes it, with one signature: nothing is held before it, and nothing is charged without it. */
+export async function takeSeat(wallet: AppWallet, ask: Reserve): Promise<SeatTaken | NoSeat> {
+  const start = isTestTraffic() ? { ...ask, test: true } : ask;
+  const issued = await request<
+    | { transaction: string; draft: string; id: string; secret?: string }
+    | (NoSeat & { transaction?: undefined })
+  >(undefined, { wallet: wallet.address, start }, entryPath);
+  if (!issued.transaction) return issued;
+  const { id, secret, draft, transaction } = issued;
+  const signed = await signedBy(wallet, transaction);
+  const taken = { id, ...(secret ? { secret } : {}) };
+  try {
+    const answer = await request<{ signature?: string } | NoSeat>(
+      undefined,
+      { wallet: wallet.address, draft, signed },
+      entryPath,
+    );
+    return "error" in answer ? answer : taken;
+  } catch (error) {
+    // The answer was lost, not always the payment: the room says whether this wallet has its Seat.
+    const { room } = await request<RoomResult>(new URLSearchParams({ id, wallet: wallet.address }));
+    if (room?.mine) return taken;
+    throw error;
+  }
 }
 
-/** Pays this wallet's Entry, or with `leave` takes it back while nobody has joined. The wallet signs the payment itself. */
-export async function roomEntry(
+/** Takes this wallet's Entry back while nobody has joined. The wallet signs it itself. */
+export async function takeEntryBack(
   wallet: AppWallet,
   id: string,
-  leave = false,
 ): Promise<{ signature?: string; error?: EntryError }> {
-  const ask = { id, wallet: wallet.address, ...(leave ? { leave } : {}) };
-  const path = "/api/rooms/entry";
-  const issued = await request<{ transaction?: string; error?: EntryError }>(undefined, ask, path);
+  const ask = { id, wallet: wallet.address, leave: true };
+  const issued = await request<{ transaction?: string; error?: EntryError }>(undefined, ask, entryPath);
   if (issued.error) return issued;
   if (!issued.transaction) throw new Error("Paying is not open yet.");
-  const transaction = Uint8Array.from(atob(issued.transaction), (c) => c.charCodeAt(0));
-  const signed = toBase64(await answering(wallet).signTransaction(transaction));
-  return request(undefined, { ...ask, signed }, path);
+  return request(undefined, { ...ask, signed: await signedBy(wallet, issued.transaction) }, entryPath);
 }

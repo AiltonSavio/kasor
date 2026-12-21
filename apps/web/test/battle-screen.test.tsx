@@ -43,15 +43,14 @@ const rules = [
   "You can end with none",
   "Exact tie: each keeps their own",
 ];
-const before = ["choosing", "waiting", "pay", "invited"];
-const during = ["pay-waiting", "buying", "packs-bought", "packs-late"];
+const before = ["choosing", "waiting", "invited"];
+const during = ["buying", "packs-bought", "packs-late"];
 const rooms = [...before, ...during, "opening", "win", "loss", "tie", "none"];
 const results = ["win", "loss", "tie", "none", "shared", "called-off"];
 
 it.each([
-  ["pay", "Pay 25 test USDC"],
-  ["invited", "Pay 25 test USDC"],
-  ["choosing", "Invite a friend"],
+  ["invited", "Join for 25"],
+  ["choosing", "Invite a friend for 25"],
 ])("%s says a Player can end with no Card right before its main button", (state, button) => {
   const { html, text } = room(state);
   inOrder(text, ["Pack Battle", ...rules, button]);
@@ -62,10 +61,10 @@ it("never offers a chance at either Pack, which only a Mystery Pack Room has", (
   for (const state of rooms) expect(room(state).text).not.toMatch(/50%|chosen at random|either Pack/);
 });
 it("tells the invited Player who paid and how long is left", () => {
-  expect(room("invited").text).toContain("Ana1…1111 paid · 24 min left");
+  expect(room("invited").text).toMatch(/24 min left.*Wil1…1111 paid and is waiting for you/);
 });
 it("says before paying how a Battle that cannot be decided ends", () => {
-  const { text } = room("pay");
+  const { text } = room("choosing");
   expect(text).toContain("The Battle can’t start");
   expect(text).toContain("A Pack doesn’t open in time");
   expect(text).toContain("Your own Card, or your Pack’s price back");

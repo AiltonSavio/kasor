@@ -213,15 +213,47 @@
   color: var(--brass-pale);
   font: 400 clamp(64px, 21vw, 84px) / 1 var(--font-display);
 }
+.face-value:empty {
+  visibility: hidden;
+}
+.face-shut {
+  padding-block: 9%;
+}
+.face-back {
+  opacity: 0.5;
+}
+/* The light that breaks out of a Pack as it tears. */
+.face-burst {
+  position: absolute;
+  inset: 5% -20%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #fffbe8, rgb(255 226 150 / 0.75) 30%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+/* A Mystery Pack Room says below what this Player got, so its values stand smaller. */
+.room-reveal .face-value {
+  margin-top: 26px;
+  font-size: clamp(38px, 12vw, 54px);
+}
 @media (prefers-reduced-motion: no-preference) {
-  .face-art .battle-slab {
-    animation: battle-rise 0.9s 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.08) backwards;
+  .face-shut:not(.face-back) {
+    animation: battle-shake 1.4s ease-in-out infinite;
   }
-  .face-art .battle-light {
-    animation: battle-appear 1.2s 0.6s ease-out backwards;
+  .face-off:not([data-still]) .face-torn {
+    animation: face-tear 0.75s ease-in backwards;
   }
-  .face-value {
-    animation: battle-land 0.5s 1.7s cubic-bezier(0.2, 0.9, 0.25, 1.1) backwards;
+  .face-off:not([data-still]) .face-burst {
+    animation: face-flash 0.9s 0.55s ease-out;
+  }
+  .face-off:not([data-still]) .battle-slab {
+    animation: face-turn 1.25s 0.7s cubic-bezier(0.2, 0.8, 0.25, 1) backwards;
+  }
+  .face-off:not([data-still]) .battle-light {
+    animation: battle-appear 1.2s 1.3s ease-out backwards;
+  }
+  .face-off:not([data-still]) .face-value {
+    animation: battle-land 0.5s 1.1s cubic-bezier(0.2, 0.9, 0.25, 1.1) backwards;
   }
   .battle-end {
     animation: battle-appear 0.45s ease-out;
@@ -232,10 +264,48 @@
     animation: none;
   }
 }
-@keyframes battle-rise {
-  from {
-    transform: translateY(34%) scale(0.72);
+/* The closed Pack shakes harder, then gives way to its torn half behind the Card. */
+@keyframes face-tear {
+  0% {
+    rotate: 0deg;
+    scale: 1.12;
+    translate: 0 -8%;
+    filter: none;
+  }
+  20%,
+  52% {
+    rotate: -5deg;
+    scale: 1.15;
+    translate: -3% -8%;
+  }
+  36%,
+  68% {
+    rotate: 5deg;
+    scale: 1.18;
+    translate: 3% -8%;
+  }
+}
+@keyframes face-flash {
+  0% {
     opacity: 0;
+    transform: scale(0.2);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+/* The Card comes out edge on, turns twice and lands facing up. */
+@keyframes face-turn {
+  from {
+    transform: perspective(900px) translateY(18%) rotateY(-630deg) scale(0.55);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
   }
 }
 @keyframes battle-appear {

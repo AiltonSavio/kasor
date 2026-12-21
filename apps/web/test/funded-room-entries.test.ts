@@ -26,6 +26,7 @@ import {
 } from "@solana/kit";
 import { getSetComputeUnitPriceInstruction } from "@solana-program/compute-budget";
 import { afterEach, expect, it, vi } from "vitest";
+import type { Reserve } from "@/lib/games/rooms";
 import type { Pack } from "@/lib/packs";
 import { createEntries, type EntryDeps } from "@/server/rooms/entries";
 import { openMatching } from "@/server/rooms/matching";
@@ -77,6 +78,9 @@ async function world() {
     records,
     room: (id) => matching.read(id).room,
     hold: matching.hold,
+    offer: matching.offer,
+    take: matching.take,
+    vacate: matching.vacate,
     backing: async () => state.backing,
     view: async (game) => chain.get(game.room),
     async reserve({ roomId }) {
@@ -146,6 +150,7 @@ async function world() {
     chain.set(game.room, { state, joinCutoff: BigInt(now() / 1000 + 1800) } as RoomView);
   }
   return {
+    show: (room: string, view: RoomView) => chain.set(room, view),
     deps,
     state,
     records,
@@ -436,5 +441,189 @@ it("lets one wallet pay into rooms of two different Pack pairs, each with its ow
   const games = w.records.unsettled();
   expect(games.map((g) => g.id).sort()).toEqual([w.id, other].sort());
   expect(new Set(games.map((g) => g.room)).size).toBe(2);
+  expect(w.sent).toHaveLength(2);
+});
+
+/** One press each: the payment itself takes the Seat. */
+async function open() {
+  const w = await world();
+  const cat = await generateKeyPairSigner();
+  const { terms } = await w.matching.mine(code);
+  if (!terms) throw new Error("No terms");
+  type Ask = { kind: "public" | "private" } | { kind: "invite"; id: string; secret: string };
+  const ask = (mint: string, how: Ask) => ({ mint, code, hash: terms.hash, ...how }) as Reserve;
+  async function start(who: KeyPairSigner, mint: string, how: Ask) {
+    const issued = await w.entries.start(who.address, ask(mint, how));
+    if ("error" in issued) throw named(issued.error);
+    const signed = await w.sign(who, issued.transaction);
+    return { ...issued, signed, press: () => w.entries.finish(who.address, issued.draft, signed) };
+  }
+  function onChain(id: string, state: RoomView["state"] = "Open") {
+    const game = w.records.game(id);
+    if (!game) throw new Error("No game");
+    w.show(game.room, { state, joinCutoff: BigInt(w.state.clock / 1000 + 1800) } as RoomView);
+  }
+  /** Ana's private room, paid and on chain. */
+  async function hosted() {
+    const host = await start(w.ana, bonk, { kind: "private" });
+    expect(await host.press()).toMatchObject({ id: host.id });
+    onChain(host.id);
+    return { id: host.id, secret: host.secret ?? "" };
+  }
+  return { ...w, cat, ask, start, onChain, hosted };
+}
+it("takes a Seat with one signed payment each: Ana opens and pays, Ben joins and pays", async () => {
+  const w = await open();
+  const ana = await w.start(w.ana, bonk, { kind: "private" });
+  expect(ana).toMatchObject({
+    kind: "open",
+    entry: "37500000",
+    secret: expect.stringMatching(/^[0-9a-f]{32}$/),
+  });
+  // Asking keeps nothing: no Seat, no room, and no Pack asked of the Vault.
+  expect(w.matching.read(ana.id)).toEqual({ error: "RoomMissing" });
+  expect(w.fresh.size).toBe(0);
+  expect(await ana.press()).toEqual({ id: ana.id, signature: expect.any(String) });
+  expect(w.matching.read(ana.id).room).toMatchObject({
+    state: "waiting",
+    kind: "private",
+    seats: [{ player: w.ana.address, mint: bonk }],
+  });
+  w.onChain(ana.id);
+  const ben = await w.start(w.ben, bonk, { kind: "invite", id: ana.id, secret: ana.secret ?? "" });
+  expect(ben).toMatchObject({ kind: "join", id: ana.id });
+  expect(ben.secret).toBeUndefined();
+  expect(await ben.press()).toHaveProperty("signature");
+  expect(w.matching.read(ana.id).room?.state).toBe("reserved");
+  expect(w.records.game(ana.id)?.seats.map((s) => s.player)).toEqual([w.ana.address, w.ben.address]);
+  expect(w.sent).toHaveLength(2);
+});
+it("lets exactly one of two Players paying at once take the last Seat, and does not send the other's payment", async () => {
+  const w = await open();
+  const { id, secret } = await w.hosted();
+  const link = { kind: "invite", id, secret } as const;
+  const both = [await w.start(w.ben, bonk, link), await w.start(w.cat, bonk, link)];
+  const answers = await Promise.all(both.map((one) => one.press()));
+  const paid = answers.findIndex((a) => "signature" in a);
+  expect(answers[1 - paid]).toMatchObject({ error: "RoomFull" });
+  expect(w.sent).toHaveLength(2);
+  const winner = [w.ben, w.cat][paid];
+  expect(w.matching.read(id).room?.seats.map((s) => s.player)).toEqual([w.ana.address, winner.address]);
+});
+it("checks the invitation before it writes a payment, and keeps a private room out of the public queue", async () => {
+  const w = await open();
+  const { id } = await w.hosted();
+  const wrong = w.ask(bonk, { kind: "invite", id, secret: "0".repeat(32) });
+  expect(await w.entries.start(w.ben.address, wrong)).toEqual({ error: "BadInvite" });
+  const stranger = await w.start(w.ben, wif, { kind: "public" });
+  expect(stranger.kind).toBe("open");
+  expect(stranger.id).not.toBe(id);
+});
+it("refuses a draft for another wallet, a changed draft and one from before a restart", async () => {
+  const w = await open();
+  const ana = await w.start(w.ana, bonk, { kind: "public" });
+  expect(await w.entries.finish(w.ben.address, ana.draft, ana.signed)).toEqual({ error: "EntryChanged" });
+  const [body, mac] = ana.draft.split(".");
+  const other = JSON.parse(Buffer.from(body, "base64url").toString());
+  const forged = Buffer.from(JSON.stringify({ ...other, id: "f".repeat(64) })).toString("base64url");
+  for (const draft of [`${forged}.${mac}`, body, ""])
+    expect(await w.entries.finish(w.ana.address, draft, ana.signed)).toEqual({ error: "EntryTooLate" });
+  const restarted = createEntries(w.deps);
+  expect(await restarted.finish(w.ana.address, ana.draft, ana.signed)).toEqual({ error: "EntryTooLate" });
+  expect(await w.entries.finish(w.ana.address, ana.draft, ana.transaction)).toEqual({
+    error: "EntryChanged",
+  });
+  expect(w.sent).toEqual([]);
+});
+it("joins the oldest room somebody paid into, and never one nobody paid for", async () => {
+  const w = await open(); // world() left Ana an unpaid public Seat
+  const first = await w.start(w.ben, wif, { kind: "public" });
+  expect(first.kind).toBe("open");
+  await first.press();
+  w.onChain(first.id);
+  w.state.clock += 1000;
+  const second = await w.start(w.cat, bonk, { kind: "public" });
+  expect(second).toMatchObject({ kind: "join", id: first.id });
+  // Ana's own unpaid Seat does not stop her paying for another.
+  const ana = await w.start(w.ana, bonk, { kind: "public" });
+  expect(await second.press()).toHaveProperty("signature");
+  expect(await ana.press()).toEqual({ error: "RoomFull" });
+  const fresh = await w.start(w.ana, bonk, { kind: "public" });
+  expect(fresh.kind).toBe("open");
+  expect(await fresh.press()).toHaveProperty("signature");
+  expect(w.sent).toHaveLength(3);
+});
+it("sends a second Player who also meant to open a room to the one just paid for", async () => {
+  const w = await open();
+  const [ben, cat] = [
+    await w.start(w.ben, wif, { kind: "public" }),
+    await w.start(w.cat, bonk, { kind: "public" }),
+  ];
+  await ben.press();
+  expect(await cat.press()).toMatchObject({ error: "RoomChanged" });
+  w.onChain(ben.id);
+  expect(await w.start(w.cat, bonk, { kind: "public" })).toMatchObject({ kind: "join", id: ben.id });
+  expect(w.sent).toHaveLength(1);
+});
+it("answers a repeated press with the same payment, and refuses a second room for the same Packs", async () => {
+  const w = await open();
+  const ana = await w.start(w.ana, bonk, { kind: "private" });
+  const [a, b] = await Promise.all([ana.press(), ana.press()]);
+  expect(b).toEqual(a);
+  expect(w.sent).toHaveLength(1);
+  expect(await w.entries.start(w.ana.address, w.ask(bonk, { kind: "public" }))).toEqual({
+    error: "AlreadyReserved",
+  });
+});
+it.each(["reserve", "cosign"] as const)("frees the Seat and charges nothing when %s fails", async (step) => {
+  const w = await open();
+  const real = w.deps[step];
+  w.deps[step] = async () => {
+    throw named("PackAnswerStale");
+  };
+  const ana = await w.start(w.ana, bonk, { kind: "private" });
+  expect(await ana.press()).toEqual({ error: "EntryTooLate" });
+  Object.assign(w.deps, { [step]: real });
+  expect(w.sent).toEqual([]);
+  expect(w.matching.read(ana.id).room).toMatchObject({ state: "cancelled", seats: [] });
+  expect(await ana.press()).toMatchObject({ error: "RoomChanged" });
+  const { id, secret } = await w.hosted();
+  w.deps.cosign = async () => {
+    throw named("Offline");
+  };
+  const link = { kind: "invite", id, secret } as const;
+  const ben = await w.start(w.ben, bonk, link);
+  await expect(ben.press()).rejects.toThrow("Offline");
+  if (step === "cosign") w.deps.cosign = real as typeof w.deps.cosign;
+  expect(w.matching.read(id).room).toMatchObject({ state: "waiting", seats: [{ player: w.ana.address }] });
+  expect(w.records.game(id)?.seats).toHaveLength(1);
+});
+it("keeps a paid room for its Player after the wait, but takes nobody else in", async () => {
+  const w = await open();
+  const { id, secret } = await w.hosted();
+  w.state.clock += 29.5 * 60_000;
+  const late = w.ask(bonk, { kind: "invite", id, secret });
+  expect(await w.entries.start(w.ben.address, late)).toEqual({ error: "Expired" });
+  w.state.clock += 60 * 60_000;
+  await w.start(w.cat, bonk, { kind: "public" });
+  expect((await w.matching.mine(code, w.ana.address)).room).toMatchObject({ id, state: "waiting" });
+  w.matching.release(id);
+  expect(w.matching.read(id).room?.state).toBe("expired");
+});
+it("takes no second Entry before the first is on chain, once it is taken back, or at an unbacked price", async () => {
+  const w = await open();
+  const host = await w.start(w.ana, bonk, { kind: "private" });
+  await host.press();
+  const link = w.ask(bonk, { kind: "invite", id: host.id, secret: host.secret ?? "" });
+  expect(await w.entries.start(w.ben.address, link)).toEqual({ error: "WaitingForHost" });
+  w.onChain(host.id);
+  w.state.backing = 74_999_999n;
+  expect(await w.entries.start(w.ben.address, link)).toEqual({ error: "PoolCannotBackRoom" });
+  w.state.backing = 75_000_000n;
+  const ben = await w.start(w.ben, bonk, { kind: "invite", id: host.id, secret: host.secret ?? "" });
+  const back = await w.entries.issue(host.id, w.ana.address, true);
+  if ("error" in back) throw named(back.error);
+  await w.entries.submit(host.id, w.ana.address, await w.sign(w.ana, back.transaction));
+  expect(await ben.press()).toEqual({ error: "SeatChanged" });
   expect(w.sent).toHaveLength(2);
 });

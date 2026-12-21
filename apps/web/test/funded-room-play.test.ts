@@ -93,6 +93,7 @@ async function world() {
     },
     record: (g) => board.record(g),
     release: (room) => released.push(room),
+    vacate: (_, player) => released.push(player),
     alert: (event) => alerts.push(event),
   };
   const make = () => createPlay(deps, { open: true });
@@ -545,4 +546,24 @@ it("drops a dead Leave when somebody else expired the room", async () => {
   await w.ticks(3);
   expect((await w.view())?.receipts.map((r) => r.what)).toEqual(["open"]);
   expect(w.released).toEqual([id]);
+});
+it("frees the second Seat when its payment never lands, and the room goes on waiting", async () => {
+  const w = await world();
+  await w.enter(false);
+  w.records.issue(w.game.room, 1, "join", "issued", 10);
+  w.records.sign(w.game.room, 1, "join", { signature: "entry-1", wire: "wire-1" });
+  w.deps.outcome = async (signature) => (signature === "entry-1" ? "dead" : "landed");
+  await w.ticks(1);
+  expect(w.released).toEqual([second.player]);
+  expect(w.records.game(id)?.seats).toEqual([offer.first]);
+  expect(await w.view()).toMatchObject({ stage: "joining", entries: ["paid", "due"] });
+});
+it("frees the room when its first payment never lands", async () => {
+  const w = await world();
+  w.records.issue(w.game.room, 0, "open", "issued", 10);
+  w.records.sign(w.game.room, 0, "open", { signature: "entry-0", wire: "wire-0" });
+  w.deps.outcome = async () => "dead";
+  await w.ticks(1);
+  expect(w.released).toEqual([id]);
+  expect(w.records.bound(id)).toBe(false);
 });

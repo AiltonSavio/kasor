@@ -411,3 +411,57 @@
     padding: 10px;
   }
 }
+.room-note {
+  max-width: 350px;
+  margin: 14px auto 0;
+  font-size: 15px;
+  color: var(--steel);
+}
+.room-side > .room-actions:empty {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .room-far > .room-mark,
+  .room-near > .room-mark {
+    animation: room-arrive 0.5s cubic-bezier(0.2, 0.9, 0.25, 1.1) backwards;
+  }
+  /* While nobody knows who gets which Pack, the two change places. */
+  .room-panel[data-mixing] .room-pack {
+    animation: room-mix 1.5s cubic-bezier(0.6, 0, 0.4, 1) infinite;
+  }
+  .room-panel[data-mixing] .room-pack:nth-child(2) {
+    --way: -1;
+  }
+  .room-panel[data-mixing] .room-shuffle {
+    animation: battle-appear 0.75s ease-in-out infinite alternate;
+  }
+}
+@keyframes room-arrive {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+@keyframes room-mix {
+  0%,
+  8% {
+    transform: none;
+    z-index: 1;
+  }
+  25% {
+    transform: translate(calc(var(--way, 1) * 50%), calc(var(--way, 1) * -16%))
+      scale(calc(1 + var(--way, 1) * 0.1));
+  }
+  42%,
+  58% {
+    transform: translateX(calc(var(--way, 1) * 100%));
+  }
+  75% {
+    transform: translate(calc(var(--way, 1) * 50%), calc(var(--way, 1) * 16%))
+      scale(calc(1 - var(--way, 1) * 0.1));
+  }
+  92%,
+  100% {
+    transform: none;
+  }
+}

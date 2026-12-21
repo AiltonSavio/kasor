@@ -1,10 +1,11 @@
-import { readFileSync } from "node:fs";
-import { generateKeyPairSigner, signBytes } from "@solana/kit";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { generateKeyPairSigner } from "@solana/kit";
 import { Window } from "happy-dom";
 import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import { GET, POST } from "@/app/api/rooms/route";
 import { roomFixture } from "@/app/dev/games/roomFixture";
 import { checkoutBonk, gamesAnswer } from "@/app/dev/screens/[name]/fixtureReads";
 import { Games } from "@/components/tokens/Games";
@@ -14,13 +15,14 @@ import { tabOf } from "@/lib/navigation";
 import { parseRoute, roomPath } from "@/lib/routes";
 import home from "./fixtures/home/packs.json";
 import { createRoot, withData } from "./helpers/dataRoot";
+import { answerRooms } from "./helpers/roomPayments";
 
 vi.mock("@/components/SiteHeader", () => ({ SiteHeader: () => null }));
 it.each([
   ["choosing", "Invite a friend", "Find a Player"],
-  ["waiting-private", "Share invite", "Leave"],
-  ["waiting-public", "9 min left", "Leave"],
-  ["reserved", "Both seats taken", "Paying opens soon"],
+  ["waiting-private", "Share invite", "Take my Entry back"],
+  ["waiting-public", "24 min left", "Take my Entry back"],
+  ["invited", "Entry 37.50 test USDC", "Join for 37.50"],
   ["expired", "Room expired", "Start a new room"],
   ["cancelled", "Room cancelled", "Start a new room"],
   ["link-full", "Room full", "Start a new room"],
@@ -39,7 +41,6 @@ it.each([
     "Playing for",
     "Seat 1",
     "Seat 2",
-    "<summary",
     "Choose how to play",
     "Paying for seats",
   ])
@@ -57,21 +58,13 @@ it.each([
     ])
       expect(html).toContain(text);
   }
-  if (state.startsWith("waiting") || state === "choosing") expect(html).toContain("Entry 37.50 test USDC");
-  else expect(html).not.toContain("test USDC");
+  if (state === "choosing" || state === "invited") expect(html).toContain("Entry 37.50 test USDC");
   if (state !== "waiting-private") expect(html).not.toContain("Share invite");
   if (["expired", "cancelled", "link-full", "terms-changed"].includes(state)) {
     expect(html).toContain('data-because="screen"');
     expect(html).toContain(`<span>${label}</span>`);
   }
-  if (state === "reserved") {
-    expect(html).toContain("WIF");
-    expect(html).toContain("BONK");
-    expect(html).toContain("You");
-    expect(html).not.toContain("<time");
-    expect(html).toContain("Leave");
-  }
-  if (state === "link-full") expect(html).not.toContain("Leave");
+  if (state === "link-full") expect(html).not.toContain("for 37.50");
 });
 it("room navigation retains the Pack on the Tokens tab", () => {
   const path = roomPath("bonk", "a+b");
@@ -96,11 +89,11 @@ vi.mock("@/server/packCatalogue", () => ({
   }),
 }));
 it.each([
-  "joins and leaves",
+  "pays, is joined and takes the Entry back",
   "opens the full mint and explorer from the seat before reserving",
   "shows a failed initial read in place",
-  "toasts a refused reservation",
-  "toasts a refused leave",
+  "toasts a refused payment",
+  "toasts a refused return",
   "holds a toast when a cached room fails to refresh",
   "drops a pending private response on wallet switch",
   "drops a pending private response on unmount",
@@ -125,7 +118,9 @@ it.each([
   ] as const)
     vi.stubGlobal(key, browser[key]);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.stubEnv("ROOMS_DB_FILE", ":memory:");
+  const dir = mkdtempSync(join(tmpdir(), "room-lobby-"));
+  vi.stubEnv("ROOMS_DB_FILE", join(dir, "rooms.sqlite"));
+  vi.stubEnv("FUNDED_ROOMS_DB_FILE", join(dir, "funded.sqlite"));
   vi.stubEnv("TOKEN_PACK_ORIGIN", location.origin);
   const mint = checkoutBonk.mint;
   const code = "eionepiece_25";
@@ -133,14 +128,19 @@ it.each([
   let writes = 0;
   const toastWords = () =>
     document.body.querySelector(".toast:not(.leaving) .toast-words")?.textContent ?? "";
-  const payments = vi.fn();
+  const messages = vi.fn();
+  let payments = 0;
+  let reads = 0;
   async function wallet() {
     const signer = await generateKeyPairSigner();
     return {
       name: "Player",
       address: signer.address,
-      signTransaction: payments,
-      signMessage: (bytes: Uint8Array) => signBytes(signer.keyPair.privateKey, bytes),
+      signTransaction: async (bytes: Uint8Array) => {
+        payments++;
+        return bytes;
+      },
+      signMessage: messages,
     };
   }
   const ana = await wallet(),
@@ -155,22 +155,20 @@ it.each([
       if (init?.method !== "POST") {
         if (
           (scenario.includes("initial read") && path.includes("?pack=")) ||
-          (scenario.includes("refresh") && path.includes("?id="))
+          (scenario.includes("refresh") && path.includes("?id=") && reads++ > 0)
         )
           return new Response(null, { status: 503 });
-        return GET(request);
+        return answerRooms(request);
       }
       const body = JSON.parse(String(init.body));
-      if (
-        body.signature &&
-        (scenario.includes("refused reservation") ||
-          (scenario.includes("refused leave") && JSON.parse(body.payload).action === "leave-room"))
-      ) {
+      const refusal =
+        scenario === "toasts a refused payment" ? "NotToken" : scenario.endsWith("return") && "EntryClosed";
+      if (refusal && (refusal === "NotToken" || body.leave)) {
         writes++;
-        return Response.json({ error: scenario.includes("reservation") ? "NotToken" : "SeatChanged" });
+        return Response.json({ error: refusal });
       }
-      const response = await POST(request);
-      if (JSON.parse(String(init.body)).signature) {
+      const response = await answerRooms(request);
+      if (body.signed) {
         writes++;
         if (scenario.startsWith("drops")) await delayed;
       }
@@ -229,7 +227,7 @@ it.each([
       return;
     }
     await press("Invite a friend");
-    if (scenario.includes("refused reservation")) {
+    if (scenario.includes("refused payment")) {
       expect(toastWords()).toContain("This address is not a token mint.");
       expect(host.textContent).not.toContain("This address is not a token mint.");
       return;
@@ -262,49 +260,50 @@ it.each([
     const secret = location.hash.slice(8);
     await show();
     expect(host.textContent).toContain("Share invite");
-    if (scenario.includes("refused leave")) {
-      await press("Leave");
-      expect(toastWords()).toContain("The room changed. Check the seats and try again.");
+    if (scenario.includes("refused return")) {
+      await press("Take my Entry back");
+      expect(toastWords()).toContain("This room no longer takes that payment.");
       return;
     }
     if (scenario.includes("refresh")) {
       await until(() => toastWords().includes("Could not refresh the seats. Trying again…"));
-      expect(host.textContent).toContain("Leave");
+      expect(host.textContent).toContain("Take my Entry back");
       return;
     }
     context.wallet = ben;
     await show();
-    await until(() => host.textContent?.includes("Reserve a seat") ?? false);
-    expect(host.textContent).not.toContain("Leave");
-    await press("Reserve a seat");
-    await until(() => host.textContent?.includes("Both seats taken") ?? false);
+    await until(() => host.textContent?.includes("Join for 37.50") ?? false);
+    expect(host.textContent).not.toContain("Take my Entry back");
+    await press("Join for 37.50");
+    await until(() => host.textContent?.includes("Both Entries paid") ?? false);
     expect(host.querySelector(".room-near")?.textContent).toContain("You");
-    await press("Leave");
-    await until(() => host.textContent?.includes("Reserve a seat") ?? false);
+    // One signature each, and none that is not a payment.
+    expect(payments).toBe(2);
+    context.wallet = await wallet();
     history.replaceState(null, "", roomPath(mint, code));
+    await show();
+    await until(() => host.textContent?.includes("Find a Player for 37.50") ?? false);
+    await press("Find a Player");
+    await show();
+    await until(() => host.textContent?.includes("Finding a Player") ?? false);
     priceChange = 1;
-    context.wallet = ana;
+    history.replaceState(null, "", roomPath(mint, code));
     await show();
     await until(() => location.search.includes("id="));
+    await press("Take my Entry back");
     await show();
-    await until(() => host.textContent?.includes("Leave") ?? false);
-    await until(() =>
-      toastWords().includes(
-        "Prices changed. Your seat still shows the original entry. You can leave and start a new room.",
-      ),
-    );
-    await press("Leave");
-    await until(() => host.textContent?.includes("Room cancelled") ?? false);
+    await until(() => host.textContent?.includes("This room did not start") ?? false);
     history.replaceState(null, "", roomPath(mint, code));
     await show();
-    await until(() => host.textContent?.includes("Invite a friend") ?? false);
+    await until(() => host.textContent?.includes("Invite a friend for 38.50") ?? false);
     expect(location.search).not.toContain("id=");
     expect(urls.some((u) => u.includes(secret))).toBe(false);
-    expect(payments).not.toHaveBeenCalled();
+    expect(messages).not.toHaveBeenCalled();
   } finally {
     await act(async () => root.unmount());
     priceChange = 0;
     await browser.happyDOM.close();
+    rmSync(dir, { recursive: true, force: true });
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   }
@@ -314,25 +313,17 @@ it("gives the mint mark a 44px tap target", () => {
     /\.room-mark \{[^}]*min-width: 44px;[^}]*min-height: 44px;/,
   );
 });
-it("shows accessible minutes then seconds and keeps Leave when prices changed", () => {
+it("shows accessible minutes then seconds", () => {
   const fixture = roomFixture("waiting-public");
-  if (!fixture?.result.room) throw new Error("fixture");
+  const { play } = fixture?.result ?? {};
+  if (!fixture?.fixedNow || !play) throw new Error("fixture");
   for (const [ms, label] of [
     [540000, "9 min"],
     [59000, "59 sec"],
   ] as const) {
-    const html = renderToStaticMarkup(
-      withData(
-        <RoomPanel
-          {...fixture}
-          fixedNow={fixture.result.room.cutoff - ms}
-          result={{ ...fixture.result, pricesChanged: true }}
-        />,
-      ),
-    );
+    const result = { ...fixture.result, play: { ...play, cutoff: fixture.fixedNow + ms } };
+    const html = renderToStaticMarkup(withData(<RoomPanel {...fixture} result={result} />));
     expect(html).toContain('role="status" aria-atomic="true"');
     expect(html).toContain(`${label} left`);
-    expect(html).not.toContain("Prices changed");
-    expect(html).toContain("Leave");
   }
 });

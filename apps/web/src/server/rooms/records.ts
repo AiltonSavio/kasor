@@ -214,6 +214,30 @@ export function openFundedRooms({ file, network, now, leaseMs = 60_000, waitMs =
       return game(id) ?? fail("RoomChanged");
     });
   }
+  /** The game a new room would begin with, before anything is kept. */
+  async function draft(id: string, { terms, seats }: Pick<Game, "terms" | "seats">): Promise<Game> {
+    const roomId = roomIdOf(id, 0);
+    return {
+      id,
+      room: await findRoomAddress(roomId),
+      roomId,
+      attempt: 0,
+      terms,
+      seats,
+      created: now(),
+      done: false,
+    };
+  }
+  const roomOf = async (id: string) => game(id)?.room ?? (await findRoomAddress(roomIdOf(id, 0)));
+  /** Names the second Player, or nobody, while no second Entry is saved. */
+  function seat(id: string, second?: Seat) {
+    tx(() => {
+      const current = game(id);
+      if (!current || entry(current.room, 1, "join")?.signature) fail("RoomChanged");
+      const seats = [current.seats[0], ...(second ? [second] : [])];
+      prepare("UPDATE funded SET seats=? WHERE id=?").run(JSON.stringify(seats), id);
+    });
+  }
   function entry(room: Address, seat: SlotIndex, kind: EntryKind): SavedEntry | undefined {
     const row = prepare("SELECT * FROM entries WHERE room=? AND seat=? AND kind=?").get(room, seat, kind);
     return (
@@ -308,6 +332,9 @@ export function openFundedRooms({ file, network, now, leaseMs = 60_000, waitMs =
     game,
     at,
     begin,
+    draft,
+    roomOf,
+    seat,
     started,
     bound,
     unsettled,

@@ -83,7 +83,11 @@ it.each([
     "Find a Player",
   ],
   ["again-offered", ["Play again", "Entry 37.50 test USDC", "BONK"], "Invite a friend"],
-  ["again-waiting", ["Share invite", "min left", "WIF", "Leave"], "Open the original invitation"],
+  [
+    "again-waiting",
+    ["Share invite", "min left", "WIF", "Take my Entry back"],
+    "Open the original invitation",
+  ],
   ["finished", ["Room finished", "See the result"], "Start a new room"],
 ])("the table in state %s", (state, shown, hidden) => {
   const fixture = roomFixture(state);

@@ -84,7 +84,7 @@ One term per thing.
 | Assignment | Which Pack each Seat gets, from the lowest bit of the VRF result's first byte: 0 gives the first Pack to the first Seat, 1 reverses the pair. |
 | Cutoff | The last second a room's VRF result is accepted. One second later the room can only expire, and an expired room takes no result. |
 | Funded room | A Mystery Pack Room two Players paid into (`kind` 1, ADR 0026): open with one entry, locked with two, requested once both Packs are paid and its result is asked for, or unwound when it got no Assignment. |
-| Entry | What one Seat pays into a funded room: half the price of its two Packs. |
+| Entry | What one Seat pays into a funded room: half the price of its two Packs. Signing it is what takes the Seat (ADR 0028). |
 | Slot | One of a funded room's two Packs, with an address of its own that pays the Vault for the Pack and receives its Card. Slot 0 is the first Pack. After the Assignment a slot has one assignee, and it ends one way: its Card or its Pack's price goes to that assignee. |
 | Mystery pool | Kasor's USDC that backs funded rooms, apart from the Reimbursement pool. A room takes its reserve from it when it locks. |
 | Room reserve | The sum of a funded room's two Pack prices, moved from the Mystery pool into the room's own vault at the lock. It pays whatever the Players are owed that their entries no longer cover; the rest returns to the pool. |
@@ -94,5 +94,5 @@ One term per thing.
 | Unwound | A funded room that ended before any Assignment: a Pack went unpaid, the result was not requested, or no result came by the Cutoff. Each Seat is owed its entry and a Pack already paid for is Kasor's. |
 | Delivered, Recovered | How the rooms report counts a finished room. Delivered: every Card was handed over. Recovered: the room was unwound, or a Seat was paid its Pack's price (ADR 0027). |
 | Result link | The address of a finished room, read-only and open to anyone: both Cards, whose they are and what each token gained. It carries the Seat of the Player who shared it and never a way into a room (ADR 0027). |
-| Rematch | A new Mystery Pack Room for the same two Players, made from a finished one with Play again. It has its own id and today's entry, and each Player signs for a Seat with the token they had (ADR 0027). |
+| Rematch | A new Mystery Pack Room for the same two Players, made from a finished one with Play again. It has its own id and today's entry, and each Player pays for a Seat with the token they had (ADR 0027). |
 | Test traffic | Visits and reservations by an automated browser, or by one opened once with `?traffic=test`. The rooms report counts them apart from Players. |

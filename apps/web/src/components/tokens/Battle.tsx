@@ -10,6 +10,7 @@ import type { BattleEnd, Play, PlayCard, Room, RoomPack } from "@/lib/games/room
 import { formatShareDollars } from "@/lib/money";
 import { accentFor, categoryOf } from "@/lib/packs";
 import { packPath, resultPath } from "@/lib/routes";
+import { tokenSeal } from "@/lib/tokenMedallion";
 import { Button } from "../Button";
 import { CardImage } from "../CardImage";
 import { PackArt } from "../PackArt";
@@ -17,10 +18,13 @@ import { MintLogo } from "./MintHeader";
 import "./battle.css";
 
 type Index = 0 | 1;
-type Identities = Record<string, { symbol: string; image?: string }>;
+export type Identities = Record<string, { symbol: string; image?: string }>;
 const dollars = (amount: string) => formatShareDollars(BigInt(amount)).replace(/\.00$/, "");
 /** How long both Cards stand face to face before the winner is named. */
 const FACE_OFF_MS = 4200;
+/** A value starts to rise as its Card turns over, and lands with it. */
+const RISE_AFTER_MS = 1100;
+const RISE_MS = 1100;
 
 export function BattleMark() {
   return (
@@ -74,7 +78,7 @@ export function BattleRefunds({ pack }: { pack: RoomPack }) {
 }
 
 /** One Player's half of a Battle: what their own Pack held, whoever ends up with it. */
-type Side = {
+export type Side = {
   seat: Index;
   mint: string;
   /** "You", or the Player's short address. */
@@ -126,10 +130,13 @@ function useCard(card?: PlayCard) {
   const { name, grade } = full ? tileName(full) : { name: "Card" };
   return { name, grade, url: card?.image ?? data?.imageUrl };
 }
-function Mark({ mint, identities }: { mint: string; identities?: Identities }) {
+function useIdentity(mint: string, identities?: Identities) {
   const known = identities?.[mint];
   const { data } = useQuery({ ...mintIdentityRead(mint), enabled: !known });
-  const { image } = known ?? data ?? {};
+  return known ?? data;
+}
+function Mark({ mint, identities }: { mint: string; identities?: Identities }) {
+  const { image } = useIdentity(mint, identities) ?? {};
   return <MintLogo key={image} image={image} size={48} />;
 }
 function Slab({ card, light }: { card: PlayCard; light?: boolean }) {
@@ -147,29 +154,78 @@ function Slab({ card, light }: { card: PlayCard; light?: boolean }) {
   );
 }
 
-function Pouch({ pack, sizes }: { pack: RoomPack; sizes: string }) {
+/** A Pack with the logo of the token it is played for. */
+export function Pouch({
+  pack,
+  mint,
+  identities,
+  sizes,
+}: {
+  pack: RoomPack;
+  mint: string;
+  identities?: Identities;
+  sizes: string;
+}) {
+  const seal = tokenSeal(useIdentity(mint, identities));
   const price = Number(pack.price) / 1_000_000;
   const art = { ...pack, price, category: categoryOf(pack.code, pack.name) };
-  return <PackArt pack={art} accent={accentFor(price)} sizes={sizes} />;
+  return <PackArt pack={art} accent={accentFor(price)} {...seal} sizes={sizes} />;
 }
 
-function FaceOff({ sides, pack, identities }: { sides: Sides; pack: RoomPack; identities?: Identities }) {
+/** Counts up to a Card's value while the Card turns over. */
+function Rising({ amount, still }: { amount: string; still?: boolean }) {
+  const [part, setPart] = useState(1);
+  useEffect(() => {
+    if (still || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let frame = 0;
+    const from = performance.now() + RISE_AFTER_MS;
+    function step(now: number) {
+      const t = Math.min(1, Math.max(0, (now - from) / RISE_MS));
+      setPart(1 - (1 - t) ** 3);
+      if (t < 1) frame = requestAnimationFrame(step);
+    }
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [still]);
+  if (part === 1) return dollars(amount);
+  return dollars(String(Math.round((Number(amount) * part) / 1_000_000) * 1_000_000));
+}
+
+/** Two Players, their Packs, and the Card out of each. A Pack whose Card is not out yet stays closed. */
+export function FaceOff({
+  sides,
+  packs,
+  identities,
+  title,
+  still,
+}: {
+  sides: Sides;
+  /** The Pack of each side. */
+  packs: [RoomPack, RoomPack];
+  identities?: Identities;
+  title?: string;
+  /** The Cards were out before this Player came: nothing is played again. */
+  still?: boolean;
+}) {
   return (
-    <section className="face-off">
-      <h1>Insured value</h1>
-      {sides.map(({ seat, mint, who, card, value }) => (
+    <section className="face-off" data-still={still || undefined}>
+      {title && <h1>{title}</h1>}
+      {sides.map(({ seat, mint, who, card, value, back }, i) => (
         <div className="face-side" key={seat}>
           <p className="face-who">
             <Mark mint={mint} identities={identities} />
             <strong>{who}</strong>
           </p>
           <div className="face-art">
-            <div className="face-torn">
-              <Pouch pack={pack} sizes="(min-width: 900px) 240px, 150px" />
+            <div className={card ? "face-torn" : back ? "face-shut face-back" : "face-shut"}>
+              <Pouch pack={packs[i]} {...{ mint, identities }} sizes="(min-width: 900px) 240px, 150px" />
             </div>
+            {card && <span className="face-burst" aria-hidden="true" />}
             {card && <Slab card={card} light />}
           </div>
-          <strong className="face-value">{value && dollars(value)}</strong>
+          <strong className="face-value">
+            {back ? `${dollars(back)} back` : value && <Rising amount={value} still={still} />}
+          </strong>
         </div>
       ))}
     </section>
@@ -271,7 +327,7 @@ export function BattleOutcome({
                 <Slab card={pull.side.card} />
               ) : (
                 <div className="battle-unopened">
-                  <Pouch pack={pack} sizes="112px" />
+                  <Pouch pack={pack} mint={pull.side.mint} identities={identities} sizes="112px" />
                 </div>
               )}
               <Pulled {...pull} identities={identities} />
@@ -313,7 +369,8 @@ export function BattleReveal({
     const timer = setTimeout(() => setCalled(true), FACE_OFF_MS);
     return () => clearTimeout(timer);
   }, [facing, hold]);
-  if (facing) return <FaceOff sides={sides} pack={room.terms.packs[0]} identities={identities} />;
+  if (facing)
+    return <FaceOff title="Insured value" sides={sides} packs={room.terms.packs} identities={identities} />;
   const won = play.packs.filter((_, i) => (winner === 0 || winner === 1 ? winner : i) === seat);
   const where = won.every(
     ({ state }) => state !== "unpaid" && state !== "paid" && state !== "opened" && state !== "held",

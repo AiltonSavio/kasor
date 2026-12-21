@@ -142,6 +142,7 @@ function createLane(server: KeyPairSigner, records: FundedRooms) {
       board.record(game);
     },
     release: (id) => matches().release(id),
+    vacate: (id, player) => matches().vacate(id, player),
     alert,
   });
   async function slotsOf(room: Address) {
@@ -187,6 +188,9 @@ function createLane(server: KeyPairSigner, records: FundedRooms) {
     records,
     room: (id) => matches().read(id).room,
     hold: (id, seats, until) => matches().hold(id, seats, until),
+    offer: (input) => matches().offer(input),
+    take: (input, taking) => matches().take(input, taking),
+    vacate: (id, player) => matches().vacate(id, player),
     async backing(packs) {
       if (!(await taking())) return;
       const { largestPrice } = await settings();

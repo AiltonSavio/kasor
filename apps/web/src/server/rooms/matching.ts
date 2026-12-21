@@ -22,6 +22,12 @@ import { matchesSchema, networkGuard, stamp } from "../recordStamp";
 
 const ROOM_POLICY_VERSION = 1;
 const duration = { public: 600_000, private: 3_600_000, again: 3_600_000, reserved: 600_000 };
+/** How long a paid room waits for its second Player: its joining time on chain. */
+const PAID_WAIT_MS = 30 * 60_000;
+/** The second Player needs this long to sign before the wait ends. */
+const SIGNING_MS = 60_000;
+/** How long a first Player's payment can take to be saved after it took the Seat. */
+const PAYING_MS = 120_000;
 /** No invite secret has this digest, and the public queue takes only rooms without one. */
 const howJoined: Record<Reserve["kind"], How> = {
   private: "host",
@@ -72,6 +78,10 @@ CREATE TABLE visits (
 
 /** How far a paid room's Seats are held at a time, until its game is over. */
 const FUNDED_HOLD_MS = 10 * 60_000;
+
+/** What a payment takes: the first Seat of a new room, or the second of one its first Player paid into. */
+export type Taking = { id: string; kind: "open" | "join"; secret?: string };
+type Asked = Reserve & { wallet: string };
 
 type Options = {
   identity: (mint: string) => Promise<boolean>;
@@ -137,14 +147,19 @@ export function openMatching({
     return tx(() => {
       const at = now();
       prepare("DELETE FROM proposals WHERE expires<=?").run(at);
-      for (const { id } of prepare("SELECT id FROM rooms WHERE state='reserved' AND cutoff<=?").all(at))
-        if (funded(String(id))) prepare("UPDATE rooms SET cutoff=? WHERE id=?").run(at + FUNDED_HOLD_MS, id);
-      prepare(
-        "UPDATE seats SET live=0 WHERE room IN (SELECT id FROM rooms WHERE state IN ('waiting','reserved') AND cutoff<=?)",
-      ).run(at);
-      prepare("UPDATE rooms SET state='expired' WHERE state IN ('waiting','reserved') AND cutoff<=?").run(at);
+      const late = prepare("SELECT id,state FROM rooms WHERE state IN ('waiting','reserved') AND cutoff<=?");
+      for (const { id, state } of late.all(at)) {
+        // A paid room that nobody joined takes no one else, and ends when its Entry is back.
+        if (!funded(String(id))) expire(String(id));
+        else if (state === "reserved")
+          prepare("UPDATE rooms SET cutoff=? WHERE id=?").run(at + FUNDED_HOLD_MS, id);
+      }
       return body(at);
     });
+  }
+  function expire(id: string) {
+    prepare("UPDATE seats SET live=0 WHERE room=?").run(id);
+    prepare("UPDATE rooms SET state='expired' WHERE id=?").run(id);
   }
   const row = (id: string) => prepare("SELECT * FROM rooms WHERE id=?").get(id);
   function stored(id: string, wallet: string) {
@@ -311,18 +326,12 @@ export function openMatching({
     return { room };
   }
   async function reserve(
-    input: Reserve & { wallet: string },
+    input: Asked,
     proposal?: { id: string; target?: string; generation: number },
   ): Promise<RoomResult> {
-    const { wallet, mint, code, hash } = input;
-    if (mintProblem({ token: mint })) return { error: "InvalidMint" } as const;
-    // A rematch keeps a mint that was checked when its Seat was first taken.
-    if (input.kind !== "again")
-      try {
-        if (!(await identity(mint))) return { error: "NotToken" } as const;
-      } catch {
-        return { error: "IdentityUnavailable" } as const;
-      }
+    const { wallet, code, hash } = input;
+    const unknown = await known(input);
+    if (unknown) return { error: unknown };
     const terms = await quote(code);
     return run<RoomResult>((at) => {
       if (proposal && proposal.generation !== generation(wallet, hash)) return { error: "StaleReservation" };
@@ -354,35 +363,165 @@ export function openMatching({
         return { error: "RoomChanged" };
       const proposed = proposal?.target;
       const id = String(room?.id ?? (proposed && !row(proposed) ? proposed : proposal?.id) ?? random(32));
-      let secret: string | undefined;
-      if (!room) {
-        if (row(id)) return { error: "RoomChanged" };
-        if (input.kind === "private") secret = random(16);
-        else prepare("DELETE FROM proposals WHERE id=?").run(id);
-        prepare("INSERT INTO rooms VALUES(?,?,?,?,?,?,?,'waiting',?,?)").run(
-          id,
-          network,
-          hash,
-          JSON.stringify(terms),
-          code,
-          mint,
-          secret ? digest(secret) : input.kind === "again" ? NO_INVITE : null,
-          deadline,
-          at,
-        );
-        prepare("INSERT INTO facts(room,previous) VALUES(?,?)").run(id, previous);
-      } else {
-        prepare("UPDATE rooms SET state='reserved', cutoff=? WHERE id=?").run(at + duration.reserved, id);
-        prepare("UPDATE facts SET filled=coalesce(filled,?) WHERE room=?").run(at, id);
-      }
-      prepare(
-        "INSERT INTO seats(room,queue,player,mint,reservation,deadline,code) VALUES(?,?,?,?,?,?,?)",
-      ).run(id, hash, wallet, mint, random(16), deadline, code);
-      const how = howJoined[input.kind];
-      const test = Number(!!input.test);
-      prepare("INSERT OR IGNORE INTO joins VALUES(?,?,?,?)").run(id, wallet, how, test);
-      if (input.kind === "invite") opening(id, wallet, test, at);
+      if (!room && row(id)) return { error: "RoomChanged" };
+      if (!room && input.kind !== "private") prepare("DELETE FROM proposals WHERE id=?").run(id);
+      const secret = !room && input.kind === "private" ? random(16) : undefined;
+      sit(input, { id, terms, fresh: !room, previous, secret, deadline, at });
       return { room: stored(id, wallet), ...(secret ? { secret } : {}) };
+    });
+  }
+  /** Writes one Player's Seat, and the room itself when it is a new one. */
+  function sit(
+    input: Asked,
+    to: {
+      id: string;
+      terms: Terms;
+      fresh: boolean;
+      previous: string | null;
+      secret?: string;
+      deadline: number;
+      at: number;
+    },
+  ) {
+    const { wallet, mint, code, hash } = input;
+    const { id, terms, fresh, previous, secret, deadline, at } = to;
+    if (fresh) {
+      prepare("INSERT INTO rooms VALUES(?,?,?,?,?,?,?,'waiting',?,?)").run(
+        id,
+        network,
+        hash,
+        JSON.stringify(terms),
+        code,
+        mint,
+        secret ? digest(secret) : input.kind === "again" ? NO_INVITE : null,
+        deadline,
+        at,
+      );
+      prepare("INSERT INTO facts(room,previous) VALUES(?,?)").run(id, previous);
+    } else {
+      prepare("UPDATE rooms SET state='reserved', cutoff=? WHERE id=?").run(at + duration.reserved, id);
+      prepare("UPDATE facts SET filled=coalesce(filled,?) WHERE room=?").run(at, id);
+    }
+    prepare("INSERT INTO seats(room,queue,player,mint,reservation,deadline,code) VALUES(?,?,?,?,?,?,?)").run(
+      id,
+      hash,
+      wallet,
+      mint,
+      random(16),
+      deadline,
+      code,
+    );
+    const how = howJoined[input.kind];
+    const test = Number(!!input.test);
+    prepare("INSERT OR IGNORE INTO joins VALUES(?,?,?,?)").run(id, wallet, how, test);
+    if (input.kind === "invite") opening(id, wallet, test, at);
+  }
+  const joinable = (r: Row, at: number) =>
+    r.state === "waiting" && Number(r.cutoff) > at + SIGNING_MS && funded(String(r.id));
+  /** Where a payment would sit: an open room its first Player paid into, or a new one. */
+  function place(input: Asked, terms: Terms | undefined, at: number) {
+    const { wallet, hash, kind } = input;
+    if (!terms || terms.hash !== hash) return { error: "TermsChanged" as const, terms };
+    const own = held(wallet, hash);
+    if (own && funded(own)) return { error: "AlreadyReserved" as const };
+    if (kind === "public") {
+      const room = prepare(
+        "SELECT * FROM rooms WHERE queue=? AND invite IS NULL AND state='waiting' ORDER BY created,rowid",
+      )
+        .all(hash)
+        .find((r) => joinable(r, at));
+      return { terms, own, room, previous: null };
+    }
+    if (kind === "private") return { terms, own, previous: null };
+    const link =
+      input.kind === "invite" ? invited(input, terms) : input.kind === "again" && rematch(input, at);
+    if (!link) return { error: "RoomChanged" as const };
+    if ("error" in link) return link;
+    const previous = "previous" in link ? link.previous : null;
+    const { room } = link;
+    if (!room) return { terms, own, previous };
+    if (room.state === "reserved") return { error: "RoomFull" as const };
+    if (funded(String(room.id)))
+      return joinable(room, at) ? { terms, own, room, previous } : { error: "Expired" as const };
+    if (at - Number(room.created) < PAYING_MS && room.id !== own) return { error: "HostPaying" as const };
+    return kind === "again" ? { terms, own, previous } : { error: "Expired" as const };
+  }
+  async function known(input: Asked): Promise<RoomError | undefined> {
+    if (mintProblem({ token: input.mint })) return "InvalidMint";
+    // A rematch keeps a mint that was checked when its Seat was first taken.
+    if (input.kind === "again") return;
+    try {
+      return (await identity(input.mint)) ? undefined : "NotToken";
+    } catch {
+      return "IdentityUnavailable";
+    }
+  }
+  /** What this wallet's payment would take. Nothing is kept until the payment is signed. */
+  async function offer(
+    input: Asked,
+  ): Promise<(Taking & { terms: Terms }) | { error: RoomError; terms?: Terms }> {
+    const error = await known(input);
+    if (error) return { error };
+    const terms = await quote(input.code);
+    return run((at) => {
+      const to = place(input, terms, at);
+      if ("error" in to)
+        return { error: to.error ?? "RoomChanged", terms: "terms" in to ? to.terms : undefined };
+      if (to.room) return { id: String(to.room.id), kind: "join", terms: to.terms };
+      return {
+        id: random(32),
+        kind: "open",
+        terms: to.terms,
+        ...(input.kind === "private" ? { secret: random(16) } : {}),
+      };
+    });
+  }
+  /** Takes the Seat a signed payment is for, or says why it is gone. The signature on the payment is the proof. */
+  async function take(input: Asked, { id, kind, secret }: Taking): Promise<RoomResult> {
+    const terms = await quote(input.code);
+    return run<RoomResult>((at) => {
+      const to = place(input, terms, at);
+      if ("error" in to) return { error: to.error, terms: "terms" in to ? to.terms : undefined };
+      const found = kind === "join" && input.kind === "public" ? row(id) : to.room;
+      if (kind === "open" ? found || row(id) : !found || found.id !== id || !joinable(found, at))
+        return { error: "RoomChanged" };
+      // A Seat nobody paid for gives way to one that is.
+      if (to.own) unseat(to.own, input.wallet, at);
+      const deadline = kind === "open" ? at + PAID_WAIT_MS : Number(found?.cutoff);
+      sit(input, {
+        id,
+        terms: to.terms,
+        fresh: kind === "open",
+        previous: to.previous,
+        secret,
+        deadline,
+        at,
+      });
+      return { room: stored(id, input.wallet) };
+    });
+  }
+  /** Empties one Seat. A paid room goes on waiting for a second Player. */
+  function unseat(id: string, wallet: string, at: number) {
+    const r = row(id);
+    if (!r) return;
+    prepare("DELETE FROM seats WHERE room=? AND player=?").run(id, wallet);
+    prepare(`INSERT INTO generations VALUES(?,?,1) ON CONFLICT(player,queue)
+      DO UPDATE SET generation=generation+1`).run(wallet, r.queue);
+    const remaining = prepare("SELECT deadline FROM seats WHERE room=?").get(id);
+    const cutoff = Number(remaining?.deadline ?? at);
+    prepare("UPDATE rooms SET state=?,cutoff=? WHERE id=?").run(
+      remaining ? "waiting" : "cancelled",
+      cutoff,
+      id,
+    );
+    if (remaining && cutoff <= at && !funded(id)) expire(id);
+  }
+  /** Frees the Seat of a payment that never landed. */
+  function vacate(id: string, wallet: string) {
+    run((at) => {
+      unseat(id, wallet, at);
+      prepare("DELETE FROM joins WHERE room=? AND player=?").run(id, wallet);
+      prepare("UPDATE facts SET filled=NULL WHERE room=?").run(id);
     });
   }
   function opening(id: string, player: string, test: number, at: number) {
@@ -456,21 +595,14 @@ export function openMatching({
     return seat ? digest(String(seat.reservation)) : undefined;
   }
   function leave(input: Leave & { wallet: string; seat: string }) {
-    const { id, wallet, mint, seat } = input;
+    const { id, wallet, seat } = input;
     return run<RoomResult>((at) => {
       const r = row(id);
       if (!r) return { error: "RoomMissing" };
       if (finish(id)) return { error: "RoomChanged" };
       if (!seat || leaveBinding(input) !== seat) return { error: "SeatChanged" };
       if (funded(id)) return { error: "RoomFunded" };
-      prepare("DELETE FROM seats WHERE room=? AND player=? AND mint=?").run(id, wallet, mint);
-      prepare(`INSERT INTO generations VALUES(?,?,1) ON CONFLICT(player,queue)
-        DO UPDATE SET generation=generation+1`).run(wallet, r.queue);
-      const remaining = prepare("SELECT deadline FROM seats WHERE room=?").get(id);
-      const cutoff = Number(remaining?.deadline ?? at);
-      const state = !remaining ? "cancelled" : cutoff <= at ? "expired" : "waiting";
-      if (state === "expired") prepare("UPDATE seats SET live=0 WHERE room=?").run(id);
-      prepare("UPDATE rooms SET state=?,cutoff=? WHERE id=?").run(state, cutoff, id);
+      unseat(id, wallet, at);
       return { room: stored(id, wallet) };
     });
   }
@@ -489,11 +621,13 @@ export function openMatching({
       return true;
     });
   }
-  /** Frees both Seats of a room that ended with no game: the first Player was paid back. */
+  /** Frees every Seat of a room that ended with no game: the first Player was paid back. */
   function release(id: string) {
     run((at) => {
       prepare("UPDATE seats SET live=0 WHERE room=?").run(id);
-      prepare("UPDATE rooms SET state='expired', cutoff=? WHERE id=? AND state='reserved'").run(at, id);
+      prepare(
+        "UPDATE rooms SET state='expired', cutoff=? WHERE id=? AND state IN ('waiting','reserved')",
+      ).run(at, id);
     });
   }
   /** Players signing at the same time agree on the next id before either has a seat. */
@@ -531,6 +665,9 @@ export function openMatching({
     mine,
     again,
     reserve,
+    offer,
+    take,
+    vacate,
     leave,
     hold,
     release,

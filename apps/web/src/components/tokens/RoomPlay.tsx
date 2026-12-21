@@ -8,18 +8,22 @@ import { formatCents, formatShareDollars } from "@/lib/money";
 import { cardPath, packPath, resultPath } from "@/lib/routes";
 import { Button } from "../Button";
 import { ExplorerIconLink, ExplorerLink } from "../ExplorerLink";
-import { BattleRefunds, BattleRules } from "./Battle";
+import { SplitIcon } from "../SplitIcon";
+import { BattleRules } from "./Battle";
 import "./roomPlay.css";
 
-export type PlayAction = "pay" | "take-back";
+export type PlayAction = "share" | "take-back";
 type Index = 0 | 1;
 type Props = {
   room: Room;
-  play?: Play;
+  play: Play;
   /** This Player's Seat. */
   seat: Index;
   now: number;
   pending?: string;
+  /** Whether this Player can send their friend the way in. */
+  share?: boolean;
+  copied?: boolean;
   onAction?: (action: PlayAction) => void;
 };
 const dollars = (price: string) => formatShareDollars(BigInt(price)).replace(/\.00$/, "");
@@ -44,69 +48,57 @@ function receiptName(what: string, room: Room) {
 }
 const minutes = (ms: number) => `${Math.max(1, Math.ceil(ms / 60_000))} min`;
 
-/** What a Player may get, and what comes back when it fails, before they pay. */
-function Terms({ room }: { room: Room }) {
+/** Each Pack's own odds, and what comes back when a room fails, folded under the button. */
+export function RoomRefunds({ packs }: { packs: Room["terms"]["packs"] }) {
   return (
-    <>
-      <ul className="room-odds" aria-label="What you can get">
-        {room.terms.packs.map(({ code, name, price }) => (
+    <details className="room-receipts room-refunds">
+      <summary>Odds and refunds</summary>
+      <ul>
+        {packs.map(({ code, name, price }) => (
           <li key={code}>
+            <span>50%: the {dollars(price)} Pack</span>
             <a href={packPath(code)}>
-              <strong>50%</strong>
-              <span>{dollars(price)} Pack</span>
-              <small>
-                See its odds<span className="visually-hidden">: {name}</span>
-              </small>
+              See its odds<span className="visually-hidden">: {name}</span>
             </a>
           </li>
         ))}
+        <li>
+          <span>The room can’t start</span>
+          <strong>Your Entry back</strong>
+        </li>
+        <li>
+          <span>Your Card can’t be delivered</span>
+          <strong>Your Pack’s price back</strong>
+        </li>
       </ul>
-      <details className="room-receipts">
-        <summary>Refunds</summary>
-        <ul>
-          <li>
-            <span>The room can’t start</span>
-            <strong>Your Entry back</strong>
-          </li>
-          <li>
-            <span>Your Card can’t be delivered</span>
-            <strong>Your Pack’s price back</strong>
-          </li>
-        </ul>
-      </details>
-    </>
+    </details>
   );
 }
 function words({ room, play, seat, now }: Props): { title: string; text?: string } {
   const battle = room.terms.mode === "battle";
   const entry = entryAmount(room.terms.entry);
-  const other = shortAddress(room.seats[1 - seat].player);
-  const [mine, theirs] = [play?.entries[seat] ?? "due", play?.entries[1 - seat] ?? "due"];
-  const left = play?.cutoff && play.cutoff > now ? minutes(play.cutoff - now) : undefined;
-  const stage = play?.stage ?? "entry";
-  if (play?.leaving)
+  const rival = room.seats[1 - seat];
+  const other = rival ? shortAddress(rival.player) : "The other Player";
+  const [mine, theirs] = [play.entries[seat], play.entries[1 - seat]];
+  const until = play.cutoff ?? room.cutoff;
+  const left = until > now ? minutes(until - now) : undefined;
+  const { stage } = play;
+  if (play.leaving)
     return seat === 0
       ? { title: "Leaving the room", text: `Your ${entry} is on its way back.` }
       : { title: `${other} is leaving`, text: "This room is closing. You were not charged." };
   if (stage === "entry" || stage === "joining") {
-    if (mine === "sent")
+    if (mine === "due") return { title: "This room is closing", text: "You were not charged." };
+    if (mine === "sent" && stage === "entry")
       return { title: "Payment sent", text: "Waiting for the network. This takes about 15 seconds." };
-    if (mine === "paid")
-      return {
-        title: theirs === "sent" ? `${other} is paying` : `Waiting for ${other} to pay`,
-        text: left && `If they don’t pay in ${left}, your ${entry} comes back.`,
-      };
-    if (seat === 0)
-      return {
-        title: "Both seats taken",
-        text: battle ? undefined : `Pay ${entry} for one of these two Packs, chosen at random.`,
-      };
-    if (theirs === "paid")
-      return {
-        title: `${other} paid`,
-        text: left ? `Pay ${entry} within ${left} to play.` : `Pay ${entry} to play.`,
-      };
-    return { title: "Both seats taken", text: `${other} pays first. You pay next.` };
+    if (theirs === "sent" || mine === "sent")
+      return { title: "Both Players are in", text: "Waiting for the network. This takes about 15 seconds." };
+    return {
+      title: room.kind === "private" ? "Waiting for your friend" : "Finding a Player",
+      text: left
+        ? `If nobody joins in ${left}, your ${entry} comes back.`
+        : `Nobody joined. Your ${entry} is on its way back.`,
+    };
   }
   if (stage === "paying") return { title: "Both Entries paid", text: "Buying both Packs." };
   if (stage === "assigning" && !battle)
@@ -118,7 +110,7 @@ function words({ room, play, seat, now }: Props): { title: string; text?: string
   if (stage === "refunded")
     return { title: "This room did not start", text: `Your ${entry} is back in your wallet.` };
   if (battle) {
-    const limit = Math.max(0, ...(play?.packs ?? []).map((p) => p.limit ?? 0));
+    const limit = Math.max(0, ...play.packs.map((p) => p.limit ?? 0));
     const late = limit && limit - now < 100 * 60_000;
     return {
       title: "Both Packs bought",
@@ -127,8 +119,8 @@ function words({ room, play, seat, now }: Props): { title: string; text?: string
         : "Opening them together.",
     };
   }
-  const pack = play?.packs.findIndex((p) => p.seat === seat) ?? 0;
-  const own = play?.packs[pack];
+  const pack = play.packs.findIndex((p) => p.seat === seat);
+  const own = play.packs[pack];
   const price = dollars(room.terms.packs[pack]?.price ?? "0");
   if (own?.state === "compensated")
     return {
@@ -162,43 +154,27 @@ function words({ room, play, seat, now }: Props): { title: string; text?: string
 
 /** What a full room is doing for one of its two Players, from paying the Entry to the Card in their wallet. */
 export function RoomPlay(props: Props) {
-  const { room, play, seat, pending, onAction } = props;
+  const { room, play, seat, pending, share, copied, onAction } = props;
   const { title, text } = words(props);
-  const stage = play?.stage ?? "entry";
-  const mine = play?.entries[seat] ?? "due";
-  const canPay = !play?.leaving && mine === "due" && (seat === 0 ? stage === "entry" : stage === "joining");
-  const alone = !play?.leaving && seat === 0 && stage === "joining" && play?.entries[1] === "due";
-  const own = play?.packs.find((p) => p.seat === seat);
-  const battle = room.terms.mode === "battle";
-  const due = canPay || (stage === "entry" && mine === "due");
-  const left = play?.cutoff && play.cutoff > props.now ? ` · ${minutes(play.cutoff - props.now)} left` : "";
+  const { stage } = play;
+  const waiting = !play.leaving && seat === 0 && stage === "joining" && play.entries[1] === "due";
+  const invite = share && !play.leaving && room.seats.length < 2 && (waiting || stage === "entry");
+  const own = play.packs.find((p) => p.seat === seat);
   return (
     <>
-      {battle && canPay ? (
-        seat === 1 && (
-          <p className="battle-turn" role="status">
-            {shortAddress(room.seats[0].player)} paid{left}
-          </p>
-        )
-      ) : (
-        <div className="room-taken" role="status">
-          <h2>{title}</h2>
-          {text && <p>{text}</p>}
-        </div>
-      )}
-      {battle && due && <BattleRules />}
+      <div className="room-taken" role="status">
+        <h2>{title}</h2>
+        {text && <p>{text}</p>}
+      </div>
+      {waiting && room.terms.mode === "battle" && <BattleRules />}
       <div className="room-actions">
-        {canPay && (
-          <Button
-            variant="primary"
-            disabled={!!pending}
-            pending={pending === "pay"}
-            onClick={() => onAction?.("pay")}
-          >
-            Pay {entryAmount(room.terms.entry)}
+        {invite && (
+          <Button variant="primary" className="split-invite" onClick={() => onAction?.("share")}>
+            <SplitIcon name="invite" size={18} />
+            {copied ? "Link copied" : "Share invite"}
           </Button>
         )}
-        {alone && (
+        {waiting && (
           <Button
             variant="quiet"
             disabled={!!pending}
@@ -217,8 +193,7 @@ export function RoomPlay(props: Props) {
           <Button href={cardPath(own.card.address)}>Keep or sell this Card</Button>
         )}
       </div>
-      {due && (battle ? <BattleRefunds pack={room.terms.packs[0]} /> : <Terms room={room} />)}
-      {play && <Receipts room={room} play={play} />}
+      <Receipts room={room} play={play} />
     </>
   );
 }
