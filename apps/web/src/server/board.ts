@@ -55,6 +55,8 @@ function valid(game: GameEvidence, network: Network) {
       typeof p !== "object" ||
       Array.isArray(p) ||
       p.index !== i ||
+      (p.seat !== undefined &&
+        ((p.seat !== 0 && p.seat !== 1) || (i > 0 && p.seat === game.pulls[0].seat))) ||
       typeof p.symbol !== "string" ||
       typeof p.order !== "string" ||
       typeof p.card !== "string" ||
@@ -137,6 +139,7 @@ export function openBoard({ file, network, now }: { file: string; network: Netwo
   }
   return {
     record,
+    evidence: find,
     week(at?: number) {
       const current = now();
       return read(at ?? current, current).week;

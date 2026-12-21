@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import type { Network } from "@/lib/config";
 import { roomPair } from "@/lib/games/availability";
-import type { Leave, Reserve, Room, RoomPack, RoomResult, Terms } from "@/lib/games/rooms";
+import type { Finish } from "@/lib/games/board";
+import type { Facts, How } from "@/lib/games/measures";
+import type { Again, Leave, Reserve, Room, RoomError, RoomPack, RoomResult, Terms } from "@/lib/games/rooms";
 import { parseUsdc } from "@/lib/money";
 import type { Pack } from "@/lib/packs";
 import { mintProblem } from "@/lib/tokenPack/mintPath";
@@ -9,9 +11,11 @@ import { openRecordFile, type Row } from "../recordFile";
 import { matchesSchema, networkGuard, stamp } from "../recordStamp";
 
 const ROOM_POLICY_VERSION = 1;
-const duration = { public: 600_000, private: 3_600_000, reserved: 600_000 };
+const duration = { public: 600_000, private: 3_600_000, again: 3_600_000, reserved: 600_000 };
+/** No invite secret has this digest, and the public queue takes only rooms without one. */
+const NO_INVITE = "";
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
-const schema = `
+const schemaV1 = `
 CREATE TABLE proposals (queue TEXT PRIMARY KEY, id TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE rooms (
  id TEXT PRIMARY KEY, network TEXT NOT NULL, queue TEXT NOT NULL, terms TEXT NOT NULL,
@@ -30,6 +34,25 @@ CREATE TABLE seats (
 CREATE UNIQUE INDEX one_live_seat ON seats(player,queue) WHERE live=1;
 CREATE TABLE generations (player TEXT NOT NULL, queue TEXT NOT NULL, generation INTEGER NOT NULL, PRIMARY KEY(player,queue));
 `;
+const measuresV2 = `
+CREATE TABLE facts (
+ room TEXT PRIMARY KEY REFERENCES rooms(id), filled INTEGER, previous TEXT REFERENCES rooms(id)
+);
+CREATE INDEX rematches ON facts(previous) WHERE previous IS NOT NULL;
+CREATE TABLE joins (
+ room TEXT NOT NULL REFERENCES rooms(id), player TEXT NOT NULL,
+ how TEXT NOT NULL CHECK(how IN ('host','invited','public','again')), test INTEGER NOT NULL,
+ PRIMARY KEY(room,player)
+);
+CREATE TABLE opens (
+ room TEXT NOT NULL REFERENCES rooms(id), player TEXT NOT NULL, test INTEGER NOT NULL,
+ at INTEGER NOT NULL, count INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(room,player,test)
+);
+CREATE TABLE visits (
+ day INTEGER NOT NULL, mint TEXT NOT NULL, test INTEGER NOT NULL, count INTEGER NOT NULL,
+ PRIMARY KEY(day,mint,test)
+);
+`;
 
 type Options = {
   identity: (mint: string) => Promise<boolean>;
@@ -39,6 +62,8 @@ type Options = {
   randomBytes: (size: number) => Buffer;
   catalog: () => Promise<readonly Pack[]>;
   version?: number;
+  /** How the room's game ended, from the board's evidence. */
+  finish?: (id: string) => Finish;
 };
 export function openMatching({
   file,
@@ -48,6 +73,7 @@ export function openMatching({
   catalog,
   identity,
   version = ROOM_POLICY_VERSION,
+  finish = () => undefined,
 }: Options) {
   const { db, tx, prepare } = openRecordFile({
     file,
@@ -56,12 +82,14 @@ export function openMatching({
     pragmas: "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;",
     migrations: [
       (db, n) => {
-        db.exec(schema);
+        db.exec(schemaV1 + measuresV2);
         stamp(db, n);
       },
+      (db) => db.exec(measuresV2),
     ],
-    validate(db) {
-      if (!matchesSchema(db, schema)) throw new Error("Unknown rooms schema");
+    validate(db, version) {
+      if (!matchesSchema(db, version === 1 ? schemaV1 : schemaV1 + measuresV2))
+        throw new Error("Unknown rooms schema");
     },
     otherNetwork: networkGuard("rooms", "rooms", 1),
   });
@@ -100,27 +128,33 @@ export function openMatching({
     if (!record) throw new Error("Room record missing");
     return view(record, wallet);
   }
-  const held = (wallet: string, hash: string) =>
-    prepare("SELECT room FROM seats WHERE player=? AND queue=? AND live=1").get(wallet, hash)?.room as
-      | string
-      | undefined;
+  function held(wallet: string, hash: string) {
+    const room = prepare("SELECT room FROM seats WHERE player=? AND queue=? AND live=1").get(
+      wallet,
+      hash,
+    )?.room;
+    if (!room) return;
+    if (!finish(String(room))) return String(room);
+    prepare("UPDATE seats SET live=0 WHERE room=?").run(room);
+  }
   function view(r: Row, wallet?: string, at = now()): Room {
     const seats = prepare("SELECT player,mint,live FROM seats WHERE room=? ORDER BY rowid").all(r.id);
-    const expired = r.state !== "cancelled" && Number(r.cutoff) <= at;
+    const finished = !!finish(String(r.id));
+    const expired = !finished && r.state !== "cancelled" && Number(r.cutoff) <= at;
     const index = seats.findIndex((s) => s.live && s.player === wallet);
     return {
       id: String(r.id),
-      kind: r.invite ? "private" : "public",
-      state: expired ? "expired" : (r.state as Room["state"]),
+      kind: r.invite === null ? "public" : "private",
+      state: finished ? "finished" : expired ? "expired" : (r.state as Room["state"]),
       code: String(r.code),
       mint: String(r.mint),
       terms: JSON.parse(String(r.terms)),
       cutoff: Number(r.cutoff),
       seats: seats.map((s) => ({ player: String(s.player), mint: String(s.mint) })),
-      mine: !expired && index >= 0 ? { index } : undefined,
+      mine: !finished && !expired && index >= 0 ? { index } : undefined,
     };
   }
-  function snapshot(body: (at: number) => RoomResult) {
+  function snapshot<T = RoomResult>(body: (at: number) => T) {
     db.exec("BEGIN");
     try {
       return body(now());
@@ -128,7 +162,7 @@ export function openMatching({
       db.exec("ROLLBACK");
     }
   }
-  function read(id: string, wallet?: string) {
+  function read(id: string, wallet?: string): RoomResult {
     return snapshot((at) => {
       const r = row(id);
       return r ? { room: view(r, wallet, at) } : { error: "RoomMissing" };
@@ -147,11 +181,12 @@ export function openMatching({
   async function mine(code: string, wallet?: string) {
     const terms = await quote(code).catch(() => null);
     return snapshot((at) => {
-      const r =
-        wallet &&
-        prepare(`SELECT rooms.* FROM seats JOIN rooms ON seats.room=rooms.id
+      const seats = wallet
+        ? prepare(`SELECT rooms.* FROM seats JOIN rooms ON seats.room=rooms.id
         WHERE seats.player=? AND seats.live=1 AND rooms.cutoff>? AND (seats.code=? OR seats.queue=?)
-        ORDER BY seats.code=? DESC,rooms.created LIMIT 1`).get(wallet, at, code, terms?.hash ?? "", code);
+        ORDER BY seats.code=? DESC,rooms.created`).all(wallet, at, code, terms?.hash ?? "", code)
+        : [];
+      const r = seats.find((room) => !finish(String(room.id)));
       if (r) return { room: view(r, wallet, at), pricesChanged: terms !== null && terms?.hash !== r.queue };
       if (terms === null) throw new Error("Pack list unavailable");
       return terms ? { terms } : { error: "PackUnavailable" };
@@ -162,6 +197,57 @@ export function openMatching({
       prepare("SELECT generation FROM generations WHERE player=? AND queue=?").get(wallet, hash)
         ?.generation ?? 0,
     );
+  /** The two Seats of a finished room, from the side of a wallet that held one. */
+  function returning(previous: string, wallet?: string): { room: Row; again: Again } | { error: RoomError } {
+    const room = row(previous);
+    if (!room) return { error: "RoomMissing" };
+    if (!finish(previous)) return { error: "ResultPending" };
+    const seats = prepare("SELECT player,mint FROM seats WHERE room=? ORDER BY rowid")
+      .all(previous)
+      .map((s) => ({ player: String(s.player), mint: String(s.mint) }));
+    const you = seats.find((s) => s.player === wallet);
+    const rival = seats.find((s) => s.player !== wallet);
+    if (!you || !rival) return { error: "NotYourRoom" };
+    return { room, again: { id: previous, entry: JSON.parse(String(room.terms)).entry, you, rival } };
+  }
+  /** The rematch still waiting at these terms. A reservation holds the write lock, so there is never a second. */
+  const openRematch = (previous: string, hash: string, at: number) =>
+    prepare(`SELECT rooms.* FROM facts JOIN rooms ON facts.room=rooms.id
+      WHERE facts.previous=? AND rooms.queue=? AND rooms.state IN ('waiting','reserved') AND rooms.cutoff>?
+      ORDER BY rooms.created,rooms.rowid`)
+      .all(previous, hash, at)
+      .find((r) => !finish(String(r.id)));
+  /** What a Player of a finished room is offered: the rematch already waiting for them, or today's terms. */
+  async function again(previous: string, wallet?: string): Promise<RoomResult> {
+    const first = snapshot(() => returning(previous, wallet));
+    if ("error" in first) return first;
+    const terms = await quote(String(first.room.code)).catch(() => null);
+    return snapshot((at) => {
+      const offer = returning(previous, wallet);
+      if ("error" in offer) return offer;
+      const seat = prepare(`SELECT rooms.* FROM facts JOIN rooms ON facts.room=rooms.id
+        JOIN seats ON seats.room=rooms.id
+        WHERE facts.previous=? AND seats.player=? AND seats.live=1 AND rooms.cutoff>?`)
+        .all(previous, wallet ?? "", at)
+        .find((r) => !finish(String(r.id)));
+      const open = seat ?? (terms ? openRematch(previous, terms.hash, at) : undefined);
+      if (open)
+        return {
+          room: view(open, wallet, at),
+          again: offer.again,
+          pricesChanged: terms !== null && terms?.hash !== open.queue,
+        };
+      if (terms === null) throw new Error("Pack list unavailable");
+      return terms ? { terms, again: offer.again } : { error: "PackUnavailable" };
+    });
+  }
+  function rematch(input: Extract<Reserve, { kind: "again" }> & { wallet: string }, at: number) {
+    const offer = returning(input.again, input.wallet);
+    if ("error" in offer) return offer;
+    if (offer.again.you.mint !== input.mint) return { error: "WrongMint" as const };
+    if (offer.room.code !== input.code) return { error: "RoomChanged" as const };
+    return { room: openRematch(input.again, input.hash, at) };
+  }
   function invited(
     input: Extract<Reserve, { kind: "invite" }>,
     terms: Terms | undefined,
@@ -181,17 +267,24 @@ export function openMatching({
   ): Promise<RoomResult> {
     const { wallet, mint, code, hash } = input;
     if (mintProblem({ token: mint })) return { error: "InvalidMint" } as const;
-    try {
-      if (!(await identity(mint))) return { error: "NotToken" } as const;
-    } catch {
-      return { error: "IdentityUnavailable" } as const;
-    }
+    // A rematch keeps a mint that was checked when its Seat was first taken.
+    if (input.kind !== "again")
+      try {
+        if (!(await identity(mint))) return { error: "NotToken" } as const;
+      } catch {
+        return { error: "IdentityUnavailable" } as const;
+      }
     const terms = await quote(code);
     return run<RoomResult>((at) => {
       if (proposal && proposal.generation !== generation(wallet, hash)) return { error: "StaleReservation" };
       let room: Row | undefined;
       let deadline: number;
-      if (input.kind === "invite") {
+      if (input.kind === "again") {
+        const link = rematch(input, at);
+        if ("error" in link) return link;
+        room = link.room;
+        deadline = Number(room?.cutoff ?? at + duration.again);
+      } else if (input.kind === "invite") {
         const link = invited(input, terms);
         if ("error" in link) return link;
         room = link.room;
@@ -201,7 +294,8 @@ export function openMatching({
       if (!terms || terms.hash !== hash) return { error: "TermsChanged", terms };
       const existing = held(wallet, hash);
       if (existing) {
-        if (room && room.id !== existing) return { error: "AlreadyReserved" };
+        const wanted = input.kind === "again" || input.kind === "invite";
+        if (wanted && room?.id !== existing) return { error: "AlreadyReserved" };
         return { room: stored(existing, wallet) };
       }
       if (room?.state === "reserved") return { error: "RoomFull" };
@@ -214,7 +308,7 @@ export function openMatching({
       if (!room) {
         if (row(id)) return { error: "RoomChanged" };
         if (input.kind === "private") secret = random(16);
-        else prepare("DELETE FROM proposals WHERE queue=? AND id=?").run(hash, id);
+        else prepare("DELETE FROM proposals WHERE id=?").run(id);
         prepare("INSERT INTO rooms VALUES(?,?,?,?,?,?,?,'waiting',?,?)").run(
           id,
           network,
@@ -222,18 +316,88 @@ export function openMatching({
           JSON.stringify(terms),
           code,
           mint,
-          secret ? digest(secret) : null,
+          secret ? digest(secret) : input.kind === "again" ? NO_INVITE : null,
           deadline,
           at,
         );
+        prepare("INSERT INTO facts(room,previous) VALUES(?,?)").run(
+          id,
+          input.kind === "again" ? input.again : null,
+        );
       } else {
         prepare("UPDATE rooms SET state='reserved', cutoff=? WHERE id=?").run(at + duration.reserved, id);
+        prepare("UPDATE facts SET filled=coalesce(filled,?) WHERE room=?").run(at, id);
       }
       prepare(
         "INSERT INTO seats(room,queue,player,mint,reservation,deadline,code) VALUES(?,?,?,?,?,?,?)",
       ).run(id, hash, wallet, mint, random(16), deadline, code);
+      const how: How = { private: "host", invite: "invited", public: "public", again: "again" }[
+        input.kind
+      ] as How;
+      const test = Number(!!input.test);
+      prepare("INSERT OR IGNORE INTO joins VALUES(?,?,?,?)").run(id, wallet, how, test);
+      if (input.kind === "invite") opening(id, wallet, test, at);
       return { room: stored(id, wallet), ...(secret ? { secret } : {}) };
     });
+  }
+  function opening(id: string, player: string, test: number, at: number) {
+    prepare(`INSERT INTO opens(room,player,test,at) VALUES(?,?,?,?)
+      ON CONFLICT DO UPDATE SET count=count+(player='')`).run(id, player, test, at);
+  }
+  /** Someone holding a private room's link looked at it. The wallet is only what the browser says is connected. */
+  function opened(link: { id: string; secret: string; wallet?: string }, test: boolean) {
+    run((at) => {
+      if (row(link.id)?.invite === digest(link.secret)) opening(link.id, link.wallet ?? "", Number(test), at);
+    });
+  }
+  /** One visit to Games for a token, with nothing about who made it. */
+  function visited(mint: string, test: boolean) {
+    run((at) => {
+      prepare(`INSERT INTO visits VALUES(?,?,?,1) ON CONFLICT DO UPDATE SET count=count+1`).run(
+        Math.floor(at / 86_400_000),
+        mint,
+        Number(test),
+      );
+    });
+  }
+  /** What the measures are worked out from. Rooms made before they were kept are left out. */
+  function facts(): Facts {
+    db.exec("BEGIN");
+    try {
+      const joins = prepare("SELECT player,how,test FROM joins WHERE room=? ORDER BY rowid");
+      const seats = prepare("SELECT player,mint FROM seats WHERE room=? ORDER BY rowid");
+      return {
+        rooms: prepare("SELECT rooms.*,filled,previous FROM facts JOIN rooms ON facts.room=rooms.id")
+          .all()
+          .map((r) => ({
+            id: String(r.id),
+            path: r.previous ? "again" : r.invite ? "private" : "public",
+            created: Number(r.created),
+            cutoff: Number(r.cutoff),
+            cancelled: r.state === "cancelled",
+            filled: r.filled === null ? null : Number(r.filled),
+            seats: seats.all(r.id).map((s) => ({ player: String(s.player), mint: String(s.mint) })),
+            joins: joins
+              .all(r.id)
+              .map((j) => ({ player: String(j.player), how: j.how as How, test: !!j.test })),
+            finish: finish(String(r.id)),
+          })),
+        opens: prepare("SELECT * FROM opens")
+          .all()
+          .map((o) => ({
+            room: String(o.room),
+            player: String(o.player),
+            test: !!o.test,
+            at: Number(o.at),
+            count: Number(o.count),
+          })),
+        visits: prepare("SELECT * FROM visits")
+          .all()
+          .map((v) => ({ day: Number(v.day), mint: String(v.mint), test: !!v.test, count: Number(v.count) })),
+      };
+    } finally {
+      db.exec("ROLLBACK");
+    }
   }
   function oldest(hash: string) {
     return prepare(
@@ -265,6 +429,11 @@ export function openMatching({
       return { room: stored(id, wallet) };
     });
   }
+  /** Players signing at the same time agree on the next id before either has a seat. */
+  function nextId(queue: string, at: number) {
+    prepare("INSERT OR IGNORE INTO proposals VALUES(?,?,?)").run(queue, random(32), at + 120000);
+    return String(prepare("SELECT id FROM proposals WHERE queue=?").get(queue)?.id);
+  }
   async function propose(input: Reserve & { wallet: string }) {
     const terms = await quote(input.code);
     return run((at) => {
@@ -276,14 +445,31 @@ export function openMatching({
           return { error: "RoomFull" as const };
       }
       const revision = generation(input.wallet, input.hash);
+      if (input.kind === "again") {
+        const link = rematch(input, at);
+        if ("error" in link) return link;
+        const next = link.room?.id ?? nextId(`again:${input.again}:${input.hash}`, at);
+        return { binding: `${next}:${revision}` };
+      }
       if (input.kind !== "public")
         return { binding: `${input.kind === "invite" ? input.id : random(32)}:${revision}` };
-      // Players signing at the same time agree on the next id before either has a seat.
-      prepare("INSERT OR IGNORE INTO proposals VALUES(?,?,?)").run(input.hash, random(32), at + 120000);
-      const next = String(prepare("SELECT id FROM proposals WHERE queue=?").get(input.hash)?.id);
+      const next = nextId(input.hash, at);
       const waiting = oldest(input.hash);
       return { binding: `${waiting?.id ?? next}/${waiting ? next : random(32)}:${revision}` };
     });
   }
-  return { read, inspect, mine, reserve, leave, leaveBinding, propose, close: () => db.close() };
+  return {
+    read,
+    inspect,
+    mine,
+    again,
+    reserve,
+    leave,
+    leaveBinding,
+    propose,
+    opened,
+    visited,
+    facts,
+    close: () => db.close(),
+  };
 }
