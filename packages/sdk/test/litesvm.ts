@@ -128,8 +128,13 @@ function getBase58Bytes(a: Address): Uint8Array {
 
 const UPGRADEABLE_LOADER = address("BPFLoaderUpgradeab1e11111111111111111111111");
 
-async function makeUpgradeable(svm: LiteSVM, elf: Uint8Array, upgradeAuthority: Address) {
-  const programData = await findProgramDataAddress();
+export async function makeUpgradeable(
+  svm: LiteSVM,
+  elf: Uint8Array,
+  upgradeAuthority: Address,
+  programAddress: Address = KASOR_PROGRAM_ADDRESS,
+) {
+  const programData = await findProgramDataAddress(programAddress);
   const program = new Uint8Array(36);
   program[0] = 2;
   program.set(getBase58Bytes(programData), 4);
@@ -147,5 +152,5 @@ async function makeUpgradeable(svm: LiteSVM, elf: Uint8Array, upgradeAuthority: 
     space: BigInt(bytes.length),
   });
   svm.setAccount(account(programData, data, false));
-  svm.setAccount(account(KASOR_PROGRAM_ADDRESS, program, true));
+  svm.setAccount(account(programAddress, program, true));
 }
