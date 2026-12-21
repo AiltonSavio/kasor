@@ -85,11 +85,6 @@ function WeekTable({ week }: { week: Snapshot }) {
         </ol>
       )}
       <p role="status">{pending} pending · Games count after all Cards and insured values are verified.</p>
-      <p>
-        Mystery Pack Rooms count.
-        <br />
-        Pack Split and Pack Battles are not counted yet.
-      </p>
     </>
   );
 }

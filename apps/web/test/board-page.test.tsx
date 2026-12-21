@@ -59,24 +59,11 @@ it("serves the current empty week without a file and shares one cached read", as
   expect(fetch).toHaveBeenCalledWith("/api/games/board");
   client.clear();
 });
-it("shows UTC bounds, time left, tied ranks, distinct mints and coverage in Tokens", async () => {
+it("shows UTC bounds, time left, tied ranks, distinct mints in Tokens", async () => {
   const html = await fixture("tie");
-  for (const text of [
-    "UTC",
-    "21 Dec",
-    "28 Dec",
-    "left",
-    bonk,
-    wif,
-    "#3",
-    "Mystery Pack Rooms",
-    "Pack Split",
-    "Pack Battles",
-    "not counted yet",
-    "Insured value",
-    "Devnet",
-  ])
+  for (const text of ["UTC", "21 Dec", "28 Dec", "left", bonk, wif, "#3", "Insured value", "Devnet"])
     expect(html).toContain(text);
+  expect(html).not.toContain("not counted yet");
   expect(html.match(/#1/g)).toHaveLength(2);
   expect(tabOf("/games/board")).toBe("tokens");
   expect(fixtureStandsFor("/dev/board/tie")).toBe("/games/board");
