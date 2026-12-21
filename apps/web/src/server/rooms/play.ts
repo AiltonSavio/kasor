@@ -9,7 +9,7 @@ import { createRoomRunner, type RoomRunnerDeps, type Snapshot } from "./runner";
 
 type Chain = RoomRunnerDeps["chain"];
 type Machine = Pick<RoomRunnerDeps, "chain" | "vault">;
-type Attempt = { signature: string; what?: string };
+type Attempt = { signature: string; what?: string; lastValidBlockHeight: number };
 type SlotRecord = Awaited<ReturnType<FundedRooms["store"]["read"]>>;
 export type PlayDeps = {
   /** Unix milliseconds. */
@@ -41,8 +41,11 @@ const VALUE_WAIT_MS = 10_000;
 /** The Vault signs a value only once it has seen the Card's new owner, so it is asked again this often, for this long. */
 const VALUE_AGAIN_MS = 15_000;
 const VALUE_GIVE_UP_MS = 60 * 60_000;
-/** An unseen transaction is past any blockhash's life after this. */
-const RECEIPT_LIFE_MS = 5 * 60_000;
+/** A transaction known to have landed gets this server's time when the network does not give its own by then. */
+const LANDED_TIME_MS = 60_000;
+/** The Vault pays back a Pack that was never opened, in its own time. It is looked for this often, for this long. */
+const REFUND_AGAIN_MS = 60_000;
+const REFUND_GIVE_UP_MS = 3 * 24 * 60 * 60_000;
 
 async function addresses({ room, roomId }: Game) {
   const [first, second, proof] = await Promise.all([
@@ -56,12 +59,13 @@ async function addresses({ room, roomId }: Game) {
 const pending = (s: Snapshot) =>
   !!s.room &&
   (s.vault > s.room.reserveLeft || s.room.owed.some((n) => n > 0n) || s.balances.some((n) => n > 0n));
-/** Every Card is with its Player, or its price is, or both Entries are back. */
+/** Every Card is with its Player, or its price is, or both Entries are back. A paid-back Player may sign their Card away. */
+const over = new Set(["Delivered", "Compensated", "GivenUp", "Released"]);
 function settled(s: Snapshot) {
   if (!s.room || pending(s) || s.room.reserveLeft > 0n) return false;
   if (s.room.state === "Closed") return true;
   if (s.room.state === "Unwound") return s.room.slots.every((slot) => slot.state !== "Held");
-  return s.room.slots.every((slot) => slot.state === "Delivered" || slot.state === "Compensated");
+  return s.room.slots.every((slot) => over.has(slot.state));
 }
 
 export function createPlay(deps: PlayDeps, options: { open?: boolean } = {}) {
@@ -121,9 +125,9 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean } = {}) {
   }
   async function build(game: Game): Promise<Machine> {
     const { room } = game;
-    const { chain, vault } = await deps.machine(game, ({ signature, what = "" }) => {
+    const { chain, vault } = await deps.machine(game, ({ signature, what = "", lastValidBlockHeight }) => {
       records.held(room);
-      records.sending(room, { signature, what });
+      records.sending(room, { signature, what, lastValid: lastValidBlockHeight });
     });
     return {
       vault: {
@@ -159,27 +163,48 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean } = {}) {
     return snapshot;
   }
 
-  /** Learns when each transaction became final, and forgets those that failed or never landed. */
-  async function settleReceipts({ room }: Game) {
+  /** Learns when each transaction became final, and forgets those that failed or can no longer land. */
+  async function settleReceipts({ id, room }: Game) {
     const open = records.receipts(room).filter((r) => r.landed === undefined);
     await Promise.all(
-      open.map(async ({ signature, at }) => {
-        const landed = await deps.landed(signature);
-        if (typeof landed === "number") records.landed(signature, landed);
-        else if (landed === "failed" || deps.now() - at > RECEIPT_LIFE_MS) records.dropReceipt(signature);
+      open.map(async ({ signature, lastValid, at }) => {
+        try {
+          const landed = await deps.landed(signature);
+          if (typeof landed === "number") records.landed(signature, landed);
+          else {
+            const outcome = landed === "failed" ? "dead" : await deps.outcome(signature, lastValid);
+            if (outcome === "dead") records.dropReceipt(signature);
+            if (outcome === "landed" && deps.now() - at > LANDED_TIME_MS)
+              records.landed(signature, deps.now());
+          }
+        } catch (error) {
+          alert("room-history", { room: id, reason: String(error) });
+        }
       }),
     );
   }
-  async function entries({ room }: Game) {
-    for (const [seat, kind] of [
-      [0, "open"],
-      [1, "join"],
-    ] as const) {
+  /** Sends again what a Player signed and the room does not show yet. The room's own state always comes first. */
+  async function entries(game: Game, chain: Chain, { room: before }: Snapshot) {
+    const { id, room } = game;
+    const waiting = before
+      ? ([
+          [1, "join"],
+          [0, "leave"],
+        ] as const)
+      : ([[0, "open"]] as const);
+    for (const [seat, kind] of waiting) {
       const entry = records.entry(room, seat, kind);
       if (!entry?.signature || !entry.signed) continue;
-      const outcome = await deps.outcome(entry.signature, entry.lastValid);
-      if (outcome === "dead") records.dropEntry(room, seat, kind, entry.signature);
-      if (outcome === "unknown") await deps.send(entry.signed).catch(() => {});
+      try {
+        const outcome = await deps.outcome(entry.signature, entry.lastValid);
+        if (outcome === "unknown") await deps.send(entry.signed).catch(() => {});
+        if (outcome !== "dead") continue;
+        const { room: after } = await read(game, chain);
+        if (after && (kind === "open" || (kind === "join" && after.state !== "Open"))) continue;
+        records.dropEntry(room, seat, kind, entry.signature);
+      } catch (error) {
+        alert("room-history", { room: id, reason: String(error) });
+      }
     }
   }
   /** When the Card left the room's hands, or its price reached the Player. */
@@ -233,18 +258,63 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean } = {}) {
 
   /** Whether the Vault may still sign a value this finished game lacks. */
   function awaitsValue({ id, handoverMs, pulls }: GameEvidence) {
-    const missing = pulls.filter((p) => p.state === "verified" && p.insuredCents && p.checkedCents === null);
+    const missing = pulls.filter((p) => p.state === "verified" && p.checkedCents === null);
     if (!missing.length || handoverMs === null) return false;
     if (deps.now() - handoverMs < VALUE_GIVE_UP_MS) return true;
     alert("room-value-unverified", { room: id, cards: missing.map((p) => p.card) });
     return false;
   }
+  /** Remembers a Pack's price arriving in its Slot, before the sweep takes it. A smaller transfer is somebody's stray. */
+  async function noteRefunds(game: Game, { room, balances }: Snapshot) {
+    const back = indices.filter(
+      (i) => room && room.slots[i].state !== "Unpaid" && balances[i] >= room.packs[i].price,
+    );
+    if (!back.length) return;
+    await records.store.exclusive(game.room, async () => {
+      for (const i of back) {
+        const record = await records.store.read(game.room, i);
+        if (!record.refunded) await records.store.save(game.room, i, { ...record, refunded: true });
+      }
+    });
+  }
+  /** Whether the Vault may still pay a Slot back for a Pack nobody got a Card from. */
+  async function awaitsRefund(game: Game, { room }: Snapshot) {
+    const missing: SlotIndex[] = [];
+    for (const i of indices) {
+      const state = room?.slots[i].state;
+      const unanswered = state === "Compensated" || state === "GivenUp" || state === "Paid";
+      if (unanswered && !(await records.store.read(game.room, i)).refunded) missing.push(i);
+    }
+    if (!missing.length) return false;
+    if (deps.now() - game.created < REFUND_GIVE_UP_MS) return true;
+    alert("room-pack-refund-missing", {
+      room: game.id,
+      orders: missing.map((i) => room?.slots[i].memo.split(":")[0]),
+    });
+    return false;
+  }
+  /** Puts a finished game on the Leaderboard. A swap made after it was scored does not change what it says. */
+  async function score(game: Game, snapshot: Snapshot) {
+    const final = await evidence(game, snapshot);
+    if (!final) return;
+    try {
+      deps.record(final);
+    } catch (error) {
+      if (!game.done || !String(error).includes("Conflicting original pull")) throw error;
+      alert("room-evidence-changed", { room: game.id, reason: String(error) });
+      return "closed" as const;
+    }
+    return awaitsValue(final) ? ("value" as const) : ("closed" as const);
+  }
   async function advance(game: Game) {
     if (deps.now() < (askAgainAt.get(game.id) ?? 0)) return;
     const { chain } = await machineOf(game);
     let snapshot = await read(game, chain);
-    if (!snapshot.room || snapshot.room.state === "Open") await entries(game);
-    if (snapshot.room && !settled(snapshot)) {
+    if (!snapshot.room || snapshot.room.state === "Open" || snapshot.room.state === "Closed")
+      await entries(game, chain, snapshot);
+    await noteRefunds(game, snapshot);
+    // A finished room is still stepped while a Pack's refund, or a Card nobody is owed, may yet arrive.
+    if (snapshot.room && (!settled(snapshot) || (await awaitsRefund(game, snapshot)))) {
       let failure: unknown;
       await (await runner(game)).step(game.roomId).catch((error) => {
         failure = error;
@@ -257,12 +327,12 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean } = {}) {
     if (!settled(snapshot)) return;
     if (snapshot.room?.state === "Closed") deps.release(game.id);
     else {
-      const final = await evidence(game, snapshot);
-      if (!final) return;
-      deps.record(final);
+      const scored = await score(game, snapshot);
+      if (!scored) return;
       records.finish(game.id);
-      if (awaitsValue(final)) {
-        askAgainAt.set(game.id, deps.now() + VALUE_AGAIN_MS);
+      const refund = await awaitsRefund(game, snapshot);
+      if (scored === "value" || refund) {
+        askAgainAt.set(game.id, deps.now() + (scored === "value" ? VALUE_AGAIN_MS : REFUND_AGAIN_MS));
         return;
       }
     }
@@ -355,6 +425,7 @@ function playOf(
     return game.done ? "finished" : "opening";
   }
   const joined = !!room && room.state !== "Open" && room.state !== "Closed";
+  const left = room?.state === "Closed" && !records.receipts(game.room).some(({ what }) => what === "expire");
   return {
     room: game.room,
     ...(snapshot?.allocation ? { proof } : {}),
@@ -365,7 +436,7 @@ function playOf(
     receipts: [
       ...(["open", "join", "leave"] as const).flatMap((what) => {
         const signature = records.entry(game.room, what === "join" ? 1 : 0, what)?.signature;
-        return signature && (what === "open" ? room : what === "join" ? joined : room?.state === "Closed")
+        return signature && (what === "open" ? room : what === "join" ? joined : left)
           ? [{ what, signature }]
           : [];
       }),

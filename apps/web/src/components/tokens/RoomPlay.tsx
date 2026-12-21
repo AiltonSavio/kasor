@@ -74,7 +74,11 @@ function words({ room, play, seat, now }: Props): { title: string; text?: string
         title: theirs === "sent" ? `${other} is paying` : `Waiting for ${other} to pay`,
         text: left && `If they don’t pay in ${left}, your ${entry} comes back.`,
       };
-    if (seat === 0) return { title: "Both seats taken", text: `Pay ${entry} to start.` };
+    if (seat === 0)
+      return {
+        title: "Both seats taken",
+        text: `Pay ${entry} for one of these two Packs, chosen at random.`,
+      };
     if (theirs === "paid")
       return {
         title: `${other} paid`,
@@ -138,7 +142,6 @@ export function RoomPlay(props: Props) {
         <h2>{title}</h2>
         {text && <p>{text}</p>}
       </div>
-      {(canPay || (stage === "entry" && mine === "due")) && <Risks room={room} />}
       <div className="room-actions">
         {canPay && (
           <Button
@@ -169,6 +172,7 @@ export function RoomPlay(props: Props) {
           <Button href={cardPath(own.card.address)}>Keep or sell this Card</Button>
         )}
       </div>
+      {(canPay || (stage === "entry" && mine === "due")) && <Risks room={room} />}
       {play && (receipts.length > 0 || play.proof) && (
         <details className="room-receipts">
           <summary>Receipts and proof</summary>

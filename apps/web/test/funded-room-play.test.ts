@@ -49,7 +49,7 @@ async function world() {
     records,
     async machine(_, attempt) {
       const labelled = (name: string, run: () => Promise<string>) => {
-        attempt({ signature: `${name}-${++sent}`, what: name });
+        attempt({ signature: `${name}-${++sent}`, what: name, lastValidBlockHeight: 10 });
         return run();
       };
       return {
@@ -79,6 +79,7 @@ async function world() {
           compensate: (r, i) => labelled(`compensate${i}`, () => chain.compensate(r, i)),
           payOwed: (r, i) => labelled(`owed${i}`, () => chain.payOwed(r, i)),
           unwindRoom: (r, a) => labelled("unwind", () => chain.unwindRoom(r, a)),
+          sweepSlot: (r, i) => labelled(`sweep${i}`, () => chain.sweepSlot(r, i)),
           expireRoom: (r) => labelled("expire", () => chain.expireRoom(r)),
         },
       };
@@ -364,4 +365,184 @@ it("sends nothing after another server took the room over", async () => {
   w.restart();
   await w.ticks(1);
   expect(w.w.effects).toHaveLength(before);
+});
+const down = async () => {
+  throw new Error("history offline");
+};
+it("expires an unjoined room while the network's history cannot be read", async () => {
+  const w = await world();
+  await w.enter(false);
+  w.deps.outcome = down;
+  w.deps.landed = down;
+  w.restart();
+  w.w.state.clock += 1801n;
+  await w.ticks(3);
+  expect(w.w.effects).toContain("expireRoom");
+  expect(await w.view()).toMatchObject({ stage: "refunded" });
+  expect(w.released).toEqual([id]);
+});
+it("never forgets a paid Entry whose room is on chain, whatever the history says", async () => {
+  const w = await world();
+  await w.enter(false);
+  w.deps.outcome = async () => "dead";
+  w.restart();
+  await w.ticks(2);
+  expect(w.records.unsettled()).toHaveLength(1);
+  expect(w.records.bound(id)).toBe(true);
+  expect(await w.view()).toMatchObject({ stage: "joining", entries: ["paid", "due"] });
+});
+it("shows the room's expiry, not a Leave that never landed", async () => {
+  const w = await world();
+  await w.enter(false);
+  w.records.issue(w.game.room, 0, "leave", "issued", 10);
+  w.records.sign(w.game.room, 0, "leave", { signature: "leave-0", wire: "wire-leave" });
+  await w.ticks(1);
+  expect(w.resent).toContain("wire-leave");
+  w.w.state.clock += 1801n;
+  await w.ticks(3);
+  expect((await w.view())?.receipts.map((r) => r.what)).toEqual(["open", "expire"]);
+});
+it("keeps a sent transaction until the network says it can no longer land", async () => {
+  const w = await world();
+  await w.enter();
+  w.deps.landed = async () => undefined;
+  w.restart();
+  await w.ticks(1);
+  w.w.state.clock += 600n;
+  await w.ticks(1);
+  expect(w.records.receipts(w.game.room).map((r) => r.what)).toContain("pay0");
+  w.deps.outcome = async (signature) => (signature.startsWith("pay0") ? "dead" : "unknown");
+  await w.ticks(1);
+  expect(w.records.receipts(w.game.room).map((r) => r.what)).not.toContain("pay0");
+});
+it("gives both Entries back, frees both Players, and still collects a Pack refund that comes hours later", async () => {
+  const w = await world();
+  await w.enter();
+  await w.ticks(2);
+  w.w.state.clock += 100_000n;
+  await w.ticks(4);
+  expect(await w.view()).toMatchObject({ stage: "refunded" });
+  expect(w.records.bound(id)).toBe(false);
+  expect(w.records.unsettled()).toHaveLength(1);
+  // Someone's stray transfer is swept too, and is not taken for the Pack's refund.
+  w.w.snapshot.balances[0] = 1_000_000n;
+  w.w.state.clock += 100n;
+  await w.ticks(2);
+  expect(w.w.effects).toContain("sweep0");
+  w.w.effects.length = 0;
+  w.w.snapshot.balances[0] = 25_000_000n;
+  w.w.state.clock += 3600n;
+  await w.ticks(2);
+  expect(w.w.effects).toContain("sweep0");
+  w.w.snapshot.balances[1] = 50_000_000n;
+  w.w.state.clock += 3600n;
+  await w.ticks(3);
+  expect(w.w.effects).toContain("sweep1");
+  expect(w.records.unsettled()).toEqual([]);
+});
+it("says once when a Pack's refund never comes", async () => {
+  const w = await world();
+  await w.enter();
+  await w.ticks(2);
+  w.w.state.clock += 100_000n;
+  await w.ticks(4);
+  w.w.state.clock += 4n * 86_400n;
+  await w.ticks(3);
+  expect(w.alerts.filter((a) => a === "room-pack-refund-missing")).toHaveLength(1);
+  expect(w.records.unsettled()).toEqual([]);
+});
+it("finishes a game whose paid-back Player signed the Card away", async () => {
+  const w = await world();
+  await w.enter();
+  await w.ticks(2);
+  w.w.assign(0);
+  await w.ticks(1);
+  w.w.refused.add("deliver1");
+  await w.ticks(2);
+  w.w.state.clock += 9000n;
+  await w.ticks(1);
+  expect(w.w.current().slots[1].state).toBe("Compensated");
+  w.w.current().slots[1].state = "GivenUp";
+  await w.ticks(3);
+  expect(await w.view()).toMatchObject({
+    stage: "finished",
+    packs: [{ state: "delivered" }, { state: "returned" }],
+  });
+  expect(finishOf(w.evidence())?.state).toBe("recovered");
+});
+it("asks again for an opening receipt that did not come, so the game still scores", async () => {
+  const w = await world();
+  await w.enter();
+  await w.ticks(2);
+  w.w.assign(0);
+  await w.ticks(1);
+  await w.records.store.exclusive(w.game.room, async () => {
+    for (const i of [0, 1] as const) {
+      const { receipt: _, ...rest } = await w.records.store.read(w.game.room, i);
+      await w.records.store.save(w.game.room, i, rest);
+    }
+  });
+  const { machine } = w.deps;
+  let offline = true;
+  w.deps.machine = async (g, a) => {
+    const m = await machine(g, a);
+    const openPack: typeof m.vault.openPack = async (memo) => {
+      if (offline) throw new Error("Vault offline");
+      const i = Number(memo.slice(3));
+      return { card: w.w.current().slots[i].card, signature: `open${i}`, cents: [2500, 6000][i] };
+    };
+    return { ...m, vault: { ...m.vault, openPack } };
+  };
+  w.restart();
+  await w.ticks(3);
+  expect(w.board.delta(id)?.state).toBe("pending");
+  offline = false;
+  w.w.state.clock += 20n;
+  await w.ticks(2);
+  expect(w.board.delta(id)?.state).toBe("scored");
+});
+it("keeps trying to score a finished game while the Leaderboard cannot be written", async () => {
+  const w = await world();
+  await w.enter();
+  w.signed[1] = 0;
+  await w.ticks(2);
+  w.w.assign(0);
+  await w.ticks(4);
+  const { record } = w.deps;
+  w.deps.record = () => {
+    throw new Error("database is locked");
+  };
+  w.signed[1] = undefined;
+  w.w.state.clock += 20n;
+  await w.ticks(2);
+  expect(w.records.unsettled()).toHaveLength(1);
+  w.deps.record = record;
+  w.w.state.clock += 20n;
+  await w.ticks(2);
+  expect(w.board.delta(id)?.state).toBe("scored");
+});
+it("finishes when a delivery is known to have landed but its time cannot be read", async () => {
+  const w = await world();
+  await w.enter();
+  w.deps.landed = async () => undefined;
+  w.deps.outcome = async () => "landed";
+  w.restart();
+  await w.ticks(2);
+  w.w.assign(0);
+  await w.ticks(3);
+  w.w.state.clock += 90n;
+  await w.ticks(2);
+  expect(await w.view()).toMatchObject({ stage: "finished" });
+});
+it("drops a dead Leave when somebody else expired the room", async () => {
+  const w = await world();
+  await w.enter(false);
+  w.records.issue(w.game.room, 0, "leave", "issued", 10);
+  w.records.sign(w.game.room, 0, "leave", { signature: "leave-0", wire: "wire-leave" });
+  w.w.state.clock += 1801n;
+  await w.w.deps.chain.expireRoom(w.game.room);
+  w.deps.outcome = async () => "dead";
+  await w.ticks(3);
+  expect((await w.view())?.receipts.map((r) => r.what)).toEqual(["open"]);
+  expect(w.released).toEqual([id]);
 });

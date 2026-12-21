@@ -139,6 +139,7 @@ async function world() {
     chain.set(game.room, { state, joinCutoff: BigInt(now() / 1000 + 1800) } as RoomView);
   }
   return {
+    deps,
     state,
     records,
     matching,
@@ -284,4 +285,40 @@ it("gives the first Player their Entry back on request while they wait alone", a
   w.onChain("Locked");
   expect(await w.entries.issue(w.id, w.ana.address, true)).toEqual({ error: "EntryClosed" });
   expect(await w.entries.issue(w.id, w.ben.address)).toEqual({ error: "EntryClosed" });
+});
+it("takes no Entry for a room whose other Seat was left while it was being signed", async () => {
+  const w = await seated();
+  const issued = await w.entries.issue(w.id, w.ana.address);
+  if ("error" in issued) throw new Error(issued.error);
+  const signed = await w.sign(w.ana, issued.transaction);
+  const { cosign } = w.deps;
+  w.deps.cosign = async (bytes) => {
+    const final = await cosign(bytes);
+    await w.leave(w.ben, wif);
+    return final;
+  };
+  expect(await w.entries.submit(w.id, w.ana.address, signed)).toEqual({ error: "SeatChanged" });
+  expect(w.sent).toEqual([]);
+  expect(w.records.started(w.id)).toBe(false);
+});
+it("never saves an Entry for an attempt that was replaced", async () => {
+  const w = await seated();
+  await w.entries.issue(w.id, w.ana.address);
+  const old = w.records.game(w.id);
+  if (!old) throw new Error("No game");
+  await w.records.begin(w.id, old);
+  expect(w.records.sign(old.room, 0, "open", { signature: "late", wire: "late" })).toBe(false);
+});
+it("saves the Entry before it holds the Seats, so another process cannot free one in between", async () => {
+  const w = await seated();
+  const issued = await w.entries.issue(w.id, w.ana.address);
+  if ("error" in issued) throw new Error(issued.error);
+  const { hold } = w.deps;
+  w.deps.hold = (...args) => {
+    expect(w.leave(w.ben, wif)).toEqual({ error: "RoomFunded" });
+    return hold(...args);
+  };
+  expect(await w.entries.submit(w.id, w.ana.address, await w.sign(w.ana, issued.transaction))).toHaveProperty(
+    "signature",
+  );
 });

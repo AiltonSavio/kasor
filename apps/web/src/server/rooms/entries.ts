@@ -81,6 +81,9 @@ export function createEntries(deps: EntryDeps) {
     const entry = records.entry(game.room, seat, kind);
     if (!entry?.signature) return false;
     if ((await deps.outcome(entry.signature, entry.lastValid)) !== "dead") return true;
+    // The room itself outweighs a history that no longer lists the transaction.
+    const view = await deps.view(game);
+    if (view && (kind === "open" || view.state !== "Open")) return true;
     records.dropEntry(game.room, seat, kind, entry.signature);
     return false;
   }
@@ -172,10 +175,14 @@ export function createEntries(deps: EntryDeps) {
           if (named(error) === "PackAnswerStale") return refused("EntryTooLate");
           throw error;
         }
-        if (!deps.hold(id, game.seats, deps.now() + HOLD_MS)) return refused("SeatChanged");
       }
       const final = await deps.cosign(bytes);
       if (!records.sign(game.room, seat, kind, final)) return refused("EntrySent");
+      // Saved first: from then on neither Seat can be left, so a Seat already gone is seen here, before anything is sent.
+      if (kind === "open" && !deps.hold(id, game.seats, deps.now() + HOLD_MS)) {
+        records.dropEntry(game.room, seat, kind, final.signature);
+        return refused("SeatChanged");
+      }
       // A lost answer is settled later from the chain, by this signature.
       await deps.send(final.wire).catch(() => {});
       return { signature: final.signature };

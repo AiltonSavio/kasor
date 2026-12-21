@@ -64,8 +64,10 @@ type RecordForSlot = {
   opening?: boolean;
   opened?: boolean;
   receipt?: Receipt;
-  /** The insured value the Vault signed while the room held the Card. */
+  /** The insured value the Vault signed for the wallet that got the Card. */
   checkedCents?: number;
+  /** The Vault paid the price of a Pack nobody got a Card from back into its Slot. */
+  refunded?: boolean;
 };
 type Recovery<T> = T | "absent" | "unknown";
 

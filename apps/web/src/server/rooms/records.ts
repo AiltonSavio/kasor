@@ -29,7 +29,8 @@ CREATE TABLE entries (
  PRIMARY KEY(room,seat,kind)
 );
 CREATE TABLE receipts (
- signature TEXT PRIMARY KEY, room TEXT NOT NULL, what TEXT NOT NULL, at INTEGER NOT NULL, landed INTEGER
+ signature TEXT PRIMARY KEY, room TEXT NOT NULL, what TEXT NOT NULL, at INTEGER NOT NULL,
+ last_valid INTEGER NOT NULL, landed INTEGER
 );
 CREATE INDEX room_receipts ON receipts(room,at);
 CREATE TABLE leases (room TEXT PRIMARY KEY, holder TEXT NOT NULL, until INTEGER NOT NULL);
@@ -50,9 +51,18 @@ export type Game = {
   attempt: number;
   terms: Terms;
   seats: Seat[];
+  /** Unix milliseconds. */
+  created: number;
   done: boolean;
 };
-export type RoomReceipt = { signature: string; what: string; at: number; landed?: number };
+export type RoomReceipt = {
+  signature: string;
+  what: string;
+  at: number;
+  /** The last block height it can land at. */
+  lastValid: number;
+  landed?: number;
+};
 export type SavedEntry = { issued: string; lastValid: number; signature?: string; signed?: string };
 /** The first on-chain id is the room's own; later ones come from it, so anyone can work them out. */
 const roomIdOf = (id: string, attempt: number) =>
@@ -170,6 +180,7 @@ export function openFundedRooms({ file, network, now, leaseMs = 60_000, waitMs =
         attempt: Number(row.attempt),
         terms: JSON.parse(String(row.terms)),
         seats: JSON.parse(String(row.seats)),
+        created: Number(row.created),
         done: !!row.done,
       }
     );
@@ -219,11 +230,12 @@ export function openFundedRooms({ file, network, now, leaseMs = 60_000, waitMs =
       ON CONFLICT(room,seat,kind) DO UPDATE SET issued=excluded.issued, last_valid=excluded.last_valid
       WHERE entries.signature IS NULL`).run(room, seat, kind, issued, lastValid);
   }
-  /** Saves the signed Entry before it is sent. False when another signed one is already there. */
+  /** Saves the signed Entry before it is sent. False when another is saved already, or the room began again. */
   function sign(room: Address, seat: SlotIndex, kind: EntryKind, final: { signature: string; wire: string }) {
     return (
       prepare(
-        `UPDATE entries SET signature=?, signed=? WHERE room=? AND seat=? AND kind=? AND signature IS NULL`,
+        `UPDATE entries SET signature=?, signed=? WHERE room=? AND seat=? AND kind=? AND signature IS NULL
+          AND EXISTS (SELECT 1 FROM funded WHERE funded.room=entries.room)`,
       ).run(final.signature, final.wire, room, seat, kind).changes === 1
     );
   }
@@ -260,21 +272,26 @@ export function openFundedRooms({ file, network, now, leaseMs = 60_000, waitMs =
   /** Whether the room's Seats are still bound to an Entry. */
   const bound = (id: string) => started(id) && !game(id)?.done;
   /** Keeps a transaction's name and signature before it is sent. */
-  function sending(room: Address, { signature, what }: { signature: string; what: string }) {
-    prepare("INSERT OR IGNORE INTO receipts(signature,room,what,at) VALUES(?,?,?,?)").run(
+  function sending(
+    room: Address,
+    { signature, what, lastValid }: Pick<RoomReceipt, "signature" | "what" | "lastValid">,
+  ) {
+    prepare("INSERT OR IGNORE INTO receipts(signature,room,what,at,last_valid) VALUES(?,?,?,?,?)").run(
       signature,
       room,
       what,
       now(),
+      lastValid,
     );
   }
   function receipts(room: Address): RoomReceipt[] {
-    return prepare("SELECT signature,what,at,landed FROM receipts WHERE room=? ORDER BY at,rowid")
+    return prepare("SELECT signature,what,at,last_valid,landed FROM receipts WHERE room=? ORDER BY at,rowid")
       .all(room)
       .map((r) => ({
         signature: String(r.signature),
         what: String(r.what),
         at: Number(r.at),
+        lastValid: Number(r.last_valid),
         ...(r.landed === null ? {} : { landed: Number(r.landed) }),
       }));
   }

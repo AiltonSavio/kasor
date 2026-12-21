@@ -553,6 +553,36 @@
       "waitFor": ".room-panel"
     },
     {
+      "name": "games-room-pay",
+      "path": "/dev/games/room-pay?pack=eionepiece_25",
+      "waitFor": ".room-panel"
+    },
+    {
+      "name": "games-room-pay-waiting",
+      "path": "/dev/games/room-pay-waiting?pack=eionepiece_25",
+      "waitFor": ".room-panel"
+    },
+    {
+      "name": "games-room-play-opening",
+      "path": "/dev/games/room-play-opening?pack=eionepiece_25",
+      "waitFor": ".room-panel"
+    },
+    {
+      "name": "games-room-play-finished",
+      "path": "/dev/games/room-play-finished?pack=eionepiece_25",
+      "waitFor": ".room-panel"
+    },
+    {
+      "name": "games-room-play-paid-back",
+      "path": "/dev/games/room-play-paid-back?pack=eionepiece_25",
+      "waitFor": ".room-panel"
+    },
+    {
+      "name": "games-room-play-refunded",
+      "path": "/dev/games/room-play-refunded?pack=eionepiece_25",
+      "waitFor": ".room-panel"
+    },
+    {
       "name": "games-room-expired",
       "path": "/dev/games/room-expired?pack=eionepiece_25",
       "waitFor": ".room-panel"
