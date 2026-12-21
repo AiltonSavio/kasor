@@ -1,0 +1,20 @@
+{
+  "note": "A Quote the Vault signed on devnet on 2026-12-21 for a Card insured at $40.18 with an 85% buyback share: 34.153 is signed as 34.15.",
+  "stated": 40.18,
+  "buybackBps": 8500,
+  "seller": "RghiLB3WWCoFfRZJwPLAvSQE1vD2zqhetAv24tDAidu",
+  "card": "57qeZPKU2KVqinKfpfRfxv7mC31rgrX92kW1uacsck8M",
+  "quote": {
+    "price": "34150000",
+    "expiresAt": 1797886744,
+    "quoteId": "80231",
+    "destinationOwner": "Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z",
+    "memo": "cc-6202dce9-a419-4c83-a0d7-fd18a8896bec:buyback",
+    "paymentMint": "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr",
+    "ed25519Instruction": {
+      "programId": "Ed25519SigVerify111111111111111111111111111",
+      "keys": [],
+      "data": "AQAwAP//EAD//3AAIAD//4akCFBHeIP62Wfd1yRpn2NSJu3WGlYaXwdBjxcDWn9/uOKv6aOIRizNFQhx1gWyLG8iA3hFsJ1XqwAmarSi57eO89BOYAHEEKHuf2knXE3P208O8cB5OT8uhrxAAoMiBLAJJbj+Fr/E+MCHrcJpJG7XtEcPIBZezTduH+pkXZju"
+    }
+  }
+}

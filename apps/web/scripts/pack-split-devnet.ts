@@ -249,7 +249,7 @@ const runner = createSplitRunner({
     deliveryTransaction: chain.deliveryTransaction,
     cardOf: chain.cardOf,
     cardAt: chain.cardAt,
-    quoteChecks: chain.quoteChecks,
+    quotePolicy: chain.quotePolicy,
   },
 });
 const { reachedDone, closed } = await waitForSplit(split, baseUrl ? undefined : runner.tick);
@@ -365,7 +365,7 @@ async function tokenRun() {
   };
   const balances = async () => ({ Ana: await balance(ana.address), Ben: await balance(ben.address) });
   const before = await balances();
-  /** The page's mint on the community board; the board counts a finalized handover a tick or two after the Split closes. */
+  /** The page's mint on the Leaderboard, which counts a finalized handover a tick or two after the Split closes. */
   const onBoard = async () => {
     const { rows } = await localJson<Week>("/api/games/board");
     return rows.find((r) => r.mint === mint) ?? { total: 0, games: 0 };
@@ -554,6 +554,6 @@ async function tokenRun() {
   assert.deepEqual(
     [board.addedGames, board.addedCents],
     [1, stored.score.scored.insuredValueCents],
-    "The board did not add this Split once. Set BOARD_DB_FILE on the server, and run no other game meanwhile",
+    "The Leaderboard did not add this Split once. Set BOARD_DB_FILE on the server, and run no other game meanwhile",
   );
 }

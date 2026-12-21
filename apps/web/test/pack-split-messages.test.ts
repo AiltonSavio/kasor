@@ -388,7 +388,7 @@ it("sends the same handover whether or not the Card has a Vault-verified value",
 
 it("reads the Quote signer's policy only from an account Collector Crypt's program owns", async () => {
   const { chain, accounts, rpc } = await runner();
-  const { ccProgram, policyData } = await chain.quoteChecks();
+  const { ccProgram, policyData } = await chain.quotePolicy();
   expect(policyData).toBeNull();
   const bytes = new Uint8Array(1_932).fill(7);
   const read = rpc.getAccountInfo;
@@ -397,9 +397,9 @@ it("reads the Quote signer's policy only from an account Collector Crypt's progr
     accounts.has(at)
       ? read(at, options)
       : { send: async () => ({ value: { owner, data: [base64(bytes), "base64"] } }) }) as never);
-  expect((await chain.quoteChecks()).policyData).toEqual(bytes);
+  expect((await chain.quotePolicy()).policyData).toEqual(bytes);
   owner = KASOR_PROGRAM_ADDRESS;
-  expect((await chain.quoteChecks()).policyData).toBeNull();
+  expect((await chain.quotePolicy()).policyData).toBeNull();
 });
 
 it("dates a handover by its finalized block time, and not before it is final or when it failed", async () => {

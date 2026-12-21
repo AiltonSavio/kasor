@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { address } from "@solana/kit";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import longPacks from "../../../programs/kasor_rooms/tests/fixtures/pack-messages.json";
 import policy from "../../service/test/fixtures/policy-devnet.json";
 import { buyTriesFile, splitHandovers } from "../src/server/packSplit/records";
@@ -120,7 +120,7 @@ function harness(splits: SplitView[], cc: Partial<SplitRunnerDeps["cc"]> = {}) {
       deliveryTransaction: async (signature) => (signature === DELIVERY ? delivery.transaction : null),
       cardOf: async () => HELD,
       cardAt: async () => "split" as const,
-      quoteChecks: async () => ({
+      quotePolicy: async () => ({
         ccProgram: address(policy.owner),
         usdcMint: address(signedQuote.response.quote.paymentMint),
         policyData: new Uint8Array(Buffer.from(policy.data, "base64")),
@@ -1194,8 +1194,8 @@ describe("a Split's Vault-verified value", () => {
     other[72] ^= 1;
     for (const policyData of [other, null]) {
       const w = world(onPage());
-      const checks = await w.deps.chain.quoteChecks();
-      w.deps.chain.quoteChecks = async () => ({ ...checks, policyData });
+      const read = await w.deps.chain.quotePolicy();
+      w.deps.chain.quotePolicy = async () => ({ ...read, policyData });
       await w.run().tick();
       expect(w.score()).toEqual({ unscored: "value-unverified" });
     }
@@ -1233,5 +1233,35 @@ describe("a Split's Vault-verified value", () => {
     await w.run().tick();
     expect(w.asked).toHaveLength(1);
     expect(w.score()).toEqual({ scored: { ...SCORED.scored, handover: "landed" } });
+  });
+
+  it("keeps the value of a handover that never landed for the one that does, even with the Vault away", async () => {
+    const w = world(onPage());
+    const lands = w.deps.chain.confirm;
+    w.deps.chain.confirm = async (_, __, sending) => {
+      sending({ signature: "expired", lastValidBlockHeight: 100n });
+      throw new Error("blockhash expired");
+    };
+    await w.run().tick();
+    w.deps.chain.confirm = lands;
+    w.deps.cc.quote = async () => {
+      throw new Error("timeout");
+    };
+    await w.run().tick();
+    expect(w.score()).toEqual(SCORED);
+  });
+
+  it("hands the Card over after ten seconds when the Vault never answers", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const w = world(onPage());
+    w.deps.cc.quote = () => new Promise(() => {});
+    const tick = w.run().tick();
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(w.actions).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await tick;
+    expect(w.actions.map((a) => a[0])).toEqual(["confirm"]);
+    expect(w.score()).toEqual({ unscored: "value-unverified" });
   });
 });

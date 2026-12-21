@@ -37,11 +37,11 @@ three are set, and shows the pack page's Split switch only then:
   runner also stores the outcome of a signed handover whose split is already closed. A reimbursed split is stored too, once.
   A split opened from a token page is scored (`splitScore`) when the Card's insured value is Vault-verified: while the
   split still holds the Card, the runner asks Collector Crypt for its signed Quote, checks the signature against the
-  policy's quote signer (`vaultValue.ts`) and keeps it with the handover. The value `openPack` stated must give exactly the
-  signed price at the split's buyback share. A value that cannot be verified never holds the Card back: the split is
+  policy's quote signer (`vaultValue.ts`) and keeps it with the handover. The value `openPack` stated, at the split's buyback share
+  and rounded to the cent as the Vault does, must be the signed price. A value not verified within ten seconds never holds the Card back: the split is
   stored as `value-unverified` and alerted (`split-value-unverified`). Every other unscored split names why in `score`.
-- With `BOARD_DB_FILE` set on the same server, each scored split is put on the community board once
-  (`packSplit/board.ts`), dated by its handover's finalized block time. One the board refuses, such as a Card an earlier
+- With `BOARD_DB_FILE` set on the same server, each scored split is put on the Leaderboard once
+  (`packSplit/board.ts`), dated by its handover's finalized block time. One the Leaderboard refuses, such as a Card an earlier
   game already counted, is alerted as `split-not-on-board`.
 - `PACK_SPLIT_LOOKUP_TABLE`: the table of the shared payment accounts (made by `scripts/pack-split-devnet.ts`). A pNFT,
   Legacy NFT or compressed confirmation also needs the handover's shared accounts in it (ADRs 0011, 0012): append them with
@@ -67,7 +67,7 @@ refreshes the recorded readings (about ten minutes). `GET /api/split/mine?player
 For a local devnet run, set `BASE_URL` and run `pnpm exec tsx scripts/publish-split-page-devnet.ts` with `OWNER_KEY_FILE`, `MINT` and `PACKS`.
 Then run `pnpm pack-split-devnet` with `TOKEN`, `MACHINE`, `QUESTION=types`, `ANA_KEY_FILE`, `BEN_KEY_FILE`, the server’s `PACK_SPLIT_RECORDS_FILE` and devnet `RPC`.
 Set `DISABLED_TOKEN` to check a second mint’s refusal. The local server runs the lane, with its own `BOARD_DB_FILE`: the script
-ends by checking that the Split is scored and that the board added its insured value once.
+ends by checking that the Split is scored and that the Leaderboard added its insured value once.
 
 On mainnet both the route and the runner stay off. One runner per server key on a machine (a lock in
 `~/.local/state/kasor`). Checks on devnet with two funded throwaway keys:

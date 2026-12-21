@@ -289,7 +289,7 @@ export function splitChain(options: SplitChainOptions): SplitChain {
       return Number(tx.blockTime) * 1000;
     },
 
-    async quoteChecks() {
+    async quotePolicy() {
       const { ccProgram, ccPolicy, usdcMint } = await configNow();
       const policy = await accountOf(ccPolicy);
       return {

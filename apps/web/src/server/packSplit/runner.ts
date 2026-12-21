@@ -2,13 +2,14 @@ import type { Attempt, AttemptOutcome, SplitCard } from "@kasor/sdk";
 import { getCompiledTransactionMessageDecoder, getTransactionDecoder } from "@solana/kit";
 import { CcError, type CustodyQuote, parseCustodyQuote } from "@/lib/cc";
 import type { SplitContext } from "@/lib/tokenPack/community";
+import { within } from "@/lib/within";
 import { checkDelivery } from "../purchases/delivery";
 import type { CcAnswer, PurchaseDeps } from "../purchases/service";
 import { readOpenAnswer } from "../purchases/service";
 import { factsOf, populationOf, quotedAnswer, readable } from "./answers";
 import { ATTESTED_ANSWER, type QuestionId } from "./pricing";
 import { answerOf, decidableFrom, stockQuestion } from "./questions";
-import { type QuoteChecks, type VaultValue, vaultValue } from "./vaultValue";
+import { type QuotePolicy, type VaultValue, vaultValue } from "./vaultValue";
 
 export type SplitStateName = "Open" | "Full" | "Paid" | "Done" | "Refunding" | "Reimbursed" | "Cancelled";
 
@@ -91,7 +92,7 @@ export type SplitRunnerDeps = {
     /** The pulled Card and the instruction that moves it; undefined for one no split instruction moves. */
     cardOf(card: string): Promise<SplitCard | undefined>;
     cardAt(split: SplitView, card: SplitCard): Promise<"split" | "treasury" | "unknown">;
-    quoteChecks(): Promise<QuoteChecks>;
+    quotePolicy(): Promise<QuotePolicy>;
   };
 };
 
@@ -107,6 +108,8 @@ export const orderOf = (memo: string) => memo.slice(0, -OPEN.length);
 
 export const BUY_TRIES = 3;
 export const BUY_RETRY_MS = 60_000;
+/** The longest a handover waits for the Card's signed value. */
+const VALUE_WAIT_MS = 10_000;
 export const LATE_CARD_SECS = 7 * 86_400;
 
 export function createSplitRunner(deps: SplitRunnerDeps) {
@@ -217,27 +220,32 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
 
   /**
    * The Card's Vault-verified value, read while the split still holds the Card: the Vault signs a Quote for its holder.
-   * Only a split opened from a token page is scored. The winner's Card never waits for a score: without a value the
-   * handover goes ahead and the split stays unscored.
+   * Only a split opened from a token page is scored. Scoring never keeps the winner from the Card: without a value in ten
+   * seconds the handover goes ahead and the split stays unscored. A handover signed again keeps the value read before.
    */
-  async function verifiedValue(
-    split: SplitView,
-    card: string,
-    stated: number | undefined,
-    quote?: CustodyQuote,
-  ) {
+  async function verifiedValue(split: SplitView, confirmation: Confirmation, stated: number | undefined) {
+    const card = confirmation.card.address;
     if (!split.context?.mint) return {};
-    let refused: string;
-    try {
-      const value = await vaultValue({
-        quote: quote ?? (await signedQuote(split, card)),
+    const signed = handovers
+      .all()
+      .find(
+        (h) =>
+          h.view.address === split.address && h.confirmation.card.address === card && h.confirmation.value,
+      );
+    if (signed) return { value: signed.confirmation.value };
+    const read = async () =>
+      vaultValue({
+        quote: confirmation.quote ?? (await signedQuote(split, card)),
         split: split.address,
         card,
         stated,
         buybackBps: split.buybackBps,
-        checks: await chain.quoteChecks(),
+        policy: await chain.quotePolicy(),
         now: Math.floor(deps.now() / 1000),
       });
+    let refused: string;
+    try {
+      const value = await within(VALUE_WAIT_MS, read(), "the Vault's signed value took too long");
       if (!("refused" in value)) return { value };
       refused = value.refused;
     } catch (error) {
@@ -247,7 +255,9 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
     return {};
   }
 
-  async function handOver(split: SplitView, confirmation: Confirmation) {
+  /** `stated`: the Card's insured value in dollars as the pull's answer gave it. */
+  async function handOver(split: SplitView, decided: Confirmation, stated: number | undefined) {
+    const confirmation = { ...decided, ...(await verifiedValue(split, decided, stated)) };
     const handover = await chain.confirm(split, confirmation, (attempt) =>
       handovers.put({ ...attempt, view: split, confirmation }),
     );
@@ -317,6 +327,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
     const held = await movable(split, address);
     if (!held) return;
     const delivery = { card: held, deliverySignature, rarity: card.rarity };
+    const confirmed = (confirmation: Confirmation) => handOver(split, confirmation, card.insuredValue);
     const stocked = stockQuestion(split.question);
     if (stocked) {
       if (stocked.answers.kind === "cut" && !split.cuts) {
@@ -337,10 +348,9 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
         population = populationOf(reply.body);
       }
       const answer = answerOf(stocked, card.facts, population, split.cuts);
-      await handOver(split, {
+      await confirmed({
         answer,
         ...delivery,
-        ...(await verifiedValue(split, address, card.insuredValue)),
         ...(stocked.fact === "population" ? { evidence: { population } } : {}),
       });
       return;
@@ -351,11 +361,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
         return;
       }
       const answer = ATTESTED_ANSWER[split.question](card.facts);
-      await handOver(split, {
-        answer,
-        ...delivery,
-        ...(await verifiedValue(split, address, card.insuredValue)),
-      });
+      await confirmed({ answer, ...delivery });
       return;
     }
     const reply = await cc.quote(split.address, address);
@@ -368,12 +374,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
       return;
     }
     const answer = quotedAnswer(BigInt(quote.price), split.buybackBps, split.bounds);
-    await handOver(split, {
-      answer,
-      ...delivery,
-      quote,
-      ...(await verifiedValue(split, address, card.insuredValue, quote)),
-    });
+    await confirmed({ answer, ...delivery, quote });
   }
 
   async function step(split: SplitView, now: number) {

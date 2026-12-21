@@ -193,7 +193,7 @@ it("skips a malformed stored row without losing its neighbors", () => {
   }
 });
 
-it("counts one Split once for the winning Seat's mint, across replays and a restart", () => {
+it("counts one Split once for its page's mint, across replays and a restart", () => {
   const s = open();
   s.record(split());
   s.record(split());
@@ -218,8 +218,8 @@ it("counts no Card twice, whether a Split or a room brings it", () => {
   const other = room("b");
   other.pulls[0].card = split().pulls[0].card;
   try {
-    expect(() => s.record(other)).toThrow();
-    expect(() => s.record({ ...split("c"), pulls: split().pulls })).toThrow();
+    expect(() => s.record(other)).toThrow(/UNIQUE.*board_pulls/);
+    expect(() => s.record({ ...split("c"), pulls: split().pulls })).toThrow(/UNIQUE.*board_pulls/);
     expect(s.week().rows.map((r) => r.total)).toEqual([3500]);
   } finally {
     s.close();

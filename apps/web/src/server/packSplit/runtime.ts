@@ -208,14 +208,14 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
     });
     if (env.KASOR_MODE !== "held") {
       every(running, "pack-split", TICK_MS, runner.tick, alert);
-      const count = splitsOnBoard({
+      const putOnBoard = splitsOnBoard({
         network: NETWORK,
         outcomes,
         board: boardStore,
         landedAt: chain.landedAt,
         alert,
       });
-      every(running, "pack-split-board", TICK_MS, count, alert);
+      every(running, "pack-split-board", TICK_MS, putOnBoard, alert);
     }
   } catch (error) {
     for (const timer of running.timers) clearInterval(timer);

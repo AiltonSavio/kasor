@@ -35,7 +35,7 @@ afterEach(() => {
   board.close();
   rmSync(dir, { recursive: true });
 });
-function sweep(rows: SplitSummary[], landed: Record<string, number>) {
+function sweep(rows: SplitSummary[], landed: Record<string, number | Error>) {
   const asked: string[] = [];
   const alerts: unknown[][] = [];
   const tick = splitsOnBoard({
@@ -44,14 +44,16 @@ function sweep(rows: SplitSummary[], landed: Record<string, number>) {
     board: () => board,
     landedAt: async (signature) => {
       asked.push(signature);
-      return landed[signature];
+      const at = landed[signature];
+      if (at instanceof Error) throw at;
+      return at;
     },
     alert: (...said) => alerts.push(said),
   });
   return { tick, asked, alerts };
 }
 
-it("counts a scored Split once for the winning Seat's mint, dated by its handover, across ticks and restarts", async () => {
+it("counts a scored Split once for its page's mint, dated by its handover, across ticks and restarts", async () => {
   const rows = [finished("split-1", scored())];
   const first = sweep(rows, { "handover-1": monday - 1_000 });
   await first.tick();
@@ -96,4 +98,29 @@ it("says once that a Split cannot be counted, and still counts the next one", as
   await s.tick();
   expect(s.alerts).toEqual([["split-not-on-board", expect.objectContaining({ split: "split-2" })]]);
   expect(board.week().rows).toMatchObject([{ total: 7_000, games: 2 }]);
+});
+
+it("tries again after a chain read or a write that failed, says each once, and holds up no other Split", async () => {
+  const landed: Record<string, number | Error> = { "handover-1": new Error("429"), "handover-2": monday };
+  const s = sweep(
+    [
+      finished("split-1", scored()),
+      finished("split-2", scored({ order: "cc-order-2", handover: "handover-2" }), wif),
+    ],
+    landed,
+  );
+  await s.tick();
+  await s.tick();
+  expect(s.alerts).toEqual([["split-not-on-board", { split: "split-1", error: "Error: 429" }]]);
+  expect(board.week().rows).toMatchObject([{ games: 1 }]);
+  landed["handover-1"] = monday;
+  const record = board.record;
+  board.record = () => {
+    throw new Error("disk I/O error");
+  };
+  await s.tick();
+  board.record = record;
+  await s.tick();
+  expect(s.alerts).toHaveLength(2);
+  expect(board.week().rows).toMatchObject([{ games: 2, total: 7_000 }]);
 });
