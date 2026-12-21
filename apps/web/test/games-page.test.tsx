@@ -340,7 +340,6 @@ it("composes each Game from the token Packs and the selected Pack’s first pull
     expect(battle.textContent).toContain("Not open yet");
     expect(room.textContent).toContain("Entry 37.50 test USDC");
     expect(split.textContent).toContain("From 12.50 test USDC");
-    expect(split.textContent).toContain("Pack Split doesn’t count toward the community board yet.");
     expect(battle.textContent).toContain("Entry 25.00 test USDC");
     expect(reads.filter((url) => url.startsWith("/api/packs/"))).toEqual([
       "/api/packs/eionepiece_25?view=pulls",

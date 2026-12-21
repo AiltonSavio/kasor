@@ -147,7 +147,6 @@ function GamesScreen({ mint, fixture }: Props) {
                     </strong>
                   )}
                   <p>{game.rules}</p>
-                  {game.kind === "split" && <p>Pack Split doesn’t count toward the community board yet.</p>}
                   {game.kind === "room" && game.entry !== undefined && <p>{game.downside}</p>}
                   {game.state === "available" && game.href ? (
                     <Button size="compact" variant="primary" sweep href={game.href}>
