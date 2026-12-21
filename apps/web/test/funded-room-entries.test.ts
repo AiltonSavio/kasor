@@ -4,22 +4,28 @@ import { join } from "node:path";
 import { findRoomAddress } from "@kasor/sdk";
 import {
   type Address,
+  address,
+  appendTransactionMessageInstruction,
   blockhash,
   compileTransaction,
   createTransactionMessage,
+  decompileTransactionMessage,
   generateKeyPairSigner,
   getAddressDecoder,
   getBase64EncodedWireTransaction,
+  getCompiledTransactionMessageDecoder,
   getSignatureFromTransaction,
   getTransactionDecoder,
   getTransactionEncoder,
+  type Instruction,
   type KeyPairSigner,
   partiallySignTransaction,
   pipe,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
-import { afterEach, expect, it } from "vitest";
+import { getSetComputeUnitPriceInstruction } from "@solana-program/compute-budget";
+import { afterEach, expect, it, vi } from "vitest";
 import type { Pack } from "@/lib/packs";
 import { createEntries, type EntryDeps } from "@/server/rooms/entries";
 import { openMatching } from "@/server/rooms/matching";
@@ -66,6 +72,7 @@ async function world() {
   const sent: string[] = [];
   const outcomes = new Map<string, "landed" | "dead">();
   const deps: EntryDeps = {
+    network: "devnet",
     now,
     records,
     room: (id) => matching.read(id).room,
@@ -191,6 +198,45 @@ it("sends nothing the server did not write or the Player did not sign", async ()
   expect(await w.entries.submit(w.id, w.ana.address, forged)).toEqual({ error: "EntryChanged" });
   expect(await w.entries.submit(w.id, w.ana.address, "AAAA")).toEqual({ error: "EntryChanged" });
   expect(w.sent).toEqual([]);
+});
+/** What a phone wallet hands back: the transaction with an instruction of its own. */
+function withAdded(transaction: string, added: Instruction) {
+  const { messageBytes } = getTransactionDecoder().decode(Buffer.from(transaction, "base64"));
+  const message = decompileTransactionMessage(getCompiledTransactionMessageDecoder().decode(messageBytes));
+  return getBase64EncodedWireTransaction(
+    compileTransaction(
+      appendTransactionMessageInstruction(added, message) as Parameters<typeof compileTransaction>[0],
+    ),
+  );
+}
+it("takes an Entry whose wallet set its own network fee, once", async () => {
+  const w = await seated();
+  await w.pay(w.ana);
+  w.onChain("Open");
+  const issued = await w.entries.issue(w.id, w.ben.address);
+  if ("error" in issued) throw named(issued.error);
+  const fee = getSetComputeUnitPriceInstruction({ microLamports: 50_000n });
+  const signed = await w.sign(w.ben, withAdded(issued.transaction, fee));
+  const paid = await w.entries.submit(w.id, w.ben.address, signed);
+  expect(paid).toHaveProperty("signature");
+  expect(w.sent.at(-1)).toBe(signed);
+  expect(await w.entries.submit(w.id, w.ben.address, await w.sign(w.ben, issued.transaction))).toEqual(paid);
+  expect(w.sent).toHaveLength(2);
+});
+it("refuses an Entry with any other instruction added, and logs why", async () => {
+  const w = await seated();
+  const memo = {
+    programAddress: address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"),
+    data: new TextEncoder().encode("extra"),
+  };
+  const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+  closing.push(() => log.mockRestore());
+  const issued = await w.entries.issue(w.id, w.ana.address);
+  if ("error" in issued) throw named(issued.error);
+  const signed = await w.sign(w.ana, withAdded(issued.transaction, memo));
+  expect(await w.entries.submit(w.id, w.ana.address, signed)).toEqual({ error: "EntryChanged" });
+  expect(w.sent).toEqual([]);
+  expect(log.mock.calls.flat().join(" ")).toContain("an added instruction is not a wallet guard's");
 });
 it("keeps a signed Entry whose answer was lost, and never takes a second one while it may still land", async () => {
   const w = await seated();
