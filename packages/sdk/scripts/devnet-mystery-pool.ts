@@ -1,7 +1,8 @@
 // Creates the Mystery pool on devnet and tops it up with test USDC from the devnet faucet.
 //   pnpm --filter @kasor/sdk devnet-mystery-pool                                reads the pool; sends nothing
-//   ADMIN_KEY=<upgrade authority key file> SERVER=<address> TREASURY=<address> [TARGET_USDC=300] CONFIRM=send \
+//   ADMIN_KEY=<upgrade authority key file> SERVER=<address> TREASURY=<address> [TARGET_USDC=750] CONFIRM=send \
 //     pnpm --filter @kasor/sdk devnet-mystery-pool
+// LARGEST_USDC=<price> changes an existing pool's largest Pack price; a new pool starts at 500.
 import { AccountRole, address, fetchEncodedAccount, type Instruction } from "@solana/kit";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
@@ -15,14 +16,15 @@ import {
   findProgramDataAddress,
   getFundMysteryPoolInstruction,
   getInitMysteryPoolInstruction,
+  getSetMysteryPoolInstruction,
   KASOR_ROOMS_PROGRAM_ADDRESS,
 } from "../src";
 import { COLLECTION, LANE_TREASURY, rpc, send, signerFrom, USDC_MINT } from "./devnet";
 
 const FAUCET = address("4sN8PnN2ki2W4TFXAfzR645FWs8nimmsYeNtxM8RBK6A");
 const VAULT_SIGNER = address("A4ahkivAG4NoZAE8Sy4qv8nn2DU9yoXRQcttuCeGtTJv");
-const LARGEST_PRICE = 50_000_000n;
 const UNIT = 1_000_000n;
+const LARGEST_PRICE = BigInt(process.env.LARGEST_USDC ?? "500") * UNIT;
 const json = (value: unknown) => JSON.stringify(value, (_, v) => (typeof v === "bigint" ? v.toString() : v));
 const link = (signature: string) => `https://explorer.solana.com/tx/${signature}?cluster=devnet`;
 
@@ -71,7 +73,19 @@ if (!state) {
   console.log(`created: ${link(created.signature)}`);
 }
 
-const target = BigInt(process.env.TARGET_USDC ?? "300") * UNIT;
+if (state && process.env.LARGEST_USDC && state.settings.largestPrice !== LARGEST_PRICE) {
+  const changed = await send(admin, [
+    getSetMysteryPoolInstruction({
+      admin,
+      pool,
+      settings: { ...state.settings, largestPrice: LARGEST_PRICE },
+      newAdmin: state.admin,
+    }),
+  ]);
+  console.log(`largest price ${Number(LARGEST_PRICE) / 1e6}: ${link(changed.signature)}`);
+}
+
+const target = BigInt(process.env.TARGET_USDC ?? "750") * UNIT;
 const held = await balanceOf(poolUsdc);
 if (held < target) {
   const [adminUsdc] = await findAssociatedTokenPda({

@@ -59,6 +59,36 @@ fn both_cards_delivered_leaves_each_player_their_card_and_the_pool_whole_for_eit
 }
 
 #[test]
+fn a_250_and_500_room_reserves_750_and_ends_like_any_other_pair() {
+    const TOP: [u64; 2] = [250 * USDC, 500 * USDC];
+    let mut world = World::priced(750 * USDC, TOP);
+    world.assigned("friends", EVEN);
+    let (ana, ben) = (world.ana.pubkey(), world.ben.pubkey());
+    assert_eq!(world.room("friends").entry, 375 * USDC);
+    assert_eq!(world.pool().reserved, 750 * USDC);
+    assert_eq!(world.ledger(), (0, 0, 0, 75_000));
+    assert_eq!(world.balance(&vault_address("friends")), 750 * USDC);
+
+    let card = world.card_owned_by(&slot_address("friends", 0));
+    world.deliver("friends", 0, &card).expect("deliver");
+    assert_eq!(world.card_owner(&card), ana);
+    world.at(NOW + SLOT_LIMIT_SECS + 1);
+    world.compensate("friends", 1).expect("compensate");
+    world.pay_owed("friends", 1).expect("pay_owed");
+
+    assert_eq!(world.usdc(&ben), 500 * USDC);
+    assert_eq!(world.ledger(), (0, 50_000, 25_000, 75_000));
+    world.settled("friends");
+}
+
+#[test]
+fn a_pool_one_unit_short_of_the_two_prices_refuses_the_second_entry() {
+    let mut world = World::priced(750 * USDC - 1, [250 * USDC, 500 * USDC]);
+    world.open("friends").expect("open");
+    refused(world.join("friends"), "PoolCannotBackRoom");
+}
+
+#[test]
 fn the_assignee_can_deliver_their_own_card_and_nobody_else_can() {
     let mut world = World::new(300 * USDC);
     world.assigned("friends", EVEN);
