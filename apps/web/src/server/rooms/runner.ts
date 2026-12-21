@@ -130,15 +130,33 @@ export function createRoomRunner(
     await store.save(room, i, { pack, order, requestedAt });
     return requestedAt;
   }
-  async function create(offer: Offer) {
+  async function requestPacks(room: Address, offer: Offer) {
+    let oldest: bigint | undefined;
+    for (const i of indices) {
+      const at = await prepare(room, i, offer.packs[i]);
+      if (at === undefined) fail("PackAnswerStale");
+      if (oldest === undefined || at < oldest) oldest = at;
+    }
+    if (oldest === undefined) fail("PackAnswerStale");
+    const until = oldest + PACK_ANSWER_FRESH_SECS;
+    if (now() > until) fail("PackAnswerStale");
+    return until;
+  }
+  function checkOpen() {
     if (!(options.open ?? FUNDED_ROOMS_OPEN)) fail("FundedRoomsClosed");
+  }
+  /** Asks the Vault for both Packs, once, and answers until when the first Entry may still open the room with them. */
+  async function reserve(offer: Offer) {
+    checkOpen();
+    const room = await findRoomAddress(offer.roomId);
+    return store.exclusive(room, () => requestPacks(room, offer));
+  }
+  async function create(offer: Offer) {
+    checkOpen();
     const room = await findRoomAddress(offer.roomId);
     return store.exclusive(room, async () => {
       if ((await chain.read(room)).room) return;
-      const times = [];
-      for (const i of indices) times.push(await prepare(room, i, offer.packs[i]));
-      const clock = now();
-      if (times.some((t) => t === undefined || clock - t > PACK_ANSWER_FRESH_SECS)) fail("PackAnswerStale");
+      await requestPacks(room, offer);
       await chain.openRoom(offer);
     });
   }
@@ -289,5 +307,5 @@ export function createRoomRunner(
       for (const result of results) if (result.status === "rejected") throw result.reason;
     });
   }
-  return { create, step };
+  return { create, reserve, step };
 }
