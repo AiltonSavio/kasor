@@ -55,7 +55,13 @@ const KEPT: Record<string, string> = {
   "src/server/rooms/gate.ts":
     "funded Mystery Pack Rooms are closed until the pilot gates pass; the room route reads it when they open",
   "src/server/rooms/runner.ts":
-    "funded Mystery Pack Rooms are closed until the pilot gates pass; its Vault and chain adapters are not written yet",
+    "funded Mystery Pack Rooms are closed until the pilot gates pass; used by scripts/room-devnet.ts",
+  "src/server/rooms/chain.ts":
+    "funded Mystery Pack Rooms are closed until the pilot gates pass; used by scripts/room-devnet.ts",
+  "src/server/rooms/store.ts":
+    "funded Mystery Pack Rooms are closed until the pilot gates pass; used by scripts/room-devnet.ts",
+  "src/server/rooms/vault.ts":
+    "funded Mystery Pack Rooms are closed until the pilot gates pass; used by scripts/room-devnet.ts",
 };
 
 const extensions = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];

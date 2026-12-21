@@ -1,0 +1,405 @@
+import { setTimeout as pause } from "node:timers/promises";
+import * as sdk from "@kasor/sdk";
+import {
+  type Address,
+  address,
+  blockhash,
+  getAddressDecoder,
+  getBase64EncodedWireTransaction,
+  getSignatureFromTransaction,
+  type Instruction,
+  type ReadonlyUint8Array,
+  type TransactionSigner,
+} from "@solana/kit";
+import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budget";
+import { checkDelivery, compressedCardOf } from "../purchases/delivery";
+import type { Receipt, RoomRunnerDeps, Snapshot } from "./runner";
+
+export type RoomRpc = (method: string, params: unknown[] | Record<string, unknown>) => Promise<unknown>;
+type Chain = RoomRunnerDeps["chain"];
+type Index = sdk.SlotIndex;
+type Card = Parameters<Chain["deliver"]>[2];
+type Account = { lamports: number; owner: Address; data: [string, string] };
+const finalized = { commitment: "finalized" };
+const config = { ...finalized, encoding: "base64" };
+const parsed = { ...finalized, encoding: "jsonParsed", maxSupportedTransactionVersion: 0 };
+const bytes = (acc: Account) => Buffer.from(acc.data[0], "base64");
+function failure(message: string, logs: string[] = []) {
+  const name = [...logs.join("\n").matchAll(/Error Code: (\w+)\./g)].at(-1)?.[1];
+  return Object.assign(new Error(`${message} ${logs.slice(-6).join(" ")}`), {
+    name: name ?? "RoomTransactionFailed",
+  });
+}
+export function roomRpc(url: string, fetchFn: typeof fetch = fetch, timeout = 20000): RoomRpc {
+  return async (method, params) => {
+    const res = await fetchFn(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      signal: AbortSignal.timeout(timeout),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
+    if (!res.ok) throw Error(`RPC ${method} returned ${res.status}`);
+    const json = await res.json();
+    if (json.error) throw failure(json.error.message, json.error.data?.logs ?? []);
+    if (!("result" in json)) throw Error("Missing RPC result");
+    return json.result;
+  };
+}
+
+export type Attempt = { signature: string; lastValidBlockHeight: number; accounts: string[] };
+type SentHook = (attempt: Attempt) => void;
+export async function sendRoomTransaction(
+  rpc: RoomRpc,
+  payer: TransactionSigner,
+  instructions: Instruction[],
+  onAttempt?: SentHook,
+) {
+  const { value } = (await rpc("getLatestBlockhash", [{ commitment: "confirmed" }])) as {
+    value: { blockhash: string; lastValidBlockHeight: number };
+  };
+  const tx = await sdk.buildSignedTransaction({
+    feePayer: payer,
+    instructions,
+    blockhash: {
+      blockhash: blockhash(value.blockhash),
+      lastValidBlockHeight: BigInt(value.lastValidBlockHeight),
+    },
+  });
+  const signature = getSignatureFromTransaction(tx);
+  const accounts = [
+    payer.address,
+    ...instructions.flatMap((ix) => [ix.programAddress, ...(ix.accounts ?? []).map((a) => a.address)]),
+  ];
+  onAttempt?.({
+    signature,
+    lastValidBlockHeight: value.lastValidBlockHeight,
+    accounts: [...new Set(accounts)],
+  });
+  await rpc("sendTransaction", [
+    getBase64EncodedWireTransaction(tx),
+    { encoding: "base64", preflightCommitment: "confirmed", maxRetries: 5 },
+  ]);
+  const end = Date.now() + 90000;
+  do {
+    const landed = (await rpc("getTransaction", [signature, parsed])) as {
+      meta?: { err: unknown; logMessages: string[] | null };
+    } | null;
+    if (landed?.meta) {
+      if (landed.meta.err !== null) throw failure(`Failed ${signature}`, landed.meta.logMessages ?? []);
+      return signature;
+    }
+    await pause(1500);
+  } while (Date.now() < end);
+  throw Error(`Finalization unknown for ${signature}`);
+}
+export async function roomAddresses(roomId: ReadonlyUint8Array, usdcMint: Address) {
+  const room = await sdk.findRoomAddress(roomId);
+  const firstSlot = await sdk.findSlotAddress(room, 0),
+    secondSlot = await sdk.findSlotAddress(room, 1);
+  return {
+    room,
+    usdcMint,
+    firstSlot,
+    secondSlot,
+    firstSlotUsdc: await sdk.findSlotUsdcAddress(firstSlot, usdcMint),
+    secondSlotUsdc: await sdk.findSlotUsdcAddress(secondSlot, usdcMint),
+    vault: await sdk.findRoomVaultAddress(room),
+    allocation: await sdk.findFundedAllocationAddress(roomId),
+    pool: await sdk.findMysteryPoolAddress(),
+    poolUsdc: await sdk.findMysteryPoolUsdcAddress(),
+  };
+}
+export function tokenBalance(acc: Account | null, mint: Address) {
+  if (acc === null) return 0n;
+  const data = bytes(acc);
+  if (
+    acc.owner !== sdk.TOKEN_PROGRAM_ADDRESS ||
+    data.length < 72 ||
+    getAddressDecoder().decode(data) !== mint
+  )
+    throw Error("Wrong token account");
+  return data.readBigUInt64LE(64);
+}
+export async function roomAccounts(rpc: RoomRpc, keys: Address[]) {
+  const { value } = (await rpc("getMultipleAccounts", [keys, config])) as { value: (Account | null)[] };
+  if (value.length !== keys.length) throw Error("Incomplete snapshot");
+  return value;
+}
+function programBytes(acc: Account) {
+  if (acc.owner !== sdk.KASOR_ROOMS_PROGRAM_ADDRESS) throw Error("Wrong room program");
+  return bytes(acc);
+}
+export async function readPool(rpc: RoomRpc) {
+  const [pool] = await roomAccounts(rpc, [await sdk.findMysteryPoolAddress()]);
+  if (!pool) throw Error("Missing Mystery pool");
+  return sdk.decodeMysteryPool(programBytes(pool));
+}
+type HistoryRow = { signature: string; memo: string | null; err: unknown };
+type Options = {
+  rpc: RoomRpc;
+  roomId: ReadonlyUint8Array;
+  usdcMint: Address;
+  server: TransactionSigner;
+  seatSigner: (player: Address) => TransactionSigner;
+  onAttempt?: SentHook;
+  onSnapshot?: (snapshot: Snapshot) => void;
+  onDelivery?: (receipt: Receipt) => void;
+  onHistory?: (slot: Address, history: HistoryRow[]) => void;
+  onLocation?: (card: Address, location: { standard: sdk.CardStandard; owner: Address }) => void;
+};
+export async function roomChain(options: Options): Promise<Chain> {
+  const { rpc, server, roomId, usdcMint } = options;
+  const at = await roomAddresses(roomId, usdcMint);
+  const { room, vault, allocation, firstSlot, secondSlot, firstSlotUsdc, secondSlotUsdc } = at;
+  const bound = (r: Address) => {
+    if (r !== room) throw Error("WrongRoom");
+    return at;
+  };
+  const slotAt = (index: Index) => ({
+    ...at,
+    index,
+    slot: index === 0 ? firstSlot : secondSlot,
+    slotUsdc: index === 0 ? firstSlotUsdc : secondSlotUsdc,
+  });
+  let latest: Snapshot | undefined;
+  const state = (r: Address) => {
+    bound(r);
+    if (!latest?.room) throw Error("Read room before sending");
+    return latest.room;
+  };
+  const send = (r: Address, ...instructions: Instruction[]) => {
+    bound(r);
+    return sendRoomTransaction(rpc, server, instructions, options.onAttempt);
+  };
+  const budget = getSetComputeUnitLimitInstruction({ units: 600000 });
+  const ata = (owner: Address) => sdk.findSlotUsdcAddress(owner, usdcMint);
+  async function player(seat: sdk.RoomSeat) {
+    const signer = options.seatSigner(seat.player);
+    if (signer.address !== seat.player) throw Error("Wrong Player");
+    return { player: signer, playerUsdc: await ata(seat.player), mint: seat.mint, server };
+  }
+  async function refund(r: Address, i: Index) {
+    const player = state(r).seats[i].player;
+    return { ...at, payer: server, player, playerUsdc: await ata(player), seat: i };
+  }
+  async function account(key: Address) {
+    return ((await rpc("getAccountInfo", [key, config])) as { value: Account | null }).value;
+  }
+  async function metadata(card: Address) {
+    const m = await account(await sdk.findPnftMetadataAddress(card));
+    if (m?.owner !== sdk.TOKEN_METADATA_PROGRAM_ADDRESS) throw Error("Missing Card metadata");
+    return bytes(m);
+  }
+  async function locate(card: Address) {
+    const a = await account(card);
+    if (!a || sdk.holdsNoAccount({ owner: a.owner, data: bytes(a) })) {
+      const asset = (await rpc("getAsset", { id: card })) as { ownership?: { owner?: string } };
+      if (sdk.isCompressedCard(card, asset) && asset.ownership?.owner)
+        return { standard: "compressed" as const, owner: address(asset.ownership.owner) };
+      return;
+    }
+    if (a.owner === sdk.MPL_CORE_PROGRAM_ADDRESS) {
+      const core = sdk.parseCoreAsset(bytes(a));
+      if (core) return { standard: "core" as const, owner: core.holder };
+      return;
+    }
+    if (a.owner !== sdk.TOKEN_PROGRAM_ADDRESS) return;
+    const found = sdk.splitCardOf(card, { owner: a.owner, metadata: await metadata(card) });
+    if (!found) return;
+    const { value } = (await rpc("getTokenLargestAccounts", [card, finalized])) as {
+      value: { address: string; amount: string }[];
+    };
+    const holder = value.find((t) => t.amount === "1");
+    if (!holder) return;
+    const token = await account(address(holder.address));
+    if (token && tokenBalance(token, card) === 1n)
+      return { standard: found.standard, owner: getAddressDecoder().decode(bytes(token), 32) };
+  }
+  async function delivery(slot: Address, memo: string, receipt?: Receipt) {
+    if (slot !== firstSlot && slot !== secondSlot) throw Error("Wrong Slot");
+    if (receipt) {
+      const transaction = await rpc("getTransaction", [receipt.signature, parsed]);
+      if (transaction) {
+        options.onDelivery?.(receipt);
+        return { card: receipt.card, transaction };
+      }
+      return;
+    }
+    // The Vault reply may have been lost. Recover only a finalized transfer with this Pack's send memo.
+    const history = (await rpc("getSignaturesForAddress", [
+      slot,
+      { ...finalized, limit: 100 },
+    ])) as HistoryRow[];
+    options.onHistory?.(slot, history);
+    for (const row of history) {
+      if (row.err || !row.memo?.includes(`${memo}:send:`)) continue;
+      const transaction = (await rpc("getTransaction", [row.signature, parsed])) as {
+        transaction?: {
+          message?: { instructions?: { accounts?: string[]; data?: string; programId: string }[] };
+        };
+        meta?: { postTokenBalances?: { mint: string; owner: string }[] };
+      };
+      const ix = transaction?.transaction?.message?.instructions?.[1];
+      if (!ix?.accounts) continue;
+      const id =
+        ix.programId === sdk.BUBBLEGUM_PROGRAM_ADDRESS
+          ? compressedCardOf(ix.accounts, ix.data)
+          : ix.programId === sdk.MPL_CORE_PROGRAM_ADDRESS
+            ? ix.accounts[0]
+            : transaction.meta?.postTokenBalances?.find((b) => b.owner === slot)?.mint;
+      if (
+        id &&
+        checkDelivery(transaction, {
+          memo,
+          card: id,
+          wallet: slot,
+          feePayer: state(room).parties.vaultSigner,
+        }).ok
+      ) {
+        const card = address(id);
+        options.onDelivery?.({ card, signature: row.signature });
+        return { card, transaction };
+      }
+    }
+  }
+  async function move(
+    r: Address,
+    index: Index,
+    { card, standard }: Card,
+    action: "deliver" | "hold" | "send" | "release",
+    recipient?: Address,
+  ) {
+    const view = state(r);
+    const result = latest?.allocation;
+    if (action !== "release" && result?.state !== "assigned") throw Error("NotAssigned");
+    const to =
+      action === "release"
+        ? view.parties.treasury
+        : view.seats[sdk.packOfSeat(result?.bit ?? 0, index)].player;
+    if (recipient && recipient !== to) throw Error("WrongRecipient");
+    const args = { ...slotAt(index), caller: server, card, recipient: to };
+    let ix: Instruction;
+    switch (standard) {
+      case "core": {
+        const a = await account(card);
+        const core = a?.owner === sdk.MPL_CORE_PROGRAM_ADDRESS && sdk.parseCoreAsset(bytes(a));
+        if (!core) throw Error("CardNotReadable");
+        const build = action === "release" ? sdk.getReleaseCoreInstruction : sdk.getDeliverCoreInstruction;
+        ix = build({ ...args, collection: core.collection });
+        break;
+      }
+      case "compressed": {
+        const leaf = await sdk.fetchCompressedCard({
+          card,
+          das: (method, params) => rpc(method, params),
+          treeShape: async (tree) => {
+            const a = await account(tree);
+            if (!a) throw Error("Missing tree");
+            return sdk.treeShapeOf(bytes(a));
+          },
+        });
+        if (!leaf) throw Error("DAS proof unavailable");
+        const build =
+          action === "release" ? sdk.getReleaseCompressedInstruction : sdk.getDeliverCompressedInstruction;
+        ix = await build({ ...args, card: leaf });
+        break;
+      }
+      case "pnft": {
+        const facts = sdk.decodePnftMetadata(await metadata(card));
+        if (facts?.mint !== card) throw Error("CardNotReadable");
+        const build = {
+          deliver: sdk.getDeliverPnftInstruction,
+          hold: sdk.getHoldPnftInstruction,
+          send: sdk.getSendPnftInstruction,
+          release: sdk.getReleasePnftInstruction,
+        }[action];
+        ix = await build({ ...args, ruleSet: facts.ruleSet });
+        break;
+      }
+      case "legacy": {
+        const build = {
+          deliver: sdk.getDeliverLegacyInstruction,
+          hold: sdk.getHoldLegacyInstruction,
+          send: sdk.getSendLegacyInstruction,
+          release: sdk.getReleaseLegacyInstruction,
+        }[action];
+        ix = await build(args);
+        break;
+      }
+    }
+    return send(r, budget, ix);
+  }
+  return {
+    async read(r) {
+      bound(r);
+      const [a, b, first, second, v] = await roomAccounts(rpc, [
+        room,
+        allocation,
+        firstSlotUsdc,
+        secondSlotUsdc,
+        vault,
+      ]);
+      const decoded = a ? sdk.decodeRoom(programBytes(a)) : undefined;
+      if (decoded && (decoded.parties.usdcMint !== usdcMint || decoded.parties.server !== server.address))
+        throw Error("Wrong room parties");
+      latest = {
+        room: decoded,
+        allocation: b ? sdk.decodeAllocation(programBytes(b)) : undefined,
+        balances: [tokenBalance(first, usdcMint), tokenBalance(second, usdcMint)],
+        vault: tokenBalance(v, usdcMint),
+      };
+      options.onSnapshot?.(latest);
+      return latest;
+    },
+    delivery,
+    async location(card) {
+      const found = await locate(card);
+      if (found) options.onLocation?.(card, found);
+      return found;
+    },
+    async openRoom(offer) {
+      return send(
+        await sdk.findRoomAddress(offer.roomId),
+        budget,
+        sdk.getOpenRoomInstruction({ ...at, ...offer, ...(await player(offer.first)) }),
+      );
+    },
+    async joinRoom(r, seat) {
+      return send(r, budget, sdk.getJoinRoomInstruction({ ...at, ...(await player(seat)) }));
+    },
+    async expireRoom(r) {
+      return send(r, sdk.getExpireFundedRoomInstruction(await refund(r, 0)));
+    },
+    async paySlot(r, index, order) {
+      const view = state(r);
+      return send(
+        r,
+        ...(await sdk.paySlotInstructions({
+          ...slotAt(index),
+          server,
+          ...order,
+          vaultSigner: view.parties.vaultSigner,
+          vaultTreasury: view.parties.vaultTreasury,
+          price: view.packs[index].price,
+        })),
+      );
+    },
+    requestRoomAssignment: (r) =>
+      send(r, budget, sdk.getRequestRoomAssignmentInstruction({ ...at, payer: server })),
+    unwindRoom: (r, withAllocation) =>
+      send(r, sdk.getUnwindRoomInstruction({ ...at, allocation: withAllocation ? allocation : undefined })),
+    async payOwed(r, i) {
+      return send(r, sdk.getPayOwedInstruction(await refund(r, i)));
+    },
+    compensate: (r, index) => send(r, sdk.getCompensateInstruction({ ...at, index })),
+    deliver: (r, i, c) => move(r, i, c, "deliver"),
+    hold: (r, i, c) => move(r, i, c, "hold"),
+    sendHeld: (r, i, c, to) => move(r, i, c, "send", to),
+    async release(r, i, c, caller) {
+      if (caller !== server.address) throw Error("NotTheServer");
+      return move(r, i, c, "release");
+    },
+    sweepSlot: (r, index) => send(r, sdk.getSweepSlotInstruction(slotAt(index))),
+    sweepRoom: (r) => send(r, sdk.getSweepRoomInstruction(at)),
+  };
+}

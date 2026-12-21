@@ -746,3 +746,15 @@ it.each(["reserveLeft", "reserved"] as const)(
     expect([w.snapshot, w.cash]).toEqual(owed);
   },
 );
+it("allows only the explicitly enabled runner to create a room and skip opening Slot 1", async () => {
+  gate.open = false;
+  const w = await fakeRoom();
+  const pilot = createRoomRunner(w.deps, { open: true, skipOpening: 1 });
+  await pilot.create(offer);
+  for (let n = 0; n < 3; n++) await pilot.step(offer.roomId, second);
+  w.assign();
+  await pilot.step(offer.roomId);
+  expect(count(w, "openPack0")).toBe(1);
+  expect(count(w, "openPack1")).toBe(0);
+  await expect(create(w)).rejects.toMatchObject({ name: "FundedRoomsClosed" });
+});
