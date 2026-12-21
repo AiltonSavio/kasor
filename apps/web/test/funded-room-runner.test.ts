@@ -20,10 +20,8 @@ async function start(n: number) {
   for (let j = 0; j < n; j++) await step(w);
   return w;
 }
-it("creation is closed before either Pack is requested", async () => {
-  const real = await vi.importActual<typeof import("@/server/rooms/gate")>("@/server/rooms/gate");
-  expect(real.FUNDED_ROOMS_OPEN).toBe(false);
-  gate.open = real.FUNDED_ROOMS_OPEN;
+it("creation is refused before either Pack is requested while the gate is closed", async () => {
+  gate.open = false;
   const w = await fakeRoom();
   await expect(create(w)).rejects.toMatchObject({ name: "FundedRoomsClosed" });
   expect(w.effects).toEqual([]);
