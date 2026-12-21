@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { SplitRecord } from "./open";
-import type { BuyTries } from "./runner";
+import type { BuyTries, SplitHandover } from "./runner";
 
 export function splitRecords(
   file: string,
@@ -73,5 +73,58 @@ export function buyTriesFile(
       writeFileSync(`${file}.next`, JSON.stringify(tries), { mode: 0o600 });
       renameSync(`${file}.next`, file);
     },
+  };
+}
+
+/** Appends one row to a JSON-lines file, on a line of its own even after a row a crash cut short. */
+export function appendRow(file: string, row: string) {
+  const torn = existsSync(file) && !/(^|\n)$/.test(readFileSync(file, "utf8"));
+  appendFileSync(file, `${torn ? "\n" : ""}${row}\n`, { mode: 0o600 });
+}
+
+const withBigints = (_: string, v: unknown) => (typeof v === "bigint" ? { $bigint: v.toString() } : v);
+const bigintsBack = (_: string, v: unknown) => {
+  const big = (v as { $bigint?: unknown } | null)?.$bigint;
+  return typeof big === "string" ? BigInt(big) : v;
+};
+
+/**
+ * Every handover the server signed, with the split as it was read then, written before it is sent. A handover whose
+ * answer never came is found again here by its signature, and its outcome is stored from this row.
+ */
+export function splitHandovers(
+  file: string,
+  alert: (event: string, detail?: Record<string, unknown>) => void = () => {},
+) {
+  let loaded: SplitHandover[] | undefined;
+  const all = () => {
+    if (loaded) return loaded;
+    loaded = [];
+    const text = existsSync(file) ? readFileSync(file, "utf8") : "";
+    text.split("\n").forEach((line, i) => {
+      if (!line) return;
+      try {
+        const h = JSON.parse(line, bigintsBack) as Partial<SplitHandover> | null;
+        if (
+          typeof h?.view?.address !== "string" ||
+          typeof h.signature !== "string" ||
+          typeof h.lastValidBlockHeight !== "bigint" ||
+          !h.confirmation
+        )
+          throw new Error("not a handover");
+        loaded?.push(h as SplitHandover);
+      } catch {
+        alert("split-handover-unreadable", { line: i + 1 });
+      }
+    });
+    return loaded;
+  };
+  return {
+    put: (handover: SplitHandover) => {
+      const kept = all();
+      appendRow(file, JSON.stringify(handover, withBigints));
+      kept.push(handover);
+    },
+    all,
   };
 }

@@ -19,7 +19,7 @@ import { type OpenSplitDeps, offeredQuestions } from "./open";
 import { checkedInStock } from "./packStock";
 import { runnerKey as KEY } from "./pages";
 import type { StockValues } from "./pricing";
-import { buyTriesFile, splitRecords } from "./records";
+import { buyTriesFile, splitHandovers, splitRecords } from "./records";
 import { createSplitRunner, type SplitRunnerDeps, type SplitView } from "./runner";
 import { splitsWithSeat } from "./seats";
 import { createStockKeeper } from "./stockKeeper";
@@ -179,13 +179,14 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
       lookupTable: address(s.table),
       collection: COLLECTION,
       records,
-      onConfirmed: outcomes.put,
     });
     running.chain = chain;
     running.outcomes = outcomes;
     const runner = createSplitRunner({
       now: Date.now,
       alert,
+      outcomes,
+      handovers: splitHandovers(`${s.recordsFile}.handovers.jsonl`, alert),
       buyTries: buyTriesFile(`${s.recordsFile}.tries.json`, alert),
       cc: {
         generatePack: cc.generatePack,
@@ -262,7 +263,8 @@ export function splitReads() {
     },
     async mine(player: string): Promise<SeatedSplit[]> {
       const live = (await splits()).map(toSummary);
-      const mine = splitsWithSeat(player, live, outcomes.all(), Math.floor(Date.now() / 1000));
+      const decided = outcomes.all().filter((s) => s.outcome);
+      const mine = splitsWithSeat(player, live, decided, Math.floor(Date.now() / 1000));
       if (mine.length === 0) return [];
       const packs = await (await opening).packs();
       return mine.map((split) => ({ split, pack: packs.find((p) => p.code === split.machine) }));

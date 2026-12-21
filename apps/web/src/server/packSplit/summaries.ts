@@ -1,7 +1,8 @@
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import { questionText } from "./pricing";
-import type { Confirmation, SplitView } from "./runner";
+import { appendRow } from "./records";
+import type { Decided, SplitView } from "./runner";
 import { splitScore } from "./score";
 
 export function toSummary(view: SplitView): SplitSummary {
@@ -28,47 +29,52 @@ export function toSummary(view: SplitView): SplitSummary {
   };
 }
 
+/**
+ * The finished Splits on file, one row each: a handed-over Split with its Card and Answer, a reimbursed one without.
+ * `put` keeps a Split's first row, so a handover found twice is stored once.
+ */
 export function splitOutcomes(file: string) {
-  let loaded: { list: SplitSummary[]; byAddress: Map<string, SplitSummary> } | undefined;
+  let loaded: Map<string, SplitSummary> | undefined;
   const ensureLoaded = () => {
     if (loaded) return loaded;
-    const list: SplitSummary[] = [];
-    const byAddress = new Map<string, SplitSummary>();
+    loaded = new Map();
     if (existsSync(file)) {
       for (const line of readFileSync(file, "utf8").split("\n")) {
         try {
           const s = JSON.parse(line) as SplitSummary | null;
-          if (s && typeof s.address === "string" && s.outcome) {
-            list.push(s);
-            if (!byAddress.has(s.address)) byAddress.set(s.address, s);
-          }
+          if (s && typeof s.address === "string" && (s.outcome || s.score) && !loaded.has(s.address))
+            loaded.set(s.address, s);
         } catch {}
       }
     }
-    loaded = { list, byAddress };
     return loaded;
   };
   return {
-    put: (view: SplitView, confirmation: Confirmation) => {
+    has: (address: string) => ensureLoaded().has(address),
+    /** `decided`: the Card and the Answer it made true; none for a reimbursed Split. */
+    put: (view: SplitView, decided?: Decided) => {
+      const kept = ensureLoaded();
+      if (kept.has(view.address)) return;
+      if (!decided && view.state !== "Reimbursed")
+        throw new Error(`split ${view.id} is ${view.state} and has no decided Card to store`);
       const summary: SplitSummary = {
         ...toSummary(view),
-        state: "Closed",
-        score: splitScore(view, confirmation),
-        outcome: {
-          card: confirmation.card.address,
-          answer: confirmation.answer,
-          standard: confirmation.card.standard,
-          rarity: confirmation.rarity,
-          ...(confirmation.evidence ? { population: confirmation.evidence.population } : {}),
-        },
+        ...(decided && { state: "Closed" as const }),
+        score: splitScore(view, decided),
+        ...(decided && {
+          outcome: {
+            card: decided.card.address,
+            answer: decided.answer,
+            ...(decided.card.standard && { standard: decided.card.standard }),
+            ...(decided.rarity !== undefined && { rarity: decided.rarity }),
+            ...(decided.evidence ? { population: decided.evidence.population } : {}),
+          },
+        }),
       };
-      appendFileSync(file, `${JSON.stringify(summary)}\n`, { mode: 0o600 });
-      if (loaded) {
-        loaded.list.push(summary);
-        if (!loaded.byAddress.has(summary.address)) loaded.byAddress.set(summary.address, summary);
-      }
+      appendRow(file, JSON.stringify(summary));
+      kept.set(summary.address, summary);
     },
-    all: () => [...ensureLoaded().list],
-    byAddress: (address: string) => ensureLoaded().byAddress.get(address),
+    all: () => [...ensureLoaded().values()],
+    byAddress: (address: string) => ensureLoaded().get(address),
   };
 }

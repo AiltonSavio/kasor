@@ -45,9 +45,10 @@ import { mainnetPulls } from "../src/server/packSplit/feed";
 import { type OpenSplitReply, openSplit, recordMatches } from "../src/server/packSplit/open";
 import { checkedInStock } from "../src/server/packSplit/packStock";
 import type { QuestionId } from "../src/server/packSplit/pricing";
-import { splitRecords } from "../src/server/packSplit/records";
+import { splitHandovers, splitRecords } from "../src/server/packSplit/records";
 import { createSplitRunner } from "../src/server/packSplit/runner";
 import { holdRunnerLock } from "../src/server/packSplit/runtime";
+import { splitOutcomes } from "../src/server/packSplit/summaries";
 import { cardRecord, collectorCrypt } from "../src/server/purchases/clients";
 import { vaultApi } from "../src/server/vaultApi";
 import { splitTable, devnetUsdcMint as usdcMint } from "./pack-split-table";
@@ -215,6 +216,8 @@ const logged =
     return sig;
   };
 const runner = createSplitRunner({
+  outcomes: splitOutcomes(join(stateDir, "outcomes.jsonl")),
+  handovers: splitHandovers(join(stateDir, "handovers.jsonl")),
   now: Date.now,
   alert: (event, detail) =>
     console.log(
@@ -237,6 +240,7 @@ const runner = createSplitRunner({
     splits: async () => (await chain.splits()).filter((s) => s.address === split),
     buy: logged("buy", chain.buy),
     confirm: logged("confirm", chain.confirm),
+    attempt: chain.attempt,
     refund: logged("refund", chain.refund),
     reimburse: logged("reimburse", chain.reimburse),
     releaseLateCard: logged("release", chain.releaseLateCard),

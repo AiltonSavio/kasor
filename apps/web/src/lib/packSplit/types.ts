@@ -33,21 +33,10 @@ export type SplitStateName = "Open" | "Full" | "Paid" | "Done" | "Refunding" | "
 /** A split a Player holds an Answer in, with its pack when the pack is still offered. */
 export type SeatedSplit = { split: SplitSummary; pack?: Pack | undefined };
 
-export type SplitScore =
-  | {
-      unscored: "no-page-context" | "not-delivered" | "reimbursed" | "winner-unverified" | "value-unverified";
-    }
-  | {
-      scored: {
-        mint: string;
-        split: string;
-        winner: string;
-        card: string;
-        insuredValueCents: number;
-        memo: string;
-        delivery: string;
-      };
-    };
+/** Why a finished Split adds nothing to a community's score. No Split is scored until one carries a Vault-verified value. */
+export type SplitScore = {
+  unscored: "no-page-context" | "not-delivered" | "reimbursed" | "winner-unverified" | "value-unverified";
+};
 
 export type SplitSummary = {
   score?: SplitScore;
@@ -62,7 +51,7 @@ export type SplitSummary = {
   joinDeadline: number;
   buyDeadline: number;
   decideDeadline: number;
-  /** The decided Card and the answer it made true; `standard` is recorded since pNFT and Legacy Cards can be handed over. */
+  /** The decided Card and the answer it made true, absent on a reimbursed Split's row; `standard` is recorded since pNFT and Legacy Cards can be handed over. */
   outcome?: {
     card: string;
     rarity?: string;
