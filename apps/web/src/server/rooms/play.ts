@@ -264,19 +264,6 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean } = {}) {
     alert("room-value-unverified", { room: id, cards: missing.map((p) => p.card) });
     return false;
   }
-  /** Remembers a Pack's price arriving in its Slot, before the sweep takes it. A smaller transfer is somebody's stray. */
-  async function noteRefunds(game: Game, { room, balances }: Snapshot) {
-    const back = indices.filter(
-      (i) => room && room.slots[i].state !== "Unpaid" && balances[i] >= room.packs[i].price,
-    );
-    if (!back.length) return;
-    await records.store.exclusive(game.room, async () => {
-      for (const i of back) {
-        const record = await records.store.read(game.room, i);
-        if (!record.refunded) await records.store.save(game.room, i, { ...record, refunded: true });
-      }
-    });
-  }
   /** Whether the Vault may still pay a Slot back for a Pack nobody got a Card from. */
   async function awaitsRefund(game: Game, { room }: Snapshot) {
     const missing: SlotIndex[] = [];
@@ -312,7 +299,6 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean } = {}) {
     let snapshot = await read(game, chain);
     if (!snapshot.room || snapshot.room.state === "Open" || snapshot.room.state === "Closed")
       await entries(game, chain, snapshot);
-    await noteRefunds(game, snapshot);
     // A finished room is still stepped while a Pack's refund, or a Card nobody is owed, may yet arrive.
     if (snapshot.room && (!settled(snapshot) || (await awaitsRefund(game, snapshot)))) {
       let failure: unknown;
@@ -431,6 +417,7 @@ function playOf(
     ...(snapshot?.allocation ? { proof } : {}),
     stage: stage(),
     entries: [room ? "paid" : sent(0, "open"), joined ? "paid" : sent(1, "join")],
+    ...(room?.state === "Open" && records.entry(game.room, 0, "leave")?.signature ? { leaving: true } : {}),
     ...(room?.state === "Open" ? { cutoff: Number(room.joinCutoff) * 1000 } : {}),
     packs: [pack(0), pack(1)],
     receipts: [

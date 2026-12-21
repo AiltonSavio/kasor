@@ -87,22 +87,10 @@ export function createEntries(deps: EntryDeps) {
     records.dropEntry(game.room, seat, kind, entry.signature);
     return false;
   }
-  async function reserved(room: Room, game: Game) {
-    try {
-      await deps.reserve(offerOf(game));
-      return game;
-    } catch (error) {
-      if (named(error) !== "PackAnswerStale" && named(error) !== "PackRequestUncertain") throw error;
-      // No Player ever got a transaction for these Packs that the server signed, so a new id cannot pay twice.
-      const next = await records.begin(room.id, { terms: room.terms, seats: room.seats });
-      await deps.reserve(offerOf(next));
-      return next;
-    }
-  }
   async function issue(id: string, wallet: Address, leaving = false): Promise<Issued | Refused> {
     const room = deps.room(id);
     if (!room) return refused("RoomMissing");
-    let game = await gameFor(room);
+    const game = await gameFor(room);
     if (!game) return refused("NotReserved");
     const seat = seatOf(game, wallet);
     if (seat === undefined) return refused("NotYourRoom");
@@ -120,7 +108,6 @@ export function createEntries(deps: EntryDeps) {
       if (backing === undefined) return refused("EntriesClosed");
       if (backing < entry * 2n) return refused("PoolCannotBackRoom");
     }
-    if (kind === "open") game = await reserved(room, game);
     // Asking again gives the same transaction, so nobody else's asking can spoil the one a Player is signing.
     const given = records.entry(game.room, seat, kind);
     if (given && (await deps.signable(given.lastValid)))
@@ -169,11 +156,14 @@ export function createEntries(deps: EntryDeps) {
       const saved = records.entry(game.room, seat, kind)?.signature;
       if (saved) return { signature: saved };
       if (kind === "open") {
+        // The Vault is asked for the two Packs only now: a stranger can ask for a transaction, but not sign it.
         try {
           await deps.reserve(offerOf(game));
         } catch (error) {
-          if (named(error) === "PackAnswerStale") return refused("EntryTooLate");
-          throw error;
+          if (named(error) !== "PackAnswerStale" && named(error) !== "PackRequestUncertain") throw error;
+          // Nothing the server signed names these Packs, so a new id cannot pay twice.
+          await records.begin(id, game);
+          return refused("EntryTooLate");
         }
       }
       const final = await deps.cosign(bytes);

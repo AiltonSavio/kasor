@@ -304,8 +304,12 @@ export function createRoomRunner(
         const results = await Promise.allSettled(actions);
         for (const result of results) if (result.status === "rejected") throw result.reason;
         if (results.some((result) => result.status === "fulfilled" && result.value)) return;
-        if (balances[i] > 0n && (slot.state !== "Unpaid" || r.state === "Unwound" || r.state === "Closed"))
+        if (balances[i] > 0n && (slot.state !== "Unpaid" || r.state === "Unwound" || r.state === "Closed")) {
+          // A whole Pack's price is the Vault's refund. A smaller amount is somebody's stray transfer.
+          if (slot.state !== "Unpaid" && balances[i] >= r.packs[i].price)
+            await store.save(room, i, { ...(await store.read(room, i)), refunded: true });
           await chain.sweepSlot(room, i);
+        }
       }
       // Finish the sibling even if the first transaction or Vault call lost its reply.
       const tasks: Promise<unknown>[] = indices.map((i) => advance(i, r));

@@ -66,6 +66,10 @@ function words({ room, play, seat, now }: Props): { title: string; text?: string
   const [mine, theirs] = [play?.entries[seat] ?? "due", play?.entries[1 - seat] ?? "due"];
   const left = play?.cutoff && play.cutoff > now ? minutes(play.cutoff - now) : undefined;
   const stage = play?.stage ?? "entry";
+  if (play?.leaving)
+    return seat === 0
+      ? { title: "Leaving the room", text: `Your ${entry} is on its way back.` }
+      : { title: `${other} is leaving`, text: "This room is closing. You were not charged." };
   if (stage === "entry" || stage === "joining") {
     if (mine === "sent")
       return { title: "Payment sent", text: "Waiting for the network. This takes about 15 seconds." };
@@ -88,6 +92,8 @@ function words({ room, play, seat, now }: Props): { title: string; text?: string
   }
   if (stage === "paying") return { title: "Both Entries paid", text: "Buying both Packs." };
   if (stage === "assigning") return { title: "Both Packs bought", text: "Choosing who gets which Pack." };
+  if ((stage === "refunding" || stage === "refunded") && mine !== "paid")
+    return { title: "This room did not start", text: "You were not charged." };
   if (stage === "refunding")
     return { title: "This room could not start", text: `Your ${entry} is on its way back.` };
   if (stage === "refunded")
@@ -100,6 +106,8 @@ function words({ room, play, seat, now }: Props): { title: string; text?: string
       title: `You got ${price} back`,
       text: "Your Pack’s Card could not be delivered, so you got the Pack’s price.",
     };
+  if (own?.state === "returned")
+    return { title: `You got ${price} back`, text: "You gave its Card up and kept the Pack’s price." };
   const { card } = own ?? {};
   const value =
     card?.cents === undefined ? "" : ` Insured value ${formatCents(BigInt(card.cents) * 10_000n)}.`;
@@ -129,8 +137,8 @@ export function RoomPlay(props: Props) {
   const { title, text } = words(props);
   const stage = play?.stage ?? "entry";
   const mine = play?.entries[seat] ?? "due";
-  const canPay = mine === "due" && (seat === 0 ? stage === "entry" : stage === "joining");
-  const alone = seat === 0 && stage === "joining" && play?.entries[1] === "due";
+  const canPay = !play?.leaving && mine === "due" && (seat === 0 ? stage === "entry" : stage === "joining");
+  const alone = !play?.leaving && seat === 0 && stage === "joining" && play?.entries[1] === "due";
   const own = play?.packs.find((p) => p.seat === seat);
   const receipts = (play?.receipts ?? []).flatMap(({ what, signature }) => {
     const name = receiptName(what, room);

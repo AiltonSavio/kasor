@@ -201,7 +201,7 @@ export function openFundedRooms({ file, network, now, leaseMs = 60_000, waitMs =
       if ((game(id)?.attempt ?? -1) + 1 !== attempt || started(id)) fail("RoomChanged");
       prepare(`INSERT INTO funded(id,network,room,room_id,attempt,terms,seats,created) VALUES(?,?,?,?,?,?,?,?)
         ON CONFLICT(id) DO UPDATE SET room=excluded.room, room_id=excluded.room_id, attempt=excluded.attempt,
-        terms=excluded.terms, seats=excluded.seats`).run(
+        terms=excluded.terms, seats=excluded.seats, shares=NULL`).run(
         id,
         network,
         room,

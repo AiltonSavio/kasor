@@ -70,6 +70,22 @@ it.each([
   expect(html).not.toContain("Room expired");
   expect(html).not.toContain("Paying opens soon");
 });
+it("tells a Player who never paid that nothing was charged, not that money came back", () => {
+  const html = screen("play-refunded", ben);
+  expect(html).toContain("You were not charged");
+  expect(html).not.toContain("back in your wallet");
+});
+it("shows an Entry on its way back, with nothing left to press", () => {
+  const html = screen("pay-leaving");
+  expect(html).toContain("Your 37.50 test USDC is on its way back.");
+  expect(html).not.toContain("Take my Entry back");
+});
+it("does not promise a Card its Player gave up", () => {
+  const html = screen("play-given-up");
+  expect(html).toContain("You got $50 back");
+  expect(html).toContain("You gave its Card up");
+  expect(html).not.toContain("On its way");
+});
 it("names a token by its address until its name is read", () => {
   const fixture = roomFixture("reserved");
   if (!fixture) throw new Error("reserved");

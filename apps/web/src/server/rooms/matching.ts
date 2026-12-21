@@ -70,6 +70,9 @@ CREATE TABLE visits (
 );
 `;
 
+/** How far a paid room's Seats are held at a time, until its game is over. */
+const FUNDED_HOLD_MS = 10 * 60_000;
+
 type Options = {
   identity: (mint: string) => Promise<boolean>;
   file: string;
@@ -134,6 +137,8 @@ export function openMatching({
     return tx(() => {
       const at = now();
       prepare("DELETE FROM proposals WHERE expires<=?").run(at);
+      for (const { id } of prepare("SELECT id FROM rooms WHERE state='reserved' AND cutoff<=?").all(at))
+        if (funded(String(id))) prepare("UPDATE rooms SET cutoff=? WHERE id=?").run(at + FUNDED_HOLD_MS, id);
       prepare(
         "UPDATE seats SET live=0 WHERE room IN (SELECT id FROM rooms WHERE state IN ('waiting','reserved') AND cutoff<=?)",
       ).run(at);
@@ -156,10 +161,12 @@ export function openMatching({
     if (!finish(String(room))) return String(room);
     prepare("UPDATE seats SET live=0 WHERE room=?").run(room);
   }
+  /** Before its cutoff, or paid into: a paid room ends with its game, not with the clock. */
+  const lasts = (r: Row, at: number) => Number(r.cutoff) > at || funded(String(r.id));
   function view(r: Row, wallet?: string, at = now()): Room {
     const seats = prepare("SELECT player,mint,live FROM seats WHERE room=? ORDER BY rowid").all(r.id);
     const finished = !!finish(String(r.id));
-    const expired = !finished && r.state !== "cancelled" && Number(r.cutoff) <= at;
+    const expired = !finished && r.state !== "cancelled" && !lasts(r, at);
     const index = seats.findIndex((s) => s.live && s.player === wallet);
     return {
       id: String(r.id),
@@ -202,10 +209,10 @@ export function openMatching({
     return snapshot((at) => {
       const seats = wallet
         ? prepare(`SELECT rooms.* FROM seats JOIN rooms ON seats.room=rooms.id
-        WHERE seats.player=? AND seats.live=1 AND rooms.cutoff>? AND (seats.code=? OR seats.queue=?)
-        ORDER BY seats.code=? DESC,rooms.created`).all(wallet, at, code, terms?.hash ?? "", code)
+        WHERE seats.player=? AND seats.live=1 AND (seats.code=? OR seats.queue=?)
+        ORDER BY seats.code=? DESC,rooms.created`).all(wallet, code, terms?.hash ?? "", code)
         : [];
-      const r = seats.find((room) => !finish(String(room.id)));
+      const r = seats.find((room) => lasts(room, at) && !finish(String(room.id)));
       if (r)
         return {
           room: view(r, wallet, at),

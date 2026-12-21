@@ -104,6 +104,8 @@ export type Play = {
   entries: ["due" | "sent" | "paid", "due" | "sent" | "paid"];
   /** Until when the second Player can still pay their Entry. */
   cutoff?: number;
+  /** The first Player has asked for their Entry back. */
+  leaving?: boolean;
   packs: [PlayPack, PlayPack];
   receipts: { what: string; signature: string }[];
 };

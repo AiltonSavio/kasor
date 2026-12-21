@@ -30,7 +30,7 @@ import home from "./fixtures/home/packs.json";
 const bonk = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const wif = "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm";
 const code = "eionepiece_25";
-const packs = home.packs.filter((p) => [code, "eionepiece_50"].includes(p.code)) as Pack[];
+const packs = home.packs.filter((p) => [code, "eionepiece_50", "eionepiece_100"].includes(p.code)) as Pack[];
 const closing: (() => void)[] = [];
 afterEach(() => {
   for (const close of closing.splice(0).reverse()) close();
@@ -225,22 +225,49 @@ it("answers a repeated submission with the same payment", async () => {
   expect(new Set(answers.map((x) => ("signature" in x ? x.signature : x.error))).size).toBe(1);
   expect(w.sent).toHaveLength(1);
 });
-it("starts again under a new id when the Player signs after the Packs' two minutes, and charges nothing", async () => {
+it("asks the Vault for no Pack until the Player has signed", async () => {
   const w = await seated();
   const issued = await w.entries.issue(w.id, w.ana.address);
   if ("error" in issued) throw named(issued.error);
+  await w.entries.submit(w.id, w.ana.address, issued.transaction);
+  expect(w.fresh.size).toBe(0);
+  // However long the Player reads the page before signing, the Packs' two minutes have not begun.
+  w.state.clock += 121_000;
+  expect(await w.entries.submit(w.id, w.ana.address, await w.sign(w.ana, issued.transaction))).toHaveProperty(
+    "signature",
+  );
+  expect(w.fresh.size).toBe(1);
+});
+it("starts again under a new id when the Packs asked for have gone stale, and charges nothing", async () => {
+  const w = await seated();
+  w.records.keepShares(w.id, [8500, 9000]);
+  const { cosign } = w.deps;
+  w.deps.cosign = async () => {
+    throw named("Offline");
+  };
+  await expect(w.pay(w.ana)).rejects.toThrow("Offline");
+  w.deps.cosign = cosign;
+  w.records.keepShares(w.id, [8500, 9000]);
   const first = w.records.game(w.id)?.room;
   w.state.clock += 121_000;
-  expect(await w.entries.submit(w.id, w.ana.address, await w.sign(w.ana, issued.transaction))).toEqual({
-    error: "EntryTooLate",
-  });
+  const issued = await w.entries.issue(w.id, w.ana.address);
+  if ("error" in issued) throw named(issued.error);
+  const signed = await w.sign(w.ana, issued.transaction);
+  expect(await w.entries.submit(w.id, w.ana.address, signed)).toEqual({ error: "EntryTooLate" });
   expect(w.sent).toEqual([]);
+  // The new Packs are checked at the share they are reserved at, not the old one.
+  expect(w.records.shares(w.id)).toBeUndefined();
   expect(await w.pay(w.ana)).toHaveProperty("signature");
   expect(w.records.game(w.id)?.room).not.toBe(first);
-  expect(await w.entries.submit(w.id, w.ana.address, await w.sign(w.ana, issued.transaction))).toEqual({
-    error: "EntryChanged",
-  });
+  expect(await w.entries.submit(w.id, w.ana.address, signed)).toEqual({ error: "EntryChanged" });
   expect(w.sent).toHaveLength(1);
+});
+it("keeps a paid room as its Players' own until it is over, however long that takes", async () => {
+  const w = await seated();
+  await w.pay(w.ana);
+  w.state.clock += 3 * 3_600_000;
+  expect((await w.matching.mine(code, w.ana.address)).room).toMatchObject({ id: w.id, state: "reserved" });
+  expect(w.matching.read(w.id).room?.state).toBe("reserved");
 });
 it("refuses both Entries the pool cannot back, before either Player signs", async () => {
   const w = await seated();
@@ -321,4 +348,26 @@ it("saves the Entry before it holds the Seats, so another process cannot free on
   expect(await w.entries.submit(w.id, w.ana.address, await w.sign(w.ana, issued.transaction))).toHaveProperty(
     "signature",
   );
+});
+it("lets one wallet pay into rooms of two different Pack pairs, each with its own Packs and refund", async () => {
+  const w = await seated();
+  const next = "eionepiece_50";
+  const { terms } = await w.matching.mine(next);
+  if (!terms) throw new Error("No terms");
+  expect(terms.packs.map((p) => p.code)).toEqual(["eionepiece_50", "eionepiece_100"]);
+  const sit = (who: KeyPairSigner, mint: string) =>
+    w.matching.reserve({ wallet: who.address, mint, code: next, hash: terms.hash, kind: "public" });
+  const other = (await sit(w.ana, bonk)).room?.id ?? "";
+  expect((await sit(w.ben, wif)).room?.id).toBe(other);
+  expect(await w.pay(w.ana)).toHaveProperty("signature");
+  const issued = await w.entries.issue(other, w.ana.address);
+  if ("error" in issued) throw new Error(issued.error);
+  expect(issued.entry).toBe("75000000");
+  expect(
+    await w.entries.submit(other, w.ana.address, await w.sign(w.ana, issued.transaction)),
+  ).toHaveProperty("signature");
+  const games = w.records.unsettled();
+  expect(games.map((g) => g.id).sort()).toEqual([w.id, other].sort());
+  expect(new Set(games.map((g) => g.room)).size).toBe(2);
+  expect(w.sent).toHaveLength(2);
 });
