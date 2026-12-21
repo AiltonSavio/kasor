@@ -158,8 +158,16 @@ export function createEntries(deps: EntryDeps) {
     if (
       !signature ||
       !(await verifySignature(await getPublicKeyFromAddress(wallet), signature, tx.messageBytes))
-    )
+    ) {
+      logMessageMismatch(
+        "ROOM_ENTRY_UNSIGNED",
+        `${id} ${found.kind}`,
+        found.entry.issued,
+        bytes,
+        "not signed by the Player",
+      );
       return refused("EntryChanged");
+    }
     const { kind, entry } = found;
     if (entry.signature) return { signature: entry.signature };
     return records.store.exclusive(game.room, async () => {

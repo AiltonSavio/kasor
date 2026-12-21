@@ -223,6 +223,27 @@ it("takes an Entry whose wallet set its own network fee, once", async () => {
   expect(await w.entries.submit(w.id, w.ben.address, await w.sign(w.ben, issued.transaction))).toEqual(paid);
   expect(w.sent).toHaveLength(2);
 });
+it("sends one payment when two signed forms of one Entry arrive together", async () => {
+  const w = await seated();
+  const issued = await w.entries.issue(w.id, w.ana.address);
+  if ("error" in issued) throw named(issued.error);
+  const fee = getSetComputeUnitPriceInstruction({ microLamports: 50_000n });
+  const forms = [issued.transaction, withAdded(issued.transaction, fee)];
+  const signed = await Promise.all(forms.map((form) => w.sign(w.ana, form)));
+  const [a, b] = await Promise.all(signed.map((form) => w.entries.submit(w.id, w.ana.address, form)));
+  expect(a).toHaveProperty("signature");
+  expect(b).toEqual(a);
+  expect(w.sent).toHaveLength(1);
+});
+it("logs an Entry that came back without the Player's signature", async () => {
+  const w = await seated();
+  const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+  closing.push(() => log.mockRestore());
+  const issued = await w.entries.issue(w.id, w.ana.address);
+  if ("error" in issued) throw named(issued.error);
+  expect(await w.entries.submit(w.id, w.ana.address, issued.transaction)).toEqual({ error: "EntryChanged" });
+  expect(log.mock.calls.flat().join(" ")).toContain("not signed by the Player");
+});
 it("refuses an Entry with any other instruction added, and logs why", async () => {
   const w = await seated();
   const memo = {
