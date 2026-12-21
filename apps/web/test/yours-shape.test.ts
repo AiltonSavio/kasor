@@ -33,10 +33,10 @@ describe("the Your Cards skeleton draws the sections the list had last time", ()
     expect(readShape(store, "cy")).toEqual([1]);
   });
 
-  it("caps a long section at six rows: the rest is below the fold", () => {
+  it("remembers a long section as one longer than a shelf drawn whole, so its skeleton is folded", () => {
     const store = memory();
     saveShape(store, "ana", [40]);
-    expect(readShape(store, "ana")).toEqual([6]);
+    expect(readShape(store, "ana")).toEqual([10]);
   });
 });
 

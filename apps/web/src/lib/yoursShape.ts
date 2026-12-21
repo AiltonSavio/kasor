@@ -2,7 +2,8 @@ type Store = Pick<Storage, "getItem" | "setItem">;
 
 const key = (wallet: string) => `kasor:yours-shape:${wallet}`;
 export const DEFAULT_SHAPE: readonly number[] = [1];
-const MAX_ROWS = 6;
+/** One more than the longest shelf drawn whole, so a longer one is remembered as folded (`shelfFold`). */
+const MAX_ROWS = 10;
 
 export function readShape(store: Store, wallet: string | undefined): readonly number[] {
   if (!wallet) return DEFAULT_SHAPE;

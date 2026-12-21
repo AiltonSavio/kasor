@@ -1,0 +1,209 @@
+/* A panel lit by the picture of what stands on it: that picture, blurred, behind a veil the words read on. */
+.lit {
+  position: relative;
+  isolation: isolate;
+  border-radius: 18px;
+}
+.lit-light {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  background: #0d1218;
+  pointer-events: none;
+}
+.lit-light::before {
+  content: "";
+  position: absolute;
+  inset: -60px;
+  background: var(--lit-art, none) var(--lit-at, 50% 62%) / var(--lit-zoom, 170%);
+  filter: blur(30px) saturate(1.35) brightness(var(--lit-power, 0.72));
+}
+.lit-light::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(
+    --lit-veil,
+    linear-gradient(90deg, rgb(7 9 12 / 0.05), rgb(7 9 12 / 0.62) 46%, rgb(7 9 12 / 0.72))
+  );
+  box-shadow:
+    inset 0 1px rgb(255 255 255 / 0.16),
+    inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
+/* A Card on its panel: the slab rises over the top edge and the bottom edge cuts it; the words stand beside it. */
+.lit-cards {
+  list-style: none;
+  margin: 0;
+  padding: 32px 0 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 50px 14px;
+}
+.lit-card {
+  --lit-slab: 142px;
+  display: block;
+  height: 200px;
+  padding: 18px 14px 14px calc(var(--lit-slab) + 26px);
+  /* Room for the slab and its glow above and beside the panel, none below it. */
+  clip-path: inset(-64px -40px 0 -40px);
+  color: var(--ivory);
+  text-decoration: none;
+}
+.lit-card:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: -3px;
+}
+.lit-card .lit-slab {
+  position: absolute;
+  top: -28px;
+  left: 12px;
+  width: var(--lit-slab);
+  transition: transform var(--dur-quick) var(--ease-out);
+}
+.lit-slab :is(.slab, .slab-empty) {
+  aspect-ratio: 0.573;
+  object-fit: contain;
+  object-position: top;
+}
+.lit-slab .slab {
+  filter: drop-shadow(0 10px 18px rgb(0 0 0 / 0.6));
+}
+.lit-slab.glow-profit .slab {
+  filter: drop-shadow(0 0 16px rgb(61 220 132 / 0.75));
+}
+.lit-slab.glow-loss .slab {
+  filter: drop-shadow(0 0 16px rgb(255 93 93 / 0.75));
+}
+.lit-card:active .lit-slab {
+  transform: scale(0.97);
+  transition-duration: var(--dur-press);
+}
+@media (hover: hover) {
+  .lit-card:hover:not(:active) .lit-slab {
+    transform: translateY(-6px);
+  }
+}
+.lit-text {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+}
+.lit-name {
+  display: -webkit-box;
+  overflow: hidden;
+  font: 400 28px / 1.02 var(--font-display);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+/* A Card with a Loan has more to say: its name keeps to one line. */
+.lit-text:has(.lit-lines) .lit-name {
+  -webkit-line-clamp: 1;
+}
+.lit-grade {
+  margin-top: 4px;
+  color: var(--brass-pale);
+  font-size: 14px;
+  font-weight: 650;
+}
+.lit-lines {
+  display: grid;
+  gap: 3px;
+  margin-top: 7px;
+}
+.lit-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  color: #d3dde6;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.lit-line > :last-child {
+  font-weight: 700;
+}
+.lit-line > :last-child:not(.tone-profit, .tone-loss) {
+  color: var(--ivory);
+}
+.lit-line .yours-pnl {
+  font-size: inherit;
+}
+.lit-value {
+  margin-top: auto;
+  font-size: 22px;
+  font-weight: 750;
+  line-height: 1.25;
+}
+.lit-about,
+.lit-note {
+  color: #d3dde6;
+  font-size: 14px;
+}
+.lit-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  color: #d3dde6;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lit-time svg {
+  flex: none;
+}
+.lit-time[data-state="last"],
+.lit-time[data-state="passed"] {
+  color: #ffc58a;
+  font-weight: 700;
+}
+@media (max-width: 375px) {
+  .lit-card {
+    --lit-slab: 134px;
+    padding-right: 10px;
+    padding-left: calc(var(--lit-slab) + 20px);
+  }
+  .lit-card .lit-slab {
+    left: 8px;
+  }
+  .lit-name {
+    font-size: 25px;
+  }
+  .lit-line {
+    font-size: 13px;
+  }
+}
+@media (min-width: 900px) {
+  .lit-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-top: 34px;
+  }
+}
+@media (min-width: 1200px) {
+  .lit-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .lit-card {
+    --lit-slab: 126px;
+    height: 186px;
+    padding: 15px 11px 12px calc(var(--lit-slab) + 20px);
+  }
+  .lit-card .lit-slab {
+    left: 10px;
+  }
+  .lit-name {
+    font-size: 25px;
+  }
+  .lit-line {
+    font-size: 13.5px;
+  }
+  .lit-time {
+    font-size: 14px;
+  }
+}

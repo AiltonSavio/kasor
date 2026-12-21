@@ -137,15 +137,15 @@ describe("a skeleton is drawn in the loaded screen's own boxes, so nothing moves
       "yours-tokens",
       "shelf",
       "shelf-head",
-      "shelf-cards",
-      "shelf-card",
-      "shelf-slab",
-      "shelf-text",
+      "lit-cards",
+      "lit-card",
+      "lit-slab",
+      "lit-text",
     ])
       expect(c).toContain(name);
     for (const label of ["Cards value", "You owe", "Positions"]) expect(html).not.toContain(label);
     expect(html.match(/class="shelf"/g)).toHaveLength(2);
-    expect(html.match(/class="shelf-card"/g)).toHaveLength(3);
+    expect(html.match(/class="lit lit-card"/g)).toHaveLength(3);
   });
 
   it("Your Cards: Carla's unfinished Purchase stands under the totals while her Cards load, as it will once they have", () => {

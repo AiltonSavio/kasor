@@ -103,10 +103,19 @@ describe("the Tokens page", () => {
     const html = table(many(26), 2);
     expect(html).toContain("<table");
     const words = text(html);
-    expect(words).toContain("#13 ");
-    expect(words).toContain("#24 ");
-    expect(words).not.toContain("#12 ");
-    expect(words).not.toContain("#25 ");
+    const ranks = [...html.matchAll(/tk-claimed-rank">(\d+)</g)].map((rank) => Number(rank[1]));
+    expect(ranks).toEqual(Array.from({ length: 12 }, (_, n) => 13 + n));
+    expect(words).toContain("13 T Official Trump");
+  });
+
+  it("says each token's price and market cap under its name too, for a phone, where those columns go", () => {
+    const words = text(table([WIF]));
+    expect(words).toContain("WIF · $0.412 Market cap $411M");
+    expect(text(tiles([WIF]))).not.toContain("Market cap $411M 38");
+  });
+
+  it("marks the order, so the figure it goes by stands out", () => {
+    expect(table([WIF])).toContain('data-sort="hot"');
   });
 
   it("says which page it is and leads to the pages either side", () => {

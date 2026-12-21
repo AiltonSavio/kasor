@@ -33,7 +33,7 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (group !== "screens") return cardPath("fixture");
   if (name === "wallet-link") return "/open/fixture";
   if (name.startsWith("your-pages")) return CREATOR_PAGES;
-  if (name.startsWith("my-tokens")) return TOKENS;
+  if (name.startsWith("my-tokens") || name.startsWith("tokens-")) return TOKENS;
   if (name.startsWith("creator-") || name.startsWith("studio-")) return "/token-pack/preview";
   if (
     name.startsWith("token-layout-") ||

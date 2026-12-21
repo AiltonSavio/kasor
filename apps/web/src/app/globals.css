@@ -806,10 +806,6 @@ a.btn {
   white-space: nowrap;
 }
 
-.yours-sub-line {
-  display: block;
-}
-
 /* A phone has no room for the facts line in one row: the sale goes on a line of its own, without the dot. */
 @media (max-width: 520px) {
   .facts-dot {
@@ -2117,10 +2113,10 @@ html.dialog-open {
   margin: 0;
 }
 
-.terms-title {
-  font-weight: 800;
-  font-size: 34px;
-  letter-spacing: -0.02em;
+/* The pages of lit panels set their titles in the face's own weight. */
+:is(.cards-screen, .my-pages) .screen-title {
+  font-weight: 400;
+  letter-spacing: -0.01em;
 }
 
 p > .btn.text:first-child {
@@ -3899,28 +3895,6 @@ body:has(.pinned-bar) {
 .stat-below {
   display: block;
   margin-top: 6px;
-}
-
-.yours-owned-sub {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.grade-badge {
-  padding: 2px 7px;
-  border: 1px solid rgb(230 201 138 / 0.45);
-  border-radius: 6px;
-  color: var(--brass-pale);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  font-variant-numeric: tabular-nums;
-}
-
-.yours-state {
-  color: var(--muted);
-  font-size: 14px;
 }
 
 .totals3 {
@@ -10060,8 +10034,7 @@ a.tk-found-row:focus-visible,
   white-space: nowrap;
 }
 
-.tk-claimed [data-label="Packs 7d"] .tk-claimed-value,
-.tk-claimed td[data-label="Packs 7d"] {
+.tk-claimed [data-label="Packs 7d"] .tk-claimed-value {
   color: var(--brass-pale);
   font-weight: 700;
 }
@@ -10127,80 +10100,6 @@ a.tk-found-row:focus-visible,
   font-size: 18px;
 }
 
-.tk-mine {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.tk-mine-tile {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px 14px;
-  min-height: 84px;
-  box-sizing: border-box;
-  padding: 14px 18px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--ground) 82%, transparent);
-  color: var(--ink);
-  text-decoration: none;
-  transition: border-color 0.15s ease-out;
-}
-
-a.tk-mine-tile:hover {
-  border-color: color-mix(in srgb, var(--brass-pale) 55%, var(--line));
-}
-
-.tk-mine-name {
-  display: grid;
-  min-width: 0;
-}
-
-.tk-mine-name strong {
-  overflow: hidden;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--ivory);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tk-mine-name span,
-.tk-mine-held span {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tk-mine-held {
-  display: grid;
-  justify-items: end;
-  font-variant-numeric: tabular-nums;
-}
-
-.tk-mine-held strong {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--ivory);
-}
-
-.tk-mine-tile[aria-disabled="true"] :is(.tk-claimed-mark, .tk-mine-name) {
-  opacity: 0.62;
-}
-
-.tk-mine-none strong {
-  color: var(--muted);
-  font-size: 16px;
-  font-weight: 600;
-}
-
 .tk-claimed-all {
   justify-self: center;
   padding: 10px 18px;
@@ -10245,96 +10144,9 @@ a.tk-mine-tile:hover {
   text-align: center;
 }
 
-.tk-claimed-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-}
-
-.tk-claimed-table :is(th, td) {
-  padding: 12px 10px;
-  border-bottom: 1px solid var(--hairline);
-  text-align: right;
-  white-space: nowrap;
-}
-
-.tk-claimed-table td {
-  font-size: 16px;
-}
-
-.tk-claimed-table thead th {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.tk-claimed-table :is(thead th:first-child, tbody th) {
-  padding-left: 0;
-  text-align: left;
-}
-
-.tk-claimed-table tbody th {
-  width: 30%;
-  max-width: 360px;
-}
-
-.tk-claimed-table .tk-claimed-mark {
-  width: 44px;
-  height: 44px;
-}
-
-.tk-claimed-table .tk-claimed-name strong {
-  font: 600 16px / 1.2 var(--font);
-  color: var(--ink);
-}
-
-.tk-claimed-table tbody tr {
-  position: relative;
-}
-
-.tk-claimed-row-link {
-  color: var(--ink);
-  text-decoration: none;
-}
-
-/* The whole row opens the token's page. */
-.tk-claimed-row-link::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
-
-.tk-claimed-table tbody tr:hover {
-  background: var(--glass);
-}
-
-:is(.tk-claimed-tile, .tk-claimed-row-link, .tk-claimed-all, .tk-claimed-step):focus-visible {
+:is(.tk-claimed-tile, .tk-claimed-all, .tk-claimed-step):focus-visible {
   outline: 3px solid var(--amber);
   outline-offset: 2px;
-}
-
-.tk-claimed-pager {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.tk-claimed-step {
-  padding: 9px 16px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--ink);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.tk-claimed-step[aria-disabled="true"] {
-  opacity: 0.4;
 }
 
 @media (max-width: 760px) {
@@ -10359,63 +10171,6 @@ a.tk-mine-tile:hover {
   .tk-claimed-rank {
     min-width: 1.8em;
     font-size: 21px;
-  }
-
-  .tk-claimed-table thead {
-    display: none;
-  }
-
-  /* A row: the token across the top, its market on the left and Kasor's figures on the right, under its name. */
-  .tk-claimed-table tbody tr {
-    display: grid;
-    grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1fr);
-    gap: 3px 12px;
-    padding: 14px 0;
-    border-bottom: 1px solid var(--hairline);
-  }
-
-  .tk-claimed-table :is(th, td) {
-    min-width: 0;
-    padding: 0;
-    border: 0;
-    text-align: left;
-    font-size: 13px;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  .tk-claimed-table tbody th {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    width: auto;
-    margin-bottom: 4px;
-  }
-
-  .tk-claimed-table td::before {
-    content: attr(data-label) ": ";
-    color: var(--muted);
-  }
-
-  .tk-claimed-table td:is([data-label="Price"], [data-label="Market cap"]) {
-    grid-column: 2;
-  }
-
-  .tk-claimed-table td:is([data-label="Volume"], [data-label="Packs 7d"], [data-label="Total Packs"]) {
-    grid-column: 3;
-  }
-
-  .tk-claimed-table td[data-label="Price"],
-  .tk-claimed-table td[data-label="Volume"] {
-    grid-row: 2;
-  }
-
-  .tk-claimed-table td[data-label="Market cap"],
-  .tk-claimed-table td[data-label="Packs 7d"] {
-    grid-row: 3;
-  }
-
-  .tk-claimed-table td[data-label="Total Packs"] {
-    grid-row: 4;
   }
 }
 

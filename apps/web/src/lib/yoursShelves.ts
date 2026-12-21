@@ -87,3 +87,17 @@ export const shelfKey = (token: Shelf["token"]) => (token === undefined ? "kept"
 
 /** The id of a shelf's heading: what the totals' chip for its token links to. */
 export const shelfId = (token: Shelf["token"]) => `shelf-${shelfKey(token)}`;
+
+/** `yoursCollection.css` hides the fifth Card on of a folded shelf on a phone. */
+const FOLDED_DESKTOP = 6;
+const LONGEST = { phone: 6, desktop: 9 };
+
+/**
+ * How a long shelf is folded until it is asked for whole: `count` Cards, of which a phone shows its first four. `on` is
+ * where it folds: a shelf of seven to nine is long on a phone and whole on a desktop. Nothing for a shelf short on both.
+ */
+export function shelfFold(cards: number): { on: "phone" | "all"; count: number } | undefined {
+  if (cards > LONGEST.desktop) return { on: "all", count: FOLDED_DESKTOP };
+  if (cards > LONGEST.phone) return { on: "phone", count: cards };
+  return undefined;
+}

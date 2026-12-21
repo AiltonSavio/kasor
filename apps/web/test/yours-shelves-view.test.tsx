@@ -65,11 +65,11 @@ describe("a shelf of Carla's Cards", () => {
       { ...heron, name: "2024 #008 Moss Heron PSA 10", grade: "PSA 10" },
       { ...heron, card: "Other", name: "Moss Heron CGC 9", grade: undefined },
     ]);
-    expect([...html.matchAll(/class="shelf-name"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual([
+    expect([...html.matchAll(/class="lit-name"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual([
       "Moss Heron",
       "Moss Heron",
     ]);
-    expect([...html.matchAll(/class="shelf-grade">([^<]*)</g)].map((m) => m[1])).toEqual(["PSA 10", "CGC 9"]);
+    expect([...html.matchAll(/class="lit-grade">([^<]*)</g)].map((m) => m[1])).toEqual(["PSA 10", "CGC 9"]);
   });
 
   it("opens the Card's screen from the Card", () => {
@@ -79,7 +79,7 @@ describe("a shelf of Carla's Cards", () => {
   it("counts the last day down to the second and marks it", () => {
     const html = draw([{ ...heron, windowEndsAt: at(5 * 3600 + 42 * 60 + 4) }]);
     expect(text(html)).toContain("05:42:04 left to sell");
-    expect(html).toMatch(/class="[^"]*shelf-left-last/);
+    expect(html).toContain('class="lit-time" data-state="last"');
   });
 
   it("says selling has closed once the window has ended", () => {
@@ -105,5 +105,30 @@ describe("a shelf of Carla's Cards", () => {
 
   it("shows a dash, not $0.00, for a Card with no buyback price", () => {
     expect(text(draw([{ ...heron, unpriced: true, value: 0n }]))).toMatch(/PSA 10 — /);
+  });
+
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ ...heron, card: `Heron${i}` }));
+  const drawn = (html: string) => html.split('lit-card"').length - 1;
+
+  it("folds Carla's long shelf to six Cards with a button for the rest, and draws a short one whole", () => {
+    const long = draw(many(41));
+    expect(drawn(long)).toBe(6);
+    expect(text(long)).toContain("Show all 41");
+    expect(long).toContain('data-fold="all"');
+    const short = draw(many(6));
+    expect(drawn(short)).toBe(6);
+    expect(short).not.toContain("Show all");
+  });
+
+  it("folds seven to nine Cards on a phone alone: all are drawn, and the CSS hides the fifth on", () => {
+    const html = draw(many(8));
+    expect(drawn(html)).toBe(8);
+    expect(html).toContain('data-fold="phone"');
+  });
+
+  it("lights each Card's panel with that Card's own picture", () => {
+    expect(draw([{ ...heron, imageUrl: "/slab-heron.webp" }])).toContain(
+      "--lit-art:url(&quot;/slab-heron.webp&quot;)",
+    );
   });
 });

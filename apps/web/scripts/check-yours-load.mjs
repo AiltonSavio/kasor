@@ -129,9 +129,11 @@ try {
         `${at}: three tokens get three chips, each a link a keyboard reaches, to its own shelf`,
         JSON.stringify({ chips, shelves }),
       );
+      // The left panel holds them; a phone has one column and leaves them out.
+      const panel = size.width >= 900;
       check(
-        chips.every((c) => c.h >= 44),
-        `${at}: each chip is at least 44 px tall`,
+        chips.every((c) => (panel ? c.h >= 44 : c.h === 0)),
+        panel ? `${at}: each chip is at least 44 px tall` : `${at}: a phone shows no chips`,
         JSON.stringify(chips.map((c) => c.h)),
       );
       await tab.js(

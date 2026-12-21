@@ -33,16 +33,14 @@ const tiles = (doc: Document) =>
     (t) => `${t.querySelector(".stat-label")?.textContent} ${t.querySelector(".stat-value")?.textContent}`,
   );
 const names = (section: Element | null) =>
-  [...(section?.querySelectorAll(".yours-row") ?? [])].map(
-    (r) => r.querySelector(".yours-name")?.textContent,
-  );
+  [...(section?.querySelectorAll(".lit-card") ?? [])].map((r) => r.querySelector(".lit-name")?.textContent);
 
 describe("a run in Your Cards", () => {
   it("shows Ana's Card on loan, then the Card its money ripped, as one run of two packs", () => {
     const run = page(RUN).querySelector("section.yours-run");
     expect(run?.querySelector("h2")?.textContent).toBe("Run · 2 packs");
     expect(names(run)).toEqual(["Glimmer Otter", "Moss Heron"]);
-    expect(run?.textContent).toContain("Repay $25.25 by");
+    expect(run?.textContent).toContain("You owe $25.25");
     expect(run?.textContent).toContain("Yours, no Loan");
   });
 

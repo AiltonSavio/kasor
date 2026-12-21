@@ -172,7 +172,7 @@ try {
           const cards=[...document.querySelectorAll(".token-card")];
           const [first,second]=cards.map(c=>c.getBoundingClientRect());
           const fits=cards.every(c=>{const pack=c.querySelector(".pack-face").getBoundingClientRect(),actions=c.querySelector(".page-actions").getBoundingClientRect();
-          return pack.width>80&&pack.left>=c.querySelector(".token-card-info").getBoundingClientRect().right-2&&(pack.bottom<=actions.top+2||pack.left>=actions.right-2)&&pack.right<=c.getBoundingClientRect().right&&actions.right<=c.getBoundingClientRect().right});
+          return pack.width>80&&pack.left>=c.querySelector(".token-card-head").getBoundingClientRect().right-2&&(pack.bottom<=actions.top+2||pack.left>=actions.right-2)&&pack.right<=c.getBoundingClientRect().right&&actions.right<=c.getBoundingClientRect().right});
           return fits&&(second?(innerWidth>960?second.left>first.right:second.top>first.bottom):first.width>=document.querySelector(".my-pages ul").clientWidth-1);
         })()`),
         );

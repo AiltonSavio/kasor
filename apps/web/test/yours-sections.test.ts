@@ -21,9 +21,9 @@ describe("Your Cards in two sections", () => {
   ];
   const view = buildSections(rows);
 
-  it("orders them On a perp, Owned, each with its count", () => {
+  it("orders them On a trade, Owned, each with its count", () => {
     expect(view.sections.map((s) => [s.title, s.rows.length])).toEqual([
-      ["On a perp", 2],
+      ["On a trade", 2],
       ["Owned", 1],
     ]);
   });

@@ -1,5 +1,6 @@
 /* Your Cards as a token collector's shelves (Ailton's pick C, 2026-12-13). */
-.cards-screen:has(.collection) {
+.cards-screen:has(.yours-totals) {
+  max-width: 100%;
   grid-template-columns: minmax(0, 1fr);
   padding-top: 10px;
   gap: 14px;
@@ -8,74 +9,153 @@
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
-  gap: 28px;
+  gap: 36px;
 }
 
-/* The collection's worth. */
-.yours-totals {
+/* What the collection is worth: the page's first lines on a phone, a panel beside the Cards on a desktop. */
+.cards-screen .yours-totals {
   display: grid;
-  gap: 10px;
-  margin-top: -6px;
+  gap: 4px;
+  margin: -4px 0 0;
+  padding: 0;
+  border: 0;
 }
 .yours-worth {
   margin: 0;
-  font-size: clamp(30px, 8.4vw, 36px);
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
   color: var(--ivory);
 }
-.yours-worth-unit {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--muted);
-  letter-spacing: 0.02em;
-}
-/* With several tokens, a chip per token: a link to its shelf. */
-.yours-tokens {
+.cards-screen .yours-sums {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px 18px;
+  margin: 0;
+}
+.cards-screen .yours-sums div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.cards-screen .yours-sums :is(dt, dd) {
+  margin: 0;
+  font-size: 16px;
+}
+.cards-screen .yours-sums dd {
+  font-weight: 700;
+  color: var(--ivory);
+}
+.cards-screen .yours-sums dd.tone-profit {
+  color: var(--profit);
+}
+.cards-screen .yours-sums dd.tone-loss {
+  color: var(--loss);
+}
+.yours-tokens {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  /* Two panels: her worth and tokens stay in view on the left, her Cards scroll on the right. The left two stand in the
+     same rows, the totals below the title, each as tall as the page so it can stick. */
+  .cards-screen:has(.yours-totals) {
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 0 34px;
+    padding-top: 22px;
+  }
+  .cards-screen:has(.yours-totals) > * {
+    grid-column: 2;
+    min-width: 0;
+    margin-bottom: 24px;
+  }
+  .cards-screen:has(.yours-totals)
+    > :is(.cards-head, .screen-title, .yours-totals, .sk-yours:has(.yours-totals)) {
+    position: sticky;
+    grid-column: 1;
+    grid-row: 1 / span 20;
+    align-self: start;
+  }
+  .cards-screen:has(.yours-totals) > :is(.cards-head, .screen-title) {
+    top: 18px;
+    margin: 0;
+  }
+  .cards-screen:has(.yours-totals) .screen-title {
+    font-size: 50px;
+    white-space: nowrap;
+  }
+  .cards-screen > .yours-totals,
+  .cards-screen > .sk-yours:has(.yours-totals) {
+    top: 82px;
+    margin-top: 64px;
+  }
+  .cards-screen > .sk-yours > .yours-totals {
+    margin-top: 0;
+  }
+  .yours-worth {
+    font-size: 36px;
+    line-height: 1.1;
+  }
+  .cards-screen .yours-sums {
+    display: grid;
+    gap: 12px;
+    margin-top: 18px;
+  }
+  .cards-screen .yours-sums div {
+    justify-content: space-between;
+  }
+  .yours-tokens {
+    display: grid;
+    gap: 2px;
+    max-height: calc(100dvh - 330px);
+    margin: 20px -8px 0;
+    padding-top: 14px;
+    overflow-y: auto;
+    border-top: 1px solid var(--hairline);
+    scrollbar-width: thin;
+  }
 }
 .yours-token {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 16px 0 11px;
-  border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
-  border-radius: var(--radius-pill);
-  background: #0d1014;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 8px;
+  border-radius: 12px;
   color: inherit;
-  font-size: 15px;
   text-decoration: none;
-  transition:
-    border-color var(--dur-quick) var(--ease-out),
-    transform var(--dur-press) var(--ease-out);
-}
-.yours-token:active {
-  transform: scale(0.97);
+  transition: background-color var(--dur-quick) var(--ease-out);
 }
 .yours-token:focus-visible {
   outline: 3px solid var(--amber);
-  outline-offset: 2px;
+  outline-offset: -3px;
 }
 @media (hover: hover) {
   .yours-token:hover {
-    border-color: var(--brass-pale);
+    background: var(--glass);
   }
 }
-.yours-token-name {
-  font-weight: 700;
-  color: var(--ivory);
+.yours-token-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 11px;
+  background: var(--brass);
+  transform: rotate(45deg);
 }
-.yours-token-count {
-  color: var(--muted);
+.yours-token-name {
+  overflow: hidden;
+  color: var(--ivory);
+  font: 400 22px / 1.15 var(--font-display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .yours-token-value {
-  font-weight: 700;
-}
-.yours-totals .totals3 {
-  margin-top: 6px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
 
 .token-mark {
@@ -120,134 +200,52 @@
   flex: none;
 }
 
-/* A shelf per token. */
+/* A shelf per token, and the lists of Cards with a trade or a Loan above them, under the same heading. */
 .shelf {
-  display: grid;
-  gap: 0;
+  min-width: 0;
 }
-.shelf-head {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
+.shelf-head,
+.collection .yours-heading {
+  display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  min-height: 44px;
   margin: 0;
-  padding-bottom: 12px;
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
   scroll-margin-top: 16px;
+  color: var(--ivory);
+  font: 400 30px / 1.1 var(--font-display);
+  letter-spacing: -0.01em;
+}
+.collection :is(.yours-section, .yours-heading-row) {
+  margin: 0;
+}
+.collection .yours-count {
+  font: 700 14px / 1.5 var(--font);
+  letter-spacing: 0;
 }
 .shelf-title {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 28px;
-  letter-spacing: -0.02em;
-  color: var(--ivory);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .shelf-total {
-  font-size: 18px;
-  font-weight: 800;
+  margin-left: auto;
+  font: 700 18px / 1 var(--font);
+  letter-spacing: 0;
 }
-.shelf-cards {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  column-gap: 48px;
+/* A long shelf shows its first Cards until it is asked for whole: four on a phone, six on a desktop (`shelfFold`). */
+.shelf-more {
+  width: 100%;
+  margin-top: 20px;
 }
-@media (min-width: 901px) {
-  .shelf-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 899px) {
+  .lit-cards[data-fold] > li:nth-child(n + 5) {
+    display: none;
   }
 }
-.shelf-cards > li {
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
-}
-.shelf-card {
-  display: grid;
-  grid-template-columns: 120px minmax(0, 1fr);
-  align-items: center;
-  gap: 22px;
-  padding: 18px 0;
-  color: inherit;
-  text-decoration: none;
-  border-radius: 12px;
-}
-.shelf-card:focus-visible {
-  outline: 3px solid var(--amber);
-  outline-offset: 2px;
-}
-.shelf-slab :is(.slab, .slab-empty) {
-  aspect-ratio: 2 / 3;
-  object-fit: contain;
-  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.45));
-}
-.shelf-slab {
-  transition: transform var(--dur-quick) var(--ease-out);
-}
-.shelf-card:active .shelf-slab {
-  transform: scale(0.96);
-  transition-duration: var(--dur-press);
-}
-@media (hover: hover) {
-  .shelf-card:hover .shelf-slab {
-    transform: translateY(-3px);
-  }
-}
-.shelf-text {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.shelf-name {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 26px;
-  letter-spacing: -0.02em;
-  color: var(--ivory);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.shelf-grade {
-  color: var(--brass-pale);
-  font-weight: 700;
-  font-size: 14px;
-}
-.shelf-value {
-  margin-top: 10px;
-  font-weight: 800;
-  font-size: 22px;
-  color: var(--ivory);
-}
-.shelf-about {
-  font-size: 16px;
-}
-.shelf-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 12px;
-  font-size: 15px;
-  color: var(--muted);
-}
-.shelf-left-last {
-  color: var(--brass-pale);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.shelf-clock {
-  flex: none;
-}
-@media (max-width: 420px) {
-  .shelf-card {
-    grid-template-columns: 96px minmax(0, 1fr);
-    gap: 18px;
-  }
-  .shelf-name {
-    font-size: 23px;
+@media (min-width: 900px) {
+  .shelf-more[data-fold="phone"] {
+    display: none;
   }
 }
 
@@ -288,8 +286,4 @@
 
 .collection .yours-heading-row {
   flex-wrap: wrap;
-}
-.collection .yours-thumb :is(.slab, .slab-empty) {
-  aspect-ratio: 2 / 3;
-  object-fit: contain;
 }

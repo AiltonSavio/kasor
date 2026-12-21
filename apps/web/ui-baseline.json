@@ -91,6 +91,12 @@
     },
     { "name": "your-pages-empty", "path": "/dev/screens/your-pages-empty", "waitFor": ".tokens-empty .btn" },
     {
+      "name": "tokens-list",
+      "path": "/dev/screens/tokens-list",
+      "waitFor": ".tk-claimed-table .tk-claimed-row-link"
+    },
+    { "name": "tokens-loading", "path": "/dev/screens/tokens-loading", "waitFor": ".tk-claimed-table .sk" },
+    {
       "name": "my-tokens",
       "path": "/dev/screens/my-tokens",
       "waitFor": ".tk-mine-tile[aria-disabled] .tk-mine-none"

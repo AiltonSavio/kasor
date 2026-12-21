@@ -93,8 +93,8 @@ describe("lists and changed figures", () => {
 
   it("the lists that stagger are Your Cards, its shelves, and its Sold rows", () => {
     const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
-    expect(read("../src/components/YoursList.tsx")).toContain("yours-card stagger");
-    expect(read("../src/components/YoursShelves.tsx")).toContain("shelf-cards stagger");
+    expect(read("../src/components/YoursList.tsx")).toContain("lit-cards stagger");
+    expect(read("../src/components/YoursShelves.tsx")).toContain("lit-cards stagger");
     expect(read("../src/components/YoursHistory.tsx")).toContain("yours-card stagger");
   });
 

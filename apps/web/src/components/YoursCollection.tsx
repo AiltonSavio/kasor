@@ -7,7 +7,7 @@ import type { YoursRow } from "@/lib/yoursSections";
 import { collectionLayout, type ShelfTokens } from "@/lib/yoursShelves";
 import { collectionTotals } from "@/lib/yoursTotals";
 import { YoursHistory } from "./YoursHistory";
-import { YoursList } from "./YoursList";
+import { lentLists, YoursList } from "./YoursList";
 import { YoursReturn } from "./YoursReturn";
 import { YoursShelves } from "./YoursShelves";
 import { YoursTotals } from "./YoursTotals";
@@ -46,9 +46,10 @@ export function YoursCollection({
   fromLastVisit,
 }: Props) {
   const { shelves, lent } = collectionLayout(rows, origins, runs, now);
+  const lists = lentLists(lent, runs).map(({ id, title, cards }) => ({ id, title, cards: cards.length }));
   return (
     <>
-      <YoursTotals totals={collectionTotals({ rows, shelves })} tokens={tokens} />
+      <YoursTotals totals={collectionTotals({ rows, shelves })} tokens={tokens} lent={lists} />
       {banners}
       <div className="content-in" data-last-visit={fromLastVisit || undefined}>
         <YoursReturn key={wallet} wallet={wallet}>

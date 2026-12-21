@@ -392,7 +392,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       <div className="page">
         <SiteHeader />
         <main className="cards-screen">
-          <h1 className="terms-title">Your Cards</h1>
+          <h1 className="screen-title">Your Cards</h1>
           <NoCards connect={() => {}} />
         </main>
       </div>
@@ -673,7 +673,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       <div className="page">
         <SiteHeader />
         <main className="cards-screen">
-          <h1 className="terms-title">Your Cards</h1>
+          <h1 className="screen-title">Your Cards</h1>
           {list}
         </main>
       </div>
@@ -707,7 +707,7 @@ function YoursFixture({
     <div className="page">
       <SiteHeader />
       <main className="cards-screen">
-        <h1 className="terms-title">Your Cards</h1>
+        <h1 className="screen-title">Your Cards</h1>
         <YoursCollection
           rows={rows}
           origins={origins}

@@ -60,7 +60,7 @@ export type Section = { key: YoursRow["kind"]; title: string; rows: YoursRow[] }
 export type Totals = { cards: bigint; owed: bigint; positions: bigint };
 
 const ORDER: { key: Section["key"]; title: string }[] = [
-  { key: "perp", title: "On a perp" },
+  { key: "perp", title: "On a trade" },
   { key: "owned", title: "Owned" },
 ];
 

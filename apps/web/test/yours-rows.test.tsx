@@ -17,57 +17,50 @@ afterAll(() => vi.useRealTimers());
 describe("Your Cards, drawn", () => {
   it("shows the two sections in order with their counts", () => {
     const out = html([owned, longRow, shortRow]);
-    const perp = out.indexOf("On a perp");
+    const perp = out.indexOf("On a trade");
     const own = out.indexOf("Owned");
     expect(perp).toBeGreaterThan(-1);
     expect(perp).toBeLessThan(own);
-    expect(out).toContain(`On a perp<span class="yours-count">2</span>`);
+    expect(out).toContain(`On a trade<span class="yours-count">2</span>`);
     expect(out).toContain(`Owned<span class="yours-count">1</span>`);
   });
-  it("keeps what is owed and the time left on one unbreakable line (QA P15)", () => {
-    for (const row of [longRow]) {
-      const out = html([row]);
-      expect(out).toMatch(
-        /<span class="yours-sub-line">You owe\u00a0\$[\d.,]+[\u00a0 ]·[\u00a0 ][^<]+<\/span>/,
-      );
-    }
+  it("says what is owed and what the trade makes, a line each, and the time left to repay (QA P15)", () => {
+    const text = html([longRow]).replace(/<[^>]+>/g, "");
+    expect(text).toMatch(/BTC Long 5x Profit \+\$8\.40You owe \$84\.84/);
+    expect(text).toContain("16m 40s to repay");
   });
-  it("glues a countdown to the amount owed so it cannot wrap onto a line of its own (QA P15)", () => {
-    const out = html([longRow]);
-    expect(out).toMatch(/You owe\u00a0\$[\d.,]+\u00a0·\u00a0\d[^<\s]*\u00a0/);
+  it("says a Deadline that passed, with nothing left to repay by", () => {
+    const text = html([{ ...longRow, deadline: NOW - 1n }]).replace(/<[^>]+>/g, "");
+    expect(text).toContain("Deadline passed");
+    expect(text).not.toContain("to repay");
   });
   it("leaves out a section with no rows", () => {
     const out = html([owned]);
     expect(out).toContain("Owned");
-    expect(out).not.toContain("On a perp");
+    expect(out).not.toContain("On a trade");
     expect(out).not.toContain("On a prediction market");
   });
-  it("shows a long with its pill, signed Profit, Owed and Deadline", () => {
+  it("shows a long with signed Profit, Owed and Deadline", () => {
     const out = html([longRow]);
     expect(out).toContain("Long 5x");
     expect(out).toContain("BTC");
     expect(out).toContain("Profit");
     expect(out).toContain("+$8.40");
-    expect(out.replaceAll("\u00a0", " ")).toContain("You owe $84.84");
     expect(out).toContain("glow-profit");
-    expect(out).toContain("pill-tag tone-profit");
-    expect(out.replaceAll("\u00a0", " ")).toContain("16m 40s");
   });
-  it("shows a short with its pill, Loss and the minus sign, and a red glow", () => {
+  it("shows a short with Loss and the minus sign, and a red glow", () => {
     const out = html([shortRow]);
     expect(out).toContain("Short 5x");
     expect(out).toContain("ETH");
     expect(out).toContain("Loss");
     expect(out).toContain("−$3.10");
     expect(out).toContain("glow-loss");
-    expect(out).toContain("pill-tag tone-loss");
   });
-  it("shows an owned Card with its grade as a badge, Kept as quiet text and the window's countdown apart, and no glow", () => {
+  it("shows an owned Card with its grade, Kept as quiet text and the window's countdown apart, and no glow", () => {
     const out = html([owned]);
-    expect(out).toContain('<span class="grade-badge">PSA 10</span>');
-    expect(out).toContain('<span class="yours-state">Kept</span>');
-    expect(out).not.toMatch(/pill-tag[^>]*>Kept/);
-    expect(out).toMatch(/countdown cd-close[^"]*"[^>]*>.*2d 0h.*left to sell back/);
+    expect(out).toContain('<span class="lit-grade">PSA 10</span>');
+    expect(out).toContain('<span class="lit-note">Kept</span>');
+    expect(out.replace(/<[^>]+>/g, "")).toContain("2d 0h left to sell");
     expect(out).not.toContain("glow-profit");
     expect(out).not.toContain("glow-loss");
   });

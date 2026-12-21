@@ -71,7 +71,7 @@ describe("My tokens", () => {
     const html = draw({ kind: "rows", tokens: [WIF, MCAT], more: 0, dust: 0 });
     expect(html).toContain(`href="${mintPath(WIF.mint)}"`);
     expect(text(html)).toContain("dogwifhat WIF $1,240.15 held");
-    expect(html.match(/class="tk-mine-tile"/g)).toHaveLength(2);
+    expect(html.match(/class="lit tk-mine-tile"/g)).toHaveLength(2);
   });
 
   it("keeps a token with no price, dimmed, saying so where its value would be, with no link and no source named", () => {

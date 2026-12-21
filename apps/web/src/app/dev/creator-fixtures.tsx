@@ -14,8 +14,10 @@ import { newDataClient } from "@/lib/data/client";
 import { pageListKey, publishedListKey, type SavedPage } from "@/lib/data/community";
 import { PagesKnown } from "@/lib/data/creatorPages";
 import { packListRead } from "@/lib/data/packs";
+import { logoAccentRead } from "@/lib/data/tokenPacks";
 import { usdcRead } from "@/lib/data/wallet";
 import type { Pack } from "@/lib/packs";
+import { pageAccent } from "@/lib/tokenAccent";
 import { NO_ROUTE } from "@/lib/tokenSwap";
 import type { AppWallet } from "@/lib/wallet/types";
 import home from "../../../test/fixtures/home/packs.json";
@@ -84,7 +86,8 @@ export function Connected({
             ...studioDesign.draft,
             mint: row.mint,
             title: "",
-            packs: [row.live ? "pokemon_50" : "pokemon_25"],
+            // Bonk's card shows the $50 Pack, the gold nearest its orange logo.
+            packs: row.live ? ["pokemon_25", "pokemon_50", "pokemon_100"] : ["pokemon_25"],
           },
         },
       }));
@@ -115,6 +118,14 @@ export function Connected({
         symbol: "frog",
         image: "/dev/token-logos/square.png",
       });
+      for (const [logo, color] of [
+        ["round", "#f7931a"],
+        ["square", "#3fae5a"],
+      ])
+        cache.setQueryData(logoAccentRead(`/dev/token-logos/${logo}.png`).queryKey, {
+          ...pageAccent(color as string),
+          fromLogo: true,
+        });
     }
     return cache;
   });

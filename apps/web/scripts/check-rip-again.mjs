@@ -142,11 +142,8 @@ try {
   const runText = await tab.js(`${run}.innerText`);
   assert.match(runText, /Run · 2 packs/, "the run's heading");
   for (const card of [first, second])
-    assert(
-      await tab.js(`!!${run}.querySelector('a.yours-row[href="/cards/${card}"]')`),
-      `${card} in the run`,
-    );
-  assert.match(runText, /Repay \$[\d.,]+ by/, "the first Card's debt in the run");
+    assert(await tab.js(`!!${run}.querySelector('a.lit-card[href="/cards/${card}"]')`), `${card} in the run`);
+  assert.match(runText, /You owe\s*\$[\d.,]+/, "the first Card's debt in the run");
   assert.match(runText, /Yours, no Loan/, "the second Card in the run");
   console.log(JSON.stringify({ run: runText }));
   await shot("5-your-cards");
