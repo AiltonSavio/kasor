@@ -25,3 +25,12 @@ export function room(id = "a"): GameEvidence {
     })),
   };
 }
+/** One Split's Card, for the winning Seat's mint. Its id may match a room's: the two are different games. */
+export function split(id = "a"): GameEvidence {
+  const [pull] = room(`s${id}`).pulls;
+  return {
+    ...room(id),
+    kind: "split",
+    pulls: [{ ...pull, insuredCents: 3500, checkedCents: 3500 }],
+  };
+}

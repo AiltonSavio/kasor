@@ -33,10 +33,25 @@ export type SplitStateName = "Open" | "Full" | "Paid" | "Done" | "Refunding" | "
 /** A split a Player holds an Answer in, with its pack when the pack is still offered. */
 export type SeatedSplit = { split: SplitSummary; pack?: Pack | undefined };
 
-/** Why a finished Split adds nothing to a community's score. No Split is scored until one carries a Vault-verified value. */
-export type SplitScore = {
-  unscored: "no-page-context" | "not-delivered" | "reimbursed" | "winner-unverified" | "value-unverified";
-};
+/** What a finished Split adds to its community's score, or why it adds nothing. */
+export type SplitScore =
+  | {
+      unscored: "no-page-context" | "not-delivered" | "reimbursed" | "winner-unverified" | "value-unverified";
+    }
+  | {
+      scored: {
+        /** The token page the Split was opened from, which every seat plays for. */
+        mint: string;
+        winner: string;
+        /** The Card's insured value, checked against the Quote the Vault signed for it. */
+        insuredValueCents: number;
+        /** The Pack's order at the Vault. */
+        order: string;
+        /** The Vault's delivery of the Card to the split, and the split's handover of it to the winner. */
+        delivery: string;
+        handover: string;
+      };
+    };
 
 export type SplitSummary = {
   score?: SplitScore;

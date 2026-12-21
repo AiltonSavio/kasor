@@ -7,12 +7,14 @@ import { address, createKeyPairSignerFromBytes, createSolanaRpc } from "@solana/
 import { rpc } from "@/lib/chain";
 import { COLLECTION, NET, NETWORK, serverRpcUrl, USDC_MINT } from "@/lib/config";
 import type { QuestionPrices, SeatedSplit, SplitSummary } from "@/lib/packSplit/types";
+import { boardStore } from "../board";
 import { splitHandoverShare } from "../packCoreVerdicts";
 import { openPacks } from "../packs";
 import { cardRecord, collectorCrypt } from "../purchases/clients";
 import { alertTo, every } from "../purchases/runtime";
 import { servedKeeper, serveStockFrom } from "../stockSource";
 import { vaultApi } from "../vaultApi";
+import { splitsOnBoard } from "./board";
 import { splitChain } from "./chain";
 import { mainnetPulls } from "./feed";
 import { type OpenSplitDeps, offeredQuestions } from "./open";
@@ -204,7 +206,17 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
       },
       chain,
     });
-    if (env.KASOR_MODE !== "held") every(running, "pack-split", TICK_MS, runner.tick, alert);
+    if (env.KASOR_MODE !== "held") {
+      every(running, "pack-split", TICK_MS, runner.tick, alert);
+      const count = splitsOnBoard({
+        network: NETWORK,
+        outcomes,
+        board: boardStore,
+        landedAt: chain.landedAt,
+        alert,
+      });
+      every(running, "pack-split-board", TICK_MS, count, alert);
+    }
   } catch (error) {
     for (const timer of running.timers) clearInterval(timer);
     lock.close();

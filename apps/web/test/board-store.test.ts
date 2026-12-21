@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/games/board/route";
 import { boardStore, openBoard } from "@/server/board";
-import { bonk, monday, room, wif } from "./helpers/board";
+import { bonk, monday, room, split, wif } from "./helpers/board";
 
 const dir = mkdtempSync(join(tmpdir(), "board-"));
 const file = join(dir, "board.sqlite");
@@ -51,7 +51,7 @@ it("refuses a differently stamped empty file, fixtures, other networks and uncov
   for (const patch of [
     { fixture: true },
     { kind: "battle" as const },
-    { kind: "split" as const },
+    { kind: "split" as const }, // two pulls: a Split has one Card
     { network: "mainnet" as const },
   ])
     expect(() => s.record({ ...room(), ...patch })).toThrow();
@@ -190,5 +190,38 @@ it("skips a malformed stored row without losing its neighbors", () => {
     expect(again.delta("b")).toBeUndefined();
   } finally {
     again.close();
+  }
+});
+
+it("counts one Split once for the winning Seat's mint, across replays and a restart", () => {
+  const s = open();
+  s.record(split());
+  s.record(split());
+  s.close();
+  const again = open();
+  try {
+    again.record(split());
+    again.record(room());
+    expect(again.week().rows.map((r) => [r.symbol, r.total, r.games])).toEqual([
+      ["BONK", 5300, 2],
+      ["WIF", 4600, 1],
+    ]);
+    expect(again.delta("a", "split")?.rows).toMatchObject([{ mint: bonk, added: 3500, total: 5300 }]);
+    expect(again.delta("a")?.rows).toHaveLength(2);
+  } finally {
+    again.close();
+  }
+});
+it("counts no Card twice, whether a Split or a room brings it", () => {
+  const s = open();
+  s.record(split());
+  const other = room("b");
+  other.pulls[0].card = split().pulls[0].card;
+  try {
+    expect(() => s.record(other)).toThrow();
+    expect(() => s.record({ ...split("c"), pulls: split().pulls })).toThrow();
+    expect(s.week().rows.map((r) => r.total)).toEqual([3500]);
+  } finally {
+    s.close();
   }
 });
