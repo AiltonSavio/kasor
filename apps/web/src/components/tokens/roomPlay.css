@@ -1,16 +1,34 @@
-.room-risks {
+.room-odds {
   display: grid;
-  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
   width: min(100%, 350px);
-  margin: 14px auto 0;
+  margin: 16px auto 0;
   padding: 0;
   list-style: none;
-  text-align: left;
-  font-size: 14px;
-  color: var(--steel);
 }
-.room-risks a {
+.room-odds a {
+  display: grid;
+  gap: 2px;
+  padding: 12px 8px;
   color: var(--ivory);
+  text-decoration: none;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+}
+.room-odds a:hover {
+  border-color: var(--brass);
+}
+.room-odds strong {
+  font: 400 28px / 1.1 var(--font-display);
+  color: var(--brass-pale);
+}
+.room-odds small {
+  font-size: 13px;
+  color: var(--steel);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .room-receipts {
   width: min(100%, 350px);
@@ -41,6 +59,10 @@
 .room-receipts li > :first-child {
   flex: 1 0 auto;
   max-width: 70%;
+}
+.room-receipts li > strong {
+  color: var(--ivory);
+  text-align: right;
 }
 .room-receipts code {
   min-width: 0;
