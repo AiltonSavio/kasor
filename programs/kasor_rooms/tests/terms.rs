@@ -2,7 +2,11 @@
 mod cases;
 
 use anchor_lang::prelude::Pubkey;
-use kasor_rooms::{bit_of, pack_of_seat, terms::MAX_WAIT, Pack, Seat, Terms};
+use kasor_rooms::{
+    bit_of, pack_of_seat,
+    terms::{ANSWER_TIME, MAX_WAIT},
+    Pack, Seat, Terms,
+};
 use serde_json::Value;
 use std::str::FromStr;
 
@@ -154,10 +158,13 @@ fn entries_that_do_not_pay_for_exactly_the_two_packs_are_refused() {
 }
 
 #[test]
-fn a_cutoff_that_is_not_ahead_or_is_over_an_hour_away_is_refused() {
+fn a_cutoff_under_a_minute_or_over_an_hour_away_is_refused() {
     let cutoff = fixture().cutoff;
     refused(|_| (), cutoff, "CutoffOutOfBounds");
+    refused(|_| (), cutoff - ANSWER_TIME + 1, "CutoffOutOfBounds");
     refused(|_| (), cutoff - MAX_WAIT - 1, "CutoffOutOfBounds");
-    fixture().check(cutoff - 1).expect("one second ahead");
+    fixture()
+        .check(cutoff - ANSWER_TIME)
+        .expect("a minute ahead");
     fixture().check(cutoff - MAX_WAIT).expect("an hour ahead");
 }

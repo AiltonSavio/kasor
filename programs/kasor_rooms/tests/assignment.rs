@@ -7,7 +7,7 @@ mod svm;
 use anchor_lang::{
     prelude::Pubkey, AccountDeserialize, Discriminator, InstructionData, ToAccountMetas,
 };
-use kasor_rooms::{pack_of_seat, vrf, Allocation, Pack, Seat, State, Terms};
+use kasor_rooms::{pack_of_seat, terms::ANSWER_TIME, vrf, Allocation, Pack, Seat, State, Terms};
 use solana_sdk::{
     clock::Clock,
     instruction::{AccountMeta, Instruction},
@@ -488,7 +488,20 @@ fn a_room_nobody_asked_for_expires_and_takes_no_late_request() {
     let terms = world.terms("friends");
     world.freeze(terms).expect("freeze");
     world.at(CUTOFF + 1);
-    refused(world.request(&terms), "PastCutoff");
+    refused(world.request(&terms), "TooLateToRequest");
     world.expire(&terms).expect("expire");
     refused(world.request(&terms), "AlreadyExpired");
+}
+
+#[test]
+fn a_request_leaves_the_oracle_a_minute_before_the_cutoff() {
+    let mut world = World::new();
+    let terms = world.terms("friends");
+    world.freeze(terms).expect("freeze");
+    world.at(CUTOFF - ANSWER_TIME + 1);
+    refused(world.request(&terms), "TooLateToRequest");
+    assert_eq!(world.allocation(&terms).state, State::Frozen);
+    world.at(CUTOFF - ANSWER_TIME);
+    world.request(&terms).expect("a request a minute ahead");
+    assert_eq!(world.allocation(&terms).state, State::Requested);
 }

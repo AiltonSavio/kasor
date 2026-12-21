@@ -45,9 +45,11 @@ async function newRoom(): Promise<ReadonlyUint8Array> {
     });
   const [firstMint = BONK, secondMint = firstMint] = (process.env.MINTS ?? BONK).split(",");
   if (!first || !second) throw new Error("PACKS names two Packs");
+  if ((first.price + second.price) % 2n) throw new Error("the two prices must split into two equal entries");
   const players = [await generateKeyPairSigner(), await generateKeyPairSigner()] as const;
   const slot = await rpc.getSlot({ commitment: "confirmed" }).send();
   const now = await rpc.getBlockTime(slot).send();
+  if (now === null) throw new Error(`devnet gave no time for slot ${slot}; run it again`);
   const terms: RoomTerms = {
     kind: ROOM_KIND_FIXTURE,
     ruleVersion: ROOM_RULE_VERSION,

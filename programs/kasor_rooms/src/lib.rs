@@ -142,7 +142,10 @@ impl Allocation {
         self.open()?;
         require!(self.state == State::Frozen, RoomError::AlreadyRequested);
         require!(terms_hash == self.terms_hash, RoomError::RosterChanged);
-        require!(now <= self.terms.cutoff, RoomError::PastCutoff);
+        require!(
+            self.terms.cutoff.saturating_sub(now) >= terms::ANSWER_TIME,
+            RoomError::TooLateToRequest
+        );
         self.state = State::Requested;
         self.requested_at = now;
         Ok(())
@@ -281,7 +284,7 @@ pub enum RoomError {
     SamePackTwice,
     #[msg("Two entries must pay for exactly the two Packs")]
     EntriesDoNotCoverPacks,
-    #[msg("The cutoff must be ahead of now by an hour at most")]
+    #[msg("The cutoff must be ahead of now by a minute at least and an hour at most")]
     CutoffOutOfBounds,
     #[msg("The roster is not the one this room froze")]
     RosterChanged,
@@ -303,4 +306,6 @@ pub enum RoomError {
     WrongQueue,
     #[msg("The signer is not the VRF program's identity for this program")]
     NotTheVrfProgram,
+    #[msg("Under a minute is left before the cutoff, too little for a result")]
+    TooLateToRequest,
 }
