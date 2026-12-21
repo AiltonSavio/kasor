@@ -109,7 +109,8 @@ function words({ room, play, seat, now }: Props): { title: string; text?: string
     return { title: "Both seats taken", text: `${other} pays first. You pay next.` };
   }
   if (stage === "paying") return { title: "Both Entries paid", text: "Buying both Packs." };
-  if (stage === "assigning") return { title: "Both Packs bought", text: "Choosing who gets which Pack." };
+  if (stage === "assigning" && !battle)
+    return { title: "Both Packs bought", text: "Choosing who gets which Pack." };
   if ((stage === "refunding" || stage === "refunded") && mine !== "paid")
     return { title: "This room did not start", text: "You were not charged." };
   if (stage === "refunding")
@@ -122,7 +123,7 @@ function words({ room, play, seat, now }: Props): { title: string; text?: string
     return {
       title: "Both Packs bought",
       text: late
-        ? `A Pack is taking long to open. If it doesn’t in ${minutes(Math.max(0, limit - now))}, there is no Battle.`
+        ? `This is taking long. If it isn’t decided in ${minutes(Math.max(0, limit - now))}, there is no Battle.`
         : "Opening them together.",
     };
   }

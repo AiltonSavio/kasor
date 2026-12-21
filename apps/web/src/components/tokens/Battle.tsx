@@ -81,7 +81,7 @@ type Side = {
   who: string;
   card?: PlayCard;
   value?: string;
-  /** What was paid back in place of a Card. */
+  /** The Pack's price, paid back in place of a Card. Without a Battle, a Pack with no value in time is owed it. */
   back?: string;
 };
 type Sides = [Side, Side];
@@ -90,13 +90,15 @@ export function playSides(room: Room, play: Play, end: BattleEnd, own: Index): S
   const side = (seat: Index): Side => {
     const { state, card } = play.packs[seat];
     const { player, mint } = room.seats[seat];
+    const owed = end.winner === "none" && end.values[seat] === null;
     return {
       seat,
       mint,
       who: seat === own ? "You" : shortAddress(player),
       card,
       value: end.values[seat] ?? undefined,
-      back: state === "compensated" || state === "returned" ? room.terms.packs[seat].price : undefined,
+      back:
+        owed || state === "compensated" || state === "returned" ? room.terms.packs[seat].price : undefined,
     };
   };
   return [side(own), side(own ? 0 : 1)];
@@ -104,7 +106,7 @@ export function playSides(room: Room, play: Play, end: BattleEnd, own: Index): S
 export function resultSides(result: GameResult, end: BattleEnd, near: Index): Sides {
   const side = (seat: Index): Side => {
     const pull = result.pulls.find((p) => p.seat === seat);
-    const back = pull?.state === "compensated";
+    const back = pull?.state === "compensated" || (end.winner === "none" && end.values[seat] === null);
     const { player, mint } = result.seats[seat];
     return {
       seat,
@@ -225,7 +227,9 @@ export function BattleOutcome({
     win: "Both Cards",
     loss: "won both Cards",
     tie: "Each keeps their own",
-    none: `${near.who} got ${near.back ? `${dollars(near.back)} back` : mine ? "your own Card" : "their own Card"}`,
+    none: near.back
+      ? `${near.who} ${mine ? "get" : "gets"} ${dollars(near.back)} back`
+      : `${near.who} ${mine ? "keep your" : "keeps their"} own Card`,
   }[kind];
   const over = { win: `${near.who} won`, loss: undefined, tie: "Exact tie", none: "No Battle" }[kind];
   const label = {
@@ -301,26 +305,26 @@ export function BattleReveal({
   hold?: boolean;
 }) {
   const sides = playSides(room, play, end, seat);
-  const both = sides.every((side) => side.card && side.value);
+  const { winner } = end;
   const [called, setCalled] = useState(instant && !hold);
-  const facing = both && !called;
+  const facing = winner !== "none" && !called;
   useEffect(() => {
     if (!facing || hold) return;
     const timer = setTimeout(() => setCalled(true), FACE_OFF_MS);
     return () => clearTimeout(timer);
   }, [facing, hold]);
   if (facing) return <FaceOff sides={sides} pack={room.terms.packs[0]} identities={identities} />;
-  const { winner } = end;
   const won = play.packs.filter((_, i) => (winner === 0 || winner === 1 ? winner : i) === seat);
-  const cards = won.filter(({ state }) => state !== "compensated" && state !== "returned");
-  const where = cards.every(({ state }) => state === "delivered")
+  const where = won.every(
+    ({ state }) => state !== "unpaid" && state !== "paid" && state !== "opened" && state !== "held",
+  )
     ? "In your wallet"
-    : cards.some(({ state }) => state === "held") && play.stage === "finished"
+    : won.some(({ state }) => state === "held") && play.stage === "finished"
       ? "Kasor holds it for you until your wallet can take it"
       : "On the way to your wallet";
   return (
     <BattleOutcome winner={winner} sides={sides} pack={room.terms.packs[0]} identities={identities}>
-      {cards.length > 0 && <p>{where}</p>}
+      {won.length > 0 && <p>{where}</p>}
       {play.stage === "finished" && (
         <Button variant="primary" href={resultPath(room.id, seat)}>
           See the result

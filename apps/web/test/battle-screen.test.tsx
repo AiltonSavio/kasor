@@ -86,7 +86,7 @@ it.each([
   ["win", ["You won", "Both Cards", "Your Pack", "Monkey D. Luffy", "$31", "Wil1…1111", "Sabo", "$22"]],
   ["loss", ["Wil1…1111 won both Cards", "You pulled", "Sabo", "$22", "Wil1…1111", "Monkey D. Luffy", "$31"]],
   ["tie", ["Exact tie", "Each keeps their own", "You", "Monkey D. Luffy", "$25", "Wil1…1111", "Sabo", "$25"]],
-  ["none", ["No Battle", "You got your own Card", "You", "Monkey D. Luffy", "Wil1…1111", "$25 back"]],
+  ["none", ["No Battle", "You keep your own Card", "You", "Monkey D. Luffy", "Wil1…1111", "$25 back"]],
 ])("a reload of a decided Battle and its result page tell the same %s", (state, words) => {
   for (const { html, text } of [room(state), result(state)]) {
     inOrder(text, words);
@@ -111,6 +111,39 @@ it("a stranger sees the result from the Seat that shared it, never as their own"
   inOrder(result("shared", 1).text, ["Ana1…1111 won both Cards", "Wil1…1111 pulled"]);
   for (const seat of [undefined, 0, 1] as const)
     expect(result("shared", seat).text).not.toMatch(/\bYou\b|\byour\b|Play again/i);
+});
+it("a Player with no value in time is told their Pack's price comes back, before and after it does", () => {
+  for (const state of ["paid", "opened", "compensated"] as const) {
+    const fixture = battleFixture("none");
+    const play = fixture?.result.play;
+    if (!fixture || !play) throw new Error("none");
+    play.packs[1] = { ...play.packs[1], state, ...(state === "opened" ? { card: play.packs[0].card } : {}) };
+    const wallet = fixture.result.room?.seats[1].player;
+    const text = plain(renderToStaticMarkup(withData(<RoomPanel {...fixture} wallet={wallet} />)));
+    inOrder(text, [
+      "No Battle",
+      "You get $25 back",
+      state === "compensated" ? "In your" : "On the way to your",
+    ]);
+    expect(text).not.toContain("You keep");
+  }
+});
+it("never says chance gives out the Packs, even while the server calls the stage assigning", () => {
+  const fixture = battleFixture("packs-bought");
+  if (!fixture?.result.play) throw new Error("packs-bought");
+  fixture.result.play.stage = "assigning";
+  const text = plain(renderToStaticMarkup(withData(<RoomPanel {...fixture} />)));
+  expect(text).not.toContain("Choosing who gets");
+  expect(text).toContain("Opening them together");
+});
+it("shows the result from the reader's own Seat when a pull does not say whose it was", () => {
+  const fixture = battleResultFixture("win");
+  if (!fixture) throw new Error("win");
+  const pulls = fixture.pulls.map(({ seat: _, ...pull }) => pull);
+  const text = plain(
+    renderToStaticMarkup(withData(<ResultPanel result={{ ...fixture, you: 1, pulls }} />, newDataClient())),
+  );
+  expect(text).toContain("Ana1…1111 won both Cards");
 });
 it("a Battle that was called off is named as a Battle", () => {
   const { text } = result("called-off");

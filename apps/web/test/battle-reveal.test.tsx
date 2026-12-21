@@ -49,6 +49,15 @@ it("a refresh of the room while both Cards are out does not start the reveal ove
   act(() => vi.advanceTimersByTime(1300));
   expect(text()).toContain("Both Cards");
 });
+it("does not name the winner before the reveal when a Card's picture is late", () => {
+  show("packs-bought");
+  const fixture = battleFixture("win");
+  if (!fixture?.result.play) throw new Error("win");
+  fixture.result.play.packs[1].card = undefined;
+  act(() => root.render(withData(<RoomPanel {...fixture} />)));
+  expect(host.textContent).toContain("Insured value");
+  expect(host.textContent).not.toContain("Both Cards");
+});
 it("a Player who comes back after the end gets it at once", () => {
   expect(show("win")()).toContain("You won");
 });

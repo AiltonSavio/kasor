@@ -120,7 +120,7 @@ export function ResultPanel({
         : undefined;
   const { battle } = result;
   if (battle && !over) {
-    const near = lead?.seat ?? 0;
+    const near = you ?? seat ?? lead?.seat ?? 0;
     const sides = resultSides(result, battle, near);
     const player = you !== undefined;
     const card = battle.winner === "tie" || battle.winner === "none" ? sides[0].card : undefined;
