@@ -197,7 +197,9 @@ One MagicBlock VRF result assigns two different Packs to two Seats. After the Qu
 pnpm --filter @kasor/sdk devnet-room-assignment 3b925aec5a4265fa87ccc3988b499e5ee037768138d8068999b05012d2e432d0
 ```
 
-The reader checks the frozen Roster, request, result, timing and assignment against the rooms program (`82mt8coDzaqcRqL4QuM9tTYZUaDSo2bY7dqFmjm2m1HM`). `VERIFIED` means all five checks passed. This pilot uses fixture Rosters. The amounts marked “paid” are examples. No Pack was bought. The command above only reads devnet.
+The reader checks the frozen Roster, request, result, timing and assignment against the rooms program (`82mt8coDzaqcRqL4QuM9tTYZUaDSo2bY7dqFmjm2m1HM`). `VERIFIED` means all five checks passed. This room has a fixture Roster: the amounts marked “paid” are examples and no Pack was bought. The command reads fixture rooms only and sends nothing.
+
+Two paid rooms also ran on devnet, by script, with throwaway wallets and test USDC. In [the first](https://explorer.solana.com/address/2TUG2qvCxppzZREHeB2KTAUz86D7SbEERwC2zPN4J79e?cluster=devnet), each wallet received the Card from its Pack. In [the second](https://explorer.solana.com/address/eVf2r6u1BSkSAc8KhXGThqw71xTVVYjMFT7HhtJDdai?cluster=devnet), one Pack was left unopened on purpose and its wallet was paid the Pack’s price. Paying for a room in the app isn’t open yet.
 
 ## Repo layout
 
