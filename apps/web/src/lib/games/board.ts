@@ -133,24 +133,12 @@ export function board(
   const { start, end } = weekOf(at);
   const latest = new Map<string, GameEvidence>();
   const orders = new Map<string, string>();
-  const cards = new Map<string, string>();
   for (const game of games) {
     if (game.network !== network || game.fixture !== (source === "fixtures")) continue;
     const key = `${game.kind}:${game.id}`;
     const next = updateEvidence(latest.get(key), game);
-    if (
-      !next ||
-      next.pulls.some(
-        (p) =>
-          (orders.has(p.order) && orders.get(p.order) !== key) ||
-          (cards.has(p.card) && cards.get(p.card) !== key),
-      )
-    )
-      continue;
-    for (const p of next.pulls) {
-      if (p.order) orders.set(p.order, key);
-      if (p.card) cards.set(p.card, key);
-    }
+    if (!next || next.pulls.some((p) => orders.has(p.order) && orders.get(p.order) !== key)) continue;
+    for (const p of next.pulls) if (p.order) orders.set(p.order, key);
     latest.set(key, next);
   }
   const totals = new Map<string, Row>();

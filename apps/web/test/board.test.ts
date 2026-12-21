@@ -125,10 +125,18 @@ it.each(["unwound", "failed", "compensated", "invalidated"] as const)(
       expect(read(...games).delta("a")).toMatchObject({ state: "zero", reason: state, rows: [] });
   },
 );
-it.each(["order", "card"] as const)("reserves each %s across games and reversals", (field) => {
+it("counts a Card again when a later Pack holds it", () => {
+  const second = room("b");
+  second.pulls[1].card = room().pulls[0].card;
+  expect(read(room(), second).week.rows).toMatchObject([
+    { mint: wif, total: 9200, games: 2 },
+    { mint: bonk, total: 3600, games: 2 },
+  ]);
+});
+it("reserves each order across games and reversals", () => {
   const first = room(),
     second = room("b");
-  second.pulls[1][field] = first.pulls[0][field];
+  second.pulls[1].order = first.pulls[0].order;
   expect(read(first, second).week).toEqual(read(first).week);
   expect(read(first, { ...first, invalidated: true }, second).week.rows).toEqual([]);
   expect(read({ ...first, handoverMs: monday - 1 }, second).week.rows).toEqual([]);

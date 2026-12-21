@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -94,26 +94,23 @@ it("persists late compensation and rejects a scored replay after restart", () =>
     again.close();
   }
 });
-it.each(["order", "card"] as const)(
-  "refuses reused %s after reversal and rolls back the whole game",
-  (field) => {
-    const s = open();
-    s.record(room());
-    s.record({ ...room(), invalidated: true });
-    s.close();
-    const again = open(),
-      other = room("b");
-    other.pulls[1][field] = room().pulls[0][field];
-    try {
-      expect(() => again.record(other)).toThrow();
-      expect(again.delta("b")).toBeUndefined();
-      again.record(room("b"));
-      expect(again.week().rows[0].total).toBe(4600);
-    } finally {
-      again.close();
-    }
-  },
-);
+it("refuses a reused order after reversal and rolls back the whole game", () => {
+  const s = open();
+  s.record(room());
+  s.record({ ...room(), invalidated: true });
+  s.close();
+  const again = open(),
+    other = room("b");
+  other.pulls[1].order = room().pulls[0].order;
+  try {
+    expect(() => again.record(other)).toThrow(/UNIQUE.*board_pulls/);
+    expect(again.delta("b")).toBeUndefined();
+    again.record(room("b"));
+    expect(again.week().rows[0].total).toBe(4600);
+  } finally {
+    again.close();
+  }
+});
 it.each(["mint", "order", "card"] as const)(
   "locks pending %s while allowing missing fields to fill",
   (field) => {
@@ -212,16 +209,48 @@ it("counts one Split once for its page's mint, across replays and a restart", ()
     again.close();
   }
 });
-it("counts no Card twice, whether a Split or a room brings it", () => {
+/** A later Pack, with its own order, that held the Card `split()` won. */
+function pulledAgain(id: string) {
+  const again = split(id);
+  again.pulls[0].card = split().pulls[0].card;
+  return again;
+}
+it("counts a Card again when a later Pack holds it, and no order twice", () => {
   const s = open();
   s.record(split());
-  const other = room("b");
+  s.record(pulledAgain("b"));
+  const other = room("c");
   other.pulls[0].card = split().pulls[0].card;
+  s.record(other);
+  expect(() => s.record({ ...split("d"), pulls: split().pulls })).toThrow(/UNIQUE.*board_pulls/);
+  s.close();
+  const again = open();
   try {
-    expect(() => s.record(other)).toThrow(/UNIQUE.*board_pulls/);
-    expect(() => s.record({ ...split("c"), pulls: split().pulls })).toThrow(/UNIQUE.*board_pulls/);
-    expect(s.week().rows.map((r) => r.total)).toEqual([3500]);
+    expect(again.week().rows.map((r) => [r.symbol, r.total, r.games])).toEqual([
+      ["BONK", 8800, 3],
+      ["WIF", 4600, 1],
+    ]);
+    expect(again.delta("b", "split")?.rows).toMatchObject([{ added: 3500 }]);
   } finally {
-    s.close();
+    again.close();
+  }
+});
+it("opens a file that counted each Card once, keeps its games and its orders, and then counts a Card again", () => {
+  const old = new DatabaseSync(file);
+  old.exec(readFileSync(join(import.meta.dirname, "fixtures/board-schema-1.sql"), "utf8"));
+  const pull = split().pulls[0];
+  old.prepare("INSERT INTO board_games(evidence) VALUES (?)").run(JSON.stringify(split()));
+  old.prepare("INSERT INTO board_pulls VALUES ('devnet','split','a',0,?,?)").run(pull.order, pull.card);
+  old.close();
+  for (let i = 0; i < 2; i++) {
+    const s = open();
+    try {
+      s.record(split());
+      s.record(pulledAgain("b"));
+      expect(() => s.record({ ...split("c"), pulls: split().pulls })).toThrow(/UNIQUE.*board_pulls/);
+      expect(s.week().rows).toMatchObject([{ total: 7000, games: 2 }]);
+    } finally {
+      s.close();
+    }
   }
 });
