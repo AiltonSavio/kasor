@@ -53,6 +53,10 @@ listing cannot be read or disagrees with what the pack states. `GET /api/split/p
 reading in use (`stock`), so a split's prices can be checked. `pnpm exec tsx scripts/read-pack-stock.ts devnet`
 refreshes the recorded readings (about ten minutes). `GET /api/split/mine?player=` lists the splits a Player holds an Answer in, for the rows on Your Cards.
 
+For a local devnet run, set `BASE_URL` and run `pnpm exec tsx scripts/publish-split-page-devnet.ts` with `OWNER_KEY_FILE`, `MINT` and `PACKS`.
+Then run `pnpm pack-split-devnet` with `TOKEN`, `MACHINE`, `QUESTION=types`, `ANA_KEY_FILE`, `BEN_KEY_FILE`, the server’s `PACK_SPLIT_RECORDS_FILE` and devnet `RPC`.
+Set `DISABLED_TOKEN` to check a second mint’s refusal. The local server runs the lane.
+
 On mainnet both the route and the runner stay off. One runner per server key on a machine (a lock in
 `~/.local/state/kasor`). Checks on devnet with two funded throwaway keys:
 `scripts/pack-split-devnet.ts` (the whole split from a script, `BASE_URL` to go through a running server) and
