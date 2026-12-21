@@ -19,7 +19,7 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
   const pack = useSearchParams().get("pack") ?? "eionepiece_25";
   const openRoom = {
     state: "available",
-    href: `/dev/games/choosing?pack=${encodeURIComponent(pack)}`,
+    href: `/dev/games/room-choosing?pack=${encodeURIComponent(pack)}`,
   } as const;
   const policies: Record<string, ModePolicy> = {
     cheaper: { ...modePolicy, room: openRoom },
@@ -33,7 +33,7 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
     expired: { ...modePolicy, room: { state: "expired" } },
   };
 
-  const lobby = roomFixture(state);
+  const lobby = state.startsWith("room-") ? roomFixture(state.slice(5)) : undefined;
   const layout = layouts.find((l) => l.toLowerCase() === state);
   const entry = !!layout || state === "automatic";
   if (

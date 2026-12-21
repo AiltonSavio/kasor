@@ -489,42 +489,42 @@
     },
     {
       "name": "games-room-choosing",
-      "path": "/dev/games/choosing?pack=eionepiece_25",
+      "path": "/dev/games/room-choosing?pack=eionepiece_25",
       "waitFor": ".room-panel"
     },
     {
       "name": "games-room-waiting-private",
-      "path": "/dev/games/waiting-private?pack=eionepiece_25",
+      "path": "/dev/games/room-waiting-private?pack=eionepiece_25",
       "waitFor": ".room-panel"
     },
     {
       "name": "games-room-waiting-public",
-      "path": "/dev/games/waiting-public?pack=eionepiece_25",
+      "path": "/dev/games/room-waiting-public?pack=eionepiece_25",
       "waitFor": ".room-panel"
     },
     {
       "name": "games-room-reserved",
-      "path": "/dev/games/reserved?pack=eionepiece_25",
+      "path": "/dev/games/room-reserved?pack=eionepiece_25",
       "waitFor": ".room-panel"
     },
     {
       "name": "games-room-expired",
-      "path": "/dev/games/expired?pack=eionepiece_25",
+      "path": "/dev/games/room-expired?pack=eionepiece_25",
       "waitFor": ".room-panel"
     },
     {
       "name": "games-room-cancelled",
-      "path": "/dev/games/cancelled?pack=eionepiece_25",
+      "path": "/dev/games/room-cancelled?pack=eionepiece_25",
       "waitFor": ".room-panel"
     },
     {
       "name": "games-room-link-full",
-      "path": "/dev/games/link-full?pack=eionepiece_25",
+      "path": "/dev/games/room-link-full?pack=eionepiece_25",
       "waitFor": ".room-panel"
     },
     {
       "name": "games-room-terms-changed",
-      "path": "/dev/games/terms-changed?pack=eionepiece_25",
+      "path": "/dev/games/room-terms-changed?pack=eionepiece_25",
       "waitFor": ".room-panel"
     },
     {
