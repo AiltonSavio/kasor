@@ -4,7 +4,7 @@ import re
 import importlib.util
 import io
 import json
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import closing, redirect_stderr, redirect_stdout
 import fcntl
 import time
 import os
@@ -375,16 +375,41 @@ class Origin(unittest.TestCase):
             self.assertNotIn("SOCIAL_DB_FILE",os.environ)
 
     def test_rooms_only_on_devnet_and_copy_existing_records(self):
-        with patch.dict(os.environ, ROOMS_DB_FILE="/elsewhere/rooms.sqlite"):
+        names = {"ROOMS_DB_FILE": "rooms.sqlite", "FUNDED_ROOMS_DB_FILE": "funded-rooms.sqlite",
+                 "BOARD_DB_FILE": "board.sqlite"}
+        with patch.dict(os.environ, {key: "/elsewhere/file.sqlite" for key in names}):
             receiver.room_record("mainnet", self.records)
-            self.assertNotIn("ROOMS_DB_FILE", os.environ)
+            for key in names:
+                self.assertNotIn(key, os.environ)
             receiver.room_record("devnet", self.records)
-            path = self.records / "rooms.sqlite"
-            self.assertEqual(os.environ["ROOMS_DB_FILE"], str(path))
-            with sqlite3.connect(path) as db:
-                db.execute("create table rooms (id text)")
+            for key, name in names.items():
+                self.assertEqual(os.environ[key], str(self.records / name))
+                with closing(sqlite3.connect(self.records / name)) as db:
+                    db.execute("create table kept (id text)")
             receiver.copy_for_test(self.state, "devnet", self.root / "copy")
-            self.assertTrue((self.root / "copy/rooms.sqlite").is_file())
+        for name in names.values():
+            self.assertTrue((self.root / "copy" / name).is_file())
+
+    def test_only_the_enabled_beta_server_gets_the_rooms_key_and_only_a_private_one(self):
+        folder = self.state / "private"
+        folder.mkdir()
+        path = folder / "room-server.json"
+        with patch.dict(os.environ, ROOM_SERVER_KEY_FILE="/elsewhere/key.json"):
+            receiver.room_key("beta", True)
+            self.assertNotIn("ROOM_SERVER_KEY_FILE", os.environ)
+            path.write_text("[]")
+            path.chmod(0o600)
+            for site, enabled, on in (("beta", True, True), ("beta", False, False), ("mainnet", True, False)):
+                receiver.room_key(site, enabled)
+                self.assertEqual(os.environ.get("ROOM_SERVER_KEY_FILE"), str(path) if on else None)
+            path.chmod(0o640)
+            with self.assertRaises(RuntimeError):
+                receiver.room_key("beta", True)
+            path.unlink()
+            path.symlink_to(folder / "other.json")
+            (folder / "other.json").write_text("[]")
+            with self.assertRaises(RuntimeError):
+                receiver.room_key("beta", True)
 
     def test_pulls_are_recorded_only_by_the_enabled_beta_server_in_its_records(self):
         cases = [("beta", True, "s", True), ("beta", False, "s", False), ("mainnet", True, "s", False),

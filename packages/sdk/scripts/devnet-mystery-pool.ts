@@ -2,7 +2,8 @@
 //   pnpm --filter @kasor/sdk devnet-mystery-pool                                reads the pool; sends nothing
 //   ADMIN_KEY=<upgrade authority key file> SERVER=<address> TREASURY=<address> [TARGET_USDC=750] CONFIRM=send \
 //     pnpm --filter @kasor/sdk devnet-mystery-pool
-// LARGEST_USDC=<price> changes an existing pool's largest Pack price; a new pool starts at 500.
+// On an existing pool, SERVER=<address> and LARGEST_USDC=<price> change that setting alone, and test USDC is added only
+// when TARGET_USDC is given. A new pool starts at 500 and is filled to 750.
 import { AccountRole, address, fetchEncodedAccount, type Instruction } from "@solana/kit";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
@@ -20,6 +21,7 @@ import {
   KASOR_ROOMS_PROGRAM_ADDRESS,
 } from "../src";
 import { COLLECTION, LANE_TREASURY, rpc, send, signerFrom, USDC_MINT } from "./devnet";
+import { changedPoolSettings } from "./poolSettings";
 
 const FAUCET = address("4sN8PnN2ki2W4TFXAfzR645FWs8nimmsYeNtxM8RBK6A");
 const VAULT_SIGNER = address("A4ahkivAG4NoZAE8Sy4qv8nn2DU9yoXRQcttuCeGtTJv");
@@ -73,19 +75,15 @@ if (!state) {
   console.log(`created: ${link(created.signature)}`);
 }
 
-if (state && process.env.LARGEST_USDC && state.settings.largestPrice !== LARGEST_PRICE) {
+const settings = state && changedPoolSettings(state.settings, process.env);
+if (state && settings) {
   const changed = await send(admin, [
-    getSetMysteryPoolInstruction({
-      admin,
-      pool,
-      settings: { ...state.settings, largestPrice: LARGEST_PRICE },
-      newAdmin: state.admin,
-    }),
+    getSetMysteryPoolInstruction({ admin, pool, settings, newAdmin: state.admin }),
   ]);
-  console.log(`largest price ${Number(LARGEST_PRICE) / 1e6}: ${link(changed.signature)}`);
+  console.log(`changed: ${link(changed.signature)}`);
 }
 
-const target = BigInt(process.env.TARGET_USDC ?? "750") * UNIT;
+const target = BigInt(process.env.TARGET_USDC ?? (state ? "0" : "750")) * UNIT;
 const held = await balanceOf(poolUsdc);
 if (held < target) {
   const [adminUsdc] = await findAssociatedTokenPda({

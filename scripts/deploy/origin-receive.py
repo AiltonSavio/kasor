@@ -229,8 +229,8 @@ def prune_quarantine(folder):
 def copy_for_test(state, network, dest, *, allow_flat=False, stopped=False):
     dest.mkdir()
     files = FILES
-    if network == "devnet" and (state / "records/rooms.sqlite").exists():
-        files += ("rooms.sqlite",)
+    if network == "devnet":
+        files += tuple(name for name in ROOM_RECORDS.values() if (state / "records" / name).exists())
     for file in files:
         source = state / "records" / file
         if allow_flat and not (state / "records").exists():
@@ -491,12 +491,28 @@ def bot_settings(site, enabled):
         os.environ.update(BOTS_FILE=str(state / "bots.env"), BOTS_OFF_FILE=str(state / "bots.off"))
 
 
+ROOM_RECORDS = {"ROOMS_DB_FILE": "rooms.sqlite", "FUNDED_ROOMS_DB_FILE": "funded-rooms.sqlite",
+                "BOARD_DB_FILE": "board.sqlite"}
+
+
 def room_record(network, records):
-    os.environ.pop("ROOMS_DB_FILE", None)
-    if network == "devnet":
-        path = records / "rooms.sqlite"
-        require(not path.is_symlink())
-        os.environ["ROOMS_DB_FILE"] = str(path)
+    for key, name in ROOM_RECORDS.items():
+        os.environ.pop(key, None)
+        if network == "devnet":
+            path = records / name
+            require(not path.is_symlink())
+            os.environ[key] = str(path)
+
+
+def room_key(site, enabled):
+    # Only the enabled beta server may sign for a funded room; without the file, rooms take no Entry.
+    os.environ.pop("ROOM_SERVER_KEY_FILE", None)
+    path = Path.home() / "state" / site / "private/room-server.json"
+    if site != "beta" or not enabled or not (path.is_symlink() or path.exists()):
+        return
+    require(path.is_file() and not path.is_symlink() and path.stat().st_uid == os.getuid()
+            and not path.stat().st_mode & 0o077)
+    os.environ["ROOM_SERVER_KEY_FILE"] = str(path)
 
 
 def serve(site, trial):
@@ -534,6 +550,7 @@ def serve(site, trial):
         REFERRAL_DB_FILE=str(records / FILES[3]), PURCHASE_BACKUP_DIR=str((state if enabled else scratch) / "backup"),
     )
     room_record(network, records)
+    room_key(site, enabled)
     pull_record(site, enabled, records)
     bot_settings(site, enabled)
     os.chdir(release / "apps/web")
