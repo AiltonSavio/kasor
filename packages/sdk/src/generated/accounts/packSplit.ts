@@ -27,7 +27,7 @@ question: ReadonlyUint8Array; questionKind: number;
 bounds: Array<bigint>; pot: bigint; answerCount: number; answers: Array<SplitAnswer>; 
 /** The settings this split opened with. */
 server: Address; ccTreasury: Address; ccFeePayer: Address; buySecs: bigint; decideSecs: bigint; joinDeadline: bigint; buyDeadline: bigint; decideDeadline: bigint; state: SplitState; 
-/** The pack's memo once it is paid for (`cc-<uuid>:open`). */
+/** The first 44 bytes of the signed Pack memo (`cc-<uuid>:open`), without any terms. */
 memo: ReadonlyUint8Array; card: Address; trueAnswer: number;  };
 
 export type PackSplitArgs = { version: number; bump: number; splitId: number | bigint; opener: Address | HasAddress; 
@@ -44,7 +44,7 @@ question: ReadonlyUint8Array; questionKind: number;
 bounds: Array<number | bigint>; pot: number | bigint; answerCount: number; answers: Array<SplitAnswerArgs>; 
 /** The settings this split opened with. */
 server: Address | HasAddress; ccTreasury: Address | HasAddress; ccFeePayer: Address | HasAddress; buySecs: number | bigint; decideSecs: number | bigint; joinDeadline: number | bigint; buyDeadline: number | bigint; decideDeadline: number | bigint; state: SplitStateArgs; 
-/** The pack's memo once it is paid for (`cc-<uuid>:open`). */
+/** The first 44 bytes of the signed Pack memo (`cc-<uuid>:open`), without any terms. */
 memo: ReadonlyUint8Array; card: Address | HasAddress; trueAnswer: number;  };
 
 /** Gets the encoder for {@link PackSplitArgs} account data. */

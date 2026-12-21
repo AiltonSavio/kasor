@@ -384,6 +384,34 @@ fn the_server_pays_collector_crypt_for_a_pack_asked_for_by_the_split_and_backs_i
 }
 
 #[test]
+fn a_long_pack_memo_pays_and_keeps_the_open_prefix() {
+    let mut s = splits();
+    s.full(&PRICES);
+    let cc = s.cc.insecure_clone();
+    let mut pack = s.pack_for(0);
+    pack.memo = format!("{MEMO}:v22564:c{}", "a".repeat(64));
+    try_pay(&mut s, &cc, &pack, &pack.memo, NOW + 600).unwrap();
+    let split = pack_split(&s.w, 0);
+    assert_eq!(split.state, SplitState::Paid);
+    assert_eq!(&split.memo[..], MEMO.as_bytes());
+}
+
+#[test]
+fn a_payment_cannot_change_the_last_byte_of_the_signed_terms() {
+    let mut s = splits();
+    s.full(&PRICES);
+    let cc = s.cc.insecure_clone();
+    let mut pack = s.pack_for(0);
+    let prefix = format!("{MEMO}:v22564:c{}", "a".repeat(63));
+    pack.memo = format!("{prefix}a");
+    refused(
+        try_pay(&mut s, &cc, &pack, &format!("{prefix}b"), NOW + 600),
+        "MemoMismatch",
+        "a different terms hash",
+    );
+}
+
+#[test]
 fn a_payment_is_refused_unless_collector_crypt_signed_a_pack_asked_for_by_this_split_at_its_pot() {
     let mut s = splits();
     s.full(&PRICES);

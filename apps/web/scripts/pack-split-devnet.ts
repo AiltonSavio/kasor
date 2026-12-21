@@ -3,14 +3,20 @@
 //     pnpm --filter @kasor/web pack-split-devnet
 // A question with more than two answers needs a key in MORE_KEY_FILES for each answer past Ana's and Ben's.
 
+import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   buildSignedTransaction,
   fetchMaybePackSplit,
   fetchSplitConfig,
   findSplitConfigPda,
+  findSplitPda,
   getJoinSplitInstructionAsync,
+  getOpenSplitInstructionDataDecoder,
+  KASOR_PROGRAM_ADDRESS,
+  OPEN_SPLIT_DISCRIMINATOR,
   rpcAttemptChain,
   waitForAttempt,
 } from "@kasor/sdk";
@@ -21,6 +27,7 @@ import {
   createSolanaRpc,
   getBase64EncodedWireTransaction,
   getBase64Encoder,
+  getCompiledTransactionMessageDecoder,
   getTransactionDecoder,
   type Instruction,
   type KeyPairSigner,
@@ -29,12 +36,13 @@ import {
   type Transaction,
 } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
-import { COLLECTION, NETWORKS } from "../src/lib/config";
-import { parseMachines } from "../src/lib/packs";
+import { COLLECTION, NETWORK, NETWORKS } from "../src/lib/config";
+import type { QuestionPrices, SplitSummary } from "../src/lib/packSplit/types";
+import { type Pack, parseMachines } from "../src/lib/packs";
 import { splitHandoverShare } from "../src/server/packCoreVerdicts";
 import { splitChain } from "../src/server/packSplit/chain";
 import { mainnetPulls } from "../src/server/packSplit/feed";
-import { type OpenSplitReply, openSplit } from "../src/server/packSplit/open";
+import { type OpenSplitReply, openSplit, recordMatches } from "../src/server/packSplit/open";
 import { checkedInStock } from "../src/server/packSplit/packStock";
 import type { QuestionId } from "../src/server/packSplit/pricing";
 import { splitRecords } from "../src/server/packSplit/records";
@@ -43,34 +51,15 @@ import { holdRunnerLock } from "../src/server/packSplit/runtime";
 import { cardRecord, collectorCrypt } from "../src/server/purchases/clients";
 import { vaultApi } from "../src/server/vaultApi";
 import { splitTable, devnetUsdcMint as usdcMint } from "./pack-split-table";
+import { chainEvidence } from "./split-evidence";
+import { failed, localBase, localJson, localSigner, publicPage, required, splitOff } from "./split-local";
 
 const CC_API = "https://dev-gacha.collectorcrypt.com";
 const rpcUrl = process.env.RPC ?? "https://api.devnet.solana.com";
 const rpc = createSolanaRpc(rpcUrl);
-const required = (name: string) => {
-  const value = process.env[name];
-  if (!value) throw new Error(`${name} is required`);
-  return value;
-};
 const secretOf = (file: string) => new Uint8Array(JSON.parse(readFileSync(file, "utf8")));
 const signerOf = (file: string) => createKeyPairSignerFromBytes(secretOf(file));
 const explorer = (sig: string) => `https://explorer.solana.com/tx/${sig}?cluster=devnet`;
-
-const serverFile = required("SERVER_KEY_FILE");
-const server = await signerOf(serverFile);
-const ana = await signerOf(required("ANA_KEY_FILE"));
-const ben = await signerOf(required("BEN_KEY_FILE"));
-const more = await Promise.all(
-  (process.env.MORE_KEY_FILES ?? "")
-    .split(",")
-    .filter((f) => f.length > 0)
-    .map(signerOf),
-);
-const stateDir = required("STATE_DIR");
-const machine = process.env.MACHINE ?? "pokemon_25";
-const question = (process.env.QUESTION ?? "rarity") as QuestionId;
-const anaAnswer = Number(process.env.ANA_ANSWER ?? 0);
-const records = splitRecords(join(stateDir, "records.jsonl"));
 
 async function confirmed(signature: Signature) {
   const decided = await waitForAttempt({ signature }, rpcAttemptChain(rpc, "recent"), {
@@ -95,10 +84,32 @@ async function send(feePayer: KeyPairSigner, instructions: Instruction[]) {
   return sendSigned(await buildSignedTransaction({ feePayer, instructions, blockhash }));
 }
 
-const [splitConfigAddress] = await findSplitConfigPda();
-const splitConfig = (await fetchSplitConfig(rpc, splitConfigAddress)).data;
 const ata = async (owner: Address) =>
   (await findAssociatedTokenPda({ owner, mint: usdcMint, tokenProgram: TOKEN_PROGRAM_ADDRESS }))[0];
+if (process.env.TOKEN !== undefined) {
+  await tokenRun().catch(failed);
+  await new Promise<void>((resolve) => process.stdout.write("", () => resolve()));
+  process.exit(process.exitCode ?? 0);
+}
+
+const serverFile = required("SERVER_KEY_FILE");
+const server = await signerOf(serverFile);
+const ana = await signerOf(required("ANA_KEY_FILE"));
+const ben = await signerOf(required("BEN_KEY_FILE"));
+const more = await Promise.all(
+  (process.env.MORE_KEY_FILES ?? "")
+    .split(",")
+    .filter((f) => f.length > 0)
+    .map(signerOf),
+);
+const stateDir = required("STATE_DIR");
+const machine = process.env.MACHINE ?? "pokemon_25";
+const question = (process.env.QUESTION ?? "rarity") as QuestionId;
+const anaAnswer = Number(process.env.ANA_ANSWER ?? 0);
+const records = splitRecords(join(stateDir, "records.jsonl"));
+
+const [splitConfigAddress] = await findSplitConfigPda();
+const splitConfig = (await fetchSplitConfig(rpc, splitConfigAddress)).data;
 const tableFile = join(stateDir, "lookup-table.txt");
 let lookupTable: Address;
 if (existsSync(tableFile)) {
@@ -235,34 +246,282 @@ const runner = createSplitRunner({
     cardAt: chain.cardAt,
   },
 });
-const until = Date.now() + 15 * 60_000;
-let last = "";
-let reachedDone = false;
-while (Date.now() < until) {
-  const account = await fetchMaybePackSplit(rpc, split);
-  if (!account.exists) {
-    console.log("split closed");
-    break;
-  }
-  const state = ["Open", "Full", "Paid", "Done", "Refunding", "Reimbursed", "Cancelled"][account.data.state];
-  if (state !== last) console.log(`state ${state}`);
-  if (state === "Done") reachedDone = true;
-  last = state;
-  if (!baseUrl) await runner.tick();
-  await new Promise((r) => setTimeout(r, 5_000));
-}
-
-const account = await fetchMaybePackSplit(rpc, split);
-console.log(`split account ${account.exists ? "still open" : "closed"}`);
+const { reachedDone, closed } = await waitForSplit(split, baseUrl ? undefined : runner.tick);
+console.log(`split account ${closed ? "closed" : "still open"}`);
 const winnerLine = await rpc
   .getSignaturesForAddress(split, { limit: 20 })
   .send()
   .then((s) => s.map((x) => x.signature));
 console.log(`signatures on the split: ${winnerLine.length}`);
 lock?.close();
-if (!reachedDone || account.exists) {
+if (!reachedDone || !closed) {
   console.error(
     `FAILED: ${reachedDone ? "the split reached Done but did not close" : "the split never reached Done"}`,
   );
   process.exit(1);
+}
+
+async function waitForSplit(split: Address, tick?: () => Promise<void>) {
+  const read = () =>
+    fetchMaybePackSplit(
+      rpc,
+      split,
+      process.env.TOKEN === undefined ? undefined : { commitment: "confirmed" },
+    );
+  const until = Date.now() + 15 * 60_000;
+  let last = "";
+  let reachedDone = false;
+  while (Date.now() < until) {
+    const account = await read();
+    if (!account.exists) {
+      console.log("split closed");
+      break;
+    }
+    const state = ["Open", "Full", "Paid", "Done", "Refunding", "Reimbursed", "Cancelled"][
+      account.data.state
+    ];
+    if (state !== last) console.log(`state ${state}`);
+    if (state === "Done") reachedDone = true;
+    last = state;
+    if (tick) await tick();
+    await new Promise((r) => setTimeout(r, 5_000));
+  }
+
+  return { reachedDone, closed: !(await read()).exists };
+}
+async function tokenRun() {
+  localBase();
+  assert(NETWORK === "devnet", "Use NEXT_PUBLIC_NETWORK=devnet");
+  const mint = address(required("TOKEN"));
+  const machine = process.env.MACHINE ?? "pokemon_25";
+  const question = process.env.QUESTION ?? "types";
+  const anaAnswer = Number(process.env.ANA_ANSWER ?? 0);
+  assert(anaAnswer === 0 || anaAnswer === 1, "ANA_ANSWER must be 0 or 1");
+  const ana = await localSigner("ANA_KEY_FILE");
+  const ben = await localSigner("BEN_KEY_FILE");
+  assert.notEqual(ana.address, ben.address, "Ana and Ben need different wallets");
+  const file = required("PACK_SPLIT_RECORDS_FILE");
+  const records = () => (existsSync(file) ? readFileSync(file, "utf8") : "");
+  const page = await publicPage(mint);
+  assert(page?.draft.mint === mint && page.draft.actions?.split, splitOff);
+  assert(page.draft.packs.includes(machine), `Publish ${machine} in PACKS first`);
+  assert.equal(
+    await rpc.getGenesisHash().send(),
+    "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
+    "RPC must be Solana devnet",
+  );
+  const [configAddress] = await findSplitConfigPda();
+  const config = async () => (await fetchSplitConfig(rpc, configAddress, { commitment: "confirmed" })).data;
+  const initial = await config();
+  const context = { network: "devnet", mint, page: page.id, revision: page.revision, source: "button" };
+  const request = { player: ana.address, context, machine, question, answer: anaAnswer };
+  const path = "/api/split/open";
+  const beforeRecords = records();
+  async function refuse(field: string, change: object) {
+    const reply = await localJson<OpenSplitReply>(path, { ...request, ...change }, 403);
+    assert(
+      !reply.ok && reply.reason === "token-required" && !("transaction" in reply) && !("split" in reply),
+      `${field}: expected token-required without a Split`,
+    );
+    assert(records() === beforeRecords, `${field}: Split records changed`);
+    assert((await config()).nextSplitId === initial.nextSplitId, `${field}: next Split id changed`);
+    console.log("PASS refused", field, "without creating a Split");
+  }
+  await refuse("wrong revision", { context: { ...context, revision: page.revision + 1 } });
+  await refuse("invalid source", { context: { ...context, source: "invalid" } });
+  const other = ["pokemon_25", "eipokemon_50", "eionepiece_25", "not-on-page"].find(
+    (code) => !page.draft.packs.includes(code),
+  );
+  assert(other, "Choose a page with an excluded Pack");
+  await refuse("excluded Pack", { machine: other });
+  if (process.env.DISABLED_TOKEN) {
+    const disabled = address(process.env.DISABLED_TOKEN);
+    const off = await publicPage(disabled);
+    assert(!off?.draft.actions?.split, "DISABLED_TOKEN has Split enabled");
+    await refuse("disabled token", {
+      context: {
+        ...context,
+        mint: disabled,
+        page: off?.id ?? page.id,
+        revision: off?.revision ?? page.revision,
+      },
+    });
+  } else console.log("SKIP disabled mint refusal: DISABLED_TOKEN unset");
+  const balance = async (player: Address) => {
+    const account = await ata(player);
+    try {
+      return BigInt(
+        (await rpc.getTokenAccountBalance(account, { commitment: "confirmed" }).send()).value.amount,
+      );
+    } catch {
+      throw Error(`Cannot read USDC for ${player}. Check RPC and fund the devnet USDC account ${account}.`);
+    }
+  };
+  const balances = async () => ({ Ana: await balance(ana.address), Ben: await balance(ben.address) });
+  const before = await balances();
+  console.log("Starting USDC base units", before);
+  const preview = await localJson<{ questions: QuestionPrices[] }>(path, {
+    context,
+    machine,
+    player: ana.address,
+    preview: true,
+  });
+  const offer = preview.questions.find((q) => q.id === question);
+  assert(
+    offer?.answers.length === 2,
+    `Choose a currently offered two-Answer QUESTION. Offered: ${preview.questions.map((q) => q.id).join(", ")}`,
+  );
+  const benAnswer = 1 - anaAnswer;
+  assert(
+    before.Ana >= BigInt(offer.answers[anaAnswer].price) &&
+      before.Ben >= BigInt(offer.answers[benAnswer].price),
+    "Fund both wallets for their Answer prices",
+  );
+  const { packs } = await localJson<{ packs: Pack[] }>("/api/packs");
+  const pack = packs.find((p) => p.code === machine);
+  assert(pack, "Pack missing from the current catalogue");
+  const pot = BigInt(Math.round(pack.price * 1e6));
+  const opened = await localJson<OpenSplitReply>(path, request);
+  assert(opened.ok, "Opening was refused");
+  assert.deepEqual(
+    opened.answers,
+    offer.answers.map((a) => a.label),
+    "Opening changed Answer labels",
+  );
+  assert.deepEqual(
+    opened.prices,
+    offer.answers.map((a) => a.price),
+    "Opening changed prices",
+  );
+  assert.equal(
+    opened.prices.reduce((sum, p) => sum + BigInt(p), 0n),
+    pot,
+    "Answer prices differ from full Pack price",
+  );
+  const { splitId } = opened;
+  const split = address(opened.split);
+  const [expected] = await findSplitPda({ splitId: initial.nextSplitId });
+  assert(
+    split === expected && opened.splitId === String(initial.nextSplitId),
+    "Opening returned an unexpected Split id or address",
+  );
+  const tx = getTransactionDecoder().decode(getBase64Encoder().encode(opened.transaction));
+  const msg = getCompiledTransactionMessageDecoder().decode(tx.messageBytes);
+  assert(msg.version === 0 && msg.instructions.length === 1, "Expected a single opening instruction");
+  const ix = msg.instructions[0];
+  assert(
+    msg.staticAccounts[ix.programAddressIndex] === KASOR_PROGRAM_ADDRESS &&
+      ix.data &&
+      ix.accountIndices &&
+      msg.staticAccounts[ix.accountIndices[0]] === ana.address &&
+      msg.staticAccounts[ix.accountIndices[1]] === initial.server &&
+      msg.staticAccounts[ix.accountIndices[4]] === split,
+    "Check SplitConfig server key and opening accounts",
+  );
+  const data = getOpenSplitInstructionDataDecoder().decode(ix.data);
+  assert(
+    Buffer.from(data.discriminator).equals(Buffer.from(OPEN_SPLIT_DISCRIMINATOR)) &&
+      data.answer === anaAnswer &&
+      data.splitId === initial.nextSplitId,
+    "Unexpected opening instruction",
+  );
+  assert.deepEqual(data.prices.map(String), opened.prices, "Transaction prices differ from opening");
+  const record = splitRecords(file).byQuestion(Buffer.from(data.question).toString("hex"));
+  assert(
+    record &&
+      record.split === split &&
+      record.machine === machine &&
+      record.questionId === question &&
+      recordMatches(record, { ...data, opener: ana.address }),
+    "Opening record missing or mismatched. Use the server's PACK_SPLIT_RECORDS_FILE",
+  );
+  assert.deepEqual(record.context, context, "Opening context changed");
+  const opening = await sendSigned((await partiallySignTransaction([ana.keyPair], tx)) as Transaction);
+  console.log("Ana opened", split, opening);
+  async function readSplit(finished: boolean) {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const { split: summary } = await localJson<{ split: SplitSummary }>(`/api/split/${split}`);
+      if (finished && !summary.outcome) {
+        await sleep(1500);
+        continue;
+      }
+      assert(
+        summary.address === split &&
+          summary.id === splitId &&
+          summary.machine === machine &&
+          summary.question === question &&
+          summary.title === offer?.title,
+        "Split identity or question changed",
+      );
+      assert.deepEqual(summary.context, context, "Split context changed");
+      assert.deepEqual(
+        summary.answers.map((a) => a.label),
+        offer.answers.map((a) => a.label),
+        "Invitation Answers changed",
+      );
+      assert.deepEqual(
+        summary.answers.map((a) => a.price),
+        offer.answers.map((a) => a.price),
+        "Invitation prices changed",
+      );
+      assert.equal(summary.answers[anaAnswer].holder, ana.address, "Ana's seat is missing");
+      return summary;
+    }
+    throw Error("No stored outcome after closing. Check the Split runner log");
+  }
+  const invite = await readSplit(false);
+  assert(
+    invite.state === "Open" && !invite.answers[benAnswer].holder && invite.joinDeadline > Date.now() / 1000,
+    "Ben's seat is no longer open",
+  );
+  const joining = await send(ben, [
+    await getJoinSplitInstructionAsync({
+      player: ben,
+      split,
+      escrow: await ata(split),
+      playerToken: await ata(ben.address),
+      usdcMint,
+      answer: benAnswer,
+      price: BigInt(invite.answers[benAnswer].price),
+    }),
+  ]);
+  console.log("Ben joined", joining);
+  const { closed } = await waitForSplit(split);
+  assert(closed, "Split still open after 15 minutes. Check the runner log");
+  const stored = await readSplit(true);
+  assert(
+    stored.state === "Closed" && stored.outcome && stored.score,
+    "Missing finished Split outcome or score",
+  );
+  assert.equal(stored.answers[benAnswer].holder, ben.address, "Ben's seat is missing");
+  const after = await balances();
+  const change = { Ana: after.Ana - before.Ana, Ben: after.Ben - before.Ben };
+  const evidence = await chainEvidence(rpcUrl, stored, initial.ccFeePayer, opening, joining);
+  const loser = evidence.winner === ana.address ? "Ben" : "Ana";
+  console.log(
+    "PACK SPLIT EVIDENCE",
+    JSON.stringify(
+      {
+        split,
+        id: stored.id,
+        question: stored.title,
+        answers: stored.answers,
+        pot,
+        opening,
+        joining,
+        ...evidence,
+        usdcBaseUnits: { before, after, change },
+        loser,
+        loserChange: change[loser],
+        stored,
+      },
+      (_, v) => (typeof v === "bigint" ? String(v) : v),
+      2,
+    ),
+  );
+  assert.equal(
+    change[loser],
+    -BigInt(opened.prices[loser === "Ana" ? anaAnswer : benAnswer]),
+    "Loser lost a different amount than their Answer price",
+  );
 }
