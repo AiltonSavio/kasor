@@ -465,7 +465,9 @@ const memoPattern = /^cc-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}:open:v[0-9]
 function decodePayment(transaction: string) {
   try {
     const tx = getTransactionDecoder().decode(getBase64Encoder().encode(transaction));
-    return { tx, message: getCompiledTransactionMessageDecoder().decode(tx.messageBytes) };
+    const [message, end] = getCompiledTransactionMessageDecoder().read(tx.messageBytes, 0);
+    if (end !== tx.messageBytes.length) fail("PackMalformed");
+    return { tx, message };
   } catch {
     fail("PackMalformed");
   }
@@ -498,18 +500,22 @@ export async function paySlotInstructions(
   )
     fail("PackMalformed");
   const accounts = (transfer.accountIndices ?? []).map((i) => keys[i]);
-  if (accounts.length !== 4 && accounts.length !== 5) fail("PackMalformed");
-  if (keys[1] !== a.slot || accounts[0] !== a.slotUsdc || accounts.slice(3).some((v) => v !== a.slot))
-    fail("PackNotForSlot");
+  if (
+    keys.length < 2 ||
+    (accounts.length !== 4 && accounts.length !== 5) ||
+    accounts.some((v) => v === undefined) ||
+    accounts.slice(3).some((v) => v !== keys[1]) ||
+    !memoPattern.test(new TextDecoder("utf-8", { ignoreBOM: true }).decode(memo.data))
+  )
+    fail("PackMalformed");
+  const slot = await findSlotAddress(a.room, a.index);
+  if (keys[1] !== slot || a.slot !== slot) fail("PackNotForSlot");
   if (accounts[1] !== a.usdcMint) fail("WrongMint");
-  if ((await findSlotUsdcAddress(a.slot, a.usdcMint)) !== a.slotUsdc) fail("PackNotForSlot");
+  const source = await findSlotUsdcAddress(slot, a.usdcMint);
+  if (accounts[0] !== source || a.slotUsdc !== source) fail("PackNotForSlot");
   if (accounts[2] !== a.vaultTreasury) fail("PackNotForVault");
   if (u64.decode(transfer.data, 1) !== a.price) fail("PackPriceMismatch");
-  if (
-    !memoPattern.test(a.payMemo) ||
-    memo.data.length !== a.payMemo.length ||
-    memo.data.some((v, i) => v !== a.payMemo.charCodeAt(i))
-  )
+  if (memo.data.length !== a.payMemo.length || memo.data.some((v, i) => v !== a.payMemo.charCodeAt(i)))
     fail("MemoMismatch");
   const signature = tx.signatures[a.vaultSigner];
   if (

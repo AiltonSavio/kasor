@@ -265,7 +265,11 @@ export async function fakeRoom() {
           cash.pool += prices[i];
         });
       },
-      async releaseCore(_, i, { card }) {
+      async releaseCore(_, i, { card }, server) {
+        if (server !== current().parties.server) error("NotTheServer");
+        const slot = current().slots[i];
+        if (slot.state !== "GivenUp" && !(current().state === "Unwound" && slot.state === "Paid"))
+          error("CardNotKasors");
         return effect(`release${i}`, () => {
           locations.set(card, { owner: parties.treasury, standard: "core" });
           current().slots[i].state = "Released";

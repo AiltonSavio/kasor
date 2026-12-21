@@ -20,7 +20,7 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
   signBytes,
 } from "@solana/kit";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import * as sdk from "../src";
 
 const tag = (s: string) => createHash("sha256").update(s).digest().subarray(0, 8);
@@ -299,16 +299,52 @@ function payment(f: Answer) {
     payMemo: f.payMemo,
   };
 }
+// The captured buyers use probe seeds. Build the same legacy layout with real Slot PDAs.
+async function synthetic(f: Answer) {
+  const template = payment(f);
+  const room = await sdk.findRoomAddress(raw(55));
+  const slot = await sdk.findSlotAddress(room, template.index);
+  const slotUsdc = await sdk.findSlotUsdcAddress(slot, template.usdcMint);
+  const keys = [
+    template.vaultSigner,
+    slot,
+    slotUsdc,
+    template.vaultTreasury,
+    address("ComputeBudget111111111111111111111111111111"),
+    template.usdcMint,
+    address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"),
+    sdk.TOKEN_PROGRAM_ADDRESS,
+  ];
+  const message = Buffer.concat([
+    Buffer.of(2, 1, 4, 8),
+    ...keys.map((k) => Buffer.from(getAddressEncoder().encode(k))),
+    raw(0),
+    Buffer.of(4, 4, 0, 5, 2, 128, 56, 1, 0, 6, 0, f.payMemo.length),
+    Buffer.from(f.payMemo),
+    Buffer.of(7, 5, 2, 5, 3, 1, 1, 10, 12),
+    num(template.price),
+    Buffer.of(6, 4, 0, 9, 3),
+    num(20000n),
+  ]);
+  // Kit decodes an all-zero signature as absent.
+  const wire = Buffer.concat([Buffer.of(2), Buffer.alloc(64, 1), Buffer.alloc(64), message]);
+  return { ...template, room, slot, slotUsdc, transaction: wire.toString("base64") };
+}
+it.each(answers)("$machine probe buyer cannot pay a funded Slot", async (f) => {
+  await expect(sdk.paySlotInstructions(payment(f))).rejects.toMatchObject({ name: "PackNotForSlot" });
+});
 it.each(answers)("$machine payment is 1201 bytes in one legacy packet", async (f) => {
-  const input = payment(f);
-  const list = await sdk.paySlotInstructions(input);
+  const input = await synthetic(f);
+  const verify = vi.spyOn(crypto.subtle, "verify").mockResolvedValueOnce(true);
+  const list = await sdk.paySlotInstructions(input).finally(() => verify.mockRestore());
   expect(list.map((i) => i.programAddress)).toEqual([
     "ComputeBudget111111111111111111111111111111",
     "Ed25519SigVerify111111111111111111111111111",
     "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
     known.program,
   ]);
-  const wire = Buffer.from(f.transaction, "base64");
+  const wire = Buffer.from(input.transaction, "base64");
+  expect(wire.length).toBe(Buffer.from(f.transaction, "base64").length);
   expect(Buffer.from(list[1].data ?? [])).toEqual(
     Buffer.concat([
       Buffer.from("01003000ffff1000ffff7000c301ffff", "hex"),
@@ -337,8 +373,7 @@ it.each(answers)("$machine payment is 1201 bytes in one legacy packet", async (f
   expect(size).toBeLessThanOrEqual(1232);
 });
 const input = payment(answers[0]);
-const forged = Buffer.from(input.transaction, "base64");
-forged[1] ^= 1;
+
 it.each([
   ["PackNotForSlot", { slot: key(7) }],
   ["PackNotForSlot", { slotUsdc: key(8) }],
@@ -347,12 +382,47 @@ it.each([
   ["PackPriceMismatch", { price: 1n }],
   ["MemoMismatch", { payMemo: answers[1].payMemo }],
   ["PackNotSignedByVault", { vaultSigner: key(13) }],
-  ["PackNotSignedByVault", { transaction: forged.toString("base64") }],
+  ["PackNotSignedByVault", {}],
   ["PackMalformed", { transaction: "AA==" }],
 ] as const)("refuses %s case %#", async (name, change) => {
-  await expect(sdk.paySlotInstructions({ ...input, ...change })).rejects.toMatchObject({ name });
+  await expect(
+    sdk.paySlotInstructions({ ...(await synthetic(answers[0])), ...change }),
+  ).rejects.toMatchObject({ name });
 });
 
+it.each([{ index: 1 as const }, { room: key(15) }])("refuses another Slot or Room %#", async (change) => {
+  const valid = await synthetic(answers[0]);
+  await expect(sdk.paySlotInstructions({ ...valid, ...change })).rejects.toMatchObject({
+    name: "PackNotForSlot",
+  });
+});
+it.each([
+  ["trailing byte", 451, 1],
+  ["version", 0, 128],
+  ["header", 1, 0],
+  ["instruction count", 292, 3],
+  ["budget program", 293, 6],
+  ["budget opcode", 296, 3],
+  ["memo program", 301, 4],
+  ["memo accounts", 302, 1],
+  ["UUID", 307, 65],
+  ["terms", 420, 65],
+  ["transfer program", 421, 4],
+  ["transfer count", 422, 3],
+  ["unknown key", 423, 255],
+  ["authority", 426, 2],
+  ["extra signer", 427, 2],
+  ["transfer opcode", 429, 3],
+  ["decimals", 438, 9],
+  ["price opcode", 442, 2],
+] as const)("PackMalformed for %s", async (_, offset, value) => {
+  const a = await synthetic(answers[0]);
+  const wire = Buffer.concat([Buffer.from(a.transaction, "base64"), Buffer.alloc(offset === 451 ? 1 : 0)]);
+  wire[129 + offset] = value;
+  await expect(sdk.paySlotInstructions({ ...a, transaction: wire.toString("base64") })).rejects.toMatchObject(
+    { name: "PackMalformed" },
+  );
+});
 const binary = new URL("../../../target/deploy/kasor_rooms.so", import.meta.url);
 it.skipIf(!existsSync(binary))("LiteSVM pays one Slot, unwinds and returns both Entries", async () => {
   const { LiteSVM } = await import("litesvm");
@@ -502,4 +572,10 @@ it.skipIf(!existsSync(binary))("LiteSVM pays one Slot, unwinds and returns both 
   expect(sdk.decodeRoom(account(room)).state).toBe("Unwound");
   expect(tokenBalance(svm, poolUsdc)).toBe(275n * USDC);
   expect(tokenBalance(svm, vaultTreasury)).toBe(25n * USDC);
+});
+
+it.each(["", "12345678901", "1a"])("refuses malformed memo version %s", async (version) => {
+  const answer = answers[0];
+  const pack = await synthetic({ ...answer, payMemo: answer.payMemo.replace(/:v\d+:/, `:v${version}:`) });
+  await expect(sdk.paySlotInstructions(pack)).rejects.toMatchObject({ name: "PackMalformed" });
 });

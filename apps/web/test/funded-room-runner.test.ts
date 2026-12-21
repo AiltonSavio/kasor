@@ -1,3 +1,4 @@
+import { findRoomAddress } from "@kasor/sdk";
 import { beforeEach, expect, it, vi } from "vitest";
 import { createRoomRunner } from "@/server/rooms/runner";
 import { fakeRoom, offer, second } from "./funded-room-fake";
@@ -118,8 +119,8 @@ it("checks the current owner and the Vault's delivery memo independently", async
   w.arrive(0, "core", second.player);
   w.arrive(1, "core", undefined, "unrelated");
   await step(w);
-  expect(w.alerts.map((s) => s.split("/")[1])).toEqual(["CardNotInSlot", "UnprovenDelivery"]);
-  expect(w.effects.slice(-2)).toEqual(["openPack0", "openPack1"]);
+  expect(w.alerts.map((s) => s.split("/")[1]).sort()).toEqual(["CardNotInSlot", "UnprovenDelivery"]);
+  expect(w.effects.slice(-2).sort()).toEqual(["openPack0", "openPack1"]);
 });
 it("a frozen refund never blocks the other seat", async () => {
   const w = await start(1);
@@ -306,3 +307,219 @@ it("alerts on an unsupported Card first seen after compensation", async () => {
   expect(w.alerts).toContain(`0/UnsupportedCard/${card}`);
   expect(w.current().slots[0].state).toBe("Compensated");
 });
+
+it("rejects both stored answers three hours after a crash before openRoom", async () => {
+  const w = await fakeRoom();
+  w.state.crash = "before openRoom";
+  await expect(create(w)).rejects.toMatchObject({ name: "Crash" });
+  w.state.crash = "";
+  w.state.clock += 10800n;
+  await expect(create(w)).rejects.toMatchObject({ name: "PackAnswerStale" });
+  expect(w.effects).toEqual(["generate0", "generate1"]);
+  expect(w.cash.players).toEqual([100000000n, 100000000n]);
+});
+it("checks the first request time again after a slow second answer", async () => {
+  const w = await fakeRoom();
+  const generate = w.deps.vault.generatePack;
+  w.deps.vault.generatePack = async (slot, code) => {
+    const result = await generate(slot, code);
+    w.state.clock += 61n;
+    return result;
+  };
+  await expect(create(w)).rejects.toMatchObject({ name: "PackAnswerStale" });
+  expect(w.effects).toEqual(["generate0", "generate1"]);
+});
+it("delivers Slot 1 while Slot 0 is still waiting for delivery", async () => {
+  const w = await start(3);
+  w.assign();
+  await step(w);
+  w.arrive(1);
+  let resume = () => {};
+  const pending = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  const delivery = w.deps.chain.delivery;
+  w.deps.chain.delivery = async (slot, memo) => {
+    if (memo === "cc-0") await pending;
+    return delivery(slot, memo);
+  };
+  const run = step(w);
+  try {
+    await vi.waitFor(() => expect(count(w, "deliver1")).toBe(1));
+  } finally {
+    resume();
+    await run;
+  }
+});
+it.each(["Unwound", "GivenUp"])("a frozen debt cannot prevent a %s Treasury release", async (branch) => {
+  const w = await start(branch === "Unwound" ? 2 : 3);
+  if (branch === "Unwound") {
+    w.state.clock = w.current().requestCutoff + 1n;
+    await step(w);
+  } else {
+    w.assign();
+    w.state.clock += 8101n;
+    await step(w);
+    w.current().slots[0].state = "GivenUp";
+  }
+  const card = w.arrive(0);
+  w.refused.add("owed0");
+  await expect(step(w)).rejects.toMatchObject({ name: "Refused" });
+  expect(count(w, "release0")).toBe(1);
+  expect(count(w, "deliver0")).toBe(0);
+  expect(w.locations.get(card)?.owner).toBe(w.parties.treasury);
+  expect(w.current().owed[0]).toBeGreaterThan(0n);
+});
+it("refuses release before unwind and refuses any caller except the server", async () => {
+  const w = await start(2);
+  const card = { card: w.arrive(0), standard: "core" } as const;
+  const room = await findRoomAddress(offer.roomId);
+  await expect(w.deps.chain.releaseCore(room, 0, card, w.parties.server)).rejects.toMatchObject({
+    name: "CardNotKasors",
+  });
+  w.state.clock = w.current().requestCutoff + 1n;
+  await step(w);
+  await expect(w.deps.chain.releaseCore(room, 0, card, second.player)).rejects.toMatchObject({
+    name: "NotTheServer",
+  });
+  await step(w);
+  expect(count(w, "release0")).toBe(1);
+  await expect(w.deps.chain.releaseCore(room, 0, card, w.parties.server)).rejects.toMatchObject({
+    name: "CardNotKasors",
+  });
+});
+
+// Replay from the last landed effect, crossing each deadline that exists at that point.
+for (const phase of ["before", "after"]) {
+  const interruptions = [
+    "generate0",
+    "generate1",
+    "openRoom",
+    "joinRoom",
+    "pay0",
+    "pay1",
+    "request",
+    "openPack0",
+    "openPack1",
+    "deliver0",
+    "deliver1",
+    "compensate0",
+    "compensate1",
+    "owed0",
+    "owed1",
+    "unwind",
+    "expireRoom",
+    "release0",
+    "release1",
+    "sweep0",
+    "sweep1",
+    "sweepRoom",
+  ];
+  for (const action of interruptions) {
+    const before = phase === "before";
+    function restartWindows() {
+      if (action.startsWith("generate") || (action === "openRoom" && before)) return ["freshness"];
+      if (action === "openRoom" || (action === "joinRoom" && before) || action === "expireRoom")
+        return ["join"];
+      if (action === "joinRoom" || action.startsWith("pay") || (action === "request" && before))
+        return ["order", "request", "limit"];
+      if (action === "request" || action.startsWith("openPack")) return ["allocation", "limit"];
+      return ["limit"];
+    }
+    const deadlines = restartWindows();
+    for (const deadline of deadlines)
+      it(`downtime past ${deadline} ${phase} ${action}`, async () => {
+        const w = await fakeRoom();
+        w.state.crash = `${phase} ${action}`;
+        const treasury = action === "unwind" || action.startsWith("release") || action.startsWith("sweep");
+        const missing = action.startsWith("compensate") || action.startsWith("owed");
+        async function drive() {
+          const r = w.snapshot.room;
+          if (!r) return create(w);
+          if (action === "expireRoom" && w.state.clock <= r.joinCutoff) w.state.clock = r.joinCutoff + 1n;
+          if (
+            treasury &&
+            r.state === "Locked" &&
+            w.state.clock <= r.requestCutoff &&
+            r.slots.every((s) => s.state === "Paid")
+          )
+            w.state.clock = r.requestCutoff + 1n;
+          if (
+            r.state === "Requested" &&
+            w.snapshot.allocation?.state === "requested" &&
+            w.state.clock <= w.snapshot.allocation.terms.cutoff
+          )
+            w.assign();
+          if (r.state === "Requested" && missing && w.state.clock <= r.slots[0].limit)
+            w.state.clock = r.slots[0].limit + 1n;
+          for (const i of [0, 1] as const)
+            if (
+              r.slots[i].state === "Paid" &&
+              (r.state === "Unwound" || (!missing && count(w, `openPack${i}`)))
+            )
+              w.arrive(i);
+          await step(w);
+        }
+        if (action.startsWith("sweep")) {
+          await create(w);
+          await step(w);
+          await step(w);
+          w.snapshot.balances = [1n, 1n];
+          w.snapshot.vault += 1n;
+        }
+        await expect(
+          (async () => {
+            for (let i = 0; i < 12; i++) await drive();
+          })(),
+        ).rejects.toMatchObject({ name: "Crash" });
+        w.state.crash = "";
+        const r = w.snapshot.room;
+        if (!r) {
+          w.state.clock += 10800n;
+          await expect(create(w)).rejects.toMatchObject({ name: "PackAnswerStale" });
+          expect(w.cash.players).toEqual([100000000n, 100000000n]);
+          expect(w.cash.pool).toBe(300000000n);
+        } else {
+          const times: Record<string, bigint> = {
+            join: r.joinCutoff,
+            order: r.orderCutoff,
+            request: r.requestCutoff,
+            allocation: w.snapshot.allocation?.terms.cutoff ?? 0n,
+            limit: r.slots[0].limit || r.slots[1].limit || r.requestCutoff + 8100n,
+          };
+          w.state.clock += 1n;
+          if (times[deadline] >= w.state.clock) w.state.clock = times[deadline] + 1n;
+          const assigned =
+            w.snapshot.allocation?.state === "assigned" ||
+            (deadline === "order" && r.slots.every((s) => s.state === "Paid"));
+          const paid = w.cash.vault;
+          const delivered = r.slots.map((s) => s.state === "Delivered");
+          for (let n = 0; n < 10; n++) await drive();
+          const expected = assigned
+            ? deadline !== "limit"
+              ? outcomes[0][1]
+              : outcomes[(delivered[0] ? 0 : 1) + (delivered[1] ? 0 : 2)][1]
+            : outcomes[paid === 0n ? 4 : paid === 25000000n ? 5 : paid === 50000000n ? 6 : 7][1];
+          expect([
+            ...w.cash.players,
+            w.cash.pool - (action.startsWith("sweep") ? 3n : 0n),
+            w.cash.vault,
+          ]).toEqual(expected.map((n) => BigInt(n * 1000000)));
+          expect([w.cash.reserved, r.held, w.snapshot.vault, ...w.snapshot.balances, ...r.owed]).toEqual(
+            Array(7).fill(0n),
+          );
+        }
+        for (const name of [
+          "generate0",
+          "generate1",
+          "pay0",
+          "pay1",
+          "openPack0",
+          "openPack1",
+          "deliver0",
+          "deliver1",
+        ])
+          expect(count(w, name)).toBeLessThanOrEqual(1);
+      });
+  }
+}

@@ -42,9 +42,17 @@ export type Delivery = { card: Address; transaction: unknown };
 type Location = { owner: Address; standard: CardStandard };
 type Core = { card: Address; standard: "core" };
 type Sent = Promise<string>;
-type RecordForSlot = { pack?: RoomPack; order?: Order; opening?: boolean; opened?: boolean };
+export const PACK_ANSWER_FRESH_SECS = 120n;
+type RecordForSlot = {
+  requestedAt?: bigint;
+  pack?: RoomPack;
+  order?: Order;
+  opening?: boolean;
+  opened?: boolean;
+};
 type Recovery<T> = T | "absent" | "unknown";
 
+/** Adapters must bound each dependency call so every promise settles within a finite timeout. */
 export type RoomRunnerDeps = {
   now(): bigint;
   alert(room: Address, index: Index, reason: string, card?: Address): void;
@@ -75,7 +83,7 @@ export type RoomRunnerDeps = {
     payOwed(room: Address, seat: Index): Sent;
     compensate(room: Address, index: Index): Sent;
     deliverCore(room: Address, index: Index, card: Core): Sent;
-    releaseCore(room: Address, index: Index, card: Core): Sent;
+    releaseCore(room: Address, index: Index, card: Core, server: Address): Sent;
     sweepSlot(room: Address, index: Index): Sent;
     sweepRoom(room: Address): Sent;
   };
@@ -93,22 +101,32 @@ export function createRoomRunner({ now, alert, store, vault, chain }: RoomRunner
     const record = await store.read(room, i);
     if (record.pack && (record.pack.code !== pack.code || record.pack.price !== pack.price))
       fail("PackChanged");
-    if (record.order) return;
+    if (
+      record.pack &&
+      (record.requestedAt === undefined || now() - record.requestedAt > PACK_ANSWER_FRESH_SECS)
+    )
+      fail("PackAnswerStale");
+    if (record.order) return record.requestedAt;
     const slot = await findSlotAddress(room, i);
     const previous = record.pack ? await vault.generationStatus(slot, pack.code) : "absent";
     if (previous === "unknown") fail("PackRequestUncertain");
-    await store.save(room, i, { pack });
+    const requestedAt = previous === "absent" ? now() : record.requestedAt;
+    await store.save(room, i, { pack, requestedAt });
     const order = previous === "absent" ? await vault.generatePack(slot, pack.code) : previous;
     if (!order.transaction || !order.memo || !order.payMemo?.startsWith(`${order.memo}:open:`))
       fail("InvalidPackAnswer");
-    await store.save(room, i, { pack, order });
+    await store.save(room, i, { pack, order, requestedAt });
+    return requestedAt;
   }
   async function create(offer: Offer) {
     if (!FUNDED_ROOMS_OPEN) fail("FundedRoomsClosed");
     const room = await findRoomAddress(offer.roomId);
     return store.exclusive(room, async () => {
       if ((await chain.read(room)).room) return;
-      for (const i of indices) await prepare(room, i, offer.packs[i]);
+      const times = [];
+      for (const i of indices) times.push(await prepare(room, i, offer.packs[i]));
+      const clock = now();
+      if (times.some((t) => t === undefined || clock - t > PACK_ANSWER_FRESH_SECS)) fail("PackAnswerStale");
       await chain.openRoom(offer);
     });
   }
@@ -151,7 +169,7 @@ export function createRoomRunner({ now, alert, store, vault, chain }: RoomRunner
       return false;
     }
     const core: Core = { standard: location.standard, card };
-    if (release) await chain.releaseCore(room, i, core);
+    if (release) await chain.releaseCore(room, i, core, r.parties.server);
     else await chain.deliverCore(room, i, core);
     return true;
   }
@@ -215,13 +233,14 @@ export function createRoomRunner({ now, alert, store, vault, chain }: RoomRunner
           }
           if (await handover(room, r, i, false)) return;
         }
-        if (r.owed[seat] > 0n) {
-          await chain.payOwed(room, seat);
-          return;
-        }
+        const actions: Promise<unknown>[] = [];
+        if (r.owed[seat] > 0n) actions.push(chain.payOwed(room, seat));
         if (slot.state === "GivenUp" || (slot.state === "Paid" && r.state === "Unwound")) {
-          if (await handover(room, r, i, true)) return;
+          actions.push(handover(room, r, i, true));
         }
+        const results = await Promise.allSettled(actions);
+        for (const result of results) if (result.status === "rejected") throw result.reason;
+        if (results.some((result) => result.status === "fulfilled" && result.value)) return;
         if (slot.state === "Compensated" && balances[i] === 0n) {
           const address = await findSlotAddress(room, i);
           const late = await chain.delivery(address, slot.memo.split(":")[0]);
@@ -235,17 +254,15 @@ export function createRoomRunner({ now, alert, store, vault, chain }: RoomRunner
           await chain.sweepSlot(room, i);
       }
       // Finish the sibling even if the first transaction or Vault call lost its reply.
-      const errors: unknown[] = [];
+      const tasks: Promise<unknown>[] = indices.map((i) => advance(i, r));
+      if (balance > (r.state === "Open" ? r.entry : r.held)) tasks.push(chain.sweepRoom(room));
+      const results = await Promise.allSettled(tasks);
       for (const i of indices) {
-        try {
-          await advance(i, r);
-        } catch (error) {
-          errors.push(error);
-          alert(room, i, error instanceof Error ? error.name : "SlotFailed");
-        }
+        const result = results[i];
+        if (result.status === "rejected")
+          alert(room, i, result.reason instanceof Error ? result.reason.name : "SlotFailed");
       }
-      if (balance > (r.state === "Open" ? r.entry : r.held)) await chain.sweepRoom(room);
-      if (errors.length) throw errors[0];
+      for (const result of results) if (result.status === "rejected") throw result.reason;
     });
   }
   return { create, step };
