@@ -24,7 +24,7 @@ A separate Anchor program, `kasor_rooms` (`82mt8coD…m1HM`), holds this. The le
 | Instruction | Signer | What |
 |---|---|---|
 | `freeze_roster(terms)` | any wallet, which pays the rent | creates the Allocation at `["allocation", kind, room]`; only a Fixture roster (`kind` 0) is accepted |
-| `request_assignment(terms_hash)` | any wallet, which pays | refused unless `terms_hash` is the frozen Roster's; sends the one request to MagicBlock's base-layer queue |
+| `request_assignment(terms_hash)` | any wallet, which pays | refused unless `terms_hash` is the frozen Roster's and at least 60 seconds remain before the Cutoff; sends the one request to MagicBlock's base-layer queue |
 | `accept_assignment(randomness, room, terms_hash)` | the VRF program's identity for this program | the callback; accepted once, while `now <= cutoff` |
 | `expire()` | none | only while `now > cutoff`, and only before an Assignment |
 
@@ -36,6 +36,7 @@ The request and the callback's signer are written in the VRF program's wire form
 - **Another room's result.** The callback's room id and hash must be the Allocation's (`WrongRoom`).
 - **A result nobody asked for, a second result, a second request.** The state moves frozen → requested → assigned or expired, one way (`NotRequested`, `AlreadyAssigned`, `AlreadyRequested`, `AlreadyExpired`).
 - **Anyone but MagicBlock.** The callback's first account must sign and must be the VRF program's address derived from `"identity"` and this program's id (`NotTheVrfProgram`). Only the VRF program can sign as it.
+- **A Cutoff too near.** A Roster freezes only with its Cutoff 60 seconds to an hour ahead (`CutoffOutOfBounds`).
 - **The Cutoff.** A result is accepted while the program's clock is at or before the Cutoff (`PastCutoff`); `expire` needs the clock past it (`CutoffNotReached`). One transaction sees one clock, so only one of the two can ever land.
 - **A Fixture roster.** Its `kind` is part of its address and of its hash. `purchasesUnlocked` in the SDK allows only listed kinds, and the list is empty.
 
@@ -55,7 +56,7 @@ The request and the callback's signer are written in the VRF program's wire form
 
 - **The oracle can withhold.** MagicBlock's oracle cannot choose the result, but it sees it before delivering and can decline to deliver. A room it never answers expires. So an expired room is refunded and never drawn again for the same Seats; a pattern of expiries is a signal to watch.
 - **The proof trusts two programs.** The reader checks that the VRF program delivered the result. It does not re-verify the oracle's proof bytes, and it trusts the rooms program's own checks. Both programs are upgradeable; the rooms program's upgrade authority is a throwaway devnet wallet.
-- **A late request wastes itself.** MagicBlock drops a queued request after 120 seconds, and a request in the Cutoff's last seconds cannot be answered in time. Either way the room expires, which is the safe outcome.
+- **One request, no retry.** A room asks once. A request must leave the oracle 60 seconds before the Cutoff (`TooLateToRequest`), about fifty times the three slots it took on devnet, so nobody can spend the room's one request in its last second. MagicBlock still drops a queued request after 120 seconds, and a room it does not answer expires.
 - **History.** The reader pages through at most 5,000 transactions of an Allocation. A proof that must outlive more keeps its two signatures.
 
 ## Considered options

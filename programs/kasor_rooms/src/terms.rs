@@ -9,6 +9,9 @@ pub const KIND_FIXTURE: u8 = 0;
 pub const RULE_VERSION: u16 = 1;
 /// The longest a frozen room may wait for its result, in seconds.
 pub const MAX_WAIT: i64 = 3_600;
+/// The least time a request must leave the oracle before the cutoff, in seconds. A request any later could only
+/// expire the room.
+pub const ANSWER_TIME: i64 = 60;
 const TERMS_DOMAIN: &[u8] = b"kasor-rooms:terms:1";
 
 #[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,7 +69,7 @@ impl Terms {
             RoomError::EntriesDoNotCoverPacks
         );
         require!(
-            self.cutoff > now && self.cutoff.saturating_sub(now) <= MAX_WAIT,
+            (ANSWER_TIME..=MAX_WAIT).contains(&self.cutoff.saturating_sub(now)),
             RoomError::CutoffOutOfBounds
         );
         Ok(())
