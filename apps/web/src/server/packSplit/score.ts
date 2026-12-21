@@ -1,10 +1,7 @@
 import type { SplitScore } from "@/lib/packSplit/types";
-import type { Decided, SplitView } from "./runner";
+import { type Decided, orderOf, type SplitView } from "./runner";
 
-/**
- * Why a finished Split adds nothing to a community's score. No Split that can be opened carries a value the Vault
- * signed, so none is scored: a delivered Split with a known winner answers `value-unverified`.
- */
+/** What a finished Split adds to its community's score, or why it adds nothing. Only a value the Vault signed is scored. */
 export function splitScore(view: SplitView, decided: Decided | undefined): SplitScore {
   if (view.state === "Reimbursed") return { unscored: "reimbursed" };
   if (!view.context?.mint) return { unscored: "no-page-context" };
@@ -13,5 +10,16 @@ export function splitScore(view: SplitView, decided: Decided | undefined): Split
   if (!decided?.card.address || !view.memo || !handedOver) return { unscored: "not-delivered" };
   const seat = view.answers[decided.answer];
   if (!seat?.holder || seat.refunded) return { unscored: "winner-unverified" };
-  return { unscored: "value-unverified" };
+  const { value, deliverySignature, handover } = decided;
+  if (!value || !deliverySignature || !handover) return { unscored: "value-unverified" };
+  return {
+    scored: {
+      mint: view.context.mint,
+      winner: seat.holder,
+      insuredValueCents: value.cents,
+      order: orderOf(view.memo),
+      delivery: deliverySignature,
+      handover,
+    },
+  };
 }

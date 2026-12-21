@@ -24,5 +24,5 @@ export { createAttestorServer } from "./http";
 export { loadSigner, signerFromJson } from "./keys";
 export { jsonLogger } from "./log";
 export { TableError } from "./pnft-table";
-export { QUOTE_MIN_LIFETIME_SECS } from "./quote";
+export { parseQuote, QUOTE_MIN_LIFETIME_SECS, quoteProblem } from "./quote";
 export { loadServiceTables } from "./service-tables";

@@ -37,6 +37,7 @@ import {
 } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { COLLECTION, NETWORK, NETWORKS } from "../src/lib/config";
+import type { Week } from "../src/lib/games/board";
 import type { QuestionPrices, SplitSummary } from "../src/lib/packSplit/types";
 import { type Pack, parseMachines } from "../src/lib/packs";
 import { splitHandoverShare } from "../src/server/packCoreVerdicts";
@@ -248,6 +249,7 @@ const runner = createSplitRunner({
     deliveryTransaction: chain.deliveryTransaction,
     cardOf: chain.cardOf,
     cardAt: chain.cardAt,
+    quotePolicy: chain.quotePolicy,
   },
 });
 const { reachedDone, closed } = await waitForSplit(split, baseUrl ? undefined : runner.tick);
@@ -363,6 +365,12 @@ async function tokenRun() {
   };
   const balances = async () => ({ Ana: await balance(ana.address), Ben: await balance(ben.address) });
   const before = await balances();
+  /** The page's mint on the Leaderboard, which counts a finalized handover a tick or two after the Split closes. */
+  const onBoard = async () => {
+    const { rows } = await localJson<Week>("/api/games/board");
+    return rows.find((r) => r.mint === mint) ?? { total: 0, games: 0 };
+  };
+  const boardBefore = await onBoard();
   console.log("Starting USDC base units", before);
   const preview = await localJson<{ questions: QuestionPrices[] }>(path, {
     context,
@@ -498,6 +506,19 @@ async function tokenRun() {
     "Missing finished Split outcome or score",
   );
   assert.equal(stored.answers[benAnswer].holder, ben.address, "Ben's seat is missing");
+  let boardAfter = await onBoard();
+  if ("scored" in stored.score) {
+    for (let i = 0; i < 20 && boardAfter.games === boardBefore.games; i++) {
+      await sleep(5_000);
+      boardAfter = await onBoard();
+    }
+  }
+  const board = {
+    before: boardBefore,
+    after: boardAfter,
+    addedCents: boardAfter.total - boardBefore.total,
+    addedGames: boardAfter.games - boardBefore.games,
+  };
   const after = await balances();
   const change = { Ana: after.Ana - before.Ana, Ben: after.Ben - before.Ben };
   const evidence = await chainEvidence(rpcUrl, stored, initial.ccFeePayer, opening, joining);
@@ -517,6 +538,7 @@ async function tokenRun() {
         usdcBaseUnits: { before, after, change },
         loser,
         loserChange: change[loser],
+        board,
         stored,
       },
       (_, v) => (typeof v === "bigint" ? String(v) : v),
@@ -527,5 +549,11 @@ async function tokenRun() {
     change[loser],
     -BigInt(opened.prices[loser === "Ana" ? anaAnswer : benAnswer]),
     "Loser lost a different amount than their Answer price",
+  );
+  assert("scored" in stored.score, `The Split was not scored: ${JSON.stringify(stored.score)}`);
+  assert.deepEqual(
+    [board.addedGames, board.addedCents],
+    [1, stored.score.scored.insuredValueCents],
+    "The Leaderboard did not add this Split once. Set BOARD_DB_FILE on the server, and run no other game meanwhile",
   );
 }

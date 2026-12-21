@@ -2,8 +2,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { address } from "@solana/kit";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import longPacks from "../../../programs/kasor_rooms/tests/fixtures/pack-messages.json";
+import policy from "../../service/test/fixtures/policy-devnet.json";
 import { buyTriesFile, splitHandovers } from "../src/server/packSplit/records";
 import {
   type Confirmation,
@@ -16,6 +17,7 @@ import {
 import { splitScore } from "../src/server/packSplit/score";
 import { splitOutcomes } from "../src/server/packSplit/summaries";
 import type { CcAnswer } from "../src/server/purchases/service";
+import signedQuote from "./fixtures/cc-quote-custody.json";
 import compressedDelivery from "./fixtures/cnft-delivery-devnet.json";
 import delivery from "./fixtures/pack-split-delivery.json";
 import fixture from "./fixtures/pack-split-pulls.json";
@@ -118,6 +120,11 @@ function harness(splits: SplitView[], cc: Partial<SplitRunnerDeps["cc"]> = {}) {
       deliveryTransaction: async (signature) => (signature === DELIVERY ? delivery.transaction : null),
       cardOf: async () => HELD,
       cardAt: async () => "split" as const,
+      quotePolicy: async () => ({
+        ccProgram: address(policy.owner),
+        usdcMint: address(signedQuote.response.quote.paymentMint),
+        policyData: new Uint8Array(Buffer.from(policy.data, "base64")),
+      }),
     },
   };
   return { runner: createSplitRunner(deps), actions, alerts, deps, stored, signed };
@@ -886,7 +893,7 @@ describe("a finished Split's outcome", () => {
     expect(signed).toEqual([
       { view: s, signature: "handover-1", lastValidBlockHeight: 100n, confirmation: CONFIRMED },
     ]);
-    expect(stored.get(s.address)).toEqual(CONFIRMED);
+    expect(stored.get(s.address)).toEqual({ ...CONFIRMED, handover: "confirm-sig" });
     expect(actions.map((a) => a[0])).toEqual(["confirm"]);
   });
 
@@ -898,7 +905,7 @@ describe("a finished Split's outcome", () => {
     expect(stored.size).toBe(0);
     expect(alerts).toEqual(["split-step-failed"]);
     await runner.tick();
-    expect(stored.get(s.address)).toEqual(CONFIRMED);
+    expect(stored.get(s.address)).toEqual({ ...CONFIRMED, handover: "handover-1" });
     expect(actions).toEqual([["close", s]]);
   });
 
@@ -1023,7 +1030,7 @@ describe("a finished Split's outcome", () => {
     deps.chain.attempt = async ({ signature }) =>
       signature === "first" ? { outcome: "landed" } : { outcome: "not-landed", why: "refused", err: {} };
     await runner.tick();
-    expect(stored.get(s.address)).toEqual(CONFIRMED);
+    expect(stored.get(s.address)).toEqual({ ...CONFIRMED, handover: "first" });
   });
 
   it("leaves a Done split open while a signed handover is still undecided", async () => {
@@ -1069,7 +1076,7 @@ describe("a finished Split's score", () => {
   } as const;
   const view = split({ context, state: "Paid", question: "types", memo: MEMO });
   const confirmed = { answer: 1, card: HELD, deliverySignature: DELIVERY };
-  it("scores no Split yet: a delivered one with a known winner has no Vault-verified value", () => {
+  it("does not score a delivered Split with a known winner and no Vault-verified value", () => {
     expect(splitScore(view, confirmed)).toEqual({ unscored: "value-unverified" });
     expect(splitScore({ ...view, state: "Done" }, { answer: 1, card: { address: CARD } })).toEqual({
       unscored: "value-unverified",
@@ -1085,5 +1092,176 @@ describe("a finished Split's score", () => {
     expect(
       splitScore({ ...view, answers: view.answers.map((a) => ({ ...a, refunded: true })) }, confirmed),
     ).toEqual({ unscored: "winner-unverified" });
+  });
+});
+
+/**
+ * A Paid split on "Single or dual type?" whose escrow and Card are the ones of a Quote the Vault signed on devnet
+ * (29.75 USDC at 85%), so the runner checks a real signature. The pull stated 35 dollars.
+ */
+describe("a Split's Vault-verified value", () => {
+  const { quote } = signedQuote.response;
+  const SELLER = signedQuote.request.playerAddress;
+  const PULLED = address(signedQuote.request.nftAddress);
+  const MINT = delivery.feePayer;
+  const at = (json: unknown) =>
+    JSON.parse(JSON.stringify(json).replaceAll(delivery.split, SELLER).replaceAll(CARD, PULLED));
+  const context = {
+    network: "devnet",
+    page: "a".repeat(32),
+    mint: MINT,
+    revision: 3,
+    source: "page",
+  } as const;
+  const onPage = (over: Partial<SplitView> = {}) =>
+    split({
+      address: SELLER,
+      state: "Paid",
+      question: "types",
+      memo: MEMO,
+      context,
+      decideDeadline: quote.expiresAt + 86_400,
+      ...over,
+    });
+  function world(s: SplitView, { stated = 35 as unknown, answer = signedQuote.response as unknown } = {}) {
+    const asked: string[][] = [];
+    const h = harness([s], {
+      openPack: async () => {
+        const reply = at(opened("Paldean Wooper"));
+        return { ...reply, body: { ...reply.body, insuredValue: stated } };
+      },
+      quote: async (...args) => {
+        asked.push(args);
+        return { status: 200, body: answer };
+      },
+    });
+    h.deps.now = () => (quote.expiresAt - 300) * 1000;
+    h.deps.chain.cardOf = async () => ({ ...HELD, address: PULLED });
+    h.deps.chain.deliveryTransaction = async () => at(delivery.transaction);
+    const dir = mkdtempSync(join(tmpdir(), "split-value-"));
+    onTestFinished(() => rmSync(dir, { recursive: true }));
+    const files = () => ({
+      outcomes: splitOutcomes(join(dir, "outcomes.jsonl")),
+      handovers: splitHandovers(join(dir, "handovers.jsonl")),
+    });
+    const run = () => createSplitRunner({ ...h.deps, ...files() });
+    const score = () => files().outcomes.byAddress(SELLER)?.score;
+    return { ...h, asked, run, score };
+  }
+  const SCORED = {
+    scored: {
+      mint: MINT,
+      winner: BEN,
+      insuredValueCents: 3_500,
+      order: ANSWER_MEMO,
+      delivery: DELIVERY,
+      handover: "confirm-sig",
+    },
+  };
+
+  it("scores a stock question's Split from the Quote the Vault signed for the Card the split holds", async () => {
+    const w = world(onPage());
+    await w.run().tick();
+    expect(w.asked).toEqual([[SELLER, PULLED]]);
+    expect(w.actions.map((a) => a[0])).toEqual(["confirm"]);
+    expect(w.score()).toEqual(SCORED);
+  });
+
+  it.each<[string, { stated?: unknown; answer?: unknown; over?: Partial<SplitView>; now?: number }, string]>([
+    ["the pull stated another value", { stated: 36 }, "price-differs"],
+    ["the pull stated none", { stated: null }, "no-stated-value"],
+    ["the Pack's buyback share is another", { over: { buybackBps: 9_000 } }, "price-differs"],
+    [
+      "the price was raised after signing",
+      { answer: { quote: { ...quote, price: "30600000" } } },
+      "not-for-this",
+    ],
+    ["the Quote has expired", { now: quote.expiresAt }, "expired"],
+    ["the Vault gave no Quote", { answer: { success: false, error: "not eligible" } }, "not eligible"],
+  ])("hands the Card over unscored when %s", async (_, { over, now, ...reply }, reason) => {
+    const w = world(onPage(over), { stated: 35, ...reply });
+    if (now) w.deps.now = () => now * 1000;
+    const said: unknown[] = [];
+    w.deps.alert = (event, detail) => said.push([event, detail?.reason]);
+    await w.run().tick();
+    expect(w.actions.map((a) => a[0])).toEqual(["confirm"]);
+    expect(said).toEqual([["split-value-unverified", expect.stringContaining(reason)]]);
+    expect(w.score()).toEqual({ unscored: "value-unverified" });
+  });
+
+  it("does not take a Quote another key signed, or one whose policy cannot be read", async () => {
+    const other = new Uint8Array(Buffer.from(policy.data, "base64"));
+    other[72] ^= 1;
+    for (const policyData of [other, null]) {
+      const w = world(onPage());
+      const read = await w.deps.chain.quotePolicy();
+      w.deps.chain.quotePolicy = async () => ({ ...read, policyData });
+      await w.run().tick();
+      expect(w.score()).toEqual({ unscored: "value-unverified" });
+    }
+  });
+
+  it("hands the Card over when the Vault cannot be reached for the Quote", async () => {
+    const w = world(onPage());
+    w.deps.cc.quote = async () => {
+      throw new Error("timeout");
+    };
+    await w.run().tick();
+    expect(w.actions.map((a) => a[0])).toEqual(["confirm"]);
+    expect(w.score()).toEqual({ unscored: "value-unverified" });
+  });
+
+  it("asks for no Quote for a split opened without a token page", async () => {
+    const w = world(onPage({ context: undefined }));
+    await w.run().tick();
+    expect(w.asked).toEqual([]);
+    expect(w.score()).toEqual({ unscored: "no-page-context" });
+  });
+
+  it("keeps the value through a lost handover answer and a restart, without asking the Vault again", async () => {
+    const s = onPage();
+    const w = world(s);
+    w.deps.chain.confirm = async (_, __, sending) => {
+      sending({ signature: "landed", lastValidBlockHeight: 100n });
+      Object.assign(s, { state: "Done", decided: { card: PULLED, answer: 1 } });
+      throw new Error("fetch failed");
+    };
+    w.deps.chain.attempt = async () => ({ outcome: "landed" });
+    await w.run().tick();
+    expect(w.score()).toBeUndefined();
+    w.deps.now = () => (quote.expiresAt + 3_600) * 1000;
+    await w.run().tick();
+    expect(w.asked).toHaveLength(1);
+    expect(w.score()).toEqual({ scored: { ...SCORED.scored, handover: "landed" } });
+  });
+
+  it("keeps the value of a handover that never landed for the one that does, even with the Vault away", async () => {
+    const w = world(onPage());
+    const lands = w.deps.chain.confirm;
+    w.deps.chain.confirm = async (_, __, sending) => {
+      sending({ signature: "expired", lastValidBlockHeight: 100n });
+      throw new Error("blockhash expired");
+    };
+    await w.run().tick();
+    w.deps.chain.confirm = lands;
+    w.deps.cc.quote = async () => {
+      throw new Error("timeout");
+    };
+    await w.run().tick();
+    expect(w.score()).toEqual(SCORED);
+  });
+
+  it("hands the Card over after ten seconds when the Vault never answers", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const w = world(onPage());
+    w.deps.cc.quote = () => new Promise(() => {});
+    const tick = w.run().tick();
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(w.actions).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await tick;
+    expect(w.actions.map((a) => a[0])).toEqual(["confirm"]);
+    expect(w.score()).toEqual({ unscored: "value-unverified" });
   });
 });
