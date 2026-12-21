@@ -48,7 +48,8 @@ export type RoomResult = {
     | "BadProof"
     | "RoomChanged"
     | "ResultPending"
-    | "NotYourRoom";
+    | "NotYourRoom"
+    | "RoomFunded";
 };
 export type RoomError = NonNullable<RoomResult["error"]>;
 /** `test`: this reservation is a check of the site, kept out of the real numbers. */
@@ -58,3 +59,15 @@ export type Reserve = { mint: string; code: string; hash: string; test?: true } 
   | { kind: "invite"; id: string; secret: string }
 );
 export type Leave = { id: string; mint: string };
+/** Why an Entry was not taken. Nothing was charged. */
+export type EntryError =
+  | "RoomMissing"
+  | "NotReserved"
+  | "NotYourRoom"
+  | "WaitingForHost"
+  | "EntryClosed"
+  | "EntrySent"
+  | "EntryChanged"
+  | "EntryTooLate"
+  | "SeatChanged"
+  | "PoolCannotBackRoom";

@@ -1,9 +1,10 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
-import type { SlotIndex } from "@kasor/sdk";
+import { findRoomAddress, type SlotIndex } from "@kasor/sdk";
 import type { Address } from "@solana/kit";
 import type { Network } from "@/lib/config";
+import type { Seat, Terms } from "@/lib/games/rooms";
 import { openRecordFile } from "../recordFile";
 import { matchesSchema, networkGuard, stamp } from "../recordStamp";
 import type { RoomRunnerDeps } from "./runner";
@@ -39,6 +40,24 @@ function fail(name: string): never {
 const exact = new Set(["price", "requestedAt"]);
 const encode = (value: unknown) => JSON.stringify(value, (_, v) => (typeof v === "bigint" ? String(v) : v));
 const decode = (text: string): SlotRecord => JSON.parse(text, (k, v) => (exact.has(k) ? BigInt(v) : v));
+
+type EntryKind = "open" | "join" | "leave";
+/** A room's funded life on chain. Until the first Entry is sent it can begin again under a new id. */
+export type Game = {
+  id: string;
+  room: Address;
+  roomId: Uint8Array;
+  attempt: number;
+  terms: Terms;
+  seats: Seat[];
+  done: boolean;
+};
+export type SavedEntry = { issued: string; lastValid: number; signature?: string; signed?: string };
+/** The first on-chain id is the room's own; later ones come from it, so anyone can work them out. */
+const roomIdOf = (id: string, attempt: number) =>
+  new Uint8Array(
+    attempt === 0 ? Buffer.from(id, "hex") : createHash("sha256").update(`${id}:${attempt}`).digest(),
+  );
 
 type Options = {
   file: string;
@@ -97,6 +116,11 @@ export function openFundedRooms({ file, network, now, leaseMs = 60_000, waitMs =
   }
   const store: Store = {
     async exclusive(room, run) {
+      // Work already holding the room goes straight on; waiting for itself would never end.
+      if (holding.getStore()?.room === room) {
+        held(room);
+        return run();
+      }
       const holder = randomUUID();
       const end = performance.now() + waitMs;
       while (!take(room, holder)) {
@@ -135,5 +159,78 @@ export function openFundedRooms({ file, network, now, leaseMs = 60_000, waitMs =
       });
     },
   };
-  return { store, held, close: () => db.close() };
+  function game(id: string): Game | undefined {
+    const row = prepare("SELECT * FROM funded WHERE id=?").get(id);
+    return (
+      row && {
+        id,
+        room: row.room as Address,
+        roomId: new Uint8Array(Buffer.from(String(row.room_id), "hex")),
+        attempt: Number(row.attempt),
+        terms: JSON.parse(String(row.terms)),
+        seats: JSON.parse(String(row.seats)),
+        done: !!row.done,
+      }
+    );
+  }
+  const started = (id: string) =>
+    !!prepare(`SELECT 1 FROM funded JOIN entries ON entries.room=funded.room
+      WHERE funded.id=? AND entries.signature IS NOT NULL LIMIT 1`).get(id);
+  /** Begins the room's game under its next on-chain id. Refused once an Entry was sent. */
+  async function begin(id: string, { terms, seats }: Pick<Game, "terms" | "seats">): Promise<Game> {
+    const attempt = (game(id)?.attempt ?? -1) + 1;
+    const roomId = roomIdOf(id, attempt);
+    const room = await findRoomAddress(roomId);
+    return tx(() => {
+      if ((game(id)?.attempt ?? -1) + 1 !== attempt || started(id)) fail("RoomChanged");
+      prepare(`INSERT INTO funded(id,network,room,room_id,attempt,terms,seats,created) VALUES(?,?,?,?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET room=excluded.room, room_id=excluded.room_id, attempt=excluded.attempt,
+        terms=excluded.terms, seats=excluded.seats`).run(
+        id,
+        network,
+        room,
+        Buffer.from(roomId).toString("hex"),
+        attempt,
+        JSON.stringify(terms),
+        JSON.stringify(seats),
+        now(),
+      );
+      return game(id) ?? fail("RoomChanged");
+    });
+  }
+  function entry(room: Address, seat: SlotIndex, kind: EntryKind): SavedEntry | undefined {
+    const row = prepare("SELECT * FROM entries WHERE room=? AND seat=? AND kind=?").get(room, seat, kind);
+    return (
+      row && {
+        issued: String(row.issued),
+        lastValid: Number(row.last_valid),
+        ...(row.signature ? { signature: String(row.signature), signed: String(row.signed) } : {}),
+      }
+    );
+  }
+  /** Keeps the transaction handed to a Player. One already signed is never replaced. */
+  function issue(room: Address, seat: SlotIndex, kind: EntryKind, issued: string, lastValid: number) {
+    prepare(`INSERT INTO entries(room,seat,kind,issued,last_valid) VALUES(?,?,?,?,?)
+      ON CONFLICT(room,seat,kind) DO UPDATE SET issued=excluded.issued, last_valid=excluded.last_valid
+      WHERE entries.signature IS NULL`).run(room, seat, kind, issued, lastValid);
+  }
+  /** Saves the signed Entry before it is sent. False when another signed one is already there. */
+  function sign(room: Address, seat: SlotIndex, kind: EntryKind, final: { signature: string; wire: string }) {
+    return (
+      prepare(
+        `UPDATE entries SET signature=?, signed=? WHERE room=? AND seat=? AND kind=? AND signature IS NULL`,
+      ).run(final.signature, final.wire, room, seat, kind).changes === 1
+    );
+  }
+  /** Forgets a sent Entry that can no longer land. */
+  function dropEntry(room: Address, seat: SlotIndex, kind: EntryKind, signature: string) {
+    prepare("DELETE FROM entries WHERE room=? AND seat=? AND kind=? AND signature=?").run(
+      room,
+      seat,
+      kind,
+      signature,
+    );
+  }
+  return { store, held, game, begin, started, entry, issue, sign, dropEntry, close: () => db.close() };
 }
+export type FundedRooms = ReturnType<typeof openFundedRooms>;

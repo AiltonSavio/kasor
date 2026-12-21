@@ -3,7 +3,17 @@ import type { Network } from "@/lib/config";
 import { roomPair } from "@/lib/games/availability";
 import type { Finish } from "@/lib/games/board";
 import type { Facts, How } from "@/lib/games/measures";
-import type { Again, Leave, Reserve, Room, RoomError, RoomPack, RoomResult, Terms } from "@/lib/games/rooms";
+import type {
+  Again,
+  Leave,
+  Reserve,
+  Room,
+  RoomError,
+  RoomPack,
+  RoomResult,
+  Seat,
+  Terms,
+} from "@/lib/games/rooms";
 import { parseUsdc } from "@/lib/money";
 import type { Pack } from "@/lib/packs";
 import { mintProblem } from "@/lib/tokenPack/mintPath";
@@ -64,6 +74,8 @@ type Options = {
   version?: number;
   /** How the room's game ended, from the board's evidence. */
   finish?: (id: string) => Finish;
+  /** Whether an Entry was sent for the room. Its Seats are then fixed. */
+  funded?: (id: string) => boolean;
 };
 export function openMatching({
   file,
@@ -74,6 +86,7 @@ export function openMatching({
   identity,
   version = ROOM_POLICY_VERSION,
   finish = () => undefined,
+  funded = () => false,
 }: Options) {
   const { db, tx, prepare } = openRecordFile({
     file,
@@ -418,6 +431,7 @@ export function openMatching({
       const r = row(id);
       if (!r) return { error: "RoomMissing" };
       if (!seat || leaveBinding(input) !== seat) return { error: "SeatChanged" };
+      if (funded(id)) return { error: "RoomFunded" };
       prepare("DELETE FROM seats WHERE room=? AND player=? AND mint=?").run(id, wallet, mint);
       prepare(`INSERT INTO generations VALUES(?,?,1) ON CONFLICT(player,queue)
         DO UPDATE SET generation=generation+1`).run(wallet, r.queue);
@@ -427,6 +441,21 @@ export function openMatching({
       if (state === "expired") prepare("UPDATE seats SET live=0 WHERE room=?").run(id);
       prepare("UPDATE rooms SET state=?,cutoff=? WHERE id=?").run(state, cutoff, id);
       return { room: stored(id, wallet) };
+    });
+  }
+  /** Keeps a reserved room's Seats until `until`, only while they are still these Players' in this order. */
+  function hold(id: string, seats: Seat[], until: number) {
+    return run((at) => {
+      const r = row(id);
+      if (r?.state !== "reserved") return false;
+      const now = view(r, undefined, at).seats;
+      if (
+        now.length !== seats.length ||
+        now.some((s, i) => s.player !== seats[i].player || s.mint !== seats[i].mint)
+      )
+        return false;
+      prepare("UPDATE rooms SET cutoff=max(cutoff,?) WHERE id=?").run(until, id);
+      return true;
     });
   }
   /** Players signing at the same time agree on the next id before either has a seat. */
@@ -465,6 +494,7 @@ export function openMatching({
     again,
     reserve,
     leave,
+    hold,
     leaveBinding,
     propose,
     opened,
