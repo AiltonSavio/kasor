@@ -5,13 +5,22 @@ import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
 import { topPull } from "./PackFacts";
 
-export function WhatsInside({ pack, detail }: { pack: Pack; detail?: boolean }) {
+export function WhatsInside({
+  pack,
+  detail,
+  children,
+}: {
+  pack: Pack;
+  detail?: boolean;
+  children?: React.ReactNode;
+}) {
   const others = otherFranchises(pack);
   // The rarest tier ends at the Pack's top pull, in the round figure the facts line states.
   const highest = Math.max(...pack.tiers.map((t) => t.to));
   const top = topPull(pack);
   return (
     <div className="inside">
+      {children}
       <p className="muted inside-line">
         <InfoTail text="Odds and value">
           <Info label="odds and value">

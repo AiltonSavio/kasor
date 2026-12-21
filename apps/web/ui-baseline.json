@@ -488,6 +488,66 @@
       "waitFor": ".creator-stage[data-ready]"
     },
     {
+      "name": "games-automatic",
+      "path": "/dev/games/automatic?pack=eionepiece_25",
+      "waitFor": ".split-card img"
+    },
+    {
+      "name": "games-default",
+      "path": "/dev/games/default?pack=eionepiece_25",
+      "waitFor": ".split-card img"
+    },
+    {
+      "name": "games-compare",
+      "path": "/dev/games/compare?pack=eionepiece_25",
+      "waitFor": ".split-card img"
+    },
+    {
+      "name": "games-gallery",
+      "path": "/dev/games/gallery?pack=eionepiece_25",
+      "waitFor": ".split-card img"
+    },
+    {
+      "name": "games-showcase",
+      "path": "/dev/games/showcase?pack=eionepiece_25",
+      "waitFor": ".split-card img"
+    },
+    {
+      "name": "games-cheaper",
+      "path": "/dev/games/cheaper?pack=eionepiece_25",
+      "waitFor": ".games-list article"
+    },
+    {
+      "name": "games-room",
+      "path": "/dev/games/room?pack=eionepiece_25",
+      "waitFor": ".games-list article"
+    },
+    {
+      "name": "games-stale",
+      "path": "/dev/games/stale?pack=eionepiece_25",
+      "waitFor": ".games-list article"
+    },
+    {
+      "name": "games-empty",
+      "path": "/dev/games/empty?pack=eionepiece_25",
+      "waitFor": ".games-list article"
+    },
+    {
+      "name": "games-changed",
+      "path": "/dev/games/changed?pack=onepiece_50",
+      "waitFor": ".games-list article"
+    },
+    {
+      "name": "games-full",
+      "path": "/dev/games/full?pack=eionepiece_25",
+      "waitFor": ".games-list article"
+    },
+    {
+      "name": "games-expired",
+      "path": "/dev/games/expired?pack=eionepiece_25",
+      "waitFor": ".games-list article"
+    },
+    {
       "name": "token-page-no-price",
       "path": "/dev/token-page/no-price",
       "waitFor": ".mint-unavailable"

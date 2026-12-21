@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import { formatPrice } from "@/lib/packs";
 import { pouchPriceFor } from "@/lib/pouches";
 import { PackFacts } from "../../PackFacts";
@@ -38,25 +39,28 @@ export function Compare(props: LayoutProps) {
       {shown.map((item) => {
         const active = item === pack;
         return (
-          <div className="compare-row" key={item.code} data-choice={item.code}>
-            <Link
-              className="compare-choice"
-              aria-label={`See what's inside ${item.name} ${formatPrice(item.price)}`}
-              prefetch={false}
-              href={open(item.code)}
-            >
-              <Pouch item={item} seal={seal} active={active} small />
-              <span>{choiceName(item, shown)}</span>
-              <strong>{formatPrice(item.price)}</strong>
-            </Link>
-            <PackFacts pack={item} sellBack />
-            <div className="compare-action">
-              <RowRip item={item} props={props} />
+          <Fragment key={item.code}>
+            <div className="compare-row" data-choice={item.code}>
+              <Link
+                className="compare-choice"
+                aria-label={`See what's inside ${item.name} ${formatPrice(item.price)}`}
+                prefetch={false}
+                href={open(item.code)}
+              >
+                <Pouch item={item} seal={seal} active={active} small />
+                <span>{choiceName(item, shown)}</span>
+                <strong>{formatPrice(item.price)}</strong>
+              </Link>
+              <PackFacts pack={item} sellBack />
+              <div className="compare-action">
+                <RowRip item={item} props={props} />
+              </div>
+              <span aria-hidden="true" className="compare-arrow">
+                ›
+              </span>
             </div>
-            <span aria-hidden="true" className="compare-arrow">
-              ›
-            </span>
-          </div>
+            {active && props.playTogether}
+          </Fragment>
         );
       })}
     </section>

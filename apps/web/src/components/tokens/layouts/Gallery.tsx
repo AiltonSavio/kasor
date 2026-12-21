@@ -31,6 +31,7 @@ export function Gallery(props: LayoutProps) {
                 See inside ›
               </Link>
               <PackOffer pack={pack} rip={rip} />
+              {props.playTogether}
             </>
           ) : (
             <p role="status">Choose a Pack to continue.</p>
@@ -76,6 +77,7 @@ export function Gallery(props: LayoutProps) {
                 <div className="gallery-action">
                   <PackFacts pack={item} sellBack />
                   <RowRip item={item} props={props} />
+                  {active && props.playTogether}
                 </div>
               </article>
             );

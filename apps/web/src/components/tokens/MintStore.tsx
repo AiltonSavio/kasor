@@ -92,6 +92,7 @@ export function MintStore({ mint }: { mint: string }) {
             header={gallery ? header : undefined}
             payments={payments}
             page={page}
+            pageFailed={design.isError}
             seal={tokenSeal(read.data, page?.draft)}
             logo={read.data.image}
             packs={packs ?? []}

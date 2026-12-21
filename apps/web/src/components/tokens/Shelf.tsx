@@ -15,6 +15,7 @@ import { Button } from "../Button";
 import { CheckoutNotice } from "../checkout/CheckoutNotice";
 import { PackArt } from "../PackArt";
 import { pressedPack } from "../pressedPack";
+import { PlayTogether } from "../SplitCard";
 import { ToastOf } from "../Toasts";
 import { VaultStage } from "../VaultStage";
 import { MintLogo } from "./MintHeader";
@@ -35,12 +36,14 @@ export function Shelf({
   seal,
   logo,
   page,
+  pageFailed,
 }: {
   catalogueFallback?: ReactNode;
   header?: ReactNode;
   payments: RipPayments;
   checkingMissing: boolean;
   page?: Published;
+  pageFailed?: boolean;
   mint: string;
   packs: Pack[];
   seal: ReturnType<typeof tokenSeal>;
@@ -87,6 +90,9 @@ export function Shelf({
   const choose = (code?: string) => window.history.replaceState(null, "", path(code));
   const open = (code: string) => path(code, null, true);
   const rows = !details && (page?.draft.layout === "Compare" || page?.draft.layout === "Gallery");
+  const playTogether = pack && (
+    <PlayTogether page={pageFailed ? "failed" : (page ?? null)} mint={mint} pack={pack} />
+  );
   const rip = (
     <>
       <Button
@@ -132,7 +138,12 @@ export function Shelf({
               pack={pack}
               back={path(pack.code)}
               mark={<MintLogo key={logo} image={logo} size={28} />}
-              rip={rip}
+              rip={
+                <>
+                  {rip}
+                  {playTogether}
+                </>
+              }
               art={
                 <VaultStage className="pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
                   <div className="pack-page-art">
@@ -173,6 +184,7 @@ export function Shelf({
               open={open}
               onOpen={(code) => router.push(open(code))}
               rip={rip}
+              playTogether={playTogether}
             />
           </>
         ))}

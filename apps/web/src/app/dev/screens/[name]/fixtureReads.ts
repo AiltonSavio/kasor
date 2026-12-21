@@ -76,3 +76,43 @@ export function screenFixtureAnswer(path: string, url: string): FixtureAnswer | 
   if (/^(card-checkout|token-shelf)-/.test(screen) && pathname === `/api/tokens/${ticker.mint}/ticker`)
     return { json: ticker };
 }
+
+export function gamesAnswer(
+  state: string,
+  layout: Layout | undefined,
+  url: string,
+): FixtureAnswer | undefined {
+  const packs = ["eionepiece_25", "eionepiece_50", "onepiece_50"];
+  const { pathname, searchParams } = new URL(url, "http://fixture");
+  if (state === "automatic" && pathname === "/api/checkout/pages") return { status: 404, json: {} };
+  if (pathname === "/api/split/prices") {
+    const offered = state !== "empty" && state !== "room" && searchParams.get("machine") === packs[0];
+    return {
+      json: {
+        questions: offered
+          ? [
+              {
+                id: "grade",
+                title: "Grade?",
+                answers: [
+                  { label: "PSA 10", price: "12500000", odds: 0.5 },
+                  { label: "Other", price: "12500000", odds: 0.5 },
+                ],
+              },
+            ]
+          : [],
+      },
+    };
+  }
+  if (pathname.startsWith("/api/packs/") && searchParams.get("view") === "pulls")
+    return {
+      json: {
+        items: ["fox", "charizard", "heron"].map((name) => ({
+          name,
+          address: name,
+          image: `/slab-${name}.webp`,
+        })),
+      },
+    };
+  return tokenLayoutAnswer(layout ?? "Default", url, undefined, packs);
+}

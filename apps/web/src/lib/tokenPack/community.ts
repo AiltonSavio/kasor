@@ -96,3 +96,22 @@ export function pagePacks<T extends { code: string }>(
       : catalogue.filter((pack) => offered.has(pack.code));
   return own.length ? own : catalogue;
 }
+
+export const splitDesign = (page: Published) => `${page.id}.${page.revision}`;
+
+/** A Split link must still name the published design that offered this Pack. */
+export function allowsPackSplit(
+  network: SplitContext["network"],
+  page: Published,
+  code: string,
+  query: { token?: unknown; design?: unknown; source?: unknown },
+): query is { token: string; design: string; source: Source } {
+  return (
+    supportsTokenSplit(network) &&
+    page.draft.mint === query.token &&
+    !!page.draft.actions?.split &&
+    page.draft.packs.includes(code) &&
+    query.design === splitDesign(page) &&
+    (query.source === "button" || query.source === "page")
+  );
+}

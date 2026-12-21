@@ -1,0 +1,92 @@
+.games {
+  width: min(100%, 1080px);
+  margin: 0 auto 48px;
+  padding: 16px var(--gutter);
+  line-height: 1.5;
+}
+.games > .btn.quiet {
+  justify-content: flex-start;
+  padding-left: 0;
+  width: fit-content;
+}
+.games h1,
+.games h2 {
+  font-family: var(--font-display);
+  line-height: 1.1;
+  margin: 0;
+}
+.games h1 {
+  font-size: clamp(40px, 6vw, 64px);
+  margin-block: 20px 12px;
+}
+.games h2 {
+  font-size: 28px;
+}
+.games p {
+  margin: 0;
+  color: var(--steel);
+}
+.games strong {
+  color: var(--ice);
+}
+.games-mint {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--brass-pale);
+  font-size: 14px;
+  user-select: all;
+}
+.games-selection {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 20px;
+  margin: 16px 0;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--glass);
+}
+.games-selection p {
+  margin: 6px 0 12px;
+}
+.games-art {
+  flex: 0 0 min(20vw, 88px);
+}
+.games .btn:focus-visible {
+  outline: 3px solid var(--brass-pale);
+  outline-offset: 3px;
+}
+.games-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+  margin-top: 24px;
+}
+.games-list article {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--glass);
+  border: 1px solid var(--hairline);
+  padding: 22px;
+  border-radius: 22px;
+}
+.games-state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--steel);
+  font-size: 14px;
+}
+.games p.games-reason {
+  margin-top: auto;
+  padding-top: 10px;
+  color: var(--ice);
+}
+.games .btn {
+  min-height: 44px;
+}
