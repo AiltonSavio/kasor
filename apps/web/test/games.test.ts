@@ -1,0 +1,189 @@
+import { expect, it } from "vitest";
+import { studioDesign } from "@/app/dev/creator-fixtures";
+import { gamesFor, gamesLine, modePolicy, roomPair } from "@/lib/games/availability";
+import { tabOf } from "@/lib/navigation";
+import type { Pack } from "@/lib/packs";
+import { gamesPath, parseRoute } from "@/lib/routes";
+import home from "./fixtures/home/packs.json";
+
+const catalog = home.packs as Pack[];
+const selected = "eionepiece_25";
+const page = { ...studioDesign, draft: { ...studioDesign.draft, packs: [selected, "eionepiece_50"] } };
+const input = {
+  page,
+  network: "devnet",
+  selected,
+  catalog,
+  stale: false,
+  policy: { ...modePolicy, room: { state: "available", href: "/dev/games/waiting" } },
+} as const;
+const questions = [
+  {
+    id: "grade" as const,
+    title: "Grade?",
+    answers: [
+      { label: "PSA 10", price: "12500000", odds: 0.5 },
+      { label: "Other", price: "12500000", odds: 0.5 },
+    ],
+  },
+];
+
+it("uses the cheapest offered Answer before the Room", () => {
+  const games = gamesFor({ ...input, questions });
+  expect(gamesLine(games)).toBe("Multiplayer games from 12.50 test USDC");
+  expect(games[1]).toMatchObject({
+    state: "available",
+    entryFrom: true,
+    href: `/packs/eionepiece_25/split?token=${page.draft.mint}&design=legacy.1&source=button`,
+  });
+  expect(games[2].state).toBe("paused");
+});
+const devnet = catalog.filter((p) =>
+  [
+    "eionepiece_25",
+    "onepiece_50",
+    "eionepiece_50",
+    "eionepiece_100",
+    "eionepiece_250",
+    "eionepiece_2500",
+    "pokemon_50",
+    "eipokemon_50",
+    "eipokemon_100",
+    "eipokemon_250",
+    "eiriftbound_50",
+  ].includes(p.code),
+);
+
+it.each([
+  ["eionepiece_25", "eionepiece_25", "onepiece_50", 37_500_000n],
+  ["onepiece_50", "onepiece_50", "eionepiece_100", 75_000_000n],
+  ["eionepiece_50", "eionepiece_50", "eionepiece_100", 75_000_000n],
+  ["eionepiece_100", "eionepiece_100", "eionepiece_250", 175_000_000n],
+  ["eionepiece_250", "eionepiece_250", "eionepiece_2500", 1_375_000_000n],
+  ["eionepiece_2500", "eionepiece_250", "eionepiece_2500", 1_375_000_000n],
+  ["pokemon_50", "pokemon_50", "eipokemon_100", 75_000_000n],
+  ["eipokemon_50", "eipokemon_50", "eipokemon_100", 75_000_000n],
+  ["eipokemon_100", "eipokemon_100", "eipokemon_250", 175_000_000n],
+  ["eipokemon_250", "eipokemon_100", "eipokemon_250", 175_000_000n],
+] as const)("pairs %s with the adjacent price in the same collection", (code, low, high, entry) => {
+  const pair = roomPair(devnet, code);
+  expect(pair?.low?.code).toBe(low);
+  expect(pair?.high?.code).toBe(high);
+  expect(gamesFor({ ...input, catalog: devnet, selected: code, policy: modePolicy })[0]).toMatchObject({
+    state: "paused",
+    entry,
+  });
+});
+it("uses catalog order to break ties in either direction, even when prices are unsorted", () => {
+  const reversed = [...devnet].reverse();
+  expect(roomPair(reversed, selected)?.high.code).toBe("eionepiece_50");
+  expect(
+    roomPair(
+      reversed.filter((p) => p.price <= 100),
+      "eionepiece_100",
+    )?.low.code,
+  ).toBe("eionepiece_50");
+  expect(gamesLine(gamesFor({ ...input, selected: "eionepiece_250" }))).toBe(
+    "Multiplayer games from 625.00 test USDC",
+  );
+});
+it("needs a listed selection and another price in the same collection", () => {
+  expect(roomPair(devnet, "missing")).toBeUndefined();
+  expect(
+    roomPair(
+      devnet.filter((p) => p.price === 50),
+      "pokemon_50",
+    ),
+  ).toBeUndefined();
+  const [room] = gamesFor({ ...input, catalog: devnet, selected: "eiriftbound_50" });
+  expect(room).toMatchObject({
+    state: "unsupported",
+    reason: "This Game needs a second Pack price in this collection.",
+    action: "Back to Packs",
+  });
+  expect(room.entry).toBeUndefined();
+});
+it("drops all offers for a stale catalog, missing selection or no live modes", () => {
+  for (const games of [
+    gamesFor({ ...input, stale: true, questions }),
+    gamesFor({ ...input, selected: "missing", questions }),
+    gamesFor({ ...input, policy: modePolicy, questions: [] }),
+  ]) {
+    expect(gamesLine(games)).toBe("Multiplayer games");
+    expect(games.some((g) => g.state === "available" || g.href)).toBe(false);
+  }
+});
+it("returns nothing on mainnet", () =>
+  expect(gamesFor({ ...input, questions, network: "mainnet" })).toEqual([]));
+it("keeps the mint in the Tokens tab and the Pack in the query", () => {
+  const href = gamesPath("mint", "a/b");
+  expect(href).toBe("/tokens/mint/games?pack=a%2Fb");
+  expect(parseRoute(href)).toEqual({ name: "games", mint: "mint" });
+  expect(tabOf(href)).toBe("tokens");
+});
+
+it.each(["full", "expired", "paused", "waiting"] as const)(
+  "never quotes a %s seat on the Games screen",
+  (state) => {
+    const games = gamesFor({ ...input, questions, policy: { ...modePolicy, split: state } });
+    expect(games[1]).toMatchObject({ state, action: "Back to Packs" });
+    expect(gamesLine(games)).toBe("Multiplayer games");
+    expect(games[1].href).toBeUndefined();
+  },
+);
+it("does not sell Answers on unclaimed, disabled or unlisted pages", () => {
+  for (const design of [
+    undefined,
+    { ...page, draft: { ...page.draft, actions: undefined } },
+    { ...page, draft: { ...page.draft, packs: [] } },
+  ]) {
+    const games = gamesFor({ ...input, questions, page: design, policy: modePolicy });
+    expect(gamesLine(games)).toBe("Multiplayer games");
+    expect(games[1].href).toBeUndefined();
+    expect(games.every((g) => g.action === "Back to Packs")).toBe(true);
+  }
+});
+it("points closed Games to the open Split", () => {
+  const games = gamesFor({ ...input, policy: modePolicy, questions });
+  expect(games.map((g) => g.action)).toEqual(["See Pack Split", "See Pack Split", "See Pack Split"]);
+});
+
+it("opens the Room itself with or without a Split", () => {
+  for (const prices of [questions, []]) {
+    const [room] = gamesFor({ ...input, questions: prices });
+    expect(room).toMatchObject({ state: "available", action: "Start a room", href: input.policy.room.href });
+  }
+});
+it("keeps live Rooms paused and reserves Waiting for held seats", () => {
+  const [room] = gamesFor({ ...input, questions, policy: modePolicy });
+  expect(room).toMatchObject({
+    state: "paused",
+    reason: "Mystery Pack Rooms are not open yet.",
+    action: "See Pack Split",
+  });
+  const [waiting] = gamesFor({ ...input, policy: { ...modePolicy, room: { state: "waiting" } } });
+  expect(waiting.reason).toContain("another Player");
+});
+it("does not promote Split from an unsupported Game", () => {
+  const games = gamesFor({ ...input, selected: "eionepiece_50", questions, policy: modePolicy });
+  expect(games[2]).toMatchObject({ state: "unsupported", action: "Back to Packs" });
+  expect(games[2].href).toBeUndefined();
+});
+it("only calls Split off or empty after the relevant answer arrives", () => {
+  const split = (design: typeof page | null | undefined, prices?: typeof questions) =>
+    gamesFor({ ...input, page: design, questions: prices, policy: modePolicy })[1];
+  expect(split(undefined).reason).toContain("Checking");
+  expect(split(null).reason).toContain("has not turned on");
+  expect(split(page).reason).toContain("Checking");
+  expect(split(page, []).reason).toContain("No Answers");
+});
+
+it("rejects a pair that cannot be paid for by two identical entries", () => {
+  const [room] = gamesFor({
+    ...input,
+    catalog: catalog.map((p) => (p.code === selected ? { ...p, price: 25.000001 } : p)),
+  });
+  expect(room).toMatchObject({ state: "unsupported", reason: "This pair cannot be split evenly." });
+  expect(room.entry).toBeUndefined();
+  expect(room.href).toBeUndefined();
+});

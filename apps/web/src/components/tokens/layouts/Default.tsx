@@ -14,6 +14,7 @@ export function DefaultLayout({
   seal,
   open,
   rip,
+  playTogether,
   onOpen,
   filters,
 }: LayoutProps) {
@@ -40,6 +41,7 @@ export function DefaultLayout({
           </Link>
         </h2>
         <PackOffer pack={pack} rip={rip} />
+        {playTogether}
       </div>
       <WhatsInside pack={pack} />
     </>

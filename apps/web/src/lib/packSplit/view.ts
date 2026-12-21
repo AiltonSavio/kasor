@@ -132,10 +132,14 @@ export function answerParts(label: string): { name: string; detail?: string } {
   return at < 0 ? { name: label } : { name: label.slice(0, at), detail: label.slice(at + 2) };
 }
 
-export function splitCardLine(prices: readonly QuestionPrices[]): string {
-  const cheapest = prices
+export function cheapestAnswer(prices: readonly QuestionPrices[]) {
+  return prices
     .flatMap((q) => q.answers.map((a) => BigInt(a.price)))
     .reduce((low, p) => (low === undefined || p < low ? p : low), undefined as bigint | undefined);
+}
+
+export function splitCardLine(prices: readonly QuestionPrices[]): string {
+  const cheapest = cheapestAnswer(prices);
   return cheapest === undefined ? "" : `Seats from ${formatPrice(cheapest)}`;
 }
 

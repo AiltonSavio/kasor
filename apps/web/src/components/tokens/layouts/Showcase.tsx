@@ -8,7 +8,15 @@ import { WhatsInside } from "../../WhatsInside";
 import type { LayoutProps } from "../TokenShelf";
 import { choiceName, PackOffer, Pouch } from "./parts";
 
-export function Showcase({ shelf: { shown, pack }, seal, choose, open, rip, filters }: LayoutProps) {
+export function Showcase({
+  shelf: { shown, pack },
+  seal,
+  choose,
+  open,
+  rip,
+  playTogether,
+  filters,
+}: LayoutProps) {
   return (
     <section className="layout-showcase">
       <h2 className="layout-heading">Choose a Pack</h2>
@@ -39,7 +47,7 @@ export function Showcase({ shelf: { shown, pack }, seal, choose, open, rip, filt
           See what's inside →<h2 className="pack-title">{pack.name} ›</h2>
         </Link>
         <PackOffer pack={pack} rip={rip} />
-        <WhatsInside pack={pack} />
+        <WhatsInside pack={pack}>{playTogether}</WhatsInside>
       </div>
     </section>
   );

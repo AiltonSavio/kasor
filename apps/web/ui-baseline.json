@@ -15,7 +15,7 @@
       "why": "The Connect wallet dialog is open as a bottom sheet: the page's footer is behind its backdrop, inert, as a modal leaves it."
     }
   ],
-  "clockRuns": "^split-(filling|refunded|buying)",
+  "clockRuns": "^split-(filling|refunded|buying)|^games-(cheaper|room|stale|failed|empty|changed|waiting|full|expired)",
   "clock": "2026-11-27T12:00:00Z",
   "screens": [
     {
@@ -486,6 +486,71 @@
       "name": "creator-entry-saved",
       "path": "/dev/creator-entry/saved",
       "waitFor": ".creator-stage[data-ready]"
+    },
+    {
+      "name": "games-automatic",
+      "path": "/dev/games/automatic?pack=eionepiece_25",
+      "waitFor": ".split-card img"
+    },
+    {
+      "name": "games-default",
+      "path": "/dev/games/default?pack=eionepiece_25",
+      "waitFor": ".split-card img"
+    },
+    {
+      "name": "games-compare",
+      "path": "/dev/games/compare?pack=eionepiece_25",
+      "waitFor": ".split-card img"
+    },
+    {
+      "name": "games-gallery",
+      "path": "/dev/games/gallery?pack=eionepiece_25",
+      "waitFor": ".split-card img"
+    },
+    {
+      "name": "games-showcase",
+      "path": "/dev/games/showcase?pack=eionepiece_25",
+      "waitFor": ".split-card img"
+    },
+    {
+      "name": "games-cheaper",
+      "path": "/dev/games/cheaper?pack=eionepiece_25",
+      "waitFor": ".games-list article[aria-label=\"Pack Split\"]:not([data-state=\"waiting\"])"
+    },
+    {
+      "name": "games-room",
+      "path": "/dev/games/room?pack=eionepiece_25",
+      "waitFor": ".games-list article[aria-label=\"Pack Split\"]:not([data-state=\"waiting\"])"
+    },
+    {
+      "name": "games-failed",
+      "path": "/dev/games/failed?pack=eionepiece_25",
+      "waitFor": ".games .in-place"
+    },
+    {
+      "name": "games-stale",
+      "path": "/dev/games/stale?pack=eionepiece_25",
+      "waitFor": ".games-list article[aria-label=\"Pack Split\"]:not([data-state=\"waiting\"])"
+    },
+    {
+      "name": "games-empty",
+      "path": "/dev/games/empty?pack=eionepiece_25",
+      "waitFor": ".games-list article[aria-label=\"Pack Split\"]:not([data-state=\"waiting\"])"
+    },
+    {
+      "name": "games-changed",
+      "path": "/dev/games/changed?pack=onepiece_50",
+      "waitFor": ".games-list article[aria-label=\"Pack Split\"]:not([data-state=\"waiting\"])"
+    },
+    {
+      "name": "games-full",
+      "path": "/dev/games/full?pack=eionepiece_25",
+      "waitFor": ".games-list article[aria-label=\"Pack Split\"]:not([data-state=\"waiting\"])"
+    },
+    {
+      "name": "games-expired",
+      "path": "/dev/games/expired?pack=eionepiece_25",
+      "waitFor": ".games-list article[aria-label=\"Pack Split\"]:not([data-state=\"waiting\"])"
     },
     {
       "name": "token-page-no-price",

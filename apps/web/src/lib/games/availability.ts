@@ -1,0 +1,231 @@
+import type { Network } from "../config";
+import { formatShareDollars, parseUsdc } from "../money";
+import type { QuestionPrices } from "../packSplit/types";
+import { cheapestAnswer } from "../packSplit/view";
+import { formatPrice, type Pack } from "../packs";
+import { splitPackPath } from "../routes";
+import { allowsPackSplit, type Published, splitDesign } from "../tokenPack/community";
+
+type State = "available" | "waiting" | "full" | "expired" | "paused" | "unsupported";
+type ClosedState = Exclude<State, "available">;
+type RoomPolicy = { state: "available"; href: string } | { state: ClosedState; href?: never };
+export type ModePolicy = {
+  room: RoomPolicy;
+  split: State;
+  battle: ClosedState;
+};
+export const modePolicy: ModePolicy = {
+  room: { state: "paused" },
+  split: "available",
+  battle: "paused",
+};
+type Pair = { low: Pack; high: Pack };
+
+/** Pair the selected Pack with the next price on sale in its collection, looking down only at the top. */
+export function roomPair(catalog: readonly Pack[], selectedCode: string): Pair | undefined {
+  const selected = catalog.find((pack) => pack.code === selectedCode);
+  if (!selected) return;
+  let above: Pack | undefined;
+  let below: Pack | undefined;
+  for (const pack of catalog) {
+    if (pack.category.id !== selected.category.id) continue;
+    if (pack.price > selected.price && (!above || pack.price < above.price)) above = pack;
+    if (pack.price < selected.price && (!below || pack.price > below.price)) below = pack;
+  }
+  if (above) return { low: selected, high: above };
+  if (below) return { low: below, high: selected };
+}
+
+type Game = {
+  pair?: Pair;
+  kind: "room" | "split" | "battle";
+  name: string;
+  seats: string;
+  rules: string;
+  downside: string;
+  state: State;
+  label: string;
+  entryFrom?: boolean;
+  reason: string;
+  action: "Try again" | "Start a room" | "Refresh Packs" | "Change Pack" | "Back to Packs" | "See Pack Split";
+  href?: string;
+  entry?: bigint;
+};
+const labels: Record<State, string> = {
+  available: "Open",
+  waiting: "Waiting",
+  full: "Full",
+  expired: "Ended",
+  paused: "Not open yet",
+  unsupported: "Not for this Pack",
+};
+const reasons: Record<State, string> = {
+  available: "Seats are open.",
+  waiting: "A seat is held for another Player.",
+  full: "Every seat is taken.",
+  expired: "The time to join has passed.",
+  paused: "This Game is on hold.",
+  unsupported: "This Pack does not have this Game.",
+};
+
+export type PageRead = Published | null | undefined | "failed";
+
+export function splitQuery(network: Network, page: PageRead, code: string) {
+  if (!page || page === "failed") return;
+  const query = { token: page.draft.mint, design: splitDesign(page), source: "button" };
+  return allowsPackSplit(network, page, code, query) ? query : undefined;
+}
+
+type Selection = {
+  network: Network;
+  page?: PageRead;
+  selected: string;
+  catalog: readonly Pack[];
+  stale: boolean;
+  questions?: readonly QuestionPrices[] | "failed";
+  policy: ModePolicy;
+};
+
+/** The Games for one Pack, with only current offers allowed to quote a seat. */
+export function gamesFor({ network, page, selected, catalog, stale, questions, policy }: Selection): Game[] {
+  if (network !== "devnet") return [];
+  const pack = catalog.find((p) => p.code === selected);
+  const query = splitQuery(network, page, selected);
+  const cheapest = query && questions && questions !== "failed" ? cheapestAnswer(questions) : undefined;
+  const split =
+    query && cheapest !== undefined && policy.split === "available"
+      ? ({
+          state: "available",
+          href: `${splitPackPath(selected)}?${new URLSearchParams(query)}`,
+          action: "See Pack Split",
+        } as const)
+      : undefined;
+  function offer(
+    mode: ClosedState | { state: "available"; href: string; action: "Start a room" | "See Pack Split" },
+    entry?: bigint,
+    reason?: string,
+  ): Pick<Game, "state" | "label" | "entry" | "reason" | "action" | "href"> {
+    if (stale)
+      return {
+        state: "paused",
+        label: "Prices unavailable",
+        reason: "Pack prices need refreshing.",
+        action: "Refresh Packs",
+      };
+    if (!pack)
+      return {
+        state: "unsupported",
+        label: labels.unsupported,
+        reason: "This Pack is no longer on sale.",
+        action: "Change Pack",
+      };
+    if (typeof mode !== "string")
+      return { ...mode, label: labels.available, reason: reasons.available, entry };
+    const alternative = mode !== "unsupported" ? split?.href : undefined;
+    return {
+      state: mode,
+      label: labels[mode],
+      entry,
+      reason: reason ?? reasons[mode],
+      action: alternative ? "See Pack Split" : "Back to Packs",
+      href: alternative,
+    };
+  }
+  function roomOffer(): Game {
+    const room = { kind: "room", name: "Mystery Pack Rooms", seats: "2 seats" } as const;
+    const pair = roomPair(catalog, selected);
+    if (!pair) {
+      const reason = "This Game needs a second Pack price in this collection.";
+      return { ...room, rules: reason, downside: "", ...offer("unsupported", undefined, reason) };
+    }
+    const low = parseUsdc(String(pair.low.price));
+    const total = low + parseUsdc(String(pair.high.price));
+    if (total % 2n !== 0n) {
+      const reason = "This pair cannot be split evenly.";
+      return { ...room, pair, rules: reason, downside: "", ...offer("unsupported", undefined, reason) };
+    }
+    const entry = total / 2n;
+    const lowPrice = formatPrice(pair.low.price);
+    const mode = policy.room;
+    return {
+      ...room,
+      pair,
+      rules: `Two Players, a ${lowPrice} and a ${formatPrice(pair.high.price)} Pack. A fair random pick gives each a 50% chance of either.`,
+      downside: `The ${lowPrice} Pack costs ${formatShareDollars(entry - low)} less than your entry.`,
+      ...offer(
+        mode.state === "available" ? { ...mode, action: "Start a room" } : mode.state,
+        entry,
+        mode.state === "paused" ? "Mystery Pack Rooms are not open yet." : undefined,
+      ),
+    };
+  }
+  function splitOffer(): ReturnType<typeof offer> {
+    if (stale || !pack) return offer("unsupported");
+    if (page === "failed" || (query && questions === "failed"))
+      return {
+        state: "paused",
+        label: "Unavailable",
+        reason: "Pack Split could not be checked.",
+        action: "Try again",
+      };
+    if (page === undefined || (query && questions === undefined))
+      return {
+        state: "waiting",
+        label: "Checking",
+        reason: page === undefined ? "Checking Pack Split." : "Checking Answer prices.",
+        action: "Back to Packs",
+      };
+    if (!query)
+      return {
+        ...offer(
+          "unsupported",
+          undefined,
+          page?.draft.actions?.split
+            ? "This page does not offer Pack Split for this Pack."
+            : "This page has not turned on Pack Split.",
+        ),
+        label: page?.draft.actions?.split ? labels.unsupported : "Off on this page",
+      };
+    if (split) return offer(split, cheapest);
+    if (policy.split !== "available") return offer(policy.split, cheapest);
+    return {
+      ...offer("unsupported", undefined, "No Answers are offered for this Pack."),
+      label: "No Answers offered",
+    };
+  }
+  return [
+    roomOffer(),
+    {
+      kind: "split",
+      name: "Pack Split",
+      seats: "2 to 6 seats",
+      rules: "Buy one Answer about one Card. The true Answer gets the Card.",
+      downside: "Only the Player with the true Answer gets the Card.",
+      entryFrom: true,
+      ...splitOffer(),
+    },
+    {
+      kind: "battle",
+      name: "Pack Battles",
+      seats: "2 seats",
+      rules: "Each rips the same Pack. Higher value wins both Cards.",
+      downside: "You can leave with zero Cards.",
+      ...(pack?.price === 25
+        ? offer(
+            policy.battle,
+            25_000_000n,
+            policy.battle === "paused" ? "Pack Battles are not open yet." : undefined,
+          )
+        : offer("unsupported", undefined, "Pack Battles use a $25 Pack.")),
+    },
+  ];
+}
+export const testAmount = (entry: bigint) => `${formatShareDollars(entry).slice(1)} test USDC`;
+
+export function gamesLine(games: readonly Game[]) {
+  let least: bigint | undefined;
+  for (const game of games)
+    if (game.state === "available" && game.entry !== undefined && (least === undefined || game.entry < least))
+      least = game.entry;
+  return least === undefined ? "Multiplayer games" : `Multiplayer games from ${testAmount(least)}`;
+}

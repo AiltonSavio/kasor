@@ -2,13 +2,15 @@
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { hexToRgb } from "@/lib/carousel";
+import { NETWORK } from "@/lib/config";
 import { packPagesRead } from "@/lib/data/packPages";
+import { leaveForGames, restoreGamesFocus } from "@/lib/games/focus";
 import type { QuestionPrices } from "@/lib/packSplit/types";
 import { SPLIT_CARD_ART, splitCardArt, splitCardLine } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
-import { splitPackPath } from "@/lib/routes";
+import { gamesPath, splitPackPath } from "@/lib/routes";
 import { Skeleton, SkLine } from "./Skeletons";
 
 const PICTURE_WAIT_MS = 4_000;
@@ -64,7 +66,50 @@ export function SplitCard({ pack, questions }: { pack: Pack; questions: Question
   return <SplitCardView pack={pack} line={questions && splitCardLine(questions)} art={art} />;
 }
 
-export function SplitCardView({ pack, line, art }: { pack?: Pack; line?: string; art?: readonly string[] }) {
+type EntryProps = { mint: string; pack: Pack; compact?: boolean };
+export function PlayTogether(props: EntryProps) {
+  return NETWORK === "devnet" ? <GamesLink {...props} /> : null;
+}
+
+function GamesLink({ mint, pack, compact }: EntryProps) {
+  const link = useRef<HTMLAnchorElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const element = link.current;
+    if (!element) return;
+    restoreGamesFocus(element);
+    if (typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), {
+      rootMargin: "300px",
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const art = useSplitCardArt(pack.code, visible);
+  return (
+    <SplitCardView
+      pack={pack}
+      line="Multiplayer games"
+      art={art}
+      games={{ href: gamesPath(mint, pack.code), link, compact }}
+    />
+  );
+}
+
+export function SplitCardView({
+  pack,
+  line,
+  art,
+  games,
+}: {
+  pack?: Pack;
+  line?: string;
+  art?: readonly string[];
+  games?: { href: string; link: React.Ref<HTMLAnchorElement>; compact?: boolean };
+}) {
   const style = pack
     ? ({ "--split-accent": hexToRgb(accentFor(pack.price)).join(" ") } as React.CSSProperties)
     : undefined;
@@ -72,14 +117,16 @@ export function SplitCardView({ pack, line, art }: { pack?: Pack; line?: string;
     <>
       <span className="split-card-light" aria-hidden="true" />
       <span className="split-card-text">
-        <span className="split-card-title">Split this pack</span>
-        <span className="split-card-line">
-          {line ?? (
-            <>
-              Seats from <SkLine width="2.8em" />
-            </>
-          )}
-        </span>
+        <span className="split-card-title">{games ? "Play together" : "Split this pack"}</span>
+        {!games?.compact && (
+          <span className="split-card-line">
+            {line ?? (
+              <>
+                Seats from <SkLine width="2.8em" />
+              </>
+            )}
+          </span>
+        )}
       </span>
       <span className="split-card-art" aria-hidden="true">
         {art === undefined ? (
@@ -99,7 +146,25 @@ export function SplitCardView({ pack, line, art }: { pack?: Pack; line?: string;
     </>
   );
   return pack && line ? (
-    <Link href={splitPackPath(pack.code)} className="split-card" style={style}>
+    <Link
+      ref={games?.link}
+      aria-label={games?.compact ? `Play together, multiplayer games for ${pack.name}` : undefined}
+      href={games?.href ?? splitPackPath(pack.code)}
+      onNavigate={
+        games
+          ? () => {
+              leaveForGames(games.href);
+              const url = new URL(window.location.href);
+              if (url.searchParams.get("pack") !== pack.code) {
+                url.searchParams.set("pack", pack.code);
+                window.history.replaceState(null, "", url);
+              }
+            }
+          : undefined
+      }
+      className={games ? "split-card play-together" : "split-card"}
+      style={style}
+    >
       {content}
     </Link>
   ) : (

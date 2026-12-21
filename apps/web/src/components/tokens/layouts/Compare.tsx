@@ -2,6 +2,7 @@ import Link from "next/link";
 import { formatPrice } from "@/lib/packs";
 import { pouchPriceFor } from "@/lib/pouches";
 import { PackFacts } from "../../PackFacts";
+import { PlayTogether } from "../../SplitCard";
 import { RowRip } from "../RowRip";
 import type { LayoutProps } from "../TokenShelf";
 import { choiceName, Pouch } from "./parts";
@@ -29,7 +30,7 @@ export function Compare(props: LayoutProps) {
           <Pouch key={item.code} item={item} seal={seal} />
         ))}
       </div>
-      {filters}
+      <div className="compare-tools">{filters}</div>
       <div className="compare-head" aria-hidden="true">
         <span>Pack</span>
         <span>Price</span>
@@ -38,7 +39,7 @@ export function Compare(props: LayoutProps) {
       {shown.map((item) => {
         const active = item === pack;
         return (
-          <div className="compare-row" key={item.code} data-choice={item.code}>
+          <div key={item.code} className="compare-row" data-choice={item.code}>
             <Link
               className="compare-choice"
               aria-label={`See what's inside ${item.name} ${formatPrice(item.price)}`}
@@ -52,6 +53,7 @@ export function Compare(props: LayoutProps) {
             <PackFacts pack={item} sellBack />
             <div className="compare-action">
               <RowRip item={item} props={props} />
+              {props.gamesMint && <PlayTogether mint={props.gamesMint} pack={item} compact />}
             </div>
             <span aria-hidden="true" className="compare-arrow">
               ›

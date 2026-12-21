@@ -70,12 +70,15 @@ export const cardPath = (card: string) => `/cards/${encodeURIComponent(card)}`;
 /** The Card's screen with the token checkout it was bought through, whose choices it offers. */
 export const cardCheckoutPath = (card: string, session: string) =>
   `${cardPath(card)}?session=${encodeURIComponent(session)}`;
+export const gamesPath = (mint: string, code: string) =>
+  `${mintPath(mint)}/games?pack=${encodeURIComponent(code)}`;
 export const splitPackPath = (code: string) => `/packs/${encodeURIComponent(code)}/split`;
 export const splitPath = (split: string) => `/splits/${encodeURIComponent(split)}`;
 
 export type Route =
   | { name: "home" }
   | { name: "token-page"; mint: string }
+  | { name: "games"; mint: string }
   | { name: "wallet-link"; mint: string }
   | { name: "cards" }
   | { name: "card"; card: string }
@@ -119,6 +122,8 @@ export function parseRoute(path: string): Route {
     return { name: "split-pack", code: second };
   if (first === "tokens" && parts.length === 1) return { name: "tokens" };
   if (first === "tokens" && second && parts.length === 2) return { name: "token-page", mint: second };
+  if (first === "tokens" && second && third === "games" && parts.length === 3)
+    return { name: "games", mint: second };
   if (first === "tokens" && second && third === "buy" && parts[3] && parts.length === 4)
     return { name: "token-buy", mint: second, code: parts[3] };
   if (first === "splits" && second && parts.length === 2) return { name: "split", split: second };

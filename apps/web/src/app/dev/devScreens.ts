@@ -6,6 +6,7 @@ import {
   CREATOR_PAGES,
   cardPath,
   DEVELOPERS_CHECKOUT,
+  gamesPath,
   mintPath,
   splitPackPath,
   splitPath,
@@ -21,6 +22,10 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (group === "checkout") return CHECKOUT;
   if (group === "developers") return DEVELOPERS_CHECKOUT;
   if (group === "creator-entry") return "/token-pack/preview";
+  if (group === "games")
+    return ["automatic", "default", "compare", "gallery", "showcase"].includes(name)
+      ? TOKEN_PAGE
+      : gamesPath("fixture", "fixture");
   if (group === "token-page") return TOKEN_PAGE;
   if (group === "guide" || group === "rip3d" || group === "token-seal") return undefined;
   if (group !== "screens") return cardPath("fixture");

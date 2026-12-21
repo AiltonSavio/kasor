@@ -1,0 +1,67 @@
+"use client";
+
+import { QueryClientProvider } from "@tanstack/react-query";
+import { notFound, useSearchParams } from "next/navigation";
+import { use, useEffect, useState } from "react";
+import { Games } from "@/components/tokens/Games";
+import { MintStore } from "@/components/tokens/MintStore";
+import { NETWORK } from "@/lib/config";
+import { newDataClient } from "@/lib/data/client";
+import { type ModePolicy, modePolicy } from "@/lib/games/availability";
+import { layouts } from "@/lib/tokenPack/community";
+import { answerFetch } from "../../fixtureFetch";
+import { checkoutBonk, gamesAnswer } from "../../screens/[name]/fixtureReads";
+
+export default function Page({ params }: { params: Promise<{ state: string }> }) {
+  const { state } = use(params);
+  const pack = useSearchParams().get("pack") ?? "eionepiece_25";
+  const openRoom = {
+    state: "available",
+    href: `/dev/games/waiting?pack=${encodeURIComponent(pack)}`,
+  } as const;
+  const policies: Record<string, ModePolicy> = {
+    cheaper: { ...modePolicy, room: openRoom },
+    room: { ...modePolicy, room: openRoom },
+    waiting: { ...modePolicy, room: { state: "waiting" } },
+    stale: modePolicy,
+    failed: modePolicy,
+    empty: modePolicy,
+    changed: modePolicy,
+    full: { ...modePolicy, split: "full" },
+    expired: { ...modePolicy, room: { state: "expired" } },
+  };
+
+  const layout = layouts.find((l) => l.toLowerCase() === state);
+  const entry = !!layout || state === "automatic";
+  if (
+    process.env.NODE_ENV === "production" ||
+    NETWORK !== "devnet" ||
+    (!entry && !Object.hasOwn(policies, state))
+  )
+    notFound();
+  const [client] = useState(newDataClient);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("pack")) {
+      url.searchParams.set("pack", state === "changed" ? "onepiece_50" : "eionepiece_25");
+      window.history.replaceState(null, "", url);
+    }
+    const stop = answerFetch((url) => gamesAnswer(state, layout, url));
+    setReady(true);
+    return stop;
+  }, [state, layout]);
+  if (!ready) return null;
+  return (
+    <QueryClientProvider client={client}>
+      {entry ? (
+        <MintStore mint={checkoutBonk.mint} />
+      ) : (
+        <Games
+          mint={checkoutBonk.mint}
+          fixture={{ policy: policies[state], stale: state === "stale", ages: false }}
+        />
+      )}
+    </QueryClientProvider>
+  );
+}

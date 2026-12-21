@@ -43,6 +43,8 @@ export type ShelfProps = {
   seal: ReturnType<typeof tokenSeal>;
   open: (code: string) => string;
   rip: ReactNode;
+  playTogether?: ReactNode;
+  gamesMint?: string;
   onOpen: (code: string) => void;
 };
 
