@@ -120,6 +120,7 @@ it("lets a visitor inspect unclaimed BONK, change Pack and go Back without a wal
     expect(document.activeElement).toBe(link);
     await act(async () => link?.click());
     expect(location.pathname + location.search).toBe(gamesPath(mint, first));
+    expect(host.querySelector('a[href="/leaderboard"]')?.textContent).toContain("Leaderboard");
     expect(host.textContent).toContain("BONK");
     const explorer = host.querySelector('a[href*="/address/"]');
     expect(explorer?.textContent).toBe("View BONK's mint on the explorer");

@@ -35,7 +35,8 @@ const unmarkedGateway = (answer: Response) =>
   [502, 503, 504, 530].includes(answer.status) && !answer.headers.has("x-kasor-origin");
 const held = (answer: Response) => answer.status === 503 && answer.headers.get("x-kasor-held") === "1";
 
-const ORIGIN_OWNED = ["/api/cc", "/api/purchases", "/api/split", "/api/rooms", "/api/checkout"];
+const BOARD_READ = "/api/games/board";
+const ORIGIN_OWNED = [BOARD_READ, "/api/cc", "/api/purchases", "/api/split", "/api/rooms", "/api/checkout"];
 
 export const ownedByOrigin = (pathname: string) =>
   ORIGIN_OWNED.some((root) => pathname === root || pathname.startsWith(`${root}/`));
@@ -59,6 +60,11 @@ const TOKEN_HOSTS = new Set(["kasor.app", "beta.kasor.app"]);
 
 export async function serve(request: Request, front: Front): Promise<Response> {
   const url = new URL(request.url);
+  if (
+    front.network !== "devnet" &&
+    (url.pathname === BOARD_READ || url.pathname.startsWith(`${BOARD_READ}/`))
+  )
+    return new Response(null, { status: 404 });
   if (url.hostname === "www.kasor.app") {
     url.hostname = "kasor.app";
     url.protocol = "https:";
