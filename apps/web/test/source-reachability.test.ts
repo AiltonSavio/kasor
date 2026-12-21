@@ -54,6 +54,10 @@ const KEPT: Record<string, string> = {
   "src/server/operator/reconcile.ts": "monthly fee reconciliation in scripts/fee-reconcile.ts",
   "src/server/operator/payoutFate.ts": "operator board in scripts/operator-board.ts",
   "src/server/operator/verify.ts": "operator board in scripts/operator-board.ts",
+  "src/server/rooms/gate.ts":
+    "funded Mystery Pack Rooms are closed until the pilot gates pass; the room route reads it when they open",
+  "src/server/rooms/runner.ts":
+    "funded Mystery Pack Rooms are closed until the pilot gates pass; its Vault and chain adapters are not written yet",
 };
 
 const extensions = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
