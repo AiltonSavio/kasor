@@ -1,0 +1,650 @@
+/* What comes back, folded under the button. */
+.battle-refunds li :where(strong),
+.battle-refunds li :where(a) {
+  color: var(--ivory);
+  text-align: right;
+}
+.battle-refunds.room-receipts li > span {
+  flex: 0 0 45%;
+}
+
+/* The table: each Player sits behind their own Pack. */
+.games .room-panel[data-game="battle"] {
+  --seat: 62px;
+  --face: 88px;
+  --table-height: 292px;
+  padding-top: 10px;
+}
+.room-panel:not([data-game="battle"]) .room-side {
+  display: contents;
+}
+.games .room-panel[data-game="battle"] :where(h1) {
+  font-size: 42px;
+  margin: 0 0 14px;
+}
+.games .room-panel[data-game="battle"] .room-table {
+  --overlap: 14px;
+  width: min(100%, 350px);
+  margin-top: 0;
+  padding-bottom: 0;
+}
+.games .room-panel[data-game="battle"] :is(.room-near, .room-far) {
+  top: 0;
+  width: 42%;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  transform: none;
+}
+.games .room-panel[data-game="battle"] .room-near {
+  left: 5%;
+}
+.games .room-panel[data-game="battle"] .room-far {
+  left: auto;
+  right: 5%;
+}
+.games .room-panel[data-game="battle"] .room-far > :first-child {
+  grid-column: 1;
+}
+.games .room-panel[data-game="battle"] .room-caption {
+  justify-self: center;
+  transform: none;
+  background: none;
+  box-shadow: none;
+  gap: 0;
+}
+.games .room-panel[data-game="battle"] .room-far strong {
+  font-size: 17px;
+}
+.games .room-panel[data-game="battle"] .room-pair {
+  width: 82%;
+  top: calc(var(--overlap) + var(--table-height) * 0.65);
+}
+.games .room-panel[data-game="battle"] .room-time {
+  position: static;
+  margin-top: 12px;
+}
+.games .room-panel[data-game="battle"][data-opening] .room-pouch {
+  animation: battle-shake 1.4s ease-in-out infinite;
+}
+@keyframes battle-shake {
+  0%,
+  60%,
+  100% {
+    translate: 0;
+  }
+  68%,
+  84% {
+    translate: -3px -2px;
+  }
+  76%,
+  92% {
+    translate: 3px 1px;
+  }
+}
+.games .room-panel[data-game="battle"] .room-taken {
+  margin-top: 20px;
+}
+.battle-rules {
+  margin-top: 22px;
+}
+.games .battle-rules p {
+  color: var(--ivory);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.games .battle-rules .battle-none {
+  color: var(--brass-pale);
+  font-size: 20px;
+  font-weight: 700;
+}
+.games .battle-rules .battle-tie {
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 400;
+}
+.games .battle-turn {
+  margin-top: 16px;
+  color: var(--brass-pale);
+  font-weight: 700;
+}
+.battle-turn + .battle-rules {
+  margin-top: 8px;
+}
+.games.battle {
+  padding: 0;
+}
+.battle .board-result-title h2 {
+  color: var(--steel);
+  font: 400 13px / 18px var(--font);
+}
+
+/* Both Packs open: two Cards face to face, each in its own art's light. */
+.face-off {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+  padding-top: 28px;
+  text-align: center;
+  isolation: isolate;
+}
+.battle .face-off h1 {
+  grid-column: 1 / -1;
+  margin-bottom: 20px;
+  font-size: 28px;
+}
+.face-side {
+  min-width: 0;
+}
+.battle .face-who {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin-bottom: 18px;
+  color: var(--ivory);
+  font-size: 18px;
+}
+.battle .tk-logo {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.face-art {
+  position: relative;
+  width: min(100%, 260px);
+  margin: auto;
+}
+.battle-light {
+  position: absolute;
+  inset: 6% -12%;
+  z-index: -1;
+  opacity: 0.7;
+  filter: blur(40px) saturate(1.9) brightness(1.25);
+  pointer-events: none;
+}
+/* Only the Card's own art gives light, not the slab's label. */
+.battle-light .slab {
+  filter: none;
+  clip-path: inset(27% 8% 8%);
+}
+.battle-slab {
+  position: relative;
+  rotate: var(--tilt, 0deg);
+}
+:is(.face-side, .battle-card) {
+  --tilt: -3deg;
+}
+:is(.face-side, .battle-card):nth-of-type(2n) {
+  --tilt: 3deg;
+}
+.face-torn {
+  position: absolute;
+  inset: 17% auto auto -9%;
+  width: 88%;
+  rotate: -10deg;
+  filter: brightness(0.8);
+}
+.face-side:last-child .face-torn {
+  inset-inline: auto -9%;
+  rotate: 10deg;
+}
+/* The seal strip is torn off along a ragged line. */
+.face-torn .pack-face,
+.face-torn .pack {
+  clip-path: polygon(
+    0 15%,
+    9% 13%,
+    21% 16%,
+    34% 14%,
+    47% 17%,
+    60% 14%,
+    73% 16%,
+    86% 13%,
+    100% 15%,
+    100% 100%,
+    0 100%
+  );
+}
+.face-value {
+  display: block;
+  margin-top: 44px;
+  color: var(--brass-pale);
+  font: 400 clamp(64px, 21vw, 84px) / 1 var(--font-display);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .face-art .battle-slab {
+    animation: battle-rise 0.9s 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.08) backwards;
+  }
+  .face-art .battle-light {
+    animation: battle-appear 1.2s 0.6s ease-out backwards;
+  }
+  .face-value {
+    animation: battle-land 0.5s 1.7s cubic-bezier(0.2, 0.9, 0.25, 1.1) backwards;
+  }
+  .battle-end {
+    animation: battle-appear 0.45s ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .games .room-panel[data-game="battle"][data-opening] .room-pouch {
+    animation: none;
+  }
+}
+@keyframes battle-rise {
+  from {
+    transform: translateY(34%) scale(0.72);
+    opacity: 0;
+  }
+}
+@keyframes battle-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes battle-land {
+  from {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+/* The outcome. */
+.battle-end {
+  display: grid;
+  gap: 18px;
+  padding-top: 20px;
+  isolation: isolate;
+}
+.battle-title {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.battle .battle-title p {
+  margin-bottom: 4px;
+  color: var(--brass-pale);
+  font-size: 20px;
+  font-weight: 700;
+}
+.battle .battle-title h1 {
+  font-size: clamp(34px, 11.5vw, 48px);
+  text-wrap: balance;
+}
+.battle :is([data-kind="loss"], [data-kind="none"]) .battle-title h1 {
+  font-size: clamp(27px, 8.4vw, 34px);
+}
+.battle [data-kind="tie"] .battle-title h1 {
+  font-size: clamp(32px, 10.6vw, 42px);
+}
+/* An address keeps its digits apart from its letters: the display face draws 1 and l alike. */
+.battle-address {
+  font: 600 0.82em / 1 var(--font);
+}
+.battle-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 138px));
+  justify-content: center;
+  gap: 14px;
+}
+.battle-card {
+  position: relative;
+}
+[data-kind="tie"] .battle-cards {
+  gap: 34px;
+}
+.battle [data-kind="tie"] .battle-card {
+  --tilt: 0deg;
+}
+.battle-pulls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  text-align: center;
+}
+.battle-pull {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.battle .battle-who {
+  color: var(--steel);
+  font-size: 15px;
+  font-weight: 600;
+}
+.battle-pull .tk-logo {
+  display: none;
+}
+.battle .battle-pull h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  font: 700 17px / 1.25 var(--font);
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.battle .battle-grade {
+  display: inline;
+  margin-right: 8px;
+  font-size: 14px;
+}
+.battle-value {
+  color: var(--brass-pale);
+  font: 400 30px / 1.2 var(--font-display);
+}
+.battle :is([data-kind="loss"], [data-kind="none"]) .battle-pulls {
+  grid-template-columns: minmax(0, 1fr);
+  text-align: left;
+}
+.battle-panel {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 122px;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  background: #10151b;
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+}
+.battle-panel > :is(.battle-slab, .battle-unopened) {
+  flex: 0 0 66px;
+}
+.battle-panel .battle-pull {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+}
+.battle-panel .battle-who {
+  grid-column: 1;
+}
+.battle .battle-panel h2 {
+  grid-column: 1;
+  font: 400 23px / 1.15 var(--font-display);
+}
+.battle-panel .battle-value {
+  grid-area: 1 / 2 / span 2;
+  color: var(--ivory);
+  font-size: 34px;
+}
+.battle-unopened {
+  opacity: 0.5;
+}
+/* What a lost pull still did for its token is the warm part of a loss. */
+[data-kind="loss"] .board-result {
+  background: color-mix(in srgb, var(--brass) 11%, var(--ground));
+  border-color: color-mix(in srgb, var(--brass) 38%, transparent);
+}
+.battle-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+}
+.battle .battle-actions p {
+  flex: 1 0 100%;
+  text-align: center;
+}
+.battle-actions .btn {
+  flex: 1 1 130px;
+  width: auto;
+  min-height: 48px;
+  margin: 0;
+  padding-inline: 12px;
+  font-size: 16px;
+  white-space: nowrap;
+}
+.battle-actions .btn.primary {
+  flex-grow: 1.4;
+}
+.battle-actions .battle-share {
+  flex: 1 0 100%;
+  min-height: 44px;
+}
+
+@media (max-width: 899px) and (max-height: 740px) {
+  .games .room-panel[data-game="battle"] {
+    --seat: 44px;
+    --face: 64px;
+    --table-height: 214px;
+    padding-top: 0;
+  }
+  .games .room-panel[data-game="battle"] :where(h1) {
+    font-size: 30px;
+    margin-bottom: 6px;
+  }
+  .games .room-panel[data-game="battle"] .room-table {
+    width: min(100%, 320px);
+  }
+  .games .room-panel[data-game="battle"] .room-caption strong,
+  .games .room-panel[data-game="battle"] .room-far strong {
+    font-size: 15px;
+  }
+  .games .room-panel[data-game="battle"] .room-pair {
+    top: calc(var(--overlap) + var(--table-height) * 0.69);
+  }
+  .battle-rules {
+    margin-top: 10px;
+  }
+  .games .battle-rules p {
+    font-size: 17px;
+    line-height: 1.4;
+  }
+  .games .battle-rules .battle-none {
+    font-size: 18px;
+  }
+  .games .battle-turn {
+    margin-top: 8px;
+  }
+  .battle-turn + .battle-rules {
+    margin-top: 2px;
+  }
+  .face-off {
+    padding-top: 8px;
+  }
+  .battle .face-off h1 {
+    font-size: 24px;
+    margin-bottom: 10px;
+  }
+  .battle .face-who {
+    margin-bottom: 10px;
+  }
+  .face-value {
+    margin-top: 30px;
+  }
+}
+
+@media (min-width: 900px) {
+  .games .room-panel[data-game="battle"] {
+    --seat: 104px;
+    --face: 132px;
+    --table-height: 380px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 350px);
+    column-gap: 24px;
+    align-items: center;
+    padding-top: 40px;
+  }
+  .games .room-panel[data-game="battle"] :where(h1) {
+    font-size: 52px;
+    margin-bottom: 36px;
+  }
+  .games .room-panel[data-game="battle"] .room-table {
+    --overlap: 0px;
+    --side: 56px;
+    grid-row: 2;
+    width: 100%;
+    padding: 0 var(--side);
+  }
+  .games .room-panel[data-game="battle"] .room-side {
+    grid-area: 2 / 2;
+  }
+  .games .room-panel[data-game="battle"] :is(.room-near, .room-far) {
+    top: calc((var(--table-height) - var(--seat)) / 2);
+    width: 150px;
+    gap: 10px;
+    transform: translateX(-50%);
+  }
+  .games .room-panel[data-game="battle"] .room-near {
+    left: var(--side);
+  }
+  .games .room-panel[data-game="battle"] .room-far {
+    left: calc(100% - var(--side));
+    right: auto;
+  }
+  .games .room-panel[data-game="battle"] .room-caption {
+    background: var(--ground);
+    box-shadow: 0 0 0 2px var(--ground);
+  }
+  .games .room-panel[data-game="battle"] .room-pair {
+    width: 360px;
+    top: calc(var(--table-height) * 0.5);
+  }
+  .battle-rules {
+    margin-top: 0;
+  }
+  .games .battle-rules p {
+    font-size: 20px;
+  }
+  .games .battle-rules .battle-none {
+    font-size: 23px;
+  }
+  .games .battle-rules .battle-tie {
+    font-size: 16px;
+  }
+
+  .face-off {
+    grid-template-columns: repeat(2, 330px);
+    justify-content: center;
+    gap: 0 110px;
+    padding-top: 12px;
+  }
+  .battle .face-off h1 {
+    font-size: 32px;
+    margin-bottom: 10px;
+  }
+  .battle .face-who {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 14px;
+    font-size: 20px;
+  }
+  .face-art {
+    width: 236px;
+  }
+  .battle-light {
+    inset: -4% -30%;
+    filter: blur(64px) saturate(1.8) brightness(1.2);
+  }
+  .face-value {
+    margin-top: 44px;
+    font-size: 118px;
+  }
+  .battle .board-result-title h2 {
+    font-size: 15px;
+  }
+
+  .battle-end {
+    max-width: 1060px;
+    margin-inline: auto;
+    padding-top: 50px;
+    grid-template-columns: minmax(0, 520fr) minmax(0, 460fr);
+    column-gap: 80px;
+    row-gap: 30px;
+  }
+  .battle-end:is([data-kind="win"], [data-kind="tie"]) .battle-title {
+    grid-column: 2;
+    align-self: end;
+    text-align: left;
+  }
+  .battle .battle-title p {
+    font-size: 24px;
+  }
+  .battle .battle-title h1 {
+    font-size: 76px;
+  }
+  .battle [data-kind="tie"] .battle-title h1 {
+    font-size: 58px;
+  }
+  .battle-cards {
+    grid-area: 1 / 1 / span 2;
+    grid-template-columns: repeat(2, minmax(0, 240px));
+  }
+  .battle-end:is([data-kind="win"], [data-kind="tie"]) .battle-pulls {
+    grid-column: 2;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    text-align: left;
+  }
+  .battle-pull + .battle-pull {
+    border-top: 1px solid var(--hairline);
+  }
+  .battle-cards ~ .battle-pulls .battle-pull {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 20px;
+    padding-block: 20px;
+  }
+  .battle .battle-who {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 17px;
+  }
+  .battle-pull .tk-logo {
+    display: block;
+    width: 28px;
+    height: 28px;
+  }
+  .battle .battle-pull h2 {
+    font: 400 32px / 1.1 var(--font-display);
+  }
+  .battle-pull :is(.battle-who, .battle-grade, h2) {
+    grid-column: 1;
+  }
+  .battle-pull .battle-value {
+    grid-area: 1 / 2 / span 3;
+    font-size: 50px;
+  }
+  .battle-end:is([data-kind="loss"], [data-kind="none"]) .battle-title {
+    grid-column: 1 / -1;
+    padding-block: 20px 10px;
+  }
+  .battle :is([data-kind="loss"], [data-kind="none"]) .battle-title h1 {
+    font-size: 54px;
+  }
+  .battle :is([data-kind="loss"], [data-kind="none"]) .battle-pulls {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+  .battle-panel {
+    min-height: 230px;
+    padding: 24px 28px;
+    border-radius: 20px;
+    gap: 28px;
+  }
+  .battle-panel > :is(.battle-slab, .battle-unopened) {
+    flex-basis: 112px;
+  }
+  .battle-actions {
+    align-self: center;
+    justify-content: flex-start;
+  }
+  .battle-actions:not(.battle-score + *) {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+  .battle-actions .btn {
+    flex: 0 1 auto;
+    min-width: 150px;
+  }
+  .battle-actions .battle-share {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+}

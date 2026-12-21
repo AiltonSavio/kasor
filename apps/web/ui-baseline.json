@@ -623,6 +623,61 @@
       "waitFor": ".room-panel"
     },
     {
+      "name": "games-battle-choosing",
+      "path": "/dev/games/room-battle-choosing?pack=eionepiece_25",
+      "waitFor": ".battle-rules"
+    },
+    {
+      "name": "games-battle-pay",
+      "path": "/dev/games/room-battle-pay?pack=eionepiece_25",
+      "waitFor": ".battle-rules"
+    },
+    {
+      "name": "games-battle-invited",
+      "path": "/dev/games/room-battle-invited?pack=eionepiece_25",
+      "waitFor": ".battle-rules"
+    },
+    {
+      "name": "games-battle-packs-bought",
+      "path": "/dev/games/room-battle-packs-bought?pack=eionepiece_25",
+      "waitFor": ".room-taken"
+    },
+    {
+      "name": "games-battle-opening",
+      "path": "/dev/games/room-battle-opening?pack=eionepiece_25",
+      "waitFor": ".face-off"
+    },
+    {
+      "name": "games-battle-win",
+      "path": "/dev/games/room-battle-win?pack=eionepiece_25",
+      "waitFor": ".battle-end"
+    },
+    {
+      "name": "games-battle-result-win",
+      "path": "/dev/results/battle-win",
+      "waitFor": ".battle-actions"
+    },
+    {
+      "name": "games-battle-result-loss",
+      "path": "/dev/results/battle-loss",
+      "waitFor": ".battle-actions"
+    },
+    {
+      "name": "games-battle-result-tie",
+      "path": "/dev/results/battle-tie",
+      "waitFor": ".battle-actions"
+    },
+    {
+      "name": "games-battle-result-none",
+      "path": "/dev/results/battle-none",
+      "waitFor": ".battle-actions"
+    },
+    {
+      "name": "games-battle-result-shared",
+      "path": "/dev/results/battle-shared",
+      "waitFor": ".battle-actions"
+    },
+    {
       "name": "games-result-you",
       "path": "/dev/results/you",
       "waitFor": ".result-actions"

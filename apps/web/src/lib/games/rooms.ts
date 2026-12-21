@@ -4,7 +4,8 @@ export type RoomPack = { code: string; name: string; price: string };
 export type Terms = {
   network: Network;
   version: number;
-  mode: "room";
+  /** `room`: a Mystery Pack Room. `battle`: the same Pack twice, and the higher value takes both Cards. */
+  mode: "room" | "battle";
   packs: [RoomPack, RoomPack];
   entry: string;
   hash: string;
@@ -94,6 +95,13 @@ export type PlayPack = {
   /** Until when the Card can still be delivered. After it the Player is paid the Pack's price. */
   limit?: number;
 };
+/** How a Pack Battle ended. Present only once the network holds it: a screen never works out a winner itself. */
+export type BattleEnd = {
+  /** The Seat that takes both Cards. On a `tie`, and when there was no Battle (`none`), each keeps their own. */
+  winner: 0 | 1 | "tie" | "none";
+  /** The Vault's signed value of each Seat's Card, in USDC base units. Null when none came in time. */
+  values: [string | null, string | null];
+};
 /** A room from its first Entry on: the same for both Players, read from the chain and the server's record. */
 export type Play = {
   /** The room's account on chain. */
@@ -107,5 +115,6 @@ export type Play = {
   /** The first Player has asked for their Entry back. */
   leaving?: boolean;
   packs: [PlayPack, PlayPack];
+  battle?: BattleEnd;
   receipts: { what: string; signature: string }[];
 };

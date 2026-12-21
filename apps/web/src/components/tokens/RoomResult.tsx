@@ -13,7 +13,7 @@ import type { RoomError } from "@/lib/games/rooms";
 import { markTestTraffic } from "@/lib/games/traffic";
 import { formatShareDollars } from "@/lib/money";
 import { accentFor } from "@/lib/packs";
-import { againPath, cardPath, gamesPath, resultPath, TOKENS } from "@/lib/routes";
+import { againPath, CARDS, cardPath, gamesPath, resultPath, TOKENS } from "@/lib/routes";
 import { shareLink } from "@/lib/shareLink";
 import { Button } from "../Button";
 import { CardImage } from "../CardImage";
@@ -21,6 +21,7 @@ import { InPlace } from "../InPlace";
 import { SiteHeader } from "../SiteHeader";
 import { useToast } from "../Toasts";
 import { useWallet } from "../WalletContext";
+import { BattleOutcome, resultSides } from "./Battle";
 import { BoardResult } from "./Board";
 import "./games.css";
 import "./room.css";
@@ -117,13 +118,62 @@ export function ResultPanel({
       : finish === "unwound"
         ? "This room was called off and both entries were paid back"
         : undefined;
+  const { battle } = result;
+  if (battle && !over) {
+    const near = lead?.seat ?? 0;
+    const sides = resultSides(result, battle, near);
+    const player = you !== undefined;
+    const card = battle.winner === "tie" || battle.winner === "none" ? sides[0].card : undefined;
+    const again = player && (
+      <Button
+        variant={battle.winner === near || card ? undefined : "primary"}
+        href={againPath(mint, result.code, result.id)}
+      >
+        Play again
+      </Button>
+    );
+    return (
+      <div className="page">
+        <SiteHeader />
+        <main className="games battle" aria-label="Pack Battle">
+          <BattleOutcome
+            winner={battle.winner}
+            sides={sides}
+            pack={result.packs[0]}
+            score={result.delta && <BoardResult delta={result.delta} now={result.now} />}
+          >
+            {player && battle.winner === near && (
+              <Button variant="primary" href={CARDS}>
+                See your Cards
+              </Button>
+            )}
+            {player && card && (
+              <Button variant="primary" href={cardPath(card.address)}>
+                See your Card
+              </Button>
+            )}
+            {again || (
+              <Button variant="primary" href={gamesPath(mint, result.code)}>
+                Play for {symbol ?? "this token"}
+              </Button>
+            )}
+            {player && (
+              <Button variant="quiet" className="battle-share" onClick={onShare}>
+                {copied ? "Link copied" : "Share"}
+              </Button>
+            )}
+          </BattleOutcome>
+        </main>
+      </div>
+    );
+  }
   return (
     <div className="page">
       <SiteHeader />
       <main className="games result" style={{ "--split-accent": accent } as React.CSSProperties}>
         {over || !lead ? (
           <div className="result-over">
-            <h1>Mystery Pack Rooms</h1>
+            <h1>{result.mode === "battle" ? "Pack Battle" : "Mystery Pack Rooms"}</h1>
             <InPlace because="screen" kind="warning">
               {over}
             </InPlace>
@@ -187,7 +237,10 @@ function Loaded({ id, seat }: { id: string; seat?: 0 | 1 }) {
     // Built from the room and the Seat alone, so nothing else in this address can travel with it.
     const url = new URL(resultPath(id, result?.you), location.origin).href;
     try {
-      if ((await shareLink("Mystery Pack Rooms", url)) === "copied") setCopied(true);
+      if (
+        (await shareLink(result?.mode === "battle" ? "Pack Battle" : "Mystery Pack Rooms", url)) === "copied"
+      )
+        setCopied(true);
     } catch {
       toast({ kind: "error", text: "Could not share the link." });
     }

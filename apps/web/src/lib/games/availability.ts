@@ -233,6 +233,8 @@ export function gamesFor({ network, page, selected, catalog, stale, questions, p
   ];
 }
 export const testAmount = (entry: bigint) => `${formatShareDollars(entry).slice(1)} test USDC`;
+/** An Entry as its Player reads it: whole amounts without cents. */
+export const entryAmount = (entry: string) => testAmount(BigInt(entry)).replace(".00 ", " ");
 
 export function gamesLine(games: readonly Game[]) {
   let least: bigint | undefined;

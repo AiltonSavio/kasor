@@ -2,12 +2,13 @@
 import { shortAddress } from "@/lib/accountMenu";
 import { NETWORK } from "@/lib/config";
 import { explorerAddressUrl } from "@/lib/explorer";
-import { testAmount } from "@/lib/games/availability";
+import { entryAmount } from "@/lib/games/availability";
 import type { Play, Room } from "@/lib/games/rooms";
 import { formatCents, formatShareDollars } from "@/lib/money";
 import { cardPath, packPath, resultPath } from "@/lib/routes";
 import { Button } from "../Button";
 import { ExplorerIconLink, ExplorerLink } from "../ExplorerLink";
+import { BattleRefunds, BattleRules } from "./Battle";
 import "./roomPlay.css";
 
 export type PlayAction = "pay" | "take-back";
@@ -61,7 +62,8 @@ function Risks({ room }: { room: Room }) {
   );
 }
 function words({ room, play, seat, now }: Props): { title: string; text?: string } {
-  const entry = testAmount(BigInt(room.terms.entry));
+  const battle = room.terms.mode === "battle";
+  const entry = entryAmount(room.terms.entry);
   const other = shortAddress(room.seats[1 - seat].player);
   const [mine, theirs] = [play?.entries[seat] ?? "due", play?.entries[1 - seat] ?? "due"];
   const left = play?.cutoff && play.cutoff > now ? minutes(play.cutoff - now) : undefined;
@@ -81,7 +83,7 @@ function words({ room, play, seat, now }: Props): { title: string; text?: string
     if (seat === 0)
       return {
         title: "Both seats taken",
-        text: `Pay ${entry} for one of these two Packs, chosen at random.`,
+        text: battle ? undefined : `Pay ${entry} for one of these two Packs, chosen at random.`,
       };
     if (theirs === "paid")
       return {
@@ -98,6 +100,16 @@ function words({ room, play, seat, now }: Props): { title: string; text?: string
     return { title: "This room could not start", text: `Your ${entry} is on its way back.` };
   if (stage === "refunded")
     return { title: "This room did not start", text: `Your ${entry} is back in your wallet.` };
+  if (battle) {
+    const limit = Math.max(0, ...(play?.packs ?? []).map((p) => p.limit ?? 0));
+    const late = limit && limit - now < 100 * 60_000;
+    return {
+      title: "Both Packs bought",
+      text: late
+        ? `A Pack is taking long to open. If it doesn’t in ${minutes(Math.max(0, limit - now))}, there is no Battle.`
+        : "Opening them together.",
+    };
+  }
   const pack = play?.packs.findIndex((p) => p.seat === seat) ?? 0;
   const own = play?.packs[pack];
   const price = dollars(room.terms.packs[pack]?.price ?? "0");
@@ -140,16 +152,24 @@ export function RoomPlay(props: Props) {
   const canPay = !play?.leaving && mine === "due" && (seat === 0 ? stage === "entry" : stage === "joining");
   const alone = !play?.leaving && seat === 0 && stage === "joining" && play?.entries[1] === "due";
   const own = play?.packs.find((p) => p.seat === seat);
-  const receipts = (play?.receipts ?? []).flatMap(({ what, signature }) => {
-    const name = receiptName(what, room);
-    return name ? [{ name, signature }] : [];
-  });
+  const battle = room.terms.mode === "battle";
+  const due = canPay || (stage === "entry" && mine === "due");
+  const left = play?.cutoff && play.cutoff > props.now ? ` · ${minutes(play.cutoff - props.now)} left` : "";
   return (
     <>
-      <div className="room-taken" role="status">
-        <h2>{title}</h2>
-        {text && <p>{text}</p>}
-      </div>
+      {battle && canPay ? (
+        seat === 1 && (
+          <p className="battle-turn" role="status">
+            {shortAddress(room.seats[0].player)} paid{left}
+          </p>
+        )
+      ) : (
+        <div className="room-taken" role="status">
+          <h2>{title}</h2>
+          {text && <p>{text}</p>}
+        </div>
+      )}
+      {battle && due && <BattleRules />}
       <div className="room-actions">
         {canPay && (
           <Button
@@ -158,7 +178,7 @@ export function RoomPlay(props: Props) {
             pending={pending === "pay"}
             onClick={() => onAction?.("pay")}
           >
-            Pay {testAmount(BigInt(room.terms.entry))}
+            Pay {entryAmount(room.terms.entry)}
           </Button>
         )}
         {alone && (
@@ -180,39 +200,49 @@ export function RoomPlay(props: Props) {
           <Button href={cardPath(own.card.address)}>Keep or sell this Card</Button>
         )}
       </div>
-      {(canPay || (stage === "entry" && mine === "due")) && <Risks room={room} />}
-      {play && (receipts.length > 0 || play.proof) && (
-        <details className="room-receipts">
-          <summary>Receipts and proof</summary>
-          <ul>
-            {receipts.map(({ name, signature }) => (
-              <li key={signature}>
-                <span>{name}</span>
-                <ExplorerLink signature={signature} network={NETWORK} what={name} />
-              </li>
-            ))}
-            {play.packs.map(
-              ({ order }, i) =>
-                order && (
-                  <li key={order}>
-                    <span>{dollars(room.terms.packs[i].price)} Pack order</span>
-                    <code>{order}</code>
-                  </li>
-                ),
-            )}
-            {play.proof && (
-              <li>
-                <span>Proof of who got which Pack</span>
-                <ExplorerIconLink
-                  href={explorerAddressUrl(play.proof, NETWORK)}
-                  name="View the proof on the explorer"
-                  title={play.proof}
-                />
-              </li>
-            )}
-          </ul>
-        </details>
-      )}
+      {due && (battle ? <BattleRefunds pack={room.terms.packs[0]} /> : <Risks room={room} />)}
+      {play && <Receipts room={room} play={play} />}
     </>
+  );
+}
+
+/** The room's transactions, both Pack orders and, in a Mystery Pack Room, the proof of who got which Pack. */
+export function Receipts({ room, play }: { room: Room; play: Play }) {
+  const receipts = play.receipts.flatMap(({ what, signature }) => {
+    const name = receiptName(what, room);
+    return name ? [{ name, signature }] : [];
+  });
+  if (!receipts.length && !play.proof) return null;
+  return (
+    <details className="room-receipts">
+      <summary>Receipts and proof</summary>
+      <ul>
+        {receipts.map(({ name, signature }) => (
+          <li key={signature}>
+            <span>{name}</span>
+            <ExplorerLink signature={signature} network={NETWORK} what={name} />
+          </li>
+        ))}
+        {play.packs.map(
+          ({ order }, i) =>
+            order && (
+              <li key={order}>
+                <span>{dollars(room.terms.packs[i].price)} Pack order</span>
+                <code>{order}</code>
+              </li>
+            ),
+        )}
+        {play.proof && (
+          <li>
+            <span>Proof of who got which Pack</span>
+            <ExplorerIconLink
+              href={explorerAddressUrl(play.proof, NETWORK)}
+              name="View the proof on the explorer"
+              title={play.proof}
+            />
+          </li>
+        )}
+      </ul>
+    </details>
   );
 }

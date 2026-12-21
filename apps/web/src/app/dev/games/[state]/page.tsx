@@ -12,6 +12,7 @@ import { type ModePolicy, modePolicy } from "@/lib/games/availability";
 import { layouts } from "@/lib/tokenPack/community";
 import { answerFetch } from "../../fixtureFetch";
 import { checkoutBonk, gamesAnswer } from "../../screens/[name]/fixtureReads";
+import { battleFixture } from "../battleFixture";
 import { roomFixture } from "../roomFixture";
 
 export default function Page({ params }: { params: Promise<{ state: string }> }) {
@@ -33,7 +34,20 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
     expired: { ...modePolicy, room: { state: "expired" } },
   };
 
-  const lobby = state.startsWith("room-") ? roomFixture(state.slice(5)) : undefined;
+  const [revealed, reveal] = useState(false);
+  const replay = state === "room-battle-reveal";
+  useEffect(() => {
+    if (!replay) return;
+    const timer = setTimeout(() => reveal(true), 2500);
+    return () => clearTimeout(timer);
+  }, [replay]);
+  const lobby = replay
+    ? battleFixture(revealed ? "win" : "packs-bought")
+    : state.startsWith("room-battle-")
+      ? battleFixture(state.slice(12))
+      : state.startsWith("room-")
+        ? roomFixture(state.slice(5))
+        : undefined;
   const layout = layouts.find((l) => l.toLowerCase() === state);
   const entry = !!layout || state === "automatic";
   if (

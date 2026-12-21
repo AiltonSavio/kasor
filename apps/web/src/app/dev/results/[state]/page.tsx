@@ -6,6 +6,7 @@ import { ResultPanel } from "@/components/tokens/RoomResult";
 import { NETWORK } from "@/lib/config";
 import { newDataClient } from "@/lib/data/client";
 import { answerFetch } from "../../fixtureFetch";
+import { battleResultFixture } from "../battleResultFixture";
 import { fixtureCards, fixtureMints, resultFixture } from "../resultFixture";
 
 function answer(url: string) {
@@ -21,7 +22,7 @@ function answer(url: string) {
 
 export default function Page({ params }: { params: Promise<{ state: string }> }) {
   const { state } = use(params);
-  const result = resultFixture(state);
+  const result = state.startsWith("battle-") ? battleResultFixture(state.slice(7)) : resultFixture(state);
   if (process.env.NODE_ENV === "production" || NETWORK !== "devnet" || !result) notFound();
   const [client] = useState(newDataClient);
   const [ready, setReady] = useState(false);

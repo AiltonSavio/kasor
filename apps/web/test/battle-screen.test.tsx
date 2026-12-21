@@ -1,0 +1,123 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it, vi } from "vitest";
+import { battleFixture } from "@/app/dev/games/battleFixture";
+import { battleResultFixture } from "@/app/dev/results/battleResultFixture";
+import { fixtureCards } from "@/app/dev/results/resultFixture";
+import { RoomPanel } from "@/components/tokens/RoomLobby";
+import { ResultPanel } from "@/components/tokens/RoomResult";
+import { cardDataRead } from "@/lib/data/cards";
+import { newDataClient } from "@/lib/data/client";
+import type { CardDetails } from "@/server/cardData";
+import { withData } from "./helpers/dataRoot";
+
+vi.mock("@/components/SiteHeader", () => ({ SiteHeader: () => null }));
+const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const links = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+function room(state: string) {
+  const fixture = battleFixture(state);
+  if (!fixture) throw new Error(state);
+  const html = renderToStaticMarkup(withData(<RoomPanel {...fixture} />));
+  return { html, text: plain(html) };
+}
+function result(state: string, seat?: 0 | 1) {
+  const fixture = battleResultFixture(state);
+  if (!fixture) throw new Error(state);
+  const client = newDataClient();
+  for (const { address, fullName, image } of fixtureCards) {
+    const details: CardDetails = { facts: [], fullName, imageUrl: image };
+    client.setQueryData(cardDataRead(address).queryKey, details);
+  }
+  const html = renderToStaticMarkup(withData(<ResultPanel result={fixture} seat={seat} />, client));
+  return { html, text: plain(html) };
+}
+function inOrder(text: string, words: string[]) {
+  let at = 0;
+  for (const word of words) {
+    const next = text.indexOf(word, at);
+    expect(next, `${word} after ${text.slice(0, at)}`).toBeGreaterThanOrEqual(at);
+    at = next + word.length;
+  }
+}
+const rules = [
+  "Higher insured value takes both Cards",
+  "You can end with none",
+  "Exact tie: each keeps their own",
+];
+const before = ["choosing", "waiting", "pay", "invited"];
+const during = ["pay-waiting", "buying", "packs-bought", "packs-late"];
+const rooms = [...before, ...during, "opening", "win", "loss", "tie", "none"];
+const results = ["win", "loss", "tie", "none", "shared", "called-off"];
+
+it.each([
+  ["pay", "Pay 25 test USDC"],
+  ["invited", "Pay 25 test USDC"],
+  ["choosing", "Invite a friend"],
+])("%s says a Player can end with no Card right before its main button", (state, button) => {
+  const { html, text } = room(state);
+  inOrder(text, ["Pack Battle", ...rules, button]);
+  // In view: never inside something that has to be opened first.
+  expect(html.split("<details")[0]).toContain("You can end with none");
+});
+it("never offers a chance at either Pack, which only a Mystery Pack Room has", () => {
+  for (const state of rooms) expect(room(state).text).not.toMatch(/50%|chosen at random|either Pack/);
+});
+it("tells the invited Player who paid and how long is left", () => {
+  expect(room("invited").text).toContain("Ana1…1111 paid · 24 min left");
+});
+it("says before paying how a Battle that cannot be decided ends", () => {
+  const { text } = room("pay");
+  expect(text).toContain("The Battle can’t start");
+  expect(text).toContain("A Pack doesn’t open in time");
+  expect(text).toContain("Your own Card, or your Pack’s price back");
+});
+it("shows no Card, value or winner until both values are final, even when one Pack is already open", () => {
+  for (const state of during) {
+    const { html, text } = room(state);
+    expect(html).not.toContain("/dev/games/one-piece");
+    expect(text).not.toMatch(/Luffy|Sabo|\$31|\$22|\b(won|wins)\b/);
+  }
+});
+it("opens both Packs together with both values, and names no winner yet", () => {
+  const { text } = room("opening");
+  inOrder(text, ["Insured value", "You", "$31", "Wil1…1111", "$22"]);
+  expect(text).not.toMatch(/\bwon\b/);
+});
+it.each([
+  ["win", ["You won", "Both Cards", "Your Pack", "Monkey D. Luffy", "$31", "Wil1…1111", "Sabo", "$22"]],
+  ["loss", ["Wil1…1111 won both Cards", "You pulled", "Sabo", "$22", "Wil1…1111", "Monkey D. Luffy", "$31"]],
+  ["tie", ["Exact tie", "Each keeps their own", "You", "Monkey D. Luffy", "$25", "Wil1…1111", "Sabo", "$25"]],
+  ["none", ["No Battle", "You got your own Card", "You", "Monkey D. Luffy", "Wil1…1111", "$25 back"]],
+])("a reload of a decided Battle and its result page tell the same %s", (state, words) => {
+  for (const { html, text } of [room(state), result(state)]) {
+    inOrder(text, words);
+    expect(html).not.toContain("face-off");
+    expect(text).not.toContain("Pay 25");
+  }
+});
+it("the losing Player sees what their pull did for their token and no way to a Card they do not have", () => {
+  const { html, text } = result("loss");
+  inOrder(text, ["Insured value · Devnet", "WIF", "+$31", "BONK", "+$22"]);
+  expect(links(html).filter((href) => href.startsWith("/cards"))).toEqual([]);
+  expect(text).toContain("Play again");
+  expect(text).not.toContain("You won");
+});
+it("the winner goes to both Cards, and each Player of a tie to their own", () => {
+  expect(result("win").text).toContain("See your Cards");
+  expect(links(result("win").html)).toContain("/cards");
+  expect(links(result("tie").html)).toContain(`/cards/${fixtureCards[0].address}`);
+});
+it("a stranger sees the result from the Seat that shared it, never as their own", () => {
+  inOrder(result("shared").text, ["Ana1…1111 won", "Both Cards"]);
+  inOrder(result("shared", 1).text, ["Ana1…1111 won both Cards", "Wil1…1111 pulled"]);
+  for (const seat of [undefined, 0, 1] as const)
+    expect(result("shared", seat).text).not.toMatch(/\bYou\b|\byour\b|Play again/i);
+});
+it("a Battle that was called off is named as a Battle", () => {
+  const { text } = result("called-off");
+  expect(text).toContain("Pack Battle");
+  expect(text).not.toContain("Mystery");
+});
+it("uses none of the words a Battle must not show", () => {
+  for (const { text } of [...rooms.map(room), ...results.map((state) => result(state))])
+    expect(text).not.toMatch(/Collector Crypt|\bDraw\b|simulated|Mystery/i);
+});

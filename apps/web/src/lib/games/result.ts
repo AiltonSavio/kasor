@@ -1,5 +1,5 @@
 import type { Delta, Finish, GameEvidence } from "./board";
-import type { Room, RoomError, RoomPack, Seat } from "./rooms";
+import type { BattleEnd, Room, RoomError, RoomPack, Seat, Terms } from "./rooms";
 
 type Index = 0 | 1;
 export type Pull = {
@@ -15,11 +15,13 @@ export type Pull = {
 export type GameResult = {
   id: string;
   code: string;
+  mode: Terms["mode"];
   packs: [RoomPack, RoomPack];
   seats: Seat[];
   /** `unwound`: the room was called off and both entries went back. */
   finish: NonNullable<Finish>["state"] | "unwound";
   pulls: Pull[];
+  battle?: BattleEnd;
   delta?: Delta;
   now: number;
   /** The Seat of the wallet that asked. */
@@ -31,7 +33,7 @@ export function gameResult(
   room: Room,
   game: GameEvidence,
   finish: NonNullable<Finish>,
-  { delta, now, wallet }: { delta?: Delta; now: number; wallet?: string },
+  { delta, now, wallet, battle }: { delta?: Delta; now: number; wallet?: string; battle?: BattleEnd },
 ): GameResult {
   const { seats } = room;
   const mixed = seats.length === 2 && seats[0].mint !== seats[1].mint;
@@ -44,6 +46,7 @@ export function gameResult(
   return {
     id: room.id,
     code: room.code,
+    mode: room.terms.mode,
     packs: room.terms.packs,
     seats,
     finish: finish.state === "recovered" && game.unwound ? "unwound" : finish.state,
@@ -57,6 +60,7 @@ export function gameResult(
         state: p.state,
       };
     }),
+    ...(battle ? { battle } : {}),
     delta,
     now,
     ...(you < 0 ? {} : { you: you as Index }),
