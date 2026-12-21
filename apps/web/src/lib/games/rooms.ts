@@ -18,14 +18,18 @@ export type Room = {
   terms: Terms;
   cutoff: number;
   seats: { player: string; mint: string }[];
-  mine?: string;
+  mine?: { index: number };
 };
 export type RoomResult = {
   room?: Room;
+  pricesChanged?: boolean;
   terms?: Terms;
   secret?: string;
   error?:
     | "TermsChanged"
+    | "StaleReservation"
+    | "NotToken"
+    | "IdentityUnavailable"
     | "InvalidMint"
     | "WrongMint"
     | "BadInvite"
@@ -44,4 +48,4 @@ export type Reserve = { mint: string; code: string; hash: string } & (
   | { kind: "public" | "private" }
   | { kind: "invite"; id: string; secret: string }
 );
-export type Leave = { id: string; mint: string; seat: string };
+export type Leave = { id: string; mint: string };

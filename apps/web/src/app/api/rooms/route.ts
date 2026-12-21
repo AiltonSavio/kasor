@@ -5,12 +5,15 @@ import type { Leave, Reserve } from "@/lib/games/rooms";
 import { createLimiter } from "@/server/limiter";
 import { catalogueToSellFrom } from "@/server/packCatalogue";
 import { openMatching } from "@/server/rooms/matching";
+import { readIdentity } from "@/server/tokenPack/read";
+import { tokenCoinGecko } from "@/server/tokenPack/runtime";
 import { visitorAddress } from "@/server/visitor";
 import { walletProof } from "@/server/walletProof";
 
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "cache-control": "no-store" } });
 const bad = () => json({ error: "BadProof" }, 403);
+const readLimit = createLimiter({ windowMs: 60000, max: 120 });
 const challengeLimit = createLimiter({ windowMs: 60000, max: 30 });
 function open(file: string, origin: string) {
   const now = Date.now;
@@ -21,6 +24,11 @@ function open(file: string, origin: string) {
     network: NETWORK,
     now,
     randomBytes,
+    identity: async (mint) => {
+      const coingecko = tokenCoinGecko();
+      if (!coingecko) throw new Error("Token identity unavailable");
+      return (await readIdentity(mint, { coingecko }))?.mint === mint;
+    },
     catalog: async () => {
       const list = await catalogueToSellFrom();
       if (!list || now() - list.at >= 60000) throw new Error("Pack list unavailable");
@@ -35,13 +43,7 @@ const idPattern = /^[0-9a-f]{64}$/;
 const tokenPattern = /^[0-9a-f]{32}$/;
 function valid(input: Action) {
   if (!input || typeof input.mint !== "string" || !isAddress(input.mint)) return false;
-  if (input.action === "leave-room")
-    return (
-      typeof input.id === "string" &&
-      idPattern.test(input.id) &&
-      typeof input.seat === "string" &&
-      tokenPattern.test(input.seat)
-    );
+  if (input.action === "leave-room") return typeof input.id === "string" && idPattern.test(input.id);
   return (
     input.action === "reserve-room" &&
     typeof input.code === "string" &&
@@ -61,13 +63,15 @@ async function route(request: Request) {
   if (NETWORK !== "devnet") return new Response(null, { status: 404 });
   const file = process.env.ROOMS_DB_FILE;
   if (!file) return json({ open: false, error: "RoomsClosed" });
+  if (request.method === "GET" && !readLimit.hit(visitorAddress(request)).ok)
+    return json({ error: "TooManyRequests" }, 429);
   const url = new URL(request.url);
   if (!current || current.file !== file) current = open(file, url.origin);
   const { matches, proof } = current;
   if (request.method === "GET") {
     const q = url.searchParams,
       wallet = q.get("wallet") ?? undefined;
-    if (q.has("id")) return json(matches.read(q.get("id") ?? "", wallet));
+    if (q.has("id")) return json(await matches.inspect(q.get("id") ?? "", wallet));
     if (q.has("pack")) return json(await matches.mine(q.get("pack") ?? "", wallet));
     return json({ open: true });
   }
@@ -99,28 +103,30 @@ async function route(request: Request) {
   if (message === undefined && signature === undefined) {
     if (!challengeLimit.hit(visitorAddress(request)).ok) return json({ error: "TooManyRequests" }, 429);
     let id: string;
-    if (input.action === "leave-room") id = input.id;
-    else {
-      const proposal = matches.propose(input);
-      id =
-        proposal.target && proposal.target !== proposal.id
-          ? `${proposal.target}/${proposal.id}`
-          : proposal.id;
+    if (input.action === "leave-room") {
+      const seat = matches.leaveBinding({ ...input, wallet });
+      if (!seat) return json({ error: "SeatChanged" });
+      id = `${input.id}:${seat}`;
+    } else {
+      const proposal = await matches.propose({ ...input, wallet });
+      if (!proposal.binding) return json(proposal);
+      id = proposal.binding;
     }
     return json({ message: proof.challenge({ ...action, id }) });
   }
   if (typeof message !== "string" || message.length > 1024) return bad();
   // A public signature names the waiting room (if any) and a fresh fallback if it fills first.
   const id = message.split("\n")[5];
-  if (!id || (exact && id !== exact)) return bad();
+  if (!id || (exact && !id.startsWith(`${exact}:`))) return bad();
   const verified = await proof.verify({ ...action, id }, message, signature).catch(() => undefined);
   if (!verified) return bad();
-  if (input.action === "leave-room") return json(matches.leave({ ...input, wallet }));
-  const [first, fallback] = id.split("/");
+  const [rooms, binding] = id.split(":");
+  if (input.action === "leave-room") return json(matches.leave({ ...input, wallet, seat: binding }));
+  const [first, fallback] = rooms.split("/");
   return json(
     await matches.reserve(
       { ...input, wallet },
-      { id: fallback ?? first, target: fallback || exact ? first : undefined },
+      { generation: Number(binding), id: fallback ?? first, target: fallback || exact ? first : undefined },
     ),
   );
 }

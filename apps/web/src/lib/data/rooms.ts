@@ -42,15 +42,20 @@ export async function roomAction(
   if (!sign) throw new Error("Connect a wallet that can sign messages.");
   const payload = JSON.stringify(input);
   const ask = { wallet: wallet.address, payload };
-  const { message } = await request<{ message?: string }>("", ask);
+  const challenge = await request<RoomResult & { message?: string }>("", ask);
+  if (challenge.error) return challenge;
+  const { message } = challenge;
   if (!message) throw new Error("Rooms are not open yet.");
   const encoder = new TextEncoder();
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(payload)));
   const hash = Array.from(digest, (n) => n.toString(16).padStart(2, "0")).join("");
   const lines = message.split("\n");
-  const id = lines[5];
+  const [id, binding, ...extra] = (lines[5] ?? "").split(":");
   const expected = "id" in input ? input.id : undefined;
   if (
+    extra.length !== 0 ||
+    !binding ||
+    (input.action === "leave-room" ? !/^[a-f0-9]{64}$/.test(binding) : !/^\d+$/.test(binding)) ||
     lines.length !== 10 ||
     lines[0] !== "Kasor Token Pack v2" ||
     lines[1] !== window.location.origin ||

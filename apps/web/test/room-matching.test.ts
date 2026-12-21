@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Pack } from "@/lib/packs";
 import { openCheckoutStore } from "@/server/checkout/store";
@@ -31,6 +32,11 @@ async function setup(version = 1, network: "devnet" | "mainnet" = "devnet") {
     now: () => time,
     randomBytes,
     catalog: async () => catalog,
+    identity: async (mint: string) => {
+      if (mint === wif || mint === bonk) return true;
+      if (mint.startsWith("So")) throw new Error("offline");
+      return false;
+    },
     version,
   });
   close.push(m.close);
@@ -44,7 +50,7 @@ async function setup(version = 1, network: "devnet" | "mainnet" = "devnet") {
     return { kind: "invite", id: required(room).id, secret };
   };
   const leave = (id: string, wallet = "Ana", mint = bonk) =>
-    m.leave({ id, wallet, mint, seat: required(m.read(id, wallet).room?.mine) });
+    m.leave({ id, wallet, mint, seat: required(m.leaveBinding({ id, wallet, mint })) });
   return {
     m,
     reserve,
@@ -87,7 +93,7 @@ it.each([wif, bonk])("public BONK pairing preserves each page including same min
   expect(b.room?.id).toBe(a.room?.id);
   expect(b.room?.seats.map((s) => s.mint)).toEqual([bonk, mint]);
   expect(m.read(required(a.room).id, "Ben").room?.mine).toBeUndefined();
-  expect((await m.mine(code, "Ana")).room?.mine).toBe(a.room?.mine);
+  expect((await m.mine(code, "Ana")).room?.mine).toEqual(a.room?.mine);
 });
 it("two concurrent private joins leave the loser RoomFull and a switched wallet unseated", async () => {
   const { m, reserve, invite } = await setup();
@@ -103,7 +109,7 @@ it("two concurrent public joins open one new room and a second tab never duplica
   expect(b.room).toEqual(a.room);
   const results = await Promise.all([reserve("Ben"), reserve("Wil")]);
   expect(results.map((r) => r.room?.state).sort()).toEqual(["reserved", "waiting"]);
-  expect((await reserve("Ana", bonk, { kind: "private" })).room?.mine).toBe(a.room?.mine);
+  expect((await reserve("Ana", bonk, { kind: "private" })).room?.mine).toEqual(a.room?.mine);
 });
 it("leave before join cancels, join before leave preserves the remaining seat and rejects stale leave", async () => {
   const { invite, reserve, leave, m } = await setup();
@@ -112,7 +118,7 @@ it("leave before join cancels, join before leave preserves the remaining seat an
   expect((await reserve("Ben", bonk, link)).error).toBe("Cancelled");
   const fresh = await invite();
   expect(fresh.secret).not.toBe(link.secret);
-  const seat = required(m.read(fresh.id, "Ana").room?.mine);
+  const seat = required(m.leaveBinding({ id: fresh.id, wallet: "Ana", mint: bonk }));
   await reserve("Ben", bonk, fresh);
   expect(leave(fresh.id).room?.state).toBe("waiting");
   await reserve("Ana", bonk, fresh);
@@ -189,6 +195,69 @@ it("a later visit, referral or edited link cannot rewrite seats or write referra
     leave(required(a.room).id);
     expect(snapshot()).toEqual(before);
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+it.each(["private", "public"])(
+  "keeps the original %s waiting cutoff and expires immediately on a late leave",
+  async (kind) => {
+    const { invite, reserve, leave, advance } = await setup();
+    const link = kind === "private" ? await invite() : { id: required((await reserve("Ana")).room).id };
+    const end = kind === "private" ? 3600000 : 600000;
+    advance(end - 1000);
+    await reserve("Ben", bonk, link);
+    expect(leave(link.id, "Ben").room?.cutoff).toBe(end);
+    expect((await reserve("Ben", bonk, link)).room?.cutoff).toBe(end - 1000 + 600000);
+    advance(1001);
+    expect(leave(link.id, "Ben").room?.state).toBe("expired");
+  },
+);
+it("refuses the System Program and failed identity reads by name", async () => {
+  const { reserve } = await setup();
+  expect((await reserve("Ana", "1".repeat(32))).error).toBe("NotToken");
+  expect((await reserve("Ana", "So11111111111111111111111111111111111111112")).error).toBe(
+    "IdentityUnavailable",
+  );
+});
+it("unsigned reads expose only the seat index and reconnect to stored prices after catalog changes", async () => {
+  const { m, reserve, change, leave, terms } = await setup();
+  const room = required((await reserve("Ana")).room);
+  change();
+  const restored = await m.mine(code, "Ana");
+  expect(restored.room?.terms).toEqual(terms);
+  expect(restored.pricesChanged).toBe(true);
+  expect(m.read(room.id, "Ana").room?.mine).toEqual({ index: 0 });
+  expect(leave(room.id).room?.state).toBe("cancelled");
+});
+it("reads derive expiry under another writer without modifying rows and mutations prune proposals", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rooms-")),
+    file = join(dir, "rooms.sqlite");
+  let at = 0;
+  const m = openMatching({
+    network: "devnet",
+    file,
+    now: () => at,
+    randomBytes,
+    catalog: async () => packs,
+    identity: async () => true,
+  });
+  const db = new DatabaseSync(file);
+  try {
+    const hash = required((await m.mine(code)).terms).hash;
+    const input = { wallet: "Ana", mint: bonk, kind: "public" as const, hash, code };
+    const room = required((await m.reserve(input)).room);
+    await m.propose(input);
+    at = 600000;
+    db.exec("BEGIN IMMEDIATE");
+    expect(m.read(room.id).room?.state).toBe("expired");
+    expect((await m.mine(code, "Ana")).room).toBeUndefined();
+    expect(db.prepare("SELECT state FROM rooms").get()?.state).toBe("waiting");
+    db.exec("COMMIT");
+    await m.reserve(input);
+    expect(db.prepare("SELECT count(*) AS n FROM proposals").get()?.n).toBe(0);
+  } finally {
+    db.close();
+    m.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });

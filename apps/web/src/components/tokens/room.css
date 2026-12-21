@@ -50,3 +50,8 @@
   user-select: all;
   font-size: 13px;
 }
+@media (max-width: 600px) {
+  .room-panel summary {
+    min-height: 44px;
+  }
+}

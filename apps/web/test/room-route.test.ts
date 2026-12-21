@@ -11,6 +11,8 @@ vi.mock("@/lib/config", async (original) => ({
     return config.network;
   },
 }));
+vi.mock("@/server/tokenPack/runtime", () => ({ tokenCoinGecko: () => ({}) }));
+vi.mock("@/server/tokenPack/read", () => ({ readIdentity: async (mint: string) => ({ mint }) }));
 vi.mock("@/server/packCatalogue", () => ({ catalogueToSellFrom: async () => ({ ...home, at: Date.now() }) }));
 const url = "https://kasor.test/api/rooms";
 const get = (query = "") => GET(new Request(url + query));
@@ -60,7 +62,7 @@ it("refuses bad proof, proof for another wallet, altered mint and replay before 
   expect(secret).toBeTruthy();
   expect(await (await post(data)).json()).toEqual({ error: "BadProof" });
   expect(await (await get(`?id=${room.id}`)).text()).not.toContain(secret);
-  const leave = await signed({ action: "leave-room", id: room.id, mint, seat: room.mine });
+  const leave = await signed({ action: "leave-room", id: room.id, mint });
   expect((await (await post(leave)).json()).room.state).toBe("cancelled");
 });
 it("two public signatures made against an empty queue pair up, then two racing for the last seat get distinct rooms", async () => {
@@ -93,4 +95,52 @@ it("two public signatures made against an empty queue pair up, then two racing f
   const fallback = await b();
   expect(fallback.room.id).not.toBe(waiting.room.id);
   expect(fallback.room.state).toBe("waiting");
+});
+
+it.each(["public", "private", "invite"])("refuses a delayed %s signature after leave", async (kind) => {
+  vi.stubEnv("ROOMS_DB_FILE", ":memory:");
+  const code = "eionepiece_100",
+    mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+  const { terms } = await (await get(`?pack=${code}`)).json();
+  const ana = await generateKeyPairSigner();
+  const sign = async (input: unknown, player = ana) => {
+    const payload = JSON.stringify(input),
+      wallet = player.address;
+    const { message } = await (await post({ wallet, payload })).json();
+    const signature = toBase64(await signBytes(player.keyPair.privateKey, new TextEncoder().encode(message)));
+    return async () => (await post({ wallet, payload, message, signature })).json();
+  };
+  const input = { action: "reserve-room", code, mint, kind, hash: terms.hash };
+  if (kind === "invite") {
+    const host = await (await sign({ ...input, kind: "private" }, await generateKeyPairSigner()))();
+    Object.assign(input, { id: host.room.id, secret: host.secret });
+  }
+  const first = await sign(input),
+    late = await sign(input);
+  const { room } = await first();
+  const leave = { action: "leave-room", mint, id: room.id };
+  const stale = await sign(leave);
+  expect((await (await sign(leave))()).room.mine).toBeUndefined();
+  expect((await late()).error).toBe("StaleReservation");
+  expect((await (await sign(input))()).room.mine).toEqual({ index: kind === "invite" ? 1 : 0 });
+  expect((await stale()).error).toBe("SeatChanged");
+});
+it("limits unsigned reads per visitor", async () => {
+  vi.stubEnv("ROOMS_DB_FILE", ":memory:");
+  const read = (ip: string) => GET(new Request(url, { headers: { "x-real-ip": ip } }));
+  for (let n = 0; n < 120; n++) expect((await read("a")).status).toBe(200);
+  expect(await (await read("a")).json()).toEqual({ error: "TooManyRequests" });
+  expect((await read("b")).status).toBe(200);
+});
+it("rejects an arbitrary queue hash before issuing a challenge", async () => {
+  vi.stubEnv("ROOMS_DB_FILE", ":memory:");
+  const { address: wallet } = await generateKeyPairSigner();
+  const payload = JSON.stringify({
+    action: "reserve-room",
+    kind: "public",
+    code: "eionepiece_25",
+    mint: wallet,
+    hash: "0".repeat(64),
+  });
+  expect((await (await post({ wallet, payload })).json()).error).toBe("TermsChanged");
 });

@@ -44,9 +44,15 @@ export function roomFixture(state: string): ComponentProps<typeof RoomPanel> | u
     kind: state === "waiting-public" || state === "reserved" ? "public" : "private",
     state: both ? "reserved" : state === "expired" || state === "cancelled" ? state : "waiting",
     seats: state === "cancelled" ? [] : [{ player: wallet, mint }],
-    mine: full || state === "expired" || state === "cancelled" ? undefined : "seat",
+    mine: full || state === "expired" || state === "cancelled" ? undefined : { index: 0 },
   };
   if (both)
     room.seats.push({ player: "Wil11111111111111111111111111111111111111111", mint: full ? mint : wif });
-  return { ...base, wallet: full ? undefined : wallet, result: { room }, invite: room.kind === "private" };
+  return {
+    ...base,
+    fixedNow: room.cutoff - 540000,
+    wallet: full ? undefined : wallet,
+    result: { room },
+    invite: room.kind === "private",
+  };
 }

@@ -22,7 +22,14 @@ test("record-schemas.json names the schema version each store's own code creates
   const at = (name: string) => join(dir, name);
   const checkout = openCheckoutStore({ file: at("checkout.sqlite"), network });
   const stores = [
-    openMatching({ file: at("rooms.sqlite"), network, now: Date.now, randomBytes, catalog: async () => [] }),
+    openMatching({
+      file: at("rooms.sqlite"),
+      network,
+      now: Date.now,
+      randomBytes,
+      identity: async () => true,
+      catalog: async () => [],
+    }),
     openPurchaseStore({ file: at("purchases.sqlite"), network }),
     openReferralStore({ file: at("referrals.sqlite"), network }),
     openCommunity({
@@ -65,6 +72,7 @@ test("even an empty rooms file rejects another network and reopens on its own", 
     file: join(dir, "empty-rooms.sqlite"),
     now: Date.now,
     randomBytes,
+    identity: async () => true,
     catalog: async () => [],
   };
   openMatching({ ...options, network: "devnet" }).close();

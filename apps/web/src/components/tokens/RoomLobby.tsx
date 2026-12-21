@@ -1,7 +1,7 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { NETWORK } from "@/lib/config";
 import { roomAction, roomRead } from "@/lib/data/rooms";
@@ -24,6 +24,7 @@ type PanelProps = {
   wallet?: string;
   result: RoomResult;
   invite?: boolean;
+  fixedNow?: number;
   pending?: Action;
   notice?: string;
   copied?: boolean;
@@ -42,12 +43,31 @@ function Mint({ mint, symbol }: { mint: string; symbol?: string }) {
   );
 }
 
+function Countdown({ cutoff, waiting, fixedNow }: { cutoff: number; waiting: boolean; fixedNow?: number }) {
+  const [now, setNow] = useState(() => fixedNow ?? Date.now());
+  useEffect(() => {
+    if (fixedNow !== undefined || now >= cutoff) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(1000, cutoff - now));
+    return () => clearTimeout(timer);
+  }, [now, cutoff, fixedNow]);
+  const left = cutoff - (fixedNow ?? now);
+  const amount = left >= 60000 ? `${Math.ceil(left / 60000)} min` : `${Math.ceil(left / 1000)} sec`;
+  return (
+    <p role="status" aria-atomic="true">
+      <time dateTime={new Date(cutoff).toISOString()}>
+        {left <= 0 ? "Time is up" : `${waiting ? "Waiting" : "Reservation"} ends in ${amount}`}
+      </time>
+    </p>
+  );
+}
+
 export function RoomPanel({
   mint,
   code,
   wallet,
   result,
   invite,
+  fixedNow,
   pending,
   notice,
   copied,
@@ -135,15 +155,15 @@ export function RoomPanel({
                   );
                 })}
               </ol>
-              <p>
-                {ended && !full ? "Ended" : "Reservation ends"}{" "}
-                <time dateTime={new Date(room.cutoff).toISOString()}>
-                  {new Date(room.cutoff).toLocaleString("en-GB", {
-                    dateStyle: "medium",
-                    timeStyle: "medium",
-                  })}
-                </time>
-              </p>
+              {(!ended || full) && (
+                <Countdown cutoff={room.cutoff} waiting={room.state === "waiting"} fixedNow={fixedNow} />
+              )}
+              {mine && result.pricesChanged && (
+                <p role="status">
+                  Prices changed. Your seat still shows the original entry. You can leave and start a new
+                  room.
+                </p>
+              )}
             </>
           ) : null}
           {!mine && !ended && !changed && (
@@ -255,6 +275,13 @@ function LiveRoom({
   ReturnType<typeof useWallet>,
   "wallet" | "openConnect"
 >) {
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const client = useQueryClient();
   const options = roomRead(code, id, wallet?.address);
   const query = useQuery(options);
@@ -309,6 +336,7 @@ function LiveRoom({
         return;
       }
       const fresh = await client.fetchQuery(options);
+      if (!active.current || wallet.isCurrent?.() === false) return;
       const terms = room?.terms ?? data?.terms;
       if (action !== "leave" && terms?.hash !== (fresh.room?.terms ?? fresh.terms)?.hash) {
         setChanged({ ...fresh, error: "TermsChanged" });
@@ -316,7 +344,7 @@ function LiveRoom({
       }
       if (
         fresh.room?.id !== room?.id ||
-        fresh.room?.mine !== room?.mine ||
+        fresh.room?.mine?.index !== room?.mine?.index ||
         fresh.room?.state !== room?.state
       ) {
         setNotice("The room changed. Check the seats and try again.");
@@ -330,7 +358,6 @@ function LiveRoom({
           action: "leave-room",
           id: room.id,
           mint: seat.mint,
-          seat: room.mine,
         });
       } else {
         if (!terms || action === "share") return;
@@ -343,17 +370,24 @@ function LiveRoom({
         if (!choice) return;
         response = await roomAction(wallet, { action: "reserve-room", hash: terms.hash, ...choice });
       }
+      if (!active.current || wallet.isCurrent?.() === false) return;
       if (response.error === "TermsChanged") {
         setChanged({ ...response, room });
         return;
       }
       if (response.error) {
         setNotice(
-          response.error === "AlreadyReserved"
-            ? "You already have a seat for these Packs. Open Games to return to it."
-            : response.error === "BadInvite"
-              ? "This invitation is invalid. Ask for the original link."
-              : "The room changed. Check the seats and try again.",
+          response.error === "NotToken"
+            ? "This address is not a token mint."
+            : response.error === "IdentityUnavailable"
+              ? "Could not verify this token. Try again."
+              : response.error === "StaleReservation"
+                ? "You already left this seat. Start again to reserve a new one."
+                : response.error === "AlreadyReserved"
+                  ? "You already have a seat for these Packs. Open Games to return to it."
+                  : response.error === "BadInvite"
+                    ? "This invitation is invalid. Ask for the original link."
+                    : "The room changed. Check the seats and try again.",
         );
         await query.refetch();
         return;
