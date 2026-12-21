@@ -1,4 +1,5 @@
-import { findRoomAddress } from "@kasor/sdk";
+import { findRoomAddress, findSlotAddress } from "@kasor/sdk";
+import type { Address } from "@solana/kit";
 import { beforeEach, expect, it, vi } from "vitest";
 import { createRoomRunner } from "@/server/rooms/runner";
 import { fakeRoom, offer, second } from "./funded-room-fake";
@@ -94,24 +95,141 @@ it("a lost opening reply cannot cause another open while its status is unknown",
   expect(count(w, "openPack0")).toBe(1);
   expect(count(w, "deliver1")).toBe(1);
 });
-it.each(["pnft", "legacy", "compressed"] as const)(
-  "alerts on %s and compensates only after the Slot limit",
-  async (standard) => {
+for (const standard of ["core", "pnft", "legacy", "compressed"] as const) {
+  it(`delivers a proven ${standard} Card according to the Assignment`, async () => {
     const w = await start(3);
-    w.assign();
+    w.assign(1);
+    const card = w.arrive(0, standard);
+    w.arrive(1, standard, undefined, "wrong");
+    await step(w);
+    expect(w.locations.get(card)).toEqual({ owner: second.player, standard });
+    expect(w.alerts).toEqual([expect.stringContaining("1/UnprovenDelivery/")]);
+    expect(w.current().slots[1].state).toBe("Paid");
+  });
+  it(`releases only a proven ${standard} Card after unwind`, async () => {
+    const w = await start(2);
+    w.state.clock = w.current().requestCutoff + 1n;
     await step(w);
     const card = w.arrive(0, standard);
+    w.arrive(1, standard, undefined, "wrong");
+    await step(w);
+    await step(w);
+    expect(w.locations.get(card)).toEqual({ owner: w.parties.treasury, standard });
+    expect(count(w, "release0")).toBe(1);
+    expect(count(w, "release1")).toBe(0);
+  });
+  it(`recovers a ${standard} delivery refusal without blocking Slot 1`, async () => {
+    const w = await start(3);
+    w.assign(1);
+    const card = w.arrive(0, standard);
+    w.unusable.add(0);
+    const room = await findRoomAddress(offer.roomId);
+    if (standard === "core" || standard === "compressed") {
+      w.arrive(1);
+      w.refused.add("deliver0");
+      await expect(step(w)).rejects.toMatchObject({ name: "Refused" });
+      expect(count(w, "deliver1")).toBe(1);
+      expect(count(w, "hold0")).toBe(0);
+      expect(w.current().slots[0].state).toBe("Paid");
+      w.refused.clear();
+      await step(w);
+      expect(count(w, "deliver0")).toBe(1);
+      expect(w.locations.get(card)).toEqual({ standard, owner: second.player });
+      return;
+    }
+    await expect(w.deps.chain.deliver(room, 0, { card, standard })).rejects.toMatchObject({
+      name: "RecipientAccountUnusable",
+    });
+    await step(w);
+    expect(w.current().slots[0]).toMatchObject({
+      state: "Held",
+      card,
+      standard,
+    });
+    expect(w.cash.reserved).toBe(50000000n);
+    const send = (other: Address, kind: "pnft" | "legacy") =>
+      w.deps.chain.sendHeld(room, 0, { card: other, standard: kind }, second.player);
+    await expect(send(card, standard)).rejects.toMatchObject({ name: "RecipientAccountUnusable" });
+    await expect(send(second.player, standard)).rejects.toMatchObject({ name: "NotTheHeldCard" });
+    await expect(send(card, standard === "pnft" ? "legacy" : "pnft")).rejects.toMatchObject({
+      name: "NotTheHeldCard",
+    });
     w.arrive(1);
+    w.deps.chain.delivery = vi.fn(w.deps.chain.delivery);
     await step(w);
-    expect(w.alerts).toContain(`0/UnsupportedCard/${card}`);
-    expect(w.current().slots.map((s) => s.state)).toEqual(["Paid", "Delivered"]);
-    w.state.clock = w.current().slots[0].limit + 1n;
+    expect(w.deps.chain.delivery).toHaveBeenCalledTimes(1);
+    expect(w.current().slots.map((s) => s.state)).toEqual(["Held", "Delivered"]);
+    expect(w.alerts).toEqual([]);
+    w.state.clock += 8101n;
+    w.unusable.clear();
     await step(w);
     await step(w);
-    expect(w.cash.players[0]).toBe(87500000n);
-    expect(count(w, "deliver0")).toBe(0);
-  },
-);
+    expect(w.locations.get(card)).toEqual({ standard, owner: second.player });
+    expect(count(w, "send0")).toBe(1);
+    expect(w.cash.reserved).toBe(0n);
+    await expect(send(card, standard)).rejects.toMatchObject({ name: "SlotNotHeld" });
+  });
+  for (const action of [
+    "deliver",
+    "release",
+    ...(["pnft", "legacy"].includes(standard) ? ["hold", "send"] : []),
+  ]) {
+    for (const phase of ["before", "after"]) {
+      it(`recovers ${phase} ${action} for ${standard}`, async () => {
+        const w = await start(3);
+        if (action === "release") {
+          w.state.clock += 301n;
+          await step(w);
+        } else w.assign();
+        const card = w.arrive(0, standard);
+        w.arrive(1);
+        if (action === "hold" || action === "send") w.unusable.add(0);
+        if (action === "send") {
+          await step(w);
+          w.unusable.clear();
+        }
+        w.state.crash = `${phase} ${action}0`;
+        await expect(step(w)).rejects.toMatchObject({ name: "Crash" });
+        w.state.crash = "";
+        await step(w);
+        await step(w);
+        if (action === "hold") {
+          expect(w.current().slots[0]).toMatchObject({ state: "Held", card, standard });
+          expect(w.locations.get(card)?.owner).toBe(
+            await findSlotAddress(await findRoomAddress(offer.roomId), 0),
+          );
+          w.unusable.clear();
+          await step(w);
+          expect(w.locations.get(card)).toEqual({ standard, owner: offer.first.player });
+          expect(count(w, "send0")).toBe(1);
+        }
+        expect(count(w, `${action}0`)).toBe(1);
+        expect(w.cash.reserved).toBe(0n);
+      });
+    }
+  }
+}
+it("does not hold after the limit passes during delivery", async () => {
+  const w = await start(3);
+  w.assign();
+  w.arrive(0, "legacy");
+  w.deps.chain.deliver = async () => {
+    w.state.clock += 8101n;
+    throw Object.assign(new Error(), { name: "RecipientAccountUnusable" });
+  };
+  await step(w);
+  expect(w.current().slots[0].state).toBe("Paid");
+  expect(w.alerts).toEqual([]);
+  await step(w);
+  expect(count(w, "hold0")).toBe(0);
+  expect(w.current().slots[0].state).toBe("Compensated");
+  expect(w.current().owed[0]).toBe(offer.packs[0].price);
+  const before = w.cash.players[0];
+  await step(w);
+  expect(w.current().owed[0]).toBe(0n);
+  expect(w.cash.players[0]).toBe(before + offer.packs[0].price);
+  expect(count(w, "owed0")).toBe(1);
+});
 it("checks the current owner and the Vault's delivery memo independently", async () => {
   const w = await start(3);
   w.assign();
@@ -295,7 +413,7 @@ it("binds an interrupted reservation to the original Pack", async () => {
   ).rejects.toMatchObject({ name: "PackChanged" });
   expect(w.effects).toEqual(["generate0"]);
 });
-it("alerts on an unsupported Card first seen after compensation", async () => {
+it("leaves a late Legacy Card in its Compensated Slot", async () => {
   const w = await start(3);
   w.assign();
   await step(w);
@@ -304,7 +422,8 @@ it("alerts on an unsupported Card first seen after compensation", async () => {
   await step(w);
   const card = w.arrive(0, "legacy");
   await step(w);
-  expect(w.alerts).toContain(`0/UnsupportedCard/${card}`);
+  expect(w.alerts).toEqual([]);
+  expect(w.locations.get(card)?.owner).toBe(await findSlotAddress(await findRoomAddress(offer.roomId), 0));
   expect(w.current().slots[0].state).toBe("Compensated");
 });
 
@@ -374,17 +493,17 @@ it("refuses release before unwind and refuses any caller except the server", asy
   const w = await start(2);
   const card = { card: w.arrive(0), standard: "core" } as const;
   const room = await findRoomAddress(offer.roomId);
-  await expect(w.deps.chain.releaseCore(room, 0, card, w.parties.server)).rejects.toMatchObject({
+  await expect(w.deps.chain.release(room, 0, card, w.parties.server)).rejects.toMatchObject({
     name: "CardNotKasors",
   });
   w.state.clock = w.current().requestCutoff + 1n;
   await step(w);
-  await expect(w.deps.chain.releaseCore(room, 0, card, second.player)).rejects.toMatchObject({
+  await expect(w.deps.chain.release(room, 0, card, second.player)).rejects.toMatchObject({
     name: "NotTheServer",
   });
   await step(w);
   expect(count(w, "release0")).toBe(1);
-  await expect(w.deps.chain.releaseCore(room, 0, card, w.parties.server)).rejects.toMatchObject({
+  await expect(w.deps.chain.release(room, 0, card, w.parties.server)).rejects.toMatchObject({
     name: "CardNotKasors",
   });
 });
@@ -531,3 +650,95 @@ it("a second seat that arrives past the join cutoff is told so, and the first En
   expect(count(w, "joinRoom")).toBe(0);
   expect(w.cash.players).toEqual([100000000n, 100000000n]);
 });
+it("refuses a hold past the Slot limit", async () => {
+  const w = await start(3);
+  w.assign();
+  const card = w.arrive(0, "pnft");
+  w.state.clock = w.current().slots[0].limit + 1n;
+  await expect(
+    w.deps.chain.hold(await findRoomAddress(offer.roomId), 0, { card, standard: "pnft" }),
+  ).rejects.toMatchObject({ name: "PastLimit" });
+});
+
+for (const action of ["hold", "deliver", "compensate"] as const) {
+  it(`fake refuses ${action} before the room requests an Assignment and while waiting for it`, async () => {
+    const w = await start(2);
+    const room = await findRoomAddress(offer.roomId);
+    const card = { card: w.arrive(0, "legacy"), standard: "legacy" } as const;
+    const run = () =>
+      action === "compensate" ? w.deps.chain.compensate(room, 0) : w.deps.chain[action](room, 0, card);
+    await expect(run()).rejects.toMatchObject({ name: "RoomNotRequested" });
+    await step(w);
+    await expect(run()).rejects.toMatchObject({ name: "NotAssigned" });
+    w.snapshot.allocation = undefined;
+    await expect(run()).rejects.toMatchObject({ name: "NotAssigned" });
+    expect(w.current().slots[0].state).toBe("Paid");
+  });
+}
+for (const action of ["hold", "deliver"] as const) {
+  it(`fake checks the Paid Slot and limit before the recipient for ${action}`, async () => {
+    const w = await start(3);
+    w.assign();
+    const room = await findRoomAddress(offer.roomId);
+    const card = { card: w.arrive(0, "pnft"), standard: "pnft" } as const;
+    const run = () => w.deps.chain[action](room, 0, card);
+    w.unusable.add(0);
+    w.state.clock = w.current().slots[0].limit + 1n;
+    await expect(run()).rejects.toMatchObject({ name: "PastLimit" });
+    w.state.clock--;
+    w.unusable.clear();
+    await run();
+    w.unusable.add(0);
+    w.state.clock++;
+    await expect(run()).rejects.toMatchObject({ name: "SlotNotPaid" });
+  });
+}
+it("fake compensates a Paid Slot exactly once and only past its limit", async () => {
+  const w = await start(3);
+  w.assign(1);
+  const room = await findRoomAddress(offer.roomId);
+  const run = () => w.deps.chain.compensate(room, 0);
+  await expect(run()).rejects.toMatchObject({ name: "LimitNotReached" });
+  w.state.clock = w.current().slots[0].limit;
+  await expect(run()).rejects.toMatchObject({ name: "LimitNotReached" });
+  w.state.clock++;
+  await run();
+  expect(w.current().owed).toEqual([0n, offer.packs[0].price]);
+  await w.deps.chain.payOwed(room, 1);
+  await expect(run()).rejects.toMatchObject({ name: "SlotNotPaid" });
+  expect(w.current().owed).toEqual([0n, 0n]);
+});
+it.each(["Held", "Delivered", "Released", "Unpaid", "GivenUp"] as const)(
+  "fake refuses compensation for a %s Slot",
+  async (state) => {
+    const w = await start(3);
+    w.assign();
+    w.current().slots[0].state = state;
+    w.state.clock = w.current().slots[0].limit + 1n;
+    await expect(w.deps.chain.compensate(await findRoomAddress(offer.roomId), 0)).rejects.toMatchObject({
+      name: "SlotNotPaid",
+    });
+    expect(w.current().owed).toEqual([0n, 0n]);
+  },
+);
+it.each(["held", "reserved"] as const)(
+  "fake refuses to spend more than %s without changing the Slot or funds",
+  async (balance) => {
+    const w = await start(3);
+    w.assign();
+    const room = await findRoomAddress(offer.roomId);
+    const card = w.arrive(0);
+    if (balance === "held") w.current().held = 0n;
+    else w.cash.reserved = 0n;
+    const before = structuredClone([w.snapshot, w.cash, w.locations]);
+    await expect(w.deps.chain.deliver(room, 0, { card, standard: "core" })).rejects.toMatchObject({
+      name: "ReserveSpent",
+    });
+    expect([w.snapshot, w.cash, w.locations]).toEqual(before);
+    w.state.clock = w.current().slots[0].limit + 1n;
+    await w.deps.chain.compensate(room, 0);
+    const owed = structuredClone([w.snapshot, w.cash]);
+    await expect(w.deps.chain.payOwed(room, 0)).rejects.toMatchObject({ name: "ReserveSpent" });
+    expect([w.snapshot, w.cash]).toEqual(owed);
+  },
+);

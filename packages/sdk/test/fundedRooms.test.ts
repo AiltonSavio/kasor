@@ -60,7 +60,7 @@ const poolBytes = Buffer.concat([
   settingsBytes,
   num(76n),
 ]);
-const slot = (state: number, n: number) =>
+const slot = (state: number, n: number, standard = sdk.STANDARD_CORE) =>
   Buffer.concat([
     Buffer.of(state),
     num(9n),
@@ -68,28 +68,44 @@ const slot = (state: number, n: number) =>
     Buffer.of(2),
     Buffer.from("cc"),
     Buffer.alloc(120),
-    Buffer.of(0),
+    Buffer.of(standard),
     raw(n),
   ]);
-const roomBytes = Buffer.concat([
-  tag("account:Room"),
-  Buffer.of(254, 3, 1, 0),
-  raw(7),
-  raw(8),
-  raw(9),
-  raw(10),
-  raw(11),
-  packBytes,
-  num(38n),
-  partyBytes,
-  ...[-1n, 2n, 3n, 4n, 5n, 51n, 0n, 51n].map(num),
-  slot(2, 12),
-  slot(3, 13),
-  Buffer.alloc(64, 14),
-]);
+const roomWith = (first: Buffer) =>
+  Buffer.concat([
+    tag("account:Room"),
+    Buffer.of(254, 3, 1, 0),
+    raw(7),
+    raw(8),
+    raw(9),
+    raw(10),
+    raw(11),
+    packBytes,
+    num(38n),
+    partyBytes,
+    ...[-1n, 2n, 3n, 4n, 5n, 51n, 0n, 51n].map(num),
+    first,
+    slot(3, 13),
+    Buffer.alloc(64, 14),
+  ]);
+const roomBytes = roomWith(slot(2, 12));
+it.each([
+  [0, "core"],
+  [1, "pnft"],
+  [2, "legacy"],
+  [3, "compressed"],
+] as const)("decodes the shared Card standard %i as %s", (code, standard) => {
+  const state = standard === "pnft" || standard === "legacy" ? "Held" : "Delivered";
+  const data = roomWith(slot(state === "Held" ? 6 : 2, 12, code));
+  expect(sdk.decodeRoom(data).slots[0]).toMatchObject({ state, standard, card: key(12) });
+});
+it("rejects a Slot with an unknown Card standard", () => {
+  const data = roomWith(slot(2, 12, sdk.STANDARD_COMPRESSED + 1));
+  expect(() => sdk.decodeRoom(data)).toThrowError(expect.objectContaining({ name: "InvalidSlot" }));
+});
 it("reads the Mystery pool and both Slots at their Borsh offsets", () => {
   expect(sdk.decodeMysteryPool(poolBytes)).toEqual({ bump: 253, admin: key(8), settings, reserved: 76n });
-  const common = { paidAt: 9n, limit: 8109n, memo: "cc", standard: 0 };
+  const common = { paidAt: 9n, limit: 8109n, memo: "cc", standard: "core" };
   expect(sdk.decodeRoom(roomBytes)).toEqual({
     bump: 254,
     state: "Requested",
@@ -199,8 +215,63 @@ const known: Record<string, Address> = {
   vrf: sdk.VRF_PROGRAM_ADDRESS,
   hashes: address("SysvarS1otHashes111111111111111111111111111"),
 };
+const slotToken = await sdk.findPnftTokenAddress(a.slot, a.card);
+const recipientToken = await sdk.findPnftTokenAddress(a.recipient, a.card);
+Object.assign(known, {
+  metadata: await sdk.findPnftMetadataAddress(a.card),
+  edition: await sdk.findPnftEditionAddress(a.card),
+  slotToken,
+  recipientToken,
+  slotRecord: await sdk.findTokenRecordAddress(a.card, slotToken),
+  recipientRecord: await sdk.findTokenRecordAddress(a.card, recipientToken),
+  tm: sdk.TOKEN_METADATA_PROGRAM_ADDRESS,
+  auth: sdk.AUTH_RULES_PROGRAM_ADDRESS,
+  treeConfig: await sdk.findTreeConfigAddress(key(41)),
+  bubblegum: sdk.BUBBLEGUM_PROGRAM_ADDRESS,
+  compression: sdk.ACCOUNT_COMPRESSION_PROGRAM_ADDRESS,
+  noop: sdk.NOOP_PROGRAM_ADDRESS,
+});
+const compressed = {
+  ...a,
+  card: {
+    card: a.card,
+    tree: key(41),
+    delegate: key(42),
+    owner: a.slot,
+    collection: key(43),
+    locked: false,
+    proof: [key(44), key(45)],
+    leaf: {
+      root: raw(1),
+      dataHash: raw(2),
+      creatorHash: raw(3),
+      assetDataHash: raw(4),
+      flags: 5,
+      nonce: 0x100000006n,
+      index: 0x708,
+    },
+  },
+};
+const leafArgs = Buffer.concat([
+  Buffer.of(1),
+  raw(1),
+  raw(2),
+  raw(3),
+  raw(4),
+  Buffer.of(5),
+  num(0x100000006n),
+  Buffer.of(8, 7, 0, 0),
+]);
+const assignedLedger = "!28 +16 27 25 +17 +10 +11 program 2 token";
+const swapLedger = "!28 +16 27 25 +17 +10 +11 +31 2 token";
+const releaseLedger = "!28 +16 program 25 +17 +10 +11 program 2 token";
+const pnft = " 29 +metadata edition +slotToken +slotRecord 33";
+const pnftTo = " 30 +recipientToken +recipientRecord ata system ix tm auth";
+const legacy = " 29 +metadata edition +slotToken";
+const legacyTo = " 30 +recipientToken ata system ix tm";
+const compressedTo = " 30 42 +treeConfig +41 43 system bubblegum compression noop 44 45";
 // Rust field order. Bare accounts are readonly, + writable, * signer, ! writable signer.
-const table: [string, Instruction, string, Buffer?][] = [
+const table: [string, Instruction | (() => Promise<Instruction>), string, Buffer?][] = [
   ["init_pool", sdk.getInitMysteryPoolInstruction(a), "!7 program 9 +10 2 +11 token system", settingsBytes],
   ["set_pool", sdk.getSetMysteryPoolInstruction(a), "*7 +10", Buffer.concat([settingsBytes, raw(8)])],
   ["fund_pool", sdk.getFundMysteryPoolInstruction(a), "*12 10 +11 +13 2 token", num(65n)],
@@ -235,28 +306,97 @@ const table: [string, Instruction, string, Buffer?][] = [
   [
     "deliver_core",
     sdk.getDeliverCoreInstruction(a),
-    "!28 +16 27 25 +29 5 30 +17 +10 +11 program 2 token core system",
+    "!28 +16 27 25 +17 +10 +11 program 2 token +29 5 30 core system",
     Buffer.of(1),
   ],
   ["compensate", sdk.getCompensateInstruction(a), "+16 27", Buffer.of(1)],
   [
     "swap_back_core",
     sdk.getSwapBackCoreInstruction(a),
-    "!28 +16 27 25 +29 5 30 +17 +10 +11 +31 2 token core system",
+    "!28 +16 27 25 +17 +10 +11 +31 2 token +29 5 30 core system",
     Buffer.of(1),
   ],
   ["give_up", sdk.getGiveUpInstruction(a), "*32 +16 27", Buffer.of(1)],
   [
     "release_core",
     sdk.getReleaseCoreInstruction(a),
-    "!28 +16 program 25 +29 5 30 +17 +10 +11 program 2 token core system",
+    "!28 +16 program 25 +17 +10 +11 program 2 token +29 5 30 core system",
     Buffer.of(1),
+  ],
+  [
+    "deliver_pnft",
+    () => sdk.getDeliverPnftInstruction({ ...a, ruleSet: key(33) }),
+    assignedLedger + pnft + pnftTo,
+    Buffer.of(1),
+  ],
+  [
+    "hold_pnft",
+    () => sdk.getHoldPnftInstruction({ ...a, ruleSet: null }),
+    `${assignedLedger} 29 +metadata edition +slotToken +slotRecord program`,
+    Buffer.of(1),
+  ],
+  [
+    "send_pnft",
+    () => sdk.getSendPnftInstruction({ ...a, ruleSet: key(33) }),
+    assignedLedger + pnft + pnftTo,
+    Buffer.of(1),
+  ],
+  [
+    "swap_back_pnft",
+    () => sdk.getSwapBackPnftInstruction({ ...a, ruleSet: key(33) }),
+    swapLedger + pnft + pnftTo,
+    Buffer.of(1),
+  ],
+  [
+    "release_pnft",
+    () => sdk.getReleasePnftInstruction({ ...a, ruleSet: key(33) }),
+    releaseLedger + pnft + pnftTo,
+    Buffer.of(1),
+  ],
+  [
+    "deliver_legacy",
+    () => sdk.getDeliverLegacyInstruction(a),
+    assignedLedger + legacy + legacyTo,
+    Buffer.of(1),
+  ],
+  ["hold_legacy", () => sdk.getHoldLegacyInstruction(a), assignedLedger + legacy, Buffer.of(1)],
+  ["send_legacy", () => sdk.getSendLegacyInstruction(a), assignedLedger + legacy + legacyTo, Buffer.of(1)],
+  [
+    "swap_back_legacy",
+    () => sdk.getSwapBackLegacyInstruction(a),
+    swapLedger + legacy + legacyTo,
+    Buffer.of(1),
+  ],
+  [
+    "release_legacy",
+    () => sdk.getReleaseLegacyInstruction(a),
+    releaseLedger + legacy + legacyTo,
+    Buffer.of(1),
+  ],
+  [
+    "deliver_compressed",
+    () => sdk.getDeliverCompressedInstruction(compressed),
+    assignedLedger + compressedTo,
+    leafArgs,
+  ],
+  [
+    "swap_back_compressed",
+    () => sdk.getSwapBackCompressedInstruction(compressed),
+    swapLedger + compressedTo,
+    leafArgs,
+  ],
+  [
+    "release_compressed",
+    () => sdk.getReleaseCompressedInstruction(compressed),
+    releaseLedger + compressedTo,
+    leafArgs,
   ],
   ["sweep_slot", sdk.getSweepSlotInstruction(a), "16 25 +26 +11 2 token", Buffer.of(1)],
   ["sweep_room", sdk.getSweepRoomInstruction(a), "16 +17 +11 2 token"],
 ];
-for (const [name, ix, layout, args = Buffer.alloc(0)] of table)
-  it(`${name} ${layout}`, () => {
+for (const [name, build, layout, args = Buffer.alloc(0)] of table)
+  it(`${name} ${layout}`, async () => {
+    const ix = typeof build === "function" ? await build() : build;
     expect(ix.programAddress).toBe(sdk.KASOR_ROOMS_PROGRAM_ADDRESS);
     expect(Buffer.from(ix.data ?? [])).toEqual(Buffer.concat([tag(`global:${name}`), args]));
     expect(ix.accounts?.map((m) => [m.address, m.role])).toEqual(

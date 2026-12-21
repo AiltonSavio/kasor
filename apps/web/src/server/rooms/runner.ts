@@ -25,6 +25,7 @@ export type RoomView = Pick<
   FundedRoom,
   | "state"
   | "room"
+  | "seats"
   | "packs"
   | "parties"
   | "joinCutoff"
@@ -33,14 +34,18 @@ export type RoomView = Pick<
   | "held"
   | "entry"
   | "owed"
-> & { slots: Pair<Pick<FundedRoom["slots"][number], "state" | "memo" | "limit">> };
+> & { slots: Pair<Pick<FundedRoom["slots"][number], "state" | "memo" | "limit" | "card" | "standard">> };
 export type Result = Pick<Allocation, "state" | "bit"> & {
   terms: Pick<Allocation["terms"], "kind" | "room" | "cutoff">;
 };
 export type Snapshot = { room?: RoomView; allocation?: Result; balances: Pair<bigint>; vault: bigint };
 export type Delivery = { card: Address; transaction: unknown };
 type Location = { owner: Address; standard: CardStandard };
-type Core = { card: Address; standard: "core" };
+type Card = { card: Address; standard: CardStandard };
+type HeldCard = { card: Address; standard: "pnft" | "legacy" };
+function unusable(error: unknown) {
+  return error instanceof Error && error.name === "RecipientAccountUnusable";
+}
 type Sent = Promise<string>;
 export const PACK_ANSWER_FRESH_SECS = 120n;
 type RecordForSlot = {
@@ -82,8 +87,10 @@ export type RoomRunnerDeps = {
     unwindRoom(room: Address, withAllocation: boolean): Sent;
     payOwed(room: Address, seat: Index): Sent;
     compensate(room: Address, index: Index): Sent;
-    deliverCore(room: Address, index: Index, card: Core): Sent;
-    releaseCore(room: Address, index: Index, card: Core, server: Address): Sent;
+    deliver(room: Address, index: Index, card: Card): Sent;
+    release(room: Address, index: Index, card: Card, server: Address): Sent;
+    hold(room: Address, index: Index, card: HeldCard): Sent;
+    sendHeld(room: Address, index: Index, card: HeldCard, recipient: Address): Sent;
     sweepSlot(room: Address, index: Index): Sent;
     sweepRoom(room: Address): Sent;
   };
@@ -160,19 +167,31 @@ export function createRoomRunner({ now, alert, store, vault, chain }: RoomRunner
       alert(room, i, "CardNotInSlot", card);
       return false;
     }
-    if (location.standard !== "core") {
-      alert(room, i, "UnsupportedCard", card);
-      return false;
-    }
     const check = checkDelivery(transaction, { memo, card, wallet: slot, feePayer: r.parties.vaultSigner });
     if (!check.ok) {
       alert(room, i, "UnprovenDelivery", card);
       return false;
     }
-    const core: Core = { standard: location.standard, card };
-    if (release) await chain.releaseCore(room, i, core, r.parties.server);
-    else await chain.deliverCore(room, i, core);
+    const { standard } = location;
+    if (release) await chain.release(room, i, { card, standard }, r.parties.server);
+    else {
+      try {
+        await chain.deliver(room, i, { card, standard });
+      } catch (error) {
+        if (!unusable(error) || (standard !== "pnft" && standard !== "legacy")) throw error;
+        if (now() <= r.slots[i].limit) await chain.hold(room, i, { card, standard });
+      }
+    }
     return true;
+  }
+  async function sendHeld(room: Address, r: RoomView, i: Index, recipient: Address) {
+    const { card, standard } = r.slots[i];
+    if (standard !== "pnft" && standard !== "legacy") fail("NotTheHeldCard");
+    try {
+      await chain.sendHeld(room, i, { card, standard }, recipient);
+    } catch (error) {
+      if (!unusable(error)) throw error;
+    }
   }
   async function step(roomId: Id, second?: RoomSeat) {
     const room = await findRoomAddress(roomId);
@@ -234,6 +253,7 @@ export function createRoomRunner({ now, alert, store, vault, chain }: RoomRunner
           }
           if (await handover(room, r, i, false)) return;
         }
+        if (assigned && slot.state === "Held") await sendHeld(room, r, i, r.seats[seat].player);
         const actions: Promise<unknown>[] = [];
         if (r.owed[seat] > 0n) actions.push(chain.payOwed(room, seat).then(() => false));
         if (slot.state === "GivenUp" || (slot.state === "Paid" && r.state === "Unwound")) {
@@ -242,15 +262,6 @@ export function createRoomRunner({ now, alert, store, vault, chain }: RoomRunner
         const results = await Promise.allSettled(actions);
         for (const result of results) if (result.status === "rejected") throw result.reason;
         if (results.some((result) => result.status === "fulfilled" && result.value)) return;
-        if (slot.state === "Compensated" && balances[i] === 0n) {
-          const address = await findSlotAddress(room, i);
-          const late = await chain.delivery(address, slot.memo.split(":")[0]);
-          if (late) {
-            const held = await chain.location(late.card);
-            if (held?.owner === address && held.standard !== "core")
-              alert(room, i, "UnsupportedCard", late.card);
-          }
-        }
         if (balances[i] > 0n && (slot.state !== "Unpaid" || r.state === "Unwound" || r.state === "Closed"))
           await chain.sweepSlot(room, i);
       }

@@ -1,11 +1,14 @@
 import {
+  BUBBLEGUM_PROGRAM_ADDRESS,
   type CardStandard,
+  findCompressedCardAddress,
   findRoomAddress,
   findSlotAddress,
   MPL_CORE_PROGRAM_ADDRESS,
   type SlotIndex,
+  TOKEN_METADATA_PROGRAM_ADDRESS,
 } from "@kasor/sdk";
-import { type Address, getAddressDecoder } from "@solana/kit";
+import { type Address, getAddressDecoder, getBase58Decoder } from "@solana/kit";
 import type { Delivery, Offer, Order, RoomRunnerDeps, Snapshot } from "@/server/rooms/runner";
 
 const key = (n: number) => getAddressDecoder().decode(new Uint8Array(32).fill(n));
@@ -34,9 +37,22 @@ type I = SlotIndex;
 function error(name: string): never {
   throw Object.assign(new Error(name), { name });
 }
+function compressedTransfer(i: I) {
+  const transfer = Buffer.alloc(20);
+  transfer.set([0x77, 0x28, 0x06, 0xeb, 0xea, 0xdd, 0xf8, 0x31]);
+  transfer.writeBigUInt64LE(BigInt(i), 8);
+  transfer.writeUInt32LE(i, 16);
+  return getBase58Decoder().decode(transfer);
+}
 export async function fakeRoom() {
   const room = await findRoomAddress(offer.roomId);
   const slots = await Promise.all([findSlotAddress(room, 0), findSlotAddress(room, 1)]);
+  const unusable = new Set<I>();
+  const tree = key(40);
+  const assets = await Promise.all([
+    findCompressedCardAddress(tree, 0n),
+    findCompressedCardAddress(tree, 1n),
+  ]);
   const snapshot: Snapshot = { balances: [0n, 0n], vault: 0n };
   const cash = { players: [100000000n, 100000000n], pool: 300000000n, vault: 0n, reserved: 0n };
   const state = { clock: 100n, crash: "", uncertain: false };
@@ -65,24 +81,40 @@ export async function fakeRoom() {
     }
     return name;
   }
-  function release(amount: bigint) {
+  function release(amount: bigint, apply: () => void) {
+    if (current().held < amount || cash.reserved < amount) error("ReserveSpent");
+    apply();
     cash.reserved -= amount;
     current().held -= amount;
     snapshot.vault -= amount;
   }
   function arrive(i: I, standard: CardStandard = "core", owner = slots[i], memo = orders.get(i)?.memo) {
-    const card = key(30 + i);
+    const card = standard === "compressed" ? assets[i] : key(30 + i);
+    const token = standard === "pnft" || standard === "legacy";
+    const transfer = token
+      ? { programId: TOKEN_METADATA_PROGRAM_ADDRESS, data: "D9kCuD4PTuQuyCK", accounts: [card] }
+      : standard === "compressed"
+        ? {
+            programId: BUBBLEGUM_PROGRAM_ADDRESS,
+            data: compressedTransfer(i),
+            accounts: [0, 0, 0, 0, 0, slots[i], tree],
+          }
+        : { programId: MPL_CORE_PROGRAM_ADDRESS, data: "24o", accounts: [card, 0, 0, 0, slots[i]] };
     locations.set(card, { owner, standard });
     const budget = { programId: "ComputeBudget111111111111111111111111111111" };
     const transaction = {
       slot: 1,
-      meta: { err: null },
+      meta: {
+        err: null,
+        preTokenBalances: [],
+        postTokenBalances: token ? [{ mint: card, owner: slots[i], uiTokenAmount: { amount: "1" } }] : [],
+      },
       transaction: {
         message: {
           accountKeys: [{ pubkey: parties.vaultSigner, signer: true }],
           instructions: [
             budget,
-            { programId: MPL_CORE_PROGRAM_ADDRESS, data: "24o", accounts: [card, 0, 0, 0, slots[i]] },
+            transfer,
             {
               programId: "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
               parsed: `${memo}:send:r${"a".repeat(64)}`,
@@ -99,6 +131,30 @@ export async function fakeRoom() {
     const a = snapshot.allocation ?? error("NotRequested");
     a.state = "assigned";
     a.bit = bit;
+  }
+  function record(i: I, card: Address, standard: CardStandard, next: "Held" | "Delivered" | "Released") {
+    const location = locations.get(card);
+    if (location?.owner !== slots[i] || location.standard !== standard) error("CardNotReadable");
+    Object.assign(current().slots[i], { state: next, card, standard });
+    if (next !== "Held")
+      location.owner = next === "Released" ? parties.treasury : current().seats[seat(i)].player;
+  }
+  function assignedPaidSlot(i: I) {
+    if (current().state !== "Requested") error("RoomNotRequested");
+    if (snapshot.allocation?.state !== "assigned") error("NotAssigned");
+    const slot = current().slots[i];
+    if (slot.state !== "Paid") error("SlotNotPaid");
+    return slot;
+  }
+  function checkRecipient(i: I, standard: CardStandard) {
+    if ((standard === "pnft" || standard === "legacy") && unusable.has(i)) error("RecipientAccountUnusable");
+  }
+  function resolvePaid(i: I, card: Address, standard: CardStandard, next: "Held" | "Delivered") {
+    const slot = assignedPaidSlot(i);
+    if (state.clock > slot.limit) error("PastLimit");
+    if (next === "Delivered") checkRecipient(i, standard);
+    release(prices[i], () => record(i, card, standard, next));
+    cash.pool += prices[i];
   }
   let tail = Promise.resolve();
   const deps: RoomRunnerDeps = {
@@ -169,10 +225,17 @@ export async function fakeRoom() {
             error("UnexpectedRoom");
           cash.players[0] -= entry;
           snapshot.vault += entry;
-          const empty = () => ({ state: "Unpaid" as const, memo: "", limit: 0n });
+          const empty = () => ({
+            state: "Unpaid" as const,
+            memo: "",
+            limit: 0n,
+            card: key(0),
+            standard: "core" as const,
+          });
           snapshot.room = {
             state: "Open",
             parties,
+            seats: [offer.first, second],
             room: offer.roomId,
             packs: offer.packs,
             entry,
@@ -244,7 +307,9 @@ export async function fakeRoom() {
       },
       async compensate(_, i) {
         return effect(`compensate${i}`, () => {
-          current().slots[i].state = "Compensated";
+          const slot = assignedPaidSlot(i);
+          if (state.clock <= slot.limit) error("LimitNotReached");
+          slot.state = "Compensated";
           current().owed = seat(i) === 0 ? [prices[i], current().owed[1]] : [current().owed[0], prices[i]];
         });
       },
@@ -252,27 +317,35 @@ export async function fakeRoom() {
         return effect(`owed${i}`, () => {
           const amount = current().owed[i];
           if (!amount) error("NothingOwed");
-          cash.players[i] += amount;
-          release(amount);
+          release(amount, () => {
+            cash.players[i] += amount;
+          });
           current().owed = i === 0 ? [0n, current().owed[1]] : [current().owed[0], 0n];
         });
       },
-      async deliverCore(_, i, { card }) {
-        return effect(`deliver${i}`, () => {
-          locations.set(card, { owner: [offer.first, second][seat(i)].player, standard: "core" });
-          current().slots[i].state = "Delivered";
-          release(prices[i]);
-          cash.pool += prices[i];
+      async deliver(_, i, { card, standard }) {
+        return effect(`deliver${i}`, () => resolvePaid(i, card, standard, "Delivered"));
+      },
+      async hold(_, i, { card, standard }) {
+        return effect(`hold${i}`, () => resolvePaid(i, card, standard, "Held"));
+      },
+      async sendHeld(_, i, { card, standard }, recipient) {
+        return effect(`send${i}`, () => {
+          const slot = current().slots[i];
+          if (recipient !== current().seats[seat(i)].player) error("WrongRecipient");
+          if (slot.state !== "Held") error("SlotNotHeld");
+          if (slot.card !== card || slot.standard !== standard) error("NotTheHeldCard");
+          checkRecipient(i, standard);
+          record(i, card, standard, "Delivered");
         });
       },
-      async releaseCore(_, i, { card }, server) {
+      async release(_, i, { card, standard }, server) {
         if (server !== current().parties.server) error("NotTheServer");
         const slot = current().slots[i];
         if (slot.state !== "GivenUp" && !(current().state === "Unwound" && slot.state === "Paid"))
           error("CardNotKasors");
         return effect(`release${i}`, () => {
-          locations.set(card, { owner: parties.treasury, standard: "core" });
-          current().slots[i].state = "Released";
+          record(i, card, standard, "Released");
         });
       },
       async sweepSlot(_, i) {
@@ -298,6 +371,7 @@ export async function fakeRoom() {
     effects,
     alerts,
     refused,
+    unusable,
     arrive,
     assign,
     locations,

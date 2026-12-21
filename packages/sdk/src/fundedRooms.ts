@@ -24,7 +24,23 @@ import {
   verifySignature,
 } from "@solana/kit";
 import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budget";
+import { findPnftMetadataAddress, TOKEN_METADATA_PROGRAM_ADDRESS } from "./cardMetadata";
+import { cardStandardOf } from "./cardStandard";
+import {
+  ACCOUNT_COMPRESSION_PROGRAM_ADDRESS,
+  BUBBLEGUM_PROGRAM_ADDRESS,
+  type CompressedCard,
+  NOOP_PROGRAM_ADDRESS,
+} from "./compressed";
+import { treeAccounts, withProof } from "./compressedAccounts";
 import { MPL_CORE_PROGRAM_ADDRESS } from "./coreAsset";
+import { getCompressedLeafEncoder } from "./generated";
+import {
+  AUTH_RULES_PROGRAM_ADDRESS,
+  findPnftEditionAddress,
+  findPnftTokenAddress,
+  findTokenRecordAddress,
+} from "./pnft";
 import {
   findAllocationAddress,
   KASOR_ROOMS_PROGRAM_ADDRESS as programAddress,
@@ -133,8 +149,9 @@ export type MysteryPoolSettings = MysteryPool["settings"];
 function readSlot(raw: ReturnType<typeof slotCodec.decode>) {
   const { memoLen, memo, ...rest } = raw;
   const state = slotStates[raw.state];
-  if (!state || memoLen > memo.length) fail("InvalidSlot");
-  return { ...rest, state, memo: new TextDecoder().decode(memo.subarray(0, memoLen)) };
+  const standard = cardStandardOf(raw.standard);
+  if (!state || !standard || memoLen > memo.length) fail("InvalidSlot");
+  return { ...rest, state, standard, memo: new TextDecoder().decode(memo.subarray(0, memoLen)) };
 }
 export type FundedSlot = ReturnType<typeof readSlot>;
 export function decodeRoom(data: ReadonlyUint8Array) {
@@ -200,6 +217,19 @@ const tags = {
   request_room_assignment: [248, 153, 160, 17, 53, 5, 128, 202],
   unwind_room: [216, 104, 219, 234, 17, 76, 87, 116],
   pay_owed: [41, 7, 158, 16, 63, 81, 12, 82],
+  deliver_pnft: [198, 40, 58, 29, 80, 108, 219, 25],
+  hold_pnft: [67, 32, 2, 109, 240, 157, 80, 33],
+  send_pnft: [106, 221, 52, 198, 234, 41, 134, 116],
+  swap_back_pnft: [135, 120, 156, 210, 146, 125, 24, 149],
+  release_pnft: [133, 193, 18, 74, 133, 153, 235, 68],
+  deliver_legacy: [118, 50, 115, 253, 211, 28, 250, 16],
+  hold_legacy: [173, 104, 148, 227, 35, 63, 129, 84],
+  send_legacy: [216, 22, 178, 76, 79, 3, 244, 3],
+  swap_back_legacy: [162, 23, 200, 11, 42, 14, 120, 232],
+  release_legacy: [120, 229, 95, 7, 59, 113, 197, 72],
+  deliver_compressed: [151, 125, 135, 188, 98, 145, 35, 226],
+  swap_back_compressed: [98, 81, 146, 201, 48, 151, 58, 219],
+  release_compressed: [56, 212, 110, 176, 119, 171, 101, 157],
   deliver_core: [229, 41, 25, 140, 190, 232, 71, 100],
   compensate: [27, 75, 62, 233, 36, 91, 225, 117],
   swap_back_core: [74, 218, 188, 136, 78, 27, 133, 231],
@@ -405,30 +435,35 @@ export function getCompensateInstruction(a: Assigned) {
 export function getGiveUpInstruction(a: Assigned & { assignee: TransactionSigner }) {
   return instruction("give_up", [sign(a.assignee), write(a.room), read(a.allocation)], u8.encode(a.index));
 }
-type Core = Vault &
-  Pool & {
-    caller: TransactionSigner;
-    slot: Address;
-    index: SlotIndex;
-    card: Address;
-    collection: Address;
-    recipient: Address;
-  };
-function handover(a: Core, allocation?: Address, callerUsdc?: Address) {
+type Ledger = Vault & Pool & { caller: TransactionSigner; slot: Address; index: SlotIndex };
+type Swap = Assigned & { callerUsdc: Address };
+type Recipient = { recipient: Address };
+function ledger(a: Ledger, allocation?: Address, callerUsdc?: Address) {
   return [
     payer(a.caller),
     write(a.room),
     read(allocation ?? programAddress),
     read(a.slot),
-    write(a.card),
-    read(a.collection),
-    read(a.recipient),
     write(a.vault),
     write(a.pool),
     write(a.poolUsdc),
     callerUsdc ? write(callerUsdc) : read(programAddress),
     read(a.usdcMint),
     token,
+  ];
+}
+type Core = Ledger &
+  Recipient & {
+    card: Address;
+    /** The Card's current collection on release. */
+    collection: Address;
+  };
+function handover(a: Core, allocation?: Address, callerUsdc?: Address) {
+  return [
+    ...ledger(a, allocation, callerUsdc),
+    write(a.card),
+    read(a.collection),
+    read(a.recipient),
     read(MPL_CORE_PROGRAM_ADDRESS),
     system,
   ];
@@ -436,11 +471,143 @@ function handover(a: Core, allocation?: Address, callerUsdc?: Address) {
 export function getDeliverCoreInstruction(a: Core & Assigned) {
   return instruction("deliver_core", handover(a, a.allocation), u8.encode(a.index));
 }
-export function getSwapBackCoreInstruction(a: Core & Assigned & { callerUsdc: Address }) {
+export function getSwapBackCoreInstruction(a: Core & Swap) {
   return instruction("swap_back_core", handover(a, a.allocation, a.callerUsdc), u8.encode(a.index));
 }
 export function getReleaseCoreInstruction(a: Core) {
   return instruction("release_core", handover(a), u8.encode(a.index));
+}
+
+type Legacy = Ledger & { card: Address };
+type Pnft = Legacy & { ruleSet: Address | null };
+
+async function tokenAccounts(a: Legacy, recipient?: Address, ruleSet?: Address | null) {
+  const { card, slot } = a;
+  const [metadata, edition, source] = await Promise.all([
+    findPnftMetadataAddress(card),
+    findPnftEditionAddress(card),
+    findPnftTokenAddress(slot, card),
+  ]);
+  const accounts = [read(card), write(metadata), read(edition), write(source)];
+  if (ruleSet !== undefined)
+    accounts.push(write(await findTokenRecordAddress(card, source)), read(ruleSet ?? programAddress));
+  if (!recipient) return accounts;
+  const destination = await findPnftTokenAddress(recipient, card);
+  accounts.push(read(recipient), write(destination));
+  if (ruleSet !== undefined) accounts.push(write(await findTokenRecordAddress(card, destination)));
+  accounts.push(associated, system, instructions, read(TOKEN_METADATA_PROGRAM_ADDRESS));
+  if (ruleSet !== undefined) accounts.push(read(AUTH_RULES_PROGRAM_ADDRESS));
+  return accounts;
+}
+export async function getDeliverPnftInstruction(a: Pnft & Recipient & Assigned) {
+  return instruction(
+    "deliver_pnft",
+    [...ledger(a, a.allocation), ...(await tokenAccounts(a, a.recipient, a.ruleSet))],
+    u8.encode(a.index),
+  );
+}
+export async function getHoldPnftInstruction(a: Pnft & Assigned) {
+  return instruction(
+    "hold_pnft",
+    [...ledger(a, a.allocation), ...(await tokenAccounts(a, undefined, a.ruleSet))],
+    u8.encode(a.index),
+  );
+}
+export async function getSendPnftInstruction(a: Pnft & Recipient & Assigned) {
+  return instruction(
+    "send_pnft",
+    [...ledger(a, a.allocation), ...(await tokenAccounts(a, a.recipient, a.ruleSet))],
+    u8.encode(a.index),
+  );
+}
+export async function getSwapBackPnftInstruction(a: Pnft & Recipient & Swap) {
+  return instruction(
+    "swap_back_pnft",
+    [...ledger(a, a.allocation, a.callerUsdc), ...(await tokenAccounts(a, a.recipient, a.ruleSet))],
+    u8.encode(a.index),
+  );
+}
+export async function getReleasePnftInstruction(a: Pnft & Recipient) {
+  return instruction(
+    "release_pnft",
+    [...ledger(a), ...(await tokenAccounts(a, a.recipient, a.ruleSet))],
+    u8.encode(a.index),
+  );
+}
+export async function getDeliverLegacyInstruction(a: Legacy & Recipient & Assigned) {
+  return instruction(
+    "deliver_legacy",
+    [...ledger(a, a.allocation), ...(await tokenAccounts(a, a.recipient))],
+    u8.encode(a.index),
+  );
+}
+export async function getHoldLegacyInstruction(a: Legacy & Assigned) {
+  return instruction(
+    "hold_legacy",
+    [...ledger(a, a.allocation), ...(await tokenAccounts(a))],
+    u8.encode(a.index),
+  );
+}
+export async function getSendLegacyInstruction(a: Legacy & Recipient & Assigned) {
+  return instruction(
+    "send_legacy",
+    [...ledger(a, a.allocation), ...(await tokenAccounts(a, a.recipient))],
+    u8.encode(a.index),
+  );
+}
+export async function getSwapBackLegacyInstruction(a: Legacy & Recipient & Swap) {
+  return instruction(
+    "swap_back_legacy",
+    [...ledger(a, a.allocation, a.callerUsdc), ...(await tokenAccounts(a, a.recipient))],
+    u8.encode(a.index),
+  );
+}
+export async function getReleaseLegacyInstruction(a: Legacy & Recipient) {
+  return instruction(
+    "release_legacy",
+    [...ledger(a), ...(await tokenAccounts(a, a.recipient))],
+    u8.encode(a.index),
+  );
+}
+
+type Compressed = Ledger & Recipient & { card: CompressedCard };
+async function compressedHandover(
+  name: "deliver_compressed" | "swap_back_compressed" | "release_compressed",
+  a: Compressed,
+  allocation?: Address,
+  callerUsdc?: Address,
+) {
+  const { card } = a;
+  const { treeConfig, merkleTree, collection } = await treeAccounts(card);
+  return withProof(
+    instruction(
+      name,
+      [
+        ...ledger(a, allocation, callerUsdc),
+        read(a.recipient),
+        read(card.delegate),
+        write(treeConfig),
+        write(merkleTree),
+        read(collection),
+        system,
+        read(BUBBLEGUM_PROGRAM_ADDRESS),
+        read(ACCOUNT_COMPRESSION_PROGRAM_ADDRESS),
+        read(NOOP_PROGRAM_ADDRESS),
+      ],
+      u8.encode(a.index),
+      getCompressedLeafEncoder().encode(card.leaf),
+    ),
+    card,
+  );
+}
+export async function getDeliverCompressedInstruction(a: Compressed & Assigned) {
+  return compressedHandover("deliver_compressed", a, a.allocation);
+}
+export async function getSwapBackCompressedInstruction(a: Compressed & Swap) {
+  return compressedHandover("swap_back_compressed", a, a.allocation, a.callerUsdc);
+}
+export async function getReleaseCompressedInstruction(a: Compressed) {
+  return compressedHandover("release_compressed", a);
 }
 export function getSweepSlotInstruction(a: SlotFunds & { poolUsdc: Address }) {
   return instruction(

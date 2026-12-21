@@ -25,11 +25,8 @@ pub const ASSIGNMENT_SECS: i64 = 300;
 /// making it; this is fifteen minutes past that.
 pub const SLOT_LIMIT_SECS: i64 = 8_100;
 
-/// The Card standard a slot held or handed over.
-pub const STANDARD_CORE: u8 = 0;
-pub const STANDARD_PNFT: u8 = 1;
-pub const STANDARD_COMPRESSED: u8 = 2;
-pub const STANDARD_LEGACY: u8 = 3;
+/// The Card standard a slot held or handed over, numbered as the lending program numbers a Loan's.
+pub use kasor::state::{STANDARD_COMPRESSED, STANDARD_CORE, STANDARD_LEGACY, STANDARD_PNFT};
 
 /// The Card an instruction read at a slot's address, and its standard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
