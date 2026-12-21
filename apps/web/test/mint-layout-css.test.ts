@@ -77,7 +77,7 @@ it("scrolls chips up to 600px with room at both ends and the filter outside the 
 });
 it("centres See inside in a 44px desktop Gallery target", () => {
   expect(css).toMatch(
-    /\.gallery-action a \{[^}]*display: flex;[^}]*align-items: center;[^}]*min-height: 44px;/,
+    /\.gallery-action a(?::where\(:not\(\.split-card\)\))? \{[^}]*display: flex;[^}]*align-items: center;[^}]*min-height: 44px;/,
   );
 });
 it("keeps the payment block's own look inside the Gallery list", () => {

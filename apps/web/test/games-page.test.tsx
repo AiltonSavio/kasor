@@ -144,7 +144,7 @@ it("lets a visitor inspect unclaimed BONK, change Pack and go Back without a wal
     const room = host.querySelector('article[aria-label="Mystery Pack Rooms"]');
     expect(room?.textContent).toContain("Entry 75.00 test USDC");
     expect(room?.textContent).toContain(
-      "Two Players, a $50 and a $100 Pack. A fair draw gives each a 50% chance of either.",
+      "Two Players, a $50 and a $100 Pack. A fair random pick gives each a 50% chance of either.",
     );
     expect(room?.textContent).toContain("The $50 Pack costs $25.00 less than your entry.");
     expect(Array.from(room?.querySelectorAll("img") ?? [], (img) => img.getAttribute("src"))).toEqual([

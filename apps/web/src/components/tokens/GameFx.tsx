@@ -413,7 +413,7 @@ export function GameFx({ scene }: { scene: Scene }) {
     let sized = false;
     let elapsed = 0;
     let last = 0;
-    function draw() {
+    function paint() {
       if (!box || !c || !sized || (still() && paintedStill)) return;
       paintedStill = still();
       clear(c);
@@ -427,13 +427,13 @@ export function GameFx({ scene }: { scene: Scene }) {
     function tick(now: number) {
       if (still()) {
         frame = undefined;
-        draw();
+        paint();
         return;
       }
       if (now - last >= 1000 / 30 - 1) {
         elapsed += Math.min(now - last, 80) / 1000;
         last = now;
-        draw();
+        paint();
       }
       frame = requestAnimationFrame(tick);
     }
@@ -441,7 +441,7 @@ export function GameFx({ scene }: { scene: Scene }) {
       if (!sized || !visible || document.hidden || still()) {
         if (frame !== undefined) cancelAnimationFrame(frame);
         frame = undefined;
-        if (still()) draw();
+        if (still()) paint();
       } else if (frame === undefined) {
         last = performance.now();
         frame = requestAnimationFrame(tick);
@@ -460,7 +460,7 @@ export function GameFx({ scene }: { scene: Scene }) {
         ctx.canvas.width = Math.round(entry.contentRect.width * ratio);
         ctx.canvas.height = Math.round(entry.contentRect.height * ratio);
       }
-      draw();
+      paint();
       sync();
     });
     const viewport = new IntersectionObserver(([entry]) => {

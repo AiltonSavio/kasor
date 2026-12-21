@@ -150,7 +150,7 @@ export function gamesFor({ network, page, selected, catalog, stale, questions, p
     return {
       ...room,
       pair,
-      rules: `Two Players, a ${lowPrice} and a ${formatPrice(pair.high.price)} Pack. A fair draw gives each a 50% chance of either.`,
+      rules: `Two Players, a ${lowPrice} and a ${formatPrice(pair.high.price)} Pack. A fair random pick gives each a 50% chance of either.`,
       downside: `The ${lowPrice} Pack costs ${formatShareDollars(entry - low)} less than your entry.`,
       ...offer(
         mode.state === "available" ? { ...mode, action: "Start a room" } : mode.state,
