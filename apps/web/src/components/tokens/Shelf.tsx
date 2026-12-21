@@ -36,14 +36,12 @@ export function Shelf({
   seal,
   logo,
   page,
-  pageFailed,
 }: {
   catalogueFallback?: ReactNode;
   header?: ReactNode;
   payments: RipPayments;
   checkingMissing: boolean;
   page?: Published;
-  pageFailed?: boolean;
   mint: string;
   packs: Pack[];
   seal: ReturnType<typeof tokenSeal>;
@@ -90,9 +88,7 @@ export function Shelf({
   const choose = (code?: string) => window.history.replaceState(null, "", path(code));
   const open = (code: string) => path(code, null, true);
   const rows = !details && (page?.draft.layout === "Compare" || page?.draft.layout === "Gallery");
-  const playTogether = pack && (
-    <PlayTogether page={pageFailed ? "failed" : (page ?? null)} mint={mint} pack={pack} />
-  );
+  const playTogether = pack && <PlayTogether mint={mint} pack={pack} />;
   const rip = (
     <>
       <Button
@@ -185,6 +181,7 @@ export function Shelf({
               onOpen={(code) => router.push(open(code))}
               rip={rip}
               playTogether={playTogether}
+              gamesMint={mint}
             />
           </>
         ))}

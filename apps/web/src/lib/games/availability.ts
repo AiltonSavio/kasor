@@ -2,27 +2,43 @@ import type { Network } from "../config";
 import { formatShareDollars, parseUsdc } from "../money";
 import type { QuestionPrices } from "../packSplit/types";
 import { cheapestAnswer } from "../packSplit/view";
-import type { Pack } from "../packs";
+import { formatPrice, type Pack } from "../packs";
 import { splitPackPath } from "../routes";
 import { allowsPackSplit, type Published, splitDesign } from "../tokenPack/community";
 
 type State = "available" | "waiting" | "full" | "expired" | "paused" | "unsupported";
 type ClosedState = Exclude<State, "available">;
 type RoomPolicy = { state: "available"; href: string } | { state: ClosedState; href?: never };
-const QUALIFIED_PAIR = ["eionepiece_25", "eionepiece_50"] as const;
 export type ModePolicy = {
-  pair: typeof QUALIFIED_PAIR;
   room: RoomPolicy;
   split: State;
   battle: ClosedState;
 };
 export const modePolicy: ModePolicy = {
-  pair: QUALIFIED_PAIR,
   room: { state: "paused" },
   split: "available",
   battle: "paused",
 };
+type Pair = { low: Pack; high: Pack };
+
+/** Pair the selected Pack with the next price on sale in its collection, looking down only at the top. */
+export function roomPair(catalog: readonly Pack[], selectedCode: string): Pair | undefined {
+  const selected = catalog.find((pack) => pack.code === selectedCode);
+  if (!selected) return;
+  let above: Pack | undefined;
+  let below: Pack | undefined;
+  for (const pack of catalog) {
+    if (pack.category.id !== selected.category.id) continue;
+    if (pack.price > selected.price && (!above || pack.price < above.price)) above = pack;
+    if (pack.price < selected.price && (!below || pack.price > below.price)) below = pack;
+  }
+  if (above) return { low: selected, high: above };
+  if (below) return { low: below, high: selected };
+}
+
 type Game = {
+  pair?: Pair;
+  kind: "room" | "split" | "battle";
   name: string;
   seats: string;
   rules: string;
@@ -74,11 +90,6 @@ type Selection = {
 export function gamesFor({ network, page, selected, catalog, stale, questions, policy }: Selection): Game[] {
   if (network !== "devnet") return [];
   const pack = catalog.find((p) => p.code === selected);
-  const [low, high] = policy.pair.map((code) => catalog.find((p) => p.code === code));
-  const qualified = low?.price === 25 && high?.price === 50;
-  const roomEntry = qualified
-    ? (parseUsdc(String(low.price)) + parseUsdc(String(high.price))) / 2n
-    : undefined;
   const query = splitQuery(network, page, selected);
   const cheapest = query && questions && questions !== "failed" ? cheapestAnswer(questions) : undefined;
   const split =
@@ -89,15 +100,10 @@ export function gamesFor({ network, page, selected, catalog, stale, questions, p
           action: "See Pack Split",
         } as const)
       : undefined;
-  const canChange =
-    policy.room.state === "available" &&
-    qualified &&
-    [low, high].some((p) => !page || (page !== "failed" && page.draft.packs.includes(p.code)));
   function offer(
     mode: ClosedState | { state: "available"; href: string; action: "Start a room" | "See Pack Split" },
     entry?: bigint,
     reason?: string,
-    change = false,
   ): Pick<Game, "state" | "label" | "entry" | "reason" | "action" | "href"> {
     if (stale)
       return {
@@ -121,11 +127,38 @@ export function gamesFor({ network, page, selected, catalog, stale, questions, p
       label: labels[mode],
       entry,
       reason: reason ?? reasons[mode],
-      action: change ? "Change Pack" : alternative ? "See Pack Split" : "Back to Packs",
+      action: alternative ? "See Pack Split" : "Back to Packs",
       href: alternative,
     };
   }
-  const room = policy.room;
+  function roomOffer(): Game {
+    const room = { kind: "room", name: "Mystery Pack Rooms", seats: "2 seats" } as const;
+    const pair = roomPair(catalog, selected);
+    if (!pair) {
+      const reason = "This Game needs a second Pack price in this collection.";
+      return { ...room, rules: reason, downside: "", ...offer("unsupported", undefined, reason) };
+    }
+    const low = parseUsdc(String(pair.low.price));
+    const total = low + parseUsdc(String(pair.high.price));
+    if (total % 2n !== 0n) {
+      const reason = "This pair cannot be split evenly.";
+      return { ...room, pair, rules: reason, downside: "", ...offer("unsupported", undefined, reason) };
+    }
+    const entry = total / 2n;
+    const lowPrice = formatPrice(pair.low.price);
+    const mode = policy.room;
+    return {
+      ...room,
+      pair,
+      rules: `Two Players, a ${lowPrice} and a ${formatPrice(pair.high.price)} Pack. A fair draw gives each a 50% chance of either.`,
+      downside: `The ${lowPrice} Pack costs ${formatShareDollars(entry - low)} less than your entry.`,
+      ...offer(
+        mode.state === "available" ? { ...mode, action: "Start a room" } : mode.state,
+        entry,
+        mode.state === "paused" ? "Mystery Pack Rooms are not open yet." : undefined,
+      ),
+    };
+  }
   function splitOffer(): ReturnType<typeof offer> {
     if (stale || !pack) return offer("unsupported");
     if (page === "failed" || (query && questions === "failed"))
@@ -143,45 +176,39 @@ export function gamesFor({ network, page, selected, catalog, stale, questions, p
         action: "Back to Packs",
       };
     if (!query)
-      return offer(
-        "unsupported",
-        undefined,
-        page?.draft.actions?.split
-          ? "This page does not offer Pack Split for this Pack."
-          : "This page has not turned on Pack Split.",
-      );
+      return {
+        ...offer(
+          "unsupported",
+          undefined,
+          page?.draft.actions?.split
+            ? "This page does not offer Pack Split for this Pack."
+            : "This page has not turned on Pack Split.",
+        ),
+        label: page?.draft.actions?.split ? labels.unsupported : "Off on this page",
+      };
     if (split) return offer(split, cheapest);
     if (policy.split !== "available") return offer(policy.split, cheapest);
-    return offer("unsupported", undefined, "No Answers are offered for this Pack.");
+    return {
+      ...offer("unsupported", undefined, "No Answers are offered for this Pack."),
+      label: "No Answers offered",
+    };
   }
   return [
+    roomOffer(),
     {
-      name: "Mystery Pack Rooms",
-      seats: "2 seats",
-      rules:
-        "Each Player pays half the total for One Piece Calm Sea ($25) and Trade Wind ($50). A verifiable random selection gives each Player a 50% chance of either Pack. Keep the Card from your Pack.",
-      downside: "The $25 Pack costs $12.50 less than your entry.",
-      ...(roomEntry !== undefined && (pack === low || pack === high)
-        ? offer(
-            room.state === "available" ? { ...room, action: "Start a room" } : room.state,
-            roomEntry,
-            room.state === "paused" ? "Mystery Pack Rooms are not open yet." : undefined,
-          )
-        : offer("unsupported", undefined, "This Game pairs One Piece Calm Sea and Trade Wind.", canChange)),
-    },
-    {
+      kind: "split",
       name: "Pack Split",
       seats: "2 to 6 seats",
-      rules: "Buy one Answer to a question about one Card. The Card decides which Answer is true.",
+      rules: "Buy one Answer about one Card. The true Answer gets the Card.",
       downside: "Only the Player with the true Answer gets the Card.",
       entryFrom: true,
       ...splitOffer(),
     },
     {
+      kind: "battle",
       name: "Pack Battles",
       seats: "2 seats",
-      rules:
-        "Each Player pays for the same $25 Pack and pulls one Card. Higher insured value wins both Cards. On an exact tie each keeps their own Card.",
+      rules: "Each rips the same Pack. Higher value wins both Cards.",
       downside: "You can leave with zero Cards.",
       ...(pack?.price === 25
         ? offer(

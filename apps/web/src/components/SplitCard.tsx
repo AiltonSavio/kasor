@@ -5,9 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { hexToRgb } from "@/lib/carousel";
 import { NETWORK } from "@/lib/config";
-import { useGames } from "@/lib/data/games";
 import { packPagesRead } from "@/lib/data/packPages";
-import { gamesLine, type PageRead } from "@/lib/games/availability";
 import { leaveForGames, restoreGamesFocus } from "@/lib/games/focus";
 import type { QuestionPrices } from "@/lib/packSplit/types";
 import { SPLIT_CARD_ART, splitCardArt, splitCardLine } from "@/lib/packSplit/view";
@@ -68,12 +66,12 @@ export function SplitCard({ pack, questions }: { pack: Pack; questions: Question
   return <SplitCardView pack={pack} line={questions && splitCardLine(questions)} art={art} />;
 }
 
-type EntryProps = { mint: string; pack: Pack; page?: PageRead };
+type EntryProps = { mint: string; pack: Pack; compact?: boolean };
 export function PlayTogether(props: EntryProps) {
   return NETWORK === "devnet" ? <GamesLink {...props} /> : null;
 }
 
-function GamesLink({ mint, pack, page }: EntryProps) {
+function GamesLink({ mint, pack, compact }: EntryProps) {
   const link = useRef<HTMLAnchorElement>(null);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
@@ -90,14 +88,13 @@ function GamesLink({ mint, pack, page }: EntryProps) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const { games } = useGames(pack.code, page, { visible });
   const art = useSplitCardArt(pack.code, visible);
   return (
     <SplitCardView
       pack={pack}
-      line={gamesLine(games)}
+      line="Multiplayer games"
       art={art}
-      games={{ href: gamesPath(mint, pack.code), link }}
+      games={{ href: gamesPath(mint, pack.code), link, compact }}
     />
   );
 }
@@ -111,7 +108,7 @@ export function SplitCardView({
   pack?: Pack;
   line?: string;
   art?: readonly string[];
-  games?: { href: string; link: React.Ref<HTMLAnchorElement> };
+  games?: { href: string; link: React.Ref<HTMLAnchorElement>; compact?: boolean };
 }) {
   const style = pack
     ? ({ "--split-accent": hexToRgb(accentFor(pack.price)).join(" ") } as React.CSSProperties)
@@ -121,13 +118,15 @@ export function SplitCardView({
       <span className="split-card-light" aria-hidden="true" />
       <span className="split-card-text">
         <span className="split-card-title">{games ? "Play together" : "Split this pack"}</span>
-        <span className="split-card-line">
-          {line ?? (
-            <>
-              Seats from <SkLine width="2.8em" />
-            </>
-          )}
-        </span>
+        {!games?.compact && (
+          <span className="split-card-line">
+            {line ?? (
+              <>
+                Seats from <SkLine width="2.8em" />
+              </>
+            )}
+          </span>
+        )}
       </span>
       <span className="split-card-art" aria-hidden="true">
         {art === undefined ? (
@@ -144,16 +143,12 @@ export function SplitCardView({
           ))
         )}
       </span>
-      {games && (
-        <span className="split-card-arrow" aria-hidden="true">
-          ›
-        </span>
-      )}
     </>
   );
   return pack && line ? (
     <Link
       ref={games?.link}
+      aria-label={games?.compact ? `Play together, multiplayer games for ${pack.name}` : undefined}
       href={games?.href ?? splitPackPath(pack.code)}
       onNavigate={
         games
@@ -167,7 +162,7 @@ export function SplitCardView({
             }
           : undefined
       }
-      className="split-card"
+      className={games ? "split-card play-together" : "split-card"}
       style={style}
     >
       {content}

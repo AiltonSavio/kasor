@@ -323,6 +323,27 @@ it("Compare shows no selected row or table odds, including after a direct Rip", 
   check();
 });
 
+it("centres both token header copy icons in 44px phone targets", async () => {
+  await openOffers("Gallery", ["eipokemon_25"], true);
+  const viewport = new Window({ width: 360, height: 844 });
+  try {
+    const doc = viewport.document;
+    doc.head.innerHTML = `<style>${readFileSync("src/app/globals.css", "utf8")}${readFileSync("src/components/tokens/mint-store.css", "utf8")}</style>`;
+    doc.body.innerHTML = host.innerHTML;
+    const buttons = doc.querySelectorAll(".mint-side button");
+    expect(buttons).toHaveLength(2);
+    for (const button of buttons) {
+      const style = viewport.getComputedStyle(button);
+      expect(style.width).toBe("44px");
+      expect(style.height).toBe("44px");
+      expect(style.justifyContent).toBe("center");
+      expect(style.alignItems).toBe("center");
+    }
+  } finally {
+    await viewport.happyDOM.close();
+  }
+});
+
 it("Gallery names select and direct Rip switches the odds before opening the wallet", async () => {
   const select = await openOffers("Gallery");
   await select('[data-choice="pokemon_250"] .gallery-choice > span');
@@ -437,7 +458,21 @@ it.each(["Gallery", "Compare"] as const)(
       expect(link?.getAttribute("aria-label")).toContain("inside");
       expect(row.querySelector(".rip")?.getAttribute("aria-label")).toContain("Pokémon");
       expect(link?.querySelector("button")).toBeNull();
-      if (layout === "Compare") expect(row.querySelectorAll("a,button.rip")).toHaveLength(2);
+      if (layout === "Compare") {
+        const code = row.getAttribute("data-choice");
+        const pack = home.packs.find((p) => p.code === code);
+        const games = row.querySelectorAll('.compare-action a[href*="/games?"]');
+        expect(games).toHaveLength(1);
+        expect(games[0].getAttribute("href")).toBe(`/tokens/${mint}/games?pack=${code}`);
+        expect(games[0].getAttribute("aria-label")).toBe(
+          `Play together, multiplayer games for ${pack?.name}`,
+        );
+        expect(games[0].textContent).toBe("Play together");
+      }
+    }
+    if (layout === "Compare") {
+      expect(host.querySelectorAll('a[href*="/games?"]')).toHaveLength(rows.length);
+      expect(host.querySelector('.compare-tools a[href*="/games?"]')).toBeNull();
     }
   },
 );
@@ -683,4 +718,24 @@ it("keeps focus on the same Compare Rip button when wallet connection does not o
   expect(rip).toHaveBeenCalledOnce();
   expect(host.querySelector('[data-choice="pokemon_250"] .rip')).toBe(button);
   expect(document.activeElement).toBe(button);
+});
+
+it("Gallery keeps Play together below Rip in the selected column and the desktop sidebar", async () => {
+  const select = await openOffers("Gallery", ["pokemon_25", "pokemon_250", "onepiece_50"], true);
+  const check = (code: string) => {
+    expect(host.querySelectorAll('a[href*="/games?"]')).toHaveLength(2);
+    for (const location of [".gallery-sidebar", `[data-choice="${code}"]`]) {
+      const link = host.querySelector(`${location} a[href*="/games?"]`);
+      expect(link?.getAttribute("href")).toBe(`/tokens/${mint}/games?pack=${code}`);
+      const rip = host.querySelector(`${location} .rip`);
+      expect(
+        rip && link && rip.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  };
+  check("pokemon_25");
+  await select('[data-choice="pokemon_250"] button.gallery-choice');
+  check("pokemon_250");
+  await select('[data-choice="onepiece_50"] button.gallery-choice');
+  check("onepiece_50");
 });

@@ -55,6 +55,7 @@ export function usePackList(served?: ServedPacks, { live = false } = {}) {
   }, [saved, isFetching, isError, refetch]);
   return {
     packs: read.data,
+    dataUpdatedAt: read.dataUpdatedAt,
     stale: saved || isError,
     isFetching,
     isFetchedAfterMount: read.isFetchedAfterMount,

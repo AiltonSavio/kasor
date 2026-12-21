@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { Fragment } from "react";
 import { formatPrice } from "@/lib/packs";
 import { pouchPriceFor } from "@/lib/pouches";
 import { PackFacts } from "../../PackFacts";
+import { PlayTogether } from "../../SplitCard";
 import { RowRip } from "../RowRip";
 import type { LayoutProps } from "../TokenShelf";
 import { choiceName, Pouch } from "./parts";
@@ -30,7 +30,7 @@ export function Compare(props: LayoutProps) {
           <Pouch key={item.code} item={item} seal={seal} />
         ))}
       </div>
-      {filters}
+      <div className="compare-tools">{filters}</div>
       <div className="compare-head" aria-hidden="true">
         <span>Pack</span>
         <span>Price</span>
@@ -39,28 +39,26 @@ export function Compare(props: LayoutProps) {
       {shown.map((item) => {
         const active = item === pack;
         return (
-          <Fragment key={item.code}>
-            <div className="compare-row" data-choice={item.code}>
-              <Link
-                className="compare-choice"
-                aria-label={`See what's inside ${item.name} ${formatPrice(item.price)}`}
-                prefetch={false}
-                href={open(item.code)}
-              >
-                <Pouch item={item} seal={seal} active={active} small />
-                <span>{choiceName(item, shown)}</span>
-                <strong>{formatPrice(item.price)}</strong>
-              </Link>
-              <PackFacts pack={item} sellBack />
-              <div className="compare-action">
-                <RowRip item={item} props={props} />
-              </div>
-              <span aria-hidden="true" className="compare-arrow">
-                ›
-              </span>
+          <div key={item.code} className="compare-row" data-choice={item.code}>
+            <Link
+              className="compare-choice"
+              aria-label={`See what's inside ${item.name} ${formatPrice(item.price)}`}
+              prefetch={false}
+              href={open(item.code)}
+            >
+              <Pouch item={item} seal={seal} active={active} small />
+              <span>{choiceName(item, shown)}</span>
+              <strong>{formatPrice(item.price)}</strong>
+            </Link>
+            <PackFacts pack={item} sellBack />
+            <div className="compare-action">
+              <RowRip item={item} props={props} />
+              {props.gamesMint && <PlayTogether mint={props.gamesMint} pack={item} compact />}
             </div>
-            {active && props.playTogether}
-          </Fragment>
+            <span aria-hidden="true" className="compare-arrow">
+              ›
+            </span>
+          </div>
         );
       })}
     </section>

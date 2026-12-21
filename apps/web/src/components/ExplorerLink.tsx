@@ -12,8 +12,12 @@ export function ExplorerLink({
   const href = signature ? explorerTxUrl(signature, network) : undefined;
   if (!href) return null;
   const name = `View the ${what} on the explorer`;
+  return <ExplorerIconLink href={href} name={name} title={name} />;
+}
+
+export function ExplorerIconLink({ href, name, title }: { href: string; name: string; title: string }) {
   return (
-    <a className="explorer-icon" href={href} target="_blank" rel="noopener noreferrer" title={name}>
+    <a className="explorer-icon" href={href} target="_blank" rel="noopener noreferrer" title={title}>
       <span className="visually-hidden">{name}</span>
       <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none">
         <path

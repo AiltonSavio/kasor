@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { POUCH_PRICES, pouchFor } from "@/lib/pouches";
 import { KASOR_GOLD, logoAccent } from "@/lib/tokenAccent";
 
 type Rgba = [number, number, number, number];
@@ -98,3 +100,25 @@ function contrast(a: string, b: string) {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
+
+it("keeps Multiplayer games readable at the strongest tint of every Pack", () => {
+  const css = readFileSync("src/components/tokens/mint-store.css", "utf8");
+  const ink = css.match(/\.play-together \.split-card-line\s*\{\s*color: (#[a-f0-9]{6})/)?.[1];
+  const opacity = Number(css.match(/\.play-together \.split-card-light\s*\{\s*opacity: ([0-9.]+)/)?.[1] ?? 1);
+  expect(ink).toBeDefined();
+  for (const price of POUCH_PRICES) {
+    const { accent } = pouchFor(price);
+    const background =
+      "#" +
+      [7, 9, 12]
+        .map((ground, i) => {
+          const channel = Number.parseInt(accent.slice(1 + 2 * i, 3 + 2 * i), 16);
+          const base = ground * 0.86 + channel * 0.14;
+          return Math.round(base + (channel - base) * 0.5 * opacity)
+            .toString(16)
+            .padStart(2, "0");
+        })
+        .join("");
+    expect(contrast(ink ?? "", background), accent).toBeGreaterThanOrEqual(4.5);
+  }
+});

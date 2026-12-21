@@ -69,7 +69,7 @@ One term per thing.
 | Rent destination | The account named at bytes 1676..1708 of Collector Crypt's policy, which receives the rent of the emptied pNFT or legacy NFT token account in a Settle. |
 
 | Games | Ways to open Packs with other Players from a token page. |
-| Mystery Pack Room | Two Players each pay half the combined price of two different Packs. A verifiable draw assigns one Pack to each, and each keeps its Card. |
+| Mystery Pack Room | The selected Pack pairs with the next higher price on sale in its collection, or the next lower price if the selected Pack is the most expensive. Each of two Players pays half the combined price. A verifiable draw assigns one Pack to each, and each keeps its Card. |
 | Pack Battle | Two Players each open the same kind of Pack. The higher insured value wins both Cards. On a tie each keeps their own Card. |
 | Pack Split | Two to six Players share the price of one Pack. Each holds one Answer to a question about the Card that comes out; the Pack is bought only when every Answer is taken, and the Card goes to the holder of the true Answer (ticket 77, ADR 0006). |
 | Answer | One of a Pack Split's choices ("Rare: under 300 copies or no count", "Straw Hat", "Kanto"). Its price is its share of the Pack's expected value, in whole cents; the prices add up to the Pack's price. Its share is each tier's stated odds times the insured value of the Cards the Pack holds in it that make the Answer true (ADR 0013). |

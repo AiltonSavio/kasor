@@ -44,6 +44,7 @@ export type ShelfProps = {
   open: (code: string) => string;
   rip: ReactNode;
   playTogether?: ReactNode;
+  gamesMint?: string;
   onOpen: (code: string) => void;
 };
 

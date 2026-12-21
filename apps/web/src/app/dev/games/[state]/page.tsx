@@ -24,6 +24,7 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
     room: { ...modePolicy, room: openRoom },
     waiting: { ...modePolicy, room: { state: "waiting" } },
     stale: modePolicy,
+    failed: modePolicy,
     empty: modePolicy,
     changed: modePolicy,
     full: { ...modePolicy, split: "full" },

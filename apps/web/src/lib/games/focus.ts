@@ -1,14 +1,21 @@
 import { gamesPath, mintPath } from "../routes";
 
-let leaving: string | undefined;
+let leaving: { games: string; token: URL } | undefined;
 let returning: string | undefined;
 
 export function leaveForGames(href: string) {
-  leaving = href;
+  leaving = { games: href, token: new URL(location.href) };
+}
+
+export function gamesBackPath(mint: string, code: string) {
+  const token = leaving?.token;
+  if (!token || token.origin !== location.origin || token.pathname !== mintPath(mint))
+    return mintPath(mint, code);
+  return mintPath(mint, code, token.searchParams) + token.hash;
 }
 
 export function trackGamesReturn(mint: string) {
-  const origin = leaving;
+  const origin = leaving?.games;
   if (!origin) return;
   return () => {
     if (location.pathname === new URL(origin, location.href).pathname) return;

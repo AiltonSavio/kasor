@@ -83,7 +83,13 @@ export function gamesAnswer(
   url: string,
 ): FixtureAnswer | undefined {
   const packs = ["eionepiece_25", "eionepiece_50", "onepiece_50"];
+  if (state === "changed") packs.push("eionepiece_100", "eionepiece_250", "eionepiece_2500");
   const { pathname, searchParams } = new URL(url, "http://fixture");
+  if (
+    state === "failed" &&
+    (pathname === `/api/tokens/${checkoutBonk.mint}` || pathname === "/api/checkout/pages")
+  )
+    return { status: 503, json: {} };
   if (state === "automatic" && pathname === "/api/checkout/pages") return { status: 404, json: {} };
   if (pathname === "/api/split/prices") {
     const offered = state !== "empty" && state !== "room" && searchParams.get("machine") === packs[0];
@@ -107,12 +113,14 @@ export function gamesAnswer(
   if (pathname.startsWith("/api/packs/") && searchParams.get("view") === "pulls")
     return {
       json: {
-        items: ["fox", "charizard", "heron"].map((name) => ({
-          name,
-          address: name,
-          image: `/slab-${name}.webp`,
+        items: [1, 2, 3].map((n) => ({
+          name: `One Piece ${n}`,
+          address: `one-piece-${n}`,
+          image: `/dev/games/one-piece-${n}.webp`,
         })),
       },
     };
-  return tokenLayoutAnswer(layout ?? "Default", url, undefined, packs);
+  const catalog =
+    state === "changed" ? (home.packs as Pack[]).filter((pack) => packs.includes(pack.code)) : undefined;
+  return tokenLayoutAnswer(layout ?? "Default", url, catalog, packs);
 }

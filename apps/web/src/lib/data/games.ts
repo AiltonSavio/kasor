@@ -1,38 +1,58 @@
 "use client";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useEffect, useReducer } from "react";
 import { NETWORK } from "../config";
-import { gamesFor, type ModePolicy, modePolicy, type PageRead, splitQuery } from "../games/availability";
+import { gamesFor, type ModePolicy, modePolicy, splitQuery } from "../games/availability";
 import { SHOWN_FOR } from "./client";
-import { splitPricesRead } from "./packPages";
+import { publicPageRead } from "./community";
+import { packPagesRead, splitPricesRead } from "./packPages";
 import { usePackList } from "./packs";
 
+function useExpired(updatedAt: number, windowMs: number) {
+  const [, check] = useReducer((n: number) => n + 1, 0);
+  const deadline = updatedAt + 2 * windowMs;
+  const expired = Date.now() >= deadline;
+  useEffect(() => {
+    if (!updatedAt || expired) return;
+    const timer = setTimeout(check, Math.max(0, deadline - Date.now()) + 1);
+    return () => clearTimeout(timer);
+  }, [updatedAt, deadline, expired]);
+  return expired;
+}
+
 export function useGames(
+  mint: string,
   selected: string,
-  page: PageRead,
-  {
-    visible,
-    policy = modePolicy,
-    stale = false,
-  }: { visible?: boolean; policy?: ModePolicy; stale?: boolean } = {},
+  { policy = modePolicy, stale = false }: { policy?: ModePolicy; stale?: boolean } = {},
 ) {
-  const catalog = usePackList(undefined, { live: visible === undefined });
-  const listed = catalog.packs?.some((p) => p.code === selected);
-  const prices = useQuery({
-    ...splitPricesRead(
-      visible !== false && listed && splitQuery(NETWORK, page, selected) ? selected : undefined,
-    ),
+  const catalog = usePackList(undefined, { live: true });
+  const catalogExpired = useExpired(catalog.dataUpdatedAt, SHOWN_FOR.packs);
+  const design = useQuery({
+    ...publicPageRead(mint),
+    staleTime: SHOWN_FOR.splitPrices,
     refetchInterval: SHOWN_FOR.splitPrices,
   });
+  const designExpired = useExpired(design.dataUpdatedAt, SHOWN_FOR.splitPrices);
+  const page = design.isError ? "failed" : designExpired ? undefined : design.data;
+  const listed = catalog.packs?.some((p) => p.code === selected);
+  const pulls = useInfiniteQuery({ ...packPagesRead(selected, "pulls"), enabled: !!listed });
+  const prices = useQuery({
+    ...splitPricesRead(listed && splitQuery(NETWORK, page, selected) ? selected : undefined),
+    refetchInterval: SHOWN_FOR.splitPrices,
+  });
+  const pricesExpired = useExpired(prices.dataUpdatedAt, SHOWN_FOR.splitPrices);
   return {
+    design,
     catalog,
-    retryPrices: prices.refetch,
+    pulls,
+    prices,
     games: gamesFor({
       network: NETWORK,
       selected,
       page,
       catalog: catalog.packs ?? [],
-      stale: stale || catalog.stale,
-      questions: prices.isError ? "failed" : prices.data,
+      stale: stale || catalog.stale || catalogExpired,
+      questions: prices.isError ? "failed" : pricesExpired ? undefined : prices.data,
       policy,
     }),
   };

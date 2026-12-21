@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { studioDesign } from "@/app/dev/creator-fixtures";
-import { gamesFor, gamesLine, modePolicy } from "@/lib/games/availability";
+import { gamesFor, gamesLine, modePolicy, roomPair } from "@/lib/games/availability";
 import { tabOf } from "@/lib/navigation";
 import type { Pack } from "@/lib/packs";
 import { gamesPath, parseRoute } from "@/lib/routes";
@@ -38,18 +38,70 @@ it("uses the cheapest offered Answer before the Room", () => {
   });
   expect(games[2].state).toBe("paused");
 });
-it("offers the qualified pair alone with either Pack selected", () => {
-  for (const code of [selected, "eionepiece_50"])
-    expect(gamesLine(gamesFor({ ...input, selected: code, questions: [] }))).toBe(
-      "Multiplayer games from 37.50 test USDC",
-    );
+const devnet = catalog.filter((p) =>
+  [
+    "eionepiece_25",
+    "onepiece_50",
+    "eionepiece_50",
+    "eionepiece_100",
+    "eionepiece_250",
+    "eionepiece_2500",
+    "pokemon_50",
+    "eipokemon_50",
+    "eipokemon_100",
+    "eipokemon_250",
+    "eiriftbound_50",
+  ].includes(p.code),
+);
+
+it.each([
+  ["eionepiece_25", "eionepiece_25", "onepiece_50", 37_500_000n],
+  ["onepiece_50", "onepiece_50", "eionepiece_100", 75_000_000n],
+  ["eionepiece_50", "eionepiece_50", "eionepiece_100", 75_000_000n],
+  ["eionepiece_100", "eionepiece_100", "eionepiece_250", 175_000_000n],
+  ["eionepiece_250", "eionepiece_250", "eionepiece_2500", 1_375_000_000n],
+  ["eionepiece_2500", "eionepiece_250", "eionepiece_2500", 1_375_000_000n],
+  ["pokemon_50", "pokemon_50", "eipokemon_100", 75_000_000n],
+  ["eipokemon_50", "eipokemon_50", "eipokemon_100", 75_000_000n],
+  ["eipokemon_100", "eipokemon_100", "eipokemon_250", 175_000_000n],
+  ["eipokemon_250", "eipokemon_100", "eipokemon_250", 175_000_000n],
+] as const)("pairs %s with the adjacent price in the same collection", (code, low, high, entry) => {
+  const pair = roomPair(devnet, code);
+  expect(pair?.low?.code).toBe(low);
+  expect(pair?.high?.code).toBe(high);
+  expect(gamesFor({ ...input, catalog: devnet, selected: code, policy: modePolicy })[0]).toMatchObject({
+    state: "paused",
+    entry,
+  });
 });
-it("does not substitute Fair Wind or a repriced Trade Wind", () => {
-  for (const packs of [
-    catalog.filter((p) => p.code !== "eionepiece_50"),
-    catalog.map((p) => (p.code === "eionepiece_50" ? { ...p, price: 51 } : p)),
-  ])
-    expect(gamesLine(gamesFor({ ...input, catalog: packs }))).toBe("Multiplayer games");
+it("uses catalog order to break ties in either direction, even when prices are unsorted", () => {
+  const reversed = [...devnet].reverse();
+  expect(roomPair(reversed, selected)?.high.code).toBe("eionepiece_50");
+  expect(
+    roomPair(
+      reversed.filter((p) => p.price <= 100),
+      "eionepiece_100",
+    )?.low.code,
+  ).toBe("eionepiece_50");
+  expect(gamesLine(gamesFor({ ...input, selected: "eionepiece_250" }))).toBe(
+    "Multiplayer games from 625.00 test USDC",
+  );
+});
+it("needs a listed selection and another price in the same collection", () => {
+  expect(roomPair(devnet, "missing")).toBeUndefined();
+  expect(
+    roomPair(
+      devnet.filter((p) => p.price === 50),
+      "pokemon_50",
+    ),
+  ).toBeUndefined();
+  const [room] = gamesFor({ ...input, catalog: devnet, selected: "eiriftbound_50" });
+  expect(room).toMatchObject({
+    state: "unsupported",
+    reason: "This Game needs a second Pack price in this collection.",
+    action: "Back to Packs",
+  });
+  expect(room.entry).toBeUndefined();
 });
 it("drops all offers for a stale catalog, missing selection or no live modes", () => {
   for (const games of [
@@ -61,9 +113,6 @@ it("drops all offers for a stale catalog, missing selection or no live modes", (
     expect(games.some((g) => g.state === "available" || g.href)).toBe(false);
   }
 });
-it("changes the selection without carrying the Room to another Pack", () => {
-  expect(gamesFor({ ...input, selected: "onepiece_50" })[0].state).toBe("unsupported");
-});
 it("returns nothing on mainnet", () =>
   expect(gamesFor({ ...input, questions, network: "mainnet" })).toEqual([]));
 it("keeps the mint in the Tokens tab and the Pack in the query", () => {
@@ -74,7 +123,7 @@ it("keeps the mint in the Tokens tab and the Pack in the query", () => {
 });
 
 it.each(["full", "expired", "paused", "waiting"] as const)(
-  "never quotes a %s seat on the entry card",
+  "never quotes a %s seat on the Games screen",
   (state) => {
     const games = gamesFor({ ...input, questions, policy: { ...modePolicy, split: state } });
     expect(games[1]).toMatchObject({ state, action: "Back to Packs" });
@@ -94,10 +143,9 @@ it("does not sell Answers on unclaimed, disabled or unlisted pages", () => {
     expect(games.every((g) => g.action === "Back to Packs")).toBe(true);
   }
 });
-it("points closed Games to the open Split and suggests a different Pack only for a matching pair", () => {
+it("points closed Games to the open Split", () => {
   const games = gamesFor({ ...input, policy: modePolicy, questions });
   expect(games.map((g) => g.action)).toEqual(["See Pack Split", "See Pack Split", "See Pack Split"]);
-  expect(gamesFor({ ...input, selected: "onepiece_50", page: undefined })[0].action).toBe("Change Pack");
 });
 
 it("opens the Room itself with or without a Split", () => {
@@ -128,4 +176,14 @@ it("only calls Split off or empty after the relevant answer arrives", () => {
   expect(split(null).reason).toContain("has not turned on");
   expect(split(page).reason).toContain("Checking");
   expect(split(page, []).reason).toContain("No Answers");
+});
+
+it("rejects a pair that cannot be paid for by two identical entries", () => {
+  const [room] = gamesFor({
+    ...input,
+    catalog: catalog.map((p) => (p.code === selected ? { ...p, price: 25.000001 } : p)),
+  });
+  expect(room).toMatchObject({ state: "unsupported", reason: "This pair cannot be split evenly." });
+  expect(room.entry).toBeUndefined();
+  expect(room.href).toBeUndefined();
 });
