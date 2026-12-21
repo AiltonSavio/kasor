@@ -189,6 +189,16 @@ For the program, install Rust, Agave with platform tools v1.58 and Anchor 0.31. 
 ./scripts/size.sh
 ```
 
+## Check a Mystery Pack Room on devnet
+
+One MagicBlock VRF result assigns two different Packs to two Seats. After the Quick start install, run this from the repository root. You don’t need a wallet, an API key or the web app.
+
+```sh
+pnpm --filter @kasor/sdk devnet-room-assignment 3b925aec5a4265fa87ccc3988b499e5ee037768138d8068999b05012d2e432d0
+```
+
+The reader checks the frozen Roster, request, result, timing and assignment against the rooms program (`82mt8coDzaqcRqL4QuM9tTYZUaDSo2bY7dqFmjm2m1HM`). `VERIFIED` means all five checks passed. This pilot uses fixture Rosters. The amounts marked “paid” are examples. No Pack was bought. The command above only reads devnet.
+
 ## Repo layout
 
 ```text
