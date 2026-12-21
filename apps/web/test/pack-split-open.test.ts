@@ -14,7 +14,7 @@ import {
   type KeyPairSigner,
   signBytes,
 } from "@solana/kit";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Pack } from "../src/lib/packs";
 import { cardFacts } from "../src/server/packSplit/answers";
 import {
@@ -461,7 +461,13 @@ it("checks all eight saved choices with lending off and on, independently of the
   });
 });
 
-it("quotes and signs only for a current token, selected Pack and funded wallet", async () => {
+it("quotes and signs only for a current token, selected Pack and funded wallet", async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
   const { tokenSplit } = await import("../src/server/tokenPack/actions");
   const context = { mint: PLAYER, page: "a".repeat(32), revision: 1, source: "button", network: "devnet" };
   const body = { context, player: PLAYER, machine: "eipokemon_50", question: "types", answer: 1 };
@@ -484,16 +490,28 @@ it("quotes and signs only for a current token, selected Pack and funded wallet",
         balance: async () => balance,
       },
     );
-  for (const change of [
-    { revision: 2 },
-    { page: "b".repeat(32) },
-    { network: "mainnet" },
-    { source: "direct" },
-    { mint: server.address },
-  ]) {
-    expect((await run({ context: { ...context, ...change } })).ok).toBe(false);
+  vi.stubEnv("PACK_SPLIT_PAGES", PLAYER);
+  expect((await run()).ok, "lane offline").toBe(false);
+  vi.stubGlobal(Symbol.for("kasor.packSplitRunner"), { timers: [1] });
+  vi.stubEnv("PACK_SPLIT_PAGES", undefined);
+  expect((await run()).ok).toBe(false);
+  vi.stubEnv("PACK_SPLIT_PAGES", PLAYER);
+  for (const [field, change] of Object.entries({
+    "design revision": { revision: 2 },
+    "design id": { page: "b".repeat(32) },
+    network: { network: "mainnet" },
+    source: { source: "direct" },
+    token: { mint: server.address },
+  })) {
+    expect(await run({ context: { ...context, ...change } }), field).toMatchObject({
+      ok: false,
+      reason: "token-required",
+    });
   }
-  expect((await run({ machine: "pokemon_50" })).ok).toBe(false);
+  expect(await run({ machine: "pokemon_50" }), "Pack outside the page").toMatchObject({
+    ok: false,
+    reason: "token-required",
+  });
   expect((await run({ player: server.address })).ok).toBe(false);
   expect((await run({ borrow: true })).ok).toBe(false);
   split = false;
@@ -515,6 +533,12 @@ it("quotes and signs only for a current token, selected Pack and funded wallet",
   if (!result.ok || !("transaction" in result)) throw Error("expected a signed opening");
   expect((await signedOpen(result.transaction)).serverSigned).toBe(true);
   expect(records[0]?.context).toEqual(context);
+  revision++;
+  expect((await run()).ok, "old design").toBe(false);
+  revision--;
+  vi.stubEnv("PACK_SPLIT_PAGES", "");
+  expect((await run()).ok, "removed mint").toBe(false);
+  expect(records).toHaveLength(1);
   const { data } = await signedOpen(result.transaction);
   const chain = { ...data, opener: PLAYER };
   const [record] = records;

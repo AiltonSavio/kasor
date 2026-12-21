@@ -37,6 +37,10 @@ three are set, and shows the pack page's Split switch only then:
   `SERVER_KEY_FILE=<server key> PACK_SPLIT_LOOKUP_TABLE=<table> CONFIRM=send pnpm exec tsx scripts/extend-split-table-devnet.ts`.
   A compressed Card is read with the DAS API (`getAsset`, `getAssetProof`), so the server's RPC must answer them.
 
+On devnet, `PACK_SPLIT_PAGES` optionally lists token mints separated by commas. Only a listed page whose
+owner enabled Split can offer new Splits while the runner is active. Unset or empty disables every page.
+Removing a mint leaves existing invitations valid. Borrow and Rip again stay off on public pages.
+
 A split asks "How rare is it?" on every pack, and each pack type its own questions: Pokémon single or dual type,
 region and type family; One Piece Straw Hat or not; Riftbound the champion's role; sports the era (ADR 0013, the table
 `STOCK_QUESTIONS` in `src/server/packSplit/questions.ts`). They are priced from each pack's stated odds and its stock in `src/server/packSplit/pack-stock.json`, which counts
@@ -48,6 +52,10 @@ the split records (`.stock.json`) and logs it as `pack-stock-reread`; it alerts 
 listing cannot be read or disagrees with what the pack states. `GET /api/split/prices?machine=` answers with the
 reading in use (`stock`), so a split's prices can be checked. `pnpm exec tsx scripts/read-pack-stock.ts devnet`
 refreshes the recorded readings (about ten minutes). `GET /api/split/mine?player=` lists the splits a Player holds an Answer in, for the rows on Your Cards.
+
+For a local devnet run, set `BASE_URL` and run `pnpm exec tsx scripts/publish-split-page-devnet.ts` with `OWNER_KEY_FILE`, `MINT` and `PACKS`.
+Then run `pnpm pack-split-devnet` with `TOKEN`, `MACHINE`, `QUESTION=types`, `ANA_KEY_FILE`, `BEN_KEY_FILE`, the server’s `PACK_SPLIT_RECORDS_FILE` and devnet `RPC`.
+Set `DISABLED_TOKEN` to check a second mint’s refusal. The local server runs the lane.
 
 On mainnet both the route and the runner stay off. One runner per server key on a machine (a lock in
 `~/.local/state/kasor`). Checks on devnet with two funded throwaway keys:

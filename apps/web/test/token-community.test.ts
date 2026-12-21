@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { chain } from "./helpers/chainOwnership";
 import { address, ana, ben, draft, fixture } from "./helpers/tokenCreator";
 
@@ -808,4 +808,46 @@ it("reads the recorded owner for an address checkout, including an unpublished p
   await act({ action: "publish", draft });
   expect(owner()).toBe(address(ben));
   expect(service.recordedOwner(undefined, address(ben), address(ana))).toBeNull();
+});
+
+it("publishes only the selected Split action while the runner is active and the mint is listed", async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+  const { act, service } = fixture(true);
+  const actions = { split: true, borrow: true, ripAgain: true };
+  const { id } = await (await act({ action: "publish", draft: { ...draft, actions } })).json();
+  const check = async (split: boolean) => {
+    for (const query of [`mint=${draft.mint}`, `id=${id}`]) {
+      const response = await service.handle(new Request(`data:,?${query}`));
+      expect((await response.json()).draft.actions).toEqual({ split, borrow: false, ripAgain: false });
+    }
+    const list = await service.handle(new Request(`data:,?publishedBy=${address(ben)}`));
+    expect((await list.json()).pages[0].published.draft.actions).toEqual({
+      split,
+      borrow: false,
+      ripAgain: false,
+    });
+  };
+  vi.stubEnv("PACK_SPLIT_PAGES", draft.mint);
+  await check(false);
+  vi.stubGlobal(Symbol.for("kasor.packSplitRunner"), { timers: [] });
+  await check(false);
+  vi.stubGlobal(Symbol.for("kasor.packSplitRunner"), { timers: [1] });
+  for (const list of [undefined, "", address(ben)]) {
+    vi.stubEnv("PACK_SPLIT_PAGES", list);
+    await check(false);
+  }
+  vi.stubEnv("PACK_SPLIT_PAGES", `${address(ben)}, ${draft.mint} `);
+  await check(true);
+  await act({
+    action: "publish",
+    id,
+    revision: 1,
+    draft: { ...draft, actions: { ...actions, split: false } },
+  });
+  await check(false);
 });

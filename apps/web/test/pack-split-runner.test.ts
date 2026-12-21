@@ -3,19 +3,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
+import longPacks from "../../../programs/kasor_rooms/tests/fixtures/pack-messages.json";
 import { buyTriesFile } from "../src/server/packSplit/records";
 import { createSplitRunner, type SplitRunnerDeps, type SplitView } from "../src/server/packSplit/runner";
+import { splitScore } from "../src/server/packSplit/score";
 import { splitOutcomes } from "../src/server/packSplit/summaries";
 import type { CcAnswer } from "../src/server/purchases/service";
 import compressedDelivery from "./fixtures/cnft-delivery-devnet.json";
 import delivery from "./fixtures/pack-split-delivery.json";
 import fixture from "./fixtures/pack-split-pulls.json";
+import shortPacks from "./fixtures/pack-tx-e1.json";
 
 const USDC = 1_000_000n;
 const NOW = 1_800_000_000;
 const ANA = "Ana1111111111111111111111111111111111111111";
 const BEN = "Ben1111111111111111111111111111111111111111";
-/** The memo as Collector Crypt's answers name it; the chain writes it with ":open" after it. */
+const short = shortPacks.packs[0];
 const ANSWER_MEMO = delivery.memo;
 const MEMO = `${ANSWER_MEMO}:open`;
 const CARD = address(delivery.card);
@@ -76,7 +79,7 @@ function harness(splits: SplitView[], cc: Partial<SplitRunnerDeps["cc"]> = {}) {
     now: () => NOW * 1000,
     alert: (event) => alerts.push(event),
     cc: {
-      generatePack: async () => ({ status: 200, body: { transaction: "Q0NUeA==", memo: ANSWER_MEMO } }),
+      generatePack: async () => ({ status: 200, body: { transaction: short.transaction, memo: short.memo } }),
       openPack: async () => ({ status: 200, body: { code: "WAITING_FOR_WEBHOOK" } }),
       quote: async () => ({ status: 500, body: {} }),
       population: async () => ({ status: 500, body: {} }),
@@ -105,12 +108,46 @@ describe("buying the pack", () => {
     const { runner, actions } = harness([s], {
       generatePack: async (player, packType) => {
         asked.push([player, packType]);
-        return { status: 200, body: { transaction: "Q0NUeA==", memo: ANSWER_MEMO } };
+        return { status: 200, body: { transaction: short.transaction, memo: short.memo } };
       },
     });
     await runner.tick();
     expect(asked).toEqual([[s.address, "pokemon_50"]]);
-    expect(actions).toEqual([["buy", s, { transaction: "Q0NUeA==", memo: MEMO }]]);
+    expect(actions).toEqual([["buy", s, { transaction: short.transaction, memo: `${short.memo}:open` }]]);
+  });
+
+  it("pays the full signed terms and opens and proves delivery by the stored order id", async () => {
+    const { transaction, memo, payMemo } = longPacks.packs[0];
+    const s = split({});
+    const asked: string[] = [];
+    const tx = JSON.parse(JSON.stringify(delivery.transaction).replaceAll(ANSWER_MEMO, memo));
+    const { runner, actions, deps } = harness([s], {
+      generatePack: async () => ({ status: 200, body: { transaction, memo } }),
+      openPack: async (id) => {
+        asked.push(id);
+        return opened("Pikachu V-Union");
+      },
+    });
+    deps.chain.deliveryTransaction = async () => tx;
+    await runner.tick();
+    expect(actions).toEqual([["buy", s, { transaction, memo: payMemo }]]);
+    s.state = "Paid";
+    s.memo = payMemo.slice(0, 44);
+    await runner.tick();
+    expect(asked).toEqual([memo]);
+    expect(actions[1]?.[0]).toBe("confirm");
+  });
+
+  it("refuses a generated order id different from the signed memo", async () => {
+    const { runner, actions, alerts } = harness([split({})], {
+      generatePack: async () => ({
+        status: 200,
+        body: { transaction: longPacks.packs[0].transaction, memo: short.memo },
+      }),
+    });
+    await runner.tick();
+    expect(actions).toEqual([]);
+    expect(alerts).toEqual(["split-pack-refused"]);
   });
 
   it("does not pay when Collector Crypt refuses the pack, and says so", async () => {
@@ -131,7 +168,7 @@ describe("not asking Collector Crypt for pack after pack", () => {
     const { runner, deps, alerts } = harness([s], {
       generatePack: async () => {
         asked++;
-        return { status: 200, body: { transaction: "Q0NUeA==", memo: ANSWER_MEMO } };
+        return { status: 200, body: { transaction: short.transaction, memo: short.memo } };
       },
     });
     deps.now = () => clock;
@@ -244,6 +281,7 @@ describe("confirming the Card", () => {
         return "confirmed";
       };
       await createSplitRunner(deps).tick();
+      expect(outcomes.byAddress(s.address)?.score).toEqual({ unscored: "no-page-context" });
       expect(outcomes.byAddress(s.address)?.outcome).toMatchObject({ card: CARD, answer: 1, rarity: "Rare" });
     } finally {
       rmSync(dir, { recursive: true });
@@ -803,4 +841,56 @@ it("refunds an existing token Split when its creator resets before the fill dead
   deps.now = () => (NOW + 31) * 1000;
   await runner.tick();
   expect(actions).toEqual([["refund", active, 0]]);
+});
+
+describe("a confirmed Split's contribution", () => {
+  const context = {
+    network: "devnet",
+    page: "a".repeat(32),
+    mint: delivery.feePayer,
+    revision: 3,
+    source: "page",
+  } as const;
+  const view = split({
+    context,
+    state: "Paid",
+    question: "beat-the-pack",
+    memo: MEMO,
+    bounds: [0n, 50n * USDC],
+  });
+  const quote = {
+    price: "42500000",
+    expiresAt: NOW + 600,
+    quoteId: "9",
+    destinationOwner: BEN,
+    memo: "q",
+    ed25519Instruction: { programId: "verify", data: "AA==" },
+  };
+  const confirmed = { answer: 1, card: HELD, deliverySignature: DELIVERY, quote };
+  it("credits just the holder of the true Answer, once in exact cents", () => {
+    expect(splitScore(view, confirmed)).toEqual({
+      scored: {
+        mint: context.mint,
+        split: view.address,
+        winner: BEN,
+        card: CARD,
+        insuredValueCents: 5000,
+        memo: MEMO,
+        delivery: DELIVERY,
+      },
+    });
+  });
+  it("leaves missing, fractional and unattested values unscored", () => {
+    const missing = { unscored: "value-unverified" };
+    expect(splitScore(view, { answer: 1, card: HELD, deliverySignature: DELIVERY })).toEqual(missing);
+    expect(splitScore(view, { ...confirmed, quote: { ...quote, price: "42500001" } })).toEqual(missing);
+    expect(splitScore({ ...view, question: "rarity" }, confirmed)).toEqual(missing);
+  });
+  it("requires a completed handover to a known winner and excludes reimbursements", () => {
+    expect(splitScore(view, undefined)).toEqual({ unscored: "not-delivered" });
+    expect(splitScore({ ...view, state: "Reimbursed" }, confirmed)).toEqual({ unscored: "reimbursed" });
+    expect(splitScore(view, { ...confirmed, answer: 0 })).toEqual({ unscored: "winner-unverified" });
+    expect(splitScore({ ...view, answers: [] }, confirmed)).toEqual({ unscored: "winner-unverified" });
+    expect(splitScore({ ...view, memo: undefined }, confirmed)).toEqual({ unscored: "not-delivered" });
+  });
 });

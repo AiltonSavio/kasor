@@ -1,9 +1,10 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { studioDesign } from "@/app/dev/creator-fixtures";
 import { gamesFor, gamesLine, modePolicy, roomPair } from "@/lib/games/availability";
 import { tabOf } from "@/lib/navigation";
 import type { Pack } from "@/lib/packs";
 import { gamesPath, parseRoute } from "@/lib/routes";
+import { publicActions } from "@/server/packSplit/pages";
 import home from "./fixtures/home/packs.json";
 
 const catalog = home.packs as Pack[];
@@ -186,4 +187,30 @@ it("rejects a pair that cannot be paid for by two identical entries", () => {
   expect(room).toMatchObject({ state: "unsupported", reason: "This pair cannot be split evenly." });
   expect(room.entry).toBeUndefined();
   expect(room.href).toBeUndefined();
+});
+
+it("offers the cheapest new Answer only while the published mint has a running Split lane", ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+  const offer = () =>
+    gamesFor({
+      ...input,
+      page: { ...page, draft: { ...page.draft, actions: publicActions("devnet", page.draft) } },
+      questions: [
+        {
+          ...questions[0],
+          answers: [questions[0].answers[0], { label: "Other", price: "2830000", odds: 0.5 }],
+        },
+      ],
+    })[1];
+  vi.stubEnv("PACK_SPLIT_PAGES", page.draft.mint);
+  expect(offer().href).toBeUndefined();
+  vi.stubGlobal(Symbol.for("kasor.packSplitRunner"), { timers: [1] });
+  expect(offer()).toMatchObject({ state: "available", entry: 2830000n });
+  vi.stubEnv("PACK_SPLIT_PAGES", undefined);
+  expect(offer().href).toBeUndefined();
 });

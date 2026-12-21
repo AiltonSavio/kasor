@@ -92,3 +92,50 @@ it("a shared token seat taken during review is never sent to the wallet", async 
   ).rejects.toThrow("seat changed");
   expect(signTransaction).not.toHaveBeenCalled();
 });
+
+vi.mock("../src/lib/chain", () => ({
+  usdcBalance: async () => 2830000n,
+  rpc: {
+    getLatestBlockhash: () => ({
+      send: async () => ({
+        value: { blockhash: "11111111111111111111111111111111", lastValidBlockHeight: 100n },
+      }),
+    }),
+  },
+  sendAndConfirm: async () => "joined",
+}));
+
+it("joins an invitation at its locked price without asking to open or checking today's page", async () => {
+  const { gradeSplit, BEN } = await import("./fixtures/pack-split");
+  const { joinSplitWithWallet } = await import("../src/lib/packSplit/client");
+  const { address, getTransactionDecoder, getCompiledTransactionMessageDecoder } = await import(
+    "@solana/kit"
+  );
+  const { getJoinSplitInstructionDataDecoder } = await import("@kasor/sdk");
+  const context = {
+    network: "devnet",
+    mint: BEN,
+    page: "a".repeat(32),
+    revision: 1,
+    source: "page",
+  } as const;
+  const split = gradeSplit({ address: BEN, context, joinDeadline: Math.floor(Date.now() / 1000) + 300 });
+  const reads: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    reads.push(url);
+    return Response.json({ split });
+  });
+  const player = {
+    name: "Demo",
+    address: address("11111111111111111111111111111111"),
+    signTransaction: vi.fn(async (bytes: Uint8Array) => bytes),
+  };
+  await expect(joinSplitWithWallet(player, split, 2, { client: newDataClient() })).resolves.toBe("joined");
+  expect(reads).toEqual([`/api/split/${split.address}`]);
+  const tx = getTransactionDecoder().decode(player.signTransaction.mock.calls[0][0]);
+  const message = getCompiledTransactionMessageDecoder().decode(tx.messageBytes);
+  if (message.version !== 0) throw Error("Expected a v0 seat transaction");
+  expect(
+    getJoinSplitInstructionDataDecoder().decode(message.instructions[0].data ?? new Uint8Array()),
+  ).toMatchObject({ price: 2830000n, answer: 2 });
+});
