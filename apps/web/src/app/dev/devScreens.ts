@@ -1,6 +1,5 @@
 import type { Network } from "@/lib/config";
 import {
-  BOARD,
   CARDS,
   CHECK_WALLET,
   CHECKOUT,
@@ -8,6 +7,7 @@ import {
   cardPath,
   DEVELOPERS_CHECKOUT,
   gamesPath,
+  LEADERBOARD,
   mintPath,
   splitPackPath,
   splitPath,
@@ -23,7 +23,7 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (group === "checkout") return CHECKOUT;
   if (group === "developers") return DEVELOPERS_CHECKOUT;
   if (group === "creator-entry") return "/token-pack/preview";
-  if (group === "board") return BOARD;
+  if (group === "board") return LEADERBOARD;
   if (group === "games")
     return ["automatic", "default", "compare", "gallery", "showcase"].includes(name)
       ? TOKEN_PAGE
