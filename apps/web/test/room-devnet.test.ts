@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildSignedTransaction, KASOR_ROOMS_PROGRAM_ADDRESS } from "@kasor/sdk";
@@ -72,4 +72,17 @@ it("signs the SOL transfer and exact whole-USDC faucet top-up together", async (
   });
   expect(Object.keys(signed.signatures)).toEqual([funder.address]);
   expect(await fundingInstructions(funder, to, 375000000n, 375000000n, 10000000n)).toEqual([]);
+});
+it("locks a sending run before reading or changing the run record", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pilot-"));
+  try {
+    writeFileSync(join(dir, ".room.lock"), String(process.ppid));
+    writeFileSync(join(dir, "run.json"), "not readable");
+    const rpc = vi.fn().mockResolvedValueOnce("EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG");
+    await expect(main({ CONFIRM: "send", WORK_DIR: dir }, rpc)).rejects.toMatchObject({
+      name: "RoomStoreLocked",
+    });
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 });

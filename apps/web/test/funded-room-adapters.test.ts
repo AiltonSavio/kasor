@@ -1,5 +1,6 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import fs, { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as sdk from "@kasor/sdk";
@@ -76,7 +77,7 @@ it("serializes workers and preserves both Slot writes through a failed callback 
     expect(events).toEqual(["start", "end", "next"]);
     expect(await roomStore(dir).read(room, 0)).toEqual(record);
     expect(await store.read(room, 1)).toEqual({ opened: true });
-    expect(readdirSync(dir)).toEqual([`${room}.json`]);
+    expect(readdirSync(dir).sort()).toEqual([".room.lock", `${room}.json`]);
   } finally {
     rmSync(dir, { recursive: true });
   }
@@ -101,18 +102,6 @@ it("reads both Slot balances and vault in one finalized call", async () => {
     { commitment: "finalized", encoding: "base64" },
   ]);
 });
-it("reads the delivery signature as finalized parsed JSON", async () => {
-  const { chain, at, rpc } = await setup();
-  rpc.mockResolvedValueOnce({ slot: 1 });
-  expect(await chain.delivery(at.firstSlot, "memo", { card: key(3), signature: "sig" })).toEqual({
-    card: key(3),
-    transaction: { slot: 1 },
-  });
-  expect(rpc).toHaveBeenCalledWith("getTransaction", [
-    "sig",
-    { encoding: "jsonParsed", commitment: "finalized", maxSupportedTransactionVersion: 0 },
-  ]);
-});
 it("locates Core and compressed Cards", async () => {
   const { chain, rpc } = await setup();
   rpc.mockResolvedValueOnce({
@@ -121,6 +110,7 @@ it("locates Core and compressed Cards", async () => {
   expect(await chain.location(key(1))).toEqual({ owner: key(3), standard: "core" });
   rpc.mockResolvedValueOnce({ value: null }).mockResolvedValueOnce({
     id: key(1),
+    burnt: false,
     interface: "MplBubblegumV2",
     compression: { compressed: true },
     ownership: { owner: key(2) },
@@ -159,8 +149,12 @@ it("signs open with both server and Player and maps finalized Anchor errors", as
       meta: {
         err: {},
         logMessages: [
+          `Program ${sdk.KASOR_ROOMS_PROGRAM_ADDRESS} invoke [1]`,
+          `Program ${sdk.MPL_CORE_PROGRAM_ADDRESS} invoke [2]`,
           "Program log: AnchorError occurred. Error Code: TokenFailure. Error Number: 1.",
+          `Program ${sdk.MPL_CORE_PROGRAM_ADDRESS} failed: custom program error: 0x1`,
           "Program log: AnchorError occurred. Error Code: RecipientAccountUnusable. Error Number: 2.",
+          `Program ${sdk.KASOR_ROOMS_PROGRAM_ADDRESS} failed: custom program error: 0x2`,
         ],
       },
     });
@@ -190,7 +184,9 @@ it("maps preflight errors by Anchor name", async () => {
               message: "failed",
               data: {
                 logs: [
+                  `Program ${sdk.KASOR_ROOMS_PROGRAM_ADDRESS} invoke [1]`,
                   "Program log: AnchorError occurred. Error Code: RecipientAccountUnusable. Error Number: 1.",
+                  `Program ${sdk.KASOR_ROOMS_PROGRAM_ADDRESS} failed: custom program error: 0x1`,
                 ],
               },
             },
@@ -230,7 +226,7 @@ it("shares the room queue across store instances and replaces the file by rename
     rmSync(dir, { recursive: true });
   }
 });
-it("recovers a lost opening receipt only from a proven finalized delivery", async () => {
+async function deliveryFixture() {
   const { chain, server, rpc, at } = await setup();
   const pack = Buffer.alloc(40);
   pack.write("a");
@@ -257,6 +253,7 @@ it("recovers a lost opening receipt only from a proven finalized delivery", asyn
     slot: 3,
     meta: { err: null },
     transaction: {
+      signatures: ["sig"],
       message: {
         accountKeys: [{ pubkey: key(6), signer: true }],
         instructions: [
@@ -272,8 +269,137 @@ it("recovers a lost opening receipt only from a proven finalized delivery", asyn
     },
   };
   const history = [{ memo: "[76] cc-1:send:r", signature: "sig", err: null }];
+  return { chain, at, rpc, tx, history };
+}
+it("recovers a lost opening receipt only from a proven finalized delivery", async () => {
+  const { chain, at, rpc, tx, history } = await deliveryFixture();
   rpc.mockResolvedValueOnce(history).mockResolvedValueOnce(tx);
   expect(await chain.delivery(at.firstSlot, "cc-1")).toEqual({ card: key(3), transaction: tx });
   rpc.mockResolvedValueOnce(history).mockResolvedValueOnce(tx);
   expect(await chain.delivery(at.secondSlot, "cc-1")).toBeUndefined();
+});
+
+it("reads the delivery signature as finalized parsed JSON", async () => {
+  const { chain, at, rpc, tx } = await deliveryFixture();
+  rpc.mockResolvedValueOnce(tx);
+  expect(await chain.delivery(at.firstSlot, "cc-1", { card: key(3), signature: "sig" })).toEqual({
+    card: key(3),
+    transaction: tx,
+  });
+  expect(rpc).toHaveBeenLastCalledWith("getTransaction", [
+    "sig",
+    { encoding: "jsonParsed", commitment: "finalized", maxSupportedTransactionVersion: 0 },
+  ]);
+});
+it.each(["missing", "wrong Card", "failed", "invalid signature", "mismatched signature"])(
+  "falls back to proven history for a %s receipt",
+  async (kind) => {
+    const { chain, at, rpc, tx, history } = await deliveryFixture();
+    if (kind === "invalid signature") rpc.mockRejectedValueOnce(Error("Invalid param"));
+    else
+      rpc.mockResolvedValueOnce(
+        kind === "missing" ? null : kind === "failed" ? { ...tx, meta: { err: {} } } : tx,
+      );
+    rpc.mockResolvedValueOnce(history).mockResolvedValueOnce(tx);
+    expect(
+      await chain.delivery(at.firstSlot, "cc-1", {
+        card: key(kind === "wrong Card" ? 4 : 3),
+        signature: kind === "wrong Card" ? "sig" : "stale",
+      }),
+    ).toEqual({ card: key(3), transaction: tx });
+    expect(rpc).toHaveBeenCalledWith("getSignaturesForAddress", expect.anything());
+  },
+);
+it.each([true, undefined])("rejects compressed locations without a live leaf (burnt=%s)", async (burnt) => {
+  const { chain, rpc } = await setup();
+  rpc.mockResolvedValueOnce({ value: null }).mockResolvedValueOnce({
+    id: key(1),
+    burnt,
+    interface: "MplBubblegumV2",
+    compression: { compressed: true },
+    ownership: { owner: key(2) },
+  });
+  expect(await chain.location(key(1))).toBeUndefined();
+});
+it.each([200, 202, 503])("only a successful waiting response allows another step (%i)", async (status) => {
+  const fetchFn = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ code: "WAITING_FOR_WEBHOOK" }, { status }))
+    .mockRejectedValue(Error("unexpected retry"));
+  const vault = roomVault(fetchFn);
+  await expect(vault.openPack(order.memo)).rejects.toMatchObject({
+    name: status < 300 ? "PackPaymentNotSeen" : "Error",
+  });
+  expect(fetchFn).toHaveBeenCalledTimes(1);
+});
+it.each([false, true])("does not map an Anchor error outside the rooms frame (nested=%s)", async (nested) => {
+  const logs = [
+    ...(nested ? [`Program ${sdk.KASOR_ROOMS_PROGRAM_ADDRESS} invoke [1]`] : []),
+    `Program ${sdk.MPL_CORE_PROGRAM_ADDRESS} invoke [${nested ? 2 : 1}]`,
+    "Program log: AnchorError occurred. Error Code: RecipientAccountUnusable. Error Number: 6000.",
+    `Program ${sdk.MPL_CORE_PROGRAM_ADDRESS} failed: custom program error: 0x1770`,
+    ...(nested ? [`Program ${sdk.KASOR_ROOMS_PROGRAM_ADDRESS} failed: custom program error: 0x1770`] : []),
+  ];
+  const rpc = roomRpc("http://localhost", async () =>
+    Response.json({ error: { message: "failure", data: { logs } } }),
+  );
+  await expect(rpc("sendTransaction", [])).rejects.toMatchObject({ name: "RoomTransactionFailed" });
+});
+it("locks out a second process, reclaims a dead PID and releases on exit", () => {
+  const dir = mkdtempSync(join(tmpdir(), "lock-"));
+  try {
+    const file = join(dir, ".room.lock");
+    const run = () =>
+      spawnSync(
+        process.execPath,
+        [
+          "--import",
+          "tsx",
+          "--input-type=module",
+          "-e",
+          `
+ import {roomStore} from "./src/server/rooms/store.ts";
+ import {readFileSync} from "node:fs";
+ try{
+ roomStore(${JSON.stringify(dir)});
+ process.exitCode=Number(readFileSync(${JSON.stringify(file)},"utf8"))===process.pid?10:11;
+ }catch(e){if(e.name!=="RoomStoreLocked")throw e;process.exitCode=12}`,
+        ],
+        { encoding: "utf8", timeout: 10000 },
+      );
+    const dead = spawnSync(process.execPath, ["-e", ""]).pid;
+    writeFileSync(file, String(dead));
+    const child = run();
+    expect(child.status, child.stderr).toBe(10);
+    expect(readdirSync(dir)).toEqual([]);
+    roomStore(dir);
+    const blocked = run();
+    expect(blocked.status, blocked.stderr).toBe(12);
+    expect(Number(readFileSync(file, "utf8"))).toBe(process.pid);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+it("syncs the temp file before rename and the directory afterwards", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sync-"));
+  const store = roomStore(dir);
+  const calls: string[] = [];
+  const sync = fs.fsyncSync;
+  const spy = vi.spyOn(fs, "fsyncSync").mockImplementation((fd) => {
+    calls.push(
+      statSync(join(dir, ".")).ino === fs.fstatSync(fd).ino
+        ? "directory"
+        : fs.existsSync(join(dir, `${key(1)}.json`))
+          ? "renamed"
+          : "temp",
+    );
+    sync(fd);
+  });
+  try {
+    await store.save(key(1), 0, { opened: true });
+    expect(calls).toEqual(["temp", "directory"]);
+  } finally {
+    spy.mockRestore();
+    rmSync(dir, { recursive: true });
+  }
 });

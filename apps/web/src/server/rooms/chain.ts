@@ -25,7 +25,26 @@ const config = { ...finalized, encoding: "base64" };
 const parsed = { ...finalized, encoding: "jsonParsed", maxSupportedTransactionVersion: 0 };
 const bytes = (acc: Account) => Buffer.from(acc.data[0], "base64");
 function failure(message: string, logs: string[] = []) {
-  const name = [...logs.join("\n").matchAll(/Error Code: (\w+)\./g)].at(-1)?.[1];
+  const stack: string[] = [];
+  let name: string | undefined;
+  for (const line of logs) {
+    const invoke = /^Program (\S+) invoke \[(\d+)\]$/.exec(line);
+    if (invoke) {
+      if (Number(invoke[2]) !== stack.length + 1) return new Error(message);
+      stack.push(invoke[1]);
+      continue;
+    }
+    const end = /^Program (\S+) (success|failed:)/.exec(line);
+    if (end) {
+      if (stack.pop() !== end[1]) break;
+      if (end[1] === sdk.KASOR_ROOMS_PROGRAM_ADDRESS && end[2] === "success") name = undefined;
+      continue;
+    }
+    if (stack.at(-1) === sdk.KASOR_ROOMS_PROGRAM_ADDRESS) {
+      const anchor = /^Program log: AnchorError .*?Error Code: (\w+)\./.exec(line);
+      if (anchor) name = anchor[1];
+    }
+  }
   return Object.assign(new Error(`${message} ${logs.slice(-6).join(" ")}`), {
     name: name ?? "RoomTransactionFailed",
   });
@@ -194,7 +213,7 @@ export async function roomChain(options: Options): Promise<Chain> {
     const a = await account(card);
     if (!a || sdk.holdsNoAccount({ owner: a.owner, data: bytes(a) })) {
       const asset = (await rpc("getAsset", { id: card })) as { ownership?: { owner?: string } };
-      if (sdk.isCompressedCard(card, asset) && asset.ownership?.owner)
+      if (sdk.isLiveCompressedCard(card, asset) && asset.ownership?.owner)
         return { standard: "compressed" as const, owner: address(asset.ownership.owner) };
       return;
     }
@@ -217,13 +236,19 @@ export async function roomChain(options: Options): Promise<Chain> {
   }
   async function delivery(slot: Address, memo: string, receipt?: Receipt) {
     if (slot !== firstSlot && slot !== secondSlot) throw Error("Wrong Slot");
+    const verified = (card: string, signature: string, transaction: unknown) => {
+      const parsedTx = transaction as { transaction?: { signatures?: string[] } };
+      return (
+        parsedTx.transaction?.signatures?.[0] === signature &&
+        checkDelivery(transaction, { memo, card, wallet: slot, feePayer: state(room).parties.vaultSigner }).ok
+      );
+    };
     if (receipt) {
-      const transaction = await rpc("getTransaction", [receipt.signature, parsed]);
-      if (transaction) {
+      const transaction = await rpc("getTransaction", [receipt.signature, parsed]).catch(() => null);
+      if (transaction && verified(receipt.card, receipt.signature, transaction)) {
         options.onDelivery?.(receipt);
         return { card: receipt.card, transaction };
       }
-      return;
     }
     // The Vault reply may have been lost. Recover only a finalized transfer with this Pack's send memo.
     const history = (await rpc("getSignaturesForAddress", [
@@ -247,15 +272,7 @@ export async function roomChain(options: Options): Promise<Chain> {
           : ix.programId === sdk.MPL_CORE_PROGRAM_ADDRESS
             ? ix.accounts[0]
             : transaction.meta?.postTokenBalances?.find((b) => b.owner === slot)?.mint;
-      if (
-        id &&
-        checkDelivery(transaction, {
-          memo,
-          card: id,
-          wallet: slot,
-          feePayer: state(room).parties.vaultSigner,
-        }).ok
-      ) {
+      if (id && verified(id, row.signature, transaction)) {
         const card = address(id);
         options.onDelivery?.({ card, signature: row.signature });
         return { card, transaction };

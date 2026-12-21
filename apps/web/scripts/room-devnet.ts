@@ -114,6 +114,7 @@ export async function main(
   if (mode !== "deliver" && mode !== "compensate-one") throw Error("Invalid MODE");
   const send = env.CONFIRM === "send";
   const directory = resolve(env.WORK_DIR ?? join(homedir(), ".local/state/kasor-rooms", mode));
+  const store = send ? roomStore(directory) : undefined;
   const file = join(directory, "run.json");
   const record = resolve(env.RECORD ?? join(directory, "record.json"));
   const previous: Run | undefined = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
@@ -143,7 +144,6 @@ export async function main(
   const server = send ? await load(serverFile) : createNoopSigner(parties.server);
   if (server.address !== parties.server) throw Error("Wrong pool server");
   if (send) {
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
     mkdirSync(dirname(record), { recursive: true });
     if (
       [
@@ -234,7 +234,7 @@ export async function main(
   });
   let snapshot = await chain.read(at.room);
   let initial = await funds();
-  if (!send) return;
+  if (!store) return;
   if (!snapshot.room) {
     const funder = await load(funderFile);
     if (run.pending) {
@@ -269,7 +269,6 @@ export async function main(
     const funded = await funds();
     if (funded.balances.some((amount) => amount < entry)) throw Error("Player funding not finalized");
   }
-  const store = roomStore(directory);
   const vault = roomVault();
   const open = vault.openPack;
   vault.openPack = async (memo) => {

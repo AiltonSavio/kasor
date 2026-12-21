@@ -758,3 +758,32 @@ it("allows only the explicitly enabled runner to create a room and skip opening 
   expect(count(w, "openPack1")).toBe(0);
   await expect(create(w)).rejects.toMatchObject({ name: "FundedRoomsClosed" });
 });
+it("retries a waiting Pack on the next step after restart without reopening the sibling", async () => {
+  const w = await start(3);
+  w.assign();
+  const open = w.deps.vault.openPack;
+  let waiting = true;
+  w.deps.vault.openPack = async (memo) => {
+    if (waiting && memo === "cc-0") throw Object.assign(Error(), { name: "PackPaymentNotSeen" });
+    await open(memo);
+  };
+  await step(w);
+  expect((await w.deps.store.read(await findRoomAddress(offer.roomId), 0)).opening).toBe(false);
+  expect(count(w, "openPack1")).toBe(1);
+  w.state.uncertain = true;
+  waiting = false;
+  await step(w);
+  expect(count(w, "openPack0")).toBe(1);
+  expect(count(w, "openPack1")).toBe(1);
+});
+it("keeps an opening uncertain on a timeout", async () => {
+  const w = await start(3);
+  w.assign();
+  w.arrive(1);
+  const open = vi.fn().mockRejectedValue(Object.assign(Error(), { name: "TimeoutError" }));
+  w.deps.vault.openPack = open;
+  await expect(step(w)).rejects.toMatchObject({ name: "TimeoutError" });
+  w.state.uncertain = true;
+  await expect(step(w)).rejects.toMatchObject({ name: "PackOpenUncertain" });
+  expect(open).toHaveBeenCalledTimes(1);
+});

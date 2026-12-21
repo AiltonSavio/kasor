@@ -154,8 +154,15 @@ export function createRoomRunner(
       }
     }
     await store.save(room, i, { ...record, opening: true });
-    const receipt = await vault.openPack(memo);
-    await store.save(room, i, { ...record, opened: true, receipt: receipt || undefined });
+    let receipt: Receipt | undefined;
+    try {
+      receipt = (await vault.openPack(memo)) || undefined;
+    } catch (error) {
+      if (!(error instanceof Error) || error.name !== "PackPaymentNotSeen") throw error;
+      await store.save(room, i, { ...record, opening: false });
+      return false;
+    }
+    await store.save(room, i, { ...record, opened: true, receipt });
     return true;
   }
   async function handover(room: Address, r: RoomView, i: Index, release: boolean) {

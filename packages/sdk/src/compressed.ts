@@ -94,8 +94,7 @@ export function readCompressedCard(
   const p = obj(proof);
   const compression = obj(a?.compression);
   const ownership = obj(a?.ownership);
-  if (a?.interface !== "MplBubblegumV2" || compression?.compressed !== true || a.burnt !== false)
-    return undefined;
+  if (!a || !compression || !liveLeaf(a)) return undefined;
   const id = str(a.id);
   const tree = str(compression.tree);
   const owner = str(ownership?.owner);
@@ -213,6 +212,20 @@ export function holdsNoAccount(account: { owner: Address; data: Uint8Array } | n
 }
 
 export const SYSTEM_PROGRAM_ADDRESS = address("11111111111111111111111111111111");
+
+function liveLeaf(asset: Json) {
+  return (
+    asset.interface === "MplBubblegumV2" &&
+    obj(asset.compression)?.compressed === true &&
+    asset.burnt === false
+  );
+}
+
+/** A live Bubblegum V2 Card, with the same burn check as the proof reader. */
+export function isLiveCompressedCard(card: Address, asset: unknown): boolean {
+  const a = obj(asset);
+  return a?.id === card && liveLeaf(a);
+}
 
 /** Whether a DAS `getAsset` answer is the Bubblegum V2 Card `card`. */
 export function isCompressedCard(card: Address, asset: unknown): boolean {

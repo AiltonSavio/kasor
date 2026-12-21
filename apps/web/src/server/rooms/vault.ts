@@ -1,4 +1,3 @@
-import { setTimeout as pause } from "node:timers/promises";
 import { address } from "@solana/kit";
 import { NETWORKS } from "@/lib/config";
 import { collectorCrypt } from "../purchases/clients";
@@ -36,17 +35,17 @@ export function roomVault(fetchFn: typeof fetch = fetch, timeout = 20000): RoomR
       return opened.has(memo) ? "opened" : "unknown";
     },
     async openPack(memo) {
-      for (let n = 0; n < 20; n++) {
-        const { status, body } = await cc.openPack(memo);
-        const result = readOpenAnswer(status, body);
-        if (result.kind === "card") {
-          opened.add(memo);
-          return { card: address(result.card.address), signature: result.card.openSignature };
-        }
-        if (result.kind !== "waiting") throw Error(`Unconfirmed openPack reply (${status})`);
-        await pause(1500);
+      const { status, body } = await cc.openPack(memo);
+      const result = readOpenAnswer(status, body);
+      if (result.kind === "card") {
+        opened.add(memo);
+        return { card: address(result.card.address), signature: result.card.openSignature };
       }
-      throw Error("Vault still waiting for payment webhook");
+      if (result.kind === "waiting" && status >= 200 && status < 300)
+        throw Object.assign(new Error("Vault is waiting for the payment webhook"), {
+          name: "PackPaymentNotSeen",
+        });
+      throw Error(`Unconfirmed openPack reply (${status})`);
     },
   };
 }
