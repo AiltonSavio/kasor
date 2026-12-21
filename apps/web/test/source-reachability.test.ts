@@ -44,8 +44,6 @@ function importsOf(file: string, code = readFileSync(file, "utf8")) {
 }
 
 const KEPT: Record<string, string> = {
-  "src/components/SplitCard.tsx":
-    "Pack Split will be embedded in the token product (decided 2026-12-15); its link gains the token context then",
   "src/lib/loanModel/fixtures.ts": "in-memory ports and clock for Loan model tests",
   "src/server/referrals/totals.ts": "operator report in scripts/referrals-report.ts",
   "src/server/operator/analytics.ts": "operator board in scripts/operator-board.ts",
