@@ -4,8 +4,15 @@ import { join } from "node:path";
 import { address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import longPacks from "../../../programs/kasor_rooms/tests/fixtures/pack-messages.json";
-import { buyTriesFile } from "../src/server/packSplit/records";
-import { createSplitRunner, type SplitRunnerDeps, type SplitView } from "../src/server/packSplit/runner";
+import { buyTriesFile, splitHandovers } from "../src/server/packSplit/records";
+import {
+  type Confirmation,
+  createSplitRunner,
+  type Decided,
+  type SplitHandover,
+  type SplitRunnerDeps,
+  type SplitView,
+} from "../src/server/packSplit/runner";
 import { splitScore } from "../src/server/packSplit/score";
 import { splitOutcomes } from "../src/server/packSplit/summaries";
 import type { CcAnswer } from "../src/server/purchases/service";
@@ -45,6 +52,7 @@ function split(over: Partial<SplitView>): SplitView {
     joinDeadline: NOW - 600,
     buyDeadline: NOW + 600,
     decideDeadline: NOW + 86_400,
+    ...(over.state === "Done" && { decided: { card: CARD, answer: 0 } }),
     ...over,
   };
 }
@@ -75,7 +83,16 @@ function harness(splits: SplitView[], cc: Partial<SplitRunnerDeps["cc"]> = {}) {
       actions.push([name, ...args]);
       return `${name}-sig`;
     };
+  const stored = new Map<string, Decided | undefined>();
+  const signed: SplitHandover[] = [];
   const deps: SplitRunnerDeps = {
+    outcomes: {
+      has: (at) => stored.has(at),
+      put: (view, decided) => {
+        if (!stored.has(view.address)) stored.set(view.address, decided);
+      },
+    },
+    handovers: { put: (h) => void signed.push(h), of: (at) => signed.filter((h) => h.split === at) },
     now: () => NOW * 1000,
     alert: (event) => alerts.push(event),
     cc: {
@@ -88,7 +105,12 @@ function harness(splits: SplitView[], cc: Partial<SplitRunnerDeps["cc"]> = {}) {
     chain: {
       splits: async () => splits,
       buy: act("buy"),
-      confirm: act("confirm"),
+      confirm: async (s, confirmation, sending) => {
+        sending({ signature: `handover-${signed.length + 1}`, lastValidBlockHeight: 100n });
+        actions.push(["confirm", s, confirmation]);
+        return "confirm-sig";
+      },
+      attempt: async () => ({ outcome: "not-landed", why: "expired" }),
       refund: act("refund"),
       reimburse: act("reimburse"),
       releaseLateCard: act("releaseLateCard"),
@@ -98,7 +120,7 @@ function harness(splits: SplitView[], cc: Partial<SplitRunnerDeps["cc"]> = {}) {
       cardAt: async () => "split" as const,
     },
   };
-  return { runner: createSplitRunner(deps), actions, alerts, deps };
+  return { runner: createSplitRunner(deps), actions, alerts, deps, stored, signed };
 }
 
 describe("buying the pack", () => {
@@ -276,11 +298,7 @@ describe("confirming the Card", () => {
       const { deps } = harness([s], {
         openPack: async () => ({ ...open, body: { ...(open.body as object), rarity: "Rare" } }),
       });
-      deps.chain.confirm = async (view, confirmation) => {
-        outcomes.put(view, confirmation);
-        return "confirmed";
-      };
-      await createSplitRunner(deps).tick();
+      await createSplitRunner({ ...deps, outcomes }).tick();
       expect(outcomes.byAddress(s.address)?.score).toEqual({ unscored: "no-page-context" });
       expect(outcomes.byAddress(s.address)?.outcome).toMatchObject({ card: CARD, answer: 1, rarity: "Rare" });
     } finally {
@@ -843,7 +861,134 @@ it("refunds an existing token Split when its creator resets before the fill dead
   expect(actions).toEqual([["refund", active, 0]]);
 });
 
-describe("a confirmed Split's contribution", () => {
+describe("a finished Split's outcome", () => {
+  const paid = () => split({ state: "Paid", memo: MEMO });
+  const wooper = { openPack: async () => opened("Paldean Wooper") };
+  const CONFIRMED: Confirmation = { answer: 1, card: HELD, deliverySignature: DELIVERY, rarity: undefined };
+  /** The handover lands, and the answer saying so never arrives. */
+  const landsUnheard = (s: SplitView, deps: SplitRunnerDeps) => {
+    const landed = new Set<string>();
+    deps.chain.confirm = async (_, __, sending) => {
+      const attempt = { signature: `handover-${landed.size + 1}`, lastValidBlockHeight: 100n };
+      sending(attempt);
+      landed.add(attempt.signature);
+      Object.assign(s, { state: "Done", decided: { card: CARD, answer: 1 } });
+      throw new Error("fetch failed");
+    };
+    deps.chain.attempt = async ({ signature }) =>
+      landed.has(signature) ? { outcome: "landed" } : { outcome: "not-landed", why: "expired" };
+  };
+
+  it("stores the outcome when the handover lands, before anything closes the split", async () => {
+    const s = paid();
+    const { runner, actions, stored, signed } = harness([s], wooper);
+    await runner.tick();
+    expect(signed).toEqual([
+      { split: s.address, signature: "handover-1", lastValidBlockHeight: 100n, confirmation: CONFIRMED },
+    ]);
+    expect(stored.get(s.address)).toEqual(CONFIRMED);
+    expect(actions.map((a) => a[0])).toEqual(["confirm"]);
+  });
+
+  it("keeps the outcome of a handover that landed with its answer lost, then closes the split", async () => {
+    const s = paid();
+    const { runner, actions, alerts, deps, stored } = harness([s], wooper);
+    landsUnheard(s, deps);
+    await runner.tick();
+    expect(stored.size).toBe(0);
+    expect(alerts).toEqual(["split-step-failed"]);
+    await runner.tick();
+    expect(stored.get(s.address)).toEqual(CONFIRMED);
+    expect(actions).toEqual([["close", s]]);
+  });
+
+  it("keeps it across a restart between the handover and the write, as one row", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "split-restart-"));
+    try {
+      const s = paid();
+      const files = () => ({
+        outcomes: splitOutcomes(join(dir, "outcomes.jsonl")),
+        handovers: splitHandovers(join(dir, "handovers.jsonl")),
+      });
+      const before = harness([s], wooper);
+      landsUnheard(s, before.deps);
+      await createSplitRunner({ ...before.deps, ...files() }).tick();
+
+      const after = harness([s], wooper);
+      after.deps.chain.attempt = before.deps.chain.attempt;
+      after.deps.chain.close = async () => {
+        throw new Error("blockhash not found");
+      };
+      const restarted = createSplitRunner({ ...after.deps, ...files() });
+      await restarted.tick();
+      await restarted.tick();
+      const kept = files().outcomes;
+      expect(kept.all()).toHaveLength(1);
+      expect(kept.byAddress(s.address)).toMatchObject({
+        state: "Closed",
+        outcome: { card: CARD, answer: 1, standard: "core" },
+        score: { unscored: "no-page-context" },
+      });
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  it("takes the handover that landed when a later one was signed and refused", async () => {
+    const s = split({ state: "Done", decided: { card: CARD, answer: 1 } });
+    const { runner, deps, stored } = harness([s]);
+    deps.handovers.put({
+      split: s.address,
+      signature: "first",
+      lastValidBlockHeight: 100n,
+      confirmation: CONFIRMED,
+    });
+    deps.handovers.put({
+      split: s.address,
+      signature: "second",
+      lastValidBlockHeight: 200n,
+      confirmation: { ...CONFIRMED, answer: 0 },
+    });
+    deps.chain.attempt = async ({ signature }) =>
+      signature === "first" ? { outcome: "landed" } : { outcome: "not-landed", why: "refused", err: {} };
+    await runner.tick();
+    expect(stored.get(s.address)).toEqual(CONFIRMED);
+  });
+
+  it("leaves a Done split open while a signed handover is still undecided", async () => {
+    const s = split({ state: "Done" });
+    const { runner, actions, alerts, deps, stored } = harness([s]);
+    deps.handovers.put({
+      split: s.address,
+      signature: "first",
+      lastValidBlockHeight: 100n,
+      confirmation: CONFIRMED,
+    });
+    deps.chain.attempt = async () => ({ outcome: "unknown", seen: false });
+    await runner.tick();
+    expect(actions).toEqual([]);
+    expect(stored.size).toBe(0);
+    expect(alerts).toEqual(["split-outcome-unsettled"]);
+  });
+
+  it("stores the chain's own Card and Answer when no handover of this server's landed", async () => {
+    const s = split({ state: "Done", decided: { card: CARD, answer: 1 } });
+    const { runner, actions, stored } = harness([s]);
+    await runner.tick();
+    expect(stored.get(s.address)).toEqual({ card: { address: CARD }, answer: 1 });
+    expect(actions).toEqual([["close", s]]);
+  });
+
+  it("stores a reimbursed split once, as reimbursed", async () => {
+    const s = split({ state: "Reimbursed", memo: MEMO, decideDeadline: NOW - 8 * 86_400 });
+    const { runner, stored } = harness([s]);
+    await runner.tick();
+    await runner.tick();
+    expect([...stored]).toEqual([[s.address, undefined]]);
+  });
+});
+
+describe("a finished Split's score", () => {
   const context = {
     network: "devnet",
     page: "a".repeat(32),
@@ -851,46 +996,23 @@ describe("a confirmed Split's contribution", () => {
     revision: 3,
     source: "page",
   } as const;
-  const view = split({
-    context,
-    state: "Paid",
-    question: "beat-the-pack",
-    memo: MEMO,
-    bounds: [0n, 50n * USDC],
-  });
-  const quote = {
-    price: "42500000",
-    expiresAt: NOW + 600,
-    quoteId: "9",
-    destinationOwner: BEN,
-    memo: "q",
-    ed25519Instruction: { programId: "verify", data: "AA==" },
-  };
-  const confirmed = { answer: 1, card: HELD, deliverySignature: DELIVERY, quote };
-  it("credits just the holder of the true Answer, once in exact cents", () => {
-    expect(splitScore(view, confirmed)).toEqual({
-      scored: {
-        mint: context.mint,
-        split: view.address,
-        winner: BEN,
-        card: CARD,
-        insuredValueCents: 5000,
-        memo: MEMO,
-        delivery: DELIVERY,
-      },
+  const view = split({ context, state: "Paid", question: "types", memo: MEMO });
+  const confirmed = { answer: 1, card: HELD, deliverySignature: DELIVERY };
+  it("scores no Split yet: a delivered one with a known winner has no Vault-verified value", () => {
+    expect(splitScore(view, confirmed)).toEqual({ unscored: "value-unverified" });
+    expect(splitScore({ ...view, state: "Done" }, { answer: 1, card: { address: CARD } })).toEqual({
+      unscored: "value-unverified",
     });
   });
-  it("leaves missing, fractional and unattested values unscored", () => {
-    const missing = { unscored: "value-unverified" };
-    expect(splitScore(view, { answer: 1, card: HELD, deliverySignature: DELIVERY })).toEqual(missing);
-    expect(splitScore(view, { ...confirmed, quote: { ...quote, price: "42500001" } })).toEqual(missing);
-    expect(splitScore({ ...view, question: "rarity" }, confirmed)).toEqual(missing);
-  });
-  it("requires a completed handover to a known winner and excludes reimbursements", () => {
+  it("names the page, the handover, the winner or the reimbursement that is missing", () => {
+    expect(splitScore({ ...view, context: undefined }, confirmed)).toEqual({ unscored: "no-page-context" });
     expect(splitScore(view, undefined)).toEqual({ unscored: "not-delivered" });
-    expect(splitScore({ ...view, state: "Reimbursed" }, confirmed)).toEqual({ unscored: "reimbursed" });
-    expect(splitScore(view, { ...confirmed, answer: 0 })).toEqual({ unscored: "winner-unverified" });
-    expect(splitScore({ ...view, answers: [] }, confirmed)).toEqual({ unscored: "winner-unverified" });
+    expect(splitScore(view, { answer: 1, card: { address: CARD } })).toEqual({ unscored: "not-delivered" });
     expect(splitScore({ ...view, memo: undefined }, confirmed)).toEqual({ unscored: "not-delivered" });
+    expect(splitScore({ ...view, state: "Reimbursed" }, confirmed)).toEqual({ unscored: "reimbursed" });
+    expect(splitScore({ ...view, answers: [] }, confirmed)).toEqual({ unscored: "winner-unverified" });
+    expect(
+      splitScore({ ...view, answers: view.answers.map((a) => ({ ...a, refunded: true })) }, confirmed),
+    ).toEqual({ unscored: "winner-unverified" });
   });
 });

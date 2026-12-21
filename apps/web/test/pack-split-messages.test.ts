@@ -15,6 +15,7 @@ import {
   getPackSplitSize,
   getSplitHandoverTableAddresses,
   KASOR_PROGRAM_ADDRESS,
+  SplitState,
 } from "@kasor/sdk";
 import {
   type Address,
@@ -23,6 +24,7 @@ import {
   createKeyPairSignerFromPrivateKeyBytes,
   getAddressDecoder,
   getAddressEncoder,
+  getSignatureFromTransaction,
   getTransactionDecoder,
   type ReadonlyUint8Array,
 } from "@solana/kit";
@@ -222,6 +224,8 @@ async function runner(shared: Address[] = []) {
   return {
     chain,
     view,
+    state,
+    split,
     messages,
     compressed,
     accounts,
@@ -242,7 +246,7 @@ it("keeps each compiled runner message", async () => {
       ruleSet: standard === "pnft" ? FOUNDATION_RULE_SET_ADDRESS : null,
     };
     label(`confirm ${standard}`);
-    await chain.confirm(view, { card, answer: 1, deliverySignature: "1".repeat(64) });
+    await chain.confirm(view, { card, answer: 1, deliverySignature: "1".repeat(64) }, () => {});
     label(`release ${standard}`);
     await chain.releaseLateCard(view, card);
   }
@@ -259,11 +263,15 @@ it("refuses a missing handover table and propagates an RPC failure before sendin
   const { chain, view, accounts, messages, rpc } = await runner();
   accounts.delete(lookupTable);
   const confirm = () =>
-    chain.confirm(view, {
-      card: { standard: "legacy", address: key(8), ruleSet: null },
-      answer: 1,
-      deliverySignature: "1".repeat(64),
-    });
+    chain.confirm(
+      view,
+      {
+        card: { standard: "legacy", address: key(8), ruleSet: null },
+        answer: 1,
+        deliverySignature: "1".repeat(64),
+      },
+      () => {},
+    );
   await expect(confirm()).rejects.toThrow(
     `PACK_SPLIT_LOOKUP_TABLE names ${lookupTable}, which does not exist`,
   );
@@ -283,6 +291,58 @@ it("leaves a lost payment response to the runner without sending a second time",
   expect(send).toHaveBeenCalledTimes(1);
 });
 
+it("names a handover's own signature before sending it, so a lost answer can be settled later", async () => {
+  const { chain, view, rpc } = await runner();
+  const order: string[] = [];
+  let wire = "";
+  vi.spyOn(rpc, "sendTransaction").mockImplementationOnce(((sent: string) => {
+    order.push("sent");
+    wire = sent;
+    throw new Error("response lost");
+  }) as never);
+  const told: { signature: string; lastValidBlockHeight: bigint }[] = [];
+  const card = { standard: "core" as const, address: key(8), ruleSet: null };
+  await expect(
+    chain.confirm(view, { card, answer: 1, deliverySignature: "1".repeat(64) }, (attempt) => {
+      order.push("told");
+      told.push(attempt);
+    }),
+  ).rejects.toThrow("response lost");
+  expect(order).toEqual(["told", "sent"]);
+  expect(told).toEqual([
+    {
+      signature: getSignatureFromTransaction(decode(wire)),
+      lastValidBlockHeight: lifetime.lastValidBlockHeight,
+    },
+  ]);
+
+  const asked: unknown[] = [];
+  vi.spyOn(rpc, "getSignatureStatuses").mockImplementationOnce(((signatures: string[], options: unknown) => {
+    asked.push([signatures, options]);
+    return { send: async () => ({ value: [{ confirmationStatus: "finalized", err: null }] }) };
+  }) as never);
+  expect(await chain.attempt(told[0])).toEqual({ outcome: "landed" });
+  expect(asked).toEqual([[[told[0].signature], { searchTransactionHistory: true }]]);
+});
+
+it("reads a Done split's Card and true Answer from its account", async () => {
+  const { chain, state, rpc, split } = await runner();
+  const done = getPackSplitEncoder().encode({
+    ...getPackSplitDecoder().decode(state),
+    state: SplitState.Done,
+    card: key(8),
+    trueAnswer: 1,
+  });
+  vi.spyOn(rpc, "getProgramAccounts").mockImplementationOnce((() => ({
+    send: async () => [
+      { pubkey: split, account: { data: [base64(done), "base64"], owner: KASOR_PROGRAM_ADDRESS } },
+    ],
+  })) as never);
+  const [view] = await chain.splits();
+  expect(view).toMatchObject({ state: "Done", decided: { card: key(8), answer: 1 } });
+  expect((await runner()).view.decided).toBeUndefined();
+});
+
 it("keeps the devnet table creation and extension in one compiled message", async () => {
   const server = await signer(1);
   const { instructions } = await splitTable(server, ccTreasury, 123456n);
@@ -297,7 +357,7 @@ it("keeps the quoted confirmations and the pNFT handover without a rule set", as
   const delivery = { answer: 1, deliverySignature: "1".repeat(64) };
   const pnft = { standard: "pnft" as const, address: key(8), ruleSet: null };
   label("confirm pnft without rule set");
-  await chain.confirm(view, { ...delivery, card: pnft });
+  await chain.confirm(view, { ...delivery, card: pnft }, () => {});
   label("release pnft without rule set");
   await chain.releaseLateCard(view, pnft);
   for (const standard of ["core", "pnft", "legacy", "compressed"] as const) {
@@ -307,7 +367,7 @@ it("keeps the quoted confirmations and the pNFT handover without a rule set", as
       ruleSet: standard === "pnft" ? FOUNDATION_RULE_SET_ADDRESS : null,
     };
     label(`quoted ${standard}`);
-    await chain.confirm(view, { ...delivery, card, quote: recorded.response.quote });
+    await chain.confirm(view, { ...delivery, card, quote: recorded.response.quote }, () => {});
   }
   expect(messages).toMatchSnapshot();
 });

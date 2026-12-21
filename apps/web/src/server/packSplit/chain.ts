@@ -1,4 +1,5 @@
 import {
+  type Attempt,
   buildSignedTransaction,
   type CompressedCard,
   type Config,
@@ -22,6 +23,7 @@ import {
   PACK_SPLIT_DISCRIMINATOR,
   type PackSplit,
   readCompressedCard,
+  resolveAttempt,
   rpcAttemptChain,
   type SplitCard,
   SplitState,
@@ -38,6 +40,7 @@ import {
   getBase58Encoder,
   getBase64EncodedWireTransaction,
   getBase64Encoder,
+  getSignatureFromTransaction,
   type Instruction,
   type KeyPairSigner,
   type Rpc,
@@ -51,7 +54,7 @@ import { jsonRpc } from "../purchases/clients";
 import { recordMatches, type SplitRecord } from "./open";
 import { payPackTransaction } from "./payPack";
 import type { QuestionId } from "./pricing";
-import type { Confirmation, SplitRunnerDeps, SplitStateName, SplitView } from "./runner";
+import type { SplitRunnerDeps, SplitStateName, SplitView } from "./runner";
 
 const DEFAULT_KEY = "11111111111111111111111111111111";
 const RESERVATION_SECS = 60;
@@ -65,7 +68,6 @@ export type SplitChainOptions = {
   lookupTable: Address;
   collection: Address;
   records: { byQuestion(questionHex: string): SplitRecord | undefined };
-  onConfirmed?: (split: SplitView, confirmation: Confirmation) => void;
   now?: () => number;
 };
 
@@ -100,6 +102,7 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
   };
 
   const justSent = rpcAttemptChain(rpc, "recent");
+  const sentEarlier = rpcAttemptChain(rpc, "history");
   async function confirmed(signature: Signature) {
     const decided = await waitForAttempt({ signature }, justSent, { more: (looks) => looks < 60 });
     if (decided.outcome === "landed") return signature;
@@ -141,13 +144,22 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
     return { [options.lookupTable]: table };
   }
 
-  async function send(instructions: Instruction[], withTable = false) {
+  /** `sending` is told the signature after signing and before the send, so a send whose answer is lost can be found. */
+  async function send(
+    instructions: Instruction[],
+    withTable = false,
+    sending?: (attempt: Required<Attempt>) => void,
+  ) {
     const blockhash = (await rpc.getLatestBlockhash({ commitment: "confirmed" }).send()).value;
     const signed = await buildSignedTransaction({
       feePayer: server,
       instructions,
       blockhash,
       ...(withTable ? { lookupTables: await lookupTables() } : {}),
+    });
+    sending?.({
+      signature: getSignatureFromTransaction(signed),
+      lastValidBlockHeight: blockhash.lastValidBlockHeight,
     });
     return sendWire(getBase64EncodedWireTransaction(signed));
   }
@@ -223,6 +235,7 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
         refunded: a.refunded,
       })),
       memo: memo.length > 0 ? memo : undefined,
+      ...(s.state === SplitState.Done && { decided: { card: s.card, answer: s.trueAnswer } }),
       joinDeadline: Number(s.joinDeadline),
       buyDeadline: Number(s.buyDeadline),
       decideDeadline: Number(s.decideDeadline),
@@ -337,7 +350,9 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
       return sendWire(getBase64EncodedWireTransaction(signed));
     },
 
-    async confirm(split, c) {
+    attempt: (attempt) => resolveAttempt(attempt, sentEarlier),
+
+    async confirm(split, c, sending) {
       const config = await configNow();
       const [reimburseAuthority] = await findReimburseAuthorityPda();
       const quote = c.quote;
@@ -378,9 +393,7 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
         ccPolicy: config.ccPolicy,
         usdcMint: config.usdcMint,
       });
-      const signature = await send(instructions, c.card.standard !== "core");
-      options.onConfirmed?.(split, c);
-      return signature;
+      return send(instructions, c.card.standard !== "core", sending);
     },
 
     async refund(split, answer) {

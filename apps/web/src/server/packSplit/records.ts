@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { SplitRecord } from "./open";
-import type { BuyTries } from "./runner";
+import type { BuyTries, SplitHandover } from "./runner";
 
 export function splitRecords(
   file: string,
@@ -73,5 +73,44 @@ export function buyTriesFile(
       writeFileSync(`${file}.next`, JSON.stringify(tries), { mode: 0o600 });
       renameSync(`${file}.next`, file);
     },
+  };
+}
+
+/**
+ * Every handover the server signed, written before it is sent. A split is closed only after its outcome is stored, and
+ * a handover whose answer never came is found again here by its signature.
+ */
+export function splitHandovers(
+  file: string,
+  alert: (event: string, detail?: Record<string, unknown>) => void = () => {},
+) {
+  let loaded: SplitHandover[] | undefined;
+  const all = () => {
+    if (loaded) return loaded;
+    loaded = [];
+    const text = existsSync(file) ? readFileSync(file, "utf8") : "";
+    text.split("\n").forEach((line, i) => {
+      if (!line) return;
+      try {
+        const h = JSON.parse(line) as Omit<SplitHandover, "lastValidBlockHeight"> & {
+          lastValidBlockHeight: string;
+        };
+        if (typeof h.split !== "string" || typeof h.signature !== "string" || !h.confirmation)
+          throw new Error("not a handover");
+        loaded?.push({ ...h, lastValidBlockHeight: BigInt(h.lastValidBlockHeight) });
+      } catch {
+        alert("split-handover-unreadable", { line: i + 1 });
+      }
+    });
+    return loaded;
+  };
+  return {
+    put: (handover: SplitHandover) => {
+      const kept = all();
+      const line = { ...handover, lastValidBlockHeight: handover.lastValidBlockHeight.toString() };
+      appendFileSync(file, `${JSON.stringify(line)}\n`, { mode: 0o600 });
+      kept.push(handover);
+    },
+    of: (split: string) => all().filter((h) => h.split === split),
   };
 }
