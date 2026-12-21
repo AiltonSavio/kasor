@@ -62,6 +62,12 @@ On mainnet both the route and the runner stay off. One runner per server key on 
 `scripts/pack-split-devnet.ts` (the whole split from a script, `BASE_URL` to go through a running server) and
 `scripts/check-pack-split.sh` (two browsers: one Player must see Yours and the other Not this time).
 
+## Mystery Pack Rooms
+
+On the devnet Node origin, set `ROOMS_DB_FILE` to the path of `rooms.sqlite` to enable unpaid seat reservations,
+private invitations and public matching in Games. Without it, Games shows “Not open yet”. Mainnet ignores the
+setting and returns 404 for room requests. Reserving a seat requires a wallet signature and takes no payment.
+
 ## Sharing and referrals
 
 A repaid or sold Loan's receipt has Share. It opens a sheet with a 1200×675 PNG drawn in the browser, wide for X: the market, side and leverage, the PNL in large green or red type with its return on the amount borrowed, the entry and exit prices (a bet's stake and payout), the pulled Card and the Loan, and the Card's picture. A practice result and devnet are tagged on the image. The Player picks PNL, ROI or both. X, Telegram and WhatsApp open the platform's post with the words and the link (`NEXT_PUBLIC_SITE_URL` when set at build time, else the page's own address), the image copied to paste in; More opens the phone's share sheet with the PNG where the browser can share a file; Copy image and Download save it. `/dev/screens/share` (`?loss`, `?bet`, `?none`) shows the sheet on fixture data.

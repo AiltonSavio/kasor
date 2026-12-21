@@ -370,9 +370,21 @@ class Origin(unittest.TestCase):
             receiver.serve("beta",True)
             self.assertNotIn("ALERT_WEBHOOK_URL",os.environ)
             self.assertEqual(os.environ["KASOR_MODE"],"held")
-            for key in ("PURCHASE_DB_FILE","CHECKOUT_DB_FILE","REFERRAL_DB_FILE","PURCHASE_BACKUP_DIR"):
+            for key in ("PURCHASE_DB_FILE","CHECKOUT_DB_FILE","REFERRAL_DB_FILE","ROOMS_DB_FILE","PURCHASE_BACKUP_DIR"):
                 self.assertTrue(Path(os.environ[key]).is_relative_to(self.root / "test"))
             self.assertNotIn("SOCIAL_DB_FILE",os.environ)
+
+    def test_rooms_only_on_devnet_and_copy_existing_records(self):
+        with patch.dict(os.environ, ROOMS_DB_FILE="/elsewhere/rooms.sqlite"):
+            receiver.room_record("mainnet", self.records)
+            self.assertNotIn("ROOMS_DB_FILE", os.environ)
+            receiver.room_record("devnet", self.records)
+            path = self.records / "rooms.sqlite"
+            self.assertEqual(os.environ["ROOMS_DB_FILE"], str(path))
+            with sqlite3.connect(path) as db:
+                db.execute("create table rooms (id text)")
+            receiver.copy_for_test(self.state, "devnet", self.root / "copy")
+            self.assertTrue((self.root / "copy/rooms.sqlite").is_file())
 
     def test_pulls_are_recorded_only_by_the_enabled_beta_server_in_its_records(self):
         cases = [("beta", True, "s", True), ("beta", False, "s", False), ("mainnet", True, "s", False),

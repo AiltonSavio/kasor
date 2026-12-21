@@ -6,7 +6,7 @@ does, and names the read to use.
 
 ## Where a read is defined
 
-One file per subject in this folder (`packs.ts`, `packPages.ts`, `splits.ts`, `positions.ts`,
+One file per subject in this folder (`packs.ts`, `packPages.ts`, `splits.ts`, `rooms.ts`, `positions.ts`,
 `cards.ts`, `cardLending.ts`, `capabilities.ts`, `limits.ts`, `wallet.ts`, `purchases.ts`, `coinRange.ts`, `tokenPacks.ts`,
 `tokenTicker.ts`, `tokenVerdicts.ts`, `myTokens.ts`, `ribbon.ts`). Each read is a `queryOptions` (or `infiniteQueryOptions`)
 factory named `<thing>Read`, holding its key, its fetch and its lifetime. A hook beside it (`use<Thing>`) gives
@@ -24,6 +24,11 @@ stays a plain async function so the server and tests can call it too.
   one token checkout `["token-checkout", id]` and the colour a token's page takes from its logo
   `["token-logo-accent", image]` (keyed by the logo's address, not the mint: it is read from the picture, in the
   browser only).
+- `roomsOpenRead()` uses `["rooms", NETWORK]` for Games availability. `roomRead(code, id, wallet)` uses
+  `["room", NETWORK, id, code]` for a visitor and `walletRead(wallet, "room", NETWORK, id, code)` for a Player.
+  A null id requests the selected Pack’s terms and looks up the wallet’s live reservation. The lobby checks
+  that lookup again before restoring a room the Player may have left. A link with a room id shows the cached
+  room immediately while it refreshes. The lobby polls every four seconds. Invite secrets stay out of the cache.
 - A Card's own reads: `["card", address, "info" | "picture" | "data" | "loan" | "buyback" | "origin"]` (`"origin"`:
   the checkout it was bought through, for any viewer: the Card's screen, which decides Borrow by `lendingOn`, and the
   ribbon of a screen that knows no checkout; the Card's screen hands its ribbon the Destination token it found,
