@@ -1,17 +1,10 @@
 import { address } from "@solana/kit";
-import { NETWORKS } from "@/lib/config";
 import { collectorCrypt } from "../purchases/clients";
 import { readOpenAnswer } from "../purchases/service";
-import { vaultApi } from "../vaultApi";
+import { type VaultApi, vaultApi } from "../vaultApi";
 import type { Order, RoomRunnerDeps } from "./runner";
 
-export function roomVault(fetchFn: typeof fetch = fetch, timeout = 20000): RoomRunnerDeps["vault"] {
-  const api = vaultApi({
-    network: "devnet",
-    api: NETWORKS.devnet.ccApi,
-    partnerKey: async () => undefined,
-    fetchFn,
-  });
+export function roomVault(api: VaultApi = vaultApi(), timeout = 20000): RoomRunnerDeps["vault"] {
   const cc = collectorCrypt((path, init) => api(path, { ...init, signal: AbortSignal.timeout(timeout) }));
   const opened = new Set<string>();
   return {

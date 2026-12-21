@@ -37,6 +37,7 @@ import {
 import { atomicJson, roomStore } from "../src/server/rooms/store";
 import { roomVault } from "../src/server/rooms/vault";
 import { signerOf } from "../src/server/serverKey";
+import { vaultApi } from "../src/server/vaultApi";
 
 const genesis = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 const mint = address(NETWORKS.devnet.usdcMint);
@@ -46,9 +47,17 @@ type Mode = "deliver" | "compensate-one";
 export function devnetVault(
   mode: Mode,
   snapshot: () => Snapshot,
-  vault: RoomRunnerDeps["vault"],
+  fetchFn: typeof fetch,
   onOpened: (memo: string, receipt: Receipt) => void,
 ): RoomRunnerDeps["vault"] {
+  const vault = roomVault(
+    vaultApi({
+      network: "devnet",
+      api: NETWORKS.devnet.ccApi,
+      partnerKey: async () => undefined,
+      fetchFn,
+    }),
+  );
   const withheld = (memo: string) =>
     mode === "compensate-one" && memo === snapshot().room?.slots[1].memo.split(":")[0];
   return {
@@ -308,7 +317,7 @@ export async function main(
   const vault = devnetVault(
     mode,
     () => snapshot,
-    roomVault(),
+    fetch,
     (memo, receipt) => {
       run.links[receipt.signature] = link("tx", receipt.signature);
       observe("opening", { memo, ...receipt });

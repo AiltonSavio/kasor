@@ -11,6 +11,7 @@ import {
   getTransactionDecoder,
 } from "@solana/kit";
 import { expect, it, vi } from "vitest";
+import { CC_API } from "@/lib/config";
 import { roomAddresses, roomChain, roomRpc, sendRoomTransaction } from "@/server/rooms/chain";
 import { roomStore } from "@/server/rooms/store";
 import { roomVault } from "@/server/rooms/vault";
@@ -25,20 +26,33 @@ const answer = {
   transactionSignature: "answer",
   nftWon: { id: key(1), content: { metadata: { name: "Card" } } },
 };
-it("uses the dev Vault request bodies and keeps the opening receipt", async () => {
+it("uses the app Vault and partner key by default", async () => {
   const calls: Request[] = [];
-  const vault = roomVault(async (url, init) => {
+  vi.stubEnv("CC_PARTNER_KEY", "test-partner");
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     calls.push(new Request(url, init));
+    return Response.json(order);
+  });
+  try {
+    await roomVault().generatePack(key(2), "code");
+    expect(calls[0].url).toBe(`${CC_API}/api/generatePack`);
+    expect(calls[0].headers.get("x-api-key")).toBe("test-partner");
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
+it("passes relative paths and Pack request bodies to the injected Vault client", async () => {
+  const calls: unknown[] = [];
+  const vault = roomVault(async (path, init) => {
+    calls.push([path, init?.method, JSON.parse(String(init?.body))]);
     return Response.json(calls.length === 1 ? order : answer);
   });
   expect(await vault.generatePack(key(2), "code")).toEqual(order);
   expect(await vault.openPack(order.memo)).toEqual({ card: key(1), signature: "answer" });
-  expect(calls.map((c) => [c.url, c.method])).toEqual(
-    ["generatePack", "openPack"].map((name) => [`https://dev-gacha.collectorcrypt.com/api/${name}`, "POST"]),
-  );
-  expect(await Promise.all(calls.map((c) => c.json()))).toEqual([
-    { playerAddress: key(2), packType: "code", turbo: false },
-    { memo: order.memo },
+  expect(calls).toEqual([
+    ["/api/generatePack", "POST", { playerAddress: key(2), packType: "code", turbo: false }],
+    ["/api/openPack", "POST", { memo: order.memo }],
   ]);
   expect(await vault.generationStatus(key(2), "code")).toBe("unknown");
   expect(await vault.openingStatus(order.memo)).toBe("opened");

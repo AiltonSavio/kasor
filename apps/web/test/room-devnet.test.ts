@@ -89,6 +89,27 @@ it("locks a sending run before reading or changing the run record", async () => 
   }
 });
 
+it("pins Pack creation to devnet without sending the app partner key", async () => {
+  const calls: Request[] = [];
+  vi.stubEnv("CC_PARTNER_KEY", "test-partner");
+  try {
+    const vault = devnetVault(
+      "deliver",
+      () => ({ balances: [0n, 0n], vault: 0n }),
+      async (url, init) => {
+        calls.push(new Request(url, init));
+        return Response.json({ transaction: "signed", memo: "cc-1", payMemo: "cc-1:open:v1" });
+      },
+      () => {},
+    );
+    await vault.generatePack(offer.first.player, "code");
+    expect(calls[0].url).toBe(`${NETWORKS.devnet.ccApi}/api/generatePack`);
+    expect(calls[0].headers.has("x-api-key")).toBe(false);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it.each(["saved orders", "Slot 1 opening", "empty store"] as const)(
   "compensate-one resumes with %s, opens only Slot 0 and compensates Slot 1",
   async (restart) => {
@@ -96,13 +117,25 @@ it.each(["saved orders", "Slot 1 opening", "empty store"] as const)(
     const room = await findRoomAddress(offer.roomId);
     const openPack = vi.fn(async (memo: string) => {
       await w.deps.vault.openPack(memo);
-      return { card: w.arrive(0), signature: "delivery" };
+      const card = w.arrive(0);
+      return Response.json({
+        success: true,
+        nft_address: card,
+        nftWon: { id: card, content: { metadata: { name: "Card" } } },
+        transactionSignature: "delivery",
+      });
     });
     const vault = () =>
       devnetVault(
         "compensate-one",
         () => w.snapshot,
-        { ...w.deps.vault, openPack },
+        async (url, init) => {
+          const body = JSON.parse(String(init?.body));
+          if (url === `${NETWORKS.devnet.ccApi}/api/generatePack`)
+            return Response.json(await w.deps.vault.generatePack(body.playerAddress, body.packType));
+          expect(url).toBe(`${NETWORKS.devnet.ccApi}/api/openPack`);
+          return openPack(body.memo);
+        },
         () => {},
       );
     const resume = () => createRoomRunner({ ...w.deps, vault: vault() }, { open: true });
