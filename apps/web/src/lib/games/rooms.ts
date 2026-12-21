@@ -12,15 +12,19 @@ export type Terms = {
 export type Room = {
   id: string;
   kind: "public" | "private";
-  state: "waiting" | "reserved" | "expired" | "cancelled";
+  state: "waiting" | "reserved" | "expired" | "cancelled" | "finished";
   code: string;
   mint: string;
   terms: Terms;
   cutoff: number;
-  seats: { player: string; mint: string }[];
+  seats: Seat[];
   mine?: { index: number };
 };
+export type Seat = { player: string; mint: string };
+/** A finished room, as one of its two Players comes back to it. */
+export type Again = { id: string; entry: string; you: Seat; rival: Seat };
 export type RoomResult = {
+  again?: Again;
   room?: Room;
   pricesChanged?: boolean;
   terms?: Terms;
@@ -42,10 +46,15 @@ export type RoomResult = {
     | "RoomsClosed"
     | "PackUnavailable"
     | "BadProof"
-    | "RoomChanged";
+    | "RoomChanged"
+    | "ResultPending"
+    | "NotYourRoom";
 };
-export type Reserve = { mint: string; code: string; hash: string } & (
+export type RoomError = NonNullable<RoomResult["error"]>;
+/** `test`: this reservation is a check of the site, kept out of the real numbers. */
+export type Reserve = { mint: string; code: string; hash: string; test?: true } & (
   | { kind: "public" | "private" }
+  | { kind: "again"; again: string }
   | { kind: "invite"; id: string; secret: string }
 );
 export type Leave = { id: string; mint: string };
