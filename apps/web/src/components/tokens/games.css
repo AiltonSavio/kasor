@@ -17,7 +17,7 @@
 .games > .btn.quiet:focus-visible {
   background: var(--btn-fill-pressed);
 }
-.games > :is(h1, .games-mint) {
+.games > :is(.games-heading, .games-mint) {
   margin-left: 12px;
 }
 .games :is(h1, h2) {
@@ -324,7 +324,7 @@
   .games > * {
     grid-column: 1 / -1;
   }
-  .games > :is(.btn.quiet, h1, .games-mint) {
+  .games > :is(.btn.quiet, .games-heading, .games-mint) {
     grid-column: 1;
     margin-left: 16px;
   }
@@ -409,4 +409,15 @@
     display: flex;
     align-items: center;
   }
+}
+.games-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.games .games-heading .btn {
+  min-height: 44px;
+  width: fit-content;
+  color: var(--brass-pale);
 }

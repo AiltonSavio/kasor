@@ -2,7 +2,7 @@
 
 import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
-import { gamesPath, mintPath, roomPath } from "../src/lib/routes.ts";
+import { gamesPath, LEADERBOARD, mintPath, roomPath } from "../src/lib/routes.ts";
 
 /**
  * Every Player screen `check-tab-return.mjs` comes back to, by its page file under `src/app`. `path` builds the address
@@ -19,6 +19,7 @@ export const TAB_RETURN_SCREENS = [
     name: "Mystery Pack Rooms",
     path: (w) => roomPath(w.mint, w.code),
   },
+  { page: "leaderboard/page.tsx", name: "Leaderboard", path: () => LEADERBOARD },
   { page: "packs/[code]/page.tsx", name: "a Pack's screen", path: (w) => `/packs/${w.code}` },
   { page: "cards/[card]/page.tsx", name: "Card", path: (w) => w.checkout },
   { page: "cards/page.tsx", name: "Your Cards", path: () => "/cards" },

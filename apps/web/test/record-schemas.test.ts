@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, expect, test } from "vitest";
+import { openBoard } from "@/server/board";
 import { openCheckoutStore } from "@/server/checkout/store";
 import { openPurchaseStore } from "@/server/purchases/store";
 import schemas from "@/server/record-schemas.json";
@@ -22,6 +23,7 @@ test("record-schemas.json names the schema version each store's own code creates
   const at = (name: string) => join(dir, name);
   const checkout = openCheckoutStore({ file: at("checkout.sqlite"), network });
   const stores = [
+    openBoard({ file: at("board.sqlite"), network, now: () => 0 }),
     openMatching({
       file: at("rooms.sqlite"),
       network,
@@ -59,6 +61,7 @@ test("record-schemas.json names the schema version each store's own code creates
   );
   expect(Object.keys(schemas).sort()).toEqual(
     [
+      "board.sqlite",
       "checkout.sqlite",
       "checkout.sqlite.pages",
       "purchases.sqlite",

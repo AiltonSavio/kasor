@@ -1,4 +1,5 @@
 {
+  "board.sqlite": 1,
   "purchases.sqlite": 3,
   "checkout.sqlite": 8,
   "checkout.sqlite.pages": 2,

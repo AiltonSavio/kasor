@@ -488,6 +488,51 @@
       "waitFor": ".creator-stage[data-ready]"
     },
     {
+      "name": "board-tie",
+      "path": "/dev/board/tie",
+      "waitFor": ".weekly-board"
+    },
+    {
+      "name": "board-empty",
+      "path": "/dev/board/empty",
+      "waitFor": ".weekly-board"
+    },
+    {
+      "name": "board-pending",
+      "path": "/dev/board/pending",
+      "waitFor": ".weekly-board"
+    },
+    {
+      "name": "board-same",
+      "path": "/dev/board/same",
+      "waitFor": ".board-result"
+    },
+    {
+      "name": "board-pair",
+      "path": "/dev/board/pair",
+      "waitFor": ".board-result"
+    },
+    {
+      "name": "board-waiting",
+      "path": "/dev/board/waiting",
+      "waitFor": ".board-result"
+    },
+    {
+      "name": "board-zero",
+      "path": "/dev/board/zero",
+      "waitFor": ".board-result"
+    },
+    {
+      "name": "board-battle",
+      "path": "/dev/board/battle",
+      "waitFor": ".board-result"
+    },
+    {
+      "name": "board-split",
+      "path": "/dev/board/split",
+      "waitFor": ".board-result"
+    },
+    {
       "name": "games-room-choosing",
       "path": "/dev/games/room-choosing?pack=eionepiece_25",
       "waitFor": ".room-panel"
