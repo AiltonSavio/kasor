@@ -80,3 +80,11 @@ One term per thing.
 | Allocation | The rooms program's account for one room: its frozen Roster, its state (frozen, requested, assigned or expired) and, once assigned, the VRF result and its bit. |
 | Assignment | Which Pack each Seat gets, from the lowest bit of the VRF result's first byte: 0 gives the first Pack to the first Seat, 1 reverses the pair. |
 | Cutoff | The last second a room's VRF result is accepted. One second later the room can only expire, and an expired room takes no result. |
+| Funded room | A Mystery Pack Room two Players paid into (`kind` 1, ADR 0026): open with one entry, locked with two, requested once both Packs are paid and its result is asked for, or unwound when it got no Assignment. |
+| Entry | What one Seat pays into a funded room: half the price of its two Packs. |
+| Slot | One of a funded room's two Packs, with an address of its own that pays the Vault for the Pack and receives its Card. Slot 0 is the first Pack. After the Assignment a slot has one assignee, and it ends one way: its Card or its Pack's price goes to that assignee. |
+| Mystery pool | Kasor's USDC that backs funded rooms, apart from the Reimbursement pool. A room takes its reserve from it when it locks. |
+| Room reserve | The sum of a funded room's two Pack prices, moved from the Mystery pool into the room's own vault at the lock. It pays whatever the Players are owed that their entries no longer cover; the rest returns to the pool. |
+| Slot limit | 2 hours 15 minutes after a slot's payment: the last second its Card can be handed over. After it the slot can only be compensated. |
+| Compensated | A slot whose Pack's price is owed, or was paid, to its assignee because no Card was handed over by the slot limit. The assignee may pay the price back for the Card at any time (a swap back). |
+| Unwound | A funded room that ended before any Assignment: a Pack went unpaid, the result was not requested, or no result came by the Cutoff. Each Seat is owed its entry and a Pack already paid for is Kasor's. |

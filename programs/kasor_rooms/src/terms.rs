@@ -6,6 +6,8 @@ use crate::RoomError;
 
 /// A roster made up for a test: it proves the assignment and can never stand for paid seats.
 pub const KIND_FIXTURE: u8 = 0;
+/// A roster of two paid seats. Only a funded Room creates its Allocation, with its request for a result (ADR 0026).
+pub const KIND_FUNDED: u8 = 1;
 pub const RULE_VERSION: u16 = 1;
 /// The longest a frozen room may wait for its result, in seconds.
 pub const MAX_WAIT: i64 = 3_600;
@@ -44,7 +46,6 @@ pub struct Terms {
 
 impl Terms {
     pub fn check(&self, now: i64) -> Result<()> {
-        let [first, second] = &self.packs;
         require!(self.kind == KIND_FIXTURE, RoomError::FundedRoomsNotOpen);
         require!(
             self.rule_version == RULE_VERSION,
@@ -55,19 +56,7 @@ impl Terms {
             self.seats[1].player,
             RoomError::SamePlayerTwice
         );
-        require!(
-            named(&first.code) && named(&second.code),
-            RoomError::PackNotNamed
-        );
-        require!(first.code != second.code, RoomError::SamePackTwice);
-        let covered = first
-            .price
-            .checked_add(second.price)
-            .is_some_and(|packs| self.entry.checked_mul(2) == Some(packs));
-        require!(
-            first.price > 0 && second.price > 0 && covered,
-            RoomError::EntriesDoNotCoverPacks
-        );
+        check_packs(&self.packs, self.entry)?;
         require!(
             (ANSWER_TIME..=MAX_WAIT).contains(&self.cutoff.saturating_sub(now)),
             RoomError::CutoffOutOfBounds
@@ -78,6 +67,25 @@ impl Terms {
     pub fn hash(&self) -> Result<[u8; 32]> {
         Ok(hashv(&[TERMS_DOMAIN, &self.try_to_vec()?]).to_bytes())
     }
+}
+
+/// Two different, named Packs whose prices the two entries pay exactly.
+pub fn check_packs(packs: &[Pack; 2], entry: u64) -> Result<()> {
+    let [first, second] = packs;
+    require!(
+        named(&first.code) && named(&second.code),
+        RoomError::PackNotNamed
+    );
+    require!(first.code != second.code, RoomError::SamePackTwice);
+    let covered = first
+        .price
+        .checked_add(second.price)
+        .is_some_and(|packs| entry.checked_mul(2) == Some(packs));
+    require!(
+        first.price > 0 && second.price > 0 && covered,
+        RoomError::EntriesDoNotCoverPacks
+    );
+    Ok(())
 }
 
 /// A Pack's code is written one way only: visible ASCII first, then zeros to the end. Two codes that differ on chain

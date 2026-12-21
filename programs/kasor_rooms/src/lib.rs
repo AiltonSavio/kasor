@@ -1,11 +1,18 @@
 //! Devnet pilot for Mystery Pack Rooms. A room's two seats, two Packs and cutoff are frozen in an Allocation; one
-//! MagicBlock VRF result, accepted once before the cutoff, assigns one Pack to each seat. The program holds no funds
-//! and buys nothing: it only fixes who gets which Pack before either is opened.
+//! MagicBlock VRF result, accepted once before the cutoff, assigns one Pack to each seat (ADR 0025). A fixture
+//! roster holds no funds. A funded room (`room`, `funded`, `pool`; ADR 0026) holds two entries and a reserve, pays
+//! the Vault for both Packs before its result is requested, and hands each Card or its Pack's price to its assignee.
 use anchor_lang::{prelude::*, solana_program::program::invoke_signed, Discriminator};
 
+pub mod funded;
+pub mod pack_message;
+pub mod pool;
+pub mod room;
 pub mod terms;
 pub mod vrf;
 
+pub use funded::*;
+pub use pool::*;
 pub use terms::{bit_of, pack_of_seat, Pack, Seat, Terms};
 
 declare_id!("82mt8coDzaqcRqL4QuM9tTYZUaDSo2bY7dqFmjm2m1HM");
@@ -103,6 +110,96 @@ pub mod kasor_rooms {
             terms_hash: allocation.terms_hash
         });
         Ok(())
+    }
+
+    /// Creates the Mystery pool. Only the program's upgrade authority may.
+    pub fn init_pool(ctx: Context<InitPool>, settings: PoolSettings) -> Result<()> {
+        pool::init_pool(ctx, settings)
+    }
+
+    pub fn set_pool(ctx: Context<SetPool>, settings: PoolSettings, admin: Pubkey) -> Result<()> {
+        pool::set_pool(ctx, settings, admin)
+    }
+
+    pub fn fund_pool(ctx: Context<FundPool>, amount: u64) -> Result<()> {
+        pool::fund_pool(ctx, amount)
+    }
+
+    pub fn withdraw_pool(ctx: Context<WithdrawPool>, amount: u64) -> Result<()> {
+        pool::withdraw_pool(ctx, amount)
+    }
+
+    /// The first seat pays its entry and the room waits for a second.
+    pub fn open_room(
+        ctx: Context<OpenRoom>,
+        room_id: [u8; 32],
+        packs: [Pack; 2],
+        entry: u64,
+        mint: Pubkey,
+    ) -> Result<()> {
+        funded::open_room(ctx, room_id, packs, entry, mint)
+    }
+
+    pub fn leave_room(ctx: Context<LeaveRoom>) -> Result<()> {
+        funded::leave_room(ctx)
+    }
+
+    pub fn expire_room(ctx: Context<ExpireRoom>) -> Result<()> {
+        funded::expire_room(ctx)
+    }
+
+    /// The second seat pays its entry: the room locks and the pool backs it.
+    pub fn join_room(ctx: Context<JoinRoom>, mint: Pubkey) -> Result<()> {
+        funded::join_room(ctx, mint)
+    }
+
+    /// Pays the Vault for one slot's Pack, with the Vault's own signed message for that slot.
+    pub fn pay_slot(ctx: Context<PaySlot>, index: u8) -> Result<()> {
+        funded::pay_slot(ctx, index)
+    }
+
+    pub fn request_room_assignment(ctx: Context<RequestRoomAssignment>) -> Result<()> {
+        funded::request_room_assignment(ctx)
+    }
+
+    pub fn unwind_room(ctx: Context<UnwindRoom>) -> Result<()> {
+        funded::unwind_room(ctx)
+    }
+
+    pub fn pay_owed(ctx: Context<PayOwed>, seat: u8) -> Result<()> {
+        funded::pay_owed(ctx, seat)
+    }
+
+    /// Hands a paid slot's Core Card to its assignee, up to the slot's limit.
+    pub fn deliver_core(ctx: Context<HandOverCore>, index: u8) -> Result<()> {
+        funded::deliver_core(ctx, index)
+    }
+
+    /// Past its limit a paid slot owes its Pack's price to its assignee.
+    pub fn compensate(ctx: Context<Compensate>, index: u8) -> Result<()> {
+        funded::compensate(ctx, index)
+    }
+
+    /// A compensated assignee pays the price back and takes the Card.
+    pub fn swap_back_core(ctx: Context<HandOverCore>, index: u8) -> Result<()> {
+        funded::swap_back_core(ctx, index)
+    }
+
+    pub fn give_up(ctx: Context<GiveUp>, index: u8) -> Result<()> {
+        funded::give_up(ctx, index)
+    }
+
+    /// Sends Kasor's Treasury a Card nobody is assigned.
+    pub fn release_core(ctx: Context<HandOverCore>, index: u8) -> Result<()> {
+        funded::release_core(ctx, index)
+    }
+
+    pub fn sweep_slot(ctx: Context<SweepSlot>, index: u8) -> Result<()> {
+        funded::sweep_slot(ctx, index)
+    }
+
+    pub fn sweep_room(ctx: Context<SweepRoom>) -> Result<()> {
+        funded::sweep_room(ctx)
     }
 }
 
@@ -308,4 +405,86 @@ pub enum RoomError {
     NotTheVrfProgram,
     #[msg("Under a minute is left before the cutoff, too little for a result")]
     TooLateToRequest,
+    #[msg("An amount does not fit")]
+    Overflow,
+    #[msg("A room has slots 0 and 1")]
+    NoSuchSlot,
+    #[msg("A room has seats 0 and 1")]
+    NoSuchSeat,
+    #[msg("The room's vault is recorded to hold less than this")]
+    ReserveSpent,
+    #[msg("The room is not waiting for its second entry")]
+    RoomNotOpen,
+    #[msg("The signer or wallet is not this seat's Player")]
+    NotThisSeat,
+    #[msg("The room is not locked and waiting for its result to be requested")]
+    RoomNotLocked,
+    #[msg("The slot's Pack is already paid for")]
+    SlotAlreadyPaid,
+    #[msg("The message is not exactly the Vault's payment for one Pack")]
+    PackMalformed,
+    #[msg("Both Packs must be paid for before the result is requested")]
+    PacksNotPaid,
+    #[msg("The room's result was not requested, or the room was unwound")]
+    RoomNotRequested,
+    #[msg("The room's Packs are not assigned")]
+    NotAssigned,
+    #[msg("Only Kasor's server or the slot's assignee hands its Card over")]
+    NotServerOrAssignee,
+    #[msg("The slot is not paid and waiting for its Card")]
+    SlotNotPaid,
+    #[msg("The slot's limit has passed: it can only be compensated")]
+    PastLimit,
+    #[msg("The slot's limit has not passed")]
+    LimitNotReached,
+    #[msg("The slot was not compensated, or its Card was already taken or signed away")]
+    SlotNotCompensated,
+    #[msg("The slot's Card is not Kasor's to take")]
+    CardNotKasors,
+    #[msg("The room owes this seat nothing")]
+    NothingOwed,
+    #[msg("The slot's USDC is still an entry")]
+    SlotHoldsAnEntry,
+    #[msg("A Pack costs more than the pool allows")]
+    PackPriceTooHigh,
+    #[msg("Only the program's upgrade authority creates the pool")]
+    NotUpgradeAuthority,
+    #[msg("The mint is not the pool's USDC")]
+    WrongMint,
+    #[msg("The signer is not the pool's admin")]
+    NotPoolAdmin,
+    #[msg("This instruction must be sent at the top level of a transaction")]
+    NotTopLevel,
+    #[msg("A seat is a plain wallet that signs its own entry")]
+    SeatNotPlainWallet,
+    #[msg("The account is not the wallet's USDC account")]
+    NotTheSeatsUsdcAccount,
+    #[msg("The signer is not Kasor's server")]
+    NotTheServer,
+    #[msg("New rooms are paused")]
+    NewRoomsPaused,
+    #[msg("The pool holds less than the room's reserve")]
+    PoolCannotBackRoom,
+    #[msg("The payment does not go to the Vault's treasury account")]
+    PackNotForVault,
+    #[msg("The transaction is not exactly the Vault's proof, the memo and the payment")]
+    UnexpectedInstruction,
+    #[msg("The pack message is not signed by the Vault")]
+    PackNotSignedByVault,
+    #[msg("The pack message was made for another buyer")]
+    PackNotForSlot,
+    #[msg("The pack message's amount is not the slot's price")]
+    PackPriceMismatch,
+    #[msg("The memo instruction is not the pack message's memo")]
+    MemoMismatch,
+    #[msg("The Card is not of the Vault's collection")]
+    CardNotTheVaults,
+    #[msg("The account is not a Core Card as the Vault mints it")]
+    CardNotReadable,
+    #[msg("The slot's address does not own the Card")]
+    CardNotInSlot,
+    #[msg("The Card's recipient is not the wallet the rule names")]
+    WrongRecipient,
+    #[msg("The Core program refused to move the Card")]
+    CardTransferRefused,
 }
