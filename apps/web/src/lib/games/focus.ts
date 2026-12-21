@@ -1,4 +1,4 @@
-import { gamesPath, mintPath } from "../routes";
+import { gamesPath, mintPath, roomPath } from "../routes";
 
 let leaving: { games: string; token: URL } | undefined;
 let returning: string | undefined;
@@ -18,7 +18,11 @@ export function trackGamesReturn(mint: string) {
   const origin = leaving?.games;
   if (!origin) return;
   return () => {
-    if (location.pathname === new URL(origin, location.href).pathname) return;
+    if (
+      location.pathname === new URL(origin, location.href).pathname ||
+      location.pathname === roomPath(mint, "").split("?")[0]
+    )
+      return;
     leaving = undefined;
     const code = new URLSearchParams(location.search).get("pack");
     returning =

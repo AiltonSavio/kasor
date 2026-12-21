@@ -5,19 +5,21 @@ import { notFound, useSearchParams } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { Games } from "@/components/tokens/Games";
 import { MintStore } from "@/components/tokens/MintStore";
+import { RoomPanel } from "@/components/tokens/RoomLobby";
 import { NETWORK } from "@/lib/config";
 import { newDataClient } from "@/lib/data/client";
 import { type ModePolicy, modePolicy } from "@/lib/games/availability";
 import { layouts } from "@/lib/tokenPack/community";
 import { answerFetch } from "../../fixtureFetch";
 import { checkoutBonk, gamesAnswer } from "../../screens/[name]/fixtureReads";
+import { roomFixture } from "../roomFixture";
 
 export default function Page({ params }: { params: Promise<{ state: string }> }) {
   const { state } = use(params);
   const pack = useSearchParams().get("pack") ?? "eionepiece_25";
   const openRoom = {
     state: "available",
-    href: `/dev/games/waiting?pack=${encodeURIComponent(pack)}`,
+    href: `/dev/games/choosing?pack=${encodeURIComponent(pack)}`,
   } as const;
   const policies: Record<string, ModePolicy> = {
     cheaper: { ...modePolicy, room: openRoom },
@@ -31,12 +33,13 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
     expired: { ...modePolicy, room: { state: "expired" } },
   };
 
+  const lobby = roomFixture(state);
   const layout = layouts.find((l) => l.toLowerCase() === state);
   const entry = !!layout || state === "automatic";
   if (
     process.env.NODE_ENV === "production" ||
     NETWORK !== "devnet" ||
-    (!entry && !Object.hasOwn(policies, state))
+    (!lobby && !entry && !Object.hasOwn(policies, state))
   )
     notFound();
   const [client] = useState(newDataClient);
@@ -54,7 +57,9 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
   if (!ready) return null;
   return (
     <QueryClientProvider client={client}>
-      {entry ? (
+      {lobby ? (
+        <RoomPanel {...lobby} />
+      ) : entry ? (
         <MintStore mint={checkoutBonk.mint} />
       ) : (
         <Games

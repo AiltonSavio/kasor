@@ -90,6 +90,7 @@ export function gamesAnswer(
     (pathname === `/api/tokens/${checkoutBonk.mint}` || pathname === "/api/checkout/pages")
   )
     return { status: 503, json: {} };
+  if (pathname === "/api/rooms") return { json: { open: state === "room" } };
   if (state === "automatic" && pathname === "/api/checkout/pages") return { status: 404, json: {} };
   if (pathname === "/api/split/prices") {
     const offered = state !== "empty" && state !== "room" && searchParams.get("machine") === packs[0];

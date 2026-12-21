@@ -1,0 +1,52 @@
+.games.room-lobby {
+  max-width: 540px;
+  padding-inline: 16px;
+  overflow-wrap: anywhere;
+}
+.room-lobby .room-panel {
+  margin-top: 18px;
+  display: grid;
+  gap: 12px;
+  padding: clamp(14px, 4vw, 24px);
+  border: 1px solid var(--hairline);
+  background: var(--glass);
+  border-radius: 18px;
+}
+.room-panel > strong,
+.room-panel summary,
+.room-pair strong {
+  color: var(--brass-pale);
+}
+.room-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.room-pair > div {
+  display: grid;
+  align-content: start;
+  padding: 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+}
+.room-pair strong {
+  font: 400 32px / 1.1 var(--font-display);
+}
+.room-panel ol {
+  margin: 0;
+  padding: 0;
+}
+.room-panel li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  padding-block: 12px;
+  border-top: 1px solid var(--line);
+}
+.room-panel summary {
+  cursor: pointer;
+  padding-block: 8px;
+}
+.room-panel code {
+  user-select: all;
+  font-size: 13px;
+}

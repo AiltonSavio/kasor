@@ -1,0 +1,167 @@
+import { generateKeyPairSigner, signBytes } from "@solana/kit";
+import { Window } from "happy-dom";
+import { act } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it, vi } from "vitest";
+import { GET, POST } from "@/app/api/rooms/route";
+import { roomFixture } from "@/app/dev/games/roomFixture";
+import { checkoutBonk, gamesAnswer } from "@/app/dev/screens/[name]/fixtureReads";
+import { Games } from "@/components/tokens/Games";
+import { RoomLobby, RoomPanel } from "@/components/tokens/RoomLobby";
+import { tabOf } from "@/lib/navigation";
+import { parseRoute, roomPath } from "@/lib/routes";
+import home from "./fixtures/home/packs.json";
+import { createRoot, withData } from "./helpers/dataRoot";
+
+vi.mock("@/components/SiteHeader", () => ({ SiteHeader: () => null }));
+it.each([
+  ["choosing", "Invite a friend", "Find a Player"],
+  ["waiting-private", "Share invite", "Leave"],
+  ["waiting-public", "Finding a Player", "Leave"],
+  ["reserved", "Both seats reserved", "Paying for seats is not open yet"],
+  ["expired", "Room expired", "Start a new room"],
+  ["cancelled", "Room cancelled", "Start a new room"],
+  ["link-full", "Room full", "Start a new room"],
+  ["terms-changed", "Terms changed", "Review"],
+])("renders %s with the pair, entry, odds and next action", (state, label, action) => {
+  const fixture = roomFixture(state);
+  if (!fixture) throw new Error(state);
+  const html = renderToStaticMarkup(withData(<RoomPanel {...fixture} />));
+  for (const text of [label, action, "Calm Sea", "Trade Wind", "37.50 test USDC", "50%"])
+    expect(html).toContain(text);
+  if (state === "reserved") {
+    expect(html).toContain("WIF");
+    expect(html).toContain("BONK");
+    expect(html).toContain("<time");
+    expect(html).toContain("Leave");
+  }
+  if (state === "link-full") expect(html).not.toContain("Leave");
+});
+it("room navigation retains the Pack on the Tokens tab", () => {
+  const path = roomPath("bonk", "a+b");
+  expect(path).toBe("/tokens/bonk/games/room?pack=a%2Bb");
+  expect(parseRoute(path.split("?")[0])).toEqual({ name: "room", mint: "bonk" });
+  expect(tabOf(path.split("?")[0])).toBe("tokens");
+});
+
+const context = vi.hoisted(() => ({ wallet: undefined as unknown }));
+vi.mock("@/components/WalletContext", () => ({ useWallet: () => context }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useSearchParams: () => new URLSearchParams(location.search),
+}));
+vi.mock("@/server/packCatalogue", () => ({ catalogueToSellFrom: async () => ({ ...home, at: Date.now() }) }));
+it("opens the server-enabled Games link, signs a private invite, switches wallets, joins and leaves through the route", async () => {
+  const browser = new Window({ url: "https://kasor.test" });
+  vi.stubGlobal("self", browser);
+  for (const key of [
+    "window",
+    "document",
+    "history",
+    "location",
+    "HTMLElement",
+    "HTMLAnchorElement",
+    "Node",
+    "Element",
+    "getComputedStyle",
+  ] as const)
+    vi.stubGlobal(key, browser[key]);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubEnv("ROOMS_DB_FILE", ":memory:");
+  vi.stubEnv("TOKEN_PACK_ORIGIN", location.origin);
+  const mint = checkoutBonk.mint;
+  const code = "eionepiece_25";
+  const urls: string[] = [];
+  let writes = 0;
+  const payments = vi.fn();
+  async function wallet() {
+    const signer = await generateKeyPairSigner();
+    return {
+      name: "Player",
+      address: signer.address,
+      signTransaction: payments,
+      signMessage: (bytes: Uint8Array) => signBytes(signer.keyPair.privateKey, bytes),
+    };
+  }
+  const ana = await wallet(),
+    ben = await wallet();
+  context.wallet = ana;
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    urls.push(path);
+    if (path.startsWith("/api/rooms")) {
+      const request = new Request(new URL(path, location.href), init);
+      if (init?.method !== "POST") return GET(request);
+      const response = await POST(request);
+      if (JSON.parse(String(init.body)).signature) writes++;
+      return response;
+    }
+    const result = gamesAnswer("automatic", undefined, path);
+    if (!result || result === "pending") throw new Error(path);
+    return Response.json(result.json, { status: result.status ?? 200 });
+  });
+  const show = async () => act(async () => root.render(<RoomLobby mint={mint} />));
+  const until = async (ready: () => boolean) =>
+    vi.waitFor(
+      async () => {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(ready(), host.textContent ?? "").toBe(true);
+      },
+      { timeout: 4000, interval: 10 },
+    );
+  const press = async (label: string) =>
+    act(async () => {
+      const button = Array.from(host.querySelectorAll("button")).find((el) =>
+        el.textContent?.includes(label),
+      );
+      if (!button) throw new Error(host.textContent ?? label);
+      const before = writes;
+      button.click();
+      await vi.waitFor(() => expect(writes).toBe(before + 1), { timeout: 4000, interval: 10 });
+    });
+  try {
+    history.replaceState(null, "", `/tokens/${mint}/games?pack=${code}`);
+    await act(async () => root.render(<Games mint={mint} />));
+    await until(() => !!host.querySelector('a[href*="/games/room"]'));
+    expect(host.querySelector('a[href*="/games/room"]')?.getAttribute("href")).toBe(roomPath(mint, code));
+    history.replaceState(null, "", roomPath(mint, code));
+    await show();
+    await until(() => host.textContent?.includes("Invite a friend") ?? false);
+    await press("Invite a friend");
+    await until(() => location.hash.startsWith("#invite="));
+    expect(location.hash, host.textContent ?? "").toMatch(/^#invite=[a-f0-9]{32}$/);
+    const secret = location.hash.slice(8);
+    await show();
+    expect(host.textContent).toContain("Share invite");
+    context.wallet = ben;
+    await show();
+    await until(() => host.textContent?.includes("Reserve a seat") ?? false);
+    expect(host.textContent).not.toContain("Leave");
+    await press("Reserve a seat");
+    await until(() => host.textContent?.includes("Both seats reserved") ?? false);
+    await press("Leave");
+    await until(() => host.textContent?.includes("One seat open") ?? false);
+    history.replaceState(null, "", roomPath(mint, code));
+    context.wallet = ana;
+    await show();
+    await until(() => location.search.includes("id="));
+    await show();
+    await until(() => host.textContent?.includes("Leave") ?? false);
+    await press("Leave");
+    await until(() => host.textContent?.includes("Room cancelled") ?? false);
+    history.replaceState(null, "", roomPath(mint, code));
+    await show();
+    await until(() => host.textContent?.includes("Invite a friend") ?? false);
+    expect(location.search).not.toContain("id=");
+    expect(urls.some((u) => u.includes(secret))).toBe(false);
+    expect(payments).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    await browser.happyDOM.close();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
