@@ -1,6 +1,6 @@
 //! A funded Mystery Pack Room: two entries, a reserve, and one slot per Pack (ADR 0026). Everything here is the rule
-//! alone, with the clock and the caller handed in: no account is read and no token moves, so the shared cases and the
-//! unit tests run it without a VM. The instructions in `funded` move what these rules return.
+//! alone, with the clock and the caller handed in: no account is read and no token moves, so each rule
+//! reads on its own. The instructions in `funded` move what these rules return.
 use anchor_lang::prelude::*;
 
 use crate::{
@@ -437,8 +437,10 @@ impl Room {
         Ok(())
     }
 
-    /// A Card nobody is assigned goes to Kasor's Treasury: a paid Pack of an unwound room, or one signed away.
-    pub fn release_card(&mut self, index: u8, card: Pubkey) -> Result<Pubkey> {
+    /// A Card nobody is assigned goes to Kasor's Treasury: a paid Pack of an unwound room, or one signed away. Only
+    /// Kasor's server names it, so a stranger's Card sent to the slot cannot be released in place of the pull.
+    pub fn release_card(&mut self, index: u8, card: Pubkey, caller: Pubkey) -> Result<Pubkey> {
+        require_keys_eq!(caller, self.parties.server, RoomError::NotTheServer);
         let unwound = self.state == RoomState::Unwound;
         let treasury = self.parties.treasury;
         let slot = self.slot_mut(index)?;
@@ -469,10 +471,8 @@ impl Room {
     /// Whether what sits in a slot's USDC account is nobody's entry: after its payment, or once the room is over.
     pub fn slot_is_spent(&self, index: u8) -> Result<()> {
         let live = matches!(self.state, RoomState::Open | RoomState::Locked);
-        require!(
-            !(live && self.slot(index)?.state == SlotState::Unpaid),
-            RoomError::SlotHoldsAnEntry
-        );
+        let unpaid = self.slot(index)?.state == SlotState::Unpaid;
+        require!(!(live && unpaid), RoomError::SlotHoldsAnEntry);
         Ok(())
     }
 

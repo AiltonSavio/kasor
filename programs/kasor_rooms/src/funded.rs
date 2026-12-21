@@ -812,10 +812,8 @@ pub(crate) fn swap_back_core(ctx: Context<HandOverCore>, index: u8) -> Result<()
 
 pub(crate) fn release_core(ctx: Context<HandOverCore>, index: u8) -> Result<()> {
     ctx.accounts.check_card()?;
-    let treasury = ctx
-        .accounts
-        .room
-        .release_card(index, ctx.accounts.card.key())?;
+    let (card, caller) = (ctx.accounts.card.key(), ctx.accounts.caller.key());
+    let treasury = ctx.accounts.room.release_card(index, card, caller)?;
     let a = &ctx.accounts;
     a.send_card(index, ctx.bumps.slot, treasury)?;
     emit!(CardHandedOver {

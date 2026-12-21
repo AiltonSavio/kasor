@@ -858,10 +858,21 @@ impl World {
     }
 
     fn release(&mut self, name: &str, index: u8, card: &Pubkey, to: &Pubkey) -> Sent {
-        let stranger = self.stranger.insecure_clone();
-        let accounts = self.hand_over_accounts(name, index, card, &stranger.pubkey(), to);
+        let server = self.server.insecure_clone();
+        self.release_by(name, index, card, to, &server)
+    }
+
+    fn release_by(
+        &mut self,
+        name: &str,
+        index: u8,
+        card: &Pubkey,
+        to: &Pubkey,
+        caller: &Keypair,
+    ) -> Sent {
+        let accounts = self.hand_over_accounts(name, index, card, &caller.pubkey(), to);
         self.send(
-            &stranger,
+            caller,
             &[],
             Instruction {
                 program_id: kasor_rooms::ID,
@@ -1272,6 +1283,8 @@ fn a_pause_stops_new_rooms_and_no_exit_and_new_settings_never_reach_an_open_room
     world.at(NOW + SLOT_LIMIT_SECS + 1);
     world.compensate("friends", 1).expect("compensate");
     world.pay_owed("friends", 1).expect("pay_owed");
+    world.sweep_slot("friends", 1).expect("sweep_slot");
+    world.sweep_room("friends").expect("sweep_room");
     assert_eq!(world.ledger(), (6_250, 11_250, 25_000, 7_500));
     assert_eq!(world.room("friends").parties.treasury, world.treasury);
 }
@@ -1912,4 +1925,187 @@ fn an_entry_sent_from_inside_another_program_is_refused() {
     let join = world.join_ix("friends", &ben.pubkey());
     refused(world.send(&server, &[&ben], through(join)), "NotTopLevel");
     assert_eq!(world.usdc(&ben.pubkey()), 100 * USDC);
+}
+
+#[test]
+fn a_stranger_cannot_release_their_own_cheap_card_in_place_of_kasors_pull() {
+    let mut world = World::new(300 * USDC);
+    world.locked("friends");
+    world.pay("friends", 0).expect("pay");
+    world.at(NOW + ORDER_SECS + 1);
+    world.unwind("friends").expect("unwind");
+    let (stranger, treasury) = (world.stranger.insecure_clone(), world.treasury);
+    let cheap = world.card_owned_by(&slot_address("friends", 0));
+    refused(
+        world.release_by("friends", 0, &cheap, &treasury, &stranger),
+        "NotTheServer",
+    );
+    assert_eq!(world.room("friends").slots[0].state, SlotState::Paid);
+    let pull = world.card_owned_by(&slot_address("friends", 0));
+    world
+        .release("friends", 0, &pull, &treasury)
+        .expect("release");
+    assert_eq!(world.card_owner(&pull), treasury);
+}
+
+#[test]
+fn a_room_whose_allocation_someone_expired_still_unwinds() {
+    let mut world = World::new(300 * USDC);
+    world.requested("friends");
+    world.at(NOW + ASSIGNMENT_SECS + 1);
+    let stranger = world.stranger.insecure_clone();
+    let expire = Instruction {
+        program_id: kasor_rooms::ID,
+        accounts: kasor_rooms::accounts::Expire {
+            allocation: allocation_address("friends"),
+        }
+        .to_account_metas(None),
+        data: kasor_rooms::instruction::Expire {}.data(),
+    };
+    world.send(&stranger, &[], expire).expect("expire");
+    assert_eq!(world.allocation("friends").state, State::Expired);
+    world.unwind("friends").expect("unwind");
+    world.pay_owed("friends", 0).expect("pay Ana");
+    world.pay_owed("friends", 1).expect("pay Ben");
+    assert_eq!(world.ledger(), (10_000, 10_000, 22_500, 7_500));
+    world.settled("friends");
+}
+
+#[test]
+fn another_rooms_assignment_or_none_never_stands_in_for_a_rooms_own() {
+    let mut world = World::new(300 * USDC);
+    let (carla, dan) = (Keypair::new(), Keypair::new());
+    for wallet in [&carla, &dan] {
+        world
+            .svm
+            .airdrop(&wallet.pubkey(), 1_000_000_000)
+            .expect("SOL");
+        world.give_usdc(&wallet.pubkey(), 100 * USDC);
+    }
+    world.assigned("assigned", EVEN);
+    world.open_by("waiting", &carla).expect("open");
+    world.join_by("waiting", &dan).expect("join");
+    world.pay("waiting", 0).expect("pay");
+    world.pay("waiting", 1).expect("pay");
+    world.request_room_assignment("waiting").expect("request");
+    let other = AccountMeta::new_readonly(allocation_address("assigned"), false);
+    let (server, stranger) = (
+        world.server.insecure_clone(),
+        world.stranger.insecure_clone(),
+    );
+
+    let card = world.card_owned_by(&slot_address("waiting", 0));
+    let mut accounts =
+        world.hand_over_accounts("waiting", 0, &card, &server.pubkey(), &world.ana.pubkey());
+    accounts[2] = other.clone();
+    let deliver = Instruction {
+        program_id: kasor_rooms::ID,
+        accounts,
+        data: kasor_rooms::instruction::DeliverCore { index: 0 }.data(),
+    };
+    refused(world.send(&server, &[], deliver), "ConstraintSeeds");
+
+    let compensate = Instruction {
+        program_id: kasor_rooms::ID,
+        accounts: vec![AccountMeta::new(room_address("waiting"), false), other],
+        data: kasor_rooms::instruction::Compensate { index: 0 }.data(),
+    };
+    world.at(NOW + SLOT_LIMIT_SECS + 1);
+    refused(world.send(&stranger, &[], compensate), "ConstraintSeeds");
+
+    let mut unwind = Instruction {
+        program_id: kasor_rooms::ID,
+        accounts: kasor_rooms::accounts::UnwindRoom {
+            room: room_address("waiting"),
+            allocation: None,
+            pool: pool_address(),
+            pool_usdc: pool_usdc(),
+            first_slot: slot_address("waiting", 0),
+            first_slot_usdc: slot_usdc("waiting", 0),
+            second_slot: slot_address("waiting", 1),
+            second_slot_usdc: slot_usdc("waiting", 1),
+            usdc_mint: pk(USDC_MINT),
+            token_program: anchor_spl::token::ID,
+        }
+        .to_account_metas(None),
+        data: kasor_rooms::instruction::UnwindRoom {}.data(),
+    };
+    refused(world.send(&stranger, &[], unwind.clone()), "RoomNotLocked");
+    unwind.accounts[1] = AccountMeta::new_readonly(allocation_address("assigned"), false);
+    refused(world.send(&stranger, &[], unwind), "ConstraintSeeds");
+    world
+        .unwind("waiting")
+        .expect("its own Allocation unwinds it");
+}
+
+#[test]
+fn an_assigned_slots_card_is_never_kasors_and_an_unwound_room_has_no_assignee() {
+    let mut world = World::new(300 * USDC);
+    world.assigned("friends", EVEN);
+    let treasury = world.treasury;
+    let card = world.card_owned_by(&slot_address("friends", 0));
+    refused(
+        world.release("friends", 0, &card, &treasury),
+        "CardNotKasors",
+    );
+
+    world.requested("gone");
+    world.at(NOW + ASSIGNMENT_SECS + 1);
+    world.unwind("gone").expect("unwind");
+    world.at(NOW + SLOT_LIMIT_SECS + 1);
+    let ana = world.ana.insecure_clone();
+    refused(world.compensate("gone", 0), "RoomNotRequested");
+    refused(world.give_up("gone", 0, &ana), "RoomNotRequested");
+    let late = world.card_owned_by(&slot_address("gone", 0));
+    refused(world.swap_back("gone", 0, &late, &ana), "RoomNotRequested");
+}
+
+#[test]
+fn two_payments_never_share_a_transaction_and_a_room_has_no_third_slot() {
+    let mut world = World::new(300 * USDC);
+    world.locked("friends");
+    let (server, vault_signer) = (
+        world.server.insecure_clone(),
+        world.vault_signer.insecure_clone(),
+    );
+    let mut ixs = Vec::new();
+    for index in [0u8, 1] {
+        let order = world.order("friends", index);
+        ixs.push(ed25519_proof(
+            &vault_signer,
+            &order.message(&vault_signer.pubkey()),
+        ));
+        ixs.push(Instruction {
+            program_id: pk(MEMO_PROGRAM),
+            accounts: vec![],
+            data: order.memo.into_bytes(),
+        });
+        ixs.push(world.pay_ix("friends", index, &server.pubkey()));
+    }
+    refused(world.send_all(&server, &[], &ixs), "UnexpectedInstruction");
+    assert_eq!(world.balance(&pk(VAULT_TREASURY)), 0);
+
+    world.at(NOW + ORDER_SECS + 1);
+    world.unwind("friends").expect("unwind");
+    let stranger = world.stranger.insecure_clone();
+    let third = Pubkey::find_program_address(
+        &[SLOT_SEED, room_address("friends").as_ref(), &[2]],
+        &kasor_rooms::ID,
+    )
+    .0;
+    world.give_usdc(&third, USDC);
+    let sweep = Instruction {
+        program_id: kasor_rooms::ID,
+        accounts: kasor_rooms::accounts::SweepSlot {
+            room: room_address("friends"),
+            slot: third,
+            slot_usdc: usdc_of(&third),
+            pool_usdc: pool_usdc(),
+            usdc_mint: pk(USDC_MINT),
+            token_program: anchor_spl::token::ID,
+        }
+        .to_account_metas(None),
+        data: kasor_rooms::instruction::SweepSlot { index: 2 }.data(),
+    };
+    refused(world.send(&stranger, &[], sweep), "NoSuchSlot");
 }

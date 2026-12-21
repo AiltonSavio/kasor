@@ -53,7 +53,7 @@ The Room copies the server, the Vault's signer, its treasury account, the collec
 | `compensate(index)` | anyone | Allocation assigned, slot Paid, `now >` limit | the slot's price is owed to the assignee; Compensated |
 | `swap_back_core(index)` | the assignee | slot Compensated; the Card as for `deliver_core` | the assignee pays the price into the pool; Card to the assignee; Delivered |
 | `give_up(index)` | the assignee | slot Compensated | GivenUp |
-| `release_core(index)` | anyone | room Unwound and slot Paid, or slot GivenUp; the Card as for `deliver_core` | Card to Kasor's Treasury; Released |
+| `release_core(index)` | Kasor's server | room Unwound and slot Paid, or slot GivenUp; the Card as for `deliver_core` | Card to Kasor's Treasury; Released |
 | `sweep_slot(index)` | anyone | slot not Unpaid, or the room is over | whatever the slot's USDC account holds goes to the pool |
 | `sweep_room` | anyone | — | whatever the room's vault holds beyond what the room recorded (the first entry while Open, `held` from the lock) goes to the pool |
 
@@ -72,7 +72,8 @@ Every pair of exits from one state has opposite clock conditions, and the Alloca
 
 - **Core Cards only.** The two Packs' stock is Core (shares 1.00 and 0.9989 in the November sample). A pNFT, compressed or Legacy NFT pull has no handover instruction yet: its slot is compensated at the limit and the Card stays at the slot's address until an upgrade adds its handover and swap back. The decision's Held state (a pNFT whose recipient blocks it) arrives with the pNFT handover.
 - **The server signs both entries.** It is how eligibility, the invitation and the Pack pair are enforced, and it stops strangers from locking the pool's USDC in rooms nobody will pay for.
-- **The Vault's two-hour rule runs from the request, not the payment.** The Packs are requested before the room opens, so the Vault may refuse to open one up to 40 minutes before the slot's limit. The limit stays Kasor's promise; compensation is only later than it needs to be.
+- **A Pack is opened by a separate call to the Vault, which only Kasor's server makes.** The server makes it only after the Assignment. The program cannot see that call, so this order is the server's to keep; either Player can request the result themselves once both Packs are paid, so the server cannot hold a paid room back to look first.
+- **The Vault's two-hour rule runs from the request, not the payment.** The Packs are requested before the room opens, so the Vault's deadline falls before the slot's limit: by 15 minutes plus the time from the request to the payment, which is up to 40 minutes inside the room and however long the server held the answer before opening it. The program cannot see a pack message's age. The server therefore opens a room only with answers a few seconds old; an older one costs Kasor a compensation, never a Player. The limit stays Kasor's promise.
 
 ## Gates 1 to 3, as observed on devnet on 2026-12-20
 
