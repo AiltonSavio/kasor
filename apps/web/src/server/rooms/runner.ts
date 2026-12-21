@@ -39,6 +39,7 @@ export type Result = Pick<Allocation, "state" | "bit"> & {
   terms: Pick<Allocation["terms"], "kind" | "room" | "cutoff">;
 };
 export type Snapshot = { room?: RoomView; allocation?: Result; balances: Pair<bigint>; vault: bigint };
+export type Receipt = { card: Address; signature: string };
 export type Delivery = { card: Address; transaction: unknown };
 type Location = { owner: Address; standard: CardStandard };
 type Card = { card: Address; standard: CardStandard };
@@ -54,6 +55,7 @@ type RecordForSlot = {
   order?: Order;
   opening?: boolean;
   opened?: boolean;
+  receipt?: Receipt;
 };
 type Recovery<T> = T | "absent" | "unknown";
 
@@ -69,7 +71,7 @@ export type RoomRunnerDeps = {
   };
   vault: {
     generatePack(slot: Address, code: string): Promise<Order>;
-    openPack(memo: string): Promise<void>;
+    openPack(memo: string): Promise<Receipt> | Promise<void>;
     // Only a definitive absence permits another request. A timeout is unknown.
     generationStatus(slot: Address, code: string): Promise<Recovery<Order>>;
     openingStatus(memo: string): Promise<Recovery<"opened">>;
@@ -77,7 +79,7 @@ export type RoomRunnerDeps = {
   chain: {
     // A single finalized snapshot, including both Slot accounts (zero if absent).
     read(room: Address): Promise<Snapshot>;
-    delivery(slot: Address, memo: string): Promise<Delivery | undefined>;
+    delivery(slot: Address, memo: string, receipt?: Receipt): Promise<Delivery | undefined>;
     location(card: Address): Promise<Location | undefined>;
     openRoom(offer: Offer): Sent;
     joinRoom(room: Address, second: RoomSeat): Sent;
@@ -103,7 +105,10 @@ function same(a: Id, b: Id) {
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
-export function createRoomRunner({ now, alert, store, vault, chain }: RoomRunnerDeps) {
+export function createRoomRunner(
+  { now, alert, store, vault, chain }: RoomRunnerDeps,
+  options: { open?: boolean } = {},
+) {
   async function prepare(room: Address, i: Index, pack: RoomPack) {
     const record = await store.read(room, i);
     if (record.pack && (record.pack.code !== pack.code || record.pack.price !== pack.price))
@@ -126,7 +131,7 @@ export function createRoomRunner({ now, alert, store, vault, chain }: RoomRunner
     return requestedAt;
   }
   async function create(offer: Offer) {
-    if (!FUNDED_ROOMS_OPEN) fail("FundedRoomsClosed");
+    if (!(options.open ?? FUNDED_ROOMS_OPEN)) fail("FundedRoomsClosed");
     const room = await findRoomAddress(offer.roomId);
     return store.exclusive(room, async () => {
       if ((await chain.read(room)).room) return;
@@ -149,8 +154,15 @@ export function createRoomRunner({ now, alert, store, vault, chain }: RoomRunner
       }
     }
     await store.save(room, i, { ...record, opening: true });
-    await vault.openPack(memo);
-    await store.save(room, i, { ...record, opened: true });
+    let receipt: Receipt | undefined;
+    try {
+      receipt = (await vault.openPack(memo)) || undefined;
+    } catch (error) {
+      if (!(error instanceof Error) || error.name !== "PackPaymentNotSeen") throw error;
+      await store.save(room, i, { ...record, opening: false });
+      return false;
+    }
+    await store.save(room, i, { ...record, opened: true, receipt });
     return true;
   }
   async function handover(room: Address, r: RoomView, i: Index, release: boolean) {
@@ -158,7 +170,7 @@ export function createRoomRunner({ now, alert, store, vault, chain }: RoomRunner
     const payMemo = r.slots[i].memo;
     const memo = payMemo.split(":")[0];
     if (!memo || !payMemo.startsWith(`${memo}:open:`)) fail("InvalidSlotMemo");
-    const delivery = await chain.delivery(slot, memo);
+    const delivery = await chain.delivery(slot, memo, (await store.read(room, i)).receipt);
     // A Pack nobody is assigned stays unopened: the Vault refunds its price to the Slot, and the sweep returns it.
     if (!delivery) return release ? false : open(room, i, memo);
     const { card, transaction } = delivery;

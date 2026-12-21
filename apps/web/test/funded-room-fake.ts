@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   BUBBLEGUM_PROGRAM_ADDRESS,
   type CardStandard,
@@ -272,8 +273,7 @@ export async function fakeRoom() {
       async paySlot(_, i, order) {
         return effect(`pay${i}`, () => {
           const s = current().slots[i];
-          if (s.state !== "Unpaid" || JSON.stringify(order) !== JSON.stringify(orders.get(i)))
-            error("UnexpectedPayment");
+          if (s.state !== "Unpaid" || !isDeepStrictEqual(order, orders.get(i))) error("UnexpectedPayment");
           s.state = "Paid";
           s.memo = order.payMemo;
           s.limit = state.clock + 8100n;

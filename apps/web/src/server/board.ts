@@ -28,15 +28,17 @@ CREATE TABLE board_pulls (
 );
 `;
 
+/** How many pulls a game of each kind the record takes can hold. */
+const PULLS: Partial<Record<GameEvidence["kind"], number>> = { mystery: 2, split: 1 };
 function cents(value: number | null) {
   return value === null || (Number.isSafeInteger(value) && value >= 0 && value <= 100_000_000);
 }
 function valid(game: GameEvidence, network: Network) {
+  const most = game && Object.hasOwn(PULLS, game.kind) && PULLS[game.kind];
   if (
-    !game ||
+    !most ||
     network !== "devnet" ||
     game.network !== network ||
-    game.kind !== "mystery" ||
     game.fixture !== false ||
     typeof game.id !== "string" ||
     !game.id.trim() ||
@@ -44,7 +46,7 @@ function valid(game: GameEvidence, network: Network) {
     typeof game.unwound !== "boolean" ||
     (game.handoverMs !== null && !Number.isSafeInteger(game.handoverMs)) ||
     !Array.isArray(game.pulls) ||
-    game.pulls.length > 2
+    game.pulls.length > most
   )
     return false;
   for (let i = 0; i < game.pulls.length; i++) {
@@ -96,16 +98,18 @@ export function openBoard({ file, network, now }: { file: string; network: Netwo
       return undefined;
     }
   }
-  function find(id: string): GameEvidence | undefined {
-    const row = prepare(
-      "SELECT evidence FROM board_games WHERE network=? AND kind='mystery' AND game_id=?",
-    ).get(network, id);
+  function find(id: string, kind: GameEvidence["kind"]): GameEvidence | undefined {
+    const row = prepare("SELECT evidence FROM board_games WHERE network=? AND kind=? AND game_id=?").get(
+      network,
+      kind,
+      id,
+    );
     return row && decode(row.evidence);
   }
   function record(game: GameEvidence) {
     if (!valid(game, network)) throw new Error("Invalid board evidence");
     tx(() => {
-      const previous = find(game.id);
+      const previous = find(game.id, game.kind);
       const next = updateEvidence(previous, game);
       if (!next) throw new Error("Conflicting original pull");
       if (previous === next) return;
@@ -144,11 +148,11 @@ export function openBoard({ file, network, now }: { file: string; network: Netwo
       const current = now();
       return read(at ?? current, current).week;
     },
-    delta(id: string) {
-      const game = find(id);
+    delta(id: string, kind: GameEvidence["kind"] = "mystery") {
+      const game = find(id, kind);
       if (!game) return;
       const current = now();
-      return read(game.handoverMs ?? current, current).delta(id);
+      return read(game.handoverMs ?? current, current).delta(id, kind);
     },
     close: () => {
       if (slot[key]?.record === record) delete slot[key];

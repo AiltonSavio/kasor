@@ -90,14 +90,18 @@ pub fn code(text: &str) -> [u8; 32] {
 }
 
 pub fn packs() -> [Pack; 2] {
+    packs_priced(PRICES)
+}
+
+pub fn packs_priced(prices: [u64; 2]) -> [Pack; 2] {
     [
         Pack {
             code: code("eionepiece_25"),
-            price: PRICES[0],
+            price: prices[0],
         },
         Pack {
             code: code("eionepiece_50"),
-            price: PRICES[1],
+            price: prices[1],
         },
     ]
 }
@@ -224,11 +228,17 @@ pub struct World {
     pub ben: Keypair,
     pub stranger: Keypair,
     pub rooms: Vec<String>,
+    pub prices: [u64; 2],
 }
 
 impl World {
     /// Ana and Ben hold 100 USDC each and the pool holds `pool` USDC.
     pub fn new(pool: u64) -> Self {
+        Self::priced(pool, PRICES)
+    }
+
+    /// A world whose rooms hold Packs of `prices`. Ana and Ben hold 100 USDC each, or one entry if that is more.
+    pub fn priced(pool: u64, prices: [u64; 2]) -> Self {
         let mut svm = Svm::new();
         let rooms_program = built_program("kasor_rooms");
         svm.add_program(kasor_rooms::ID, &rooms_program);
@@ -255,6 +265,7 @@ impl World {
             ben: Keypair::new(),
             stranger: Keypair::new(),
             rooms: Vec::new(),
+            prices,
         };
         world.make_upgradeable(&rooms_program);
         world.at(NOW);
@@ -268,8 +279,9 @@ impl World {
             world.svm.airdrop(&wallet, 10_000_000_000).expect("SOL");
             world.give_usdc(&wallet, 0);
         }
-        world.give_usdc(&world.ana.pubkey(), 100 * USDC);
-        world.give_usdc(&world.ben.pubkey(), 100 * USDC);
+        let funds = world.entry().max(100 * USDC);
+        world.give_usdc(&world.ana.pubkey(), funds);
+        world.give_usdc(&world.ben.pubkey(), funds);
         world.give_usdc(&world.admin.pubkey(), pool);
         world.set_balance(&pk(VAULT_TREASURY), 0);
         let admin = world.admin.insecure_clone();
@@ -319,6 +331,10 @@ impl World {
         world
     }
 
+    pub fn entry(&self) -> u64 {
+        (self.prices[0] + self.prices[1]) / 2
+    }
+
     pub fn settings(&self) -> PoolSettings {
         PoolSettings {
             parties: Parties {
@@ -329,7 +345,7 @@ impl World {
                 collection: pk(COLLECTION),
                 treasury: self.treasury,
             },
-            largest_price: 250 * USDC,
+            largest_price: self.prices[1].max(250 * USDC),
             paused: false,
         }
     }
@@ -509,7 +525,7 @@ impl World {
             data: kasor_rooms::instruction::OpenRoom {
                 room_id: room_id(name),
                 packs,
-                entry: ENTRY,
+                entry: self.entry(),
                 mint: Pubkey::new_from_array([7; 32]),
             }
             .data(),
@@ -519,7 +535,12 @@ impl World {
     pub fn open_by(&mut self, name: &str, player: &Keypair) -> Sent {
         self.rooms.push(name.to_string());
         let server = self.server.insecure_clone();
-        let ix = self.open_ix(name, &player.pubkey(), &server.pubkey(), packs());
+        let ix = self.open_ix(
+            name,
+            &player.pubkey(),
+            &server.pubkey(),
+            packs_priced(self.prices),
+        );
         self.send(&server, &[player], ix)
     }
 
@@ -624,7 +645,7 @@ impl World {
             buyer: slot_address(name, index),
             source: slot_usdc(name, index),
             destination: pk(VAULT_TREASURY),
-            amount: PRICES[usize::from(index)],
+            amount: self.prices[usize::from(index)],
             memo: MEMOS[usize::from(index)].to_string(),
         }
     }

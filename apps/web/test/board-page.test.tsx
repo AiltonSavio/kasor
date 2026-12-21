@@ -54,7 +54,7 @@ it("serves the current empty week without a file and shares one cached read", as
     network: "devnet",
     pending: 0,
     rows: [],
-    coverage: { mystery: true, battle: false, split: false },
+    coverage: { mystery: true, battle: false, split: true },
   });
   await client.fetchQuery(boardRead());
   expect(fetch).toHaveBeenCalledTimes(1);

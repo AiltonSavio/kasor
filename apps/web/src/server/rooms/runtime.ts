@@ -26,7 +26,7 @@ export function roomMatching() {
     now,
     randomBytes,
     finish(id) {
-      const game = boardStore()?.evidence(id);
+      const game = boardStore()?.evidence(id, "mystery");
       return game && finishOf(game);
     },
     identity: async (mint) => {

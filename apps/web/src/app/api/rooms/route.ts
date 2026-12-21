@@ -52,7 +52,7 @@ function resultOf(matches: Matching, id: string, wallet?: string): ResultAnswer 
   const { room } = matches.read(id);
   if (!room) return { error: "RoomMissing" };
   const board = boardStore();
-  const game = board?.evidence(id);
+  const game = board?.evidence(id, "mystery");
   const finish = game && finishOf(game);
   if (!finish) return { error: "ResultPending" };
   return { result: gameResult(room, game, finish, { delta: board?.delta(id), now: Date.now(), wallet }) };

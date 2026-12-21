@@ -41,7 +41,7 @@ type Outcome =
   | { state: "scored"; reason?: never }
   | { state: "pending" | "zero"; reason: keyof typeof reasons };
 export type Delta = Outcome & { start: number; end: number; rows: (Row & { added: number })[] };
-const coverage = { mystery: true, split: false, battle: false };
+const coverage = { mystery: true, split: true, battle: false };
 export type Week = {
   network: Network;
   start: number;

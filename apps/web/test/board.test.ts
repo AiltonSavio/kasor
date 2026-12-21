@@ -110,7 +110,7 @@ it("isolates network and kind, excludes fixtures and states pilot coverage", () 
   expect(read(...games).week).toEqual(read(a).week);
   expect(board(games, "mainnet", monday).week.rows).toMatchObject([{ total: 6400 }]);
   expect(read(a, { ...room("second"), id: a.id, kind: "battle" }).week.rows[0].games).toBe(2);
-  expect(read().week.coverage).toEqual({ mystery: true, battle: false, split: false });
+  expect(read().week.coverage).toEqual({ mystery: true, battle: false, split: true });
 });
 it.each(["unwound", "failed", "compensated", "invalidated"] as const)(
   "makes %s final in either order",

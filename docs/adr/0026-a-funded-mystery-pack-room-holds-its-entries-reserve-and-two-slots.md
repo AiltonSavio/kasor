@@ -10,6 +10,8 @@ Devnet pilot, test USDC. Proposed; nothing here is approved for mainnet. It buil
 
 Ana and Ben play One Piece Calm Sea ($25, listed first) and Trade Wind ($50). The Mystery pool holds 300 USDC.
 
+This pair is the example. A room takes any two prices up to the pool's largest: the entry is half their sum and the reserve at the lock is their sum, so a $250 and $500 room has an entry of 375 and needs 750 in the pool.
+
 1. Kasor's server picks a random room id and asks the Vault for one Pack for each of the room's two slot addresses. It keeps both signed pack messages. If either machine refuses, no room is offered.
 2. Ana signs `open_room` with the server. Her 37.50 goes to the room's vault. The room is Open for 30 minutes.
 3. Ben signs `join_room` with the server. His 37.50 joins hers, 25 moves to slot 0's USDC account and 50 to slot 1's, and 75 moves from the Mystery pool to the room's vault as its reserve. The room is Locked: it holds 150. The pool reads 225.
