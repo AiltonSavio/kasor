@@ -9,6 +9,7 @@ import { BOARD, TOKENS } from "@/lib/routes";
 import { Button } from "../Button";
 import { Num } from "../Num";
 import { SiteHeader } from "../SiteHeader";
+import { ToastOf } from "../Toasts";
 import { TokenMark } from "../TokenMark";
 import "./board.css";
 
@@ -36,14 +37,10 @@ function CurrentWeek() {
   const read = useQuery(boardRead());
   return (
     <>
-      {read.isError && (
-        <p role="alert">
-          Could not refresh the board.{" "}
-          <Button variant="quiet" onClick={() => void read.refetch()}>
-            Try again
-          </Button>
-        </p>
-      )}
+      <ToastOf
+        words={read.isError && "Could not refresh the board."}
+        action={{ label: "Try again", run: () => void read.refetch() }}
+      />
       {read.data ? <WeekTable week={read.data} /> : read.isPending && <p role="status">Loading standings…</p>}
     </>
   );
