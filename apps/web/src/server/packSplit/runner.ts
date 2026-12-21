@@ -236,7 +236,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
     const read = async () =>
       vaultValue({
         quote: confirmation.quote ?? (await signedQuote(split, card)),
-        split: split.address,
+        holder: split.address,
         card,
         stated,
         buybackBps: split.buybackBps,

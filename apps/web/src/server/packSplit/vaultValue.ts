@@ -10,13 +10,14 @@ export type VaultValue = { cents: number; quote: Quote };
 export type QuotePolicy = { ccProgram: Address; usdcMint: Address; policyData: Uint8Array | null };
 
 /**
- * The insured value the Vault signed for a Card a split holds, or why there is none. A Quote states a price, which is the
+ * The insured value the Vault signed for a Card `holder` holds, or why there is none. A Quote states a price, which is the
  * insured value times the Pack's buyback share, rounded to the cent (half up). The value the pull stated counts only when it
  * gives that price: at a share under 100% the signature holds it to within a cent.
  */
 export async function vaultValue(input: {
   quote: unknown;
-  split: string;
+  /** The address that holds the Card, which the Vault signs the Quote for. */
+  holder: string;
   card: string;
   /** Collector Crypt's own `insuredValue` in dollars, from the answer that opened the Pack. It is not signed. */
   stated: number | undefined;
@@ -32,7 +33,7 @@ export async function vaultValue(input: {
   const { quote } = parsed;
   const problem = await quoteProblem(quote, {
     ...policy,
-    custody: address(input.split),
+    custody: address(input.holder),
     card: address(input.card),
     now: input.now,
   });

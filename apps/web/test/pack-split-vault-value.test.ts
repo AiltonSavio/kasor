@@ -7,7 +7,7 @@ import rounded from "./fixtures/cc-quote-rounded.json";
 const value = (stated: number, quote: unknown = rounded.quote) =>
   vaultValue({
     quote,
-    split: rounded.seller,
+    holder: rounded.seller,
     card: rounded.card,
     stated,
     buybackBps: rounded.buybackBps,
