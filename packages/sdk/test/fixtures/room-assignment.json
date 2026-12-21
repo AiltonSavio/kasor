@@ -1,0 +1,81 @@
+{
+  "about": "A real devnet assignment of a fixture roster (made-up seats, no payment), recorded by scripts/devnet-room-assignment.ts: the Allocation account's bytes and the two transactions that prove it.",
+  "address": "7943G5h31KqHp9a7X2iqrv4YijDNgxyEbYb1RLnD3sxL",
+  "account": "k5oDsZsZg7D/AgABAOqoprLS8sr0K/01eiNzPuYh1nlA15dZmjmIcht5q5Q2Bl0uFCCRsQ/y9UtPvaAP4wveoPEl8w6WjRHZgNrmGgG8B8VuYK09PxdzgurGVI+6H9Ms/ZDKArPnz6GF/c5zmImd8ccOsutxkzW6GdV204CdP/s0prP8z2Dsa9AQMD8OvAfFbmCtPT8Xc4LqxlSPuh/TLP2QygKz58+hhf3Oc5hlaW9uZXBpZWNlXzI1AAAAAAAAAAAAAAAAAAAAAAAAAEB4fQEAAAAAZWlvbmVwaWVjZV81MAAAAAAAAAAAAAAAAAAAAAAAAACA8PoCAAAAAGA0PAIAAAAACpMoawAAAAB5JKoYpPIGrDit4iBOgbifNJL+FQeQniATEDMoNaL42KcFC2rLbmLB3NfyY+1Ulwfzy+F9bC7+W8GwMs4/bqpas5AoawAAAAC1kChrAAAAAD8gzsSDi8zUvQY/X5TAHhOouznlRQ377TqyjFLpTQByAbWQKGsAAAAA",
+  "transactions": [
+    {
+      "signature": "5Wc9hG1opZRDjy1r52dXkodjsmkmHmx1s2wC7rW58JvuEWntdFa7GoNdUm7PzvTMDph8z2xVJUv7UiJngGAMqW2P",
+      "slot": 535354282,
+      "calls": [
+        {
+          "programAddress": "82mt8coDzaqcRqL4QuM9tTYZUaDSo2bY7dqFmjm2m1HM",
+          "accounts": [
+            "CEyYj6BSXWc8pkKsyVzUFLAMoni16JSctz1eJY1pN2yF",
+            "7943G5h31KqHp9a7X2iqrv4YijDNgxyEbYb1RLnD3sxL",
+            "HGZLBfevrPTD8wo4VAk5svqWaToUpqXkTGkkir6tdQME",
+            "Cuj97ggrhhidhbu39TijNVqE74xvKJ69gDervRUXAxGh",
+            "Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz",
+            "SysvarS1otHashes111111111111111111111111111",
+            "11111111111111111111111111111111"
+          ],
+          "data": "4f19dcfe3d7a82607924aa18a4f206ac38ade2204e81b89f3492fe1507909e201310332835a2f8d8"
+        },
+        {
+          "programAddress": "Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz",
+          "accounts": [
+            "CEyYj6BSXWc8pkKsyVzUFLAMoni16JSctz1eJY1pN2yF",
+            "HGZLBfevrPTD8wo4VAk5svqWaToUpqXkTGkkir6tdQME",
+            "Cuj97ggrhhidhbu39TijNVqE74xvKJ69gDervRUXAxGh",
+            "11111111111111111111111111111111",
+            "SysvarS1otHashes111111111111111111111111111"
+          ],
+          "data": "0a000000000000007924aa18a4f206ac38ade2204e81b89f3492fe1507909e201310332835a2f8d868762315d3c6138c30af599d56f422644afb7ed6ab95b6280f9e58eec19e99a408000000a2d11cdf2e6059de010000005b363446780d0bdf026edb815db14dd911f8d5a46c3731d40f62137800475e81000140000000eaa8a6b2d2f2caf42bfd357a23733ee621d67940d797599a3988721b79ab94367924aa18a4f206ac38ade2204e81b89f3492fe1507909e201310332835a2f8d8"
+        },
+        {
+          "programAddress": "11111111111111111111111111111111",
+          "accounts": [
+            "CEyYj6BSXWc8pkKsyVzUFLAMoni16JSctz1eJY1pN2yF",
+            "Cuj97ggrhhidhbu39TijNVqE74xvKJ69gDervRUXAxGh"
+          ],
+          "data": "0200000020a1070000000000"
+        }
+      ]
+    },
+    {
+      "signature": "5jddrpKKbvWwwpQJJthHNmCmGwDwJupCTTV5FXfoQVKdxLxj4uok23P8KPAJYakdFkuHD1urEyraLEysxPcF5kae",
+      "slot": 535354284,
+      "calls": [
+        {
+          "programAddress": "ComputeBudget111111111111111111111111111111",
+          "accounts": [],
+          "data": "02e0930400"
+        },
+        {
+          "programAddress": "Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz",
+          "accounts": [
+            "vrfkfM4uoisXZQPrFiS2brY4oMkU9EWjyvmvqaFd5AS",
+            "2JkfdFpBS79XPvvdrXQ6kqQp8dbzyxhh8DfM5owZtJa5",
+            "8BKQLGQNYynn8vU8HPjyAnouBvKCq1G3g6wPzJ6iiLVX",
+            "Cuj97ggrhhidhbu39TijNVqE74xvKJ69gDervRUXAxGh",
+            "82mt8coDzaqcRqL4QuM9tTYZUaDSo2bY7dqFmjm2m1HM",
+            "7943G5h31KqHp9a7X2iqrv4YijDNgxyEbYb1RLnD3sxL"
+          ],
+          "data": "04000000000000005b56b6087442969335ff2f1a9fc7aea5092e07c1fd30722de70b68f3cc35ec394a26eb566e11d49951372a9a1e225dfbc698824e764e59bd2a1493ea35a9c4695019dcab3fc2609574583c67411fa2b50e4b2f0a20ed3713b8a6327d12dbf30a72d7728784ce58883aa8205cf160f1884a65b4de2014624ecebb032e182dc5790909b05e07a3617351c07cb3f60af828294f145bdae89f68c2da3ef9c54d9407"
+        },
+        {
+          "programAddress": "ComputeBudget111111111111111111111111111111",
+          "accounts": [],
+          "data": "031027000000000000"
+        },
+        {
+          "programAddress": "82mt8coDzaqcRqL4QuM9tTYZUaDSo2bY7dqFmjm2m1HM",
+          "accounts": [
+            "2JkfdFpBS79XPvvdrXQ6kqQp8dbzyxhh8DfM5owZtJa5",
+            "7943G5h31KqHp9a7X2iqrv4YijDNgxyEbYb1RLnD3sxL"
+          ],
+          "data": "a2d11cdf2e6059de3f20cec4838bccd4bd063f5f94c01e13a8bb39e5450dfbed3ab28c52e94d0072eaa8a6b2d2f2caf42bfd357a23733ee621d67940d797599a3988721b79ab94367924aa18a4f206ac38ade2204e81b89f3492fe1507909e201310332835a2f8d8"
+        }
+      ]
+    }
+  ]
+}

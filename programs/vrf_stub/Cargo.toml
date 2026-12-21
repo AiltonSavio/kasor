@@ -1,0 +1,19 @@
+[package]
+name = "vrf_stub"
+version = "0.1.0"
+license-file = "../LICENSE"
+description = "Test double for MagicBlock's VRF program: takes a request and delivers any result a test names; never deployed"
+edition = "2021"
+
+[features]
+custom-heap = []
+custom-panic = []
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+solana-program = "2.2"
+
+[lints]
+workspace = true

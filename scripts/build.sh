@@ -18,7 +18,8 @@ sbf() {
 # one when its stamp holds this checkout's program-key inputs (scripts/program-key.sh --inputs) and every output still
 # has the hash the stamp recorded. A program that is deployed is always built from source, without it.
 stamp=target/deploy/build-key
-outputs=(target/deploy/kasor.so target/deploy/cc_stub.so target/deploy/cpi_relay.so target/idl/kasor.json)
+outputs=(target/deploy/kasor.so target/deploy/cc_stub.so target/deploy/cpi_relay.so target/deploy/kasor_rooms.so
+  target/deploy/vrf_stub.so target/idl/kasor.json)
 stamp_for() { echo "$1" && echo "outputs" && sha256sum "${outputs[@]}"; }
 inputs=""
 if [ "${SBF_OUT_DIR:-target/deploy}" = target/deploy ] && [ -z "${SBF_ARGS:-}" ] && [ "${SBPF_ARCH:-v3}" = v3 ]; then
@@ -40,6 +41,8 @@ sbf kasor
 [ "${1:-}" = --program-only ] && exit 0
 sbf cc_stub
 sbf cpi_relay
+sbf kasor_rooms
+sbf vrf_stub
 mkdir -p target/idl
 anchor idl build --program-name kasor --out target/idl/kasor.json
 if [ -n "$inputs" ]; then stamp_for "$inputs" >"$stamp"; fi

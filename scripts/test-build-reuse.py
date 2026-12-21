@@ -47,6 +47,10 @@ echo '{"idl": true}' > "$out"
 }
 
 
+# Every program build.sh builds.
+PROGRAMS = ("kasor", "cc_stub", "cpi_relay", "kasor_rooms", "vrf_stub")
+
+
 class BuildCase(unittest.TestCase):
     def setUp(self):
         self.repo = Path(tempfile.mkdtemp(prefix="build-reuse-test-"))
@@ -62,7 +66,7 @@ class BuildCase(unittest.TestCase):
         (self.repo / "scripts").mkdir()
         for name in SCRIPTS:
             shutil.copy(ROOT / "scripts" / name, self.repo / "scripts" / name)
-        for program in ("kasor", "cc_stub", "cpi_relay"):
+        for program in PROGRAMS:
             self.write(f"programs/{program}/Cargo.toml", f'[package]\nname = "{program}"\n')
             self.write(f"programs/{program}/src/lib.rs", f"// {program}\n")
         self.write("programs/kasor/tests/draw.rs", "#[test] fn draw() {}\n")
@@ -115,7 +119,7 @@ class Reuse(BuildCase):
         first = self.so()
         self.write("programs/kasor/src/lib.rs", "// kasor, edited\n")
         self.run_script("build.sh", KASOR_REUSE_BUILD="1")
-        self.assertEqual(len(self.sbf_builds()), 3)
+        self.assertEqual(len(self.sbf_builds()), len(PROGRAMS))
         self.assertNotEqual(self.so(), first)
 
     def test_new_lock_file_build_recipe_or_tool_builds_again(self):
@@ -129,7 +133,7 @@ class Reuse(BuildCase):
         for change in changes:
             change()
             self.run_script("build.sh", KASOR_REUSE_BUILD="1")
-            self.assertEqual(len(self.sbf_builds()), 3, change)
+            self.assertEqual(len(self.sbf_builds()), len(PROGRAMS), change)
 
     def test_a_change_only_to_program_tests_or_the_sdk_reuses_the_build(self):
         self.run_script("build.sh", KASOR_REUSE_BUILD="1")
@@ -148,7 +152,7 @@ class Reuse(BuildCase):
         self.run_script("build.sh", KASOR_REUSE_BUILD="1")
         self.write("programs/kasor/src/tests/rules.rs", "// built into the program\n")
         self.run_script("build.sh", KASOR_REUSE_BUILD="1")
-        self.assertEqual(len(self.sbf_builds()), 3)
+        self.assertEqual(len(self.sbf_builds()), len(PROGRAMS))
 
     def test_a_moved_input_is_named_when_the_stamp_no_longer_matches(self):
         self.run_script("build.sh", KASOR_REUSE_BUILD="1")
@@ -161,14 +165,14 @@ class Reuse(BuildCase):
         self.run_script("build.sh", KASOR_REUSE_BUILD="1")
         (self.repo / "target/deploy/kasor.so").write_text("a manual build-sbf of a mutant\n")
         result = self.run_script("build.sh", KASOR_REUSE_BUILD="1")
-        self.assertEqual(len(self.sbf_builds()), 3)
+        self.assertEqual(len(self.sbf_builds()), len(PROGRAMS))
         self.assertIn("does not match", result.stderr)
         self.assertRegex(result.stderr, r"> [0-9a-f]{64}  target/deploy/kasor.so")
 
     def test_without_the_setting_every_build_is_from_source(self):
         self.run_script("build.sh", KASOR_REUSE_BUILD="1")
         self.run_script("build.sh")
-        self.assertEqual(len(self.sbf_builds()), 3)
+        self.assertEqual(len(self.sbf_builds()), len(PROGRAMS))
         self.assertFalse((self.repo / "target/deploy/build-key").exists())
 
     def test_the_key_fails_without_a_tool_it_names(self):
@@ -207,12 +211,12 @@ class Suites(BuildCase):
         self.run_script("test.sh")
         self.assertEqual(
             self.calls()[-3:],
-            ["cargo test -p kasor", "pnpm install --frozen-lockfile", "pnpm --filter @kasor/sdk test"],
+            ["cargo test -p kasor -p kasor_rooms", "pnpm install --frozen-lockfile", "pnpm --filter @kasor/sdk test"],
         )
 
     def test_without_the_rust_suite_the_build_and_sdk_suite_still_run(self):
         self.run_script("test.sh", "--no-rust-suite", KASOR_REUSE_BUILD="1")
-        self.assertEqual(len(self.sbf_builds()), 3)
+        self.assertEqual(len(self.sbf_builds()), len(PROGRAMS))
         self.assertNotIn("cargo test -p kasor", self.calls())
         self.assertIn("pnpm --filter @kasor/sdk test", self.calls())
 

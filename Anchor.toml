@@ -10,6 +10,7 @@ kasor = "DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh"
 
 [programs.devnet]
 kasor = "DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh"
+kasor_rooms = "82mt8coDzaqcRqL4QuM9tTYZUaDSo2bY7dqFmjm2m1HM"
 
 [provider]
 cluster = "localnet"
