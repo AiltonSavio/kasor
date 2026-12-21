@@ -199,7 +199,7 @@ pnpm --filter @kasor/sdk devnet-room-assignment 3b925aec5a4265fa87ccc3988b499e5e
 
 The reader checks the frozen Roster, request, result, timing and assignment against the rooms program (`82mt8coDzaqcRqL4QuM9tTYZUaDSo2bY7dqFmjm2m1HM`). `VERIFIED` means all five checks passed. This room has a fixture Roster: the amounts marked “paid” are examples and no Pack was bought. The command reads fixture rooms only and sends nothing.
 
-Two paid rooms also ran on devnet, by script, with throwaway wallets and test USDC. In [the first](https://explorer.solana.com/address/2TUG2qvCxppzZREHeB2KTAUz86D7SbEERwC2zPN4J79e?cluster=devnet), each wallet received the Card from its Pack. In [the second](https://explorer.solana.com/address/eVf2r6u1BSkSAc8KhXGThqw71xTVVYjMFT7HhtJDdai?cluster=devnet), one Pack was left unopened on purpose and its wallet was paid the Pack’s price. Paying for a room in the app isn’t open yet.
+Paid rooms are open at beta.kasor.app, on devnet with test USDC. In [this one](https://beta.kasor.app/games/results/b0870129e9f9558273f3272c4802621d6fe0fc6a7cef87adc8a2d57e7fa781c1), played with two of our own demo wallets, both Packs were paid for before [the draw’s result](https://explorer.solana.com/tx/3ghfqt9C6UYjQ1PkfJwZdmdLoPgx52ZzYiX2DmnL7mFYrg5J85rWS5cCkt1US46v381k3QuwD8QK2KiEPqxBFYRE?cluster=devnet) decided who got which, and each wallet received the Card from its Pack. The draw picks the Pack; the Vault picks the Card. Only the $25 and $50 pair has been played with payment. In [an earlier room run by script](https://explorer.solana.com/address/eVf2r6u1BSkSAc8KhXGThqw71xTVVYjMFT7HhtJDdai?cluster=devnet), one Pack was left unopened on purpose and its wallet was paid the Pack’s price.
 
 ## Repo layout
 
