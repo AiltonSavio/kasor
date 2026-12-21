@@ -14,10 +14,7 @@ use anchor_spl::{
     associated_token::{self, get_associated_token_address, AssociatedToken, Create},
     token::{self, Mint, Token, TokenAccount, TransferChecked},
 };
-use kasor::{
-    core_asset::{read_card, Transfer, CORE_PROGRAM},
-    quote::{ed25519_signed, ED25519_PROGRAM},
-};
+use kasor::quote::{ed25519_signed, ED25519_PROGRAM};
 
 use crate::{
     pack_message::{parse_pack_message, COMPUTE_BUDGET_PROGRAM, MEMO_PROGRAM},
@@ -45,7 +42,7 @@ fn require_plain_wallet_at_top_level(player: &AccountInfo) -> Result<()> {
     Ok(())
 }
 
-fn transfer<'info>(
+pub(crate) fn transfer<'info>(
     token_program: &Program<'info, Token>,
     mint: &Account<'info, Mint>,
     from: AccountInfo<'info>,
@@ -73,7 +70,7 @@ fn transfer<'info>(
 }
 
 /// Moves USDC out of the room's vault, signed by the room.
-fn pay_from_vault<'info>(
+pub(crate) fn pay_from_vault<'info>(
     room: &Account<'info, Room>,
     vault: &Account<'info, TokenAccount>,
     mint: &Account<'info, Mint>,
@@ -669,162 +666,6 @@ pub(crate) fn pay_owed(ctx: Context<PayOwed>, seat: u8) -> Result<()> {
     Ok(())
 }
 
-/// The accounts every Core handover reads: the slot, its Card and where the Card goes.
-#[derive(Accounts)]
-#[instruction(index: u8)]
-pub struct HandOverCore<'info> {
-    /// Whoever sends the handover; it pays what the Core program charges.
-    #[account(mut)]
-    pub caller: Signer<'info>,
-    #[account(mut, seeds = [ROOM_SEED, room.room.as_ref()], bump = room.bump)]
-    pub room: Box<Account<'info, Room>>,
-    #[account(seeds = [ALLOCATION_SEED, &[KIND_FUNDED], room.room.as_ref()], bump = allocation.bump)]
-    pub allocation: Option<Box<Account<'info, Allocation>>>,
-    /// CHECK: the slot's address; it holds no data and signs for its Card.
-    #[account(seeds = [SLOT_SEED, room.key().as_ref(), &[index]], bump)]
-    pub slot: UncheckedAccount<'info>,
-    /// CHECK: read strictly as a Core asset the slot owns, in the room's collection.
-    #[account(mut)]
-    pub card: UncheckedAccount<'info>,
-    /// CHECK: the Vault's Core collection the room copied when it opened.
-    #[account(address = room.parties.collection @ RoomError::CardNotTheVaults)]
-    pub collection: UncheckedAccount<'info>,
-    /// CHECK: compared with the wallet the rule names: the assignee, or Kasor's Treasury.
-    pub recipient: UncheckedAccount<'info>,
-    #[account(mut, seeds = [ROOM_VAULT_SEED, room.key().as_ref()], bump)]
-    pub vault: Box<Account<'info, TokenAccount>>,
-    #[account(mut, seeds = [POOL_SEED], bump = pool.bump)]
-    pub pool: Box<Account<'info, MysteryPool>>,
-    #[account(mut, seeds = [POOL_USDC_SEED], bump)]
-    pub pool_usdc: Box<Account<'info, TokenAccount>>,
-    /// The caller's USDC, which only a swap back spends.
-    #[account(mut, token::mint = usdc_mint, token::authority = caller)]
-    pub caller_usdc: Option<Box<Account<'info, TokenAccount>>>,
-    #[account(address = room.parties.usdc_mint @ RoomError::WrongMint)]
-    pub usdc_mint: Box<Account<'info, Mint>>,
-    pub token_program: Program<'info, Token>,
-    /// CHECK: the Core program, by address.
-    #[account(address = CORE_PROGRAM)]
-    pub core_program: UncheckedAccount<'info>,
-    pub system_program: Program<'info, System>,
-}
-
-impl<'info> HandOverCore<'info> {
-    fn allocation(&self) -> Result<&Allocation> {
-        self.allocation
-            .as_deref()
-            .map(|allocation| &**allocation)
-            .ok_or_else(|| error!(RoomError::NotAssigned))
-    }
-
-    /// The Card must be one the slot's address owns, of the Vault's collection, with nothing on it a pulled Card
-    /// does not carry.
-    fn check_card(&self) -> Result<()> {
-        let card = read_card(&self.card).map_err(|_| error!(RoomError::CardNotReadable))?;
-        require_keys_eq!(card.owner, self.slot.key(), RoomError::CardNotInSlot);
-        require_keys_eq!(
-            card.collection,
-            self.collection.key(),
-            RoomError::CardNotTheVaults
-        );
-        Ok(())
-    }
-
-    fn send_card(&self, index: u8, slot_bump: u8, to: Pubkey) -> Result<()> {
-        require_keys_eq!(self.recipient.key(), to, RoomError::WrongRecipient);
-        let room_key = self.room.key();
-        Transfer {
-            core_program: &self.core_program.to_account_info(),
-            asset: &self.card.to_account_info(),
-            collection: &self.collection.to_account_info(),
-            payer: &self.caller.to_account_info(),
-            authority: &self.slot.to_account_info(),
-            new_owner: &self.recipient.to_account_info(),
-            system_program: &self.system_program.to_account_info(),
-        }
-        .invoke(&[&[SLOT_SEED, room_key.as_ref(), &[index], &[slot_bump]]])
-        .map_err(|_| error!(RoomError::CardTransferRefused))
-    }
-}
-
-pub(crate) fn deliver_core(ctx: Context<HandOverCore>, index: u8) -> Result<()> {
-    let now = Clock::get()?.unix_timestamp;
-    ctx.accounts.check_card()?;
-    let allocation = ctx.accounts.allocation()?.clone();
-    let (assignee, price) = ctx.accounts.room.deliver(
-        index,
-        ctx.accounts.card.key(),
-        ctx.accounts.caller.key(),
-        &allocation,
-        now,
-    )?;
-    ctx.accounts.pool.release(price)?;
-    let a = &ctx.accounts;
-    a.send_card(index, ctx.bumps.slot, assignee)?;
-    pay_from_vault(
-        &a.room,
-        &a.vault,
-        &a.usdc_mint,
-        a.pool_usdc.to_account_info(),
-        &a.token_program,
-        price,
-    )?;
-    emit!(CardHandedOver {
-        room: a.room.room,
-        index,
-        card: a.card.key(),
-        to: assignee
-    });
-    Ok(())
-}
-
-pub(crate) fn swap_back_core(ctx: Context<HandOverCore>, index: u8) -> Result<()> {
-    ctx.accounts.check_card()?;
-    let allocation = ctx.accounts.allocation()?.clone();
-    let assignee = ctx.accounts.caller.key();
-    let price =
-        ctx.accounts
-            .room
-            .swap_back(index, ctx.accounts.card.key(), assignee, &allocation)?;
-    let a = &ctx.accounts;
-    let caller_usdc = a
-        .caller_usdc
-        .as_ref()
-        .ok_or_else(|| error!(RoomError::NotTheSeatsUsdcAccount))?;
-    transfer(
-        &a.token_program,
-        &a.usdc_mint,
-        caller_usdc.to_account_info(),
-        a.pool_usdc.to_account_info(),
-        a.caller.to_account_info(),
-        &[],
-        price,
-    )?;
-    a.send_card(index, ctx.bumps.slot, assignee)?;
-    emit!(CardHandedOver {
-        room: a.room.room,
-        index,
-        card: a.card.key(),
-        to: assignee
-    });
-    Ok(())
-}
-
-pub(crate) fn release_core(ctx: Context<HandOverCore>, index: u8) -> Result<()> {
-    ctx.accounts.check_card()?;
-    let (card, caller) = (ctx.accounts.card.key(), ctx.accounts.caller.key());
-    let treasury = ctx.accounts.room.release_card(index, card, caller)?;
-    let a = &ctx.accounts;
-    a.send_card(index, ctx.bumps.slot, treasury)?;
-    emit!(CardHandedOver {
-        room: a.room.room,
-        index,
-        card: a.card.key(),
-        to: treasury
-    });
-    Ok(())
-}
-
 #[derive(Accounts)]
 pub struct Compensate<'info> {
     #[account(mut, seeds = [ROOM_SEED, room.room.as_ref()], bump = room.bump)]
@@ -969,4 +810,11 @@ pub struct CardHandedOver {
     pub index: u8,
     pub card: Pubkey,
     pub to: Pubkey,
+}
+
+#[event]
+pub struct CardHeld {
+    pub room: [u8; 32],
+    pub index: u8,
+    pub card: Pubkey,
 }

@@ -86,5 +86,6 @@ One term per thing.
 | Mystery pool | Kasor's USDC that backs funded rooms, apart from the Reimbursement pool. A room takes its reserve from it when it locks. |
 | Room reserve | The sum of a funded room's two Pack prices, moved from the Mystery pool into the room's own vault at the lock. It pays whatever the Players are owed that their entries no longer cover; the rest returns to the pool. |
 | Slot limit | 2 hours 15 minutes after a slot's payment: the last second its Card can be handed over. After it the slot can only be compensated. |
+| Held | A slot whose Card is fixed to it for its assignee without having moved, because the assignee's own token account for that Card refuses it (a pNFT or a Legacy NFT). The slot's part of the reserve is back in the pool and it never pays cash. Anyone sends the Card once the account is usable, and the assignee can name another wallet. Not the on-screen "Your Card is held" of a deposited Card. |
 | Compensated | A slot whose Pack's price is owed, or was paid, to its assignee because no Card was handed over by the slot limit. The assignee may pay the price back for the Card at any time (a swap back). |
 | Unwound | A funded room that ended before any Assignment: a Pack went unpaid, the result was not requested, or no result came by the Cutoff. Each Seat is owed its entry and a Pack already paid for is Kasor's. |

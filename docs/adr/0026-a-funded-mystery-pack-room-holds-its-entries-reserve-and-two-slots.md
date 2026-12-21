@@ -15,8 +15,8 @@ Ana and Ben play One Piece Calm Sea ($25, listed first) and Trade Wind ($50). Th
 3. Ben signs `join_room` with the server. His 37.50 joins hers, 25 moves to slot 0's USDC account and 50 to slot 1's, and 75 moves from the Mystery pool to the room's vault as its reserve. The room is Locked: it holds 150. The pool reads 225.
 4. Within ten minutes the server sends `pay_slot` twice. Each one carries the Vault's signed message for that slot and moves that slot's price to the Vault. Each slot is now Paid and has a limit: 2 hours 15 minutes after its payment.
 5. Anyone sends `request_room_assignment`. It creates the room's Allocation (ADR 0025) with a Cutoff five minutes ahead and sends the one VRF request. MagicBlock's answer lands in `accept_assignment`: bit 0 gives slot 0 to Ana.
-6. The Vault opens both Packs. Each Card lands at its slot's address. The server, or the assignee, sends `deliver_core` for each: the Card goes to the assignee and that slot's part of the reserve (its price) returns to the pool. The pool reads 300 again.
-7. Had Ben's Pack never opened, anyone could send `compensate` for slot 1 after its limit: 50 goes from the room's vault to Ben. If the Card turns up later Ben sends `swap_back_core`: he pays 50 into the pool and takes the Card.
+6. The Vault opens both Packs. Each Card lands at its slot's address. The server, or the assignee, sends the deliver instruction of the Card's standard (`deliver_core` for these two Packs' stock) for each: the Card goes to the assignee and that slot's part of the reserve (its price) returns to the pool. The pool reads 300 again.
+7. Had Ben's Pack never opened, anyone could send `compensate` for slot 1 after its limit: 50 goes from the room's vault to Ben. If the Card turns up later Ben sends the swap back of its standard (`swap_back_core`): he pays 50 into the pool and takes the Card.
 
 ## Accounts
 
@@ -30,7 +30,7 @@ Ana and Ben play One Piece Calm Sea ($25, listed first) and Trade Wind ($50). Th
 | Slot USDC | the slot address's associated token account | the slot's price from the lock until `pay_slot` |
 | Allocation | ADR 0025's, `["allocation", 1, room_id]` | the Assignment; created only by `request_room_assignment` |
 
-A slot in the Room: `state` (Unpaid, Paid, Delivered, Compensated, GivenUp, Released), `paid_at`, `limit`, the memo, the Card once handed over. Slot `i` pays for Pack `i`; after the Assignment its assignee is seat `i ^ bit`.
+A slot in the Room: `state` (Unpaid, Paid, Delivered, Held, Compensated, GivenUp, Released), `paid_at`, `limit`, the memo, and the Card with its standard once held or handed over. Slot `i` pays for Pack `i`; after the Assignment its assignee is seat `i ^ bit`.
 
 The Room copies the server, the Vault's signer, its treasury account, the collection and Kasor's Treasury when it opens. No later change to the pool's settings, and no pause, reaches an open room.
 
@@ -49,11 +49,13 @@ The Room copies the server, the Vault's signer, its treasury account, the collec
 | `accept_assignment` | the VRF program's identity | ADR 0025, unchanged | the Allocation holds the bit |
 | `unwind_room` | anyone | Locked and `now >` order cutoff with a slot Unpaid; or Locked and `now >` request cutoff; or Requested, the Allocation not assigned and `now >` its Cutoff | each seat is owed its entry out of the reserve; unspent slot USDC returns to the pool; room Unwound |
 | `pay_owed(seat)` | anyone, who pays for the seat's USDC account if it is gone | `owed[seat] > 0` | the amount goes to that seat's associated token account |
-| `deliver_core(index)` | the server or the assignee | Allocation assigned, slot Paid, `now <=` limit; the Card reads strictly as a Core asset owned by the slot address in the pinned collection | Card to the assignee; the slot's price from the vault to the pool; Delivered |
+| `deliver_core(index)`, `deliver_pnft(index)`, `deliver_legacy(index)`, `deliver_compressed(index, leaf)` | the server or the assignee | Allocation assigned, slot Paid, `now <=` limit; the Card reads strictly as its standard, owned by the slot address, in the Vault's collection | Card to the assignee; the slot's price from the vault to the pool; Delivered |
+| `hold_pnft(index)`, `hold_legacy(index)` | the server or the assignee | as deliver | no transfer: the Card is recorded on the slot; the slot's price from the vault to the pool; Held |
+| `send_pnft(index)`, `send_legacy(index)` | anyone, to the assignee; the assignee alone, by signing, to another wallet | slot Held; the Card is the one recorded and the slot still holds it | Card to that wallet; Delivered |
 | `compensate(index)` | anyone | Allocation assigned, slot Paid, `now >` limit | the slot's price is owed to the assignee; Compensated |
-| `swap_back_core(index)` | the assignee | slot Compensated; the Card as for `deliver_core` | the assignee pays the price into the pool; Card to the assignee; Delivered |
+| `swap_back_core(index)`, `swap_back_pnft(index)`, `swap_back_legacy(index)`, `swap_back_compressed(index, leaf)` | the assignee | slot Compensated; the Card as for deliver | the assignee pays the price into the pool; Card to the assignee; Delivered |
 | `give_up(index)` | the assignee | slot Compensated | GivenUp |
-| `release_core(index)` | Kasor's server | room Unwound and slot Paid, or slot GivenUp; the Card as for `deliver_core` | Card to Kasor's Treasury; Released |
+| `release_core(index)`, `release_pnft(index)`, `release_legacy(index)`, `release_compressed(index, leaf)` | Kasor's server | room Unwound and slot Paid, or slot GivenUp; the slot holds the Card | Card to Kasor's Treasury; Released |
 | `sweep_slot(index)` | anyone | slot not Unpaid, or the room is over | whatever the slot's USDC account holds goes to the pool |
 | `sweep_room` | anyone | — | whatever the room's vault holds beyond what the room recorded (the first entry while Open, `held` from the lock) goes to the pool |
 
@@ -62,7 +64,7 @@ Every pair of exits from one state has opposite clock conditions, and the Alloca
 ## Accounting
 
 - `held` is what a locked room's vault is recorded to hold. It rises by the reserve at the lock and falls with every payment the room makes out of it. `reserved` moves with it in the same instruction, so it always equals the sum of `held`. Before the lock the vault holds only the first entry, which `leave_room` and `expire_room` hand straight back; neither counter is involved.
-- A slot's part of the reserve is its Pack's price. It is released to the pool on delivery or owed to the assignee on compensation, once, because the slot leaves Paid either way.
+- A slot's part of the reserve is its Pack's price. It is released to the pool on delivery or on a hold, or owed to the assignee on compensation, once, because the slot leaves Paid each way.
 - At an unwind the room owes each seat its entry, 75 in all, which is exactly the reserve; an unpaid slot's unspent price goes to the pool at once. The sums are the decision's: unspent entries first, the reserve for the rest.
 - After the lock a seat's money always goes through `owed` and `pay_owed(seat)`, one seat an instruction, so one seat's unusable USDC account never stops the other. A compensated assignee who swaps back before being paid still holds their `owed`: they pay the price to the pool and are paid it by `pay_owed`, in either order.
 - No instruction pays a Player more than `owed`. Anything that arrives in a slot's USDC account after its payment goes to the pool.
@@ -70,10 +72,14 @@ Every pair of exits from one state has opposite clock conditions, and the Alloca
 
 ## What this narrows from the decision
 
-- **Core Cards only.** The two Packs' stock is Core (shares 1.00 and 0.9989 in the November sample). A pNFT, compressed or Legacy NFT pull has no handover instruction yet: its slot is compensated at the limit and the Card stays at the slot's address until an upgrade adds its handover and swap back. The decision's Held state (a pNFT whose recipient blocks it) arrives with the pNFT handover.
+- **Every Card standard leaves a slot.** The two Packs' stock is Core (shares 1.00 and 0.9989 in the November sample), but a pull can be a pNFT, a Legacy NFT or a compressed Card, and each has its own deliver, swap back and release. They move the Card with the lending program's code for that standard, compiled into the rooms program; nothing is called by CPI in the lending program. One ledger (`SlotLedger`) asks the room's rules and moves the money the same way for all four.
+- **What each standard is held to.** Core: a Core asset the slot owns in the collection the room copied from the pool. Compressed: a leaf of the Vault's tree, pinned in the lending program, in the room's collection, with the slot as owner and delegate; Bubblegum rebuilds the leaf from the values passed and moves it only if the tree holds exactly that leaf, so the caller needs a fresh proof from the DAS API. pNFT: the Vault's token collection and the Foundation rule set or none, both pinned in the lending program, held in the slot's own token account with a clean TokenRecord. Legacy NFT: the same token collection, not frozen, no delegate. A release to the Treasury checks only that the slot holds the Card and that the collection or rule set passed is the one the Card names now, so a Card whose rule set or collection changed while it waited still leaves.
+- **Held is for a Card its assignee's own account refuses.** A pNFT or a Legacy NFT moves into the assignee's token account for that mint. If that account exists and is not theirs to receive into, the deliver is refused with `RecipientAccountUnusable` and the server sends `hold` instead, before the limit. A held slot returns its price to the pool and can never be compensated, so refusing your own Card never buys cash. Anyone sends a held Card once the assignee's account is usable, and the assignee can sign to name another wallet. A Core or compressed Card has no account of the recipient's to refuse it, so it has no hold.
+- **Who pays to move a Card.** The caller. A pNFT's new token account and TokenRecord cost 2,545,080 lamports and a Legacy NFT's token account 2,039,280; the caller receives the rent of the slot's emptied token account in the same instruction. A compressed transfer costs its fee only.
+- **A refusal by the Card's own program is that program's error.** A failed transfer inside Token Metadata, Bubblegum or Core ends the transaction with that program's code, not with a rooms error; the slot is unchanged.
 - **The server signs both entries.** It is how eligibility, the invitation and the Pack pair are enforced, and it stops strangers from locking the pool's USDC in rooms nobody will pay for.
 - **A Pack is opened by a separate call to the Vault, which only Kasor's server makes.** The server makes it only after the Assignment. The program cannot see that call, so this order is the server's to keep; either Player can request the result themselves once both Packs are paid, so the server cannot hold a paid room back to look first.
-- **A paid Pack of an unwound room is left unopened.** The Vault refunds a paid, unopened Pack to the account that paid, the slot's USDC account, from 2 hours 10 minutes after its request; `sweep_slot` sends that to the pool. Kasor gets the price back instead of a Card it did not choose. `release_core` is for a Card that lands anyway.
+- **A paid Pack of an unwound room is left unopened.** The Vault refunds a paid, unopened Pack to the account that paid, the slot's USDC account, from 2 hours 10 minutes after its request; `sweep_slot` sends that to the pool. Kasor gets the price back instead of a Card it did not choose. The release of the Card's standard is for a Card that lands anyway.
 - **A compensated assignee may swap back at any time, with no deadline.** That is the approved rule; its cost is that the assignee decides after seeing the late Card, and Kasor carries that.
 - **The Vault's two-hour rule runs from the request, not the payment.** The Packs are requested before the room opens, so the Vault's deadline falls before the slot's limit: by 15 minutes plus the time from the request to the payment, which is up to 40 minutes inside the room and however long the server held the answer before opening it. The program cannot see a pack message's age. The server therefore opens a room only with answers a few seconds old; an older one costs Kasor a compensation, never a Player. The limit stays Kasor's promise.
 

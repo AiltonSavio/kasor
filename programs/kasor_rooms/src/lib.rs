@@ -5,6 +5,7 @@
 use anchor_lang::{prelude::*, solana_program::program::invoke_signed, Discriminator};
 
 pub mod funded;
+pub mod handover;
 pub mod pack_message;
 pub mod pool;
 pub mod room;
@@ -12,6 +13,8 @@ pub mod terms;
 pub mod vrf;
 
 pub use funded::*;
+pub use handover::*;
+pub use kasor::compressed_asset::CompressedLeaf;
 pub use pool::*;
 pub use terms::{bit_of, pack_of_seat, Pack, Seat, Terms};
 
@@ -170,9 +173,10 @@ pub mod kasor_rooms {
         funded::pay_owed(ctx, seat)
     }
 
-    /// Hands a paid slot's Core Card to its assignee, up to the slot's limit.
+    /// The Core steps: hand a paid slot's Card to its assignee up to the slot's limit, swap it back after
+    /// compensation, or send Kasor's Treasury one nobody is assigned.
     pub fn deliver_core(ctx: Context<HandOverCore>, index: u8) -> Result<()> {
-        funded::deliver_core(ctx, index)
+        handover::deliver_core(ctx, index)
     }
 
     /// Past its limit a paid slot owes its Pack's price to its assignee.
@@ -182,7 +186,7 @@ pub mod kasor_rooms {
 
     /// A compensated assignee pays the price back and takes the Card.
     pub fn swap_back_core(ctx: Context<HandOverCore>, index: u8) -> Result<()> {
-        funded::swap_back_core(ctx, index)
+        handover::swap_back_core(ctx, index)
     }
 
     pub fn give_up(ctx: Context<GiveUp>, index: u8) -> Result<()> {
@@ -191,7 +195,76 @@ pub mod kasor_rooms {
 
     /// Sends Kasor's Treasury a Card nobody is assigned.
     pub fn release_core(ctx: Context<HandOverCore>, index: u8) -> Result<()> {
-        funded::release_core(ctx, index)
+        handover::release_core(ctx, index)
+    }
+
+    /// The pNFT steps: hand it to its assignee, fix it to the slot when the assignee's account refuses it, send a
+    /// held one, swap it back after compensation, or send Kasor's Treasury one nobody is assigned.
+    pub fn deliver_pnft(ctx: Context<HandOverPnft>, index: u8) -> Result<()> {
+        handover::deliver_pnft(ctx, index)
+    }
+
+    pub fn hold_pnft(ctx: Context<HoldPnft>, index: u8) -> Result<()> {
+        handover::hold_pnft(ctx, index)
+    }
+
+    pub fn send_pnft(ctx: Context<HandOverPnft>, index: u8) -> Result<()> {
+        handover::send_pnft(ctx, index)
+    }
+
+    pub fn swap_back_pnft(ctx: Context<HandOverPnft>, index: u8) -> Result<()> {
+        handover::swap_back_pnft(ctx, index)
+    }
+
+    pub fn release_pnft(ctx: Context<HandOverPnft>, index: u8) -> Result<()> {
+        handover::release_pnft(ctx, index)
+    }
+
+    /// The same five steps for a Legacy NFT.
+    pub fn deliver_legacy(ctx: Context<HandOverLegacy>, index: u8) -> Result<()> {
+        handover::deliver_legacy(ctx, index)
+    }
+
+    pub fn hold_legacy(ctx: Context<HoldLegacy>, index: u8) -> Result<()> {
+        handover::hold_legacy(ctx, index)
+    }
+
+    pub fn send_legacy(ctx: Context<HandOverLegacy>, index: u8) -> Result<()> {
+        handover::send_legacy(ctx, index)
+    }
+
+    pub fn swap_back_legacy(ctx: Context<HandOverLegacy>, index: u8) -> Result<()> {
+        handover::swap_back_legacy(ctx, index)
+    }
+
+    pub fn release_legacy(ctx: Context<HandOverLegacy>, index: u8) -> Result<()> {
+        handover::release_legacy(ctx, index)
+    }
+
+    /// A compressed Card moves in one step and cannot be refused, so it is never held. The remaining accounts are
+    /// the leaf's proof.
+    pub fn deliver_compressed<'info>(
+        ctx: Context<'_, '_, 'info, 'info, HandOverCompressed<'info>>,
+        index: u8,
+        leaf: CompressedLeaf,
+    ) -> Result<()> {
+        handover::deliver_compressed(ctx, index, leaf)
+    }
+
+    pub fn swap_back_compressed<'info>(
+        ctx: Context<'_, '_, 'info, 'info, HandOverCompressed<'info>>,
+        index: u8,
+        leaf: CompressedLeaf,
+    ) -> Result<()> {
+        handover::swap_back_compressed(ctx, index, leaf)
+    }
+
+    pub fn release_compressed<'info>(
+        ctx: Context<'_, '_, 'info, 'info, HandOverCompressed<'info>>,
+        index: u8,
+        leaf: CompressedLeaf,
+    ) -> Result<()> {
+        handover::release_compressed(ctx, index, leaf)
     }
 
     pub fn sweep_slot(ctx: Context<SweepSlot>, index: u8) -> Result<()> {
@@ -479,12 +552,20 @@ pub enum RoomError {
     MemoMismatch,
     #[msg("The Card is not of the Vault's collection")]
     CardNotTheVaults,
-    #[msg("The account is not a Core Card as the Vault mints it")]
+    #[msg("The account is not a Card as the Vault mints it")]
     CardNotReadable,
     #[msg("The slot's address does not own the Card")]
     CardNotInSlot,
     #[msg("The Card's recipient is not the wallet the rule names")]
     WrongRecipient,
-    #[msg("The Core program refused to move the Card")]
+    #[msg("The Card's own program refused to move it")]
     CardTransferRefused,
+    #[msg("The slot holds no Card that waits for its assignee")]
+    SlotNotHeld,
+    #[msg("The Card is not the one the slot holds")]
+    NotTheHeldCard,
+    #[msg("The recipient's own account for this Card cannot take it")]
+    RecipientAccountUnusable,
+    #[msg("A program or sysvar passed is not the one this Card's standard uses")]
+    WrongProgram,
 }

@@ -25,8 +25,18 @@ pub const ASSIGNMENT_SECS: i64 = 300;
 /// making it; this is fifteen minutes past that.
 pub const SLOT_LIMIT_SECS: i64 = 8_100;
 
-/// The Card standard a slot handed over. Only Core has a handover today.
+/// The Card standard a slot held or handed over.
 pub const STANDARD_CORE: u8 = 0;
+pub const STANDARD_PNFT: u8 = 1;
+pub const STANDARD_COMPRESSED: u8 = 2;
+pub const STANDARD_LEGACY: u8 = 3;
+
+/// The Card an instruction read at a slot's address, and its standard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Card {
+    pub key: Pubkey,
+    pub standard: u8,
+}
 
 #[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoomState {
@@ -54,7 +64,8 @@ pub enum SlotState {
     GivenUp,
     /// Its Card went to Kasor's Treasury.
     Released,
-    /// Kept for a Card fixed to the slot that its assignee's account refuses (a pNFT). No instruction sets it yet.
+    /// Its Card is fixed to the slot for its assignee, whose own account refuses it (a pNFT or a Legacy NFT). It
+    /// never pays cash.
     Held,
 }
 
@@ -67,7 +78,7 @@ pub struct Slot {
     pub memo_len: u8,
     pub memo: [u8; PACK_MEMO_MAX],
     pub standard: u8,
-    /// The Card handed over or released, once there is one.
+    /// The Card held, handed over or released, once there is one.
     pub card: Pubkey,
 }
 
@@ -93,7 +104,8 @@ pub struct Parties {
     pub vault_signer: Pubkey,
     /// The Vault's USDC account a Pack is paid into.
     pub vault_treasury: Pubkey,
-    /// The Vault's Core collection: a slot hands over a Card of this collection only.
+    /// The Vault's Core collection: a slot hands over a Core or compressed Card of this collection only. A pNFT or
+    /// a Legacy NFT is held to the Vault's token collection, pinned in the lending program.
     pub collection: Pubkey,
     /// Kasor's wallet for the Cards of a room that was unwound.
     pub treasury: Pubkey,
@@ -369,25 +381,80 @@ impl Room {
     pub fn deliver(
         &mut self,
         index: u8,
-        card: Pubkey,
+        card: Card,
         caller: Pubkey,
         allocation: &Allocation,
         now: i64,
     ) -> Result<(Pubkey, u64)> {
+        let assignee = self.fix_card(index, card, caller, allocation, now, SlotState::Delivered)?;
+        let price = self.price(index)?;
+        self.release(price)?;
+        Ok((assignee, price))
+    }
+
+    /// A paid slot's Card is fixed to the slot for its assignee without moving, by the server or the assignee, up to
+    /// the slot's limit: for a Card the assignee's own account refuses. Returns the slot's part of the reserve, which
+    /// goes back to the pool, so a held slot never pays cash.
+    pub fn hold(
+        &mut self,
+        index: u8,
+        card: Card,
+        caller: Pubkey,
+        allocation: &Allocation,
+        now: i64,
+    ) -> Result<u64> {
+        self.fix_card(index, card, caller, allocation, now, SlotState::Held)?;
+        let price = self.price(index)?;
+        self.release(price)?;
+        Ok(price)
+    }
+
+    fn fix_card(
+        &mut self,
+        index: u8,
+        card: Card,
+        caller: Pubkey,
+        allocation: &Allocation,
+        now: i64,
+        to: SlotState,
+    ) -> Result<Pubkey> {
         let (_, assignee) = self.assignee(index, allocation)?;
         require!(
             caller == assignee || caller == self.parties.server,
             RoomError::NotServerOrAssignee
         );
-        let price = self.price(index)?;
         let slot = self.slot_mut(index)?;
         require!(slot.state == SlotState::Paid, RoomError::SlotNotPaid);
         require!(now <= slot.limit, RoomError::PastLimit);
+        slot.state = to;
+        slot.standard = card.standard;
+        slot.card = card.key;
+        Ok(assignee)
+    }
+
+    /// A held slot's Card goes to its assignee, sent by anyone, or to another wallet the assignee names by signing.
+    /// It is the Card that was held and no other.
+    pub fn send_held(
+        &mut self,
+        index: u8,
+        card: Card,
+        caller: Pubkey,
+        recipient: Pubkey,
+        allocation: &Allocation,
+    ) -> Result<()> {
+        let (_, assignee) = self.assignee(index, allocation)?;
+        require!(
+            recipient == assignee || caller == assignee,
+            RoomError::WrongRecipient
+        );
+        let slot = self.slot_mut(index)?;
+        require!(slot.state == SlotState::Held, RoomError::SlotNotHeld);
+        require!(
+            card.key == slot.card && card.standard == slot.standard,
+            RoomError::NotTheHeldCard
+        );
         slot.state = SlotState::Delivered;
-        slot.standard = STANDARD_CORE;
-        slot.card = card;
-        self.release(price)?;
-        Ok((assignee, price))
+        Ok(())
     }
 
     /// Past its limit a paid slot can only be compensated: its Pack's price is owed to its assignee.
@@ -406,7 +473,7 @@ impl Room {
     pub fn swap_back(
         &mut self,
         index: u8,
-        card: Pubkey,
+        card: Card,
         caller: Pubkey,
         allocation: &Allocation,
     ) -> Result<u64> {
@@ -419,8 +486,8 @@ impl Room {
             RoomError::SlotNotCompensated
         );
         slot.state = SlotState::Delivered;
-        slot.standard = STANDARD_CORE;
-        slot.card = card;
+        slot.standard = card.standard;
+        slot.card = card.key;
         Ok(price)
     }
 
@@ -439,7 +506,7 @@ impl Room {
 
     /// A Card nobody is assigned goes to Kasor's Treasury: a paid Pack of an unwound room, or one signed away. Only
     /// Kasor's server names it, so a stranger's Card sent to the slot cannot be released in place of the pull.
-    pub fn release_card(&mut self, index: u8, card: Pubkey, caller: Pubkey) -> Result<Pubkey> {
+    pub fn release_card(&mut self, index: u8, card: Card, caller: Pubkey) -> Result<Pubkey> {
         require_keys_eq!(caller, self.parties.server, RoomError::NotTheServer);
         let unwound = self.state == RoomState::Unwound;
         let treasury = self.parties.treasury;
@@ -449,8 +516,8 @@ impl Room {
             RoomError::CardNotKasors
         );
         slot.state = SlotState::Released;
-        slot.standard = STANDARD_CORE;
-        slot.card = card;
+        slot.standard = card.standard;
+        slot.card = card.key;
         Ok(treasury)
     }
 
