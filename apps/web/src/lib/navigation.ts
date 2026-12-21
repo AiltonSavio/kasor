@@ -25,6 +25,7 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
   "token-page": "tokens",
   games: "tokens",
   room: "tokens",
+  "game-result": "tokens",
   leaderboard: "tokens",
   "wallet-link": undefined,
   "split-pack": "tokens",

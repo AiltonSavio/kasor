@@ -6,6 +6,7 @@ import { shortAddress } from "@/lib/accountMenu";
 import { hexToRgb } from "@/lib/carousel";
 import { NETWORK } from "@/lib/config";
 import { useGames } from "@/lib/data/games";
+import { noteVisit } from "@/lib/data/rooms";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { explorerAddressUrl } from "@/lib/explorer";
 import { gamesLine, type ModePolicy, testAmount } from "@/lib/games/availability";
@@ -30,6 +31,9 @@ export function Games(props: Props) {
 }
 function GamesScreen({ mint, fixture }: Props) {
   useEffect(() => trackGamesReturn(mint), [mint]);
+  useEffect(() => {
+    if (!fixture) noteVisit(mint);
+  }, [mint, fixture]);
   const code = useSearchParams().get("pack") ?? "";
   const [choosing, setChoosing] = useState(false);
   const identity = useQuery(mintIdentityRead(mint));

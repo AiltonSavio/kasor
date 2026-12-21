@@ -5,14 +5,16 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { hexToRgb } from "@/lib/carousel";
 import { NETWORK } from "@/lib/config";
-import { roomAction, roomEntry, roomRead } from "@/lib/data/rooms";
+import { noteOpening, roomAction, roomEntry, roomRead } from "@/lib/data/rooms";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { explorerAddressUrl } from "@/lib/explorer";
 import { testAmount } from "@/lib/games/availability";
-import type { EntryError, RoomResult } from "@/lib/games/rooms";
+import type { EntryError, Room, RoomResult } from "@/lib/games/rooms";
+import { firstOpening, markTestTraffic } from "@/lib/games/traffic";
 import { formatShareDollars } from "@/lib/money";
 import { accentFor, categoryOf } from "@/lib/packs";
-import { gamesPath, roomPath } from "@/lib/routes";
+import { againPath, gamesPath, resultPath, roomPath } from "@/lib/routes";
+import { shareLink } from "@/lib/shareLink";
 import { Button } from "../Button";
 import { CardImage } from "../CardImage";
 import { Dialog } from "../Dialog";
@@ -33,11 +35,13 @@ const statuses = {
   expired: "Room expired",
   cancelled: "Room cancelled",
   full: "Room full",
+  finished: "Room finished",
 };
 function endedStatus({ room, error }: RoomResult) {
   if (error === "TermsChanged") return statuses.changed;
   if (room?.state === "reserved" && !room.mine) return statuses.full;
-  if (room?.state === "expired" || room?.state === "cancelled") return statuses[room.state];
+  if (room?.state === "expired" || room?.state === "cancelled" || room?.state === "finished")
+    return statuses[room.state];
 }
 type Notices = Partial<Record<NonNullable<RoomResult["error"]>, string>>;
 const actionNotices: Notices = {
@@ -51,6 +55,8 @@ const readNotices: Notices = {
   RoomsClosed: "Not open yet",
   RoomMissing: "Room not found",
   PackUnavailable: "This Pack is unavailable.",
+  ResultPending: "This room has not finished yet.",
+  NotYourRoom: "Only the two Players of this room can play it again.",
 };
 const entryNotices: Record<EntryError, string> = {
   RoomMissing: "Room not found",
@@ -66,7 +72,7 @@ const entryNotices: Record<EntryError, string> = {
   PoolCannotBackRoom:
     "Kasor cannot back a room at these prices right now. Nothing was charged. Try again later.",
 };
-type Action = PlayAction | "private" | "public" | "invite" | "leave" | "review" | "share";
+type Action = PlayAction | "again" | "private" | "public" | "invite" | "leave" | "review" | "share";
 type PanelProps = {
   mint: string;
   code: string;
@@ -87,8 +93,11 @@ function Seat({
   wallet,
   identities,
   inspect,
+  away,
 }: Pick<PanelProps, "mint" | "wallet" | "identities"> & {
   player?: string;
+  /** This Seat is held for a Player who has not taken it. */
+  away?: boolean;
   inspect: (detail: Detail) => void;
 }) {
   const fixture = identities?.[mint];
@@ -99,7 +108,7 @@ function Seat({
     <>
       <Button
         variant="quiet"
-        className="room-mark"
+        className={away ? "room-mark room-away" : "room-mark"}
         aria-label={`Inspect ${symbol} mint`}
         aria-haspopup="dialog"
         onClick={() => inspect({ mint, symbol })}
@@ -112,6 +121,7 @@ function Seat({
         {player && <strong title={player}>{player === wallet ? "You" : shortAddress(player)}</strong>}
         <bdi>{symbol}</bdi>
         {!player && symbol !== shortAddress(mint) && <span>{shortAddress(mint)}</span>}
+        {away && <span>Not here yet</span>}
       </div>
     </>
   );
@@ -166,7 +176,7 @@ export function RoomPanel({
   onAction,
   identities,
 }: PanelProps) {
-  const { room } = result;
+  const { room, again } = result;
   const terms = room?.terms ?? result.terms;
   const mine = room?.mine;
   const changed = result.error === "TermsChanged";
@@ -185,11 +195,16 @@ export function RoomPanel({
   const cards = playing?.play?.packs;
   const ended = playing ? undefined : endedStatus(result);
   const privateRoom = room?.kind === "private";
-  const fresh = roomPath(mint, room?.code ?? code);
-  const preview = !ended && (!room || (!mine && privateRoom && invite));
+  const fresh = again
+    ? againPath(again.you.mint, room?.code ?? code, again.id)
+    : roomPath(mint, room?.code ?? code);
+  const preview = !ended && (!room || (!mine && (again || (privateRoom && invite))));
   const own = playing?.seat ?? mine?.index;
-  const near = preview ? { mint: privateRoom ? room.mint : mint } : room?.seats[own ?? 0];
-  const far = room?.seats[preview || own === 1 ? 0 : 1];
+  const near =
+    preview && again ? again.you : preview ? { mint: privateRoom ? room.mint : mint } : room?.seats[own ?? 0];
+  const other = room?.seats[preview || own === 1 ? 0 : 1];
+  const far = other ?? (ended ? undefined : again?.rival);
+  const before = again && again.entry !== terms.entry ? again.entry : undefined;
   const packs = terms.packs.map((pack) => ({
     ...pack,
     price: Number(pack.price) / 1_000_000,
@@ -210,7 +225,9 @@ export function RoomPanel({
           {preview && <h1>Mystery Pack Rooms</h1>}
           <div className="room-table">
             <div className="room-felt" aria-hidden="true" />
-            <div className="room-far">{far ? <Seat {...seatProps} {...far} /> : <OpenSeat />}</div>
+            <div className="room-far">
+              {far ? <Seat {...seatProps} {...far} away={!other} /> : <OpenSeat />}
+            </div>
             {room && !ended && !preview && state === "waiting" && (
               <Countdown cutoff={room.cutoff} fixedNow={fixedNow} />
             )}
@@ -262,11 +279,20 @@ export function RoomPanel({
             {!ended && !playing && state !== "reserved" && (
               <div className="room-entry">
                 <strong>Entry {testAmount(BigInt(terms.entry))}</strong>
-                {preview && <span>50% chance of either Pack</span>}
+                {preview && (
+                  <span>
+                    {before && `Last time ${formatShareDollars(BigInt(before)).slice(1)} · `}50% chance of
+                    either Pack
+                  </span>
+                )}
               </div>
             )}
           </div>
-          {ended ? (
+          {state === "finished" ? (
+            <div className="room-taken" role="status">
+              <h2>{ended}</h2>
+            </div>
+          ) : ended ? (
             <InPlace because="screen" kind="warning">
               {ended}
             </InPlace>
@@ -310,7 +336,11 @@ export function RoomPanel({
                   Leave
                 </Button>
               )
-            ) : ended && (!changed || room) ? (
+            ) : state === "finished" && room ? (
+              <Button variant="primary" href={resultPath(room.id, seatOf(room.seats, wallet))}>
+                See the result
+              </Button>
+            ) : ended && (!changed || (room && !again)) ? (
               <Button variant="primary" href={fresh}>
                 {changed ? "Review current Packs" : "Start a new room"}
               </Button>
@@ -318,6 +348,28 @@ export function RoomPanel({
               <Button variant="primary" onClick={() => onAction?.("review")}>
                 Review current Packs
               </Button>
+            ) : preview && again ? (
+              <>
+                <Button
+                  variant="primary"
+                  disabled={!!pending}
+                  pending={pending === "again"}
+                  onClick={() => onAction?.("again")}
+                >
+                  Play again
+                </Button>
+                {!room && (
+                  <Button
+                    className="split-invite"
+                    disabled={!!pending}
+                    pending={pending === "private"}
+                    onClick={() => onAction?.("private")}
+                  >
+                    <SplitIcon name="invite" size={18} />
+                    Invite a friend
+                  </Button>
+                )}
+              </>
             ) : !room ? (
               <>
                 <Button
@@ -342,7 +394,7 @@ export function RoomPanel({
               <>
                 {privateRoom &&
                   room.state === "waiting" &&
-                  (invite ? (
+                  (invite || again ? (
                     <Button variant="primary" className="split-invite" onClick={() => onAction?.("share")}>
                       <SplitIcon name="invite" size={18} />
                       {copied ? "Link copied" : "Share invite"}
@@ -404,18 +456,27 @@ export function RoomPanel({
   );
 }
 
+/** The token this wallet plays for in a room, or the one the room was made for. */
+const mintOf = (room: Room, wallet?: string) =>
+  room.seats.find((s) => s.player === wallet)?.mint ?? room.mint;
+function seatOf(seats: { player: string }[], wallet?: string) {
+  const index = seats.findIndex((s) => s.player === wallet);
+  return index < 0 ? undefined : index;
+}
+
 export function RoomLobby({ mint }: { mint: string }) {
   return NETWORK === "devnet" ? <Lobby mint={mint} /> : null;
 }
 function Lobby({ mint }: { mint: string }) {
   const params = useSearchParams();
   const code = params.get("pack") ?? "",
-    id = params.get("id");
-  const { wallet, openConnect } = useWallet();
+    id = params.get("id"),
+    again = params.get("again");
+  const { wallet, openConnect, restoring } = useWallet();
   return (
     <LiveRoom
-      key={JSON.stringify([mint, code, id, wallet?.address])}
-      {...{ mint, code, id, wallet, openConnect }}
+      key={JSON.stringify([mint, code, id, again, wallet?.address])}
+      {...{ mint, code, id, again: id === null ? again : null, wallet, openConnect, connecting: restoring }}
     />
   );
 }
@@ -423,9 +484,11 @@ function LiveRoom({
   mint,
   code,
   id,
+  again,
   wallet,
   openConnect,
-}: { mint: string; code: string; id: string | null } & Pick<
+  connecting,
+}: { mint: string; code: string; id: string | null; again: string | null; connecting: boolean } & Pick<
   ReturnType<typeof useWallet>,
   "wallet" | "openConnect"
 >) {
@@ -437,7 +500,7 @@ function LiveRoom({
     };
   }, []);
   const client = useQueryClient();
-  const options = roomRead(code, id, wallet?.address);
+  const options = roomRead(code, id, wallet?.address, again);
   const query = useQuery(options);
   const [pending, setPending] = useState<Action>();
   const toast = useToast();
@@ -449,6 +512,7 @@ function LiveRoom({
   const data = query.data?.room && id === null && (restoring || query.isError) ? undefined : query.data;
   const room = data?.room;
   useEffect(() => {
+    markTestTraffic();
     function readFragment() {
       setSecret(location.hash.match(/^#invite=([a-f0-9]{32})$/)?.[1] ?? "");
     }
@@ -457,8 +521,9 @@ function LiveRoom({
     return () => window.removeEventListener("hashchange", readFragment);
   }, []);
   useEffect(() => {
-    if (!room) return;
-    const source = room.kind === "private" ? room.mint : mint;
+    // A rematch keeps the address both Players share until it is full, then it is a room like any other.
+    if (!room || (again && !(room.mine && room.state === "reserved"))) return;
+    const source = room.kind === "private" ? mintOf(room, wallet?.address) : mint;
     if (id === null || source !== mint || (room.kind === "private" && code !== room.code)) {
       window.history.replaceState(
         null,
@@ -466,11 +531,16 @@ function LiveRoom({
         roomPath(source, room.kind === "private" ? room.code : code, room.id) + (id ? location.hash : ""),
       );
     }
-  }, [room, mint, code, id]);
+  }, [room, mint, code, id, again, wallet?.address]);
+  const openedRoom = room?.kind === "private" && !room.mine && !again ? room.id : undefined;
+  useEffect(() => {
+    if (openedRoom && secret && !connecting) noteOpening(openedRoom, secret, wallet?.address);
+  }, [openedRoom, secret, connecting, wallet?.address]);
   async function act(action: Action) {
     if (pending) return;
     if (action === "review") {
       setChanged(undefined);
+      void query.refetch();
       return;
     }
     if (!wallet) {
@@ -487,13 +557,14 @@ function LiveRoom({
         await query.refetch();
         return;
       }
-      if (action === "share" && room && secret) {
-        const url = `${new URL(roomPath(room.mint, room.code, room.id), location.origin).href}#invite=${secret}`;
-        if (navigator.share) await navigator.share({ title: "Mystery Pack Rooms", url });
-        else {
-          await navigator.clipboard.writeText(url);
-          setCopied(true);
-        }
+      const rival = data?.again?.rival;
+      if (action === "share" && room && (secret || rival)) {
+        const path =
+          data?.again && rival
+            ? againPath(rival.mint, room.code, data.again.id)
+            : `${roomPath(room.mint, room.code, room.id)}#invite=${secret}`;
+        const url = new URL(path, location.origin).href;
+        if ((await shareLink("Mystery Pack Rooms", url)) === "copied") setCopied(true);
         return;
       }
       const fresh = await client.fetchQuery(options);
@@ -522,18 +593,21 @@ function LiveRoom({
         });
       } else {
         if (!terms || action === "share") return;
+        const own = data?.again?.you.mint ?? mint;
         const choice =
-          action === "invite" && room
-            ? ({ kind: action, id: room.id, secret, mint: room.mint, code: room.code } as const)
-            : action === "public" || action === "private"
-              ? ({ kind: action, mint, code } as const)
-              : undefined;
+          action === "again" && data?.again
+            ? ({ kind: action, again: data.again.id, mint: own, code } as const)
+            : action === "invite" && room
+              ? ({ kind: action, id: room.id, secret, mint: room.mint, code: room.code } as const)
+              : action === "public" || action === "private"
+                ? ({ kind: action, mint: own, code } as const)
+                : undefined;
         if (!choice) return;
         response = await roomAction(wallet, { action: "reserve-room", hash: terms.hash, ...choice });
       }
       if (!active.current || wallet.isCurrent?.() === false) return;
       if (response.error === "TermsChanged") {
-        setChanged({ ...response, room });
+        setChanged({ ...response, room, again: data?.again });
         return;
       }
       if (response.error) {
@@ -547,7 +621,13 @@ function LiveRoom({
       const next = response.room;
       if (!next) return;
       const key = roomRead(code, next.id, wallet.address).queryKey;
-      client.setQueryData(key, { room: next });
+      client.setQueryData(key, { room: next, again: data?.room?.id === next.id ? data.again : undefined });
+      // The host may look at their own link later with no wallet connected: that is not an invitation opened.
+      if (response.secret) firstOpening(next.id);
+      if (again && (action === "again" || action === "leave")) {
+        await query.refetch();
+        return;
+      }
       void client.invalidateQueries({
         queryKey: roomRead(code, null, wallet.address).queryKey,
         refetchType: "none",
@@ -562,7 +642,7 @@ function LiveRoom({
           null,
           "",
           roomPath(
-            next.kind === "private" ? next.mint : mint,
+            next.kind === "private" ? mintOf(next, wallet.address) : mint,
             next.kind === "private" ? next.code : code,
             next.id,
           ) + fragment,
@@ -575,6 +655,19 @@ function LiveRoom({
       setPending(undefined);
     }
   }
+  if (again && !wallet && !connecting)
+    return (
+      <div className="page">
+        <SiteHeader />
+        <main className="games room-lobby">
+          <h1>Play again</h1>
+          <p>Connect the wallet you played with.</p>
+          <Button variant="primary" onClick={openConnect}>
+            Connect wallet
+          </Button>
+        </main>
+      </div>
+    );
   if (!data?.room && !data?.terms) {
     const refusal = query.data?.error && readNotices[query.data.error];
     const why = query.isPending || restoring ? "Checking rooms…" : (refusal ?? "Could not load the room.");

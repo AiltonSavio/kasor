@@ -17,7 +17,8 @@ export type GameResult = {
   code: string;
   packs: [RoomPack, RoomPack];
   seats: Seat[];
-  finish: NonNullable<Finish>["state"];
+  /** `unwound`: the room was called off and both entries went back. */
+  finish: NonNullable<Finish>["state"] | "unwound";
   pulls: Pull[];
   delta?: Delta;
   now: number;
@@ -45,7 +46,7 @@ export function gameResult(
     code: room.code,
     packs: room.terms.packs,
     seats,
-    finish: finish.state,
+    finish: finish.state === "recovered" && game.unwound ? "unwound" : finish.state,
     pulls: game.pulls.map((p) => {
       const seat = seatOf(p);
       return {

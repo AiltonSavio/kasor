@@ -304,3 +304,33 @@ it("a reservation signed as test traffic moves its room out of the real numbers"
       ?.joins.every((j) => !j.test),
   ).toBe(true);
 });
+
+it("a link to an older game of the pair leads to the same rematch as the latest one", async () => {
+  const { again, first, finish, m, terms } = await played();
+  finish();
+  await again("Ana", bonk);
+  const second = required((await again("Wil", wif)).room).id;
+  finish(second);
+  expect((await m.again(first, "Wil")).again?.id).toBe(second);
+  const ana = required((await again("Ana", bonk, terms.hash, second)).room);
+  const wil = required((await again("Wil", wif, terms.hash, first)).room);
+  expect(wil).toMatchObject({ id: ana.id, state: "reserved" });
+  expect(m.facts().rooms.find((r) => r.id === ana.id)?.previous).toBe(second);
+});
+it("a finished room cannot be left, so its Players keep their rematch", async () => {
+  const { first, finish, m } = await played();
+  const seat = { id: first, wallet: "Wil", mint: wif };
+  const binding = required(m.leaveBinding(seat));
+  finish();
+  expect(m.leave({ ...seat, seat: binding })).toEqual({ error: "RoomChanged" });
+  expect((await m.again(first, "Ana")).again?.rival).toEqual({ player: "Wil", mint: wif });
+});
+it("a rematch read by its own id still says who it is held for, to its two Players only", async () => {
+  const { again, first, finish, m } = await played();
+  finish();
+  const { id } = required((await again("Ana", bonk)).room);
+  expect((await m.inspect(id, "Ana")).again).toMatchObject({ id: first, rival: { player: "Wil" } });
+  expect((await m.inspect(id, "Wil")).again).toMatchObject({ id: first, rival: { player: "Ana" } });
+  expect((await m.inspect(id, "Ben")).again).toBeUndefined();
+  expect((await m.inspect(first, "Ana")).again).toBeUndefined();
+});

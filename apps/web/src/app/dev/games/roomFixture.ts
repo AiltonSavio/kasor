@@ -119,6 +119,10 @@ const states = [
   "cancelled",
   "link-full",
   "terms-changed",
+  "again",
+  "again-offered",
+  "again-waiting",
+  "finished",
 ];
 export function roomFixture(state: string): ComponentProps<typeof RoomPanel> | undefined {
   if (!states.includes(state)) return;
@@ -148,6 +152,9 @@ export function roomFixture(state: string): ComponentProps<typeof RoomPanel> | u
   const full = state === "link-full",
     played = /^(pay|play-)/.test(state),
     both = state === "reserved" || played || full;
+  const rival = { player: "Wil11111111111111111111111111111111111111111", mint: wif };
+  const again = { id: "c".repeat(64), entry: "37500000", you: { player: wallet, mint }, rival };
+  if (state === "again") return { ...base, result: { terms: { ...terms, entry: "42500000" }, again } };
   const room: Room = {
     mint,
     code,
@@ -155,17 +162,29 @@ export function roomFixture(state: string): ComponentProps<typeof RoomPanel> | u
     id: "b".repeat(64),
     cutoff: Date.UTC(2026, 11, 21, 18, 30),
     kind: state === "waiting-public" || state === "reserved" || played ? "public" : "private",
-    state: both ? "reserved" : state === "expired" || state === "cancelled" ? state : "waiting",
+    state: both
+      ? "reserved"
+      : state === "expired" || state === "cancelled" || state === "finished"
+        ? state
+        : "waiting",
     seats: state === "cancelled" ? [] : [{ player: wallet, mint }],
-    mine: full || state === "expired" || state === "cancelled" ? undefined : { index: 0 },
+    mine:
+      full || ["expired", "cancelled", "finished", "again-offered"].includes(state)
+        ? undefined
+        : { index: 0 },
   };
-  if (both)
-    room.seats.push({ player: "Wil11111111111111111111111111111111111111111", mint: full ? mint : wif });
+  if (state === "again-offered") room.seats = [rival];
+  if (state === "finished") room.seats.push(rival);
+  if (both) room.seats.push({ ...rival, mint: full ? mint : wif });
   return {
     ...base,
     fixedNow: room.cutoff - 540000,
     wallet: full ? undefined : wallet,
-    result: { room, ...(played ? { paying: true, play: playFixture(state, room.cutoff - 540000) } : {}) },
-    invite: room.kind === "private",
+    result: {
+      room,
+      ...(state.startsWith("again") ? { again } : {}),
+      ...(played ? { paying: true, play: playFixture(state, room.cutoff - 540000) } : {}),
+    },
+    invite: !state.startsWith("again") && room.kind === "private",
   };
 }

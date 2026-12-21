@@ -75,6 +75,9 @@ export const gamesPath = (mint: string, code: string) =>
   `${mintPath(mint)}/games?pack=${encodeURIComponent(code)}`;
 export const roomPath = (mint: string, code: string, id?: string) =>
   `${mintPath(mint)}/games/room?pack=${encodeURIComponent(code)}${id ? `&id=${encodeURIComponent(id)}` : ""}`;
+/** Where the two Players of a finished room play again. Only their wallets are offered its Seats. */
+export const againPath = (mint: string, code: string, previous: string) =>
+  `${roomPath(mint, code)}&again=${encodeURIComponent(previous)}`;
 /** A finished room anyone may look at, led by the Card of the Seat that shared it. */
 export const resultPath = (id: string, seat?: number) =>
   `/games/results/${encodeURIComponent(id)}${seat === undefined ? "" : `?seat=${seat}`}`;
@@ -85,6 +88,7 @@ export type Route =
   | { name: "home" }
   | { name: "token-page"; mint: string }
   | { name: "room"; mint: string }
+  | { name: "game-result"; id: string }
   | { name: "leaderboard" }
   | { name: "games"; mint: string }
   | { name: "wallet-link"; mint: string }
@@ -137,6 +141,8 @@ export function parseRoute(path: string): Route {
     return { name: "games", mint: second };
   if (first === "tokens" && second && third === "buy" && parts[3] && parts.length === 4)
     return { name: "token-buy", mint: second, code: parts[3] };
+  if (first === "games" && second === "results" && third && parts.length === 3)
+    return { name: "game-result", id: third };
   if (first === "splits" && second && parts.length === 2) return { name: "split", split: second };
   return { name: "unknown" };
 }

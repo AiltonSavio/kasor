@@ -12,7 +12,11 @@ import { openFundedRooms } from "./records";
 const now = Date.now;
 /** How old the prices a room is reserved at may be. */
 const PRICES_FOR_MS = 60_000;
-let current: { file: string; matches: ReturnType<typeof openMatching> } | undefined;
+// Each route's bundle has its own copy of this module; the process has one set of rooms.
+const key = Symbol.for("kasor.rooms");
+const slot = globalThis as unknown as {
+  [key]?: { file: string; matches: ReturnType<typeof openMatching> };
+};
 
 let kept: { file: string; records: ReturnType<typeof openFundedRooms> } | undefined;
 /** What this server keeps of its funded rooms, or nothing where they are not set up. */
@@ -30,7 +34,7 @@ export function fundedRecords() {
 export function roomMatching() {
   const file = process.env.ROOMS_DB_FILE;
   if (NETWORK !== "devnet" || !file) return;
-  if (current?.file === file) return current.matches;
+  if (slot[key]?.file === file) return slot[key].matches;
   const matches = openMatching({
     file,
     network: NETWORK,
@@ -58,7 +62,7 @@ export function roomMatching() {
       return list.packs;
     },
   });
-  current?.matches.close();
-  current = { file, matches };
+  slot[key]?.matches.close();
+  slot[key] = { file, matches };
   return matches;
 }

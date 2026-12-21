@@ -47,6 +47,7 @@
   overflow-wrap: anywhere;
 }
 .room-owner {
+  position: relative; /* above the Card's shadow */
   display: block;
   margin-top: 6px;
   font-size: 14px;

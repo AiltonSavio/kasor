@@ -113,6 +113,9 @@
     0 6px 12px rgb(0 0 0 / 0.6),
     inset 0 1px 0 var(--brass-pale);
 }
+.room-away .room-disc {
+  opacity: 0.5;
+}
 .room-disc .tk-logo {
   width: 100%;
   height: 100%;

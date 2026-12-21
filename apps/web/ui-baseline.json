@@ -573,6 +573,56 @@
       "waitFor": ".room-panel"
     },
     {
+      "name": "games-room-again",
+      "path": "/dev/games/room-again?pack=eionepiece_25",
+      "waitFor": ".room-panel"
+    },
+    {
+      "name": "games-room-again-offered",
+      "path": "/dev/games/room-again-offered?pack=eionepiece_25",
+      "waitFor": ".room-panel"
+    },
+    {
+      "name": "games-room-again-waiting",
+      "path": "/dev/games/room-again-waiting?pack=eionepiece_25",
+      "waitFor": ".room-panel"
+    },
+    {
+      "name": "games-room-finished",
+      "path": "/dev/games/room-finished?pack=eionepiece_25",
+      "waitFor": ".room-panel"
+    },
+    {
+      "name": "games-result-you",
+      "path": "/dev/results/you",
+      "waitFor": ".result-actions"
+    },
+    {
+      "name": "games-result-shared",
+      "path": "/dev/results/shared",
+      "waitFor": ".result-actions"
+    },
+    {
+      "name": "games-result-same",
+      "path": "/dev/results/same",
+      "waitFor": ".result-actions"
+    },
+    {
+      "name": "games-result-value-pending",
+      "path": "/dev/results/value-pending",
+      "waitFor": ".result-actions"
+    },
+    {
+      "name": "games-result-recovered",
+      "path": "/dev/results/recovered",
+      "waitFor": ".result-actions"
+    },
+    {
+      "name": "games-result-called-off",
+      "path": "/dev/results/called-off",
+      "waitFor": ".result-actions"
+    },
+    {
       "name": "games-automatic",
       "path": "/dev/games/automatic?pack=eionepiece_25",
       "waitFor": ".split-card img"
