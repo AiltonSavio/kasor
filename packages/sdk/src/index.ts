@@ -11,6 +11,7 @@ export * from "./drawCheck";
 export * from "./drawPlan";
 export * from "./exit";
 export * from "./forfeit";
+export * from "./fundedRooms";
 export * from "./generated";
 export * from "./hardBounds";
 export * from "./legacy";

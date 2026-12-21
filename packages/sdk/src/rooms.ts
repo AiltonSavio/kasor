@@ -18,6 +18,7 @@ import {
   type ReadonlyUint8Array,
   type TransactionSigner,
 } from "@solana/kit";
+import { bytes32, codeText, packCode, packCodec, seatCodec } from "./roomWire";
 
 export const KASOR_ROOMS_PROGRAM_ADDRESS = address("82mt8coDzaqcRqL4QuM9tTYZUaDSo2bY7dqFmjm2m1HM");
 export const VRF_PROGRAM_ADDRESS = address("Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz");
@@ -61,15 +62,6 @@ export type Allocation = {
   endedAt: bigint;
 };
 
-const bytes32 = fixCodecSize(getBytesCodec(), 32);
-const seatCodec = getStructCodec([
-  ["player", getAddressCodec()],
-  ["mint", getAddressCodec()],
-]);
-const packCodec = getStructCodec([
-  ["code", bytes32],
-  ["price", getU64Codec()],
-]);
 const termsCodec = getStructCodec([
   ["kind", getU8Codec()],
   ["ruleVersion", getU16Codec()],
@@ -102,23 +94,6 @@ const REQUEST_ASSIGNMENT = [79, 25, 220, 254, 61, 122, 130, 96];
 export const ACCEPT_ASSIGNMENT_DISCRIMINATOR = [162, 209, 28, 223, 46, 96, 89, 222];
 const EXPIRE = [243, 83, 205, 58, 57, 201, 247, 146];
 const TERMS_DOMAIN = new TextEncoder().encode("kasor-rooms:terms:1");
-
-// A Pack's code is written one way only: visible ASCII first, then zeros to the end (the program's rule).
-const CODE = /^[\x21-\x7e]{1,32}$/;
-const packCode = (code: string): Uint8Array => {
-  if (!CODE.test(code)) throw new Error(`a Pack's code is 1 to 32 visible ASCII characters: ${code}`);
-  const padded = new Uint8Array(32);
-  padded.set(new TextEncoder().encode(code));
-  return padded;
-};
-const codeText = (code: ReadonlyUint8Array): string => {
-  const end = code.indexOf(0);
-  const text = new TextDecoder().decode(code.subarray(0, end < 0 ? 32 : end));
-  if (!CODE.test(text) || code.subarray(text.length).some((byte) => byte !== 0)) {
-    throw new Error("a Pack's code on the account is not written the one way the program allows");
-  }
-  return text;
-};
 
 export function encodeRoomTerms({ seats, packs, ...terms }: RoomTerms): Uint8Array {
   const wire = (pack: RoomPack) => ({ code: packCode(pack.code), price: pack.price });
