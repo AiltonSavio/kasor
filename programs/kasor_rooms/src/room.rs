@@ -102,7 +102,7 @@ pub struct Parties {
     /// The Vault's USDC account a Pack is paid into.
     pub vault_treasury: Pubkey,
     /// The Vault's Core collection: a slot hands over a Core or compressed Card of this collection only. A pNFT or
-    /// a Legacy NFT is held to the Vault's token collection, pinned in the lending program.
+    /// a Legacy NFT must be of the Vault's token collection, pinned in the lending program.
     pub collection: Pubkey,
     /// Kasor's wallet for the Cards of a room that was unwound.
     pub treasury: Pubkey,

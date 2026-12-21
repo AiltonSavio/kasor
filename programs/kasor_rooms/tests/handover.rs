@@ -982,8 +982,10 @@ fn a_compressed_card_the_slot_does_not_own_is_never_handed_over() {
         .compressed("friends", 0, &claimed, &server, &ana, step)
         .expect_err("the tree does not hold that leaf");
     assert!(
-        error.contains(&format!("Program {BUBBLEGUM} failed")),
-        "expected Bubblegum to refuse, got\n{error}"
+        error.contains(&format!(
+            "Program {ACCOUNT_COMPRESSION} failed: custom program error: 0x1771"
+        )),
+        "expected account compression to refuse the leaf, got\n{error}"
     );
     assert_eq!(world.room("friends").slots[0].state, SlotState::Paid);
     assert!(world.leaf_owned_by(&vault, &claimed, &world.stranger.pubkey()));

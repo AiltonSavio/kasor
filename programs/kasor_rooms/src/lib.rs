@@ -173,8 +173,7 @@ pub mod kasor_rooms {
         funded::pay_owed(ctx, seat)
     }
 
-    /// The Core steps: hand a paid slot's Card to its assignee up to the slot's limit, swap it back after
-    /// compensation, or send Kasor's Treasury one nobody is assigned.
+    /// Hands a paid slot's Core Card to its assignee, up to the slot's limit.
     pub fn deliver_core(ctx: Context<HandOverCore>, index: u8) -> Result<()> {
         handover::deliver_core(ctx, index)
     }
@@ -198,16 +197,17 @@ pub mod kasor_rooms {
         handover::release_core(ctx, index)
     }
 
-    /// The pNFT steps: hand it to its assignee, fix it to the slot when the assignee's account refuses it, send a
-    /// held one, swap it back after compensation, or send Kasor's Treasury one nobody is assigned.
+    /// Hands a paid slot's pNFT to its assignee, up to the slot's limit.
     pub fn deliver_pnft(ctx: Context<HandOverPnft>, index: u8) -> Result<()> {
         handover::deliver_pnft(ctx, index)
     }
 
+    /// Fixes a pNFT to its slot for an assignee whose own account refuses it; the slot never pays cash after.
     pub fn hold_pnft(ctx: Context<HoldPnft>, index: u8) -> Result<()> {
         handover::hold_pnft(ctx, index)
     }
 
+    /// Sends a held pNFT to its assignee, or where the assignee signs for.
     pub fn send_pnft(ctx: Context<HandOverPnft>, index: u8) -> Result<()> {
         handover::send_pnft(ctx, index)
     }
@@ -220,7 +220,7 @@ pub mod kasor_rooms {
         handover::release_pnft(ctx, index)
     }
 
-    /// The same five steps for a Legacy NFT.
+    /// The Legacy NFT's steps are the pNFT's.
     pub fn deliver_legacy(ctx: Context<HandOverLegacy>, index: u8) -> Result<()> {
         handover::deliver_legacy(ctx, index)
     }
