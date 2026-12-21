@@ -125,7 +125,7 @@ const roomCodec = getStructCodec([
   ["lockedAt", time],
   ["orderCutoff", time],
   ["requestCutoff", time],
-  ["held", u64],
+  ["reserveLeft", u64],
   ["owed", getTupleCodec([u64, u64])],
   ["slots", getTupleCodec([slotCodec, slotCodec])],
   ["reserved", fixCodecSize(getBytesCodec(), 64)],

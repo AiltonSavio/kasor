@@ -330,7 +330,7 @@ for (const [scenario, expected, actions] of outcomes) {
       );
       expect([
         w.cash.reserved,
-        w.current().held,
+        w.current().reserveLeft,
         w.snapshot.vault,
         ...w.snapshot.balances,
         ...w.current().owed,
@@ -624,9 +624,13 @@ for (const phase of ["before", "after"]) {
             w.cash.pool - (action.startsWith("sweep") ? 3n : 0n),
             w.cash.vault,
           ]).toEqual(expected.map((n) => BigInt(n * 1000000)));
-          expect([w.cash.reserved, r.held, w.snapshot.vault, ...w.snapshot.balances, ...r.owed]).toEqual(
-            Array(7).fill(0n),
-          );
+          expect([
+            w.cash.reserved,
+            r.reserveLeft,
+            w.snapshot.vault,
+            ...w.snapshot.balances,
+            ...r.owed,
+          ]).toEqual(Array(7).fill(0n));
         }
         for (const name of [
           "generate0",
@@ -721,14 +725,14 @@ it.each(["Held", "Delivered", "Released", "Unpaid", "GivenUp"] as const)(
     expect(w.current().owed).toEqual([0n, 0n]);
   },
 );
-it.each(["held", "reserved"] as const)(
+it.each(["reserveLeft", "reserved"] as const)(
   "fake refuses to spend more than %s without changing the Slot or funds",
   async (balance) => {
     const w = await start(3);
     w.assign();
     const room = await findRoomAddress(offer.roomId);
     const card = w.arrive(0);
-    if (balance === "held") w.current().held = 0n;
+    if (balance === "reserveLeft") w.current().reserveLeft = 0n;
     else w.cash.reserved = 0n;
     const before = structuredClone([w.snapshot, w.cash, w.locations]);
     await expect(w.deps.chain.deliver(room, 0, { card, standard: "core" })).rejects.toMatchObject({

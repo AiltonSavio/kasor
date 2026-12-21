@@ -123,7 +123,7 @@ it("reads the Mystery pool and both Slots at their Borsh offsets", () => {
     lockedAt: 3n,
     orderCutoff: 4n,
     requestCutoff: 5n,
-    held: 51n,
+    reserveLeft: 51n,
     owed: [0n, 51n],
     slots: [
       { ...common, state: "Delivered", card: key(12) },

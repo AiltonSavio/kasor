@@ -31,7 +31,7 @@ export type RoomView = Pick<
   | "joinCutoff"
   | "orderCutoff"
   | "requestCutoff"
-  | "held"
+  | "reserveLeft"
   | "entry"
   | "owed"
 > & { slots: Pair<Pick<FundedRoom["slots"][number], "state" | "memo" | "limit" | "card" | "standard">> };
@@ -267,7 +267,7 @@ export function createRoomRunner({ now, alert, store, vault, chain }: RoomRunner
       }
       // Finish the sibling even if the first transaction or Vault call lost its reply.
       const tasks: Promise<unknown>[] = indices.map((i) => advance(i, r));
-      if (balance > (r.state === "Open" ? r.entry : r.held)) tasks.push(chain.sweepRoom(room));
+      if (balance > (r.state === "Open" ? r.entry : r.reserveLeft)) tasks.push(chain.sweepRoom(room));
       const results = await Promise.allSettled(tasks);
       for (const i of indices) {
         const result = results[i];

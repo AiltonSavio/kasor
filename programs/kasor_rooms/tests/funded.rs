@@ -19,7 +19,7 @@ fn a_locked_room_holds_75_of_entries_in_its_slots_and_75_of_reserve_in_its_vault
     assert_eq!(room.seats[1].player, world.ben.pubkey());
     assert_eq!(room.order_cutoff, NOW + ORDER_SECS);
     assert_eq!(room.request_cutoff, NOW + REQUEST_SECS);
-    assert_eq!(room.held, 75 * USDC);
+    assert_eq!(room.reserve_left, 75 * USDC);
     assert_eq!(world.pool().reserved, 75 * USDC);
     assert_eq!(world.ledger(), (6_250, 6_250, 22_500, 0));
     assert_eq!(world.balance(&slot_usdc("friends", 0)), 25 * USDC);
@@ -301,12 +301,10 @@ fn only_the_pools_admin_changes_its_settings_and_only_the_upgrade_authority_made
     world
         .send(&admin, &[], withdraw(&admin.pubkey(), 225 * USDC))
         .expect("the admin takes what no room reserved");
-    assert!(
-        world
-            .send(&admin, &[], withdraw(&admin.pubkey(), 1))
-            .is_err(),
-        "a room's reserve is not in the pool's account"
-    );
+    let error = world
+        .send(&admin, &[], withdraw(&admin.pubkey(), 1))
+        .expect_err("a room's reserve is not in the pool's account");
+    assert!(error.contains("Error: insufficient funds"), "{error}");
     assert_eq!(world.balance(&vault_address("friends")), 75 * USDC);
 }
 
@@ -510,10 +508,10 @@ fn the_result_is_requested_once_and_only_for_two_paid_packs() {
         allocation.terms_hash,
         allocation.terms.hash().expect("a hash")
     );
-    assert!(
-        world.request_room_assignment("friends").is_err(),
-        "a second request"
-    );
+    let error = world
+        .request_room_assignment("friends")
+        .expect_err("a second request");
+    assert!(error.contains("already in use"), "{error}");
     refused(world.unwind("friends"), "CutoffNotReached");
 }
 
@@ -799,10 +797,10 @@ fn one_seats_frozen_usdc_account_never_stops_the_other_seat_or_the_other_slot() 
     world.at(NOW + SLOT_LIMIT_SECS + 1);
     world.compensate("friends", 0).expect("compensate");
     world.compensate("friends", 1).expect("compensate");
-    assert!(
-        world.pay_owed("friends", 1).is_err(),
-        "Ben's account is frozen"
-    );
+    let error = world
+        .pay_owed("friends", 1)
+        .expect_err("Ben's account is frozen");
+    assert!(error.contains("Error: Account is frozen"), "{error}");
     world.pay_owed("friends", 0).expect("Ana is paid");
     assert_eq!(world.usdc(&world.ana.pubkey()), 8_750 * 10_000);
     assert_eq!(world.room("friends").owed, [0, 50 * USDC]);

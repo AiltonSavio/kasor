@@ -1273,7 +1273,7 @@ fn a_held_slot_sends_the_card_it_fixed_and_no_other() {
     };
     assert!(name(room.send_held(0, as_legacy, server, ana, &allocation)).contains("NotTheHeldCard"));
     assert_eq!(room.slots[0].state, SlotState::Held);
-    assert_eq!(room.held, PRICES[1]);
+    assert_eq!(room.reserve_left, PRICES[1]);
 
     room.send_held(0, card, ana, other, &allocation)
         .expect("the assignee names the wallet");

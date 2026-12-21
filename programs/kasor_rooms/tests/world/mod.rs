@@ -476,7 +476,7 @@ impl World {
                 continue;
             }
             let room = self.room(name);
-            held += room.held;
+            held += room.reserve_left;
             assert!(
                 self.balance(&vault_address(name)) >= room.vault_keeps(),
                 "room {name}'s vault holds less than it recorded"
@@ -1030,7 +1030,7 @@ impl World {
     /// Nothing is left in the room: its vault and both slot accounts are empty and it holds and owes nothing.
     pub fn settled(&self, name: &str) {
         let room = self.room(name);
-        assert_eq!((room.held, room.owed), (0, [0, 0]));
+        assert_eq!((room.reserve_left, room.owed), (0, [0, 0]));
         assert_eq!(self.balance(&vault_address(name)), 0);
         assert_eq!(self.balance(&slot_usdc(name, 0)), 0);
         assert_eq!(self.balance(&slot_usdc(name, 1)), 0);

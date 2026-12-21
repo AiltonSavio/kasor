@@ -126,7 +126,7 @@ pub struct Room {
     pub order_cutoff: i64,
     pub request_cutoff: i64,
     /// What the room's vault is recorded to hold from the lock on: the reserve, less what has left it.
-    pub held: u64,
+    pub reserve_left: u64,
     /// USDC the room owes each seat, paid by `pay_owed` one seat at a time.
     pub owed: [u64; 2],
     pub slots: [Slot; 2],
@@ -185,7 +185,7 @@ impl Room {
             locked_at: 0,
             order_cutoff: 0,
             request_cutoff: 0,
-            held: 0,
+            reserve_left: 0,
             owed: [0; 2],
             slots: [Slot::EMPTY; 2],
             reserved: [0; 64],
@@ -234,8 +234,8 @@ impl Room {
 
     /// Takes `amount` out of what the vault is recorded to hold.
     fn release(&mut self, amount: u64) -> Result<()> {
-        self.held = self
-            .held
+        self.reserve_left = self
+            .reserve_left
             .checked_sub(amount)
             .ok_or_else(|| error!(RoomError::ReserveSpent))?;
         Ok(())
@@ -274,7 +274,7 @@ impl Room {
         self.locked_at = now;
         self.order_cutoff = after(now, ORDER_SECS)?;
         self.request_cutoff = after(now, REQUEST_SECS)?;
-        self.held = reserve;
+        self.reserve_left = reserve;
         Ok(reserve)
     }
 
@@ -545,7 +545,7 @@ impl Room {
         match self.state {
             RoomState::Open => self.entry,
             RoomState::Closed => 0,
-            RoomState::Locked | RoomState::Requested | RoomState::Unwound => self.held,
+            RoomState::Locked | RoomState::Requested | RoomState::Unwound => self.reserve_left,
         }
     }
 }

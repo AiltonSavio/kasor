@@ -25,7 +25,7 @@ pub struct MysteryPool {
     pub bump: u8,
     pub admin: Pubkey,
     pub settings: PoolSettings,
-    /// The sum of every room's `held`.
+    /// The sum of every room's `reserve_left`.
     pub reserved: u64,
 }
 

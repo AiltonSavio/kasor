@@ -82,10 +82,10 @@ export async function fakeRoom() {
     return name;
   }
   function release(amount: bigint, apply: () => void) {
-    if (current().held < amount || cash.reserved < amount) error("ReserveSpent");
+    if (current().reserveLeft < amount || cash.reserved < amount) error("ReserveSpent");
     apply();
     cash.reserved -= amount;
-    current().held -= amount;
+    current().reserveLeft -= amount;
     snapshot.vault -= amount;
   }
   function arrive(i: I, standard: CardStandard = "core", owner = slots[i], memo = orders.get(i)?.memo) {
@@ -242,7 +242,7 @@ export async function fakeRoom() {
             joinCutoff: state.clock + 1800n,
             orderCutoff: 0n,
             requestCutoff: 0n,
-            held: 0n,
+            reserveLeft: 0n,
             owed: [0n, 0n],
             slots: [empty(), empty()],
           };
@@ -259,7 +259,7 @@ export async function fakeRoom() {
         return effect("joinRoom", () => {
           const r = current();
           r.state = "Locked";
-          r.held = reserve;
+          r.reserveLeft = reserve;
           r.orderCutoff = state.clock + 600n;
           r.requestCutoff = state.clock + 900n;
           cash.players[1] -= entry;
@@ -356,7 +356,7 @@ export async function fakeRoom() {
       },
       async sweepRoom() {
         return effect("sweepRoom", () => {
-          const keep = current().state === "Open" ? entry : current().held;
+          const keep = current().state === "Open" ? entry : current().reserveLeft;
           cash.pool += snapshot.vault - keep;
           snapshot.vault = keep;
         });
