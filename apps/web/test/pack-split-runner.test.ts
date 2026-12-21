@@ -92,7 +92,7 @@ function harness(splits: SplitView[], cc: Partial<SplitRunnerDeps["cc"]> = {}) {
         if (!stored.has(view.address)) stored.set(view.address, decided);
       },
     },
-    handovers: { put: (h) => void signed.push(h), of: (at) => signed.filter((h) => h.split === at) },
+    handovers: { put: (h) => void signed.push(h), all: () => signed },
     now: () => NOW * 1000,
     alert: (event) => alerts.push(event),
     cc: {
@@ -884,7 +884,7 @@ describe("a finished Split's outcome", () => {
     const { runner, actions, stored, signed } = harness([s], wooper);
     await runner.tick();
     expect(signed).toEqual([
-      { split: s.address, signature: "handover-1", lastValidBlockHeight: 100n, confirmation: CONFIRMED },
+      { view: s, signature: "handover-1", lastValidBlockHeight: 100n, confirmation: CONFIRMED },
     ]);
     expect(stored.get(s.address)).toEqual(CONFIRMED);
     expect(actions.map((a) => a[0])).toEqual(["confirm"]);
@@ -934,17 +934,88 @@ describe("a finished Split's outcome", () => {
     }
   });
 
+  it("skips a line of the handover file it cannot read, says so, and keeps the rest", () => {
+    const dir = mkdtempSync(join(tmpdir(), "split-handovers-"));
+    try {
+      const file = join(dir, "handovers.jsonl");
+      const handover = {
+        view: paid(),
+        signature: "first",
+        lastValidBlockHeight: 100n,
+        confirmation: CONFIRMED,
+      };
+      writeFileSync(file, '{"view":{"address":"s"},"signat');
+      splitHandovers(file).put(handover);
+      const said: string[] = [];
+      const read = splitHandovers(file, (event) => said.push(event));
+      expect(read.all()).toEqual([
+        { ...handover, confirmation: { answer: 1, card: HELD, deliverySignature: DELIVERY } },
+      ]);
+      expect(said).toEqual(["split-handover-unreadable"]);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  it("keeps the outcome of a split someone else closed before the next look, from the view it was signed on", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "split-closed-"));
+    try {
+      const s = paid();
+      const live = [s];
+      const { deps, actions } = harness(live, wooper);
+      landsUnheard(s, deps);
+      const asked: string[] = [];
+      const attempt = deps.chain.attempt;
+      deps.chain.attempt = async (a) => {
+        asked.push(a.signature);
+        return attempt(a);
+      };
+      const files = () => ({
+        outcomes: splitOutcomes(join(dir, "outcomes.jsonl")),
+        handovers: splitHandovers(join(dir, "handovers.jsonl")),
+      });
+      await createSplitRunner({ ...deps, ...files() }).tick();
+      live.length = 0; // close_split takes any signer: Ana closed her Done split herself
+      const restarted = createSplitRunner({ ...deps, ...files() });
+      await restarted.tick();
+      await restarted.tick();
+      expect(asked).toEqual(["handover-1"]);
+      expect(actions).toEqual([]);
+      expect(files().outcomes.all()).toMatchObject([
+        { address: s.address, id: "7", state: "Closed", outcome: { card: CARD, answer: 1 } },
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  it("asks once about a closed split none of whose handovers landed, and says its outcome is lost", async () => {
+    const s = paid();
+    const { runner, alerts, deps, stored } = harness([]);
+    deps.handovers.put({ view: s, signature: "first", lastValidBlockHeight: 100n, confirmation: CONFIRMED });
+    let asked = 0;
+    deps.chain.attempt = async () => {
+      asked++;
+      return { outcome: "not-landed", why: "expired" };
+    };
+    await runner.tick();
+    await runner.tick();
+    expect(asked).toBe(1);
+    expect(stored.size).toBe(0);
+    expect(alerts).toEqual(["split-outcome-lost"]);
+  });
+
   it("takes the handover that landed when a later one was signed and refused", async () => {
     const s = split({ state: "Done", decided: { card: CARD, answer: 1 } });
     const { runner, deps, stored } = harness([s]);
     deps.handovers.put({
-      split: s.address,
+      view: s,
       signature: "first",
       lastValidBlockHeight: 100n,
       confirmation: CONFIRMED,
     });
     deps.handovers.put({
-      split: s.address,
+      view: s,
       signature: "second",
       lastValidBlockHeight: 200n,
       confirmation: { ...CONFIRMED, answer: 0 },
@@ -959,7 +1030,7 @@ describe("a finished Split's outcome", () => {
     const s = split({ state: "Done" });
     const { runner, actions, alerts, deps, stored } = harness([s]);
     deps.handovers.put({
-      split: s.address,
+      view: s,
       signature: "first",
       lastValidBlockHeight: 100n,
       confirmation: CONFIRMED,
@@ -968,7 +1039,7 @@ describe("a finished Split's outcome", () => {
     await runner.tick();
     expect(actions).toEqual([]);
     expect(stored.size).toBe(0);
-    expect(alerts).toEqual(["split-outcome-unsettled"]);
+    expect(alerts).toEqual(["split-outcome-pending"]);
   });
 
   it("stores the chain's own Card and Answer when no handover of this server's landed", async () => {

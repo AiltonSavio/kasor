@@ -51,7 +51,7 @@ export type Decided = Pick<Confirmation, "answer" | "rarity" | "evidence"> & {
 };
 
 /** A handover as signed: written down before it is sent, so its outcome survives a lost answer or a restart. */
-export type SplitHandover = Required<Attempt> & { split: string; confirmation: Confirmation };
+export type SplitHandover = Required<Attempt> & { view: SplitView; confirmation: Confirmation };
 
 export type BuyTries = { count: number; nextAt: number; gaveUp: boolean };
 
@@ -61,7 +61,7 @@ export type SplitRunnerDeps = {
   alert: (event: string, detail?: Record<string, unknown>) => void;
   /** The finished splits on file. `put` keeps a split's first row. */
   outcomes: { has(split: string): boolean; put(view: SplitView, decided?: Decided): void };
-  handovers: { put(handover: SplitHandover): void; of(split: string): SplitHandover[] };
+  handovers: { put(handover: SplitHandover): void; all(): SplitHandover[] };
   cc: Pick<PurchaseDeps["cc"], "generatePack" | "openPack"> & {
     quote(seller: string, card: string): Promise<CcAnswer>;
     /** Collector Crypt's public record of the Card (`/cards/publicNft/<mint>`), which holds its graded population. */
@@ -106,6 +106,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
   const { cc, chain, outcomes, handovers } = deps;
   const buyTries = deps.buyTries ?? new Map<string, BuyTries>();
   const released = new Set<string>();
+  const lost = new Set<string>();
   const said = new Map<string, string>();
   const alert = (split: SplitView, event: string, detail: Record<string, unknown> = {}) => {
     const key = `${split.address}|${event}`;
@@ -203,33 +204,60 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
 
   async function handOver(split: SplitView, confirmation: Confirmation) {
     await chain.confirm(split, confirmation, (attempt) =>
-      handovers.put({ ...attempt, split: split.address, confirmation }),
+      handovers.put({ ...attempt, view: split, confirmation }),
     );
     outcomes.put(split, confirmation);
+  }
+
+  /** Stores the outcome of the handover of ours that landed for a split, read from the view it was signed on. */
+  async function fromHandover(split: string): Promise<"stored" | "undecided" | "none"> {
+    let undecided = false;
+    for (const { confirmation, view, ...attempt } of handovers.all()) {
+      if (view.address !== split) continue;
+      const { outcome } = await chain.attempt(attempt);
+      if (outcome === "landed") {
+        outcomes.put(view, confirmation);
+        return "stored";
+      }
+      undecided ||= outcome === "unknown";
+    }
+    return undecided ? "undecided" : "none";
   }
 
   /**
    * Stores a Done split's outcome before it is closed: from the handover of ours that landed, else from the Card and
    * Answer the chain holds. False while a signed handover is still undecided.
    */
-  async function settled(split: SplitView) {
+  async function outcomeStored(split: SplitView) {
     if (outcomes.has(split.address)) return true;
-    let undecided = false;
-    for (const { confirmation, ...attempt } of handovers.of(split.address)) {
-      const { outcome } = await chain.attempt(attempt);
-      if (outcome === "landed") {
-        outcomes.put(split, confirmation);
-        return true;
-      }
-      undecided ||= outcome === "unknown";
-    }
-    if (undecided || !split.decided) {
-      alert(split, "split-outcome-unsettled", { undecided });
+    const found = await fromHandover(split.address);
+    if (found === "stored") return true;
+    if (found === "undecided" || !split.decided) {
+      alert(split, "split-outcome-pending", { undecided: found === "undecided" });
       return false;
     }
     const { card, answer } = split.decided;
     outcomes.put(split, { card: { address: card }, answer });
     return true;
+  }
+
+  /**
+   * `close_split` takes any signer, so a Done split can be gone before the runner looks at it again: every signed
+   * handover whose split is off the chain and has no outcome is asked about here.
+   */
+  async function closedElsewhere(live: SplitView[]) {
+    const here = new Set(live.map((s) => s.address));
+    const signedOn = new Map(handovers.all().map((h) => [h.view.address, h.view]));
+    for (const [address, view] of signedOn) {
+      if (here.has(address) || outcomes.has(address) || lost.has(address)) continue;
+      try {
+        if ((await fromHandover(address)) !== "none") continue;
+        lost.add(address);
+        alert(view, "split-outcome-lost");
+      } catch (error) {
+        alert(view, "split-step-failed", { state: "closed", error: String(error) });
+      }
+    }
   }
 
   async function confirm(split: SplitView) {
@@ -323,7 +351,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
         return;
       }
       case "Done":
-        if (await settled(split)) await chain.close(split);
+        if (await outcomeStored(split)) await chain.close(split);
         return;
       case "Cancelled":
         await chain.close(split);
@@ -334,13 +362,15 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
   return {
     async tick() {
       const now = Math.floor(deps.now() / 1000);
-      for (const split of await chain.splits()) {
+      const live = await chain.splits();
+      for (const split of live) {
         try {
           await step(split, now);
         } catch (error) {
           alert(split, "split-step-failed", { state: split.state, error: String(error) });
         }
       }
+      await closedElsewhere(live);
     },
   };
 }

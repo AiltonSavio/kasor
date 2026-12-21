@@ -33,7 +33,8 @@ three are set, and shows the pack page's Split switch only then:
 - `PACK_SPLIT_RECORDS_FILE`: the server's record of each split it signed; the buy tries, every signed handover and the
   finished splits' outcomes sit beside it (`.tries.json`, `.handovers.jsonl`, `.outcomes.jsonl`). A handover is written
   down before it is sent and a Done split is closed only once its outcome is stored, from the handover that landed (else
-  from the Card and Answer on chain), so a lost answer or a restart loses none. A reimbursed split is stored too, once.
+  from the Card and Answer on chain), so a lost answer or a restart loses none. `close_split` takes any signer, so the
+  runner also stores the outcome of a signed handover whose split is already closed. A reimbursed split is stored too, once.
   No split is scored yet: `score` only names why (`splitScore`).
 - `PACK_SPLIT_LOOKUP_TABLE`: the table of the shared payment accounts (made by `scripts/pack-split-devnet.ts`). A pNFT,
   Legacy NFT or compressed confirmation also needs the handover's shared accounts in it (ADRs 0011, 0012): append them with

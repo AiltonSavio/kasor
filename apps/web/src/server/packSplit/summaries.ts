@@ -1,6 +1,7 @@
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import { questionText } from "./pricing";
+import { appendRow } from "./records";
 import type { Decided, SplitView } from "./runner";
 import { splitScore } from "./score";
 
@@ -30,7 +31,7 @@ export function toSummary(view: SplitView): SplitSummary {
 
 /**
  * The finished Splits on file, one row each: a handed-over Split with its Card and Answer, a reimbursed one without.
- * `put` keeps a Split's first row, so a handover settled twice is stored once.
+ * `put` keeps a Split's first row, so a handover found twice is stored once.
  */
 export function splitOutcomes(file: string) {
   let loaded: Map<string, SplitSummary> | undefined;
@@ -70,7 +71,7 @@ export function splitOutcomes(file: string) {
           },
         }),
       };
-      appendFileSync(file, `${JSON.stringify(summary)}\n`, { mode: 0o600 });
+      appendRow(file, JSON.stringify(summary));
       kept.set(summary.address, summary);
     },
     all: () => [...ensureLoaded().values()],

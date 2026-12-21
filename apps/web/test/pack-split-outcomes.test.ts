@@ -55,6 +55,12 @@ describe("a Split's stored outcome", () => {
     expect(restarted.byAddress(view.address)?.outcome).toMatchObject({ card: CARD, answer: 1 });
   });
 
+  it("starts a new line after a row a crash cut short, so the next row is not lost with it", () => {
+    writeFileSync(file, '{"address":"torn","outc');
+    splitOutcomes(file).put(view, confirmed);
+    expect(splitOutcomes(file).byAddress(view.address)?.outcome).toMatchObject({ card: CARD, answer: 1 });
+  });
+
   it("reads a file that holds a Split twice as that Split's first row", () => {
     const outcomes = splitOutcomes(file);
     outcomes.put(view, confirmed);
