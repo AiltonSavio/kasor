@@ -61,7 +61,7 @@ it("never offers a chance at either Pack, which only a Mystery Pack Room has", (
   for (const state of rooms) expect(room(state).text).not.toMatch(/50%|chosen at random|either Pack/);
 });
 it("tells the invited Player who paid and how long is left", () => {
-  expect(room("invited").text).toMatch(/24 min left.*Wil1…1111 paid and is waiting for you/);
+  expect(room("invited").text).toMatch(/Wil1…1111 paid and is waiting for you, 24 min left/);
 });
 it("says before paying how a Battle that cannot be decided ends", () => {
   const { text } = room("choosing");

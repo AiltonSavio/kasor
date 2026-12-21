@@ -57,6 +57,8 @@ const payNotices: Notices & Record<EntryError, string> = {
   BadInvite: "This invitation is invalid. Ask for the original link.",
   RoomFull: "Someone else just took the last seat. Nothing was charged.",
   RoomChanged: "That seat was just taken. Nothing was charged. Try again.",
+  Paying:
+    "Another payment of yours is going through. Nothing more was charged. Wait a minute and look again.",
   HostPaying: "The other Player is paying right now. Try again in a few seconds.",
   Expired: "This room’s time is up. Nothing was charged.",
   Cancelled: "The other Player left. Nothing was charged.",
@@ -252,6 +254,7 @@ export function RoomPanel({
   const accent = { "--split-accent": hexToRgb(accentFor(selected)).join(" ") } as React.CSSProperties;
   const seatProps = { wallet, identities, inspect };
   const paying = !!result.paying;
+  const left = (play?.cutoff ?? room?.cutoff ?? 0) - (fixedNow ?? Date.now());
   const price = dollars(terms.entry).slice(1);
   /** One press that pays the Entry and takes the Seat. */
   const pay = (action: Seating, words: string, primary = true) => (
@@ -313,7 +316,7 @@ export function RoomPanel({
             <div className="room-far">
               {far ? <Seat {...seatProps} {...far} away={!other} /> : <OpenSeat />}
             </div>
-            {room && !ended && state === "waiting" && !unpaid && (
+            {room && playing && state === "waiting" && (
               <Countdown cutoff={play?.cutoff ?? room.cutoff} fixedNow={fixedNow} />
             )}
             <div className="room-pair">
@@ -388,7 +391,7 @@ export function RoomPanel({
                   ? "Paying is closed right now."
                   : host
                     ? play?.entries[0] === "paid"
-                      ? `${shortAddress(host.player)} paid and is waiting for you.`
+                      ? `${shortAddress(host.player)} paid and is waiting for you${left > 0 ? `, ${Math.ceil(left / 60_000)} min left` : ""}.`
                       : `${shortAddress(host.player)}’s payment is still arriving.`
                     : "If nobody joins in 30 min, your Entry comes back."}
               </p>

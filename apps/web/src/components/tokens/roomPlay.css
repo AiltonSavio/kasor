@@ -40,8 +40,17 @@
   color: var(--ivory);
   text-align: right;
 }
+.battle.room-reveal .room-taken h2 {
+  color: var(--ivory);
+}
 .room-reveal .room-taken {
   margin-top: 18px;
   text-align: center;
   overflow-wrap: anywhere;
+}
+/* What this Player got is said once their Card has turned over. */
+@media (prefers-reduced-motion: no-preference) {
+  .face-off:not([data-still]):has(.face-side:nth-of-type(1) .face-burst) ~ :is(.room-taken, .room-actions) {
+    animation: battle-appear 0.5s 1.8s ease-out backwards;
+  }
 }

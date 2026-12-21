@@ -130,19 +130,19 @@ function words({ room, play, seat, now }: Props): { title: string; text?: string
   if (own?.state === "returned")
     return { title: `You got ${price} back`, text: "You gave its Card up and kept the Pack’s price." };
   const { card } = own ?? {};
-  const value =
-    card?.cents === undefined ? "" : ` Insured value ${formatCents(BigInt(card.cents) * 10_000n)}.`;
+  const value = card?.cents === undefined ? "" : `Insured at ${formatCents(BigInt(card.cents) * 10_000n)}, `;
+  const place = (words: string) => (value ? value + words : `${words[0].toUpperCase()}${words.slice(1)}`);
   if (own?.state === "delivered")
     return {
       title: `You got ${card?.name ?? "a Card"}`,
-      text: `From the ${price} Pack, now in your wallet.${value}`,
+      text: place("now in your wallet."),
     };
   if (own?.state === "held")
     return {
       title: `You got ${card?.name ?? "a Card"}`,
       text: "Kasor holds it for you until your wallet can take it.",
     };
-  if (card) return { title: `You got ${card.name ?? "a Card"}`, text: `On its way to your wallet.${value}` };
+  if (card) return { title: `You got ${card.name ?? "a Card"}`, text: place("on its way to your wallet.") };
   const late = own?.limit && own.limit - now < 100 * 60_000;
   return {
     title: `You got the ${price} Pack`,
@@ -163,8 +163,8 @@ export function RoomPlay(props: Props) {
   return (
     <>
       <div className="room-taken" role="status">
-        <h2>{title}</h2>
-        {text && <p>{text}</p>}
+        <h2 key={title}>{title}</h2>
+        {text && <p key={text}>{text}</p>}
       </div>
       {waiting && room.terms.mode === "battle" && <BattleRules />}
       <div className="room-actions">

@@ -7,10 +7,10 @@
   --seat: 78px;
   --face: 74px;
   --table-height: 366px;
-  --after: 124px;
+  --after: 104px;
   display: flex;
   flex-direction: column;
-  padding-top: 89px;
+  padding-top: 62px;
 }
 .room-panel[data-layout="preview"] {
   --seat: 60px;
@@ -21,7 +21,7 @@
 }
 .room-panel h1 {
   font-size: clamp(29px, 8.7vw, 34px);
-  margin: 0 0 72px;
+  margin: 0 0 54px;
 }
 .room-table {
   --overlap: calc(var(--seat) / 2);

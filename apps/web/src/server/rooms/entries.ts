@@ -256,9 +256,16 @@ export function createEntries(deps: EntryDeps) {
         final = await deps.cosign(read.bytes);
         records.issue(room, index, kind, issued, lastValid);
         if (!records.sign(room, index, kind, final)) throw new Error("Another Entry was saved");
+        // Saved first: from here on nobody can take the Seat, so one already gone is seen before anything is sent.
+        const seats = deps.room(id)?.seats ?? [];
+        if (!same(seats, records.game(id)?.seats ?? [])) {
+          records.dropEntry(room, index, kind, final.signature);
+          throw Object.assign(new Error("SeatChanged"), { name: "SeatChanged" });
+        }
       } catch (error) {
         if (kind === "join") records.seat(id);
         deps.vacate(id, wallet);
+        if (named(error) === "SeatChanged") return refused("SeatChanged");
         if (named(error) !== "PackAnswerStale" && named(error) !== "PackRequestUncertain") throw error;
         return refused("EntryTooLate");
       }

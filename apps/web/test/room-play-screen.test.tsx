@@ -31,7 +31,7 @@ it("shows the Entry, both prices, each Pack's own odds and what happens when it 
 it("asks an invited friend for one press, and only once the first payment is in", () => {
   const html = screen("invited");
   expect(html).toContain("Join for 37.50");
-  expect(html).toContain("Wil1…1111 paid and is waiting for you.");
+  expect(html).toContain("Wil1…1111 paid and is waiting for you, 24 min left.");
   expect(html).not.toContain("Take my Entry back");
   const fixture = roomFixture("invited");
   if (!fixture?.result.play) throw new Error("invited");
@@ -79,7 +79,7 @@ it("tells each Player what they got, with the same Cards, receipts and proof", (
   const [ana, other] = [screen("play-finished"), screen("play-finished", ben)];
   expect(ana).toContain("You got Roronoa Zoro OP01-025");
   expect(other).toContain("You got Nami OP01-016");
-  expect(ana).toContain("Insured value $61.20");
+  expect(ana).toContain("Insured at $61.20, now in your wallet.");
   for (const html of [ana, other]) {
     for (const text of [
       "Receipts and proof",

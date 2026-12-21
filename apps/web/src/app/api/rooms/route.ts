@@ -6,7 +6,7 @@ import type { Leave, Reserve } from "@/lib/games/rooms";
 import { boardStore } from "@/server/board";
 import { createLimiter } from "@/server/limiter";
 import { idPattern, tokenPattern, validReserve } from "@/server/rooms/ask";
-import { withPlay } from "@/server/rooms/funded";
+import { fundedRooms, withPlay } from "@/server/rooms/funded";
 import { roomMatching } from "@/server/rooms/runtime";
 import { visitorAddress } from "@/server/visitor";
 import { type WalletProof, walletProof } from "@/server/walletProof";
@@ -100,6 +100,8 @@ async function route(request: Request) {
     return bad();
   }
   if (!valid(input)) return bad();
+  // Where Entries are paid, the payment takes the Seat: a page from before that is told to look again.
+  if (input.action === "reserve-room" && fundedRooms()) return json({ error: "RoomChanged" });
   const action = {
     wallet,
     payload,

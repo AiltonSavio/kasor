@@ -424,6 +424,8 @@ export function openMatching({
     if (!terms || terms.hash !== hash) return { error: "TermsChanged" as const, terms };
     const own = held(wallet, hash);
     if (own && funded(own)) return { error: "AlreadyReserved" as const };
+    // Another payment of this wallet took that Seat and is not saved yet.
+    if (own && at - Number(row(own)?.created) < PAYING_MS) return { error: "Paying" as const };
     if (kind === "public") {
       const room = prepare(
         "SELECT * FROM rooms WHERE queue=? AND invite IS NULL AND state='waiting' ORDER BY created,rowid",
@@ -443,7 +445,7 @@ export function openMatching({
     if (room.state === "reserved") return { error: "RoomFull" as const };
     if (funded(String(room.id)))
       return joinable(room, at) ? { terms, own, room, previous } : { error: "Expired" as const };
-    if (at - Number(room.created) < PAYING_MS && room.id !== own) return { error: "HostPaying" as const };
+    if (at - Number(room.created) < PAYING_MS) return { error: "HostPaying" as const };
     return kind === "again" ? { terms, own, previous } : { error: "Expired" as const };
   }
   async function known(input: Asked): Promise<RoomError | undefined> {

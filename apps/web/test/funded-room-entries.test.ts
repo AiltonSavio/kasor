@@ -447,6 +447,8 @@ it("lets one wallet pay into rooms of two different Pack pairs, each with its ow
 /** One press each: the payment itself takes the Seat. */
 async function open() {
   const w = await world();
+  // The Seat Ana holds without paying is from before this flow, not a payment going through now.
+  w.state.clock += 180_000;
   const cat = await generateKeyPairSigner();
   const { terms } = await w.matching.mine(code);
   if (!terms) throw new Error("No terms");
@@ -626,4 +628,31 @@ it("takes no second Entry before the first is on chain, once it is taken back, o
   await w.entries.submit(host.id, w.ana.address, await w.sign(w.ana, back.transaction));
   expect(await ben.press()).toEqual({ error: "SeatChanged" });
   expect(w.sent).toHaveLength(2);
+});
+it("charges a Player once when two payments they signed for new rooms arrive together", async () => {
+  const w = await open();
+  const both = [
+    await w.start(w.ana, bonk, { kind: "private" }),
+    await w.start(w.ana, bonk, { kind: "private" }),
+  ];
+  const answers = await Promise.all(both.map((one) => one.press()));
+  expect(answers.filter((a) => "signature" in a)).toHaveLength(1);
+  expect(answers.filter((a) => "error" in a)).toMatchObject([{ error: "Paying" }]);
+  expect(w.sent).toHaveLength(1);
+  const paid = both[answers.findIndex((a) => "signature" in a)];
+  expect((await w.matching.mine(code, w.ana.address)).room?.id).toBe(paid.id);
+});
+it("sends nothing when the Seat went to someone else while the Vault was asked", async () => {
+  const w = await open();
+  const ana = await w.start(w.ana, bonk, { kind: "public" });
+  const { reserve } = w.deps;
+  w.deps.reserve = async (offer) => {
+    // Ben comes in as an old page would, without paying, and Ana's Seat is emptied.
+    await w.reserve(w.ben, wif);
+    w.matching.vacate(ana.id, w.ana.address);
+    return reserve(offer);
+  };
+  expect(await ana.press()).toEqual({ error: "SeatChanged" });
+  expect(w.sent).toEqual([]);
+  expect(w.records.started(ana.id)).toBe(false);
 });

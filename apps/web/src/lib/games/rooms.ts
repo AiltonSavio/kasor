@@ -55,7 +55,8 @@ export type RoomResult = {
     | "ResultPending"
     | "NotYourRoom"
     | "RoomFunded"
-    | "HostPaying";
+    | "HostPaying"
+    | "Paying";
 };
 export type RoomError = NonNullable<RoomResult["error"]>;
 /** `test`: this reservation is a check of the site, kept out of the real numbers. */

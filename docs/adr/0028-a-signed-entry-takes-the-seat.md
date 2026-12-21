@@ -20,10 +20,11 @@ A Player used to sign a message to reserve a Seat, wait for the other Seat to be
 - **Only a paid room is offered to others.** The public queue gives the oldest waiting room whose first Entry was sent and that has more than a minute left. A private room is never in it.
 - **A payment for a new room never joins one, and the reverse.** If a public room was paid for while a Player was signing to open their own, theirs is refused uncharged and the next press joins the other.
 - **A payment that cannot land frees its Seat.** For a second Seat the room goes on waiting; for a first Seat the room ends.
+- **A payment in progress keeps its Seat.** Between the signature and the saved Entry the server waits for the Vault. In that time the same wallet's other payment is refused, and the server looks at the Seat again after saving the Entry and before sending it.
 - **A room's first Entry waits alone.** The page says so before the press, with the 30 minutes, and offers it back while the Player waits.
 
 ## Costs
 
 - A first Player's money waits before a second Player exists. The old order avoided that at the price of a second press for each.
 - The server pays the rent of a room that one wallet can open and leave. Before, that took two wallets. On devnet this is accepted; a mainnet room needs a limit on it first.
-- Signed reservations without a payment are still answered by `/api/rooms` for pages opened before this change. Such a Seat is never offered to anyone and gives way when its Player pays.
+- A server that takes Entries refuses the old signed reservation, so a page opened before this change has to be loaded again. A Seat reserved before the change is never offered to anyone and gives way when its Player pays.
