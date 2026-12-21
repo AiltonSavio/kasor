@@ -75,6 +75,9 @@ export const gamesPath = (mint: string, code: string) =>
   `${mintPath(mint)}/games?pack=${encodeURIComponent(code)}`;
 export const roomPath = (mint: string, code: string, id?: string) =>
   `${mintPath(mint)}/games/room?pack=${encodeURIComponent(code)}${id ? `&id=${encodeURIComponent(id)}` : ""}`;
+/** A finished room anyone may look at, led by the Card of the Seat that shared it. */
+export const resultPath = (id: string, seat?: number) =>
+  `/games/results/${encodeURIComponent(id)}${seat === undefined ? "" : `?seat=${seat}`}`;
 export const splitPackPath = (code: string) => `/packs/${encodeURIComponent(code)}/split`;
 export const splitPath = (split: string) => `/splits/${encodeURIComponent(split)}`;
 

@@ -104,14 +104,16 @@ const firstBuilds = new WeakMap<CatalogueKeeper, Promise<Catalogue | undefined>>
 /**
  * A read for a caller that acts on the list (a checkout choosing what it may sell): with nothing stored yet, as on a
  * server that has just started, it waits for the one build every such caller shares, where a visitor's read answers nothing.
+ * `maxAgeMs`: a caller that needs a newer list than this waits for that build too, so a quiet server does not refuse it.
  */
 export async function readCatalogueOrBuild(
   keeper: CatalogueKeeper,
   build: () => Promise<Pack[]>,
   later: Later,
+  maxAgeMs = Number.POSITIVE_INFINITY,
 ): Promise<Catalogue | undefined> {
   const { list, rebuild } = await keeper.read();
-  if (list) {
+  if (list && Date.now() - list.at < maxAgeMs) {
     if (rebuild) later(() => rebuildNow(keeper, build));
     return list;
   }

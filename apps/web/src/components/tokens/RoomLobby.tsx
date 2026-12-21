@@ -5,15 +5,16 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { hexToRgb } from "@/lib/carousel";
 import { NETWORK } from "@/lib/config";
-import { roomAction, roomRead } from "@/lib/data/rooms";
+import { roomAction, roomEntry, roomRead } from "@/lib/data/rooms";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { explorerAddressUrl } from "@/lib/explorer";
 import { testAmount } from "@/lib/games/availability";
-import type { RoomResult } from "@/lib/games/rooms";
+import type { EntryError, RoomResult } from "@/lib/games/rooms";
 import { formatShareDollars } from "@/lib/money";
 import { accentFor, categoryOf } from "@/lib/packs";
 import { gamesPath, roomPath } from "@/lib/routes";
 import { Button } from "../Button";
+import { CardImage } from "../CardImage";
 import { Dialog } from "../Dialog";
 import { ExplorerIconLink } from "../ExplorerLink";
 import { InPlace } from "../InPlace";
@@ -23,6 +24,7 @@ import { SplitIcon } from "../SplitIcon";
 import { ToastOf, useToast } from "../Toasts";
 import { useWallet } from "../WalletContext";
 import { MintLogo } from "./MintHeader";
+import { type PlayAction, RoomPlay } from "./RoomPlay";
 import "./games.css";
 import "./room.css";
 
@@ -50,7 +52,21 @@ const readNotices: Notices = {
   RoomMissing: "Room not found",
   PackUnavailable: "This Pack is unavailable.",
 };
-type Action = "private" | "public" | "invite" | "leave" | "review" | "share";
+const entryNotices: Record<EntryError, string> = {
+  RoomMissing: "Room not found",
+  NotReserved: "Both seats must be taken before anyone pays.",
+  NotYourRoom: "Only this room’s two Players can pay.",
+  WaitingForHost: "The other Player pays first.",
+  EntryClosed: "This room no longer takes that payment. Nothing was charged.",
+  EntrySent: "Your payment is already on its way.",
+  EntryChanged: "The payment changed before it arrived. Nothing was charged. Try again.",
+  EntryTooLate: "That took more than two minutes. Nothing was charged. Try again.",
+  SeatChanged: "The other Player left. Nothing was charged.",
+  EntriesClosed: "Paying is closed right now. Nothing was charged.",
+  PoolCannotBackRoom:
+    "Kasor cannot back a room at these prices right now. Nothing was charged. Try again later.",
+};
+type Action = PlayAction | "private" | "public" | "invite" | "leave" | "review" | "share";
 type PanelProps = {
   mint: string;
   code: string;
@@ -76,8 +92,9 @@ function Seat({
   inspect: (detail: Detail) => void;
 }) {
   const fixture = identities?.[mint];
-  const identity = useQuery({ ...mintIdentityRead(mint), enabled: !fixture });
-  const { symbol = "Token", image } = fixture ?? identity.data ?? {};
+  const identity = useQuery({ ...mintIdentityRead(mint), enabled: !fixture, retry: 3 });
+  // Until the token's name is read, its own address says which token it is.
+  const { symbol = shortAddress(mint), image } = fixture ?? identity.data ?? {};
   return (
     <>
       <Button
@@ -94,7 +111,7 @@ function Seat({
       <div className="room-caption">
         {player && <strong title={player}>{player === wallet ? "You" : shortAddress(player)}</strong>}
         <bdi>{symbol}</bdi>
-        {!player && <span>{shortAddress(mint)}</span>}
+        {!player && symbol !== shortAddress(mint) && <span>{shortAddress(mint)}</span>}
       </div>
     </>
   );
@@ -156,12 +173,23 @@ export function RoomPanel({
   const [detail, inspect] = useState<Detail>();
   if (!terms) return null;
   const state = room?.state;
-  const ended = endedStatus(result);
+  const seat = room?.seats.findIndex((s) => s.player === wallet) ?? -1;
+  // From the first Entry on, the game itself says where the room stands, not its reservation.
+  const started = !!result.play && (result.play.stage !== "entry" || result.play.entries[0] === "sent");
+  const playing =
+    room?.seats.length === 2 &&
+    (seat === 0 || seat === 1) &&
+    (started || (state === "reserved" && !!result.paying))
+      ? { room, seat, play: result.play }
+      : undefined;
+  const cards = playing?.play?.packs;
+  const ended = playing ? undefined : endedStatus(result);
   const privateRoom = room?.kind === "private";
   const fresh = roomPath(mint, room?.code ?? code);
   const preview = !ended && (!room || (!mine && privateRoom && invite));
-  const near = preview ? { mint: privateRoom ? room.mint : mint } : room?.seats[mine?.index ?? 0];
-  const far = room?.seats[preview || mine?.index === 1 ? 0 : 1];
+  const own = playing?.seat ?? mine?.index;
+  const near = preview ? { mint: privateRoom ? room.mint : mint } : room?.seats[own ?? 0];
+  const far = room?.seats[preview || own === 1 ? 0 : 1];
   const packs = terms.packs.map((pack) => ({
     ...pack,
     price: Number(pack.price) / 1_000_000,
@@ -175,7 +203,10 @@ export function RoomPanel({
     <div className="page">
       <SiteHeader />
       <main className="games room-lobby" aria-label="Mystery Pack Rooms" style={accent}>
-        <section className="room-panel" data-layout={ended ? "ended" : preview ? "preview" : state}>
+        <section
+          className="room-panel"
+          data-layout={playing ? "playing" : ended ? "ended" : preview ? "preview" : state}
+        >
           {preview && <h1>Mystery Pack Rooms</h1>}
           <div className="room-table">
             <div className="room-felt" aria-hidden="true" />
@@ -184,15 +215,30 @@ export function RoomPanel({
               <Countdown cutoff={room.cutoff} fixedNow={fixedNow} />
             )}
             <div className="room-pair">
-              {packs.map((pack) => (
+              {packs.map((pack, i) => (
                 <div className="room-pack" key={pack.code}>
-                  <div className="room-pouch">
-                    <PackArt
-                      pack={pack}
-                      accent={accentFor(pack.price)}
-                      sizes="(min-width: 900px) 140px, 80px"
-                    />
+                  <div className={cards?.[i].card ? "room-pouch room-card" : "room-pouch"}>
+                    {cards?.[i].card ? (
+                      <CardImage
+                        card={cards[i].card.address}
+                        url={cards[i].card.image}
+                        name={cards[i].card.name ?? "Card"}
+                      />
+                    ) : (
+                      <PackArt
+                        pack={pack}
+                        accent={accentFor(pack.price)}
+                        sizes="(min-width: 900px) 140px, 80px"
+                      />
+                    )}
                   </div>
+                  {playing && cards?.[i].seat !== undefined && (
+                    <span className="room-owner">
+                      {cards[i].seat === playing.seat
+                        ? "Yours"
+                        : shortAddress(playing.room.seats[cards[i].seat ?? 0].player)}
+                    </span>
+                  )}
                   <div className={preview ? "room-price" : "visually-hidden"}>
                     <strong>{pack.amount}</strong>
                     <span>{pack.name}</span>
@@ -213,7 +259,7 @@ export function RoomPanel({
               </svg>
             </div>
             <div className="room-near">{near ? <Seat {...seatProps} {...near} /> : <OpenSeat />}</div>
-            {!ended && state !== "reserved" && (
+            {!ended && !playing && state !== "reserved" && (
               <div className="room-entry">
                 <strong>Entry {testAmount(BigInt(terms.entry))}</strong>
                 {preview && <span>50% chance of either Pack</span>}
@@ -225,12 +271,22 @@ export function RoomPanel({
               {ended}
             </InPlace>
           ) : (
+            !playing &&
             state === "reserved" && (
               <div className="room-taken" role="status">
                 <h2>Both seats taken</h2>
                 <p>Paying opens soon</p>
               </div>
             )
+          )}
+          {playing && (
+            <RoomPlay
+              {...playing}
+              seat={playing.seat ? 1 : 0}
+              now={fixedNow ?? Date.now()}
+              pending={pending}
+              onAction={onAction}
+            />
           )}
           <ToastOf
             kind="warning"
@@ -242,7 +298,19 @@ export function RoomPanel({
           />
           <ToastOf words={refreshFailed && "Could not refresh the seats. Trying again…"} />
           <div className="room-actions">
-            {ended && (!changed || room) ? (
+            {playing ? (
+              state === "reserved" &&
+              !started && (
+                <Button
+                  variant="quiet"
+                  disabled={!!pending}
+                  pending={pending === "leave"}
+                  onClick={() => onAction?.("leave")}
+                >
+                  Leave
+                </Button>
+              )
+            ) : ended && (!changed || room) ? (
               <Button variant="primary" href={fresh}>
                 {changed ? "Review current Packs" : "Start a new room"}
               </Button>
@@ -411,6 +479,14 @@ function LiveRoom({
     }
     setPending(action);
     try {
+      if (action === "pay" || action === "take-back") {
+        if (!room) return;
+        const { error } = await roomEntry(wallet, room.id, action === "take-back");
+        if (!active.current || wallet.isCurrent?.() === false) return;
+        if (error) toast({ kind: "error", text: entryNotices[error] });
+        await query.refetch();
+        return;
+      }
       if (action === "share" && room && secret) {
         const url = `${new URL(roomPath(room.mint, room.code, room.id), location.origin).href}#invite=${secret}`;
         if (navigator.share) await navigator.share({ title: "Mystery Pack Rooms", url });

@@ -25,14 +25,23 @@ export function roomVault(api: VaultApi = vaultApi(), timeout = 20000): RoomRunn
       return "unknown";
     },
     async openingStatus(memo) {
-      return opened.has(memo) ? "opened" : "unknown";
+      // A memo opens one Pack, so an opening whose answer was lost is asked for again, as a Pack bought alone is.
+      return opened.has(memo) ? "opened" : "absent";
     },
     async openPack(memo) {
       const { status, body } = await cc.openPack(memo);
       const result = readOpenAnswer(status, body);
       if (result.kind === "card") {
         opened.add(memo);
-        return { card: address(result.card.address), signature: result.card.openSignature };
+        const { address: card, openSignature: signature, name, imageUrl, rarity, insuredValue } = result.card;
+        return {
+          card: address(card),
+          signature,
+          name,
+          ...(imageUrl ? { image: imageUrl } : {}),
+          ...(rarity ? { rarity } : {}),
+          ...(insuredValue === undefined ? {} : { cents: Math.round(insuredValue * 100) }),
+        };
       }
       if (result.kind === "waiting" && status >= 200 && status < 300)
         throw Object.assign(new Error("Vault is waiting for the payment webhook"), {

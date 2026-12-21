@@ -40,7 +40,12 @@ const named = (name: string) => Object.assign(new Error(name), { name });
 async function world() {
   const dir = mkdtempSync(join(tmpdir(), "entries-"));
   closing.push(() => rmSync(dir, { recursive: true, force: true }));
-  const state = { clock: 1_800_000_000_000, backing: 750_000_000n as bigint | undefined, lose: false };
+  const state = {
+    clock: 1_800_000_000_000,
+    backing: 750_000_000n as bigint | undefined,
+    lose: false,
+    signable: true,
+  };
   const now = () => state.clock;
   const records = openFundedRooms({ file: join(dir, "funded.sqlite"), network: "devnet", now });
   closing.push(records.close);
@@ -92,6 +97,7 @@ async function world() {
       );
       return { transaction: new Uint8Array(getTransactionEncoder().encode(tx)), lastValid: 10 };
     },
+    signable: async () => state.signable,
     async cosign(bytes) {
       const tx = getTransactionDecoder().decode(bytes);
       return {
@@ -196,6 +202,15 @@ it("keeps a signed Entry whose answer was lost, and never takes a second one whi
   w.state.clock += 10_000;
   expect(await w.entries.issue(w.id, w.ana.address)).toMatchObject({ kind: "open" });
 });
+it("keeps the transaction a Player is signing when someone else asks for it", async () => {
+  const w = await seated();
+  const first = await w.entries.issue(w.id, w.ana.address);
+  expect(await w.entries.issue(w.id, w.ana.address)).toEqual(first);
+  if ("error" in first) throw named(first.error);
+  expect(await w.entries.submit(w.id, w.ana.address, await w.sign(w.ana, first.transaction))).toHaveProperty(
+    "signature",
+  );
+});
 it("answers a repeated submission with the same payment", async () => {
   const w = await seated();
   const issued = await w.entries.issue(w.id, w.ana.address);
@@ -231,7 +246,7 @@ it("refuses both Entries the pool cannot back, before either Player signs", asyn
   w.state.backing = 74_999_999n;
   expect(await w.entries.issue(w.id, w.ana.address)).toEqual({ error: "PoolCannotBackRoom" });
   w.state.backing = undefined;
-  expect(await w.entries.issue(w.id, w.ana.address)).toEqual({ error: "PoolCannotBackRoom" });
+  expect(await w.entries.issue(w.id, w.ana.address)).toEqual({ error: "EntriesClosed" });
   w.state.backing = 75_000_000n;
   await w.pay(w.ana);
   w.onChain("Open");

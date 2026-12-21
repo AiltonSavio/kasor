@@ -39,7 +39,15 @@ export type Result = Pick<Allocation, "state" | "bit"> & {
   terms: Pick<Allocation["terms"], "kind" | "room" | "cutoff">;
 };
 export type Snapshot = { room?: RoomView; allocation?: Result; balances: Pair<bigint>; vault: bigint };
-export type Receipt = { card: Address; signature: string };
+export type Receipt = {
+  card: Address;
+  signature: string;
+  name?: string;
+  image?: string;
+  rarity?: string;
+  /** The insured value the Vault stated when it opened the Pack. */
+  cents?: number;
+};
 export type Delivery = { card: Address; transaction: unknown };
 type Location = { owner: Address; standard: CardStandard };
 type Card = { card: Address; standard: CardStandard };
@@ -56,6 +64,8 @@ type RecordForSlot = {
   opening?: boolean;
   opened?: boolean;
   receipt?: Receipt;
+  /** The insured value the Vault signed while the room held the Card. */
+  checkedCents?: number;
 };
 type Recovery<T> = T | "absent" | "unknown";
 

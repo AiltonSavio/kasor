@@ -458,6 +458,13 @@ export function openMatching({
       return true;
     });
   }
+  /** Frees both Seats of a room that ended with no game: the first Player was paid back. */
+  function release(id: string) {
+    run((at) => {
+      prepare("UPDATE seats SET live=0 WHERE room=?").run(id);
+      prepare("UPDATE rooms SET state='expired', cutoff=? WHERE id=? AND state='reserved'").run(at, id);
+    });
+  }
   /** Players signing at the same time agree on the next id before either has a seat. */
   function nextId(queue: string, at: number) {
     prepare("INSERT OR IGNORE INTO proposals VALUES(?,?,?)").run(queue, random(32), at + 120000);
@@ -495,6 +502,7 @@ export function openMatching({
     reserve,
     leave,
     hold,
+    release,
     leaveBinding,
     propose,
     opened,

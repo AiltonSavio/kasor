@@ -10,6 +10,7 @@ import { openPurchaseStore } from "@/server/purchases/store";
 import schemas from "@/server/record-schemas.json";
 import { openReferralStore } from "@/server/referrals/store";
 import { openMatching } from "@/server/rooms/matching";
+import { openFundedRooms } from "@/server/rooms/records";
 import { openCommunity } from "@/server/tokenPack/community";
 
 const dir = mkdtempSync(join(tmpdir(), "schemas-"));
@@ -24,6 +25,7 @@ test("record-schemas.json names the schema version each store's own code creates
   const checkout = openCheckoutStore({ file: at("checkout.sqlite"), network });
   const stores = [
     openBoard({ file: at("board.sqlite"), network, now: () => 0 }),
+    openFundedRooms({ file: at("funded-rooms.sqlite"), network, now: Date.now }),
     openMatching({
       file: at("rooms.sqlite"),
       network,
@@ -64,6 +66,7 @@ test("record-schemas.json names the schema version each store's own code creates
       "board.sqlite",
       "checkout.sqlite",
       "checkout.sqlite.pages",
+      "funded-rooms.sqlite",
       "purchases.sqlite",
       "referrals.sqlite",
       "rooms.sqlite",

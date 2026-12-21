@@ -20,11 +20,13 @@ export type EntryDeps = {
   room(id: string): Room | undefined;
   /** Keeps the Seats of a reserved room until `until`; false when they are no longer these Players'. */
   hold(id: string, seats: Seat[], until: number): boolean;
-  /** What the Mystery pool can still lend, or nothing while it takes no new room at these prices. */
+  /** What the Mystery pool can still lend, or nothing while this server takes no Entry at these prices. */
   backing(packs: readonly [RoomPack, RoomPack]): Promise<bigint | undefined>;
   view(game: Game): Promise<RoomView | undefined>;
   /** Asks the Vault for both Packs once. Throws `PackAnswerStale` when their answers are too old to open a room. */
   reserve(offer: Offer): Promise<bigint>;
+  /** Whether a transaction handed out before still leaves the Player time to sign it. */
+  signable(lastValid: number): Promise<boolean>;
   build(
     game: Game,
     kind: EntryKind,
@@ -112,9 +114,14 @@ export function createEntries(deps: EntryDeps) {
     if (kind !== "leave") {
       const { packs, entry } = offerOf(game);
       const backing = await deps.backing(packs);
-      if (backing === undefined || backing < entry * 2n) return refused("PoolCannotBackRoom");
+      if (backing === undefined) return refused("EntriesClosed");
+      if (backing < entry * 2n) return refused("PoolCannotBackRoom");
     }
     if (kind === "open") game = await reserved(room, game);
+    // Asking again gives the same transaction, so nobody else's asking can spoil the one a Player is signing.
+    const given = records.entry(game.room, seat, kind);
+    if (given && (await deps.signable(given.lastValid)))
+      return { transaction: given.issued, entry: game.terms.entry, kind };
     const { transaction, lastValid } = await deps.build(game, kind, seat);
     records.issue(game.room, seat, kind, base64(transaction), lastValid);
     return { transaction: base64(transaction), entry: game.terms.entry, kind };

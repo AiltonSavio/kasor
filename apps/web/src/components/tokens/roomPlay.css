@@ -1,0 +1,58 @@
+.room-risks {
+  display: grid;
+  gap: 6px;
+  width: min(100%, 350px);
+  margin: 14px auto 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  font-size: 14px;
+  color: var(--steel);
+}
+.room-risks a {
+  color: var(--ivory);
+}
+.room-receipts {
+  width: min(100%, 350px);
+  margin: 14px auto 0;
+  text-align: left;
+  font-size: 14px;
+  color: var(--steel);
+}
+.room-receipts summary {
+  min-height: 44px;
+  align-content: center;
+  text-align: center;
+  cursor: pointer;
+}
+.room-receipts ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.room-receipts li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  border-top: 1px solid var(--line);
+}
+.room-receipts li > :first-child {
+  flex: 1 0 auto;
+  max-width: 70%;
+}
+.room-receipts code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.room-owner {
+  display: block;
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ivory);
+}
+.room-card .slab {
+  width: 100%;
+}

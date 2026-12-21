@@ -387,8 +387,9 @@ class Origin(unittest.TestCase):
                 with closing(sqlite3.connect(self.records / name)) as db:
                     db.execute("create table kept (id text)")
             receiver.copy_for_test(self.state, "devnet", self.root / "copy")
-        for name in names.values():
-            self.assertTrue((self.root / "copy" / name).is_file())
+        # The running server locks the board file: copying it would wait forever.
+        self.assertEqual({name: (self.root / "copy" / name).is_file() for name in names.values()},
+                         {"rooms.sqlite": True, "funded-rooms.sqlite": True, "board.sqlite": False})
 
     def test_only_the_enabled_beta_server_gets_the_rooms_key_and_only_a_private_one(self):
         folder = self.state / "private"

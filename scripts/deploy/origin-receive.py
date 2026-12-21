@@ -230,7 +230,8 @@ def copy_for_test(state, network, dest, *, allow_flat=False, stopped=False):
     dest.mkdir()
     files = FILES
     if network == "devnet":
-        files += tuple(name for name in ROOM_RECORDS.values() if (state / "records" / name).exists())
+        # Its server locks the board file, so a copy would wait forever; a switch snapshots it while stopped.
+        files += tuple(name for name in ("rooms.sqlite", "funded-rooms.sqlite") if (state / "records" / name).exists())
     for file in files:
         source = state / "records" / file
         if allow_flat and not (state / "records").exists():

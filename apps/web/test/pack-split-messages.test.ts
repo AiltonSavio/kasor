@@ -371,3 +371,51 @@ it("keeps the quoted confirmations and the pNFT handover without a rule set", as
   }
   expect(messages).toMatchSnapshot();
 });
+
+it("sends the same handover whether or not the Card has a Vault-verified value", async () => {
+  const { chain, view, messages, label } = await runner();
+  const plain = {
+    card: { standard: "core" as const, address: key(8), ruleSet: null },
+    answer: 1,
+    deliverySignature: "1".repeat(64),
+  };
+  label("plain");
+  await chain.confirm(view, plain, () => {});
+  label("valued");
+  await chain.confirm(view, { ...plain, value: { cents: 3_500, quote: {} as never } }, () => {});
+  expect(messages.valued).toBe(messages.plain);
+});
+
+it("reads the Quote signer's policy only from an account Collector Crypt's program owns", async () => {
+  const { chain, accounts, rpc } = await runner();
+  const { ccProgram, policyData } = await chain.quotePolicy();
+  expect(policyData).toBeNull();
+  const bytes = new Uint8Array(1_932).fill(7);
+  const read = rpc.getAccountInfo;
+  let owner: Address = ccProgram;
+  vi.spyOn(rpc, "getAccountInfo").mockImplementation(((at: Address, options: never) =>
+    accounts.has(at)
+      ? read(at, options)
+      : { send: async () => ({ value: { owner, data: [base64(bytes), "base64"] } }) }) as never);
+  expect((await chain.quotePolicy()).policyData).toEqual(bytes);
+  owner = KASOR_PROGRAM_ADDRESS;
+  expect((await chain.quotePolicy()).policyData).toBeNull();
+});
+
+it("dates a handover by its finalized block time, and not before it is final or when it failed", async () => {
+  const { chain, rpc } = await runner();
+  let tx: unknown = null;
+  const asked = vi.fn();
+  Object.assign(rpc, {
+    getTransaction: (...args: unknown[]) => {
+      asked(...args);
+      return { send: async () => tx };
+    },
+  });
+  expect(await chain.landedAt("handover")).toBeUndefined();
+  tx = { blockTime: 1_797_811_200n, meta: { err: null } };
+  expect(await chain.landedAt("handover")).toBe(1_797_811_200_000);
+  tx = { blockTime: 1_797_811_200n, meta: { err: "AccountInUse" } };
+  expect(await chain.landedAt("handover")).toBeUndefined();
+  expect(asked).toHaveBeenCalledWith("handover", expect.objectContaining({ commitment: "finalized" }));
+});

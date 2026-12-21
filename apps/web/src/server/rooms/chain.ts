@@ -3,17 +3,25 @@ import * as sdk from "@kasor/sdk";
 import {
   type Address,
   address,
+  appendTransactionMessageInstructions,
   blockhash,
+  compileTransaction,
+  createNoopSigner,
+  createTransactionMessage,
   getAddressDecoder,
   getBase64EncodedWireTransaction,
   getSignatureFromTransaction,
+  getTransactionEncoder,
   type Instruction,
+  pipe,
   type ReadonlyUint8Array,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
   type TransactionSigner,
 } from "@solana/kit";
 import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budget";
 import { checkDelivery, compressedCardOf } from "../purchases/delivery";
-import type { Receipt, RoomRunnerDeps, Snapshot } from "./runner";
+import type { Offer, Receipt, RoomRunnerDeps, Snapshot } from "./runner";
 
 export type RoomRpc = (method: string, params: unknown[] | Record<string, unknown>) => Promise<unknown>;
 type Chain = RoomRunnerDeps["chain"];
@@ -65,7 +73,13 @@ export function roomRpc(url: string, fetchFn: typeof fetch = fetch, timeout = 20
   };
 }
 
-export type Attempt = { signature: string; lastValidBlockHeight: number; accounts: string[] };
+export type Attempt = {
+  /** What the transaction does to the room, such as `pay0`. */
+  what?: string;
+  signature: string;
+  lastValidBlockHeight: number;
+  accounts: string[];
+};
 type SentHook = (attempt: Attempt) => void;
 export async function sendRoomTransaction(
   rpc: RoomRpc,
@@ -186,9 +200,9 @@ export async function roomChain(options: Options): Promise<Chain> {
     if (!latest?.room) throw Error("Read room before sending");
     return latest.room;
   };
-  const send = (r: Address, ...instructions: Instruction[]) => {
+  const send = (r: Address, what: string, ...instructions: Instruction[]) => {
     bound(r);
-    return sendRoomTransaction(rpc, server, instructions, options.onAttempt);
+    return sendRoomTransaction(rpc, server, instructions, (a) => options.onAttempt?.({ ...a, what }));
   };
   const budget = getSetComputeUnitLimitInstruction({ units: 600000 });
   const ata = (owner: Address) => sdk.findSlotUsdcAddress(owner, usdcMint);
@@ -344,7 +358,7 @@ export async function roomChain(options: Options): Promise<Chain> {
         break;
       }
     }
-    return send(r, budget, ix);
+    return send(r, `${action}${index}`, budget, ix);
   }
   return {
     async read(r) {
@@ -377,20 +391,22 @@ export async function roomChain(options: Options): Promise<Chain> {
     async openRoom(offer) {
       return send(
         await sdk.findRoomAddress(offer.roomId),
+        "open",
         budget,
         sdk.getOpenRoomInstruction({ ...at, ...offer, ...(await player(offer.first)) }),
       );
     },
     async joinRoom(r, seat) {
-      return send(r, budget, sdk.getJoinRoomInstruction({ ...at, ...(await player(seat)) }));
+      return send(r, "join", budget, sdk.getJoinRoomInstruction({ ...at, ...(await player(seat)) }));
     },
     async expireRoom(r) {
-      return send(r, sdk.getExpireFundedRoomInstruction(await refund(r, 0)));
+      return send(r, "expire", sdk.getExpireFundedRoomInstruction(await refund(r, 0)));
     },
     async paySlot(r, index, order) {
       const view = state(r);
       return send(
         r,
+        `pay${index}`,
         ...(await sdk.paySlotInstructions({
           ...slotAt(index),
           server,
@@ -402,13 +418,17 @@ export async function roomChain(options: Options): Promise<Chain> {
       );
     },
     requestRoomAssignment: (r) =>
-      send(r, budget, sdk.getRequestRoomAssignmentInstruction({ ...at, payer: server })),
+      send(r, "assignment", budget, sdk.getRequestRoomAssignmentInstruction({ ...at, payer: server })),
     unwindRoom: (r, withAllocation) =>
-      send(r, sdk.getUnwindRoomInstruction({ ...at, allocation: withAllocation ? allocation : undefined })),
+      send(
+        r,
+        "unwind",
+        sdk.getUnwindRoomInstruction({ ...at, allocation: withAllocation ? allocation : undefined }),
+      ),
     async payOwed(r, i) {
-      return send(r, sdk.getPayOwedInstruction(await refund(r, i)));
+      return send(r, `owed${i}`, sdk.getPayOwedInstruction(await refund(r, i)));
     },
-    compensate: (r, index) => send(r, sdk.getCompensateInstruction({ ...at, index })),
+    compensate: (r, index) => send(r, `compensate${index}`, sdk.getCompensateInstruction({ ...at, index })),
     deliver: (r, i, c) => move(r, i, c, "deliver"),
     hold: (r, i, c) => move(r, i, c, "hold"),
     sendHeld: (r, i, c, to) => move(r, i, c, "send", to),
@@ -416,7 +436,67 @@ export async function roomChain(options: Options): Promise<Chain> {
       if (caller !== server.address) throw Error("NotTheServer");
       return move(r, i, c, "release");
     },
-    sweepSlot: (r, index) => send(r, sdk.getSweepSlotInstruction(slotAt(index))),
-    sweepRoom: (r) => send(r, sdk.getSweepRoomInstruction(at)),
+    sweepSlot: (r, index) => send(r, `sweep${index}`, sdk.getSweepSlotInstruction(slotAt(index))),
+    sweepRoom: (r) => send(r, "sweep", sdk.getSweepRoomInstruction(at)),
+  };
+}
+
+/** An Entry, or the first Player's way out, for the Player's own wallet to sign first. They pay its network fee. */
+export async function entryTransaction(
+  rpc: RoomRpc,
+  {
+    kind,
+    offer,
+    seat,
+    usdcMint,
+    server,
+  }: {
+    kind: "open" | "join" | "leave";
+    offer: Offer;
+    seat: sdk.RoomSeat;
+    usdcMint: Address;
+    server: Address;
+  },
+) {
+  const at = await roomAddresses(offer.roomId, usdcMint);
+  const player = createNoopSigner(seat.player);
+  const funds = {
+    ...at,
+    ...seat,
+    player,
+    playerUsdc: await sdk.findSlotUsdcAddress(seat.player, usdcMint),
+    server: createNoopSigner(server),
+  };
+  const instruction = {
+    open: () =>
+      sdk.getOpenRoomInstruction({ ...funds, packs: offer.packs, entry: offer.entry, roomId: offer.roomId }),
+    join: () => sdk.getJoinRoomInstruction(funds),
+    leave: () => sdk.getLeaveRoomInstruction(funds),
+  }[kind]();
+  const { value } = (await rpc("getLatestBlockhash", [{ commitment: "confirmed" }])) as {
+    value: { blockhash: string; lastValidBlockHeight: number };
+  };
+  const transaction = compileTransaction(
+    pipe(
+      createTransactionMessage({ version: 0 }),
+      (m) => setTransactionMessageFeePayer(seat.player, m),
+      (m) =>
+        setTransactionMessageLifetimeUsingBlockhash(
+          {
+            blockhash: blockhash(value.blockhash),
+            lastValidBlockHeight: BigInt(value.lastValidBlockHeight),
+          },
+          m,
+        ),
+      (m) =>
+        appendTransactionMessageInstructions(
+          [getSetComputeUnitLimitInstruction({ units: 600000 }), instruction],
+          m,
+        ),
+    ),
+  );
+  return {
+    transaction: new Uint8Array(getTransactionEncoder().encode(transaction)),
+    lastValid: value.lastValidBlockHeight,
   };
 }

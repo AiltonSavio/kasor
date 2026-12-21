@@ -7,9 +7,24 @@ import { catalogueToSellFrom } from "../packCatalogue";
 import { readIdentity } from "../tokenPack/read";
 import { tokenCoinGecko } from "../tokenPack/runtime";
 import { openMatching } from "./matching";
+import { openFundedRooms } from "./records";
 
 const now = Date.now;
+/** How old the prices a room is reserved at may be. */
+const PRICES_FOR_MS = 60_000;
 let current: { file: string; matches: ReturnType<typeof openMatching> } | undefined;
+
+let kept: { file: string; records: ReturnType<typeof openFundedRooms> } | undefined;
+/** What this server keeps of its funded rooms, or nothing where they are not set up. */
+export function fundedRecords() {
+  const file = process.env.FUNDED_ROOMS_DB_FILE;
+  if (NETWORK !== "devnet" || !file) return;
+  if (kept?.file === file) return kept.records;
+  const records = openFundedRooms({ file, network: NETWORK, now });
+  kept?.records.close();
+  kept = { file, records };
+  return records;
+}
 
 /** This server's rooms, or nothing where they are not open. */
 export function roomMatching() {
@@ -21,8 +36,9 @@ export function roomMatching() {
     network: NETWORK,
     now,
     randomBytes,
+    funded: (id) => fundedRecords()?.bound(id) ?? false,
     finish(id) {
-      const game = boardStore()?.evidence(id);
+      const game = boardStore()?.evidence(id, "mystery");
       return game && finishOf(game);
     },
     identity: async (mint) => {
@@ -37,8 +53,8 @@ export function roomMatching() {
       }
     },
     catalog: async () => {
-      const list = await catalogueToSellFrom();
-      if (!list || now() - list.at >= 60000) throw new Error("Pack list unavailable");
+      const list = await catalogueToSellFrom(PRICES_FOR_MS);
+      if (!list || now() - list.at >= PRICES_FOR_MS) throw new Error("Pack list unavailable");
       return list.packs;
     },
   });

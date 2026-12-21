@@ -4,5 +4,6 @@
   "checkout.sqlite": 8,
   "checkout.sqlite.pages": 2,
   "rooms.sqlite": 2,
-  "referrals.sqlite": 1
+  "referrals.sqlite": 1,
+  "funded-rooms.sqlite": 1
 }

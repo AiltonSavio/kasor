@@ -25,6 +25,10 @@ export type Seat = { player: string; mint: string };
 export type Again = { id: string; entry: string; you: Seat; rival: Seat };
 export type RoomResult = {
   again?: Again;
+  /** The room from its first Entry on. */
+  play?: Play;
+  /** Whether this server takes Entries now. */
+  paying?: boolean;
   room?: Room;
   pricesChanged?: boolean;
   terms?: Terms;
@@ -70,4 +74,36 @@ export type EntryError =
   | "EntryChanged"
   | "EntryTooLate"
   | "SeatChanged"
+  | "EntriesClosed"
   | "PoolCannotBackRoom";
+export type PlayCard = {
+  address: string;
+  name?: string;
+  image?: string;
+  rarity?: string;
+  /** The insured value the Vault stated. */
+  cents?: number;
+};
+export type PlayPack = {
+  state: "unpaid" | "paid" | "opened" | "held" | "delivered" | "compensated" | "returned";
+  /** The Seat the Assignment gave this Pack to. */
+  seat?: 0 | 1;
+  card?: PlayCard;
+  /** The Vault's reference for this Pack's order. */
+  order?: string;
+  /** Until when the Card can still be delivered. After it the Player is paid the Pack's price. */
+  limit?: number;
+};
+/** A room from its first Entry on: the same for both Players, read from the chain and the server's record. */
+export type Play = {
+  /** The room's account on chain. */
+  room: string;
+  /** The account that proves which Pack went to which Seat. */
+  proof?: string;
+  stage: "entry" | "joining" | "paying" | "assigning" | "opening" | "finished" | "refunding" | "refunded";
+  entries: ["due" | "sent" | "paid", "due" | "sent" | "paid"];
+  /** Until when the second Player can still pay their Entry. */
+  cutoff?: number;
+  packs: [PlayPack, PlayPack];
+  receipts: { what: string; signature: string }[];
+};

@@ -192,6 +192,9 @@
 .room-pack:nth-child(2) .room-pouch {
   transform: rotate(9deg);
 }
+[data-layout="playing"] .room-actions:empty {
+  display: none;
+}
 .room-price {
   margin-top: 6px;
   font-size: 14px;

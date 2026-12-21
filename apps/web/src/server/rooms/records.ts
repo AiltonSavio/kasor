@@ -15,10 +15,10 @@ type SlotRecord = Awaited<ReturnType<Store["read"]>>;
 const schema = `
 CREATE TABLE funded (
  id TEXT PRIMARY KEY, network TEXT NOT NULL, room TEXT NOT NULL UNIQUE, room_id TEXT NOT NULL,
- attempt INTEGER NOT NULL, terms TEXT NOT NULL, seats TEXT NOT NULL, created INTEGER NOT NULL,
+ attempt INTEGER NOT NULL, terms TEXT NOT NULL, seats TEXT NOT NULL, shares TEXT, created INTEGER NOT NULL,
  done INTEGER NOT NULL DEFAULT 0
 );
-CREATE INDEX unsettled ON funded(created) WHERE done=0;
+CREATE INDEX unsettled ON funded(created) WHERE done<2;
 CREATE TABLE slots (
  room TEXT NOT NULL, slot INTEGER NOT NULL CHECK(slot IN (0,1)), record TEXT NOT NULL CHECK(json_valid(record)),
  PRIMARY KEY(room,slot)
@@ -52,6 +52,7 @@ export type Game = {
   seats: Seat[];
   done: boolean;
 };
+export type RoomReceipt = { signature: string; what: string; at: number; landed?: number };
 export type SavedEntry = { issued: string; lastValid: number; signature?: string; signed?: string };
 /** The first on-chain id is the room's own; later ones come from it, so anyone can work them out. */
 const roomIdOf = (id: string, attempt: number) =>
@@ -173,6 +174,10 @@ export function openFundedRooms({ file, network, now, leaseMs = 60_000, waitMs =
       }
     );
   }
+  function at(roomId: ArrayLike<number>) {
+    const row = prepare("SELECT id FROM funded WHERE room_id=?").get(Buffer.from(roomId).toString("hex"));
+    return row && game(String(row.id));
+  }
   const started = (id: string) =>
     !!prepare(`SELECT 1 FROM funded JOIN entries ON entries.room=funded.room
       WHERE funded.id=? AND entries.signature IS NOT NULL LIMIT 1`).get(id);
@@ -231,6 +236,77 @@ export function openFundedRooms({ file, network, now, leaseMs = 60_000, waitMs =
       signature,
     );
   }
-  return { store, held, game, begin, started, entry, issue, sign, dropEntry, close: () => db.close() };
+  /** Rooms with an Entry sent and something still to do. */
+  function unsettled() {
+    const rows = prepare(`SELECT id FROM funded WHERE done<2 AND EXISTS
+      (SELECT 1 FROM entries WHERE entries.room=funded.room AND entries.signature IS NOT NULL) ORDER BY created`).all();
+    return rows.map((r) => game(String(r.id))).filter((g) => g !== undefined);
+  }
+  /** The buyback share of each Pack, in basis points, as they were when the Packs were reserved. */
+  function keepShares(id: string, shares: [number, number]) {
+    prepare("UPDATE funded SET shares=? WHERE id=?").run(JSON.stringify(shares), id);
+  }
+  function shares(id: string): [number, number] | undefined {
+    const kept = prepare("SELECT shares FROM funded WHERE id=?").get(id)?.shares;
+    return kept ? JSON.parse(String(kept)) : undefined;
+  }
+  /** The game is over for its Players, who may start another; a Card's value may still be waited for. */
+  function finish(id: string) {
+    prepare("UPDATE funded SET done=1 WHERE id=? AND done=0").run(id);
+  }
+  function settle(id: string) {
+    prepare("UPDATE funded SET done=2 WHERE id=?").run(id);
+  }
+  /** Whether the room's Seats are still bound to an Entry. */
+  const bound = (id: string) => started(id) && !game(id)?.done;
+  /** Keeps a transaction's name and signature before it is sent. */
+  function sending(room: Address, { signature, what }: { signature: string; what: string }) {
+    prepare("INSERT OR IGNORE INTO receipts(signature,room,what,at) VALUES(?,?,?,?)").run(
+      signature,
+      room,
+      what,
+      now(),
+    );
+  }
+  function receipts(room: Address): RoomReceipt[] {
+    return prepare("SELECT signature,what,at,landed FROM receipts WHERE room=? ORDER BY at,rowid")
+      .all(room)
+      .map((r) => ({
+        signature: String(r.signature),
+        what: String(r.what),
+        at: Number(r.at),
+        ...(r.landed === null ? {} : { landed: Number(r.landed) }),
+      }));
+  }
+  function landed(signature: string, at: number) {
+    prepare("UPDATE receipts SET landed=? WHERE signature=?").run(at, signature);
+  }
+  /** Forgets a transaction that failed on chain or can no longer land. */
+  function dropReceipt(signature: string) {
+    prepare("DELETE FROM receipts WHERE signature=? AND landed IS NULL").run(signature);
+  }
+  return {
+    store,
+    held,
+    game,
+    at,
+    begin,
+    started,
+    bound,
+    unsettled,
+    keepShares,
+    shares,
+    finish,
+    settle,
+    entry,
+    issue,
+    sign,
+    dropEntry,
+    sending,
+    receipts,
+    landed,
+    dropReceipt,
+    close: () => db.close(),
+  };
 }
 export type FundedRooms = ReturnType<typeof openFundedRooms>;

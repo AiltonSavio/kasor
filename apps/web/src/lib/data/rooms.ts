@@ -1,13 +1,13 @@
 import { queryOptions } from "@tanstack/react-query";
 import { toBase64 } from "../base64";
 import { NETWORK } from "../config";
-import type { Leave, Reserve, RoomResult } from "../games/rooms";
+import type { EntryError, Leave, Reserve, RoomResult } from "../games/rooms";
 import type { AppWallet } from "../wallet/types";
 import { answering } from "../wallet/wait";
 import { SHOWN_FOR, walletRead } from "./client";
 
-async function request<T>(query?: URLSearchParams, body?: unknown): Promise<T> {
-  const response = await fetch(query ? `/api/rooms?${query}` : "/api/rooms", {
+async function request<T>(query?: URLSearchParams, body?: unknown, path = "/api/rooms"): Promise<T> {
+  const response = await fetch(query ? `${path}?${query}` : path, {
     cache: "no-store",
     ...(body
       ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }
@@ -69,4 +69,20 @@ export async function roomAction(
     throw new Error("The request changed. Try again.");
   const signature = toBase64(await sign(encoder.encode(message)));
   return request<RoomResult>(undefined, { ...ask, message, signature });
+}
+
+/** Pays this wallet's Entry, or with `leave` takes it back while nobody has joined. The wallet signs the payment itself. */
+export async function roomEntry(
+  wallet: AppWallet,
+  id: string,
+  leave = false,
+): Promise<{ signature?: string; error?: EntryError }> {
+  const ask = { id, wallet: wallet.address, ...(leave ? { leave } : {}) };
+  const path = "/api/rooms/entry";
+  const issued = await request<{ transaction?: string; error?: EntryError }>(undefined, ask, path);
+  if (issued.error) return issued;
+  if (!issued.transaction) throw new Error("Paying is not open yet.");
+  const transaction = Uint8Array.from(atob(issued.transaction), (c) => c.charCodeAt(0));
+  const signed = toBase64(await answering(wallet).signTransaction(transaction));
+  return request(undefined, { ...ask, signed }, path);
 }

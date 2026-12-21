@@ -71,7 +71,12 @@ export type SplitChainOptions = {
   now?: () => number;
 };
 
-export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"] {
+export type SplitChain = SplitRunnerDeps["chain"] & {
+  /** When a transaction landed, in Unix milliseconds; undefined until it is finalized. */
+  landedAt(signature: string): Promise<number | undefined>;
+};
+
+export function splitChain(options: SplitChainOptions): SplitChain {
   const { rpc, server, records } = options;
   const now = options.now ?? Date.now;
   const held = new Map<string, PackSplit>();
@@ -270,6 +275,29 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
         owner: account.owner,
         ...(metadata ? { metadata: getBase64Encoder().encode(metadata.data[0]) as Uint8Array } : {}),
       });
+    },
+
+    async landedAt(signature) {
+      const tx = await rpc
+        .getTransaction(signature as Signature, {
+          commitment: "finalized",
+          encoding: "json",
+          maxSupportedTransactionVersion: 0,
+        })
+        .send();
+      if (!tx?.meta || tx.meta.err !== null || tx.blockTime === null) return undefined;
+      return Number(tx.blockTime) * 1000;
+    },
+
+    async quotePolicy() {
+      const { ccProgram, ccPolicy, usdcMint } = await configNow();
+      const policy = await accountOf(ccPolicy);
+      return {
+        ccProgram,
+        usdcMint,
+        policyData:
+          policy?.owner === ccProgram ? new Uint8Array(getBase64Encoder().encode(policy.data[0])) : null,
+      };
     },
 
     async cardAt(split, card) {

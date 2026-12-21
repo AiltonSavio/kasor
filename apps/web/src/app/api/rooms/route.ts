@@ -5,6 +5,7 @@ import { gameResult, type ResultAnswer } from "@/lib/games/result";
 import type { Leave, Reserve } from "@/lib/games/rooms";
 import { boardStore } from "@/server/board";
 import { createLimiter } from "@/server/limiter";
+import { withPlay } from "@/server/rooms/funded";
 import { roomMatching } from "@/server/rooms/runtime";
 import { visitorAddress } from "@/server/visitor";
 import { type WalletProof, walletProof } from "@/server/walletProof";
@@ -52,7 +53,7 @@ function resultOf(matches: Matching, id: string, wallet?: string): ResultAnswer 
   const { room } = matches.read(id);
   if (!room) return { error: "RoomMissing" };
   const board = boardStore();
-  const game = board?.evidence(id);
+  const game = board?.evidence(id, "mystery");
   const finish = game && finishOf(game);
   if (!finish) return { error: "ResultPending" };
   return { result: gameResult(room, game, finish, { delta: board?.delta(id), now: Date.now(), wallet }) };
@@ -88,8 +89,8 @@ async function route(request: Request) {
       wallet = q.get("wallet") ?? undefined;
     if (q.has("result")) return json(resultOf(matches, q.get("result") ?? "", wallet));
     if (q.has("again")) return json(await matches.again(q.get("again") ?? "", wallet));
-    if (q.has("id")) return json(await matches.inspect(q.get("id") ?? "", wallet));
-    if (q.has("pack")) return json(await matches.mine(q.get("pack") ?? "", wallet));
+    if (q.has("id")) return json(await withPlay(await matches.inspect(q.get("id") ?? "", wallet)));
+    if (q.has("pack")) return json(await withPlay(await matches.mine(q.get("pack") ?? "", wallet)));
     return json({ open: true });
   }
   const body = await request.json().catch(() => null);
