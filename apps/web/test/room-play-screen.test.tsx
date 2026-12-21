@@ -15,12 +15,12 @@ it("shows the Entry, both prices, each Pack's own odds and what happens when it 
   const html = screen("pay");
   for (const text of [
     "Pay 37.50 test USDC",
-    "50% $25",
-    "$50",
+    "<strong>50%</strong><span>$25 Pack</span>",
+    "<strong>50%</strong><span>$50 Pack</span>",
     "/packs/eionepiece_25",
     "/packs/eionepiece_50",
-    "your Entry comes back",
-    "you get that Pack’s price",
+    "The room can’t start</span><strong>Your Entry back",
+    "Your Card can’t be delivered</span><strong>Your Pack’s price back",
     "Leave",
   ])
     expect(html).toContain(text);

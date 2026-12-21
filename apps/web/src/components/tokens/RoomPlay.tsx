@@ -44,21 +44,37 @@ function receiptName(what: string, room: Room) {
 }
 const minutes = (ms: number) => `${Math.max(1, Math.ceil(ms / 60_000))} min`;
 
-function Risks({ room }: { room: Room }) {
-  const { packs } = room.terms;
+/** What a Player may get, and what comes back when it fails, before they pay. */
+function Terms({ room }: { room: Room }) {
   return (
-    <ul className="room-risks">
-      <li>
-        You get one of the two Packs, chosen at random: 50% {dollars(packs[0].price)}, 50%{" "}
-        {dollars(packs[1].price)}.
-      </li>
-      <li>
-        Each Pack keeps its own odds: <a href={packPath(packs[0].code)}>{packs[0].name}</a>,{" "}
-        <a href={packPath(packs[1].code)}>{packs[1].name}</a>.
-      </li>
-      <li>If the room cannot start, your Entry comes back.</li>
-      <li>If your Pack’s Card cannot be delivered, you get that Pack’s price.</li>
-    </ul>
+    <>
+      <ul className="room-odds" aria-label="What you can get">
+        {room.terms.packs.map(({ code, name, price }) => (
+          <li key={code}>
+            <a href={packPath(code)}>
+              <strong>50%</strong>
+              <span>{dollars(price)} Pack</span>
+              <small>
+                See its odds<span className="visually-hidden">: {name}</span>
+              </small>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <details className="room-receipts">
+        <summary>Refunds</summary>
+        <ul>
+          <li>
+            <span>The room can’t start</span>
+            <strong>Your Entry back</strong>
+          </li>
+          <li>
+            <span>Your Card can’t be delivered</span>
+            <strong>Your Pack’s price back</strong>
+          </li>
+        </ul>
+      </details>
+    </>
   );
 }
 function words({ room, play, seat, now }: Props): { title: string; text?: string } {
@@ -200,7 +216,7 @@ export function RoomPlay(props: Props) {
           <Button href={cardPath(own.card.address)}>Keep or sell this Card</Button>
         )}
       </div>
-      {due && (battle ? <BattleRefunds pack={room.terms.packs[0]} /> : <Risks room={room} />)}
+      {due && (battle ? <BattleRefunds pack={room.terms.packs[0]} /> : <Terms room={room} />)}
       {play && <Receipts room={room} play={play} />}
     </>
   );

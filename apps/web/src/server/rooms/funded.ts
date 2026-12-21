@@ -182,6 +182,7 @@ function createLane(server: KeyPairSigner, records: FundedRooms) {
     return true;
   }
   const entries = createEntries({
+    network: NETWORK,
     now: Date.now,
     records,
     room: (id) => matches().read(id).room,

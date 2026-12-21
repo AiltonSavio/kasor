@@ -6,7 +6,10 @@ import {
   getTransactionDecoder,
   verifySignature,
 } from "@solana/kit";
+import type { Network } from "@/lib/config";
 import type { EntryError, Room, Seat } from "@/lib/games/rooms";
+import { logMessageMismatch } from "../checkout/messageMismatch";
+import { walletAdditions } from "../checkout/walletAdditions";
 import type { FundedRooms, Game } from "./records";
 import type { Offer, RoomView } from "./runner";
 
@@ -15,6 +18,7 @@ export type EntryKind = "open" | "join" | "leave";
 export const HOLD_MS = 35 * 60_000;
 
 export type EntryDeps = {
+  network: Network;
   now(): number;
   records: FundedRooms;
   room(id: string): Room | undefined;
@@ -133,22 +137,37 @@ export function createEntries(deps: EntryDeps) {
     } catch {
       return refused("EntryChanged");
     }
-    const message = base64(new Uint8Array(tx.messageBytes));
     const kinds: EntryKind[] = seat === 0 ? ["open", "leave"] : ["join"];
-    const found = kinds
-      .map((kind) => ({ kind, entry: records.entry(game.room, seat, kind) }))
-      .find(({ entry }) => {
-        if (!entry) return false;
-        const issued = getTransactionDecoder().decode(Buffer.from(entry.issued, "base64"));
-        return base64(new Uint8Array(issued.messageBytes)) === message;
-      });
-    if (!found?.entry) return refused("EntryChanged");
+    const given = kinds.flatMap((kind) => {
+      const entry = records.entry(game.room, seat, kind);
+      if (!entry) return [];
+      return {
+        kind,
+        entry,
+        verdict: walletAdditions(Buffer.from(entry.issued, "base64"), bytes, deps.network),
+      };
+    });
+    const found = given.find(({ verdict }) => !("refused" in verdict));
+    if (!found) {
+      for (const { kind, entry, verdict } of given)
+        if ("refused" in verdict)
+          logMessageMismatch("ROOM_ENTRY_CHANGED", `${id} ${kind}`, entry.issued, bytes, verdict.refused);
+      return refused("EntryChanged");
+    }
     const signature = tx.signatures[wallet];
     if (
       !signature ||
       !(await verifySignature(await getPublicKeyFromAddress(wallet), signature, tx.messageBytes))
-    )
+    ) {
+      logMessageMismatch(
+        "ROOM_ENTRY_UNSIGNED",
+        `${id} ${found.kind}`,
+        found.entry.issued,
+        bytes,
+        "not signed by the Player",
+      );
       return refused("EntryChanged");
+    }
     const { kind, entry } = found;
     if (entry.signature) return { signature: entry.signature };
     return records.store.exclusive(game.room, async () => {
