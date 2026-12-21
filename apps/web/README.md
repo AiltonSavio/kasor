@@ -41,8 +41,8 @@ three are set, and shows the pack page's Split switch only then:
   and rounded to the cent as the Vault does, must be the signed price. A value not verified within ten seconds never holds the Card back: the split is
   stored as `value-unverified` and alerted (`split-value-unverified`). Every other unscored split names why in `score`.
 - With `BOARD_DB_FILE` set on the same server, each scored split is put on the Leaderboard once
-  (`packSplit/board.ts`), dated by its handover's finalized block time. One the Leaderboard refuses, such as a Card an earlier
-  game already counted, is alerted as `split-not-on-board`.
+  (`packSplit/board.ts`), dated by its handover's finalized block time. The Vault's order counts once, so a Card sold
+  back and pulled again in a later split counts again. One the Leaderboard refuses is alerted as `split-not-on-board`.
 - `PACK_SPLIT_LOOKUP_TABLE`: the table of the shared payment accounts (made by `scripts/pack-split-devnet.ts`). A pNFT,
   Legacy NFT or compressed confirmation also needs the handover's shared accounts in it (ADRs 0011, 0012): append them with
   `SERVER_KEY_FILE=<server key> PACK_SPLIT_LOOKUP_TABLE=<table> CONFIRM=send pnpm exec tsx scripts/extend-split-table-devnet.ts`.

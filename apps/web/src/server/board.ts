@@ -4,7 +4,7 @@ import { openRecordFile } from "./recordFile";
 import { matchesSchema, networkGuard, stamp } from "./recordStamp";
 
 // Keep the original pulls together. Verification and reversal apply to the entire game.
-const schema = `
+const games = `
 CREATE TABLE board_games (
  evidence TEXT NOT NULL CHECK(json_valid(evidence)),
  network TEXT GENERATED ALWAYS AS (json_extract(evidence,'$.network')) STORED NOT NULL,
@@ -14,19 +14,24 @@ CREATE TABLE board_games (
  UNIQUE(network,kind,game_id)
 );
 CREATE INDEX board_week ON board_games(handover_ms);
+`;
+// Each paid Pack has one order at the Vault, so an order counts once. A Card sold back and pulled again is a new Pull.
+const pulls = `
 CREATE TABLE board_pulls (
  network TEXT NOT NULL,
  kind TEXT NOT NULL,
  game_id TEXT NOT NULL,
  pull_index INTEGER NOT NULL CHECK(pull_index IN (0,1)),
  order_ref TEXT,
- card TEXT,
  PRIMARY KEY(network,kind,game_id,pull_index),
  UNIQUE(network,order_ref),
- UNIQUE(network,card),
  FOREIGN KEY(network,kind,game_id) REFERENCES board_games(network,kind,game_id)
 );
 `;
+/** Schema 1 also kept each Card unique. */
+const pullsV1 = pulls
+  .replace(" order_ref TEXT,\n", " order_ref TEXT,\n card TEXT,\n")
+  .replace(" UNIQUE(network,order_ref),\n", " UNIQUE(network,order_ref),\n UNIQUE(network,card),\n");
 
 /** How many pulls a game of each kind the record takes can hold. */
 const PULLS: Partial<Record<GameEvidence["kind"], number>> = { mystery: 2, split: 1 };
@@ -79,12 +84,19 @@ export function openBoard({ file, network, now }: { file: string; network: Netwo
     pragmas: "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;",
     migrations: [
       (db) => {
-        db.exec(schema);
+        db.exec(games + pulls);
         stamp(db, network);
       },
+      (db) => {
+        db.exec(`ALTER TABLE board_pulls RENAME TO board_pulls_v1;
+${pulls}
+INSERT INTO board_pulls SELECT network,kind,game_id,pull_index,order_ref FROM board_pulls_v1;
+DROP TABLE board_pulls_v1;`);
+      },
     ],
-    validate(db) {
-      if (!matchesSchema(db, schema)) throw new Error("The board file does not match schema 1");
+    validate(db, version) {
+      if (!matchesSchema(db, games + (version === 1 ? pullsV1 : pulls)))
+        throw new Error(`The board file does not match schema ${version}`);
     },
     otherNetwork: networkGuard("board", "board_games", 1),
   });
@@ -114,17 +126,15 @@ export function openBoard({ file, network, now }: { file: string; network: Netwo
       prepare(`INSERT INTO board_games(evidence) VALUES (?)
  ON CONFLICT(network,kind,game_id) DO UPDATE SET evidence=excluded.evidence`).run(JSON.stringify(next));
       for (const p of next.pulls) {
-        prepare(`INSERT INTO board_pulls(network,kind,game_id,pull_index,order_ref,card)
- VALUES (?,?,?,?,?,?)
+        prepare(`INSERT INTO board_pulls(network,kind,game_id,pull_index,order_ref)
+ VALUES (?,?,?,?,?)
  ON CONFLICT(network,kind,game_id,pull_index) DO UPDATE SET
- order_ref=coalesce(board_pulls.order_ref,excluded.order_ref),
- card=coalesce(board_pulls.card,excluded.card)`).run(
+ order_ref=coalesce(board_pulls.order_ref,excluded.order_ref)`).run(
           network,
           next.kind,
           next.id,
           p.index,
           p.order || null,
-          p.card || null,
         );
       }
     });

@@ -89,7 +89,7 @@ it("says once that a Split cannot be counted, and still counts the next one", as
   const s = sweep(
     [
       finished("split-1", scored()),
-      finished("split-2", scored({ order: "cc-order-2", handover: "handover-2" })), // the same Card again
+      finished("split-2", scored({ handover: "handover-2" })), // the same order again
       finished("split-3", scored({ order: "cc-order-3", handover: "handover-3" }), wif),
     ],
     { "handover-1": monday, "handover-2": monday, "handover-3": monday },
