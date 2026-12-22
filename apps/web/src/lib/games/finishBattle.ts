@@ -78,8 +78,11 @@ const progress = ({ state, slots, values }: FundedRoom) =>
 export function finishable(room: FundedRoom, player: string, clock: bigint) {
   if (room.mode !== "battle" || room.state !== "Battle") return false;
   if (!room.seats.some((seat) => seat.player === player)) return false;
-  if (!battleLate(room, clock) || clock > valueCutoff(room)) return false;
-  return battleWinner(room, clock) === undefined || unsent(room).length > 0;
+  if (!battleLate(room, clock)) return false;
+  // Values are taken until the cutoff. The Cards of a Battle that has both can be sent until its Slots' limit.
+  if (room.values.every((value) => value > 0n))
+    return unsent(room).length > 0 && clock <= room.slots[0].limit;
+  return clock <= valueCutoff(room);
 }
 
 export async function finishBattle(deps: FinishDeps): Promise<Finished> {

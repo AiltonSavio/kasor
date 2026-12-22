@@ -69,7 +69,7 @@ Balances once everything owed is paid. "Loss" is Kasor's, before any refund from
 
 ## A Player can finish it
 
-Three minutes after the second payment, and until the value cutoff, the room's page offers either Player "Finish this Battle". It reads the room from the network, opens both Packs, and has the Player's wallet sign two transactions: both values, then both Cards to the winner. The program refuses whatever was done already, so pressing it while Kasor's room server works changes nothing. A Card too big to share a transaction gets one of its own. A phone's wallet app opens only from a tap, so there each approval waits for its own.
+Three minutes after the second payment, and until the value cutoff, the room's page offers either Player "Finish this Battle". It reads the room from the network, opens both Packs, and has the Player's wallet sign two transactions: both values, then both Cards to the winner. The program refuses whatever was done already, so pressing it while Kasor's room server works changes nothing. With both values in, it stays after the cutoff as "Send the Cards", until the Slots' limit: a Card not sent by then is paid at its Pack's price. A Card too big to share a transaction gets one of its own. A phone's wallet app opens only from a tap, so there each approval waits for its own.
 
 What it needs, with the room server down:
 

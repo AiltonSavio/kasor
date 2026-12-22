@@ -204,6 +204,15 @@ describe.skipIf(!built)("a Player finishes a paid Battle against the rooms progr
     await server.value(0);
     await server.value(1);
     expect(on(paid + 180n, vm.ana.address, vm.read())).toBe(true);
+    // With both values in, a Card can still be sent until the Slots' limit.
+    const { limit } = room.slots[0];
+    expect([on(cutoff + 1n), on(limit), on(limit + 1n)].map(Boolean)).toEqual([false, false, false]);
+    const valued = vm.read();
+    expect([cutoff + 1n, limit, limit + 1n].map((at) => on(at, vm.ben.address, valued))).toEqual([
+      true,
+      true,
+      false,
+    ]);
     await server.card(0, vm.ana.address);
     await server.card(1, vm.ana.address);
     expect(on(paid + 180n, vm.ana.address, vm.read())).toBe(false);
