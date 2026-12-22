@@ -7,7 +7,7 @@ import { displayName, titleSize } from "@/lib/cardName";
 import { type SoldSale, type SoldToken, soldWords } from "@/lib/checkout/soldSale";
 import { NETWORK } from "@/lib/config";
 import { cardDataRead } from "@/lib/data/cards";
-import { usePackList } from "@/lib/data/packs";
+import { packListRead } from "@/lib/data/packs";
 import { explorerTxUrl } from "@/lib/explorer";
 import { formatCents, soldUsdc } from "@/lib/money";
 import { rippedFrom } from "@/lib/packSelection";
@@ -51,8 +51,9 @@ export function SoldCard({
   const details = useQuery(cardDataRead(card)).data ?? undefined;
   const title = displayName(name, details?.fullName);
   const grade = details?.facts.find((f) => f.label === "Grade")?.value;
-  const packs = usePackList().packs;
   const rip = stashedReveal(card)?.card;
+  // The vault's own label is enough; only a pull without one is placed by its Pack.
+  const packs = useQuery({ ...packListRead(), enabled: rip !== undefined && !rip.rarity }).data;
   const tier = rip && cardRarity(rip, packs && rippedFrom(packs, packOf(card)))?.tier;
   const token: SoldToken | undefined = shown ?? sale?.token;
   const network = NETWORK === "mainnet" ? "mainnet" : "devnet";
