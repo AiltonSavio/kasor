@@ -35,14 +35,13 @@ function useCard(card?: string) {
   const { name, grade } = data?.fullName ? tileName(data.fullName) : { name: "Card" };
   return { name, grade, url: data?.imageUrl };
 }
-function Value({ pull, price }: { pull: Pull; price: string }) {
-  if (pull.state === "compensated") return <>{price}</>;
-  return <>{pull.cents === null ? "Value pending" : dollars(pull.cents)}</>;
-}
+const valueText = (pull: Pull, price: string) =>
+  pull.state === "compensated" ? price : pull.cents === null ? "Value pending" : dollars(pull.cents);
 
 function Hero({ pull, price, who }: { pull: Pull; price: string; who: string }) {
   const { name, grade, url } = useCard(pull.card);
   const back = pull.state === "compensated";
+  const value = valueText(pull, price);
   return (
     <>
       {pull.card && !back && (
@@ -55,8 +54,12 @@ function Hero({ pull, price, who }: { pull: Pull; price: string; who: string }) 
         <h1 data-size={back ? undefined : titleSize(name)}>{back ? `${price} back` : name}</h1>
         {!back && grade && <p className="result-grade">{grade}</p>}
         {!back && (
-          <p className="result-value" data-pending={pull.cents === null}>
-            <Value pull={pull} price={price} />
+          <p
+            className="result-value"
+            data-pending={pull.cents === null}
+            style={{ "--chars": value.length } as React.CSSProperties}
+          >
+            {value}
           </p>
         )}
         <p>
@@ -82,9 +85,7 @@ function Other({ pull, price, who }: { pull: Pull; price: string; who?: string }
         {price} Pack
         {back && <span>Paid back</span>}
       </p>
-      <strong>
-        <Value pull={pull} price={price} />
-      </strong>
+      <strong>{valueText(pull, price)}</strong>
     </section>
   );
 }

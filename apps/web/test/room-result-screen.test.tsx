@@ -28,7 +28,18 @@ const links = (html: string) =>
 
 it("leads with the Player's own Card, then the other Card and what each token gained", () => {
   const { html, text, result } = screen("you");
-  const order = ["You got", "Sabo", "$46", "$50 Pack", "$25 Pack", "$18", "BONK", "+$46", "WIF", "+$18"];
+  const order = [
+    "You got",
+    "Sabo",
+    "$46.15",
+    "$50 Pack",
+    "$25 Pack",
+    "$18",
+    "BONK",
+    "+$46.15",
+    "WIF",
+    "+$18",
+  ];
   let at = 0;
   for (const words of order) {
     const next = text.indexOf(words, at);
@@ -55,7 +66,7 @@ it("without a sharer the higher Card leads", () => {
 it("a value still being verified is not shown as a number", () => {
   const { text } = screen("value-pending");
   expect(text).toContain("Value pending");
-  expect(text).not.toContain("$46");
+  expect(text).not.toContain("$46.15");
 });
 it("a Player whose Pack never opened sees what was paid back and no Card link", () => {
   const { html, text } = screen("recovered");

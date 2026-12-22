@@ -13,6 +13,7 @@ vi.mock("@/lib/packFace", async (original) => ({
 /** The 3D Packs, with the test saying when each one bursts and leaves. */
 const packs = vi.hoisted(() => ({
   broken: false,
+  warming: undefined as Promise<void> | undefined,
   built: 0,
   disposed: 0,
   opened: new Set<number>(),
@@ -31,7 +32,9 @@ vi.mock("@/components/rip3d/room-packs", () => ({
       packs.built++;
     }
     resize() {}
-    async warm() {}
+    async warm() {
+      await packs.warming;
+    }
     place() {}
     open(i: number) {
       packs.opened.add(i);
@@ -54,7 +57,14 @@ let host: HTMLElement;
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
   reduced = false;
-  Object.assign(packs, { broken: false, built: 0, disposed: 0, burst: [false, false], gone: [false, false] });
+  Object.assign(packs, {
+    broken: false,
+    warming: undefined,
+    built: 0,
+    disposed: 0,
+    burst: [false, false],
+    gone: [false, false],
+  });
   packs.opened.clear();
   packs.left.clear();
   browser = new Window({ url: "https://kasor.test" });
@@ -108,6 +118,7 @@ const until = (ready: () => void) =>
     },
     { timeout: 3000, interval: 5 },
   );
+const said = () => host.querySelector(".room-taken")?.textContent;
 const values = () => [...host.querySelectorAll(".face-value")].map((el) => el.textContent);
 
 it("holds each Card's value back until its own Pack has burst, then takes the 3D Packs away", async () => {
@@ -134,6 +145,29 @@ it("holds each Card's value back until its own Pack has burst, then takes the 3D
   expect(host.querySelector("canvas")).toBeNull();
   expect(packs).toMatchObject({ built: 1, disposed: 1 });
   expect(host.textContent).toContain("You got Roronoa Zoro OP01-025");
+});
+it("names this Player's Card only once their own Pack has burst, however long the 3D Packs take to load", async () => {
+  let warmed = () => {};
+  packs.warming = new Promise((resolve) => {
+    warmed = resolve;
+  });
+  await show("play-assigning");
+  await show("play-finished");
+  const held = "You got the $50 PackOpening it now.";
+  await until(() => expect(packs.built).toBe(1));
+  expect(opening()).toMatchObject({ scene: "loading", held: "true" });
+  expect(said()).toBe(held);
+
+  warmed();
+  await until(() => expect(opening()).toMatchObject({ near: "due", held: "true" }));
+  packs.burst[1] = true;
+  await until(() => expect(opening()).toMatchObject({ near: "due", far: "out" }));
+  expect(said()).toBe(held);
+
+  packs.burst[0] = true;
+  await until(() => expect(opening().near).toBe("out"));
+  expect(opening().held).toBeUndefined();
+  expect(said()).toContain("You got Roronoa Zoro OP01-025");
 });
 it("plays nothing again for a Player who comes back to open Cards", async () => {
   await show("play-finished");

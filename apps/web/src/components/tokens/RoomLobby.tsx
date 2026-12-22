@@ -342,7 +342,15 @@ export function RoomPanel({
           }
         >
           <RoomOpening {...revealed} identities={identities} still={shown}>
-            <RoomPlay {...playing} now={fixedNow ?? Date.now()} pending={pending} onAction={onAction} />
+            {(held) => (
+              <RoomPlay
+                {...playing}
+                now={fixedNow ?? Date.now()}
+                pending={pending}
+                held={held}
+                onAction={onAction}
+              />
+            )}
           </RoomOpening>
         </main>
       </div>
