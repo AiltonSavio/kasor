@@ -159,6 +159,14 @@
       #0b1016;
     box-shadow: inset 0 1px rgb(255 255 255 / 0.18);
   }
+  /* A narrow column: an amount shrinks with its length, so it never breaks across two lines. */
+  .result-words {
+    container-type: inline-size;
+  }
+  .result .result-words .result-value:not([data-pending="true"]) {
+    font-size: min(60px, calc(100cqi / var(--chars) / 0.42));
+    white-space: nowrap;
+  }
   .result-more {
     gap: 0;
     order: 1;
