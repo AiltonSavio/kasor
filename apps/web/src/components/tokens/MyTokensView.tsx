@@ -4,6 +4,7 @@ import { HOME, mintPath, TOKENS } from "@/lib/routes";
 import { type HeldToken, MY_TOKENS_LIMITS, NO_PRICE_WORDS } from "@/lib/tokenPack/held";
 import { Button } from "../Button";
 import { IntentLink } from "../IntentLink";
+import { LitLight } from "../LitLight";
 import { TokenMark } from "./TokensView";
 
 /** The connected wallet's tokens on the Tokens page: each a row to its page, or the words for why there are none. */
@@ -84,7 +85,8 @@ function HeldTile({ token }: { token: HeldToken }) {
   );
   if (!token.supported)
     return (
-      <div className="tk-mine-tile" aria-disabled="true">
+      <div className="lit tk-mine-tile" aria-disabled="true">
+        <LitLight />
         {names}
         <span className="tk-mine-held tk-mine-none">
           <strong>{NO_PRICE_WORDS.head}</strong>
@@ -93,7 +95,8 @@ function HeldTile({ token }: { token: HeldToken }) {
       </div>
     );
   return (
-    <IntentLink className="tk-mine-tile" href={mintPath(token.mint)}>
+    <IntentLink className="lit tk-mine-tile" href={mintPath(token.mint)}>
+      <LitLight art={token.image} />
       {names}
       <span className="tk-mine-held">
         <strong>{token.value}</strong>

@@ -1,4 +1,5 @@
 import { isAddress } from "@solana/kit";
+import type { CSSProperties } from "react";
 import { InPlace } from "@/components/InPlace";
 import { HOME_TITLE, PRODUCT_LINE } from "@/lib/brand";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
@@ -9,6 +10,7 @@ import type { Coin } from "@/server/coins/coinRange";
 import { Button } from "../Button";
 import { IntentLink } from "../IntentLink";
 import { CoinGeckoLink } from "./CoinGeckoLink";
+import { MintLogo } from "./MintHeader";
 
 export type TrendCoin = Coin & { change24h?: number };
 
@@ -51,8 +53,14 @@ export function TokenFindView({
         {slabs?.length ? (
           <div className="tk-slabs" aria-hidden="true">
             {slabs.slice(0, 4).map((src) => (
-              // biome-ignore lint/performance/noImgElement: Collector Crypt's own card image
-              <img className="tk-slab" key={src} src={src} alt="" decoding="async" />
+              <span
+                className="tk-slab"
+                key={src}
+                style={{ "--slab-art": `url(${JSON.stringify(src)})` } as CSSProperties}
+              >
+                {/* biome-ignore lint/performance/noImgElement: Collector Crypt's own card image */}
+                <img src={src} alt="" decoding="async" />
+              </span>
             ))}
           </div>
         ) : null}
@@ -122,7 +130,6 @@ export function TokenFindView({
             </Button>
           </div>
         </form>
-        <CoinGeckoLink attribution={report?.attribution ?? ATTRIBUTION} />
         <IntentLink className="tk-manage" href="/token-pack/preview">
           <span>Run a token?</span>
           <strong>Manage its page</strong>
@@ -143,6 +150,7 @@ export function TokenFindView({
             />
           </svg>
         </IntentLink>
+        <CoinGeckoLink attribution={report?.attribution ?? ATTRIBUTION} />
         {query ? (
           <div className="tk-answers">
             {loading && query ? (
@@ -176,8 +184,7 @@ function TrendList({ trends, copy }: { trends: TrendCoin[]; copy?: boolean }) {
             tabIndex={copy ? -1 : undefined}
           >
             {t.image ? (
-              // biome-ignore lint/performance/noImgElement: a CoinGecko picture from an allowed host, shown small
-              <img className="tk-logo" src={t.image} alt="" width={22} height={22} />
+              <MintLogo key={t.image} image={t.image} size={22} />
             ) : (
               <span className="tk-logo" aria-hidden="true" />
             )}

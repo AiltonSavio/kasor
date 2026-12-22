@@ -56,9 +56,14 @@ function Slab({ src }: { src?: string }) {
   );
 }
 
-export function BattleArt({ items = [], loading }: { items?: PackCardItem[]; loading: boolean }) {
+/** The two pulled Cards a Battle shows: the first two with different pictures. */
+export function battleSlabs(items: PackCardItem[] = []) {
   const first = items.find((card) => card.image)?.image;
-  const second = items.find((card) => card.image && card.image !== first)?.image ?? first;
+  return [first, items.find((card) => card.image && card.image !== first)?.image ?? first];
+}
+
+export function BattleArt({ items, loading }: { items?: PackCardItem[]; loading: boolean }) {
+  const [first, second] = battleSlabs(items);
   if (!first && !loading) return null;
   return (
     <div className="game-scene battle-scene">

@@ -64,7 +64,7 @@ function placesOf(reveal: Reveal) {
     ?.getAttribute("aria-controls");
   return {
     label: screen.querySelector(".owned-grade")?.textContent?.split(" · ").at(-1),
-    light: screen.querySelector(".card-page-slab")?.getAttribute("style") ?? "",
+    light: screen.querySelector(".card-lit")?.getAttribute("style") ?? "",
     ticked: screen.querySelector(".tier-tile.here .tier-tile-name")?.textContent,
     insured: [...screen.querySelectorAll(".owned-facts > div")]
       .find((row) => row.querySelector("dt")?.textContent?.startsWith("Insured value"))

@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
 import { becomesOursAt, formatDay } from "@/lib/becomesOurs";
 import { formatDeadline } from "@/lib/borrow";
-import { titleSize } from "@/lib/cardName";
+import { tileName, titleSize } from "@/lib/cardName";
 import type { ExitKind, OpenScreen, VenueKey, VenueView } from "@/lib/loanModel";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { type PositionState, pnlText, positionState, positionWord } from "@/lib/position";
 import type { Receipt } from "@/lib/receipts";
 import { SIMULATED_TAG } from "@/lib/simulated";
 import { useCardNames } from "@/lib/useCardNames";
+import { useKeptPicture } from "@/lib/useKeptPicture";
 import { BackToCards } from "./BackToCards";
 import { BigNumber } from "./BigNumber";
 import { Button } from "./Button";
@@ -17,6 +18,7 @@ import { Countdown } from "./Countdown";
 import { DeadlineInfo } from "./DeadlineInfo";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
+import { LitLight } from "./LitLight";
 import { MarketLogo } from "./MarketLogo";
 import { PhoenixTradePanel } from "./PhoenixTradePanel";
 import { Pill } from "./Pill";
@@ -25,7 +27,6 @@ import { PriceChart } from "./PriceChart";
 import { Tile } from "./Tile";
 import { AnyTokenLine } from "./TokenPaySheet";
 import { TradeStatusLine } from "./TradeStatus";
-import { Treasury } from "./Treasury";
 import type { ExitBusy } from "./useLoanExits";
 
 /** What the Loan screens can start. The Exits hook provides it; a fixture passes one that does nothing. */
@@ -163,7 +164,9 @@ export function OpenLoan({
   const { loan, owed } = screen;
   const nameOf = useCardNames([{ card: loan.card, name: screen.card.name }]);
   const name = nameOf(loan.card, screen.card.name);
+  const { name: title, grade } = tileName(name);
   const imageUrl = screen.card.imageUrl;
+  const picture = useKeptPicture(loan.card) ?? imageUrl;
   const isPlayer = screen.viewer === "player";
   const oursAt = becomesOursAt(loan.windowEnd, loan.drawnAt);
   const parts = venueParts({ venue: screen.venue, screen, actions });
@@ -258,17 +261,22 @@ export function OpenLoan({
             <h1 id="loan-heading">{phoenix ? "Card Loan" : "Outstanding Loan"}</h1>
             {!phoenix && <span className="sim-tag">{SIMULATED_TAG}</span>}
           </header>
-          <div className="loan-collateral">
-            <Treasury>{slab}</Treasury>
+          <div className="lit loan-collateral">
+            <LitLight art={picture} />
+            {slab}
             <div className="loan-terms">
-              <p className="trade-card-name">{name}</p>
+              <p className="trade-card-name" title={name}>
+                {title}
+                {grade ? <span className="lit-grade">{grade}</span> : null}
+              </p>
               {debt}
             </div>
           </div>
           {overdue}
           {exits}
         </section>
-        <section className="trade-summary" aria-labelledby="position-heading">
+        <section className="lit trade-summary" data-state={parts.glow} aria-labelledby="position-heading">
+          <LitLight />
           <header>
             <h2 id="position-heading">{phoenix ? "Phoenix Position" : "Practice Position"}</h2>
             <TradeStatusLine trade={trade.trade} />

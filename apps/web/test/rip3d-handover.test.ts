@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cardTextureSrc, isAllowedCardImage } from "@/lib/rip3d/cardImage";
-import { CAMERA, project, slabTarget, visibleHeight } from "@/lib/rip3d/handover";
+import { CAMERA, project, restingRect, slabTarget, visibleHeight } from "@/lib/rip3d/handover";
 
 describe("the slab comes to rest exactly where the Reveal screen draws it", () => {
   const viewport = { width: 390, height: 844 };
@@ -25,6 +25,23 @@ describe("the slab comes to rest exactly where the Reveal screen draws it", () =
     expect(c.x).toBeCloseTo(r.left + r.width / 2, 3);
     expect(c.y).toBeCloseTo(r.top + r.height / 2, 3);
     expect(t.width / t.height).toBeCloseTo(r.width / r.height, 6);
+  });
+
+  it("lands whole in the window while the screen has no picture to land on", () => {
+    const aspect = 0.68;
+    for (const window of [
+      { width: 1890, height: 908 },
+      { width: 1440, height: 900 },
+      { width: 390, height: 844 },
+      { width: 360, height: 640 },
+    ]) {
+      const card = restingRect(window, aspect);
+      expect(card.top + card.height).toBeLessThan(window.height);
+      expect(card.left + card.width / 2).toBeCloseTo(window.width / 2, 6);
+      expect(card.width / card.height).toBeCloseTo(aspect, 6);
+    }
+    // A phone keeps the Card across most of its width.
+    expect(restingRect(viewport, aspect).width).toBeCloseTo(312, 6);
   });
 
   it("makes a taller window show more of the world, in proportion", () => {

@@ -1,8 +1,7 @@
 import type { ComponentProps } from "react";
-import { preloadTreasury } from "@/lib/stageArt";
+import "./card-light.css";
 
-/** The treasury a Card stands in. Its picture is asked for with the page. */
+/** Where a Card stands on its own screen, lit in its rarity's colour (`--tier`), or plainly while that isn't known. */
 export function Treasury({ className, ...rest }: ComponentProps<"div">) {
-  preloadTreasury();
   return <div className={className ? `${className} treasury` : "treasury"} {...rest} />;
 }

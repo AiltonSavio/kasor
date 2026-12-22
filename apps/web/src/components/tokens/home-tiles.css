@@ -1,0 +1,139 @@
+/* The home's tokens: each one's Pack stands on a panel it lights, rising over the top edge. */
+.tk-home-tiles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 42px 16px;
+  margin: 0;
+  padding: 28px 0 0;
+  list-style: none;
+}
+.tk-home-tile {
+  --lit-at: 50% 50%;
+  --lit-power: 0.62;
+  --lit-veil: linear-gradient(90deg, rgb(7 9 12 / 0.08), rgb(7 9 12 / 0.6) 42%, rgb(7 9 12 / 0.78));
+  --pouch: 104px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 148px;
+  padding: 16px 16px 14px calc(var(--pouch) + 30px);
+  /* Room for the Pack above and beside the panel, none below it. */
+  clip-path: inset(-60px -30px 0);
+  color: var(--ivory);
+  text-decoration: none;
+}
+.tk-home-tile:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: -3px;
+}
+.tk-home-pack {
+  position: absolute;
+  top: -26px;
+  left: 16px;
+  width: var(--pouch);
+  filter: drop-shadow(0 12px 16px rgb(0 0 0 / 0.55));
+  transition: translate var(--dur-quick) var(--ease-out);
+}
+.tk-home-pack .sk-pouch {
+  display: block;
+  width: 100%;
+  aspect-ratio: 0.6;
+}
+@media (hover: hover) {
+  .tk-home-tile:hover .tk-home-pack {
+    translate: 0 -5px;
+  }
+}
+.tk-home-tile > strong {
+  overflow: hidden;
+  font: 400 27px / 1.1 var(--font-display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tk-home-symbol {
+  overflow: hidden;
+  color: #cbd6df;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tk-home-market {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  margin-top: auto;
+  color: #d3dde6;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.tk-home-market b {
+  color: var(--ivory);
+  font-size: 18px;
+}
+.tk-home-packs {
+  color: var(--brass-pale);
+  font-size: 14px;
+  font-weight: 700;
+}
+@media (max-width: 375px) {
+  .tk-home-tile {
+    --pouch: 98px;
+    padding-right: 12px;
+    padding-left: calc(var(--pouch) + 24px);
+  }
+  .tk-home-pack {
+    left: 12px;
+  }
+  .tk-home-tile > strong {
+    font-size: 24px;
+  }
+  .tk-home-market b {
+    font-size: 16px;
+  }
+}
+@media (min-width: 720px) {
+  .tk-home-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1100px) {
+  .tk-home-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 46px 16px;
+  }
+  .tk-home-tile {
+    --pouch: 110px;
+    height: 156px;
+  }
+}
+
+/* The four Cards beside the search each light the dark round them. */
+/* Kept under the title and the search, which their light reaches on a phone. */
+.tk-slabs {
+  isolation: isolate;
+}
+/* As tall as its picture, though its place names both a top and a bottom on a phone. */
+.tk-slab {
+  height: fit-content;
+}
+.tk-slab img {
+  position: relative;
+  display: block;
+  width: 100%;
+  border-radius: 12px;
+  filter: drop-shadow(0 24px 30px #000c);
+}
+.tk-slab::before {
+  content: "";
+  position: absolute;
+  inset: -16%;
+  background: var(--slab-art) center / cover;
+  filter: blur(46px) saturate(1.5) brightness(0.8);
+  opacity: 0.75;
+}
+@media (max-width: 800px) {
+  .tk-slab::before {
+    filter: blur(26px) saturate(1.5) brightness(0.8);
+  }
+}

@@ -318,7 +318,7 @@ async function run() {
     for (const [name, path, selector] of /** @type {const} */ ([
       ["home", "/", '.tk-home[data-ready="true"] #tk-q'],
       ["pack", targets?.details, ".mint-pack .pack-page-art .pack-face"],
-      ["split", targets?.split, ".split-answer-price"],
+      ["split", targets?.split, ".split-answer .split-ticket-price"],
     ]))
       if (publicScreens) await measure(name, path, has(selector));
 
@@ -338,7 +338,7 @@ async function run() {
     if (await setup.js("!!document.querySelector('.rip3d')")) await press(setup, "Skip");
     console.log(JSON.stringify({ purchase: await receipt("purchase") }));
     await measure("card", cardPath, has(".owned-head .card-title"));
-    await measure("cards", "/cards", has(`a.yours-row[href="${cardPath}"]`));
+    await measure("cards", "/cards", has(`a.lit-card[href="${cardPath}"]`));
     if (!wanted("loan")) return;
     await press(setup, BORROW_BUTTON);
     borrowStarted = true;

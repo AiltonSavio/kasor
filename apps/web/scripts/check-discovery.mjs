@@ -175,7 +175,7 @@ try {
       );
       assert(await waitFor('document.querySelector(".tk-home").dataset.ready === "true"', 10000));
       const shown = await js(
-        `(() => ({ strip: document.querySelector(".tk-strip")?.innerText ?? "", slabs: [...document.querySelectorAll(".tk-slab")].map((i) => i.complete && i.naturalWidth > 0 ? i.src : "not loaded") }))()`,
+        `(() => ({ strip: document.querySelector(".tk-strip")?.innerText ?? "", slabs: [...document.querySelectorAll(".tk-slab img")].map((i) => i.complete && i.naturalWidth > 0 ? i.src : "not loaded") }))()`,
       );
       assert(
         await waitFor('getComputedStyle(document.body).opacity === "1"', 3000),
@@ -192,7 +192,7 @@ try {
         );
         assert(await waitFor('location.search === "?q=zzzz"', 10000));
         const kept = await js(
-          `(() => ({ top: document.querySelector(".tk-title").getBoundingClientRect().top, slabs: [...document.querySelectorAll(".tk-slab")].map((i) => i.src), strip: !!document.querySelector(".tk-strip") }))()`,
+          `(() => ({ top: document.querySelector(".tk-title").getBoundingClientRect().top, slabs: [...document.querySelectorAll(".tk-slab img")].map((i) => i.src), strip: !!document.querySelector(".tk-strip") }))()`,
         );
         assert.deepEqual(
           kept,
@@ -206,7 +206,7 @@ try {
           deviceScaleFactor: 1,
         });
         const phone = await js(
-          `(() => ({ runs: getComputedStyle(document.querySelector(".tk-strip-track")).animationName, slabs: [...document.querySelectorAll(".tk-slab")].filter((i) => i.getClientRects().length).length, wide: document.documentElement.scrollWidth <= innerWidth }))()`,
+          `(() => ({ runs: getComputedStyle(document.querySelector(".tk-strip-track")).animationName, slabs: [...document.querySelectorAll(".tk-slab img")].filter((i) => i.getClientRects().length).length, wide: document.documentElement.scrollWidth <= innerWidth }))()`,
         );
         assert.deepEqual(phone, { runs: "tk-strip-run", slabs: 4, wide: true });
         await send("Emulation.setDeviceMetricsOverride", {

@@ -8,6 +8,7 @@ import { type Delta, reasons, type Week } from "@/lib/games/board";
 import { formatUsdc } from "@/lib/money";
 import { LEADERBOARD } from "@/lib/routes";
 import { Button } from "../Button";
+import { LogoLight } from "../LitLight";
 import { Num } from "../Num";
 import { SiteHeader } from "../SiteHeader";
 import { ToastOf } from "../Toasts";
@@ -107,7 +108,8 @@ function TokenRow({ row, leader }: { row: Week["rows"][number]; leader: number }
   const symbol = data?.symbol || row.symbol;
   const share = leader ? (100 * total) / leader : 0;
   return (
-    <li>
+    <li className={rank === 1 ? "lit" : undefined}>
+      {rank === 1 && <LogoLight image={data?.image} />}
       <strong className="board-rank" data-first={rank === 1}>
         <span className="visually-hidden">Rank </span>#{rank}
       </strong>

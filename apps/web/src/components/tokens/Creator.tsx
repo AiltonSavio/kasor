@@ -19,14 +19,18 @@ import {
   useCreatorLists,
 } from "@/lib/data/community";
 import { packListRead } from "@/lib/data/packs";
+import { logoAccentRead } from "@/lib/data/tokenPacks";
 import { formatCents, formatShareDollars } from "@/lib/money";
 import { accentFor } from "@/lib/packs";
+import { pouchArtUrl } from "@/lib/pouchFace";
 import { CREATOR_PAGES } from "@/lib/routes";
 import { tokenSeal } from "@/lib/tokenMedallion";
+import { cardPack } from "@/lib/tokenPack/cardPack";
 import { type Draft, type Owned, pagePacks } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import { Button } from "../Button";
 import { CopyButton } from "../developers/CopyButton";
+import { LitLight } from "../LitLight";
 import { PackArt } from "../PackArt";
 import { Skeleton, SkLine } from "../Skeletons";
 import { ToastOf, useToast } from "../Toasts";
@@ -311,7 +315,8 @@ export function MyPages({
 /** A community card while its list is read: the card's own head, stats and actions, drawn as shimmering blocks. */
 function TokenCardSkeleton({ live, label }: { live: boolean; label: string }) {
   return (
-    <li className="token-card sk-card" data-live={live} aria-busy="true">
+    <li className="lit token-card sk-card" data-live={live} aria-busy="true">
+      <LitLight />
       <span className="visually-hidden" role="status">
         {label}
       </span>
@@ -368,14 +373,17 @@ function TokenCard({
 }) {
   const { mint, owned, live, stats, unpayable } = page;
   const href = mintPath(mint);
-  const { data } = useQuery(appearanceRead(mint));
+  const { data, isPending: naming } = useQuery(appearanceRead(mint));
+  const { data: logo } = useQuery({ ...logoAccentRead(data?.image), enabled: !naming });
   const label = tokenLabel(mint, data);
   const draft = page.published?.draft ?? owned?.draft;
-  const { data: packs } = useQuery({ ...packListRead(), enabled: !!draft && !fixture });
-  const pack = packs && draft && pagePacks(packs, draft)[0];
+  const { data: packs, isError: noPacks } = useQuery({ ...packListRead(), enabled: !!draft && !fixture });
+  // Waits for the logo's colour (2.5 seconds at most), so the card never swaps one Pack for another.
+  const pack = packs && draft && logo && cardPack(pagePacks(packs, draft), logo);
   const seal = tokenSeal(data, draft);
   return (
-    <li className="token-card" data-live={live} data-unpayable={(live && !!unpayable) || undefined}>
+    <li className="lit token-card" data-live={live} data-unpayable={(live && !!unpayable) || undefined}>
+      <LitLight art={pack && pouchArtUrl(pack.price, pack.category.label)} />
       <div className="token-card-info">
         <div className="token-card-head">
           <TokenMark token={{ ...data, name: label }} />
@@ -407,12 +415,12 @@ function TokenCard({
           <p className="draft-note">Not published yet</p>
         )}
       </div>
-      <div
-        className="token-pouch"
-        aria-hidden="true"
-        style={{ color: pack ? accentFor(pack.price) : undefined }}
-      >
-        {pack && <PackArt pack={pack} accent={accentFor(pack.price)} {...seal} />}
+      <div className="token-pouch" aria-hidden="true">
+        {pack ? (
+          <PackArt pack={pack} accent={accentFor(pack.price)} {...seal} />
+        ) : (
+          draft && !noPacks && !(packs && logo) && <Skeleton className="sk-pouch" />
+        )}
       </div>
       {live && unpayable && <UnpayableBadge token={label} unpayable={unpayable} />}
       <div className="page-actions">

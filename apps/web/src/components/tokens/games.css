@@ -96,15 +96,26 @@
 }
 .games .games-list {
   display: grid;
-  margin-top: 6px;
-  gap: 8px;
+  margin-top: 34px;
+  gap: 38px;
 }
 .games .split-card {
-  --games-art-width: min(240px, 38%);
-  padding: 15px calc(var(--games-art-width) + 16px) 15px clamp(14px, 4.6vw, 26px);
+  --games-art-width: min(230px, 43%);
+  --lit-at: 50% 50%;
+  --lit-zoom: 150%;
+  --lit-power: 0.8;
+  --lit-veil: linear-gradient(90deg, rgb(7 9 12 / 0.62), rgb(7 9 12 / 0.5) 50%, rgb(7 9 12 / 0.06));
+  margin-top: 0;
+  padding: 18px calc(var(--games-art-width) + 6px) 18px 18px;
+  border: 0;
+  border-radius: 20px;
+  background: none;
 }
-.games .split-card-light {
-  opacity: 0.46;
+/* A room is lit by both its Packs: the cheaper one's colour on one side, the other's on the other. */
+.games .split-card[data-game="room"] .lit-light::before {
+  background:
+    radial-gradient(circle at 30% 45%, rgb(var(--pair-high, 13 18 24)), transparent 48%),
+    radial-gradient(circle at 78% 45%, rgb(var(--pair-low, 13 18 24)), transparent 52%);
 }
 .games .split-card-text {
   gap: 5px;
@@ -112,7 +123,12 @@
   font-size: clamp(13px, 3.3vw, 16px);
 }
 .games .split-card-text p {
-  color: #cedce7;
+  color: #d3dde6;
+}
+.games .split-card-text h2 {
+  font-size: 30px;
+  line-height: 1.02;
+  letter-spacing: -0.01em;
 }
 .games .split-card-text strong,
 .games .games-state {
@@ -129,15 +145,16 @@
   color: #cedce7;
   margin-top: 4px;
 }
-.games article:not([data-state="available"]) {
-  opacity: 0.9;
-}
 .games .split-card-art {
+  top: -24px;
+  right: 8px;
+  bottom: auto;
   width: var(--games-art-width);
+  height: 200px;
   container-type: size;
   display: grid;
   place-items: center;
-  clip-path: inset(-12% 0 0);
+  clip-path: none;
 }
 .games .game-scene {
   position: relative;
@@ -366,31 +383,34 @@
   .games .games-list {
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
-    gap: 16px;
-    margin-top: 36px;
+    gap: 18px;
+    margin-top: 84px;
   }
   .games .split-card {
     flex-direction: column;
     align-items: stretch;
-    margin-top: 0;
-    padding: 0 clamp(16px, 2vw, 24px) 22px;
+    padding: 0 clamp(16px, 2vw, 24px) 24px;
+    --lit-veil: linear-gradient(rgb(7 9 12 / 0.02), rgb(7 9 12 / 0.5) 45%, rgb(7 9 12 / 0.72));
   }
   .games .split-card-art {
     position: relative;
+    top: 0;
+    right: 0;
     order: -1;
     width: 100%;
     max-width: none;
-    height: clamp(200px, 19vw, 234px);
+    height: 216px;
+    margin-top: -44px;
   }
   .games .split-card-text {
     display: flex;
     flex-direction: column;
     flex: 1;
     gap: 7px;
-    padding-top: 12px;
+    padding-top: 18px;
   }
   .games .split-card-text h2 {
-    font-size: 28px;
+    font-size: 36px;
   }
   .games .split-card-text strong {
     font-size: clamp(18px, 1.75vw, 21px);

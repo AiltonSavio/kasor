@@ -1,6 +1,6 @@
 // @ts-check
 // The stage behind a Card and behind a Pack is whole in the first frame that draws it, on a cold browser cache.
-// The treasury's picture is held back: until it is in, the stage is the page's dark, never a tint or another picture.
+// A Card's stage is its rarity's light, made in CSS: it asks for no picture, so nothing can arrive late.
 // A vault stage asks for exactly the pictures it draws, with the page, in the size its window gets.
 // Fixture pages only: no wallet, no transaction.
 //   BASE_URL=http://localhost:<port> [SHOT_DIR=<folder>] node scripts/check-stage-first-paint.mjs
@@ -12,7 +12,6 @@ import { openTab, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
 const base = process.env.BASE_URL;
 if (!base) throw new Error("BASE_URL is required, for example http://localhost:3111");
 const shots = process.env.SHOT_DIR;
-const TREASURY = "/vault/treasury-stage.webp";
 const SIZES = [
   [390, 844],
   [1440, 900],
@@ -37,9 +36,8 @@ const local = (url) => new URL(url).pathname;
 /**
  * @param {string} path
  * @param {number[]} size
- * @param {{hold?:string}} [options]
  */
-async function open(path, [width, height], { hold } = {}) {
+async function open(path, [width, height]) {
   const tab = await openTab(chromium.cdpUrl, "about:blank");
   await tab.send("Emulation.setDeviceMetricsOverride", {
     width,
@@ -52,20 +50,12 @@ async function open(path, [width, height], { hold } = {}) {
   await tab.send("Network.setCacheDisabled", { cacheDisabled: true });
   /** @type {string[]} */
   const asked = [];
-  /** @type {string[]} */
-  const held = [];
   tab.on((m) => {
     if (m.method === "Network.requestWillBeSent" && art(m.params.request.url))
       asked.push(local(m.params.request.url));
-    if (m.method === "Fetch.requestPaused") held.push(m.params.requestId);
   });
-  if (hold) await tab.send("Fetch.enable", { patterns: [{ urlPattern: `*${hold}` }] });
   await tab.send("Page.navigate", { url: base + path });
-  const release = async () => {
-    for (const requestId of held.splice(0)) await tab.send("Fetch.continueRequest", { requestId });
-    await tab.send("Fetch.disable");
-  };
-  return { tab, asked, held, release };
+  return { tab, asked };
 }
 
 /** The pictures the server's answer for a page asks the browser to fetch at once (its Link header), each with its window. */
@@ -108,14 +98,14 @@ try {
   assert.match(wait, /class="card-page-slab treasury"/, "the server draws a Card's wait in the treasury");
   assert.doesNotMatch(wait, /class="floor"/, "a Card's wait draws no other stage under the Card");
   pass("a Card's wait, as the server draws it, stands in the treasury and draws no other stage");
-  const link = (await askedAhead(CARD_ROUTE)).find((l) => l.href === TREASURY);
-  assert.ok(link, "the server's answer for a Card asks for the treasury's picture");
-  pass(`a Card's page asks for the treasury's picture with the page (${link.words})`);
+  const ahead = (await askedAhead(CARD_ROUTE)).filter((l) => l.href?.startsWith("/vault/"));
+  assert.deepEqual(ahead, [], "the server's answer for a Card asks for no stage picture");
+  pass("a Card's page asks for no stage picture");
 
   for (const size of SIZES) {
     for (const path of CARDS) {
       const at = `${path} at ${size.join("x")}`;
-      const { tab, asked, held, release } = await open(path, size, { hold: TREASURY });
+      const { tab, asked } = await open(path, size);
       assert.ok(
         await tab.waitFor(
           `!!document.querySelector(".treasury > :is(.card-zoom, .inspect-slab, .glow-slab, .sold-stage)")`,
@@ -125,30 +115,10 @@ try {
       );
       assert.ok(await tab.waitFor(`document.fonts.status === "loaded"`), `${at}: fonts`);
       await sleep(800);
-      assert.equal(held.length, 1, `${at}: the treasury's picture is asked for once (${asked.join(", ")})`);
-      const before = await stageLight(tab, `card-${path.split("/").pop()}-${size[0]}-waiting`);
-      assert.ok(
-        before.peak < 40,
-        `${at}: with its picture still on the way the stage is dark, not a tint (${JSON.stringify(before)})`,
-      );
-      await release();
-      let after = before;
-      for (let i = 0; i < 50 && after.peak < 90; i++) {
-        await sleep(200);
-        after = await stageLight(tab, `card-${path.split("/").pop()}-${size[0]}`);
-      }
-      assert.ok(
-        after.peak >= 90,
-        `${at}: the treasury is drawn once its picture is in (${JSON.stringify(after)})`,
-      );
-      assert.deepEqual(
-        asked.filter((a) => !a.startsWith("/vault/treasury-stage")),
-        [],
-        `${at}: no other stage picture is asked for`,
-      );
-      pass(
-        `${at}: dark while the picture is on the way (peak ${before.peak}), the treasury after (peak ${after.peak}), one picture asked for`,
-      );
+      const light = await stageLight(tab, `card-${path.split("/").pop()}-${size[0]}`);
+      assert.ok(light.peak >= 50, `${at}: the Card stands in its rarity's light (${JSON.stringify(light)})`);
+      assert.deepEqual(asked, [], `${at}: no stage picture is asked for`);
+      pass(`${at}: lit by its rarity (peak ${light.peak}), no picture asked for`);
       await tab.close();
     }
 

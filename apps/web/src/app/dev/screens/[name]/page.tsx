@@ -51,6 +51,7 @@ import { InspectionFixture } from "../../InspectionFixture";
 import { YoursLoad } from "../../YoursLoad";
 import { CARD_CHECKOUT_FIXTURES, CardCheckoutFixture } from "./card-checkout-fixtures";
 import { fixtureCardAddress, screenFixtureAnswer } from "./fixtureReads";
+import { HomeFixture } from "./home-fixtures";
 import { isMyTokensFixture, MyTokensFixture } from "./my-tokens-fixtures";
 import { isRibbonFixture, RibbonFixture } from "./ribbon-fixtures";
 import { isShelfFixture, ShelfFixture } from "./shelf-fixtures";
@@ -181,6 +182,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (name.startsWith("held") && hidden.includes("borrow")) notFound();
   const lending = !hidden.includes("borrow");
   if (isRibbonFixture(name)) return <RibbonFixture name={name} />;
+  if (name === "home") return <HomeFixture packs={HOME_PACKS} />;
   if (isMyTokensFixture(name)) return <MyTokensFixture name={name} />;
   if (
     [
@@ -392,7 +394,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       <div className="page">
         <SiteHeader />
         <main className="cards-screen">
-          <h1 className="terms-title">Your Cards</h1>
+          <h1 className="screen-title">Your Cards</h1>
           <NoCards connect={() => {}} />
         </main>
       </div>
@@ -673,7 +675,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       <div className="page">
         <SiteHeader />
         <main className="cards-screen">
-          <h1 className="terms-title">Your Cards</h1>
+          <h1 className="screen-title">Your Cards</h1>
           {list}
         </main>
       </div>
@@ -707,7 +709,7 @@ function YoursFixture({
     <div className="page">
       <SiteHeader />
       <main className="cards-screen">
-        <h1 className="terms-title">Your Cards</h1>
+        <h1 className="screen-title">Your Cards</h1>
         <YoursCollection
           rows={rows}
           origins={origins}

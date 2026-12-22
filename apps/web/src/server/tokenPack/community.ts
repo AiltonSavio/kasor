@@ -167,9 +167,9 @@ export function openCommunity(deps: Deps) {
     const rows = (
       db
         .prepare(
-          "SELECT id, owner, mint, json_extract(live,'$.publishedAt') AS published_at FROM pages WHERE network=? AND live IS NOT NULL AND json_extract(live,'$.canonical')=1 ORDER BY rowid",
+          "SELECT id, owner, mint, json_extract(live,'$.publishedAt') AS published_at, json_extract(live,'$.draft.packs') AS packs FROM pages WHERE network=? AND live IS NOT NULL AND json_extract(live,'$.canonical')=1 ORDER BY rowid",
         )
-        .all(network) as { id: string; owner: string; mint: string; published_at: unknown }[]
+        .all(network) as { id: string; owner: string; mint: string; published_at: unknown; packs: string }[]
     ).filter((row) => !disabled(row));
     const tokens: ClaimedPage[] = rows.map((row) => {
       const at = claimedAtFrom(row.published_at);
@@ -177,6 +177,7 @@ export function openCommunity(deps: Deps) {
         mint: row.mint,
         claimed: true,
         ...(at === undefined ? {} : { claimedAt: at }),
+        offers: JSON.parse(row.packs),
         ...figures(checkout.pagePurchases(row.id, 0)),
       };
     });

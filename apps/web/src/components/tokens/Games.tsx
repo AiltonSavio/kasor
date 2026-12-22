@@ -11,7 +11,8 @@ import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { explorerAddressUrl } from "@/lib/explorer";
 import { gamesLine, type ModePolicy, testAmount } from "@/lib/games/availability";
 import { gamesBackPath, trackGamesReturn } from "@/lib/games/focus";
-import { accentFor, formatPrice } from "@/lib/packs";
+import { accentFor, formatPrice, type Pack } from "@/lib/packs";
+import { pouchArtUrl } from "@/lib/pouchFace";
 import { LEADERBOARD } from "@/lib/routes";
 import { tokenSeal } from "@/lib/tokenMedallion";
 import { pagePacks } from "@/lib/tokenPack/community";
@@ -19,11 +20,18 @@ import { Button } from "../Button";
 import { Dialog } from "../Dialog";
 import { ExplorerIconLink } from "../ExplorerLink";
 import { InPlace } from "../InPlace";
+import { LitLight } from "../LitLight";
 import { PackArt } from "../PackArt";
 import { SiteHeader } from "../SiteHeader";
-import { BattleArt, RoomArt, SplitArt } from "./GameArt";
+import { BattleArt, battleSlabs, RoomArt, SplitArt } from "./GameArt";
 import { MintLogo } from "./MintHeader";
 import "./games.css";
+
+/** A room's panel is lit by both of its Packs, each in its own colour. */
+function pairLight({ low, high }: { low: Pack; high: Pack }) {
+  const light = (pack: Pack) => hexToRgb(accentFor(pack.price)).join(" ");
+  return { "--pair-low": light(low), "--pair-high": light(high) } as React.CSSProperties;
+}
 
 type Props = { mint: string; fixture?: { policy: ModePolicy; stale: boolean; ages?: false } };
 export function Games(props: Props) {
@@ -55,8 +63,7 @@ function GamesScreen({ mint, fixture }: Props) {
     for (const read of failed) void read.refetch();
     if (refresh) catalog.retry();
   }
-  const accent =
-    selected && ({ "--split-accent": hexToRgb(accentFor(selected.price)).join(" ") } as React.CSSProperties);
+  const slabs = pulls.data?.pages[0]?.items;
   const back = gamesBackPath(mint, code);
   return (
     <div className="page">
@@ -144,10 +151,25 @@ function GamesScreen({ mint, fixture }: Props) {
           </div>
         </Dialog>
         {(catalog.packs || catalog.failed) && (
-          <div className="games-list" style={accent}>
+          <div className="games-list">
             {games.map((game) => (
-              <article key={game.kind} className="split-card" data-state={game.state} aria-label={game.name}>
-                <span className="split-card-light" aria-hidden="true" />
+              <article
+                key={game.kind}
+                className="split-card lit"
+                data-state={game.state}
+                data-game={game.kind}
+                style={game.kind === "room" && game.pair ? pairLight(game.pair) : undefined}
+                aria-label={game.name}
+              >
+                <LitLight
+                  art={
+                    game.kind === "split"
+                      ? selected && pouchArtUrl(selected.price, selected.category.label)
+                      : game.kind === "battle"
+                        ? battleSlabs(slabs)[0]
+                        : undefined
+                  }
+                />
                 <div className="split-card-text">
                   <h2>{game.name}</h2>
                   <p>{game.seats}</p>
@@ -175,11 +197,7 @@ function GamesScreen({ mint, fixture }: Props) {
                   {game.kind === "room" && game.pair && <RoomArt key={code} {...game.pair} seal={seal} />}
                   {game.kind === "split" && selected && <SplitArt pack={selected} seal={seal} />}
                   {game.kind === "battle" && selected && (
-                    <BattleArt
-                      key={selected.code}
-                      items={pulls.data?.pages[0]?.items}
-                      loading={pulls.isPending}
-                    />
+                    <BattleArt key={selected.code} items={slabs} loading={pulls.isPending} />
                   )}
                 </div>
               </article>

@@ -1,8 +1,15 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
+import { logoAccentRead } from "@/lib/data/tokenPacks";
+import { formatCents } from "@/lib/money";
+import { accentFor, type Pack } from "@/lib/packs";
+import { pouchArtUrl } from "@/lib/pouchFace";
 import { mintPath, tokensPath } from "@/lib/routes";
+import { tokenSeal } from "@/lib/tokenMedallion";
+import { cardPack } from "@/lib/tokenPack/cardPack";
 import {
   CLAIMED_COLUMNS,
   type ClaimedSort,
@@ -11,9 +18,14 @@ import {
   claimedOrder,
   tokensPage,
 } from "@/lib/tokenPack/claimed";
+import { pagePacks } from "@/lib/tokenPack/community";
 import { IntentLink } from "../IntentLink";
+import { LitLight } from "../LitLight";
+import { PackArt } from "../PackArt";
 import { Segmented, type SegmentedOption } from "../Segmented";
 import { Skeleton, SkLine } from "../Skeletons";
+import "./home-tiles.css";
+import "./tokens-list.css";
 
 const ORDERS: SegmentedOption<ClaimedSort>[] = [
   { value: "hot", label: "Hot 7d" },
@@ -46,16 +58,28 @@ export function TokenMark({ token }: { token: { image?: string; symbol: string }
   );
 }
 
-function Names({ token }: { token: Ranked }) {
+/** A token's place, logo and name; in the table (`row`) its market follows, on a phone alone, where those columns go. */
+function Names({ token, row }: { token: Ranked; row?: boolean }) {
+  const [price, cap] = claimedFigures(token);
   return (
     <span className="tk-claimed-names">
-      <span className="tk-claimed-rank">#{token.rank}</span>
+      <span className="tk-claimed-rank">{row ? token.rank : `#${token.rank}`}</span>
       <TokenMark token={token} />
       <span className="tk-claimed-name">
         <strong>{token.name}</strong>
-        {token.symbol !== token.name ? <span className="tk-claimed-symbol">{token.symbol}</span> : null}
+        {row || token.symbol !== token.name ? (
+          <span className="tk-claimed-symbol">
+            {token.symbol}
+            {row && token.priceUsd !== undefined ? (
+              <span className="tk-claimed-market"> · {price?.value}</span>
+            ) : null}
+          </span>
+        ) : null}
         {token.fromMetadata && token.name !== shortAddress(token.mint) ? (
           <span className="tk-claimed-symbol">{shortAddress(token.mint)}</span>
+        ) : null}
+        {row && token.marketCapUsd !== undefined ? (
+          <span className="tk-claimed-symbol tk-claimed-market">Market cap {cap?.value}</span>
         ) : null}
       </span>
       <svg
@@ -101,38 +125,66 @@ export function TokensHead({
   );
 }
 
-/** The first tokens in an order, under the home's search: one tile each, leading to the Tokens page for the rest. */
+/** What a home tile says of a token's Packs: its volume in that order, else its week; nothing while it has neither. */
+function packsLine(token: ClaimedToken, sort: ClaimedSort): string | undefined {
+  if (sort === "volume" && token.volume !== "0") return `${formatCents(BigInt(token.volume))} in Packs`;
+  if (token.recentPacks > 0)
+    return `${token.recentPacks} ${token.recentPacks === 1 ? "Pack" : "Packs"} in 7d`;
+}
+
+/** A token on the home: its own Pack, sealed with its logo, on a panel the Pack lights. */
+function HomeTile({ token, packs, sort }: { token: ClaimedToken; packs?: Pack[]; sort: ClaimedSort }) {
+  const { data: logo } = useQuery(logoAccentRead(token.image));
+  // Waits for the logo's colour (2.5 seconds at most), so the tile never swaps one Pack for another.
+  const pack = packs && logo && cardPack(pagePacks(packs, { packs: token.offers ?? [] }), logo);
+  const [price, cap] = claimedFigures(token);
+  const line = packsLine(token, sort);
+  return (
+    <IntentLink className="lit tk-home-tile" href={mintPath(token.mint)}>
+      <LitLight art={pack && pouchArtUrl(pack.price, pack.category.label)} />
+      <span className="tk-home-pack" aria-hidden="true">
+        {pack ? (
+          <PackArt pack={pack} accent={accentFor(pack.price)} {...tokenSeal(token)} sizes="112px" />
+        ) : (
+          <Skeleton className="sk-pouch" />
+        )}
+      </span>
+      <strong>{token.name}</strong>
+      <span className="tk-home-symbol">{token.symbol}</span>
+      <span className="tk-home-market">
+        {token.priceUsd === undefined ? null : <b>{price?.value}</b>}
+        {token.marketCapUsd === undefined ? null : <span>{cap?.value} cap</span>}
+      </span>
+      {line ? <span className="tk-home-packs">{line}</span> : null}
+    </IntentLink>
+  );
+}
+
+/** The first tokens in an order, under the home's search: one lit tile each, leading to the Tokens page for the rest. */
 export function TokenTiles({
   tokens,
+  packs,
   sort,
   onSort,
 }: {
   /** CoinGecko's lockup above them, beside the search, credits their prices. */
   tokens: ClaimedToken[] | undefined;
+  packs?: Pack[];
   sort: ClaimedSort;
   onSort: (sort: ClaimedSort) => void;
 }) {
   if (!tokens?.length) return null;
-  const shown = tokensPage(claimedOrder(tokens, sort), 1).tokens.slice(0, HOME_COUNT);
   return (
     <section className="tk-claimed" aria-labelledby="tk-claimed-title" data-layout="tiles">
       <TokensHead order={sort} onSort={onSort} as="h2" />
-      <ul className="tk-claimed-tiles">
-        {shown.map((token) => (
-          <li key={token.mint}>
-            <IntentLink className="tk-claimed-tile" href={mintPath(token.mint)}>
-              <Names token={token} />
-              <dl>
-                {claimedFigures(token).map(({ label, value, kasor }) => (
-                  <div key={label} data-label={label} data-kasor={kasor}>
-                    <dt className="tk-claimed-label">{label}</dt>
-                    <dd className="tk-claimed-value">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </IntentLink>
-          </li>
-        ))}
+      <ul className="tk-home-tiles">
+        {claimedOrder(tokens, sort)
+          .slice(0, HOME_COUNT)
+          .map((token) => (
+            <li key={token.mint}>
+              <HomeTile token={token} packs={packs} sort={sort} />
+            </li>
+          ))}
       </ul>
       <IntentLink className="tk-claimed-all" href={tokensPath(sort, 1)}>
         See all tokens
@@ -183,12 +235,12 @@ export function TokensTable({
   return (
     <section className="tk-claimed" aria-labelledby="tk-claimed-title" data-layout="table">
       <TokensHead order={sort} onSort={onSort} onMine={onMine} as="h1" />
-      <table className="tk-claimed-table">
+      <table className="tk-claimed-table" data-sort={sort}>
         <thead>
           <tr>
             <th scope="col">Token</th>
             {CLAIMED_COLUMNS.map((label) => (
-              <th key={label} scope="col">
+              <th key={label} scope="col" data-label={label}>
                 {label}
               </th>
             ))}
@@ -199,7 +251,7 @@ export function TokensTable({
             <tr key={token.mint}>
               <th scope="row">
                 <IntentLink className="tk-claimed-row-link" href={mintPath(token.mint)}>
-                  <Names token={token} />
+                  <Names token={token} row />
                 </IntentLink>
               </th>
               {claimedFigures(token).map(({ label, value, kasor }) => (
@@ -234,12 +286,12 @@ export function TokensTableSkeleton({
       <span className="visually-hidden" role="status">
         Reading the tokens
       </span>
-      <table className="tk-claimed-table" aria-hidden="true">
+      <table className="tk-claimed-table" data-sort={order} aria-hidden="true">
         <thead>
           <tr>
             <th scope="col">Token</th>
             {CLAIMED_COLUMNS.map((label) => (
-              <th key={label} scope="col">
+              <th key={label} scope="col" data-label={label}>
                 {label}
               </th>
             ))}
@@ -250,6 +302,7 @@ export function TokensTableSkeleton({
             <tr key={row}>
               <th scope="row">
                 <span className="tk-claimed-names">
+                  <span className="tk-claimed-rank" />
                   <Skeleton className="tk-claimed-mark sk-round" />
                   <span className="tk-claimed-name">
                     <SkLine width="8em" />

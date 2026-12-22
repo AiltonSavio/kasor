@@ -1,0 +1,117 @@
+/* A Pack's odds in one panel: how the four rarities share its pulls, then what each is worth. */
+.odds-panel {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 16px 16px 6px;
+  border-radius: 20px;
+  background: linear-gradient(#141b23, #0b1015 260px);
+  box-shadow:
+    inset 0 1px rgb(255 255 255 / 0.15),
+    inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  text-align: left;
+}
+.odds-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+.odds-head .inside-line {
+  margin: 0;
+  color: var(--ivory);
+  font: 400 28px / 1.1 var(--font-display);
+}
+.odds-head h3 {
+  margin: 0;
+  color: var(--muted);
+  font: 500 15px / 1.3 var(--font);
+}
+.odds-bar {
+  display: flex;
+  gap: 3px;
+  height: 10px;
+  margin: 12px 0 4px;
+}
+/* A share keeps its own length; the rarest is still wide enough to see. */
+.odds-bar i {
+  flex: var(--share) 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--tier);
+}
+.odds-tiles {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.odds-tile {
+  display: grid;
+  grid-template-columns: 1fr auto 46px;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+}
+.odds-tile + .odds-tile {
+  border-top: 1px solid rgb(157 177 198 / 0.13);
+}
+.odds-name {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: var(--tier, inherit);
+  font-size: 16px;
+  font-weight: 700;
+}
+.odds-name::before {
+  content: "";
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 4px;
+  background: var(--tier, var(--line));
+}
+.odds-value {
+  font-size: 17px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.odds-share {
+  color: #cbd6df;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.odds-panel > .inside-line {
+  margin: 4px 0 12px;
+}
+@media (min-width: 900px) {
+  .odds-panel {
+    padding: 22px 26px 20px;
+  }
+  .odds-head .inside-line {
+    font-size: 32px;
+  }
+  .odds-bar {
+    height: 12px;
+    margin: 16px 0 18px;
+  }
+  .odds-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+  }
+  .odds-tile {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 4px;
+    min-height: 0;
+  }
+  .odds-tile + .odds-tile {
+    border-top: 0;
+  }
+  .odds-value {
+    font-size: 20px;
+  }
+  .odds-share {
+    text-align: left;
+  }
+}

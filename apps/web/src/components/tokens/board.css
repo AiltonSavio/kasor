@@ -33,13 +33,22 @@
   color: var(--brass-pale);
 }
 .board-table {
-  margin-top: 28px;
+  margin-top: 20px;
   min-width: 0;
+  overflow: hidden;
+  border-radius: 20px;
+  background: linear-gradient(#121820, #0c1116 220px);
+  box-shadow:
+    inset 0 1px rgb(255 255 255 / 0.15),
+    inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+.board-table > p {
+  margin: 0;
+  padding: 26px 16px;
 }
 .board-label {
-  font-size: 13px;
-  padding-bottom: 7px;
-  border-bottom: 1px solid var(--hairline);
+  font-size: 14px;
+  padding: 14px 16px 12px;
 }
 .board-table ol {
   list-style: none;
@@ -47,25 +56,46 @@
   padding: 0;
 }
 .board-table li {
-  --logo: 34px;
+  --logo: 44px;
+  --figure-size: 21px;
   display: grid;
-  grid-template-columns: 22px var(--logo) minmax(0, 1fr) auto;
+  grid-template-columns: 24px var(--logo) minmax(0, 1fr) auto;
   align-items: center;
-  gap: 11px 10px;
-  padding: 18px 0 17px;
+  gap: 12px;
+  padding: 16px 16px 18px;
+  border-top: 1px solid rgb(157 177 198 / 0.14);
   font-size: 16px;
 }
-.board-table .tk-logo,
-.board-table .token-mark {
+/* First place stands in its own logo's light. */
+.board-table .lit {
+  --logo: 64px;
+  --figure-size: 27px;
+  --figure: var(--brass-pale);
+  --lit-power: 0.8;
+  --lit-veil: linear-gradient(90deg, rgb(7 9 12 / 0.2), rgb(7 9 12 / 0.62) 60%, rgb(7 9 12 / 0.8));
+  padding-block: 20px;
+  border-radius: 0;
+}
+.board-table .lit-light::after {
+  box-shadow: none;
+}
+.board-table :is(.tk-logo, .token-mark) {
   width: var(--logo);
   height: var(--logo);
   border-radius: 50%;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.14),
+    0 8px 18px rgb(0 0 0 / 0.55);
 }
 .board-table .token-mark-letter {
   display: grid;
   place-items: center;
   background: var(--charcoal);
   color: var(--brass-pale);
+}
+.board-rank {
+  font: 400 25px / 1 var(--font-display);
+  text-align: center;
 }
 .board-table summary {
   display: grid;
@@ -78,11 +108,17 @@
 }
 .board-table bdi {
   color: var(--ivory);
-  font-weight: 700;
+  font: 400 25px / 1.1 var(--font-display);
   overflow-wrap: anywhere;
 }
+.board-table .lit bdi {
+  font-size: 32px;
+}
 .board-table small {
-  font-size: 13px;
+  font-size: 14px;
+}
+.board-table .lit small {
+  color: #cbd6df;
 }
 .board-table code {
   font-size: 12px;
@@ -91,14 +127,14 @@
 }
 .board-table .num {
   font-weight: 700;
-  font-size: 21px;
-  color: var(--ivory);
+  font-size: var(--figure-size);
+  color: var(--figure, var(--ivory));
   font-variant-numeric: tabular-nums;
 }
 .board-bar {
   grid-column: 2 / -1;
   height: 5px;
-  background: #202a30;
+  background: rgb(255 255 255 / 0.09);
   border-radius: var(--radius-pill);
 }
 .board-bar div {
@@ -156,20 +192,34 @@
   }
   .board-label {
     font-size: 16px;
-    padding-bottom: 9px;
+    padding: 18px 28px 14px;
+  }
+  .board-table > p {
+    padding: 34px 28px;
   }
   .board-table li {
-    --logo: 48px;
-    grid-template-columns: 35px var(--logo) minmax(0, 1fr) auto;
-    gap: 19px 12px;
-    padding: 27px 0 21px;
+    --logo: 52px;
+    --figure-size: 26px;
+    grid-template-columns: 34px var(--logo) minmax(0, 1fr) auto;
+    gap: 14px 18px;
+    padding: 18px 28px 20px;
     font-size: 19px;
+  }
+  .board-table .lit {
+    --logo: 84px;
+    --figure-size: 36px;
+  }
+  .board-rank {
+    font-size: 30px;
+  }
+  .board-table bdi {
+    font-size: 29px;
+  }
+  .board-table .lit bdi {
+    font-size: 42px;
   }
   .board-table small {
     font-size: 15px;
-  }
-  .board-table .num {
-    font-size: 26px;
   }
   .board-bar {
     height: 7px;

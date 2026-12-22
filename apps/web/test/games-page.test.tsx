@@ -152,6 +152,13 @@ it("lets a visitor inspect unclaimed BONK, change Pack and go Back without a wal
       pouchArtUrl(50, "One Piece"),
       pouchArtUrl(100, "One Piece"),
     ]);
+    // Each game stands in the light of its own art: a room's two Packs, a Split's one, a Battle's first Card.
+    expect(room?.getAttribute("style")).toMatch(/--pair-low: ?\d+ \d+ \d+; ?--pair-high: ?\d+ \d+ \d+/);
+    const light = (name: string) =>
+      host.querySelector(`article[aria-label="${name}"] .lit-light`)?.getAttribute("style");
+    expect(light("Pack Split")).toContain(pouchArtUrl(50, "One Piece"));
+    const slab = host.querySelector('article[aria-label="Pack Battles"] .game-slab img');
+    expect(light("Pack Battles")).toContain(slab?.getAttribute("src"));
     expect(host.textContent).not.toContain("12.50 test USDC");
     expect(host.querySelector('a[href*="/split"]')).toBeNull();
     expect(host.querySelector(`a[href="${mintPath(mint, next, ride)}"]`)).toBeTruthy();

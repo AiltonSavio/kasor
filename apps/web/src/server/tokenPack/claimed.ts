@@ -21,10 +21,19 @@ const KEPT_SECONDS = { priced: 60, unpriced: 10 };
 const FILL_TO = 24;
 
 /** The list's own figures of a page: an origin built before the list dropped a figure may still send it. */
-const figuresOf = ({ mint, claimed, claimedAt, packs, recentPacks, volume }: ClaimedPage): ClaimedPage => ({
+const figuresOf = ({
+  mint,
+  claimed,
+  claimedAt,
+  offers,
+  packs,
+  recentPacks,
+  volume,
+}: ClaimedPage): ClaimedPage => ({
   mint,
   claimed,
   ...(claimedAt === undefined ? {} : { claimedAt }),
+  ...(offers === undefined ? {} : { offers }),
   packs,
   recentPacks,
   volume,

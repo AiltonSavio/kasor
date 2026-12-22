@@ -40,7 +40,7 @@ it("badges the Pack of a published token that cannot pay, greys it, and keeps wh
   const unpayable = { since: Date.UTC(2026, 11, 18, 19, 7), price: 25, reason: "No swap route to USDC now." };
   client.setQueryData(publishedListKey("ben"), { pages: [live(unpayable)] });
   const html = show();
-  expect(html).toMatch(/<li class="token-card" data-live="true" data-unpayable="true">/);
+  expect(html).toMatch(/<li class="lit token-card" data-live="true" data-unpayable="true">/);
   expect(html).toMatch(
     /class="unpayable-badge">.*Can&#x27;t pay with mint…mint<.*aria-label="More about why holders can&#x27;t pay with mint…mint".*Holders can&#x27;t pay for the \$25 Pack with mint…mint since Dec 18, \d\d:\d\d\. No swap route to USDC now\./,
   );

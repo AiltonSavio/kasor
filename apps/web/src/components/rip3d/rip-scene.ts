@@ -3,7 +3,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { drawLogoDisc } from "@/lib/packFace";
 import { burstAt } from "@/lib/rip3d/burst";
 import { flipMotion } from "@/lib/rip3d/flip";
-import { CAMERA, type Rect, slabTarget } from "@/lib/rip3d/handover";
+import { CAMERA, type Rect, restingRect, slabTarget } from "@/lib/rip3d/handover";
 import { foilGlint, idleMotion } from "@/lib/rip3d/idle";
 import {
   buildGrid,
@@ -126,7 +126,7 @@ const easeInOut = (t: number) => {
   return k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
 };
 
-function glowTexture(ring: boolean): THREE.DataTexture {
+export function glowTexture(ring: boolean): THREE.DataTexture {
   const size = 128;
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
@@ -945,13 +945,8 @@ export class RipScene {
     if (!this.cachedSlabRect || this.timeMs - this.cachedSlabRect.at >= 250) {
       this.cachedSlabRect = { at: this.timeMs, rect: this.getSlabRect() };
     }
-    const rect = this.cachedSlabRect.rect ?? {
-      left: this.viewWidth * 0.1,
-      top: this.viewHeight * 0.08,
-      width: this.viewWidth * 0.8,
-      height: (this.viewWidth * 0.8) / this.cardAspect,
-    };
-    const target = slabTarget(rect, { width: this.viewWidth, height: this.viewHeight });
+    const viewport = { width: this.viewWidth, height: this.viewHeight };
+    const target = slabTarget(this.cachedSlabRect.rect ?? restingRect(viewport, this.cardAspect), viewport);
     const targetZ = -ART_Z * target.width;
     const targetScaleY = target.height / ch;
     let glass = 1;
@@ -1139,7 +1134,7 @@ function plainBackTexture(aspect: number, accent: string, logo?: HTMLImageElemen
   return t;
 }
 
-function embossTexture(): THREE.CanvasTexture {
+export function embossTexture(): THREE.CanvasTexture {
   const size = 128;
   const canvas = document.createElement("canvas");
   canvas.width = size;

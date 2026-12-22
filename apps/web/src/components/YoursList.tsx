@@ -1,15 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatDeadline } from "@/lib/borrow";
-import { WINDOW_SECS } from "@/lib/config";
+import { countdown } from "@/lib/countdown";
 import { formatCountdown } from "@/lib/live";
-import { formatOwed, formatOwedCents, formatUsdc } from "@/lib/money";
+import { formatCents, formatOwed, formatOwedCents } from "@/lib/money";
 import { readOwnedSort, saveOwnedSort } from "@/lib/ownedSort";
 import { pnlText, positionState, positionWord } from "@/lib/position";
-import { preloadCard } from "@/lib/preload";
-import { cardPath } from "@/lib/routes";
 import type { Run } from "@/lib/yoursRuns";
 import {
   buildSections,
@@ -21,54 +18,8 @@ import {
   type YoursRow,
 } from "@/lib/yoursSections";
 import { Button } from "./Button";
-import { Countdown } from "./Countdown";
-import { GlowSlab } from "./GlowSlab";
-import { MarketLogo } from "./MarketLogo";
-import { Pill } from "./Pill";
+import { LitCard, LitTime } from "./LitCard";
 import { Tile } from "./Tile";
-import { usePreload } from "./usePreload";
-import { useViewer } from "./useViewer";
-
-function Frame({
-  row,
-  glow,
-  sub,
-  tag,
-  result,
-}: {
-  row: YoursRow;
-  glow?: "profit" | "loss" | "flat";
-  sub?: React.ReactNode;
-  tag: React.ReactNode;
-  result: React.ReactNode;
-}) {
-  const viewer = useViewer();
-  const preload = usePreload((client, screens, { fingerDown }) =>
-    preloadCard(client, screens, row.card, viewer, { fingerDown }),
-  );
-  return (
-    <li>
-      <Link className="yours-row" data-yours-card="" href={cardPath(row.card)} prefetch={false} {...preload}>
-        <GlowSlab
-          card={row.card}
-          url={row.imageUrl}
-          name={row.name}
-          state={glow}
-          className="yours-thumb"
-          hero
-        />
-        <span className="yours-text">
-          <span className="yours-name" title={row.name}>
-            {row.name}
-          </span>
-          {sub ? <span className="muted yours-sub">{sub}</span> : null}
-        </span>
-        <span className="yours-tag">{tag}</span>
-        <span className="yours-result">{result}</span>
-      </Link>
-    </li>
-  );
-}
 
 export function PnlText({ pnl }: { pnl: bigint }) {
   const t = pnlText(pnl);
@@ -80,58 +31,68 @@ export function PnlText({ pnl }: { pnl: bigint }) {
   );
 }
 
-function OwedLine({ owed, deadline, now }: { owed: bigint; deadline: bigint | undefined; now: bigint }) {
-  const left = deadline === undefined ? undefined : formatCountdown(deadline - now);
-  const tail =
-    left === undefined
-      ? ""
-      : /^\d/.test(left)
-        ? `\u00a0·\u00a0${left.replaceAll(" ", "\u00a0")}`
-        : ` · ${left}`;
-  return <span className="yours-sub-line">{`You owe\u00a0${formatOwed(owed)}${tail}`}</span>;
+function Owes({ owed }: { owed: bigint }) {
+  return (
+    <span className="lit-line">
+      <span>You owe</span> <span>{formatOwed(owed)}</span>
+    </span>
+  );
+}
+
+function ToRepay({ deadline, now }: { deadline: bigint | undefined; now: bigint }) {
+  if (deadline === undefined) return null;
+  const left = formatCountdown(deadline - now);
+  return /^\d/.test(left) ? <LitTime>{left} to repay</LitTime> : <LitTime state="passed">{left}</LitTime>;
 }
 
 function Perp({ row, now }: { row: PerpRow; now: bigint }) {
   return (
-    <Frame
+    <LitCard
       row={row}
       glow={positionState(row.pnl)}
-      sub={
+      value={formatCents(row.value)}
+      lines={
         <>
-          <span className="yours-sub-line">
-            <MarketLogo market={row.market} size={20} /> {row.market}
+          <span className="lit-line">
+            <span>
+              {row.market} {positionWord(row.side, row.leverage)}
+            </span>{" "}
+            <PnlText pnl={row.pnl} />
           </span>
-          <OwedLine owed={row.owed} deadline={row.deadline} now={now} />
+          <Owes owed={row.owed} />
         </>
       }
-      tag={<Pill tone={row.side === "long" ? "profit" : "loss"}>{positionWord(row.side, row.leverage)}</Pill>}
-      result={<PnlText pnl={row.pnl} />}
-    />
+    >
+      <ToRepay deadline={row.deadline} now={now} />
+    </LitCard>
   );
 }
 
-function Owned({ row }: { row: OwnedRow }) {
+function Owned({ row, now }: { row: OwnedRow; now: bigint }) {
   const ends = row.windowEndsAt ? Math.floor(row.windowEndsAt.getTime() / 1000) : undefined;
+  const window =
+    ends === undefined ? undefined : countdown({ endsAt: ends, now: Number(now), kind: "window" });
   return (
-    <Frame
+    <LitCard
       row={row}
-      sub={
-        <span className="yours-owned-sub">
-          {row.grade ? <span className="grade-badge">{row.grade}</span> : null}
-          <span className="yours-state">
-            {row.owed !== undefined
-              ? `Repay ${formatOwed(row.owed)}${row.deadline !== undefined ? ` by ${formatDeadline(row.deadline)}` : ""}`
-              : (row.status ?? "Kept")}
-          </span>
-        </span>
-      }
-      tag={
-        ends !== undefined ? (
-          <Countdown kind="window" endsAt={ends} startsAt={ends - WINDOW_SECS} size="row" />
-        ) : null
-      }
-      result={<span className="yours-pnl tone-flat">{row.unpriced ? "—" : formatUsdc(row.value)}</span>}
-    />
+      value={row.unpriced ? "—" : formatCents(row.value)}
+      lines={row.owed === undefined ? undefined : <Owes owed={row.owed} />}
+    >
+      {row.owed === undefined ? <span className="lit-note">{row.status ?? "Kept"}</span> : null}
+      <ToRepay deadline={row.owed === undefined ? undefined : row.deadline} now={now} />
+      {window ? (
+        <LitTime state={window.state} clock={window.state !== "ended"}>
+          {window.state === "ended" ? (
+            "Selling closed"
+          ) : (
+            <>
+              {window.time}
+              <span className="visually-hidden"> left to sell</span>
+            </>
+          )}
+        </LitTime>
+      ) : null}
+    </LitCard>
   );
 }
 
@@ -151,7 +112,7 @@ function SortControl({ sort, onSort }: { sort: OwnedSort; onSort: (sort: OwnedSo
 }
 
 function CardRowOf({ row, now }: { row: YoursRow; now: bigint }) {
-  return row.kind === "perp" ? <Perp row={row} now={now} /> : <Owned row={row} />;
+  return row.kind === "perp" ? <Perp row={row} now={now} /> : <Owned row={row} now={now} />;
 }
 
 const owedOf = (row: YoursRow) => (row.kind === "owned" ? (row.owed ?? 0n) : row.owed);
@@ -163,7 +124,7 @@ function RunSection({ cards, now, fan }: { cards: YoursRow[]; now: bigint; fan?:
   const first = cards
     .flatMap((row) => (row.deadline === undefined ? [] : [row.deadline]))
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))[0];
-  const id = `sec-run-${cards[0]?.card}`;
+  const id = runId(cards);
   return (
     <section className="yours-section yours-run" aria-labelledby={id}>
       <h2 id={id} className="yours-heading">
@@ -174,7 +135,7 @@ function RunSection({ cards, now, fan }: { cards: YoursRow[]; now: bigint; fan?:
         <Tile label="You owe" value={formatOwedCents(owed)} />
         <Tile label="First Deadline" value={first === undefined ? "—" : formatDeadline(first)} />
       </div>
-      <ul className="yours-card">
+      <ul className="lit-cards">
         {cards.map((row, i) =>
           fan?.members.has(row.card) ? (
             <li key={row.card}>
@@ -199,6 +160,35 @@ function RunSection({ cards, now, fan }: { cards: YoursRow[]; now: bigint; fan?:
   );
 }
 
+const runId = (cards: readonly YoursRow[]) => `sec-run-${cards[0]?.card}`;
+
+/** The runs with more than one of these Cards, each Card's row in the run's order. */
+function runRows(rows: readonly YoursRow[], runs: readonly Run[]): YoursRow[][] {
+  const byCard = new Map(rows.map((row) => [row.card, row]));
+  return runs
+    .map((run) =>
+      run.cards.flatMap((card) => {
+        const row = byCard.get(card);
+        return row ? [row] : [];
+      }),
+    )
+    .filter((cards) => cards.length > 1);
+}
+
+/** The lists `YoursList` draws, in order: its headings' ids and titles, for the links to them. */
+export function lentLists(rows: readonly YoursRow[], runs: readonly Run[]) {
+  const inRuns = runRows(rows, runs);
+  const taken = new Set(inRuns.flat().map((row) => row.card));
+  return [
+    ...inRuns.map((cards) => ({ id: runId(cards), title: "Run", cards })),
+    ...buildSections(rows.filter((row) => !taken.has(row.card))).sections.map((section) => ({
+      id: `sec-${section.key}`,
+      title: section.title,
+      cards: section.rows,
+    })),
+  ];
+}
+
 export function YoursList({
   rows: all,
   now,
@@ -210,14 +200,7 @@ export function YoursList({
   runs?: Run[];
   fan?: FanNavigation;
 }) {
-  const rowOf = (card: string) => all.find((r) => r.card === card);
-  const shownRuns = runs.flatMap((run) => {
-    const cards = run.cards.flatMap((card) => {
-      const row = rowOf(card);
-      return row ? [row] : [];
-    });
-    return cards.length > 1 ? [cards] : [];
-  });
+  const shownRuns = runRows(all, runs);
   const inRun = new Set(shownRuns.flat().map((r) => r.card));
   const rows = all.filter((r) => !inRun.has(r.card) && !fan?.members.has(r.card));
   const { sections } = buildSections(rows);
@@ -249,7 +232,7 @@ export function YoursList({
               </h2>
               {isOwned && shown.length > 1 ? <SortControl sort={sort} onSort={choose} /> : null}
             </div>
-            <ul className={fan ? "yours-card" : "yours-card stagger"}>
+            <ul className={fan ? "lit-cards" : "lit-cards stagger"}>
               {shown.map((row) => (
                 <CardRowOf key={row.card} row={row} now={now} />
               ))}

@@ -11,7 +11,7 @@ export function useListSizes(root: RefObject<HTMLElement | null>, wallet: string
     if (!wallet || !el) return;
     const measure = () => {
       const tiles = el.querySelector(".yours-totals");
-      const cards = [...el.querySelectorAll(".shelf > .shelf-cards")];
+      const cards = [...el.querySelectorAll(".shelf > .lit-cards")];
       if (!tiles || cards.length === 0) return;
       saveSizes(browserStore(), wallet, document.documentElement.clientWidth, {
         tiles: Number(tiles.getBoundingClientRect().height.toFixed(1)),

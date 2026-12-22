@@ -305,7 +305,7 @@ it("uses fixture token identities and real-shaped totals", async () => {
   expect(drafts).toContain("Not published yet");
   expect(drafts).not.toContain("Visits");
   const one = renderToStaticMarkup(<PagesFixture empty={false} one />);
-  expect(one.match(/class="token-card"/g)).toHaveLength(1);
+  expect(one.match(/class="lit token-card"/g)).toHaveLength(1);
   expect(one).toContain("pokemon-50.webp");
   expect(one).not.toContain("Moonfrog");
   const declined = renderToStaticMarkup(<PagesFixture declined empty={false} />);

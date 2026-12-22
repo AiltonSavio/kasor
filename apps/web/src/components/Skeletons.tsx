@@ -3,9 +3,11 @@ import { formatUsdc } from "@/lib/money";
 import { TIER_KEYS } from "@/lib/packTiers";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { DEFAULT_SHAPE, type YoursSizes } from "@/lib/yoursShape";
+import { shelfFold } from "@/lib/yoursShelves";
 import { BackToCards } from "./BackToCards";
 import { Button, buttonClass } from "./Button";
 import { CardStage } from "./CardStage";
+import { LitLight } from "./LitLight";
 import { SaleSeal } from "./Seal";
 
 export const STILL_LOADING_MS = 8000;
@@ -53,7 +55,7 @@ const Status = ({ children }: { children: string }) => (
   </span>
 );
 
-const PLACES = ["p0", "p1", "p2", "p3", "p4", "p5"] as const;
+const PLACES = ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9"] as const;
 
 export function Busy({
   label,
@@ -87,7 +89,7 @@ export function CardScreenSkeleton({
 }) {
   return (
     <Busy label={label} onRetry={onRetry} className="card-page">
-      <div className="card-page-grid">
+      <div className="card-page-grid card-lit">
         <div className="owned-side">
           <CardStage>
             <div className="card-zoom inspect-slab">
@@ -250,7 +252,7 @@ export function YoursSkeleton({
             <div className="yours-tokens">
               {PLACES.slice(0, shape.length).map((place) => (
                 <span key={place} className="yours-token">
-                  <SkLine width="10em" />
+                  <SkLine width="6em" />
                 </span>
               ))}
             </div>
@@ -265,24 +267,36 @@ export function YoursSkeleton({
               <SkLine width="6em" />
             </h2>
             <ul
-              className="shelf-cards"
+              className="lit-cards"
+              data-fold={shelfFold(cards)?.on}
               style={sizes?.cards[section] ? { height: sizes.cards[section], overflow: "hidden" } : undefined}
             >
-              {PLACES.slice(0, cards).map((place) => (
-                <li key={place}>
-                  <div className="shelf-card">
-                    <div className="glow-slab shelf-slab">
-                      <Skeleton className="sk-slab" />
+              {PLACES.slice(0, shelfFold(cards)?.count)
+                .slice(0, cards)
+                .map((place) => (
+                  <li key={place}>
+                    <div className="lit lit-card">
+                      <LitLight />
+                      <div className="glow-slab lit-slab">
+                        <Skeleton className="sk-slab" />
+                      </div>
+                      <span className="lit-text">
+                        <span className="lit-name">
+                          <SkLine width="4.2em" />
+                        </span>
+                        <span className="lit-grade">
+                          <SkLine width="3em" />
+                        </span>
+                        <span className="lit-value">
+                          <SkLine width="3.4em" />
+                        </span>
+                        <span className="lit-time">
+                          <SkLine width="4.5em" />
+                        </span>
+                      </span>
                     </div>
-                    <span className="shelf-text">
-                      <SkLine width="7.5em" />
-                      <SkLine width="3em" />
-                      <SkLine width="4em" />
-                      <SkLine width="8em" />
-                    </span>
-                  </div>
-                </li>
-              ))}
+                  </li>
+                ))}
             </ul>
           </section>
         ))}

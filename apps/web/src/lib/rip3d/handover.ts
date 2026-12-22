@@ -8,6 +8,16 @@ const halfTan = () => Math.tan((CAMERA.fov * Math.PI) / 360);
 
 export const visibleHeight = (): number => 2 * CAMERA.z * halfTan();
 
+/**
+ * Where the Card lands while its screen has no picture to land on: across a phone's width, and never taller than
+ * three quarters of the window, so a wide window shows the whole Card.
+ */
+export function restingRect(viewport: Viewport, aspect: number): Rect {
+  const height = Math.min((viewport.width * 0.8) / aspect, viewport.height * 0.76);
+  const width = height * aspect;
+  return { left: (viewport.width - width) / 2, top: viewport.height * 0.08, width, height };
+}
+
 export function slabTarget(
   rect: Rect,
   viewport: Viewport,

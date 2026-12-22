@@ -3,6 +3,8 @@ import { PackScreenShell } from "./PackScreenShell";
 import { PinnedBar } from "./PinnedBar";
 import { Busy, GridCards, Skeleton, SkInfo, SkLine } from "./Skeletons";
 import { VaultStage } from "./VaultStage";
+import "./odds.css";
+import "./split-seats.css";
 
 function PackSlot({ neighbour }: { neighbour?: boolean }) {
   return (
@@ -36,25 +38,30 @@ function FactsSkeleton() {
 function OddsSkeleton() {
   return (
     <div className="inside">
-      <p className="muted inside-line">
-        <SkLine width="8.5em" />
-        <SkInfo />
-      </p>
-      <ul className="odds-tiles">
-        {[0, 1, 2, 3].map((i) => (
-          <li key={i} className="odds-tile">
-            <span className="odds-name">
-              <SkLine width="5em" />
-            </span>
-            <span className="odds-value">
-              <SkLine width="5em" />
-            </span>
-            <span className="odds-share">
-              <SkLine width="6em" />
-            </span>
-          </li>
-        ))}
-      </ul>
+      <div className="odds-panel">
+        <div className="odds-head">
+          <p className="inside-line">
+            <SkLine width="6em" />
+            <SkInfo />
+          </p>
+        </div>
+        <Skeleton className="odds-bar" />
+        <ul className="odds-tiles">
+          {[0, 1, 2, 3].map((i) => (
+            <li key={i} className="odds-tile">
+              <span className="odds-name">
+                <SkLine width="5em" />
+              </span>
+              <span className="odds-value">
+                <SkLine width="5em" />
+              </span>
+              <span className="odds-share">
+                <SkLine width="2.4em" />
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }
@@ -167,11 +174,14 @@ function RipButtonSkeleton() {
 export function SplitPanelSkeleton() {
   return (
     <Busy label="Loading split options" className="split-panel">
-      <Skeleton className="split-question" />
+      <p className="split-title">
+        <SkLine width="7em" />
+      </p>
 
       <div className="split-answers" aria-hidden="true">
-        <Skeleton className="split-answer" />
-        <Skeleton className="split-answer" />
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="split-answer" />
+        ))}
       </div>
       <span
         className={buttonClass({ variant: "primary", className: "split-take sk-btn" })}

@@ -190,7 +190,7 @@ describe("finding a token", () => {
       <TokenFindView query="" report={undefined} onQuery={() => undefined} />,
     );
     const hero = html.slice(html.indexOf('class="tk-hero"'));
-    expect(hero).toMatch(/Data powered by[\s\S]*Manage its page/);
+    expect(hero).toMatch(/Manage its page[\s\S]*Data powered by/);
     expect(hero).toContain('href="/token-pack/preview"');
   });
 

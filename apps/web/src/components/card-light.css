@@ -1,0 +1,113 @@
+/* A Card's page: the Card stands on one panel, lit in its rarity's colour, with its words and choices on it. */
+.treasury,
+.card-lit {
+  --light: var(--tier, #8fa3b8);
+}
+/* On its own, while something is under way, the Card keeps the glow without the panel. */
+.treasury::before {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--light) 42%, transparent), transparent);
+}
+.card-lit {
+  position: relative;
+  isolation: isolate;
+}
+/* Behind the page's own boxes, so the Card stays exactly where a rip lands it. Its ribbon and top rise over the edge. */
+.card-lit::before {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  inset: 11svh -10px -14px;
+  border-radius: 24px;
+  background:
+    radial-gradient(
+      130% 460px at 50% 130px,
+      color-mix(in srgb, var(--light) 52%, transparent),
+      color-mix(in srgb, var(--light) 13%, transparent) 70%,
+      transparent
+    ),
+    #0b1016;
+  box-shadow:
+    inset 0 1px rgb(255 255 255 / 0.18),
+    inset 0 0 0 1px color-mix(in srgb, var(--light) 22%, transparent);
+}
+.card-lit .treasury::before {
+  content: none;
+}
+.card-lit .card-page-body,
+.card-lit .owned-head {
+  position: relative;
+}
+.card-lit :is(.owned-grade, .subtitle, .stat-label, .cd-label, .owned-facts dt) {
+  color: #d3dde6;
+}
+.held-state {
+  margin: 0;
+  color: var(--brass-pale);
+  font-size: 15px;
+  font-weight: 650;
+}
+@media (min-width: 900px) {
+  .card-page .card-lit {
+    grid-template-columns: minmax(0, 390px) minmax(0, 620px);
+    /* The name takes its own height, so what follows it stays close however short it is. */
+    grid-template-rows: auto 1fr;
+    gap: 0 56px;
+    width: fit-content;
+    margin: 0 auto 64px;
+    padding-inline: 56px 44px;
+    --panel-top: 76px;
+    --panel-below: 30px;
+  }
+  .card-lit::before {
+    inset: var(--panel-top) 0 calc(-1 * var(--panel-below));
+    background:
+      radial-gradient(
+        72% 105% at 24% 50%,
+        color-mix(in srgb, var(--light) 58%, transparent),
+        color-mix(in srgb, var(--light) 15%, transparent) 72%,
+        color-mix(in srgb, var(--light) 9%, transparent)
+      ),
+      #0b1016;
+  }
+  /* The name joins the words on the right; the Card has the left to itself. */
+  .card-lit > .owned-side {
+    display: contents;
+  }
+  .card-lit > .owned-side > .treasury {
+    grid-row: 1 / span 2;
+  }
+  /* The Card stands in the middle of its half of the panel, or of the window while a longer panel scrolls past it. */
+  .card-page .card-lit .treasury {
+    --panel-edges: calc(var(--panel-top) + var(--panel-below));
+    display: grid;
+    align-content: center;
+    box-sizing: border-box;
+    height: min(100% - var(--panel-edges), 100svh - 150px);
+    margin-top: var(--panel-edges);
+    /* The ribbon keeps its own room above the Card, so the two are centred together. */
+    padding-block: 6px 40px;
+  }
+  .card-page .card-lit .treasury .back-arrow {
+    top: calc(4px - var(--panel-edges));
+  }
+  .card-lit > .owned-side > .owned-head {
+    grid-column: 2;
+    justify-items: start;
+    padding-top: 112px;
+    text-align: left;
+  }
+  .card-lit .owned-head .card-title.card-title {
+    padding-inline: 0 0.12em;
+    text-align: left;
+    font-size: 52px;
+  }
+  .card-lit .owned-head .card-title.title-medium {
+    font-size: 40px;
+  }
+  .card-lit .owned-head .card-title.title-small {
+    font-size: 30px;
+  }
+  .card-lit > .owned-body {
+    grid-column: 2;
+  }
+}

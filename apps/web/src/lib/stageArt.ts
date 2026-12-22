@@ -1,6 +1,6 @@
 import { preload } from "react-dom";
 
-/** The treasury behind a Card: one picture, tinted by the Card's tier in CSS (`.treasury::before`). */
+/** The treasury behind a Pack Split's result: one picture, tinted by the Card's tier in CSS (`.split-reveal::before`). */
 export const TREASURY_ART = "/vault/treasury-stage.webp";
 
 /** The widest window that gets the vault's small art; the CSS switches at the same width. */

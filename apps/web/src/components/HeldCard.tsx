@@ -1,5 +1,7 @@
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
+import type { Pack } from "@/lib/packs";
+import { cardRarity, tierStyle } from "@/lib/rarity";
 import { Button } from "./Button";
 import { BuybackTerms } from "./BuybackTerms";
 import { CardZoom } from "./CardZoom";
@@ -19,6 +21,7 @@ export const HELD_LINE = "Nothing is borrowed yet, so you owe nothing.";
  */
 export function HeldCard({
   reveal,
+  pack,
   busy,
   refusal,
   reason,
@@ -26,6 +29,8 @@ export function HeldCard({
   onTakeBack,
 }: {
   reveal: Reveal;
+  /** The Pack it came from, for its rarity when the vault gave no label. */
+  pack?: Pack;
   busy: boolean;
   /** What just went wrong with Borrow or Take it back. */
   refusal?: string;
@@ -35,10 +40,11 @@ export function HeldCard({
   onTakeBack: () => void;
 }) {
   const { end, expired } = useBuybackExpiry(reveal.buybackEndsAt);
+  const rarity = cardRarity(reveal.card, pack);
   const picture = { card: reveal.card.address, url: reveal.card.imageUrl, name: reveal.card.name };
   return (
     <main className="card-page held-inspection">
-      <div className="card-page-grid">
+      <div className="card-page-grid card-lit" style={rarity?.tier && tierStyle(rarity.tier)}>
         <Treasury className="card-page-slab">
           <CardZoom inspect {...picture}>
             <GlowSlab {...picture} ribbonFrom={{ card: picture.card }} />
@@ -46,14 +52,9 @@ export function HeldCard({
         </Treasury>
         <div className="card-page-body">
           <div className="held-intro">
-            <h1>{HELD_TITLE}</h1>
-            <strong>{picture.name}</strong>
-            <p className="subtitle">
-              {HELD_LINE}{" "}
-              {onBorrow && !expired
-                ? "Borrow against it now, or take it back to your wallet."
-                : "Take it back to your wallet."}
-            </p>
+            <p className="held-state">{[rarity?.label, HELD_TITLE].filter(Boolean).join(" · ")}</p>
+            <h1>{picture.name}</h1>
+            <p className="subtitle">{HELD_LINE}</p>
           </div>
           <BuybackTerms price={formatUsdc(reveal.buyback)} end={end} />
           <PinnedBar className="action-bar">

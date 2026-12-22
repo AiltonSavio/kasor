@@ -3,16 +3,16 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { tileName, titleSize } from "@/lib/cardName";
-import { hexToRgb } from "@/lib/carousel";
 import { NETWORK } from "@/lib/config";
 import { cardDataRead } from "@/lib/data/cards";
+import { packListRead } from "@/lib/data/packs";
 import { resultRead } from "@/lib/data/rooms";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import type { GameResult, Pull } from "@/lib/games/result";
 import { gameName, type Mode, type RoomError } from "@/lib/games/rooms";
 import { markTestTraffic } from "@/lib/games/traffic";
 import { formatShareDollars } from "@/lib/money";
-import { accentFor } from "@/lib/packs";
+import { cardRarity, tierStyle } from "@/lib/rarity";
 import { againPath, CARDS, cardPath, gamesPath, resultPath, TOKENS } from "@/lib/routes";
 import { shareLink } from "@/lib/shareLink";
 import { Button } from "../Button";
@@ -110,7 +110,14 @@ export function ResultPanel({
   const mine = you !== undefined && lead?.seat === you;
   const mint = seats[you ?? lead?.seat ?? 0].mint;
   const symbol = useQuery(mintIdentityRead(mint)).data?.symbol;
-  const accent = hexToRgb(accentFor(Number(result.packs[lead?.pack ?? 0].price) / 1_000_000)).join(" ");
+  const packs = useQuery({ ...packListRead(), enabled: result.mode !== "battle" }).data;
+  const tier =
+    lead?.cents != null
+      ? cardRarity(
+          { insuredValue: lead.cents / 100 },
+          packs?.find((p) => p.code === result.packs[lead.pack].code),
+        )?.tier
+      : undefined;
   const named = lead && player(lead);
   const over =
     finish === "void"
@@ -172,7 +179,11 @@ export function ResultPanel({
   return (
     <div className="page">
       <SiteHeader />
-      <main className="games result" style={{ "--split-accent": accent } as React.CSSProperties}>
+      <main
+        className="games result"
+        data-lit={(!over && !!lead) || undefined}
+        style={tier && tierStyle(tier)}
+      >
         {over || !lead ? (
           <div className="result-over">
             <h1>{gameName[result.mode]}</h1>

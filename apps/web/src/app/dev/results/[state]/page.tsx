@@ -5,7 +5,9 @@ import { use, useEffect, useState } from "react";
 import { ResultPanel } from "@/components/tokens/RoomResult";
 import { NETWORK } from "@/lib/config";
 import { newDataClient } from "@/lib/data/client";
-import { answerFetch } from "../../fixtureFetch";
+import type { Pack } from "@/lib/packs";
+import home from "../../../../../test/fixtures/home/packs.json";
+import { answerFetch, fixtureAnswer } from "../../fixtureFetch";
 import { battleResultFixture } from "../battleResultFixture";
 import { fixtureCards, fixtureMints, resultFixture } from "../resultFixture";
 
@@ -14,7 +16,7 @@ function answer(url: string) {
   const card = fixtureCards.find(({ address }) => pathname === `/api/cards/${address}/data`);
   if (card) return { json: { facts: [], fullName: card.fullName, imageUrl: card.image } };
   const token = Object.entries(fixtureMints).find(([mint]) => pathname === `/api/tokens/${mint}`);
-  if (!token) return;
+  if (!token) return fixtureAnswer(url, home.packs as Pack[]);
   const [mint, symbol] = token;
   const image = `/dev/token-logos/leader-${symbol.toLowerCase()}.png`;
   return { json: { mint, symbol, name: symbol, network: "mainnet", decimals: 5, image } };
