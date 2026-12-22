@@ -1,4 +1,10 @@
-import { fetchConfig, findConfigPda, type SlotIndex, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
+import {
+  fetchConfig,
+  findAssociatedTokenPda,
+  findConfigPda,
+  type SlotIndex,
+  TOKEN_PROGRAM_ADDRESS,
+} from "@kasor/sdk";
 import {
   type Address,
   address,
@@ -8,7 +14,6 @@ import {
   type KeyPairSigner,
   partiallySignTransaction,
 } from "@solana/kit";
-import { findAssociatedTokenPda } from "@solana-program/token";
 import { rpc as chainRpc } from "@/lib/chain";
 import { NETWORK, serverRpcUrl, USDC_MINT } from "@/lib/config";
 import type { RoomResult } from "@/lib/games/rooms";
