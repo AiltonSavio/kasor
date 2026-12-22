@@ -463,7 +463,11 @@ async function open() {
     const issued = await w.entries.start(who.address, ask(mint, how));
     if ("error" in issued) throw named(issued.error);
     const signed = await w.sign(who, issued.transaction);
-    return { ...issued, signed, press: () => w.entries.finish(who.address, issued.draft, signed) };
+    return {
+      ...issued,
+      signed,
+      press: (sale?: string) => w.entries.finish(who.address, issued.draft, signed, sale),
+    };
   }
   function onChain(id: string, state: RoomView["state"] = "Open") {
     const game = w.records.game(id);
@@ -504,6 +508,17 @@ it("takes a Seat with one signed payment each: Ana opens and pays, Ben joins and
   expect(w.matching.read(ana.id).room?.state).toBe("reserved");
   expect(w.records.game(ana.id)?.seats.map((s) => s.player)).toEqual([w.ana.address, w.ben.address]);
   expect(w.sent).toHaveLength(2);
+});
+it("keeps the hash each Player's browser sent with the payment that took the Seat, and no later one", async () => {
+  const w = await open();
+  const ana = await w.start(w.ana, bonk, { kind: "private" });
+  await ana.press("a".repeat(64));
+  await ana.press("c".repeat(64));
+  w.onChain(ana.id);
+  const ben = await w.start(w.ben, bonk, { kind: "invite", id: ana.id, secret: ana.secret ?? "" });
+  await ben.press("b".repeat(64));
+  expect(w.records.game(ana.id)?.seats.map((s) => s.sale)).toEqual(["a".repeat(64), "b".repeat(64)]);
+  expect(JSON.stringify(w.matching.read(ana.id))).not.toContain("a".repeat(64));
 });
 it("lets exactly one of two Players paying at once take the last Seat, and does not send the other's payment", async () => {
   const w = await open();
