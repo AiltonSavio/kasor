@@ -9,9 +9,9 @@ type Props = {
   params: Promise<{ mint: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-export const generateMetadata = async ({ searchParams }: Props) => ({
-  title: pageTitle(gameName[modeAt((await searchParams).mode)]),
-});
+export async function generateMetadata({ searchParams }: Props) {
+  return { title: pageTitle(gameName[modeAt((await searchParams).mode)]) };
+}
 
 export default async function Page({ params, searchParams }: Props) {
   if (NETWORK !== "devnet") notFound();
