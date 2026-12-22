@@ -21,6 +21,21 @@ export function imageAt(src: string) {
   return image.decode().then(() => image);
 }
 
+/**
+ * The image asked for afresh, past the browser's cache. CoinGecko allows reading a logo's pixels only in its answer to a
+ * request that asks to, and says so in no `Vary`: a copy cached by a plain `<img>` is shown but refused to a canvas.
+ */
+async function freshImageAt(src: string) {
+  const answer = await fetch(src, { cache: "reload", credentials: "omit" });
+  if (!answer.ok) throw new Error(`The logo answered ${answer.status}`);
+  const url = URL.createObjectURL(await answer.blob());
+  try {
+    return await imageAt(url);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 /** Kasor's own accent: a token page keeps it when its logo gives no colour to use. */
 export const KASOR_GOLD = "#e6c98a";
 
@@ -100,7 +115,10 @@ function onGround(color: string) {
 export async function readLogoAccent(src: string | undefined, wait = 2500): Promise<PageAccent> {
   if (!src) return GOLD;
   const late = new Promise<undefined>((done) => setTimeout(done, wait));
-  const image = await Promise.race([imageAt(src).catch(() => undefined), late]);
+  const read = imageAt(src)
+    .catch(() => freshImageAt(src))
+    .catch(() => undefined);
+  const image = await Promise.race([read, late]);
   if (!image) return GOLD;
   return logoAccentOf(image);
 }
