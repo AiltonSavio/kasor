@@ -17,7 +17,9 @@ const logos: Record<string, string> = {
   [popcat]: "popcat",
   [other]: "cat",
 };
-function game(id: string, mints: string[]): GameEvidence {
+/** A busy week's totals are long: they must leave room for the tokens' names. */
+const BUSY_WEEK = 97;
+function game(id: string, mints: string[], times = 1): GameEvidence {
   return {
     id,
     kind: "mystery",
@@ -27,7 +29,7 @@ function game(id: string, mints: string[]): GameEvidence {
     network: "devnet",
     handoverMs: now,
     pulls: mints.map((mint, index) => {
-      const cents = index ? 4600 : 1800;
+      const cents = (index ? 4600 : 1800) * times;
       return {
         index,
         mint,
@@ -51,12 +53,12 @@ export default async function Page({ params }: { params: Promise<{ state: string
       state === "empty"
         ? []
         : [
-            game("first", [bonk, wif]),
-            game("reverse", [wif, bonk]),
-            game("third", [pengu, pengu]),
-            game("collision", [other, popcat]),
-            game("extra", [bonk, wif]),
-            game("extra-reverse", [wif, bonk]),
+            game("first", [bonk, wif], BUSY_WEEK),
+            game("reverse", [wif, bonk], BUSY_WEEK),
+            game("third", [pengu, pengu], BUSY_WEEK),
+            game("collision", [other, popcat], BUSY_WEEK),
+            game("extra", [bonk, wif], BUSY_WEEK),
+            game("extra-reverse", [wif, bonk], BUSY_WEEK),
           ];
     if (state === "pending") games.push(sample);
     const { week } = board(games, "devnet", now, "fixtures");

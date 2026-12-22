@@ -121,12 +121,12 @@ it("shows five offline token identities and scales bars to both leaders", async 
     "POPCAT",
     "#4",
     "#5",
-    "$64",
-    "$46",
-    "$18",
+    "$6,208",
+    "$4,462",
+    "$1,746",
   ])
     expect(html).toContain(label);
-  expect(html.match(/\$128/g)).toHaveLength(2);
+  expect(html.match(/\$12,416/g)).toHaveLength(2);
   expect(html.match(/BONK/g)).toHaveLength(2);
   expect(html.match(/<img [^>]*class="tk-logo"/g)).toHaveLength(5);
   const lights = html.match(/lit-logo[^>]*><img [^>]*>/g);
@@ -143,7 +143,7 @@ it("omits zero pending, the previous explanation and back link", async () => {
 it("keeps the five scored rows visible beside a pending game", async () => {
   const html = await fixture("pending");
   expect(html).toContain("1 game pending");
-  expect(html.match(/\$128/g)).toHaveLength(2);
+  expect(html.match(/\$12,416/g)).toHaveLength(2);
 });
 it("uses a cached identity by mint and the evidence symbol for an unknown token", () => {
   const client = newDataClient();
