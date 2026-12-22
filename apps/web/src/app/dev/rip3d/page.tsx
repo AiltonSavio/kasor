@@ -4,6 +4,7 @@ import { notFound, useSearchParams } from "next/navigation";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/Button";
 import { OwnedScreen } from "@/components/OwnedScreen";
+import { slabOnScreen } from "@/components/RipOverlay";
 import {
   type FrameStats,
   preloadRip3D,
@@ -161,7 +162,7 @@ function Dev() {
     stats: runStats,
     manual: q.get("manual") === "1",
     getRibbon,
-    getSlabRect: () => document.querySelector(".stage-slab .slab")?.getBoundingClientRect() ?? undefined,
+    getSlabRect: () => slabOnScreen(reveal.card.address)?.getBoundingClientRect(),
     onHandOver: () => setHandedOver(true),
     onDone: done,
   };

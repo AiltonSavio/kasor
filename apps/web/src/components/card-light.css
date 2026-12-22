@@ -54,13 +54,15 @@
     gap: 0 56px;
     width: fit-content;
     margin: 0 auto 64px;
-    padding-inline: 44px;
+    padding-inline: 56px 44px;
+    --panel-top: 76px;
+    --panel-below: 30px;
   }
   .card-lit::before {
-    inset: 76px 0 -30px;
+    inset: var(--panel-top) 0 calc(-1 * var(--panel-below));
     background:
       radial-gradient(
-        72% 105% at 22% 46%,
+        72% 105% at 24% 50%,
         color-mix(in srgb, var(--light) 58%, transparent),
         color-mix(in srgb, var(--light) 15%, transparent) 72%,
         color-mix(in srgb, var(--light) 9%, transparent)
@@ -73,6 +75,20 @@
   }
   .card-lit > .owned-side > .treasury {
     grid-row: 1 / span 2;
+  }
+  /* The Card stands in the middle of its half of the panel, or of the window while a longer panel scrolls past it. */
+  .card-page .card-lit .treasury {
+    --panel-edges: calc(var(--panel-top) + var(--panel-below));
+    display: grid;
+    align-content: center;
+    box-sizing: border-box;
+    height: min(100% - var(--panel-edges), 100svh - 150px);
+    margin-top: var(--panel-edges);
+    /* The ribbon keeps its own room above the Card, so the two are centred together. */
+    padding-block: 6px 40px;
+  }
+  .card-page .card-lit .treasury .back-arrow {
+    top: calc(4px - var(--panel-edges));
   }
   .card-lit > .owned-side > .owned-head {
     grid-column: 2;

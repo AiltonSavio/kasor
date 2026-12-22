@@ -17,7 +17,8 @@ export const LANDING_WAIT_MS = 10_000;
 
 const landing = (card: string) => document.querySelector<HTMLElement>(`.card-page-slab[data-card="${card}"]`);
 
-const slabOnScreen = (card: string): HTMLImageElement | undefined => {
+/** The Card's picture on its own screen, where a rip lands, once it is loaded. */
+export const slabOnScreen = (card: string): HTMLImageElement | undefined => {
   const img = landing(card)?.querySelector<HTMLImageElement>(".slab");
   return img?.complete && img.naturalWidth > 0 ? img : undefined;
 };

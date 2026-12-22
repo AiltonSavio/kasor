@@ -3,7 +3,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { drawLogoDisc } from "@/lib/packFace";
 import { burstAt } from "@/lib/rip3d/burst";
 import { flipMotion } from "@/lib/rip3d/flip";
-import { CAMERA, type Rect, slabTarget } from "@/lib/rip3d/handover";
+import { CAMERA, type Rect, restingRect, slabTarget } from "@/lib/rip3d/handover";
 import { foilGlint, idleMotion } from "@/lib/rip3d/idle";
 import {
   buildGrid,
@@ -945,13 +945,8 @@ export class RipScene {
     if (!this.cachedSlabRect || this.timeMs - this.cachedSlabRect.at >= 250) {
       this.cachedSlabRect = { at: this.timeMs, rect: this.getSlabRect() };
     }
-    const rect = this.cachedSlabRect.rect ?? {
-      left: this.viewWidth * 0.1,
-      top: this.viewHeight * 0.08,
-      width: this.viewWidth * 0.8,
-      height: (this.viewWidth * 0.8) / this.cardAspect,
-    };
-    const target = slabTarget(rect, { width: this.viewWidth, height: this.viewHeight });
+    const viewport = { width: this.viewWidth, height: this.viewHeight };
+    const target = slabTarget(this.cachedSlabRect.rect ?? restingRect(viewport, this.cardAspect), viewport);
     const targetZ = -ART_Z * target.width;
     const targetScaleY = target.height / ch;
     let glass = 1;
