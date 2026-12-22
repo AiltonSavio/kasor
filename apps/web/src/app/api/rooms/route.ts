@@ -34,14 +34,24 @@ function valid(input: Action) {
   return input.action === "reserve-room" && validReserve(input);
 }
 
-function resultOf(matches: Matching, id: string, wallet?: string): ResultAnswer {
+/** How a finished Battle ended, read from the chain. Nothing for a Mystery Pack Room, or while it cannot be read. */
+const battleOf = async (id: string) =>
+  (
+    await fundedRooms()
+      ?.play.view(id)
+      .catch(() => undefined)
+  )?.battle;
+async function resultOf(matches: Matching, id: string, wallet?: string): Promise<ResultAnswer> {
   const { room } = matches.read(id);
   if (!room) return { error: "RoomMissing" };
   const board = boardStore();
-  const game = board?.evidence(id, "mystery");
+  const game = board?.room(id);
   const finish = game && finishOf(game);
   if (!finish) return { error: "ResultPending" };
-  return { result: gameResult(room, game, finish, { delta: board?.delta(id), now: Date.now(), wallet }) };
+  const battle = game.kind === "battle" && !game.unwound ? await battleOf(id) : undefined;
+  if (game.kind === "battle" && !game.unwound && !battle) return { error: "ResultPending" };
+  const delta = board?.delta(id, game.kind);
+  return { result: gameResult(room, game, finish, { delta, now: Date.now(), wallet, battle }) };
 }
 
 type Event = {
@@ -71,11 +81,12 @@ async function route(request: Request) {
   const url = new URL(request.url);
   if (request.method === "GET") {
     const q = url.searchParams,
-      wallet = q.get("wallet") ?? undefined;
-    if (q.has("result")) return json(resultOf(matches, q.get("result") ?? "", wallet));
+      wallet = q.get("wallet") ?? undefined,
+      mode = q.get("mode") === "battle" ? "battle" : "room";
+    if (q.has("result")) return json(await resultOf(matches, q.get("result") ?? "", wallet));
     if (q.has("again")) return json(await withPlay(await matches.again(q.get("again") ?? "", wallet)));
     if (q.has("id")) return json(await withPlay(await matches.inspect(q.get("id") ?? "", wallet)));
-    if (q.has("pack")) return json(await withPlay(await matches.mine(q.get("pack") ?? "", wallet)));
+    if (q.has("pack")) return json(await withPlay(await matches.mine(q.get("pack") ?? "", wallet, mode)));
     return json({ open: true });
   }
   const body = await request.json().catch(() => null);

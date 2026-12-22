@@ -293,6 +293,9 @@ export function openFundedRooms({ file, network, now, leaseMs = 60_000, waitMs =
   function settle(id: string) {
     prepare("UPDATE funded SET done=2 WHERE id=?").run(id);
   }
+  /** Whether the Vault's price ever named a Battle's Pack another way. New Battles stop until somebody looks. */
+  const memoMismatch = () =>
+    !!prepare("SELECT 1 FROM slots WHERE json_extract(record,'$.memoMismatch') LIMIT 1").get();
   /** Whether the room's Seats are still bound to an Entry. */
   const bound = (id: string) => started(id) && !game(id)?.done;
   /** Keeps a transaction's name and signature before it is sent. */
@@ -337,6 +340,7 @@ export function openFundedRooms({ file, network, now, leaseMs = 60_000, waitMs =
     seat,
     started,
     bound,
+    memoMismatch,
     unsettled,
     keepShares,
     shares,

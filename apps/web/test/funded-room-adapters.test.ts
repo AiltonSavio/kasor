@@ -418,3 +418,24 @@ it("syncs the temp file before rename and the directory afterwards", async () =>
     rmSync(dir, { recursive: true });
   }
 });
+it("knows an opening that sent the Card past its Slot from one that is not final yet", async () => {
+  const { chain, at, rpc, tx } = await deliveryFixture();
+  const receipt = { card: key(3), signature: "sig" };
+  rpc.mockResolvedValueOnce(null);
+  expect(await chain.strayed(at.firstSlot, "cc-1", receipt)).toBe(false);
+  rpc.mockResolvedValueOnce(tx);
+  expect(await chain.strayed(at.firstSlot, "cc-1", receipt)).toBe(false);
+  rpc.mockResolvedValueOnce(tx);
+  expect(await chain.strayed(at.secondSlot, "cc-1", receipt)).toBe(true);
+});
+it("sends nothing for a Pack Battle while the SDK cannot write its transactions", async () => {
+  const { chain, player, rpc, at } = await setup();
+  const pack = { code: "a", price: 25000000n };
+  const seat = { player: player.address, mint: key(7) };
+  const offer = { roomId, mode: "battle", first: seat, packs: [pack, pack], entry: 25000000n } as const;
+  const missing = { name: "NoBattleInstructions" };
+  await expect(chain.openRoom({ ...offer, packs: [pack, pack] })).rejects.toMatchObject(missing);
+  const price = { card: key(1), holder: key(2), destination: key(3), price: 1n, expiresAt: 1, quoteId: "1" };
+  await expect(chain.recordValue(at.room, 0, { ...price, verification: "" })).rejects.toMatchObject(missing);
+  expect(rpc).not.toHaveBeenCalled();
+});

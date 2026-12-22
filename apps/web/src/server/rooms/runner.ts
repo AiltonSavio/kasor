@@ -12,7 +12,8 @@ import {
 } from "@kasor/sdk";
 import type { Address, ReadonlyUint8Array } from "@solana/kit";
 import { checkDelivery } from "../purchases/delivery";
-import { FUNDED_ROOMS_OPEN } from "./gate";
+import { battleOwner, battleWinner, valueCutoff } from "./battle";
+import { FUNDED_ROOMS_OPEN, PACK_BATTLES_OPEN } from "./gate";
 
 export { FUNDED_ROOMS_OPEN };
 
@@ -20,10 +21,9 @@ type Pair<T> = [T, T];
 type Id = ReadonlyUint8Array;
 type Index = SlotIndex;
 export type Order = { transaction: string; memo: string; payMemo: string };
-export type Offer = { roomId: Id; first: RoomSeat; packs: Pair<RoomPack>; entry: bigint };
+export type Offer = { roomId: Id; first: RoomSeat; packs: Pair<RoomPack>; entry: bigint; mode?: "battle" };
 export type RoomView = Pick<
   FundedRoom,
-  | "state"
   | "room"
   | "seats"
   | "packs"
@@ -34,7 +34,13 @@ export type RoomView = Pick<
   | "reserveLeft"
   | "entry"
   | "owed"
-> & { slots: Pair<Pick<FundedRoom["slots"][number], "state" | "memo" | "limit" | "card" | "standard">> };
+> & {
+  state: FundedRoom["state"] | "Battle";
+  slots: Pair<Pick<FundedRoom["slots"][number], "state" | "memo" | "limit" | "card" | "standard">>;
+  mode?: "battle";
+  /** A Battle's two values as the program holds them, in USDC base units. Zero is none. */
+  values?: Pair<bigint>;
+};
 export type Result = Pick<Allocation, "state" | "bit"> & {
   terms: Pick<Allocation["terms"], "kind" | "room" | "cutoff">;
 };
@@ -49,6 +55,17 @@ export type Receipt = {
   cents?: number;
 };
 export type Delivery = { card: Address; transaction: unknown };
+/** The Vault's signed price for the Card a Pack gave, wherever that Card is. */
+export type SignedPrice = {
+  card: Address;
+  holder: Address;
+  destination: Address;
+  price: bigint;
+  expiresAt: number;
+  quoteId: string;
+  /** The Ed25519 instruction's data, in base64. */
+  verification: string;
+};
 type Location = { owner: Address; standard: CardStandard };
 type Card = { card: Address; standard: CardStandard };
 type HeldCard = { card: Address; standard: "pnft" | "legacy" };
@@ -68,6 +85,10 @@ type RecordForSlot = {
   checkedCents?: number;
   /** The Vault paid the price of a Pack nobody got a Card from back into its Slot. */
   refunded?: boolean;
+  /** A Battle's price, kept until the program has it. */
+  signed?: SignedPrice;
+  /** The Vault's price did not name this Slot's Pack, so no new Battle is offered. */
+  memoMismatch?: boolean;
 };
 type Recovery<T> = T | "absent" | "unknown";
 
@@ -83,27 +104,33 @@ export type RoomRunnerDeps = {
   };
   vault: {
     generatePack(slot: Address, code: string): Promise<Order>;
-    openPack(memo: string): Promise<Receipt> | Promise<void>;
+    openPack(memo: string): Promise<Receipt | undefined> | Promise<void>;
     // Only a definitive absence permits another request. A timeout is unknown.
     generationStatus(slot: Address, code: string): Promise<Recovery<Order>>;
     openingStatus(memo: string): Promise<Recovery<"opened">>;
+    /** Nothing when the Vault does not sign one now. Throws `QuoteMemoMismatch` when its price names another Pack. */
+    signedPrice(input: { card: Address; holder: Address; memo: string }): Promise<SignedPrice | undefined>;
   };
   chain: {
     // A single finalized snapshot, including both Slot accounts (zero if absent).
     read(room: Address): Promise<Snapshot>;
     delivery(slot: Address, memo: string, receipt?: Receipt): Promise<Delivery | undefined>;
+    /** Whether the opening is final and sent the Card to anyone but the Slot. */
+    strayed(slot: Address, memo: string, receipt: Receipt): Promise<boolean>;
     location(card: Address): Promise<Location | undefined>;
     openRoom(offer: Offer): Sent;
     joinRoom(room: Address, second: RoomSeat): Sent;
     expireRoom(room: Address): Sent;
     paySlot(room: Address, index: Index, order: Order): Sent;
+    recordValue(room: Address, index: Index, price: SignedPrice): Sent;
     requestRoomAssignment(room: Address): Sent;
     unwindRoom(room: Address, withAllocation: boolean): Sent;
     payOwed(room: Address, seat: Index): Sent;
     compensate(room: Address, index: Index): Sent;
-    deliver(room: Address, index: Index, card: Card): Sent;
+    // `owner` is a Battle's Seat for the Slot. In a Mystery Pack Room the Assignment says it.
+    deliver(room: Address, index: Index, card: Card, owner?: Index): Sent;
     release(room: Address, index: Index, card: Card, server: Address): Sent;
-    hold(room: Address, index: Index, card: HeldCard): Sent;
+    hold(room: Address, index: Index, card: HeldCard, owner?: Index): Sent;
     sendHeld(room: Address, index: Index, card: HeldCard, recipient: Address): Sent;
     sweepSlot(room: Address, index: Index): Sent;
     sweepRoom(room: Address): Sent;
@@ -119,7 +146,7 @@ function same(a: Id, b: Id) {
 
 export function createRoomRunner(
   { now, alert, store, vault, chain }: RoomRunnerDeps,
-  options: { open?: boolean } = {},
+  options: { open?: boolean; battles?: boolean } = {},
 ) {
   async function prepare(room: Address, i: Index, pack: RoomPack) {
     const record = await store.read(room, i);
@@ -150,21 +177,33 @@ export function createRoomRunner(
       if (oldest === undefined || at < oldest) oldest = at;
     }
     if (oldest === undefined) fail("PackAnswerStale");
+    if (offer.mode === "battle") {
+      const terms = [];
+      for (const i of indices) {
+        const { payMemo = "" } = (await store.read(room, i)).order ?? {};
+        terms.push(payMemo.slice(payMemo.indexOf(":")));
+      }
+      if (terms[0] !== terms[1]) {
+        alert(room, 1, "PackTermsDiffer");
+        fail("PackTermsDiffer");
+      }
+    }
     const until = oldest + PACK_ANSWER_FRESH_SECS;
     if (now() > until) fail("PackAnswerStale");
     return until;
   }
-  function checkOpen() {
+  function checkOpen({ mode }: Offer) {
     if (!(options.open ?? FUNDED_ROOMS_OPEN)) fail("FundedRoomsClosed");
+    if (mode === "battle" && !(options.battles ?? PACK_BATTLES_OPEN)) fail("PackBattlesClosed");
   }
   /** Asks the Vault for both Packs, once, and answers until when the first Entry may still open the room with them. */
   async function reserve(offer: Offer) {
-    checkOpen();
+    checkOpen(offer);
     const room = await findRoomAddress(offer.roomId);
     return store.exclusive(room, () => requestPacks(room, offer));
   }
   async function create(offer: Offer) {
-    checkOpen();
+    checkOpen(offer);
     const room = await findRoomAddress(offer.roomId);
     return store.exclusive(room, async () => {
       if ((await chain.read(room)).room) return;
@@ -195,11 +234,86 @@ export function createRoomRunner(
     await store.save(room, i, { ...record, opened: true, receipt });
     return true;
   }
-  async function handover(room: Address, r: RoomView, i: Index, release: boolean) {
-    const slot = await findSlotAddress(room, i);
-    const payMemo = r.slots[i].memo;
+  function packOf(payMemo: string) {
     const memo = payMemo.split(":")[0];
     if (!memo || !payMemo.startsWith(`${memo}:open:`)) fail("InvalidSlotMemo");
+    return memo;
+  }
+  /** Sends a Slot's Card on. One the owner's own token account refuses is kept for them. */
+  async function deliver(room: Address, limit: bigint, i: Index, { card, standard }: Card, owner?: Index) {
+    try {
+      await chain.deliver(room, i, { card, standard }, owner);
+    } catch (error) {
+      if (!unusable(error) || (standard !== "pnft" && standard !== "legacy")) throw error;
+      if (now() <= limit) await chain.hold(room, i, { card, standard }, owner);
+    }
+  }
+  /** Brings the program the Vault's price for this Pack's Card, asking for a new one each time and keeping the last. */
+  async function submitValue(
+    room: Address,
+    i: Index,
+    ask: { card: Address; memo: string; final: boolean },
+    holder?: Address,
+  ) {
+    const record = await store.read(room, i);
+    let signed: SignedPrice | undefined;
+    try {
+      signed = holder && (await vault.signedPrice({ card: ask.card, memo: ask.memo, holder }));
+    } catch (error) {
+      const mismatch = error instanceof Error && error.name === "QuoteMemoMismatch";
+      // Before the opening is final the Vault may still answer for the Card's earlier Pack.
+      if (mismatch && ask.final) {
+        await store.save(room, i, { ...record, memoMismatch: true });
+        alert(room, i, "QuoteMemoMismatch", ask.card);
+      } else if (!mismatch && !record.signed) throw error;
+    }
+    if (signed) await store.save(room, i, { ...record, signed });
+    const price = signed ?? record.signed;
+    if (price) await chain.recordValue(room, i, price);
+  }
+  /** One paid Slot of a Battle: open its Pack, bring its value, then send its Card to whoever the values say. */
+  async function battleSlot(room: Address, r: RoomView, i: Index) {
+    const slot = await findSlotAddress(room, i);
+    const memo = packOf(r.slots[i].memo);
+    const { receipt, opened, ...record } = await store.read(room, i);
+    const delivery = await chain.delivery(slot, memo, receipt);
+    const strayed = !delivery && !!receipt && (await chain.strayed(slot, memo, receipt));
+    if (strayed) alert(room, i, "FirstRecipientNotSlot", receipt.card);
+    const written = r.values?.[i] ? r.slots[i].card : undefined;
+    const card = written ?? delivery?.card ?? receipt?.card;
+    if (!card) {
+      if (!opened) return open(room, i, memo);
+      // The Pack is open and its answer was lost. The Vault gives the same one for the same memo.
+      const again = (await vault.openPack(memo)) || undefined;
+      if (again) await store.save(room, i, { ...record, opened, receipt: again });
+      return false;
+    }
+    const location = await chain.location(card);
+    const inSlot = location?.owner === slot;
+    if (!inSlot && (written || delivery || strayed)) alert(room, i, "CardNotInSlot", card);
+    const winner = battleWinner(r, now());
+    if (!written && now() <= valueCutoff(r)) {
+      await submitValue(room, i, { card, memo, final: !!delivery || strayed }, location?.owner);
+      return true;
+    }
+    if (winner === undefined || !location || !inSlot) return false;
+    if (!written) {
+      const wallet = slot;
+      const check =
+        delivery &&
+        checkDelivery(delivery.transaction, { memo, card, wallet, feePayer: r.parties.vaultSigner });
+      if (!check?.ok) {
+        alert(room, i, "UnprovenDelivery", card);
+        return false;
+      }
+    }
+    const { standard } = location;
+    await deliver(room, r.slots[i].limit, i, { card, standard }, battleOwner(winner, i));
+    return true;
+  }
+  async function handover(room: Address, r: RoomView, i: Index, release: boolean) {
+    const slot = await findSlotAddress(room, i);
+    const memo = packOf(r.slots[i].memo);
     const delivery = await chain.delivery(slot, memo, (await store.read(room, i)).receipt);
     // A Pack nobody is assigned stays unopened: the Vault refunds its price to the Slot, and the sweep returns it.
     if (!delivery) return release ? false : open(room, i, memo);
@@ -216,14 +330,7 @@ export function createRoomRunner(
     }
     const { standard } = location;
     if (release) await chain.release(room, i, { card, standard }, r.parties.server);
-    else {
-      try {
-        await chain.deliver(room, i, { card, standard });
-      } catch (error) {
-        if (!unusable(error) || (standard !== "pnft" && standard !== "legacy")) throw error;
-        if (now() <= r.slots[i].limit) await chain.hold(room, i, { card, standard });
-      }
-    }
+    else await deliver(room, r.slots[i].limit, i, { card, standard });
     return true;
   }
   async function sendHeld(room: Address, r: RoomView, i: Index, recipient: Address) {
@@ -278,9 +385,12 @@ export function createRoomRunner(
         }
       }
       const assigned = r.state === "Requested" && allocation?.state === "assigned";
+      const winner = battleWinner(r, clock);
       async function advance(i: Index, r: RoomView) {
         const slot = r.slots[i];
-        const seat = packOfSeat(bit, i);
+        // Both of a Battle's prices can be owed to one Seat, so each turn pays its own number's Seat.
+        const owed = r.mode === "battle" ? i : packOfSeat(bit, i);
+        const seat = winner === undefined ? owed : battleOwner(winner, i);
         if (r.state === "Locked" && slot.state === "Unpaid") {
           const { order, pack } = await store.read(room, i);
           if (!order) fail("MissingPackAnswer");
@@ -288,16 +398,17 @@ export function createRoomRunner(
           await chain.paySlot(room, i, order);
           return;
         }
-        if (assigned && slot.state === "Paid") {
+        if ((assigned || r.state === "Battle") && slot.state === "Paid") {
           if (clock > slot.limit) {
             await chain.compensate(room, i);
             return;
           }
-          if (await handover(room, r, i, false)) return;
+          if (await (assigned ? handover(room, r, i, false) : battleSlot(room, r, i))) return;
         }
-        if (assigned && slot.state === "Held") await sendHeld(room, r, i, r.seats[seat].player);
+        if ((assigned || winner !== undefined) && slot.state === "Held")
+          await sendHeld(room, r, i, r.seats[seat].player);
         const actions: Promise<unknown>[] = [];
-        if (r.owed[seat] > 0n) actions.push(chain.payOwed(room, seat).then(() => false));
+        if (r.owed[owed] > 0n) actions.push(chain.payOwed(room, owed).then(() => false));
         if (slot.state === "GivenUp" || (slot.state === "Paid" && r.state === "Unwound")) {
           actions.push(handover(room, r, i, true));
         }

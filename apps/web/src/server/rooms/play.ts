@@ -2,8 +2,9 @@ import { findFundedAllocationAddress, findSlotAddress, packOfSeat, type SlotInde
 import { type Address, address } from "@solana/kit";
 import { shortAddress } from "@/lib/accountMenu";
 import type { GameEvidence } from "@/lib/games/board";
-import type { Play, PlayPack } from "@/lib/games/rooms";
+import type { BattleEnd, Play, PlayPack } from "@/lib/games/rooms";
 import { within } from "@/lib/within";
+import { battleOwner, battleWinner, centsOf } from "./battle";
 import type { FundedRooms, Game } from "./records";
 import { createRoomRunner, type RoomRunnerDeps, type Snapshot } from "./runner";
 
@@ -72,7 +73,7 @@ function settled(s: Snapshot) {
   return s.room.slots.every((slot) => over.has(slot.state));
 }
 
-export function createPlay(deps: PlayDeps, options: { open?: boolean } = {}) {
+export function createPlay(deps: PlayDeps, options: { open?: boolean; battles?: boolean } = {}) {
   const { records } = deps;
   const machines = new Map<Address, Promise<Machine>>();
   const seen = new Map<Address, Snapshot>();
@@ -234,15 +235,50 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean } = {}) {
     if (times.length) return Math.max(...times);
     return own.length ? undefined : deps.moved(game.room, index);
   }
+  /** A Battle's two pulls, each for the Seat that opened it, with the values the program holds. */
+  async function battlePulls(game: Game, room: NonNullable<Snapshot["room"]>) {
+    const winner = battleWinner(room, BigInt(Math.floor(deps.now() / 1000)));
+    if (winner === undefined) return;
+    const times: number[] = [];
+    const pulls: GameEvidence["pulls"] = [];
+    for (const index of indices) {
+      const at = await settledAt(game, index, battleOwner(winner, index));
+      if (at === undefined) return;
+      times.push(at);
+      const { state, memo, card } = room.slots[index];
+      const delivered = state === "Delivered";
+      const { mint } = game.seats[index];
+      const value = room.values?.[index] || undefined;
+      const cents = delivered && value ? centsOf(value) : null;
+      pulls.push({
+        index,
+        seat: index,
+        mint,
+        symbol: shortAddress(mint),
+        order: memo.split(":")[0],
+        card: delivered ? card : "",
+        insuredCents: cents,
+        checkedCents: cents,
+        state: delivered ? "verified" : "compensated",
+      });
+    }
+    const undecided = winner === "none" ? { undecided: true as const } : {};
+    return { ...undecided, unwound: false, handoverMs: Math.max(...times), pulls };
+  }
   async function evidence(game: Game, s: Snapshot): Promise<GameEvidence | undefined> {
+    const battle = game.terms.mode === "battle";
     const base = {
       network: game.terms.network,
-      kind: "mystery" as const,
+      kind: battle ? ("battle" as const) : ("mystery" as const),
       id: game.id,
       fixture: false,
       invalidated: false,
     };
     if (!s.room || s.room.state === "Unwound") return { ...base, unwound: true, handoverMs: null, pulls: [] };
+    if (battle) {
+      const pulls = await battlePulls(game, s.room);
+      return pulls && { ...base, ...pulls };
+    }
     const bit = s.allocation?.bit ?? 0;
     const { slots } = s.room;
     const times: number[] = [];
@@ -276,7 +312,8 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean } = {}) {
   }
 
   /** Whether the Vault may still sign a value this finished game lacks. */
-  function awaitsValue({ id, handoverMs, pulls }: GameEvidence) {
+  function awaitsValue({ id, kind, handoverMs, pulls }: GameEvidence) {
+    if (kind === "battle") return false; // its values came before its Cards, or never
     const missing = pulls.filter((p) => p.state === "verified" && p.checkedCents === null);
     if (!missing.length || handoverMs === null) return false;
     if (deps.now() - handoverMs < VALUE_GIVE_UP_MS) return true;
@@ -368,12 +405,19 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean } = {}) {
     const snapshot = seen.get(game.room) ?? (records.started(id) ? await read(game) : undefined);
     const slots = await Promise.all(indices.map((i) => records.store.read(game.room, i)));
     const { proof } = await addresses(game);
-    return playOf(records.game(id) ?? game, snapshot, [slots[0], slots[1]], records, proof);
+    return playOf(records.game(id) ?? game, snapshot, [slots[0], slots[1]], records, {
+      proof,
+      clock: BigInt(Math.floor(deps.now() / 1000)),
+    });
   }
   return { tick, view, runner, read };
 }
 export type RoomPlay = ReturnType<typeof createPlay>;
 
+function battleValues({ values = [0n, 0n] }: NonNullable<Snapshot["room"]>): BattleEnd["values"] {
+  const [first, second] = values.map((v) => (v > 0n ? String(v) : null));
+  return [first, second];
+}
 const packStates = {
   Unpaid: "unpaid",
   Paid: "paid",
@@ -388,24 +432,32 @@ function playOf(
   snapshot: Snapshot | undefined,
   slots: [SlotRecord, SlotRecord],
   records: FundedRooms,
-  proof: Address,
+  { proof, clock }: { proof: Address; clock: bigint },
 ): Play {
   const room = snapshot?.room;
+  const battle = game.terms.mode === "battle";
+  const winner = room && battleWinner(room, clock);
   const assigned = snapshot?.allocation?.state === "assigned";
   const bit = snapshot?.allocation?.bit ?? 0;
+  /** Nothing of a Battle's Cards is told before the program holds both values: together they name the winner. */
+  const out = battle ? winner !== undefined : assigned;
+  const seatOf = (i: SlotIndex) => (battle ? i : packOfSeat(bit, i));
   const sent = (seat: SlotIndex, kind: "open" | "join") =>
     records.entry(game.room, seat, kind)?.signature ? ("sent" as const) : ("due" as const);
   function pack(i: SlotIndex): PlayPack {
     const slot = room?.slots[i];
     if (!slot) return { state: "unpaid" };
-    const { receipt } = slots[i];
+    const value = room.values?.[i] || undefined;
+    // The Card the program wrote down with its value outweighs what the Vault said on opening.
+    const said = slots[i].receipt;
+    const receipt = value && said?.card !== slot.card ? undefined : said;
     const state = packStates[slot.state];
-    const moved = state === "delivered" || state === "held";
-    // A Card is shown only once the Assignment says whose it is.
-    const known = assigned && state !== "compensated" && (receipt?.card ?? (moved ? slot.card : undefined));
+    const moved = state === "delivered" || state === "held" || !!value;
+    // A Card is shown only once it is known whose it is.
+    const known = out && state !== "compensated" && (receipt?.card ?? (moved ? slot.card : undefined));
     return {
       state: state === "paid" && known ? "opened" : state,
-      ...(assigned ? { seat: packOfSeat(bit, i) } : {}),
+      ...(battle || assigned ? { seat: seatOf(i) } : {}),
       ...(known
         ? {
             card: {
@@ -413,7 +465,7 @@ function playOf(
               name: receipt?.name,
               image: receipt?.image,
               rarity: receipt?.rarity,
-              cents: receipt?.cents,
+              cents: value ? centsOf(value) : receipt?.cents,
             },
           }
         : {}),
@@ -427,7 +479,7 @@ function playOf(
     if (room.state === "Closed") return "refunded";
     if (room.state === "Locked") return "paying";
     if (room.state === "Unwound") return game.done ? "refunded" : "refunding";
-    if (!assigned) return "assigning";
+    if (!battle && !assigned) return "assigning";
     return game.done ? "finished" : "opening";
   }
   const joined = !!room && room.state !== "Open" && room.state !== "Closed";
@@ -440,6 +492,7 @@ function playOf(
     ...(room?.state === "Open" && records.entry(game.room, 0, "leave")?.signature ? { leaving: true } : {}),
     ...(room?.state === "Open" ? { cutoff: Number(room.joinCutoff) * 1000 } : {}),
     packs: [pack(0), pack(1)],
+    ...(room && winner !== undefined ? { battle: { winner, values: battleValues(room) } } : {}),
     receipts: [
       ...(["open", "join", "leave"] as const).flatMap((what) => {
         const signature = records.entry(game.room, what === "join" ? 1 : 0, what)?.signature;

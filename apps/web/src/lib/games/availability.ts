@@ -45,6 +45,11 @@ export function roomPair(catalog: readonly Pack[], selectedCode: string): Pair |
   if (below) return { low: below, high: selected };
 }
 
+/** A Battle's Pack: $25, and bought back in full, so the Vault's signed price is the insured value to the cent. */
+export function battlePack(catalog: readonly Pack[], code: string): Pack | undefined {
+  return catalog.find((pack) => pack.code === code && pack.price === 25 && pack.buybackPct === 100);
+}
+
 type Game = {
   pair?: Pair;
   kind: "room" | "split" | "battle";
@@ -222,13 +227,13 @@ export function gamesFor({ network, page, selected, catalog, stale, questions, p
       seats: "2 seats",
       rules: "Each rips the same Pack. Higher value wins both Cards.",
       downside: "You can leave with zero Cards.",
-      ...(pack?.price === 25
+      ...(battlePack(catalog, selected)
         ? offer(
             policy.battle,
             25_000_000n,
             policy.battle === "paused" ? "Pack Battles are not open yet." : undefined,
           )
-        : offer("unsupported", undefined, "Pack Battles use a $25 Pack.")),
+        : offer("unsupported", undefined, "Pack Battles use a $25 Pack with a 100% buyback.")),
     },
   ];
 }

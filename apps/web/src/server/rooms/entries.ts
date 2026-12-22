@@ -80,6 +80,7 @@ export function offerOf(game: Game): Offer {
     first: { player: address(first.player), mint: address(first.mint) },
     packs: [pack(0), pack(1)],
     entry: BigInt(game.terms.entry),
+    ...(game.terms.mode === "battle" ? { mode: "battle" as const } : {}),
   };
 }
 
@@ -273,6 +274,8 @@ export function createEntries(deps: EntryDeps) {
         if (kind === "join") records.seat(id);
         deps.vacate(id, wallet);
         if (named(error) === "SeatChanged") return refused("SeatChanged");
+        // A Battle's two Packs came with different terms, which the program refuses.
+        if (named(error) === "PackTermsDiffer") return refused("WouldFail");
         if (named(error) !== "PackAnswerStale" && named(error) !== "PackRequestUncertain") throw error;
         return refused("EntryTooLate");
       }

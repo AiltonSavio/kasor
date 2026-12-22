@@ -8,13 +8,14 @@ const matches = (pattern: RegExp, value: unknown) => typeof value === "string" &
 /** Whether a request for a Seat has every field its kind needs. */
 export function validReserve(input: unknown): input is Reserve {
   if (!input || typeof input !== "object") return false;
-  const { kind, mint, code, hash, test, again, id, secret } = input as Record<string, unknown>;
+  const { kind, mint, code, hash, test, again, id, secret, mode } = input as Record<string, unknown>;
   return (
     typeof mint === "string" &&
     isAddress(mint) &&
     typeof code === "string" &&
     matches(idPattern, hash) &&
     (test === undefined || test === true) &&
+    (mode === undefined || mode === "battle") &&
     (kind === "public" ||
       kind === "private" ||
       (kind === "again" && matches(idPattern, again)) ||

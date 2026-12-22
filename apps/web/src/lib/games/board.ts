@@ -9,12 +9,14 @@ export type GameEvidence = {
   fixture: boolean;
   invalidated: boolean;
   unwound: boolean;
+  /** A Pack Battle that ended without both values, so nobody won. */
+  undecided?: true;
   /** Final required handover, Unix milliseconds. */
   handoverMs: number | null;
   pulls: {
     /** In a Mystery Pack Room, which of its two Packs, in the Terms' order. */
     index: number;
-    /** The Seat the Assignment gave this Pack to. */
+    /** The Seat the Assignment gave this Pack to. In a Pack Battle, the Seat that opened it, whoever won the Card. */
     seat?: 0 | 1;
     /** The original Seat, or the winning Seat for a Split. */
     mint: string | null;
@@ -30,6 +32,7 @@ export type GameEvidence = {
 export const reasons = {
   invalidated: "This result was invalidated.",
   unwound: "The room was unwound.",
+  undecided: "There was no Battle: a value never came.",
   compensated: "A Seat was compensated.",
   failed: "A Card could not be delivered.",
   unattributable: "The winning Seat’s mint is unknown.",
@@ -62,6 +65,7 @@ function outcome(g: GameEvidence): Outcome {
   if (g.unwound) return { state: "zero", reason: "unwound" };
   for (const reason of ["compensated", "failed"] as const)
     if (pulls.some((p) => p.state === reason)) return { state: "zero", reason };
+  if (g.undecided) return { state: "zero", reason: "undecided" };
   const size = kind === "split" ? 1 : 2;
   if (
     g.handoverMs === null ||
@@ -100,7 +104,8 @@ export function finishOf(g: GameEvidence) {
   if (result.state === "scored" || result.reason === "value") return { state: "delivered", at } as const;
   const settled =
     g.pulls.length === 2 && g.pulls.every((p) => p.state === "verified" || p.state === "compensated");
-  if (settled && result.reason === "compensated") return { state: "recovered", at } as const;
+  if (settled && (result.reason === "compensated" || result.reason === "undecided"))
+    return { state: "recovered", at } as const;
 }
 export type Finish = ReturnType<typeof finishOf>;
 

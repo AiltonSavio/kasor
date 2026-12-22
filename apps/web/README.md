@@ -109,6 +109,11 @@ A full room is paid and played in the room's own page (ADR 0026). It takes Entri
 - `BOARD_DB_FILE`: a finished game is recorded there once. The vault signs a Card's value only for the wallet holding the
   Card, so the value is asked for after delivery, again every 15 seconds for up to an hour. The Players wait for none of this.
 
+Pack Battles run on the same server and records, behind `PACK_BATTLES_OPEN` in the same file, which is off ([ADR
+0029](../../docs/adr/0029-the-room-server-runs-pack-battles-on-the-same-records.md)). `/api/rooms?pack=<code>&mode=battle`
+answers their terms. New ones also stop when the vault's signed price ever names a Pack another way: the server logs
+`QuoteMemoMismatch`, and the mark stays in the room's record in `FUNDED_ROOMS_DB_FILE` until somebody clears it.
+
 `scripts/room-app-devnet.ts` plays one paid room through a running server, as two Players' browsers would, and prints every
 transaction. Its head says how to run it. The page's states are at `/dev/games/room-pay` and `/dev/games/room-play-<state>`.
 

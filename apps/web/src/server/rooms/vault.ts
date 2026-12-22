@@ -4,7 +4,10 @@ import { readOpenAnswer } from "../purchases/service";
 import { type VaultApi, vaultApi } from "../vaultApi";
 import type { Order, RoomRunnerDeps } from "./runner";
 
-export function roomVault(api: VaultApi = vaultApi(), timeout = 20000): RoomRunnerDeps["vault"] {
+export function roomVault(
+  api: VaultApi = vaultApi(),
+  timeout = 20000,
+): Omit<RoomRunnerDeps["vault"], "signedPrice"> {
   const cc = collectorCrypt((path, init) => api(path, { ...init, signal: AbortSignal.timeout(timeout) }));
   const opened = new Set<string>();
   return {

@@ -125,6 +125,12 @@ export async function sendRoomTransaction(
   } while (Date.now() < end);
   throw Error(`Finalization unknown for ${signature}`);
 }
+/** `@kasor/sdk` has no Battle instructions, so a Battle's transactions cannot be written here. */
+function noBattleInstructions(): never {
+  throw Object.assign(new Error("The SDK cannot write a Pack Battle's transactions"), {
+    name: "NoBattleInstructions",
+  });
+}
 export async function roomAddresses(roomId: ReadonlyUint8Array, usdcMint: Address) {
   const room = await sdk.findRoomAddress(roomId);
   const firstSlot = await sdk.findSlotAddress(room, 0),
@@ -295,6 +301,11 @@ export async function roomChain(options: Options): Promise<Chain> {
       }
     }
   }
+  async function strayed(slot: Address, memo: string, { card, signature }: Receipt) {
+    const transaction = await rpc("getTransaction", [signature, parsed]);
+    const wanted = { memo, card, wallet: slot, feePayer: state(room).parties.vaultSigner };
+    return !!transaction && !checkDelivery(transaction, wanted).ok;
+  }
   async function move(
     r: Address,
     index: Index,
@@ -303,6 +314,7 @@ export async function roomChain(options: Options): Promise<Chain> {
     recipient?: Address,
   ) {
     const view = state(r);
+    if (view.mode === "battle" && action !== "release") noBattleInstructions();
     const result = latest?.allocation;
     if (action !== "release" && result?.state !== "assigned") throw Error("NotAssigned");
     const to =
@@ -385,12 +397,14 @@ export async function roomChain(options: Options): Promise<Chain> {
       return latest;
     },
     delivery,
+    strayed,
     async location(card) {
       const found = await locate(card);
       if (found) options.onLocation?.(card, found);
       return found;
     },
     async openRoom(offer) {
+      if (offer.mode === "battle") noBattleInstructions();
       return send(
         await sdk.findRoomAddress(offer.roomId),
         "open",
@@ -398,7 +412,9 @@ export async function roomChain(options: Options): Promise<Chain> {
         sdk.getOpenRoomInstruction({ ...at, ...offer, ...(await player(offer.first)) }),
       );
     },
+    recordValue: async () => noBattleInstructions(),
     async joinRoom(r, seat) {
+      if (state(r).mode === "battle") noBattleInstructions();
       return send(r, "join", budget, sdk.getJoinRoomInstruction({ ...at, ...(await player(seat)) }));
     },
     async expireRoom(r) {
@@ -460,6 +476,7 @@ export async function entryTransaction(
     server: Address;
   },
 ) {
+  if (offer.mode === "battle" && kind !== "leave") noBattleInstructions();
   const at = await roomAddresses(offer.roomId, usdcMint);
   const player = createNoopSigner(seat.player);
   const funds = {

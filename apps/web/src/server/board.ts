@@ -34,7 +34,7 @@ const pullsV1 = pulls
   .replace(" UNIQUE(network,order_ref),\n", " UNIQUE(network,order_ref),\n UNIQUE(network,card),\n");
 
 /** How many pulls a game of each kind the record takes can hold. */
-const PULLS: Partial<Record<GameEvidence["kind"], number>> = { mystery: 2, split: 1 };
+const PULLS: Partial<Record<GameEvidence["kind"], number>> = { mystery: 2, battle: 2, split: 1 };
 function cents(value: number | null) {
   return value === null || (Number.isSafeInteger(value) && value >= 0 && value <= 100_000_000);
 }
@@ -51,7 +51,8 @@ function valid(game: GameEvidence, network: Network) {
     typeof game.unwound !== "boolean" ||
     (game.handoverMs !== null && !Number.isSafeInteger(game.handoverMs)) ||
     !Array.isArray(game.pulls) ||
-    game.pulls.length > most
+    game.pulls.length > most ||
+    (game.undecided !== undefined && (game.undecided !== true || game.kind !== "battle"))
   )
     return false;
   for (let i = 0; i < game.pulls.length; i++) {
@@ -62,6 +63,7 @@ function valid(game: GameEvidence, network: Network) {
       typeof p !== "object" ||
       Array.isArray(p) ||
       p.index !== i ||
+      (game.kind === "battle" && p.seat !== i) ||
       (p.seat !== undefined &&
         ((p.seat !== 0 && p.seat !== 1) || (i > 0 && p.seat === game.pulls[0].seat))) ||
       typeof p.symbol !== "string" ||
@@ -118,6 +120,8 @@ DROP TABLE board_pulls_v1;`);
     );
     return row && decode(row.evidence);
   }
+  /** A room's game, whichever of the two games it was. */
+  const room = (id: string) => find(id, "mystery") ?? find(id, "battle");
   function record(game: GameEvidence) {
     if (!valid(game, network)) throw new Error("Invalid board evidence");
     tx(() => {
@@ -154,6 +158,7 @@ DROP TABLE board_pulls_v1;`);
   return {
     record,
     evidence: find,
+    room,
     week(at?: number) {
       const current = now();
       return read(at ?? current, current).week;

@@ -60,7 +60,14 @@ export type RoomResult = {
 };
 export type RoomError = NonNullable<RoomResult["error"]>;
 /** `test`: this reservation is a check of the site, kept out of the real numbers. */
-export type Reserve = { mint: string; code: string; hash: string; test?: true } & (
+export type Reserve = {
+  mint: string;
+  code: string;
+  hash: string;
+  test?: true;
+  /** The game to start or be matched in; a Mystery Pack Room when absent. A link or a rematch keeps its room's own. */
+  mode?: "battle";
+} & (
   | { kind: "public" | "private" }
   | { kind: "again"; again: string }
   | { kind: "invite"; id: string; secret: string }

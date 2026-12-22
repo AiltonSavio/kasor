@@ -6,6 +6,7 @@ import { CoinGeckoNoPrice } from "../coingecko";
 import { catalogueToSellFrom } from "../packCatalogue";
 import { readIdentity } from "../tokenPack/read";
 import { tokenCoinGecko } from "../tokenPack/runtime";
+import { PACK_BATTLES_OPEN } from "./gate";
 import { openMatching } from "./matching";
 import { openFundedRooms } from "./records";
 
@@ -41,8 +42,9 @@ export function roomMatching() {
     now,
     randomBytes,
     funded: (id) => fundedRecords()?.bound(id) ?? false,
+    battles: () => PACK_BATTLES_OPEN && !fundedRecords()?.memoMismatch(),
     finish(id) {
-      const game = boardStore()?.evidence(id, "mystery");
+      const game = boardStore()?.room(id);
       return game && finishOf(game);
     },
     identity: async (mint) => {

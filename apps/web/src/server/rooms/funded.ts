@@ -25,6 +25,7 @@ import { vaultValue } from "../packSplit/vaultValue";
 import { alertTo } from "../purchases/runtime";
 import { keySource, signerOf } from "../serverKey";
 import { vaultApi } from "../vaultApi";
+import { signedPrice } from "./battleValue";
 import {
   entryTransaction,
   readPool,
@@ -82,12 +83,29 @@ function createLane(server: KeyPairSigner, records: FundedRooms) {
       policy?.owner === ccProgram ? new Uint8Array(Buffer.from(policy.data[0], "base64")) : null;
     return { ccProgram, usdcMint, policyData };
   }
+  /** The Vault's Quote for a Card, for the address that holds it. */
+  async function askQuote(holder: Address, card: Address) {
+    const res = await vaultApi()("/api/buyback", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ playerAddress: holder, nftAddress: card, sellerProgram: "kasor" }),
+      signal: AbortSignal.timeout(9_000),
+    });
+    const { quote } = (await res.json().catch(() => ({}))) as { quote?: unknown };
+    return { quote, status: res.status };
+  }
   const play = createPlay({
     now: Date.now,
     records,
     async machine(game, onAttempt) {
       return {
-        vault: roomVault(),
+        vault: {
+          ...roomVault(),
+          async signedPrice({ card, holder, memo }) {
+            const [policy, { quote }] = await Promise.all([quotePolicy(), askQuote(holder, card)]);
+            return signedPrice({ quote, card, holder, memo, policy });
+          },
+        },
         chain: await roomChain({
           rpc,
           server,
@@ -102,18 +120,9 @@ function createLane(server: KeyPairSigner, records: FundedRooms) {
     },
     async signedValue({ holder, card, cents, buybackBps }) {
       if (!buybackBps) throw new Error("No buyback share was kept with this room");
-      const [policy, res] = await Promise.all([
-        quotePolicy(),
-        vaultApi()("/api/buyback", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ playerAddress: holder, nftAddress: card, sellerProgram: "kasor" }),
-          signal: AbortSignal.timeout(9_000),
-        }),
-      ]);
-      const body = (await res.json().catch(() => ({}))) as { quote?: unknown };
+      const [policy, { quote, status }] = await Promise.all([quotePolicy(), askQuote(holder, card)]);
       const value = await vaultValue({
-        quote: body.quote,
+        quote,
         holder,
         card,
         stated: cents / 100,
@@ -121,7 +130,7 @@ function createLane(server: KeyPairSigner, records: FundedRooms) {
         policy,
         now: Math.floor(Date.now() / 1000),
       });
-      if ("refused" in value) throw new Error(`${value.refused} (${res.status})`);
+      if ("refused" in value) throw new Error(`${value.refused} (${status})`);
       return value.cents;
     },
     async landed(signature) {

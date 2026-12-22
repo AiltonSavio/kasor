@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Network } from "@/lib/config";
-import { roomPair } from "@/lib/games/availability";
+import { battlePack, roomPair } from "@/lib/games/availability";
 import type { Finish } from "@/lib/games/board";
 import type { Facts, How } from "@/lib/games/measures";
 import type {
@@ -82,6 +82,8 @@ const FUNDED_HOLD_MS = 10 * 60_000;
 /** What a payment takes: the first Seat of a new room, or the second of one its first Player paid into. */
 export type Taking = { id: string; kind: "open" | "join"; secret?: string };
 type Asked = Reserve & { wallet: string };
+type Mode = Terms["mode"];
+const modeOf = (r: Row) => (JSON.parse(String(r.terms)) as Terms).mode;
 
 type Options = {
   identity: (mint: string) => Promise<boolean>;
@@ -95,6 +97,8 @@ type Options = {
   finish?: (id: string) => Finish;
   /** Whether an Entry was sent for the room. Its Seats are then fixed. */
   funded?: (id: string) => boolean;
+  /** Whether new Pack Battles are taken. Closing them changes nothing for a Battle already paid into. */
+  battles?: () => boolean;
 };
 export function openMatching({
   file,
@@ -106,6 +110,7 @@ export function openMatching({
   version = ROOM_POLICY_VERSION,
   finish = () => undefined,
   funded = () => false,
+  battles = () => false,
 }: Options) {
   const { db, tx, prepare } = openRecordFile({
     file,
@@ -126,8 +131,10 @@ export function openMatching({
     otherNetwork: networkGuard("rooms", "rooms", 1),
   });
   const random = (size: number) => randomBytes(size).toString("hex");
-  async function quote(code: string): Promise<Terms | undefined> {
-    const pair = roomPair(await catalog(), code);
+  async function quote(code: string, mode: Mode): Promise<Terms | undefined> {
+    const list = await catalog();
+    const same = mode === "battle" ? battlePack(list, code) : undefined;
+    const pair = mode === "battle" ? same && { low: same, high: same } : roomPair(list, code);
     if (!pair) return;
     const pack = (p: Pack): RoomPack => ({
       code: p.code,
@@ -138,11 +145,16 @@ export function openMatching({
     const sum = BigInt(packs[0].price) + BigInt(packs[1].price);
     if (sum % 2n) return;
     const entry = String(sum / 2n);
-    const hash = digest(
-      JSON.stringify([network, "room", packs.map((p) => [p.code, p.price]), entry, version]),
-    );
-    return { network, mode: "room", packs, entry, version, hash };
+    const hash = digest(JSON.stringify([network, mode, packs.map((p) => [p.code, p.price]), entry, version]));
+    return { network, mode, packs, entry, version, hash };
   }
+  /** The game a request is for. A link and a rematch are for their own room's, whatever the page says. */
+  function askedMode(input: Reserve): Mode {
+    const from = input.kind === "invite" ? input.id : input.kind === "again" ? input.again : undefined;
+    const kept = from === undefined ? undefined : row(from);
+    return kept ? modeOf(kept) : (input.mode ?? "room");
+  }
+  const closed = (mode: Mode) => mode === "battle" && !battles();
   function run<T = RoomResult>(body: (at: number) => T): T {
     return tx(() => {
       const at = now();
@@ -212,28 +224,29 @@ export function openMatching({
   async function inspect(id: string, wallet?: string): Promise<RoomResult> {
     const result = read(id, wallet);
     if (!result.room?.mine) return result;
-    const terms = await quote(result.room.code).catch(() => null);
+    const terms = await quote(result.room.code, result.room.terms.mode).catch(() => null);
     const current = read(id, wallet);
     return {
       ...current,
       pricesChanged: !!current.room?.mine && terms !== null && terms?.hash !== current.room.terms.hash,
     };
   }
-  async function mine(code: string, wallet?: string): Promise<RoomResult> {
-    const terms = await quote(code).catch(() => null);
+  async function mine(code: string, wallet?: string, mode: Mode = "room"): Promise<RoomResult> {
+    const terms = await quote(code, mode).catch(() => null);
     return snapshot((at) => {
       const seats = wallet
         ? prepare(`SELECT rooms.* FROM seats JOIN rooms ON seats.room=rooms.id
         WHERE seats.player=? AND seats.live=1 AND (seats.code=? OR seats.queue=?)
         ORDER BY seats.code=? DESC,rooms.created`).all(wallet, code, terms?.hash ?? "", code)
         : [];
-      const r = seats.find((room) => lasts(room, at) && !finish(String(room.id)));
+      const r = seats.find((room) => modeOf(room) === mode && lasts(room, at) && !finish(String(room.id)));
       if (r)
         return {
           room: view(r, wallet, at),
           ...heldFor(r, wallet),
           pricesChanged: terms !== null && terms?.hash !== r.queue,
         };
+      if (closed(mode)) return { error: "RoomsClosed" };
       if (terms === null) throw new Error("Pack list unavailable");
       return terms ? { terms } : { error: "PackUnavailable" };
     });
@@ -285,7 +298,7 @@ export function openMatching({
   async function again(asked: string, wallet?: string): Promise<RoomResult> {
     const first = snapshot(() => returning(asked, wallet));
     if ("error" in first) return first;
-    const terms = await quote(String(first.room.code)).catch(() => null);
+    const terms = await quote(String(first.room.code), modeOf(first.room)).catch(() => null);
     return snapshot((at) => {
       const offer = returning(asked, wallet);
       if ("error" in offer) return offer;
@@ -302,6 +315,7 @@ export function openMatching({
           again: offer.again,
           pricesChanged: terms !== null && terms?.hash !== open.queue,
         };
+      if (closed(modeOf(offer.room))) return { error: "RoomsClosed" };
       if (terms === null) throw new Error("Pack list unavailable");
       return terms ? { terms, again: offer.again } : { error: "PackUnavailable" };
     });
@@ -334,7 +348,7 @@ export function openMatching({
     const { wallet, code, hash } = input;
     const unknown = await known(input);
     if (unknown) return { error: unknown };
-    const terms = await quote(code);
+    const terms = await quote(code, askedMode(input));
     return run<RoomResult>((at) => {
       if (proposal && proposal.generation !== generation(wallet, hash)) return { error: "StaleReservation" };
       let room: Row | undefined;
@@ -452,6 +466,7 @@ export function openMatching({
     return kind === "again" ? { terms, own, previous } : { error: "Expired" as const };
   }
   async function known(input: Asked): Promise<RoomError | undefined> {
+    if (closed(askedMode(input))) return "RoomsClosed";
     if (mintProblem({ token: input.mint })) return "InvalidMint";
     // A rematch keeps a mint that was checked when its Seat was first taken.
     if (input.kind === "again") return;
@@ -467,7 +482,7 @@ export function openMatching({
   ): Promise<(Taking & { terms: Terms }) | { error: RoomError; terms?: Terms }> {
     const error = await known(input);
     if (error) return { error };
-    const terms = await quote(input.code);
+    const terms = await quote(input.code, askedMode(input));
     return run((at) => {
       const to = place(input, terms, at);
       if ("error" in to)
@@ -483,7 +498,9 @@ export function openMatching({
   }
   /** Takes the Seat a signed payment is for, or says why it is gone. The signature on the payment is the proof. */
   async function take(input: Asked, { id, kind, secret }: Taking): Promise<RoomResult> {
-    const terms = await quote(input.code);
+    const mode = askedMode(input);
+    if (closed(mode)) return { error: "RoomsClosed" };
+    const terms = await quote(input.code, mode);
     return run<RoomResult>((at) => {
       const to = place(input, terms, at);
       if ("error" in to) return { error: to.error, terms: "terms" in to ? to.terms : undefined };
@@ -646,7 +663,9 @@ export function openMatching({
     return String(prepare("SELECT id FROM proposals WHERE queue=?").get(queue)?.id);
   }
   async function propose(input: Reserve & { wallet: string }) {
-    const terms = await quote(input.code);
+    const mode = askedMode(input);
+    if (closed(mode)) return { error: "RoomsClosed" as const };
+    const terms = await quote(input.code, mode);
     return run((at) => {
       if (!terms || terms.hash !== input.hash) return { error: "TermsChanged" as const, terms };
       if (input.kind === "invite") {

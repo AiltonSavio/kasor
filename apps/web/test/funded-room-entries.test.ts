@@ -67,6 +67,7 @@ async function world() {
     identity: async () => true,
     catalog: async () => packs,
     funded: (id) => records.started(id),
+    battles: () => true,
   });
   closing.push(matching.close);
   const [ana, ben, server] = await Promise.all([1, 2, 3].map(() => generateKeyPairSigner()));
@@ -688,4 +689,38 @@ it("sends a second Player to wait a moment when a public room is being paid for"
   };
   expect(await ben.press()).toHaveProperty("signature");
   expect(w.sent).toHaveLength(1);
+});
+it("takes a Battle's Seats with the same single press, for the Pack's own price, and tells the runner it is one", async () => {
+  const w = await open();
+  const reserve = vi.spyOn(w.deps, "reserve");
+  const { terms } = await w.matching.mine(code, undefined, "battle");
+  const battle = { mode: "battle", hash: terms?.hash ?? "" } as const;
+  const ana = await w.start(w.ana, bonk, { kind: "private", ...battle });
+  expect(ana.entry).toBe("25000000");
+  expect(await ana.press()).toHaveProperty("signature");
+  expect(reserve.mock.lastCall?.[0]).toMatchObject({
+    mode: "battle",
+    entry: 25_000_000n,
+    packs: [
+      { code, price: 25_000_000n },
+      { code, price: 25_000_000n },
+    ],
+  });
+  w.onChain(ana.id);
+  const ben = await w.start(w.ben, bonk, { kind: "invite", id: ana.id, secret: ana.secret ?? "", ...battle });
+  expect(await ben.press()).toHaveProperty("signature");
+  expect(w.records.game(ana.id)?.terms.mode).toBe("battle");
+  expect(w.sent).toHaveLength(2);
+});
+it("charges nothing for a Battle whose two Packs came on different terms", async () => {
+  const w = await open();
+  w.deps.reserve = async () => {
+    throw named("PackTermsDiffer");
+  };
+  const { terms } = await w.matching.mine(code, undefined, "battle");
+  const ask = { kind: "private", mode: "battle", hash: terms?.hash ?? "" } as const;
+  const ana = await w.start(w.ana, bonk, ask);
+  expect(await ana.press()).toEqual({ error: "WouldFail" });
+  expect(w.sent).toEqual([]);
+  expect(w.matching.read(ana.id).room).toMatchObject({ state: "cancelled", seats: [] });
 });

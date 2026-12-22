@@ -31,10 +31,18 @@ export const offer: Offer = {
   ],
 };
 export const second = { player: key(2), mint: key(12) };
-const prices = offer.packs.map((p) => p.price);
-const entry = offer.entry;
-const reserve = entry * 2n;
+/** The same $25 Pack twice: each Entry is its price. */
+export const battleOffer: Offer = {
+  ...offer,
+  mode: "battle",
+  entry: 25000000n,
+  packs: [offer.packs[0], offer.packs[0]],
+};
+const TERMS = `v1:c${"a".repeat(64)}`;
 type I = SlotIndex;
+/** What a Battle's Pack holds, once opened, and where its Card goes. */
+type Pull = { price: bigint; standard: CardStandard; to: "slot" | "elsewhere" | "nowhere"; signed: boolean };
+export const elsewhere = key(77);
 function error(name: string): never {
   throw Object.assign(new Error(name), { name });
 }
@@ -45,7 +53,16 @@ function compressedTransfer(i: I) {
   transfer.writeUInt32LE(i, 16);
   return getBase58Decoder().decode(transfer);
 }
-export async function fakeRoom() {
+/** The rooms program, the Vault and the money between them. It refuses what the program refuses. */
+export async function fakeRoom(played: Offer = offer) {
+  const battle = played.mode === "battle";
+  const prices = played.packs.map((p) => p.price);
+  const { entry } = played;
+  const reserve = entry * 2n;
+  const pulls: [Pull, Pull] = [
+    { price: 31000000n, standard: "core", to: "slot", signed: true },
+    { price: 22000000n, standard: "core", to: "slot", signed: true },
+  ];
   const room = await findRoomAddress(offer.roomId);
   const slots = await Promise.all([findSlotAddress(room, 0), findSlotAddress(room, 1)]);
   const unusable = new Set<I>();
@@ -56,7 +73,7 @@ export async function fakeRoom() {
   ]);
   const snapshot: Snapshot = { balances: [0n, 0n], vault: 0n };
   const cash = { players: [100000000n, 100000000n], pool: 300000000n, vault: 0n, reserved: 0n };
-  const state = { clock: 100n, crash: "", uncertain: false };
+  const state = { clock: 100n, crash: "", uncertain: false, terms: [TERMS, TERMS], memoFormat: "buyback" };
   const effects: string[] = [];
   const alerts: string[] = [];
   const refused = new Set<string>();
@@ -67,7 +84,16 @@ export async function fakeRoom() {
   const records = new Map<string, Awaited<ReturnType<RoomRunnerDeps["store"]["read"]>>>();
   const keyOf = (address: Address, index: I) => `${address}/${index}`;
   const current = () => snapshot.room ?? error("MissingRoom");
-  const seat = (i: I) => (snapshot.allocation?.bit ?? 0) ^ i;
+  /** A Battle's owner of Slot `i`: refused until both values are in or their time is over. */
+  function battleOwner(i: I): I {
+    const { state: at, values, slots } = current();
+    if (at !== "Battle") error("RoomNotInBattle");
+    const [a, b] = values ?? [0n, 0n];
+    if (a && b) return a === b ? i : a > b ? 0 : 1;
+    if (state.clock <= slots[0].limit - 3600n) error("NotDecided");
+    return i;
+  }
+  const seat = (i: I) => (battle ? battleOwner(i) : (((snapshot.allocation?.bit ?? 0) ^ i) as I));
   function effect(name: string, run: () => void) {
     if (state.crash === "halted" || state.crash === `before ${name}`) {
       state.crash = "halted";
@@ -141,8 +167,9 @@ export async function fakeRoom() {
       location.owner = next === "Released" ? parties.treasury : current().seats[seat(i)].player;
   }
   function assignedPaidSlot(i: I) {
-    if (current().state !== "Requested") error("RoomNotRequested");
-    if (snapshot.allocation?.state !== "assigned") error("NotAssigned");
+    if (battle) battleOwner(i);
+    else if (current().state !== "Requested") error("RoomNotRequested");
+    else if (snapshot.allocation?.state !== "assigned") error("NotAssigned");
     const slot = current().slots[i];
     if (slot.state !== "Paid") error("SlotNotPaid");
     return slot;
@@ -150,8 +177,10 @@ export async function fakeRoom() {
   function checkRecipient(i: I, standard: CardStandard) {
     if ((standard === "pnft" || standard === "legacy") && unusable.has(i)) error("RecipientAccountUnusable");
   }
-  function resolvePaid(i: I, card: Address, standard: CardStandard, next: "Held" | "Delivered") {
+  function resolvePaid(i: I, card: Address, standard: CardStandard, next: "Held" | "Delivered", owner?: I) {
     const slot = assignedPaidSlot(i);
+    if (owner !== (battle ? battleOwner(i) : undefined)) error("WrongRecipient");
+    if (current().values?.[i] && slot.card !== card) error("NotTheValuedCard");
     if (state.clock > slot.limit) error("PastLimit");
     if (next === "Delivered") checkRecipient(i, standard);
     release(prices[i], () => record(i, card, standard, next));
@@ -186,9 +215,9 @@ export async function fakeRoom() {
     vault: {
       async generatePack(slot, code) {
         const i = slots.indexOf(slot);
-        if (code !== offer.packs[i].code || orders.has(i)) error("UnexpectedPack");
+        if (code !== played.packs[i].code || orders.has(i)) error("UnexpectedPack");
         const memo = `cc-${i}`;
-        const order = { memo, payMemo: `${memo}:open:v1:c${"a".repeat(64)}`, transaction: `tx${i}` };
+        const order = { memo, payMemo: `${memo}:open:${state.terms[i]}`, transaction: `tx${i}` };
         effect(`generate${i}`, () => orders.set(i, order));
         return order;
       },
@@ -196,10 +225,32 @@ export async function fakeRoom() {
         return state.uncertain ? "unknown" : (orders.get(slots.indexOf(slot)) ?? "absent");
       },
       async openPack(memo) {
-        const i = Number(memo.slice(3));
+        const i = Number(memo.slice(3)) as I;
+        if (battle) {
+          if (current().state !== "Battle") error("UnexpectedOpen");
+          const { to, standard } = pulls[i];
+          if (to === "nowhere") error("PACK_NOT_COVERED");
+          // One memo opens one Pack: asked again, the Vault gives the same answer.
+          if (!opened.has(i))
+            effect(`openPack${i}`, () => {
+              opened.add(i);
+              arrive(i, standard, to === "slot" ? slots[i] : elsewhere);
+            });
+          const { card } = deliveries.get(i) ?? error("NoCard");
+          return { card, signature: `open${i}`, name: `Card ${i}`, cents: Number(pulls[i].price / 10000n) };
+        }
         if (snapshot.allocation?.state !== "assigned" || opened.has(i) || orders.get(i)?.memo !== memo)
           error("UnexpectedOpen");
         effect(`openPack${i}`, () => opened.add(i));
+      },
+      async signedPrice({ card, holder, memo }) {
+        const i = Number(memo.slice(3)) as I;
+        const { price, signed } = pulls[i];
+        if (!signed) return;
+        if (state.memoFormat !== "buyback") error("QuoteMemoMismatch");
+        if (deliveries.get(i)?.card !== card || locations.get(card)?.owner !== holder) return;
+        const verification = `${memo}/${card}/${price}`;
+        return { card, holder, destination: key(60), price, expiresAt: 1, quoteId: "7", verification };
       },
       async openingStatus(memo) {
         return state.uncertain ? "unknown" : opened.has(Number(memo.slice(3))) ? "opened" : "absent";
@@ -211,7 +262,12 @@ export async function fakeRoom() {
         return structuredClone(snapshot);
       },
       async delivery(slot) {
-        return deliveries.get(slots.indexOf(slot));
+        const i = slots.indexOf(slot) as I;
+        return battle && pulls[i].to !== "slot" ? undefined : deliveries.get(i);
+      },
+      async strayed(slot, _, { signature }) {
+        const i = slots.indexOf(slot) as I;
+        return signature === `open${i}` && opened.has(i) && pulls[i].to === "elsewhere";
       },
       async location(card) {
         return locations.get(card);
@@ -224,6 +280,8 @@ export async function fakeRoom() {
             [0, 1].some((i) => !records.get(keyOf(room, i as I))?.order)
           )
             error("UnexpectedRoom");
+          if (battle && !isDeepStrictEqual(played.packs[0], played.packs[1])) error("NotTheSamePack");
+          if (battle && entry !== prices[0]) error("WrongEntry");
           cash.players[0] -= entry;
           snapshot.vault += entry;
           const empty = () => ({
@@ -235,10 +293,11 @@ export async function fakeRoom() {
           });
           snapshot.room = {
             state: "Open",
+            ...(battle ? { mode: "battle" as const, values: [0n, 0n] as [bigint, bigint] } : {}),
             parties,
             seats: [offer.first, second],
             room: offer.roomId,
-            packs: offer.packs,
+            packs: played.packs,
             entry,
             joinCutoff: state.clock + 1800n,
             orderCutoff: 0n,
@@ -274,15 +333,28 @@ export async function fakeRoom() {
         return effect(`pay${i}`, () => {
           const s = current().slots[i];
           if (s.state !== "Unpaid" || !isDeepStrictEqual(order, orders.get(i))) error("UnexpectedPayment");
+          if (state.clock > current().orderCutoff) error("PastCutoff");
+          const [first, last] = [current().slots[1 - i], s];
+          const termsOf = (memo: string) => memo.slice(memo.indexOf(":"));
+          if (battle && first.state === "Paid" && termsOf(first.memo) !== termsOf(order.payMemo))
+            error("PackTermsDiffer");
           s.state = "Paid";
           s.memo = order.payMemo;
           s.limit = state.clock + 8100n;
+          if (battle) {
+            s.limit = 0n;
+            if (first.state === "Paid") {
+              current().state = "Battle";
+              first.limit = last.limit = state.clock + 11700n;
+            }
+          }
           snapshot.balances[i] -= prices[i];
           cash.vault += prices[i];
         });
       },
       async requestRoomAssignment() {
         return effect("request", () => {
+          if (battle) error("NotForABattle");
           if (current().slots.some((s) => s.state !== "Paid")) error("Unpaid");
           current().state = "Requested";
           snapshot.allocation = {
@@ -305,12 +377,24 @@ export async function fakeRoom() {
             }
         });
       },
+      async recordValue(_, i, { card, holder, price, verification }) {
+        return effect(`value${i}`, () => {
+          const { state: at, values, slots: all } = current();
+          if (at !== "Battle" || !values) error("RoomNotInBattle");
+          if (state.clock > all[i].limit - 3600n) error("PastValueCutoff");
+          if (values[i]) error("ValueAlreadyWritten");
+          if (!holder || price <= 0n || verification !== `cc-${i}/${card}/${price}`) error("WrongQuote");
+          values[i] = price;
+          all[i].card = card;
+        });
+      },
       async compensate(_, i) {
         return effect(`compensate${i}`, () => {
           const slot = assignedPaidSlot(i);
           if (state.clock <= slot.limit) error("LimitNotReached");
           slot.state = "Compensated";
-          current().owed = seat(i) === 0 ? [prices[i], current().owed[1]] : [current().owed[0], prices[i]];
+          const [a, b] = current().owed;
+          current().owed = seat(i) === 0 ? [a + prices[i], b] : [a, b + prices[i]];
         });
       },
       async payOwed(_, i) {
@@ -323,11 +407,11 @@ export async function fakeRoom() {
           current().owed = i === 0 ? [0n, current().owed[1]] : [current().owed[0], 0n];
         });
       },
-      async deliver(_, i, { card, standard }) {
-        return effect(`deliver${i}`, () => resolvePaid(i, card, standard, "Delivered"));
+      async deliver(_, i, { card, standard }, owner) {
+        return effect(`deliver${i}`, () => resolvePaid(i, card, standard, "Delivered", owner));
       },
-      async hold(_, i, { card, standard }) {
-        return effect(`hold${i}`, () => resolvePaid(i, card, standard, "Held"));
+      async hold(_, i, { card, standard }, owner) {
+        return effect(`hold${i}`, () => resolvePaid(i, card, standard, "Held", owner));
       },
       async sendHeld(_, i, { card, standard }, recipient) {
         return effect(`send${i}`, () => {
@@ -364,6 +448,8 @@ export async function fakeRoom() {
     },
   };
   return {
+    room,
+    slots,
     deps,
     state,
     cash,
@@ -372,6 +458,7 @@ export async function fakeRoom() {
     alerts,
     refused,
     unusable,
+    pulls,
     arrive,
     assign,
     locations,
