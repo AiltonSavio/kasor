@@ -128,7 +128,7 @@ it("lets a visitor inspect unclaimed BONK, change Pack and go Back without a wal
     expect(explorer?.parentElement?.querySelector('[width="20"]')).toBeTruthy();
     expect(explorer?.parentElement?.textContent).toContain(`${mint.slice(0, 4)}…${mint.slice(-4)}`);
     expect(host.querySelector('[role="status"]')?.textContent).toBe("Multiplayer games");
-    expect(host.textContent).toContain("37.50 test USDC");
+    expect(host.textContent).toContain("37.50 USDC");
     expect(host.querySelector('a[href*="/split"]')).toBeNull();
     expect(host.querySelector('a[href*="/address/"]')?.getAttribute("href")).toBe(
       `https://explorer.solana.com/address/${mint}`,
@@ -143,11 +143,14 @@ it("lets a visitor inspect unclaimed BONK, change Pack and go Back without a wal
     expect(location.pathname + location.search).toBe(gamesPath(mint, next));
     await show();
     const room = host.querySelector('article[aria-label="Mystery Pack Rooms"]');
-    expect(room?.textContent).toContain("Entry 75.00 test USDC");
+    expect(room?.textContent).toContain("Entry 75.00 USDC");
     expect(room?.textContent).toContain(
       "Two Players, a $50 and a $100 Pack. A fair random pick gives each a 50% chance of either.",
     );
-    expect(room?.textContent).toContain("The $50 Pack costs $25.00 less than your entry.");
+    expect(room?.textContent).not.toContain("less than your entry");
+    expect(host.querySelector('article[aria-label="Pack Battles"]')?.textContent).toContain(
+      "Entry 50.00 USDC",
+    );
     expect(Array.from(room?.querySelectorAll("img") ?? [], (img) => img.getAttribute("src"))).toEqual([
       pouchArtUrl(50, "One Piece"),
       pouchArtUrl(100, "One Piece"),
@@ -159,7 +162,7 @@ it("lets a visitor inspect unclaimed BONK, change Pack and go Back without a wal
     expect(light("Pack Split")).toContain(pouchArtUrl(50, "One Piece"));
     const slab = host.querySelector('article[aria-label="Pack Battles"] .game-slab img');
     expect(light("Pack Battles")).toContain(slab?.getAttribute("src"));
-    expect(host.textContent).not.toContain("12.50 test USDC");
+    expect(host.textContent).not.toContain("12.50 USDC");
     expect(host.querySelector('a[href*="/split"]')).toBeNull();
     expect(host.querySelector(`a[href="${mintPath(mint, next, ride)}"]`)).toBeTruthy();
     window.history.back();
@@ -193,7 +196,7 @@ it("holds the last good price through a background refresh and drops it on failu
     window.history.replaceState(null, "", gamesPath(mint, "eionepiece_25"));
     await act(async () => root.render(<Games mint={mint} />));
     const line = () => host.querySelector('[role="status"]')?.textContent;
-    expect(line()).toBe("Multiplayer games from 12.50 test USDC");
+    expect(line()).toBe("Multiplayer games from 12.50 USDC");
     expect(host.querySelectorAll('[role="status"]')).toHaveLength(1);
     expect(host.querySelector("article [aria-live]")).toBeNull();
     expect(host.textContent).toContain("Not open yet");
@@ -210,13 +213,13 @@ it("holds the last good price through a background refresh and drops it on failu
     await act(async () => {
       refresh = ["packs", "split-prices"].map((key) => root.client.invalidateQueries({ queryKey: [key] }));
     });
-    expect(line()).toBe("Multiplayer games from 12.50 test USDC");
+    expect(line()).toBe("Multiplayer games from 12.50 USDC");
     await act(async () => {
       pending.resolve();
       await Promise.all(refresh);
     });
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("Pack Split could not be checked.");
-    expect(host.textContent).not.toContain("12.50 test USDC");
+    expect(host.textContent).not.toContain("12.50 USDC");
   } finally {
     act(() => root.unmount());
     vi.unstubAllGlobals();
@@ -266,15 +269,17 @@ it.each(["packs", "splitPrices", "design", "revision"] as const)(
       }
       if (read !== "design") {
         expect(offer()).toBeTruthy();
-        expect(host.textContent).toContain("12.50 test USDC");
+        expect(host.textContent).toContain("12.50 USDC");
         await tick(windowMs);
       }
       expect(offer()).toBeNull();
-      expect(host.textContent).not.toContain("12.50 test USDC");
+      // A page that does not offer Split still shows what an Answer costs.
+      if (read === "design") expect(host.textContent).toContain("Entry from 12.50 USDC");
+      else expect(host.textContent).not.toContain("12.50 USDC");
       expect(host.textContent).toContain(
         read === "design" ? "Off on this page" : read === "packs" ? "Prices unavailable" : "Checking",
       );
-      if (read === "packs") expect(host.textContent).not.toContain("37.50 test USDC");
+      if (read === "packs") expect(host.textContent).not.toContain("37.50 USDC");
     } finally {
       act(() => root.unmount());
       stop();
@@ -346,9 +351,9 @@ it("composes each Game from the token Packs and the selected Pack’s first pull
     expect(destination(split, "See Pack Split")).toBe(splitUrl);
     expect(battle.querySelector("a, button")).toBeNull();
     expect(battle.textContent).toContain("Not open yet");
-    expect(room.textContent).toContain("Entry 37.50 test USDC");
-    expect(split.textContent).toContain("From 12.50 test USDC");
-    expect(battle.textContent).toContain("Entry 25.00 test USDC");
+    expect(room.textContent).toContain("Entry 37.50 USDC");
+    expect(split.textContent).toContain("Entry from 12.50 USDC");
+    expect(battle.textContent).toContain("Entry 25.00 USDC");
     expect(reads.filter((url) => url.startsWith("/api/packs/"))).toEqual([
       "/api/packs/eionepiece_25?view=pulls",
     ]);
@@ -499,7 +504,7 @@ it("reports failed token and page reads once and retries both together", async (
     await act(async () => retries[0].click());
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.textContent).toContain("BONK");
-    expect(host.textContent).toContain("From 12.50 test USDC");
+    expect(host.textContent).toContain("Entry from 12.50 USDC");
   } finally {
     act(() => root.unmount());
     stop();
@@ -520,12 +525,12 @@ it.each(["/api/checkout/pages", "/api/split/prices"])(
       window.history.replaceState(null, "", gamesPath(checkoutBonk.mint, "eionepiece_25"));
       await act(async () => root.render(<Games mint={checkoutBonk.mint} />));
       expect(rootHost.textContent).toContain("Pack Split could not be checked.");
-      expect(rootHost.textContent).not.toContain("12.50 test USDC");
+      expect(rootHost.textContent).not.toContain("12.50 USDC");
       fail = false;
       await act(async () =>
         [...rootHost.querySelectorAll("button")].find((b) => b.textContent === "Try again")?.click(),
       );
-      expect(rootHost.textContent).toContain("Multiplayer games from 12.50 test USDC");
+      expect(rootHost.textContent).toContain("Multiplayer games from 12.50 USDC");
     } finally {
       act(() => root.unmount());
       stop();

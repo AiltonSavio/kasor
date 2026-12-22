@@ -88,12 +88,8 @@ it("the result's address keeps the sharer's Seat and stays on the Tokens tab", (
   expect(tabOf("/games/results/abc")).toBe("tokens");
 });
 it.each([
-  [
-    "again",
-    ["Play again", "Entry 42.50 test USDC", "Last time 37.50", "WIF", "Invite a friend"],
-    "Find a Player",
-  ],
-  ["again-offered", ["Play again", "Entry 37.50 test USDC", "BONK"], "Invite a friend"],
+  ["again", ["Play again", "Entry 42.50 USDC", "Last time 37.50", "WIF", "Invite a friend"], "Find a Player"],
+  ["again-offered", ["Play again", "Entry 37.50 USDC", "BONK"], "Invite a friend"],
   [
     "again-waiting",
     ["Share invite", "min left", "WIF", "Take my Entry back"],

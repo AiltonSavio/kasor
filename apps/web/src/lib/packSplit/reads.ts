@@ -7,10 +7,20 @@ async function getJson<T>(url: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** `open`: whether this server opens Splits. One that does not may still quote their prices. */
+export type SplitQuote = { questions: QuestionPrices[]; open: boolean };
+
+export async function getSplitQuote(machine: string): Promise<SplitQuote> {
+  const { questions, available } = await getJson<{ questions: QuestionPrices[]; available?: boolean }>(
+    `/api/split/prices?machine=${encodeURIComponent(machine)}`,
+  );
+  return { questions, open: available !== false };
+}
+
+/** The Answers a Player can buy now. */
 export async function getSplitPrices(machine: string): Promise<QuestionPrices[]> {
-  return (
-    await getJson<{ questions: QuestionPrices[] }>(`/api/split/prices?machine=${encodeURIComponent(machine)}`)
-  ).questions;
+  const { questions, open } = await getSplitQuote(machine);
+  return open ? questions : [];
 }
 
 export async function getFillingSplits(machine: string): Promise<SplitSummary[]> {
