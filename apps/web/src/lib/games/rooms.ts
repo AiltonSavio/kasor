@@ -129,3 +129,8 @@ export type Play = {
   battle?: BattleEnd;
   receipts: { what: string; signature: string }[];
 };
+export type Mode = Terms["mode"];
+export const gameName: Record<Mode, string> = { room: "Mystery Pack Rooms", battle: "Pack Battle" };
+/** The game an address names. A room's own terms win once they are read. */
+export const modeAt = (query: string | string[] | null | undefined): Mode =>
+  query === "battle" ? "battle" : "room";

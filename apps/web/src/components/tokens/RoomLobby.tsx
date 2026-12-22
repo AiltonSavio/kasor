@@ -10,7 +10,17 @@ import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { explorerAddressUrl } from "@/lib/explorer";
 import { entryAmount } from "@/lib/games/availability";
 import { keptInvite } from "@/lib/games/invites";
-import type { EntryError, Play, Reserve, Room, RoomError, RoomResult } from "@/lib/games/rooms";
+import {
+  type EntryError,
+  gameName,
+  type Mode,
+  modeAt,
+  type Play,
+  type Reserve,
+  type Room,
+  type RoomError,
+  type RoomResult,
+} from "@/lib/games/rooms";
 import { markTestTraffic } from "@/lib/games/traffic";
 import { formatShareDollars } from "@/lib/money";
 import { accentFor } from "@/lib/packs";
@@ -95,7 +105,6 @@ type PanelProps = {
   /** Dev screens only: keep a Pack Battle on its two open Cards. */
   hold?: boolean;
 };
-const gameName = { room: "Mystery Pack Rooms", battle: "Pack Battle" };
 type Detail = { mint: string; symbol: string };
 function Seat({
   mint,
@@ -237,8 +246,8 @@ export function RoomPanel({
   const ended = playing || unpaid ? undefined : endedStatus(result);
   const privateRoom = room?.kind === "private";
   const fresh = again
-    ? againPath(again.you.mint, room?.code ?? code, again.id)
-    : roomPath(mint, room?.code ?? code);
+    ? againPath(again.you.mint, room?.code ?? code, again.id, terms.mode)
+    : roomPath(mint, room?.code ?? code, undefined, terms.mode);
   // Whom this Player would join: the room's first Player, already paid.
   const host = room && !mine && (again || (privateRoom && invite)) ? room.seats[0] : undefined;
   const preview = !ended && !playing && (!room || unpaid || !!host);
@@ -408,7 +417,10 @@ export function RoomPanel({
                   </Button>
                 )
               ) : state === "finished" && room ? (
-                <Button variant="primary" href={resultPath(room.id, found < 0 ? undefined : found)}>
+                <Button
+                  variant="primary"
+                  href={resultPath(room.id, found < 0 ? undefined : found, terms.mode)}
+                >
                   See the result
                 </Button>
               ) : ended && (!changed || (room && !again)) ? (
@@ -484,12 +496,22 @@ function Lobby({ mint }: { mint: string }) {
   const params = useSearchParams();
   const code = params.get("pack") ?? "",
     id = params.get("id"),
-    again = params.get("again");
+    again = params.get("again"),
+    mode = modeAt(params.get("mode"));
   const { wallet, openConnect, restoring } = useWallet();
   return (
     <LiveRoom
-      key={JSON.stringify([mint, code, id, again, wallet?.address])}
-      {...{ mint, code, id, again: id === null ? again : null, wallet, openConnect, connecting: restoring }}
+      key={JSON.stringify([mint, code, id, again, mode, wallet?.address])}
+      {...{
+        mint,
+        code,
+        id,
+        mode,
+        again: id === null ? again : null,
+        wallet,
+        openConnect,
+        connecting: restoring,
+      }}
     />
   );
 }
@@ -498,13 +520,18 @@ function LiveRoom({
   code,
   id,
   again,
+  mode,
   wallet,
   openConnect,
   connecting,
-}: { mint: string; code: string; id: string | null; again: string | null; connecting: boolean } & Pick<
-  ReturnType<typeof useWallet>,
-  "wallet" | "openConnect"
->) {
+}: {
+  mint: string;
+  code: string;
+  id: string | null;
+  again: string | null;
+  mode: Mode;
+  connecting: boolean;
+} & Pick<ReturnType<typeof useWallet>, "wallet" | "openConnect">) {
   const active = useRef(false);
   useLayoutEffect(() => {
     active.current = true;
@@ -513,7 +540,7 @@ function LiveRoom({
     };
   }, []);
   const client = useQueryClient();
-  const options = roomRead(code, id, wallet?.address, again);
+  const options = roomRead(code, id, wallet?.address, again, mode);
   const query = useQuery(options);
   const [pending, setPending] = useState<Action>();
   const toast = useToast();
@@ -542,7 +569,7 @@ function LiveRoom({
       window.history.replaceState(
         null,
         "",
-        roomPath(source, room.kind === "private" ? room.code : code, room.id) +
+        roomPath(source, room.kind === "private" ? room.code : code, room.id, room.terms.mode) +
           (id ? location.hash : secret && `#invite=${secret}`),
       );
     }
@@ -576,14 +603,16 @@ function LiveRoom({
       if (action === "share" && room && (secret || rival)) {
         const path =
           data?.again && rival
-            ? againPath(rival.mint, room.code, data.again.id)
-            : `${roomPath(room.mint, room.code, room.id)}#invite=${secret}`;
+            ? againPath(rival.mint, room.code, data.again.id, room.terms.mode)
+            : `${roomPath(room.mint, room.code, room.id, room.terms.mode)}#invite=${secret}`;
         const url = new URL(path, location.origin).href;
         if ((await shareLink(gameName[room.terms.mode], url)) === "copied") setCopied(true);
         return;
       }
       const fresh = await client.fetchQuery(options);
       if (!active.current || wallet.isCurrent?.() === false) return;
+      // Closed since this page was read: the screen now says why, and there is nothing to pay.
+      if (!fresh.room && !fresh.terms) return;
       const terms = room?.terms ?? data?.terms;
       if (terms?.hash !== (fresh.room?.terms ?? fresh.terms)?.hash) {
         setChanged({ ...fresh, error: "TermsChanged" });
@@ -604,7 +633,7 @@ function LiveRoom({
           ? data?.again && { ...seat, kind: action, again: data.again.id }
           : action === "invite"
             ? room && { ...seat, kind: action, id: room.id, secret, mint: room.mint, code: room.code }
-            : { ...seat, kind: action };
+            : { ...seat, kind: action, ...(terms.mode === "battle" ? { mode: terms.mode } : {}) };
       if (!ask) return;
       const taken = await takeSeat(wallet, ask);
       if (!active.current || wallet.isCurrent?.() === false) return;
@@ -622,11 +651,13 @@ function LiveRoom({
         return;
       }
       // Paid already: a read that fails now is the next page's to try again, not a payment that failed.
-      const read = await client.fetchQuery(roomRead(code, taken.id, wallet.address)).catch(() => undefined);
+      const read = await client
+        .fetchQuery(roomRead(code, taken.id, wallet.address, null, terms.mode))
+        .catch(() => undefined);
       const next = read?.room;
       if (!active.current || wallet.isCurrent?.() === false) return;
       void client.invalidateQueries({
-        queryKey: roomRead(code, null, wallet.address).queryKey,
+        queryKey: roomRead(code, null, wallet.address, null, terms.mode).queryKey,
         refetchType: "none",
       });
       const fragment = taken.secret ? `#invite=${taken.secret}` : action === "invite" ? location.hash : "";
@@ -634,7 +665,8 @@ function LiveRoom({
       window.history.replaceState(
         null,
         "",
-        roomPath(own ? mintOf(own, wallet.address) : mint, own?.code ?? code, taken.id) + fragment,
+        roomPath(own ? mintOf(own, wallet.address) : mint, own?.code ?? code, taken.id, terms.mode) +
+          fragment,
       );
     } catch {
       if (active.current && wallet.isCurrent?.() !== false)
@@ -666,7 +698,7 @@ function LiveRoom({
           <Button variant="quiet" href={gamesPath(mint, code)}>
             ‹ Back to Games
           </Button>
-          <h1>Mystery Pack Rooms</h1>
+          <h1>{gameName[mode]}</h1>
           {query.isPending || restoring ? (
             <p role="status">{why}</p>
           ) : (

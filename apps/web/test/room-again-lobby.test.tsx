@@ -6,6 +6,7 @@ import { Window } from "happy-dom";
 import { act, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GET as report } from "@/app/api/internal/rooms/route";
+import { battleFixture } from "@/app/dev/games/battleFixture";
 import { gamesAnswer } from "@/app/dev/screens/[name]/fixtureReads";
 import { Games } from "@/components/tokens/Games";
 import { RoomLobby } from "@/components/tokens/RoomLobby";
@@ -16,7 +17,7 @@ import { boardStore } from "@/server/board";
 import home from "./fixtures/home/packs.json";
 import { bonk, room as evidence, wif } from "./helpers/board";
 import { createRoot } from "./helpers/dataRoot";
-import { answerRooms } from "./helpers/roomPayments";
+import { answerRooms, playedOn } from "./helpers/roomPayments";
 
 const addressChanged = vi.hoisted(() => new Set<() => void>());
 const context = vi.hoisted(() => ({ wallet: undefined as unknown, restoring: false, openConnect: () => {} }));
@@ -38,6 +39,13 @@ vi.mock("next/navigation", async (original) => ({
 }));
 vi.mock("@/server/tokenPack/runtime", () => ({ tokenCoinGecko: () => ({}) }));
 vi.mock("@/server/tokenPack/read", () => ({ readIdentity: async (mint: string) => ({ mint }) }));
+const gate = vi.hoisted(() => ({ battles: false }));
+vi.mock("@/server/rooms/gate", async (original) => ({
+  ...(await original<typeof import("@/server/rooms/gate")>()),
+  get PACK_BATTLES_OPEN() {
+    return gate.battles;
+  },
+}));
 let rise = 0;
 vi.mock("@/server/packCatalogue", () => ({
   catalogueToSellFrom: async () => ({
@@ -59,6 +67,8 @@ async function player() {
 }
 beforeEach(() => {
   rise = 0;
+  gate.battles = false;
+  playedOn.clear();
   shared.length = 0;
   dir = mkdtempSync(join(tmpdir(), "room-again-"));
   browser = new Window({ url: "https://kasor.test" });
@@ -83,6 +93,8 @@ beforeEach(() => {
     replace(...to);
     for (const changed of [...addressChanged]) changed();
   };
+  for (const key of ["matchMedia", "requestAnimationFrame", "cancelAnimationFrame"] as const)
+    vi.stubGlobal(key, browser[key].bind(browser));
   vi.stubGlobal("navigator", {
     webdriver: false,
     share: async ({ url }: { url: string }) => void shared.push(url),
@@ -94,7 +106,12 @@ beforeEach(() => {
   vi.stubEnv("CHECKOUT_RECORD_KEY", "k");
   vi.stubEnv("TOKEN_PACK_ORIGIN", location.origin);
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
-    if (path.startsWith("/api/rooms")) return answerRooms(new Request(new URL(path, location.href), init));
+    if (path.startsWith("/api/rooms")) {
+      const request = new Request(new URL(path, location.href), init);
+      // Each test is a visitor of its own: the server limits how often one may read.
+      request.headers.set("x-real-ip", dir);
+      return answerRooms(request);
+    }
     if (path.startsWith("/api/cards/")) return Response.json({ facts: [] });
     const answer = gamesAnswer("automatic", undefined, path);
     if (!answer || answer === "pending") return new Response(null, { status: 404 });
@@ -312,4 +329,94 @@ it("a rematch is shared by the address of the game before it, from the room's ow
   await says("Share invite");
   await press("Share invite");
   expect(shared.at(-1)).toBe(`https://kasor.test${again}`);
+});
+
+const battles = () => host.querySelector('article[aria-label="Pack Battles"]') as HTMLElement;
+it("the Games list offers a Battle only while the server takes them", async () => {
+  await open(gamesPath(bonk, code), undefined, <Games mint={bonk} />);
+  await vi.waitFor(() => expect(host.querySelector('a[href*="/games/room"]')).not.toBeNull());
+  expect(battles().querySelector("a")).toBeNull();
+  expect(battles().textContent).toContain("Not open yet");
+  expect(battles().textContent).not.toContain("You can leave with zero Cards.");
+  gate.battles = true;
+  await open(gamesPath(bonk, code), undefined, <Games mint={bonk} />);
+  await vi.waitFor(() => expect(battles().querySelector("a")).not.toBeNull());
+  expect(battles().querySelector("a")?.getAttribute("href")).toBe(roomPath(bonk, code, undefined, "battle"));
+  expect(battles().textContent).toContain("You can leave with zero Cards.");
+});
+it("Ana starts a Battle, Ben joins from her link, both see it end, and a reload ends at the same result", async () => {
+  gate.battles = true;
+  const [ana, ben] = await Promise.all([player(), player()]);
+  await lobby(roomPath(bonk, code, undefined, "battle"), ana);
+  await says("Invite a friend");
+  expect(host.querySelector("h1")?.textContent).toBe("Pack Battle");
+  expect(host.textContent).toContain("Entry 25 test USDC");
+  await press("Invite a friend");
+  await says("Share invite");
+  await press("Share invite");
+  const link = new URL(shared[0]);
+  expect(link.searchParams.get("mode")).toBe("battle");
+  localStorage.clear();
+  await lobby(link.pathname + link.search + link.hash, ben);
+  await says("Join for 25");
+  expect(host.querySelector("h1")?.textContent).toBe("Pack Battle");
+  await press("Join for 25");
+  await vi.waitFor(() => expect(roomId()).toMatch(/^[a-f0-9]{64}$/));
+  const id = roomId();
+  const at = location.pathname + location.search;
+  await vi.waitFor(async () => {
+    const read = await (await fetch(`/api/rooms?id=${id}&wallet=${ben.address}`)).json();
+    expect(read.room.seats).toHaveLength(2);
+    expect(read.room.terms.mode).toBe("battle");
+  });
+  const won = battleFixture("win")?.result.play;
+  if (!won) throw new Error("win");
+  playedOn.set(id, {
+    stage: won.stage,
+    packs: won.packs,
+    battle: { winner: 1, values: ["18000000", "46000000"] },
+  });
+  await act(async () => void (await root.client.refetchQueries()));
+  await says("Insured value");
+  expect(host.textContent).not.toContain("You won");
+  await lobby(at, ben);
+  await says("You won");
+  expect(host.textContent).not.toMatch(/Join for|Find a Player/);
+  await lobby(at, ana);
+  await says(/won both Cards/);
+  expect(host.textContent).not.toMatch(/Join for|Find a Player/);
+});
+it("Players who chose different games for one Pack are not matched, and each finds their own again", async () => {
+  gate.battles = true;
+  const [ana, ben] = await Promise.all([player(), player()]);
+  await lobby(roomPath(bonk, code), ana);
+  await says("Find a Player");
+  await press("Find a Player");
+  await says("Take my Entry back");
+  await lobby(roomPath(bonk, code, undefined, "battle"), ben);
+  await says("Find a Player");
+  await press("Find a Player");
+  await says("Take my Entry back");
+  expect(host.textContent).not.toContain("Both Entries paid");
+  await lobby(roomPath(bonk, code, undefined, "battle"), ben);
+  await says("Take my Entry back");
+  await lobby(roomPath(bonk, code), ben);
+  await says("Find a Player");
+});
+it("a Battle that closed under the page charges nothing and says so, under its own name", async () => {
+  gate.battles = true;
+  const ana = await player();
+  await lobby(roomPath(bonk, code, undefined, "battle"), ana);
+  await says("Find a Player");
+  gate.battles = false;
+  await press("Find a Player");
+  await says("Not open yet");
+  expect(roomId()).toBe("");
+  expect(host.querySelector("h1")?.textContent).toBe("Pack Battle");
+});
+it("a finished Battle's address and its rematch keep the Battle's name while they load", async () => {
+  expect(resultPath("a", 1, "battle")).toBe("/games/results/a?seat=1&mode=battle");
+  expect(againPath(bonk, code, "a", "battle")).toBe(`${roomPath(bonk, code, undefined, "battle")}&again=a`);
+  await open(resultPath("a", 1, "battle"), undefined, <RoomResult id="a" seat={1} mode="battle" />);
+  expect(host.querySelector("h1")?.textContent).toBe("Pack Battle");
 });

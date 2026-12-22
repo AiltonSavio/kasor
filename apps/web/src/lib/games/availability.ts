@@ -12,12 +12,12 @@ type RoomPolicy = { state: "available"; href: string } | { state: ClosedState; h
 export type ModePolicy = {
   room: RoomPolicy;
   split: State;
-  battle: ClosedState;
+  battle: RoomPolicy;
 };
 export const modePolicy: ModePolicy = {
   room: { state: "paused" },
   split: "available",
-  battle: "paused",
+  battle: { state: "paused" },
 };
 type Pair = { low: Pack; high: Pack };
 
@@ -61,7 +61,14 @@ type Game = {
   label: string;
   entryFrom?: boolean;
   reason: string;
-  action: "Try again" | "Start a room" | "Refresh Packs" | "Change Pack" | "Back to Packs" | "See Pack Split";
+  action:
+    | "Try again"
+    | "Start a room"
+    | "Start a Battle"
+    | "Refresh Packs"
+    | "Change Pack"
+    | "Back to Packs"
+    | "See Pack Split";
   href?: string;
   entry?: bigint;
 };
@@ -115,7 +122,9 @@ export function gamesFor({ network, page, selected, catalog, stale, questions, p
         } as const)
       : undefined;
   function offer(
-    mode: ClosedState | { state: "available"; href: string; action: "Start a room" | "See Pack Split" },
+    mode:
+      | ClosedState
+      | { state: "available"; href: string; action: "Start a room" | "Start a Battle" | "See Pack Split" },
     entry?: bigint,
     reason?: string,
   ): Pick<Game, "state" | "label" | "entry" | "reason" | "action" | "href"> {
@@ -229,9 +238,11 @@ export function gamesFor({ network, page, selected, catalog, stale, questions, p
       downside: "You can leave with zero Cards.",
       ...(battlePack(catalog, selected)
         ? offer(
-            policy.battle,
+            policy.battle.state === "available"
+              ? { ...policy.battle, action: "Start a Battle" }
+              : policy.battle.state,
             25_000_000n,
-            policy.battle === "paused" ? "Pack Battles are not open yet." : undefined,
+            policy.battle.state === "paused" ? "Pack Battles are not open yet." : undefined,
           )
         : offer("unsupported", undefined, "Pack Battles use a $25 Pack with a 100% buyback.")),
     },

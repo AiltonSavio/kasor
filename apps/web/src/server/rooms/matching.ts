@@ -689,6 +689,8 @@ export function openMatching({
     });
   }
   return {
+    /** Whether a new Battle would be taken now. */
+    battles: () => battles(),
     read,
     inspect,
     mine,

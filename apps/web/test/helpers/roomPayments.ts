@@ -10,6 +10,8 @@ function stores() {
   if (!matches || !records) throw new Error("Rooms are not set up");
   return { matches, records };
 }
+/** What the chain says of a room once a test has played it on from its Entries. */
+export const playedOn = new Map<string, Partial<Play>>();
 /** Where a room with these Entries stands, as the chain would say it. */
 function playOf(id: string): Play | undefined {
   const { records } = stores();
@@ -23,6 +25,7 @@ function playOf(id: string): Play | undefined {
     entries: ["paid", joined ? "paid" : "due"],
     packs: [{ state: "unpaid" }, { state: "unpaid" }],
     receipts: [],
+    ...playedOn.get(id),
   };
 }
 /** The rooms server with a chain where every signed Entry lands at once. */

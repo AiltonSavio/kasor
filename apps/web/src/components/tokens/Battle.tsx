@@ -420,7 +420,7 @@ export function BattleReveal({
     <BattleOutcome winner={winner} sides={sides} pack={room.terms.packs[0]} identities={identities}>
       {won.length > 0 && <p>{where}</p>}
       {play.stage === "finished" && (
-        <Button variant="primary" href={resultPath(room.id, seat)}>
+        <Button variant="primary" href={resultPath(room.id, seat, "battle")}>
           See the result
         </Button>
       )}

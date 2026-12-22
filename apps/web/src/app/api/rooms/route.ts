@@ -87,7 +87,7 @@ async function route(request: Request) {
     if (q.has("again")) return json(await withPlay(await matches.again(q.get("again") ?? "", wallet)));
     if (q.has("id")) return json(await withPlay(await matches.inspect(q.get("id") ?? "", wallet)));
     if (q.has("pack")) return json(await withPlay(await matches.mine(q.get("pack") ?? "", wallet, mode)));
-    return json({ open: true });
+    return json({ open: true, battles: matches.battles() });
   }
   const body = await request.json().catch(() => null);
   if (body?.event !== undefined) {

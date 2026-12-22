@@ -1,4 +1,5 @@
 import type { Entrance } from "./entrance";
+import type { Mode } from "./games/rooms";
 
 export const CREATOR_PAGES = "/token-pack/pages";
 export const CREATOR_STUDIO = "/token-pack/preview";
@@ -73,14 +74,18 @@ export const cardCheckoutPath = (card: string, session: string) =>
   `${cardPath(card)}?session=${encodeURIComponent(session)}`;
 export const gamesPath = (mint: string, code: string) =>
   `${mintPath(mint)}/games?pack=${encodeURIComponent(code)}`;
-export const roomPath = (mint: string, code: string, id?: string) =>
-  `${mintPath(mint)}/games/room?pack=${encodeURIComponent(code)}${id ? `&id=${encodeURIComponent(id)}` : ""}`;
+export const roomPath = (mint: string, code: string, id?: string, mode: Mode = "room") =>
+  `${mintPath(mint)}/games/room?pack=${encodeURIComponent(code)}${id ? `&id=${encodeURIComponent(id)}` : ""}${mode === "battle" ? "&mode=battle" : ""}`;
 /** Where the two Players of a finished room play again. Only their wallets are offered its Seats. */
-export const againPath = (mint: string, code: string, previous: string) =>
-  `${roomPath(mint, code)}&again=${encodeURIComponent(previous)}`;
+export const againPath = (mint: string, code: string, previous: string, mode?: Mode) =>
+  `${roomPath(mint, code, undefined, mode)}&again=${encodeURIComponent(previous)}`;
 /** A finished room anyone may look at, led by the Card of the Seat that shared it. */
-export const resultPath = (id: string, seat?: number) =>
-  `/games/results/${encodeURIComponent(id)}${seat === undefined ? "" : `?seat=${seat}`}`;
+export function resultPath(id: string, seat?: number, mode?: Mode) {
+  const query = new URLSearchParams();
+  if (seat !== undefined) query.set("seat", String(seat));
+  if (mode === "battle") query.set("mode", mode);
+  return `/games/results/${encodeURIComponent(id)}${query.size ? `?${query}` : ""}`;
+}
 export const splitPackPath = (code: string) => `/packs/${encodeURIComponent(code)}/split`;
 export const splitPath = (split: string) => `/splits/${encodeURIComponent(split)}`;
 

@@ -59,7 +59,13 @@ export function useGames(
       policy:
         policy ??
         (rooms.data?.open && !rooms.isError
-          ? { ...modePolicy, room: { state: "available", href: roomPath(mint, selected) } }
+          ? {
+              ...modePolicy,
+              room: { state: "available", href: roomPath(mint, selected) },
+              ...(rooms.data.battles
+                ? { battle: { state: "available", href: roomPath(mint, selected, undefined, "battle") } }
+                : {}),
+            }
           : modePolicy),
     }),
   };

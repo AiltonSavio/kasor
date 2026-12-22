@@ -70,6 +70,7 @@ afterEach(() => {
 const get = async (query: string) => (await GET(new Request(`https://kasor.test/api/rooms${query}`))).json();
 
 it("answers that Battles are closed, and still offers the Mystery Pack Room for the same Pack", async () => {
+  expect(await get("")).toEqual({ open: true, battles: false });
   expect(await get(`?pack=${code}&mode=battle`)).toMatchObject({ error: "RoomsClosed" });
   expect((await get(`?pack=${code}`)).terms.mode).toBe("room");
 });

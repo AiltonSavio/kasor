@@ -3,7 +3,7 @@ import { toBase64 } from "../base64";
 import { NETWORK } from "../config";
 import { keepInvite } from "../games/invites";
 import type { ResultAnswer } from "../games/result";
-import type { EntryError, Reserve, RoomError, RoomResult, Terms } from "../games/rooms";
+import type { EntryError, Mode, Reserve, RoomError, RoomResult, Terms } from "../games/rooms";
 import { firstOpening, firstVisit, isTestTraffic, markTestTraffic } from "../games/traffic";
 import type { AppWallet } from "../wallet/types";
 import { answering } from "../wallet/wait";
@@ -22,18 +22,25 @@ async function request<T>(query?: URLSearchParams, body?: unknown, path = "/api/
 export const roomsOpenRead = () =>
   queryOptions({
     queryKey: ["rooms", NETWORK],
-    queryFn: () => request<{ open: boolean }>(),
+    queryFn: () => request<{ open: boolean; battles?: boolean }>(),
     staleTime: SHOWN_FOR.packs,
     refetchInterval: SHOWN_FOR.packs,
   });
 /** One room, the wallet's room for a Pack, or what a Player of the finished room `again` is offered. */
-export function roomRead(code: string, id: string | null, wallet?: string, again: string | null = null) {
+export function roomRead(
+  code: string,
+  id: string | null,
+  wallet?: string,
+  again: string | null = null,
+  mode: Mode = "room",
+) {
   const q = new URLSearchParams(again ? { again } : id === null ? { pack: code } : { id });
+  if (q.has("pack") && mode === "battle") q.set("mode", mode);
   if (wallet) q.set("wallet", wallet);
   return queryOptions({
     queryKey: wallet
-      ? walletRead(wallet, "room", NETWORK, id, code, again)
-      : ["room", NETWORK, id, code, again],
+      ? walletRead(wallet, "room", NETWORK, id, code, again, mode)
+      : ["room", NETWORK, id, code, again, mode],
     queryFn: () => request<RoomResult>(q),
     staleTime: 0,
     refetchInterval: SHOWN_FOR.room,
