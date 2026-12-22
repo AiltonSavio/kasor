@@ -189,7 +189,7 @@ description = "Loan debt should remain bounded by the opening buyback quote floo
 idl_source = "packages/sdk/idl/kasor.json"
 generator = "riptide-config hand-authored"
 inferred_assumptions = [
-  "Guided simulation executes the real compiled target/deploy/kasor.so alongside checked-in real cc_buyback.so and mpl_core.so fixtures from programs/kasor/tests/fixtures/.",
+  "Guided simulation executes the real compiled target/deploy/kasor.so alongside the real cc_buyback.so that scripts/fetch-cc-buyback.py downloads and the checked-in mpl_core.so from programs/kasor/tests/fixtures/.",
   "Launch settings: 100 USDC Pool, 100 USDC cap, 35 USDC largest Loan, 9000 bps max_draw_bps and 100 bps fee_bps; fixed 6-decimal USDC mint, fixed 38 USDC opening buyback quote (34.20 USDC principal, 0.342 USDC fee, 34.542 USDC debt) and 72-hour buyback window.",
   "Collector Crypt buyback quotes are signed deterministically with a local Ed25519 keypair installed at offset 72 of the cc_buyback policy account, matching Kasor's LiteSVM harness.",
 ]

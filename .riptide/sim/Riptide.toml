@@ -1,6 +1,6 @@
 [[sim.programs]]
 address = "CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF"
-program = "../../programs/kasor/tests/fixtures/programs/cc_buyback.so"
+program = "../../target/fixtures/cc_buyback.so"
 loader = "direct"
 
 [[sim.programs]]

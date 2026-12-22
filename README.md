@@ -179,7 +179,7 @@ pnpm --filter @kasor/checkout-demo test
 pnpm --filter @kasor/service test
 ```
 
-For the program, install Rust, Agave with platform tools v1.58 and Anchor 0.31. [Build](scripts/build.sh) produces the program and IDL. [Test](scripts/test.sh) rebuilds, checks the SDK’s IDL and runs the Rust, LiteSVM and SDK tests.
+For the program, install Rust, Agave with platform tools v1.58 and Anchor 0.31. [Build](scripts/build.sh) produces the program and IDL. [Test](scripts/test.sh) rebuilds, checks the SDK’s IDL and runs the Rust, LiteSVM and SDK tests. It downloads Collector Crypt’s deployed `cc_buyback` program, which is not in the current files.
 
 ```sh
 ./scripts/build.sh

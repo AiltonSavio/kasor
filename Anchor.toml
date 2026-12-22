@@ -17,4 +17,4 @@ cluster = "localnet"
 wallet = "~/.config/solana/id.json"
 
 [scripts]
-test = "cargo test -p kasor"
+test = "./scripts/fetch-cc-buyback.py && cargo test -p kasor"

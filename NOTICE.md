@@ -13,7 +13,6 @@ The Kasor name and seal (`apps/web/public/brand`, `apps/web/src/app/icon.svg`, `
 | Instrument Serif | `apps/web/public/fonts` | The Instrument Serif Project Authors. SIL Open Font License 1.1, in `apps/web/public/fonts/OFL.txt` |
 | Solana logo, token icons | `apps/web/public/solana-logo.svg`, `apps/web/public/assets` | Their respective owners. Used to name the network and the tokens |
 | Metaplex programs (Core, Token Metadata, Token Auth Rules) | `programs/kasor/tests/fixtures`, `*.so` | Metaplex Foundation, under the Metaplex NFT Open Source License in `programs/kasor/tests/fixtures/METAPLEX-LICENSE.txt`. Unmodified copies of the deployed programs, read from the chain, used only by the tests |
-| Collector Crypt `cc_buyback` program | `programs/kasor/tests/fixtures`, `cc_buyback*.so` | Collector Crypt. A copy of the deployed program, read from the chain, used only by the tests |
 | Recorded accounts and API responses | `programs/kasor/tests/fixtures`, `apps/service/test/fixtures`, `apps/web/test/fixtures`, `packages/sdk/test` | Public chain data and public responses from Collector Crypt, CoinGecko, Coinbase, Jupiter and Phoenix, recorded for tests. They belong to their sources |
 | Pokémon species names and generations | `apps/web/src/server/packSplit/pokemonSpecies.json` | Read from PokéAPI (pokeapi.co). Pokémon names are trademarks of their owners |
 | Screenshots | `apps/web/ui-baselines`, `docs/images/*.webp` | Screens of the Kasor app. Trading cards and the names and marks on them belong to their owners |

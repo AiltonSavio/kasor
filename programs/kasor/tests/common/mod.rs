@@ -60,6 +60,18 @@ fn built_program(name: &str) -> Vec<u8> {
         .unwrap_or_else(|_| panic!("run ./scripts/build.sh first: {}", path.display()))
 }
 
+/// Collector Crypt's deployed program. It is theirs, so it is downloaded and not kept in the repository.
+fn cc_buyback() -> Vec<u8> {
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/fixtures/cc_buyback.so");
+    std::fs::read(&path).unwrap_or_else(|_| {
+        panic!(
+            "run ./scripts/fetch-cc-buyback.py first: {}",
+            path.display()
+        )
+    })
+}
+
 /// The same instruction, sent through the relay so the program receives it by CPI.
 pub fn through_relay(relay: &Pubkey, ix: Instruction) -> Instruction {
     let mut accounts = vec![AccountMeta::new_readonly(ix.program_id, false)];
@@ -124,10 +136,11 @@ impl Harness {
         let mut clock = svm.get_sysvar::<Clock>();
         clock.unix_timestamp = NOW;
         svm.set_sysvar(&clock);
-        for (id, file) in [(CC_PROGRAM, "cc_buyback"), (CORE_PROGRAM, "mpl_core")] {
-            let path = fixtures_dir().join("programs").join(format!("{file}.so"));
-            svm.add_program(pk(id), &std::fs::read(path).unwrap());
-        }
+        svm.add_program(pk(CC_PROGRAM), &cc_buyback());
+        svm.add_program(
+            pk(CORE_PROGRAM),
+            &std::fs::read(fixtures_dir().join("programs/mpl_core.so")).unwrap(),
+        );
         let quote_signer = Keypair::new();
         let mut policy = read_account("policy");
         policy.data[SIGNER_OFFSET..SIGNER_OFFSET + 32]

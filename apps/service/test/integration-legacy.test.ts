@@ -97,7 +97,6 @@ async function world() {
   );
   if (!admin || !attestor || !player || !bot || !treasury) throw new Error("keys");
   const svm: LiteSVM = await newSvm(admin.address);
-  svm.addProgramFromFile(CC_PROGRAM, `${legacyFixtureDir}cc_buyback.mainnet.so`);
   svm.addProgramFromFile(TOKEN_METADATA_PROGRAM_ADDRESS, `${legacyFixtureDir}mpl_token_metadata.mainnet.so`);
   const usdc = getAddressEncoder().encode(USDC_MINT);
   const signer = getAddressEncoder().encode(await getAddressFromPublicKey(quoteKeys.publicKey));
