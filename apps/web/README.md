@@ -117,6 +117,11 @@ answers their terms. New ones also stop when the vault's Quote for a Card ever n
 `scripts/room-app-devnet.ts` plays one paid room through a running server, as two Players' browsers would, and prints every
 transaction. Its head says how to run it. The page's states are at `/dev/games/room-pay` and `/dev/games/room-play-<state>`.
 
+`scripts/check-community-journey.ts` plays the whole journey on devnet instead, on beta or a local server: two fresh demo
+wallets in two separate browsers, from the token's page to the result, one `STEP` a run. It checks each finished room
+against the chain (`scripts/journey-evidence.ts`: the Entries, both orders, the draw's proof, each Card's owner, the
+receipts on both screens and the weekly totals) and writes what it found, with screenshots, to `OUT_DIR`.
+
 ## Sharing and referrals
 
 A repaid or sold Loan's receipt has Share. It opens a sheet with a 1200×675 PNG drawn in the browser, wide for X: the market, side and leverage, the PNL in large green or red type with its return on the amount borrowed, the entry and exit prices (a bet's stake and payout), the pulled Card and the Loan, and the Card's picture. A practice result and devnet are tagged on the image. The Player picks PNL, ROI or both. X, Telegram and WhatsApp open the platform's post with the words and the link (`NEXT_PUBLIC_SITE_URL` when set at build time, else the page's own address), the image copied to paste in; More opens the phone's share sheet with the PNG where the browser can share a file; Copy image and Download save it. `/dev/screens/share` (`?loss`, `?bet`, `?none`) shows the sheet on fixture data.
