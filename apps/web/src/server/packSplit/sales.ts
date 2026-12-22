@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { within } from "@/lib/within";
 import { openGameSale } from "../checkout/gameSale";
 import type { CheckoutPurchase } from "../checkout/session";
 import type { CheckoutStore } from "../checkout/store";
@@ -26,6 +27,8 @@ export type SplitSalesDeps = {
 const PULL = /^split:([1-9A-HJ-NP-Za-km-z]{32,44}):([1-9A-HJ-NP-Za-km-z]{32,44})$/;
 /** How long a Card nobody can be found to hold is looked for, before it waits for the next start. */
 const GIVE_UP_MS = 60 * 60_000;
+/** The longest a sale waits for the Card's name. */
+const NAME_WAIT_MS = 1_500;
 
 /**
  * A Pack Split's Card is sold through the same checkout as a room's (ADR 0031): opened once the Card is with the holder
@@ -93,16 +96,22 @@ export function splitSales(deps: SplitSalesDeps) {
 }
 
 /** A Pack Split's pull as the checkout reads a Purchase, or nothing for any other id. */
-export function splitPurchase(
+export async function splitPurchase(
   outcomes: Pick<Outcomes, "byAddress"> | undefined,
   id: string,
-): CheckoutPurchase | undefined {
+  /** The Card's name and picture: a Split's outcome keeps neither. */
+  named: (card: string) => Promise<{ name: string; imageUrl: string | null } | undefined>,
+): Promise<CheckoutPurchase | undefined> {
   const [, split, card] = PULL.exec(id) ?? [];
   const row = split ? outcomes?.byAddress(split) : undefined;
   const wallet = row?.outcome && row.answers[row.outcome.answer]?.holder;
   if (!wallet || row.outcome?.card !== card) return;
   const { rarity, standard } = row.outcome;
   const scored = row.score && "scored" in row.score ? row.score.scored : undefined;
+  // Nothing is decided by it, so a record that cannot be read never stops a sale.
+  const shown = await within(NAME_WAIT_MS, named(card), "the Card's record took too long").catch(
+    () => undefined,
+  );
   return {
     wallet,
     packType: row.machine ?? null,
@@ -112,8 +121,7 @@ export function splitPurchase(
     delivered: true,
     signature: null,
     ...(standard && { cardStandard: standard }),
-    // The outcome keeps no name: the Card's own screen reads it from the Card's record.
-    card: { address: card, name: "Card", imageUrl: null },
+    card: { address: card, name: shown?.name ?? "Card", imageUrl: shown?.imageUrl ?? null },
     pulled: {
       ...(rarity && { rarity }),
       ...(scored && { insuredValue: scored.insuredValueCents / 100 }),

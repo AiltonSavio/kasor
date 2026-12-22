@@ -74,6 +74,13 @@ function setUp() {
     signed: {} as Record<string, string[]>,
   };
   const alerts: unknown[][] = [];
+  const names: Record<string, string | undefined> = { [CARD]: "2022 #TG05 Full Art/Pikachu PSA 8" };
+  /** Collector Crypt's public record of a Card. */
+  const record = async (card: string) => {
+    const name = names[card];
+    if (!name) throw new Error("the record could not be read");
+    return { name, imageUrl: null };
+  };
   const start = () =>
     splitSales({
       outcomes,
@@ -87,7 +94,7 @@ function setUp() {
     });
   const sessions = createCheckoutSessions({
     ...deps,
-    purchaseOf: async (id) => splitPurchase(outcomes, id) ?? w.purchases.get(id),
+    purchaseOf: async (id) => (await splitPurchase(outcomes, id, record)) ?? w.purchases.get(id),
     purchaseWithCard: async (card) => {
       const id = await deps.purchaseWithCard(card);
       const bought = id ? w.purchases.get(id) : undefined;
@@ -100,7 +107,7 @@ function setUp() {
     outcomes.put({ ...view, ...over }, decided);
     await start()();
   }
-  return { w, chain, alerts, outcomes, sessions, start, win, store: deps.store };
+  return { w, chain, names, alerts, outcomes, sessions, start, win, store: deps.store };
 }
 beforeEach(() => {
   world = setUp();
@@ -136,7 +143,7 @@ it("holds her Card as kept, with no price she did not pay, and lists nothing as 
     wallet: ANA,
     destination: FROG,
     pack: { code: "pokemon_50", price: undefined },
-    card: { address: CARD },
+    card: { address: CARD, name: "2022 #TG05 Full Art/Pikachu PSA 8" },
   });
   expect(ok(await world.sessions.ofWallet(ANA)).sessions).toEqual([]);
 });
@@ -298,6 +305,7 @@ it("answers for a Split's Card on the running server, from the lane's own outcom
     closeCheckout();
     delete slots[runnerKey];
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
     rmSync(dir, { recursive: true, force: true });
   });
   world.outcomes.put(view, handedOver);
@@ -311,8 +319,26 @@ it("answers for a Split's Card on the running server, from the lane's own outcom
     now: () => T0,
     alert: (...said) => expect(said).toEqual([]),
   })();
+  const asked = vi.fn(async (_url: string) =>
+    Response.json({ itemName: "2022 #TG05 Full Art/Pikachu PSA 8" }),
+  );
+  vi.stubGlobal("fetch", asked);
   const answer = await handleCheckout(new Request(`http://localhost/api/checkout/cards/${CARD}`));
   expect(await answer.json()).toMatchObject({
     origin: { token: FROG, pull: { wallet: ANA, pack: "pokemon_50", rarity: "Uncommon" } },
   });
+  const id = checkoutRecords()?.store?.newestGamePull(CARD)?.id;
+  const read = await handleCheckout(new Request(`http://localhost/api/checkout/sessions/${id}`));
+  const { session } = await read.json();
+  expect(session.card.name).toBe("2022 #TG05 Full Art/Pikachu PSA 8");
+  expect(asked.mock.calls.map(([url]) => url)).toEqual([expect.stringContaining(`publicNft/${CARD}`)]);
+});
+
+it("still names the token and sells when the Card's record cannot be read", async () => {
+  world.names[CARD] = undefined;
+  await world.win();
+  expect(await originOf()).toMatchObject({ token: FROG, pull: { rarity: "Uncommon" } });
+  world.w.sales.set(SALE_1, sale());
+  await world.sessions.reportSold(await reopen(), SALE_1, true);
+  expect(world.sessions.read(await reopen())).toMatchObject({ state: "sold", card: { name: "Card" } });
 });

@@ -16,6 +16,7 @@ import { openCommunity } from "@/server/tokenPack/community";
 import { tokenPayability } from "@/server/tokenPack/payable";
 import { packsOnSale, tokenCoinGecko } from "@/server/tokenPack/runtime";
 import { vaultApi } from "@/server/vaultApi";
+import { cardNamed } from "../cardData";
 import { cycle } from "../originWork";
 import { laneOutcomes, splitPurchase } from "../packSplit/sales";
 import { currentPacks } from "../packs";
@@ -295,7 +296,7 @@ export function checkoutRoutes(
       now: Date.now,
       newId: () => randomBytes(16).toString("hex"),
       async purchaseOf(id) {
-        if (id.startsWith("split:")) return splitPurchase(laneOutcomes(), id);
+        if (id.startsWith("split:")) return splitPurchase(laneOutcomes(), id, cardNamed);
         if (!id.startsWith("room:")) return checkoutPurchase(purchaseStore(), id);
         const records = fundedRecords();
         return records && gameSales(records, store).purchaseOf(id);
