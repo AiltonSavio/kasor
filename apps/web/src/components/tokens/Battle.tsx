@@ -13,6 +13,7 @@ import { packPath } from "@/lib/routes";
 import { tokenSeal } from "@/lib/tokenMedallion";
 import { CardImage } from "../CardImage";
 import { PackArt } from "../PackArt";
+import { TokenPicture } from "../TokenPicture";
 import { MintLogo } from "./MintHeader";
 import { RoomMore } from "./RoomMore";
 import "./battle.css";
@@ -150,13 +151,11 @@ function Slab({ card }: { card: PlayCard }) {
     </div>
   );
 }
-/** Asked for the way `LogoLight` asks for it, so the Pack's seal can still be painted from the same copy. */
 function Glow({ mint, side, identities }: { mint: string; side: "near" | "far"; identities?: Identities }) {
   const { image } = useIdentity(mint, identities) ?? {};
   return (
     <span className="battle-glow" data-side={side}>
-      {/* biome-ignore lint/performance/noImgElement: a token's picture from CoinGecko's hosts, not ours. */}
-      {image && <img key={image} src={image} alt="" crossOrigin="anonymous" />}
+      <TokenPicture image={image} />
     </span>
   );
 }
