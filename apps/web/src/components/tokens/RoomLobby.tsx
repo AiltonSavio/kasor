@@ -355,9 +355,8 @@ export function RoomPanel({
         </main>
       </div>
     );
-  // Whose logo each Pack carries. In a Mystery Pack Room neither Pack is anyone's until the pick, so both carry the
-  // token of the Player looking at them.
-  const sealOf = (i: number) => (battle && i && far ? far.mint : (near?.mint ?? mint));
+  // Whose token each Pack carries. In a Mystery Pack Room the pick may still swap the two.
+  const sealOf = (i: number) => (i && far ? far.mint : (near?.mint ?? mint));
   const stage = playing?.play.stage;
   return (
     <div className="page">

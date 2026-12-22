@@ -360,3 +360,15 @@ it("shows accessible minutes then seconds", () => {
     expect(html).toContain(`${label} left`);
   }
 });
+
+it.each([
+  ["waiting-public", ["orange", "orange"]],
+  ["play-buying", ["orange", "wif"]],
+  ["play-assigning", ["orange", "wif"]],
+])("puts each Player's own token on a Pack of a Mystery Pack Room: %s", (state, logos) => {
+  const fixture = roomFixture(state);
+  if (!fixture) throw new Error(state);
+  const html = renderToStaticMarkup(withData(<RoomPanel {...fixture} />));
+  const packs = html.split('class="room-pouch"').slice(1);
+  expect(packs.map((pack) => /token-logos(?:\/|%2F)(\w+)\.png/.exec(pack)?.[1])).toEqual(logos);
+});
