@@ -419,3 +419,19 @@ it("dates a handover by its finalized block time, and not before it is final or 
   expect(await chain.landedAt("handover")).toBeUndefined();
   expect(asked).toHaveBeenCalledWith("handover", expect.objectContaining({ commitment: "finalized" }));
 });
+
+it("reads when a Split's account was last used from its newest finalized transaction", async () => {
+  const { chain, rpc, split } = await runner();
+  let history: unknown[] = [];
+  const asked = vi.fn();
+  Object.assign(rpc, {
+    getSignaturesForAddress: (...args: unknown[]) => {
+      asked(...args);
+      return { send: async () => history };
+    },
+  });
+  expect(await chain.movedAt(split)).toBeUndefined();
+  history = [{ signature: "close", blockTime: 1_797_811_200n }];
+  expect(await chain.movedAt(split)).toBe(1_797_811_200_000);
+  expect(asked).toHaveBeenCalledWith(split, { commitment: "finalized", limit: 1 });
+});
