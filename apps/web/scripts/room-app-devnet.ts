@@ -1,8 +1,10 @@
-// Plays one funded Mystery Pack Room on devnet through a running server, as two Players' browsers do.
+// Plays one private funded room on devnet through a running server, as two Players' browsers do: a Mystery Pack Room, or a
+// Pack Battle with MODE=battle.
 //   BASE_URL=http://localhost:<port> FUNDER_KEY_FILE=<throwaway key with devnet SOL> KEYS_DIR=<private folder> \
-//     CONFIRM=send [PACK=eionepiece_25] [STOP=join] pnpm exec tsx scripts/room-app-devnet.ts
-// The two Players' keys are made in KEYS_DIR once and used again. STOP=join ends after the first Entry is paid.
-import { createHash } from "node:crypto";
+//     DEVNET_RPC_URL=<an RPC that answers getAsset> CONFIRM=send [MODE=battle] [PACK=eionepiece_25] [STOP=join] \
+//     pnpm exec tsx scripts/room-app-devnet.ts
+// The two Players' keys are made in KEYS_DIR once and used again. STOP=join ends after the first Entry is paid. Run again to
+// go on with a room that is not finished.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
@@ -12,23 +14,20 @@ import {
   type Address,
   address,
   createKeyPairSignerFromPrivateKeyBytes,
-  getAddressDecoder,
   getBase64EncodedWireTransaction,
   getTransactionDecoder,
   type Instruction,
   type KeyPairSigner,
   partiallySignTransaction,
-  signBytes,
 } from "@solana/kit";
 import { NETWORKS } from "../src/lib/config";
-import type { Play, RoomResult } from "../src/lib/games/rooms";
+import type { Play, Reserve, RoomResult } from "../src/lib/games/rooms";
 import { faucetAirdrop } from "../src/server/drip-chain";
 import { roomAccounts, roomRpc, sendRoomTransaction, tokenBalance } from "../src/server/rooms/chain";
 import { signerOf } from "../src/server/serverKey";
 
 const usdcMint = address(NETWORKS.devnet.usdcMint);
 const bonk = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
-const wif = "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm";
 const link = (kind: string, id: string) => `https://explorer.solana.com/${kind}/${id}?cluster=devnet`;
 function transferSol(from: KeyPairSigner, to: Address, lamports: number): Instruction {
   const data = Buffer.alloc(12);
@@ -85,8 +84,11 @@ async function main() {
     if (!res.ok) throw new Error(`${path} answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
     return res.json() as Promise<T>;
   };
-  const { terms, paying } = await call<RoomResult>(`/api/rooms?pack=${code}`);
-  if (!terms || !paying) throw new Error("This server takes no Entries");
+  const battle = process.env.MODE === "battle";
+  const game = `pack=${code}${battle ? "&mode=battle" : ""}`;
+  const mode = battle ? { mode: "battle" as const } : {};
+  const { terms, paying, error } = await call<RoomResult>(`/api/rooms?${game}`);
+  if (!terms || !paying) throw new Error(`This server takes no Entries: ${error}`);
   const entry = BigInt(terms.entry);
   async function money(player: Address) {
     const [wallet, usdc] = await roomAccounts(rpc, [player, await findSlotUsdcAddress(player, usdcMint)]);
@@ -103,59 +105,48 @@ async function main() {
   }
   const before = await Promise.all(players.map((p) => money(p.address)));
 
-  async function reserve(player: KeyPairSigner, mint: string) {
-    const payload = JSON.stringify({
-      action: "reserve-room",
-      kind: "public",
-      mint,
-      code,
-      hash: terms?.hash,
-      test: true,
-    });
-    const ask = { wallet: player.address, payload };
-    const { message, ...refused } = await call<RoomResult & { message?: string }>("/api/rooms", ask);
-    if (!message) throw new Error(`Not reserved: ${JSON.stringify(refused)}`);
-    if (message.split("\n")[6] !== createHash("sha256").update(payload).digest("hex"))
-      throw new Error("The request changed");
-    const signature = Buffer.from(
-      await signBytes(player.keyPair.privateKey, new TextEncoder().encode(message)),
-    ).toString("base64");
-    return call<RoomResult>("/api/rooms", { ...ask, message, signature });
-  }
-  async function pay(player: KeyPairSigner, id: string) {
-    const ask = { id, wallet: player.address };
-    const issued = await call<{ transaction?: string; error?: string }>("/api/rooms/entry", ask);
-    if (!issued.transaction) return issued.error ?? "no transaction";
-    const tx = getTransactionDecoder().decode(Buffer.from(issued.transaction, "base64"));
+  /** One press: the payment that takes a Seat, signed by its Player and sent. */
+  async function press(player: KeyPairSigner, ask: Reserve) {
+    const wallet = player.address;
+    type Started = { transaction?: string; draft?: string; id?: string; secret?: string; error?: string };
+    const started = await call<Started>("/api/rooms/entry", { wallet, start: ask });
+    if (!started.transaction)
+      return { error: started.error ?? "no transaction", id: undefined, secret: undefined };
+    const tx = getTransactionDecoder().decode(Buffer.from(started.transaction, "base64"));
     const signed = getBase64EncodedWireTransaction(await partiallySignTransaction([player.keyPair], tx));
-    const sent = await call<{ signature?: string; error?: string }>("/api/rooms/entry", { ...ask, signed });
+    const { draft, secret } = started;
+    const sent = await call<{ signature?: string; id?: string; error?: string }>("/api/rooms/entry", {
+      wallet,
+      draft,
+      signed,
+    });
     if (sent.signature) console.log("entry", link("tx", sent.signature));
-    return sent.error;
+    return { id: sent.id, error: sent.error, secret };
   }
-  const mine = async (player: KeyPairSigner) =>
-    (await call<RoomResult>(`/api/rooms?pack=${code}&wallet=${player.address}`)).room;
-  let room = await mine(players[0]);
-  if (!room) room = (await reserve(players[0], bonk)).room;
-  if (!(await mine(players[1]))) room = (await reserve(players[1], wif)).room;
-  if (!room) throw new Error("No room");
-  const { id } = room;
-  console.log("room", id, `${base}/tokens/${bonk}/games/room?pack=${code}&id=${id}`);
+  const invite = join(dir, battle ? "battle-invite" : "room-invite");
+  const ask = { code, hash: terms.hash, test: true as const, ...mode };
+  const mine = (await call<RoomResult>(`/api/rooms?${game}&wallet=${players[0].address}`)).room;
+  if (!mine) {
+    const opened = await press(players[0], { ...ask, kind: "private", mint: bonk });
+    if (!opened.id || !opened.secret) throw new Error(`Not opened: ${opened.error}`);
+    writeFileSync(invite, `${opened.id} ${opened.secret}`, { mode: 0o600 });
+  }
+  const [id, secret] = readFileSync(invite, "utf8").split(" ");
+  if (mine && mine.id !== id) throw new Error("The first Player's room was not made here");
+  console.log("room", id, `${base}/tokens/${bonk}/games/room?${game}&id=${id}`);
   let last = "";
   for (const end = Date.now() + 9 * 60_000; Date.now() < end; await pause(4_000)) {
     const read = await call<RoomResult>(`/api/rooms?id=${id}&wallet=${players[0].address}`);
     const play = read.play;
-    const now = JSON.stringify([play?.stage, play?.entries, play?.packs.map((p) => p.state)]);
+    const now = JSON.stringify([play?.stage, play?.entries, play?.packs.map((p) => p.state), play?.battle]);
     if (now !== last) console.log(new Date().toISOString().slice(11, 19), now);
     last = now;
-    const seat = read.room?.seats.findIndex((s) => s.player === players[0].address) ?? 0;
-    const [first, second] = seat === 0 ? players : [players[1], players[0]];
     let refused: string | undefined;
-    if (!play || (play.stage === "entry" && play.entries[0] === "due")) refused = await pay(first, id);
-    else if (play.stage === "joining" && play.entries[1] === "due") {
+    if (play?.stage === "joining" && play.entries[0] === "paid" && play.entries[1] === "due") {
       if (process.env.STOP === "join") return;
-      refused = await pay(second, id);
+      refused = (await press(players[1], { ...ask, kind: "invite", mint: bonk, id, secret })).error;
     }
-    if (refused) console.log("refused", refused);
+    if (refused && refused !== "WaitingForHost") throw new Error(`Not joined: ${refused}`);
     if (play?.stage !== "finished" && play?.stage !== "refunded") continue;
     await report(play, id);
     const after = await Promise.all(players.map((p) => money(p.address)));
@@ -171,17 +162,18 @@ async function main() {
     const { room } = await call<RoomResult>(`/api/rooms?id=${id}`);
     for (const pack of play.packs) {
       if (!pack.card || pack.seat === undefined) continue;
-      const owner = room?.seats[pack.seat].player;
-      const [account] = await roomAccounts(rpc, [address(pack.card.address)]);
-      const held = Buffer.from(account?.data[0] ?? "", "base64").subarray(1, 33);
+      const winner = play.battle?.winner;
+      const owner = room?.seats[winner === 0 || winner === 1 ? winner : pack.seat].player;
+      const asset = (await rpc("getAsset", { id: pack.card.address })) as { ownership?: { owner?: string } };
+      const holder = asset.ownership?.owner;
+      const { name, cents, address: card } = pack.card;
       console.log(
         "card",
-        pack.card.name,
-        pack.card.cents,
-        link("address", pack.card.address),
-        held.length === 32 && getAddressDecoder().decode(held) === owner
-          ? `held by ${owner}`
-          : "check its holder",
+        name,
+        cents,
+        link("address", card),
+        `held by ${holder}`,
+        holder === owner ? "OK" : "WRONG",
       );
     }
     console.log("result", JSON.stringify(await call(`/api/rooms?result=${id}`)));
