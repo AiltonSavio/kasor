@@ -658,12 +658,19 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
     rotateSecret(s: PublicSession, digest: string, now: number) {
       return change(s, "secret_hash = ?,updated_at = ?", [digest, now], "kind = 'public'");
     },
-    /** A purchase can only be bound once. Exclude App deposits and checkouts without a destination mint. */
+    /**
+     * A purchase can only be bound once. Exclude App deposits, checkouts without a destination mint and a room's
+     * pulls, which the Leaderboard counts.
+     */
     tokenReservations(start: number, end: number) {
       return prepare(`SELECT s.deposit_token AS mint, p.purchase_id AS purchase
         FROM session_purchases p JOIN sessions s ON p.session=s.id
         WHERE s.network=? AND s.kind='public' AND s.deposit_token IS NOT NULL
-          AND p.bound_at>=? AND p.bound_at<?`).all(network, start, end) as {
+          AND p.purchase_id NOT LIKE 'room:%' AND p.bound_at>=? AND p.bound_at<?`).all(
+        network,
+        start,
+        end,
+      ) as {
         mint: string;
         purchase: string;
       }[];
@@ -753,6 +760,41 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
         );
         return get(s.id) as PublicSession;
       });
+    },
+    /** A checkout for a Card its Player already has and keeps, with the pull that gave it: open only to a sale. */
+    openKept(
+      s: {
+        id: string;
+        wallet: string;
+        destination: string;
+        packs: string[];
+        purchaseId: string;
+        secretHash: string;
+      },
+      at: number,
+    ) {
+      tx(() => {
+        db.prepare(
+          `INSERT INTO sessions (id, network, kind, source, wallet, packs, always_sell, deposit_token, secret_hash,
+           created_at, updated_at) VALUES (?, ?, 'public', 'direct', ?, ?, 0, ?, ?, ?, ?)`,
+        ).run(s.id, network, s.wallet, JSON.stringify(s.packs), s.destination, s.secretHash, at, at);
+        // An update, because that is what writes the pull into `session_purchases`.
+        db.prepare("UPDATE sessions SET purchase_id = ?, ended = 'kept', ended_at = ? WHERE id = ?").run(
+          s.purchaseId,
+          at,
+          s.id,
+        );
+      });
+    },
+    /** The newest checkout of a room's pull of this Card: such a pull's id starts `room:` and ends with its Card. */
+    newestRoomPull(card: string): StoredSession | undefined {
+      return list(
+        `SELECT * FROM sessions WHERE network = ? AND purchase_id > 'room:' AND purchase_id < 'room;'
+         AND substr(purchase_id, -length(?)) = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+        network,
+        card,
+        card,
+      )[0];
     },
     /** Whether a transaction is already some session's sale or swap. */
     signatureUsed(signature: string): boolean {

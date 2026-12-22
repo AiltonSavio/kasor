@@ -18,6 +18,8 @@ import { packsOnSale, tokenCoinGecko } from "@/server/tokenPack/runtime";
 import { vaultApi } from "@/server/vaultApi";
 import { cycle } from "../originWork";
 import { currentPacks } from "../packs";
+import { fundedRecords } from "../rooms/runtime";
+import { gameSales } from "../rooms/sales";
 import { runningSaleAllowance } from "../saleAllowanceRuntime";
 import { type CheckoutApp, readAppsFile } from "./apps";
 import { createDemoRoutes } from "./demo";
@@ -240,6 +242,10 @@ export function checkoutRoutes(
   try {
     const store = openCheckoutStore({ file: env.CHECKOUT_DB_FILE, network: NETWORK });
     const rpc = jsonRpc(env.PURCHASE_RPC_URL ?? serverRpcUrl());
+    const games = () => {
+      const records = fundedRecords();
+      return records && gameSales(records, store);
+    };
     const usdcMint = NETWORKS[NETWORK].usdcMint;
     const keys = coinGeckoKeys(env);
     let coingecko: CoinGecko | undefined;
@@ -289,8 +295,13 @@ export function checkoutRoutes(
       store,
       now: Date.now,
       newId: () => randomBytes(16).toString("hex"),
-      purchaseOf: async (id) => checkoutPurchase(purchaseStore(), id),
-      purchaseWithCard: async (card) => purchaseStore()?.latestWithCard(card),
+      purchaseOf: async (id) => (await games()?.purchaseOf(id)) ?? checkoutPurchase(purchaseStore(), id),
+      async purchaseWithCard(card) {
+        const id = purchaseStore()?.latestWithCard(card);
+        const bought = id ? purchaseStore()?.get(id) : undefined;
+        const pull = bought && { id: bought.id, at: bought.deliveredAt ?? bought.createdAt };
+        return games()?.newest(card, pull) ?? id;
+      },
       readSale: async (signature) =>
         saleFromTransaction(await rpc("getTransaction", [signature, READ_TX]), usdcMint),
       readSwap: async (signature, of) =>

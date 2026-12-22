@@ -19,6 +19,7 @@ import { NETWORK, serverRpcUrl, USDC_MINT } from "@/lib/config";
 import type { RoomResult } from "@/lib/games/rooms";
 import { boardStore } from "../board";
 import { settleAttempt } from "../checkout/issuedTransaction";
+import { checkoutRecords } from "../checkout/runtime";
 import { cycle } from "../originWork";
 import { catalogueToSellFrom } from "../packCatalogue";
 import { vaultValue } from "../packSplit/vaultValue";
@@ -40,6 +41,7 @@ import { FUNDED_ROOMS_OPEN } from "./gate";
 import { createPlay } from "./play";
 import type { FundedRooms } from "./records";
 import { fundedRecords, roomMatching } from "./runtime";
+import { gameSales } from "./sales";
 import { roomVault } from "./vault";
 
 const TICK_MS = 2_500;
@@ -155,6 +157,10 @@ function createLane(server: KeyPairSigner, records: FundedRooms) {
       const board = boardStore();
       if (!board) throw new Error("No Leaderboard record on this server");
       board.record(game);
+    },
+    async handedOver(card) {
+      const store = checkoutRecords()?.store;
+      if (store) await gameSales(records, store).open(card);
     },
     release: (id) => matches().release(id),
     vacate: (id, player) => matches().vacate(id, player),
@@ -286,6 +292,7 @@ export async function startFundedRooms(env: NodeJS.ProcessEnv = process.env) {
     slot[key] = lane;
     // A room still busy with its last step is skipped, so one slow room never holds the others up.
     setInterval(() => cycle(lane.play.tick), TICK_MS).unref();
+    cycle(lane.play.pastSales);
     console.log(
       JSON.stringify({ level: "info", msg: "funded-rooms-on", network: NETWORK, everyMs: TICK_MS }),
     );

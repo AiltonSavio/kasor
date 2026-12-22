@@ -7,6 +7,7 @@ import { within } from "@/lib/within";
 import { battleOwner, battleWinner, centsOf } from "./battle";
 import type { FundedRooms, Game } from "./records";
 import { createRoomRunner, type RoomRunnerDeps, type Snapshot } from "./runner";
+import type { HandedOver } from "./sales";
 
 type Chain = RoomRunnerDeps["chain"];
 type Machine = Pick<RoomRunnerDeps, "chain" | "vault">;
@@ -33,6 +34,8 @@ export type PlayDeps = {
   outcome(signature: string, lastValid: number): Promise<"landed" | "dead" | "unknown">;
   send(wire: string): Promise<void>;
   record(game: GameEvidence): void;
+  /** Opens the checkout a delivered Card is sold through, once. */
+  handedOver(card: HandedOver): Promise<void>;
   /** Frees the Seats of a room that ended with no game. */
   release(id: string): void;
   /** Frees the Seat of a second Player whose payment never landed. */
@@ -81,6 +84,10 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean; battles?: 
   const busy = new Set<string>();
   const said = new Set<string>();
   const askAgainAt = new Map<string, number>();
+  /** The Slots whose Card has its checkout. */
+  const opened = new Set<string>();
+  /** When a delivered Card's checkout could first not be opened. */
+  const missed = new Map<string, number>();
   function alert(event: string, detail: Record<string, unknown>) {
     const text = `${event} ${JSON.stringify(detail)}`;
     if (said.has(text)) return;
@@ -245,6 +252,49 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean; battles?: 
     if (times.length) return Math.max(...times);
     return own.length ? undefined : deps.moved(game.room, index);
   }
+  /** Opens each delivered Card's checkout, once. False while one is still to be opened. */
+  async function sales(game: Game, { room, allocation }: Snapshot) {
+    if (!room) return true;
+    const { chain } = await machineOf(game);
+    const winner = battleWinner(room, BigInt(Math.floor(deps.now() / 1000)));
+    const battle = game.terms.mode === "battle";
+    for (const slot of indices) {
+      const { state, card } = room.slots[slot];
+      const key = `${game.id}:${slot}`;
+      if (state !== "Delivered" || opened.has(key)) continue;
+      if (battle && winner === undefined) continue;
+      const since = missed.get(key) ?? deps.now();
+      missed.set(key, since);
+      if (deps.now() - since > VALUE_GIVE_UP_MS) {
+        opened.add(key); // the next start tries again
+        alert("room-card-without-checkout", { room: game.id, slot, card });
+        continue;
+      }
+      const seat = winner === undefined ? packOfSeat(allocation?.bit ?? 0, slot) : battleOwner(winner, slot);
+      try {
+        // A Player may have had a held Card sent to another wallet, or sold it already: only a holder can sell it.
+        const [at, held] = await Promise.all([settledAt(game, slot, seat), chain.location(card)]);
+        if (at === undefined || !held) continue;
+        if (held.owner === game.seats[seat].player) await deps.handedOver({ game, slot, seat, card, at });
+        opened.add(key);
+      } catch (error) {
+        alert("room-card-checkout", { room: game.id, slot, reason: String(error) });
+      }
+    }
+    return indices.every(
+      (slot) => room.slots[slot].state !== "Delivered" || opened.has(`${game.id}:${slot}`),
+    );
+  }
+  /** Opens the checkouts of Cards delivered before this server could. */
+  async function pastSales() {
+    for (const game of records.finished()) {
+      try {
+        await sales(game, await read(game));
+      } catch (error) {
+        alert("room-card-checkout", { room: game.id, reason: String(error) });
+      }
+    }
+  }
   /** A Battle's two pulls, each for the Seat that opened it, with the values the program holds. */
   async function battlePulls(game: Game, room: NonNullable<Snapshot["room"]>) {
     const winner = battleWinner(room, BigInt(Math.floor(deps.now() / 1000)));
@@ -377,6 +427,7 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean; battles?: 
         alert("room-step", { room: game.id, state: snapshot.room?.state, reason: String(failure) });
     }
     await settleReceipts(game);
+    const sold = await sales(game, snapshot);
     if (!settled(snapshot)) return;
     if (snapshot.room?.state === "Closed") deps.release(game.id);
     else {
@@ -384,8 +435,11 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean; battles?: 
       if (!scored) return;
       records.finish(game.id);
       const refund = await awaitsRefund(game, snapshot);
-      if (scored === "value" || refund) {
-        askAgainAt.set(game.id, deps.now() + (scored === "value" ? VALUE_AGAIN_MS : REFUND_AGAIN_MS));
+      if (scored === "value" || refund || !sold) {
+        askAgainAt.set(
+          game.id,
+          deps.now() + (scored === "value" || !sold ? VALUE_AGAIN_MS : REFUND_AGAIN_MS),
+        );
         return;
       }
     }
@@ -421,7 +475,7 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean; battles?: 
       clock,
     });
   }
-  return { tick, view, runner, read };
+  return { tick, view, runner, read, pastSales };
 }
 export type RoomPlay = ReturnType<typeof createPlay>;
 

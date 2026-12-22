@@ -1,0 +1,31 @@
+---
+status: accepted
+---
+
+# A game's Card is sold through a checkout opened when it is delivered
+
+A Card remembers its token, and sells for it, through the token checkout its Pack was bought in (ADR 0016). A Mystery Pack Room or a Pack Battle buys its Packs itself, so its Cards had no checkout: they carried Kasor's ribbon and sold for USDC alone. The room server now opens a checkout for each Card it delivers, and there is still one way to sell a Card.
+
+## Walk-through
+
+1. Ana plays a Mystery Pack Room for Bonk. Her browser makes a secret when she pays her Entry, and sends its hash beside the signed payment.
+2. The room gives her a Card worth $74. Once the network shows it delivered and in her wallet, the server writes a checkout for Bonk and her wallet, already kept.
+3. The Card's page, its ribbon and Your Cards read that checkout and name Bonk. Ana is offered Sell for Bonk and Sell for USDC. Ben sees the same Card with the same ribbon, and no sale.
+4. On another device Ana signs a message once to sell, as for any checkout opened elsewhere.
+
+In a Pack Battle both Cards are delivered to the winner, so both take the winner's token.
+
+## Rules
+
+- **The checkout opens kept.** A kept token checkout can still be sold, is not listed as unfinished and offers no Keep.
+- **It holds the pull as `room:<room>:<Slot>:<Seat>:<Card>`** where another checkout holds a Purchase. The Pack and its price are read from the room's record. The Card is the one the program delivered; the Vault's answer, which can be lost, only names it.
+- **Only a Card still in the Seat's own wallet gets one.** A Player may have a held Card sent to another wallet, which this checkout could not sell for.
+- **The newest pull decides a Card's token,** by when it was delivered, whether a room or a Pack bought alone gave it.
+- **It adds to no count.** It pays no fee, and is left out of the tokens' Pack counts: the Leaderboard counts the game.
+- **A Seat played for SOL or USDC opens none.** A checkout does not sell into SOL, and USDC needs no swap.
+
+## Costs
+
+- The checkout file and the room's record must be on the same server, as they are.
+- A release from before this one reads these checkouts as unreadable. Their Cards then sell for USDC, as they did.
+- A Card won in a Pack Split has no checkout yet and still sells for USDC alone.
