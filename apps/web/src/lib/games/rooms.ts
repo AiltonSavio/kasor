@@ -78,6 +78,8 @@ export type EntryError =
   | "EntryTooLate"
   | "SeatChanged"
   | "EntriesClosed"
+  | "NotEnoughUsdc"
+  | "WouldFail"
   | "PoolCannotBackRoom";
 export type PlayCard = {
   address: string;

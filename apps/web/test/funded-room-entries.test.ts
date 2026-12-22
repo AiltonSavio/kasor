@@ -52,6 +52,8 @@ async function world() {
     backing: 750_000_000n as bigint | undefined,
     lose: false,
     signable: true,
+    usdc: 100_000_000n,
+    lands: true,
   };
   const now = () => state.clock;
   const records = openFundedRooms({ file: join(dir, "funded.sqlite"), network: "devnet", now });
@@ -81,6 +83,8 @@ async function world() {
     offer: matching.offer,
     take: matching.take,
     vacate: matching.vacate,
+    holds: async () => state.usdc,
+    lands: async () => state.lands,
     backing: async () => state.backing,
     view: async (game) => chain.get(game.room),
     async reserve({ roomId }) {
@@ -655,4 +659,33 @@ it("sends nothing when the Seat went to someone else while the Vault was asked",
   expect(await ana.press()).toEqual({ error: "SeatChanged" });
   expect(w.sent).toEqual([]);
   expect(w.records.started(ana.id)).toBe(false);
+});
+it("keeps nothing for a wallet without the USDC, or a payment the network would refuse", async () => {
+  const w = await open();
+  w.state.usdc = 37_499_999n;
+  expect(await w.entries.start(w.ana.address, w.ask(bonk, { kind: "public" }))).toEqual({
+    error: "NotEnoughUsdc",
+  });
+  w.state.usdc = 37_500_000n;
+  const ana = await w.start(w.ana, bonk, { kind: "public" });
+  w.state.lands = false;
+  expect(await ana.press()).toEqual({ error: "WouldFail" });
+  expect(w.matching.read(ana.id)).toEqual({ error: "RoomMissing" });
+  expect(w.fresh.size).toBe(0);
+  expect(w.sent).toEqual([]);
+});
+it("sends a second Player to wait a moment when a public room is being paid for", async () => {
+  const w = await open();
+  const [ben, cat] = [
+    await w.start(w.ben, wif, { kind: "public" }),
+    await w.start(w.cat, bonk, { kind: "public" }),
+  ];
+  const { reserve } = w.deps;
+  w.deps.reserve = async (offer) => {
+    w.deps.reserve = reserve;
+    expect(await cat.press()).toMatchObject({ error: "HostPaying" });
+    return reserve(offer);
+  };
+  expect(await ben.press()).toHaveProperty("signature");
+  expect(w.sent).toHaveLength(1);
 });

@@ -38,6 +38,8 @@ async function world() {
   closing.push(board.close);
   const game = await records.begin(id, { terms, seats: [offer.first, second] });
   const released: string[] = [];
+  /** Second Players the matching has seated. */
+  const guests = new Set<string>();
   const alerts: string[] = [];
   const resent: string[] = [];
   const signed = [undefined, undefined] as (number | undefined)[];
@@ -93,7 +95,11 @@ async function world() {
     },
     record: (g) => board.record(g),
     release: (room) => released.push(room),
-    vacate: (_, player) => released.push(player),
+    vacate: (_, player) => {
+      released.push(player);
+      guests.delete(player);
+    },
+    guest: () => [...guests][0],
     alert: (event) => alerts.push(event),
   };
   const make = () => createPlay(deps, { open: true });
@@ -120,6 +126,7 @@ async function world() {
     board,
     game,
     released,
+    guests,
     alerts,
     resent,
     signed,
@@ -566,4 +573,19 @@ it("frees the room when its first payment never lands", async () => {
   await w.ticks(1);
   expect(w.released).toEqual([id]);
   expect(w.records.bound(id)).toBe(false);
+});
+it("frees a second Seat whose payment was never saved, and leaves one that was alone", async () => {
+  const w = await world();
+  await w.enter(false);
+  w.guests.add(second.player);
+  await w.ticks(1);
+  expect(w.released).toEqual([second.player]);
+  expect(w.records.game(id)?.seats).toEqual([offer.first]);
+  w.guests.add(second.player);
+  w.records.seat(id, second);
+  w.records.issue(w.game.room, 1, "join", "issued", 10);
+  w.records.sign(w.game.room, 1, "join", { signature: "entry-1", wire: "wire-1" });
+  await w.ticks(1);
+  expect(w.released).toEqual([second.player]);
+  expect(w.records.game(id)?.seats).toHaveLength(2);
 });

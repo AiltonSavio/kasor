@@ -1,4 +1,4 @@
-import { fetchConfig, findConfigPda, type SlotIndex } from "@kasor/sdk";
+import { fetchConfig, findConfigPda, type SlotIndex, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import {
   type Address,
   address,
@@ -8,6 +8,7 @@ import {
   type KeyPairSigner,
   partiallySignTransaction,
 } from "@solana/kit";
+import { findAssociatedTokenPda } from "@solana-program/token";
 import { rpc as chainRpc } from "@/lib/chain";
 import { NETWORK, serverRpcUrl, USDC_MINT } from "@/lib/config";
 import type { RoomResult } from "@/lib/games/rooms";
@@ -143,6 +144,7 @@ function createLane(server: KeyPairSigner, records: FundedRooms) {
     },
     release: (id) => matches().release(id),
     vacate: (id, player) => matches().vacate(id, player),
+    guest: (id, host) => matches().guest(id, host),
     alert,
   });
   async function slotsOf(room: Address) {
@@ -198,6 +200,22 @@ function createLane(server: KeyPairSigner, records: FundedRooms) {
       const { poolUsdc } = await roomAddresses(new Uint8Array(32), USDC_MINT);
       const [account] = await roomAccounts(rpc, [poolUsdc]);
       return tokenBalance(account, USDC_MINT);
+    },
+    async holds(player) {
+      const [token] = await findAssociatedTokenPda({
+        owner: player,
+        mint: USDC_MINT,
+        tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      });
+      const [account] = await roomAccounts(rpc, [token]);
+      return account ? tokenBalance(account, USDC_MINT) : 0n;
+    },
+    async lands(bytes) {
+      const answer = (await rpc("simulateTransaction", [
+        Buffer.from(bytes).toString("base64"),
+        { encoding: "base64", commitment: "confirmed", sigVerify: false },
+      ])) as { value: { err: unknown } };
+      return answer.value.err === null;
     },
     view: async (game) => (await play.read(game)).room,
     async reserve(offer) {

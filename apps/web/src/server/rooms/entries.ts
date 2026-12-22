@@ -33,6 +33,10 @@ export type EntryDeps = {
   offer(input: Asked): Promise<(Taking & { terms: Terms }) | { error: RoomError; terms?: Terms }>;
   /** Takes the Seat a signed payment is for. */
   take(input: Asked, taking: Taking): Promise<RoomResult>;
+  /** The USDC a wallet has. */
+  holds(player: Address): Promise<bigint>;
+  /** Whether the network would take this payment now. */
+  lands(transaction: Uint8Array): Promise<boolean>;
   /** Frees the Seat of a payment that was not sent. */
   vacate(id: string, player: string): void;
   /** What the Mystery pool can still lend, or nothing while this server takes no Entry at these prices. */
@@ -211,6 +215,7 @@ export function createEntries(deps: EntryDeps) {
       : await records.draft(id, { terms, seats: [seat] });
     const no = (paid && (await shut(paid))) ?? (await unbacked(game));
     if (no) return no;
+    if ((await deps.holds(wallet)) < BigInt(terms.entry)) return refused("NotEnoughUsdc");
     const { transaction, lastValid } = await deps.build(game, kind, kind === "open" ? 0 : 1);
     const issued = base64(transaction);
     return {
@@ -244,6 +249,8 @@ export function createEntries(deps: EntryDeps) {
       const before = kind === "join" ? records.game(id) : undefined;
       const no = before && (await shut(before));
       if (no) return no;
+      // A payment that cannot land would hold the Seat, and ask the Vault for Packs, for nothing.
+      if (!(await deps.lands(read.bytes))) return refused("WouldFail");
       const taken = await deps.take(input, draft);
       if (!taken.room) return { error: taken.error ?? "RoomChanged", terms: taken.terms };
       let final: { signature: string; wire: string };

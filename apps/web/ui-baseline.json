@@ -560,17 +560,17 @@
     {
       "name": "games-room-play-opening",
       "path": "/dev/games/room-play-opening?pack=eionepiece_25",
-      "waitFor": ".room-panel"
+      "waitFor": ".face-off"
     },
     {
       "name": "games-room-play-finished",
       "path": "/dev/games/room-play-finished?pack=eionepiece_25",
-      "waitFor": ".room-panel"
+      "waitFor": ".face-off"
     },
     {
       "name": "games-room-play-paid-back",
       "path": "/dev/games/room-play-paid-back?pack=eionepiece_25",
-      "waitFor": ".room-panel"
+      "waitFor": ".face-off"
     },
     {
       "name": "games-room-play-refunded",

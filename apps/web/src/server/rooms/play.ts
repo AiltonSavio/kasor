@@ -36,6 +36,8 @@ export type PlayDeps = {
   release(id: string): void;
   /** Frees the Seat of a second Player whose payment never landed. */
   vacate(id: string, player: string): void;
+  /** Whoever has a Seat in the room beside its first Player. */
+  guest(id: string, host: string): string | undefined;
   alert(event: string, detail: Record<string, unknown>): void;
 };
 const indices = [0, 1] as const;
@@ -213,6 +215,17 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean } = {}) {
       }
     }
   }
+  /** Frees a second Seat no payment came for: its server stopped before the payment was saved. */
+  async function lone({ id, room, seats }: Game) {
+    if (!deps.guest(id, seats[0].player)) return;
+    // A payment being taken right now holds the room, so this waits for it.
+    await records.store.exclusive(room, async () => {
+      const guest = deps.guest(id, seats[0].player);
+      if (!guest || records.entry(room, 1, "join")?.signature) return;
+      records.seat(id);
+      deps.vacate(id, guest);
+    });
+  }
   /** When the Card left the room's hands, or its price reached the Player. */
   async function settledAt(game: Game, index: SlotIndex, seat: SlotIndex) {
     const names = [`deliver${index}`, `send${index}`, `owed${seat}`];
@@ -305,6 +318,7 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean } = {}) {
     let snapshot = await read(game, chain);
     if (!snapshot.room || snapshot.room.state === "Open" || snapshot.room.state === "Closed")
       await entries(game, chain, snapshot);
+    if (snapshot.room?.state === "Open") await lone(game);
     // A finished room is still stepped while a Pack's refund, or a Card nobody is owed, may yet arrive.
     if (snapshot.room && (!settled(snapshot) || (await awaitsRefund(game, snapshot)))) {
       let failure: unknown;

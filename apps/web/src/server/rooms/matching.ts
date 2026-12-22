@@ -278,7 +278,9 @@ export function openMatching({
       WHERE facts.previous=? AND rooms.queue=? AND rooms.state IN ('waiting','reserved') AND rooms.cutoff>?
       ORDER BY rooms.created,rooms.rowid`)
       .all(previous, hash, at)
-      .find((r) => !finish(String(r.id)));
+      .filter((r) => !finish(String(r.id)))
+      // One that was paid for comes before one whose payment never arrived.
+      .sort((a, b) => Number(funded(String(b.id))) - Number(funded(String(a.id))))[0];
   /** What a Player of a finished room is offered: the rematch already waiting for them, or today's terms. */
   async function again(asked: string, wallet?: string): Promise<RoomResult> {
     const first = snapshot(() => returning(asked, wallet));
@@ -427,11 +429,12 @@ export function openMatching({
     // Another payment of this wallet took that Seat and is not saved yet.
     if (own && at - Number(row(own)?.created) < PAYING_MS) return { error: "Paying" as const };
     if (kind === "public") {
-      const room = prepare(
+      const waiting = prepare(
         "SELECT * FROM rooms WHERE queue=? AND invite IS NULL AND state='waiting' ORDER BY created,rowid",
-      )
-        .all(hash)
-        .find((r) => joinable(r, at));
+      ).all(hash);
+      const room = waiting.find((r) => joinable(r, at));
+      if (!room && waiting.some((r) => at - Number(r.created) < PAYING_MS && !funded(String(r.id))))
+        return { error: "HostPaying" as const };
       return { terms, own, room, previous: null };
     }
     if (kind === "private") return { terms, own, previous: null };
@@ -439,7 +442,7 @@ export function openMatching({
       input.kind === "invite" ? invited(input, terms) : input.kind === "again" && rematch(input, at);
     if (!link) return { error: "RoomChanged" as const };
     if ("error" in link) return link;
-    const previous = "previous" in link ? link.previous : null;
+    const previous = "previous" in link ? (link.previous as string) : null;
     const { room } = link;
     if (!room) return { terms, own, previous };
     if (room.state === "reserved") return { error: "RoomFull" as const };
@@ -518,6 +521,11 @@ export function openMatching({
     );
     if (remaining && cutoff <= at && !funded(id)) expire(id);
   }
+  /** Whoever else has a Seat in a room its first Player is paid into. */
+  const guest = (id: string, host: string) =>
+    prepare("SELECT player FROM seats WHERE room=? AND player<>?").get(id, host)?.player as
+      | string
+      | undefined;
   /** Frees the Seat of a payment that never landed. */
   function vacate(id: string, wallet: string) {
     run((at) => {
@@ -670,6 +678,7 @@ export function openMatching({
     offer,
     take,
     vacate,
+    guest,
     leave,
     hold,
     release,

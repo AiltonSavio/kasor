@@ -11,9 +11,9 @@ const limit = createLimiter({ windowMs: 60000, max: 30 });
 
 /**
  * A Player's Entry, in two steps. `{ wallet, start }` answers the one payment that takes a Seat, and
- * `{ wallet, draft, signed }` takes the Seat and sends it. `{ id, wallet }`, then the same with `signed`, is for a
- * Seat already held: taking an Entry back, or paying where both Seats were taken first. The Player's own signature is
- * the proof of who is asking, so nothing else is signed.
+ * `{ wallet, draft, signed }` takes the Seat and sends it. `{ id, wallet, leave }`, then the same with `signed`, takes
+ * an Entry back while nobody has joined. The Player's own signature is the proof of who is asking, so nothing else is
+ * signed.
  */
 export async function POST(request: Request) {
   if (NETWORK !== "devnet") return new Response(null, { status: 404 });
@@ -37,7 +37,9 @@ export async function POST(request: Request) {
   if (typeof id !== "string" || !idPattern.test(id)) return bad();
   return json(
     signed === undefined
-      ? await lane.entries.issue(id, wallet, leave === true)
+      ? leave === true
+        ? await lane.entries.issue(id, wallet, true)
+        : { error: "NotReserved" }
       : await lane.entries.submit(id, wallet, signed),
   );
 }

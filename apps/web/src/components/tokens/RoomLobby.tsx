@@ -70,7 +70,9 @@ const payNotices: Notices & Record<EntryError, string> = {
   EntrySent: "Your payment is already on its way.",
   EntryChanged: "The payment changed before it arrived. Nothing was charged. Try again.",
   EntryTooLate: "That took too long. Nothing was charged. Try again.",
-  SeatChanged: "The other Player left. Nothing was charged.",
+  SeatChanged: "That seat is no longer free. Nothing was charged. Try again.",
+  NotEnoughUsdc: "Your wallet does not have enough test USDC for this Entry. Nothing was charged.",
+  WouldFail: "The network would refuse this payment. Nothing was charged. Try again.",
   EntriesClosed: "Paying is closed right now. Nothing was charged.",
   PoolCannotBackRoom:
     "Kasor cannot back a room at these prices right now. Nothing was charged. Try again later.",
