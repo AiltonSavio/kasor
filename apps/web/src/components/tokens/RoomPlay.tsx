@@ -1,4 +1,5 @@
 "use client";
+import { type ReactNode, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { NETWORK } from "@/lib/config";
 import { explorerAddressUrl } from "@/lib/explorer";
@@ -7,6 +8,7 @@ import type { Play, Room } from "@/lib/games/rooms";
 import { formatCents, formatShareDollars } from "@/lib/money";
 import { cardPath, packPath, resultPath } from "@/lib/routes";
 import { Button } from "../Button";
+import { Dialog } from "../Dialog";
 import { ExplorerIconLink, ExplorerLink } from "../ExplorerLink";
 import { SplitIcon } from "../SplitIcon";
 import { BattleRules } from "./Battle";
@@ -48,30 +50,45 @@ function receiptName(what: string, room: Room) {
 }
 const minutes = (ms: number) => `${Math.max(1, Math.ceil(ms / 60_000))} min`;
 
-/** Each Pack's own odds, and what comes back when a room fails, folded under the button. */
+/** A quiet button that opens what the room keeps out of the way. */
+function RoomMore({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="quiet" className="room-more" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        {title}
+      </Button>
+      <Dialog open={open} title={title} onClose={() => setOpen(false)}>
+        {children}
+      </Dialog>
+    </>
+  );
+}
+/** Each Pack's own odds, and what comes back when a room fails. */
 export function RoomRefunds({ packs }: { packs: Room["terms"]["packs"] }) {
   return (
-    <details className="room-receipts room-refunds">
-      <summary>Odds and refunds</summary>
-      <ul>
-        {packs.map(({ code, name, price }) => (
-          <li key={code}>
-            <span>50%: the {dollars(price)} Pack</span>
-            <a href={packPath(code)}>
-              See its odds<span className="visually-hidden">: {name}</span>
-            </a>
+    <RoomMore title="Odds and refunds">
+      <div className="room-receipts room-refunds">
+        <ul>
+          {packs.map(({ code, name, price }) => (
+            <li key={code}>
+              <span>50%: the {dollars(price)} Pack</span>
+              <a href={packPath(code)}>
+                See its odds<span className="visually-hidden">: {name}</span>
+              </a>
+            </li>
+          ))}
+          <li>
+            <span>The room can’t start</span>
+            <strong>Your Entry back</strong>
           </li>
-        ))}
-        <li>
-          <span>The room can’t start</span>
-          <strong>Your Entry back</strong>
-        </li>
-        <li>
-          <span>Your Card can’t be delivered</span>
-          <strong>Your Pack’s price back</strong>
-        </li>
-      </ul>
-    </details>
+          <li>
+            <span>Your Card can’t be delivered</span>
+            <strong>Your Pack’s price back</strong>
+          </li>
+        </ul>
+      </div>
+    </RoomMore>
   );
 }
 function words({ room, play, seat, now }: Props): { title: string; text?: string } {
@@ -205,36 +222,46 @@ export function Receipts({ room, play }: { room: Room; play: Play }) {
     return name ? [{ name, signature }] : [];
   });
   if (!receipts.length && !play.proof) return null;
+  const title = "Receipts and proof";
+  const list = (
+    <ul>
+      {receipts.map(({ name, signature }) => (
+        <li key={signature}>
+          <span>{name}</span>
+          <ExplorerLink signature={signature} network={NETWORK} what={name} />
+        </li>
+      ))}
+      {play.packs.map(
+        ({ order }, i) =>
+          order && (
+            <li key={order}>
+              <span>{dollars(room.terms.packs[i].price)} Pack order</span>
+              <code>{order}</code>
+            </li>
+          ),
+      )}
+      {play.proof && (
+        <li>
+          <span>Proof of who got which Pack</span>
+          <ExplorerIconLink
+            href={explorerAddressUrl(play.proof, NETWORK)}
+            name="View the proof on the explorer"
+            title={play.proof}
+          />
+        </li>
+      )}
+    </ul>
+  );
+  if (room.terms.mode === "battle")
+    return (
+      <details className="room-receipts">
+        <summary>{title}</summary>
+        {list}
+      </details>
+    );
   return (
-    <details className="room-receipts">
-      <summary>Receipts and proof</summary>
-      <ul>
-        {receipts.map(({ name, signature }) => (
-          <li key={signature}>
-            <span>{name}</span>
-            <ExplorerLink signature={signature} network={NETWORK} what={name} />
-          </li>
-        ))}
-        {play.packs.map(
-          ({ order }, i) =>
-            order && (
-              <li key={order}>
-                <span>{dollars(room.terms.packs[i].price)} Pack order</span>
-                <code>{order}</code>
-              </li>
-            ),
-        )}
-        {play.proof && (
-          <li>
-            <span>Proof of who got which Pack</span>
-            <ExplorerIconLink
-              href={explorerAddressUrl(play.proof, NETWORK)}
-              name="View the proof on the explorer"
-              title={play.proof}
-            />
-          </li>
-        )}
-      </ul>
-    </details>
+    <RoomMore title={title}>
+      <div className="room-receipts">{list}</div>
+    </RoomMore>
   );
 }

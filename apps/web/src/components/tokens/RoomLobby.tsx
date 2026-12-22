@@ -20,6 +20,7 @@ import { Button } from "../Button";
 import { Dialog } from "../Dialog";
 import { ExplorerIconLink } from "../ExplorerLink";
 import { InPlace } from "../InPlace";
+import { LitLight } from "../LitLight";
 import { SiteHeader } from "../SiteHeader";
 import { SplitIcon } from "../SplitIcon";
 import { ToastOf, useToast } from "../Toasts";
@@ -38,6 +39,7 @@ import { loadRoomPacks, RoomOpening } from "./RoomOpening";
 import { type PlayAction, Receipts, RoomPlay, RoomRefunds } from "./RoomPlay";
 import "./games.css";
 import "./room.css";
+import "./roomLit.css";
 
 const statuses = {
   changed: "Terms changed",
@@ -146,22 +148,29 @@ function Seat({
   );
 }
 
-function OpenSeat() {
+function OpenSeat({ named }: { named?: boolean }) {
   return (
-    <span className="room-disc room-open">
-      <svg
-        width="50%"
-        viewBox="0 0 32 32"
-        role="img"
-        aria-label="Open seat"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        fill="none"
-      >
-        <circle cx="16" cy="10" r="5" />
-        <path d="M6 27v-2a10 8 0 0 1 20 0v2" strokeLinecap="round" />
-      </svg>
-    </span>
+    <>
+      <span className="room-disc room-open">
+        <svg
+          width="50%"
+          viewBox="0 0 32 32"
+          role="img"
+          aria-label="Open seat"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          fill="none"
+        >
+          <circle cx="16" cy="10" r="5" />
+          <path d="M6 27v-2a10 8 0 0 1 20 0v2" strokeLinecap="round" />
+        </svg>
+      </span>
+      {named && (
+        <span className="room-caption" aria-hidden="true">
+          Open seat
+        </span>
+      )}
+    </>
   );
 }
 
@@ -182,6 +191,8 @@ function Countdown({ cutoff, fixedNow }: { cutoff: number; fixedNow?: number }) 
   );
 }
 
+/** The colour of a Pack's foil, for the light it gives. */
+const foil = (pack: { price: string }) => hexToRgb(accentFor(Number(pack.price) / 1_000_000)).join(" ");
 const dollars = (amount: string) => formatShareDollars(BigInt(amount)).replace(/\.00$/, "");
 /** Each Player beside the Pack the pick gave them, this Player first. Nothing until both Packs have an owner. */
 function roomSides(room: Room, play: Play, own: 0 | 1) {
@@ -267,7 +278,11 @@ export function RoomPanel({
   const before = again && again.entry !== terms.entry ? again.entry : undefined;
   const packs = terms.packs.map((pack) => ({ ...pack, amount: dollars(pack.price) }));
   const selected = Number((packs.find((pack) => pack.code === code) ?? packs[0]).price) / 1_000_000;
-  const accent = { "--split-accent": hexToRgb(accentFor(selected)).join(" ") } as React.CSSProperties;
+  const accent = {
+    "--split-accent": hexToRgb(accentFor(selected)).join(" "),
+    "--pair-low": foil(terms.packs[0]),
+    "--pair-high": foil(terms.packs[1]),
+  } as React.CSSProperties;
   const seatProps = { wallet, identities, inspect };
   const paying = !!result.paying;
   const left = (play?.cutoff ?? room?.cutoff ?? 0) - (fixedNow ?? Date.now());
@@ -305,7 +320,16 @@ export function RoomPanel({
     return (
       <div className="page">
         <SiteHeader />
-        <main className="games battle room-reveal" aria-label={gameName.room}>
+        <main
+          className="games battle room-reveal"
+          aria-label={gameName.room}
+          style={
+            {
+              "--near-light": foil(revealed.packs[0]),
+              "--far-light": foil(revealed.packs[1]),
+            } as React.CSSProperties
+          }
+        >
           <RoomOpening {...revealed} identities={identities} still={shown}>
             <RoomPlay {...playing} now={fixedNow ?? Date.now()} pending={pending} onAction={onAction} />
           </RoomOpening>
@@ -321,17 +345,18 @@ export function RoomPanel({
       <SiteHeader />
       <main className="games room-lobby" aria-label={gameName[terms.mode]} style={accent}>
         <section
-          className="room-panel"
+          className={battle ? "room-panel" : "room-panel room-lit"}
           data-game={terms.mode}
           data-opening={stage === "opening" || undefined}
           data-mixing={(!battle && (stage === "paying" || stage === "assigning")) || undefined}
           data-layout={playing ? "playing" : ended ? "ended" : preview ? "preview" : state}
         >
+          {!battle && <LitLight />}
           {(preview || battle) && <h1>{gameName[terms.mode]}</h1>}
           <div className="room-table">
             <div className="room-felt" aria-hidden="true" />
             <div className="room-far">
-              {far ? <Seat {...seatProps} {...far} away={!other} /> : <OpenSeat />}
+              {far ? <Seat {...seatProps} {...far} away={!other} /> : <OpenSeat named={!battle} />}
             </div>
             {room && playing && state === "waiting" && (
               <Countdown cutoff={play?.cutoff ?? room.cutoff} fixedNow={fixedNow} />
@@ -370,7 +395,9 @@ export function RoomPanel({
                 </svg>
               )}
             </div>
-            <div className="room-near">{near ? <Seat {...seatProps} {...near} /> : <OpenSeat />}</div>
+            <div className="room-near">
+              {near ? <Seat {...seatProps} {...near} /> : <OpenSeat named={!battle} />}
+            </div>
             {preview && !battle && (
               <div className="room-entry">
                 <strong>Entry {entryAmount(terms.entry)}</strong>

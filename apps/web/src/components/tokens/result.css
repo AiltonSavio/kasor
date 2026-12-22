@@ -14,13 +14,6 @@
 .result-hero:not(:has(.result-slab)) {
   grid-template-columns: minmax(0, 1fr);
 }
-.result-hero::before {
-  content: "";
-  position: absolute;
-  inset: -30px -20px;
-  z-index: -1;
-  background: radial-gradient(ellipse closest-side at 30% 50%, rgb(var(--split-accent) / 0.24), transparent);
-}
 .result-slab .slab,
 .result-thumb .slab {
   display: block;
@@ -51,7 +44,7 @@
   font-weight: 700;
 }
 .result .result-words .result-grade {
-  color: var(--steel);
+  color: #d3dde6;
   font-size: 14px;
   font-weight: 700;
 }
@@ -71,33 +64,36 @@
   gap: 14px;
 }
 .result-other {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-height: 94px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  gap: 2px 16px;
   box-sizing: border-box;
-  padding: 12px 16px;
-  background: #10151b;
-  border: 1px solid var(--hairline);
-  border-radius: 16px;
+  height: 92px;
+  padding: 0 16px;
+  overflow: clip;
 }
+/* The other Card stands on the panel and its edge cuts it. */
 .result-thumb {
-  flex: 0 0 40px;
+  grid-row: 1 / 3;
+  align-self: start;
+  width: 58px;
+  height: 78px;
+  margin-top: 14px;
 }
 .result .result-other p {
-  flex: 1;
-  min-width: 0;
+  align-self: end;
   margin: 0;
   color: var(--ivory);
   font-weight: 700;
 }
 .result .board-result-title h2 {
-  color: var(--steel);
+  color: #d3dde6;
   font: 400 13px / 18px var(--font);
 }
 .result-other p span {
   display: block;
-  color: var(--steel);
+  color: #d3dde6;
   font-size: 14px;
   font-weight: 400;
 }
@@ -127,62 +123,128 @@
   flex: 1 0 100%;
   min-height: 44px;
 }
+.result-actions .btn:not(.primary, .quiet) {
+  background: rgb(255 255 255 / 0.12);
+}
+/* One panel, lit in the Card's rarity as its own page is: the Card, then the other Card and what each token gained. */
+.games.result[data-lit] {
+  --light: var(--tier, #8fa3b8);
+}
+.result .board-result {
+  border-width: 0;
+  border-radius: 0;
+  background: none;
+  color: #d3dde6;
+}
+.result-more > * {
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+}
+.result-thumb .slab {
+  filter: drop-shadow(0 6px 12px rgb(0 0 0 / 0.6));
+}
 @media (max-width: 899px) {
+  .games.result {
+    gap: 0;
+  }
+  .result-hero {
+    margin: 10px -8px 0;
+    padding: 16px 12px 18px 14px;
+    border-radius: 22px 22px 0 0;
+    background:
+      radial-gradient(
+        120% 120% at 22% 34%,
+        color-mix(in srgb, var(--light) 58%, transparent),
+        color-mix(in srgb, var(--light) 15%, transparent) 78%
+      ),
+      #0b1016;
+    box-shadow: inset 0 1px rgb(255 255 255 / 0.18);
+  }
   .result-more {
+    gap: 0;
     order: 1;
+    margin-inline: -8px;
+    border-radius: 0 0 22px 22px;
+    background: linear-gradient(color-mix(in srgb, var(--light) 11%, #0b1016), #0b1016);
   }
   .result-actions {
     order: 2;
+    margin-top: 16px;
+  }
+}
+/* On a short phone the choices come before the rest of the panel, so they show without scrolling. */
+@media (max-width: 899px) and (max-height: 740px) {
+  .result-hero,
+  .result-more {
+    border-radius: 22px;
+  }
+  .result-actions {
+    order: 0;
+    margin-bottom: 12px;
+  }
+  .result-more > :first-child {
+    border-top: 0;
   }
 }
 @media (min-width: 900px) {
   .games.result {
-    max-width: 990px;
-    margin-inline: auto;
-    grid-template-columns: minmax(0, 385fr) minmax(0, 495fr);
-    column-gap: 110px;
-    row-gap: 0;
+    max-width: 1080px;
+    margin: 28px auto 60px;
+    grid-template-columns: minmax(0, 440fr) minmax(0, 640fr);
+    gap: 0;
+  }
+  .games.result[data-lit] {
+    padding: 0;
+    border-radius: 24px;
+    overflow: clip;
+    background:
+      radial-gradient(
+        62% 95% at 20% 38%,
+        color-mix(in srgb, var(--light) 60%, transparent),
+        color-mix(in srgb, var(--light) 14%, transparent) 74%,
+        color-mix(in srgb, var(--light) 9%, transparent)
+      ),
+      #0b1016;
+    box-shadow:
+      inset 0 1px rgb(255 255 255 / 0.18),
+      inset 0 0 0 1px color-mix(in srgb, var(--light) 22%, transparent);
   }
   .result-hero {
     display: contents;
   }
-  .result-hero::before {
-    display: none;
-  }
   .result-slab {
-    position: relative;
     grid-row: 1 / 3;
-    justify-self: end;
-    width: 278px;
-    margin-block: 40px 70px;
+    align-self: center;
+    justify-self: center;
+    width: clamp(170px, calc((100svh - 350px) / 1.75), 250px);
+    margin-block: 32px;
   }
-  .result-slab::before {
-    content: "";
-    position: absolute;
-    inset: -90px -220px;
-    z-index: -1;
-    background: radial-gradient(closest-side, rgb(var(--split-accent) / 0.26), transparent);
+  .result-slab .slab {
+    filter: drop-shadow(0 20px 28px rgb(0 0 0 / 0.55));
   }
   .result-words {
     grid-column: 2;
     align-self: end;
-    font-size: 21px;
-  }
-  .result-words h1 {
-    margin-block: 6px 14px;
-    font-size: clamp(44px, 5.4vw, 76px);
-  }
-  .result-words h1[data-size="medium"] {
-    font-size: 46px;
-  }
-  .result-words h1[data-size="small"] {
-    font-size: 36px;
-  }
-  .result .result-words .result-grade {
+    padding: 32px 48px 0 0;
     font-size: 18px;
   }
+  .result-words h1 {
+    margin-block: 4px 10px;
+    font-size: 54px;
+    line-height: 1.03;
+  }
+  .result-words h1[data-size="medium"] {
+    font-size: 40px;
+  }
+  .result-words h1[data-size="small"] {
+    font-size: 32px;
+  }
+  .result .result-words .result-grade {
+    font-size: 17px;
+  }
   .result .result-words .result-value {
-    font-size: 104px;
+    margin-block: 6px 8px;
+    font-size: 84px;
+    line-height: 1;
   }
   .result .result-words .result-value[data-pending="true"] {
     font-size: 44px;
@@ -190,7 +252,17 @@
   .result-actions {
     grid-column: 2;
     align-self: start;
-    margin-top: 30px;
+    margin: 22px 48px 32px 0;
+  }
+  .result-over,
+  .result-over + .result-actions {
+    grid-column: 1 / -1;
+  }
+  /* A Pack that was paid back has no Card to stand on the left. */
+  .result-words:first-child,
+  .result-hero:not(:has(.result-slab)) + .result-actions {
+    grid-column: 1 / -1;
+    margin-left: 48px;
   }
   .result-actions .btn {
     flex: 0 1 auto;
@@ -200,26 +272,34 @@
     flex: 0 1 auto;
     min-width: 0;
   }
-  .result-over {
-    grid-column: 1 / -1;
-  }
   .result-more {
     grid-column: 1 / -1;
-    grid-template-columns: minmax(0, 398fr) minmax(0, 572fr);
-    gap: 20px;
+    grid-template-columns: minmax(0, 440fr) minmax(0, 640fr);
+    gap: 0;
+    background: rgb(7 9 12 / 0.4);
   }
   .result-more > :only-child {
     grid-column: 1 / -1;
   }
   .result-other {
-    padding: 20px 24px;
-    font-size: 18px;
-    border-radius: 20px;
+    column-gap: 20px;
+    height: 100%;
+    min-height: 132px;
+    padding: 0 28px 0 34px;
+    font-size: 17px;
   }
   .result-thumb {
-    flex-basis: 57px;
+    width: 92px;
+    height: 114px;
+    margin-top: 18px;
   }
   .result-other strong {
     font-size: 24px;
+  }
+  .result .board-result {
+    padding: 14px 48px 18px 0;
+  }
+  .result .board-result:only-child {
+    padding-left: 48px;
   }
 }
