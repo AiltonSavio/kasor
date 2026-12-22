@@ -42,8 +42,8 @@ export function resultFixture(state: string): GameResult | undefined {
       symbol: mint === bonk ? "BONK" : "WIF",
       order: `order-${index}`,
       card: fixtureCards[index].address,
-      insuredCents: index ? 4600 : 1800,
-      checkedCents: index ? 4600 : 1800,
+      insuredCents: index ? 4615 : 1800,
+      checkedCents: index ? 4615 : 1800,
       state: "verified",
     })),
   };
