@@ -210,7 +210,7 @@ it("Ana goes from the result to a new room at today's price, and Ben joins it fr
   rise = 4;
   await lobby(again ?? "", ana);
   await says("Last time 37.50");
-  expect(host.textContent).toContain("Entry 41.50 test USDC");
+  expect(host.textContent).toContain("Entry 41.50 USDC");
   await press("Play again");
   await says("Share invite");
   expect(host.textContent).toContain("Not here yet");
@@ -305,17 +305,17 @@ it("a price that changed under Ana still leads her to the rematch Ben opened", a
   await says("Play again");
   rise = 4;
   await lobby(againPath(bonk, code, id), ben);
-  await says("Entry 41.50 test USDC");
+  await says("Entry 41.50 USDC");
   await press("Play again");
   await says("Share invite");
   rise = 0;
   await lobby(againPath(bonk, code, id), ana);
-  await says("Entry 37.50 test USDC");
+  await says("Entry 37.50 USDC");
   rise = 4;
   await press("Play again");
   await says("Terms changed");
   await press("Review current Packs");
-  await says("Entry 41.50 test USDC");
+  await says("Entry 41.50 USDC");
   await press("Play again");
   await says("Both Entries paid");
 });
@@ -352,7 +352,7 @@ it("Ana starts a Battle, Ben joins from her link, both see it end, and a reload 
   await lobby(roomPath(bonk, code, undefined, "battle"), ana);
   await says("Invite a friend");
   expect(host.querySelector("h1")?.textContent).toBe("Pack Battle");
-  expect(host.textContent).toContain("Entry 25 test USDC");
+  expect(host.textContent).toContain("Entry 25 USDC");
   await press("Invite a friend");
   await says("Share invite");
   await press("Share invite");
@@ -416,13 +416,13 @@ it.each([["a visitor"], ["a Player"]])(
     expect(read("room")).not.toEqual(read("battle"));
     const at = <RoomLobby mint={bonk} />;
     await open(roomPath(bonk, code), wallet, at);
-    await says("Entry 37.50 test USDC");
+    await says("Entry 37.50 USDC");
     await open(roomPath(bonk, code, undefined, "battle"), wallet, at, true);
     expect(host.textContent).not.toContain("37.50");
-    await says("Entry 25 test USDC");
+    await says("Entry 25 USDC");
     // The browser's own Back changes the address without a new page.
     await act(async () => history.replaceState(null, "", roomPath(bonk, code)));
-    await says("Entry 37.50 test USDC");
+    await says("Entry 37.50 USDC");
     expect(host.querySelector("h1")?.textContent).toBe("Mystery Pack Rooms");
   },
 );
@@ -440,7 +440,7 @@ it("a Battle is played again as a Battle, and shared as one", async () => {
   await finish(id);
   const again = againPath(bonk, code, id, "battle");
   await lobby(again, ana);
-  await says("Entry 25 test USDC");
+  await says("Entry 25 USDC");
   await press("Play again");
   await says("Share invite");
   await press("Share invite");
@@ -478,13 +478,13 @@ it("a Pack that stops qualifying while the wallet is open never leaves the page 
   await lobby(roomPath(bonk, code, undefined, "battle"), {
     ...ana,
     signTransaction: async (bytes: Uint8Array) => {
-      rise = 4;
+      rise = 400;
       return bytes;
     },
   });
   await says("Find a Player");
   await press("Find a Player");
-  expect(toasted()).toContain("Nothing was charged");
+  await vi.waitFor(() => expect(toasted()).toContain("Nothing was charged"));
   await says("This Pack is unavailable.");
   rise = 0;
   await press("Try again");

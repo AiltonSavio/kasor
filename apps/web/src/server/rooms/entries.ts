@@ -233,6 +233,8 @@ export function createEntries(deps: EntryDeps) {
     wallet: Address,
     sealed: string,
     signed: string,
+    /** The hash of the secret this Player's browser sells the room's Cards with. */
+    sale?: string,
   ): Promise<{ signature: string; id: string } | Refused> {
     const draft = unseal(sealed);
     if (!draft) return refused("EntryTooLate");
@@ -241,7 +243,7 @@ export function createEntries(deps: EntryDeps) {
     const read = await signedForm(id, wallet, [{ kind, issued }], signed);
     if (!read) return refused("EntryChanged");
     const index: SlotIndex = kind === "open" ? 0 : 1;
-    const seat = { player: wallet, mint: input.mint };
+    const seat = { player: wallet, mint: input.mint, ...(sale ? { sale } : {}) };
     const room = await records.roomOf(id);
     return records.store.exclusive(room, async () => {
       const saved = records.entry(room, index, kind);

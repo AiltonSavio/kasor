@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { findSlotAddress } from "@kasor/sdk";
 import type { Address } from "@solana/kit";
 import { afterEach, expect, it } from "vitest";
 import { finishOf, type GameEvidence } from "@/lib/games/board";
@@ -9,7 +10,7 @@ import { openBoard } from "@/server/board";
 import { createPlay, type PlayDeps } from "@/server/rooms/play";
 import { openFundedRooms } from "@/server/rooms/records";
 import type { Receipt } from "@/server/rooms/runner";
-import { fakeRoom, offer, second } from "./funded-room-fake";
+import { elsewhere, fakeRoom, offer, second } from "./funded-room-fake";
 
 const id = "11".repeat(32); // the fake chain's room id
 const terms: Terms = {
@@ -41,6 +42,10 @@ async function world() {
   /** Second Players the matching has seated. */
   const guests = new Set<string>();
   const alerts: string[] = [];
+  /** Each delivered Card's Slot and the Seat it went to. */
+  const handed: [number, number, Address][] = [];
+  /** The same for a Card its Player no longer holds. */
+  const away: typeof handed = [];
   const resent: string[] = [];
   const signed = [undefined, undefined] as (number | undefined)[];
   const vaultState = { waiting: 0, cents: [2500, 6000] as (number | undefined)[], asked: [0, 0] };
@@ -94,6 +99,10 @@ async function world() {
       resent.push(wire);
     },
     record: (g) => board.record(g),
+    recorded: async () => false,
+    handedOver: async ({ slot, seat, card, holds }) => {
+      (holds ? handed : away).push([slot, seat, card]);
+    },
     release: (room) => released.push(room),
     vacate: (_, player) => {
       released.push(player);
@@ -128,6 +137,8 @@ async function world() {
     released,
     guests,
     alerts,
+    handed,
+    away,
     resent,
     signed,
     vaultState,
@@ -137,6 +148,7 @@ async function world() {
     restart: () => {
       play = make();
     },
+    pastSales: () => play.pastSales(),
     view: () => play.view(id),
     evidence: () => board.evidence(id, "mystery") as GameEvidence,
   };
@@ -588,4 +600,109 @@ it("frees a second Seat whose payment was never saved, and leaves one that was a
   await w.ticks(1);
   expect(w.released).toEqual([second.player]);
   expect(w.records.game(id)?.seats).toHaveLength(2);
+});
+
+it("opens a checkout for each delivered Card's Player, once, and again after a restart that missed it", async () => {
+  const w = await world();
+  await w.enter();
+  await w.ticks(2);
+  w.w.assign(1);
+  await w.ticks(5);
+  const [first, other] = holders(w).map(([card]) => card);
+  const both = [
+    [0, 1, first],
+    [1, 0, other],
+  ];
+  expect([...w.handed].sort()).toEqual(both);
+  w.handed.length = 0;
+  w.restart();
+  await w.pastSales();
+  expect([...w.handed].sort()).toEqual(both);
+});
+it("says so when a Card's Player had it sent to another wallet", async () => {
+  const w = await world();
+  await w.enter();
+  await w.ticks(2);
+  w.w.assign(1);
+  await w.ticks(5);
+  w.handed.length = 0;
+  const [card] = holders(w)[0];
+  const at = w.w.locations.get(card);
+  if (at) w.w.locations.set(card, { ...at, owner: elsewhere });
+  w.restart();
+  await w.pastSales();
+  expect(w.handed.map(([slot]) => slot)).toEqual([1]);
+  expect(w.away).toEqual([[0, 1, card]]);
+});
+it("asks again while an old reading still shows a delivered Card in the room", async () => {
+  const w = await world();
+  await w.enter();
+  await w.ticks(2);
+  w.w.assign(1);
+  await w.ticks(5);
+  w.handed.length = 0;
+  const [card] = holders(w)[0];
+  const at = w.w.locations.get(card);
+  if (!at) throw new Error("No Card");
+  w.w.locations.set(card, { ...at, owner: await findSlotAddress(w.game.room, 0) });
+  w.restart();
+  expect(await w.pastSales()).toBe(false);
+  expect(w.handed.map(([slot]) => slot)).toEqual([1]);
+  expect(w.away).toEqual([]);
+  w.w.locations.set(card, at);
+  expect(await w.pastSales()).toBe(true);
+  expect(w.handed.map(([slot]) => slot)).toEqual([1, 0]);
+});
+it("reads no room again at a start when its Cards' checkouts are all on record", async () => {
+  const w = await world();
+  await w.enter();
+  await w.ticks(2);
+  w.w.assign(1);
+  await w.ticks(5);
+  w.deps.recorded = async () => true;
+  w.deps.machine = async () => {
+    throw new Error("read again");
+  };
+  w.restart();
+  expect(await w.pastSales()).toBe(true);
+  expect(w.alerts).toEqual([]);
+});
+it("keeps a finished room until its Cards' checkouts are open", async () => {
+  const w = await world();
+  await w.enter();
+  const { handedOver } = w.deps;
+  w.deps.handedOver = async () => {
+    throw new Error("the checkout file is busy");
+  };
+  w.restart();
+  await w.ticks(2);
+  w.w.assign(1);
+  await w.ticks(5);
+  expect(w.records.unsettled()).toHaveLength(1);
+  expect(w.records.bound(id)).toBe(false);
+  w.deps.handedOver = handedOver;
+  w.w.state.clock += 20n;
+  await w.ticks(1);
+  expect(w.handed).toHaveLength(2);
+  expect(w.records.unsettled()).toEqual([]);
+});
+
+it("lets a room go after an hour when a Card's checkout cannot be opened, and tries again at the next start", async () => {
+  const w = await world();
+  await w.enter();
+  const { handedOver } = w.deps;
+  w.deps.handedOver = async () => {
+    throw new Error("the checkout file is busy");
+  };
+  w.restart();
+  await w.ticks(2);
+  w.w.assign(1);
+  await w.ticks(5);
+  w.w.state.clock += 3_700n;
+  await w.ticks(2);
+  expect(w.records.unsettled()).toEqual([]);
+  w.deps.handedOver = handedOver;
+  w.restart();
+  await w.pastSales();
+  expect(w.handed).toHaveLength(2);
 });

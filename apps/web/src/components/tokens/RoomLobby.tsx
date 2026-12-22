@@ -93,7 +93,7 @@ const payNotices: Notices & Record<EntryError, string> = {
   EntryChanged: "The payment changed before it arrived. Nothing was charged. Try again.",
   EntryTooLate: "That took too long. Nothing was charged. Try again.",
   SeatChanged: "That seat is no longer free. Nothing was charged. Try again.",
-  NotEnoughUsdc: "Your wallet does not have enough test USDC for this Entry. Nothing was charged.",
+  NotEnoughUsdc: "Your wallet does not have enough USDC for this Entry. Nothing was charged.",
   WouldFail: "The network would refuse this payment. Nothing was charged. Try again.",
   EntriesClosed: "Paying is closed right now. Nothing was charged.",
   RoomsClosed: "Paying is closed right now. Nothing was charged.",

@@ -18,6 +18,8 @@ import { packsOnSale, tokenCoinGecko } from "@/server/tokenPack/runtime";
 import { vaultApi } from "@/server/vaultApi";
 import { cycle } from "../originWork";
 import { currentPacks } from "../packs";
+import { fundedRecords } from "../rooms/runtime";
+import { gameSales, newestPull } from "../rooms/sales";
 import { runningSaleAllowance } from "../saleAllowanceRuntime";
 import { type CheckoutApp, readAppsFile } from "./apps";
 import { createDemoRoutes } from "./demo";
@@ -289,8 +291,24 @@ export function checkoutRoutes(
       store,
       now: Date.now,
       newId: () => randomBytes(16).toString("hex"),
-      purchaseOf: async (id) => checkoutPurchase(purchaseStore(), id),
-      purchaseWithCard: async (card) => purchaseStore()?.latestWithCard(card),
+      async purchaseOf(id) {
+        if (!id.startsWith("room:")) return checkoutPurchase(purchaseStore(), id);
+        const records = fundedRecords();
+        return records && gameSales(records, store).purchaseOf(id);
+      },
+      async purchaseWithCard(card) {
+        const id = purchaseStore()?.latestWithCard(card);
+        const bought = id ? purchaseStore()?.get(id) : undefined;
+        const pull = bought && {
+          id: bought.id,
+          at: bought.deliveredAt ?? bought.createdAt,
+          slot: bought.deliveredSlot,
+        };
+        return newestPull(store, card, pull, async (slot) => {
+          const seconds = await rpc("getBlockTime", [slot]).catch(() => null);
+          return typeof seconds === "number" ? seconds * 1000 : undefined;
+        });
+      },
       readSale: async (signature) =>
         saleFromTransaction(await rpc("getTransaction", [signature, READ_TX]), usdcMint),
       readSwap: async (signature, of) =>

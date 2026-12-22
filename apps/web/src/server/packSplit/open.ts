@@ -65,9 +65,8 @@ export type SplitRecord = {
   cuts?: number[];
 };
 
-export type OpenSplitDeps = {
-  server: KeyPairSigner;
-  usdcMint: Address;
+/** What a pack's Answers are priced from: none of it needs the split server's key. */
+export type PriceDeps = {
   packs: () => Promise<Pack[]>;
   /** The share of the pack's pulls a split can hand over: Core, pNFT and Legacy NFT Cards. */
   handoverShare: (code: string) => number | undefined;
@@ -76,6 +75,11 @@ export type OpenSplitDeps = {
   /** Told when a pack's recorded stock can no longer price its tier question. */
   staleStock: (code: string) => void;
   splitConfig: () => Promise<{ nextSplitId: bigint; maxPot: bigint; paused: boolean }>;
+};
+
+export type OpenSplitDeps = PriceDeps & {
+  server: KeyPairSigner;
+  usdcMint: Address;
   blockhash: () => Promise<{ blockhash: Blockhash; lastValidBlockHeight: bigint }>;
   putRecord: (record: SplitRecord) => Promise<void>;
 };
@@ -151,7 +155,7 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest();
 type Splittable = { machine: Pack; pot: bigint; nextSplitId: bigint };
 
 /** The pack a split may be opened on, or why not: the gates no question's prices can lift. */
-async function splittable(code: string, deps: OpenSplitDeps): Promise<Splittable | Refusal> {
+async function splittable(code: string, deps: PriceDeps): Promise<Splittable | Refusal> {
   const machine = (await deps.packs()).find((p) => p.code === code);
   if (!machine) return refuse("machine-not-offered", "This pack is not offered.");
   if ((deps.handoverShare(machine.code) ?? 0) < MIN_HANDOVER_SHARE) {
@@ -165,13 +169,13 @@ async function splittable(code: string, deps: OpenSplitDeps): Promise<Splittable
 }
 
 /** What a pack's questions are priced from. Stock questions never read pull history, so skip fetching it for them. */
-const sources = async (machine: Pack, deps: OpenSplitDeps, needPulls: boolean) => ({
+const sources = async (machine: Pack, deps: PriceDeps, needPulls: boolean) => ({
   pulls: needPulls ? await deps.pulls(machine.code).catch(() => undefined) : undefined,
   stock: deps.stock(machine.code),
 });
 
 /** Every question a split can be opened with on this pack, priced: none when no split can be opened on it. */
-export async function offeredQuestions(code: string, deps: OpenSplitDeps): Promise<QuestionPrices[]> {
+export async function offeredQuestions(code: string, deps: PriceDeps): Promise<QuestionPrices[]> {
   const target = await splittable(code, deps);
   if ("reason" in target) return [];
   const { machine, pot } = target;

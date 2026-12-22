@@ -4,6 +4,7 @@ import { NETWORK } from "../config";
 import { keepInvite } from "../games/invites";
 import type { ResultAnswer } from "../games/result";
 import type { EntryError, Mode, Reserve, RoomError, RoomResult, Terms } from "../games/rooms";
+import { keepSaleSecret } from "../games/saleSecret";
 import { firstOpening, firstVisit, isTestTraffic, markTestTraffic } from "../games/traffic";
 import type { AppWallet } from "../wallet/types";
 import { answering } from "../wallet/wait";
@@ -89,7 +90,8 @@ export async function takeSeat(wallet: AppWallet, ask: Reserve): Promise<SeatTak
   >(undefined, { wallet: wallet.address, start }, entryPath);
   if (!issued.transaction) return issued;
   const { id, secret, draft, transaction } = issued;
-  const signed = await signedBy(wallet, transaction);
+  // Made while the wallet is open, so a signed payment is sent at once.
+  const [signed, sale] = await Promise.all([signedBy(wallet, transaction), keepSaleSecret(id)]);
   // Kept before the payment is sent: a page that moves, reloads or closes from here on must not lose the link.
   if (secret) {
     keepInvite(id, secret);
@@ -100,7 +102,7 @@ export async function takeSeat(wallet: AppWallet, ask: Reserve): Promise<SeatTak
   try {
     const answer = await request<{ signature?: string } | NoSeat>(
       undefined,
-      { wallet: wallet.address, draft, signed },
+      { wallet: wallet.address, draft, signed, sale },
       entryPath,
     );
     return "error" in answer ? answer : taken;

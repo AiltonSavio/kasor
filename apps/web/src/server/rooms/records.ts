@@ -50,7 +50,8 @@ export type Game = {
   roomId: Uint8Array;
   attempt: number;
   terms: Terms;
-  seats: Seat[];
+  /** `sale` is the hash of the secret the Player's browser sells this room's Cards with. */
+  seats: (Seat & { sale?: string })[];
   /** Unix milliseconds. */
   created: number;
   done: boolean;
@@ -230,7 +231,7 @@ export function openFundedRooms({ file, network, now, leaseMs = 60_000, waitMs =
   }
   const roomOf = async (id: string) => game(id)?.room ?? (await findRoomAddress(roomIdOf(id, 0)));
   /** Names the second Player, or nobody, while no second Entry is saved. */
-  function seat(id: string, second?: Seat) {
+  function seat(id: string, second?: Game["seats"][number]) {
     tx(() => {
       const current = game(id);
       if (!current || entry(current.room, 1, "join")?.signature) fail("RoomChanged");
@@ -276,6 +277,11 @@ export function openFundedRooms({ file, network, now, leaseMs = 60_000, waitMs =
   function unsettled() {
     const rows = prepare(`SELECT id FROM funded WHERE done<2 AND EXISTS
       (SELECT 1 FROM entries WHERE entries.room=funded.room AND entries.signature IS NOT NULL) ORDER BY created`).all();
+    return rows.map((r) => game(String(r.id))).filter((g) => g !== undefined);
+  }
+  /** Rooms with nothing left to do. */
+  function finished() {
+    const rows = prepare("SELECT id FROM funded WHERE done=2 ORDER BY created").all();
     return rows.map((r) => game(String(r.id))).filter((g) => g !== undefined);
   }
   /** The buyback share of each Pack, in basis points, as they were when the Packs were reserved. */
@@ -342,6 +348,7 @@ export function openFundedRooms({ file, network, now, leaseMs = 60_000, waitMs =
     bound,
     memoMismatch,
     unsettled,
+    finished,
     keepShares,
     shares,
     finish,

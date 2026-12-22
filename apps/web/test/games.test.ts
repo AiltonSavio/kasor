@@ -31,7 +31,7 @@ const questions = [
 
 it("uses the cheapest offered Answer before the Room", () => {
   const games = gamesFor({ ...input, questions });
-  expect(gamesLine(games)).toBe("Multiplayer games from 12.50 test USDC");
+  expect(gamesLine(games)).toBe("Multiplayer games from 12.50 USDC");
   expect(games[1]).toMatchObject({
     state: "available",
     entryFrom: true,
@@ -176,7 +176,12 @@ it("keeps live Rooms paused and reserves Waiting for held seats", () => {
   expect(waiting.reason).toContain("another Player");
 });
 it("does not promote Split from an unsupported Game", () => {
-  const games = gamesFor({ ...input, selected: "eionepiece_50", questions, policy: modePolicy });
+  const games = gamesFor({
+    ...input,
+    questions,
+    policy: modePolicy,
+    catalog: catalog.map((p) => (p.code === selected ? { ...p, buybackPct: 90 } : p)),
+  });
   expect(games[2]).toMatchObject({ state: "unsupported", action: "Back to Packs" });
   expect(games[2].href).toBeUndefined();
 });
@@ -223,4 +228,29 @@ it("offers the cheapest new Answer only while the published mint has a running S
   expect(offer()).toMatchObject({ state: "available", entry: 2830000n });
   vi.stubEnv("PACK_SPLIT_PAGES", undefined);
   expect(offer().href).toBeUndefined();
+});
+
+it("shows every Game's entry, also where the page or this server does not offer it", () => {
+  for (const [design, policy, label] of [
+    [null, modePolicy, "Off on this page"],
+    [page, { ...modePolicy, split: "paused" }, "Not open yet"],
+  ] as const) {
+    const [, split, battle] = gamesFor({ ...input, page: design, questions, policy });
+    expect(split).toMatchObject({ entry: 12_500_000n, entryFrom: true, label });
+    expect(split.href).toBeUndefined();
+    expect(battle.entry).toBe(25_000_000n);
+  }
+});
+it("takes a Battle on every Pack up to $250 that is bought back in full, for the Pack's own price", () => {
+  const policy = { ...input.policy, battle: { state: "available", href: "/battle" } } as const;
+  const battle = (price: number, buybackPct = 100) =>
+    gamesFor({
+      ...input,
+      policy,
+      catalog: catalog.map((p) => (p.code === selected ? { ...p, price, buybackPct } : p)),
+    })[2];
+  for (const price of [25, 50, 100, 250])
+    expect(battle(price)).toMatchObject({ state: "available", entry: BigInt(price) * 1_000_000n });
+  expect(battle(500)).toMatchObject({ state: "unsupported", entry: 500_000_000n });
+  expect(battle(100, 90).state).toBe("unsupported");
 });

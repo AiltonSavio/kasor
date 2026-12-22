@@ -22,7 +22,7 @@ it.each([
   ["choosing", "Invite a friend", "Find a Player"],
   ["waiting-private", "Share invite", "Take my Entry back"],
   ["waiting-public", "24 min left", "Take my Entry back"],
-  ["invited", "Entry 37.50 test USDC", "Join for 37.50"],
+  ["invited", "Entry 37.50 USDC", "Join for 37.50"],
   ["expired", "Room expired", "Start a new room"],
   ["cancelled", "Room cancelled", "Start a new room"],
   ["link-full", "Room full", "Start a new room"],
@@ -58,7 +58,7 @@ it.each([
     ])
       expect(html).toContain(text);
   }
-  if (state === "choosing" || state === "invited") expect(html).toContain("Entry 37.50 test USDC");
+  if (state === "choosing" || state === "invited") expect(html).toContain("Entry 37.50 USDC");
   if (state !== "waiting-private") expect(html).not.toContain("Share invite");
   if (["expired", "cancelled", "link-full", "terms-changed"].includes(state)) {
     expect(html).toContain('data-because="screen"');

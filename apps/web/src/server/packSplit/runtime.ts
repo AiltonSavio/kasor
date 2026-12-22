@@ -17,7 +17,7 @@ import { vaultApi } from "../vaultApi";
 import { splitsOnBoard } from "./board";
 import { splitChain } from "./chain";
 import { mainnetPulls } from "./feed";
-import { type OpenSplitDeps, offeredQuestions } from "./open";
+import { type OpenSplitDeps, offeredQuestions, type PriceDeps } from "./open";
 import { checkedInStock } from "./packStock";
 import { runnerKey as KEY } from "./pages";
 import type { StockValues } from "./pricing";
@@ -100,6 +100,24 @@ function createOriginKeeper(stockFile: string) {
   });
 }
 
+let pulls: PriceDeps["pulls"] | undefined;
+
+function priceDeps(stock: Pick<ReturnType<typeof createOriginKeeper>, "stock" | "stale">): PriceDeps {
+  pulls ??= mainnetPulls();
+  return {
+    packs: openPacks,
+    handoverShare: (code) => splitHandoverShare(NETWORK, code),
+    pulls,
+    stock: stock.stock,
+    staleStock: stock.stale,
+    splitConfig: async () => {
+      const [splitConfig] = await findSplitConfigPda();
+      const c = (await fetchSplitConfig(rpc, splitConfig)).data;
+      return { nextSplitId: c.nextSplitId, maxPot: c.maxPot, paused: c.paused };
+    },
+  };
+}
+
 let deps: Promise<OpenSplitDeps> | undefined;
 
 export function openSplitDeps(env: NodeJS.ProcessEnv = process.env): Promise<OpenSplitDeps> | undefined {
@@ -109,20 +127,10 @@ export function openSplitDeps(env: NodeJS.ProcessEnv = process.env): Promise<Ope
   deps = (async () => {
     const server = await createKeyPairSignerFromBytes(secretOf(s.keyFile));
     const records = splitRecords(s.recordsFile, alert);
-    const [splitConfig] = await findSplitConfigPda();
-    const stock = laneStock(s.recordsFile);
     return {
+      ...priceDeps(laneStock(s.recordsFile)),
       server,
       usdcMint: USDC_MINT,
-      packs: openPacks,
-      handoverShare: (code) => splitHandoverShare(NETWORK, code),
-      pulls: mainnetPulls(),
-      stock: stock.stock,
-      staleStock: stock.stale,
-      splitConfig: async () => {
-        const c = (await fetchSplitConfig(rpc, splitConfig)).data;
-        return { nextSplitId: c.nextSplitId, maxPot: c.maxPot, paused: c.paused };
-      },
       blockhash: async () => (await rpc.getLatestBlockhash({ commitment: "confirmed" }).send()).value,
       putRecord: records.put,
     };
@@ -231,7 +239,7 @@ const CONFIG_FOR_MS = 30_000;
 let config: { at: number; value: ReturnType<OpenSplitDeps["splitConfig"]> } | undefined;
 
 /** The split settings for a price list: read at most every 30 s, since every pack screen asks. Opening reads them fresh. */
-function configFor(deps: OpenSplitDeps) {
+function configFor(deps: PriceDeps) {
   if (!config || Date.now() - config.at > CONFIG_FOR_MS) {
     const value = deps.splitConfig();
     value.catch(() => {
@@ -245,6 +253,22 @@ function configFor(deps: OpenSplitDeps) {
 const READ_FOR_MS = 5_000;
 const FRESH_MS = 1_000;
 let read: { at: number; splits: Promise<SplitView[]> } | undefined;
+
+/**
+ * A pack's Answer prices, with the stock reading its tier question is priced from so anyone can check them. A server that
+ * opens no split still quotes them, with `open` false.
+ */
+export async function splitPrices(
+  code: string,
+): Promise<{ questions: QuestionPrices[]; stock: StockValues | undefined; open: boolean } | undefined> {
+  const opening = splitReads() && openSplitDeps();
+  const keeper = servedKeeper();
+  if (!opening && (NETWORK !== "devnet" || !keeper)) return undefined;
+  const from = opening ? await opening : keeper && priceDeps(keeper);
+  if (!from) return undefined;
+  const questions = await offeredQuestions(code, { ...from, splitConfig: () => configFor(from) });
+  return { questions, stock: from.stock(code), open: !!opening };
+}
 
 export function splitReads() {
   const lane = slot[KEY];
@@ -262,14 +286,6 @@ export function splitReads() {
     return read.splits;
   };
   return {
-    async prices(code: string): Promise<QuestionPrices[]> {
-      const deps = await opening;
-      return offeredQuestions(code, { ...deps, splitConfig: () => configFor(deps) });
-    },
-    /** The stock reading a pack's tier question is priced from, so anyone can check its prices. */
-    async stock(code: string): Promise<StockValues | undefined> {
-      return (await opening).stock(code);
-    },
     async open(code: string): Promise<SplitSummary[]> {
       return (await splits()).filter((s) => s.machine === code && s.state === "Open").map(toSummary);
     },
