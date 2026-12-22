@@ -43,6 +43,12 @@ three are set, and shows the pack page's Split switch only then:
 - With `BOARD_DB_FILE` set on the same server, each scored split is put on the Leaderboard once
   (`packSplit/board.ts`), dated by its handover's finalized block time. The Vault's order counts once, so a Card sold
   back and pulled again in a later split counts again. One the Leaderboard refuses is alerted as `split-not-on-board`.
+- With `CHECKOUT_DB_FILE` set on the same server, the Card of each finished split gets a kept checkout
+  (`packSplit/sales.ts`, [ADR
+  0031](../../docs/adr/0031-a-games-card-is-sold-through-a-checkout-opened-when-it-is-delivered.md)) for the winner and
+  the token page the split was opened from, so it is sold like a Card bought there. It is opened within about 30 seconds of
+  the handover, once the Card is in the winner's wallet; splits that finished earlier get theirs when the server starts. A
+  Card nobody can be found to hold for an hour is alerted as `split-card-without-checkout`.
 - `PACK_SPLIT_LOOKUP_TABLE`: the table of the shared payment accounts (made by `scripts/pack-split-devnet.ts`). A pNFT,
   Legacy NFT or compressed confirmation also needs the handover's shared accounts in it (ADRs 0011, 0012): append them with
   `SERVER_KEY_FILE=<server key> PACK_SPLIT_LOOKUP_TABLE=<table> CONFIRM=send pnpm exec tsx scripts/extend-split-table-devnet.ts`.

@@ -5,9 +5,10 @@ import { address } from "@solana/kit";
 import { beforeEach, expect, it, onTestFinished } from "vitest";
 import type { Terms } from "@/lib/games/rooms";
 import { gameSaleId } from "@/lib/games/saleSecret";
+import { newestPull } from "@/server/checkout/gameSale";
 import { createCheckoutSessions, sha256 } from "@/server/checkout/session";
 import { type Game, openFundedRooms } from "@/server/rooms/records";
-import { gameSales, newestPull } from "@/server/rooms/sales";
+import { gameSales } from "@/server/rooms/sales";
 import {
   ANA,
   BEN,

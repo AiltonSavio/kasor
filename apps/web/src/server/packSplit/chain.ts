@@ -74,6 +74,8 @@ export type SplitChainOptions = {
 export type SplitChain = SplitRunnerDeps["chain"] & {
   /** When a transaction landed, in Unix milliseconds; undefined until it is finalized. */
   landedAt(signature: string): Promise<number | undefined>;
+  /** When an account was last in a finalized transaction, in Unix milliseconds. */
+  movedAt(account: string): Promise<number | undefined>;
 };
 
 export function splitChain(options: SplitChainOptions): SplitChain {
@@ -287,6 +289,13 @@ export function splitChain(options: SplitChainOptions): SplitChain {
         .send();
       if (!tx?.meta || tx.meta.err !== null || tx.blockTime === null) return undefined;
       return Number(tx.blockTime) * 1000;
+    },
+
+    async movedAt(account) {
+      const [last] = await rpc
+        .getSignaturesForAddress(address(account), { commitment: "finalized", limit: 1 })
+        .send();
+      return last?.blockTime ? Number(last.blockTime) * 1000 : undefined;
     },
 
     async quotePolicy() {
