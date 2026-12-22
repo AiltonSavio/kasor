@@ -126,7 +126,7 @@ const easeInOut = (t: number) => {
   return k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
 };
 
-function glowTexture(ring: boolean): THREE.DataTexture {
+export function glowTexture(ring: boolean): THREE.DataTexture {
   const size = 128;
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
@@ -1134,7 +1134,7 @@ function plainBackTexture(aspect: number, accent: string, logo?: HTMLImageElemen
   return t;
 }
 
-function embossTexture(): THREE.CanvasTexture {
+export function embossTexture(): THREE.CanvasTexture {
   const size = 128;
   const canvas = document.createElement("canvas");
   canvas.width = size;

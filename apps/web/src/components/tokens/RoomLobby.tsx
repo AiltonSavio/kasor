@@ -24,8 +24,17 @@ import { SiteHeader } from "../SiteHeader";
 import { SplitIcon } from "../SplitIcon";
 import { ToastOf, useToast } from "../Toasts";
 import { useWallet } from "../WalletContext";
-import { BattleMark, BattleRefunds, BattleReveal, BattleRules, FaceOff, Pouch, type Side } from "./Battle";
+import {
+  BattleMark,
+  BattleRefunds,
+  BattleReveal,
+  BattleRules,
+  type FaceOff,
+  Pouch,
+  type Side,
+} from "./Battle";
 import { MintLogo } from "./MintHeader";
+import { loadRoomPacks, RoomOpening } from "./RoomOpening";
 import { type PlayAction, Receipts, RoomPlay, RoomRefunds } from "./RoomPlay";
 import "./games.css";
 import "./room.css";
@@ -224,6 +233,10 @@ export function RoomPanel({
   // Out before this Player came to the screen: the reveal is not played again.
   const [decided] = useState(!!result.play?.battle);
   const [shown] = useState(!!result.play?.packs.some((p) => p.card));
+  const picking = terms?.mode === "room" && ["paying", "assigning"].includes(result.play?.stage ?? "");
+  useEffect(() => {
+    if (picking) void loadRoomPacks().catch(() => undefined);
+  }, [picking]);
   if (!terms) return null;
   const state = room?.state;
   const found = room?.seats.findIndex((s) => s.player === wallet) ?? -1;
@@ -293,8 +306,9 @@ export function RoomPanel({
       <div className="page">
         <SiteHeader />
         <main className="games battle room-reveal" aria-label={gameName.room}>
-          <FaceOff {...revealed} identities={identities} still={shown} />
-          <RoomPlay {...playing} now={fixedNow ?? Date.now()} pending={pending} onAction={onAction} />
+          <RoomOpening {...revealed} identities={identities} still={shown}>
+            <RoomPlay {...playing} now={fixedNow ?? Date.now()} pending={pending} onAction={onAction} />
+          </RoomOpening>
         </main>
       </div>
     );
