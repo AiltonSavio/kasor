@@ -1,0 +1,72 @@
+---
+status: accepted
+---
+
+# The Vault's signed price decides a Pack Battle
+
+Devnet pilot, test USDC. Nothing here is approved for mainnet. A Pack Battle is a funded room (ADR 0026) of the same Pack twice, in the same program and the same `Room` account. There is no draw: the higher value takes both Cards. Everything not said here is as in ADR 0026.
+
+## Walk-through
+
+Ana and Ben each have 100 USDC. The Mystery pool holds 300.
+
+1. Ana opens a Battle on a $25 Pack and pays 25. Ben joins and pays 25. Each has 75. The pool sets 50 aside and reads 250.
+2. Kasor's server pays the Vault for both Packs. The second payment must carry the same machine terms as the first. It starts the Battle and fixes both times.
+3. Ana's Pack gives a $31 Card and Ben's a $22 Card. Anyone brings the Vault's signed price for each, and the program writes 31.00 and 22.00.
+4. Ana has won. Anyone can send her both Cards, and each one sent returns 25 to the pool.
+5. Ana ends with 75 and both Cards, Ben with 75 and none, the pool with 300.
+
+If Ben's Pack never opens, no price exists for it. Past 2 h 15 min there is no Battle: Ana gets her own Card, and an hour later Ben is owed 25.
+
+## Rules
+
+- **A value is the Vault's signed price for the Card a slot's Pack gave, wherever that Card is.** The program builds the price's memo itself, from the Pack id the slot kept when it paid: `<id>:buyback`. A price for any other Pack's Card has another memo, so its signature does not match.
+- **The first value written stays.** A price's own expiry is not checked, because nobody is asked to pay it.
+- **The higher value has both slots. Equal values leave each seat its own.** One base unit is enough.
+- **A slot gives its assignee the Card, or its Pack's price if the Card was not sent in time.** Never both.
+- **Two times, fixed at the second payment:** values until 2 h 15 min, Cards until 3 h 15 min. A Battle decided in the last second still has an hour to hand over.
+- **A value missing past its time means no Battle.** Each seat has its own slot.
+- **The assignee is worked out each time from the values and the clock.** It is never stored, no instruction names it, and an unwound Battle has none.
+- **A slot with a value hands over the Card that value names and no other.** That holds for the Treasury too. Anyone may deliver such a Card; a hold stays with the server and the assignee.
+
+## Account and instructions
+
+`Room` stays 926 bytes. The first 17 of its 64 spare bytes became `mode` (0 Mystery, 1 Battle) and `values` (two `u64`, 0 is none), so every older room reads as a Mystery Pack Room. `RoomState` gained `Battle` (5). A Battle has no Allocation, and passes the program's own address where one is listed.
+
+| New instruction | Signers | Data |
+|---|---|---|
+| `open_battle` | seat 0, server | room id, Pack, the seat's token mint |
+| `join_battle` | seat 1, server | the seat's token mint |
+| `record_value` | none beyond the fee payer | slot index, the signed price without its memo, the position of the Vault's Ed25519 instruction |
+
+A Player signs `join_battle` or `join_room`, never one for the other, so their signature says which kind of room they meant.
+
+## Every ending
+
+Balances once everything owed is paid. "Loss" is Kasor's, before any refund from the Vault.
+
+| Ending | Ana | Ben | Pool | Loss |
+|---|---|---|---|---|
+| Either value is higher, or equal, and both Cards are sent | 75 | 75 | 300 | 0 |
+| Ben's Card is elsewhere, and higher | 75 | 100 | 275 | 25 |
+| Ben's Card is elsewhere, and lower | 100 | 75 | 275 | 25 |
+| Ana wins and neither Card is sent in time | 125 | 75 | 250 | 50 |
+| Ben wins and neither Card is sent in time | 75 | 125 | 250 | 50 |
+| Nobody joins, or neither Pack is paid for | 100 | 100 | 300 | 0 |
+| One Pack paid for, the other not | 100 | 100 | 275 | 25, less that Card |
+| No Battle, both Cards sent | 75 | 75 | 300 | 0 |
+| No Battle, Ben's Pack never opened | 75 | 100 | 275 | 25 |
+| No Battle, neither opened | 100 | 100 | 250 | 50 |
+
+## Trust that remains
+
+- **The Vault** picks both Cards and signs both prices. It could decide any Battle.
+- **The Vault does not promise the memo's format.** If it changes, prices are refused and Battles end as no Battle.
+- **Kasor's server** orders the Packs. It could leave one closed after seeing the other's Card, or not pay for the second one. It cannot name a winner.
+- **The program cannot see which machine a Pack came from.** It checks that both came on the same terms and at the same price.
+- **Silence voids a Battle.** If nobody brings the values in time, each seat keeps its own slot.
+
+## Costs
+
+- `open_battle` is 650 bytes in a transaction, `join_battle` 776 and `record_value` 620, of 1,232.
+- `compensate` and `give_up` take the Allocation as optional now. Its place in the list is the same, so transactions written before Battles still work.

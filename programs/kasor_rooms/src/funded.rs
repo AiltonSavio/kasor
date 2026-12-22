@@ -1,5 +1,5 @@
-//! The instructions of a funded Mystery Pack Room (ADR 0026). Each one asks `room.rs` whether it may happen and what
-//! it moves, then moves exactly that.
+//! The instructions of a funded room (ADR 0026), a Mystery Pack Room or a Pack Battle (ADR 0030). Each one asks
+//! `room.rs` whether it may happen and what it moves, then moves exactly that.
 use anchor_lang::{
     prelude::*,
     solana_program::{
@@ -154,11 +154,9 @@ pub(crate) fn open_room(
     mint: Pubkey,
 ) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
-    let a = &ctx.accounts;
-    require!(!a.pool.settings.paused, RoomError::NewRoomsPaused);
-    require_plain_wallet_at_top_level(&a.player)?;
+    let settings = ctx.accounts.pool.settings;
     let first = Seat {
-        player: a.player.key(),
+        player: ctx.accounts.player.key(),
         mint,
     };
     let room = Room::open(
@@ -167,10 +165,41 @@ pub(crate) fn open_room(
         first,
         packs,
         entry,
-        a.pool.settings.largest_price,
-        a.pool.settings.parties,
+        settings.largest_price,
+        settings.parties,
         now,
     )?;
+    take_first_entry(ctx, room)
+}
+
+pub(crate) fn open_battle(
+    ctx: Context<OpenRoom>,
+    room_id: [u8; 32],
+    pack: Pack,
+    mint: Pubkey,
+) -> Result<()> {
+    let now = Clock::get()?.unix_timestamp;
+    let settings = ctx.accounts.pool.settings;
+    let first = Seat {
+        player: ctx.accounts.player.key(),
+        mint,
+    };
+    let room = Room::open_battle(
+        ctx.bumps.room,
+        room_id,
+        first,
+        pack,
+        settings.largest_price,
+        settings.parties,
+        now,
+    )?;
+    take_first_entry(ctx, room)
+}
+
+fn take_first_entry(ctx: Context<OpenRoom>, room: Room) -> Result<()> {
+    let a = &ctx.accounts;
+    require!(!a.pool.settings.paused, RoomError::NewRoomsPaused);
+    require_plain_wallet_at_top_level(&a.player)?;
     transfer(
         &a.token_program,
         &a.usdc_mint,
@@ -178,13 +207,13 @@ pub(crate) fn open_room(
         a.vault.to_account_info(),
         a.player.to_account_info(),
         &[],
-        entry,
+        room.entry,
     )?;
-    ctx.accounts.room.set_inner(room);
     emit!(RoomOpened {
-        room: room_id,
-        player: first.player
+        room: room.room,
+        player: a.player.key()
     });
+    ctx.accounts.room.set_inner(room);
     Ok(())
 }
 
@@ -298,13 +327,25 @@ pub struct JoinRoom<'info> {
 }
 
 pub(crate) fn join_room(ctx: Context<JoinRoom>, mint: Pubkey) -> Result<()> {
+    take_second_entry(ctx, mint, Room::lock)
+}
+
+pub(crate) fn join_battle(ctx: Context<JoinRoom>, mint: Pubkey) -> Result<()> {
+    take_second_entry(ctx, mint, Room::lock_battle)
+}
+
+fn take_second_entry(
+    ctx: Context<JoinRoom>,
+    mint: Pubkey,
+    lock: fn(&mut Room, Seat, i64) -> Result<u64>,
+) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     require_plain_wallet_at_top_level(&ctx.accounts.player)?;
     let second = Seat {
         player: ctx.accounts.player.key(),
         mint,
     };
-    let reserve = ctx.accounts.room.lock(second, now)?;
+    let reserve = lock(&mut ctx.accounts.room, second, now)?;
     require!(
         ctx.accounts.pool_usdc.amount >= reserve,
         RoomError::PoolCannotBackRoom
@@ -666,18 +707,20 @@ pub(crate) fn pay_owed(ctx: Context<PayOwed>, seat: u8) -> Result<()> {
     Ok(())
 }
 
+/// A Battle has no Allocation; a Mystery Pack Room's must be here.
 #[derive(Accounts)]
 pub struct Compensate<'info> {
     #[account(mut, seeds = [ROOM_SEED, room.room.as_ref()], bump = room.bump)]
     pub room: Box<Account<'info, Room>>,
     #[account(seeds = [ALLOCATION_SEED, &[KIND_FUNDED], room.room.as_ref()], bump = allocation.bump)]
-    pub allocation: Box<Account<'info, Allocation>>,
+    pub allocation: Option<Box<Account<'info, Allocation>>>,
 }
 
 pub(crate) fn compensate(ctx: Context<Compensate>, index: u8) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let a = ctx.accounts;
-    a.room.compensate(index, &a.allocation, now)?;
+    a.room
+        .compensate(index, a.allocation.as_deref().map(|it| &**it), now)?;
     emit!(SlotCompensated {
         room: a.room.room,
         index
@@ -691,12 +734,14 @@ pub struct GiveUp<'info> {
     #[account(mut, seeds = [ROOM_SEED, room.room.as_ref()], bump = room.bump)]
     pub room: Box<Account<'info, Room>>,
     #[account(seeds = [ALLOCATION_SEED, &[KIND_FUNDED], room.room.as_ref()], bump = allocation.bump)]
-    pub allocation: Box<Account<'info, Allocation>>,
+    pub allocation: Option<Box<Account<'info, Allocation>>>,
 }
 
 pub(crate) fn give_up(ctx: Context<GiveUp>, index: u8) -> Result<()> {
+    let now = Clock::get()?.unix_timestamp;
     let a = ctx.accounts;
-    a.room.give_up(index, a.assignee.key(), &a.allocation)
+    let allocation = a.allocation.as_deref().map(|it| &**it);
+    a.room.give_up(index, a.assignee.key(), allocation, now)
 }
 
 #[derive(Accounts)]

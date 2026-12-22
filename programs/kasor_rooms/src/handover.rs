@@ -48,13 +48,6 @@ fn refused(_: Error) -> Error {
     error!(RoomError::CardTransferRefused)
 }
 
-fn assigned<'a>(allocation: &'a Option<Box<Account<Allocation>>>) -> Result<&'a Allocation> {
-    allocation
-        .as_deref()
-        .map(|allocation| &**allocation)
-        .ok_or_else(|| error!(RoomError::NotAssigned))
-}
-
 /// The slot and the room's money, the same for every Card standard.
 #[derive(Accounts)]
 #[instruction(index: u8)]
@@ -64,6 +57,7 @@ pub struct SlotLedger<'info> {
     pub caller: Signer<'info>,
     #[account(mut, seeds = [ROOM_SEED, room.room.as_ref()], bump = room.bump)]
     pub room: Box<Account<'info, Room>>,
+    /// A Mystery Pack Room's result. A Battle has none, and a release needs none.
     #[account(seeds = [ALLOCATION_SEED, &[KIND_FUNDED], room.room.as_ref()], bump = allocation.bump)]
     pub allocation: Option<Box<Account<'info, Allocation>>>,
     /// CHECK: the slot's address; it holds no data and signs for its Card.
@@ -121,7 +115,7 @@ impl<'info> SlotLedger<'info> {
     /// Each step below returns the wallet the Card must now be sent to.
     fn deliver(&mut self, index: u8, card: Card) -> Result<Pubkey> {
         let now = Clock::get()?.unix_timestamp;
-        let allocation = assigned(&self.allocation)?;
+        let allocation = self.allocation.as_deref().map(|it| &**it);
         let (assignee, price) =
             self.room
                 .deliver(index, card, self.caller.key(), allocation, now)?;
@@ -131,7 +125,7 @@ impl<'info> SlotLedger<'info> {
 
     fn hold(&mut self, index: u8, card: Card) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
-        let allocation = assigned(&self.allocation)?;
+        let allocation = self.allocation.as_deref().map(|it| &**it);
         let price = self
             .room
             .hold(index, card, self.caller.key(), allocation, now)?;
@@ -145,16 +139,20 @@ impl<'info> SlotLedger<'info> {
     }
 
     fn send_held(&mut self, index: u8, card: Card, recipient: Pubkey) -> Result<Pubkey> {
-        let allocation = assigned(&self.allocation)?;
+        let now = Clock::get()?.unix_timestamp;
+        let allocation = self.allocation.as_deref().map(|it| &**it);
         self.room
-            .send_held(index, card, self.caller.key(), recipient, allocation)?;
+            .send_held(index, card, self.caller.key(), recipient, allocation, now)?;
         Ok(recipient)
     }
 
     fn swap_back(&mut self, index: u8, card: Card) -> Result<Pubkey> {
+        let now = Clock::get()?.unix_timestamp;
         let assignee = self.caller.key();
-        let allocation = assigned(&self.allocation)?;
-        let price = self.room.swap_back(index, card, assignee, allocation)?;
+        let allocation = self.allocation.as_deref().map(|it| &**it);
+        let price = self
+            .room
+            .swap_back(index, card, assignee, allocation, now)?;
         let caller_usdc = self
             .caller_usdc
             .as_ref()

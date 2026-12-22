@@ -88,6 +88,13 @@ pub fn check_packs(packs: &[Pack; 2], entry: u64) -> Result<()> {
     Ok(())
 }
 
+/// A Battle's one Pack, which each seat buys: named, and at a price.
+pub fn check_battle_pack(pack: &Pack) -> Result<()> {
+    require!(named(&pack.code), RoomError::PackNotNamed);
+    require!(pack.price > 0, RoomError::EntriesDoNotCoverPacks);
+    Ok(())
+}
+
 /// A Pack's code is written one way only: visible ASCII first, then zeros to the end. Two codes that differ on chain
 /// then never read as the same text.
 fn named(code: &[u8; 32]) -> bool {

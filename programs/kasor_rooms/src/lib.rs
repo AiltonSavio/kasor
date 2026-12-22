@@ -2,6 +2,7 @@
 //! MagicBlock VRF result, accepted once before the cutoff, assigns one Pack to each seat (ADR 0025). A fixture
 //! roster holds no funds. A funded room (`room`, `funded`, `pool`; ADR 0026) holds two entries and a reserve, pays
 //! the Vault for both Packs before its result is requested, and hands each Card or its Pack's price to its assignee.
+//! A Pack Battle (`value`; ADR 0030) is a funded room of the same Pack twice: the higher signed value wins both Cards.
 use anchor_lang::{prelude::*, solana_program::program::invoke_signed, Discriminator};
 
 pub mod funded;
@@ -10,6 +11,7 @@ pub mod pack_message;
 pub mod pool;
 pub mod room;
 pub mod terms;
+pub mod value;
 pub mod vrf;
 
 pub use funded::*;
@@ -17,6 +19,7 @@ pub use handover::*;
 pub use kasor::compressed_asset::CompressedLeaf;
 pub use pool::*;
 pub use terms::{bit_of, pack_of_seat, Pack, Seat, Terms};
+pub use value::*;
 
 declare_id!("82mt8coDzaqcRqL4QuM9tTYZUaDSo2bY7dqFmjm2m1HM");
 
@@ -143,6 +146,16 @@ pub mod kasor_rooms {
         funded::open_room(ctx, room_id, packs, entry, mint)
     }
 
+    /// The first seat of a Pack Battle pays its entry, the price of the one Pack both seats buy.
+    pub fn open_battle(
+        ctx: Context<OpenRoom>,
+        room_id: [u8; 32],
+        pack: Pack,
+        mint: Pubkey,
+    ) -> Result<()> {
+        funded::open_battle(ctx, room_id, pack, mint)
+    }
+
     pub fn leave_room(ctx: Context<LeaveRoom>) -> Result<()> {
         funded::leave_room(ctx)
     }
@@ -154,6 +167,20 @@ pub mod kasor_rooms {
     /// The second seat pays its entry: the room locks and the pool backs it.
     pub fn join_room(ctx: Context<JoinRoom>, mint: Pubkey) -> Result<()> {
         funded::join_room(ctx, mint)
+    }
+
+    pub fn join_battle(ctx: Context<JoinRoom>, mint: Pubkey) -> Result<()> {
+        funded::join_battle(ctx, mint)
+    }
+
+    /// Writes the Vault's signed price for the Card a Battle's slot gave. Anyone may bring it.
+    pub fn record_value(
+        ctx: Context<RecordValue>,
+        index: u8,
+        signed: SignedPrice,
+        ed25519_index: u16,
+    ) -> Result<()> {
+        value::record_value(ctx, index, signed, ed25519_index)
     }
 
     /// Pays the Vault for one slot's Pack, with the Vault's own signed message for that slot.
@@ -568,4 +595,26 @@ pub enum RoomError {
     RecipientAccountUnusable,
     #[msg("A program or sysvar passed is not the one this Card's standard uses")]
     WrongProgram,
+    #[msg("A Pack Battle has no draw and is joined by its own instruction")]
+    NotForABattle,
+    #[msg("The room is not a Pack Battle")]
+    NotABattle,
+    #[msg("A Battle's two Packs must come on the same terms")]
+    PackTermsDiffer,
+    #[msg("The Battle has not started, or it was unwound")]
+    RoomNotInBattle,
+    #[msg("The Battle no longer takes a value")]
+    PastValueCutoff,
+    #[msg("The slot's value is already written")]
+    ValueAlreadyWritten,
+    #[msg("A price of zero is no value")]
+    NoValue,
+    #[msg("Both values are not in and there is still time for them")]
+    NotDecided,
+    #[msg("The Card is not the one the slot's value was signed for")]
+    NotTheValuedCard,
+    #[msg("The policy is not the Vault's")]
+    NotTheVaultsPolicy,
+    #[msg("The price is not signed by the Vault for the Card this slot's Pack gave")]
+    PriceNotSignedByVault,
 }
