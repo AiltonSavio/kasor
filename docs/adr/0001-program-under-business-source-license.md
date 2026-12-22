@@ -1,6 +1,8 @@
 ---
-status: accepted
+status: superseded
 ---
+
+> Superseded on 2026-12-22 by [ADR 0031](0031-all-of-kasors-code-is-mit.md): all of Kasor's code is MIT.
 
 # The program is source-available under BSL 1.1; the SDK and the Settle Bot are MIT
 
