@@ -65,7 +65,22 @@ Balances once everything owed is paid. "Loss" is Kasor's, before any refund from
 - **The first price brought decides.** If the Vault signed two different prices for one Card, whoever sends `record_value` first picks between them. Kasor's server brings each price as soon as it has it.
 - **Kasor's server** orders the Packs. It could leave one closed after seeing the other's Card, or not pay for the second one. It cannot name a winner.
 - **The program cannot see which machine a Pack came from.** It checks that both came on the same terms and at the same price. If the Vault changes the terms between the two payments, the second is refused and the room unwinds with one Pack paid.
-- **Silence voids a Battle.** If nobody brings the values in time, each seat keeps its own slot.
+- **Silence voids a Battle.** If nobody brings the values in time, each seat keeps its own slot. Either Player can break it from their own browser, as below.
+
+## A Player can finish it
+
+Three minutes after the second payment, and until the value cutoff, the room's page offers either Player "Finish this Battle". It reads the room from the network, opens both Packs, and has the Player's wallet sign two transactions: both values, then both Cards to the winner. The program refuses whatever was done already, so pressing it while Kasor's room server works changes nothing. A Card too big to share a transaction gets one of its own.
+
+What it needs, with the room server down:
+
+| Needs | Comes from |
+|---|---|
+| The page | Kasor's Worker, not the room server |
+| Reading the room, sending transactions | an RPC, through the Worker where the build says so |
+| Opening a Pack and its signed price | the Vault, through `/api/battle-price` on the Worker: the Vault answers no other site's browser. The route keeps nothing and signs nothing, and asks only for a Battle that still waits for that value |
+| The Player's wallet | a little SOL for the network fee |
+
+So it covers a stopped room server, not a stopped Kasor. If the Worker is down too, anyone can still send the same instructions from a script. A Player also needs the room's address in their browser: with the room server down, Games cannot find it for them. A Card its winner's own token account refuses is not held from here; that stays with the server.
 
 ## Costs
 

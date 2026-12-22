@@ -11,11 +11,12 @@ import {
   type SlotIndex,
 } from "@kasor/sdk";
 import type { Address, ReadonlyUint8Array } from "@solana/kit";
+import { battleOwner, battleWinner, valueCutoff } from "@/lib/games/battle";
+import type { CardQuote } from "@/lib/games/roomCards";
 import { checkDelivery } from "../purchases/delivery";
-import { battleOwner, battleWinner, valueCutoff } from "./battle";
 import { FUNDED_ROOMS_OPEN, PACK_BATTLES_OPEN } from "./gate";
 
-export { FUNDED_ROOMS_OPEN };
+export { type CardQuote, FUNDED_ROOMS_OPEN };
 
 type Pair<T> = [T, T];
 type Id = ReadonlyUint8Array;
@@ -55,17 +56,6 @@ export type Receipt = {
   cents?: number;
 };
 export type Delivery = { card: Address; transaction: unknown };
-/** The Vault's signed price for the Card a Pack gave, wherever that Card is. */
-export type CardQuote = {
-  card: Address;
-  holder: Address;
-  destination: Address;
-  price: bigint;
-  expiresAt: number;
-  quoteId: string;
-  /** The Ed25519 instruction's data, in base64. */
-  verification: string;
-};
 type Location = { owner: Address; standard: CardStandard };
 type Card = { card: Address; standard: CardStandard };
 type HeldCard = { card: Address; standard: "pnft" | "legacy" };

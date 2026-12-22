@@ -20,10 +20,20 @@ import {
   type TransactionSigner,
 } from "@solana/kit";
 import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budget";
+import {
+  type CardMove,
+  cardInstruction,
+  locateCard,
+  priceInstructions,
+  ROOM_UNITS,
+  roomAddresses,
+} from "@/lib/games/roomCards";
+import { failure, type RoomRpc, roomRpc } from "@/lib/games/roomRpc";
 import { checkDelivery, compressedCardOf } from "../purchases/delivery";
 import type { Offer, Receipt, RoomRunnerDeps, RoomView, Snapshot } from "./runner";
 
-export type RoomRpc = (method: string, params: unknown[] | Record<string, unknown>) => Promise<unknown>;
+export { type RoomRpc, roomAddresses, roomRpc };
+
 type Chain = RoomRunnerDeps["chain"];
 type Index = sdk.SlotIndex;
 type Card = Parameters<Chain["deliver"]>[2];
@@ -32,47 +42,6 @@ const finalized = { commitment: "finalized" };
 const config = { ...finalized, encoding: "base64" };
 const parsed = { ...finalized, encoding: "jsonParsed", maxSupportedTransactionVersion: 0 };
 const bytes = (acc: Account) => Buffer.from(acc.data[0], "base64");
-function failure(message: string, logs: string[] = []) {
-  const stack: string[] = [];
-  let name: string | undefined;
-  for (const line of logs) {
-    const invoke = /^Program (\S+) invoke \[(\d+)\]$/.exec(line);
-    if (invoke) {
-      if (Number(invoke[2]) !== stack.length + 1) return new Error(message);
-      stack.push(invoke[1]);
-      continue;
-    }
-    const end = /^Program (\S+) (success|failed:)/.exec(line);
-    if (end) {
-      if (stack.pop() !== end[1]) break;
-      if (end[1] === sdk.KASOR_ROOMS_PROGRAM_ADDRESS && end[2] === "success") name = undefined;
-      continue;
-    }
-    if (stack.at(-1) === sdk.KASOR_ROOMS_PROGRAM_ADDRESS) {
-      const anchor = /^Program log: AnchorError .*?Error Code: (\w+)\./.exec(line);
-      if (anchor) name = anchor[1];
-    }
-  }
-  return Object.assign(new Error(`${message} ${logs.slice(-6).join(" ")}`), {
-    name: name ?? "RoomTransactionFailed",
-  });
-}
-export function roomRpc(url: string, fetchFn: typeof fetch = fetch, timeout = 20000): RoomRpc {
-  return async (method, params) => {
-    const res = await fetchFn(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      signal: AbortSignal.timeout(timeout),
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-    });
-    if (!res.ok) throw Error(`RPC ${method} returned ${res.status}`);
-    const json = await res.json();
-    if (json.error) throw failure(json.error.message, json.error.data?.logs ?? []);
-    if (!("result" in json)) throw Error("Missing RPC result");
-    return json.result;
-  };
-}
-
 export type Attempt = {
   /** What the transaction does to the room, such as `pay0`. */
   what?: string;
@@ -134,23 +103,6 @@ const openInstruction = (funds: Opening, { mode, packs, entry }: Offer) =>
     : sdk.getOpenRoomInstruction({ ...funds, packs, entry });
 const joinInstruction = (funds: Joining, mode: RoomView["mode"]) =>
   mode === "battle" ? sdk.getJoinBattleInstruction(funds) : sdk.getJoinRoomInstruction(funds);
-export async function roomAddresses(roomId: ReadonlyUint8Array, usdcMint: Address) {
-  const room = await sdk.findRoomAddress(roomId);
-  const firstSlot = await sdk.findSlotAddress(room, 0),
-    secondSlot = await sdk.findSlotAddress(room, 1);
-  return {
-    room,
-    usdcMint,
-    firstSlot,
-    secondSlot,
-    firstSlotUsdc: await sdk.findSlotUsdcAddress(firstSlot, usdcMint),
-    secondSlotUsdc: await sdk.findSlotUsdcAddress(secondSlot, usdcMint),
-    vault: await sdk.findRoomVaultAddress(room),
-    allocation: await sdk.findFundedAllocationAddress(roomId),
-    pool: await sdk.findMysteryPoolAddress(),
-    poolUsdc: await sdk.findMysteryPoolUsdcAddress(),
-  };
-}
 export function tokenBalance(acc: Account | null, mint: Address) {
   if (acc === null) return 0n;
   const data = bytes(acc);
@@ -215,7 +167,7 @@ export async function roomChain(options: Options): Promise<Chain> {
     bound(r);
     return sendRoomTransaction(rpc, server, instructions, (a) => options.onAttempt?.({ ...a, what }));
   };
-  const budget = getSetComputeUnitLimitInstruction({ units: 600000 });
+  const budget = getSetComputeUnitLimitInstruction({ units: ROOM_UNITS });
   const ata = (owner: Address) => sdk.findSlotUsdcAddress(owner, usdcMint);
   async function player(seat: sdk.RoomSeat) {
     const signer = options.seatSigner(seat.player);
@@ -225,39 +177,6 @@ export async function roomChain(options: Options): Promise<Chain> {
   async function refund(r: Address, i: Index) {
     const player = state(r).seats[i].player;
     return { ...at, payer: server, player, playerUsdc: await ata(player), seat: i };
-  }
-  async function account(key: Address) {
-    return ((await rpc("getAccountInfo", [key, config])) as { value: Account | null }).value;
-  }
-  async function metadata(card: Address) {
-    const m = await account(await sdk.findPnftMetadataAddress(card));
-    if (m?.owner !== sdk.TOKEN_METADATA_PROGRAM_ADDRESS) throw Error("Missing Card metadata");
-    return bytes(m);
-  }
-  async function locate(card: Address) {
-    const a = await account(card);
-    if (!a || sdk.holdsNoAccount({ owner: a.owner, data: bytes(a) })) {
-      const asset = (await rpc("getAsset", { id: card })) as { ownership?: { owner?: string } };
-      if (sdk.isLiveCompressedCard(card, asset) && asset.ownership?.owner)
-        return { standard: "compressed" as const, owner: address(asset.ownership.owner) };
-      return;
-    }
-    if (a.owner === sdk.MPL_CORE_PROGRAM_ADDRESS) {
-      const core = sdk.parseCoreAsset(bytes(a));
-      if (core) return { standard: "core" as const, owner: core.holder };
-      return;
-    }
-    if (a.owner !== sdk.TOKEN_PROGRAM_ADDRESS) return;
-    const found = sdk.splitCardOf(card, { owner: a.owner, metadata: await metadata(card) });
-    if (!found) return;
-    const { value } = (await rpc("getTokenLargestAccounts", [card, finalized])) as {
-      value: { address: string; amount: string }[];
-    };
-    const holder = value.find((t) => t.amount === "1");
-    if (!holder) return;
-    const token = await account(address(holder.address));
-    if (token && tokenBalance(token, card) === 1n)
-      return { standard: found.standard, owner: getAddressDecoder().decode(bytes(token), 32) };
   }
   async function delivery(slot: Address, memo: string, receipt?: Receipt) {
     if (slot !== firstSlot && slot !== secondSlot) throw Error("Wrong Slot");
@@ -326,59 +245,11 @@ export async function roomChain(options: Options): Promise<Chain> {
     r: Address,
     index: Index,
     { card, standard }: Card,
-    action: "deliver" | "hold" | "send" | "release",
+    action: CardMove,
     recipient: Address,
   ) {
     const args = { ...slotAt(index), allocation: result(r), caller: server, card, recipient };
-    let ix: Instruction;
-    switch (standard) {
-      case "core": {
-        const a = await account(card);
-        const core = a?.owner === sdk.MPL_CORE_PROGRAM_ADDRESS && sdk.parseCoreAsset(bytes(a));
-        if (!core) throw Error("CardNotReadable");
-        const build = action === "release" ? sdk.getReleaseCoreInstruction : sdk.getDeliverCoreInstruction;
-        ix = build({ ...args, collection: core.collection });
-        break;
-      }
-      case "compressed": {
-        const leaf = await sdk.fetchCompressedCard({
-          card,
-          das: (method, params) => rpc(method, params),
-          treeShape: async (tree) => {
-            const a = await account(tree);
-            if (!a) throw Error("Missing tree");
-            return sdk.treeShapeOf(bytes(a));
-          },
-        });
-        if (!leaf) throw Error("DAS proof unavailable");
-        const build =
-          action === "release" ? sdk.getReleaseCompressedInstruction : sdk.getDeliverCompressedInstruction;
-        ix = await build({ ...args, card: leaf });
-        break;
-      }
-      case "pnft": {
-        const facts = sdk.decodePnftMetadata(await metadata(card));
-        if (facts?.mint !== card) throw Error("CardNotReadable");
-        const build = {
-          deliver: sdk.getDeliverPnftInstruction,
-          hold: sdk.getHoldPnftInstruction,
-          send: sdk.getSendPnftInstruction,
-          release: sdk.getReleasePnftInstruction,
-        }[action];
-        ix = await build({ ...args, ruleSet: facts.ruleSet });
-        break;
-      }
-      case "legacy": {
-        const build = {
-          deliver: sdk.getDeliverLegacyInstruction,
-          hold: sdk.getHoldLegacyInstruction,
-          send: sdk.getSendLegacyInstruction,
-          release: sdk.getReleaseLegacyInstruction,
-        }[action];
-        ix = await build(args);
-        break;
-      }
-    }
+    const ix = await cardInstruction(rpc, args, standard, action);
     return send(r, `${action}${index}`, budget, ix);
   }
   return {
@@ -406,7 +277,7 @@ export async function roomChain(options: Options): Promise<Chain> {
     delivery,
     strayed,
     async location(card) {
-      const found = await locate(card);
+      const found = await locateCard(rpc, card);
       if (found) options.onLocation?.(card, found);
       return found;
     },
@@ -418,15 +289,8 @@ export async function roomChain(options: Options): Promise<Chain> {
         openInstruction({ ...at, roomId, ...(await player(offer.first)) }, offer),
       );
     },
-    async recordValue(r, index, { verification, expiresAt, quoteId, ...price }) {
-      const signed = {
-        programAddress: address("Ed25519SigVerify111111111111111111111111111"),
-        data: new Uint8Array(Buffer.from(verification, "base64")),
-      };
-      const terms = { ...price, expiresAt: BigInt(expiresAt), quoteId: BigInt(quoteId) };
-      const record = sdk.getRecordValueInstruction({ ...terms, room, index, ed25519Index: 1 });
-      return send(r, `value${index}`, budget, signed, record);
-    },
+    recordValue: (r, index, price) =>
+      send(r, `value${index}`, budget, ...priceInstructions({ room, index, at: 1 }, price)),
     async joinRoom(r, seat) {
       return send(r, "join", budget, joinInstruction({ ...at, ...(await player(seat)) }, state(r).mode));
     },

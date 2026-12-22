@@ -28,6 +28,8 @@ type Props = {
   copied?: boolean;
   /** Whether this Player's Card is in while their Pack is still shut on the page: nothing names it yet. */
   held?: boolean;
+  /** The way to end a late Battle from this Player's own wallet. */
+  finish?: ReactNode;
   onAction?: (action: PlayAction) => void;
 };
 const dollars = (price: string) => formatShareDollars(BigInt(price)).replace(/\.00$/, "");
@@ -180,7 +182,7 @@ function words({ room, play, seat, now, held }: Props): { title: string; text?: 
 
 /** What a full room is doing for one of its two Players, from paying the Entry to the Card in their wallet. */
 export function RoomPlay(props: Props) {
-  const { room, play, seat, pending, share, copied, onAction } = props;
+  const { room, play, seat, pending, share, copied, finish, onAction } = props;
   const { title, text } = words(props);
   const { stage } = play;
   const waiting = !play.leaving && seat === 0 && stage === "joining" && play.entries[1] === "due";
@@ -219,6 +221,7 @@ export function RoomPlay(props: Props) {
           <Button href={cardPath(own.card.address)}>Keep or sell this Card</Button>
         )}
       </div>
+      {finish}
       <Receipts room={room} play={play} />
     </>
   );

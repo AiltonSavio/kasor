@@ -1,10 +1,10 @@
 import { findFundedAllocationAddress, findSlotAddress, packOfSeat, type SlotIndex } from "@kasor/sdk";
 import { type Address, address } from "@solana/kit";
 import { shortAddress } from "@/lib/accountMenu";
+import { battleOwner, battleWinner, centsOf } from "@/lib/games/battle";
 import type { GameEvidence } from "@/lib/games/board";
 import type { BattleEnd, Play, PlayPack } from "@/lib/games/rooms";
 import { within } from "@/lib/within";
-import { battleOwner, battleWinner, centsOf } from "./battle";
 import type { FundedRooms, Game } from "./records";
 import { createRoomRunner, type RoomRunnerDeps, type Snapshot } from "./runner";
 

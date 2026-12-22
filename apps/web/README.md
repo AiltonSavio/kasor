@@ -114,6 +114,11 @@ Pack Battles run on the same server and records, behind `PACK_BATTLES_OPEN` in t
 answers their terms. New ones also stop when the vault's Quote for a Card ever names its Pack another way: the server logs
 `QuoteMemoMismatch`, and the mark stays in the room's record in `FUNDED_ROOMS_DB_FILE` until somebody clears it.
 
+A Battle still open three minutes after its second payment can be finished by either Player from the room's page, without the
+room server (ADR 0030, "A Player can finish it"). The page reads the network and has the wallet sign. `/api/battle-price`
+passes on the vault's signed price; it lies outside `/api/rooms` so that the Worker answers it and not the room server. Its
+screens are `/dev/games/room-battle-late`, `-late-signing`, `-late-cards`, `-down` and `-down-won`.
+
 `scripts/room-app-devnet.ts` plays one paid room through a running server, as two Players' browsers would, and prints every
 transaction. Its head says how to run it. The page's states are at `/dev/games/room-pay` and `/dev/games/room-play-<state>`.
 

@@ -1,8 +1,13 @@
+import type { SlotIndex } from "@kasor/sdk";
 import { queryOptions } from "@tanstack/react-query";
+import type { BattlePriceAnswer } from "@/server/rooms/battlePrice";
 import { toBase64 } from "../base64";
-import { NETWORK } from "../config";
+import { NETWORK, RPC_URL } from "../config";
+import { readBattle } from "../games/finishBattle";
 import { keepInvite } from "../games/invites";
 import type { ResultAnswer } from "../games/result";
+import type { CardQuote } from "../games/roomCards";
+import { roomRpc } from "../games/roomRpc";
 import type { EntryError, Mode, Reserve, RoomError, RoomResult, Terms } from "../games/rooms";
 import { firstOpening, firstVisit, isTestTraffic, markTestTraffic } from "../games/traffic";
 import type { AppWallet } from "../wallet/types";
@@ -60,6 +65,23 @@ export function resultRead(id: string, wallet?: string) {
         ? SHOWN_FOR.room
         : false,
   });
+}
+
+/** A Pack Battle as the network holds it, for when Kasor's room server does not finish it. */
+export const battleRead = (id: string) =>
+  queryOptions({
+    queryKey: ["battle", NETWORK, id],
+    queryFn: async () => (await readBattle(roomRpc(RPC_URL), id)) ?? null,
+    staleTime: 0,
+    refetchInterval: SHOWN_FOR.battle,
+  });
+/** Opens a Battle Slot's Pack and brings its signed price. Nothing while there is none, or no answer. */
+export async function battlePriceOf(room: string, index: SlotIndex): Promise<CardQuote | undefined> {
+  const answer = await request<BattlePriceAnswer>(undefined, { room, index }, "/api/battle-price").catch(
+    () => undefined,
+  );
+  if (!answer || !("quote" in answer)) return;
+  return { ...answer.quote, price: BigInt(answer.quote.price) };
 }
 
 /** Counts are a side note to the page: one that does not arrive changes nothing the Player sees. */
