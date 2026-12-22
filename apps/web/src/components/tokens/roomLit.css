@@ -273,7 +273,7 @@
   /* The Packs on the left, the words and the choices on the right. */
   .games .room-panel.room-lit[data-layout] {
     --seat: 60px;
-    --face: 212px;
+    --face: min(212px, calc((100vw - 96px) * 0.2));
     box-sizing: border-box;
     grid-template-columns: minmax(0, 580fr) minmax(0, 200fr) minmax(0, 220fr);
     align-content: center;
@@ -303,8 +303,8 @@
     grid-area: auto;
     position: absolute;
     top: 50%;
-    left: 48px;
-    width: 474px;
+    left: 4.44%;
+    width: 43.9%;
     margin: 0;
     transform: translateY(-50%);
   }

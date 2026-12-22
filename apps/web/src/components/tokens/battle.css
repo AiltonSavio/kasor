@@ -578,8 +578,8 @@
 @media (min-width: 900px) {
   /* The seam runs between the two Packs, wherever the panel ends. */
   .room-lit > .battle-lights {
-    --lean-top: 328px;
-    --lean-foot: 242px;
+    --lean-top: 30.4%;
+    --lean-foot: 22.4%;
     --battle-veil: linear-gradient(90deg, rgb(7 9 12 / 0.08) 38%, rgb(7 9 12 / 0.72) 58%);
     grid-area: auto;
     border-radius: 24px;
