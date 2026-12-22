@@ -8,6 +8,8 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectDialog } from "../src/components/ConnectDialog";
 import { useWallet, WalletProvider } from "../src/components/WalletContext";
+// The sheet loads the words on its first refusal, which on a busy machine takes longer than a wait below.
+import "../src/lib/errorWords";
 import { DECLINED, NO_PHONE_WALLET } from "../src/lib/rpcRetry";
 import { createRoot, type Root } from "./helpers/dataRoot";
 import { errorsShown } from "./helpers/toasts";
