@@ -4,7 +4,7 @@ import type { QuestionPrices } from "../packSplit/types";
 import { cheapestAnswer } from "../packSplit/view";
 import { formatPrice, type Pack } from "../packs";
 import { splitPackPath } from "../routes";
-import { allowsPackSplit, type Published, splitDesign } from "../tokenPack/community";
+import { type Published, splitDesign, supportsTokenSplit } from "../tokenPack/community";
 
 type State = "available" | "waiting" | "full" | "expired" | "paused" | "unsupported";
 type ClosedState = Exclude<State, "available">;
@@ -49,11 +49,9 @@ export function roomPair(catalog: readonly Pack[], selectedCode: string): Pair |
 
 /** The dearest Pack a Battle takes, in dollars: the pool sets both Packs' prices aside until the Cards are handed over. */
 const BATTLE_TOP_PRICE = 250;
-/** A Battle's Pack is bought back in full, so the Vault's signed price is the insured value to the cent. */
+/** Any buyback rate will do: both seats open the same Pack, and the program compares the two signed Buyback Prices. */
 export function battlePack(catalog: readonly Pack[], code: string): Pack | undefined {
-  return catalog.find(
-    (pack) => pack.code === code && pack.price <= BATTLE_TOP_PRICE && pack.buybackPct === 100,
-  );
+  return catalog.find((pack) => pack.code === code && pack.price <= BATTLE_TOP_PRICE);
 }
 
 type Game = {
@@ -97,14 +95,15 @@ const reasons: Record<State, string> = {
 
 export type PageRead = Published | null | undefined | "failed";
 
-export function splitQuery(network: Network, page: PageRead, code: string) {
-  if (!page || page === "failed") return;
-  const query = { token: page.draft.mint, design: splitDesign(page), source: "button" };
-  return allowsPackSplit(network, page, code, query) ? query : undefined;
+/** The Split link of a token page, claimed or not, once it is known which design the page shows. */
+function splitQuery(network: Network, mint: string, page: PageRead) {
+  if (page === undefined || page === "failed" || !supportsTokenSplit(network)) return;
+  return { token: mint, design: splitDesign(page), source: "button" };
 }
 
 type Selection = {
   network: Network;
+  mint: string;
   page?: PageRead;
   selected: string;
   catalog: readonly Pack[];
@@ -114,10 +113,19 @@ type Selection = {
 };
 
 /** The Games for one Pack, each with its entry while the prices are current, also where the Game is not offered. */
-export function gamesFor({ network, page, selected, catalog, stale, questions, policy }: Selection): Game[] {
+export function gamesFor({
+  network,
+  mint,
+  page,
+  selected,
+  catalog,
+  stale,
+  questions,
+  policy,
+}: Selection): Game[] {
   if (network !== "devnet") return [];
   const pack = catalog.find((p) => p.code === selected);
-  const query = splitQuery(network, page, selected);
+  const query = splitQuery(network, mint, page);
   const cheapest = questions && questions !== "failed" ? cheapestAnswer(questions) : undefined;
   const price = pack && parseUsdc(String(pack.price));
   const split =
@@ -191,30 +199,19 @@ export function gamesFor({ network, page, selected, catalog, stale, questions, p
   }
   function splitOffer(): ReturnType<typeof offer> {
     if (stale || !pack) return offer("unsupported");
-    if (page === "failed" || (query && questions === "failed"))
+    if (page === "failed" || questions === "failed")
       return {
         state: "paused",
         label: "Unavailable",
         reason: "Pack Split could not be checked.",
         action: "Try again",
       };
-    if (page === undefined || (query && questions === undefined))
+    if (page === undefined || questions === undefined)
       return {
         state: "waiting",
         label: "Checking",
         reason: page === undefined ? "Checking Pack Split." : "Checking Answer prices.",
         action: "Back to Packs",
-      };
-    if (!query)
-      return {
-        ...offer(
-          "unsupported",
-          cheapest,
-          page?.draft.actions?.split
-            ? "This page does not offer Pack Split for this Pack."
-            : "This page has not turned on Pack Split.",
-        ),
-        label: page?.draft.actions?.split ? labels.unsupported : "Off on this page",
       };
     if (split) return offer(split, cheapest);
     if (policy.split !== "available")
@@ -242,7 +239,7 @@ export function gamesFor({ network, page, selected, catalog, stale, questions, p
       kind: "battle",
       name: "Pack Battles",
       seats: "2 seats",
-      rules: "Each rips the same Pack. Higher value wins both Cards.",
+      rules: "Each rips the same Pack. Higher Buyback Price wins both Cards.",
       downside: "You can leave with zero Cards.",
       ...(battlePack(catalog, selected)
         ? offer(
@@ -256,11 +253,7 @@ export function gamesFor({ network, page, selected, catalog, stale, questions, p
             price,
             policy.battle.state === "paused" ? "Pack Battles are not open yet." : undefined,
           )
-        : offer(
-            "unsupported",
-            price,
-            `Pack Battles use Packs up to ${formatPrice(BATTLE_TOP_PRICE)} with a 100% buyback.`,
-          )),
+        : offer("unsupported", price, `Pack Battles use Packs up to ${formatPrice(BATTLE_TOP_PRICE)}.`)),
     },
   ];
 }

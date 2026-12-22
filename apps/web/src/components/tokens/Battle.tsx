@@ -46,7 +46,7 @@ export function BattleRules({ entry }: { entry?: string }) {
   return (
     <div className="battle-rules">
       {entry && <p className="battle-entry">Entry {entry}</p>}
-      <p>Higher insured value takes both Cards</p>
+      <p>Higher Buyback Price takes both Cards</p>
       <p className="battle-none">You can end with none</p>
       <p className="battle-tie">Exact tie: each keeps their own</p>
     </div>
@@ -87,6 +87,7 @@ export type Side = {
   card?: PlayCard;
   /** The Card can no longer be replaced by its Pack's price: it is sent, or Kasor holds it. */
   safe?: boolean;
+  /** The Buyback Price the Vault signed for the Card: what the program compares. */
   value?: string;
   /** The Pack's price, paid in place of a Card that never arrived: to the winner, or without one to this Seat. */
   back?: string;
@@ -197,7 +198,7 @@ export function Pouch({
   return <PackArt pack={art} accent={accentFor(price)} {...seal} sizes={sizes} />;
 }
 
-/** Counts up to a Card's value while the Card turns over. */
+/** Counts up to a Card's Buyback Price while the Card turns over. */
 function Rising({ amount, still }: { amount: string; still?: boolean }) {
   const [part, setPart] = useState(1);
   useEffect(() => {
@@ -373,6 +374,9 @@ export function BattleOutcome({
         </div>
       )}
       <div className="battle-pulls">
+        {sides.some(({ value, back }) => value && (decided || !back)) && (
+          <p className="battle-measure">Buyback Price</p>
+        )}
         {pulls.map((pull) =>
           cards ? (
             <Pulled key={pull.side.seat} {...pull} graded decided identities={identities} />

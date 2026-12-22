@@ -441,12 +441,11 @@ async function playSplit(ana: Player, ben: Player) {
 async function split() {
   const [ana, ben] = await Promise.all([player("ana"), player("ben")]);
   await ben.go(gamesPath(WIF, PACK));
-  // The page's own words once it has read WIF's design, not the state it starts in.
   await ben.see(
-    `document.querySelector('[data-game="split"] .games-state')?.textContent === "Off on this page"`,
-    "Split off for WIF",
+    `!!document.querySelector('[data-game="split"] a[href*="/split?"]')`,
+    "Split offered for WIF",
   );
-  await ben.shot("shut-for-wif");
+  await ben.shot("open-for-wif");
   // A Split's server keeps its own Leaderboard. One already played has to be the only game on it.
   const opening = process.env.SPLIT ? {} : await standings();
   const account = process.env.SPLIT ?? (await playSplit(ana, ben));

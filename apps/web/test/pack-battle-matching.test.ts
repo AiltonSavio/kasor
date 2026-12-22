@@ -60,9 +60,12 @@ it("offers the same $25 Pack twice for its own price, apart from the Mystery Pac
   expect(room.mode).toBe("room");
   expect(room.hash).not.toBe(battle.hash);
 });
-it("offers no Battle on a Pack that is not bought back in full", async () => {
+it("offers a Battle on a Pack bought back below its insured value, and none above $250", async () => {
   const { m } = await setup();
-  expect(await m.mine("pokemon_25", undefined, "battle")).toEqual({ error: "PackUnavailable" });
+  expect((home.packs as Pack[]).find((p) => p.code === "pokemon_25")?.buybackPct).toBeLessThan(100);
+  expect((await m.mine("pokemon_25", undefined, "battle")).terms).toMatchObject({ entry: "25000000" });
+  const dear = (home.packs as Pack[]).find((p) => p.price > 250);
+  expect(await m.mine(dear?.code ?? "", undefined, "battle")).toEqual({ error: "PackUnavailable" });
 });
 it("offers a $50 Pack twice for its own price", async () => {
   const { m } = await setup();

@@ -5,6 +5,7 @@ import { battleOwner, battleWinner, centsOf } from "@/lib/games/battle";
 import type { GameEvidence } from "@/lib/games/board";
 import type { BattleEnd, Play, PlayPack } from "@/lib/games/rooms";
 import { within } from "@/lib/within";
+import { buybackPrice } from "../packSplit/vaultValue";
 import type { FundedRooms, Game } from "./records";
 import { createRoomRunner, type RoomRunnerDeps, type Snapshot } from "./runner";
 import type { HandedOver } from "./sales";
@@ -314,6 +315,17 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean; battles?: 
     }
     return all;
   }
+  /**
+   * The insured value behind the price a Battle's Card was signed at: what the Vault stated, when that gives the signed
+   * price at the Pack's buyback share. The Leaderboard adds insured values, never prices.
+   */
+  async function insuredAt(game: Game, slot: SlotIndex, card: Address, price: bigint) {
+    const share = records.shares(game.id)?.[slot] ?? 10_000;
+    if (share === 10_000) return centsOf(price);
+    await named(game, slot, card);
+    const stated = (await records.store.read(game.room, slot)).receipt?.cents;
+    return stated !== undefined && buybackPrice(stated, share) === price ? stated : null;
+  }
   /** A Battle's two pulls, each for the Seat that opened it, with the values the program holds. */
   async function battlePulls(game: Game, room: NonNullable<Snapshot["room"]>) {
     const winner = battleWinner(room, BigInt(Math.floor(deps.now() / 1000)));
@@ -328,7 +340,7 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean; battles?: 
       const delivered = state === "Delivered";
       const { mint } = game.seats[index];
       const value = room.values?.[index] || undefined;
-      const cents = value ? centsOf(value) : null;
+      const cents = value ? await insuredAt(game, index, card, value) : null;
       pulls.push({
         index,
         seat: index,
@@ -391,9 +403,11 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean; battles?: 
   }
 
   /** Whether the Vault may still sign a value this finished game lacks. */
-  function awaitsValue({ id, kind, handoverMs, pulls }: GameEvidence) {
-    if (kind === "battle") return false; // its values came before its Cards, or never
-    const missing = pulls.filter((p) => p.state === "verified" && p.checkedCents === null);
+  function awaitsValue({ id, kind, undecided, handoverMs, pulls }: GameEvidence) {
+    if (undecided) return false; // a Battle's prices came before its Cards, or never
+    // A decided Battle counts a Card that never came too.
+    const counts = (p: (typeof pulls)[number]) => p.state === "verified" || (kind === "battle" && !!p.card);
+    const missing = pulls.filter((p) => counts(p) && p.checkedCents === null);
     if (!missing.length || handoverMs === null) return false;
     if (deps.now() - handoverMs < VALUE_GIVE_UP_MS) return true;
     alert("room-value-unverified", { room: id, cards: missing.map((p) => p.card) });

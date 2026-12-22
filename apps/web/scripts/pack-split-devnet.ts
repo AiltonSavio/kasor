@@ -40,6 +40,7 @@ import { COLLECTION, NETWORK, NETWORKS } from "../src/lib/config";
 import type { Week } from "../src/lib/games/board";
 import type { QuestionPrices, SplitSummary } from "../src/lib/packSplit/types";
 import { type Pack, parseMachines } from "../src/lib/packs";
+import { designOf } from "../src/lib/tokenPack/community";
 import { splitHandoverShare } from "../src/server/packCoreVerdicts";
 import { splitChain } from "../src/server/packSplit/chain";
 import { mainnetPulls } from "../src/server/packSplit/feed";
@@ -54,7 +55,7 @@ import { cardRecord, collectorCrypt } from "../src/server/purchases/clients";
 import { vaultApi } from "../src/server/vaultApi";
 import { splitTable, devnetUsdcMint as usdcMint } from "./pack-split-table";
 import { chainEvidence } from "./split-evidence";
-import { failed, localBase, localJson, localSigner, publicPage, required, splitOff } from "./split-local";
+import { failed, localBase, localJson, localSigner, publicPage, required } from "./split-local";
 
 const CC_API = "https://dev-gacha.collectorcrypt.com";
 const rpcUrl = process.env.RPC ?? "https://api.devnet.solana.com";
@@ -309,8 +310,8 @@ async function tokenRun() {
   const file = required("PACK_SPLIT_RECORDS_FILE");
   const records = () => (existsSync(file) ? readFileSync(file, "utf8") : "");
   const page = await publicPage(mint);
-  assert(page?.draft.mint === mint && page.draft.actions?.split, splitOff);
-  assert(page.draft.packs.includes(machine), `Publish ${machine} in PACKS first`);
+  // A token nobody has published a page for plays too.
+  const design = designOf(page);
   assert.equal(
     await rpc.getGenesisHash().send(),
     "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
@@ -319,7 +320,7 @@ async function tokenRun() {
   const [configAddress] = await findSplitConfigPda();
   const config = async () => (await fetchSplitConfig(rpc, configAddress, { commitment: "confirmed" })).data;
   const initial = await config();
-  const context = { network: "devnet", mint, page: page.id, revision: page.revision, source: "button" };
+  const context = { network: "devnet", mint, ...design, source: "button" };
   const request = { player: ana.address, context, machine, question, answer: anaAnswer };
   const path = "/api/split/open";
   const beforeRecords = records();
@@ -333,26 +334,12 @@ async function tokenRun() {
     assert((await config()).nextSplitId === initial.nextSplitId, `${field}: next Split id changed`);
     console.log("PASS refused", field, "without creating a Split");
   }
-  await refuse("wrong revision", { context: { ...context, revision: page.revision + 1 } });
+  await refuse("wrong revision", { context: { ...context, revision: design.revision + 1 } });
   await refuse("invalid source", { context: { ...context, source: "invalid" } });
-  const other = ["pokemon_25", "eipokemon_50", "eionepiece_25", "not-on-page"].find(
-    (code) => !page.draft.packs.includes(code),
-  );
-  assert(other, "Choose a page with an excluded Pack");
-  await refuse("excluded Pack", { machine: other });
-  if (process.env.DISABLED_TOKEN) {
-    const disabled = address(process.env.DISABLED_TOKEN);
-    const off = await publicPage(disabled);
-    assert(!off?.draft.actions?.split, "DISABLED_TOKEN has Split enabled");
-    await refuse("disabled token", {
-      context: {
-        ...context,
-        mint: disabled,
-        page: off?.id ?? page.id,
-        revision: off?.revision ?? page.revision,
-      },
-    });
-  } else console.log("SKIP disabled mint refusal: DISABLED_TOKEN unset");
+  await refuse("Pack not on sale", { machine: "not-on-sale" });
+  await refuse("address that is no token", {
+    context: { ...context, mint: ana.address, page: "", revision: 0 },
+  });
   const balance = async (player: Address) => {
     const account = await ata(player);
     try {

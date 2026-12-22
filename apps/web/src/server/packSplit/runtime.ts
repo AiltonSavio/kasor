@@ -19,7 +19,7 @@ import { splitChain } from "./chain";
 import { mainnetPulls } from "./feed";
 import { type OpenSplitDeps, offeredQuestions, type PriceDeps } from "./open";
 import { checkedInStock } from "./packStock";
-import { runnerKey as KEY } from "./pages";
+import { runnerKey as KEY, splitLaneRuns } from "./pages";
 import type { StockValues } from "./pricing";
 import { buyTriesFile, splitHandovers, splitRecords } from "./records";
 import { createSplitRunner, type SplitRunnerDeps, type SplitView } from "./runner";
@@ -267,7 +267,7 @@ export async function splitPrices(
   const from = opening ? await opening : keeper && priceDeps(keeper);
   if (!from) return undefined;
   const questions = await offeredQuestions(code, { ...from, splitConfig: () => configFor(from) });
-  return { questions, stock: from.stock(code), open: !!opening };
+  return { questions, stock: from.stock(code), open: !!opening && splitLaneRuns() };
 }
 
 export function splitReads() {

@@ -62,7 +62,7 @@ export function weekOf(ms: number) {
 function outcome(g: GameEvidence): Outcome {
   const { pulls, kind } = g;
   // A Battle is decided by its two values, wherever the Cards are: a Card that never came still counts for its opener.
-  const decided = kind === "battle" && pulls.length === 2 && pulls.every((p) => p.insuredCents !== null);
+  const decided = kind === "battle" && !g.undecided && pulls.length === 2 && pulls.every((p) => !!p.card);
   if (g.invalidated) return { state: "zero", reason: "invalidated" };
   if (g.unwound) return { state: "zero", reason: "unwound" };
   for (const reason of ["compensated", "failed"] as const)
@@ -111,7 +111,7 @@ export function finishOf(g: GameEvidence) {
     return { state: "delivered", at } as const;
   const settled =
     g.pulls.length === 2 && g.pulls.every((p) => p.state === "verified" || p.state === "compensated");
-  const over = result.state === "scored" || result.reason === "compensated" || result.reason === "undecided";
+  const over = result.state === "scored" || ["compensated", "undecided", "value"].includes(result.reason);
   if (settled && over) return { state: "recovered", at } as const;
 }
 export type Finish = ReturnType<typeof finishOf>;

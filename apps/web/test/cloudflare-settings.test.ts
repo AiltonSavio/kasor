@@ -47,7 +47,6 @@ describe("a server's settings file, read for the Worker", () => {
         "PACK_SPLIT_SERVER_KEY_FILE",
         "PACK_SPLIT_RECORDS_FILE",
         "PACK_SPLIT_LOOKUP_TABLE",
-        "PACK_SPLIT_PAGES",
         "NEXT_PUBLIC_NETWORK",
         "PNFT_LOOKUP_TABLE",
         "ALERT_WEBHOOK_URL",
@@ -55,7 +54,6 @@ describe("a server's settings file, read for the Worker", () => {
       {
         PURCHASE_DB_FILE: "/x.sqlite",
         PACK_SPLIT_SERVER_KEY_FILE: "/k.json",
-        PACK_SPLIT_PAGES: "mint",
         PNFT_LOOKUP_TABLE: "T",
         NEXT_PUBLIC_NETWORK: "devnet",
       },
@@ -69,7 +67,6 @@ describe("a server's settings file, read for the Worker", () => {
       "PACK_SPLIT_SERVER_KEY_FILE",
       "PACK_SPLIT_RECORDS_FILE",
       "PACK_SPLIT_LOOKUP_TABLE",
-      "PACK_SPLIT_PAGES",
       "NEXT_PUBLIC_NETWORK",
       "ALERT_WEBHOOK_URL",
     ]);

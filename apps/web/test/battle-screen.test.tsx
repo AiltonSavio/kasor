@@ -39,7 +39,7 @@ function inOrder(text: string, words: string[]) {
   }
 }
 const rules = [
-  "Higher insured value takes both Cards",
+  "Higher Buyback Price takes both Cards",
   "You can end with none",
   "Exact tie: each keeps their own",
 ];
@@ -91,7 +91,7 @@ it("shows no Card, value or winner until both values are final, even when one Pa
 });
 it("opens both Packs together with both values, and names no winner yet", () => {
   const { text } = room("opening");
-  inOrder(text, ["Insured value", "You", "$31", "Wil1…1111", "$22"]);
+  inOrder(text, ["Buyback Price", "You", "$31", "Wil1…1111", "$22"]);
   expect(text).not.toMatch(/\bwon\b/);
 });
 it.each([
@@ -105,6 +105,11 @@ it.each([
     expect(html).not.toContain("face-off");
     expect(text).not.toContain("Pay 25");
   }
+});
+it("names every amount that decides a Battle its Buyback Price, never its insured value", () => {
+  for (const state of rooms) expect(room(state).text).not.toMatch(/insured/i);
+  for (const state of ["win", "loss", "tie", "win-one", "loss-one"])
+    for (const { text } of [room(state), result(state)]) expect(text).toContain("Buyback Price");
 });
 it("the losing Player sees what their pull did for their token and no way to a Card they do not have", () => {
   const { html, text } = result("loss");

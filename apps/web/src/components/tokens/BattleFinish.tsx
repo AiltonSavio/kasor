@@ -28,22 +28,22 @@ import { useToast } from "../Toasts";
 /** In lamports: the fees, and the deposits of the accounts that take the two Cards, which whoever sends them pays first. */
 const NEEDED = 10_000_000n;
 const problems: Record<FinishError["reason"], string> = {
-  "too-late": "The time for insured values is over, so there is no Battle. Each Player keeps their own Pack.",
+  "too-late": "The time for Buyback Prices is over, so there is no Battle. Each Player keeps their own Pack.",
   "not-open": "A Pack has not opened yet. Nothing is lost. Try again in a minute.",
   "no-room": "Could not read this Battle from the network. Try again.",
   "no-sol": "Your wallet needs 0.01 SOL to finish this Battle. Add some and try again.",
 };
 const working: Record<FinishStep, string> = {
   opening: "Opening both Packs…",
-  values: "Approve both insured values in your wallet.",
+  values: "Approve both Buyback Prices in your wallet.",
   cards: "Approve sending the Cards in your wallet.",
 };
 
 /** A phone's wallet app opens only from a tap, so each approval there waits for one of its own. */
 const tapFor: Record<FinishStep, { text: string; button: string } | undefined> = {
   opening: undefined,
-  values: { text: "Both Packs are open.", button: "Approve both values" },
-  cards: { text: "Both values are in.", button: "Send the Cards" },
+  values: { text: "Both Packs are open.", button: "Approve both prices" },
+  cards: { text: "Both prices are in.", button: "Send the Cards" },
 };
 
 export type FinishView = {

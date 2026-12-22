@@ -4,7 +4,7 @@ import { SplitPackScreen } from "@/components/SplitPackScreen";
 import { NETWORK } from "@/lib/config";
 import { pageTitle } from "@/lib/linkPreview";
 import { HOME } from "@/lib/routes";
-import { allowsPackSplit, supportsTokenSplit } from "@/lib/tokenPack/community";
+import { designOf, splitDesign, supportsTokenSplit } from "@/lib/tokenPack/community";
 import { mintPath, mintProblem } from "@/lib/tokenPack/mintPath";
 import { canonicalPage } from "@/server/tokenPack/published";
 
@@ -23,11 +23,8 @@ export default async function Page({
   if (typeof query.token !== "string" || mintProblem(query)) redirect(HOME);
   const mint = query.token;
   const page = await canonicalPage(mint);
-  if (!page || !allowsPackSplit(NETWORK, page, code, query)) redirect(mintPath(mint, code));
-  return (
-    <SplitPackScreen
-      code={code}
-      context={{ network: NETWORK, mint, page: page.id, revision: page.revision, source: query.source }}
-    />
-  );
+  const { source } = query;
+  if (query.design !== splitDesign(page) || (source !== "button" && source !== "page"))
+    redirect(mintPath(mint, code));
+  return <SplitPackScreen code={code} context={{ network: NETWORK, mint, ...designOf(page), source }} />;
 }

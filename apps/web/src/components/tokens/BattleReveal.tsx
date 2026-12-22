@@ -46,7 +46,7 @@ export function BattleReveal({
     return (
       <RoomOpening
         together
-        title="Insured value"
+        title="Buyback Price"
         light={<BattleLights near={sides[0].mint} far={sides[1].mint} identities={identities} />}
         still={instant}
         onOpen={() => setOpen(true)}
