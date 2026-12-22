@@ -255,6 +255,13 @@ def copy_for_test(state, network, dest, *, allow_flat=False, stopped=False):
             require(out.execute("pragma integrity_check").fetchall() == [("ok",)])
 
 
+def copy_split_records(records, dest):
+    # Lines are appended or a whole file is replaced, so a copy of a running server's files is sound.
+    for file in records.glob(f"{SPLIT_RECORDS}*"):
+        if file.is_file() and not file.is_symlink():
+            shutil.copyfile(file, dest / file.name)
+
+
 def backup(site):
     home = Path.home()
     root = home / site
@@ -267,9 +274,10 @@ def backup(site):
             if not (release / "ENABLED").is_file():
                 return
             require((release / "ENABLED").read_text().strip() == (release / "COMMIT").read_text().strip())
-            # Only the listed SQLite snapshots and the acceptance journal leave
-            # this account. Never walk the state tree or open live purchases.
+            # Only the listed SQLite snapshots, the Pack Split records and the
+            # acceptance journal leave this account. Never walk the state tree or open live purchases.
             copy_for_test(state, SITES[site][0], dest)
+            copy_split_records(state / "records", dest)
             journal = state / "backup/accepted.jsonl"
             if journal.exists():
                 require(not journal.is_symlink())
@@ -505,15 +513,38 @@ def room_record(network, records):
             os.environ[key] = str(path)
 
 
+def signing_key(site, enabled, name):
+    """The site's own key file, only for the enabled beta server; None without one. A key others can read refuses."""
+    path = Path.home() / "state" / site / "private" / name
+    if site != "beta" or not enabled or not (path.is_symlink() or path.exists()):
+        return None
+    require(path.is_file() and not path.is_symlink() and path.stat().st_uid == os.getuid()
+            and not path.stat().st_mode & 0o077)
+    return str(path)
+
+
 def room_key(site, enabled):
     # Only the enabled beta server may sign for a funded room; without the file, rooms take no Entry.
     os.environ.pop("ROOM_SERVER_KEY_FILE", None)
-    path = Path.home() / "state" / site / "private/room-server.json"
-    if site != "beta" or not enabled or not (path.is_symlink() or path.exists()):
-        return
-    require(path.is_file() and not path.is_symlink() and path.stat().st_uid == os.getuid()
-            and not path.stat().st_mode & 0o077)
-    os.environ["ROOM_SERVER_KEY_FILE"] = str(path)
+    path = signing_key(site, enabled, "room-server.json")
+    if path:
+        os.environ["ROOM_SERVER_KEY_FILE"] = path
+
+
+SPLIT_RECORDS = "pack-split.jsonl"
+# The devnet program's shared payment accounts. The table is public: any server may use it.
+SPLIT_TABLE = "jg9YrwYVak6zGAuNiM5cvZnhgFe4jDpGFUXR3UDa2Mi"
+
+
+def split_lane(site, enabled, records):
+    # Only the enabled beta server may run Pack Splits, with the key made on it and never from the settings file.
+    # Its records stay in the records folder, so a switch snapshots and restores them with the rest.
+    for key in ("PACK_SPLIT_SERVER_KEY_FILE", "PACK_SPLIT_RECORDS_FILE", "PACK_SPLIT_LOOKUP_TABLE"):
+        os.environ.pop(key, None)
+    path = signing_key(site, enabled, "split-server.json")
+    if path:
+        os.environ.update(PACK_SPLIT_SERVER_KEY_FILE=path, PACK_SPLIT_RECORDS_FILE=str(records / SPLIT_RECORDS),
+                          PACK_SPLIT_LOOKUP_TABLE=SPLIT_TABLE)
 
 
 def serve(site, trial):
@@ -525,7 +556,7 @@ def serve(site, trial):
     records = (root / "test" if trial else state) / "records"
     require((release / "SITE").read_text().strip() == site)
     require(all((records / f).is_file() for f in FILES))
-    require(os.getenv("TOKEN_PACK_ORIGIN") and not os.getenv("PACK_SPLIT_SERVER_KEY_FILE"))
+    require(os.getenv("TOKEN_PACK_ORIGIN"))
     for key, value in os.environ.items():
         if value and key.endswith(("_KEY_FILE", "_APPS_FILE")):
             require(Path(value).is_absolute() and Path(value).is_file() and os.access(value, os.R_OK))
@@ -552,6 +583,7 @@ def serve(site, trial):
     )
     room_record(network, records)
     room_key(site, enabled)
+    split_lane(site, enabled, records)
     pull_record(site, enabled, records)
     bot_settings(site, enabled)
     os.chdir(release / "apps/web")

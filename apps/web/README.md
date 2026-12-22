@@ -71,6 +71,12 @@ Then run `pnpm pack-split-devnet` with `TOKEN`, `MACHINE`, `QUESTION=types`, `AN
 The local server runs the lane, with its own `BOARD_DB_FILE`: the script
 ends by checking that the Split is scored and that the Leaderboard added its insured value once.
 
+On beta the server's receiver sets all three (`split_lane` in `scripts/deploy/origin-receive.py`), only for the enabled
+server and only when `~/state/beta/private/split-server.json` is there, made on that server by
+`scripts/deploy/new-room-key.mjs`. A Split setting in `origin.env` is never used. The records are `pack-split.jsonl` and the
+files beside it in the records folder. `SERVER=<address>` with `packages/sdk/scripts/devnet-split-config.ts` hands Splits
+to another server's key: pause first (`PAUSED=yes`), and it refuses while a Split is live.
+
 On mainnet both the route and the runner stay off. One runner per server key on a machine (a lock in
 `~/.local/state/kasor`). Checks on devnet with two funded throwaway keys:
 `scripts/pack-split-devnet.ts` (the whole split from a script, `BASE_URL` to go through a running server) and

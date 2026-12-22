@@ -1,4 +1,4 @@
-// Creates the key that signs for funded rooms, in the account that will use it, and prints its address alone.
+// Creates the key that signs for funded rooms, or for Pack Splits, in the account that will use it, and prints its address alone.
 //   node new-room-key.mjs <full path of the new key file>
 import { generateKeyPairSync } from "node:crypto";
 import { closeSync, fsyncSync, openSync, writeSync } from "node:fs";

@@ -412,6 +412,42 @@ class Origin(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 receiver.room_key("beta", True)
 
+    def test_only_the_enabled_beta_server_runs_pack_splits_and_only_with_a_private_key(self):
+        names = ("PACK_SPLIT_SERVER_KEY_FILE", "PACK_SPLIT_RECORDS_FILE", "PACK_SPLIT_LOOKUP_TABLE")
+        folder = self.state / "private"
+        folder.mkdir()
+        path = folder / "split-server.json"
+        with patch.dict(os.environ, {name: "/elsewhere/file" for name in names}):
+            receiver.split_lane("beta", True, self.records)
+            for name in names:
+                self.assertNotIn(name, os.environ)
+            path.write_text("[]")
+            path.chmod(0o600)
+            for site, enabled, on in (("beta", True, True), ("beta", False, False), ("mainnet", True, False)):
+                receiver.split_lane(site, enabled, self.records)
+                self.assertEqual([os.environ.get(name) for name in names],
+                                 [str(path), str(self.records / "pack-split.jsonl"), receiver.SPLIT_TABLE]
+                                 if on else [None] * 3)
+            path.chmod(0o640)
+            with self.assertRaises(RuntimeError):
+                receiver.split_lane("beta", True, self.records)
+            path.unlink()
+            path.symlink_to(folder / "other.json")
+            (folder / "other.json").write_text("[]")
+            with self.assertRaises(RuntimeError):
+                receiver.split_lane("beta", True, self.records)
+
+    def test_the_backup_takes_the_split_records_and_no_key(self):
+        for name in ("pack-split.jsonl", "pack-split.jsonl.outcomes.jsonl"):
+            (self.records / name).write_text("{}\n")
+        (self.records / "elsewhere.json").write_text("[]")
+        (self.records / "pack-split.jsonl.link").symlink_to(self.records / "elsewhere.json")
+        dest = self.root / "copy"
+        dest.mkdir()
+        receiver.copy_split_records(self.records, dest)
+        self.assertEqual(sorted(p.name for p in dest.iterdir()),
+                         ["pack-split.jsonl", "pack-split.jsonl.outcomes.jsonl"])
+
     def test_pulls_are_recorded_only_by_the_enabled_beta_server_in_its_records(self):
         cases = [("beta", True, "s", True), ("beta", False, "s", False), ("mainnet", True, "s", False),
                  ("beta", True, "", False), ("beta", True, "  ", False)]
