@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Address } from "@solana/kit";
 import { afterEach, expect, it } from "vitest";
 import { finishOf } from "@/lib/games/board";
 import type { Terms } from "@/lib/games/rooms";
@@ -34,6 +35,10 @@ async function world() {
   closing.push(board.close);
   const game = await records.begin(id, { terms, seats: [offer.first, second] });
   const alerts: string[] = [];
+  /** Each delivered Card's Slot and the Seat it went to. */
+  const handed: [number, number, Address][] = [];
+  /** The same for a Card its Player no longer holds. */
+  const away: typeof handed = [];
   const asked: string[] = [];
   const deps: PlayDeps = {
     now,
@@ -56,6 +61,10 @@ async function world() {
     outcome: async () => "unknown",
     send: async () => {},
     record: (g) => board.record(g),
+    recorded: async () => false,
+    handedOver: async ({ slot, seat, card, holds }) => {
+      (holds ? handed : away).push([slot, seat, card]);
+    },
     release: () => {},
     vacate: () => {},
     guest: () => undefined,
@@ -77,6 +86,7 @@ async function world() {
     records,
     board,
     alerts,
+    handed,
     asked,
     game,
     ticks: async (n: number) => {
@@ -177,6 +187,11 @@ it("ends with no winner and no score when a value never comes, and both Players 
   expect(w.board.delta(id, "battle")).toMatchObject({ state: "zero", reason: "undecided", rows: [] });
   expect(finishOf(w.evidence())?.state).toBe("recovered");
   expect(w.records.bound(id)).toBe(false);
+  // Each Player keeps the Card from their own Pack, and sells it for their own token.
+  expect(w.handed.map(([slot, seat]) => [slot, seat]).sort()).toEqual([
+    [0, 0],
+    [1, 1],
+  ]);
   expect(w.records.unsettled()).toEqual([]);
 });
 it("pays the winner a Pack's price for a Card that is elsewhere, names that Card, and scores both pulls", async () => {
@@ -284,4 +299,15 @@ it("scores nothing when a value is missing, though the Pack's price was paid and
   expect(w.evidence().pulls[1]).toMatchObject({ card: "", insuredCents: null });
   expect(w.board.delta(id, "battle")).toMatchObject({ state: "zero", rows: [] });
   expect(finishOf(w.evidence())?.state).toBe("recovered");
+});
+
+it("opens both Cards' checkouts for the winner", async () => {
+  const w = await world();
+  await w.ticks(8);
+  const { battle } = await w.view();
+  expect(battle?.winner).toBe(0);
+  expect(w.handed.map(([slot, seat]) => [slot, seat]).sort()).toEqual([
+    [0, 0],
+    [1, 0],
+  ]);
 });

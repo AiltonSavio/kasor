@@ -10,8 +10,10 @@ import {
 } from "@solana/kit";
 import { NETWORK, serverRpcUrl, USDC_MINT } from "@/lib/config";
 import type { RoomResult } from "@/lib/games/rooms";
+import { gameSaleId } from "@/lib/games/saleSecret";
 import { boardStore } from "../board";
 import { settleAttempt } from "../checkout/issuedTransaction";
+import { checkoutRecords } from "../checkout/runtime";
 import { cycle } from "../originWork";
 import { catalogueToSellFrom } from "../packCatalogue";
 import { vaultValue } from "../packSplit/vaultValue";
@@ -31,10 +33,13 @@ import { FUNDED_ROOMS_OPEN } from "./gate";
 import { createPlay } from "./play";
 import type { FundedRooms } from "./records";
 import { fundedRecords, roomMatching } from "./runtime";
+import { gameSales } from "./sales";
 import { roomVault } from "./vault";
 import { askQuote, battleQuote, quotePolicy } from "./vaultQuote";
 
 const TICK_MS = 2_500;
+/** How long until finished rooms' Cards without a checkout are read again. */
+const PAST_AGAIN_MS = 10 * 60_000;
 /** A Player gets at least this many blocks, about 24 seconds, to sign an Entry handed out before. */
 const SIGNING_BLOCKS = 60;
 const POOL_FOR_MS = 10_000;
@@ -111,8 +116,8 @@ function createLane(server: KeyPairSigner, records: FundedRooms) {
       if (!tx?.meta || !tx.blockTime) return;
       return tx.meta.err === null ? tx.blockTime * 1000 : "failed";
     },
-    async moved(room, index) {
-      const { firstSlot, secondSlot } = await slotsOf(room);
+    async moved(game, index) {
+      const { firstSlot, secondSlot } = await roomAddresses(game.roomId, USDC_MINT);
       const [last] = (await rpc("getSignaturesForAddress", [
         index === 0 ? firstSlot : secondSlot,
         { ...finalized, limit: 1 },
@@ -126,16 +131,19 @@ function createLane(server: KeyPairSigner, records: FundedRooms) {
       if (!board) throw new Error("No Leaderboard record on this server");
       board.record(game);
     },
+    async recorded(room, slot) {
+      const store = checkoutRecords()?.store;
+      return !!store?.get(await gameSaleId(room, slot));
+    },
+    async handedOver(card) {
+      const store = checkoutRecords()?.store;
+      if (store) await gameSales(records, store).open(card);
+    },
     release: (id) => matches().release(id),
     vacate: (id, player) => matches().vacate(id, player),
     guest: (id, host) => matches().guest(id, host),
     alert,
   });
-  async function slotsOf(room: Address) {
-    const game = records.unsettled().find((g) => g.room === room);
-    if (!game) throw new Error("Unknown room");
-    return roomAddresses(game.roomId, USDC_MINT);
-  }
 
   let pool: { at: number; value: ReturnType<typeof readPool> } | undefined;
   /** The Mystery pool's settings, while this server's key is the one it names. */
@@ -256,6 +264,11 @@ export async function startFundedRooms(env: NodeJS.ProcessEnv = process.env) {
     slot[key] = lane;
     // A room still busy with its last step is skipped, so one slow room never holds the others up.
     setInterval(() => cycle(lane.play.tick), TICK_MS).unref();
+    const past = async (tries: number) => {
+      if (!(await lane.play.pastSales()) && tries > 1)
+        setTimeout(() => cycle(() => past(tries - 1)), PAST_AGAIN_MS).unref();
+    };
+    cycle(() => past(5));
     console.log(
       JSON.stringify({ level: "info", msg: "funded-rooms-on", network: NETWORK, everyMs: TICK_MS }),
     );

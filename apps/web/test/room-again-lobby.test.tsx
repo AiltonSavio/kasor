@@ -484,7 +484,7 @@ it("a Pack that stops qualifying while the wallet is open never leaves the page 
   });
   await says("Find a Player");
   await press("Find a Player");
-  expect(toasted()).toContain("Nothing was charged");
+  await vi.waitFor(() => expect(toasted()).toContain("Nothing was charged"));
   await says("This Pack is unavailable.");
   rise = 0;
   await press("Try again");

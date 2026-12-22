@@ -882,14 +882,16 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     const purchases = await Promise.all(
       sessions.map((s) => (s.purchaseId ? deps.purchaseOf(s.purchaseId) : undefined)),
     );
-    const cards: CardOrigin[] = sessions.flatMap((s, i) => {
+    const cards = new Map<string, CardOrigin>();
+    for (const [i, s] of sessions.entries()) {
       const purchase = purchases[i];
-      if (purchase?.wallet !== wallet || !paidFor(purchase) || !purchase.card) return [];
-      return [
-        { card: purchase.card.address, session: s.id, token: s.depositToken, page: s.page?.id ?? null },
-      ];
-    });
-    return { cards };
+      const card = purchase?.card?.address;
+      if (purchase?.wallet !== wallet || !paidFor(purchase) || !card || cards.has(card)) continue;
+      // A Card still on its way has no delivered pull to compare with yet.
+      if (purchase.delivered && (await pulledAgain(s, card))) continue;
+      cards.set(card, { card, session: s.id, token: s.depositToken, page: s.page?.id ?? null });
+    }
+    return { cards: [...cards.values()] };
   }
 
   /** A retry uses the initial authorization only while the credential is unchanged. */

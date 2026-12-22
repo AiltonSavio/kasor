@@ -119,6 +119,11 @@ room server (ADR 0030, "A Player can finish it"). The page reads the network and
 passes on the vault's signed price; it lies outside `/api/rooms` so that the Worker answers it and not the room server. Its
 screens are `/dev/games/room-battle-late`, `-late-signing`, `-late-cards`, `-down` and `-down-won`.
 
+A delivered Card is sold like one bought on its token's page ([ADR
+0031](../../docs/adr/0031-a-games-card-is-sold-through-a-checkout-opened-when-it-is-delivered.md)): the server opens a kept
+checkout for it in `CHECKOUT_DB_FILE`, for the wallet that got it and the token it played for. Cards of rooms that finished
+earlier get theirs when the server starts. Without that file the Card sells for USDC only.
+
 `scripts/room-app-devnet.ts` plays one paid room through a running server, as two Players' browsers would, and prints every
 transaction. Its head says how to run it. The page's states are at `/dev/games/room-pay` and `/dev/games/room-play-<state>`.
 

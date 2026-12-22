@@ -21,18 +21,19 @@ export async function POST(request: Request) {
   if (!lane) return json({ error: "EntriesClosed" });
   if (!limit.hit(visitorAddress(request)).ok) return json({ error: "TooManyRequests" }, 429);
   const body = await request.json().catch(() => null);
-  const { id, wallet, signed, leave, start, draft } = body ?? {};
+  const { id, wallet, signed, leave, start, draft, sale } = body ?? {};
   const bad = () => json({ error: "BadRequest" }, 400);
   if (
     typeof wallet !== "string" ||
     !isAddress(wallet) ||
+    (sale !== undefined && (typeof sale !== "string" || !/^[0-9a-f]{64}$/.test(sale))) ||
     (signed !== undefined && (typeof signed !== "string" || signed.length > 2048))
   )
     return bad();
   if (start !== undefined) return validReserve(start) ? json(await lane.entries.start(wallet, start)) : bad();
   if (draft !== undefined)
     return typeof draft === "string" && draft.length <= 8192 && signed !== undefined
-      ? json(await lane.entries.finish(wallet, draft, signed))
+      ? json(await lane.entries.finish(wallet, draft, signed, sale))
       : bad();
   if (typeof id !== "string" || !idPattern.test(id)) return bad();
   return json(
