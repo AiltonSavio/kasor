@@ -9,9 +9,13 @@ import { tokenSeal } from "@/lib/tokenMedallion";
 import { FaceOff, type Identities, type Side } from "./Battle";
 import "./roomOpening.css";
 
-type Props = Omit<ComponentProps<typeof FaceOff>, "title"> & {
+type Props = ComponentProps<typeof FaceOff> & {
+  /** Both Packs burst at the same moment, once both Cards are in. */
+  together?: boolean;
+  /** Both Packs have opened. */
+  onOpen?: () => void;
   /** The words below. While held, this Player's Card is in and their Pack has yet to burst. */
-  children: (held: boolean) => ReactNode;
+  children?: (held: boolean) => ReactNode;
 };
 /** How long a Pack may wait for the 3D Packs, or for its Card's picture, before it opens without. */
 const PATIENCE_MS = 6000;
@@ -32,10 +36,11 @@ function useFace(pack: RoomPack, mint: string, identities?: Identities) {
 }
 
 /**
- * Both Packs of a Mystery Pack Room opening: each shakes and bursts once its own Card is in, and the Card is there
- * face up. What the Player got is said after the burst, never before it.
+ * Both Packs of a room opening: each shakes and bursts once its own Card is in, or in a Pack Battle once both are, and
+ * the Card is there face up. What the Player got is said after the burst, never before it.
  */
-export function RoomOpening({ sides, packs, identities, still, children }: Props) {
+export function RoomOpening({ sides, together, onOpen, children, ...face }: Props) {
+  const { packs, identities, still } = face;
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const arrived = sides.map(({ card }) => !!card);
@@ -131,22 +136,32 @@ export function RoomOpening({ sides, packs, identities, still, children }: Props
   useEffect(() => {
     if (scene !== "3d") return;
     let live = true;
-    [first, second].forEach((is, i) => {
-      if (!is || ready.current[i]) return;
+    const pictured = (i: number) => {
       const image = root.current
         ?.querySelectorAll(".face-side")
         [i]?.querySelector<HTMLImageElement>(".battle-slab img");
-      void Promise.race([image?.decode().catch(() => undefined), later(PATIENCE_MS)]).then(() => {
-        if (live) ready.current[i] = true;
+      return Promise.race([image?.decode().catch(() => undefined), later(PATIENCE_MS)]);
+    };
+    const due = [first, second].flatMap((is, i) => (is && !ready.current[i] ? [i] : []));
+    const groups = together ? (first && second ? [due] : []) : due.map((i) => [i]);
+    for (const group of groups)
+      void Promise.all(group.map(pictured)).then(() => {
+        if (live) for (const i of group) ready.current[i] = true;
       });
-    });
     return () => {
       live = false;
     };
-  }, [scene, first, second]);
+  }, [scene, first, second, together]);
   useEffect(() => {
-    if (scene === "flat") setOut((was) => was.map((is, i) => is || [first, second][i]));
-  }, [scene, first, second]);
+    if (scene === "flat" && (!together || (first && second)))
+      setOut((was) => was.map((is, i) => is || [first, second][i]));
+  }, [scene, first, second, together]);
+  const open = out.every(Boolean);
+  const opened = useRef(onOpen);
+  opened.current = onOpen;
+  useEffect(() => {
+    if (open) opened.current?.();
+  }, [open]);
 
   /** Its Pack stays shut until the 3D Packs can open it, and its value waits for the burst. */
   const shown = (side: Side, i: number): Side => ({
@@ -166,8 +181,8 @@ export function RoomOpening({ sides, packs, identities, still, children }: Props
       data-held={held || undefined}
       ref={root}
     >
-      <FaceOff sides={[shown(sides[0], 0), shown(sides[1], 1)]} {...{ packs, identities, still }} />
-      {children(held)}
+      <FaceOff {...face} sides={[shown(sides[0], 0), shown(sides[1], 1)]} />
+      {children?.(held)}
       {live3d && (
         <div className="room-opening-packs" aria-hidden="true">
           <canvas ref={canvas} />

@@ -24,8 +24,17 @@ In a Pack Battle both Cards are delivered to the winner, so both take the winner
 - **It adds to no count.** It pays no fee, and is left out of the tokens' Pack counts: the Leaderboard counts the game.
 - **A Seat played for SOL or USDC gets a checkout that names no token,** so its Card sells for USDC. A checkout does not sell into SOL, and USDC needs no swap. It is still written, because it is the newest pull: a Card won for Bonk, sold back and won again for USDC must not say Bonk.
 
+## A Pack Split's Card
+
+The rules above hold for a Pack Split, whose runner keeps its own records:
+
+- **It is opened for the holder of the true Answer,** and for the token of the page the Split was opened from, whatever each Player paid with. A Split opened from no page gets a checkout that names no token.
+- **The pull is `split:<Split>:<Card>`.** The Pack, the rarity and the insured value come from the Split's stored outcome, as far as it has them. An outcome read back from the chain has no rarity.
+- **The handover is dated by its own transaction.** When none on file landed, as for an outcome read back from the chain, the Split account's last transaction dates it: the runner closes a Split right after the handover, so the two are seconds apart.
+- **The wallet signs a message once to sell,** on any device. Taking a Seat sends no secret.
+
 ## Costs
 
 - The checkout file and the room's record must be on the same server, as they are.
 - A release from before this one reads these checkouts as unreadable. Their Cards then sell for USDC, as they did.
-- A Card won in a Pack Split has no checkout yet and still sells for USDC alone.
+- A server that no longer runs Pack Splits cannot read their checkouts. Those Cards then sell for USDC alone.

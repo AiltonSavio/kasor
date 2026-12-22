@@ -27,11 +27,14 @@ afterEach(async () => {
 });
 
 it.each([
-  ["choosing", "Odds and refunds", "Your Entry back"],
-  ["waiting-private", "Receipts and proof", "First Entry"],
-  ["play-finished", "Receipts and proof", "$25 Pack bought"],
-])("%s opens %s in a dialog and closes it again", async (state, title, words) => {
-  const fixture = roomFixture(state);
+  [roomFixture, "choosing", "Odds and refunds", "Your Entry back"],
+  [roomFixture, "waiting-private", "Receipts and proof", "First Entry"],
+  [roomFixture, "play-finished", "Receipts and proof", "$25 Pack bought"],
+  [battleFixture, "choosing", "Odds and refunds", "A Card you win doesn’t arrive"],
+  [battleFixture, "packs-bought", "Receipts and proof", "$25 Pack bought"],
+  [battleFixture, "win", "Receipts and proof", "$25 Pack bought"],
+] as const)("%o %s opens %s in a dialog and closes it again", async (fixtureOf, state, title, words) => {
+  const fixture = fixtureOf(state);
   if (!fixture) throw new Error(state);
   await show(<RoomPanel {...fixture} />);
   const dialog = [...host.querySelectorAll("dialog")].find((d) => d.textContent?.includes(words));
@@ -44,12 +47,22 @@ it.each([
   await act(async () => dialog?.querySelector<HTMLButtonElement>(".dialog-x")?.click());
   expect(dialog?.open).toBe(false);
 });
-it("leaves a Pack Battle's screens as they are", async () => {
-  const fixture = battleFixture("choosing");
-  if (!fixture) throw new Error("choosing");
-  await show(<RoomPanel {...fixture} />);
-  expect(host.querySelector("details.battle-refunds")).not.toBeNull();
-  expect(host.querySelector(".room-lit")).toBeNull();
+it("lights a Pack Battle in both tokens, an open Seat in none, and the end in the winner's", async () => {
+  const lights = async (state: string) => {
+    const fixture = battleFixture(state);
+    if (!fixture) throw new Error(state);
+    await show(<RoomPanel {...fixture} />);
+    const lit = host.querySelector<HTMLElement>(".battle-lights");
+    const sides = [...(lit?.querySelectorAll<HTMLElement>(".battle-glow") ?? [])].map((g) => g.dataset.side);
+    await act(async () => root?.unmount());
+    return [lit?.dataset.lead, ...sides];
+  };
+  expect(await lights("choosing")).toEqual(["both", "near"]);
+  expect(await lights("packs-bought")).toEqual(["both", "near", "far"]);
+  expect(await lights("win")).toEqual(["near", "near", "far"]);
+  expect(await lights("loss")).toEqual(["far", "near", "far"]);
+  expect(await lights("tie")).toEqual(["both", "near", "far"]);
+  expect(await lights("none")).toEqual(["none"]);
 });
 it("lights the result in the rarity its Pack gives the Card, and in no colour until that is known", async () => {
   const result = resultFixture("you");

@@ -6,8 +6,11 @@ import { fetchSplitConfig, findSplitConfigPda } from "@kasor/sdk";
 import { address, createKeyPairSignerFromBytes, createSolanaRpc } from "@solana/kit";
 import { rpc } from "@/lib/chain";
 import { COLLECTION, NET, NETWORK, serverRpcUrl, USDC_MINT } from "@/lib/config";
+import { locateCard } from "@/lib/games/roomCards";
+import { roomRpc } from "@/lib/games/roomRpc";
 import type { QuestionPrices, SeatedSplit, SplitSummary } from "@/lib/packSplit/types";
 import { boardStore } from "../board";
+import { checkoutRecords } from "../checkout/runtime";
 import { splitHandoverShare } from "../packCoreVerdicts";
 import { openPacks } from "../packs";
 import { cardRecord, collectorCrypt } from "../purchases/clients";
@@ -23,6 +26,7 @@ import { runnerKey as KEY, splitLaneRuns } from "./pages";
 import type { StockValues } from "./pricing";
 import { buyTriesFile, splitHandovers, splitRecords } from "./records";
 import { createSplitRunner, type SplitRunnerDeps, type SplitView } from "./runner";
+import { splitSales } from "./sales";
 import { splitsWithSeat } from "./seats";
 import { createStockKeeper } from "./stockKeeper";
 import { listingPages, readPackStock } from "./stockRead";
@@ -192,11 +196,12 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
     });
     running.chain = chain;
     running.outcomes = outcomes;
+    const handovers = splitHandovers(`${s.recordsFile}.handovers.jsonl`, alert);
     const runner = createSplitRunner({
       now: Date.now,
       alert,
       outcomes,
-      handovers: splitHandovers(`${s.recordsFile}.handovers.jsonl`, alert),
+      handovers,
       buyTries: buyTriesFile(`${s.recordsFile}.tries.json`, alert),
       cc: {
         generatePack: cc.generatePack,
@@ -224,6 +229,22 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
         alert,
       });
       every(running, "pack-split-board", TICK_MS, putOnBoard, alert);
+      const read = roomRpc(serverRpcUrl());
+      const openSales = splitSales({
+        outcomes,
+        signed: (split) =>
+          handovers
+            .all()
+            .filter((h) => h.view.address === split)
+            .map((h) => h.signature),
+        store: () => checkoutRecords()?.store,
+        holderOf: async (card) => (await locateCard(read, address(card)))?.owner,
+        landedAt: chain.landedAt,
+        movedAt: chain.movedAt,
+        now: Date.now,
+        alert,
+      });
+      every(running, "pack-split-sales", TICK_MS, openSales, alert);
     }
   } catch (error) {
     for (const timer of running.timers) clearInterval(timer);

@@ -243,6 +243,13 @@ export async function cardPicture(card: string, deps: Deps = {}): Promise<string
   return recordPicture(rec((await cardRecord(card, deps)).record));
 }
 
+/** A Card's full name and picture, once its record is read. */
+export async function cardNamed(card: string, deps: Deps = {}) {
+  const record = rec((await cardRecord(card, deps)).record);
+  const name = text(record.itemName);
+  return name ? { name, imageUrl: recordPicture(record) ?? null } : undefined;
+}
+
 export async function cardFacts(card: string, deps: Deps = {}): Promise<CardFact[]> {
   return (await cardDetails(card, deps))?.facts ?? [];
 }

@@ -67,7 +67,7 @@ it.each([
   const { html, text } = room(state);
   inOrder(text, ["Pack Battle", ...rules, button]);
   // In view: never inside something that has to be opened first.
-  expect(html.split("<details")[0]).toContain("You can end with none");
+  expect(html.split("<dialog")[0]).toContain("You can end with none");
 });
 it("never offers a chance at either Pack, which only a Mystery Pack Room has", () => {
   for (const state of rooms) expect(room(state).text).not.toMatch(/50%|chosen at random|either Pack/);

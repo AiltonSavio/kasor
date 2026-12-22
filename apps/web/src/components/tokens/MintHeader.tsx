@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { canRetryTokenRead, TokenReadError } from "@/lib/data/tokenPacks";
 import { HOME } from "@/lib/routes";
@@ -8,31 +7,23 @@ import { type Layout, pageLayout } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenNames } from "@/lib/tokenPack/token";
 import { Button } from "../Button";
+import { TokenPicture } from "../TokenPicture";
 import { useBriefly } from "../useBriefly";
 import { TokenLinks } from "./CommunityPage";
 import { WalletRecovery } from "./ShelfRecovery";
 import { ShareToken } from "./TokenPacksView";
 
 export function MintLogo({ image, size = 56 }: { image?: string; size?: number }) {
-  // Match the seal request first. A plain image cached first can block canvas access in Chromium.
-  const [mode, setMode] = useState<"anonymous" | "plain" | "failed">("anonymous");
-  if (!image || mode === "failed")
-    return (
-      <svg className="tk-logo" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-        <path fill="#e5c783" d="M32 12L48 32 32 52 16 32Z" />
-      </svg>
-    );
   return (
-    // biome-ignore lint/performance/noImgElement: CoinGecko token icon
-    <img
-      key={mode}
+    <TokenPicture
       className="tk-logo"
-      width={size}
-      height={size}
-      crossOrigin={mode === "anonymous" ? "anonymous" : undefined}
-      src={image}
-      alt=""
-      onError={() => setMode(mode === "anonymous" ? "plain" : "failed")}
+      image={image}
+      size={size}
+      otherwise={
+        <svg className="tk-logo" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <path fill="#e5c783" d="M32 12L48 32 32 52 16 32Z" />
+        </svg>
+      }
     />
   );
 }

@@ -531,6 +531,10 @@ CREATE TABLE blocked (
 
 const V8 = V6 + TO_V8;
 
+/** Whether `column` holds a game's pull, a room's (`room:…`) or a Pack Split's (`split:…`), and not a Purchase's id. */
+const gamePull = (column: string) =>
+  `((${column} > 'room:' AND ${column} < 'room;') OR (${column} > 'split:' AND ${column} < 'split;'))`;
+
 export function validateCheckout(db: DatabaseSync, version: number) {
   if (version === 3 || version === 4) {
     // The releases that created v3 and v4 put the fee condition in the public-session CHECK.
@@ -659,14 +663,14 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
       return change(s, "secret_hash = ?,updated_at = ?", [digest, now], "kind = 'public'");
     },
     /**
-     * A purchase can only be bound once. Exclude App deposits, checkouts without a destination mint and a room's
+     * A purchase can only be bound once. Exclude App deposits, checkouts without a destination mint and a game's
      * pulls, which the Leaderboard counts.
      */
     tokenReservations(start: number, end: number) {
       return prepare(`SELECT s.deposit_token AS mint, p.purchase_id AS purchase
         FROM session_purchases p JOIN sessions s ON p.session=s.id
         WHERE s.network=? AND s.kind='public' AND s.deposit_token IS NOT NULL
-          AND p.purchase_id NOT LIKE 'room:%' AND p.bound_at>=? AND p.bound_at<?`).all(
+          AND NOT ${gamePull("p.purchase_id")} AND p.bound_at>=? AND p.bound_at<?`).all(
         network,
         start,
         end,
@@ -786,11 +790,11 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
         );
       });
     },
-    /** The newest checkout of a room's pull of this Card: such a pull's id starts `room:` and ends with its Card. */
-    newestRoomPull(card: string): StoredSession | undefined {
+    /** The newest checkout of a game's pull of this Card: such a pull's id ends with its Card. */
+    newestGamePull(card: string): StoredSession | undefined {
       return list(
-        `SELECT * FROM sessions WHERE network = ? AND purchase_id > 'room:' AND purchase_id < 'room;'
-         AND purchase_id GLOB 'room:*:' || ? ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+        `SELECT * FROM sessions WHERE network = ? AND ${gamePull("purchase_id")}
+         AND purchase_id GLOB '*:' || ? ORDER BY created_at DESC, rowid DESC LIMIT 1`,
         network,
         card,
       )[0];
