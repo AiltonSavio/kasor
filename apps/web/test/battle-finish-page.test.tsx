@@ -102,6 +102,15 @@ it("lets a Player finish a late Battle while the room server is down", async () 
   expect(player).toBe(ana);
   expect(button("Finish this Battle")).toBeUndefined();
 });
+it("does not send a Player who lost to Cards they did not get", async () => {
+  chain.room = battle(600n);
+  chain.finish = async () => ({ winner: 1, room: battle(600n, [22n, 31n]), missing: [] });
+  await open();
+  await shown(() => button("Finish this Battle"));
+  await act(async () => button("Finish this Battle")?.click());
+  await shown(() => host.textContent?.includes("won both Cards"));
+  expect(host.textContent).not.toContain("See your Cards");
+});
 it("offers to send the Cards once both values are in", async () => {
   chain.room = battle(600n, [31n, 22n]);
   await open();

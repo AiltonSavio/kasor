@@ -55,7 +55,7 @@ export type FinishView = {
   /** The step waits for a tap to open the wallet. */
   tap?: boolean;
   /** How it ended, once this Player finished it. */
-  ended?: { title: string; text: string };
+  ended?: { title: string; text: string; lost?: boolean };
 };
 /** Lets a Player end a late Battle from their own wallet. */
 export function BattleFinish({
@@ -71,9 +71,11 @@ export function BattleFinish({
       <div className="battle-finish" role="status">
         <h2>{ended.title}</h2>
         <p>{ended.text}</p>
-        <Button variant="primary" href="/cards">
-          See your Cards
-        </Button>
+        {!ended.lost && (
+          <Button variant="primary" href="/cards">
+            See your Cards
+          </Button>
+        )}
       </div>
     );
   const asks = tap && step ? tapFor[step] : undefined;
@@ -112,6 +114,7 @@ function endOf({ winner, room, missing }: Finished, player: string) {
   return {
     title: `${shortAddress(room.seats[winner].player)} won both Cards`,
     text: `This Battle is over.${late}`,
+    lost: true,
   };
 }
 
