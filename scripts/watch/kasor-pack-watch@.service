@@ -7,4 +7,5 @@ UMask=0077
 NoNewPrivileges=true
 StateDirectory=kasor-pack-watch
 ExecStart=/usr/bin/python3 -B %h/kasor-pack-watch/pack_recipients.py %i %S/kasor-pack-watch/%i.json %h/.config/kasor-pack-watch/telegram.token %h/.config/kasor-pack-watch/telegram.chat
-TimeoutStartSec=10min
+# A day of mainnet takes about three minutes to read, so a long outage is caught up in one run.
+TimeoutStartSec=1h

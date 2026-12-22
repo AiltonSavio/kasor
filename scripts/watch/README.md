@@ -14,7 +14,8 @@ Pack Battle it is the slot's address, for a Pack Split the split's. No list of e
 
 | It sends | When |
 |---|---|
-| ALARM | the Card's first owner is not the only payer |
+| ALARM | the Card's first owner paid nothing for the Pack |
+| more than one payer | two wallets paid under one Pack's memo: look at who got the Card |
 | could not read | the delivery has a shape it does not know |
 | no payment found | a Card was sent and no payment for its Pack was seen within 15 minutes |
 | no Card sent | three hours after the payment; the Vault refunds such a Pack |
@@ -33,7 +34,7 @@ holds a bot's token can delete that bot's messages, and the servers hold the tok
 
 1. Copy `pack_recipients.py` to `~/kasor-pack-watch/` and the two units to `~/.config/systemd/user/`.
 2. Put the bot's token and the chat's id in `~/.config/kasor-pack-watch/telegram.token` and `telegram.chat`, mode 600.
-3. `systemctl --user enable --now kasor-pack-watch@mainnet.timer`. The first run announces itself and starts from
-   that moment; earlier Packs are not checked.
+3. `systemctl --user enable --now kasor-pack-watch@mainnet.timer`. The first run announces itself, and the next one starts
+   from four hours before.
 
 The public RPC is enough. `RPC_URL` names another. Tests: `python3 -B scripts/watch/test_pack_recipients.py`.

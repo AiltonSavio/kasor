@@ -61,6 +61,8 @@ ORPHAN_AFTER = 15 * 60
 # The Vault refunds a paid Pack nobody opened from 2 hours 10 minutes.
 UNDELIVERED_AFTER = 3 * 3600
 BLIND_AFTER = 15 * 60
+# The first look reads this far back, so a Pack already paid for is checked too.
+LOOK_BACK = 4 * 3600
 DAY = 24 * 3600
 KEPT = 30 * DAY
 
@@ -142,20 +144,19 @@ class Watch:
         temp.write_text(json.dumps(state))
         os.replace(temp, self.path)
 
-    def new_signatures(self, address, last):
-        """Everything since the last signature read. An answer that does not reach back to it has a gap, and is refused."""
+    def new_signatures(self, address, last, since):
+        """Everything since the last signature read, or since the first look's start. An answer that does not reach back
+        that far has a gap, and is refused."""
         found, before = [], None
         while True:
             options = {"limit": PAGE, "commitment": "finalized", **({"before": before} if before else {})}
             page = self.rpc("getSignaturesForAddress", [address, options])
             for row in page:
-                if row["signature"] == last:
+                if row["signature"] == last or (last is None and (row.get("blockTime") or since) < since):
                     return found
                 found.append(row)
             if len(page) < PAGE:
-                if last:
-                    raise OSError("the RPC's history does not reach the last look")
-                return found
+                raise OSError("the RPC's history does not reach the last look")
             before = page[-1]["signature"]
 
     def transaction(self, signature):
@@ -167,17 +168,15 @@ class Watch:
 
     def begin(self):
         now = self.now()
-        cursors = {}
-        for address in (self.net.treasury, self.net.vault):
-            newest = self.rpc("getSignaturesForAddress", [address, {"limit": 1, "commitment": "finalized"}])
-            cursors[address] = newest[0]["signature"] if newest else None
-        return {"since": now, "read": now, "blind": False, "said": now, "checked": 0, "cursors": cursors, "packs": {},
-                "owed": [f"{self.net.site}: the Pack alarm watches from now on that every paid Pack's Card reaches its "
-                         "buyer. If nobody just installed it, its record was lost and earlier Packs go unchecked."]}
+        return {"since": now - LOOK_BACK, "read": now, "blind": False, "said": now, "checked": 0,
+                "cursors": {self.net.treasury: None, self.net.vault: None}, "packs": {},
+                "owed": [f"{self.net.site}: the Pack alarm starts watching that every paid Pack's Card reaches its buyer, "
+                         "from four hours ago. If nobody just installed it, its record was lost and earlier Packs go "
+                         "unchecked."]}
 
     def read_chain(self, state):
         for address in (self.net.treasury, self.net.vault):
-            rows = self.new_signatures(address, state["cursors"][address])
+            rows = self.new_signatures(address, state["cursors"][address], state["since"])
             for row in reversed(rows):
                 named = self.memo.findall(row.get("memo") or "")
                 if row["err"] is None and named:
@@ -218,15 +217,23 @@ class Watch:
                 if None in pack["sends"].values():
                     self.tell(state, pack_id, pack, "unread",
                               f"could not read who got a Pack's Card ({pack.get('why')}). Look at the delivery by hand.")
-                if any({owner} != set(pack["payers"]) for owner in pack["sends"].values() if owner):
+                owners = {owner for owner in pack["sends"].values() if owner}
+                if (owners - set(pack["payers"]) or len(pack["payers"]) > 1) and pack.pop("fine", False):
+                    state["checked"] = max(0, state["checked"] - 1)
+                if owners - set(pack["payers"]):
                     self.tell(state, pack_id, pack, "elsewhere",
                               "ALARM. A Pack's Card did not go to the one who paid for it. Kasor's server may be in "
                               "someone else's hands: stop sales first, then look.")
+                elif len(pack["payers"]) > 1:
+                    self.tell(state, pack_id, pack, "two payers",
+                              "more than one wallet paid under a Pack's memo. Look now: if the Card went to anyone but "
+                              "the Pack's own buyer, treat it as an ALARM. If it reached the buyer, the other payment "
+                              "is a stranger's.")
                 if not pack["told"] and not pack.get("fine"):
                     pack["fine"] = True
                     state["checked"] += 1
             elif pack["sends"]:
-                # A Pack paid before the first look has a payment this never read.
+                # A Pack paid before the first look's start has a payment this never read.
                 if age >= ORPHAN_AFTER and pack["at"] >= state["since"] + UNDELIVERED_AFTER:
                     self.tell(state, pack_id, pack, "orphan", "a Pack's Card was sent and no payment for it was found.")
             elif age >= UNDELIVERED_AFTER:
@@ -287,7 +294,7 @@ class Watch:
 def json_rpc(url):
     def call(method, params):
         body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
-        for wait in (1, 2, 4, 8, None):
+        for wait in (1, 2, 4, 8, 16, 30, None):
             request = urllib.request.Request(url, body, {"content-type": "application/json"})
             try:
                 with urllib.request.urlopen(request, timeout=20) as reply:

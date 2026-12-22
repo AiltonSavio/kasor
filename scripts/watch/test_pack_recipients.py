@@ -66,6 +66,8 @@ class Recipients(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "state.json"
         self.chain, self.sent, self.now, self.answer = Chain(), [], START, True
+        for address in (NET.treasury, NET.vault):
+            self.chain.add(address, f"old {address}", None, {}, START - 10 * HOUR)
         self.run_once()
         self.sent.clear()
 
@@ -137,6 +139,17 @@ class Recipients(unittest.TestCase):
         self.deliver(delivered(THIEF))
         self.run_once()
         self.assertEqual(len(self.sent), 1)
+        self.assertIn("more than one wallet", self.sent[0])
+        self.assertIn(ANA, self.sent[0])
+
+    def test_a_strangers_payment_under_a_delivered_packs_memo_does_not_call_to_stop_sales(self):
+        self.pay(paid(ANA))
+        self.deliver(delivered(ANA))
+        self.run_once()
+        self.pay(paid(BEN, amount=1_000_000), signature="noise")
+        self.run_once()
+        self.assertEqual(len(self.sent), 1)
+        self.assertNotIn("stop sales", self.sent[0])
 
     def test_a_decoy_payment_after_the_delivery_does_not_quiet_it(self):
         self.pay(paid(THIEF), signature="decoy")
@@ -145,6 +158,8 @@ class Recipients(unittest.TestCase):
         self.pay(paid(ANA))
         self.run_once()
         self.assertEqual(len(self.sent), 1)
+        self.pass_time(24 * HOUR)
+        self.assertIn("0 Packs reached their buyers, 1 waiting", self.sent[-1])
 
     def test_a_strangers_dust_payment_with_our_memo_is_no_buyer(self):
         self.pay(paid(ANA))
@@ -181,11 +196,11 @@ class Recipients(unittest.TestCase):
         self.assertIn("no payment", self.sent[0])
 
     def test_a_delivery_of_a_pack_paid_before_the_first_look_is_not_told(self):
-        self.pass_time(HOUR)
-        self.deliver(delivered(ANA))
+        self.path.unlink()
+        self.chain.add(NET.vault, "send", f"{ID}:send:rabc", delivered(ANA), self.now - 2 * HOUR)
         self.run_once()
+        self.sent.clear()
         self.pass_time(5 * HOUR)
-        self.run_once()
         self.assertEqual(self.sent, [])
 
     def test_a_paid_pack_never_delivered_is_told_once(self):
@@ -286,6 +301,30 @@ class Recipients(unittest.TestCase):
         self.chain.listed[NET.treasury] = []
         self.pay(paid(BEN), signature="after the gap")
         self.assertFalse(self.run_once())
+
+    def test_a_first_answer_with_no_history_is_not_taken_as_read(self):
+        self.path.unlink()
+        self.chain.listed[NET.treasury] = []
+        self.run_once()
+        self.assertFalse(self.run_once())
+
+    def test_a_lost_record_is_told_even_while_the_chain_cannot_be_read(self):
+        self.path.unlink()
+        self.chain.down = True
+        self.run_once()
+        self.assertIn("record was lost", self.sent[0])
+        self.now += watch.BLIND_AFTER
+        self.run_once()
+        self.assertIn("cannot read", self.sent[1])
+
+    def test_the_first_look_checks_the_packs_of_the_last_hours(self):
+        self.path.unlink()
+        self.pay(paid(ANA))
+        self.deliver(delivered(THIEF))
+        self.now += HOUR
+        self.run_once()
+        self.run_once()
+        self.assertIn(THIEF, self.sent[1])
 
     def test_a_first_look_says_what_it_means_when_nobody_installed_it(self):
         self.path.unlink()
