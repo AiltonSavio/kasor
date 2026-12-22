@@ -44,9 +44,6 @@ it("asks for no Pack while Battles are closed, even with paid rooms open", async
   const w = await fakeRoom(battleOffer);
   const closed = createRoomRunner(w.deps, { open: true, battles: false });
   await expect(closed.reserve(battleOffer)).rejects.toMatchObject({ name: "PackBattlesClosed" });
-  await expect(createRoomRunner(w.deps, { open: true }).reserve(battleOffer)).rejects.toMatchObject({
-    name: "PackBattlesClosed",
-  });
   expect(w.effects).toEqual([]);
 });
 it("finishes a Battle already paid for after the switch closes", async () => {

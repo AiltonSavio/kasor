@@ -55,8 +55,16 @@ vi.mock("@/server/rooms/funded", () => ({
     },
   }),
 }));
+const gate = vi.hoisted(() => ({ battles: true }));
+vi.mock("@/server/rooms/gate", async (original) => ({
+  ...(await original<typeof import("@/server/rooms/gate")>()),
+  get PACK_BATTLES_OPEN() {
+    return gate.battles;
+  },
+}));
 let dir: string;
 beforeEach(() => {
+  gate.battles = true;
   dir = mkdtempSync(join(tmpdir(), "battle-route-"));
   vi.stubEnv("ROOMS_DB_FILE", join(dir, "rooms.sqlite"));
   vi.stubEnv("BOARD_DB_FILE", join(dir, "board.sqlite"));
@@ -69,7 +77,13 @@ afterEach(() => {
 });
 const get = async (query: string) => (await GET(new Request(`https://kasor.test/api/rooms${query}`))).json();
 
+it("offers a Pack Battle and a Mystery Pack Room for the same Pack", async () => {
+  expect(await get("")).toEqual({ open: true, battles: true });
+  expect((await get(`?pack=${code}&mode=battle`)).terms.mode).toBe("battle");
+  expect((await get(`?pack=${code}`)).terms.mode).toBe("room");
+});
 it("answers that Battles are closed, and still offers the Mystery Pack Room for the same Pack", async () => {
+  gate.battles = false;
   expect(await get("")).toEqual({ open: true, battles: false });
   expect(await get(`?pack=${code}&mode=battle`)).toMatchObject({ error: "RoomsClosed" });
   expect((await get(`?pack=${code}`)).terms.mode).toBe("room");
