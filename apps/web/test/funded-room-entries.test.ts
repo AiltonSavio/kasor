@@ -634,19 +634,49 @@ it("takes no second Entry before the first is on chain, once it is taken back, o
   expect(await ben.press()).toEqual({ error: "SeatChanged" });
   expect(w.sent).toHaveLength(2);
 });
-it("charges a Player once when two payments they signed for new rooms arrive together", async () => {
-  const w = await open();
-  const both = [
-    await w.start(w.ana, bonk, { kind: "private" }),
-    await w.start(w.ana, bonk, { kind: "private" }),
-  ];
-  const answers = await Promise.all(both.map((one) => one.press()));
-  expect(answers.filter((a) => "signature" in a)).toHaveLength(1);
-  expect(answers.filter((a) => "error" in a)).toMatchObject([{ error: "Paying" }]);
-  expect(w.sent).toHaveLength(1);
-  const paid = both[answers.findIndex((a) => "signature" in a)];
-  expect((await w.matching.mine(code, w.ana.address)).room?.id).toBe(paid.id);
-});
+/** Everything the first payment waits for, before and after it is done, and who pays when a second one arrives there. */
+const waits = (["lands", "take", "reserve", "cosign", "send"] as const).flatMap((step) =>
+  (["before", "after"] as const).map((side) => ({ step, side })),
+);
+it.each(
+  waits.flatMap((wait) => [
+    { ...wait, seconds: 0 },
+    { ...wait, seconds: 121 },
+  ]),
+)(
+  "charges a Player once when a second payment arrives $side the first one's $step, $seconds s in",
+  async (at) => {
+    const { step, side, seconds } = at;
+    const w = await open();
+    const first = await w.start(w.ana, bonk, { kind: "private" });
+    const second = await w.start(w.ana, bonk, { kind: "private" });
+    const run = w.deps[step] as (...args: unknown[]) => Promise<unknown>;
+    let other: Awaited<ReturnType<typeof second.press>> | undefined;
+    const arrive = async () => {
+      Object.assign(w.deps, { [step]: run });
+      w.state.clock += seconds * 1000;
+      other = await second.press();
+    };
+    Object.assign(w.deps, {
+      [step]: async (...args: unknown[]) => {
+        if (side === "before") await arrive();
+        const answer = await run(...args);
+        if (side === "after") await arrive();
+        return answer;
+      },
+    });
+    const one = await first.press();
+    const seated = step !== "lands" && !(step === "take" && side === "before");
+    const saved = step === "send";
+    const refusal = !seated || saved ? "AlreadyReserved" : seconds ? "SeatChanged" : "Paying";
+    const secondPays = !seated || (!saved && seconds > 0);
+    expect(secondPays ? one : other).toEqual({ error: refusal });
+    expect(secondPays ? other : one).toHaveProperty("signature");
+    expect(w.sent).toHaveLength(1);
+    const paid = secondPays ? second : first;
+    expect((await w.matching.mine(code, w.ana.address)).room?.id).toBe(paid.id);
+  },
+);
 it("sends nothing when the Seat went to someone else while the Vault was asked", async () => {
   const w = await open();
   const ana = await w.start(w.ana, bonk, { kind: "public" });
