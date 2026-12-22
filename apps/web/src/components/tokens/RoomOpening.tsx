@@ -9,7 +9,10 @@ import { tokenSeal } from "@/lib/tokenMedallion";
 import { FaceOff, type Identities, type Side } from "./Battle";
 import "./roomOpening.css";
 
-type Props = Omit<ComponentProps<typeof FaceOff>, "title"> & { children: ReactNode };
+type Props = Omit<ComponentProps<typeof FaceOff>, "title"> & {
+  /** The words below. While held, this Player's Card is in and their Pack has yet to burst. */
+  children: (held: boolean) => ReactNode;
+};
 /** How long a Pack may wait for the 3D Packs, or for its Card's picture, before it opens without. */
 const PATIENCE_MS = 6000;
 /** The 3D Packs' code, asked for while the room is still buying them. */
@@ -153,10 +156,18 @@ export function RoomOpening({ sides, packs, identities, still, children }: Props
   });
   const stateOf = (i: number) =>
     seen[i] ? "seen" : out[i] ? "out" : arrived[i] && scene === "3d" ? "due" : "shut";
+  const held = arrived[0] && !out[0];
   return (
-    <div className="room-opening" data-near={stateOf(0)} data-far={stateOf(1)} data-scene={scene} ref={root}>
+    <div
+      className="room-opening"
+      data-near={stateOf(0)}
+      data-far={stateOf(1)}
+      data-scene={scene}
+      data-held={held || undefined}
+      ref={root}
+    >
       <FaceOff sides={[shown(sides[0], 0), shown(sides[1], 1)]} {...{ packs, identities, still }} />
-      {children}
+      {children(held)}
       {live3d && (
         <div className="room-opening-packs" aria-hidden="true">
           <canvas ref={canvas} />

@@ -37,7 +37,7 @@
 }
 .room-opening[data-near="due"] .face-side:nth-of-type(1) .face-art > :not(.face-torn),
 .room-opening[data-far="due"] .face-side:nth-of-type(2) .face-art > :not(.face-torn),
-.room-opening[data-near="due"] :is(.room-taken, .room-actions) {
+.room-opening[data-held] .room-actions {
   visibility: hidden;
 }
 @media (prefers-reduced-motion: no-preference) {

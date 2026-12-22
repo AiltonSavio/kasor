@@ -26,6 +26,8 @@ type Props = {
   /** Whether this Player can send their friend the way in. */
   share?: boolean;
   copied?: boolean;
+  /** Whether this Player's Card is in while their Pack is still shut on the page: nothing names it yet. */
+  held?: boolean;
   onAction?: (action: PlayAction) => void;
 };
 const dollars = (price: string) => formatShareDollars(BigInt(price)).replace(/\.00$/, "");
@@ -91,7 +93,7 @@ export function RoomRefunds({ packs }: { packs: Room["terms"]["packs"] }) {
     </RoomMore>
   );
 }
-function words({ room, play, seat, now }: Props): { title: string; text?: string } {
+function words({ room, play, seat, now, held }: Props): { title: string; text?: string } {
   const battle = room.terms.mode === "battle";
   const entry = entryAmount(room.terms.entry);
   const rival = room.seats[1 - seat];
@@ -146,6 +148,7 @@ function words({ room, play, seat, now }: Props): { title: string; text?: string
     };
   if (own?.state === "returned")
     return { title: `You got ${price} back`, text: "You gave its Card up and kept the Pack’s price." };
+  if (held) return { title: `You got the ${price} Pack`, text: "Opening it now." };
   const { card } = own ?? {};
   const value = card?.cents === undefined ? "" : `Insured at ${formatCents(BigInt(card.cents) * 10_000n)}, `;
   const place = (words: string) => (value ? value + words : `${words[0].toUpperCase()}${words.slice(1)}`);
