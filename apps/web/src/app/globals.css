@@ -9258,7 +9258,7 @@ body:has(.tk-home[data-ready="true"]) {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 12px 0 8px;
   border-radius: 999px;
   color: var(--ivory);
@@ -9435,6 +9435,7 @@ body:has(.tk-home[data-ready="true"]) {
 
 .tk-find input {
   min-width: 0;
+  min-height: 44px;
   width: 100%;
   font: 400 19px var(--font);
   background: none;

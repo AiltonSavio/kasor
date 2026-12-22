@@ -20,7 +20,7 @@ export type ClaimedToken = {
   claimed: boolean;
   /** When the page went live; absent for a page published before Kasor kept the time. */
   claimedAt?: number;
-  /** Codes of the Packs its page offers that may stand for it: its Pokémon Packs, else all of them. Absent without a page. */
+  /** Codes of the Packs its page offers. Absent without a page. */
   offers?: string[];
   /** Delivered Packs opened for the token (from its page, once claimed), ever and in the last seven days. */
   packs: number;

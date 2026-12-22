@@ -159,11 +159,6 @@ export function openCommunity(deps: Deps) {
     const recent = since(now() - RECENT_MS);
     return { packs: all.packs, recentPacks: recent.packs, volume: all.volume };
   };
-  /** The Packs a community's card is chosen from: its Pokémon Packs whenever it offers one, else all of its Packs. */
-  const standsFor = (codes: string[]) => {
-    const pokemon = codes.filter((code) => code.includes("pokemon"));
-    return pokemon.length > 0 ? pokemon : codes;
-  };
   /**
    * Every token with a live page, with its page's figures, in the order the pages were made; then every
    * other token a Pack was delivered for, with its Packs and volume and no owner.
@@ -182,7 +177,7 @@ export function openCommunity(deps: Deps) {
         mint: row.mint,
         claimed: true,
         ...(at === undefined ? {} : { claimedAt: at }),
-        offers: standsFor(JSON.parse(row.packs)),
+        offers: JSON.parse(row.packs),
         ...figures(checkout.pagePurchases(row.id, 0)),
       };
     });
