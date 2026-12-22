@@ -1,4 +1,4 @@
-// Funded Mystery Pack Rooms (ADR 0026). Amounts are USDC base units and times are Unix seconds.
+// Funded rooms: Mystery Pack Rooms (ADR 0026) and Pack Battles (ADR 0030). Amounts are USDC base units and times are Unix seconds.
 import {
   type AccountMeta,
   AccountRole,
@@ -56,6 +56,8 @@ import {
   TOKEN_PROGRAM_ADDRESS,
 } from "./tokenAccount";
 
+/** The Vault's buyback policy, which names the key that signs prices. The rooms program takes no other. */
+export const BUYBACK_POLICY_ADDRESS = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
 export const ROOM_KIND_FUNDED = 1;
 export type SlotIndex = 0 | 1;
 const key = getAddressCodec(),
@@ -128,12 +130,17 @@ const roomCodec = getStructCodec([
   ["reserveLeft", u64],
   ["owed", getTupleCodec([u64, u64])],
   ["slots", getTupleCodec([slotCodec, slotCodec])],
-  ["reserved", fixCodecSize(getBytesCodec(), 64)],
+  ["mode", u8],
+  ["values", getTupleCodec([u64, u64])],
+  ["reserved", fixCodecSize(getBytesCodec(), 47)],
 ]);
-const roomStates = ["Open", "Closed", "Locked", "Requested", "Unwound"] as const;
+const roomStates = ["Open", "Closed", "Locked", "Requested", "Unwound", "Battle"] as const;
+const roomModes = ["mystery", "battle"] as const;
 const slotStates = ["Unpaid", "Paid", "Delivered", "Compensated", "GivenUp", "Released", "Held"] as const;
 export type FundedRoomState = (typeof roomStates)[number];
 export type SlotState = (typeof slotStates)[number];
+/** A Battle's Slot has its Card's standard only once the Card was read there: a value names the Card alone. */
+const cardWasRead = (state: SlotState) => state === "Held" || state === "Delivered" || state === "Released";
 
 function body(data: ReadonlyUint8Array, tag: number[], size: number, name: string) {
   if (data.length !== size + 8 || tag.some((v, i) => v !== data[i])) fail(name);
@@ -146,24 +153,32 @@ export function decodeMysteryPool(data: ReadonlyUint8Array) {
 }
 export type MysteryPool = ReturnType<typeof decodeMysteryPool>;
 export type MysteryPoolSettings = MysteryPool["settings"];
-function readSlot(raw: ReturnType<typeof slotCodec.decode>) {
+function readSlot(raw: ReturnType<typeof slotCodec.decode>, battle: boolean) {
   const { memoLen, memo, ...rest } = raw;
   const state = slotStates[raw.state];
   const standard = cardStandardOf(raw.standard);
   if (!state || !standard || memoLen > memo.length) fail("InvalidSlot");
-  return { ...rest, state, standard, memo: new TextDecoder().decode(memo.subarray(0, memoLen)) };
+  return {
+    ...rest,
+    state,
+    standard: battle && !cardWasRead(state) ? undefined : standard,
+    memo: new TextDecoder().decode(memo.subarray(0, memoLen)),
+  };
 }
 export type FundedSlot = ReturnType<typeof readSlot>;
 export function decodeRoom(data: ReadonlyUint8Array) {
   const raw = roomCodec.decode(body(data, ROOM_TAG, roomCodec.fixedSize, "InvalidRoom"));
   const state = roomStates[raw.state];
-  if (!state) fail("InvalidRoom");
+  const mode = roomModes[raw.mode];
+  if (!state || !mode) fail("InvalidRoom");
+  const battle = mode === "battle";
   const pack = ({ code, price }: (typeof raw.packs)[number]) => ({ code: codeText(code), price });
   return {
     ...raw,
     state,
+    mode,
     packs: [pack(raw.packs[0]), pack(raw.packs[1])] as [RoomPack, RoomPack],
-    slots: [readSlot(raw.slots[0]), readSlot(raw.slots[1])] as [FundedSlot, FundedSlot],
+    slots: [readSlot(raw.slots[0], battle), readSlot(raw.slots[1], battle)] as [FundedSlot, FundedSlot],
   };
 }
 export type FundedRoom = ReturnType<typeof decodeRoom>;
@@ -210,6 +225,9 @@ const tags = {
   fund_pool: [36, 57, 233, 176, 181, 20, 87, 159],
   withdraw_pool: [190, 43, 148, 248, 68, 5, 215, 136],
   open_room: [228, 251, 218, 86, 195, 221, 138, 159],
+  open_battle: [191, 110, 251, 191, 76, 22, 225, 67],
+  join_battle: [126, 0, 69, 130, 127, 145, 54, 100],
+  record_value: [216, 101, 103, 198, 176, 38, 208, 156],
   leave_room: [249, 42, 239, 128, 192, 20, 114, 156],
   expire_room: [240, 207, 240, 221, 204, 253, 218, 25],
   join_room: [95, 232, 188, 81, 124, 130, 78, 139],
@@ -311,35 +329,37 @@ export function getWithdrawMysteryPoolInstruction(
     u64.encode(a.amount),
   );
 }
-export function getOpenRoomInstruction(
-  a: PlayerFunds & {
-    server: TransactionSigner;
-    pool: Address;
-    roomId: ReadonlyUint8Array;
-    packs: readonly [RoomPack, RoomPack];
-    entry: bigint;
-    mint: Address;
-  },
-) {
+type Opening = PlayerFunds & {
+  server: TransactionSigner;
+  pool: Address;
+  roomId: ReadonlyUint8Array;
+  mint: Address;
+};
+const opening = (a: Opening) => [
+  sign(a.player),
+  payer(a.server),
+  read(a.pool),
+  write(a.room),
+  write(a.vault),
+  write(a.playerUsdc),
+  read(a.usdcMint),
+  token,
+  system,
+];
+export function getOpenRoomInstruction(a: Opening & { packs: readonly [RoomPack, RoomPack]; entry: bigint }) {
   return instruction(
     "open_room",
-    [
-      sign(a.player),
-      payer(a.server),
-      read(a.pool),
-      write(a.room),
-      write(a.vault),
-      write(a.playerUsdc),
-      read(a.usdcMint),
-      token,
-      system,
-    ],
+    opening(a),
     id(a.roomId),
     encodePack(a.packs[0]),
     encodePack(a.packs[1]),
     u64.encode(a.entry),
     key.encode(a.mint),
   );
+}
+/** Both Seats buy this one Pack, and each Entry is its price. */
+export function getOpenBattleInstruction(a: Opening & { pack: RoomPack }) {
+  return instruction("open_battle", opening(a), id(a.roomId), encodePack(a.pack), key.encode(a.mint));
 }
 export function getLeaveRoomInstruction(a: PlayerFunds) {
   return instruction("leave_room", [
@@ -354,26 +374,52 @@ export function getLeaveRoomInstruction(a: PlayerFunds) {
 export function getExpireFundedRoomInstruction(a: Refund) {
   return instruction("expire_room", [payer(a.payer), write(a.room), write(a.vault), ...refund(a)]);
 }
-export function getJoinRoomInstruction(
-  a: PlayerFunds & Pool & Slots & { server: TransactionSigner; mint: Address },
-) {
+type Joining = PlayerFunds & Pool & Slots & { server: TransactionSigner; mint: Address };
+const joining = (a: Joining) => [
+  sign(a.player),
+  payer(a.server),
+  write(a.pool),
+  write(a.poolUsdc),
+  write(a.room),
+  write(a.vault),
+  write(a.playerUsdc),
+  ...both(a),
+  read(a.usdcMint),
+  token,
+  associated,
+  system,
+];
+export const getJoinRoomInstruction = (a: Joining) =>
+  instruction("join_room", joining(a), key.encode(a.mint));
+export const getJoinBattleInstruction = (a: Joining) =>
+  instruction("join_battle", joining(a), key.encode(a.mint));
+/**
+ * Writes the Vault's signed price for the Card a Battle's Slot gave. The Vault's Ed25519 instruction must be in the same
+ * transaction, at `ed25519Index`. Anyone may send it, and the program itself writes the memo the price was signed with.
+ */
+export function getRecordValueInstruction(a: {
+  room: Address;
+  index: SlotIndex;
+  card: Address;
+  /** The wallet the price was signed for: whoever held the Card then. */
+  holder: Address;
+  destination: Address;
+  price: bigint;
+  expiresAt: bigint;
+  quoteId: bigint;
+  ed25519Index: number;
+}) {
   return instruction(
-    "join_room",
-    [
-      sign(a.player),
-      payer(a.server),
-      write(a.pool),
-      write(a.poolUsdc),
-      write(a.room),
-      write(a.vault),
-      write(a.playerUsdc),
-      ...both(a),
-      read(a.usdcMint),
-      token,
-      associated,
-      system,
-    ],
-    key.encode(a.mint),
+    "record_value",
+    [write(a.room), read(BUYBACK_POLICY_ADDRESS), instructions],
+    u8.encode(a.index),
+    key.encode(a.card),
+    key.encode(a.holder),
+    key.encode(a.destination),
+    u64.encode(a.price),
+    time.encode(a.expiresAt),
+    u64.encode(a.quoteId),
+    getU16Codec().encode(a.ed25519Index),
   );
 }
 type SlotFunds = { room: Address; index: SlotIndex; slot: Address; slotUsdc: Address; usdcMint: Address };
@@ -428,12 +474,14 @@ export function getPayOwedInstruction(a: Refund & { pool: Address; seat: SlotInd
     u8.encode(a.seat),
   );
 }
-type Assigned = { room: Address; allocation: Address; index: SlotIndex };
+/** A Mystery Pack Room's steps are refused without its Allocation. A Battle has none: leave it out. */
+type Assigned = { room: Address; allocation?: Address; index: SlotIndex };
+const result = (a: Assigned) => read(a.allocation ?? programAddress);
 export function getCompensateInstruction(a: Assigned) {
-  return instruction("compensate", [write(a.room), read(a.allocation)], u8.encode(a.index));
+  return instruction("compensate", [write(a.room), result(a)], u8.encode(a.index));
 }
 export function getGiveUpInstruction(a: Assigned & { assignee: TransactionSigner }) {
-  return instruction("give_up", [sign(a.assignee), write(a.room), read(a.allocation)], u8.encode(a.index));
+  return instruction("give_up", [sign(a.assignee), write(a.room), result(a)], u8.encode(a.index));
 }
 type Ledger = Vault & Pool & { caller: TransactionSigner; slot: Address; index: SlotIndex };
 type Swap = Assigned & { callerUsdc: Address };

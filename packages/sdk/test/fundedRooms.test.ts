@@ -20,6 +20,7 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
   signBytes,
 } from "@solana/kit";
+import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budget";
 import { expect, it, vi } from "vitest";
 import * as sdk from "../src";
 
@@ -71,7 +72,7 @@ const slot = (state: number, n: number, standard = sdk.STANDARD_CORE) =>
     Buffer.of(standard),
     raw(n),
   ]);
-const roomWith = (first: Buffer) =>
+const roomWith = (first: Buffer, mode = 0, values = [0n, 0n]) =>
   Buffer.concat([
     tag("account:Room"),
     Buffer.of(254, 3, 1, 0),
@@ -86,7 +87,8 @@ const roomWith = (first: Buffer) =>
     ...[-1n, 2n, 3n, 4n, 5n, 51n, 0n, 51n].map(num),
     first,
     slot(3, 13),
-    Buffer.alloc(64, 14),
+    Buffer.of(mode, ...num(values[0]), ...num(values[1])),
+    Buffer.alloc(47, 14),
   ]);
 const roomBytes = roomWith(slot(2, 12));
 it.each([
@@ -129,8 +131,39 @@ it("reads the Mystery pool and both Slots at their Borsh offsets", () => {
       { ...common, state: "Delivered", card: key(12) },
       { ...common, state: "Compensated", card: key(13) },
     ],
-    reserved: Buffer.alloc(64, 14),
+    mode: "mystery",
+    values: [0n, 0n],
+    reserved: Buffer.alloc(47, 14),
   });
+});
+it("reads a Battle's values, and a Slot's standard only once its Card was read there", () => {
+  const data = roomWith(slot(1, 12), 1, [31000000n, 0n]);
+  data[9] = 5;
+  const room = sdk.decodeRoom(data);
+  expect(room).toMatchObject({ state: "Battle", mode: "battle", values: [31000000n, 0n] });
+  expect(room.slots[0]).toMatchObject({ state: "Paid", card: key(12), standard: undefined });
+  const held = sdk.decodeRoom(roomWith(slot(6, 12, sdk.STANDARD_PNFT), 1));
+  expect(held.slots.map((s) => s.standard)).toEqual(["pnft", undefined]);
+  expect(() => sdk.decodeRoom(roomWith(slot(1, 12), 2))).toThrowError(
+    expect.objectContaining({ name: "InvalidRoom" }),
+  );
+});
+it("reads a devnet room from before Battles as a finished Mystery Pack Room", () => {
+  const file = new URL("../../../programs/kasor_rooms/tests/fixtures/mystery-room.json", import.meta.url);
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  const room = sdk.decodeRoom(Buffer.from(saved.data, "base64"));
+  expect(room).toMatchObject({
+    state: "Requested",
+    mode: "mystery",
+    values: [0n, 0n],
+    entry: 37500000n,
+    reserveLeft: 0n,
+    packs: [{ price: 25000000n }, { price: 50000000n }],
+  });
+  expect(room.slots).toMatchObject([
+    { state: "Delivered", standard: "core", card: "EZbqvzLJ4K4VEm3fyLp5G7zUBNdMxbTD18kNGaSRVjJp" },
+    { state: "Delivered", standard: "core", card: "HGjkWscTdZqBXdkWrojoF44mZ4ZoiFxvqEUBRGVgLp7C" },
+  ]);
 });
 it("refuses wrong account discriminators and unknown states", () => {
   for (const [decode, data, name] of [
@@ -202,6 +235,14 @@ const a = {
   callerUsdc: key(31),
   assignee: signer(32),
 } as const;
+const battle = { ...a, allocation: undefined };
+const signedPrice = {
+  holder: key(34),
+  price: 31n,
+  expiresAt: -6n,
+  quoteId: 77n,
+  ed25519Index: 258,
+};
 const refund = { ...a, player: a.player.address };
 const known: Record<string, Address> = {
   program: sdk.KASOR_ROOMS_PROGRAM_ADDRESS,
@@ -209,6 +250,7 @@ const known: Record<string, Address> = {
   token: sdk.TOKEN_PROGRAM_ADDRESS,
   ata: sdk.ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
   core: sdk.MPL_CORE_PROGRAM_ADDRESS,
+  policy: sdk.BUYBACK_POLICY_ADDRESS,
   ix: address("Sysvar1nstructions1111111111111111111111111"),
   identity: sdk.ROOMS_IDENTITY_ADDRESS,
   queue: sdk.VRF_QUEUE_ADDRESS,
@@ -263,6 +305,7 @@ const leafArgs = Buffer.concat([
   Buffer.of(8, 7, 0, 0),
 ]);
 const assignedLedger = "!28 +16 27 25 +17 +10 +11 program 2 token";
+const battleLedger = "!28 +16 program 25 +17 +10 +11 program 2 token";
 const swapLedger = "!28 +16 27 25 +17 +10 +11 +31 2 token";
 const releaseLedger = "!28 +16 program 25 +17 +10 +11 program 2 token";
 const pnft = " 29 +metadata edition +slotToken +slotRecord 33";
@@ -281,6 +324,24 @@ const table: [string, Instruction | (() => Promise<Instruction>), string, Buffer
     sdk.getOpenRoomInstruction(a),
     "*15 !1 10 +16 +17 +18 2 token system",
     Buffer.concat([raw(7), packBytes, num(38n), raw(19)]),
+  ],
+  [
+    "open_battle",
+    sdk.getOpenBattleInstruction({ ...a, pack: packs[0] }),
+    "*15 !1 10 +16 +17 +18 2 token system",
+    Buffer.concat([raw(7), code("A"), num(25n), raw(19)]),
+  ],
+  [
+    "join_battle",
+    sdk.getJoinBattleInstruction(a),
+    "*15 !1 +10 +11 +16 +17 +18 21 +22 23 +24 2 token ata system",
+    raw(19),
+  ],
+  [
+    "record_value",
+    sdk.getRecordValueInstruction({ ...a, ...signedPrice }),
+    "+16 policy ix",
+    Buffer.concat([Buffer.of(1), raw(29), raw(34), raw(14), num(31n), num(-6n), num(77n), Buffer.of(2, 1)]),
   ],
   ["leave_room", sdk.getLeaveRoomInstruction(a), "*15 +16 +17 +18 2 token"],
   ["expire_room", sdk.getExpireFundedRoomInstruction(refund), "!20 +16 +17 15 +18 2 token ata system"],
@@ -310,6 +371,21 @@ const table: [string, Instruction | (() => Promise<Instruction>), string, Buffer
     Buffer.of(1),
   ],
   ["compensate", sdk.getCompensateInstruction(a), "+16 27", Buffer.of(1)],
+  ["compensate", sdk.getCompensateInstruction(battle), "+16 program", Buffer.of(1)],
+  ["give_up", sdk.getGiveUpInstruction(battle), "*32 +16 program", Buffer.of(1)],
+  [
+    "deliver_core",
+    sdk.getDeliverCoreInstruction(battle),
+    "!28 +16 program 25 +17 +10 +11 program 2 token +29 5 30 core system",
+    Buffer.of(1),
+  ],
+  [
+    "swap_back_core",
+    sdk.getSwapBackCoreInstruction(battle),
+    "!28 +16 program 25 +17 +10 +11 +31 2 token +29 5 30 core system",
+    Buffer.of(1),
+  ],
+  ["hold_legacy", () => sdk.getHoldLegacyInstruction(battle), battleLedger + legacy, Buffer.of(1)],
   [
     "swap_back_core",
     sdk.getSwapBackCoreInstruction(a),
@@ -512,6 +588,35 @@ it.each(answers)("$machine payment is 1201 bytes in one legacy packet", async (f
   expect(size, `payment size ${size}`).toBe(1201);
   expect(size).toBeLessThanOrEqual(1232);
 });
+it("each Battle transaction fits one legacy packet", () => {
+  const limit = getSetComputeUnitLimitInstruction({ units: 400000 });
+  // What the Vault signs for a price: 14 bytes of offsets, its key, its signature and a 32-byte hash.
+  const proof = {
+    programAddress: address("Ed25519SigVerify111111111111111111111111111"),
+    data: new Uint8Array(144),
+  };
+  const sizeOf = (list: Instruction[]) =>
+    getTransactionEncoder().encode(
+      compileTransaction(
+        pipe(
+          createTransactionMessage({ version: "legacy" }),
+          (m) => setTransactionMessageFeePayer(a.server.address, m),
+          (m) =>
+            setTransactionMessageLifetimeUsingBlockhash(
+              { blockhash: blockhash(key(0)), lastValidBlockHeight: 1n },
+              m,
+            ),
+          (m) => appendTransactionMessageInstructions(list, m),
+        ),
+      ),
+    ).length;
+  const sizes = {
+    open: sizeOf([limit, sdk.getOpenBattleInstruction({ ...a, pack: packs[0] })]),
+    join: sizeOf([limit, sdk.getJoinBattleInstruction(a)]),
+    value: sizeOf([limit, proof, sdk.getRecordValueInstruction({ ...a, ...signedPrice })]),
+  };
+  expect(sizes).toEqual({ open: 650, join: 776, value: 620 });
+});
 const input = payment(answers[0]);
 
 it.each([
@@ -564,24 +669,25 @@ it.each([
   );
 });
 const binary = new URL("../../../target/deploy/kasor_rooms.so", import.meta.url);
-it.skipIf(!existsSync(binary))("LiteSVM pays one Slot, unwinds and returns both Entries", async () => {
-  const { LiteSVM } = await import("litesvm");
+/** The rooms program with a pool of 300 USDC. Ana and Ben hold 100 each. */
+async function roomVm() {
   const {
     fixtureAccount,
     makeUpgradeable,
+    newSvm,
     send,
     setTokenAccount,
-    tokenBalance,
     usdcAccountOf,
     USDC_MINT: usdcMint,
     USDC,
   } = await import("./litesvm");
-  const { getSetComputeUnitLimitInstruction } = await import("@solana-program/compute-budget");
-  const svm = new LiteSVM();
   const server = await generateKeyPairSigner(),
     ana = await generateKeyPairSigner(),
     ben = await generateKeyPairSigner(),
     vaultSigner = await generateKeyPairSigner();
+  const priceSigner = await generateKeyPairSigner();
+  // Core, a Card's collection and the Vault's policy, which names `priceSigner`.
+  const svm = await newSvm(server.address, priceSigner.address);
   const program = sdk.KASOR_ROOMS_PROGRAM_ADDRESS;
   const elf = new Uint8Array(readFileSync(binary));
   svm.addProgram(program, elf);
@@ -630,6 +736,7 @@ it.skipIf(!existsSync(binary))("LiteSVM pays one Slot, unwinds and returns both 
           usdcMint,
           vaultSigner: vaultSigner.address,
           vaultTreasury,
+          collection: fixtureAccount("collection").address,
         },
         largestPrice: 50n * USDC,
         paused: false,
@@ -644,6 +751,49 @@ it.skipIf(!existsSync(binary))("LiteSVM pays one Slot, unwinds and returns both 
       amount: 300n * USDC,
     }),
   );
+  /** Pays Slot `index`'s $25 Pack with the captured message, made out to this VM's buyer and signed by its Vault. */
+  async function pay(index: sdk.SlotIndex, payMemo = input.payMemo) {
+    const slot = index ? secondSlot : firstSlot;
+    const slotUsdc = index ? common.secondSlotUsdc : common.firstSlotUsdc;
+    const wire = Buffer.from(input.transaction, "base64");
+    const message = wire.subarray(129);
+    for (const [old, next] of [
+      [input.vaultSigner, vaultSigner.address],
+      [input.slot, slot],
+      [input.slotUsdc, slotUsdc],
+    ] as const) {
+      const encode = (v: Address) => Buffer.from(getAddressEncoder().encode(v));
+      message.set(encode(next), message.indexOf(encode(old)));
+    }
+    message.set(Buffer.from(payMemo), message.indexOf(input.payMemo));
+    wire.set(await signBytes(vaultSigner.keyPair.privateKey, message), 1);
+    await send(
+      svm,
+      server,
+      await sdk.paySlotInstructions({
+        ...input,
+        server,
+        room,
+        index,
+        slot,
+        slotUsdc,
+        payMemo,
+        vaultSigner: vaultSigner.address,
+        transaction: wire.toString("base64"),
+      }),
+    );
+  }
+  function account(address: Address) {
+    const a = svm.getAccount(address);
+    if (!a.exists) throw new Error("MissingAccount");
+    return a.data;
+  }
+  return { svm, server, ana, ben, priceSigner, vaultTreasury, roomId, common, run, pay, account };
+}
+it.skipIf(!existsSync(binary))("LiteSVM pays one Slot, unwinds and returns both Entries", async () => {
+  const { send, tokenBalance, usdcAccountOf, USDC } = await import("./litesvm");
+  const { svm, server, ana, ben, vaultTreasury, roomId, common, run, pay, account } = await roomVm();
+  const { pool, poolUsdc, room } = common;
   const pack = (i: number) => ({ code: answers[i].machine, price: BigInt(answers[i].price) });
   await run(
     sdk.getOpenRoomInstruction({
@@ -665,36 +815,7 @@ it.skipIf(!existsSync(binary))("LiteSVM pays one Slot, unwinds and returns both 
       mint: key(13),
     }),
   ]);
-  // Keep the captured message layout and sign for this VM's buyer, source and Vault.
-  const wire = Buffer.from(input.transaction, "base64");
-  const message = wire.subarray(129);
-  for (const [old, next] of [
-    [input.vaultSigner, vaultSigner.address],
-    [input.slot, firstSlot],
-    [input.slotUsdc, common.firstSlotUsdc],
-  ] as const) {
-    const encode = (v: Address) => Buffer.from(getAddressEncoder().encode(v));
-    message.set(encode(next), message.indexOf(encode(old)));
-  }
-  wire.set(await signBytes(vaultSigner.keyPair.privateKey, message), 1);
-  await send(
-    svm,
-    server,
-    await sdk.paySlotInstructions({
-      ...input,
-      server,
-      room,
-      slot: firstSlot,
-      slotUsdc: common.firstSlotUsdc,
-      vaultSigner: vaultSigner.address,
-      transaction: wire.toString("base64"),
-    }),
-  );
-  function account(address: Address) {
-    const a = svm.getAccount(address);
-    if (!a.exists) throw new Error("MissingAccount");
-    return a.data;
-  }
+  await pay(0);
   const locked = sdk.decodeRoom(account(room));
   expect(locked.slots[0].memo).toBe(input.payMemo);
   expect(sdk.decodeMysteryPool(account(pool)).reserved).toBe(75n * USDC);
@@ -712,6 +833,95 @@ it.skipIf(!existsSync(binary))("LiteSVM pays one Slot, unwinds and returns both 
   expect(sdk.decodeRoom(account(room)).state).toBe("Unwound");
   expect(tokenBalance(svm, poolUsdc)).toBe(275n * USDC);
   expect(tokenBalance(svm, vaultTreasury)).toBe(25n * USDC);
+});
+it.skipIf(!existsSync(binary))("LiteSVM plays a Battle: the higher price takes both Cards", async () => {
+  const { addCard, send, tokenBalance, usdcAccountOf, USDC } = await import("./litesvm");
+  const { testQuote } = await import("./quote");
+  const { svm, server, ana, ben, priceSigner, roomId, common, run, pay, account } = await roomVm();
+  const { pool, poolUsdc, room, firstSlot, secondSlot } = common;
+  const seat = async (player: typeof ana, mint: Address) => ({
+    ...common,
+    player,
+    playerUsdc: await usdcAccountOf(player.address),
+    mint,
+  });
+  const pack = { code: answers[0].machine, price: 25n * USDC };
+  await run(sdk.getOpenBattleInstruction({ ...(await seat(ana, key(12))), roomId, pack }));
+  await send(svm, server, [
+    getSetComputeUnitLimitInstruction({ units: 400000 }),
+    sdk.getJoinBattleInstruction(await seat(ben, key(13))),
+  ]);
+  const memos = [
+    input.payMemo,
+    input.payMemo.replace(/^cc-.{36}/, "cc-1b7a0c52-6a1e-4b0f-9d3c-2f64a8e0b915"),
+  ] as const;
+  await pay(0, memos[0]);
+  await pay(1, memos[1]);
+
+  const slots = [firstSlot, secondSlot] as const;
+  const cards = slots.map((slot, i) => addCard(svm, slot, key(50 + i)));
+  for (const [index, price] of [
+    [0, 22n * USDC],
+    [1, 31n * USDC],
+  ] as const) {
+    const quote = await testQuote(
+      priceSigner.keyPair,
+      slots[index],
+      cards[index].card,
+      price,
+      1n,
+      4242n,
+      undefined,
+      undefined,
+      `${memos[index].slice(0, 39)}:buyback`,
+    );
+    await send(svm, server, [
+      {
+        programAddress: address("Ed25519SigVerify111111111111111111111111111"),
+        data: new Uint8Array(Buffer.from(quote.ed25519Instruction.data, "base64")),
+      },
+      sdk.getRecordValueInstruction({
+        room,
+        index,
+        card: cards[index].card,
+        holder: slots[index],
+        destination: quote.destinationOwner as Address,
+        price,
+        expiresAt: 1n,
+        quoteId: 4242n,
+        ed25519Index: 0,
+      }),
+    ]);
+  }
+  const decided = sdk.decodeRoom(account(room));
+  expect(decided).toMatchObject({ state: "Battle", mode: "battle", values: [22n * USDC, 31n * USDC] });
+  expect(decided.slots.map((s) => s.card)).toEqual(cards.map((c) => c.card));
+
+  for (const index of [0, 1] as const) {
+    const { card, collection } = cards[index];
+    await run(
+      sdk.getDeliverCoreInstruction({
+        ...common,
+        caller: server,
+        slot: slots[index],
+        index,
+        card,
+        collection,
+        recipient: ben.address,
+      }),
+    );
+    expect(Buffer.from(account(card)).subarray(1, 33)).toEqual(
+      Buffer.from(getAddressEncoder().encode(ben.address)),
+    );
+  }
+  const done = sdk.decodeRoom(account(room));
+  expect(done.slots.map((s) => [s.state, s.standard])).toEqual([
+    ["Delivered", "core"],
+    ["Delivered", "core"],
+  ]);
+  expect(done.reserveLeft).toBe(0n);
+  expect(sdk.decodeMysteryPool(account(pool)).reserved).toBe(0n);
+  expect(tokenBalance(svm, poolUsdc)).toBe(300n * USDC);
 });
 
 it.each(["", "12345678901", "1a"])("refuses malformed memo version %s", async (version) => {

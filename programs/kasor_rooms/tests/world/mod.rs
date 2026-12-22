@@ -1,5 +1,6 @@
 //! The funded room's test VM and its helpers, shared by the test files.
 #![allow(dead_code, unused_imports)]
+pub mod battle;
 #[allow(dead_code)]
 #[path = "../../../kasor/tests/common/svm.rs"]
 pub mod svm;
@@ -12,8 +13,8 @@ pub use anchor_spl::associated_token::get_associated_token_address;
 pub use kasor_rooms::{
     pool::{MysteryPool, PoolSettings, POOL_SEED, POOL_USDC_SEED},
     room::{
-        Parties, Room, RoomState, SlotState, ASSIGNMENT_SECS, JOIN_SECS, ORDER_SECS, REQUEST_SECS,
-        ROOM_SEED, ROOM_VAULT_SEED, SLOT_LIMIT_SECS, SLOT_SEED,
+        Mode, Parties, Room, RoomState, SlotState, ASSIGNMENT_SECS, JOIN_SECS, ORDER_SECS,
+        REQUEST_SECS, ROOM_SEED, ROOM_VAULT_SEED, SLOT_LIMIT_SECS, SLOT_SEED,
     },
     terms::KIND_FUNDED,
     vrf, Allocation, Pack, State, ALLOCATION_SEED,
@@ -223,6 +224,8 @@ pub struct World {
     pub admin: Keypair,
     pub server: Keypair,
     pub vault_signer: Keypair,
+    /// Stands in for the key the Vault's buyback policy names.
+    pub price_signer: Keypair,
     pub treasury: Pubkey,
     pub ana: Keypair,
     pub ben: Keypair,
@@ -260,6 +263,7 @@ impl World {
             admin: Keypair::new(),
             server: Keypair::new(),
             vault_signer: Keypair::new(),
+            price_signer: Keypair::new(),
             treasury: Pubkey::new_unique(),
             ana: Keypair::new(),
             ben: Keypair::new(),
@@ -268,6 +272,7 @@ impl World {
             prices,
         };
         world.make_upgradeable(&rooms_program);
+        world.set_policy(kasor_rooms::BUYBACK_POLICY);
         world.at(NOW);
         for wallet in [
             world.admin.pubkey(),
@@ -923,7 +928,7 @@ impl World {
                 program_id: kasor_rooms::ID,
                 accounts: kasor_rooms::accounts::Compensate {
                     room: room_address(name),
-                    allocation: allocation_address(name),
+                    allocation: self.result_account(name),
                 }
                 .to_account_metas(None),
                 data: kasor_rooms::instruction::Compensate { index }.data(),
@@ -940,7 +945,7 @@ impl World {
                 accounts: kasor_rooms::accounts::GiveUp {
                     assignee: assignee.pubkey(),
                     room: room_address(name),
-                    allocation: allocation_address(name),
+                    allocation: self.result_account(name),
                 }
                 .to_account_metas(None),
                 data: kasor_rooms::instruction::GiveUp { index }.data(),

@@ -6,6 +6,8 @@ use anchor_lang::prelude::*;
 pub const TOKEN_PROGRAM: Pubkey = pubkey!("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 /// The longest memo a slot keeps: an id of 39 bytes, `:open:v`, up to ten digits, `:c` and 64 hex digits.
 pub const PACK_MEMO_MAX: usize = 122;
+/// A Pack's id at the head of its memo: `cc-` and a UUID.
+pub const PACK_ID_LEN: usize = 39;
 
 macro_rules! check {
     ($invariant:expr) => {

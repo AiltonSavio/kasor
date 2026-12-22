@@ -23,11 +23,12 @@ export async function testQuote(
   quoteId = 4242n,
   memoLength?: number,
   mainnet?: { destinationOwner: Address; treasury: Address },
+  signedMemo?: string,
 ): Promise<CollectorCryptSettleQuote> {
   const destinationOwner =
     mainnet?.destinationOwner ?? address("Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z");
   const base = `sdk-test-${quoteId}:buyback`;
-  const memo = memoLength === undefined ? base : base.padEnd(memoLength, "x");
+  const memo = signedMemo ?? (memoLength === undefined ? base : base.padEnd(memoLength, "x"));
   const digest = createHash("sha256")
     .update("cc-buyback-quote-v2")
     .update(encode(CC_PROGRAM))

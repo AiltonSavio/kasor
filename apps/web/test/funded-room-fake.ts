@@ -296,7 +296,7 @@ export async function fakeRoom(played: Offer = offer) {
           });
           snapshot.room = {
             state: "Open",
-            ...(battle ? { mode: "battle" as const, values: [0n, 0n] as [bigint, bigint] } : {}),
+            ...(battle ? { mode: "battle" as const, values: [0n, 0n] as const } : {}),
             parties,
             seats: [offer.first, second],
             room: offer.roomId,
@@ -395,7 +395,7 @@ export async function fakeRoom(played: Offer = offer) {
           if (values[i]) error("ValueAlreadyWritten");
           if (quote.price <= 0n) error("NoValue");
           if (quote.verification !== signature(i, quote)) error("PriceNotSignedByVault");
-          values[i] = quote.price;
+          current().values = i === 0 ? [quote.price, values[1]] : [values[0], quote.price];
           all[i].card = quote.card;
         });
       },

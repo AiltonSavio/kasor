@@ -200,7 +200,7 @@ packages/sdk        Solana client and transaction builders
 programs/kasor      Anchor program and LiteSVM tests
 programs/cc_stub    Buyback test double
 programs/cpi_relay  Cross-program invocation test double
-programs/kasor_rooms  Devnet pilot: a funded Mystery Pack Room, and the one MagicBlock VRF result that assigns its two Packs
+programs/kasor_rooms  Devnet pilot: funded Mystery Pack Rooms with the one MagicBlock VRF result that assigns their two Packs, and Pack Battles
 programs/vrf_stub   VRF program test double
 docs/               Design decisions, program notes and compute costs
 scripts/            Build, test, lint and fixture tools

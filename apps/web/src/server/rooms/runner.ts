@@ -34,12 +34,12 @@ export type RoomView = Pick<
   | "reserveLeft"
   | "entry"
   | "owed"
+  | "state"
 > & {
-  state: FundedRoom["state"] | "Battle";
   slots: Pair<Pick<FundedRoom["slots"][number], "state" | "memo" | "limit" | "card" | "standard">>;
-  mode?: "battle";
+  mode?: FundedRoom["mode"];
   /** A Battle's two values as the program holds them, in USDC base units. Zero is none. */
-  values?: Pair<bigint>;
+  values?: readonly [bigint, bigint];
 };
 export type Result = Pick<Allocation, "state" | "bit"> & {
   terms: Pick<Allocation["terms"], "kind" | "room" | "cutoff">;

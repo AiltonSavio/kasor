@@ -1,11 +1,14 @@
-//! A funded Mystery Pack Room: two entries, a reserve, and one slot per Pack (ADR 0026). Everything here is the rule
-//! alone, with the clock and the caller handed in: no account is read and no token moves, so each rule
-//! reads on its own. The instructions in `funded` move what these rules return.
+//! A funded room: two entries, a reserve, and one slot per Pack (ADR 0026). A Mystery Pack Room gives its slots out by
+//! one random result, a Pack Battle by the two Cards' values (ADR 0030). Everything here is the rule alone, with the
+//! clock and the caller handed in: no account is read and no token moves, so each rule reads on its own. The
+//! instructions in `funded`, `handover` and `value` move what these rules return.
+use std::cmp::Ordering;
+
 use anchor_lang::prelude::*;
 
 use crate::{
-    pack_message::PACK_MEMO_MAX,
-    terms::{check_packs, KIND_FUNDED, RULE_VERSION},
+    pack_message::{PACK_ID_LEN, PACK_MEMO_MAX},
+    terms::{check_battle_pack, check_packs, KIND_FUNDED, RULE_VERSION},
     Allocation, Pack, RoomError, Seat, State, Terms,
 };
 
@@ -24,6 +27,10 @@ pub const ASSIGNMENT_SECS: i64 = 300;
 /// How long after its payment a slot's Card can still be handed over. The Vault opens a Pack only within two hours of
 /// making it; this is fifteen minutes past that.
 pub const SLOT_LIMIT_SECS: i64 = 8_100;
+/// How long after its second payment a Battle's Cards can still be handed over.
+pub const BATTLE_LIMIT_SECS: i64 = 11_700;
+/// The part of that limit a Battle keeps for handing over: no value is taken in it.
+pub const BATTLE_HANDOVER_SECS: i64 = 3_600;
 
 /// The Card standard a slot held or handed over, numbered as the lending program numbers a Loan's.
 pub use kasor::state::{STANDARD_COMPRESSED, STANDARD_CORE, STANDARD_LEGACY, STANDARD_PNFT};
@@ -45,8 +52,19 @@ pub enum RoomState {
     Locked,
     /// Both Packs are paid and the result was requested. The room's Allocation says whether it is assigned.
     Requested,
-    /// Ended before any Assignment: each seat is owed its entry.
+    /// Ended before any Assignment, or before a Battle had both Packs paid: each seat is owed its entry.
     Unwound,
+    /// Both Packs of a Battle are paid. Its values and the clock say who has won each slot.
+    Battle,
+}
+
+/// How a room gives out its slots. A room from before Battles has a zero here.
+#[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// By the one random result in the room's Allocation.
+    Mystery,
+    /// Both to the seat whose Pack gave the Card of the higher value.
+    Battle,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,7 +93,8 @@ pub struct Slot {
     pub memo_len: u8,
     pub memo: [u8; PACK_MEMO_MAX],
     pub standard: u8,
-    /// The Card held, handed over or released, once there is one.
+    /// The Card held, handed over or released, once there is one. In a Battle, the Card its value was signed for, from
+    /// the moment the value is in; `standard` means nothing until that Card is held or has left.
     pub card: Pubkey,
 }
 
@@ -89,6 +108,22 @@ impl Slot {
         standard: 0,
         card: Pubkey::new_from_array([0; 32]),
     };
+
+    fn kept_memo(&self) -> &[u8] {
+        self.memo
+            .get(..usize::from(self.memo_len))
+            .unwrap_or_default()
+    }
+
+    /// The Pack's id at the Vault, `cc-<uuid>`. Empty until the slot is paid.
+    pub fn pack_id(&self) -> &[u8] {
+        self.kept_memo().get(..PACK_ID_LEN).unwrap_or_default()
+    }
+
+    /// What the memo says after the id: the machine's terms, the same for every Pack sold on them.
+    fn pack_terms(&self) -> &[u8] {
+        self.kept_memo().get(PACK_ID_LEN..).unwrap_or_default()
+    }
 }
 
 /// What a room copies from the pool when it opens. No later change to the pool reaches it.
@@ -130,7 +165,10 @@ pub struct Room {
     /// USDC the room owes each seat, paid by `pay_owed` one seat at a time.
     pub owed: [u64; 2],
     pub slots: [Slot; 2],
-    pub reserved: [u8; 64],
+    pub mode: Mode,
+    /// What the Vault signed for the Card each seat's Pack gave, in USDC base units. Zero is none. A Battle's alone.
+    pub values: [u64; 2],
+    pub reserved: [u8; 47],
 }
 
 /// What an unwind moves: each unpaid slot's unspent entry, which goes back to the pool.
@@ -161,6 +199,55 @@ impl Room {
         now: i64,
     ) -> Result<Self> {
         check_packs(&packs, entry)?;
+        Self::waiting(
+            Mode::Mystery,
+            bump,
+            room,
+            first,
+            packs,
+            entry,
+            largest_price,
+            parties,
+            now,
+        )
+    }
+
+    /// A Battle is the same Pack twice, and each entry is its price.
+    pub fn open_battle(
+        bump: u8,
+        room: [u8; 32],
+        first: Seat,
+        pack: Pack,
+        largest_price: u64,
+        parties: Parties,
+        now: i64,
+    ) -> Result<Self> {
+        check_battle_pack(&pack)?;
+        Self::waiting(
+            Mode::Battle,
+            bump,
+            room,
+            first,
+            [pack; 2],
+            pack.price,
+            largest_price,
+            parties,
+            now,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn waiting(
+        mode: Mode,
+        bump: u8,
+        room: [u8; 32],
+        first: Seat,
+        packs: [Pack; 2],
+        entry: u64,
+        largest_price: u64,
+        parties: Parties,
+        now: i64,
+    ) -> Result<Self> {
         require!(
             packs.iter().all(|pack| pack.price <= largest_price),
             RoomError::PackPriceTooHigh
@@ -188,7 +275,9 @@ impl Room {
             reserve_left: 0,
             owed: [0; 2],
             slots: [Slot::EMPTY; 2],
-            reserved: [0; 64],
+            mode,
+            values: [0; 2],
+            reserved: [0; 47],
         })
     }
 
@@ -208,6 +297,14 @@ impl Room {
     pub fn slot(&self, index: u8) -> Result<&Slot> {
         self.slots
             .get(usize::from(index))
+            .ok_or_else(|| error!(RoomError::NoSuchSlot))
+    }
+
+    /// The value recorded for the Card a slot's Pack gave. Zero is none.
+    fn value(&self, index: u8) -> Result<u64> {
+        self.values
+            .get(usize::from(index))
+            .copied()
             .ok_or_else(|| error!(RoomError::NoSuchSlot))
     }
 
@@ -259,6 +356,17 @@ impl Room {
 
     /// The second entry: the room locks. Returns the reserve the pool must move into the room's vault.
     pub fn lock(&mut self, second: Seat, now: i64) -> Result<u64> {
+        require!(self.mode == Mode::Mystery, RoomError::NotForABattle);
+        self.fill(second, now)
+    }
+
+    /// `lock` for a Battle. Two instructions, so a Player signs for the kind of room they meant to enter.
+    pub fn lock_battle(&mut self, second: Seat, now: i64) -> Result<u64> {
+        require!(self.mode == Mode::Battle, RoomError::NotABattle);
+        self.fill(second, now)
+    }
+
+    fn fill(&mut self, second: Seat, now: i64) -> Result<u64> {
         require!(self.state == RoomState::Open, RoomError::RoomNotOpen);
         require!(now <= self.join_cutoff, RoomError::PastCutoff);
         require_keys_neq!(
@@ -278,11 +386,13 @@ impl Room {
         Ok(reserve)
     }
 
-    /// A slot's Pack is paid for. Returns the price that leaves the slot for the Vault.
+    /// A slot's Pack is paid for. Returns the price that leaves the slot for the Vault. A Battle starts with its second
+    /// payment, which must be on the first one's terms; both slots' limit runs from there.
     pub fn pay(&mut self, index: u8, memo: &[u8], now: i64) -> Result<u64> {
         require!(self.state == RoomState::Locked, RoomError::RoomNotLocked);
         require!(now <= self.order_cutoff, RoomError::PastCutoff);
         let price = self.price(index)?;
+        let mode = self.mode;
         let slot = self.slot_mut(index)?;
         require!(slot.state == SlotState::Unpaid, RoomError::SlotAlreadyPaid);
         let kept = slot
@@ -293,12 +403,52 @@ impl Room {
         slot.memo_len = u8::try_from(memo.len()).map_err(|_| error!(RoomError::PackMalformed))?;
         slot.state = SlotState::Paid;
         slot.paid_at = now;
-        slot.limit = after(now, SLOT_LIMIT_SECS)?;
+        if mode == Mode::Mystery {
+            slot.limit = after(now, SLOT_LIMIT_SECS)?;
+        } else if self.slots.iter().all(|slot| slot.state == SlotState::Paid) {
+            self.start_battle(now)?;
+        }
         Ok(price)
+    }
+
+    fn start_battle(&mut self, now: i64) -> Result<()> {
+        let [first, second] = &mut self.slots;
+        require!(
+            first.pack_terms() == second.pack_terms(),
+            RoomError::PackTermsDiffer
+        );
+        first.limit = after(now, BATTLE_LIMIT_SECS)?;
+        second.limit = first.limit;
+        self.state = RoomState::Battle;
+        Ok(())
+    }
+
+    /// The last second a Battle takes a value.
+    fn value_cutoff(&self) -> Result<i64> {
+        let [first, _] = &self.slots;
+        first
+            .limit
+            .checked_sub(BATTLE_HANDOVER_SECS)
+            .ok_or_else(|| error!(RoomError::Overflow))
+    }
+
+    /// Writes the value the Vault signed for the Card a slot's Pack gave, and that Card, once. Where the Card is does
+    /// not matter. The slot stays paid and nothing moves.
+    pub fn record_value(&mut self, index: u8, card: Pubkey, price: u64, now: i64) -> Result<()> {
+        require!(self.state == RoomState::Battle, RoomError::RoomNotInBattle);
+        require!(now <= self.value_cutoff()?, RoomError::PastValueCutoff);
+        require!(self.value(index)? == 0, RoomError::ValueAlreadyWritten);
+        require!(price > 0, RoomError::NoValue);
+        self.slot_mut(index)?.card = card;
+        if let Some(value) = self.values.get_mut(usize::from(index)) {
+            *value = price;
+        }
+        Ok(())
     }
 
     /// Both Packs are paid: the one result is requested. Returns the Roster the room's Allocation freezes.
     pub fn request(&mut self, now: i64) -> Result<Terms> {
+        require!(self.mode == Mode::Mystery, RoomError::NotForABattle);
         require!(self.state == RoomState::Locked, RoomError::RoomNotLocked);
         require!(
             self.slots.iter().all(|slot| slot.state == SlotState::Paid),
@@ -360,27 +510,67 @@ impl Room {
         self.unwind()
     }
 
-    /// The seat a slot's Pack was assigned to, once the room's Allocation holds a result.
-    pub fn assignee(&self, index: u8, allocation: &Allocation) -> Result<(u8, Pubkey)> {
+    /// The seat that has a slot's Card or price coming, worked out each time and never stored: the one its Pack was
+    /// assigned to, or a Battle's winner of it. Refused while that is still open.
+    pub fn assignee(
+        &self,
+        index: u8,
+        allocation: Option<&Allocation>,
+        now: i64,
+    ) -> Result<(u8, Pubkey)> {
         require!(index < 2, RoomError::NoSuchSlot);
+        let seat = match self.mode {
+            Mode::Mystery => self.assigned_seat(index, allocation)?,
+            Mode::Battle => self.winning_seat(index, now)?,
+        };
+        Ok((seat, self.seat(seat)?.player))
+    }
+
+    fn assigned_seat(&self, index: u8, allocation: Option<&Allocation>) -> Result<u8> {
+        let allocation = allocation.ok_or_else(|| error!(RoomError::NotAssigned))?;
         require!(
             self.state == RoomState::Requested,
             RoomError::RoomNotRequested
         );
         require!(allocation.terms.room == self.room, RoomError::WrongRoom);
         require!(allocation.state == State::Assigned, RoomError::NotAssigned);
-        let seat = crate::pack_of_seat(allocation.bit, index);
-        Ok((seat, self.seat(seat)?.player))
+        Ok(crate::pack_of_seat(allocation.bit, index))
     }
 
-    /// A paid slot's Card goes to its assignee, by the server or the assignee, up to the slot's limit. Returns the
-    /// assignee and the slot's part of the reserve, which goes back to the pool.
+    /// With both values in, the higher takes both slots and equal values leave each seat its own. With one missing
+    /// nothing is decided until no more can come; then there is no Battle and each seat has its own.
+    fn winning_seat(&self, index: u8, now: i64) -> Result<u8> {
+        require!(self.state == RoomState::Battle, RoomError::RoomNotInBattle);
+        let [first, second] = self.values;
+        if first == 0 || second == 0 {
+            require!(now > self.value_cutoff()?, RoomError::NotDecided);
+            return Ok(index);
+        }
+        Ok(match first.cmp(&second) {
+            Ordering::Greater => 0,
+            Ordering::Less => 1,
+            Ordering::Equal => index,
+        })
+    }
+
+    /// A slot with a value hands over the Card that value was signed for and no other.
+    fn require_valued_card(&self, index: u8, card: Pubkey) -> Result<()> {
+        require!(
+            self.value(index)? == 0 || self.slot(index)?.card == card,
+            RoomError::NotTheValuedCard
+        );
+        Ok(())
+    }
+
+    /// A paid slot's Card goes to its assignee, by the server or the assignee, up to the slot's limit. Anyone may send a
+    /// Card that has a value, because the value already names it. Returns the assignee and the slot's part of the
+    /// reserve, which goes back to the pool.
     pub fn deliver(
         &mut self,
         index: u8,
         card: Card,
         caller: Pubkey,
-        allocation: &Allocation,
+        allocation: Option<&Allocation>,
         now: i64,
     ) -> Result<(Pubkey, u64)> {
         let assignee = self.fix_card(index, card, caller, allocation, now, SlotState::Delivered)?;
@@ -397,7 +587,7 @@ impl Room {
         index: u8,
         card: Card,
         caller: Pubkey,
-        allocation: &Allocation,
+        allocation: Option<&Allocation>,
         now: i64,
     ) -> Result<u64> {
         self.fix_card(index, card, caller, allocation, now, SlotState::Held)?;
@@ -411,15 +601,17 @@ impl Room {
         index: u8,
         card: Card,
         caller: Pubkey,
-        allocation: &Allocation,
+        allocation: Option<&Allocation>,
         now: i64,
         to: SlotState,
     ) -> Result<Pubkey> {
-        let (_, assignee) = self.assignee(index, allocation)?;
+        let (_, assignee) = self.assignee(index, allocation, now)?;
+        let named_by_value = to == SlotState::Delivered && self.value(index)? > 0;
         require!(
-            caller == assignee || caller == self.parties.server,
+            named_by_value || caller == assignee || caller == self.parties.server,
             RoomError::NotServerOrAssignee
         );
+        self.require_valued_card(index, card.key)?;
         let slot = self.slot_mut(index)?;
         require!(slot.state == SlotState::Paid, RoomError::SlotNotPaid);
         require!(now <= slot.limit, RoomError::PastLimit);
@@ -437,9 +629,10 @@ impl Room {
         card: Card,
         caller: Pubkey,
         recipient: Pubkey,
-        allocation: &Allocation,
+        allocation: Option<&Allocation>,
+        now: i64,
     ) -> Result<()> {
-        let (_, assignee) = self.assignee(index, allocation)?;
+        let (_, assignee) = self.assignee(index, allocation, now)?;
         require!(
             recipient == assignee || caller == assignee,
             RoomError::WrongRecipient
@@ -455,8 +648,13 @@ impl Room {
     }
 
     /// Past its limit a paid slot can only be compensated: its Pack's price is owed to its assignee.
-    pub fn compensate(&mut self, index: u8, allocation: &Allocation, now: i64) -> Result<()> {
-        let (seat, _) = self.assignee(index, allocation)?;
+    pub fn compensate(
+        &mut self,
+        index: u8,
+        allocation: Option<&Allocation>,
+        now: i64,
+    ) -> Result<()> {
+        let (seat, _) = self.assignee(index, allocation, now)?;
         let price = self.price(index)?;
         let slot = self.slot_mut(index)?;
         require!(slot.state == SlotState::Paid, RoomError::SlotNotPaid);
@@ -472,10 +670,12 @@ impl Room {
         index: u8,
         card: Card,
         caller: Pubkey,
-        allocation: &Allocation,
+        allocation: Option<&Allocation>,
+        now: i64,
     ) -> Result<u64> {
-        let (_, assignee) = self.assignee(index, allocation)?;
+        let (_, assignee) = self.assignee(index, allocation, now)?;
         require_keys_eq!(caller, assignee, RoomError::NotThisSeat);
+        self.require_valued_card(index, card.key)?;
         let price = self.price(index)?;
         let slot = self.slot_mut(index)?;
         require!(
@@ -489,8 +689,14 @@ impl Room {
     }
 
     /// A compensated assignee signs the slot's Card away.
-    pub fn give_up(&mut self, index: u8, caller: Pubkey, allocation: &Allocation) -> Result<()> {
-        let (_, assignee) = self.assignee(index, allocation)?;
+    pub fn give_up(
+        &mut self,
+        index: u8,
+        caller: Pubkey,
+        allocation: Option<&Allocation>,
+        now: i64,
+    ) -> Result<()> {
+        let (_, assignee) = self.assignee(index, allocation, now)?;
         require_keys_eq!(caller, assignee, RoomError::NotThisSeat);
         let slot = self.slot_mut(index)?;
         require!(
@@ -505,6 +711,7 @@ impl Room {
     /// Kasor's server names it, so a stranger's Card sent to the slot cannot be released in place of the pull.
     pub fn release_card(&mut self, index: u8, card: Card, caller: Pubkey) -> Result<Pubkey> {
         require_keys_eq!(caller, self.parties.server, RoomError::NotTheServer);
+        self.require_valued_card(index, card.key)?;
         let unwound = self.state == RoomState::Unwound;
         let treasury = self.parties.treasury;
         let slot = self.slot_mut(index)?;
@@ -545,7 +752,9 @@ impl Room {
         match self.state {
             RoomState::Open => self.entry,
             RoomState::Closed => 0,
-            RoomState::Locked | RoomState::Requested | RoomState::Unwound => self.reserve_left,
+            RoomState::Locked | RoomState::Requested | RoomState::Unwound | RoomState::Battle => {
+                self.reserve_left
+            }
         }
     }
 }

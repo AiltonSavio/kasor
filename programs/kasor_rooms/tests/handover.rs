@@ -1246,7 +1246,10 @@ fn held_room(card: Card) -> (Room, Allocation, Pubkey, Pubkey) {
         bit: 0,
         ended_at: NOW,
     };
-    assert_eq!(room.hold(0, card, server, &allocation, NOW), Ok(PRICES[0]));
+    assert_eq!(
+        room.hold(0, card, server, Some(&allocation), NOW),
+        Ok(PRICES[0])
+    );
     (room, allocation, ana, server)
 }
 
@@ -1260,23 +1263,169 @@ fn a_held_slot_sends_the_card_it_fixed_and_no_other() {
     let name = |result: anchor_lang::Result<()>| format!("{:?}", result.expect_err("refused"));
 
     let other = Pubkey::new_unique();
-    assert!(
-        name(room.send_held(0, Card { key: other, ..card }, server, ana, &allocation))
-            .contains("NotTheHeldCard")
-    );
+    assert!(name(room.send_held(
+        0,
+        Card { key: other, ..card },
+        server,
+        ana,
+        Some(&allocation),
+        NOW
+    ))
+    .contains("NotTheHeldCard"));
     let ben = room.seats[1].player;
-    assert!(name(room.send_held(1, card, server, ben, &allocation)).contains("SlotNotHeld"));
-    assert!(name(room.send_held(0, card, server, other, &allocation)).contains("WrongRecipient"));
+    assert!(
+        name(room.send_held(1, card, server, ben, Some(&allocation), NOW)).contains("SlotNotHeld")
+    );
+    assert!(
+        name(room.send_held(0, card, server, other, Some(&allocation), NOW))
+            .contains("WrongRecipient")
+    );
     let as_legacy = Card {
         standard: STANDARD_LEGACY,
         ..card
     };
-    assert!(name(room.send_held(0, as_legacy, server, ana, &allocation)).contains("NotTheHeldCard"));
+    assert!(
+        name(room.send_held(0, as_legacy, server, ana, Some(&allocation), NOW))
+            .contains("NotTheHeldCard")
+    );
     assert_eq!(room.slots[0].state, SlotState::Held);
     assert_eq!(room.reserve_left, PRICES[1]);
 
-    room.send_held(0, card, ana, other, &allocation)
+    room.send_held(0, card, ana, other, Some(&allocation), NOW)
         .expect("the assignee names the wallet");
     assert_eq!(room.slots[0].state, SlotState::Delivered);
-    assert!(name(room.send_held(0, card, server, ana, &allocation)).contains("SlotNotHeld"));
+    assert!(
+        name(room.send_held(0, card, server, ana, Some(&allocation), NOW)).contains("SlotNotHeld")
+    );
+}
+
+/// Both values are in and Ana, seat 0, has won both slots. Slot 0's Card is `card`; slot 1's is a Core Card.
+fn ana_won(world: &mut World, name: &str, card: Pubkey) -> Pubkey {
+    let core = world.card_owned_by(&slot_address(name, 1));
+    world.value(name, 0, &card, 31 * USDC).expect("31.00");
+    world.value(name, 1, &core, 22 * USDC).expect("22.00");
+    core
+}
+
+#[test]
+fn a_battles_winner_is_sent_a_valued_pnft_by_anyone_and_a_blocked_one_is_held_for_them() {
+    for blocked in [false, true] {
+        let mut world = World::battles();
+        world.fought("duel");
+        let nft = world.pnft_at(&slot_address("duel", 0));
+        let core = ana_won(&mut world, "duel", nft.mint);
+        let (ana, server, stranger) = (
+            world.ana.pubkey(),
+            world.server.insecure_clone(),
+            world.stranger.insecure_clone(),
+        );
+        let deliver = kasor_rooms::instruction::DeliverPnft { index: 0 }.data();
+        if blocked {
+            world.block(&ana, &nft);
+            refused(
+                world.pnft("duel", 0, &nft, &stranger, &ana, deliver),
+                "RecipientAccountUnusable",
+            );
+            refused(
+                world.hold_pnft("duel", 0, &nft, &stranger),
+                "NotServerOrAssignee",
+            );
+            world.hold_pnft("duel", 0, &nft, &server).expect("hold");
+            assert_eq!(world.room("duel").slots[0].state, SlotState::Held);
+            let own = get_associated_token_address(&ana, &nft.mint);
+            world
+                .svm
+                .set_account(own, Account::default())
+                .expect("cleared");
+            let send = kasor_rooms::instruction::SendPnft { index: 0 }.data();
+            world
+                .pnft("duel", 0, &nft, &stranger, &ana, send)
+                .expect("anyone sends a held Card on");
+        } else {
+            world
+                .pnft("duel", 0, &nft, &stranger, &ana, deliver)
+                .expect("anyone delivers a valued Card");
+        }
+        world
+            .deliver_to("duel", 1, &core, &stranger, &ana)
+            .expect("Ben's");
+        assert!(world.holds(&ana, &nft));
+        assert_eq!(world.card_owner(&core), ana);
+        assert_eq!(world.ledger(), (7_500, 7_500, 30_000, 5_000));
+        world.settled("duel");
+    }
+}
+
+#[test]
+fn a_battles_winner_is_sent_a_valued_legacy_nft_by_anyone_and_a_blocked_one_is_held_for_them() {
+    for blocked in [false, true] {
+        let mut world = World::battles();
+        world.fought("duel");
+        let nft = world.legacy_at(&slot_address("duel", 0));
+        ana_won(&mut world, "duel", nft.mint);
+        let (ana, stranger) = (world.ana.insecure_clone(), world.stranger.insecure_clone());
+        let deliver = kasor_rooms::instruction::DeliverLegacy { index: 0 }.data();
+        if blocked {
+            world.block(&ana.pubkey(), &nft);
+            refused(
+                world.legacy("duel", 0, &nft, &stranger, &ana.pubkey(), deliver),
+                "RecipientAccountUnusable",
+            );
+            world.hold_legacy("duel", 0, &nft, &ana).expect("hold");
+            let elsewhere = Pubkey::new_unique();
+            let send = || kasor_rooms::instruction::SendLegacy { index: 0 }.data();
+            let ben = world.ben.insecure_clone();
+            refused(
+                world.legacy("duel", 0, &nft, &ben, &elsewhere, send()),
+                "WrongRecipient",
+            );
+            world
+                .legacy("duel", 0, &nft, &ana, &elsewhere, send())
+                .expect("the winner names another wallet");
+            assert!(world.holds(&elsewhere, &nft));
+        } else {
+            world
+                .legacy("duel", 0, &nft, &stranger, &ana.pubkey(), deliver)
+                .expect("anyone delivers a valued Card");
+            assert!(world.holds(&ana.pubkey(), &nft));
+        }
+        assert_eq!(world.ledger(), (7_500, 7_500, 27_500, 5_000));
+    }
+}
+
+#[test]
+fn a_battles_winner_is_sent_a_valued_compressed_card_by_anyone_or_swaps_it_back_late() {
+    for late in [false, true] {
+        let mut world = World::battles();
+        world.fought("duel");
+        let vault = world.use_compressed();
+        let dumped = world.dumped_leaf("asset");
+        let leaf = world.vault_delivers(&vault, &dumped, &slot_address("duel", 0));
+        ana_won(&mut world, "duel", leaf.id);
+        let (ana, stranger) = (world.ana.insecure_clone(), world.stranger.insecure_clone());
+        let now = world.leaf_now(&leaf);
+        if late {
+            let limit = world.room("duel").slots[0].limit;
+            world.at(limit + 1);
+            world.compensate("duel", 0).expect("compensate");
+            let data = kasor_rooms::instruction::SwapBackCompressed {
+                index: 0,
+                leaf: now,
+            }
+            .data();
+            world
+                .compressed("duel", 0, &leaf, &ana, &ana.pubkey(), data)
+                .expect("swap back");
+        } else {
+            let data = kasor_rooms::instruction::DeliverCompressed {
+                index: 0,
+                leaf: now,
+            }
+            .data();
+            world
+                .compressed("duel", 0, &leaf, &stranger, &ana.pubkey(), data)
+                .expect("anyone delivers a valued Card");
+        }
+        assert!(world.leaf_owned_by(&vault, &leaf, &ana.pubkey()));
+    }
 }
