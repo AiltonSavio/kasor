@@ -433,6 +433,18 @@
 .battle-unopened {
   opacity: 0.5;
 }
+/* The Card that never arrived. */
+[data-missing] > .battle-slab {
+  opacity: 0.38;
+  filter: grayscale(1);
+}
+.battle .battle-instead {
+  color: var(--brass-pale);
+  font-size: 14px;
+}
+.battle-panel .battle-instead {
+  grid-column: 1 / -1;
+}
 /* What a lost pull still did for its token is the warm part of a loss. */
 [data-kind="loss"] .board-result {
   background: color-mix(in srgb, var(--brass) 11%, var(--ground));

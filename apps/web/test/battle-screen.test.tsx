@@ -45,8 +45,19 @@ const rules = [
 ];
 const before = ["choosing", "waiting", "invited"];
 const during = ["buying", "packs-bought", "packs-late"];
-const rooms = [...before, ...during, "opening", "win", "loss", "tie", "none"];
-const results = ["win", "loss", "tie", "none", "shared", "called-off"];
+const rooms = [
+  ...before,
+  ...during,
+  "opening",
+  "win",
+  "loss",
+  "tie",
+  "none",
+  "none-waiting",
+  "win-one",
+  "loss-one",
+];
+const results = ["win-one", "loss-one", "win", "loss", "tie", "none", "shared", "called-off"];
 
 it.each([
   ["invited", "Join for 25"],
@@ -68,6 +79,7 @@ it("says before paying how a Battle that cannot be decided ends", () => {
   expect(text).toContain("The Battle can’t start");
   expect(text).toContain("A Pack doesn’t open in time");
   expect(text).toContain("Your own Card, or your Pack’s price back");
+  inOrder(text, ["A Card you win doesn’t arrive", "Its Pack’s price"]);
 });
 it("shows no Card, value or winner until both values are final, even when one Pack is already open", () => {
   for (const state of during) {
@@ -111,21 +123,72 @@ it("a stranger sees the result from the Seat that shared it, never as their own"
   for (const seat of [undefined, 0, 1] as const)
     expect(result("shared", seat).text).not.toMatch(/\bYou\b|\byour\b|Play again/i);
 });
-it("a Player with no value in time is told their Pack's price comes back, before and after it does", () => {
-  for (const state of ["paid", "opened", "compensated"] as const) {
+it.each([
+  ["paid", false, ["Your own Card, or $25 back", "Waiting for your Card"]],
+  ["opened", true, ["Your own Card, or $25 back", "On the way to your wallet"]],
+  ["held", true, ["You keep your own Card", "Kasor holds it for you"]],
+  ["delivered", true, ["You keep your own Card", "In your wallet"]],
+  ["compensated", false, ["You get $25 back", "In your wallet"]],
+] as const)(
+  "without a value in time, a Player whose Pack is %s has their Card or its price, never a guess",
+  (state, arrived, words) => {
     const fixture = battleFixture("none");
     const play = fixture?.result.play;
     if (!fixture || !play) throw new Error("none");
-    play.packs[1] = { ...play.packs[1], state, ...(state === "opened" ? { card: play.packs[0].card } : {}) };
+    play.packs[1] = { ...play.packs[1], state, ...(arrived ? { card: play.packs[0].card } : {}) };
     const wallet = fixture.result.room?.seats[1].player;
     const text = plain(renderToStaticMarkup(withData(<RoomPanel {...fixture} wallet={wallet} />)));
-    inOrder(text, [
-      "No Battle",
-      "You get $25 back",
-      state === "compensated" ? "In your" : "On the way to your",
-    ]);
-    expect(text).not.toContain("You keep");
+    inOrder(text, ["No Battle", ...words]);
+    if (state !== "compensated") expect(text).not.toContain("You get $25");
+  },
+);
+it.each([
+  ["win-one", ["You won", "One Card and $25", "$31", "$22", "No Card, $25 instead"]],
+  ["loss-one", ["Wil1…1111 won one Card and $25", "You pulled", "$22", "No Card, $25 instead", "$31"]],
+])("%s says the winner has a Pack's price in place of the Card that never came", (state, words) => {
+  for (const { text } of [room(state), result(state)]) {
+    inOrder(text, words);
+    expect(text).not.toMatch(/both Cards|\$25 back/i);
   }
+});
+it("sends a winner of one Card to that Card, and one of two refunds to no Card", () => {
+  const one = result("win-one");
+  expect(one.text).toContain("See your Card ");
+  expect(links(one.html)).toContain(`/cards/${fixtureCards[0].address}`);
+  const fixture = battleResultFixture("win");
+  if (!fixture) throw new Error("win");
+  const pulls = fixture.pulls.map((pull) => ({ ...pull, state: "compensated" as const }));
+  const text = plain(
+    renderToStaticMarkup(withData(<ResultPanel result={{ ...fixture, pulls }} />, newDataClient())),
+  );
+  inOrder(text, ["You won", "$50"]);
+  expect(text).not.toContain("See your Card");
+});
+it("a tie speaks for the reader alone when the other Player's Card never came", () => {
+  const fixture = battleFixture("tie");
+  if (!fixture?.result.play) throw new Error("tie");
+  fixture.result.play.packs[1].state = "compensated";
+  const text = plain(renderToStaticMarkup(withData(<RoomPanel {...fixture} />)));
+  inOrder(text, ["Exact tie", "You keep your own Card", "No Card, $25 instead"]);
+  expect(text).not.toContain("Each keeps their own");
+});
+it("dims the Pack of a Card that never came when the Card itself is not known", () => {
+  const fixture = battleFixture("win-one");
+  if (!fixture?.result.play) throw new Error("win-one");
+  fixture.result.play.packs[1].card = undefined;
+  const html = renderToStaticMarkup(withData(<RoomPanel {...fixture} />));
+  expect(html).toMatch(/data-missing="true"><div class="battle-unopened">/);
+});
+it("counts down to when the values must be in, an hour before the Cards are due", () => {
+  expect(room("packs-late").text).toContain("If it isn’t decided in 40 min, there is no Battle.");
+  const fixture = battleFixture("packs-late");
+  if (!fixture) throw new Error("packs-late");
+  const text = plain(
+    renderToStaticMarkup(
+      withData(<RoomPanel {...fixture} fixedNow={(fixture.fixedNow ?? 0) + 41 * 60_000} />),
+    ),
+  );
+  expect(text).toContain("Time is up. Checking how it ended.");
 });
 it("never says chance gives out the Packs, even while the server calls the stage assigning", () => {
   const fixture = battleFixture("packs-bought");

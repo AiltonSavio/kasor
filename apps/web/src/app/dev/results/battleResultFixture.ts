@@ -17,6 +17,8 @@ const ends: Record<string, { winner: BattleEnd["winner"]; cents: [number, number
   loss: { winner: 1, cents: [2200, 3100] },
   tie: { winner: "tie", cents: [2500, 2500] },
   none: { winner: "none", cents: [3100, null] },
+  "win-one": { winner: 0, cents: [3100, 2200] },
+  "loss-one": { winner: 1, cents: [2200, 3100] },
   "called-off": { winner: "none", cents: [3100, null] },
 };
 
@@ -24,7 +26,7 @@ const ends: Record<string, { winner: BattleEnd["winner"]; cents: [number, number
 export function battleResultFixture(state: string): GameResult | undefined {
   if (!Object.hasOwn(ends, state)) return;
   const { winner, cents } = ends[state];
-  const cards = state === "loss" ? fixtureCards.toReversed() : fixtureCards;
+  const cards = state.startsWith("loss") ? fixtureCards.toReversed() : fixtureCards;
   const game: GameEvidence = {
     id,
     kind: "battle",
@@ -58,7 +60,10 @@ export function battleResultFixture(state: string): GameResult | undefined {
   const finish = finishOf(game);
   if (!finish) return;
   const units = (value: number | null) => (value === null ? null : `${value}0000`);
-  return gameResult(room, game, finish, {
+  // A Card that never arrived: its value still decided the Battle and still counts for its token.
+  const missing = state === "win-one" ? 1 : state === "loss-one" ? 0 : undefined;
+  const pulls = game.pulls.map((p) => (p.index === missing ? { ...p, state: "compensated" as const } : p));
+  return gameResult(room, { ...game, pulls }, finish, {
     delta: board([game], "devnet", now, "fixtures").delta(id, "battle"),
     now,
     wallet: state === "shared" ? undefined : players[0],

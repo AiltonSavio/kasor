@@ -9,8 +9,9 @@ import { noteOpening, roomRead, takeEntryBack, takeSeat } from "@/lib/data/rooms
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { explorerAddressUrl } from "@/lib/explorer";
 import { entryAmount } from "@/lib/games/availability";
+import { keptInvite } from "@/lib/games/invites";
 import type { EntryError, Play, Reserve, Room, RoomError, RoomResult } from "@/lib/games/rooms";
-import { firstOpening, markTestTraffic } from "@/lib/games/traffic";
+import { markTestTraffic } from "@/lib/games/traffic";
 import { formatShareDollars } from "@/lib/money";
 import { accentFor } from "@/lib/packs";
 import { againPath, gamesPath, resultPath, roomPath } from "@/lib/routes";
@@ -517,16 +518,17 @@ function LiveRoom({
   const [pending, setPending] = useState<Action>();
   const toast = useToast();
   const [changed, setChanged] = useState<RoomResult>();
-  const [secret, setSecret] = useState("");
+  const [linked, setLinked] = useState("");
   const [copied, setCopied] = useState(false);
   // A cached wallet lookup can still point at a room the Player has since left.
   const restoring = id === null && !query.isFetchedAfterMount;
   const data = query.data?.room && id === null && (restoring || query.isError) ? undefined : query.data;
   const room = data?.room;
+  const secret = linked || (room?.mine ? keptInvite(room.id) : "");
   useEffect(() => {
     markTestTraffic();
     function readFragment() {
-      setSecret(location.hash.match(/^#invite=([a-f0-9]{32})$/)?.[1] ?? "");
+      setLinked(location.hash.match(/^#invite=([a-f0-9]{32})$/)?.[1] ?? "");
     }
     readFragment();
     window.addEventListener("hashchange", readFragment);
@@ -540,10 +542,11 @@ function LiveRoom({
       window.history.replaceState(
         null,
         "",
-        roomPath(source, room.kind === "private" ? room.code : code, room.id) + (id ? location.hash : ""),
+        roomPath(source, room.kind === "private" ? room.code : code, room.id) +
+          (id ? location.hash : secret && `#invite=${secret}`),
       );
     }
-  }, [room, mint, code, id, again, wallet?.address]);
+  }, [room, mint, code, id, again, secret, wallet?.address]);
   const openedRoom = room?.kind === "private" && !room.mine && !again ? room.id : undefined;
   useEffect(() => {
     if (openedRoom && secret && !connecting) noteOpening(openedRoom, secret, wallet?.address);
@@ -614,8 +617,6 @@ function LiveRoom({
         await query.refetch();
         return;
       }
-      // The host may look at their own link later with no wallet connected: that is not an invitation opened.
-      if (taken.secret) firstOpening(taken.id);
       if (action === "again") {
         await query.refetch();
         return;

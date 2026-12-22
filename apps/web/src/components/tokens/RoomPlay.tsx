@@ -48,6 +48,9 @@ function receiptName(what: string, room: Room) {
 }
 const minutes = (ms: number) => `${Math.max(1, Math.ceil(ms / 60_000))} min`;
 
+/** A Pack Battle's values must be in this long before its Cards are due. */
+const VALUES_BEFORE_MS = 60 * 60_000;
+
 /** Each Pack's own odds, and what comes back when a room fails, folded under the button. */
 export function RoomRefunds({ packs }: { packs: Room["terms"]["packs"] }) {
   return (
@@ -111,12 +114,15 @@ function words({ room, play, seat, now }: Props): { title: string; text?: string
     return { title: "This room did not start", text: `Your ${entry} is back in your wallet.` };
   if (battle) {
     const limit = Math.max(0, ...play.packs.map((p) => p.limit ?? 0));
-    const late = limit && limit - now < 100 * 60_000;
+    const rest = limit - VALUES_BEFORE_MS - now;
     return {
       title: "Both Packs bought",
-      text: late
-        ? `This is taking long. If it isn’t decided in ${minutes(Math.max(0, limit - now))}, there is no Battle.`
-        : "Opening them together.",
+      text:
+        !limit || rest >= 100 * 60_000
+          ? "Opening them together."
+          : rest > 0
+            ? `This is taking long. If it isn’t decided in ${minutes(rest)}, there is no Battle.`
+            : "Time is up. Checking how it ended.",
     };
   }
   const pack = play.packs.findIndex((p) => p.seat === seat);

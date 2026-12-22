@@ -123,12 +123,11 @@ export function ResultPanel({
     const near = you ?? seat ?? lead?.seat ?? 0;
     const sides = resultSides(result, battle, near);
     const player = you !== undefined;
-    const card = battle.winner === "tie" || battle.winner === "none" ? sides[0].card : undefined;
+    const taken = battle.winner === "tie" || battle.winner === "none" ? near : battle.winner;
+    const slots = taken !== near ? [] : battle.winner === near ? sides : [sides[0]];
+    const cards = slots.flatMap(({ card, back }) => (card && !back ? [card] : []));
     const again = player && (
-      <Button
-        variant={battle.winner === near || card ? undefined : "primary"}
-        href={againPath(mint, result.code, result.id)}
-      >
+      <Button variant={cards.length ? undefined : "primary"} href={againPath(mint, result.code, result.id)}>
         Play again
       </Button>
     );
@@ -142,13 +141,13 @@ export function ResultPanel({
             pack={result.packs[0]}
             score={result.delta && <BoardResult delta={result.delta} now={result.now} />}
           >
-            {player && battle.winner === near && (
+            {player && cards.length === 2 && (
               <Button variant="primary" href={CARDS}>
                 See your Cards
               </Button>
             )}
-            {player && card && (
-              <Button variant="primary" href={cardPath(card.address)}>
+            {player && cards.length === 1 && (
+              <Button variant="primary" href={cardPath(cards[0].address)}>
                 See your Card
               </Button>
             )}
