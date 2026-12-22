@@ -36,7 +36,6 @@ describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
     expect(t).toContain("Thin market");
     expect(t).toContain("Can't pay");
     expect(t).toContain("$12.20 to cover $25.00 pack · $12.80 in USDC");
-    expect(html).not.toContain("coingecko-api.svg");
     expect(html).toContain(">Price data by CoinGecko</a>");
   });
 

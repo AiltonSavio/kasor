@@ -18,14 +18,14 @@
 
 ## Find a token and rip a Pack
 
-Ana holds WIF. She searches by name, ticker or Solana mint. CoinGecko’s on-chain data fills the results. She picks dogwifhat on Solana and sees its name, logo and colour on the page. Each Pack wears the WIF logo on its foil.
+Ana holds WIF. She searches by name, ticker or Solana mint. She picks dogwifhat on Solana and sees its name, logo and colour on the page. Each Pack wears the WIF logo on its foil.
 
 Ana pays 25 USDC and rips a Pokémon Pack. She pulls a PSA 5 Zapdos Holo from 1999. Collector Crypt vaults the physical Cards. Ownership is represented by an NFT delivered to the buyer’s Solana wallet. The devnet demo uses test assets.
 
-On the Reveal, the ribbon shows WIF’s price and its change over the past day. The **Buyback Price** is 89.25 USDC, about 889 WIF at CoinGecko’s price. Ana can keep the Card or sell it back while the offer is open.
+On the Reveal, the ribbon shows WIF’s price and its change over the past day. The **Buyback Price** is 89.25 USDC, about 889 WIF at the market price. Ana can keep the Card or sell it back while the offer is open.
 
 <p align="center">
-  <img src="docs/images/token-find.webp" width="24%" alt="Find a token with Trending on Solana, search by name, ticker or mint, and the CoinGecko API credit">
+  <img src="docs/images/token-find.webp" width="24%" alt="Find a token: Trending on Solana, and search by name, ticker or mint">
   <img src="docs/images/token-page.webp" width="24%" alt="dogwifhat on Solana with its logo on a green $25 Pokémon Meadow Pack">
   <img src="docs/images/reveal.webp" width="24%" alt="PSA 5 Zapdos Holo with a Sell button for 888.95 WIF, about $89.25, and a Keep button">
   <img src="docs/images/sold.webp" width="24%" alt="Sold stamp and devnet receipt showing 888.95 WIF received from 89.25 USDC">
@@ -33,7 +33,7 @@ On the Reveal, the ribbon shows WIF’s price and its change over the past day. 
 
 **Every Card sold for WIF is a market buy of WIF.** Where a swap is available, Jupiter swaps the buyback’s USDC into WIF. The amount can change between the Reveal and the sale.
 
-**On devnet, at [beta.kasor.app](https://beta.kasor.app), Ana receives 89.25 USDC.** Jupiter does not run there. Kasor checks the sale on Solana and simulates the swap at CoinGecko’s price. That’s the WIF amount on the receipt pictured above.
+**On devnet, at [beta.kasor.app](https://beta.kasor.app), Ana receives 89.25 USDC.** Jupiter does not run there. Kasor checks the sale on Solana and simulates the swap at the market price. That’s the WIF amount on the receipt pictured above.
 
 ## Design a token page
 
@@ -49,7 +49,7 @@ Any app can add a **Deposit with a Pack** button with the [Pack checkout SDK](pa
 
 ![Kasor’s developer guide showing a sample $31 Card sale over a trading app and a link to the devnet demo](docs/images/developers.webp)
 
-Ana taps the button in a trading app. Its server opens a Checkout session. She rips a Pack in a popup on desktop or a full-page checkout on mobile. CoinGecko’s price shows the Card’s value in the app’s Deposit token.
+Ana taps the button in a trading app. Its server opens a Checkout session. She rips a Pack in a popup on desktop or a full-page checkout on mobile. The window shows the Card’s value in the app’s Deposit token.
 
 ![Demo Perps with the checkout window over the chart, offering to sell a PSA 5 Koffing for $14.45 or keep the Card](docs/images/checkout.webp)
 
@@ -104,27 +104,6 @@ The devnet sandbox runs at [devnet.kasor.app](https://devnet.kasor.app).
   <img src="docs/images/borrow.webp" width="24%" alt="Card Loan with $30.30 due, Repay and Sell Card to repay actions, and a SOL long position">
 </p>
 
-## How Kasor uses CoinGecko’s API
-
-We built this integration for Superteam’s Long Tail: Consumer Apps with CoinGecko Data track.
-
-Kasor makes the calls on the server and credits CoinGecko beside the data. The server tries the Pro key first and falls back to the Demo key. The browser never needs an API key. These paths are relative to API v3.
-
-![How Kasor runs: Ana’s phone opens the Worker at Cloudflare, which reaches the Origin server through a private tunnel; CoinGecko, Collector Crypt, Jupiter, Helius, Alchemy and Solana sit around them, with one $25 Pack followed in six numbered steps](docs/images/architecture.webp)
-
-| Endpoint | What it supplies |
-|---|---|
-| `/onchain/search/pools` | Name and ticker matches from the first page of pools. Kasor separates Solana from other networks. |
-| `/onchain/networks/solana/tokens/multi/{mints}` | Direct mint lookup, names, logos, decimals, prices, 24-hour changes and liquidity. Kasor requests `include=top_pools` for market data. |
-| `/onchain/networks/solana/trending_pools` | Candidates for Trending on Solana. |
-| `/simple/price?ids=usd-coin&vs_currencies={currencies}` | USDC in dollars and local currency. Checkout divides the buyback’s dollar value by the token’s dollar price. |
-| `/onchain/networks/solana/tokens/{mint}/info` | Trust score, mint and freeze authority, holder count and concentration. A sale can show a notice if the creator can still mint or freeze. |
-| `/onchain/networks/solana/tokens/{mint}/pools` | Pool depth and age for token verdicts. |
-| `/onchain/networks/solana/tokens/{mint}?include=top_pools` | The deepest pool for a selected token. |
-| `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | Hourly prices to compare three-day returns. |
-
-See the [token client](apps/web/src/server/coingecko.ts), [checkout pricing](apps/web/src/server/depositQuote.ts), [hourly candles](apps/web/src/server/coins/coingeckoReads.ts) and [price history](apps/web/src/server/coins/coinRange.ts).
-
 ## How Kasor uses Solana
 
 A page’s link identifies the token by its Solana mint. Collector Crypt’s programs sell the Pack and buy the Card back. Kasor checks the finalized transaction against the wallet, Card and amounts before it reports a sale.
@@ -150,7 +129,7 @@ See [swap modes](apps/web/src/lib/checkout/swapMode.ts), [checkout configuration
 
 Kasor already let Players rip a Pack and borrow against a Card. The program, lending SDK, Attestor and Settle Bot predate this entry. The work since December 1 falls into six groups.
 
-- **Token discovery and Packs.** Added CoinGecko search, Trending on Solana, a page per mint and a Rip on that page. [Your Cards](apps/web/src/components/YoursShelves.tsx) groups pulls by token.
+- **Token discovery and Packs.** Added token search, Trending on Solana, a page per mint and a Rip on that page. [Your Cards](apps/web/src/components/YoursShelves.tsx) groups pulls by token.
 - **Selling for a token.** Added the price ribbon, token estimates, [wallet recovery](docs/adr/0016-a-token-pack-purchase-is-a-checkout-session-without-an-app.md), sale receipts and the [combined sale and swap](apps/web/src/lib/saleSwap.ts).
 - **Creator pages.** Added Your communities, ownership checks, phone and laptop previews, sample Rips, publishing, [reports](apps/web/src/server/tokenPack/report.ts) and the Owner share.
 - **Pack checkout.** Built the browser SDK, demo trading app, developer guide, verified receipts, Deposit token pricing and the two-part App share.
@@ -161,15 +140,17 @@ To inspect this branch’s history, run `git log --since=2026-12-01 --oneline`.
 
 ## Architecture
 
-The [diagram above](#how-kasor-uses-coingeckos-api) shows how these parts and the outside services fit together.
+![How Kasor runs: Ana’s phone opens the Worker at Cloudflare, which reaches the Origin server through a private tunnel; CoinGecko, Collector Crypt, Jupiter, Helius, Alchemy and Solana sit around them, with one $25 Pack followed in six numbered steps](docs/images/architecture.webp)
 
 | Component | Responsibility |
 |---|---|
-| [Next.js app](apps/web/README.md) | Renders token pages, the editor and checkout. The server reads CoinGecko and stores purchases, sessions and published pages in SQLite. |
+| [Next.js app](apps/web/README.md) | Renders token pages, the editor and checkout. The server reads token prices and stores purchases, sessions and published pages in SQLite. |
 | [Checkout server](apps/web/src/server/checkout/routes.ts) | Binds each Pack to a session, verifies finalized sales and records partner shares. An App’s server claims the receipt with its own key. |
 | [Browser SDK](packages/checkout/README.md) | Opens checkout and returns the session result to the App. |
 | [Anchor program](programs/kasor/src/lib.rs) | Holds Cards in Custody, lends USDC from the Pool and enforces Repay, Settle and Forfeit for Core, pNFT, Legacy NFT and Compressed Cards. It also runs Pack Split. |
 | [Solana SDK](packages/sdk) and [service](apps/service/README.md) | The SDK builds transactions. The Attestor checks and co-signs a Draw. The Settle Bot attempts to settle Loans at their Deadline. |
+
+Token names, logos and prices come from [CoinGecko](https://www.coingecko.com), read on the server so no key reaches the browser. See the [token client](apps/web/src/server/coingecko.ts) and the [web app notes](apps/web/README.md).
 
 ## Quick start
 
@@ -229,7 +210,7 @@ sg-rules/           Static checks with cases in sg-tests/
 ## Risks
 
 - A Card’s Buyback Price can be less than the Pack price. The Buyback Window expires. If Collector Crypt pauses buybacks, a Settle cannot repay the Pool.
-- A CoinGecko price is an estimate. A route may disappear or pay less. Token creators may retain mint or freeze authority.
+- A token’s price is an estimate. A route may disappear or pay less. Token creators may retain mint or freeze authority.
 - A checkout receipt proves a sale. Apps must verify their own deposits before crediting a real balance.
 - A Player can lose the Card on an unpaid Loan. The program bounds the timing the Attestor supplies and the settings the admin controls. Metaplex rules can change while a pNFT is in Custody.
 

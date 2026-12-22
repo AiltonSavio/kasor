@@ -4,7 +4,7 @@ import { largestDraw } from "@kasor/sdk";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { type ReactNode, useRef, useState } from "react";
-import { CoinGeckoWords } from "@/components/tokens/CoinGeckoLink";
+import { CoinGeckoWords } from "@/components/tokens/CoinGeckoWords";
 import { tokenPacksName } from "@/lib/brand";
 import { borrowInfo, buybackInfo, shareFigures } from "@/lib/buybackShare";
 import { displayName, titleSize } from "@/lib/cardName";

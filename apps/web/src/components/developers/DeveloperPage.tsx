@@ -1,6 +1,5 @@
 import Image from "next/image";
 import type { CSSProperties } from "react";
-import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import { agentPrompt, GUIDE, pageCode, serverCode } from "@/lib/developers/checkoutGuide";
 import { formatUsdc } from "@/lib/money";
 import { CHECKOUT_DEMO, DEVELOPERS_CHECKOUT_MD, LLMS_TXT, mintPath } from "@/lib/routes";
@@ -144,9 +143,6 @@ export function DeveloperPage({ site }: { site: string }) {
             {mintPath("MINT")}
           </code>
           . Replace MINT with the full Solana mint address.
-        </p>
-        <p className="dev-credit">
-          <CoinGeckoLink />
         </p>
       </main>
     </div>

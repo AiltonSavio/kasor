@@ -188,9 +188,8 @@ quote is also held to CoinGecko's price: one that spends over 10% more than the 
 freeze it, how many wallets hold it, CoinGecko's trust score and the age of its market are risks of holding it, which she
 already does: none refuses a payment, and the sheet does not read or show them. They still decide where a Player enters
 a token: a deposit token is refused on them (`depositTokenVerdict`, the same file), and a sale into a token names what its
-creator can do (below). The exact slip comes from the swap quote, not from here. Screens
-that show these numbers carry "Powered by CoinGecko API", linked to https://www.coingecko.com/en/api with
-`?utm_source=kasor&utm_medium=referral` (the report's `attribution`).
+creator can do (below). The exact slip comes from the swap quote, not from here. The footer
+credits CoinGecko in words on every page, as below. The report still carries its `attribution`.
 
 ## A token's Packs
 
@@ -318,8 +317,8 @@ The server shares concurrent checks and caches public quotes for a minute. Busy 
 on the next check. These requests contain no wallet or private quote.
 
 **Devnet** has no swap market: the routes and prices are mainnet's, judged against devnet's Packs, and the report says
-`swapsLive: false` ("Prices and swap routes are read from Solana mainnet. On devnet no sale is swapped."). The screens
-carry CoinGecko's lockup, as below.
+`swapsLive: false` ("Prices and swap routes are read from Solana mainnet. On devnet no sale is swapped."). The footer
+credits CoinGecko, as below.
 
 ## Token link previews
 
@@ -371,8 +370,9 @@ free Swap API (`lite-api.jup.ag/swap/v1`, no key, called from the browser; `src/
   Where no route without it passes the rules above (a token whose deep pool is there), every route is asked, under the
   same rules, and if those are refused too the first reason is said. `scripts/check-swap-landing.ts` measures it: read-only, it runs quoted swaps on the chain unsigned.
 - Jupiter builds the swap's transaction; it is refused unless the Player is its only signer and pays its fee.
-- CoinGecko attribution follows its brand guide: the official CoinGecko API lockup for dark grounds (`public/coingecko-api.svg`,
-  from CoinGecko's Brand Kit, unaltered) with "Data powered by" beside it, linked to its API page.
+- CoinGecko's API terms ask for a credit on every plan. Kasor's is one line of words, "Price data by CoinGecko"
+  (`CoinGeckoWords`): in the footer, in the payment sheet that covers it and beside a Card's worth in a token. The checkout
+  window links "CoinGecko's price". No screen draws CoinGecko's logo.
 
 Then two approvals (Ailton, 2026-12-02): the swap, and once it has confirmed, the Pack's own payment exactly as with USDC
 held. A swap that fails, expires or is declined pays nothing (`swapThenRip` in `src/lib/tokenPay.ts`); one whose

@@ -15,7 +15,6 @@ import { PackFacts } from "../PackFacts";
 import { PriceFilter } from "../PriceFilter";
 import { TokenIcon } from "../TokenAmount";
 import { useBriefly } from "../useBriefly";
-import { CoinGeckoLink } from "./CoinGeckoLink";
 
 const timeOf = (at: number) =>
   new Date(at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
@@ -230,7 +229,6 @@ export function TokenPacksView({
           Check again
         </Button>
       </p>
-      <CoinGeckoLink attribution={report.attribution} />
     </>
   );
 }

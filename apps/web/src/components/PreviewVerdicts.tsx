@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import { formatExact } from "@/lib/money";
 import { type PreviewQuote, previewQuote } from "@/lib/walletPreview";
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
@@ -167,7 +166,6 @@ export function PreviewVerdicts({
             : `${report.notListed} more tokens weren’t priced.`}
         </p>
       )}
-      <CoinGeckoLink attribution={report.attribution} />
     </section>
   );
 }

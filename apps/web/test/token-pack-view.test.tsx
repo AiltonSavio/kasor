@@ -143,10 +143,6 @@ describe("the Packs for FROG", () => {
     expect(text(packs())).not.toContain("No swaps on devnet");
     expect(text(packs({ ...REPORT, swapsLive: true }))).not.toContain("No swaps on devnet");
   });
-
-  it("credits CoinGecko with its link", () => {
-    expect(packs()).toContain(`href="${ATTRIBUTION.url.replace(/&/g, "&amp;")}"`);
-  });
 });
 
 describe("finding a token", () => {
@@ -190,7 +186,7 @@ describe("finding a token", () => {
       <TokenFindView query="" report={undefined} onQuery={() => undefined} />,
     );
     const hero = html.slice(html.indexOf('class="tk-hero"'));
-    expect(hero).toMatch(/Manage its page[\s\S]*Data powered by/);
+    expect(hero).toContain("Manage its page");
     expect(hero).toContain('href="/token-pack/preview"');
   });
 
@@ -204,7 +200,6 @@ describe("finding a token", () => {
       />,
     );
     expect(text(html)).toContain("Trending on Solana");
-    expect(html).toContain('alt="CoinGecko API"');
     expect(text(html)).not.toMatch(/most opened|recently customized/i);
     expect(html).toContain(`href="/tokens/${FROG}"`);
   });
