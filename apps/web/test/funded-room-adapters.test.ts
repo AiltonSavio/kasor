@@ -5,14 +5,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as sdk from "@kasor/sdk";
 import {
+  type Address,
   generateKeyPairSigner,
   getAddressDecoder,
   getAddressEncoder,
+  getCompiledTransactionMessageDecoder,
   getTransactionDecoder,
+  type Instruction,
 } from "@solana/kit";
 import { expect, it, vi } from "vitest";
 import { CC_API } from "@/lib/config";
-import { roomAddresses, roomChain, roomRpc, sendRoomTransaction } from "@/server/rooms/chain";
+import {
+  entryTransaction,
+  roomAddresses,
+  roomChain,
+  roomRpc,
+  sendRoomTransaction,
+} from "@/server/rooms/chain";
 import { roomStore } from "@/server/rooms/store";
 import { roomVault } from "@/server/rooms/vault";
 
@@ -428,14 +437,173 @@ it("knows an opening that sent the Card past its Slot from one that is not final
   rpc.mockResolvedValueOnce(tx);
   expect(await chain.strayed(at.secondSlot, "cc-1", receipt)).toBe(true);
 });
-it("sends nothing for a Pack Battle while the SDK cannot write its transactions", async () => {
-  const { chain, player, rpc, at } = await setup();
+/** A Battle as the program keeps it, with both Packs paid. */
+function battleRoom(server: string, player: string, values: [bigint, bigint]) {
+  const encode = (a: string) => Buffer.from(getAddressEncoder().encode(a as Address));
+  const u64 = (n: bigint) => Buffer.from(new BigUint64Array([n]).buffer);
+  const pack = Buffer.alloc(32);
+  pack.write("a");
+  const slot = (card: number) =>
+    Buffer.concat([Buffer.of(1), u64(100n), u64(11800n), Buffer.alloc(123), Buffer.of(0), enc(card)]);
+  return Buffer.concat([
+    createHash("sha256").update("account:Room").digest().subarray(0, 8),
+    Buffer.of(1, 5, 1, 0),
+    roomId,
+    encode(player),
+    enc(21),
+    enc(22),
+    enc(23),
+    ...[pack, u64(25000000n), pack, u64(25000000n)],
+    u64(25000000n),
+    encode(server),
+    ...[5, 6, 7, 8, 9].map(enc),
+    Buffer.alloc(40),
+    u64(50000000n),
+    Buffer.alloc(16),
+    slot(31),
+    slot(0),
+    Buffer.of(1),
+    ...values.map(u64),
+    Buffer.alloc(47),
+  ]);
+}
+async function battle(values: [bigint, bigint] = [31000000n, 0n]) {
+  const w = await setup();
+  const room = acc(sdk.KASOR_ROOMS_PROGRAM_ADDRESS, battleRoom(w.server.address, w.player.address, values));
+  w.rpc.mockResolvedValueOnce({ value: [room, null, null, null, null] });
+  const { room: view } = await w.chain.read(w.at.room);
+  const seat = { player: w.player.address, mint: key(7) };
   const pack = { code: "a", price: 25000000n };
-  const seat = { player: player.address, mint: key(7) };
-  const offer = { roomId, mode: "battle", first: seat, packs: [pack, pack], entry: 25000000n } as const;
-  const missing = { name: "NoBattleInstructions" };
-  await expect(chain.openRoom({ ...offer, packs: [pack, pack] })).rejects.toMatchObject(missing);
-  const price = { card: key(1), holder: key(2), destination: key(3), price: 1n, expiresAt: 1, quoteId: "1" };
-  await expect(chain.recordValue(at.room, 0, { ...price, verification: "" })).rejects.toMatchObject(missing);
-  expect(rpc).not.toHaveBeenCalled();
+  const packs: [typeof pack, typeof pack] = [pack, pack];
+  const offer = { roomId, mode: "battle" as const, first: seat, packs, entry: 25000000n };
+  /** The instructions of the one transaction a step sends. */
+  async function sends(step: () => Promise<unknown>, account?: unknown) {
+    w.rpc.mockClear();
+    if (account) w.rpc.mockResolvedValueOnce(account);
+    w.rpc
+      .mockResolvedValueOnce(latest)
+      .mockResolvedValueOnce("sig")
+      .mockResolvedValueOnce({ meta: { err: null } });
+    await step();
+    const [wire] = w.rpc.mock.calls.flatMap(([method, params]) =>
+      method === "sendTransaction" ? [(params as string[])[0]] : [],
+    );
+    return instructionsOf(Buffer.from(wire, "base64"));
+  }
+  return { ...w, view, seat, pack, offer, sends };
+}
+function instructionsOf(wire: Uint8Array) {
+  const { messageBytes } = getTransactionDecoder().decode(wire);
+  const message = getCompiledTransactionMessageDecoder().decode(messageBytes);
+  if (message.version === "legacy" || !("instructions" in message)) throw Error("Not a v0 message");
+  return message.instructions.map((ix) => ({
+    program: message.staticAccounts[ix.programAddressIndex],
+    accounts: (ix.accountIndices ?? []).map((i) => message.staticAccounts[i]),
+    data: Buffer.from(ix.data ?? []).toString("hex"),
+  }));
+}
+const plain = (ix: Instruction) => ({
+  program: ix.programAddress,
+  accounts: (ix.accounts ?? []).map((a) => a.address),
+  data: Buffer.from(ix.data ?? []).toString("hex"),
+});
+it("reads a Battle's mode, state and values", async () => {
+  const { view } = await battle();
+  expect(view).toMatchObject({ mode: "battle", state: "Battle", values: [31000000n, 0n] });
+  expect(view?.slots[0]).toMatchObject({ state: "Paid", card: key(31), standard: undefined });
+});
+it("opens a Battle with its one Pack, from the server and from the Player's own wallet", async () => {
+  const { at, server, player, pack, seat, offer, rpc, sends, chain } = await battle();
+  const playerUsdc = await sdk.findSlotUsdcAddress(player.address, key(5));
+  const wanted = plain(
+    sdk.getOpenBattleInstruction({ ...at, roomId, player, server, playerUsdc, mint: key(7), pack }),
+  );
+  expect((await sends(() => chain.openRoom(offer))).at(-1)).toEqual(wanted);
+  rpc.mockResolvedValueOnce(latest);
+  const asked = { kind: "open" as const, offer, seat, usdcMint: key(5), server: server.address };
+  const { transaction } = await entryTransaction(rpc, asked);
+  expect(instructionsOf(transaction).at(-1)).toEqual(wanted);
+});
+it("joins a Battle as a Battle, from the server and from the Player's own wallet", async () => {
+  const { at, server, player, seat, offer, rpc, sends, chain } = await battle();
+  const playerUsdc = await sdk.findSlotUsdcAddress(player.address, key(5));
+  const wanted = plain(sdk.getJoinBattleInstruction({ ...at, player, server, playerUsdc, mint: key(7) }));
+  expect((await sends(() => chain.joinRoom(at.room, seat))).at(-1)).toEqual(wanted);
+  rpc.mockResolvedValueOnce(latest);
+  const asked = { kind: "join" as const, offer, seat, usdcMint: key(5), server: server.address };
+  const { transaction } = await entryTransaction(rpc, asked);
+  expect(instructionsOf(transaction).at(-1)).toEqual(wanted);
+});
+it("sends a price with the Vault's own signature, at the place the program is told to look", async () => {
+  const { at, sends, chain } = await battle();
+  const verification = Buffer.alloc(144, 6);
+  const price = { card: key(1), holder: key(2), destination: key(3), price: 31000000n };
+  const sent = await sends(() =>
+    chain.recordValue(at.room, 1, {
+      ...price,
+      expiresAt: 1766361600,
+      quoteId: "18446744073709551615",
+      verification: verification.toString("base64"),
+    }),
+  );
+  const ed25519Index = sent.findIndex((ix) => ix.data === verification.toString("hex"));
+  expect(sent[ed25519Index]).toMatchObject({
+    program: "Ed25519SigVerify111111111111111111111111111",
+    accounts: [],
+  });
+  expect(sent.at(-1)).toEqual(
+    plain(
+      sdk.getRecordValueInstruction({
+        ...price,
+        room: at.room,
+        index: 1,
+        expiresAt: 1766361600n,
+        quoteId: 18446744073709551615n,
+        ed25519Index,
+      }),
+    ),
+  );
+});
+it("sends a Battle's Card to the Seat it is told, and lists no Allocation", async () => {
+  const { at, server, player, sends, chain } = await battle([31000000n, 22000000n]);
+  const core = {
+    value: acc(sdk.MPL_CORE_PROGRAM_ADDRESS, Buffer.concat([Buffer.of(1), enc(3), Buffer.of(2), enc(4)])),
+  };
+  const card = { card: key(1), standard: "core" as const };
+  const wanted = sdk.getDeliverCoreInstruction({
+    ...at,
+    allocation: undefined,
+    caller: server,
+    slot: at.secondSlot,
+    index: 1,
+    card: key(1),
+    collection: key(4),
+    recipient: player.address,
+  });
+  expect((await sends(() => chain.deliver(at.room, 1, card, 0), core)).at(-1)).toEqual(plain(wanted));
+  await expect(chain.deliver(at.room, 1, card)).rejects.toThrow("NotDecided");
+});
+it("holds a Battle's Card and sends it to its winner without an Allocation", async () => {
+  const { at, server, player, sends, chain } = await battle([31000000n, 22000000n]);
+  const card = { card: key(1), standard: "legacy" as const };
+  const args = {
+    ...at,
+    allocation: undefined,
+    caller: server,
+    slot: at.secondSlot,
+    index: 1 as const,
+    card: key(1),
+  };
+  expect((await sends(() => chain.hold(at.room, 1, card, 0))).at(-1)).toEqual(
+    plain(await sdk.getHoldLegacyInstruction(args)),
+  );
+  expect((await sends(() => chain.sendHeld(at.room, 1, card, player.address))).at(-1)).toEqual(
+    plain(await sdk.getSendLegacyInstruction({ ...args, recipient: player.address })),
+  );
+});
+it("owes a Battle's late Pack without an Allocation", async () => {
+  const { at, sends, chain } = await battle();
+  expect((await sends(() => chain.compensate(at.room, 1))).at(-1)).toEqual(
+    plain(sdk.getCompensateInstruction({ room: at.room, index: 1 })),
+  );
 });

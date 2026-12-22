@@ -4,7 +4,7 @@ status: accepted
 
 # The room server runs Pack Battles on the same records, and stays behind the program's word
 
-A Pack Battle is two Players, the same $25 Pack twice, and both Cards to the higher insured value. The server that carries a Mystery Pack Room to its end (ADR 0026, ADR 0028) carries a Battle too. There is one runner, one set of records and one restart rule.
+A Pack Battle is two Players, the same $25 Pack twice, and both Cards to the higher Value (ADR 0030). The server that carries a Mystery Pack Room to its end (ADR 0026, ADR 0028) carries a Battle too. There is one runner, one set of records and one restart rule.
 
 ## Walk-through
 
@@ -30,4 +30,4 @@ If Ben's value never comes, there is no Battle. The server waits one minute past
 ## Costs
 
 - Both Players see nothing of the first Card while the second is being opened.
-- The server cannot send a Battle's transactions until `@kasor/sdk` can write them. Until then it refuses with `NoBattleInstructions` before anything is signed.
+- The rooms program must know Battles (ADR 0030) before the switch is opened: an older one refuses `open_battle`, so no Entry is taken.

@@ -21,7 +21,7 @@ import {
 } from "@solana/kit";
 import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budget";
 import { checkDelivery, compressedCardOf } from "../purchases/delivery";
-import type { Offer, Receipt, RoomRunnerDeps, Snapshot } from "./runner";
+import type { Offer, Receipt, RoomRunnerDeps, RoomView, Snapshot } from "./runner";
 
 export type RoomRpc = (method: string, params: unknown[] | Record<string, unknown>) => Promise<unknown>;
 type Chain = RoomRunnerDeps["chain"];
@@ -125,12 +125,15 @@ export async function sendRoomTransaction(
   } while (Date.now() < end);
   throw Error(`Finalization unknown for ${signature}`);
 }
-/** `@kasor/sdk` has no Battle instructions, so a Battle's transactions cannot be written here. */
-function noBattleInstructions(): never {
-  throw Object.assign(new Error("The SDK cannot write a Pack Battle's transactions"), {
-    name: "NoBattleInstructions",
-  });
-}
+type Joining = Parameters<typeof sdk.getJoinRoomInstruction>[0];
+type Opening = Joining & { roomId: ReadonlyUint8Array };
+/** A Player's signature says which kind of room they meant, so each kind has instructions of its own. */
+const openInstruction = (funds: Opening, { mode, packs, entry }: Offer) =>
+  mode === "battle"
+    ? sdk.getOpenBattleInstruction({ ...funds, pack: packs[0] })
+    : sdk.getOpenRoomInstruction({ ...funds, packs, entry });
+const joinInstruction = (funds: Joining, mode: RoomView["mode"]) =>
+  mode === "battle" ? sdk.getJoinBattleInstruction(funds) : sdk.getJoinRoomInstruction(funds);
 export async function roomAddresses(roomId: ReadonlyUint8Array, usdcMint: Address) {
   const room = await sdk.findRoomAddress(roomId);
   const firstSlot = await sdk.findSlotAddress(room, 0),
@@ -306,23 +309,27 @@ export async function roomChain(options: Options): Promise<Chain> {
     const wanted = { memo, card, wallet: slot, feePayer: state(room).parties.vaultSigner };
     return !!transaction && !checkDelivery(transaction, wanted).ok;
   }
+  /** A Battle has no Allocation, and the program refuses an address where none is expected. */
+  const result = (r: Address) => (state(r).mode === "battle" ? undefined : allocation);
+  /** Whose a Slot is: in a Battle the Seat the caller read from the values, else what the Assignment says. */
+  function assignee(r: Address, index: Index, owner?: Index) {
+    const { mode, seats } = state(r);
+    if (mode === "battle") {
+      if (owner === undefined) throw Error("NotDecided");
+      return seats[owner].player;
+    }
+    const assignment = latest?.allocation;
+    if (assignment?.state !== "assigned") throw Error("NotAssigned");
+    return seats[sdk.packOfSeat(assignment.bit, index)].player;
+  }
   async function move(
     r: Address,
     index: Index,
     { card, standard }: Card,
     action: "deliver" | "hold" | "send" | "release",
-    recipient?: Address,
+    recipient: Address,
   ) {
-    const view = state(r);
-    if (view.mode === "battle" && action !== "release") noBattleInstructions();
-    const result = latest?.allocation;
-    if (action !== "release" && result?.state !== "assigned") throw Error("NotAssigned");
-    const to =
-      action === "release"
-        ? view.parties.treasury
-        : view.seats[sdk.packOfSeat(result?.bit ?? 0, index)].player;
-    if (recipient && recipient !== to) throw Error("WrongRecipient");
-    const args = { ...slotAt(index), caller: server, card, recipient: to };
+    const args = { ...slotAt(index), allocation: result(r), caller: server, card, recipient };
     let ix: Instruction;
     switch (standard) {
       case "core": {
@@ -404,18 +411,24 @@ export async function roomChain(options: Options): Promise<Chain> {
       return found;
     },
     async openRoom(offer) {
-      if (offer.mode === "battle") noBattleInstructions();
       return send(
         await sdk.findRoomAddress(offer.roomId),
         "open",
         budget,
-        sdk.getOpenRoomInstruction({ ...at, ...offer, ...(await player(offer.first)) }),
+        openInstruction({ ...at, roomId, ...(await player(offer.first)) }, offer),
       );
     },
-    recordValue: async () => noBattleInstructions(),
+    async recordValue(r, index, { verification, expiresAt, quoteId, ...price }) {
+      const signed = {
+        programAddress: address("Ed25519SigVerify111111111111111111111111111"),
+        data: new Uint8Array(Buffer.from(verification, "base64")),
+      };
+      const terms = { ...price, expiresAt: BigInt(expiresAt), quoteId: BigInt(quoteId) };
+      const record = sdk.getRecordValueInstruction({ ...terms, room, index, ed25519Index: 1 });
+      return send(r, `value${index}`, budget, signed, record);
+    },
     async joinRoom(r, seat) {
-      if (state(r).mode === "battle") noBattleInstructions();
-      return send(r, "join", budget, sdk.getJoinRoomInstruction({ ...at, ...(await player(seat)) }));
+      return send(r, "join", budget, joinInstruction({ ...at, ...(await player(seat)) }, state(r).mode));
     },
     async expireRoom(r) {
       return send(r, "expire", sdk.getExpireFundedRoomInstruction(await refund(r, 0)));
@@ -446,13 +459,17 @@ export async function roomChain(options: Options): Promise<Chain> {
     async payOwed(r, i) {
       return send(r, `owed${i}`, sdk.getPayOwedInstruction(await refund(r, i)));
     },
-    compensate: (r, index) => send(r, `compensate${index}`, sdk.getCompensateInstruction({ ...at, index })),
-    deliver: (r, i, c) => move(r, i, c, "deliver"),
-    hold: (r, i, c) => move(r, i, c, "hold"),
-    sendHeld: (r, i, c, to) => move(r, i, c, "send", to),
+    compensate: async (r, index) =>
+      send(r, `compensate${index}`, sdk.getCompensateInstruction({ room, index, allocation: result(r) })),
+    deliver: async (r, i, c, owner) => move(r, i, c, "deliver", assignee(r, i, owner)),
+    hold: async (r, i, c, owner) => move(r, i, c, "hold", assignee(r, i, owner)),
+    async sendHeld(r, i, c, to) {
+      if (state(r).mode !== "battle" && to !== assignee(r, i)) throw Error("WrongRecipient");
+      return move(r, i, c, "send", to);
+    },
     async release(r, i, c, caller) {
       if (caller !== server.address) throw Error("NotTheServer");
-      return move(r, i, c, "release");
+      return move(r, i, c, "release", state(r).parties.treasury);
     },
     sweepSlot: (r, index) => send(r, `sweep${index}`, sdk.getSweepSlotInstruction(slotAt(index))),
     sweepRoom: (r) => send(r, "sweep", sdk.getSweepRoomInstruction(at)),
@@ -476,7 +493,6 @@ export async function entryTransaction(
     server: Address;
   },
 ) {
-  if (offer.mode === "battle" && kind !== "leave") noBattleInstructions();
   const at = await roomAddresses(offer.roomId, usdcMint);
   const player = createNoopSigner(seat.player);
   const funds = {
@@ -487,9 +503,8 @@ export async function entryTransaction(
     server: createNoopSigner(server),
   };
   const instruction = {
-    open: () =>
-      sdk.getOpenRoomInstruction({ ...funds, packs: offer.packs, entry: offer.entry, roomId: offer.roomId }),
-    join: () => sdk.getJoinRoomInstruction(funds),
+    open: () => openInstruction({ ...funds, roomId: offer.roomId }, offer),
+    join: () => joinInstruction(funds, offer.mode),
     leave: () => sdk.getLeaveRoomInstruction(funds),
   }[kind]();
   const { value } = (await rpc("getLatestBlockhash", [{ commitment: "confirmed" }])) as {
