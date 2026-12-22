@@ -7,6 +7,8 @@ import { RoomPanel } from "@/components/tokens/RoomLobby";
 import { withData } from "./helpers/dataRoot";
 
 vi.mock("@/components/SiteHeader", () => ({ SiteHeader: () => null }));
+// Without motion both Packs are open at once. The 3D Packs are in `room-opening.test.tsx`.
+vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
 let root: Root;
 let host: HTMLElement;
 beforeEach(() => {
@@ -35,9 +37,9 @@ it.each([
   const text = show(state);
   expect(text()).toContain("Insured value");
   expect(text()).not.toContain(ending);
-  act(() => vi.advanceTimersByTime(4000));
+  act(() => vi.advanceTimersByTime(3700));
   expect(text()).not.toContain(ending);
-  act(() => vi.advanceTimersByTime(300));
+  act(() => vi.advanceTimersByTime(200));
   expect(text()).toContain(ending);
   expect(text()).not.toContain("Insured value");
 });
@@ -46,7 +48,7 @@ it("a refresh of the room while both Cards are out does not start the reveal ove
   show("win");
   act(() => vi.advanceTimersByTime(3000));
   const text = show("win");
-  act(() => vi.advanceTimersByTime(1300));
+  act(() => vi.advanceTimersByTime(900));
   expect(text()).toContain("Both Cards");
 });
 it("does not name the winner before the reveal when a Card's picture is late", () => {
@@ -55,8 +57,11 @@ it("does not name the winner before the reveal when a Card's picture is late", (
   if (!fixture?.result.play) throw new Error("win");
   fixture.result.play.packs[1].card = undefined;
   act(() => root.render(withData(<RoomPanel {...fixture} />)));
+  act(() => vi.advanceTimersByTime(14_000));
   expect(host.textContent).toContain("Insured value");
-  expect(host.textContent).not.toContain("Both Cards");
+  expect(host.textContent).not.toMatch(/Both Cards|\$31|\$22/);
+  act(() => vi.advanceTimersByTime(1000));
+  expect(host.textContent).toContain("Both Cards");
 });
 it("a Player who comes back after the end gets it at once", () => {
   expect(show("win")()).toContain("You won");

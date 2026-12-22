@@ -5,12 +5,6 @@
   font-size: 14px;
   color: var(--steel);
 }
-.room-receipts summary {
-  min-height: 44px;
-  align-content: center;
-  text-align: center;
-  cursor: pointer;
-}
 .room-receipts ul {
   margin: 0;
   padding: 0;

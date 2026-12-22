@@ -37,15 +37,16 @@ import { SplitIcon } from "../SplitIcon";
 import { ToastOf, useToast } from "../Toasts";
 import { useWallet } from "../WalletContext";
 import {
+  BattleLights,
   BattleMark,
   BattleRefunds,
-  BattleReveal,
   BattleRules,
   type FaceOff,
   Pouch,
   type Side,
 } from "./Battle";
 import { useBattleFinish } from "./BattleFinish";
+import { BattleReveal } from "./BattleReveal";
 import { MintLogo } from "./MintHeader";
 import { loadRoomPacks, RoomOpening } from "./RoomOpening";
 import { type PlayAction, Receipts, RoomPlay, RoomRefunds } from "./RoomPlay";
@@ -163,7 +164,7 @@ function Seat({
   );
 }
 
-function OpenSeat({ named }: { named?: boolean }) {
+function OpenSeat() {
   return (
     <>
       <span className="room-disc room-open">
@@ -180,11 +181,9 @@ function OpenSeat({ named }: { named?: boolean }) {
           <path d="M6 27v-2a10 8 0 0 1 20 0v2" strokeLinecap="round" />
         </svg>
       </span>
-      {named && (
-        <span className="room-caption" aria-hidden="true">
-          Open seat
-        </span>
-      )}
+      <span className="room-caption" aria-hidden="true">
+        Open seat
+      </span>
     </>
   );
 }
@@ -260,7 +259,7 @@ export function RoomPanel({
   // Out before this Player came to the screen: the reveal is not played again.
   const [decided] = useState(!!result.play?.battle);
   const [shown] = useState(!!result.play?.packs.some((p) => p.card));
-  const picking = terms?.mode === "room" && ["paying", "assigning"].includes(result.play?.stage ?? "");
+  const picking = !decided && ["paying", "assigning", "opening"].includes(result.play?.stage ?? "");
   useEffect(() => {
     if (picking) void loadRoomPacks().catch(() => undefined);
   }, [picking]);
@@ -318,7 +317,7 @@ export function RoomPanel({
     return (
       <div className="page">
         <SiteHeader />
-        <main className="games battle" aria-label={gameName.battle}>
+        <main className="games battle battle-stage" aria-label={gameName.battle}>
           <BattleReveal
             room={playing.room}
             play={playing.play}
@@ -369,18 +368,17 @@ export function RoomPanel({
       <SiteHeader />
       <main className="games room-lobby" aria-label={gameName[terms.mode]} style={accent}>
         <section
-          className={battle ? "room-panel" : "room-panel room-lit"}
+          className="room-panel room-lit"
           data-game={terms.mode}
           data-opening={stage === "opening" || undefined}
           data-mixing={(!battle && (stage === "paying" || stage === "assigning")) || undefined}
           data-layout={playing ? "playing" : ended ? "ended" : preview ? "preview" : state}
         >
-          {!battle && <LitLight />}
+          {battle ? <BattleLights near={near?.mint} far={far?.mint} identities={identities} /> : <LitLight />}
           {(preview || battle) && <h1>{gameName[terms.mode]}</h1>}
           <div className="room-table">
-            <div className="room-felt" aria-hidden="true" />
             <div className="room-far">
-              {far ? <Seat {...seatProps} {...far} away={!other} /> : <OpenSeat named={!battle} />}
+              {far ? <Seat {...seatProps} {...far} away={!other} /> : <OpenSeat />}
             </div>
             {room && playing && state === "waiting" && (
               <Countdown cutoff={play?.cutoff ?? room.cutoff} fixedNow={fixedNow} />
@@ -419,9 +417,7 @@ export function RoomPanel({
                 </svg>
               )}
             </div>
-            <div className="room-near">
-              {near ? <Seat {...seatProps} {...near} /> : <OpenSeat named={!battle} />}
-            </div>
+            <div className="room-near">{near ? <Seat {...seatProps} {...near} /> : <OpenSeat />}</div>
             {preview && !battle && (
               <div className="room-entry">
                 <strong>Entry {entryAmount(terms.entry)}</strong>

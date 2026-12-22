@@ -1,5 +1,5 @@
 "use client";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { NETWORK } from "@/lib/config";
 import { explorerAddressUrl } from "@/lib/explorer";
@@ -8,10 +8,10 @@ import type { Play, Room } from "@/lib/games/rooms";
 import { formatCents, formatShareDollars } from "@/lib/money";
 import { cardPath, packPath, resultPath } from "@/lib/routes";
 import { Button } from "../Button";
-import { Dialog } from "../Dialog";
 import { ExplorerIconLink, ExplorerLink } from "../ExplorerLink";
 import { SplitIcon } from "../SplitIcon";
 import { BattleRules } from "./Battle";
+import { RoomMore } from "./RoomMore";
 import "./roomPlay.css";
 
 export type PlayAction = "share" | "take-back";
@@ -57,20 +57,6 @@ const minutes = (ms: number) => `${Math.max(1, Math.ceil(ms / 60_000))} min`;
 /** A Pack Battle's values must be in this long before its Cards are due. */
 const VALUES_BEFORE_MS = 60 * 60_000;
 
-/** A quiet button that opens what the room keeps out of the way. */
-function RoomMore({ title, children }: { title: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button variant="quiet" className="room-more" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        {title}
-      </Button>
-      <Dialog open={open} title={title} onClose={() => setOpen(false)}>
-        {children}
-      </Dialog>
-    </>
-  );
-}
 /** Each Pack's own odds, and what comes back when a room fails. */
 export function RoomRefunds({ packs }: { packs: Room["terms"]["packs"] }) {
   return (
@@ -234,7 +220,6 @@ export function Receipts({ room, play }: { room: Room; play: Play }) {
     return name ? [{ name, signature }] : [];
   });
   if (!receipts.length && !play.proof) return null;
-  const title = "Receipts and proof";
   const list = (
     <ul>
       {receipts.map(({ name, signature }) => (
@@ -264,15 +249,8 @@ export function Receipts({ room, play }: { room: Room; play: Play }) {
       )}
     </ul>
   );
-  if (room.terms.mode === "battle")
-    return (
-      <details className="room-receipts">
-        <summary>{title}</summary>
-        {list}
-      </details>
-    );
   return (
-    <RoomMore title={title}>
+    <RoomMore title="Receipts and proof">
       <div className="room-receipts">{list}</div>
     </RoomMore>
   );

@@ -33,38 +33,6 @@
 [data-layout="preview"] .room-table {
   padding-bottom: calc(var(--after) + 44px);
 }
-.room-felt {
-  position: relative;
-  height: var(--table-height);
-  border-radius: 50%;
-  background:
-    radial-gradient(
-      ellipse closest-side,
-      rgb(var(--split-accent) / 0.48),
-      rgb(var(--split-accent) / 0.34) 48%,
-      rgb(var(--split-accent) / 0.17) 80%,
-      transparent
-    ),
-    var(--ground);
-  box-shadow:
-    0 -1px 0 var(--brass-pale),
-    0 1px 0 var(--brass),
-    0 4px 0 var(--on-accent),
-    0 12px 30px rgb(0 0 0 / 0.55),
-    inset 0 2px 1px var(--on-accent),
-    inset 0 -1px 1px var(--brass),
-    inset 0 0 26px rgb(0 0 0 / 0.8);
-}
-.room-felt::before {
-  content: "";
-  position: absolute;
-  inset: 5px;
-  border-radius: inherit;
-  border: 1px solid color-mix(in srgb, var(--brass) 32%, transparent);
-  background:
-    repeating-linear-gradient(36deg, transparent 0 2px, rgb(255 255 255 / 0.024) 2px 3px),
-    repeating-linear-gradient(-36deg, transparent 0 3px, rgb(0 0 0 / 0.09) 3px 4px);
-}
 .room-near,
 .room-far {
   position: absolute;
@@ -255,7 +223,7 @@
   font-size: 30px;
   margin-bottom: 6px;
 }
-[data-layout="ended"] :is(.room-felt, .room-pouch, .room-shuffle, .room-disc) {
+[data-layout="ended"] :is(.room-pouch, .room-shuffle, .room-disc) {
   opacity: 0.46;
 }
 .room-panel .in-place {
