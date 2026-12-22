@@ -70,9 +70,26 @@ The partner earns **up to 1% of each Pack’s price**. It’s either the App tha
 
 The App share starts with a paid Rip. The Owner share requires payment and delivery. A refunded Pack earns the owner nothing. The second half requires a sale verified through that checkout. Selling elsewhere adds nothing. Kasor records shares even for machines that don’t yet pay a Pack Fee. The operator pays partners by hand. See the [fee calculation](apps/web/src/server/checkout/fees.ts) and [split rules](docs/adr/0018-a-token-pages-owner-is-owed-a-share-of-the-pack-fee.md).
 
+## Play together
+
+Two Players can open Packs together at [beta.kasor.app](https://beta.kasor.app), on devnet with test USDC. These games are off on kasor.app: its pages don't show them and its server refuses them.
+
+**Mystery Pack Rooms.** Ana opens a room with a $25 Pack and the next price up, $50. She and Ben each pay 37.50, half of the two prices. One [MagicBlock VRF](https://docs.magicblock.gg) result decides who gets which Pack. Both Packs open, and each Player keeps their own Card.
+
+1. The [rooms program](programs/kasor_rooms/src/lib.rs) holds both entries and pays for both Packs before it asks for randomness.
+2. It asks MagicBlock once per room. The request carries a hash of the Players, Packs, prices and cutoff, so nobody can change them afterwards.
+3. MagicBlock's VRF program calls the rooms program back. The lowest bit of the result's first byte assigns the Packs, and the program accepts one result per room.
+4. The result stays on chain, where anyone can check it. If a room or a Pack cannot finish, the program owes the Players their money back under fixed rules.
+
+MagicBlock decides the Pack, not the Card inside it. The program is `82mt8coDzaqcRqL4QuM9tTYZUaDSo2bY7dqFmjm2m1HM` on devnet. Read [how the result is bound to the room](docs/adr/0025-one-magicblock-vrf-result-assigns-a-rooms-two-packs.md) and [how the money is held](docs/adr/0026-a-funded-mystery-pack-room-holds-its-entries-reserve-and-two-slots.md).
+
+**Pack Battles.** Ana and Ben each buy the same Pack. The Card with the higher signed Buyback Price wins both Cards, and a tie leaves each Player their own. No randomness of ours is involved. See [the rules](docs/adr/0030-the-vaults-signed-price-decides-a-pack-battle.md).
+
+The weekly **Leaderboard** adds the insured value of the Cards pulled in these games to each token's score. It pays no rewards yet.
+
 ## What’s next
 
-Pack battles between two holders and more ways for creators to customise their pages.
+The multiplayer games on mainnet, community tournaments, and more ways for creators to customise their pages.
 
 ## Also in Kasor
 
@@ -124,6 +141,7 @@ For a Core Card, Kasor can combine Collector Crypt’s signed Quote and a Jupite
 | Publishing | The signer must be the token's controller: its update authority, its pump.fun creator or fee-sharing admin, or the wallet a Squads multisig named with a memo ([ADR 0021](docs/adr/0021-who-may-claim-a-tokens-page.md)). | Any signing wallet can try the editor. |
 | Jupiter swaps | A Card is sold for the page's token where a route exists. | No swap is sent. Token receipts simulate it. |
 | Loans, Pack Split, Predictions and practice perps | Off. | On. |
+| Mystery Pack Rooms, Pack Battles and the Leaderboard | Off. | On. |
 | Deposit with a Pack, for other apps | Off. | On. |
 
 See [swap modes](apps/web/src/lib/checkout/swapMode.ts), [checkout configuration](apps/web/src/server/checkout/runtime.ts) and [creator checks](apps/web/src/server/tokenPack/ownership.ts).
