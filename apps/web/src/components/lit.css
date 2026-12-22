@@ -20,6 +20,20 @@
   background: var(--lit-art, none) var(--lit-at, 50% 62%) / var(--lit-zoom, 170%);
   filter: blur(30px) saturate(1.35) brightness(var(--lit-power, 0.72));
 }
+.lit-logo::before {
+  content: none;
+}
+.lit-logo img {
+  position: absolute;
+  top: 50%;
+  left: -40px;
+  width: 340px;
+  height: 340px;
+  object-fit: cover;
+  translate: 0 -50%;
+  filter: blur(30px) saturate(1.35) brightness(var(--lit-power, 0.72));
+  mask-image: linear-gradient(90deg, #000 30%, transparent 92%);
+}
 .lit-light::after {
   content: "";
   position: absolute;

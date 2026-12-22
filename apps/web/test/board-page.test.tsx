@@ -128,7 +128,10 @@ it("shows five offline token identities and scales bars to both leaders", async 
     expect(html).toContain(label);
   expect(html.match(/\$128/g)).toHaveLength(2);
   expect(html.match(/BONK/g)).toHaveLength(2);
-  expect(html.match(/<img /g)).toHaveLength(5);
+  expect(html.match(/<img [^>]*class="tk-logo"/g)).toHaveLength(5);
+  const lights = html.match(/lit-logo[^>]*><img [^>]*>/g);
+  expect(lights).toHaveLength(2);
+  for (const light of lights ?? []) expect(light).toContain('crossorigin="anonymous"');
   expect(html.match(/width:100%/g)).toHaveLength(2);
   for (const width of ["50%", "35.9375%", "14.0625%"]) expect(html).toContain(`width:${width}`);
   expect(fetch).not.toHaveBeenCalled();
