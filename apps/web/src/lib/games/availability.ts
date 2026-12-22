@@ -12,13 +12,15 @@ type RoomPolicy = { state: "available"; href: string } | { state: ClosedState; h
 export type ModePolicy = {
   room: RoomPolicy;
   split: State;
-  battle: RoomPolicy;
+  /** `returning`: no new Battle is taken, but this Player has one going. */
+  battle: RoomPolicy & { returning?: boolean };
 };
 export const modePolicy: ModePolicy = {
   room: { state: "paused" },
   split: "available",
   battle: { state: "paused" },
 };
+type BattleAction = "Start a Battle" | "Open your Battle";
 type Pair = { low: Pack; high: Pack };
 
 /** The dearest Pack a room takes, in dollars: the rooms program's own limit. */
@@ -64,7 +66,7 @@ type Game = {
   action:
     | "Try again"
     | "Start a room"
-    | "Start a Battle"
+    | BattleAction
     | "Refresh Packs"
     | "Change Pack"
     | "Back to Packs"
@@ -124,7 +126,7 @@ export function gamesFor({ network, page, selected, catalog, stale, questions, p
   function offer(
     mode:
       | ClosedState
-      | { state: "available"; href: string; action: "Start a room" | "Start a Battle" | "See Pack Split" },
+      | { state: "available"; href: string; action: "Start a room" | BattleAction | "See Pack Split" },
     entry?: bigint,
     reason?: string,
   ): Pick<Game, "state" | "label" | "entry" | "reason" | "action" | "href"> {
@@ -239,7 +241,11 @@ export function gamesFor({ network, page, selected, catalog, stale, questions, p
       ...(battlePack(catalog, selected)
         ? offer(
             policy.battle.state === "available"
-              ? { ...policy.battle, action: "Start a Battle" }
+              ? {
+                  state: "available",
+                  href: policy.battle.href,
+                  action: policy.battle.returning ? "Open your Battle" : "Start a Battle",
+                }
               : policy.battle.state,
             25_000_000n,
             policy.battle.state === "paused" ? "Pack Battles are not open yet." : undefined,

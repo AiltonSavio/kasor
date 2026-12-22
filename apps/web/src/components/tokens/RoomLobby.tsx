@@ -85,6 +85,8 @@ const payNotices: Notices & Record<EntryError, string> = {
   NotEnoughUsdc: "Your wallet does not have enough test USDC for this Entry. Nothing was charged.",
   WouldFail: "The network would refuse this payment. Nothing was charged. Try again.",
   EntriesClosed: "Paying is closed right now. Nothing was charged.",
+  RoomsClosed: "Paying is closed right now. Nothing was charged.",
+  TermsChanged: "These Packs changed. Nothing was charged.",
   PoolCannotBackRoom:
     "Kasor cannot back a room at these prices right now. Nothing was charged. Try again later.",
 };
@@ -638,7 +640,7 @@ function LiveRoom({
       const taken = await takeSeat(wallet, ask);
       if (!active.current || wallet.isCurrent?.() === false) return;
       if ("error" in taken) {
-        if (taken.error === "TermsChanged") {
+        if (taken.error === "TermsChanged" && (taken.terms || room)) {
           setChanged({ error: "TermsChanged", terms: taken.terms, room, again: data?.again });
           return;
         }
