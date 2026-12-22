@@ -5,10 +5,16 @@ const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "ut
 
 type Rgb = [number, number, number];
 
+/** The body of the rule with exactly this selector; a rule that was renamed fails here instead of reading as empty. */
+function rule(selector: string): string {
+  const body = css.match(new RegExp(`(?:^|\\n)${selector.replace(/[.()]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1];
+  if (body === undefined) throw new Error(`globals.css has no rule ${selector}`);
+  return body;
+}
+
 function declarations(selector: string): Map<string, string> {
   const out = new Map<string, string>();
-  const block = css.match(new RegExp(`(?:^|\\n)${selector.replace(/[.]/g, "\\.")}\\s*\\{([^}]*)\\}`));
-  for (const m of (block?.[1] ?? "").matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g))
+  for (const m of rule(selector).matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g))
     out.set(m[1] ?? "", (m[2] ?? "").trim());
   return out;
 }
@@ -74,8 +80,7 @@ function contrast(a: Rgb, b: Rgb): number {
 }
 
 function type(selector: string): { size: number; weight: number } {
-  const block =
-    css.match(new RegExp(`(?:^|\\n)${selector.replace(/[.]/g, "\\.")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+  const block = rule(selector);
   return {
     size: Number(block.match(/(?:^|\s)font-size:\s*([\d.]+)px/)?.[1] ?? 0),
     weight: Number(block.match(/(?:^|\s)font-weight:\s*(\d+)/)?.[1] ?? 0),
@@ -88,22 +93,26 @@ const minimum = ({ size, weight }: { size: number; weight: number }) =>
 
 describe("disabled buttons stay readable", () => {
   const base = declarations(".btn");
-  for (const selector of [".btn.primary", ".btn.primary.small", ".btn.destructive", ".btn.up", ".btn.down"]) {
+  const variant = (name: string) => `.btn:where(.${name})`;
+  for (const [name, small] of [
+    ["primary"],
+    ["primary", ".btn.primary.small"],
+    ["destructive"],
+    ["up"],
+    ["down"],
+  ]) {
+    const selector = small ?? variant(name);
     it(`${selector}: --btn-ink-disabled on --btn-fill-disabled reads at its size`, () => {
-      const scope = new Map([
-        ...base,
-        ...declarations(selector.replace(".small", "")),
-        ...declarations(selector),
-      ]);
+      const scope = new Map([...base, ...declarations(variant(name)), ...declarations(selector)]);
       const fill = resolve(scope.get("--btn-fill-disabled") ?? "", scope);
       const ink = resolve(scope.get("--btn-ink-disabled") ?? "", scope);
-      const at = selector.endsWith(".small") ? type(".btn.small") : { ...type(".btn"), ...type(selector) };
+      const at = small ? type(variant("small")) : { ...type(".btn"), ...type(selector) };
       expect(contrast(ink, fill), `${selector} disabled label`).toBeGreaterThanOrEqual(minimum(at));
     });
   }
 
   it(".btn.primary: the disabled label is dimmer than the live brass", () => {
-    const scope = new Map([...base, ...declarations(".btn.primary")]);
+    const scope = new Map([...base, ...declarations(variant("primary"))]);
     const ink = resolve(scope.get("--btn-ink-disabled") ?? "", scope);
     const live = resolve(scope.get("--btn-fill") ?? "", scope);
     expect(luminance(ink)).toBeLessThan(luminance(live) * 0.75);
