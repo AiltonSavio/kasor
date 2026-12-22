@@ -23,8 +23,10 @@ import { InPlace } from "../InPlace";
 import { LitLight } from "../LitLight";
 import { PackArt } from "../PackArt";
 import { SiteHeader } from "../SiteHeader";
+import { useWallet } from "../WalletContext";
 import { BattleArt, battleSlabs, RoomArt, SplitArt } from "./GameArt";
 import { MintLogo } from "./MintHeader";
+import { OpenGames } from "./OpenGames";
 import "./games.css";
 
 /** A room's panel is lit by both of its Packs, each in its own colour. */
@@ -44,6 +46,7 @@ function GamesScreen({ mint, fixture }: Props) {
   }, [mint, fixture]);
   const code = useSearchParams().get("pack") ?? "";
   const [choosing, setChoosing] = useState(false);
+  const { wallet } = useWallet();
   const identity = useQuery(mintIdentityRead(mint));
   const { design, games, catalog, pulls, prices } = useGames(mint, code, fixture);
   const packs = catalog.packs ?? [];
@@ -90,6 +93,7 @@ function GamesScreen({ mint, fixture }: Props) {
             href={explorerAddressUrl(mint, "mainnet")}
           />
         </p>
+        {wallet && <OpenGames wallet={wallet.address} />}
         <section className="games-selection">
           {selected && (
             <div className="games-art">

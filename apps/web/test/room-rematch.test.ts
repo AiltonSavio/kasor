@@ -361,3 +361,20 @@ it("after a server stop, two payments for the rematch meet in the newer room and
   expect(his.id).not.toBe(lost);
   expect((await m.take(ana, joined)).room?.seats.map((s) => s.player)).toEqual(["Wil", "Ana"]);
 });
+it("tells a wallet the game it is in, then for a day that it ended, and nobody else's", async () => {
+  const { m, first, finish, advance } = await played();
+  expect(m.playing("Ana")).toMatchObject([{ id: first, state: "reserved", mine: { index: 0 } }]);
+  expect(m.playing("Wil")).toMatchObject([{ id: first, mine: { index: 1 } }]);
+  expect(m.playing("Ben")).toEqual([]);
+  finish();
+  expect(m.playing("Ana")).toMatchObject([{ id: first, state: "finished" }]);
+  advance(24 * 60 * 60_000 + 1);
+  expect(m.playing("Ana")).toEqual([]);
+});
+it("forgets a room whose time ran out, and keeps one that was paid for however long it takes", async () => {
+  const { m, first, paid, advance } = await played();
+  advance(60 * 60_000);
+  expect(m.playing("Ana")).toEqual([]);
+  paid.add(first);
+  expect(m.playing("Ana")).toMatchObject([{ id: first }]);
+});

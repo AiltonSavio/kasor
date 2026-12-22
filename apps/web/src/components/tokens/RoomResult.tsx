@@ -10,6 +10,7 @@ import { resultRead } from "@/lib/data/rooms";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import type { GameResult, Pull } from "@/lib/games/result";
 import { gameName, type Mode, type RoomError } from "@/lib/games/rooms";
+import { noteResultSeen } from "@/lib/games/seen";
 import { markTestTraffic } from "@/lib/games/traffic";
 import { formatShareDollars } from "@/lib/money";
 import { cardRarity, tierStyle } from "@/lib/rarity";
@@ -248,6 +249,10 @@ function Loaded({ id, seat, mode = "room" }: Asked) {
   useEffect(markTestTraffic, []);
   const toast = useToast();
   const result = query.data?.result;
+  const shown = result !== undefined;
+  useEffect(() => {
+    if (shown) noteResultSeen(id);
+  }, [shown, id]);
   async function share() {
     // Built from the room and the Seat alone, so nothing else in this address can travel with it.
     const url = new URL(resultPath(id, result?.you, result?.mode), location.origin).href;

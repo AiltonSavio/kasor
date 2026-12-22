@@ -78,6 +78,8 @@ CREATE TABLE visits (
 
 /** How far a paid room's Seats are held at a time, until its game is over. */
 const FUNDED_HOLD_MS = 10 * 60_000;
+/** How long after a game was made its Player is still told that it ended. */
+const TOLD_FOR_MS = 24 * 60 * 60_000;
 
 /** What a payment takes: the first Seat of a new room, or the second of one its first Player paid into. */
 export type Taking = { id: string; kind: "open" | "join"; secret?: string };
@@ -250,6 +252,19 @@ export function openMatching({
       if (terms === null) throw new Error("Pack list unavailable");
       return terms ? { terms } : { error: "PackUnavailable" };
     });
+  }
+  /** The games a wallet has a Seat in, and those of the last day that ended, newest first. */
+  function playing(wallet: string): Room[] {
+    return snapshot((at) =>
+      prepare(`SELECT rooms.* FROM seats JOIN rooms ON seats.room=rooms.id
+        WHERE seats.player=? AND (seats.live=1 OR rooms.created>?) ORDER BY rooms.created DESC`)
+        .all(wallet, at - TOLD_FOR_MS)
+        .map((r) => ({ room: view(r, wallet, at), created: Number(r.created) }))
+        .filter(({ room, created }) =>
+          room.state === "finished" ? created > at - TOLD_FOR_MS : room.mine !== undefined,
+        )
+        .map(({ room }) => room),
+    );
   }
   const generation = (wallet: string, hash: string) =>
     Number(
@@ -694,6 +709,7 @@ export function openMatching({
     read,
     inspect,
     mine,
+    playing,
     again,
     reserve,
     offer,

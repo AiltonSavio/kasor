@@ -58,15 +58,15 @@ it("says paying is closed, with nothing to press, where the server takes no Entr
   expect(html).toContain("Paying is closed right now.");
   expect(html.match(/disabled=""/g)).toHaveLength(2);
 });
-it("puts the Player's own token on both Packs until the pick, then each owner's on theirs", () => {
+it("puts the Player's own token on both Packs until someone joins, then each Player's on one", () => {
   const logos = (state: string) =>
     screen(state)
       .split('class="pack-img pack-face"')
       .slice(1)
       .map((face) => (/BONK|WIF/.exec(face.split("</svg>")[0]) ?? ["Kasor"])[0]);
-  for (const state of ["choosing", "waiting-private", "play-buying", "play-assigning"])
-    expect(logos(state)).toEqual(["BONK", "BONK"]);
-  expect(logos("play-finished")).toEqual(["BONK", "WIF"]);
+  for (const state of ["choosing", "waiting-private"]) expect(logos(state)).toEqual(["BONK", "BONK"]);
+  for (const state of ["play-buying", "play-assigning", "play-finished"])
+    expect(logos(state)).toEqual(["BONK", "WIF"]);
 });
 it("keeps a Pack closed until its own Card is out", () => {
   const html = screen("play-opening");

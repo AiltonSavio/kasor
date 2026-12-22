@@ -21,6 +21,7 @@ import {
   type RoomError,
   type RoomResult,
 } from "@/lib/games/rooms";
+import { noteResultSeen } from "@/lib/games/seen";
 import { markTestTraffic } from "@/lib/games/traffic";
 import { formatShareDollars } from "@/lib/money";
 import { accentFor } from "@/lib/packs";
@@ -624,6 +625,10 @@ function LiveRoom({
       );
     }
   }, [room, mint, code, id, again, secret, wallet?.address]);
+  const over = room && (room.state === "finished" || data?.play?.stage === "finished") ? room.id : undefined;
+  useEffect(() => {
+    if (over) noteResultSeen(over);
+  }, [over]);
   const openedRoom = room?.kind === "private" && !room.mine && !again ? room.id : undefined;
   useEffect(() => {
     if (openedRoom && secret && !connecting) noteOpening(openedRoom, secret, wallet?.address);

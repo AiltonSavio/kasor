@@ -3,7 +3,7 @@ import { toBase64 } from "../base64";
 import { NETWORK } from "../config";
 import { keepInvite } from "../games/invites";
 import type { ResultAnswer } from "../games/result";
-import type { EntryError, Mode, Reserve, RoomError, RoomResult, Terms } from "../games/rooms";
+import type { EntryError, Mode, Reserve, Room, RoomError, RoomResult, Terms } from "../games/rooms";
 import { keepSaleSecret } from "../games/saleSecret";
 import { firstOpening, firstVisit, isTestTraffic, markTestTraffic } from "../games/traffic";
 import type { AppWallet } from "../wallet/types";
@@ -47,6 +47,17 @@ export function roomRead(
     refetchInterval: SHOWN_FOR.room,
   });
 }
+
+/** The games a wallet paid into: those still on, and those that ended in the last day. */
+export const gamesOfRead = (wallet: string) =>
+  queryOptions({
+    queryKey: walletRead(wallet, "games", NETWORK),
+    queryFn: async () =>
+      (await request<{ rooms?: Room[] }>(new URLSearchParams({ playing: wallet }))).rooms ?? [],
+    staleTime: 0,
+    refetchInterval: ({ state: { data } }) =>
+      data?.some((room) => room.state !== "finished") ? SHOWN_FOR.room : false,
+  });
 
 export function resultRead(id: string, wallet?: string) {
   const q = new URLSearchParams({ result: id });

@@ -1,14 +1,23 @@
 import type { ReactNode } from "react";
 import { Button } from "./Button";
+import "./yoursBanner.css";
 
-/** One unfinished Purchase on Your Cards: what it waits for, and Continue where it can be taken up again. */
-export function YoursBanner({ children, href }: { children: ReactNode; href?: string }) {
+/** One unfinished Purchase or game: what it waits for, and Continue where it can be taken up again. */
+export function YoursBanner({
+  children,
+  href,
+  action = "Continue",
+}: {
+  children: ReactNode;
+  href?: string;
+  action?: string;
+}) {
   return (
     <div className="yours-banner">
       <p>{children}</p>
       {href ? (
         <Button variant="primary" size="small" href={href}>
-          Continue
+          {action}
         </Button>
       ) : null}
     </div>

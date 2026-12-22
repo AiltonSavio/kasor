@@ -83,6 +83,7 @@ async function route(request: Request) {
     const q = url.searchParams,
       wallet = q.get("wallet") ?? undefined,
       mode = q.get("mode") === "battle" ? "battle" : "room";
+    if (q.has("playing")) return json({ rooms: matches.playing(q.get("playing") ?? "") });
     if (q.has("result")) return json(await resultOf(matches, q.get("result") ?? "", wallet));
     if (q.has("again")) return json(await withPlay(await matches.again(q.get("again") ?? "", wallet)));
     if (q.has("id")) return json(await withPlay(await matches.inspect(q.get("id") ?? "", wallet)));

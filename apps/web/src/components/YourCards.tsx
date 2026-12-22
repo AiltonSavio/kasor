@@ -26,6 +26,7 @@ import { collectionLayout, type ShelfTokens } from "@/lib/yoursShelves";
 import { CollectWhenDue } from "./CollectWhenDue";
 import { EmptyCards, SoldHistoryChip } from "./EmptyCards";
 import { SplitSeats } from "./SplitSeats";
+import { OpenGames } from "./tokens/OpenGames";
 import { UnfinishedCheckouts } from "./tokens/UnfinishedCheckouts";
 import { useHidden } from "./useHidden";
 import { useWallet } from "./WalletContext";
@@ -288,7 +289,12 @@ export function YourCards({ viewer }: { viewer: string }) {
     ) : null;
   const packsKnown = purchases !== undefined && !readingCheckouts && unread.length === 0;
   const nothingElseToShow = showsNoCards({ cards: rows.length, sold: sold.length, claimable });
-  const banners = wallet ? <UnfinishedCheckouts wallet={wallet.address} /> : null;
+  const banners = wallet ? (
+    <>
+      <OpenGames wallet={wallet.address} />
+      <UnfinishedCheckouts wallet={wallet.address} />
+    </>
+  ) : null;
   const packsPending =
     checkouts?.some(unfinishedCheckout) ||
     (purchases ?? []).some((p) => unfinishedPurchase(p) || (p.card && !shownCards.has(p.card.address)));
