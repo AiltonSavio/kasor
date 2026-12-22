@@ -191,7 +191,7 @@ export function RoomPlay(props: Props) {
           </Button>
         )}
         {stage === "finished" && (
-          <Button variant="primary" href={resultPath(room.id, seat)}>
+          <Button variant="primary" href={resultPath(room.id, seat, room.terms.mode)}>
             See the result
           </Button>
         )}

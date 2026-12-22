@@ -1,6 +1,7 @@
 "use client";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useReducer } from "react";
+import { useWallet } from "@/components/WalletContext";
 import { NETWORK } from "../config";
 import { gamesFor, type ModePolicy, modePolicy, splitQuery } from "../games/availability";
 import { roomPath } from "../routes";
@@ -8,7 +9,7 @@ import { SHOWN_FOR } from "./client";
 import { publicPageRead } from "./community";
 import { packPagesRead, splitPricesRead } from "./packPages";
 import { usePackList } from "./packs";
-import { roomsOpenRead } from "./rooms";
+import { roomRead, roomsOpenRead } from "./rooms";
 
 function useExpired(updatedAt: number, windowMs: number, ages: boolean) {
   const [, check] = useReducer((n: number) => n + 1, 0);
@@ -28,6 +29,14 @@ export function useGames(
   { policy, stale = false, ages = true }: { policy?: ModePolicy; stale?: boolean; ages?: boolean } = {},
 ) {
   const rooms = useQuery({ ...roomsOpenRead(), enabled: NETWORK === "devnet" && !policy });
+  const { wallet } = useWallet();
+  // A Battle already paid for goes on while no new one is taken, so its Player keeps a way back to it.
+  const kept = useQuery({
+    ...roomRead(selected, null, wallet?.address, null, "battle"),
+    enabled: !!wallet && !!selected && rooms.data?.open === true && rooms.data.battles === false,
+    refetchInterval: SHOWN_FOR.packs,
+  });
+  const returning = !!wallet && rooms.data?.battles === false && !!kept.data?.room?.mine;
   const catalog = usePackList(undefined, { live: true });
   const catalogExpired = useExpired(catalog.dataUpdatedAt, SHOWN_FOR.packs, ages);
   const design = useQuery({
@@ -59,7 +68,19 @@ export function useGames(
       policy:
         policy ??
         (rooms.data?.open && !rooms.isError
-          ? { ...modePolicy, room: { state: "available", href: roomPath(mint, selected) } }
+          ? {
+              ...modePolicy,
+              room: { state: "available", href: roomPath(mint, selected) },
+              ...(rooms.data.battles || returning
+                ? {
+                    battle: {
+                      state: "available",
+                      href: roomPath(mint, selected, undefined, "battle"),
+                      returning,
+                    },
+                  }
+                : {}),
+            }
           : modePolicy),
     }),
   };

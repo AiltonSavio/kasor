@@ -33,6 +33,11 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
   const policies: Record<string, ModePolicy> = {
     cheaper: { ...modePolicy, room: openRoom },
     room: { ...modePolicy, room: openRoom },
+    battle: {
+      ...modePolicy,
+      room: openRoom,
+      battle: { state: "available", href: "/dev/games/room-battle-choosing" },
+    },
     waiting: { ...modePolicy, room: { state: "waiting" } },
     stale: modePolicy,
     failed: modePolicy,

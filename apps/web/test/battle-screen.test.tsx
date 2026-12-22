@@ -110,6 +110,7 @@ it("the losing Player sees what their pull did for their token and no way to a C
   inOrder(text, ["Insured value · Devnet", "WIF", "+$31", "BONK", "+$22"]);
   expect(links(html).filter((href) => href.startsWith("/cards"))).toEqual([]);
   expect(text).toContain("Play again");
+  expect(links(html).find((href) => href.includes("again="))).toContain("mode=battle");
   expect(text).not.toContain("You won");
 });
 it("the winner goes to both Cards, and each Player of a tie to their own", () => {

@@ -157,7 +157,8 @@ function GamesScreen({ mint, fixture }: Props) {
                     </strong>
                   )}
                   <p>{game.rules}</p>
-                  {game.kind === "room" && game.entry !== undefined && <p>{game.downside}</p>}
+                  {((game.kind === "room" && game.entry !== undefined) ||
+                    (game.kind === "battle" && game.state === "available")) && <p>{game.downside}</p>}
                   {game.state === "available" && game.href ? (
                     <Button size="compact" variant="primary" sweep href={game.href}>
                       {game.action}

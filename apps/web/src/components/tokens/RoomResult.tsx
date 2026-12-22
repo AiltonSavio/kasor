@@ -9,7 +9,7 @@ import { cardDataRead } from "@/lib/data/cards";
 import { resultRead } from "@/lib/data/rooms";
 import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import type { GameResult, Pull } from "@/lib/games/result";
-import type { RoomError } from "@/lib/games/rooms";
+import { gameName, type Mode, type RoomError } from "@/lib/games/rooms";
 import { markTestTraffic } from "@/lib/games/traffic";
 import { formatShareDollars } from "@/lib/money";
 import { accentFor } from "@/lib/packs";
@@ -127,7 +127,10 @@ export function ResultPanel({
     const slots = taken !== near ? [] : battle.winner === near ? sides : [sides[0]];
     const cards = slots.flatMap(({ card, back }) => (card && !back ? [card] : []));
     const again = player && (
-      <Button variant={cards.length ? undefined : "primary"} href={againPath(mint, result.code, result.id)}>
+      <Button
+        variant={cards.length ? undefined : "primary"}
+        href={againPath(mint, result.code, result.id, result.mode)}
+      >
         Play again
       </Button>
     );
@@ -172,7 +175,7 @@ export function ResultPanel({
       <main className="games result" style={{ "--split-accent": accent } as React.CSSProperties}>
         {over || !lead ? (
           <div className="result-over">
-            <h1>{result.mode === "battle" ? "Pack Battle" : "Mystery Pack Rooms"}</h1>
+            <h1>{gameName[result.mode]}</h1>
             <InPlace because="screen" kind="warning">
               {over}
             </InPlace>
@@ -197,7 +200,7 @@ export function ResultPanel({
               Play for {symbol ?? "this token"}
             </Button>
           ) : (
-            <Button href={againPath(mint, result.code, result.id)}>Play again</Button>
+            <Button href={againPath(mint, result.code, result.id, result.mode)}>Play again</Button>
           )}
           {you !== undefined && !over && (
             <Button variant="quiet" className="result-share" onClick={onShare}>
@@ -222,10 +225,11 @@ const words: Partial<Record<RoomError, string>> = {
   RoomsClosed: "Not open yet",
 };
 
-export function RoomResult({ id, seat }: { id: string; seat?: 0 | 1 }) {
-  return NETWORK === "devnet" ? <Loaded id={id} seat={seat} /> : null;
+type Asked = { id: string; seat?: 0 | 1; mode?: Mode };
+export function RoomResult(asked: Asked) {
+  return NETWORK === "devnet" ? <Loaded {...asked} /> : null;
 }
-function Loaded({ id, seat }: { id: string; seat?: 0 | 1 }) {
+function Loaded({ id, seat, mode = "room" }: Asked) {
   const { wallet, restoring } = useWallet();
   const query = useQuery({ ...resultRead(id, wallet?.address), enabled: !restoring });
   const [copied, setCopied] = useState(false);
@@ -234,12 +238,9 @@ function Loaded({ id, seat }: { id: string; seat?: 0 | 1 }) {
   const result = query.data?.result;
   async function share() {
     // Built from the room and the Seat alone, so nothing else in this address can travel with it.
-    const url = new URL(resultPath(id, result?.you), location.origin).href;
+    const url = new URL(resultPath(id, result?.you, result?.mode), location.origin).href;
     try {
-      if (
-        (await shareLink(result?.mode === "battle" ? "Pack Battle" : "Mystery Pack Rooms", url)) === "copied"
-      )
-        setCopied(true);
+      if ((await shareLink(gameName[result?.mode ?? mode], url)) === "copied") setCopied(true);
     } catch {
       toast({ kind: "error", text: "Could not share the link." });
     }
@@ -250,7 +251,7 @@ function Loaded({ id, seat }: { id: string; seat?: 0 | 1 }) {
     <div className="page">
       <SiteHeader />
       <main className="games room-lobby">
-        <h1>Mystery Pack Rooms</h1>
+        <h1>{gameName[mode]}</h1>
         {query.isPending ? (
           <p role="status">Loading the result…</p>
         ) : error === "ResultPending" ? (
