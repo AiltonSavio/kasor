@@ -38,7 +38,7 @@ const PUBLISHED = [
 
 const MINT = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB26";
 /** Thirteen tokens, so the list has a second page: name, symbol, logo, price, market cap, Packs in 7 days and ever, $. */
-const LISTED = (
+export const LISTED = (
   [
     ["Bonk", "BONK", "leader-bonk", 0.0000189, 1.58e9, 42, 318, 7950],
     ["dogwifhat", "WIF", "leader-wif", 0.612, 6.11e8, 37, 204, 8120],

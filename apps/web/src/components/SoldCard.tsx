@@ -2,12 +2,16 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { tokenPacksName } from "@/lib/brand";
+import { packOf, stashedReveal } from "@/lib/cardData";
 import { displayName, titleSize } from "@/lib/cardName";
 import { type SoldSale, type SoldToken, soldWords } from "@/lib/checkout/soldSale";
 import { NETWORK } from "@/lib/config";
 import { cardDataRead } from "@/lib/data/cards";
+import { usePackList } from "@/lib/data/packs";
 import { explorerTxUrl } from "@/lib/explorer";
 import { formatCents, soldUsdc } from "@/lib/money";
+import { rippedFrom } from "@/lib/packSelection";
+import { cardRarity, tierStyle } from "@/lib/rarity";
 import { HOME, mintPath } from "@/lib/routes";
 import { BackToCards } from "./BackToCards";
 import { Button } from "./Button";
@@ -47,6 +51,9 @@ export function SoldCard({
   const details = useQuery(cardDataRead(card)).data ?? undefined;
   const title = displayName(name, details?.fullName);
   const grade = details?.facts.find((f) => f.label === "Grade")?.value;
+  const packs = usePackList().packs;
+  const rip = stashedReveal(card)?.card;
+  const tier = rip && cardRarity(rip, packs && rippedFrom(packs, packOf(card)))?.tier;
   const token: SoldToken | undefined = shown ?? sale?.token;
   const network = NETWORK === "mainnet" ? "mainnet" : "devnet";
   const words = sale
@@ -61,7 +68,7 @@ export function SoldCard({
 
   return (
     <main className="card-page inspection owned-page sold-page">
-      <div className="card-page-grid">
+      <div className="card-page-grid card-lit" style={tier && tierStyle(tier)}>
         <div className="owned-side">
           <Treasury className="card-page-slab" data-card={card}>
             <BackToCards />

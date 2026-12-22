@@ -91,6 +91,11 @@
     },
     { "name": "your-pages-empty", "path": "/dev/screens/your-pages-empty", "waitFor": ".tokens-empty .btn" },
     {
+      "name": "home",
+      "path": "/dev/screens/home",
+      "waitFor": "li:nth-child(6) .tk-home-pack .pack-face"
+    },
+    {
       "name": "tokens-list",
       "path": "/dev/screens/tokens-list",
       "waitFor": ".tk-claimed-table .tk-claimed-row-link"

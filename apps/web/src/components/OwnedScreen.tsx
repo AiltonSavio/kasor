@@ -127,13 +127,9 @@ export function OwnedScreen({
 
   return (
     <main className="card-page inspection owned-page">
-      <div className="card-page-grid">
+      <div className="card-page-grid card-lit" style={tier && tierStyle(tier)}>
         <div className="owned-side">
-          <Treasury
-            className="card-page-slab"
-            data-card={reveal.card.address}
-            style={tier ? tierStyle(tier) : undefined}
-          >
+          <Treasury className="card-page-slab" data-card={reveal.card.address}>
             <BackToCards />
             <CardZoom inspect card={reveal.card.address} url={reveal.card.imageUrl} name={name}>
               <GlowSlab

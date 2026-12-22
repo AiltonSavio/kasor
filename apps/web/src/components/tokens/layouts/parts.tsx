@@ -54,11 +54,15 @@ export function choiceName(item: Pack, shown: Pack[]) {
 export function SelectedOdds({ pack, shown }: { pack: Pack; shown: Pack[] }) {
   return (
     <section className="selected-odds">
-      <h3 aria-live="polite">
-        <span className="visually-hidden">Odds and value</span> · {choiceName(pack, shown)}{" "}
-        {formatPrice(pack.price)}
-      </h3>
-      <WhatsInside pack={pack} />
+      <WhatsInside
+        pack={pack}
+        title={
+          <h3 aria-live="polite">
+            <span className="visually-hidden">Odds and value</span> · {choiceName(pack, shown)}{" "}
+            {formatPrice(pack.price)}
+          </h3>
+        }
+      />
     </section>
   );
 }

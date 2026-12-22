@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { HeldCard } from "../src/components/HeldCard";
 import type { Reveal } from "../src/lib/flow";
+import { TIERS } from "../src/lib/rarity";
 import { createRoot } from "./helpers/dataRoot";
 import { errorsShown } from "./helpers/toasts";
 
@@ -32,10 +33,16 @@ describe("a Card held by the program with nothing borrowed", () => {
   it("says what happened in the Player's words", () => {
     const screen = page();
     expect(screen.querySelector(".treasury .has-ring")).toBeTruthy();
-    expect(screen.querySelector("h1")?.textContent).toBe("Your Card is held");
+    expect(screen.querySelector("h1")?.textContent).toBe("Litwick");
+    expect(screen.querySelector(".held-state")?.textContent).toBe("Common · Your Card is held");
     expect(screen.querySelector(".subtitle")?.textContent).toBe(
-      "Nothing is borrowed yet, so you owe nothing. Borrow against it now, or take it back to your wallet.",
+      "Nothing is borrowed yet, so you owe nothing.",
     );
+  });
+
+  it("stands in its rarity's own light", () => {
+    const screen = page();
+    expect(screen.querySelector(".card-lit")?.getAttribute("style")).toContain(TIERS.common.colour);
     expect(screen.body.textContent).not.toMatch(/custody|deposited/i);
   });
 

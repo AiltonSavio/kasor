@@ -89,7 +89,7 @@ export function CardScreenSkeleton({
 }) {
   return (
     <Busy label={label} onRetry={onRetry} className="card-page">
-      <div className="card-page-grid">
+      <div className="card-page-grid card-lit">
         <div className="owned-side">
           <CardStage>
             <div className="card-zoom inspect-slab">

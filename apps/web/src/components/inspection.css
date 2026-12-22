@@ -159,9 +159,6 @@
   font: 36px / 1.1 var(--font-display);
   margin: 0;
 }
-.held-intro strong {
-  color: var(--brass-pale);
-}
 .held-intro .subtitle {
   margin: 0;
   font-size: 16px;

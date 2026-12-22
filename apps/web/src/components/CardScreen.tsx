@@ -20,7 +20,6 @@ import { ripMark } from "@/lib/ripTiming";
 import { CARDS, cardPath } from "@/lib/routes";
 import { readSalePayout } from "@/lib/salePayout";
 import { useScrollTopOnChange } from "@/lib/scrollTop";
-import { preloadTreasury } from "@/lib/stageArt";
 import { parseTicketSelection } from "@/lib/ticketAddress";
 import { Button } from "./Button";
 import { borrowWords } from "./borrowWords";
@@ -57,7 +56,6 @@ export function CardScreen({ card }: { card: string }) {
   const viewer = useViewer();
   const [press, pressUsed] = useArrivalPress(card);
   const pressedAt = press?.price;
-  preloadTreasury();
   return (
     <>
       <CardForViewer

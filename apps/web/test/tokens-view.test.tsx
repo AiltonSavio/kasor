@@ -1,8 +1,13 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TokensTable, TokenTiles } from "@/components/tokens/TokensView";
+import { logoAccentRead } from "@/lib/data/tokenPacks";
+import { CATEGORIES, type Pack } from "@/lib/packs";
+import { pouchArtUrl } from "@/lib/pouchFace";
 import { mintPath, tokensPath } from "@/lib/routes";
-import type { ClaimedToken } from "@/lib/tokenPack/claimed";
+import { pageAccent } from "@/lib/tokenAccent";
+import type { ClaimedSort, ClaimedToken } from "@/lib/tokenPack/claimed";
 
 const WIF_MINT = "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm";
 const BONK_MINT = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
@@ -47,43 +52,58 @@ const many = (count: number) =>
     symbol: `T${n}`,
     marketCapUsd: 1e9 - n,
   }));
-const tiles = (tokens: ClaimedToken[]) =>
-  renderToStaticMarkup(<TokenTiles tokens={tokens} sort="hot" onSort={() => undefined} />);
+const pack = (code: string, category: string, price: number) =>
+  ({ code, name: code, price, category: CATEGORIES.find((c) => c.id === category) }) as unknown as Pack;
+/** The home's tiles, with each logo's colour already read as none of its own. */
+const tiles = (tokens: ClaimedToken[], sort: ClaimedSort = "hot", packs?: Pack[]) => {
+  const client = new QueryClient();
+  for (const { image } of tokens) client.setQueryData(logoAccentRead(image).queryKey, pageAccent("#e6c98a"));
+  return renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <TokenTiles tokens={tokens} packs={packs} sort={sort} onSort={() => undefined} />
+    </QueryClientProvider>,
+  );
+};
 const table = (tokens: ClaimedToken[], page = 1) =>
   renderToStaticMarkup(<TokensTable tokens={tokens} sort="hot" page={page} onSort={() => undefined} />);
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const href = (path: string) => `href="${path.replace(/&/g, "&amp;")}"`;
 
 describe("the tokens under the search", () => {
-  it("are headed Tokens, each a tile opening its token's page, ranked, with its market and Kasor figures", () => {
+  it("are headed Tokens, each a tile opening its token's page, with its price, its size and its week of Packs", () => {
     const html = tiles([BONK, WIF]);
-    expect(text(html)).toContain(" Tokens ");
-    expect(text(html)).not.toContain("Claimed tokens");
+    const words = text(html);
+    expect(words).toContain(" Tokens ");
     expect(html).toContain(href(mintPath(WIF_MINT)));
     expect(html).toContain(href(mintPath(BONK_MINT)));
-    const words = text(html);
-    expect(words).toContain("#1 dogwifhat");
-    expect(words).toMatch(/#2 (B )?Bonk/);
-    for (const figure of ["$0.412", "$411M", "38", "214", "$10,700.00"]) expect(words).toContain(figure);
-    expect(words).not.toContain("Owner earned");
-    expect(words).not.toContain("Claimed");
-    expect(words).not.toContain("Dec 16");
+    expect(words.indexOf("dogwifhat")).toBeLessThan(words.indexOf("Bonk"));
+    for (const figure of ["$0.412", "$411M cap", "38 Packs in 7d"]) expect(words).toContain(figure);
+    expect(words).not.toMatch(/Owner earned|Claimed|Dec 16/);
   });
 
   it("show the first six, and lead to every token on the Tokens page in the same order", () => {
-    const html = renderToStaticMarkup(<TokenTiles tokens={many(9)} sort="volume" onSort={() => undefined} />);
-    expect(html.match(/class="tk-claimed-tile"/g)).toHaveLength(6);
+    const html = tiles(many(9), "volume");
+    expect(html.match(/tk-home-tile"/g)).toHaveLength(6);
     expect(text(html)).toContain("See all tokens");
     expect(html).toContain(href(tokensPath("volume", 1)));
   });
 
-  it("show a token with no rips as zeros, not blanks, and an unclaimed one with no owner", () => {
-    const claimed = text(tiles([BONK]));
-    expect(claimed).toMatch(/Packs 7d 0 /);
-    expect(claimed).toMatch(/Volume \$0\.00 /);
-    const unclaimed = text(tiles([TRUMP]));
-    expect(unclaimed).toMatch(/Volume \$0\.00 /);
-    expect(unclaimed).not.toContain("Unclaimed");
+  it("say nothing of Packs for a token that sold none, and one Pack in the singular", () => {
+    for (const quiet of [BONK, TRUMP]) expect(text(tiles([quiet]))).not.toMatch(/Packs? in 7d|\$0\.00/);
+    expect(text(tiles([{ ...WIF, recentPacks: 1 }]))).toContain("1 Pack in 7d");
+  });
+
+  it("show what the order is by: in the Volume order, each token's volume", () => {
+    expect(text(tiles([WIF], "volume"))).toContain("$10,700.00 in Packs");
+  });
+
+  it("stand each token's own Pack on its tile, one its community offers", () => {
+    const offers = ["onepiece_50"];
+    const packs = [pack("pokemon_25", "pokemon", 25), pack("onepiece_50", "onepiece", 50)];
+    const drawn = (token: ClaimedToken) => tiles([token], "hot", packs);
+    expect(drawn(WIF)).toContain(pouchArtUrl(25, "Pokémon"));
+    expect(drawn({ ...WIF, offers })).toContain(pouchArtUrl(50, "One Piece"));
+    expect(drawn({ ...WIF, offers })).not.toContain(pouchArtUrl(25, "Pokémon"));
   });
 
   it("offer the three orders", () => {

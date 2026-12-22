@@ -159,6 +159,11 @@ export function openCommunity(deps: Deps) {
     const recent = since(now() - RECENT_MS);
     return { packs: all.packs, recentPacks: recent.packs, volume: all.volume };
   };
+  /** The Packs a community's card is chosen from: its Pokémon Packs whenever it offers one, else all of its Packs. */
+  const standsFor = (codes: string[]) => {
+    const pokemon = codes.filter((code) => code.includes("pokemon"));
+    return pokemon.length > 0 ? pokemon : codes;
+  };
   /**
    * Every token with a live page, with its page's figures, in the order the pages were made; then every
    * other token a Pack was delivered for, with its Packs and volume and no owner.
@@ -167,9 +172,9 @@ export function openCommunity(deps: Deps) {
     const rows = (
       db
         .prepare(
-          "SELECT id, owner, mint, json_extract(live,'$.publishedAt') AS published_at FROM pages WHERE network=? AND live IS NOT NULL AND json_extract(live,'$.canonical')=1 ORDER BY rowid",
+          "SELECT id, owner, mint, json_extract(live,'$.publishedAt') AS published_at, json_extract(live,'$.draft.packs') AS packs FROM pages WHERE network=? AND live IS NOT NULL AND json_extract(live,'$.canonical')=1 ORDER BY rowid",
         )
-        .all(network) as { id: string; owner: string; mint: string; published_at: unknown }[]
+        .all(network) as { id: string; owner: string; mint: string; published_at: unknown; packs: string }[]
     ).filter((row) => !disabled(row));
     const tokens: ClaimedPage[] = rows.map((row) => {
       const at = claimedAtFrom(row.published_at);
@@ -177,6 +182,7 @@ export function openCommunity(deps: Deps) {
         mint: row.mint,
         claimed: true,
         ...(at === undefined ? {} : { claimedAt: at }),
+        offers: standsFor(JSON.parse(row.packs)),
         ...figures(checkout.pagePurchases(row.id, 0)),
       };
     });

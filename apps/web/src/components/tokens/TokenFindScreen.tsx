@@ -8,6 +8,7 @@ import { trendingCoinsRead } from "@/lib/data/coinRange";
 import { packPhotosRead } from "@/lib/data/packPages";
 import { usePackList } from "@/lib/data/packs";
 import { claimedTokensRead, useFoundTokens } from "@/lib/data/tokenPacks";
+import type { Pack } from "@/lib/packs";
 import { HOME, mintPath } from "@/lib/routes";
 import type { ClaimedSort } from "@/lib/tokenPack/claimed";
 import { FINDER_WAIT_MS, seededRandom, slabPacks, slabPhotos } from "@/lib/tokenPack/slabs";
@@ -41,10 +42,9 @@ function useLoadedImages(urls: readonly string[]): { loaded: string[]; settled: 
  * Four photos of real Cards for this visit: a Pack drawn from each of four franchises, then one Card of its first
  * page. Loaded behind the finder so decorative photos never delay the page.
  */
-function useSlabs(): string[] {
+function useSlabs(packs: Pack[] | undefined): string[] {
   const [seed] = useState(() => Math.random());
-  const list = usePackList();
-  const codes = list.packs ? slabPacks(list.packs, seededRandom(seed)) : [];
+  const codes = packs ? slabPacks(packs, seededRandom(seed)) : [];
   const reads = useQueries({ queries: codes.map((code) => packPhotosRead(code)) });
   const read = reads.every((r) => !r.isPending);
   const photos = read
@@ -74,7 +74,8 @@ export function TokenFindScreen() {
   const found = useFoundTokens(query);
   const claimed = useQuery(claimedTokensRead());
   const [order, setOrder] = useState<ClaimedSort>("hot");
-  const slabs = useSlabs();
+  const { packs } = usePackList();
+  const slabs = useSlabs(packs);
   const waited = useWaited(FINDER_WAIT_MS);
   // Decorative Card photos load behind the screen so only the trends gate `data-ready`.
   const ready = waited || !trending.isPending;
@@ -96,7 +97,7 @@ export function TokenFindScreen() {
             else router.push(next ? `${HOME}?q=${encodeURIComponent(next)}` : HOME);
           }}
         />
-        {query ? null : <TokenTiles tokens={claimed.data} sort={order} onSort={setOrder} />}
+        {query ? null : <TokenTiles tokens={claimed.data} packs={packs} sort={order} onSort={setOrder} />}
       </div>
     </TokenFrame>
   );

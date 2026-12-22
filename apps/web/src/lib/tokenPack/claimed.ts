@@ -20,6 +20,8 @@ export type ClaimedToken = {
   claimed: boolean;
   /** When the page went live; absent for a page published before Kasor kept the time. */
   claimedAt?: number;
+  /** Codes of the Packs its page offers that may stand for it: its Pokémon Packs, else all of them. Absent without a page. */
+  offers?: string[];
   /** Delivered Packs opened for the token (from its page, once claimed), ever and in the last seven days. */
   packs: number;
   recentPacks: number;
@@ -30,7 +32,7 @@ export type ClaimedToken = {
 /** A token as the server that keeps the pages lists it, before CoinGecko names and prices it. */
 export type ClaimedPage = Pick<
   ClaimedToken,
-  "mint" | "claimed" | "claimedAt" | "packs" | "recentPacks" | "volume"
+  "mint" | "claimed" | "claimedAt" | "offers" | "packs" | "recentPacks" | "volume"
 >;
 
 export type ClaimedList = { tokens: ClaimedToken[]; attribution: typeof ATTRIBUTION };

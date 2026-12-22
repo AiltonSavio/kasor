@@ -51,6 +51,7 @@ import { InspectionFixture } from "../../InspectionFixture";
 import { YoursLoad } from "../../YoursLoad";
 import { CARD_CHECKOUT_FIXTURES, CardCheckoutFixture } from "./card-checkout-fixtures";
 import { fixtureCardAddress, screenFixtureAnswer } from "./fixtureReads";
+import { HomeFixture } from "./home-fixtures";
 import { isMyTokensFixture, MyTokensFixture } from "./my-tokens-fixtures";
 import { isRibbonFixture, RibbonFixture } from "./ribbon-fixtures";
 import { isShelfFixture, ShelfFixture } from "./shelf-fixtures";
@@ -181,6 +182,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (name.startsWith("held") && hidden.includes("borrow")) notFound();
   const lending = !hidden.includes("borrow");
   if (isRibbonFixture(name)) return <RibbonFixture name={name} />;
+  if (name === "home") return <HomeFixture packs={HOME_PACKS} />;
   if (isMyTokensFixture(name)) return <MyTokensFixture name={name} />;
   if (
     [

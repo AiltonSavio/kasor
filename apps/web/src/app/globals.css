@@ -4007,62 +4007,6 @@ body:has(.pinned-bar) {
   margin-right: 4px;
 }
 
-.odds-tiles {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.odds-tile {
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 4px;
-  padding: 14px 8px;
-  border: 1px solid color-mix(in srgb, var(--tier, var(--tile-line)) 26%, var(--tile-line));
-  border-radius: 18px;
-  background: var(--tile);
-  text-align: center;
-}
-
-.odds-name {
-  font-weight: 700;
-  font-size: 16px;
-  color: var(--tier, inherit);
-}
-
-.odds-value {
-  font-weight: 800;
-  font-size: 18px;
-  line-height: 1.2;
-  text-wrap: balance;
-}
-
-.odds-share {
-  color: var(--muted);
-  font-size: 15px;
-}
-
-@media (max-width: 380px) {
-  .odds-value {
-    font-size: 16px;
-  }
-}
-
-@media (min-width: 900px) {
-  .odds-tiles {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 14px;
-  }
-
-  .odds-value {
-    font-size: 22px;
-  }
-}
-
 .dialog:has(.account, .sale-confirm, .tp-unknown) .dialog-title {
   font: 500 28px / 1.15 var(--font-display);
 }
@@ -4282,8 +4226,7 @@ body:has(.pinned-bar) {
   pointer-events: none;
 }
 
-.split-reveal::before,
-.treasury::before {
+.split-reveal::before {
   /* The tier's tint is multiplied into the picture and into nothing else: until the picture is in, the stage is the page's own dark. */
   background:
     linear-gradient(var(--tier, #e1e3e6) 0 0),
@@ -9424,8 +9367,6 @@ body:has(.tk-home[data-ready="true"]) {
 .tk-slab {
   position: absolute;
   width: clamp(170px, 17vw, 250px);
-  border-radius: 12px;
-  filter: drop-shadow(0 24px 30px #000c);
 }
 
 .tk-slab:nth-child(1) {
@@ -9674,59 +9615,6 @@ a.tk-found-row:focus-visible,
   white-space: nowrap;
 }
 
-.tk-claimed-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
-  gap: 16px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.tk-claimed-tile {
-  display: grid;
-  gap: 14px;
-  padding: 16px 18px 18px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--ground) 82%, transparent);
-  color: var(--ink);
-  text-decoration: none;
-  transition: border-color 0.15s ease-out;
-}
-
-.tk-claimed-tile:hover {
-  border-color: color-mix(in srgb, var(--brass-pale) 55%, var(--line));
-}
-
-.tk-claimed-tile dl {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 10px 14px;
-  margin: 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--hairline);
-}
-
-.tk-claimed-label {
-  color: var(--muted);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.tk-claimed-value {
-  margin: 4px 0 0;
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.tk-claimed [data-label="Packs 7d"] .tk-claimed-value {
-  color: var(--brass-pale);
-  font-weight: 700;
-}
-
 .tk-claimed-names {
   display: flex;
   align-items: center;
@@ -9832,7 +9720,7 @@ a.tk-found-row:focus-visible,
   text-align: center;
 }
 
-:is(.tk-claimed-tile, .tk-claimed-all, .tk-claimed-step):focus-visible {
+:is(.tk-claimed-all, .tk-claimed-step):focus-visible {
   outline: 3px solid var(--amber);
   outline-offset: 2px;
 }
@@ -9840,20 +9728,6 @@ a.tk-found-row:focus-visible,
 @media (max-width: 760px) {
   .tk-claimed-head {
     display: grid;
-  }
-
-  .tk-claimed-tile {
-    padding: 14px;
-  }
-
-  .tk-claimed-tile dl {
-    display: grid;
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
-    gap: 10px 12px;
-  }
-
-  .tk-claimed-value {
-    font-size: 13px;
   }
 
   .tk-claimed-rank {
@@ -9875,9 +9749,12 @@ a.tk-found-row:focus-visible,
   inset: calc(-1 * var(--tp-row-gap)) 0;
 }
 
-.tk-find + .tk-credit,
 .tk-checked + .tk-credit {
   margin-top: 18px;
+}
+
+.tk-manage + .tk-credit {
+  margin-top: 10px;
 }
 
 @media (max-width: 800px) {

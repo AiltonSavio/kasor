@@ -36,16 +36,19 @@ describe("stage art", () => {
     expect(missing).toEqual([]);
   });
 
-  it("the treasury paints its tier only into its picture, over the page's dark", () => {
-    const rule = globals.match(/\.treasury::before \{[^}]*background:[^}]*\}/)?.[0] ?? "";
+  it("a Pack Split's result paints its tier only into its picture, over the page's dark", () => {
+    const rule = globals.match(/\.split-reveal::before \{[^}]*background:[^}]*\}/)?.[0] ?? "";
     expect(rule).toContain(`url("${TREASURY_ART}")`);
     expect(rule).toMatch(/linear-gradient\(var\(--tier[^;]*url\([^;]*var\(--ground\);/s);
     expect(rule).toContain("background-blend-mode: multiply, normal;");
   });
 
-  it("a Card's stage asks for the treasury's picture with the page", () => {
+  it("a Card's stage is lit by its rarity alone, and asks for no picture", () => {
     renderToString(<Treasury className="card-page-slab" />);
-    expect(asked()).toEqual([{ href: TREASURY_ART, media: undefined }]);
+    expect(asked()).toEqual([]);
+    const light = sheets.find((s) => s.file.endsWith("card-light.css"))?.css ?? "";
+    expect(light).toContain("--light: var(--tier,");
+    expect(light).not.toContain("url(");
   });
 
   it("a vault stage asks for the pictures it draws, each in the size its window gets", () => {

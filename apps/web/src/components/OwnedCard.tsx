@@ -453,6 +453,7 @@ export function OwnedCard({
     return (
       <HeldCard
         reveal={reveal}
+        pack={pack}
         busy={busy}
         refusal={error}
         reason={
