@@ -18,7 +18,7 @@ it("shows the Entry, both prices, each Pack's own odds and what happens when it 
     "50% chance of either Pack",
     "Invite a friend for 37.50",
     "Find a Player for 37.50",
-    "If nobody joins in 30 min, your Entry comes back.",
+    "If nobody joins in 30 min, you are refunded.",
     "50%: the $25 Pack",
     "50%: the $50 Pack",
     "/packs/eionepiece_25",

@@ -395,7 +395,7 @@ export function RoomPanel({
                     ? play?.entries[0] === "paid"
                       ? `${shortAddress(host.player)} paid and is waiting for you${left > 0 ? `, ${Math.ceil(left / 60_000)} min left` : ""}.`
                       : `${shortAddress(host.player)}’s payment is still arriving.`
-                    : "If nobody joins in 30 min, your Entry comes back."}
+                    : "If nobody joins in 30 min, you are refunded."}
               </p>
             )}
             <ToastOf words={refreshFailed && "Could not refresh the seats. Trying again…"} />
