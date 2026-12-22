@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useReducer } from "react";
 import { useWallet } from "@/components/WalletContext";
 import { NETWORK } from "../config";
-import { gamesFor, type ModePolicy, modePolicy, splitQuery } from "../games/availability";
+import { gamesFor, type ModePolicy, modePolicy } from "../games/availability";
 import { roomPath } from "../routes";
 import { SHOWN_FOR } from "./client";
 import { publicPageRead } from "./community";
@@ -49,10 +49,12 @@ export function useGames(
   const listed = catalog.packs?.some((p) => p.code === selected);
   const pulls = useInfiniteQuery({ ...packPagesRead(selected, "pulls"), enabled: !!listed });
   const prices = useQuery({
-    ...splitPricesRead(listed && splitQuery(NETWORK, page, selected) ? selected : undefined),
+    ...splitPricesRead(listed ? selected : undefined),
     refetchInterval: SHOWN_FOR.splitPrices,
   });
   const pricesExpired = useExpired(prices.dataUpdatedAt, SHOWN_FOR.splitPrices, ages);
+  // A server that opens no Split still quotes its prices, so the card shows what a seat would cost.
+  const splits = prices.data?.open === false ? ({ split: "paused" } as const) : {};
   return {
     design,
     catalog,
@@ -64,24 +66,26 @@ export function useGames(
       page,
       catalog: catalog.packs ?? [],
       stale: stale || catalog.stale || catalogExpired,
-      questions: prices.isError ? "failed" : pricesExpired ? undefined : prices.data,
-      policy:
-        policy ??
-        (rooms.data?.open && !rooms.isError
-          ? {
-              ...modePolicy,
-              room: { state: "available", href: roomPath(mint, selected) },
-              ...(rooms.data.battles || returning
-                ? {
-                    battle: {
-                      state: "available",
-                      href: roomPath(mint, selected, undefined, "battle"),
-                      returning,
-                    },
-                  }
-                : {}),
-            }
-          : modePolicy),
+      questions: prices.isError ? "failed" : pricesExpired ? undefined : prices.data?.questions,
+      policy: {
+        ...(policy ??
+          (rooms.data?.open && !rooms.isError
+            ? {
+                ...modePolicy,
+                room: { state: "available", href: roomPath(mint, selected) },
+                ...(rooms.data.battles || returning
+                  ? {
+                      battle: {
+                        state: "available",
+                        href: roomPath(mint, selected, undefined, "battle"),
+                        returning,
+                      },
+                    }
+                  : {}),
+              }
+            : modePolicy)),
+        ...splits,
+      },
     }),
   };
 }

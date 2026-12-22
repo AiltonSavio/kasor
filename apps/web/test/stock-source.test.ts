@@ -53,6 +53,7 @@ describe("the Node server that reads stock serves its keeper's readings", () => 
   });
 
   it("refreshes stock independently on a devnet origin with no Split signer", async () => {
+    vi.doMock("@/server/packs", () => ({ openPacks: async () => [] }));
     const { openSplitDeps, startSplitRunner } = await import("@/server/packSplit/runtime");
     const dir = mkdtempSync(join(tmpdir(), "stock-origin-"));
     try {
@@ -62,6 +63,8 @@ describe("the Node server that reads stock serves its keeper's readings", () => 
       await startSplitRunner(env);
       expect(openSplitDeps(env)).toBeUndefined();
       expect((await stockSource()).stock("pokemon_25")).toEqual(newer);
+      const { splitPrices } = await import("@/server/packSplit/runtime");
+      expect(await splitPrices("no-such-pack")).toEqual({ questions: [], stock: undefined, open: false });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

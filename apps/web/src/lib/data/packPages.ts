@@ -1,7 +1,7 @@
 "use client";
 
 import { infiniteQueryOptions, queryOptions, useQuery } from "@tanstack/react-query";
-import { getSplitPrices } from "../packSplit/reads";
+import { getSplitQuote, type SplitQuote } from "../packSplit/reads";
 import type { QuestionPrices } from "../packSplit/types";
 import { SHOWN_FOR } from "./client";
 
@@ -51,7 +51,7 @@ export const packPhotosRead = (code: string) =>
 export const splitPricesRead = (code: string | undefined) =>
   queryOptions({
     queryKey: ["split-prices", code],
-    queryFn: (): Promise<QuestionPrices[]> => getSplitPrices(code ?? ""),
+    queryFn: (): Promise<SplitQuote> => getSplitQuote(code ?? ""),
     enabled: code !== undefined,
     staleTime: SHOWN_FOR.splitPrices,
   });
@@ -59,5 +59,6 @@ export const splitPricesRead = (code: string | undefined) =>
 /** Undefined while read; a pack whose prices could not be read offers none, and is asked again when next shown. */
 export function useSplitQuestions(code: string | undefined): QuestionPrices[] | undefined {
   const read = useQuery(splitPricesRead(code));
-  return read.data ?? (read.isError ? [] : undefined);
+  if (read.data) return read.data.open ? read.data.questions : [];
+  return read.isError ? [] : undefined;
 }

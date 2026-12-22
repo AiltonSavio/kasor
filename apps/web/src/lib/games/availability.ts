@@ -47,9 +47,13 @@ export function roomPair(catalog: readonly Pack[], selectedCode: string): Pair |
   if (below) return { low: below, high: selected };
 }
 
-/** A Battle's Pack: $25, and bought back in full, so the Vault's signed price is the insured value to the cent. */
+/** The dearest Pack a Battle takes, in dollars: the pool sets both Packs' prices aside until the Cards are handed over. */
+const BATTLE_TOP_PRICE = 250;
+/** A Battle's Pack is bought back in full, so the Vault's signed price is the insured value to the cent. */
 export function battlePack(catalog: readonly Pack[], code: string): Pack | undefined {
-  return catalog.find((pack) => pack.code === code && pack.price === 25 && pack.buybackPct === 100);
+  return catalog.find(
+    (pack) => pack.code === code && pack.price <= BATTLE_TOP_PRICE && pack.buybackPct === 100,
+  );
 }
 
 type Game = {
@@ -58,7 +62,7 @@ type Game = {
   name: string;
   seats: string;
   rules: string;
-  downside: string;
+  downside?: string;
   state: State;
   label: string;
   entryFrom?: boolean;
@@ -109,12 +113,13 @@ type Selection = {
   policy: ModePolicy;
 };
 
-/** The Games for one Pack, with only current offers allowed to quote a seat. */
+/** The Games for one Pack, each with its entry while the prices are current, also where the Game is not offered. */
 export function gamesFor({ network, page, selected, catalog, stale, questions, policy }: Selection): Game[] {
   if (network !== "devnet") return [];
   const pack = catalog.find((p) => p.code === selected);
   const query = splitQuery(network, page, selected);
-  const cheapest = query && questions && questions !== "failed" ? cheapestAnswer(questions) : undefined;
+  const cheapest = questions && questions !== "failed" ? cheapestAnswer(questions) : undefined;
+  const price = pack && parseUsdc(String(pack.price));
   const split =
     query && cheapest !== undefined && policy.split === "available"
       ? ({
@@ -164,22 +169,19 @@ export function gamesFor({ network, page, selected, catalog, stale, questions, p
         pack && pack.price > ROOM_TOP_PRICE
           ? `Mystery Pack Rooms use Packs up to ${formatPrice(ROOM_TOP_PRICE)}.`
           : "This Game needs a second Pack price in this collection.";
-      return { ...room, rules: reason, downside: "", ...offer("unsupported", undefined, reason) };
+      return { ...room, rules: reason, ...offer("unsupported", undefined, reason) };
     }
-    const low = parseUsdc(String(pair.low.price));
-    const total = low + parseUsdc(String(pair.high.price));
+    const total = parseUsdc(String(pair.low.price)) + parseUsdc(String(pair.high.price));
     if (total % 2n !== 0n) {
       const reason = "This pair cannot be split evenly.";
-      return { ...room, pair, rules: reason, downside: "", ...offer("unsupported", undefined, reason) };
+      return { ...room, pair, rules: reason, ...offer("unsupported", undefined, reason) };
     }
     const entry = total / 2n;
-    const lowPrice = formatPrice(pair.low.price);
     const mode = policy.room;
     return {
       ...room,
       pair,
-      rules: `Two Players, a ${lowPrice} and a ${formatPrice(pair.high.price)} Pack. A fair random pick gives each a 50% chance of either.`,
-      downside: `The ${lowPrice} Pack costs ${formatShareDollars(entry - low)} less than your entry.`,
+      rules: `Two Players, a ${formatPrice(pair.low.price)} and a ${formatPrice(pair.high.price)} Pack. A fair random pick gives each a 50% chance of either.`,
       ...offer(
         mode.state === "available" ? { ...mode, action: "Start a room" } : mode.state,
         entry,
@@ -207,7 +209,7 @@ export function gamesFor({ network, page, selected, catalog, stale, questions, p
       return {
         ...offer(
           "unsupported",
-          undefined,
+          cheapest,
           page?.draft.actions?.split
             ? "This page does not offer Pack Split for this Pack."
             : "This page has not turned on Pack Split.",
@@ -215,7 +217,12 @@ export function gamesFor({ network, page, selected, catalog, stale, questions, p
         label: page?.draft.actions?.split ? labels.unsupported : "Off on this page",
       };
     if (split) return offer(split, cheapest);
-    if (policy.split !== "available") return offer(policy.split, cheapest);
+    if (policy.split !== "available")
+      return offer(
+        policy.split,
+        cheapest,
+        policy.split === "paused" ? "Pack Split is not open yet." : undefined,
+      );
     return {
       ...offer("unsupported", undefined, "No Answers are offered for this Pack."),
       label: "No Answers offered",
@@ -228,7 +235,6 @@ export function gamesFor({ network, page, selected, catalog, stale, questions, p
       name: "Pack Split",
       seats: "2 to 6 seats",
       rules: "Buy one Answer about one Card. The true Answer gets the Card.",
-      downside: "Only the Player with the true Answer gets the Card.",
       entryFrom: true,
       ...splitOffer(),
     },
@@ -247,21 +253,25 @@ export function gamesFor({ network, page, selected, catalog, stale, questions, p
                   action: policy.battle.returning ? "Open your Battle" : "Start a Battle",
                 }
               : policy.battle.state,
-            25_000_000n,
+            price,
             policy.battle.state === "paused" ? "Pack Battles are not open yet." : undefined,
           )
-        : offer("unsupported", undefined, "Pack Battles use a $25 Pack with a 100% buyback.")),
+        : offer(
+            "unsupported",
+            price,
+            `Pack Battles use Packs up to ${formatPrice(BATTLE_TOP_PRICE)} with a 100% buyback.`,
+          )),
     },
   ];
 }
-export const testAmount = (entry: bigint) => `${formatShareDollars(entry).slice(1)} test USDC`;
+export const usdcAmount = (entry: bigint) => `${formatShareDollars(entry).slice(1)} USDC`;
 /** An Entry as its Player reads it: whole amounts without cents. */
-export const entryAmount = (entry: string) => testAmount(BigInt(entry)).replace(".00 ", " ");
+export const entryAmount = (entry: string) => usdcAmount(BigInt(entry)).replace(".00 ", " ");
 
 export function gamesLine(games: readonly Game[]) {
   let least: bigint | undefined;
   for (const game of games)
     if (game.state === "available" && game.entry !== undefined && (least === undefined || game.entry < least))
       least = game.entry;
-  return least === undefined ? "Multiplayer games" : `Multiplayer games from ${testAmount(least)}`;
+  return least === undefined ? "Multiplayer games" : `Multiplayer games from ${usdcAmount(least)}`;
 }

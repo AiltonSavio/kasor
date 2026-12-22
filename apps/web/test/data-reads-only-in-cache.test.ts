@@ -7,7 +7,7 @@ const READS: Record<string, { pattern: RegExp; use: string }> = {
   "pack list": { pattern: /\breadPacks\(|fetch\(\s*["'`]\/api\/packs["'`?]/, use: "usePackList" },
   "a pack's Cards and pulls": { pattern: /["'`]\/api\/packs\/\$\{/, use: "packPagesRead" },
   "filling splits": { pattern: /\bgetFillingSplits\(/, use: "useFillingSplits" },
-  "split prices": { pattern: /\bgetSplitPrices\(|\/api\/split\/prices/, use: "useSplitQuestions" },
+  "split prices": { pattern: /\bgetSplit(?:Prices|Quote)\(|\/api\/split\/prices/, use: "useSplitQuestions" },
   "the wallet's Cards": { pattern: /\bloadYours\(/, use: "yoursRead" },
   "a wallet's Loans": { pattern: /\bfetchPlayerLoans\(/, use: "loansRead" },
   "a wallet's held Cards": { pattern: /\bfetchOwnedCards\(/, use: "ownedCardsRead" },

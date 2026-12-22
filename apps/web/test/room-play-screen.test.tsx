@@ -14,7 +14,7 @@ function screen(state: string, wallet?: string) {
 it("shows the Entry, both prices, each Pack's own odds and what happens when it fails, before anyone pays", () => {
   const html = screen("choosing");
   for (const text of [
-    "Entry 37.50 test USDC",
+    "Entry 37.50 USDC",
     "50% chance of either Pack",
     "Invite a friend for 37.50",
     "Find a Player for 37.50",
@@ -44,7 +44,7 @@ it("lets the first Player share the room and take the Entry back while nobody jo
   const html = screen("waiting-private");
   for (const text of ["Waiting for your friend", "Share invite", "Take my Entry back"])
     expect(html).toContain(text);
-  expect(html).toContain("If nobody joins in 24 min, your 37.50 test USDC comes back.");
+  expect(html).toContain("If nobody joins in 24 min, your 37.50 USDC comes back.");
   expect(screen("waiting-public")).toContain("Finding a Player");
   expect(screen("waiting-public")).not.toContain("Share invite");
   expect(screen("pay-sent")).toContain("Payment sent");
@@ -98,7 +98,7 @@ it.each([
   ["play-assigning", "Choosing who gets which Pack"],
   ["play-opening", "You got the $50 Pack"],
   ["play-paid-back", "You got $50 back"],
-  ["play-refunded", "Your 37.50 test USDC is back in your wallet"],
+  ["play-refunded", "Your 37.50 USDC is back in your wallet"],
 ])("%s says %s", (state, words) => {
   const html = screen(state);
   expect(html).toContain(words);
@@ -112,7 +112,7 @@ it("tells a Player who never paid that nothing was charged, not that money came 
 });
 it("shows an Entry on its way back, with nothing left to press", () => {
   const html = screen("pay-leaving");
-  expect(html).toContain("Your 37.50 test USDC is on its way back.");
+  expect(html).toContain("Your 37.50 USDC is on its way back.");
   expect(html).not.toContain("Take my Entry back");
 });
 it("does not promise a Card its Player gave up", () => {
