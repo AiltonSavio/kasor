@@ -15,7 +15,7 @@
       "why": "The Connect wallet dialog is open as a bottom sheet: the page's footer is behind its backdrop, inert, as a modal leaves it."
     }
   ],
-  "clockRuns": "^split-(filling|refunded|buying)|^games-(cheaper|room|stale|failed|empty|changed|waiting|full|expired)",
+  "clockRuns": "^split-(filling|refunded|buying)|^games-(cheaper|room|stale|failed|empty|changed|waiting|full|expired|battle$)",
   "clock": "2026-11-27T12:00:00Z",
   "screens": [
     {
@@ -740,6 +740,11 @@
     {
       "name": "games-room",
       "path": "/dev/games/room?pack=eionepiece_25",
+      "waitFor": ".games-list article[aria-label=\"Pack Split\"]:not([data-state=\"waiting\"])"
+    },
+    {
+      "name": "games-battle",
+      "path": "/dev/games/battle?pack=eionepiece_25",
       "waitFor": ".games-list article[aria-label=\"Pack Split\"]:not([data-state=\"waiting\"])"
     },
     {
