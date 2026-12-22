@@ -37,7 +37,7 @@ Ana and Ben each open a $50 Pack with an 85% buyback. Ana's Card is insured at $
 
 - **Rounding never turns a winner round, but it can make a tie.** At 85%, Cards insured at $23.50 and $23.51 are both signed at 19.98, so each Player keeps their own. At $23.51 and $23.52 the prices are 19.98 and 19.99, and the second wins.
 - **A rate that changes between the two Packs is not seen by the program.** The Vault's terms hash covers the machine, the pool version and the odds, not the buyback rate, and the Vault does not say when it fixes the rate. Kasor asks for both Packs together before anyone pays, so the gap is seconds. If the two prices are signed at different rates, the higher price still wins, and it is the one on the screen.
-- **The Leaderboard adds insured values, not prices.** Kasor's server takes the value the Vault stated when the Pack opened, and only if that value at the room's kept rate gives the signed price. One that does not is asked for again for an hour, then alerted (`room-value-unverified`) and never added.
+- **The Leaderboard adds insured values, not prices.** Kasor's server takes the value the Vault stated when the Pack opened, and only if that value at the room's kept rate gives the signed price. One that does not is never added: the Battle stays pending there, and the server alerts `room-value-unverified` after an hour. Its Players wait for none of this.
 
 ## Account and instructions
 

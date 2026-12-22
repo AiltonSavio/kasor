@@ -21,7 +21,7 @@ import { GuideOverview } from "@/components/GuideOverview";
 import { ShownOffers } from "@/components/PageOffers";
 import { SiteFooter } from "@/components/SiteFooter";
 import { navItems } from "@/lib/navigation";
-import { tokenPageAvailability } from "@/server/tokenPack/pageActions";
+import { supportsTokenSplit } from "@/lib/tokenPack/community";
 
 it("mainnet navigation, footer and overview offer Packs even with all creator switches on", () => {
   const html = renderToStaticMarkup(
@@ -39,7 +39,7 @@ it("mainnet navigation, footer and overview offer Packs even with all creator sw
     "Your communities",
   ]);
   expect(html.match(/borrow|rip again|split|prediction|perps|\btrade\b|developers|checkout/gi)).toBeNull();
-  expect(tokenPageAvailability("mainnet", true)).toEqual({ split: false, lending: false });
+  expect(supportsTokenSplit("mainnet")).toBe(false);
 });
 
 const params = Promise.resolve({ card: "A", loan: "B", code: "pack", address: "C", path: [] });

@@ -435,18 +435,6 @@ it("a standalone Pack bookmark cannot request a new Split transaction", async ()
   expect(await response.json()).toMatchObject({ ok: false, reason: "token-required" });
 });
 
-it("checks all eight saved choices with lending off and on, independently of the request", async () => {
-  const { pageActions } = await import("../src/server/tokenPack/pageActions");
-  for (const lending of [false, true])
-    for (const borrow of [false, true])
-      for (const ripAgain of [false, true])
-        expect(pageActions({ split: true, borrow, ripAgain }, { lending })).toEqual({
-          borrow: lending && borrow,
-          ripAgain: lending && borrow && ripAgain,
-        });
-  expect(pageActions(undefined, { lending: true })).toEqual({ borrow: false, ripAgain: false });
-});
-
 it("quotes and signs for any token page, claimed or not, while its design is current and the wallet funded", async ({
   onTestFinished,
 }) => {

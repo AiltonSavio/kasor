@@ -376,3 +376,19 @@ it("keeps the signed winner when the rate changed between the two Packs, and sco
   expect(w.alerts).toContain("room-value-unverified");
   expect(w.records.unsettled()).toEqual([]);
 });
+
+it("waits for the insured value of a decided Battle whose other Card was paid back, and lets both Players go", async () => {
+  const w = await world();
+  w.records.keepShares(id, [8_500, 8_500]);
+  Object.assign(w.w.pulls[0], { cents: 3000, price: 27_000_000n });
+  Object.assign(w.w.pulls[1], { cents: 2200, price: 18_700_000n, to: "elsewhere" });
+  await w.ticks(5);
+  w.w.state.clock = w.w.current().slots[0].limit + 1n;
+  await w.ticks(4);
+  expect(w.evidence().pulls).toMatchObject([
+    { state: "verified", insuredCents: null },
+    { state: "compensated", insuredCents: 2200 },
+  ]);
+  expect(w.board.delta(id, "battle")).toMatchObject({ state: "pending", reason: "value" });
+  expect(finishOf(w.evidence())?.state).toBe("recovered");
+});

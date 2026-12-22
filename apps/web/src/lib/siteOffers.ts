@@ -2,7 +2,7 @@ import type { Network } from "./config";
 
 /**
  * Whether Kasor offers new Loans: off while the site is token-first, so no page offers Borrow, Rip again or a trade.
- * The server's token-page gate (`tokenPageAvailability`) and the Terms read this one switch. An open Loan from before
+ * The Terms read this switch; a token page's public answer has its owner's switches off (`actionsOff`). An open Loan from before
  * stays reachable whatever it says.
  */
 export const LENDING_OFFERED = false;
