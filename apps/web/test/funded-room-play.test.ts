@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { findSlotAddress } from "@kasor/sdk";
 import type { Address } from "@solana/kit";
 import { afterEach, expect, it } from "vitest";
 import { finishOf, type GameEvidence } from "@/lib/games/board";
@@ -43,6 +44,8 @@ async function world() {
   const alerts: string[] = [];
   /** Each delivered Card's Slot and the Seat it went to. */
   const handed: [number, number, Address][] = [];
+  /** The same for a Card its Player no longer holds. */
+  const away: typeof handed = [];
   const resent: string[] = [];
   const signed = [undefined, undefined] as (number | undefined)[];
   const vaultState = { waiting: 0, cents: [2500, 6000] as (number | undefined)[], asked: [0, 0] };
@@ -96,8 +99,9 @@ async function world() {
       resent.push(wire);
     },
     record: (g) => board.record(g),
-    handedOver: async ({ slot, seat, card }) => {
-      handed.push([slot, seat, card]);
+    recorded: async () => false,
+    handedOver: async ({ slot, seat, card, holds }) => {
+      (holds ? handed : away).push([slot, seat, card]);
     },
     release: (room) => released.push(room),
     vacate: (_, player) => {
@@ -134,6 +138,7 @@ async function world() {
     guests,
     alerts,
     handed,
+    away,
     resent,
     signed,
     vaultState,
@@ -614,7 +619,7 @@ it("opens a checkout for each delivered Card's Player, once, and again after a r
   await w.pastSales();
   expect([...w.handed].sort()).toEqual(both);
 });
-it("opens none for a Card its Player had sent to another wallet", async () => {
+it("says so when a Card's Player had it sent to another wallet", async () => {
   const w = await world();
   await w.enter();
   await w.ticks(2);
@@ -627,6 +632,40 @@ it("opens none for a Card its Player had sent to another wallet", async () => {
   w.restart();
   await w.pastSales();
   expect(w.handed.map(([slot]) => slot)).toEqual([1]);
+  expect(w.away).toEqual([[0, 1, card]]);
+});
+it("asks again while an old reading still shows a delivered Card in the room", async () => {
+  const w = await world();
+  await w.enter();
+  await w.ticks(2);
+  w.w.assign(1);
+  await w.ticks(5);
+  w.handed.length = 0;
+  const [card] = holders(w)[0];
+  const at = w.w.locations.get(card);
+  if (!at) throw new Error("No Card");
+  w.w.locations.set(card, { ...at, owner: await findSlotAddress(w.game.room, 0) });
+  w.restart();
+  expect(await w.pastSales()).toBe(false);
+  expect(w.handed.map(([slot]) => slot)).toEqual([1]);
+  expect(w.away).toEqual([]);
+  w.w.locations.set(card, at);
+  expect(await w.pastSales()).toBe(true);
+  expect(w.handed.map(([slot]) => slot)).toEqual([1, 0]);
+});
+it("reads no room again at a start when its Cards' checkouts are all on record", async () => {
+  const w = await world();
+  await w.enter();
+  await w.ticks(2);
+  w.w.assign(1);
+  await w.ticks(5);
+  w.deps.recorded = async () => true;
+  w.deps.machine = async () => {
+    throw new Error("read again");
+  };
+  w.restart();
+  expect(await w.pastSales()).toBe(true);
+  expect(w.alerts).toEqual([]);
 });
 it("keeps a finished room until its Cards' checkouts are open", async () => {
   const w = await world();

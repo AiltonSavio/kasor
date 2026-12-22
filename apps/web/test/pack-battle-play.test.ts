@@ -37,6 +37,8 @@ async function world() {
   const alerts: string[] = [];
   /** Each delivered Card's Slot and the Seat it went to. */
   const handed: [number, number, Address][] = [];
+  /** The same for a Card its Player no longer holds. */
+  const away: typeof handed = [];
   const asked: string[] = [];
   const deps: PlayDeps = {
     now,
@@ -59,8 +61,9 @@ async function world() {
     outcome: async () => "unknown",
     send: async () => {},
     record: (g) => board.record(g),
-    handedOver: async ({ slot, seat, card }) => {
-      handed.push([slot, seat, card]);
+    recorded: async () => false,
+    handedOver: async ({ slot, seat, card, holds }) => {
+      (holds ? handed : away).push([slot, seat, card]);
     },
     release: () => {},
     vacate: () => {},

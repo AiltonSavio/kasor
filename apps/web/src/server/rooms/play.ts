@@ -30,10 +30,12 @@ export type PlayDeps = {
   /** When a transaction became final, in Unix milliseconds. */
   landed(signature: string): Promise<number | "failed" | undefined>;
   /** When an account last changed, for a transaction this server has no receipt of. */
-  moved(room: Address, index: SlotIndex): Promise<number | undefined>;
+  moved(game: Game, index: SlotIndex): Promise<number | undefined>;
   outcome(signature: string, lastValid: number): Promise<"landed" | "dead" | "unknown">;
   send(wire: string): Promise<void>;
   record(game: GameEvidence): void;
+  /** Whether the Card this Slot delivered has its checkout. */
+  recorded(room: string, slot: SlotIndex): Promise<boolean>;
   /** Opens the checkout a delivered Card is sold through, once. */
   handedOver(card: HandedOver): Promise<void>;
   /** Frees the Seats of a room that ended with no game. */
@@ -250,7 +252,7 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean; battles?: 
     const own = records.receipts(game.room).filter((r) => names.includes(r.what));
     const times = own.map((r) => r.landed).filter((at) => at !== undefined);
     if (times.length) return Math.max(...times);
-    return own.length ? undefined : deps.moved(game.room, index);
+    return own.length ? undefined : deps.moved(game, index);
   }
   /** Opens each delivered Card's checkout, once. False while one is still to be opened. */
   async function sales(game: Game, { room, allocation }: Snapshot) {
@@ -272,10 +274,12 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean; battles?: 
       }
       const seat = winner === undefined ? packOfSeat(allocation?.bit ?? 0, slot) : battleOwner(winner, slot);
       try {
-        // A Player may have had a held Card sent to another wallet, or sold it already: only a holder can sell it.
         const [at, held] = await Promise.all([settledAt(game, slot, seat), chain.location(card)]);
-        if (at === undefined || !held) continue;
-        if (held.owner === game.seats[seat].player) await deps.handedOver({ game, slot, seat, card, at });
+        // An index that trails the chain still shows the Card in the room.
+        if (at === undefined || !held || held.owner === (await findSlotAddress(game.room, slot))) continue;
+        // A Player may have had a held Card sent to another wallet, or sold it already: only a holder can sell it.
+        const holds = held.owner === game.seats[seat].player;
+        await deps.handedOver({ game, slot, seat, card, holds, at });
         opened.add(key);
       } catch (error) {
         alert("room-card-checkout", { room: game.id, slot, reason: String(error) });
@@ -285,15 +289,19 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean; battles?: 
       (slot) => room.slots[slot].state !== "Delivered" || opened.has(`${game.id}:${slot}`),
     );
   }
-  /** Opens the checkouts of Cards delivered before this server could. */
+  /** Opens the checkouts of Cards delivered before this server could. False while one is still to be opened. */
   async function pastSales() {
+    let all = true;
     for (const game of records.finished()) {
       try {
-        await sales(game, await read(game));
+        const done = await Promise.all(indices.map((slot) => deps.recorded(game.id, slot)));
+        if (!done.every(Boolean) && !(await sales(game, await read(game)))) all = false;
       } catch (error) {
+        all = false;
         alert("room-card-checkout", { room: game.id, reason: String(error) });
       }
     }
+    return all;
   }
   /** A Battle's two pulls, each for the Seat that opened it, with the values the program holds. */
   async function battlePulls(game: Game, room: NonNullable<Snapshot["room"]>) {

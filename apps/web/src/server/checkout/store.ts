@@ -766,7 +766,7 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
       s: {
         id: string;
         wallet: string;
-        destination: string;
+        destination: string | null;
         packs: string[];
         purchaseId: string;
         secretHash: string;
@@ -790,9 +790,8 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
     newestRoomPull(card: string): StoredSession | undefined {
       return list(
         `SELECT * FROM sessions WHERE network = ? AND purchase_id > 'room:' AND purchase_id < 'room;'
-         AND substr(purchase_id, -length(?)) = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+         AND purchase_id GLOB 'room:*:' || ? ORDER BY created_at DESC, rowid DESC LIMIT 1`,
         network,
-        card,
         card,
       )[0];
     },

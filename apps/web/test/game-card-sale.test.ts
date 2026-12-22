@@ -7,7 +7,7 @@ import type { Terms } from "@/lib/games/rooms";
 import { gameSaleId } from "@/lib/games/saleSecret";
 import { createCheckoutSessions, sha256 } from "@/server/checkout/session";
 import { type Game, openFundedRooms } from "@/server/rooms/records";
-import { gameSales } from "@/server/rooms/sales";
+import { gameSales, newestPull } from "@/server/rooms/sales";
 import {
   ANA,
   BEN,
@@ -39,7 +39,14 @@ const terms: Terms = {
 };
 const ana = { player: ANA, mint: FROG };
 const ben = { player: BEN, mint: WIF };
-const win0 = { id: ROOM, seats: [ana, ben] as Game["seats"], card: CARD, slot: 1 as 0 | 1, seat: 0 as 0 | 1 };
+const win0 = {
+  id: ROOM,
+  seats: [ana, ben] as Game["seats"],
+  card: CARD,
+  slot: 1 as 0 | 1,
+  seat: 0 as 0 | 1,
+  holds: true,
+};
 
 let world: ReturnType<typeof setUp>;
 function setUp() {
@@ -56,19 +63,19 @@ function setUp() {
     purchaseWithCard: async (card) => {
       const id = await deps.purchaseWithCard(card);
       const bought = id ? w.purchases.get(id) : undefined;
-      return sales.newest(card, id && bought ? { id, at: bought.createdAt ?? 0 } : undefined);
+      return newestPull(deps.store, card, id && bought ? { id, at: bought.createdAt ?? 0 } : undefined);
     },
   });
   /** A room's Pack gave a Card, and the program delivered it. `opened` is the Card the Vault named on opening. */
   async function win(over: Partial<typeof win0> & { at?: number; opened?: string } = {}) {
-    const { id, seats, card, slot, seat, at = T0, opened = card } = { ...win0, ...over };
+    const { id, seats, card, slot, seat, holds, at = T0, opened = card } = { ...win0, ...over };
     const game = records.game(id) ?? (await records.begin(id, { terms, seats }));
     await records.store.exclusive(game.room, () =>
       records.store.save(game.room, slot, {
         receipt: { card: address(opened), signature: "Open1", name: "Pikachu PSA 9" },
       }),
     );
-    await sales.open({ game, slot, seat, card: address(card), at });
+    await sales.open({ game, slot, seat, card: address(card), holds, at });
     return gameSaleId(id, slot);
   }
   return { w, sessions, win };
@@ -88,14 +95,14 @@ it("names the token Ana played for on her Card, to anyone, and on her Cards alon
   expect(await cardsOf(BEN)).toEqual([]);
 });
 
-it("holds her Card as kept, with its Pack and name, and lists nothing as unfinished", async () => {
+it("holds her Card as kept, with its Pack and name and no price she did not pay, and lists nothing as unfinished", async () => {
   const id = await world.win();
   expect(world.sessions.read(await current(world.sessions, id))).toMatchObject({
     kind: "public",
     state: "kept",
     wallet: ANA,
     destination: FROG,
-    pack: { code: "pokemon_50", price: "50000000" },
+    pack: { code: "pokemon_50", price: undefined },
     card: { address: CARD, name: "Pikachu PSA 9", imageUrl: null },
   });
   expect(ok(await world.sessions.ofWallet(ANA)).sessions).toEqual([]);
@@ -169,11 +176,30 @@ it("sells the Card the program delivered when the Vault's answer named another o
   });
 });
 
-it("opens none for a Seat played for SOL or USDC", async () => {
+it("names no token for a Seat played for SOL or USDC, also when the same Card was won for a token before", async () => {
+  const old = await world.win();
   for (const [i, mint] of ["So11111111111111111111111111111111111111112", USDC].entries()) {
-    await world.win({ id: `${i + 4}`.repeat(64), seats: [{ ...ana, mint }, ben] });
-    expect(await originOf()).toBeNull();
+    const seats = [{ ...ana, mint }, ben];
+    const session = await world.win({ id: `${i + 4}`.repeat(64), seats, at: T0 + 2000 + i });
+    const origin = { card: CARD, session, token: null, page: null };
+    expect(await originOf()).toEqual(origin);
+    expect(await cardsOf(ANA)).toEqual([origin]);
   }
+  world.w.sales.set(SALE_1, sale());
+  expect(await world.sessions.reportSold(await current(world.sessions, old), SALE_1, true)).toMatchObject({
+    code: "SESSION_ENDED",
+  });
+});
+
+it("names no token for a Card its Player had sent to another wallet", async () => {
+  await world.win();
+  await world.win({ id: LATER, at: T0 + 2000, holds: false });
+  expect(await originOf()).toMatchObject({ token: null });
+});
+
+it("answers for a whole Card address alone", async () => {
+  await world.win();
+  expect(await originOf(CARD.slice(1))).toBeNull();
 });
 
 it("adds nothing to the tokens' Pack counts or to what a page's owner is owed", async () => {
