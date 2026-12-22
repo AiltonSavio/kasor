@@ -63,7 +63,7 @@ export function devnetVault(
   return {
     ...vault,
     // This script plays Mystery Pack Rooms, which need no price.
-    signedPrice: async () => undefined,
+    cardQuote: async () => undefined,
     async openingStatus(memo) {
       return withheld(memo) ? "absent" : vault.openingStatus(memo);
     },

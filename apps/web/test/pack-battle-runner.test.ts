@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createRoomRunner } from "@/server/rooms/runner";
-import { battleOffer, elsewhere, fakeRoom, offer, second } from "./funded-room-fake";
+import { battleOffer, elsewhere, fakeRoom, offer, parties, second } from "./funded-room-fake";
 
 type World = Awaited<ReturnType<typeof fakeRoom>>;
 type I = 0 | 1;
@@ -91,8 +91,10 @@ type Ending = {
   /** Ana, Ben, the pool and the Vault, in USDC. */
   ends: number[];
   cards: (string | undefined)[];
-  /** What runs out: the time for values, or for Cards. */
-  waits?: "values" | "cards";
+  /** What runs out: the time to pay for the Packs, for values, or for Cards. */
+  waits?: "orders" | "values" | "cards";
+  /** What changes once that time has run out. */
+  later?: (w: World) => void;
 };
 const pull = (i: I, change: Partial<World["pulls"][I]>) => (w: World) => {
   Object.assign(w.pulls[i], change);
@@ -161,6 +163,19 @@ const endings: Record<string, Ending> = {
     cards: [ana, elsewhere],
     waits: "cards",
   },
+  "Ben's Pack is never paid for, and Ana's Card comes after the room is over": {
+    change: (w) => w.refused.add("pay1"),
+    later: (w) => w.arrive(0),
+    ends: [100, 100, 275, 25],
+    cards: [parties.treasury],
+    waits: "orders",
+  },
+  "the winner's wallet refuses the second Card until later": {
+    change: both(pull(0, { standard: "pnft" }), pull(1, { standard: "pnft" }), (w) => w.unusable.add(1)),
+    later: (w) => w.unusable.clear(),
+    ends: [75, 75, 300, 50],
+    cards: [ana, ana],
+  },
   "neither Pack opens": {
     change: both(pull(0, { to: "nowhere" }), pull(1, { to: "nowhere" })),
     ends: [100, 100, 250, 50],
@@ -169,7 +184,7 @@ const endings: Record<string, Ending> = {
   },
 };
 /** Runs a Battle to its end, letting its time run out where the ending needs it. Refusals and crashes are retried. */
-async function play(w: World, { waits }: Ending) {
+async function play(w: World, { waits, later }: Ending) {
   let crashed = false;
   const run = async (n: number) => {
     for (let i = 0; i < n; i++)
@@ -186,13 +201,20 @@ async function play(w: World, { waits }: Ending) {
       }
   };
   await run(9);
-  if (waits) {
+  if (waits === "orders") {
+    w.state.clock = w.current().orderCutoff + 1n;
+    await run(5);
+  } else if (waits) {
     passCutoff(w);
     await run(5);
   }
   if (waits === "cards") {
     passLimit(w);
     await run(6);
+  }
+  if (later) {
+    later(w);
+    await run(5);
   }
   return crashed;
 }

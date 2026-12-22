@@ -10,10 +10,10 @@ import {
   TOKEN_METADATA_PROGRAM_ADDRESS,
 } from "@kasor/sdk";
 import { type Address, getAddressDecoder, getBase58Decoder } from "@solana/kit";
-import type { Delivery, Offer, Order, RoomRunnerDeps, Snapshot } from "@/server/rooms/runner";
+import type { CardQuote, Delivery, Offer, Order, RoomRunnerDeps, Snapshot } from "@/server/rooms/runner";
 
 const key = (n: number) => getAddressDecoder().decode(new Uint8Array(32).fill(n));
-const parties = {
+export const parties = {
   server: key(4),
   usdcMint: key(5),
   vaultSigner: key(6),
@@ -82,6 +82,9 @@ export async function fakeRoom(played: Offer = offer) {
   const deliveries = new Map<number, Delivery>();
   const locations = new Map<Address, { standard: CardStandard; owner: Address }>();
   const records = new Map<string, Awaited<ReturnType<RoomRunnerDeps["store"]["read"]>>>();
+  /** What the Vault signs: a change to any part of it is refused. */
+  const signature = (i: I, q: Omit<CardQuote, "verification">) =>
+    [`cc-${i}`, q.card, q.holder, q.destination, q.price, q.expiresAt, q.quoteId].join("/");
   const keyOf = (address: Address, index: I) => `${address}/${index}`;
   const current = () => snapshot.room ?? error("MissingRoom");
   /** A Battle's owner of Slot `i`: refused until both values are in or their time is over. */
@@ -243,14 +246,14 @@ export async function fakeRoom(played: Offer = offer) {
           error("UnexpectedOpen");
         effect(`openPack${i}`, () => opened.add(i));
       },
-      async signedPrice({ card, holder, memo }) {
+      async cardQuote({ card, holder, memo }) {
         const i = Number(memo.slice(3)) as I;
         const { price, signed } = pulls[i];
         if (!signed) return;
         if (state.memoFormat !== "buyback") error("QuoteMemoMismatch");
         if (deliveries.get(i)?.card !== card || locations.get(card)?.owner !== holder) return;
-        const verification = `${memo}/${card}/${price}`;
-        return { card, holder, destination: key(60), price, expiresAt: 1, quoteId: "7", verification };
+        const quote = { card, holder, destination: key(60), price, expiresAt: 1, quoteId: "7" };
+        return { ...quote, verification: signature(i, quote) };
       },
       async openingStatus(memo) {
         return state.uncertain ? "unknown" : opened.has(Number(memo.slice(3))) ? "opened" : "absent";
@@ -368,6 +371,13 @@ export async function fakeRoom(played: Offer = offer) {
         return effect("unwind", () => {
           if (withAllocation !== Boolean(snapshot.allocation) || snapshot.allocation?.state === "assigned")
             error("WrongAllocation");
+          const { state: at, orderCutoff, requestCutoff, slots: all } = current();
+          const { clock } = state;
+          const cutoff = snapshot.allocation?.terms.cutoff;
+          if (at !== (withAllocation ? "Requested" : "Locked")) error("RoomNotLocked");
+          const late =
+            clock > requestCutoff || (all.some((s) => s.state === "Unpaid") && clock > orderCutoff);
+          if (cutoff === undefined ? !late : clock <= cutoff) error("CutoffNotReached");
           current().state = "Unwound";
           current().owed = [entry, entry];
           for (const i of [0, 1] as const)
@@ -377,15 +387,15 @@ export async function fakeRoom(played: Offer = offer) {
             }
         });
       },
-      async recordValue(_, i, { card, holder, price, verification }) {
+      async recordValue(_, i, quote) {
         return effect(`value${i}`, () => {
           const { state: at, values, slots: all } = current();
           if (at !== "Battle" || !values) error("RoomNotInBattle");
           if (state.clock > all[i].limit - 3600n) error("PastValueCutoff");
           if (values[i]) error("ValueAlreadyWritten");
-          if (!holder || price <= 0n || verification !== `cc-${i}/${card}/${price}`) error("WrongQuote");
-          values[i] = price;
-          all[i].card = card;
+          if (quote.price <= 0n || quote.verification !== signature(i, quote)) error("WrongQuote");
+          values[i] = quote.price;
+          all[i].card = quote.card;
         });
       },
       async compensate(_, i) {
@@ -411,6 +421,7 @@ export async function fakeRoom(played: Offer = offer) {
         return effect(`deliver${i}`, () => resolvePaid(i, card, standard, "Delivered", owner));
       },
       async hold(_, i, { card, standard }, owner) {
+        if (standard !== "pnft" && standard !== "legacy") error("NothingHoldsThisCard");
         return effect(`hold${i}`, () => resolvePaid(i, card, standard, "Held", owner));
       },
       async sendHeld(_, i, { card, standard }, recipient) {

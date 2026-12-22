@@ -1,13 +1,13 @@
 import { parseQuote, quoteProblem } from "@kasor/service";
 import type { Address } from "@solana/kit";
 import type { QuotePolicy } from "../packSplit/vaultValue";
-import type { SignedPrice } from "./runner";
+import type { CardQuote } from "./runner";
 
 /**
  * The Vault's signed price for a Card, as the rooms program checks it: signed for this holder, and naming the Pack the Card
  * came from. When it runs out does not matter, because nobody is asked to pay it.
  */
-export async function signedPrice({
+export async function cardQuote({
   quote: raw,
   holder,
   card,
@@ -19,7 +19,7 @@ export async function signedPrice({
   card: Address;
   memo: string;
   policy: QuotePolicy;
-}): Promise<SignedPrice | undefined> {
+}): Promise<CardQuote | undefined> {
   const parsed = parseQuote(raw);
   if ("error" in parsed) return;
   const { quote } = parsed;

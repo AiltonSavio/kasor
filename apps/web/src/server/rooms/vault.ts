@@ -7,7 +7,7 @@ import type { Order, RoomRunnerDeps } from "./runner";
 export function roomVault(
   api: VaultApi = vaultApi(),
   timeout = 20000,
-): Omit<RoomRunnerDeps["vault"], "signedPrice"> {
+): Omit<RoomRunnerDeps["vault"], "cardQuote"> {
   const cc = collectorCrypt((path, init) => api(path, { ...init, signal: AbortSignal.timeout(timeout) }));
   const opened = new Set<string>();
   return {

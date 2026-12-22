@@ -76,7 +76,8 @@ function settled(s: Snapshot) {
 export function createPlay(deps: PlayDeps, options: { open?: boolean; battles?: boolean } = {}) {
   const { records } = deps;
   const machines = new Map<Address, Promise<Machine>>();
-  const seen = new Map<Address, Snapshot>();
+  /** Each room's last reading, with the second it was asked for: an old one says nothing about what landed since. */
+  const seen = new Map<Address, { snapshot: Snapshot; clock: bigint }>();
   const busy = new Set<string>();
   const said = new Set<string>();
   const askAgainAt = new Map<string, number>();
@@ -134,9 +135,16 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean; battles?: 
       records.held(room);
       records.sending(room, { signature, what, lastValid: lastValidBlockHeight });
     });
+    const quoted = new Map<string, number>();
     return {
       vault: {
         ...vault,
+        async cardQuote(ask) {
+          const key = `${ask.card}/${ask.holder}`;
+          if (deps.now() < (quoted.get(key) ?? 0) + VALUE_AGAIN_MS) return;
+          quoted.set(key, deps.now());
+          return vault.cardQuote(ask);
+        },
         async generatePack(slot, code) {
           records.held(room);
           return vault.generatePack(slot, code);
@@ -163,8 +171,10 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean; battles?: 
     );
   }
   async function read(game: Game, chain?: Chain) {
-    const snapshot = await (chain ?? (await machineOf(game)).chain).read(game.room);
-    seen.set(game.room, snapshot);
+    const from = chain ?? (await machineOf(game)).chain;
+    const clock = BigInt(Math.floor(deps.now() / 1000));
+    const snapshot = await from.read(game.room);
+    seen.set(game.room, { snapshot, clock });
     return snapshot;
   }
 
@@ -402,12 +412,13 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean; battles?: 
   async function view(id: string): Promise<Play | undefined> {
     const game = records.game(id);
     if (!game) return;
-    const snapshot = seen.get(game.room) ?? (records.started(id) ? await read(game) : undefined);
+    if (!seen.has(game.room) && records.started(id)) await read(game);
+    const { snapshot, clock = 0n } = seen.get(game.room) ?? {};
     const slots = await Promise.all(indices.map((i) => records.store.read(game.room, i)));
     const { proof } = await addresses(game);
     return playOf(records.game(id) ?? game, snapshot, [slots[0], slots[1]], records, {
       proof,
-      clock: BigInt(Math.floor(deps.now() / 1000)),
+      clock,
     });
   }
   return { tick, view, runner, read };
@@ -440,7 +451,7 @@ function playOf(
   const assigned = snapshot?.allocation?.state === "assigned";
   const bit = snapshot?.allocation?.bit ?? 0;
   /** Nothing of a Battle's Cards is told before the program holds both values: together they name the winner. */
-  const out = battle ? winner !== undefined : assigned;
+  const told = battle ? winner !== undefined : assigned;
   const seatOf = (i: SlotIndex) => (battle ? i : packOfSeat(bit, i));
   const sent = (seat: SlotIndex, kind: "open" | "join") =>
     records.entry(game.room, seat, kind)?.signature ? ("sent" as const) : ("due" as const);
@@ -454,7 +465,7 @@ function playOf(
     const state = packStates[slot.state];
     const moved = state === "delivered" || state === "held" || !!value;
     // A Card is shown only once it is known whose it is.
-    const known = out && state !== "compensated" && (receipt?.card ?? (moved ? slot.card : undefined));
+    const known = told && state !== "compensated" && (receipt?.card ?? (moved ? slot.card : undefined));
     return {
       state: state === "paid" && known ? "opened" : state,
       ...(battle || assigned ? { seat: seatOf(i) } : {}),
@@ -503,6 +514,8 @@ function playOf(
       ...records
         .receipts(game.room)
         .filter((r) => r.landed !== undefined)
+        // A value's own transaction would tell it before the other one is in.
+        .filter(({ what }) => told || room?.state !== "Battle" || what.startsWith("pay"))
         .map(({ what, signature }) => ({ what, signature })),
     ],
   };

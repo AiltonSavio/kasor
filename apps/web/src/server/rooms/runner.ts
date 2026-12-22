@@ -56,7 +56,7 @@ export type Receipt = {
 };
 export type Delivery = { card: Address; transaction: unknown };
 /** The Vault's signed price for the Card a Pack gave, wherever that Card is. */
-export type SignedPrice = {
+export type CardQuote = {
   card: Address;
   holder: Address;
   destination: Address;
@@ -86,7 +86,7 @@ type RecordForSlot = {
   /** The Vault paid the price of a Pack nobody got a Card from back into its Slot. */
   refunded?: boolean;
   /** A Battle's price, kept until the program has it. */
-  signed?: SignedPrice;
+  signed?: CardQuote;
   /** The Vault's price did not name this Slot's Pack, so no new Battle is offered. */
   memoMismatch?: boolean;
 };
@@ -109,7 +109,7 @@ export type RoomRunnerDeps = {
     generationStatus(slot: Address, code: string): Promise<Recovery<Order>>;
     openingStatus(memo: string): Promise<Recovery<"opened">>;
     /** Nothing when the Vault does not sign one now. Throws `QuoteMemoMismatch` when its price names another Pack. */
-    signedPrice(input: { card: Address; holder: Address; memo: string }): Promise<SignedPrice | undefined>;
+    cardQuote(input: { card: Address; holder: Address; memo: string }): Promise<CardQuote | undefined>;
   };
   chain: {
     // A single finalized snapshot, including both Slot accounts (zero if absent).
@@ -122,7 +122,7 @@ export type RoomRunnerDeps = {
     joinRoom(room: Address, second: RoomSeat): Sent;
     expireRoom(room: Address): Sent;
     paySlot(room: Address, index: Index, order: Order): Sent;
-    recordValue(room: Address, index: Index, price: SignedPrice): Sent;
+    recordValue(room: Address, index: Index, price: CardQuote): Sent;
     requestRoomAssignment(room: Address): Sent;
     unwindRoom(room: Address, withAllocation: boolean): Sent;
     payOwed(room: Address, seat: Index): Sent;
@@ -239,6 +239,14 @@ export function createRoomRunner(
     if (!memo || !payMemo.startsWith(`${memo}:open:`)) fail("InvalidSlotMemo");
     return memo;
   }
+  /** Whether the Vault itself sent this Pack's Card to its Slot. */
+  function proven(room: Address, r: RoomView, i: Index, wallet: Address, card: Address, delivery?: Delivery) {
+    const memo = packOf(r.slots[i].memo);
+    const wanted = { memo, card, wallet, feePayer: r.parties.vaultSigner };
+    if (delivery && checkDelivery(delivery.transaction, wanted).ok) return true;
+    alert(room, i, "UnprovenDelivery", card);
+    return false;
+  }
   /** Sends a Slot's Card on. One the owner's own token account refuses is kept for them. */
   async function deliver(room: Address, limit: bigint, i: Index, { card, standard }: Card, owner?: Index) {
     try {
@@ -256,9 +264,9 @@ export function createRoomRunner(
     holder?: Address,
   ) {
     const record = await store.read(room, i);
-    let signed: SignedPrice | undefined;
+    let signed: CardQuote | undefined;
     try {
-      signed = holder && (await vault.signedPrice({ card: ask.card, memo: ask.memo, holder }));
+      signed = holder && (await vault.cardQuote({ card: ask.card, memo: ask.memo, holder }));
     } catch (error) {
       const mismatch = error instanceof Error && error.name === "QuoteMemoMismatch";
       // Before the opening is final the Vault may still answer for the Card's earlier Pack.
@@ -297,16 +305,7 @@ export function createRoomRunner(
       return true;
     }
     if (winner === undefined || !location || !inSlot) return false;
-    if (!written) {
-      const wallet = slot;
-      const check =
-        delivery &&
-        checkDelivery(delivery.transaction, { memo, card, wallet, feePayer: r.parties.vaultSigner });
-      if (!check?.ok) {
-        alert(room, i, "UnprovenDelivery", card);
-        return false;
-      }
-    }
+    if (!written && !proven(room, r, i, slot, card, delivery)) return false;
     const { standard } = location;
     await deliver(room, r.slots[i].limit, i, { card, standard }, battleOwner(winner, i));
     return true;
@@ -317,17 +316,13 @@ export function createRoomRunner(
     const delivery = await chain.delivery(slot, memo, (await store.read(room, i)).receipt);
     // A Pack nobody is assigned stays unopened: the Vault refunds its price to the Slot, and the sweep returns it.
     if (!delivery) return release ? false : open(room, i, memo);
-    const { card, transaction } = delivery;
+    const { card } = delivery;
     const location = await chain.location(card);
     if (!location || location.owner !== slot) {
       alert(room, i, "CardNotInSlot", card);
       return false;
     }
-    const check = checkDelivery(transaction, { memo, card, wallet: slot, feePayer: r.parties.vaultSigner });
-    if (!check.ok) {
-      alert(room, i, "UnprovenDelivery", card);
-      return false;
-    }
+    if (!proven(room, r, i, slot, card, delivery)) return false;
     const { standard } = location;
     if (release) await chain.release(room, i, { card, standard }, r.parties.server);
     else await deliver(room, r.slots[i].limit, i, { card, standard });
@@ -389,8 +384,8 @@ export function createRoomRunner(
       async function advance(i: Index, r: RoomView) {
         const slot = r.slots[i];
         // Both of a Battle's prices can be owed to one Seat, so each turn pays its own number's Seat.
-        const owed = r.mode === "battle" ? i : packOfSeat(bit, i);
-        const seat = winner === undefined ? owed : battleOwner(winner, i);
+        const payee = r.mode === "battle" ? i : packOfSeat(bit, i);
+        const seat = winner === undefined ? payee : battleOwner(winner, i);
         if (r.state === "Locked" && slot.state === "Unpaid") {
           const { order, pack } = await store.read(room, i);
           if (!order) fail("MissingPackAnswer");
@@ -408,7 +403,7 @@ export function createRoomRunner(
         if ((assigned || winner !== undefined) && slot.state === "Held")
           await sendHeld(room, r, i, r.seats[seat].player);
         const actions: Promise<unknown>[] = [];
-        if (r.owed[owed] > 0n) actions.push(chain.payOwed(room, owed).then(() => false));
+        if (r.owed[payee] > 0n) actions.push(chain.payOwed(room, payee).then(() => false));
         if (slot.state === "GivenUp" || (slot.state === "Paid" && r.state === "Unwound")) {
           actions.push(handover(room, r, i, true));
         }

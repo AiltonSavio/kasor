@@ -1,13 +1,13 @@
 import { address } from "@solana/kit";
 import { expect, it } from "vitest";
 import policy from "../../service/test/fixtures/policy-devnet.json";
-import { signedPrice } from "../src/server/rooms/battleValue";
+import { cardQuote } from "../src/server/rooms/battleValue";
 import rounded from "./fixtures/cc-quote-rounded.json";
 
 // A Quote Collector Crypt signed on devnet. Its memo names the Pack the Card came from.
 const memo = rounded.quote.memo.split(":")[0];
 const ask = (change: object = {}, quote: unknown = rounded.quote) =>
-  signedPrice({
+  cardQuote({
     quote,
     holder: address(rounded.seller),
     card: address(rounded.card),

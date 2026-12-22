@@ -127,6 +127,28 @@ it("a Player with no value in time is told their Pack's price comes back, before
     expect(text).not.toContain("You keep");
   }
 });
+it("a Player whose own Card came is told they keep it, though its value never did", () => {
+  const card = fixtureCards[1];
+  const fixture = battleFixture("none");
+  const play = fixture?.result.play;
+  const wallet = fixture?.result.room?.seats[1].player;
+  if (!fixture || !play) throw new Error("none");
+  const ended = battleResultFixture("none");
+  if (!ended) throw new Error("none");
+  const pulls = ended.pulls.map((p) =>
+    p.seat === 1 ? { ...p, state: "verified" as const, card: card.address } : p,
+  );
+  const page = <ResultPanel result={{ ...ended, you: 1, pulls }} />;
+  const texts = [plain(renderToStaticMarkup(withData(page, newDataClient())))];
+  for (const state of ["delivered", "held"] as const) {
+    play.packs[1] = { ...play.packs[1], state, card: { ...play.packs[0].card, address: card.address } };
+    texts.push(plain(renderToStaticMarkup(withData(<RoomPanel {...fixture} wallet={wallet} />))));
+  }
+  for (const text of texts) {
+    inOrder(text, ["No Battle", "You keep your own Card"]);
+    expect(text).not.toContain("$25 back");
+  }
+});
 it("never says chance gives out the Packs, even while the server calls the stage assigning", () => {
   const fixture = battleFixture("packs-bought");
   if (!fixture?.result.play) throw new Error("packs-bought");

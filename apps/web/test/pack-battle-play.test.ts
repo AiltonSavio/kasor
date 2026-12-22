@@ -34,10 +34,20 @@ async function world() {
   closing.push(board.close);
   const game = await records.begin(id, { terms, seats: [offer.first, second] });
   const alerts: string[] = [];
+  const asked: string[] = [];
   const deps: PlayDeps = {
     now,
     records,
-    machine: async () => ({ chain: w.deps.chain, vault: w.deps.vault }),
+    machine: async () => ({
+      chain: w.deps.chain,
+      vault: {
+        ...w.deps.vault,
+        cardQuote(ask) {
+          asked.push(ask.memo);
+          return w.deps.vault.cardQuote(ask);
+        },
+      },
+    }),
     signedValue: async () => {
       throw new Error("A Battle's values come from the chain");
     },
@@ -67,6 +77,8 @@ async function world() {
     records,
     board,
     alerts,
+    asked,
+    game,
     ticks: async (n: number) => {
       for (let i = 0; i < n; i++) await play.tick();
     },
@@ -96,6 +108,7 @@ it("tells nobody a Card, a value or a winner until both values are on chain, the
   expect(before.battle).toBeUndefined();
   expect(JSON.stringify(before)).not.toMatch(/card|cents|3100|2200/i);
   w.w.pulls[1].signed = true;
+  w.w.state.clock += 15n;
   w.w.refused.add("deliver0").add("deliver1");
   await w.ticks(1);
   expect(await w.view()).toMatchObject({
@@ -200,4 +213,46 @@ it("remembers, through a restart, that the Vault named a Pack another way", asyn
   await w.ticks(4);
   expect(w.records.memoMismatch()).toBe(true);
   expect(w.alerts).toContain("room");
+});
+it("calls no Battle off from an old reading: the last value may have landed since", async () => {
+  const w = await world();
+  w.w.pulls[1].signed = false;
+  await w.ticks(4);
+  const { read } = w.w.deps.chain;
+  w.w.deps.chain.read = async () => {
+    throw new Error("RPC down");
+  };
+  w.w.current().values = [31000000n, 200000000n];
+  w.w.state.clock = w.w.current().slots[0].limit;
+  await w.ticks(1);
+  const old = await w.view();
+  expect(old.battle).toBeUndefined();
+  expect(old.packs.some((pack) => pack.card)).toBe(false);
+  w.w.deps.chain.read = read;
+  await w.ticks(1);
+  expect((await w.view()).battle?.winner).toBe(1);
+});
+it("keeps the transaction of one value out of its answer until both are in", async () => {
+  const w = await world();
+  w.w.pulls[1].signed = false;
+  await w.ticks(4);
+  for (const what of ["pay0", "value0"])
+    w.records.sending(w.game.room, { signature: `sig-${what}`, what, lastValid: 1 });
+  await w.ticks(1);
+  const signatures = async () => (await w.view()).receipts.map((r) => r.signature);
+  expect(await signatures()).toEqual(["entry-0", "entry-1", "sig-pay0"]);
+  w.w.pulls[1].signed = true;
+  w.w.state.clock += 15n;
+  await w.ticks(1);
+  expect(await signatures()).toContain("sig-value0");
+});
+it("asks the Vault again for a missing price every 15 seconds, not on every step", async () => {
+  const w = await world();
+  w.w.pulls[1].signed = false;
+  await w.ticks(8);
+  const times = () => w.asked.filter((memo) => memo === "cc-1").length;
+  expect(times()).toBe(1);
+  w.w.state.clock += 15n;
+  await w.ticks(3);
+  expect(times()).toBe(2);
 });

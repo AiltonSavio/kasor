@@ -25,7 +25,7 @@ import { vaultValue } from "../packSplit/vaultValue";
 import { alertTo } from "../purchases/runtime";
 import { keySource, signerOf } from "../serverKey";
 import { vaultApi } from "../vaultApi";
-import { signedPrice } from "./battleValue";
+import { cardQuote } from "./battleValue";
 import {
   entryTransaction,
   readPool,
@@ -101,9 +101,9 @@ function createLane(server: KeyPairSigner, records: FundedRooms) {
       return {
         vault: {
           ...roomVault(),
-          async signedPrice({ card, holder, memo }) {
+          async cardQuote({ card, holder, memo }) {
             const [policy, { quote }] = await Promise.all([quotePolicy(), askQuote(holder, card)]);
-            return signedPrice({ quote, card, holder, memo, policy });
+            return cardQuote({ quote, card, holder, memo, policy });
           },
         },
         chain: await roomChain({
