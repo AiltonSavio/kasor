@@ -79,6 +79,7 @@ it("says before paying how a Battle that cannot be decided ends", () => {
   expect(text).toContain("The Battle can’t start");
   expect(text).toContain("A Pack doesn’t open in time");
   expect(text).toContain("Your own Card, or your Pack’s price back");
+  inOrder(text, ["A Card you win doesn’t arrive", "Its Pack’s price"]);
 });
 it("shows no Card, value or winner until both values are final, even when one Pack is already open", () => {
   for (const state of during) {
@@ -124,7 +125,8 @@ it("a stranger sees the result from the Seat that shared it, never as their own"
 });
 it.each([
   ["paid", false, ["Your own Card, or $25 back", "Waiting for your Card"]],
-  ["opened", true, ["You keep your own Card", "On the way to your wallet"]],
+  ["opened", true, ["Your own Card, or $25 back", "On the way to your wallet"]],
+  ["held", true, ["You keep your own Card", "Kasor holds it for you"]],
   ["delivered", true, ["You keep your own Card", "In your wallet"]],
   ["compensated", false, ["You get $25 back", "In your wallet"]],
 ] as const)(
@@ -141,8 +143,8 @@ it.each([
   },
 );
 it.each([
-  ["win-one", ["You won", "One Card and $25", "$31", "$22", "Didn’t arrive: $25 instead"]],
-  ["loss-one", ["Wil1…1111 won one Card and $25", "You pulled", "$22", "Didn’t arrive: $25 instead", "$31"]],
+  ["win-one", ["You won", "One Card and $25", "$31", "$22", "No Card, $25 instead"]],
+  ["loss-one", ["Wil1…1111 won one Card and $25", "You pulled", "$22", "No Card, $25 instead", "$31"]],
 ])("%s says the winner has a Pack's price in place of the Card that never came", (state, words) => {
   for (const { text } of [room(state), result(state)]) {
     inOrder(text, words);
@@ -161,6 +163,21 @@ it("sends a winner of one Card to that Card, and one of two refunds to no Card",
   );
   inOrder(text, ["You won", "$50"]);
   expect(text).not.toContain("See your Card");
+});
+it("a tie speaks for the reader alone when the other Player's Card never came", () => {
+  const fixture = battleFixture("tie");
+  if (!fixture?.result.play) throw new Error("tie");
+  fixture.result.play.packs[1].state = "compensated";
+  const text = plain(renderToStaticMarkup(withData(<RoomPanel {...fixture} />)));
+  inOrder(text, ["Exact tie", "You keep your own Card", "No Card, $25 instead"]);
+  expect(text).not.toContain("Each keeps their own");
+});
+it("dims the Pack of a Card that never came when the Card itself is not known", () => {
+  const fixture = battleFixture("win-one");
+  if (!fixture?.result.play) throw new Error("win-one");
+  fixture.result.play.packs[1].card = undefined;
+  const html = renderToStaticMarkup(withData(<RoomPanel {...fixture} />));
+  expect(html).toMatch(/data-missing="true"><div class="battle-unopened">/);
 });
 it("counts down to when the values must be in, an hour before the Cards are due", () => {
   expect(room("packs-late").text).toContain("If it isn’t decided in 40 min, there is no Battle.");
