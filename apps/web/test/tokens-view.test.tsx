@@ -93,6 +93,12 @@ describe("the tokens under the search", () => {
     expect(text(tiles([{ ...WIF, recentPacks: 1 }]))).toContain("1 Pack in 7d");
   });
 
+  it("name one Pack in the singular in a phone's row of the table too", () => {
+    const week = (recentPacks: number) => table([{ ...WIF, recentPacks }]);
+    expect(week(1)).toContain('data-unit="Pack 7d"');
+    for (const several of [0, 2]) expect(week(several)).toContain('data-unit="Packs 7d"');
+  });
+
   it("show what the order is by: in the Volume order, each token's volume", () => {
     expect(text(tiles([WIF], "volume"))).toContain("$10,700.00 in Packs");
   });
