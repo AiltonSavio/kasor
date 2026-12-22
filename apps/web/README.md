@@ -80,6 +80,38 @@ On the devnet Node origin, set `ROOMS_DB_FILE` to the path of `rooms.sqlite` to 
 private invitations and public matching in Games. Without it, Games shows “Not open yet”. Mainnet ignores the
 setting and returns 404 for room requests. Reserving a seat requires a wallet signature and takes no payment.
 
+A finished room's result is at `/games/results/<room id>?seat=<0|1>`, for anyone with the link. It joins the room to
+its evidence in `BOARD_DB_FILE`, so without that file every result reads as not finished. The link opens no seat. Play
+again makes a new room at today's price for the same two wallets, and each of them signs ([ADR
+0027](../../docs/adr/0027-a-rematch-is-a-new-room-for-the-same-two-players.md)).
+
+To read what rooms and invitations lead to, on the machine the server runs on:
+
+```sh
+KASOR_URL=http://localhost:<port> CHECKOUT_RECORD_KEY=<the server's key> pnpm exec tsx scripts/rooms-report.ts [--json]
+```
+
+It prints Games visits, rooms made and filled with the median wait, invitations opened, invited wallets that completed a
+first game, recovered rooms and pairs that played again, each rate with its two numbers. Test traffic is printed apart:
+open the site once with `?traffic=test` before trying rooms by hand, and that browser stays marked. Automated browsers
+are marked on their own. `/dev/results/<you|shared|same|value-pending|recovered|called-off>` shows the result on fixture
+data.
+
+### Funded rooms
+
+A full room is paid and played in the room's own page (ADR 0026). It takes Entries only on devnet, while `FUNDED_ROOMS_OPEN` in
+`src/server/rooms/gate.ts` is true, and only with all of these:
+
+- `FUNDED_ROOMS_DB_FILE`: `funded-rooms.sqlite`, each room's Entries, Pack orders and transactions. A transaction is saved
+  there before it is sent, so a restarted server carries on where it stopped.
+- `ROOM_SERVER_KEY_FILE` (or `ROOM_SERVER_KEY`): a key used for rooms alone. `scripts/deploy/new-room-key.mjs` makes it. It
+  must be the server named in the room pool, and pays about 0.007 SOL a room.
+- `BOARD_DB_FILE`: a finished game is recorded there once. The vault signs a Card's value only for the wallet holding the
+  Card, so the value is asked for after delivery, again every 15 seconds for up to an hour. The Players wait for none of this.
+
+`scripts/room-app-devnet.ts` plays one paid room through a running server, as two Players' browsers would, and prints every
+transaction. Its head says how to run it. The page's states are at `/dev/games/room-pay` and `/dev/games/room-play-<state>`.
+
 ## Sharing and referrals
 
 A repaid or sold Loan's receipt has Share. It opens a sheet with a 1200×675 PNG drawn in the browser, wide for X: the market, side and leverage, the PNL in large green or red type with its return on the amount borrowed, the entry and exit prices (a bet's stake and payout), the pulled Card and the Loan, and the Card's picture. A practice result and devnet are tagged on the image. The Player picks PNL, ROI or both. X, Telegram and WhatsApp open the platform's post with the words and the link (`NEXT_PUBLIC_SITE_URL` when set at build time, else the page's own address), the image copied to paste in; More opens the phone's share sheet with the PNG where the browser can share a file; Copy image and Download save it. `/dev/screens/share` (`?loss`, `?bet`, `?none`) shows the sheet on fixture data.

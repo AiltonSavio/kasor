@@ -56,37 +56,47 @@ const devnet = catalog.filter((p) =>
 );
 
 it.each([
-  ["eionepiece_25", "eionepiece_25", "onepiece_50", 37_500_000n],
+  ["eionepiece_25", "eionepiece_25", "eionepiece_50", 37_500_000n],
   ["onepiece_50", "onepiece_50", "eionepiece_100", 75_000_000n],
   ["eionepiece_50", "eionepiece_50", "eionepiece_100", 75_000_000n],
   ["eionepiece_100", "eionepiece_100", "eionepiece_250", 175_000_000n],
-  ["eionepiece_250", "eionepiece_250", "eionepiece_2500", 1_375_000_000n],
-  ["eionepiece_2500", "eionepiece_250", "eionepiece_2500", 1_375_000_000n],
+  ["eionepiece_250", "eionepiece_100", "eionepiece_250", 175_000_000n],
   ["pokemon_50", "pokemon_50", "eipokemon_100", 75_000_000n],
   ["eipokemon_50", "eipokemon_50", "eipokemon_100", 75_000_000n],
   ["eipokemon_100", "eipokemon_100", "eipokemon_250", 175_000_000n],
   ["eipokemon_250", "eipokemon_100", "eipokemon_250", 175_000_000n],
 ] as const)("pairs %s with the adjacent price in the same collection", (code, low, high, entry) => {
-  const pair = roomPair(devnet, code);
-  expect(pair?.low?.code).toBe(low);
-  expect(pair?.high?.code).toBe(high);
+  for (const list of [devnet, [...devnet].reverse()]) {
+    const pair = roomPair(list, code);
+    expect(pair?.low?.code).toBe(low);
+    expect(pair?.high?.code).toBe(high);
+  }
   expect(gamesFor({ ...input, catalog: devnet, selected: code, policy: modePolicy })[0]).toMatchObject({
     state: "paused",
     entry,
   });
 });
-it("uses catalog order to break ties in either direction, even when prices are unsorted", () => {
-  const reversed = [...devnet].reverse();
-  expect(roomPair(reversed, selected)?.high.code).toBe("eionepiece_50");
-  expect(
-    roomPair(
-      reversed.filter((p) => p.price <= 100),
-      "eionepiece_100",
-    )?.low.code,
-  ).toBe("eionepiece_50");
-  expect(gamesLine(gamesFor({ ...input, selected: "eionepiece_250" }))).toBe(
-    "Multiplayer games from 625.00 test USDC",
-  );
+it("prefers the selected Pack's own family when two Packs share the next price, in any catalog order", () => {
+  for (const list of [devnet, [...devnet].reverse()]) {
+    expect(roomPair(list, "eionepiece_25")?.high.code).toBe("eionepiece_50");
+    const top = list.filter((p) => p.price <= 100);
+    expect(roomPair(top, "eionepiece_100")?.low.code).toBe("eionepiece_50");
+  }
+});
+it("pairs $250 with $500 when it is on sale, and $500 looks down to $250", () => {
+  const deep = devnet.find((p) => p.code === "eionepiece_250") as Pack;
+  const list = [...devnet, { ...deep, code: "eionepiece_500", price: 500 }];
+  for (const code of ["eionepiece_250", "eionepiece_500"]) {
+    const pair = roomPair(list, code);
+    expect([pair?.low.code, pair?.high.code]).toEqual(["eionepiece_250", "eionepiece_500"]);
+  }
+});
+it("keeps Packs above $500 out of rooms", () => {
+  expect(roomPair(devnet, "eionepiece_2500")).toBeUndefined();
+  expect(gamesFor({ ...input, catalog: devnet, selected: "eionepiece_2500" })[0]).toMatchObject({
+    state: "unsupported",
+    reason: "Mystery Pack Rooms use Packs up to $500.",
+  });
 });
 it("needs a listed selection and another price in the same collection", () => {
   expect(roomPair(devnet, "missing")).toBeUndefined();

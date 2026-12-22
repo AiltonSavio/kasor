@@ -12,6 +12,7 @@ vi.mock("@/server/referrals/runtime", () => ({
   referralStore: () => ({ close: vi.fn() }),
 }));
 vi.mock("@/server/packSplit/runtime", () => ({ startSplitRunner: vi.fn() }));
+vi.mock("@/server/rooms/funded", () => ({ startFundedRooms: vi.fn() }));
 
 vi.mock("@/server/checkout/runtime", () => ({
   checkoutRoutes: () => ({ routes: {} }),

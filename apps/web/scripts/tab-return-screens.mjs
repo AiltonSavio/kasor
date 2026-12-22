@@ -36,6 +36,7 @@ export const TAB_RETURN_SCREENS = [
 
 /** Page files the check does not visit, each with the reason. A page in neither list fails the check. */
 export const NOT_RETURNED_TO = {
+  "games/results/[id]/page.tsx": "a finished room's result, which only a game between two Players makes",
   "open/[mint]/page.tsx": "a Wallet link only redirects or offers links, with no data to refresh on return",
   "bets/[card]/[loan]/page.tsx": "redirects to the Card that holds the Loan",
   "loan/[card]/page.tsx": "an open Loan; Borrow is off on the token path",

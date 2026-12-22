@@ -20,11 +20,12 @@
 .games > :is(.games-heading, .games-mint) {
   margin-left: 12px;
 }
-.games :is(h1, h2) {
+/* Weak on purpose: the build decides which stylesheet loads last, and a screen's own headings must win either way. */
+:where(.games) :is(h1, h2) {
   font: 400 clamp(23px, 6vw, 32px) / 1.08 var(--font-display);
   margin-block: 0;
 }
-.games h1 {
+:where(.games) h1 {
   font-size: clamp(40px, 10vw, 52px);
 }
 .games p:where(:not(.in-place)) {
@@ -349,7 +350,7 @@
     margin-left: 4px;
     font-size: 17px;
   }
-  .games h1 {
+  :where(.games) h1 {
     font-size: 56px;
   }
   .games .games-mint {

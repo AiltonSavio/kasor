@@ -7,10 +7,10 @@
   --seat: 78px;
   --face: 74px;
   --table-height: 366px;
-  --after: 124px;
+  --after: 104px;
   display: flex;
   flex-direction: column;
-  padding-top: 89px;
+  padding-top: 62px;
 }
 .room-panel[data-layout="preview"] {
   --seat: 60px;
@@ -21,7 +21,7 @@
 }
 .room-panel h1 {
   font-size: clamp(29px, 8.7vw, 34px);
-  margin: 0 0 72px;
+  margin: 0 0 54px;
 }
 .room-table {
   --overlap: calc(var(--seat) / 2);
@@ -113,6 +113,9 @@
     0 6px 12px rgb(0 0 0 / 0.6),
     inset 0 1px 0 var(--brass-pale);
 }
+.room-away .room-disc {
+  opacity: 0.5;
+}
 .room-disc .tk-logo {
   width: 100%;
   height: 100%;
@@ -191,6 +194,9 @@
 }
 .room-pack:nth-child(2) .room-pouch {
   transform: rotate(9deg);
+}
+[data-layout="playing"] .room-actions:empty {
+  display: none;
 }
 .room-price {
   margin-top: 6px;
@@ -294,18 +300,18 @@
 }
 @media (max-height: 740px) and (max-width: 899px) {
   .room-panel {
-    padding-top: 52px;
-    --table-height: 310px;
-    --seat: 64px;
-    --face: 65px;
-    --after: 110px;
+    padding-top: 40px;
+    --table-height: 236px;
+    --seat: 60px;
+    --face: 62px;
+    --after: 88px;
   }
   .room-panel[data-layout="preview"] {
-    padding-top: 6px;
-    --table-height: 274px;
-    --face: 65px;
-    --seat: 52px;
-    --after: 80px;
+    padding-top: 2px;
+    --table-height: 222px;
+    --face: 56px;
+    --seat: 48px;
+    --after: 72px;
   }
   .room-panel h1 {
     margin-bottom: 40px;
@@ -403,5 +409,59 @@
   .room-shuffle {
     width: 50px;
     padding: 10px;
+  }
+}
+.room-note {
+  max-width: 350px;
+  margin: 14px auto 0;
+  font-size: 15px;
+  color: var(--steel);
+}
+.room-side > .room-actions:empty {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .room-far > .room-mark,
+  .room-near > .room-mark {
+    animation: room-arrive 0.5s cubic-bezier(0.2, 0.9, 0.25, 1.1) backwards;
+  }
+  /* While nobody knows who gets which Pack, the two change places. */
+  .room-panel[data-mixing] .room-pack {
+    animation: room-mix 1.5s cubic-bezier(0.6, 0, 0.4, 1) infinite;
+  }
+  .room-panel[data-mixing] .room-pack:nth-child(2) {
+    --way: -1;
+  }
+  .room-panel[data-mixing] .room-shuffle {
+    animation: battle-appear 0.75s ease-in-out infinite alternate;
+  }
+}
+@keyframes room-arrive {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+@keyframes room-mix {
+  0%,
+  8% {
+    transform: none;
+    z-index: 1;
+  }
+  25% {
+    transform: translate(calc(var(--way, 1) * 50%), calc(var(--way, 1) * -16%))
+      scale(calc(1 + var(--way, 1) * 0.1));
+  }
+  42%,
+  58% {
+    transform: translateX(calc(var(--way, 1) * 100%));
+  }
+  75% {
+    transform: translate(calc(var(--way, 1) * 50%), calc(var(--way, 1) * 16%))
+      scale(calc(1 - var(--way, 1) * 0.1));
+  }
+  92%,
+  100% {
+    transform: none;
   }
 }

@@ -149,7 +149,7 @@ it.each(["saved orders", "Slot 1 opening", "empty store"] as const)(
       await step();
       await w.deps.store.save(room, 1, { ...savedOrder, opening: true });
       w.state.uncertain = true;
-      expect(await vault().openingStatus("cc-0")).toBe("unknown");
+      expect(await vault().openingStatus("cc-0")).toBe("absent");
       expect(await vault().openingStatus("cc-1")).toBe("absent");
     } else if (restart === "empty store") {
       await w.deps.store.save(room, 0, {});

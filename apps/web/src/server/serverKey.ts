@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { loadSigner, signerFromJson } from "@kasor/service";
 import type { KeyPairSigner } from "@solana/kit";
 
-export type ServerKeyName = "ATTESTOR_KEY" | "DRIP_FUNDER_KEY" | "CC_PARTNER_KEY";
+export type ServerKeyName = "ATTESTOR_KEY" | "ROOM_SERVER_KEY" | "DRIP_FUNDER_KEY" | "CC_PARTNER_KEY";
 
 export type KeySource =
   | { kind: "secret"; name: ServerKeyName; value: string }

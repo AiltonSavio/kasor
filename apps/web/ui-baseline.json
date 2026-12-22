@@ -549,6 +549,16 @@
       "waitFor": ".room-panel"
     },
     {
+      "name": "games-room-invited",
+      "path": "/dev/games/room-invited?pack=eionepiece_25",
+      "waitFor": ".room-pair"
+    },
+    {
+      "name": "games-room-play-assigning",
+      "path": "/dev/games/room-play-assigning?pack=eionepiece_25",
+      "waitFor": ".room-pair"
+    },
+    {
       "name": "games-room-waiting-private",
       "path": "/dev/games/room-waiting-private?pack=eionepiece_25",
       "waitFor": ".room-panel"
@@ -559,8 +569,23 @@
       "waitFor": ".room-panel"
     },
     {
-      "name": "games-room-reserved",
-      "path": "/dev/games/room-reserved?pack=eionepiece_25",
+      "name": "games-room-play-opening",
+      "path": "/dev/games/room-play-opening?pack=eionepiece_25",
+      "waitFor": ".face-off"
+    },
+    {
+      "name": "games-room-play-finished",
+      "path": "/dev/games/room-play-finished?pack=eionepiece_25",
+      "waitFor": ".face-off"
+    },
+    {
+      "name": "games-room-play-paid-back",
+      "path": "/dev/games/room-play-paid-back?pack=eionepiece_25",
+      "waitFor": ".face-off"
+    },
+    {
+      "name": "games-room-play-refunded",
+      "path": "/dev/games/room-play-refunded?pack=eionepiece_25",
       "waitFor": ".room-panel"
     },
     {
@@ -582,6 +607,106 @@
       "name": "games-room-terms-changed",
       "path": "/dev/games/room-terms-changed?pack=eionepiece_25",
       "waitFor": ".room-panel"
+    },
+    {
+      "name": "games-room-again",
+      "path": "/dev/games/room-again?pack=eionepiece_25",
+      "waitFor": ".room-panel"
+    },
+    {
+      "name": "games-room-again-offered",
+      "path": "/dev/games/room-again-offered?pack=eionepiece_25",
+      "waitFor": ".room-panel"
+    },
+    {
+      "name": "games-room-again-waiting",
+      "path": "/dev/games/room-again-waiting?pack=eionepiece_25",
+      "waitFor": ".room-panel"
+    },
+    {
+      "name": "games-room-finished",
+      "path": "/dev/games/room-finished?pack=eionepiece_25",
+      "waitFor": ".room-panel"
+    },
+    {
+      "name": "games-battle-choosing",
+      "path": "/dev/games/room-battle-choosing?pack=eionepiece_25",
+      "waitFor": ".battle-rules"
+    },
+    {
+      "name": "games-battle-invited",
+      "path": "/dev/games/room-battle-invited?pack=eionepiece_25",
+      "waitFor": ".battle-rules"
+    },
+    {
+      "name": "games-battle-packs-bought",
+      "path": "/dev/games/room-battle-packs-bought?pack=eionepiece_25",
+      "waitFor": ".room-taken"
+    },
+    {
+      "name": "games-battle-opening",
+      "path": "/dev/games/room-battle-opening?pack=eionepiece_25",
+      "waitFor": ".face-off"
+    },
+    {
+      "name": "games-battle-win",
+      "path": "/dev/games/room-battle-win?pack=eionepiece_25",
+      "waitFor": ".battle-end"
+    },
+    {
+      "name": "games-battle-result-win",
+      "path": "/dev/results/battle-win",
+      "waitFor": ".battle-actions"
+    },
+    {
+      "name": "games-battle-result-loss",
+      "path": "/dev/results/battle-loss",
+      "waitFor": ".battle-actions"
+    },
+    {
+      "name": "games-battle-result-tie",
+      "path": "/dev/results/battle-tie",
+      "waitFor": ".battle-actions"
+    },
+    {
+      "name": "games-battle-result-none",
+      "path": "/dev/results/battle-none",
+      "waitFor": ".battle-actions"
+    },
+    {
+      "name": "games-battle-result-shared",
+      "path": "/dev/results/battle-shared",
+      "waitFor": ".battle-actions"
+    },
+    {
+      "name": "games-result-you",
+      "path": "/dev/results/you",
+      "waitFor": ".result-actions"
+    },
+    {
+      "name": "games-result-shared",
+      "path": "/dev/results/shared",
+      "waitFor": ".result-actions"
+    },
+    {
+      "name": "games-result-same",
+      "path": "/dev/results/same",
+      "waitFor": ".result-actions"
+    },
+    {
+      "name": "games-result-value-pending",
+      "path": "/dev/results/value-pending",
+      "waitFor": ".result-actions"
+    },
+    {
+      "name": "games-result-recovered",
+      "path": "/dev/results/recovered",
+      "waitFor": ".result-actions"
+    },
+    {
+      "name": "games-result-called-off",
+      "path": "/dev/results/called-off",
+      "waitFor": ".result-actions"
     },
     {
       "name": "games-automatic",

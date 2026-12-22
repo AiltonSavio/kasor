@@ -8,6 +8,8 @@ export async function register() {
   watchSaleAllowance();
   startReferrals();
   await startSplitRunner();
+  const { startFundedRooms } = await import("@/server/rooms/funded");
+  await startFundedRooms();
   const social =
     process.env.SOCIAL_DB_FILE && process.env.KASOR_MODE !== "held"
       ? await import("@/server/social/runtime")

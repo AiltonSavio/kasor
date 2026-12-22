@@ -51,8 +51,8 @@ export async function catalogue() {
 }
 
 /** The list for a caller that sells from it: a server that has just started builds it first, and the caller waits. */
-export async function catalogueToSellFrom() {
-  return readCatalogueOrBuild(shared() ?? local, buildCatalogue, after);
+export async function catalogueToSellFrom(maxAgeMs?: number) {
+  return readCatalogueOrBuild(shared() ?? local, buildCatalogue, after, maxAgeMs);
 }
 
 export function packListResponse() {

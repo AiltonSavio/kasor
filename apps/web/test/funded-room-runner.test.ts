@@ -20,10 +20,8 @@ async function start(n: number) {
   for (let j = 0; j < n; j++) await step(w);
   return w;
 }
-it("creation is closed before either Pack is requested", async () => {
-  const real = await vi.importActual<typeof import("@/server/rooms/gate")>("@/server/rooms/gate");
-  expect(real.FUNDED_ROOMS_OPEN).toBe(false);
-  gate.open = real.FUNDED_ROOMS_OPEN;
+it("creation is refused before either Pack is requested while the gate is closed", async () => {
+  gate.open = false;
   const w = await fakeRoom();
   await expect(create(w)).rejects.toMatchObject({ name: "FundedRoomsClosed" });
   expect(w.effects).toEqual([]);
@@ -39,6 +37,24 @@ it.each([0, 1])("a refusal by machine %i leaves both Entries untouched", async (
   expect(w.snapshot.room).toBeUndefined();
   expect(w.cash.players).toEqual([100000000n, 100000000n]);
   expect(w.cash.vault).toBe(0n);
+});
+it("reserves both Packs once and leaves the room to the Player's own signature", async () => {
+  const w = await fakeRoom();
+  const runner = createRoomRunner(w.deps);
+  expect(await runner.reserve(offer)).toBe(100n + 120n);
+  w.state.clock += 60n;
+  expect(await runner.reserve(offer)).toBe(100n + 120n);
+  expect(w.effects).toEqual(["generate0", "generate1"]);
+  expect(w.snapshot.room).toBeUndefined();
+  w.state.clock = 221n;
+  await expect(runner.reserve(offer)).rejects.toMatchObject({ name: "PackAnswerStale" });
+  expect(w.effects).toEqual(["generate0", "generate1"]);
+});
+it("reserves no Pack while rooms are closed", async () => {
+  gate.open = false;
+  const w = await fakeRoom();
+  await expect(createRoomRunner(w.deps).reserve(offer)).rejects.toMatchObject({ name: "FundedRoomsClosed" });
+  expect(w.effects).toEqual([]);
 });
 it("an uncertain generation stays closed without another request", async () => {
   const w = await fakeRoom();

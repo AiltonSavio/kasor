@@ -39,7 +39,15 @@ export type Result = Pick<Allocation, "state" | "bit"> & {
   terms: Pick<Allocation["terms"], "kind" | "room" | "cutoff">;
 };
 export type Snapshot = { room?: RoomView; allocation?: Result; balances: Pair<bigint>; vault: bigint };
-export type Receipt = { card: Address; signature: string };
+export type Receipt = {
+  card: Address;
+  signature: string;
+  name?: string;
+  image?: string;
+  rarity?: string;
+  /** The insured value the Vault stated when it opened the Pack. */
+  cents?: number;
+};
 export type Delivery = { card: Address; transaction: unknown };
 type Location = { owner: Address; standard: CardStandard };
 type Card = { card: Address; standard: CardStandard };
@@ -56,6 +64,10 @@ type RecordForSlot = {
   opening?: boolean;
   opened?: boolean;
   receipt?: Receipt;
+  /** The insured value the Vault signed for the wallet that got the Card. */
+  checkedCents?: number;
+  /** The Vault paid the price of a Pack nobody got a Card from back into its Slot. */
+  refunded?: boolean;
 };
 type Recovery<T> = T | "absent" | "unknown";
 
@@ -130,15 +142,33 @@ export function createRoomRunner(
     await store.save(room, i, { pack, order, requestedAt });
     return requestedAt;
   }
-  async function create(offer: Offer) {
+  async function requestPacks(room: Address, offer: Offer) {
+    let oldest: bigint | undefined;
+    for (const i of indices) {
+      const at = await prepare(room, i, offer.packs[i]);
+      if (at === undefined) fail("PackAnswerStale");
+      if (oldest === undefined || at < oldest) oldest = at;
+    }
+    if (oldest === undefined) fail("PackAnswerStale");
+    const until = oldest + PACK_ANSWER_FRESH_SECS;
+    if (now() > until) fail("PackAnswerStale");
+    return until;
+  }
+  function checkOpen() {
     if (!(options.open ?? FUNDED_ROOMS_OPEN)) fail("FundedRoomsClosed");
+  }
+  /** Asks the Vault for both Packs, once, and answers until when the first Entry may still open the room with them. */
+  async function reserve(offer: Offer) {
+    checkOpen();
+    const room = await findRoomAddress(offer.roomId);
+    return store.exclusive(room, () => requestPacks(room, offer));
+  }
+  async function create(offer: Offer) {
+    checkOpen();
     const room = await findRoomAddress(offer.roomId);
     return store.exclusive(room, async () => {
       if ((await chain.read(room)).room) return;
-      const times = [];
-      for (const i of indices) times.push(await prepare(room, i, offer.packs[i]));
-      const clock = now();
-      if (times.some((t) => t === undefined || clock - t > PACK_ANSWER_FRESH_SECS)) fail("PackAnswerStale");
+      await requestPacks(room, offer);
       await chain.openRoom(offer);
     });
   }
@@ -274,8 +304,12 @@ export function createRoomRunner(
         const results = await Promise.allSettled(actions);
         for (const result of results) if (result.status === "rejected") throw result.reason;
         if (results.some((result) => result.status === "fulfilled" && result.value)) return;
-        if (balances[i] > 0n && (slot.state !== "Unpaid" || r.state === "Unwound" || r.state === "Closed"))
+        if (balances[i] > 0n && (slot.state !== "Unpaid" || r.state === "Unwound" || r.state === "Closed")) {
+          // A whole Pack's price is the Vault's refund. A smaller amount is somebody's stray transfer.
+          if (slot.state !== "Unpaid" && balances[i] >= r.packs[i].price)
+            await store.save(room, i, { ...(await store.read(room, i)), refunded: true });
           await chain.sweepSlot(room, i);
+        }
       }
       // Finish the sibling even if the first transaction or Vault call lost its reply.
       const tasks: Promise<unknown>[] = indices.map((i) => advance(i, r));
@@ -289,5 +323,5 @@ export function createRoomRunner(
       for (const result of results) if (result.status === "rejected") throw result.reason;
     });
   }
-  return { create, step };
+  return { create, reserve, step };
 }

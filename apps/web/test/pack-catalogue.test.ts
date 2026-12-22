@@ -132,3 +132,14 @@ it("a checkout whose first build fails answers nothing, and the next checkout bu
   expect((await readCatalogueOrBuild(keeper, build, vi.fn()))?.packs).toEqual(packs);
   expect(build).toHaveBeenCalledTimes(2);
 });
+
+it("a caller that needs a newer list than the stored one waits for a fresh build", async () => {
+  const fresh = [{ code: "pokemon_50" }] as Pack[];
+  const keeper = catalogueKeeper(stored({ at: Date.now() - 61_000, packs }));
+  const build = vi.fn(async () => fresh);
+  const read = () => readCatalogueOrBuild(keeper, build, vi.fn(), 60_000);
+  expect((await Promise.all([read(), read()])).map((list) => list?.packs)).toEqual([fresh, fresh]);
+  expect(build).toHaveBeenCalledOnce();
+  expect((await read())?.packs).toEqual(fresh);
+  expect(build).toHaveBeenCalledOnce();
+});

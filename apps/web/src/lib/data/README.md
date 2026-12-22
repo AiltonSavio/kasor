@@ -24,8 +24,10 @@ stays a plain async function so the server and tests can call it too.
   one token checkout `["token-checkout", id]` and the colour a token's page takes from its logo
   `["token-logo-accent", image]` (keyed by the logo's address, not the mint: it is read from the picture, in the
   browser only).
-- `roomsOpenRead()` uses `["rooms", NETWORK]` for Games availability. `roomRead(code, id, wallet)` uses
-  `["room", NETWORK, id, code]` for a visitor and `walletRead(wallet, "room", NETWORK, id, code)` for a Player.
+- `roomsOpenRead()` uses `["rooms", NETWORK]` for Games availability. `roomRead(code, id, wallet, again)` uses
+  `["room", NETWORK, id, code, again]` for a visitor and `walletRead(wallet, "room", NETWORK, id, code, again)` for a
+  Player; `again` is the finished room a rematch comes from, or null. `resultRead(id, wallet)` uses
+  `["result", NETWORK, id]`, or `walletRead(wallet, "result", NETWORK, id)`, which also names the Player's own Seat.
   A null id requests the selected Pack’s terms and looks up the wallet’s live reservation. The lobby checks
   that lookup again before restoring a room the Player may have left. A link with a room id shows the cached
   room immediately while it refreshes. The lobby polls every four seconds. Invite secrets stay out of the cache.

@@ -12,7 +12,10 @@ export type GameEvidence = {
   /** Final required handover, Unix milliseconds. */
   handoverMs: number | null;
   pulls: {
+    /** In a Mystery Pack Room, which of its two Packs, in the Terms' order. */
     index: number;
+    /** The Seat the Assignment gave this Pack to. */
+    seat?: 0 | 1;
     /** The original Seat, or the winning Seat for a Split. */
     mint: string | null;
     symbol: string;
@@ -88,6 +91,19 @@ function outcome(g: GameEvidence): Outcome {
   return { state: "scored" };
 }
 
+/** How a game ended, or undefined while a Player is still owed a Card or a payment. */
+export function finishOf(g: GameEvidence) {
+  const at = g.handoverMs;
+  if (g.invalidated) return { state: "void", at } as const;
+  if (g.unwound) return { state: "recovered", at } as const;
+  const result = outcome(g);
+  if (result.state === "scored" || result.reason === "value") return { state: "delivered", at } as const;
+  const settled =
+    g.pulls.length === 2 && g.pulls.every((p) => p.state === "verified" || p.state === "compensated");
+  if (settled && result.reason === "compensated") return { state: "recovered", at } as const;
+}
+export type Finish = ReturnType<typeof finishOf>;
+
 export function updateEvidence(previous: GameEvidence | undefined, next: GameEvidence) {
   if (!previous) return next;
   const pulls = previous.pulls.slice();
@@ -100,7 +116,8 @@ export function updateEvidence(previous: GameEvidence | undefined, next: GameEvi
     if (
       (old.mint && p.mint && old.mint !== p.mint) ||
       (old.order && p.order && old.order !== p.order) ||
-      (old.card && p.card && old.card !== p.card)
+      (old.card && p.card && old.card !== p.card) ||
+      (old.seat !== undefined && p.seat !== undefined && old.seat !== p.seat)
     )
       return undefined;
     pulls[pulls.indexOf(old)] = {
@@ -109,6 +126,7 @@ export function updateEvidence(previous: GameEvidence | undefined, next: GameEvi
         old.state === "compensated" || (old.state === "failed" && p.state !== "compensated")
           ? old.state
           : p.state,
+      ...(old.seat === undefined ? {} : { seat: old.seat }),
       mint: old.mint || p.mint,
       order: old.order || p.order,
       card: old.card || p.card,

@@ -12,7 +12,16 @@ import { type ModePolicy, modePolicy } from "@/lib/games/availability";
 import { layouts } from "@/lib/tokenPack/community";
 import { answerFetch } from "../../fixtureFetch";
 import { checkoutBonk, gamesAnswer } from "../../screens/[name]/fixtureReads";
+import { battleFixture } from "../battleFixture";
 import { roomFixture } from "../roomFixture";
+
+/** Moments shown one after another, to watch what moves between them. */
+const replays: Record<string, (() => ReturnType<typeof roomFixture>)[]> = {
+  "room-reveal": ["play-buying", "play-assigning", "play-opening", "play-finished"].map(
+    (moment) => () => roomFixture(moment),
+  ),
+  "room-battle-reveal": ["packs-bought", "win"].map((moment) => () => battleFixture(moment)),
+};
 
 export default function Page({ params }: { params: Promise<{ state: string }> }) {
   const { state } = use(params);
@@ -33,7 +42,20 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
     expired: { ...modePolicy, room: { state: "expired" } },
   };
 
-  const lobby = state.startsWith("room-") ? roomFixture(state.slice(5)) : undefined;
+  const [moment, next] = useState(0);
+  const replay = Object.hasOwn(replays, state) ? replays[state] : undefined;
+  useEffect(() => {
+    if (!replay || moment === replay.length - 1) return;
+    const timer = setTimeout(() => next(moment + 1), 4000);
+    return () => clearTimeout(timer);
+  }, [replay, moment]);
+  const lobby = replay
+    ? replay[moment]()
+    : state.startsWith("room-battle-")
+      ? battleFixture(state.slice(12))
+      : state.startsWith("room-")
+        ? roomFixture(state.slice(5))
+        : undefined;
   const layout = layouts.find((l) => l.toLowerCase() === state);
   const entry = !!layout || state === "automatic";
   if (

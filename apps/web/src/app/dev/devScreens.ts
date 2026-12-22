@@ -10,6 +10,7 @@ import {
   HOME,
   LEADERBOARD,
   mintPath,
+  resultPath,
   splitPackPath,
   splitPath,
   TOKENS,
@@ -25,6 +26,7 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (group === "developers") return DEVELOPERS_CHECKOUT;
   if (group === "creator-entry") return "/token-pack/preview";
   if (group === "board") return LEADERBOARD;
+  if (group === "results") return resultPath("fixture");
   if (group === "games")
     return ["automatic", "default", "compare", "gallery", "showcase"].includes(name)
       ? TOKEN_PAGE

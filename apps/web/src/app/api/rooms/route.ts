@@ -1,88 +1,89 @@
-import { randomBytes } from "node:crypto";
 import { isAddress } from "@solana/kit";
 import { NETWORK } from "@/lib/config";
+import { finishOf } from "@/lib/games/board";
+import { gameResult, type ResultAnswer } from "@/lib/games/result";
 import type { Leave, Reserve } from "@/lib/games/rooms";
-import { CoinGeckoNoPrice } from "@/server/coingecko";
+import { boardStore } from "@/server/board";
 import { createLimiter } from "@/server/limiter";
-import { catalogueToSellFrom } from "@/server/packCatalogue";
-import { openMatching } from "@/server/rooms/matching";
-import { readIdentity } from "@/server/tokenPack/read";
-import { tokenCoinGecko } from "@/server/tokenPack/runtime";
+import { idPattern, tokenPattern, validReserve } from "@/server/rooms/ask";
+import { fundedRooms, withPlay } from "@/server/rooms/funded";
+import { roomMatching } from "@/server/rooms/runtime";
 import { visitorAddress } from "@/server/visitor";
-import { walletProof } from "@/server/walletProof";
+import { type WalletProof, walletProof } from "@/server/walletProof";
 
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "cache-control": "no-store" } });
 const bad = () => json({ error: "BadProof" }, 403);
 const readLimit = createLimiter({ windowMs: 60000, max: 120 });
 const challengeLimit = createLimiter({ windowMs: 60000, max: 30 });
-function open(file: string, origin: string) {
-  const now = Date.now;
+const eventLimit = createLimiter({ windowMs: 60000, max: 30 });
+let proving: { origin: string; proof: WalletProof } | undefined;
+/** The challenges this server handed out, kept between the asking and the signing. */
+function proofFor(origin: string) {
   const origins = (process.env.TOKEN_PACK_ORIGIN || origin).split(",").map((s) => new URL(s.trim()).origin);
-  const proof = walletProof({ network: NETWORK, origins, now });
-  const matches = openMatching({
-    file,
-    network: NETWORK,
-    now,
-    randomBytes,
-    identity: async (mint) => {
-      const coingecko = tokenCoinGecko();
-      if (!coingecko) throw new Error("Token identity unavailable");
-      try {
-        return Boolean(await readIdentity(mint, { coingecko }));
-      } catch (error) {
-        // Representation needs a listed token. Only the Packs set the entry price.
-        if (error instanceof CoinGeckoNoPrice) return true;
-        throw error;
-      }
-    },
-    catalog: async () => {
-      const list = await catalogueToSellFrom();
-      if (!list || now() - list.at >= 60000) throw new Error("Pack list unavailable");
-      return list.packs;
-    },
-  });
-  return { file, matches, proof };
+  const key = origins.join();
+  if (proving?.origin !== key)
+    proving = { origin: key, proof: walletProof({ network: NETWORK, origins, now: Date.now }) };
+  return proving.proof;
 }
-let current: ReturnType<typeof open> | undefined;
+type Matching = NonNullable<ReturnType<typeof roomMatching>>;
 type Action = ({ action: "reserve-room" } & Reserve) | ({ action: "leave-room" } & Leave);
-const idPattern = /^[0-9a-f]{64}$/;
-const tokenPattern = /^[0-9a-f]{32}$/;
 function valid(input: Action) {
   if (!input || typeof input.mint !== "string" || !isAddress(input.mint)) return false;
   if (input.action === "leave-room") return typeof input.id === "string" && idPattern.test(input.id);
-  return (
-    input.action === "reserve-room" &&
-    typeof input.code === "string" &&
-    typeof input.hash === "string" &&
-    idPattern.test(input.hash) &&
-    (input.kind === "public" ||
-      input.kind === "private" ||
-      (input.kind === "invite" &&
-        typeof input.id === "string" &&
-        idPattern.test(input.id) &&
-        typeof input.secret === "string" &&
-        tokenPattern.test(input.secret)))
-  );
+  return input.action === "reserve-room" && validReserve(input);
+}
+
+function resultOf(matches: Matching, id: string, wallet?: string): ResultAnswer {
+  const { room } = matches.read(id);
+  if (!room) return { error: "RoomMissing" };
+  const board = boardStore();
+  const game = board?.evidence(id, "mystery");
+  const finish = game && finishOf(game);
+  if (!finish) return { error: "ResultPending" };
+  return { result: gameResult(room, game, finish, { delta: board?.delta(id), now: Date.now(), wallet }) };
+}
+
+type Event = {
+  event?: unknown;
+  mint?: unknown;
+  id?: unknown;
+  secret?: unknown;
+  wallet?: unknown;
+  test?: unknown;
+};
+/** A page's own note that it was opened. It is unsigned, so it only ever adds to a count. */
+function note(matches: Matching, { event, mint, id, secret, wallet, test }: Event) {
+  if (event === "games" && typeof mint === "string" && isAddress(mint)) matches.visited(mint, test === true);
+  if (event === "invite" && typeof id === "string" && typeof secret === "string" && tokenPattern.test(secret))
+    matches.opened(
+      { id, secret, wallet: typeof wallet === "string" && isAddress(wallet) ? wallet : undefined },
+      test === true,
+    );
 }
 
 async function route(request: Request) {
   if (NETWORK !== "devnet") return new Response(null, { status: 404 });
-  const file = process.env.ROOMS_DB_FILE;
-  if (!file) return json({ open: false, error: "RoomsClosed" });
+  const matches = roomMatching();
+  if (!matches) return json({ open: false, error: "RoomsClosed" });
   if (request.method === "GET" && !readLimit.hit(visitorAddress(request)).ok)
     return json({ error: "TooManyRequests" }, 429);
   const url = new URL(request.url);
-  if (!current || current.file !== file) current = open(file, url.origin);
-  const { matches, proof } = current;
   if (request.method === "GET") {
     const q = url.searchParams,
       wallet = q.get("wallet") ?? undefined;
-    if (q.has("id")) return json(await matches.inspect(q.get("id") ?? "", wallet));
-    if (q.has("pack")) return json(await matches.mine(q.get("pack") ?? "", wallet));
+    if (q.has("result")) return json(resultOf(matches, q.get("result") ?? "", wallet));
+    if (q.has("again")) return json(await withPlay(await matches.again(q.get("again") ?? "", wallet)));
+    if (q.has("id")) return json(await withPlay(await matches.inspect(q.get("id") ?? "", wallet)));
+    if (q.has("pack")) return json(await withPlay(await matches.mine(q.get("pack") ?? "", wallet)));
     return json({ open: true });
   }
   const body = await request.json().catch(() => null);
+  if (body?.event !== undefined) {
+    if (eventLimit.hit(visitorAddress(request)).ok) note(matches, body);
+    return json({});
+  }
+  const proof = proofFor(url.origin);
   if (
     !body ||
     typeof body.wallet !== "string" ||
@@ -99,6 +100,8 @@ async function route(request: Request) {
     return bad();
   }
   if (!valid(input)) return bad();
+  // Where Entries are paid, the payment takes the Seat: a page from before that is told to look again.
+  if (input.action === "reserve-room" && fundedRooms()) return json({ error: "RoomChanged" });
   const action = {
     wallet,
     payload,

@@ -49,7 +49,7 @@ it("passes relative paths and Pack request bodies to the injected Vault client",
     return Response.json(calls.length === 1 ? order : answer);
   });
   expect(await vault.generatePack(key(2), "code")).toEqual(order);
-  expect(await vault.openPack(order.memo)).toEqual({ card: key(1), signature: "answer" });
+  expect(await vault.openPack(order.memo)).toEqual({ card: key(1), signature: "answer", name: "Card" });
   expect(calls).toEqual([
     ["/api/generatePack", "POST", { playerAddress: key(2), packType: "code", turbo: false }],
     ["/api/openPack", "POST", { memo: order.memo }],
@@ -57,9 +57,10 @@ it("passes relative paths and Pack request bodies to the injected Vault client",
   expect(await vault.generationStatus(key(2), "code")).toBe("unknown");
   expect(await vault.openingStatus(order.memo)).toBe("opened");
 });
-it("does not infer absence from an unknown Vault reply", async () => {
+it("never asks for a second Pack after an unknown reply, and asks again to open the one it paid for", async () => {
   const v = roomVault(async () => Response.json({}, { status: 404 }));
-  expect(await v.openingStatus("memo")).toBe("unknown");
+  expect(await v.generationStatus(key(2), "code")).toBe("unknown");
+  expect(await v.openingStatus("memo")).toBe("absent");
   await expect(v.generatePack(key(2), "code")).rejects.toThrow();
 });
 it("bounds Vault and RPC calls", async () => {

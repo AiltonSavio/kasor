@@ -11,6 +11,7 @@ const OUTSIDE_CALLERS: Record<string, string> = {
   "/api/internal/checkout-rips": "scripts/checkout-fees.ts",
   "/api/internal/checkout-payouts": "scripts/operator-board.ts",
   "/api/internal/operator": "scripts/operator-board.ts",
+  "/api/internal/rooms": "scripts/rooms-report.ts",
 };
 
 type Literal = {

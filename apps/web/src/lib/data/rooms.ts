@@ -1,13 +1,16 @@
 import { queryOptions } from "@tanstack/react-query";
 import { toBase64 } from "../base64";
 import { NETWORK } from "../config";
-import type { Leave, Reserve, RoomResult } from "../games/rooms";
+import { keepInvite } from "../games/invites";
+import type { ResultAnswer } from "../games/result";
+import type { EntryError, Reserve, RoomError, RoomResult, Terms } from "../games/rooms";
+import { firstOpening, firstVisit, isTestTraffic, markTestTraffic } from "../games/traffic";
 import type { AppWallet } from "../wallet/types";
 import { answering } from "../wallet/wait";
 import { SHOWN_FOR, walletRead } from "./client";
 
-async function request<T>(query?: URLSearchParams, body?: unknown): Promise<T> {
-  const response = await fetch(query ? `/api/rooms?${query}` : "/api/rooms", {
+async function request<T>(query?: URLSearchParams, body?: unknown, path = "/api/rooms"): Promise<T> {
+  const response = await fetch(query ? `${path}?${query}` : path, {
     cache: "no-store",
     ...(body
       ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }
@@ -23,50 +26,93 @@ export const roomsOpenRead = () =>
     staleTime: SHOWN_FOR.packs,
     refetchInterval: SHOWN_FOR.packs,
   });
-export function roomRead(code: string, id: string | null, wallet?: string) {
-  const q = new URLSearchParams(id === null ? { pack: code } : { id });
+/** One room, the wallet's room for a Pack, or what a Player of the finished room `again` is offered. */
+export function roomRead(code: string, id: string | null, wallet?: string, again: string | null = null) {
+  const q = new URLSearchParams(again ? { again } : id === null ? { pack: code } : { id });
   if (wallet) q.set("wallet", wallet);
   return queryOptions({
-    queryKey: wallet ? walletRead(wallet, "room", NETWORK, id, code) : ["room", NETWORK, id, code],
+    queryKey: wallet
+      ? walletRead(wallet, "room", NETWORK, id, code, again)
+      : ["room", NETWORK, id, code, again],
     queryFn: () => request<RoomResult>(q),
     staleTime: 0,
     refetchInterval: SHOWN_FOR.room,
   });
 }
 
-export async function roomAction(
+export function resultRead(id: string, wallet?: string) {
+  const q = new URLSearchParams({ result: id });
+  if (wallet) q.set("wallet", wallet);
+  return queryOptions({
+    queryKey: wallet ? walletRead(wallet, "result", NETWORK, id) : ["result", NETWORK, id],
+    queryFn: () => request<ResultAnswer>(q),
+    staleTime: 0,
+    // Asked again until the room has finished and each Card's value is verified.
+    refetchInterval: ({ state: { data } }) =>
+      data?.error === "ResultPending" || data?.result?.pulls.some((p) => p.cents === null)
+        ? SHOWN_FOR.room
+        : false,
+  });
+}
+
+/** Counts are a side note to the page: one that does not arrive changes nothing the Player sees. */
+const note = (event: object) =>
+  void request(undefined, { ...event, ...(isTestTraffic() ? { test: true } : {}) }).catch(() => {});
+export function noteVisit(mint: string) {
+  markTestTraffic();
+  if (firstVisit(mint)) note({ event: "games", mint });
+}
+export function noteOpening(id: string, secret: string, wallet?: string) {
+  if (firstOpening(id, wallet)) note({ event: "invite", id, secret, wallet });
+}
+
+const entryPath = "/api/rooms/entry";
+async function signedBy(wallet: AppWallet, transaction: string) {
+  const bytes = Uint8Array.from(atob(transaction), (c) => c.charCodeAt(0));
+  return toBase64(await answering(wallet).signTransaction(bytes));
+}
+export type SeatTaken = { id: string; secret?: string };
+type NoSeat = { error: EntryError | RoomError; terms?: Terms };
+/** Pays for a Seat and takes it, with one signature: nothing is held before it, and nothing is charged without it. */
+export async function takeSeat(wallet: AppWallet, ask: Reserve): Promise<SeatTaken | NoSeat> {
+  const start = isTestTraffic() ? { ...ask, test: true } : ask;
+  const issued = await request<
+    | { transaction: string; draft: string; id: string; secret?: string }
+    | (NoSeat & { transaction?: undefined })
+  >(undefined, { wallet: wallet.address, start }, entryPath);
+  if (!issued.transaction) return issued;
+  const { id, secret, draft, transaction } = issued;
+  const signed = await signedBy(wallet, transaction);
+  // Kept before the payment is sent: a page that moves, reloads or closes from here on must not lose the link.
+  if (secret) {
+    keepInvite(id, secret);
+    // The host may look at their own link later with no wallet connected: that is not an invitation opened.
+    firstOpening(id);
+  }
+  const taken = { id, ...(secret ? { secret } : {}) };
+  try {
+    const answer = await request<{ signature?: string } | NoSeat>(
+      undefined,
+      { wallet: wallet.address, draft, signed },
+      entryPath,
+    );
+    return "error" in answer ? answer : taken;
+  } catch (error) {
+    // The answer was lost, not always the payment: the room says whether this wallet has its Seat.
+    const { room } = await request<RoomResult>(new URLSearchParams({ id, wallet: wallet.address }));
+    if (room?.mine) return taken;
+    throw error;
+  }
+}
+
+/** Takes this wallet's Entry back while nobody has joined. The wallet signs it itself. */
+export async function takeEntryBack(
   wallet: AppWallet,
-  input: ({ action: "reserve-room" } & Reserve) | ({ action: "leave-room" } & Leave),
-) {
-  const sign = answering(wallet).signMessage;
-  if (!sign) throw new Error("Connect a wallet that can sign messages.");
-  const payload = JSON.stringify(input);
-  const ask = { wallet: wallet.address, payload };
-  const challenge = await request<RoomResult & { message?: string }>(undefined, ask);
-  if (challenge.error) return challenge;
-  const { message } = challenge;
-  if (!message) throw new Error("Rooms are not open yet.");
-  const encoder = new TextEncoder();
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(payload)));
-  const hash = Array.from(digest, (n) => n.toString(16).padStart(2, "0")).join("");
-  const lines = message.split("\n");
-  const [id, binding, ...extra] = (lines[5] ?? "").split(":");
-  const expected = "id" in input ? input.id : undefined;
-  if (
-    extra.length !== 0 ||
-    !binding ||
-    (input.action === "leave-room" ? !/^[a-f0-9]{64}$/.test(binding) : !/^\d+$/.test(binding)) ||
-    lines.length !== 10 ||
-    lines[0] !== "Kasor Token Pack v2" ||
-    lines[1] !== window.location.origin ||
-    lines[2] !== NETWORK ||
-    lines[3] !== wallet.address ||
-    lines[4] !== input.action ||
-    (expected ? id !== expected : !/^[a-f0-9]{64}(\/[a-f0-9]{64})?$/.test(id)) ||
-    lines[6] !== hash ||
-    lines[7] !== input.mint
-  )
-    throw new Error("The request changed. Try again.");
-  const signature = toBase64(await sign(encoder.encode(message)));
-  return request<RoomResult>(undefined, { ...ask, message, signature });
+  id: string,
+): Promise<{ signature?: string; error?: EntryError }> {
+  const ask = { id, wallet: wallet.address, leave: true };
+  const issued = await request<{ transaction?: string; error?: EntryError }>(undefined, ask, entryPath);
+  if (issued.error) return issued;
+  if (!issued.transaction) throw new Error("Paying is not open yet.");
+  return request(undefined, { ...ask, signed: await signedBy(wallet, issued.transaction) }, entryPath);
 }
