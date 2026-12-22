@@ -40,6 +40,12 @@
 .room-opening[data-held] .room-actions {
   visibility: hidden;
 }
+/* Beside the Cards the words are centred on what is there, so buttons still to come would move them. */
+@media (min-width: 900px) {
+  .room-opening[data-held] .room-actions > * {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .room-opening[data-near="due"] .face-side:nth-of-type(1),
   .room-opening[data-far="due"] .face-side:nth-of-type(2) {
