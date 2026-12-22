@@ -400,6 +400,11 @@
       "path": "/terms"
     },
     {
+      "name": "not-found",
+      "path": "/dev/screens/not-found",
+      "waitFor": ".missing-code"
+    },
+    {
       "name": "pouches",
       "path": "/dev/screens/pouches"
     },

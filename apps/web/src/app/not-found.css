@@ -1,0 +1,39 @@
+/* The heading here is the page's own, so the empty slab stands under the header with no title row to run behind. */
+.missing-page .vault-empty-stage {
+  position: relative;
+  container-type: size;
+  margin-top: -28px;
+  height: clamp(210px, calc(var(--screen-h) - 440px), 424px);
+}
+/* Set on the slab's label: its middle, its slope and its size are the same share of both pictures. */
+.missing-code {
+  position: absolute;
+  top: 33.1%;
+  left: 49.4%;
+  transform: translate(-50%, -50%) skewY(-6.6deg);
+  font: 400 8.6cqh / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  color: var(--ivory);
+  text-shadow: 0 0 0.5em rgb(150 190 230 / 0.7);
+}
+.missing-page h1 {
+  position: relative;
+  margin: 4px 0 8px;
+  font: 400 clamp(32px, 9.4vw, 46px) / 1.08 var(--font-display);
+  color: var(--ivory);
+  text-wrap: balance;
+}
+.missing-page p {
+  margin: 0 0 22px;
+  color: var(--steel);
+}
+.missing-page > .btn.quiet {
+  margin-top: 6px;
+  min-height: 48px;
+  font-size: 17px;
+}
+@media (min-width: 700px) {
+  .missing-page .vault-empty-stage {
+    height: clamp(300px, calc(var(--screen-h) - 440px), 514px);
+  }
+}

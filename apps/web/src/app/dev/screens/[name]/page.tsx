@@ -249,6 +249,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         </main>
       </Connected>
     );
+  if (name === "not-found") notFound();
   if (name === "pouches") {
     return (
       <main style={{ display: "flex", flexDirection: "column", gap: 24, padding: 16 }}>
