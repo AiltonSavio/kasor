@@ -80,7 +80,8 @@
   box-sizing: content-box;
   border-right: 1px solid var(--line);
 }
-.games .btn {
+/* Heavier than any shared button, lighter than the rule of a group of buttons (`.room-actions .btn`). */
+:where(.games) :is(a, button).btn {
   min-height: 44px;
 }
 .games .games-selection .btn {

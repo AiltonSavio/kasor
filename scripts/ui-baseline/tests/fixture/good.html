@@ -24,6 +24,13 @@
   .crop div { width: 172px; height: 173px; margin: -20px 0 0 -32px; background: #963; }
   .bar { position: fixed; left: 0; right: 0; bottom: 0; height: 64px; background: #eee; }
 </style>
+<style>
+  /* Heavier than the first sheet's rule, the same as it, or on nothing shown: none depends on which sheet is last. */
+  div.card { padding: 14px; }
+  .crop { overflow: hidden; }
+  .bar:where(.bar) button:not(#none) { color: #fff; background: #225; }
+  .bar:nth-child(99) { height: 10px; }
+</style>
 </head>
 <body>
 <main>

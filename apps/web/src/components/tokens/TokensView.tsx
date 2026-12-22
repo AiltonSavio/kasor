@@ -253,8 +253,8 @@ export function TokensTable({
                   <Names token={token} row />
                 </IntentLink>
               </th>
-              {claimedFigures(token).map(({ label, value, kasor }) => (
-                <td key={label} data-label={label} data-kasor={kasor}>
+              {claimedFigures(token).map(({ label, value, unit, kasor }) => (
+                <td key={label} data-label={label} data-unit={unit} data-kasor={kasor}>
                   {value}
                 </td>
               ))}

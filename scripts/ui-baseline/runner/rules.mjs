@@ -1,5 +1,6 @@
 // The rules every screen must pass whatever it looks like. A screenshot can be approved; these cannot.
 import { AxeBuilder } from "@axe-core/playwright";
+import { styleOrder } from "./style-order.mjs";
 
 // Storybook shows a story in a bare frame, so the rules about a whole document (title, language, landmarks) do not apply to it.
 const DOCUMENT_RULES = ["document-title", "html-has-lang", "landmark-one-main", "page-has-heading-one", "region", "bypass"];
@@ -216,7 +217,7 @@ function underBar() {
 
 /** Every rule the screen breaks, as [{rule, detail}], sorted. `seen` is what watch() recorded while it loaded. */
 export async function inspect(page, { phone, story, tapTarget, seen }) {
-  const issues = [...seen.values(), ...(await page.evaluate(layout, { phone, tapTarget }))];
+  const issues = [...seen.values(), ...(await page.evaluate(layout, { phone, tapTarget })), ...(await page.evaluate(styleOrder))];
   const axe = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]);
   if (story) axe.disableRules(DOCUMENT_RULES);
   for (const violation of (await axe.analyze()).violations) {

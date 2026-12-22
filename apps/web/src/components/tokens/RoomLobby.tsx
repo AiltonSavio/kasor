@@ -45,6 +45,7 @@ import {
   Pouch,
   type Side,
 } from "./Battle";
+import { useBattleFinish } from "./BattleFinish";
 import { MintLogo } from "./MintHeader";
 import { loadRoomPacks, RoomOpening } from "./RoomOpening";
 import { type PlayAction, Receipts, RoomPlay, RoomRefunds } from "./RoomPlay";
@@ -116,6 +117,8 @@ type PanelProps = {
   copied?: boolean;
   onAction?: (action: Action) => void;
   identities?: Record<string, { symbol: string; image?: string }>;
+  /** The way to end a late Battle from this Player's own wallet. */
+  finish?: React.ReactNode;
   /** Dev screens only: keep a Pack Battle on its two open Cards. */
   hold?: boolean;
 };
@@ -246,6 +249,7 @@ export function RoomPanel({
   copied,
   onAction,
   identities,
+  finish,
   hold,
 }: PanelProps) {
   const { room, again } = result;
@@ -323,6 +327,7 @@ export function RoomPanel({
             instant={decided}
             {...{ identities, hold }}
           />
+          {finish}
           <Receipts room={playing.room} play={playing.play} />
         </main>
       </div>
@@ -445,7 +450,7 @@ export function RoomPanel({
                 {...playing}
                 now={fixedNow ?? Date.now()}
                 share={privateRoom && (invite || !!again)}
-                {...{ pending, copied, onAction }}
+                {...{ pending, copied, finish, onAction }}
               />
             )}
             {preview && (
@@ -531,6 +536,46 @@ export function RoomPanel({
             </div>
           )}
         </Dialog>
+      </main>
+    </div>
+  );
+}
+
+/** A room that is not on the screen yet, or cannot be read. A late Battle can still be finished from here. */
+export function RoomUnread({
+  mint,
+  code,
+  mode,
+  why,
+  checking,
+  finish,
+  onRetry,
+}: {
+  mint: string;
+  code: string;
+  mode: Mode;
+  why: string;
+  checking?: boolean;
+  finish?: React.ReactNode;
+  onRetry?: () => void;
+}) {
+  return (
+    <div className="page">
+      <SiteHeader />
+      <main className="games room-lobby">
+        <Button variant="quiet" href={gamesPath(mint, code)}>
+          ‹ Back to Games
+        </Button>
+        <h1>{gameName[mode]}</h1>
+        {finish ||
+          (checking ? (
+            <p role="status">{why}</p>
+          ) : (
+            <>
+              <InPlace because="screen">{why}</InPlace>
+              <Button onClick={onRetry}>Try again</Button>
+            </>
+          ))}
       </main>
     </div>
   );
@@ -625,8 +670,17 @@ function LiveRoom({
       );
     }
   }, [room, mint, code, id, again, secret, wallet?.address]);
+  const { play } = data ?? {};
+  const finish = useBattleFinish({
+    id: (room?.terms.mode ?? mode) === "battle" ? (room?.id ?? id ?? undefined) : undefined,
+    wallet,
+    // A room whose Cards are all out is over. One that cannot be read may be waiting for this Player.
+    watch: query.isError || (play?.stage === "opening" && !play.packs.every((p) => p.state === "delivered")),
+    unread: query.isError && !data?.room,
+    onDone: () => void query.refetch(),
+  });
   const over =
-    room && (room.state === "finished" || ["finished", "refunded"].includes(data?.play?.stage ?? ""))
+    room && (room.state === "finished" || ["finished", "refunded"].includes(play?.stage ?? ""))
       ? room.id
       : undefined;
   useEffect(() => {
@@ -750,21 +804,11 @@ function LiveRoom({
     const refusal = query.data?.error && readNotices[query.data.error];
     const why = query.isPending || restoring ? "Checking rooms…" : (refusal ?? "Could not load the room.");
     return (
-      <div className="page">
-        <SiteHeader />
-        <main className="games room-lobby">
-          <Button variant="quiet" href={gamesPath(mint, code)}>
-            ‹ Back to Games
-          </Button>
-          <h1>{gameName[mode]}</h1>
-          {query.isPending || restoring ? (
-            <p role="status">{why}</p>
-          ) : (
-            <InPlace because="screen">{why}</InPlace>
-          )}
-          {!query.isPending && !restoring && <Button onClick={() => void query.refetch()}>Try again</Button>}
-        </main>
-      </div>
+      <RoomUnread
+        {...{ mint, code, mode, why, finish }}
+        checking={query.isPending || restoring}
+        onRetry={() => void query.refetch()}
+      />
     );
   }
   return (
@@ -775,6 +819,7 @@ function LiveRoom({
       refreshFailed={query.isError}
       invite={!!secret}
       onAction={act}
+      finish={finish}
     />
   );
 }

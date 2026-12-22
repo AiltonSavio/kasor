@@ -86,10 +86,10 @@
 .lit-slab .slab {
   filter: drop-shadow(0 10px 18px rgb(0 0 0 / 0.6));
 }
-.lit-slab.glow-profit .slab {
+.lit-slab.lit-slab.glow-profit .slab {
   filter: drop-shadow(0 0 16px rgb(61 220 132 / 0.75));
 }
-.lit-slab.glow-loss .slab {
+.lit-slab.lit-slab.glow-loss .slab {
   filter: drop-shadow(0 0 16px rgb(255 93 93 / 0.75));
 }
 .lit-card:active .lit-slab {

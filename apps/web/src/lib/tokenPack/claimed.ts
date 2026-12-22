@@ -70,11 +70,23 @@ export function tokensPage(tokens: ClaimedToken[], asked: number) {
 const NONE = "–";
 const compactUsd = (usd: number) =>
   `$${usd.toLocaleString("en-US", { notation: "compact", maximumSignificantDigits: 3 })}`;
-const COLUMNS: { label: string; kasor?: true; value: (token: ClaimedToken) => string }[] = [
+/** `unit` is what a phone's row says after the figure, where the table has no headings. */
+type Column = {
+  label: string;
+  kasor?: true;
+  value: (token: ClaimedToken) => string;
+  unit?: (token: ClaimedToken) => string;
+};
+const COLUMNS: Column[] = [
   { label: "Price", value: (t) => (t.priceUsd === undefined ? NONE : tokenPriceWords(t.priceUsd)) },
   { label: "Market cap", value: (t) => (t.marketCapUsd === undefined ? NONE : compactUsd(t.marketCapUsd)) },
-  { label: "Packs 7d", kasor: true, value: (t) => String(t.recentPacks) },
-  { label: "Total Packs", kasor: true, value: (t) => String(t.packs) },
+  {
+    label: "Packs 7d",
+    kasor: true,
+    value: (t) => String(t.recentPacks),
+    unit: (t) => (t.recentPacks === 1 ? "Pack 7d" : "Packs 7d"),
+  },
+  { label: "Total Packs", kasor: true, value: (t) => String(t.packs), unit: () => "total" },
   // Volume in the format the owner's own page uses.
   { label: "Volume", kasor: true, value: (t) => formatCents(BigInt(t.volume)) },
 ];
@@ -82,4 +94,9 @@ export const CLAIMED_COLUMNS = COLUMNS.map((c) => c.label);
 
 /** A token's figures as the list shows them, in `CLAIMED_COLUMNS` order; `kasor` marks Kasor's own. */
 export const claimedFigures = (token: ClaimedToken) =>
-  COLUMNS.map(({ label, kasor, value }) => ({ label, value: value(token), kasor }));
+  COLUMNS.map(({ label, kasor, value, unit }) => ({
+    label,
+    value: value(token),
+    unit: unit?.(token),
+    kasor,
+  }));

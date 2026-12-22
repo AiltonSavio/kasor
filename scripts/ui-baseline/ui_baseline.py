@@ -54,6 +54,8 @@ The rules. A screenshot can be approved; a rule cannot. Every screen, at every v
   console-error      the page logged an error
   page-error         the page threw an exception nothing caught
   failed-request     a request failed or came back 400 or higher
+  style-order        two stylesheets disagree on an element and weigh the same, so the one a build loads last wins: give
+                     the rule that should win a selector that weighs more
   axe/<id>           an accessibility rule from axe-core (WCAG 2 A and AA: contrast, labels, names, roles)
 
 "ruleViewports" are extra sizes where screens are checked against the rules and not photographed. An element that

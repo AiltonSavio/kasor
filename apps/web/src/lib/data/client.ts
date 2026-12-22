@@ -30,6 +30,8 @@ export const SHOWN_FOR = {
   split: 4_000,
   /** Keep the two seats current while another Player joins or leaves. */
   room: 4_000,
+  /** A Battle read from the network, to see whether it is late: that is said after three minutes. */
+  battle: 15_000,
   /** The table: a wallet's Cards and Loans are read again on each screen's arrival. */
   yours: 0,
   /** The table: a Card's record and picture, 5 minutes. */

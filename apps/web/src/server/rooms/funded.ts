@@ -1,12 +1,5 @@
+import { findAssociatedTokenPda, type SlotIndex, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import {
-  fetchConfig,
-  findAssociatedTokenPda,
-  findConfigPda,
-  type SlotIndex,
-  TOKEN_PROGRAM_ADDRESS,
-} from "@kasor/sdk";
-import {
-  type Address,
   address,
   getBase64EncodedWireTransaction,
   getSignatureFromTransaction,
@@ -14,7 +7,6 @@ import {
   type KeyPairSigner,
   partiallySignTransaction,
 } from "@solana/kit";
-import { rpc as chainRpc } from "@/lib/chain";
 import { NETWORK, serverRpcUrl, USDC_MINT } from "@/lib/config";
 import type { RoomResult } from "@/lib/games/rooms";
 import { gameSaleId } from "@/lib/games/saleSecret";
@@ -26,8 +18,6 @@ import { catalogueToSellFrom } from "../packCatalogue";
 import { vaultValue } from "../packSplit/vaultValue";
 import { alertTo } from "../purchases/runtime";
 import { keySource, signerOf } from "../serverKey";
-import { vaultApi } from "../vaultApi";
-import { cardQuote } from "./battleValue";
 import {
   entryTransaction,
   readPool,
@@ -44,6 +34,7 @@ import type { FundedRooms } from "./records";
 import { fundedRecords, roomMatching } from "./runtime";
 import { gameSales } from "./sales";
 import { roomVault } from "./vault";
+import { askQuote, battleQuote, quotePolicy } from "./vaultQuote";
 
 const TICK_MS = 2_500;
 /** How long until finished rooms' Cards without a checkout are read again. */
@@ -80,25 +71,6 @@ function createLane(server: KeyPairSigner, records: FundedRooms) {
       { encoding: "base64", preflightCommitment: "confirmed", maxRetries: 5 },
     ]);
   };
-  async function quotePolicy() {
-    const [config] = await findConfigPda();
-    const { ccProgram, ccPolicy, usdcMint } = (await fetchConfig(chainRpc, config)).data;
-    const [policy] = await roomAccounts(rpc, [ccPolicy]);
-    const policyData =
-      policy?.owner === ccProgram ? new Uint8Array(Buffer.from(policy.data[0], "base64")) : null;
-    return { ccProgram, usdcMint, policyData };
-  }
-  /** The Vault's Quote for a Card, for the address that holds it. */
-  async function askQuote(holder: Address, card: Address) {
-    const res = await vaultApi()("/api/buyback", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ playerAddress: holder, nftAddress: card, sellerProgram: "kasor" }),
-      signal: AbortSignal.timeout(9_000),
-    });
-    const { quote } = (await res.json().catch(() => ({}))) as { quote?: unknown };
-    return { quote, status: res.status };
-  }
   const play = createPlay({
     now: Date.now,
     records,
@@ -106,10 +78,7 @@ function createLane(server: KeyPairSigner, records: FundedRooms) {
       return {
         vault: {
           ...roomVault(),
-          async cardQuote({ card, holder, memo }) {
-            const [policy, { quote }] = await Promise.all([quotePolicy(), askQuote(holder, card)]);
-            return cardQuote({ quote, card, holder, memo, policy });
-          },
+          cardQuote: (ask) => battleQuote(rpc, ask),
         },
         chain: await roomChain({
           rpc,
@@ -125,7 +94,7 @@ function createLane(server: KeyPairSigner, records: FundedRooms) {
     },
     async signedValue({ holder, card, cents, buybackBps }) {
       if (!buybackBps) throw new Error("No buyback share was kept with this room");
-      const [policy, { quote, status }] = await Promise.all([quotePolicy(), askQuote(holder, card)]);
+      const [policy, { quote, status }] = await Promise.all([quotePolicy(rpc), askQuote(holder, card)]);
       const value = await vaultValue({
         quote,
         holder,

@@ -136,7 +136,7 @@
   background: none;
   color: #d3dde6;
 }
-.result-more > * {
+.result-more > :not(.board-result) {
   border-top: 1px solid rgb(255 255 255 / 0.1);
 }
 .result-thumb .slab {

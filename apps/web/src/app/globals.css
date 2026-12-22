@@ -76,6 +76,10 @@ ul {
   margin: 0;
 }
 
+/*
+ * A variant weighs no more than .btn itself, so a page's own rule for a button (`.room-actions .btn`) wins whichever
+ * stylesheet loads last.
+ */
 /* button-family:start */
 .btn {
   --btn-fill: var(--charcoal);
@@ -106,7 +110,7 @@ ul {
     color 160ms var(--ease-out);
 }
 
-.btn.primary {
+.btn:where(.primary) {
   --btn-fill: var(--brass-pale);
   --btn-fill-pressed: var(--brass);
   --btn-fill-disabled: color-mix(in srgb, var(--brass-pale) 36%, var(--ground));
@@ -117,7 +121,7 @@ ul {
   font-weight: 700;
 }
 
-.btn.destructive {
+.btn:where(.destructive) {
   min-height: 48px;
   font-size: 17px;
   --btn-fill: var(--oxblood);
@@ -127,7 +131,7 @@ ul {
   --btn-ink-disabled: color-mix(in srgb, var(--oxblood-ink) 85%, var(--ground));
 }
 
-.btn.up {
+.btn:where(.up) {
   --btn-fill: var(--long);
   --btn-fill-pressed: #34914a;
   --btn-fill-disabled: color-mix(in srgb, var(--long) 40%, var(--ground));
@@ -135,7 +139,7 @@ ul {
   --btn-ink-disabled: color-mix(in srgb, #fff 60%, var(--long));
 }
 
-.btn.down {
+.btn:where(.down) {
   --btn-fill: var(--short);
   --btn-fill-pressed: #c4434d;
   --btn-fill-disabled: color-mix(in srgb, var(--short) 40%, var(--ground));
@@ -143,8 +147,8 @@ ul {
   --btn-ink-disabled: color-mix(in srgb, #fff 60%, var(--short));
 }
 
-.btn.up,
-.btn.down {
+.btn:where(.up),
+.btn:where(.down) {
   font-size: 22px;
   font-weight: 700;
 }
@@ -172,7 +176,7 @@ ul {
   --side: var(--loss);
 }
 
-.btn.quiet {
+.btn:where(.quiet) {
   --btn-fill: transparent;
   --btn-fill-pressed: rgb(230 201 138 / 0.1);
   --btn-fill-disabled: transparent;
@@ -183,12 +187,12 @@ ul {
   font-weight: 600;
 }
 
-.btn.compact {
+.btn:where(.compact) {
   min-height: 48px;
   font-size: 17px;
 }
 
-.btn.small {
+.btn:where(.small) {
   position: relative;
   min-height: 40px;
   font-size: 14px;
@@ -206,7 +210,7 @@ ul {
   inset: -4px 0;
 }
 
-.btn.chip {
+.btn:where(.chip) {
   position: relative;
   display: inline-flex;
   min-height: 40px;
@@ -222,7 +226,7 @@ ul {
   --btn-ink: var(--on-accent);
 }
 
-.btn.text {
+.btn:where(.text) {
   position: relative;
   display: inline-flex;
   width: auto;
@@ -238,7 +242,7 @@ ul {
   inset: -2px 0;
 }
 
-.btn.two-line {
+.btn:where(.two-line) {
   flex-direction: column;
   gap: 0;
 }
@@ -259,7 +263,7 @@ ul {
   cursor: default;
 }
 
-.btn.with-detail {
+.btn:where(.with-detail) {
   justify-content: space-between;
 }
 
@@ -1356,7 +1360,7 @@ a.btn {
   line-height: 1.35;
 }
 
-.btn.rip {
+.btn:where(.rip) {
   width: 100%;
   margin-top: 6px;
 }
@@ -4430,14 +4434,14 @@ body:has(.pinned-bar) {
   font-size: 13px;
 }
 
-.btn.rip3d-skip {
+.btn:where(.rip3d-skip) {
   position: absolute;
   top: max(14px, env(safe-area-inset-top));
   right: 14px;
   min-width: 64px;
 }
 
-.btn.rip3d-open {
+.btn:where(.rip3d-open) {
   position: absolute;
   left: 50%;
   bottom: max(28px, env(safe-area-inset-bottom));
@@ -9094,9 +9098,7 @@ button.tp-row:is(:active, [aria-busy="true"])::after {
 }
 
 .price-filter-open {
-  position: relative;
   flex: none;
-  padding: 0 11px;
 }
 
 .price-filter-dot {
@@ -10088,7 +10090,7 @@ a.tk-found-row:focus-visible,
   display: none;
 }
 
-.btn.sale-row {
+.btn:where(.sale-row) {
   min-height: 60px;
   padding-inline: 16px;
   font-size: 18px;

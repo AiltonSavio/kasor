@@ -114,6 +114,11 @@ Pack Battles run on the same server and records, behind `PACK_BATTLES_OPEN` in t
 answers their terms. New ones also stop when the vault's Quote for a Card ever names its Pack another way: the server logs
 `QuoteMemoMismatch`, and the mark stays in the room's record in `FUNDED_ROOMS_DB_FILE` until somebody clears it.
 
+A Battle still open three minutes after its second payment can be finished by either Player from the room's page, without the
+room server (ADR 0030, "A Player can finish it"). The page reads the network and has the wallet sign. `/api/battle-price`
+passes on the vault's signed price; it lies outside `/api/rooms` so that the Worker answers it and not the room server. Its
+screens are `/dev/games/room-battle-late`, `-late-signing`, `-late-tap`, `-late-cards`, `-down` and `-down-won`.
+
 A delivered Card is sold like one bought on its token's page ([ADR
 0031](../../docs/adr/0031-a-games-card-is-sold-through-a-checkout-opened-when-it-is-delivered.md)): the server opens a kept
 checkout for it in `CHECKOUT_DB_FILE`, for the wallet that got it and the token it played for. Cards of rooms that finished

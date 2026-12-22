@@ -1,5 +1,5 @@
 /* The Tokens page: every token in one dark panel, and the wallet's own tokens as tiles lit by their logos. */
-.tk-claimed-head h1 {
+.tk-claimed-head.tk-claimed-head h1 {
   font-size: clamp(38px, 10.8vw, 48px);
 }
 .tk-mine {
@@ -138,7 +138,7 @@
   height: 46px;
   border: 0;
   box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.14),
+    0 0 0 1px rgb(255 255 255 / 0.4),
     0 8px 18px rgb(0 0 0 / 0.55);
 }
 .tk-claimed-table .tk-claimed-letter {
@@ -233,15 +233,8 @@
     color: var(--ivory);
     font-weight: 600;
   }
-  .tk-claimed-table td[data-label="Packs 7d"]::after {
-    content: " Packs 7d";
-  }
-  .tk-claimed-table td[data-label="Total Packs"]::after {
-    content: " total";
-  }
-  /* A row to come is bars alone: its figures have no words yet. */
-  .tk-claimed[aria-busy="true"] .tk-claimed-table td::after {
-    content: none;
+  .tk-claimed-table td[data-unit]::after {
+    content: " " attr(data-unit);
   }
 }
 @media (max-width: 760px) {

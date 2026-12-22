@@ -649,6 +649,36 @@
       "waitFor": ".room-taken"
     },
     {
+      "name": "games-battle-late",
+      "path": "/dev/games/room-battle-late?pack=eionepiece_25",
+      "waitFor": ".battle-finish"
+    },
+    {
+      "name": "games-battle-late-signing",
+      "path": "/dev/games/room-battle-late-signing?pack=eionepiece_25",
+      "waitFor": ".battle-finish"
+    },
+    {
+      "name": "games-battle-late-tap",
+      "path": "/dev/games/room-battle-late-tap?pack=eionepiece_25",
+      "waitFor": ".battle-finish"
+    },
+    {
+      "name": "games-battle-late-cards",
+      "path": "/dev/games/room-battle-late-cards?pack=eionepiece_25",
+      "waitFor": ".battle-finish"
+    },
+    {
+      "name": "games-battle-down",
+      "path": "/dev/games/room-battle-down?pack=eionepiece_25",
+      "waitFor": ".battle-finish"
+    },
+    {
+      "name": "games-battle-down-won",
+      "path": "/dev/games/room-battle-down-won?pack=eionepiece_25",
+      "waitFor": ".battle-finish"
+    },
+    {
       "name": "games-battle-opening",
       "path": "/dev/games/room-battle-opening?pack=eionepiece_25",
       "waitFor": ".face-off"

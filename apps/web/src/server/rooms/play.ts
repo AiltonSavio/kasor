@@ -1,10 +1,10 @@
 import { findFundedAllocationAddress, findSlotAddress, packOfSeat, type SlotIndex } from "@kasor/sdk";
 import { type Address, address } from "@solana/kit";
 import { shortAddress } from "@/lib/accountMenu";
+import { battleOwner, battleWinner, centsOf } from "@/lib/games/battle";
 import type { GameEvidence } from "@/lib/games/board";
 import type { BattleEnd, Play, PlayPack } from "@/lib/games/rooms";
 import { within } from "@/lib/within";
-import { battleOwner, battleWinner, centsOf } from "./battle";
 import type { FundedRooms, Game } from "./records";
 import { createRoomRunner, type RoomRunnerDeps, type Snapshot } from "./runner";
 import type { HandedOver } from "./sales";
@@ -254,6 +254,16 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean; battles?: 
     if (times.length) return Math.max(...times);
     return own.length ? undefined : deps.moved(game, index);
   }
+  /** Keeps the Vault's answer for a Card this server did not open itself: a Player finished its Battle without it. */
+  async function named(game: Game, slot: SlotIndex, card: Address) {
+    const { vault } = await machineOf(game);
+    await records.store.exclusive(game.room, async () => {
+      const record = await records.store.read(game.room, slot);
+      if (record.receipt || !record.order) return;
+      const receipt = await vault.openPack(record.order.memo).catch(() => undefined);
+      if (receipt?.card === card) await records.store.save(game.room, slot, { ...record, receipt });
+    });
+  }
   /** Opens each delivered Card's checkout, once. False while one is still to be opened. */
   async function sales(game: Game, { room, allocation }: Snapshot) {
     if (!room) return true;
@@ -279,6 +289,7 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean; battles?: 
         if (at === undefined || !held || held.owner === (await findSlotAddress(game.room, slot))) continue;
         // A Player may have had a held Card sent to another wallet, or sold it already: only a holder can sell it.
         const holds = held.owner === game.seats[seat].player;
+        await named(game, slot, card);
         await deps.handedOver({ game, slot, seat, card, holds, at });
         opened.add(key);
       } catch (error) {

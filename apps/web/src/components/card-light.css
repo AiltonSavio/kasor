@@ -37,7 +37,7 @@
 .card-lit .owned-head {
   position: relative;
 }
-.card-lit :is(.owned-grade, .subtitle, .stat-label, .cd-label, .owned-facts dt) {
+.card-lit.card-lit :is(.owned-grade, .subtitle, .stat-label, .cd-label, .owned-facts dt) {
   color: #d3dde6;
 }
 .held-state {

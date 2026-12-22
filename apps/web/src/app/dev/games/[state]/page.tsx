@@ -3,16 +3,17 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { notFound, useSearchParams } from "next/navigation";
 import { use, useEffect, useState } from "react";
+import { BattleFinish } from "@/components/tokens/BattleFinish";
 import { Games } from "@/components/tokens/Games";
 import { MintStore } from "@/components/tokens/MintStore";
-import { RoomPanel } from "@/components/tokens/RoomLobby";
+import { RoomPanel, RoomUnread } from "@/components/tokens/RoomLobby";
 import { NETWORK } from "@/lib/config";
 import { newDataClient } from "@/lib/data/client";
 import { type ModePolicy, modePolicy } from "@/lib/games/availability";
 import { layouts } from "@/lib/tokenPack/community";
 import { answerFetch } from "../../fixtureFetch";
 import { checkoutBonk, gamesAnswer } from "../../screens/[name]/fixtureReads";
-import { battleFixture } from "../battleFixture";
+import { battleFinishes, battleFixture } from "../battleFixture";
 import { roomFixture } from "../roomFixture";
 
 /** Moments shown one after another, to watch what moves between them. */
@@ -61,12 +62,17 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
       : state.startsWith("room-")
         ? roomFixture(state.slice(5))
         : undefined;
+  const battle = state.slice(12);
+  const offer =
+    state.startsWith("room-battle-") && Object.hasOwn(battleFinishes, battle)
+      ? battleFinishes[battle]
+      : undefined;
   const layout = layouts.find((l) => l.toLowerCase() === state);
   const entry = !!layout || state === "automatic";
   if (
     process.env.NODE_ENV === "production" ||
     NETWORK !== "devnet" ||
-    (!lobby && !entry && !Object.hasOwn(policies, state))
+    (!lobby && !offer && !entry && !Object.hasOwn(policies, state))
   )
     notFound();
   const [client] = useState(newDataClient);
@@ -85,7 +91,15 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
   return (
     <QueryClientProvider client={client}>
       {lobby ? (
-        <RoomPanel {...lobby} />
+        <RoomPanel {...lobby} finish={offer && <BattleFinish {...offer} />} />
+      ) : offer ? (
+        <RoomUnread
+          mint={checkoutBonk.mint}
+          code={pack}
+          mode="battle"
+          why="Could not load the room."
+          finish={<BattleFinish {...offer} />}
+        />
       ) : entry ? (
         <MintStore mint={checkoutBonk.mint} />
       ) : (
