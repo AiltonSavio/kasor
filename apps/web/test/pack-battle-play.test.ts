@@ -179,7 +179,7 @@ it("ends with no winner and no score when a value never comes, and both Players 
   expect(w.records.bound(id)).toBe(false);
   expect(w.records.unsettled()).toEqual([]);
 });
-it("pays the winner a Pack's price for a Card that is elsewhere, and scores neither", async () => {
+it("pays the winner a Pack's price for a Card that is elsewhere, names that Card, and scores both pulls", async () => {
   const w = await world();
   Object.assign(w.w.pulls[1], { price: 200000000n, to: "elsewhere" });
   await w.ticks(5);
@@ -188,11 +188,25 @@ it("pays the winner a Pack's price for a Card that is elsewhere, and scores neit
   await w.ticks(4);
   expect(await w.view()).toMatchObject({
     stage: "finished",
-    packs: [{ state: "delivered" }, { state: "compensated", seat: 1 }],
+    packs: [{ state: "delivered" }, { state: "compensated", seat: 1, card: { cents: 20000 } }],
   });
   expect(w.w.cash.players).toEqual([75000000n, 100000000n]);
   expect([...w.w.locations.values()].map((c) => c.owner)).toEqual([second.player, elsewhere]);
-  expect(w.board.delta(id, "battle")).toMatchObject({ state: "zero", reason: "compensated" });
+  expect(w.evidence().pulls[1]).toMatchObject({
+    seat: 1,
+    state: "compensated",
+    card: w.w.current().slots[1].card,
+    insuredCents: 20000,
+    checkedCents: 20000,
+  });
+  expect(w.board.delta(id, "battle")).toMatchObject({
+    state: "scored",
+    rows: [
+      { mint: second.mint, added: 20000 },
+      { mint: offer.first.mint, added: 3100 },
+    ],
+  });
+  expect(finishOf(w.evidence())?.state).toBe("recovered");
 });
 it("gives both Entries back when a Pack is not paid for, and names no winner", async () => {
   const w = await world();
@@ -255,4 +269,19 @@ it("asks the Vault again for a missing price every 15 seconds, not on every step
   w.w.state.clock += 15n;
   await w.ticks(3);
   expect(times()).toBe(2);
+});
+it("scores nothing when a value is missing, though the Pack's price was paid and the other value is in", async () => {
+  const w = await world();
+  Object.assign(w.w.pulls[1], { to: "elsewhere", signed: false });
+  await w.ticks(4);
+  w.w.state.clock = w.w.current().slots[0].limit - 3600n + 61n;
+  await w.ticks(2);
+  w.w.state.clock = w.w.current().slots[0].limit + 1n;
+  await w.ticks(4);
+  const { packs } = await w.view();
+  expect(packs[1]).toMatchObject({ state: "compensated" });
+  expect(packs[1].card).toBeUndefined();
+  expect(w.evidence().pulls[1]).toMatchObject({ card: "", insuredCents: null });
+  expect(w.board.delta(id, "battle")).toMatchObject({ state: "zero", rows: [] });
+  expect(finishOf(w.evidence())?.state).toBe("recovered");
 });

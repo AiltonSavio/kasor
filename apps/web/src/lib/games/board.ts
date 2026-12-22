@@ -61,17 +61,22 @@ export function weekOf(ms: number) {
 
 function outcome(g: GameEvidence): Outcome {
   const { pulls, kind } = g;
+  // A Battle is decided by its two values, wherever the Cards are: a Card that never came still counts for its opener.
+  const decided = kind === "battle" && pulls.length === 2 && pulls.every((p) => p.insuredCents !== null);
   if (g.invalidated) return { state: "zero", reason: "invalidated" };
   if (g.unwound) return { state: "zero", reason: "unwound" };
   for (const reason of ["compensated", "failed"] as const)
-    if (pulls.some((p) => p.state === reason)) return { state: "zero", reason };
+    if (pulls.some((p) => p.state === reason && !(decided && reason === "compensated")))
+      return { state: "zero", reason };
   if (g.undecided) return { state: "zero", reason: "undecided" };
   const size = kind === "split" ? 1 : 2;
   if (
     g.handoverMs === null ||
     !Number.isSafeInteger(g.handoverMs) ||
     pulls.length !== size ||
-    pulls.some((p) => p.state !== "verified" || !p.order.trim() || !isAddress(p.card)) ||
+    pulls.some(
+      (p) => (p.state !== "verified" && p.state !== "compensated") || !p.order.trim() || !isAddress(p.card),
+    ) ||
     new Set(pulls.map((p) => p.order)).size !== size ||
     new Set(pulls.map((p) => p.card)).size !== size ||
     !pulls.every((_, i) => pulls.some((p) => p.index === i))
@@ -101,11 +106,13 @@ export function finishOf(g: GameEvidence) {
   if (g.invalidated) return { state: "void", at } as const;
   if (g.unwound) return { state: "recovered", at } as const;
   const result = outcome(g);
-  if (result.state === "scored" || result.reason === "value") return { state: "delivered", at } as const;
+  const paid = g.pulls.some((p) => p.state === "compensated");
+  if (!paid && (result.state === "scored" || result.reason === "value"))
+    return { state: "delivered", at } as const;
   const settled =
     g.pulls.length === 2 && g.pulls.every((p) => p.state === "verified" || p.state === "compensated");
-  if (settled && (result.reason === "compensated" || result.reason === "undecided"))
-    return { state: "recovered", at } as const;
+  const over = result.state === "scored" || result.reason === "compensated" || result.reason === "undecided";
+  if (settled && over) return { state: "recovered", at } as const;
 }
 export type Finish = ReturnType<typeof finishOf>;
 

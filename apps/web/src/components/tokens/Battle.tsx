@@ -85,7 +85,7 @@ export type Side = {
   who: string;
   card?: PlayCard;
   value?: string;
-  /** The Pack's price, paid back in place of a Card. Without a Battle, a Pack with neither a value nor a Card yet is owed it. */
+  /** The Pack's price, paid back in place of a Card. Without a Battle, a Pack with no value in time is owed it. */
   back?: string;
 };
 type Sides = [Side, Side];
@@ -94,8 +94,7 @@ export function playSides(room: Room, play: Play, end: BattleEnd, own: Index): S
   const side = (seat: Index): Side => {
     const { state, card } = play.packs[seat];
     const { player, mint } = room.seats[seat];
-    const came = state === "delivered" || state === "held";
-    const owed = end.winner === "none" && end.values[seat] === null && !came;
+    const owed = end.winner === "none" && end.values[seat] === null;
     return {
       seat,
       mint,
@@ -111,8 +110,7 @@ export function playSides(room: Room, play: Play, end: BattleEnd, own: Index): S
 export function resultSides(result: GameResult, end: BattleEnd, near: Index): Sides {
   const side = (seat: Index): Side => {
     const pull = result.pulls.find((p) => p.seat === seat);
-    const back =
-      pull?.state === "compensated" || (end.winner === "none" && end.values[seat] === null && !pull?.card);
+    const back = pull?.state === "compensated" || (end.winner === "none" && end.values[seat] === null);
     const { player, mint } = result.seats[seat];
     return {
       seat,

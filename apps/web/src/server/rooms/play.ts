@@ -259,14 +259,14 @@ export function createPlay(deps: PlayDeps, options: { open?: boolean; battles?: 
       const delivered = state === "Delivered";
       const { mint } = game.seats[index];
       const value = room.values?.[index] || undefined;
-      const cents = delivered && value ? centsOf(value) : null;
+      const cents = value ? centsOf(value) : null;
       pulls.push({
         index,
         seat: index,
         mint,
         symbol: shortAddress(mint),
         order: memo.split(":")[0],
-        card: delivered ? card : "",
+        card: delivered || value ? card : "",
         insuredCents: cents,
         checkedCents: cents,
         state: delivered ? "verified" : "compensated",
@@ -465,7 +465,8 @@ function playOf(
     const state = packStates[slot.state];
     const moved = state === "delivered" || state === "held" || !!value;
     // A Card is shown only once it is known whose it is.
-    const known = told && state !== "compensated" && (receipt?.card ?? (moved ? slot.card : undefined));
+    const known =
+      told && (state !== "compensated" || !!value) && (receipt?.card ?? (moved ? slot.card : undefined));
     return {
       state: state === "paid" && known ? "opened" : state,
       ...(battle || assigned ? { seat: seatOf(i) } : {}),

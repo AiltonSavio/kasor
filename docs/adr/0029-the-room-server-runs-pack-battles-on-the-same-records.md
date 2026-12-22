@@ -23,7 +23,7 @@ If Ben's value never comes, there is no Battle. The server waits one minute past
 - **A missing Quote is asked for every 15 seconds,** not on every step.
 - **A value counts wherever the Card is.** A Card sent past its Slot raises an alert, and its value is submitted all the same.
 - **A Card with a value is delivered as the program wrote it down,** even when the Vault's own delivery cannot be proved.
-- **A Battle scores only with both values and both Cards delivered.** Each pull counts for the Seat that opened it, whoever won the Card. No Battle scores nothing.
+- **A Battle scores once both values are in and both Slots are settled.** Each pull counts for the Seat that opened it, whoever won the Card, and also when the Card never came and its Pack's price was paid. The rooms report still counts such a room as recovered. No Battle scores nothing.
 - **A Quote that names another Pack stops new Battles.** The mark is kept with the room's record, so a restart does not clear it. Battles both Players paid into go on.
 - **Battles have a switch of their own,** `PACK_BATTLES_OPEN`, and it is off. Closing it never stops a Battle both Players paid into. A Player still waiting alone is joined by nobody and gets their Entry back.
 
