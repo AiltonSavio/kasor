@@ -28,3 +28,7 @@ export const centsOf = (value: bigint) => Number((value + 5_000n) / 10_000n);
 
 /** When the second Pack was paid for, which starts the Battle: 3 h 15 min before its Slots' limit. */
 export const battleStart = ({ slots }: Pick<Battle, "slots">) => slots[0].limit - 11_700n;
+/** A Battle takes about half a minute. One still open after this long may be finished by its Players. */
+const LATE_SECS = 180n;
+export const battleLate = (room: Pick<Battle, "slots">, clock: bigint) =>
+  clock >= battleStart(room) + LATE_SECS;

@@ -69,7 +69,7 @@ Balances once everything owed is paid. "Loss" is Kasor's, before any refund from
 
 ## A Player can finish it
 
-Three minutes after the second payment, and until the value cutoff, the room's page offers either Player "Finish this Battle". It reads the room from the network, opens both Packs, and has the Player's wallet sign two transactions: both values, then both Cards to the winner. The program refuses whatever was done already, so pressing it while Kasor's room server works changes nothing. A Card too big to share a transaction gets one of its own.
+Three minutes after the second payment, and until the value cutoff, the room's page offers either Player "Finish this Battle". It reads the room from the network, opens both Packs, and has the Player's wallet sign two transactions: both values, then both Cards to the winner. The program refuses whatever was done already, so pressing it while Kasor's room server works changes nothing. A Card too big to share a transaction gets one of its own. A phone's wallet app opens only from a tap, so there each approval waits for its own.
 
 What it needs, with the room server down:
 
@@ -77,8 +77,8 @@ What it needs, with the room server down:
 |---|---|
 | The page | Kasor's Worker, not the room server |
 | Reading the room, sending transactions | an RPC, through the Worker where the build says so |
-| Opening a Pack and its signed price | the Vault, through `/api/battle-price` on the Worker: the Vault answers no other site's browser. The route keeps nothing and signs nothing, and asks only for a Battle that still waits for that value |
-| The Player's wallet | a little SOL for the network fee |
+| Opening a Pack and its signed price | the Vault, through `/api/battle-price` on the Worker: the Vault answers no other site's browser. The route keeps nothing and signs nothing, and asks only for a Battle that is late and still waits for that value |
+| The Player's wallet | 0.01 SOL: the fees, and the deposits of the accounts that take the Cards |
 
 So it covers a stopped room server, not a stopped Kasor. If the Worker is down too, anyone can still send the same instructions from a script. A Player also needs the room's address in their browser: with the room server down, Games cannot find it for them. A Card its winner's own token account refuses is not held from here; that stays with the server.
 

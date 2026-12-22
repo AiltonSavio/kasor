@@ -96,6 +96,13 @@ describe.skipIf(!built)("a Player finishes a paid Battle against the rooms progr
       expect(log).toEqual([names[0], names[1], "signed", names[2], "signed"]);
     },
   );
+  it("says the network was not read, not what the network answered", async () => {
+    const vm = await paidBattle();
+    const { deps } = await browser(vm, vm.ana);
+    deps.rpc = () => Promise.reject(new Error("RPC getAccountInfo returned 429"));
+    await expect(finishBattle(deps)).rejects.toMatchObject({ reason: "no-room" });
+    expect(vm.read().values).toEqual([31n * USDC, 22n * USDC]);
+  });
   it("gives each Player their own Card on an exact tie", async () => {
     const vm = await paidBattle();
     const { deps } = await browser(vm, vm.ben, [25n * USDC, 25n * USDC]);

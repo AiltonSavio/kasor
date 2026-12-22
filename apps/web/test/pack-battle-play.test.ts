@@ -95,6 +95,7 @@ async function world() {
     restart: () => {
       play = make();
     },
+    pastSales: () => play.pastSales(),
     view: async () => {
       const seen = await play.view(id);
       if (!seen) throw new Error("No play");
@@ -310,4 +311,26 @@ it("opens both Cards' checkouts for the winner", async () => {
     [0, 0],
     [1, 0],
   ]);
+});
+
+it("names a Card whose Pack a Player opened without this server, before its checkout opens", async () => {
+  const w = await world();
+  await w.ticks(8);
+  const cards = async () =>
+    Promise.all(
+      ([0, 1] as const).map(async (i) => (await w.records.store.read(w.game.room, i)).receipt?.name),
+    );
+  // As the record stands when the whole Battle was finished from a Player's browser.
+  await w.records.store.exclusive(w.game.room, async () => {
+    for (const i of [0, 1] as const) {
+      const record = await w.records.store.read(w.game.room, i);
+      await w.records.store.save(w.game.room, i, { ...record, receipt: undefined });
+    }
+  });
+  expect(await cards()).toEqual([undefined, undefined]);
+  w.handed.length = 0;
+  w.restart();
+  expect(await w.pastSales()).toBe(true);
+  expect(w.handed).toHaveLength(2);
+  expect(await cards()).toEqual(["Card 0", "Card 1"]);
 });

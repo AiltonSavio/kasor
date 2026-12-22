@@ -11,7 +11,7 @@ import { type Address, createNoopSigner, type Instruction } from "@solana/kit";
 import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budget";
 import { fromBase64 } from "../base64";
 import { TransactionTooLarge } from "../txs";
-import { battleOwner, battleStart, battleWinner, valueCutoff } from "./battle";
+import { battleLate, battleOwner, battleWinner, valueCutoff } from "./battle";
 import {
   type CardQuote,
   cardInstruction,
@@ -23,8 +23,6 @@ import {
 import type { RoomRpc } from "./roomRpc";
 import type { BattleEnd } from "./rooms";
 
-/** A Battle takes about half a minute. One still open after this long is offered to its Players to finish. */
-const LATE_SECS = 180n;
 /** How long the Vault is given to open the Packs and sign both prices. */
 const PRICES_MS = 60_000;
 const AGAIN_MS = 4_000;
@@ -42,8 +40,11 @@ export type Finished = {
   missing: SlotIndex[];
 };
 export class FinishError extends Error {
-  constructor(readonly reason: "too-late" | "not-open" | "no-room" | "no-sol") {
-    super(reason);
+  constructor(
+    readonly reason: "too-late" | "not-open" | "no-room" | "no-sol",
+    options?: ErrorOptions,
+  ) {
+    super(reason, options);
     this.name = "FinishError";
   }
 }
@@ -62,6 +63,11 @@ export type FinishDeps = {
   step(step: FinishStep): void;
 };
 
+/** What went wrong while reading is for the console: the Player is told only that the network was not read. */
+const reading = <T>(work: Promise<T>) =>
+  work.catch((cause) => {
+    throw cause instanceof FinishError ? cause : new FinishError("no-room", { cause });
+  });
 const unsent = ({ slots, values }: FundedRoom) =>
   indices.filter((i) => slots[i].state === "Paid" && values[i] > 0n);
 /** What a Player's transactions can change. */
@@ -72,14 +78,14 @@ const progress = ({ state, slots, values }: FundedRoom) =>
 export function finishable(room: FundedRoom, player: string, clock: bigint) {
   if (room.mode !== "battle" || room.state !== "Battle") return false;
   if (!room.seats.some((seat) => seat.player === player)) return false;
-  if (clock < battleStart(room) + LATE_SECS || clock > valueCutoff(room)) return false;
+  if (!battleLate(room, clock) || clock > valueCutoff(room)) return false;
   return battleWinner(room, clock) === undefined || unsent(room).length > 0;
 }
 
 export async function finishBattle(deps: FinishDeps): Promise<Finished> {
   const { rpc, read, now, submit, pause, step } = deps;
   const prices: [CardQuote?, CardQuote?] = [];
-  const look = async () => (await read()) ?? Promise.reject(new FinishError("no-room"));
+  const look = async () => (await reading(read())) ?? Promise.reject(new FinishError("no-room"));
 
   /** The prices still to bring, or the room itself once somebody else brought one. */
   async function pricesFor(room: FundedRoom, at: Address) {
@@ -88,7 +94,7 @@ export async function finishBattle(deps: FinishDeps): Promise<Finished> {
     for (let waited = 0; ; waited += AGAIN_MS) {
       await Promise.all(
         due.map(async (i) => {
-          prices[i] ??= await deps.price(at, i);
+          prices[i] ??= await reading(deps.price(at, i));
         }),
       );
       if (progress(await look()) !== before) return { changed: true as const };
@@ -134,14 +140,14 @@ export async function finishBattle(deps: FinishDeps): Promise<Finished> {
     for (const index of unsent(room)) {
       const { card } = room.slots[index];
       const slot = index === 0 ? at.firstSlot : at.secondSlot;
-      const location = await locateCard(rpc, card);
+      const location = await reading(locateCard(rpc, card));
       if (location?.owner !== slot) {
         missing.push(index);
         continue;
       }
       const recipient = room.seats[battleOwner(winner, index)].player;
       const args = { ...at, allocation: undefined, index, slot, caller: createNoopSigner(caller), card };
-      moves.push(await cardInstruction(rpc, { ...args, recipient }, location.standard, "deliver"));
+      moves.push(await reading(cardInstruction(rpc, { ...args, recipient }, location.standard, "deliver")));
     }
     if (!moves.length) return missing;
     step("cards");

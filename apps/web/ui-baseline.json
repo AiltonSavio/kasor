@@ -659,6 +659,11 @@
       "waitFor": ".battle-finish"
     },
     {
+      "name": "games-battle-late-tap",
+      "path": "/dev/games/room-battle-late-tap?pack=eionepiece_25",
+      "waitFor": ".battle-finish"
+    },
+    {
       "name": "games-battle-late-cards",
       "path": "/dev/games/room-battle-late-cards?pack=eionepiece_25",
       "waitFor": ".battle-finish"

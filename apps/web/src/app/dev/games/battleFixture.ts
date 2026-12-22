@@ -31,6 +31,7 @@ const from: Record<string, string> = {
   opening: "play-assigning",
   late: "play-assigning",
   "late-signing": "play-assigning",
+  "late-tap": "play-assigning",
   "late-cards": "play-assigning",
   win: "play-finished",
   loss: "play-finished",
@@ -58,6 +59,7 @@ const ends: Record<string, BattleEnd> = {
 export const battleFinishes: Record<string, FinishView> = {
   late: {},
   "late-signing": { step: "values" },
+  "late-tap": { step: "values", tap: true },
   "late-cards": { valued: true },
   down: { unread: true },
   "down-won": { ended: { title: "You won both Cards", text: "They are in your wallet." } },

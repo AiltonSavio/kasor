@@ -1,6 +1,5 @@
 import { findAssociatedTokenPda, type SlotIndex, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import {
-  type Address,
   address,
   getBase64EncodedWireTransaction,
   getSignatureFromTransaction,

@@ -44,7 +44,7 @@ const rules = [
   "Exact tie: each keeps their own",
 ];
 const before = ["choosing", "waiting", "invited"];
-const during = ["buying", "packs-bought", "packs-late", "late", "late-signing"];
+const during = ["buying", "packs-bought", "packs-late", "late", "late-signing", "late-tap"];
 const rooms = [
   ...before,
   ...during,

@@ -4,8 +4,9 @@ import { Window } from "happy-dom";
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { RoomLobby } from "@/components/tokens/RoomLobby";
-import type { FinishDeps } from "@/lib/games/finishBattle";
+import { type FinishDeps, FinishError } from "@/lib/games/finishBattle";
 import { roomPath } from "@/lib/routes";
+import { MOBILE_WALLET_NAME } from "@/lib/wallet/names";
 import { bonk } from "./helpers/board";
 import { createRoot } from "./helpers/dataRoot";
 
@@ -120,4 +121,41 @@ it("offers nothing to a wallet that is not in the Battle", async () => {
   context.wallet = { ...(context.wallet as object), address: (await generateKeyPairSigner()).address };
   await open();
   expect(button("Finish this Battle")).toBeUndefined();
+});
+
+it("waits for a tap before each approval in a phone's wallet app", async () => {
+  chain.room = battle(600n);
+  context.wallet = { ...(context.wallet as object), name: MOBILE_WALLET_NAME };
+  const asked: string[] = [];
+  chain.finish = async (deps: FinishDeps) => {
+    for (const step of ["values", "cards"] as const) {
+      deps.step(step);
+      await deps.submit([]).catch(() => undefined);
+      asked.push(step);
+    }
+    return { winner: 0, room: battle(600n, [31n, 22n]), missing: [] };
+  };
+  await open();
+  await shown(() => button("Finish this Battle"));
+  await act(async () => button("Finish this Battle")?.click());
+  await shown(() => button("Approve both values"));
+  expect(asked).toEqual([]);
+  await act(async () => button("Approve both values")?.click());
+  await shown(() => button("Send the Cards"));
+  expect(asked).toEqual(["values"]);
+  await act(async () => button("Send the Cards")?.click());
+  await shown(() => host.textContent?.includes("You won both Cards"));
+});
+it("says in its own words that the network could not be read", async () => {
+  chain.room = battle(600n);
+  chain.finish = () => Promise.reject(new FinishError("no-room", { cause: new Error("RPC x returned 429") }));
+  await open();
+  await shown(() => button("Finish this Battle"));
+  await act(async () => button("Finish this Battle")?.click());
+  await shown(
+    () =>
+      document.body.textContent?.includes("Could not read this Battle") ||
+      host.textContent?.includes("Could not read this Battle"),
+  );
+  expect(`${host.textContent}${document.body.textContent}`).not.toContain("429");
 });

@@ -66,6 +66,12 @@ it.each([
   expect(await battlePrice(room, 1, deps)).toEqual({ error: "NotWaiting" });
   expect([opened, asked]).toEqual([[], []]);
 });
+it("tells no Card of a Battle that is on time", async () => {
+  const { deps, opened } = setup();
+  expect(await battlePrice(room, 1, { ...deps, now: () => 179n })).toEqual({ error: "NotWaiting" });
+  expect(opened).toEqual([]);
+  expect(await battlePrice(room, 1, { ...deps, now: () => 180n })).toHaveProperty("quote");
+});
 it("asks the Vault nothing for an account that is no room", async () => {
   const { deps, opened } = setup();
   expect(await battlePrice(key(5), 0, deps)).toEqual({ error: "NotWaiting" });

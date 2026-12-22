@@ -19,23 +19,31 @@ import {
 } from "@/lib/games/finishBattle";
 import { roomRpc } from "@/lib/games/roomRpc";
 import { unsignedTransaction } from "@/lib/txs";
+import { MOBILE_WALLET_NAME } from "@/lib/wallet/names";
 import type { AppWallet } from "@/lib/wallet/types";
 import { answering } from "@/lib/wallet/wait";
 import { Button } from "../Button";
 import { useToast } from "../Toasts";
 
-/** Four signatures' worth of network fees, in lamports: less than this cannot finish a Battle. */
-const FEES = 20_000n;
+/** In lamports: the fees, and the deposits of the accounts that take the two Cards, which whoever sends them pays first. */
+const NEEDED = 10_000_000n;
 const problems: Record<FinishError["reason"], string> = {
   "too-late": "The time for insured values is over, so there is no Battle. Each Player keeps their own Pack.",
   "not-open": "A Pack has not opened yet. Nothing is lost. Try again in a minute.",
   "no-room": "Could not read this Battle from the network. Try again.",
-  "no-sol": "Your wallet needs a little SOL for the network fee. Add some and try again.",
+  "no-sol": "Your wallet needs 0.01 SOL to finish this Battle. Add some and try again.",
 };
 const working: Record<FinishStep, string> = {
   opening: "Opening both Packs…",
   values: "Approve both insured values in your wallet.",
   cards: "Approve sending the Cards in your wallet.",
+};
+
+/** A phone's wallet app opens only from a tap, so each approval there waits for one of its own. */
+const tapFor: Record<FinishStep, { text: string; button: string } | undefined> = {
+  opening: undefined,
+  values: { text: "Both Packs are open.", button: "Approve both values" },
+  cards: { text: "Both values are in.", button: "Send the Cards" },
 };
 
 export type FinishView = {
@@ -44,6 +52,8 @@ export type FinishView = {
   /** The room itself cannot be read: Kasor's room server does not answer. */
   unread?: boolean;
   step?: FinishStep;
+  /** The step waits for a tap to open the wallet. */
+  tap?: boolean;
   /** How it ended, once this Player finished it. */
   ended?: { title: string; text: string };
 };
@@ -52,6 +62,7 @@ export function BattleFinish({
   valued,
   unread,
   step,
+  tap,
   ended,
   onFinish,
 }: FinishView & { onFinish?: () => void }) {
@@ -65,19 +76,21 @@ export function BattleFinish({
         </Button>
       </div>
     );
+  const asks = tap && step ? tapFor[step] : undefined;
+  const busy = !!step && !asks;
   return (
     <div className="battle-finish">
       <p role="status">
         {step
-          ? working[step]
+          ? (asks?.text ?? working[step])
           : unread
             ? "Kasor can’t load this Battle right now. You can finish it yourself."
             : valued
               ? "Taking too long? Send them yourself."
               : "Taking too long? Finish it yourself."}
       </p>
-      <Button variant="primary" pending={!!step} disabled={!!step} onClick={onFinish}>
-        {valued ? "Send the Cards" : "Finish this Battle"}
+      <Button variant="primary" pending={busy} disabled={busy} onClick={onFinish}>
+        {asks?.button ?? (valued ? "Send the Cards" : "Finish this Battle")}
       </Button>
       <p className="battle-finish-note">
         {valued ? "" : "Opens both Packs and sends the Cards. "}You pay the network fee.
@@ -126,6 +139,8 @@ export function useBattleFinish({
   const [step, setStep] = useState<FinishStep>();
   const [ended, setEnded] = useState<FinishView["ended"]>();
   const [running, setRunning] = useState<FundedRoom>();
+  /** Goes on with the approval that waits for a tap. */
+  const [tapped, setTapped] = useState<() => void>();
   const active = useRef(false);
   useEffect(() => {
     active.current = true;
@@ -142,13 +157,16 @@ export function useBattleFinish({
     const chain = roomRpc(RPC_URL);
     try {
       const sol = await client.fetchQuery({ ...solRead(wallet.address), staleTime: 0 });
-      if (sol < FEES) throw new FinishError("no-sol");
+      if (sol < NEEDED) throw new FinishError("no-sol");
       const done = await finishBattle({
         player: wallet.address,
         rpc: chain,
         read: () => readBattle(chain, id),
         price: battlePriceOf,
         async submit(instructions) {
+          if (wallet.name === MOBILE_WALLET_NAME && !navigator.userActivation?.isActive)
+            await new Promise<void>((resolve) => setTapped(() => resolve));
+          setTapped(undefined);
           const unsigned = await unsignedTransaction(wallet.address, instructions);
           return sendAndConfirm(await answering(wallet).signTransaction(unsigned));
         },
@@ -161,11 +179,13 @@ export function useBattleFinish({
       onDone();
     } catch (error) {
       if (!active.current) return;
+      if (error instanceof FinishError && error.cause) console.error(error.cause);
       const text = error instanceof FinishError ? problems[error.reason] : describeError(error);
       toast({ kind: "error", text });
     } finally {
       if (active.current) {
         setStep(undefined);
+        setTapped(undefined);
         setRunning(undefined);
         void client.invalidateQueries({ queryKey: battleRead(id).queryKey });
       }
@@ -174,5 +194,13 @@ export function useBattleFinish({
   if (ended) return watch && <BattleFinish ended={ended} />;
   if (!wallet || !room || (!running && !finishable(room, wallet.address, clock()))) return null;
   const valued = battleWinner(room, clock()) !== undefined;
-  return <BattleFinish valued={valued} unread={unread} step={step} onFinish={() => void finish()} />;
+  return (
+    <BattleFinish
+      valued={valued}
+      unread={unread}
+      step={step}
+      tap={!!tapped}
+      onFinish={tapped ?? (() => void finish())}
+    />
+  );
 }
