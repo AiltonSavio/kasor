@@ -56,6 +56,9 @@
 .games .games-mint .explorer-icon::after {
   inset: 0;
 }
+.games > .yours-banners {
+  margin-block: 6px 12px;
+}
 .games .games-selection {
   display: flex;
   align-items: center;

@@ -14,7 +14,7 @@ export function YoursBanner({
 }) {
   return (
     <div className="yours-banner">
-      <p>{children}</p>
+      <p className="yours-banner-words">{children}</p>
       {href ? (
         <Button variant="primary" size="small" href={href}>
           {action}
