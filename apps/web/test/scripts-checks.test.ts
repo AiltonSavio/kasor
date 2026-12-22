@@ -77,6 +77,7 @@ const scriptsDir = new URL("../scripts/", import.meta.url);
 const readScript = (name: string) => readFileSync(new URL(name, scriptsDir), "utf8");
 const funded = [
   "check-checkout-demo.mjs",
+  "check-community-journey.ts",
   "check-dialogs.mjs",
   "check-pack-split.sh",
   "check-ribbon-after-rip.mjs",

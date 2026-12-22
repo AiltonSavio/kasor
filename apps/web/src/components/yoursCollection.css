@@ -60,7 +60,7 @@
   /* Two panels: her worth and tokens stay in view on the left, her Cards scroll on the right. The left two stand in the
      same rows, the totals below the title, each as tall as the page so it can stick. */
   .cards-screen:has(.yours-totals) {
-    grid-template-columns: 200px minmax(0, 1fr);
+    grid-template-columns: 224px minmax(0, 1fr);
     gap: 0 34px;
     padding-top: 22px;
   }
@@ -106,11 +106,12 @@
   }
   .yours-tokens {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 2px;
     max-height: calc(100dvh - 330px);
     margin: 20px -8px 0;
     padding-top: 14px;
-    overflow-y: auto;
+    overflow: hidden auto;
     border-top: 1px solid var(--hairline);
     scrollbar-width: thin;
   }
@@ -144,13 +145,16 @@
   transform: rotate(45deg);
 }
 .yours-token-name {
+  display: -webkit-box;
   overflow: hidden;
   color: var(--ivory);
-  font: 400 22px / 1.15 var(--font-display);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font: 400 20px / 1.15 var(--font-display);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .yours-token-value {
+  flex: none;
   margin-left: auto;
   color: var(--muted);
   font-size: 15px;
