@@ -4,14 +4,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { SoldCard } from "@/components/SoldCard";
 import { stashReveal } from "@/lib/cardData";
+import type { CardPull } from "@/lib/checkout/session";
 import { TIERS } from "@/lib/rarity";
 
 const CARD = "SoldLight1111111111111111111111111111111111";
-const panel = () => {
+const panel = (pull?: CardPull) => {
   const page = document.createElement("div");
   page.innerHTML = renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
-      <SoldCard card={CARD} name="Litwick" />
+      <SoldCard card={CARD} name="Litwick" pull={pull} />
     </QueryClientProvider>,
   );
   return page.querySelector(".card-lit")?.getAttribute("style") ?? "";
@@ -35,5 +36,9 @@ describe("a sold Card's light", () => {
 
   it("is plain when this browser did not see the pull", () => {
     expect(panel()).toBe("");
+  });
+
+  it("is the one its checkout's record names when no rip was seen here, as for a game's Card", () => {
+    expect(panel({ pack: "pokemon_100", rarity: "Epic", insuredValue: 926.58 })).toContain(TIERS.epic.colour);
   });
 });

@@ -189,6 +189,7 @@ function checkoutPurchase(store: PurchaseStore | undefined, id: string): Checkou
     holdUntil: p.hold === "live" && p.handedAt !== null ? p.handedAt + HOLD_MS : undefined,
     signature: p.signature,
     card,
+    pulled: { rarity: p.cardRarity ?? undefined, insuredValue: p.cardInsured ?? undefined },
     ...(stuck ? { stuck } : {}),
   };
 }

@@ -1,16 +1,23 @@
+import type { CardPull } from "./checkout/session";
 import type { Reveal } from "./flow";
 import type { PurchaseView } from "./purchaseView";
 
 /**
- * A Card opened without its rip in this tab: the vault's label and the insured value it was pulled at, as Kasor kept
- * them when it bought the Card. The public record carries no label, and its insured value can differ from the pull's,
- * which is the one the Buyback Price is computed from.
+ * A Card opened without its rip in this tab: its Pack, the vault's label and the insured value it was pulled at, as
+ * Kasor kept them. Its checkout's record (`pull`) has them for any viewer, and for a Card a game gave; else the
+ * viewer's own Purchase. The public record carries no label, and its insured value can differ from the pull's, which
+ * is the one the Buyback Price is computed from.
  */
-export function withKeptPull(reveal: Reveal, purchases: readonly PurchaseView[] | undefined): Reveal {
-  const kept = purchases?.find((p) => p.card?.address === reveal.card.address)?.card;
+export function withKeptPull(
+  reveal: Reveal,
+  purchases: readonly PurchaseView[] | undefined,
+  pull?: CardPull,
+): Reveal {
+  const kept = pull ?? purchases?.find((p) => p.card?.address === reveal.card.address)?.card;
   if (!kept) return reveal;
   return {
     ...reveal,
+    packType: pull?.pack ?? reveal.packType,
     card: {
       ...reveal.card,
       rarity: reveal.card.rarity || kept.rarity,

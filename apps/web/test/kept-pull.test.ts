@@ -60,3 +60,22 @@ describe("a Card opened without its rip in this tab", () => {
     expect(insuredOf(withKeptPull(opened({}), []), RECORD)).toBe(RECORD);
   });
 });
+
+describe("a Card whose checkout names its pull", () => {
+  const pull = { pack: "pokemon_100", rarity: "Epic", insuredValue: 926.58 };
+
+  it("takes the pull's Pack, label and insured value, with nothing kept in this browser", () => {
+    expect(withKeptPull({ ...opened({}), packType: "" }, undefined, pull)).toMatchObject({
+      packType: "pokemon_100",
+      card: { rarity: "Epic", insuredValue: 926.58 },
+    });
+  });
+
+  it("believes the newest pull over an older rip or Purchase of the same Card", () => {
+    const older = [bought(SABO, { rarity: "Common", insuredValue: 20 })];
+    expect(withKeptPull(opened({}), older, { pack: "pokemon_100" })).toMatchObject({
+      packType: "pokemon_100",
+      card: { rarity: undefined, insuredValue: undefined },
+    });
+  });
+});

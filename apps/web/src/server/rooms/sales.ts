@@ -66,6 +66,10 @@ export function gameSales(records: Pick<FundedRooms, "game" | "store">, store: C
       delivered: true,
       signature: null,
       card: { address: card, name: said?.name ?? "Card", imageUrl: said?.image ?? null },
+      pulled: {
+        ...(said?.rarity ? { rarity: said.rarity } : {}),
+        ...(said?.cents === undefined ? {} : { insuredValue: said.cents / 100 }),
+      },
     };
   }
   return { open, purchaseOf };

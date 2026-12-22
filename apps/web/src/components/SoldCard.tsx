@@ -4,6 +4,7 @@ import Link from "next/link";
 import { tokenPacksName } from "@/lib/brand";
 import { packOf, stashedReveal } from "@/lib/cardData";
 import { displayName, titleSize } from "@/lib/cardName";
+import type { CardPull } from "@/lib/checkout/session";
 import { type SoldSale, type SoldToken, soldWords } from "@/lib/checkout/soldSale";
 import { NETWORK } from "@/lib/config";
 import { cardDataRead } from "@/lib/data/cards";
@@ -33,6 +34,7 @@ export function SoldCard({
   signature,
   token: shown,
   swap,
+  pull,
   children,
 }: {
   card: string;
@@ -46,15 +48,17 @@ export function SoldCard({
   /** The token page it was bought on, with its mark, when read. */
   token?: SoldToken;
   swap?: SwapStep;
+  /** The Pack it came from, as its checkout's record has it. */
+  pull?: CardPull;
   children?: React.ReactNode;
 }) {
   const details = useQuery(cardDataRead(card)).data ?? undefined;
   const title = displayName(name, details?.fullName);
   const grade = details?.facts.find((f) => f.label === "Grade")?.value;
-  const rip = stashedReveal(card)?.card;
+  const rip = pull ?? stashedReveal(card)?.card;
   // The vault's own label is enough; only a pull without one is placed by its Pack.
   const packs = useQuery({ ...packListRead(), enabled: rip !== undefined && !rip.rarity }).data;
-  const tier = rip && cardRarity(rip, packs && rippedFrom(packs, packOf(card)))?.tier;
+  const tier = rip && cardRarity(rip, packs && rippedFrom(packs, pull?.pack ?? packOf(card)))?.tier;
   const token: SoldToken | undefined = shown ?? sale?.token;
   const network = NETWORK === "mainnet" ? "mainnet" : "devnet";
   const words = sale

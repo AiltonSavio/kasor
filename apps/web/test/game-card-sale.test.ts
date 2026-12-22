@@ -73,7 +73,13 @@ function setUp() {
     const game = records.game(id) ?? (await records.begin(id, { terms, seats }));
     await records.store.exclusive(game.room, () =>
       records.store.save(game.room, slot, {
-        receipt: { card: address(opened), signature: "Open1", name: "Pikachu PSA 9" },
+        receipt: {
+          card: address(opened),
+          signature: "Open1",
+          name: "Pikachu PSA 9",
+          rarity: "Epic",
+          cents: 92658,
+        },
       }),
     );
     await sales.open({ game, slot, seat, card: address(card), holds, at });
@@ -84,6 +90,7 @@ function setUp() {
 beforeEach(() => {
   world = setUp();
 });
+const pull = { pack: "pokemon_50", rarity: "Epic", insuredValue: 926.58 };
 const originOf = async (card = CARD) => ok(await world.sessions.cardOrigin(card)).origin;
 const cardsOf = async (wallet: string) => ok(await world.sessions.cardsOf(wallet)).cards;
 
@@ -91,7 +98,7 @@ it("names the token Ana played for on her Card, to anyone, and on her Cards alon
   expect(await originOf()).toBeNull();
   const session = await world.win();
   const origin = { card: CARD, session, token: FROG, page: null };
-  expect(await originOf()).toEqual(origin);
+  expect(await originOf()).toEqual({ ...origin, pull });
   expect(await cardsOf(ANA)).toEqual([origin]);
   expect(await cardsOf(BEN)).toEqual([]);
 });
@@ -143,7 +150,7 @@ it("lets the newest pull of a Card decide, whether a room's or a Pack bought alo
   expect(await cardsOf(ANA)).toEqual([]);
   const session = await win({ id: LATER, seats: [{ ...ana, mint: WIF }, ben], at: T0 + 2000 });
   const newest = { card: CARD, session, token: WIF, page: null };
-  expect(await originOf()).toEqual(newest);
+  expect(await originOf()).toEqual({ ...newest, pull });
   expect(await cardsOf(ANA)).toEqual([newest]);
 });
 
@@ -170,7 +177,14 @@ it("takes the secret whose hash came with her signed Entry", async () => {
 
 it("sells the Card the program delivered when the Vault's answer named another or was lost", async () => {
   const id = await world.win({ opened: OTHER_CARD });
-  expect(await originOf()).toMatchObject({ token: FROG });
+  // What the Vault said of another Card is not said of this one.
+  expect(await originOf()).toEqual({
+    card: CARD,
+    session: id,
+    token: FROG,
+    page: null,
+    pull: { pack: "pokemon_50" },
+  });
   expect(await originOf(OTHER_CARD)).toBeNull();
   expect(world.sessions.read(await current(world.sessions, id))).toMatchObject({
     card: { address: CARD, name: "Card", imageUrl: null },
@@ -183,7 +197,7 @@ it("names no token for a Seat played for SOL or USDC, also when the same Card wa
     const seats = [{ ...ana, mint }, ben];
     const session = await world.win({ id: `${i + 4}`.repeat(64), seats, at: T0 + 2000 + i });
     const origin = { card: CARD, session, token: null, page: null };
-    expect(await originOf()).toEqual(origin);
+    expect(await originOf()).toEqual({ ...origin, pull });
     expect(await cardsOf(ANA)).toEqual([origin]);
   }
   world.w.sales.set(SALE_1, sale());

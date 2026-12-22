@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import type { DepositQuote } from "@/lib/checkout/session";
+import type { CardPull, DepositQuote } from "@/lib/checkout/session";
 import type { SoldToken } from "@/lib/checkout/soldSale";
 import { checkoutDepositRead, tokenCheckoutRead } from "@/lib/data/checkout";
 import { publicPageRead } from "@/lib/data/community";
@@ -23,6 +23,8 @@ export type CardOriginView = {
   destination: string | null | undefined;
   /** `from` is final: read, or its reads failed (then it stays unknown and lending stays off). */
   settled: boolean;
+  /** The Pack it came from, as its checkout's record has it. */
+  pull?: CardPull;
   /** The checkout the Card was bought through, from the address or the Card's record. */
   session?: string;
   /** Which checkout the Card was bought through is known: none, or `session`. */
@@ -85,6 +87,7 @@ export function useCardOrigin(
     from,
     worth: worth && worth.mint === mint && worth.amount !== "0" ? worth : undefined,
     settled: from !== undefined || record.isError || page.isError,
+    pull: recorded?.pull,
     session: found?.session,
     found: found !== undefined || !useRecord || record.isFetched || record.isError,
   };

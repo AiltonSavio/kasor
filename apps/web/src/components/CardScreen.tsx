@@ -417,6 +417,7 @@ function CardForViewer({
             sale={checkout.sold ?? saleOfRecord(knownSale)}
             token={origin.token}
             swap={checkout.swap}
+            pull={origin.pull}
           >
             <CardData card={card} />
           </SoldCard>

@@ -76,7 +76,16 @@ export type Waiting = { id: string; state: "paid" | "revealed"; card?: CheckoutC
  * Where one of a wallet's Cards was bought: its checkout, the token it was bought for (null for USDC), and the creator's
  * page when there was one. A Card with no entry was bought on Kasor's own Packs.
  */
-export type CardOrigin = { card: string; session: string; token: string | null; page: string | null };
+export type CardOrigin = {
+  card: string;
+  session: string;
+  token: string | null;
+  page: string | null;
+  /** Told of one Card asked for, not in a wallet's list. */
+  pull?: CardPull;
+};
+/** The Pack a Card came from, with the vault's label and insured value for the pull when they were kept. */
+export type CardPull = { pack: string; rarity?: string; insuredValue?: number };
 
 /** What a sale or a buyback is worth in an app's deposit token, at CoinGecko's price, and whether a swap into it may run. */
 export type DepositQuote = {
