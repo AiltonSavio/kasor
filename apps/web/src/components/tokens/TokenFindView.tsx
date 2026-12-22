@@ -2,14 +2,12 @@ import { isAddress } from "@solana/kit";
 import type { CSSProperties } from "react";
 import { InPlace } from "@/components/InPlace";
 import { HOME_TITLE, PRODUCT_LINE } from "@/lib/brand";
-import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { changeWords } from "@/lib/ribbon";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { FindReport, FoundToken } from "@/lib/tokenPack/token";
 import type { Coin } from "@/server/coins/coinRange";
 import { Button } from "../Button";
 import { IntentLink } from "../IntentLink";
-import { CoinGeckoLink } from "./CoinGeckoLink";
 import { MintLogo } from "./MintHeader";
 
 export type TrendCoin = Coin & { change24h?: number };
@@ -150,7 +148,6 @@ export function TokenFindView({
             />
           </svg>
         </IntentLink>
-        <CoinGeckoLink attribution={report?.attribution ?? ATTRIBUTION} />
         {query ? (
           <div className="tk-answers">
             {loading && query ? (

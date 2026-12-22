@@ -10,7 +10,6 @@ import { CLAIMED_SORTS, type ClaimedSort } from "@/lib/tokenPack/claimed";
 import { Button } from "../Button";
 import { useViewer } from "../useViewer";
 import { useWallet } from "../WalletContext";
-import { CoinGeckoLink } from "./CoinGeckoLink";
 import { MyTokensView } from "./MyTokensView";
 import { TokenFrame as Frame } from "./TokenFrame";
 import { TokensHead, type TokensOrder, TokensTable, TokensTableSkeleton } from "./TokensView";
@@ -83,7 +82,6 @@ export function TokensPage({
         ) : (
           <TokensTableSkeleton order={order} onSort={onOrder} onMine={onMine} />
         )}
-        <CoinGeckoLink />
       </div>
     </Frame>
   );

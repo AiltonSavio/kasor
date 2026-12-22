@@ -167,7 +167,6 @@ export function TokenTiles({
   sort,
   onSort,
 }: {
-  /** CoinGecko's lockup above them, beside the search, credits their prices. */
   tokens: ClaimedToken[] | undefined;
   packs?: Pack[];
   sort: ClaimedSort;

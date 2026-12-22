@@ -18,7 +18,6 @@ import { TokenPacksSkeleton } from "../PackSkeletons";
 import { useOffersOnScreen } from "../PageOffers";
 import { SiteHeader } from "../SiteHeader";
 import { ToastOf } from "../Toasts";
-import { CoinGeckoLink } from "./CoinGeckoLink";
 import { PageVisit } from "./CommunityPage";
 import { MintHeader, TokenUnavailable } from "./MintHeader";
 import { Shelf } from "./Shelf";
@@ -98,7 +97,6 @@ export function MintStore({ mint }: { mint: string }) {
             checkingMissing={checkingMissing}
             mint={mint}
           />
-          <CoinGeckoLink />
         </>
       )}
     </TokenPage>

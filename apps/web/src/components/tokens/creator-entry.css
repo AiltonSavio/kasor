@@ -193,17 +193,6 @@
   font-size: 16px;
 }
 
-.creator-holdings .tk-credit {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  justify-self: start;
-  justify-content: flex-start;
-  margin: 4px 0 8px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
 .creator-list .btn[aria-pressed="true"] {
   border-color: var(--brass-pale);
   background: rgb(230 201 138 / 7%);

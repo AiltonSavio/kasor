@@ -88,13 +88,13 @@ try {
         );
         assert(
           await tab.js(
-            `(()=>{const list=document.querySelector(".creator-list"),credit=document.querySelector(".creator-holdings .tk-credit"),row=list.querySelector("button");return Math.abs(list.getBoundingClientRect().left-credit.getBoundingClientRect().left)<2&&getComputedStyle(row.querySelector("b")).color===getComputedStyle(row.querySelector("strong")).color})()`,
+            `(()=>{const list=document.querySelector(".creator-list"),row=list.querySelector("button");return getComputedStyle(row.querySelector("b")).color===getComputedStyle(row.querySelector("strong")).color})()`,
           ),
         );
 
         assert(
           await tab.js(
-            `(()=>{const stage=document.querySelector(".creator-stage"),field=document.querySelector("[name=mint]").getBoundingClientRect(),box=stage.getBoundingClientRect();return !stage.dataset.mint&&!!stage.querySelector(".pack-face")&&!!document.querySelector(".creator-holdings .tk-credit")&&(innerWidth>900?box.left>=field.right:box.bottom<=field.top)})()`,
+            `(()=>{const stage=document.querySelector(".creator-stage"),field=document.querySelector("[name=mint]").getBoundingClientRect(),box=stage.getBoundingClientRect();return !stage.dataset.mint&&!!stage.querySelector(".pack-face")&&(innerWidth>900?box.left>=field.right:box.bottom<=field.top)})()`,
           ),
         );
         for (const [i, result] of [

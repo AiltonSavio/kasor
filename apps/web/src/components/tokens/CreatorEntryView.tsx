@@ -16,7 +16,6 @@ import { Button } from "../Button";
 import { PackArt, type PackArtwork, PackFace } from "../PackArt";
 import { SiteHeader } from "../SiteHeader";
 import { useWallet } from "../WalletContext";
-import { CoinGeckoLink } from "./CoinGeckoLink";
 
 import "./creator-entry.css";
 import { InPlace } from "@/components/InPlace";
@@ -207,7 +206,6 @@ export function CreatorEntryView({
               ))}
             </div>
           )}
-          <CoinGeckoLink />
         </div>
         {(!selected || !filtered.includes(selected)) && (
           <>

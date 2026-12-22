@@ -108,7 +108,6 @@ describe("CreatorEntryView", () => {
     expect(first).toContain("mixed-5000.webp");
     expect(first).toContain(">KASOR<");
     expect(first.indexOf("$10")).toBeLessThan(first.indexOf("$55"));
-    expect(first).toContain("CoinGecko API");
     expect(first).toContain("Search or paste a mint or link");
     expect(first.match(/<input /g)).toHaveLength(1);
     expect(first).not.toContain('aria-pressed="true"');

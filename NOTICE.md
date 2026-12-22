@@ -11,7 +11,6 @@ The Kasor name and seal (`apps/web/public/brand`, `apps/web/src/app/icon.svg`, `
 | Item | Where | Owner and terms |
 |---|---|---|
 | Instrument Serif | `apps/web/public/fonts` | The Instrument Serif Project Authors. SIL Open Font License 1.1, in `apps/web/public/fonts/OFL.txt` |
-| CoinGecko logos | `apps/web/public/coingecko-api.svg`, `apps/web/public/brand/coingecko.svg` | CoinGecko. Used unaltered for attribution under its brand guidelines |
 | Solana logo, token icons | `apps/web/public/solana-logo.svg`, `apps/web/public/assets` | Their respective owners. Used to name the network and the tokens |
 | Metaplex programs (Core, Token Metadata, Token Auth Rules) | `programs/kasor/tests/fixtures`, `*.so` | Metaplex Foundation, under the Metaplex NFT Open Source License in `programs/kasor/tests/fixtures/METAPLEX-LICENSE.txt`. Unmodified copies of the deployed programs, read from the chain, used only by the tests |
 | Collector Crypt `cc_buyback` program | `programs/kasor/tests/fixtures`, `cc_buyback*.so` | Collector Crypt. A copy of the deployed program, read from the chain, used only by the tests |

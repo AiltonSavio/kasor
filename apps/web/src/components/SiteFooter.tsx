@@ -9,7 +9,7 @@ import { useGuide } from "./GuideProvider";
 import { IntentLink } from "./IntentLink";
 import { NavLink } from "./NavLink";
 import { Seal } from "./Seal";
-import { CoinGeckoWords } from "./tokens/CoinGeckoLink";
+import { CoinGeckoWords } from "./tokens/CoinGeckoWords";
 import { useHidden } from "./useHidden";
 import { useNavItems, useShownNetwork } from "./useNav";
 

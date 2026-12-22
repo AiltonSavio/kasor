@@ -234,8 +234,6 @@ describe("the developer page", () => {
     );
     expect(fit?.textContent).toContain("on a $25 Pack");
     expect(host.textContent).toContain(`${SITE}/tokens/MINT`);
-    expect(host.querySelector(".dev-credit a")?.textContent).toBe("Data powered by");
-    expect(host.querySelector('.dev-credit img[alt="CoinGecko API"]')).not.toBeNull();
     expect([...host.querySelectorAll("button")].map((b) => b.textContent)).not.toContain("Copy page");
     expect(host.querySelectorAll(".dev-hero-words :is(a,button)")).toHaveLength(1);
     expect(host.textContent).not.toContain(GUIDE.devnet);

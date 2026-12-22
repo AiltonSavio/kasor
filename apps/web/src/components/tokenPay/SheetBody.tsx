@@ -1,4 +1,4 @@
-import { CoinGeckoWords } from "@/components/tokens/CoinGeckoLink";
+import { CoinGeckoWords } from "@/components/tokens/CoinGeckoWords";
 import { formatCents, formatUsdc } from "@/lib/money";
 import { PRICE_MOVED } from "@/lib/tokenPay";
 import { SWAP_RULES, type SwapQuote } from "@/lib/tokenSwap";
