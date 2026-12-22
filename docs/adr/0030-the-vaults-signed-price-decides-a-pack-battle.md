@@ -23,7 +23,7 @@ If Ben's Pack never opens, no price exists for it. Past 2 h 15 min there is no B
 - **A value is the Vault's signed price for the Card a slot's Pack gave, wherever that Card is.** The program builds the price's memo itself, from the Pack id the slot kept when it paid: `<id>:buyback`. A price for any other Pack's Card has another memo, so its signature does not match.
 - **The first value written stays.** A price's own expiry is not checked, because nobody is asked to pay it.
 - **The higher value has both slots. Equal values leave each seat its own.** One base unit is enough.
-- **A slot gives its assignee the Card, or its Pack's price if the Card was not sent in time.** Never both.
+- **A slot gives its assignee the Card, or its Pack's price if the Card was neither sent nor held in time.** Never both. A held Card (ADR 0026) counts as sent: it is fixed for its winner and never pays cash.
 - **Two times, fixed at the second payment:** values until 2 h 15 min, Cards until 3 h 15 min. A Battle decided in the last second still has an hour to hand over.
 - **A value missing past its time means no Battle.** Each seat has its own slot.
 - **The assignee is worked out each time from the values and the clock.** It is never stored, no instruction names it, and an unwound Battle has none.
@@ -43,7 +43,7 @@ A Player signs `join_battle` or `join_room`, never one for the other, so their s
 
 ## Every ending
 
-Balances once everything owed is paid. "Loss" is Kasor's, before any refund from the Vault.
+Balances once everything owed is paid. "Loss" is Kasor's, before any refund from the Vault. "Sent" includes a Card held for its assignee.
 
 | Ending | Ana | Ben | Pool | Loss |
 |---|---|---|---|---|
@@ -53,7 +53,7 @@ Balances once everything owed is paid. "Loss" is Kasor's, before any refund from
 | Ana wins and neither Card is sent in time | 125 | 75 | 250 | 50 |
 | Ben wins and neither Card is sent in time | 75 | 125 | 250 | 50 |
 | Nobody joins, or neither Pack is paid for | 100 | 100 | 300 | 0 |
-| One Pack paid for, the other not | 100 | 100 | 275 | 25, less that Card |
+| One Pack paid for, the other not | 100 | 100 | 275 | 25, less that Card if its Pack was opened |
 | No Battle, both Cards sent | 75 | 75 | 300 | 0 |
 | No Battle, Ben's Pack never opened | 75 | 100 | 275 | 25 |
 | No Battle, neither opened | 100 | 100 | 250 | 50 |
@@ -62,8 +62,9 @@ Balances once everything owed is paid. "Loss" is Kasor's, before any refund from
 
 - **The Vault** picks both Cards and signs both prices. It could decide any Battle.
 - **The Vault does not promise the memo's format.** If it changes, prices are refused and Battles end as no Battle.
+- **The first price brought decides.** If the Vault signed two different prices for one Card, whoever sends `record_value` first picks between them. Kasor's server brings each price as soon as it has it.
 - **Kasor's server** orders the Packs. It could leave one closed after seeing the other's Card, or not pay for the second one. It cannot name a winner.
-- **The program cannot see which machine a Pack came from.** It checks that both came on the same terms and at the same price.
+- **The program cannot see which machine a Pack came from.** It checks that both came on the same terms and at the same price. If the Vault changes the terms between the two payments, the second is refused and the room unwinds with one Pack paid.
 - **Silence voids a Battle.** If nobody brings the values in time, each seat keeps its own slot.
 
 ## Costs
