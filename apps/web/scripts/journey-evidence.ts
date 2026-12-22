@@ -26,6 +26,7 @@ export type RoomFacts = {
   shown: Pair<string[]>;
   /** Cents this room added, by token. */
   added: Record<string, number>;
+  /** The whole Leaderboard's, so another game that scores meanwhile fails the check too: run the step again. */
   totals: { before: Record<string, number>; after: Record<string, number> };
 };
 export type Check = { name: string; ok: boolean; detail: string };

@@ -28,6 +28,7 @@ import { NETWORKS } from "../src/lib/config";
 import type { Week } from "../src/lib/games/board";
 import type { ResultAnswer } from "../src/lib/games/result";
 import type { RoomResult } from "../src/lib/games/rooms";
+import { formatShareDollars } from "../src/lib/money";
 import type { SplitSummary } from "../src/lib/packSplit/types";
 import { gamesPath, mintPath, resultPath, roomPath } from "../src/lib/routes";
 import { roomAccounts, roomRpc, tokenBalance } from "../src/server/rooms/chain";
@@ -123,7 +124,10 @@ async function player(name: "ana" | "ben" | "cat") {
   const go = async (path: string) => {
     await tab.send("Page.navigate", { url: new URL(path, origin).href });
     await sleep(500);
-    await see(`location.origin === ${JSON.stringify(origin)} && document.readyState === "complete"`, path);
+    await see(
+      `location.origin === ${JSON.stringify(origin)} && document.readyState === "complete"`,
+      "the page load",
+    );
   };
   const press = async (text: string, ms?: number) => {
     await see(control(text), text, ms);
@@ -213,6 +217,16 @@ async function transaction(what: string, signature: string) {
   return { what, signature, at, finalized: true, failed: tx.meta.err !== null, usdc };
 }
 
+/** Who holds a Card: asked again for a minute while it is not `expected`, and then whoever it is. */
+async function ownerOf(card: string, expected: string) {
+  let owner = "";
+  for (const end = Date.now() + 60_000; owner !== expected && Date.now() < end; ) {
+    if (owner) await sleep(5000);
+    owner = ((await rpc("getAsset", { id: card })) as { ownership: { owner: string } }).ownership.owner;
+  }
+  return owner;
+}
+
 const pair = <T>(list: T[]) => {
   assert.equal(list.length, 2);
   return list as [T, T];
@@ -262,8 +276,9 @@ async function check(
       assert(order && seat !== undefined && card, "A Pack has no Card");
       const cents = result.pulls.find((p) => p.pack === i)?.cents;
       assert(cents != null, "A Card has no verified value");
-      const asset = (await rpc("getAsset", { id: card.address })) as { ownership: { owner: string } };
-      return { order, seat, card: card.address, name: card.name, cents, owner: asset.ownership.owner };
+      // The index that answers for compressed Cards can run behind the chain.
+      const owner = await ownerOf(card.address, room.seats[seat].player);
+      return { order, seat, card: card.address, name: card.name, cents, owner };
     }),
   );
   const facts: RoomFacts = {
@@ -288,9 +303,14 @@ async function check(
   await Promise.all(
     both.map(async (p, seat) => {
       await p.go(resultPath(id, seat));
-      const cents = packs.find((pack) => pack.seat === seat)?.cents ?? 0;
+      const cents = packs.find((pack) => pack.seat === seat)?.cents;
+      assert(cents !== undefined, "A Seat has no Card");
+      const value = formatShareDollars(BigInt(cents) * 10_000n).replace(/\.00$/, "");
       await p.see(says("You got"), "their result");
-      await p.see(says((cents / 100).toFixed(2).replace(/\.00$/, "")), "their Card's value");
+      await p.see(
+        `document.querySelector(".result-value")?.textContent === ${JSON.stringify(value)}`,
+        "their Card's value",
+      );
       await p.shot("result");
     }),
   );
@@ -398,11 +418,6 @@ async function again() {
 async function playSplit(ana: Player, ben: Player) {
   await ben.go(gamesPath(WIF, PACK));
   const other = await ben.connected();
-  await ben.see(
-    `document.querySelector('[data-game="split"]:not([data-state="available"])')`,
-    "Split shut for WIF",
-  );
-  await ben.shot("shut-for-wif");
   await ana.go(gamesPath(BONK, PACK));
   await funded([await ana.connected(), other]);
   const offered = `document.querySelector('[data-game="split"][data-state="available"] a')`;
@@ -425,6 +440,13 @@ async function playSplit(ana: Player, ben: Player) {
 /** Checked with the same chain evidence as `pack-split-devnet.ts`. SPLIT=<address> checks one already played. */
 async function split() {
   const [ana, ben] = await Promise.all([player("ana"), player("ben")]);
+  await ben.go(gamesPath(WIF, PACK));
+  // The page's own words once it has read WIF's design, not the state it starts in.
+  await ben.see(
+    `document.querySelector('[data-game="split"] .games-state')?.textContent === "Off on this page"`,
+    "Split off for WIF",
+  );
+  await ben.shot("shut-for-wif");
   // A Split's server keeps its own Leaderboard. One already played has to be the only game on it.
   const opening = process.env.SPLIT ? {} : await standings();
   const account = process.env.SPLIT ?? (await playSplit(ana, ben));
@@ -448,7 +470,11 @@ async function split() {
     [ana, ben].map(async (p) => {
       await p.go(`/splits/${account}`);
       const own = await p.connected();
-      await p.see(`${verdict} && !document.querySelector(".split-result.waiting")`, "how it ended");
+      const ended = `${verdict} && !document.querySelector(".split-result.waiting")`;
+      // Whoever has not seen the end yet is given the Pack to tear open first.
+      await p.see(`${control("Skip")} || (${ended})`, "the Pack or how it ended");
+      await p.tab.js(`(${control("Skip")})?.click()`);
+      await p.see(ended, "how it ended");
       await p.shot("result");
       return [own, (await p.tab.js(verdict)) as string] as const;
     }),
