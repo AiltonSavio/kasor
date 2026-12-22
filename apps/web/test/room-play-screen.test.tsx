@@ -65,13 +65,12 @@ it("puts the Player's own token on both Packs until someone joins, then each Pla
       .slice(1)
       .map((face) => (/BONK|WIF/.exec(face.split("</svg>")[0]) ?? ["Kasor"])[0]);
   for (const state of ["choosing", "waiting-private"]) expect(logos(state)).toEqual(["BONK", "BONK"]);
-  for (const state of ["play-buying", "play-assigning", "play-finished"])
-    expect(logos(state)).toEqual(["BONK", "WIF"]);
+  for (const state of ["play-buying", "play-assigning"]) expect(logos(state)).toEqual(["BONK", "WIF"]);
 });
 it("keeps a Pack closed until its own Card is out", () => {
   const html = screen("play-opening");
   expect(html.match(/class="face-shut"/g)).toHaveLength(1);
-  expect(html.match(/class="face-torn"/g)).toHaveLength(1);
+  expect(html.match(/class="battle-slab"/g)).toHaveLength(1);
   expect(html).toContain("$24.80");
   expect(html).not.toContain("Roronoa");
 });

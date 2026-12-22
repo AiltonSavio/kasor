@@ -29,6 +29,16 @@ If Ben's Pack never opens, no price exists for it. Past 2 h 15 min there is no B
 - **The assignee is worked out each time from the values and the clock.** It is never stored, no instruction names it, and an unwound Battle has none.
 - **A slot with a value hands over the Card that value names and no other.** That holds for the Treasury too. Anyone may deliver such a Card; a hold stays with the server and the assignee.
 
+## Packs below a 100% buyback
+
+A Battle takes any Pack up to $250, whatever its buyback rate. The signed price is the Card's insured value times that rate, rounded to the cent (half up). Screens call it the Buyback Price, because below 100% it is not the insured value.
+
+Ana and Ben each open a $50 Pack with an 85% buyback. Ana's Card is insured at $31.00 and signed at 26.35, Ben's at $22.00 and 18.70. Ana wins, and the screens show $26.35 and $18.70.
+
+- **Rounding never turns a winner round, but it can make a tie.** At 85%, Cards insured at $23.50 and $23.51 are both signed at 19.98, so each Player keeps their own. At $23.51 and $23.52 the prices are 19.98 and 19.99, and the second wins.
+- **A rate that changes between the two Packs is not seen by the program.** The Vault's terms hash covers the machine, the pool version and the odds, not the buyback rate, and the Vault does not say when it fixes the rate. Kasor asks for both Packs together before anyone pays, so the gap is seconds. If the two prices are signed at different rates, the higher price still wins, and it is the one on the screen.
+- **The Leaderboard adds insured values, not prices.** Kasor's server takes the value the Vault stated when the Pack opened, and only if that value at the room's kept rate gives the signed price. One that does not is never added: the Battle stays pending there, and the server alerts `room-value-unverified` after an hour. Its Players wait for none of this.
+
 ## Account and instructions
 
 `Room` stays 926 bytes. The first 17 of its 64 spare bytes became `mode` (0 Mystery, 1 Battle) and `values` (two `u64`, 0 is none), so every older room reads as a Mystery Pack Room. `RoomState` gained `Battle` (5). A Battle has no Allocation, and passes the program's own address where one is listed.

@@ -435,33 +435,7 @@ it("a standalone Pack bookmark cannot request a new Split transaction", async ()
   expect(await response.json()).toMatchObject({ ok: false, reason: "token-required" });
 });
 
-it("checks all eight saved choices with lending off and on, independently of the request", async () => {
-  const { pageActions } = await import("../src/server/tokenPack/pageActions");
-  for (const lending of [false, true]) {
-    for (const split of [false, true])
-      for (const borrow of [false, true])
-        for (const ripAgain of [false, true]) {
-          const choices = { split, borrow, ripAgain };
-          expect(pageActions(choices, { split: true, lending })).toEqual({
-            split,
-            borrow: lending ? borrow : false,
-            ripAgain: lending && borrow ? ripAgain : false,
-          });
-          expect(pageActions(choices, { split: false, lending: false })).toEqual({
-            split: false,
-            borrow: false,
-            ripAgain: false,
-          });
-        }
-  }
-  expect(pageActions(undefined, { split: true, lending: true })).toEqual({
-    split: false,
-    borrow: false,
-    ripAgain: false,
-  });
-});
-
-it("quotes and signs only for a current token, selected Pack and funded wallet", async ({
+it("quotes and signs for any token page, claimed or not, while its design is current and the wallet funded", async ({
   onTestFinished,
 }) => {
   onTestFinished(() => {
@@ -472,7 +446,8 @@ it("quotes and signs only for a current token, selected Pack and funded wallet",
   const context = { mint: PLAYER, page: "a".repeat(32), revision: 1, source: "button", network: "devnet" };
   const body = { context, player: PLAYER, machine: "eipokemon_50", question: "types", answer: 1 };
   let revision = 1,
-    split = true,
+    claimed = true,
+    token = true,
     balance = 24_050_000n;
   const { d, records } = deps();
   const run = (change: object = {}) =>
@@ -480,43 +455,35 @@ it("quotes and signs only for a current token, selected Pack and funded wallet",
       { ...body, ...change },
       {
         network: "devnet",
-        current: () => ({
-          id: context.page,
-          revision,
-          draft: { mint: PLAYER, packs: ["eipokemon_50"], actions: { split, borrow: true, ripAgain: true } },
-        }),
+        current: () => (claimed ? { id: context.page, revision } : undefined),
+        isToken: async () => token,
         onSale: async () => ["eipokemon_50"],
         lane: () => Promise.resolve(d),
         balance: async () => balance,
       },
     );
-  vi.stubEnv("PACK_SPLIT_PAGES", PLAYER);
   expect((await run()).ok, "lane offline").toBe(false);
+  vi.stubGlobal(Symbol.for("kasor.packSplitRunner"), { timers: [] });
+  expect((await run()).ok, "lane held").toBe(false);
   vi.stubGlobal(Symbol.for("kasor.packSplitRunner"), { timers: [1] });
-  vi.stubEnv("PACK_SPLIT_PAGES", undefined);
-  expect((await run()).ok).toBe(false);
-  vi.stubEnv("PACK_SPLIT_PAGES", PLAYER);
   for (const [field, change] of Object.entries({
     "design revision": { revision: 2 },
     "design id": { page: "b".repeat(32) },
     network: { network: "mainnet" },
     source: { source: "direct" },
-    token: { mint: server.address },
+    "no design": { page: "", revision: 0 },
   })) {
     expect(await run({ context: { ...context, ...change } }), field).toMatchObject({
       ok: false,
       reason: "token-required",
     });
   }
-  expect(await run({ machine: "pokemon_50" }), "Pack outside the page").toMatchObject({
+  expect(await run({ machine: "pokemon_50" }), "Pack not on sale").toMatchObject({
     ok: false,
     reason: "token-required",
   });
   expect((await run({ player: server.address })).ok).toBe(false);
   expect((await run({ borrow: true })).ok).toBe(false);
-  split = false;
-  expect((await run()).ok).toBe(false);
-  split = true;
   balance--;
   expect((await run()).ok).toBe(false);
   balance++;
@@ -536,9 +503,15 @@ it("quotes and signs only for a current token, selected Pack and funded wallet",
   revision++;
   expect((await run()).ok, "old design").toBe(false);
   revision--;
-  vi.stubEnv("PACK_SPLIT_PAGES", "");
-  expect((await run()).ok, "removed mint").toBe(false);
   expect(records).toHaveLength(1);
+  claimed = false;
+  expect((await run()).ok, "a design nobody publishes any more").toBe(false);
+  const unclaimed = { ...context, page: "", revision: 0 };
+  token = false;
+  expect((await run({ context: unclaimed })).ok, "an address that is no token").toBe(false);
+  token = true;
+  expect((await run({ context: unclaimed })).ok, "unclaimed page").toBe(true);
+  expect(records[1]?.context).toEqual(unclaimed);
   const { data } = await signedOpen(result.transaction);
   const chain = { ...data, opener: PLAYER };
   const [record] = records;

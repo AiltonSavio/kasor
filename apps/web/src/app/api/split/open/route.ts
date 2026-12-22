@@ -5,6 +5,7 @@ import { currentTokenPage } from "@/server/checkout/runtime";
 import { createLimiter, limitMessage } from "@/server/limiter";
 import { openSplitDeps } from "@/server/packSplit/runtime";
 import { tokenSplit } from "@/server/tokenPack/actions";
+import { isTokenMint } from "@/server/tokenPack/isToken";
 import { packsOnSale } from "@/server/tokenPack/runtime";
 import { visitorAddress } from "@/server/visitor";
 
@@ -29,6 +30,7 @@ export async function POST(request: Request) {
     const result = await tokenSplit(body, {
       network: NETWORK,
       current: currentTokenPage,
+      isToken: isTokenMint,
       lane: openSplitDeps,
       onSale: packsOnSale,
       balance: usdcBalance,

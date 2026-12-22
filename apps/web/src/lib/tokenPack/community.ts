@@ -51,6 +51,7 @@ export const pageApi = "/api/checkout/pages";
 
 export const suggestedPayment = (prefer: string) => (prefer ? "Community token where supported" : "USDC");
 export const supportsTokenSplit = (network: import("../config").Network) => !networkHides(network, "split");
+/** Where a Split was opened. On a token page nobody has published, `page` is empty and `revision` is 0. */
 export type SplitContext = {
   network: import("../config").Network;
   mint: string;
@@ -97,21 +98,7 @@ export function pagePacks<T extends { code: string }>(
   return own.length ? own : catalogue;
 }
 
-export const splitDesign = (page: Published) => `${page.id}.${page.revision}`;
-
-/** A Split link must still name the published design that offered this Pack. */
-export function allowsPackSplit(
-  network: SplitContext["network"],
-  page: Published,
-  code: string,
-  query: { token?: unknown; design?: unknown; source?: unknown },
-): query is { token: string; design: string; source: Source } {
-  return (
-    supportsTokenSplit(network) &&
-    page.draft.mint === query.token &&
-    !!page.draft.actions?.split &&
-    page.draft.packs.includes(code) &&
-    query.design === splitDesign(page) &&
-    (query.source === "button" || query.source === "page")
-  );
-}
+type Design = Pick<Published, "id" | "revision"> | null | undefined;
+/** The design a token page shows, as a Split's context names it. */
+export const designOf = (page: Design) => ({ page: page?.id ?? "", revision: page?.revision ?? 0 });
+export const splitDesign = (page: Design) => (page ? `${page.id}.${page.revision}` : "none");

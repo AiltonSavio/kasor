@@ -1,6 +1,7 @@
 import { Window } from "happy-dom";
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { battleFixture } from "@/app/dev/games/battleFixture";
 import { roomFixture } from "@/app/dev/games/roomFixture";
 import { RoomPanel } from "@/components/tokens/RoomLobby";
 import { createRoot } from "./helpers/dataRoot";
@@ -203,4 +204,35 @@ it.each(["no WebGL", "less motion"])("shows both Cards at once with %s", async (
   logged.mockRestore();
   expect(host.querySelector("canvas")).toBeNull();
   expect(host.textContent).toContain("You got Roronoa Zoro OP01-025");
+});
+
+const battle = async (moment: string, late?: 0 | 1) => {
+  const fixture = battleFixture(moment);
+  if (!fixture?.result.play) throw new Error(moment);
+  if (late !== undefined) fixture.result.play.packs[late].card = undefined;
+  await act(async () => root.render(<RoomPanel {...fixture} />));
+};
+it("opens a Pack Battle with the same 3D Packs, both together, and names nobody before they burst", async () => {
+  await battle("packs-bought");
+  expect(packs.built).toBe(0);
+  // The other Player's Card is late: neither Pack opens without it.
+  await battle("win", 1);
+  await until(() => expect(opening()).toMatchObject({ near: "due", far: "shut", scene: "3d" }));
+  expect([...packs.opened]).toEqual([]);
+  await battle("win");
+  await until(() => expect([...packs.opened].sort()).toEqual([0, 1]));
+  expect(values()).toEqual(["", ""]);
+  expect(host.textContent).not.toMatch(/Both Cards|\bwon\b/);
+  packs.burst = [true, true];
+  await until(() => expect(opening()).toMatchObject({ near: "out", far: "out" }));
+  for (const value of values()) expect(value).toMatch(/^\$/);
+  expect(host.textContent).not.toMatch(/Both Cards|\bwon\b/);
+  expect(packs.built).toBe(1);
+});
+it("opens a Pack Battle without the 3D Packs when they cannot start", async () => {
+  packs.broken = true;
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await battle("packs-bought");
+  await battle("loss");
+  await until(() => expect(opening()).toMatchObject({ near: "out", far: "out", scene: "flat" }));
 });

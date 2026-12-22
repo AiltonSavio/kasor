@@ -1,10 +1,9 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { studioDesign } from "@/app/dev/creator-fixtures";
-import { gamesFor, gamesLine, modePolicy, roomPair } from "@/lib/games/availability";
+import { gamesFor, gamesLine, modePolicy, type PageRead, roomPair } from "@/lib/games/availability";
 import { tabOf } from "@/lib/navigation";
 import type { Pack } from "@/lib/packs";
 import { gamesPath, parseRoute } from "@/lib/routes";
-import { publicActions } from "@/server/packSplit/pages";
 import home from "./fixtures/home/packs.json";
 
 const catalog = home.packs as Pack[];
@@ -12,6 +11,7 @@ const selected = "eionepiece_25";
 const page = { ...studioDesign, draft: { ...studioDesign.draft, packs: [selected, "eionepiece_50"] } };
 const input = {
   page,
+  mint: page.draft.mint,
   network: "devnet",
   selected,
   catalog,
@@ -142,17 +142,26 @@ it.each(["full", "expired", "paused", "waiting"] as const)(
     expect(games[1].href).toBeUndefined();
   },
 );
-it("does not sell Answers on unclaimed, disabled or unlisted pages", () => {
-  for (const design of [
-    undefined,
-    { ...page, draft: { ...page.draft, actions: undefined } },
-    { ...page, draft: { ...page.draft, packs: [] } },
-  ]) {
-    const games = gamesFor({ ...input, questions, page: design, policy: modePolicy });
-    expect(gamesLine(games)).toBe("Multiplayer games");
-    expect(games[1].href).toBeUndefined();
-    expect(games.every((g) => g.action === "Back to Packs")).toBe(true);
+it("sells Answers on every token page: claimed or not, with the old setting on, off or never saved", () => {
+  const { draft } = page;
+  const off = { split: false, borrow: false, ripAgain: false };
+  const pages: [PageRead, string][] = [
+    [null, "none"],
+    [{ ...page, draft: { ...draft, actions: undefined } }, `${page.id}.${page.revision}`],
+    [{ ...page, draft: { ...draft, actions: off } }, `${page.id}.${page.revision}`],
+    [{ ...page, draft: { ...draft, packs: [] as string[] } }, `${page.id}.${page.revision}`],
+  ];
+  for (const [design, named] of pages) {
+    const [, split] = gamesFor({ ...input, questions, page: design, policy: modePolicy });
+    expect(split).toMatchObject({ state: "available", entry: 12_500_000n, action: "See Pack Split" });
+    const query = new URL(split.href ?? "", "https://kasor.test").searchParams;
+    expect(Object.fromEntries(query)).toEqual({ token: draft.mint, design: named, source: "button" });
   }
+});
+it("sells no Answer until the page is read, and none on mainnet", () => {
+  for (const design of [undefined, "failed"] as const)
+    expect(gamesFor({ ...input, questions, page: design, policy: modePolicy })[1].href).toBeUndefined();
+  expect(gamesFor({ ...input, questions, page: null, network: "mainnet" })).toEqual([]);
 });
 it("points closed Games to the open Split", () => {
   const games = gamesFor({ ...input, policy: modePolicy, questions });
@@ -180,7 +189,7 @@ it("does not promote Split from an unsupported Game", () => {
     ...input,
     questions,
     policy: modePolicy,
-    catalog: catalog.map((p) => (p.code === selected ? { ...p, buybackPct: 90 } : p)),
+    catalog: catalog.map((p) => (p.code === selected ? { ...p, price: 300 } : p)),
   });
   expect(games[2]).toMatchObject({ state: "unsupported", action: "Back to Packs" });
   expect(games[2].href).toBeUndefined();
@@ -189,7 +198,7 @@ it("only calls Split off or empty after the relevant answer arrives", () => {
   const split = (design: typeof page | null | undefined, prices?: typeof questions) =>
     gamesFor({ ...input, page: design, questions: prices, policy: modePolicy })[1];
   expect(split(undefined).reason).toContain("Checking");
-  expect(split(null).reason).toContain("has not turned on");
+  expect(split(null).reason).toContain("Checking");
   expect(split(page).reason).toContain("Checking");
   expect(split(page, []).reason).toContain("No Answers");
 });
@@ -204,44 +213,26 @@ it("rejects a pair that cannot be paid for by two identical entries", () => {
   expect(room.href).toBeUndefined();
 });
 
-it("offers the cheapest new Answer only while the published mint has a running Split lane", ({
-  onTestFinished,
-}) => {
-  onTestFinished(() => {
-    vi.unstubAllEnvs();
-    vi.unstubAllGlobals();
+it("offers the cheapest new Answer", () => {
+  const cheaper = { label: "Other", price: "2830000", odds: 0.5 };
+  const [, split] = gamesFor({
+    ...input,
+    questions: [{ ...questions[0], answers: [questions[0].answers[0], cheaper] }],
   });
-  const offer = () =>
-    gamesFor({
-      ...input,
-      page: { ...page, draft: { ...page.draft, actions: publicActions("devnet", page.draft) } },
-      questions: [
-        {
-          ...questions[0],
-          answers: [questions[0].answers[0], { label: "Other", price: "2830000", odds: 0.5 }],
-        },
-      ],
-    })[1];
-  vi.stubEnv("PACK_SPLIT_PAGES", page.draft.mint);
-  expect(offer().href).toBeUndefined();
-  vi.stubGlobal(Symbol.for("kasor.packSplitRunner"), { timers: [1] });
-  expect(offer()).toMatchObject({ state: "available", entry: 2830000n });
-  vi.stubEnv("PACK_SPLIT_PAGES", undefined);
-  expect(offer().href).toBeUndefined();
+  expect(split).toMatchObject({ state: "available", entry: 2830000n });
 });
 
-it("shows every Game's entry, also where the page or this server does not offer it", () => {
-  for (const [design, policy, label] of [
-    [null, modePolicy, "Off on this page"],
-    [page, { ...modePolicy, split: "paused" }, "Not open yet"],
-  ] as const) {
+it("shows every Game's entry, also where this server does not offer it, and never blames the page", () => {
+  for (const design of [null, page]) {
+    const policy = { ...modePolicy, split: "paused" } as const;
     const [, split, battle] = gamesFor({ ...input, page: design, questions, policy });
-    expect(split).toMatchObject({ entry: 12_500_000n, entryFrom: true, label });
+    expect(split).toMatchObject({ entry: 12_500_000n, entryFrom: true, label: "Not open yet" });
+    expect(split.reason).not.toContain("page");
     expect(split.href).toBeUndefined();
     expect(battle.entry).toBe(25_000_000n);
   }
 });
-it("takes a Battle on every Pack up to $250 that is bought back in full, for the Pack's own price", () => {
+it("takes a Battle on every Pack up to $250 at any buyback rate, for the Pack's own price", () => {
   const policy = { ...input.policy, battle: { state: "available", href: "/battle" } } as const;
   const battle = (price: number, buybackPct = 100) =>
     gamesFor({
@@ -251,6 +242,10 @@ it("takes a Battle on every Pack up to $250 that is bought back in full, for the
     })[2];
   for (const price of [25, 50, 100, 250])
     expect(battle(price)).toMatchObject({ state: "available", entry: BigInt(price) * 1_000_000n });
-  expect(battle(500)).toMatchObject({ state: "unsupported", entry: 500_000_000n });
-  expect(battle(100, 90).state).toBe("unsupported");
+  for (const rate of [100, 90, 85]) expect(battle(50, rate).state).toBe("available");
+  expect(battle(500)).toMatchObject({
+    state: "unsupported",
+    entry: 500_000_000n,
+    reason: "Pack Battles use Packs up to $250.",
+  });
 });

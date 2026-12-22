@@ -9,19 +9,17 @@ import type { GameResult } from "@/lib/games/result";
 import type { BattleEnd, Play, PlayCard, Room, RoomPack } from "@/lib/games/rooms";
 import { formatShareDollars } from "@/lib/money";
 import { accentFor, categoryOf } from "@/lib/packs";
-import { packPath, resultPath } from "@/lib/routes";
+import { packPath } from "@/lib/routes";
 import { tokenSeal } from "@/lib/tokenMedallion";
-import { Button } from "../Button";
 import { CardImage } from "../CardImage";
 import { PackArt } from "../PackArt";
 import { MintLogo } from "./MintHeader";
+import { RoomMore } from "./RoomMore";
 import "./battle.css";
 
 type Index = 0 | 1;
 export type Identities = Record<string, { symbol: string; image?: string }>;
 const dollars = (amount: string) => formatShareDollars(BigInt(amount)).replace(/\.00$/, "");
-/** How long both Cards stand face to face before the winner is named. */
-const FACE_OFF_MS = 4200;
 /** A value starts to rise as its Card turns over, and lands with it. */
 const RISE_AFTER_MS = 1100;
 const RISE_MS = 1100;
@@ -48,7 +46,7 @@ export function BattleRules({ entry }: { entry?: string }) {
   return (
     <div className="battle-rules">
       {entry && <p className="battle-entry">Entry {entry}</p>}
-      <p>Higher insured value takes both Cards</p>
+      <p>Higher Buyback Price takes both Cards</p>
       <p className="battle-none">You can end with none</p>
       <p className="battle-tie">Exact tie: each keeps their own</p>
     </div>
@@ -57,9 +55,8 @@ export function BattleRules({ entry }: { entry?: string }) {
 
 export function BattleRefunds({ pack }: { pack: RoomPack }) {
   return (
-    <details className="room-receipts battle-refunds">
-      <summary>Odds and refunds</summary>
-      <ul>
+    <RoomMore title="Odds and refunds">
+      <ul className="room-receipts room-refunds">
         <li>
           <span>Both Packs</span>
           <a href={packPath(pack.code)}>See the odds</a>
@@ -77,7 +74,7 @@ export function BattleRefunds({ pack }: { pack: RoomPack }) {
           <strong>Its Pack’s price</strong>
         </li>
       </ul>
-    </details>
+    </RoomMore>
   );
 }
 
@@ -90,6 +87,7 @@ export type Side = {
   card?: PlayCard;
   /** The Card can no longer be replaced by its Pack's price: it is sent, or Kasor holds it. */
   safe?: boolean;
+  /** The Buyback Price the Vault signed for the Card: what the program compares. */
   value?: string;
   /** The Pack's price, paid in place of a Card that never arrived: to the winner, or without one to this Seat. */
   back?: string;
@@ -144,18 +142,41 @@ function Mark({ mint, identities }: { mint: string; identities?: Identities }) {
   const { image } = useIdentity(mint, identities) ?? {};
   return <MintLogo key={image} image={image} size={48} />;
 }
-function Slab({ card, light }: { card: PlayCard; light?: boolean }) {
+function Slab({ card }: { card: PlayCard }) {
   const { name, url } = useCard(card);
-  const picture = <CardImage card={card.address} url={url} name={name} />;
   return (
-    <>
-      {light && (
-        <div className="battle-light" aria-hidden="true">
-          {picture}
-        </div>
-      )}
-      <div className="battle-slab">{picture}</div>
-    </>
+    <div className="battle-slab">
+      <CardImage card={card.address} url={url} name={name} />
+    </div>
+  );
+}
+/** Asked for the way `LogoLight` asks for it, so the Pack's seal can still be painted from the same copy. */
+function Glow({ mint, side, identities }: { mint: string; side: "near" | "far"; identities?: Identities }) {
+  const { image } = useIdentity(mint, identities) ?? {};
+  return (
+    <span className="battle-glow" data-side={side}>
+      {/* biome-ignore lint/performance/noImgElement: a token's picture from CoinGecko's hosts, not ours. */}
+      {image && <img key={image} src={image} alt="" crossOrigin="anonymous" />}
+    </span>
+  );
+}
+/** The light of a Battle's panel: each side in its own token's colours, until the winner's fill it. An open Seat is dark. */
+export function BattleLights({
+  near,
+  far,
+  lead = "both",
+  identities,
+}: {
+  near?: string;
+  far?: string;
+  lead?: "both" | "near" | "far" | "none";
+  identities?: Identities;
+}) {
+  return (
+    <span className="battle-lights" data-lead={lead} aria-hidden="true">
+      {near && lead !== "none" && <Glow mint={near} side="near" identities={identities} />}
+      {far && lead !== "none" && <Glow mint={far} side="far" identities={identities} />}
+    </span>
   );
 }
 
@@ -177,7 +198,7 @@ export function Pouch({
   return <PackArt pack={art} accent={accentFor(price)} {...seal} sizes={sizes} />;
 }
 
-/** Counts up to a Card's value while the Card turns over. */
+/** Counts up to a Card's Buyback Price while the Card turns over. */
 function Rising({ amount, still }: { amount: string; still?: boolean }) {
   const [part, setPart] = useState(1);
   useEffect(() => {
@@ -202,6 +223,7 @@ export function FaceOff({
   packs,
   identities,
   title,
+  light,
   still,
 }: {
   sides: Sides;
@@ -209,11 +231,14 @@ export function FaceOff({
   packs: [RoomPack, RoomPack];
   identities?: Identities;
   title?: string;
+  /** What lights the panel, when the page around it does not. */
+  light?: ReactNode;
   /** The Cards were out before this Player came: nothing is played again. */
   still?: boolean;
 }) {
   return (
-    <section className="face-off" data-still={still || undefined}>
+    <section className="face-off">
+      {light}
       {title && <h1>{title}</h1>}
       {sides.map(({ seat, mint, who, card, value, back }, i) => (
         <div className="face-side" key={seat}>
@@ -222,11 +247,16 @@ export function FaceOff({
             <strong>{who}</strong>
           </p>
           <div className="face-art">
-            <div className={card ? "face-torn" : back ? "face-shut face-back" : "face-shut"}>
-              <Pouch pack={packs[i]} {...{ mint, identities }} sizes="(min-width: 900px) 240px, 150px" />
-            </div>
-            {card && <span className="face-burst" aria-hidden="true" />}
-            {card && <Slab card={card} light />}
+            {card ? (
+              <>
+                <span className="face-burst" aria-hidden="true" />
+                <Slab card={card} />
+              </>
+            ) : (
+              <div className={back ? "face-shut face-back" : "face-shut"}>
+                <Pouch pack={packs[i]} {...{ mint, identities }} sizes="(min-width: 900px) 240px, 150px" />
+              </div>
+            )}
           </div>
           <strong className="face-value">
             {back ? `${dollars(back)} back` : value && <Rising amount={value} still={still} />}
@@ -315,6 +345,12 @@ export function BattleOutcome({
   const cards = kind === "win" || kind === "tie";
   return (
     <section className="battle-end" data-kind={kind}>
+      <BattleLights
+        near={near.mint}
+        far={far.mint}
+        lead={({ win: "near", loss: "far", tie: "both", none: "none" } as const)[kind]}
+        identities={identities}
+      />
       <div className="battle-title" role="status">
         {over && <p>{over}</p>}
         <h1>
@@ -327,7 +363,7 @@ export function BattleOutcome({
           {sides.map(({ seat, mint, card, back }) => (
             <div className="battle-card" data-missing={!!back || undefined} key={seat}>
               {card ? (
-                <Slab card={card} light={!back} />
+                <Slab card={card} />
               ) : (
                 <div className={back && "battle-unopened"}>
                   <Pouch pack={pack} {...{ mint, identities }} sizes="(min-width: 900px) 240px, 150px" />
@@ -338,6 +374,9 @@ export function BattleOutcome({
         </div>
       )}
       <div className="battle-pulls">
+        {sides.some(({ value, back }) => value && (decided || !back)) && (
+          <p className="battle-measure">Buyback Price</p>
+        )}
         {pulls.map((pull) =>
           cards ? (
             <Pulled key={pull.side.seat} {...pull} graded decided identities={identities} />
@@ -362,68 +401,5 @@ export function BattleOutcome({
       {score && <div className="battle-score">{score}</div>}
       <div className="battle-actions">{children}</div>
     </section>
-  );
-}
-
-/** The reveal in the room: both Cards at once, then the winner. A Player who comes back sees the outcome at once. */
-export function BattleReveal({
-  room,
-  play,
-  end,
-  seat,
-  identities,
-  instant,
-  hold,
-}: {
-  room: Room;
-  play: Play;
-  end: BattleEnd;
-  seat: Index;
-  identities?: Identities;
-  instant: boolean;
-  /** Dev screens only: stay on the face-off. */
-  hold?: boolean;
-}) {
-  const sides = playSides(room, play, end, seat);
-  const { winner } = end;
-  const [called, setCalled] = useState(instant && !hold);
-  const facing = winner !== "none" && !called;
-  useEffect(() => {
-    if (!facing || hold) return;
-    const timer = setTimeout(() => setCalled(true), FACE_OFF_MS);
-    return () => clearTimeout(timer);
-  }, [facing, hold]);
-  if (facing)
-    // The value decides, wherever the Card is: what was paid in its place comes with the outcome.
-    return (
-      <FaceOff
-        title="Insured value"
-        sides={[
-          { ...sides[0], back: undefined },
-          { ...sides[1], back: undefined },
-        ]}
-        packs={room.terms.packs}
-        identities={identities}
-      />
-    );
-  const won = play.packs.filter((_, i) => (winner === 0 || winner === 1 ? winner : i) === seat);
-  const where = won.every(
-    ({ state }) => state !== "unpaid" && state !== "paid" && state !== "opened" && state !== "held",
-  )
-    ? "In your wallet"
-    : won.some(({ state }) => state === "held") && play.stage === "finished"
-      ? "Kasor holds it for you until your wallet can take it"
-      : winner === "none" && !sides[0].card
-        ? "Waiting for your Card"
-        : "On the way to your wallet";
-  return (
-    <BattleOutcome winner={winner} sides={sides} pack={room.terms.packs[0]} identities={identities}>
-      {won.length > 0 && <p>{where}</p>}
-      {play.stage === "finished" && (
-        <Button variant="primary" href={resultPath(room.id, seat, "battle")}>
-          See the result
-        </Button>
-      )}
-    </BattleOutcome>
   );
 }

@@ -13,7 +13,7 @@ export type BoughtFrom = CreatorActions | null | "kasor" | undefined;
 /**
  * Whether a screen shows Borrow (its button, its tile, its notices) and Rip again for a Card. A Loan already on the
  * Card keeps both, so it stays reachable. A Card from a token page follows its creator's switches, which the server
- * already limits to what the platform allows (`pageActions`). Any other Card (a token checkout with no creator's page,
+ * answers as all off while Kasor offers no new Loans. Any other Card (a token checkout with no creator's page,
  * Kasor's own Packs, or not known yet) gets neither.
  */
 export function lendingOn(facts: { loan: boolean; from: BoughtFrom }): Lending {
