@@ -1,0 +1,10 @@
+[Unit]
+Description=Check that every paid Pack's Card reached its buyer (%i)
+
+[Service]
+Type=oneshot
+UMask=0077
+NoNewPrivileges=true
+StateDirectory=kasor-pack-watch
+ExecStart=/usr/bin/python3 -B %h/kasor-pack-watch/pack_recipients.py %i %S/kasor-pack-watch/%i.json %h/.config/kasor-pack-watch/telegram.token %h/.config/kasor-pack-watch/telegram.chat
+TimeoutStartSec=10min

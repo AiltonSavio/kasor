@@ -17,3 +17,4 @@ python3 -B scripts/deploy/test_publish.py
 python3 -B scripts/deploy/test_apex.py
 python3 -B scripts/deploy/test_setup.py
 python3 -B scripts/deploy/test_alert.py
+python3 -B scripts/watch/test_pack_recipients.py
