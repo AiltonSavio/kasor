@@ -11,7 +11,7 @@ Two parts and no database. The Loans on chain are the state.
 pnpm install
 pnpm --filter @kasor/service attestor   # HTTP wrapper around attestDraw, 127.0.0.1:8787 by default
 pnpm --filter @kasor/service bot        # the Settle Bot
-pnpm --filter @kasor/service test       # unit tests; the LiteSVM test needs target/deploy/kasor.so
+pnpm --filter @kasor/service test       # unit tests; the LiteSVM tests need ./scripts/build.sh and ./scripts/fetch-cc-buyback.py
 pnpm --filter @kasor/service lint
 ```
 
@@ -175,7 +175,7 @@ Anyone may Settle after the Deadline, so a second Bot, or a person, can run besi
 
 ## Tests
 
-`test/` holds the unit tests (Collector Crypt client with saved real responses, the Attestor's refusals and transaction, the HTTP wrapper, configuration, the Bot) and `test/integration.test.ts`, which runs both parts against the real program, `cc_buyback` and Metaplex Core in LiteSVM. Build the program first (`./scripts/build.sh`): the integration test needs `target/deploy/kasor.so` and is skipped without it. `test/integration-pnft.test.ts` does the same for a programmable NFT on the real Token Metadata and Auth Rules binaries (`PNFT_CLUSTER=mainnet` for the mainnet pair and rule set): a Draw through the Attestor, the Bot's Settle at the Deadline, its forfeiture, and a refused rule-set revision.
+`test/` holds the unit tests (Collector Crypt client with saved real responses, the Attestor's refusals and transaction, the HTTP wrapper, configuration, the Bot) and `test/integration.test.ts`, which runs both parts against the real program, `cc_buyback` and Metaplex Core in LiteSVM. Build the program (`./scripts/build.sh`) and download Collector Crypt's (`./scripts/fetch-cc-buyback.py`) first: the integration test needs `target/deploy/kasor.so` and is skipped without it. `test/integration-pnft.test.ts` does the same for a programmable NFT on the real Token Metadata and Auth Rules binaries (`PNFT_CLUSTER=mainnet` for the mainnet pair and rule set): a Draw through the Attestor, the Bot's Settle at the Deadline, its forfeiture, and a refused rule-set revision.
 
 `scripts/` has the devnet runs: `devnet-deposit.ts` and `devnet-attest.ts` (see the headers).
 

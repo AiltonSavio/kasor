@@ -48,12 +48,12 @@ jobs:
             local diff_range="$1"
             local changed
             changed=$(git diff --name-only "$diff_range")
-            if printf '%s\n' "$changed" | grep -qE '^(programs/|Cargo\.toml|Cargo\.lock|Anchor\.toml|package\.json|pnpm-workspace\.yaml|rust-toolchain\.toml|\.cargo/|packages/sdk/test/fixtures/lenient-rule-set-vectors\.json|scripts/(build|test|lint|size|program-key)\.sh|\.github/workflows/ci\.yml|\.github/scripts/|\.github/actions/|\.sss-baseline\.json)'; then
+            if printf '%s\n' "$changed" | grep -qE '^(programs/|Cargo\.toml|Cargo\.lock|Anchor\.toml|package\.json|pnpm-workspace\.yaml|rust-toolchain\.toml|\.cargo/|packages/sdk/test/fixtures/lenient-rule-set-vectors\.json|scripts/(build|test|lint|size|program-key)\.sh|scripts/fetch-cc-buyback\.py|\.github/workflows/ci\.yml|\.github/scripts/|\.github/actions/|\.sss-baseline\.json)'; then
               need_rust=true
             else
               need_rust=false
             fi
-            if printf '%s\n' "$changed" | grep -qE '^(programs/|packages/sdk/|Cargo\.toml|Cargo\.lock|Anchor\.toml|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|rust-toolchain\.toml|\.cargo/|scripts/(build|test|size|program-key)\.sh|\.github/workflows/ci\.yml|\.github/scripts/|\.github/actions/)'; then
+            if printf '%s\n' "$changed" | grep -qE '^(programs/|packages/sdk/|Cargo\.toml|Cargo\.lock|Anchor\.toml|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|rust-toolchain\.toml|\.cargo/|scripts/(build|test|size|program-key)\.sh|scripts/fetch-cc-buyback\.py|\.github/workflows/ci\.yml|\.github/scripts/|\.github/actions/)'; then
               need_sbf_or_sdk=true
             else
               need_sbf_or_sdk=false
@@ -198,6 +198,8 @@ jobs:
       - name: Run shared deploy verification checks
         if: needs.changes.outputs.rust != 'true'
         run: ./scripts/deploy/verify.sh
+      - name: Download Collector Crypt's program for the tests
+        run: ./scripts/fetch-cc-buyback.py
       - name: Run Rust non-SBF unit & rule tests
         if: needs.changes.outputs.rust == 'true'
         run: >-

@@ -5,7 +5,6 @@ mkdir -p programs accounts
 URL=${SOLANA_URL:-https://api.devnet.solana.com}
 dump_program() { solana program dump --url "$URL" "$1" "programs/$2.so"; }
 dump_account() { solana account --url "$URL" --output json --output-file "accounts/$2.json" "$1" >/dev/null; }
-dump_program CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF cc_buyback
 dump_program CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d mpl_core
 dump_account 6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq policy
 dump_account CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac collection

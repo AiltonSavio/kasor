@@ -11,7 +11,8 @@ ASSESS_ROOT=.riptide/assess-root
 if [ "${SKIP_BUILD:-0}" != 1 ]; then
   ./scripts/build.sh --program-only
 fi
-sha256sum target/deploy/kasor.so
+./scripts/fetch-cc-buyback.py
+sha256sum target/deploy/kasor.so target/fixtures/cc_buyback.so
 
 riptide sim run "$SIM_DIR" --flows 9 --out "$OUT_DIR"
 
