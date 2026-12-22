@@ -60,13 +60,17 @@ it("offers the same $25 Pack twice for its own price, apart from the Mystery Pac
   expect(room.mode).toBe("room");
   expect(room.hash).not.toBe(battle.hash);
 });
-it.each(["pokemon_25", "eionepiece_50"])(
-  "offers no Battle on %s: not $25, or not bought back in full",
-  async (other) => {
-    const { m } = await setup();
-    expect(await m.mine(other, undefined, "battle")).toEqual({ error: "PackUnavailable" });
-  },
-);
+it("offers no Battle on a Pack that is not bought back in full", async () => {
+  const { m } = await setup();
+  expect(await m.mine("pokemon_25", undefined, "battle")).toEqual({ error: "PackUnavailable" });
+});
+it("offers a $50 Pack twice for its own price", async () => {
+  const { m } = await setup();
+  expect((await m.mine("eionepiece_50", undefined, "battle")).terms).toMatchObject({
+    entry: "50000000",
+    packs: [{ price: "50000000" }, { price: "50000000" }],
+  });
+});
 it("queues Battles apart from Mystery Pack Rooms for the same Pack", async () => {
   const { pay } = await setup();
   const ana = await pay("Ana", open);
