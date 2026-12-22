@@ -32,6 +32,9 @@ const from: Record<string, string> = {
   loss: "play-finished",
   tie: "play-finished",
   none: "play-finished",
+  "none-waiting": "play-assigning",
+  "win-one": "play-finished",
+  "loss-one": "play-finished",
 };
 const ends: Record<string, BattleEnd> = {
   opening: { winner: 0, values: ["31000000", "22000000"] },
@@ -39,6 +42,11 @@ const ends: Record<string, BattleEnd> = {
   loss: { winner: 1, values: ["22000000", "31000000"] },
   tie: { winner: "tie", values: ["25000000", "25000000"] },
   none: { winner: "none", values: ["31000000", null] },
+  // Decided with no value for Ana, and her own Card is still on its way.
+  "none-waiting": { winner: "none", values: [null, "22000000"] },
+  // One Card never arrived: the winner has its Pack's price instead.
+  "win-one": { winner: 0, values: ["31000000", "22000000"] },
+  "loss-one": { winner: 1, values: ["22000000", "31000000"] },
 };
 
 /** Ana (Seat 0) and Wil in a Pack Battle, moment by moment. Ana looks at it. */
@@ -47,10 +55,13 @@ export function battleFixture(state: string): Panel | undefined {
   if (!base) return;
   const { room, play } = base.result;
   const now = base.fixedNow ?? 0;
-  const packs = (state === "loss" ? [sabo, luffy] : [luffy, sabo]).map((card, i): PlayPack => {
+  const packs = (state.startsWith("loss") ? [sabo, luffy] : [luffy, sabo]).map((card, i): PlayPack => {
     const order = `cc-${i + 1}`;
-    const limit = now + (state === "packs-late" ? 40 : 130) * 60_000;
+    const limit = now + (state === "packs-late" ? 100 : 190) * 60_000;
     if (state === "none" && i === 1) return { state: "compensated", seat: 1, order };
+    if (state === "none-waiting" && i === 0) return { state: "paid", seat: 0, order, limit };
+    if (state.endsWith("-one") && (state === "win-one") === (i === 1))
+      return { state: "compensated", seat: i ? 1 : 0, order, card };
     if (Object.hasOwn(ends, state))
       return { state: state === "opening" ? "opened" : "delivered", seat: i ? 1 : 0, order, card };
     // One Pack is already open: the screen must not show it before the other.

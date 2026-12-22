@@ -658,6 +658,16 @@
       "waitFor": ".battle-actions"
     },
     {
+      "name": "games-battle-result-win-one",
+      "path": "/dev/results/battle-win-one",
+      "waitFor": ".battle-actions"
+    },
+    {
+      "name": "games-battle-result-loss-one",
+      "path": "/dev/results/battle-loss-one",
+      "waitFor": ".battle-actions"
+    },
+    {
       "name": "games-battle-result-none",
       "path": "/dev/results/battle-none",
       "waitFor": ".battle-actions"

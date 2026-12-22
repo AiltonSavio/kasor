@@ -85,7 +85,7 @@ export type Side = {
   who: string;
   card?: PlayCard;
   value?: string;
-  /** The Pack's price, paid back in place of a Card. Without a Battle, a Pack with no value in time is owed it. */
+  /** The Pack's price, paid in place of a Card that never arrived: to the winner, or without one to this Seat. */
   back?: string;
 };
 type Sides = [Side, Side];
@@ -94,15 +94,13 @@ export function playSides(room: Room, play: Play, end: BattleEnd, own: Index): S
   const side = (seat: Index): Side => {
     const { state, card } = play.packs[seat];
     const { player, mint } = room.seats[seat];
-    const owed = end.winner === "none" && end.values[seat] === null;
     return {
       seat,
       mint,
       who: seat === own ? "You" : shortAddress(player),
       card,
       value: end.values[seat] ?? undefined,
-      back:
-        owed || state === "compensated" || state === "returned" ? room.terms.packs[seat].price : undefined,
+      back: state === "compensated" || state === "returned" ? room.terms.packs[seat].price : undefined,
     };
   };
   return [side(own), side(own ? 0 : 1)];
@@ -110,15 +108,14 @@ export function playSides(room: Room, play: Play, end: BattleEnd, own: Index): S
 export function resultSides(result: GameResult, end: BattleEnd, near: Index): Sides {
   const side = (seat: Index): Side => {
     const pull = result.pulls.find((p) => p.seat === seat);
-    const back = pull?.state === "compensated" || (end.winner === "none" && end.values[seat] === null);
     const { player, mint } = result.seats[seat];
     return {
       seat,
       mint,
       who: seat === result.you ? "You" : shortAddress(player),
-      card: pull?.card && !back ? { address: pull.card } : undefined,
+      card: pull?.card ? { address: pull.card } : undefined,
       value: end.values[seat] ?? undefined,
-      back: back ? result.packs[seat].price : undefined,
+      back: pull?.state === "compensated" ? result.packs[seat].price : undefined,
     };
   };
   return [side(near), side(near ? 0 : 1)];
@@ -236,24 +233,28 @@ function Pulled({
   side,
   label,
   graded,
+  drawn,
   identities,
 }: {
   side: Side;
   label: string;
   graded?: boolean;
+  /** Its value was in: a refund is a note beside the value, not instead of it. */
+  drawn?: boolean;
   identities?: Identities;
 }) {
   const { name, grade } = useCard(side.card);
-  const amount = side.back ? `${dollars(side.back)} back` : side.value && dollars(side.value);
+  const amount = side.back && !drawn ? `${dollars(side.back)} back` : side.value && dollars(side.value);
   return (
     <div className="battle-pull">
       <p className="battle-who">
         <Mark mint={side.mint} identities={identities} />
         {label}
       </p>
-      {side.card && !side.back && <h2>{name}</h2>}
+      {side.card && (drawn || !side.back) && <h2>{name}</h2>}
       {graded && grade && <p className="battle-grade">{grade}</p>}
       {amount && <strong className="battle-value">{amount}</strong>}
+      {drawn && side.back && <p className="battle-instead">Didn’t arrive: {dollars(side.back)} instead</p>}
     </div>
   );
 }
@@ -279,13 +280,20 @@ export function BattleOutcome({
   const mine = near.who === "You";
   const won = winner === near.seat;
   const kind = won ? "win" : winner === "tie" || winner === "none" ? winner : "loss";
+  const drawn = kind !== "none";
+  const paid = sides.flatMap(({ back }) => (back ? [BigInt(back)] : []));
+  const instead = dollars(String(paid.reduce((sum, amount) => sum + amount, 0n)));
+  const prize = ["both Cards", `one Card and ${instead}`, instead][paid.length];
+  const refund = near.back && `${near.who} ${mine ? "get" : "gets"} ${dollars(near.back)} back`;
   const title = {
-    win: "Both Cards",
-    loss: "won both Cards",
-    tie: "Each keeps their own",
-    none: near.back
-      ? `${near.who} ${mine ? "get" : "gets"} ${dollars(near.back)} back`
-      : `${near.who} ${mine ? "keep your" : "keeps their"} own Card`,
+    win: prize[0].toUpperCase() + prize.slice(1),
+    loss: `won ${prize}`,
+    tie: refund ?? "Each keeps their own",
+    none:
+      refund ??
+      (near.card
+        ? `${near.who} ${mine ? "keep your" : "keeps their"} own Card`
+        : `${mine ? "Your" : "Their"} own Card, or ${dollars(pack.price)} back`),
   }[kind];
   const over = { win: `${near.who} won`, loss: undefined, tie: "Exact tie", none: "No Battle" }[kind];
   const label = {
@@ -310,9 +318,13 @@ export function BattleOutcome({
       </div>
       {cards && (
         <div className="battle-cards">
-          {sides.map(({ seat, card }) => (
-            <div className="battle-card" key={seat}>
-              {card && <Slab card={card} light />}
+          {sides.map(({ seat, mint, card, back }) => (
+            <div className="battle-card" data-missing={!!back || undefined} key={seat}>
+              {card ? (
+                <Slab card={card} light={!back} />
+              ) : (
+                <Pouch pack={pack} {...{ mint, identities }} sizes="(min-width: 900px) 240px, 150px" />
+              )}
             </div>
           ))}
         </div>
@@ -320,17 +332,21 @@ export function BattleOutcome({
       <div className="battle-pulls">
         {pulls.map((pull) =>
           cards ? (
-            <Pulled key={pull.side.seat} {...pull} graded identities={identities} />
+            <Pulled key={pull.side.seat} {...pull} graded drawn identities={identities} />
           ) : (
-            <div className="battle-panel" key={pull.side.seat}>
-              {pull.side.card && !pull.side.back ? (
+            <div
+              className="battle-panel"
+              data-missing={(drawn && !!pull.side.back) || undefined}
+              key={pull.side.seat}
+            >
+              {pull.side.card && (drawn || !pull.side.back) ? (
                 <Slab card={pull.side.card} />
               ) : (
                 <div className="battle-unopened">
                   <Pouch pack={pack} mint={pull.side.mint} identities={identities} sizes="112px" />
                 </div>
               )}
-              <Pulled {...pull} identities={identities} />
+              <Pulled {...pull} drawn={drawn} identities={identities} />
             </div>
           ),
         )}
@@ -370,7 +386,18 @@ export function BattleReveal({
     return () => clearTimeout(timer);
   }, [facing, hold]);
   if (facing)
-    return <FaceOff title="Insured value" sides={sides} packs={room.terms.packs} identities={identities} />;
+    // The value decides, wherever the Card is: what was paid in its place comes with the outcome.
+    return (
+      <FaceOff
+        title="Insured value"
+        sides={[
+          { ...sides[0], back: undefined },
+          { ...sides[1], back: undefined },
+        ]}
+        packs={room.terms.packs}
+        identities={identities}
+      />
+    );
   const won = play.packs.filter((_, i) => (winner === 0 || winner === 1 ? winner : i) === seat);
   const where = won.every(
     ({ state }) => state !== "unpaid" && state !== "paid" && state !== "opened" && state !== "held",
@@ -378,7 +405,9 @@ export function BattleReveal({
     ? "In your wallet"
     : won.some(({ state }) => state === "held") && play.stage === "finished"
       ? "Kasor holds it for you until your wallet can take it"
-      : "On the way to your wallet";
+      : winner === "none" && !sides[0].card
+        ? "Waiting for your Card"
+        : "On the way to your wallet";
   return (
     <BattleOutcome winner={winner} sides={sides} pack={room.terms.packs[0]} identities={identities}>
       {won.length > 0 && <p>{where}</p>}
