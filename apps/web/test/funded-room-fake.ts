@@ -393,7 +393,8 @@ export async function fakeRoom(played: Offer = offer) {
           if (at !== "Battle" || !values) error("RoomNotInBattle");
           if (state.clock > all[i].limit - 3600n) error("PastValueCutoff");
           if (values[i]) error("ValueAlreadyWritten");
-          if (quote.price <= 0n || quote.verification !== signature(i, quote)) error("WrongQuote");
+          if (quote.price <= 0n) error("NoValue");
+          if (quote.verification !== signature(i, quote)) error("PriceNotSignedByVault");
           values[i] = quote.price;
           all[i].card = quote.card;
         });
