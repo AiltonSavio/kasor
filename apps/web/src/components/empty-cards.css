@@ -10,8 +10,6 @@
 .sold-chip {
   flex: none;
   gap: 8px;
-  min-height: 44px;
-  font-size: 15px;
 }
 .sold-chip svg:last-child {
   color: var(--steel);
@@ -76,7 +74,7 @@
   color: var(--ivory);
   text-wrap: balance;
 }
-.vault-empty > .btn {
+.vault-empty > .btn.primary {
   width: min(100%, 300px);
   min-height: 56px;
   font-size: 20px;
@@ -96,15 +94,11 @@
     margin-top: -6px;
     margin-bottom: 30px;
   }
-  .vault-empty > .btn {
+  .vault-empty > .btn.primary {
     width: 280px;
   }
 }
 @media (max-width: 380px) {
-  .sold-chip {
-    padding: 0 10px;
-    font-size: 14px;
-  }
   .sold-chip svg:first-child {
     display: none;
   }

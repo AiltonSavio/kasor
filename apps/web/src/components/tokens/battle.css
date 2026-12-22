@@ -136,7 +136,7 @@
   color: var(--ivory);
   font-size: 18px;
 }
-.battle .tk-logo {
+:where(.battle) .tk-logo {
   flex: none;
   width: 36px;
   height: 36px;
@@ -464,7 +464,7 @@
 .battle-actions .btn {
   flex: 1 1 130px;
   width: auto;
-  min-height: 48px;
+  min-height: 44px;
   margin: 0;
   padding-inline: 12px;
   font-size: 16px;

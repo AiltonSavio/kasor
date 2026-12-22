@@ -405,7 +405,7 @@ class RealBrowser(unittest.TestCase):
     """Two fixture pages through the whole command: one breaks every rule once, the other breaks none."""
 
     RULES = {"sideways-scroll", "past-its-box", "text-spills", "text-overlap", "under-pinned-bar", "tap-target", "console-error",
-             "page-error", "failed-request", "axe/color-contrast", "axe/image-alt"}
+             "page-error", "failed-request", "axe/color-contrast", "axe/image-alt", "style-order"}
 
     def run_command(self, screens, *argv, **manifest):
         class Quiet(http.server.SimpleHTTPRequestHandler):

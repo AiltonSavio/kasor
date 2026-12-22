@@ -75,7 +75,7 @@
   padding-top: 0;
   gap: 10px;
 }
-.inspection .owned-head .card-title {
+.inspection .owned-head h1.card-title {
   font: italic 36px / 1.08 var(--font-display);
   overflow-wrap: anywhere;
   display: block;
@@ -109,7 +109,7 @@
 .inspection-offer .countdown {
   border-left: 1px solid var(--hairline);
 }
-.inspection-offer .cd-figure {
+.inspection-offer .cd-figure.cd-figure {
   flex-direction: column-reverse;
   align-items: center;
   gap: 4px;
@@ -122,7 +122,7 @@
   text-transform: uppercase;
 }
 .inspection-offer .stat-value,
-.inspection-offer .cd-time {
+.inspection-offer .cd-time.cd-time {
   font-size: 24px;
   line-height: 1.15;
 }

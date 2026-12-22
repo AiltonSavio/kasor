@@ -196,15 +196,16 @@ const PAGE = 1_000;
 const PAGES = 5;
 
 /**
- * Reads a fixture room's Allocation and the transactions that touched it, and checks them. Null when the room is
- * unknown. A room with more than `PAGE * PAGES` later transactions reads as not verified: keep the two signatures
- * where a proof must outlive that.
+ * Reads a room's Allocation and the transactions that touched it, and checks them: a fixture's, or a paid room's with
+ * `ROOM_KIND_FUNDED`. Null when the room is unknown. A room with more than `PAGE * PAGES` later transactions reads as
+ * not verified: keep the two signatures where a proof must outlive that.
  */
 export async function readAssignmentProof(
   rpc: Rpc<GetAccountInfoApi & GetSignaturesForAddressApi & GetTransactionApi>,
   room: ReadonlyUint8Array,
+  kind: number = ROOM_KIND_FIXTURE,
 ): Promise<AssignmentProof | null> {
-  const address = await findAllocationAddress(room);
+  const address = await findAllocationAddress(room, kind);
   const account = (await rpc.getAccountInfo(address, { encoding: "base64", commitment: "confirmed" }).send())
     .value;
   if (!account || account.owner !== KASOR_ROOMS_PROGRAM_ADDRESS) return null;
