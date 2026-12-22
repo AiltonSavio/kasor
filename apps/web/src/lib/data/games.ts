@@ -62,6 +62,7 @@ export function useGames(
     prices,
     games: gamesFor({
       network: NETWORK,
+      mint,
       selected,
       page,
       catalog: catalog.packs ?? [],

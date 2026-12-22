@@ -147,9 +147,9 @@ it("waits for a tap before each approval in a phone's wallet app", async () => {
   await open();
   await shown(() => button("Finish this Battle"));
   await act(async () => button("Finish this Battle")?.click());
-  await shown(() => button("Approve both values"));
+  await shown(() => button("Approve both prices"));
   expect(asked).toEqual([]);
-  await act(async () => button("Approve both values")?.click());
+  await act(async () => button("Approve both prices")?.click());
   await shown(() => button("Send the Cards"));
   expect(asked).toEqual(["values"]);
   await act(async () => button("Send the Cards")?.click());

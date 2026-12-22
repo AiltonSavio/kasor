@@ -41,7 +41,14 @@ export const battleOffer: Offer = {
 const TERMS = `v1:c${"a".repeat(64)}`;
 type I = SlotIndex;
 /** What a Battle's Pack holds, once opened, and where its Card goes. */
-type Pull = { price: bigint; standard: CardStandard; to: "slot" | "elsewhere" | "nowhere"; signed: boolean };
+type Pull = {
+  price: bigint;
+  /** The insured value the Vault states, in cents: the price itself at a 100% buyback. */
+  cents?: number;
+  standard: CardStandard;
+  to: "slot" | "elsewhere" | "nowhere";
+  signed: boolean;
+};
 export const elsewhere = key(77);
 function error(name: string): never {
   throw Object.assign(new Error(name), { name });
@@ -240,7 +247,12 @@ export async function fakeRoom(played: Offer = offer) {
               arrive(i, standard, to === "slot" ? slots[i] : elsewhere);
             });
           const { card } = deliveries.get(i) ?? error("NoCard");
-          return { card, signature: `open${i}`, name: `Card ${i}`, cents: Number(pulls[i].price / 10000n) };
+          return {
+            card,
+            signature: `open${i}`,
+            name: `Card ${i}`,
+            cents: pulls[i].cents ?? Number(pulls[i].price / 10000n),
+          };
         }
         if (snapshot.allocation?.state !== "assigned" || opened.has(i) || orders.get(i)?.memo !== memo)
           error("UnexpectedOpen");

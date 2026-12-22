@@ -64,8 +64,6 @@ export async function localJson<T>(path: string, body?: unknown, status = 200): 
   return result;
 }
 export const publicPage = (mint: string) => localJson<Published | null>(`/api/checkout/pages?mint=${mint}`);
-export const splitOff =
-  "Check PACK_SPLIT_PAGES, the page's Split setting and that the Split lane is running.";
 export function failed(error: unknown) {
   console.error("FAILED", error instanceof Error ? error.message : String(error));
   process.exitCode = 1;

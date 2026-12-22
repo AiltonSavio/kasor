@@ -40,6 +40,7 @@ async function world() {
   /** The same for a Card its Player no longer holds. */
   const away: typeof handed = [];
   const asked: string[] = [];
+  let movedAt: number | undefined;
   const deps: PlayDeps = {
     now,
     records,
@@ -57,7 +58,10 @@ async function world() {
       throw new Error("A Battle's values come from the chain");
     },
     landed: async () => now(),
-    moved: async () => now(),
+    moved: async () => {
+      movedAt ??= now();
+      return movedAt;
+    },
     outcome: async () => "unknown",
     send: async () => {},
     record: (g) => board.record(g),
@@ -333,4 +337,42 @@ it("names a Card whose Pack a Player opened without this server, before its chec
   expect(await w.pastSales()).toBe(true);
   expect(w.handed).toHaveLength(2);
   expect(await cards()).toEqual(["Card 0", "Card 1"]);
+});
+
+it.each([
+  // [buyback share, both insured values, both signed prices, who has each Card, by Slot]
+  ["100%", 10_000, [2351, 2350], ["23510000", "23500000"], 0, [0, 0]],
+  ["90%", 9_000, [3100, 2200], ["27900000", "19800000"], 0, [0, 0]],
+  ["85%", 8_500, [2200, 3100], ["18700000", "26350000"], 1, [1, 1]],
+  ["85%, a cent apart", 8_500, [2351, 2352], ["19980000", "19990000"], 1, [1, 1]],
+  ["85%, a cent apart and signed the same", 8_500, [2350, 2351], ["19980000", "19980000"], "tie", [0, 1]],
+] as const)("decides a Battle at %s by the signed prices and scores the insured values", async (...row) => {
+  const [, share, cents, prices, winner, owners] = row;
+  const w = await world();
+  w.records.keepShares(id, [share, share]);
+  for (const i of [0, 1] as const) Object.assign(w.w.pulls[i], { cents: cents[i], price: BigInt(prices[i]) });
+  await w.ticks(8);
+  expect(await w.view()).toMatchObject({ stage: "finished", battle: { winner, values: prices } });
+  const seats = [offer.first.player, second.player];
+  expect([...w.w.locations.values()].map((c) => c.owner)).toEqual(owners.map((seat) => seats[seat]));
+  expect(w.evidence().pulls.map((p) => p.insuredCents)).toEqual(cents);
+  expect(w.board.delta(id, "battle")).toMatchObject({ state: "scored" });
+  expect(w.records.unsettled()).toEqual([]);
+});
+
+it("keeps the signed winner when the rate changed between the two Packs, and scores no value it cannot prove", async () => {
+  const w = await world();
+  w.records.keepShares(id, [9_000, 9_000]);
+  // Ben's Card is insured for more, but was signed at 80%: the program knows only the prices.
+  Object.assign(w.w.pulls[0], { cents: 3000, price: 27_000_000n });
+  Object.assign(w.w.pulls[1], { cents: 3100, price: 24_800_000n });
+  await w.ticks(8);
+  expect(await w.view()).toMatchObject({ stage: "finished", battle: { winner: 0 } });
+  expect(w.evidence().pulls.map((p) => p.insuredCents)).toEqual([3000, null]);
+  expect(w.board.delta(id, "battle")).toMatchObject({ state: "pending", reason: "value" });
+  expect(w.records.bound(id)).toBe(false);
+  w.w.state.clock += 3_601n;
+  await w.ticks(2);
+  expect(w.alerts).toContain("room-value-unverified");
+  expect(w.records.unsettled()).toEqual([]);
 });

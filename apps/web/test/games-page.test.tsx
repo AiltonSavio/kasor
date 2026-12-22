@@ -127,9 +127,12 @@ it("lets a visitor inspect unclaimed BONK, change Pack and go Back without a wal
     expect(explorer?.getAttribute("title")).toBe(mint);
     expect(explorer?.parentElement?.querySelector('[width="20"]')).toBeTruthy();
     expect(explorer?.parentElement?.textContent).toContain(`${mint.slice(0, 4)}…${mint.slice(-4)}`);
-    expect(host.querySelector('[role="status"]')?.textContent).toBe("Multiplayer games");
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("Multiplayer games from 12.50 USDC");
     expect(host.textContent).toContain("37.50 USDC");
-    expect(host.querySelector('a[href*="/split"]')).toBeNull();
+    // Nobody has claimed this page, and it offers Pack Split all the same.
+    const split = () => host.querySelector('a[href*="/split?"]')?.getAttribute("href");
+    expect(split()).toBe(`/packs/${first}/split?token=${mint}&design=none&source=button`);
+    expect(host.textContent).not.toContain("Off on this page");
     expect(host.querySelector('a[href*="/address/"]')?.getAttribute("href")).toBe(
       `https://explorer.solana.com/address/${mint}`,
     );
@@ -162,8 +165,9 @@ it("lets a visitor inspect unclaimed BONK, change Pack and go Back without a wal
     expect(light("Pack Split")).toContain(pouchArtUrl(50, "One Piece"));
     const slab = host.querySelector('article[aria-label="Pack Battles"] .game-slab img');
     expect(light("Pack Battles")).toContain(slab?.getAttribute("src"));
+    // No Answer of this Pack is priced here.
     expect(host.textContent).not.toContain("12.50 USDC");
-    expect(host.querySelector('a[href*="/split"]')).toBeNull();
+    expect(split()).toBeUndefined();
     expect(host.querySelector(`a[href="${mintPath(mint, next, ride)}"]`)).toBeTruthy();
     window.history.back();
     await vi.waitFor(() => expect(location.search).toBe(`?pack=${first}`));
@@ -227,7 +231,7 @@ it("holds the last good price through a background refresh and drops it on failu
   }
 });
 
-it.each(["packs", "splitPrices", "design", "revision"] as const)(
+it.each(["packs", "splitPrices", "revision"] as const)(
   "updates the Split offer when %s expires or changes",
   async (read) => {
     config.network = "devnet";
@@ -238,7 +242,7 @@ it.each(["packs", "splitPrices", "design", "revision"] as const)(
     const stop = answerFetch((url) => {
       if (refreshing && read === "packs" && url === "/api/packs") return "pending";
       if (refreshing && read === "splitPrices" && url.startsWith("/api/split/prices")) return "pending";
-      if (refreshing && (read === "design" || read === "revision") && url.startsWith("/api/checkout/pages"))
+      if (refreshing && read === "revision" && url.startsWith("/api/checkout/pages"))
         return {
           json: {
             ...studioDesign,
@@ -247,7 +251,7 @@ it.each(["packs", "splitPrices", "design", "revision"] as const)(
               ...studioDesign.draft,
               mint: checkoutBonk.mint,
               packs: ["eionepiece_25"],
-              actions: { split: read === "revision" },
+              actions: { split: false },
             },
           },
         };
@@ -267,18 +271,12 @@ it.each(["packs", "splitPrices", "design", "revision"] as const)(
         expect(offer()?.getAttribute("href")).toContain("design=legacy.2&source=button");
         return;
       }
-      if (read !== "design") {
-        expect(offer()).toBeTruthy();
-        expect(host.textContent).toContain("12.50 USDC");
-        await tick(windowMs);
-      }
+      expect(offer()).toBeTruthy();
+      expect(host.textContent).toContain("12.50 USDC");
+      await tick(windowMs);
       expect(offer()).toBeNull();
-      // A page that does not offer Split still shows what an Answer costs.
-      if (read === "design") expect(host.textContent).toContain("Entry from 12.50 USDC");
-      else expect(host.textContent).not.toContain("12.50 USDC");
-      expect(host.textContent).toContain(
-        read === "design" ? "Off on this page" : read === "packs" ? "Prices unavailable" : "Checking",
-      );
+      expect(host.textContent).not.toContain("12.50 USDC");
+      expect(host.textContent).toContain(read === "packs" ? "Prices unavailable" : "Checking");
       if (read === "packs") expect(host.textContent).not.toContain("37.50 USDC");
     } finally {
       act(() => root.unmount());
@@ -299,24 +297,37 @@ it("lands the enabled Games link on the Split screen and rejects a changed revis
   const code = "eionepiece_25";
   const published = { ...studioDesign, draft: { ...studioDesign.draft, packs: [code] } };
   vi.mocked(canonicalPage).mockResolvedValue(published);
-  const game = gamesFor({
-    network: "devnet",
-    page: published,
-    selected: code,
-    catalog: home.packs as Pack[],
-    policy: modePolicy,
-    stale: false,
-    questions: [
-      { id: "grade", title: "Grade?", answers: [{ label: "PSA 10", price: "12500000", odds: 0.5 }] },
-    ],
-  })[1];
-  const query = Object.fromEntries(new URL(game.href ?? "", location.href).searchParams);
+  const offered = (page: typeof published | null) =>
+    gamesFor({
+      network: "devnet",
+      mint: checkoutBonk.mint,
+      page,
+      selected: code,
+      catalog: home.packs as Pack[],
+      policy: modePolicy,
+      stale: false,
+      questions: [
+        { id: "grade", title: "Grade?", answers: [{ label: "PSA 10", price: "12500000", odds: 0.5 }] },
+      ],
+    })[1];
+  const queryOf = (page: typeof published | null) =>
+    Object.fromEntries(new URL(offered(page).href ?? "", location.href).searchParams);
+  const query = queryOf(published);
   const open = () => Split({ params: Promise.resolve({ code }), searchParams: Promise.resolve(query) });
   await expect(open()).resolves.toMatchObject({
     props: { code, context: { mint: checkoutBonk.mint, source: "button" } },
   });
   query.design = "legacy.2";
   await expect(open()).rejects.toThrow("NEXT_REDIRECT");
+  // Nobody has claimed the page: the same link, with no design to name.
+  Object.assign(query, queryOf(null));
+  await expect(open()).rejects.toThrow("NEXT_REDIRECT");
+  for (const unclaimed of [null, undefined]) {
+    vi.mocked(canonicalPage).mockResolvedValue(unclaimed as undefined);
+    await expect(open()).resolves.toMatchObject({
+      props: { context: { mint: checkoutBonk.mint, page: "", revision: 0, source: "button" } },
+    });
+  }
 });
 
 it("composes each Game from the token Packs and the selected Pack’s first pulls", async () => {

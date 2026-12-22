@@ -1,18 +1,17 @@
 import { type Address, isAddress } from "@solana/kit";
 import type { Network } from "@/lib/config";
-import type { CreatorActions, SplitContext } from "@/lib/tokenPack/community";
-import { supportsTokenSplit } from "@/lib/tokenPack/community";
+import type { SplitContext } from "@/lib/tokenPack/community";
+import { designOf, supportsTokenSplit } from "@/lib/tokenPack/community";
 import { type OpenSplitDeps, offeredQuestions, openSplit } from "../packSplit/open";
-import { publicActions } from "../packSplit/pages";
+import { splitLaneRuns } from "../packSplit/pages";
 import { stockQuestion } from "../packSplit/questions";
 
 type Dependencies = {
   network: Network;
-  current: (
-    mint: string,
-  ) =>
-    | { id: string; revision: number; draft: { mint: string; packs: string[]; actions?: CreatorActions } }
-    | undefined;
+  /** The published page of a token, if it has one. */
+  current: (mint: string) => { id: string; revision: number } | undefined;
+  /** Whether the address is a token's. A published page has proved it already. */
+  isToken: (mint: string) => Promise<boolean>;
   /** The codes of the Packs on sale. */
   onSale: () => Promise<string[]>;
   lane: () => Promise<OpenSplitDeps> | undefined;
@@ -21,7 +20,7 @@ type Dependencies = {
 const denied = {
   ok: false,
   reason: "token-required",
-  message: "Open a current token page offering Pack Split and choose one of its Packs.",
+  message: "Open Pack Split from a token page and choose a Pack on sale.",
 } as const;
 
 export async function tokenSplit(body: Record<string, unknown>, deps: Dependencies) {
@@ -49,17 +48,10 @@ export async function tokenSplit(body: Record<string, unknown>, deps: Dependenci
   )
     return denied;
   const current = () => {
-    const page = deps.current(context.mint);
-    return (
-      page &&
-      page.id === context.page &&
-      page.revision === context.revision &&
-      page.draft.mint === context.mint &&
-      page.draft.packs.includes(machine) &&
-      publicActions(deps.network, page.draft).split
-    );
+    const { page, revision } = designOf(deps.current(context.mint));
+    return splitLaneRuns() && page === context.page && revision === context.revision;
   };
-  if (!current()) return denied;
+  if (!current() || (!context.page && !(await deps.isToken(context.mint)))) return denied;
   const lane = await deps.lane();
   if (!lane || player === lane.server.address || !(await deps.onSale()).includes(machine)) return denied;
   const balance = typeof player === "string" ? await deps.balance(player as Address) : undefined;
@@ -77,6 +69,6 @@ export async function tokenSplit(body: Record<string, unknown>, deps: Dependenci
   return openSplit({ player: player as Address, machine, question: asked.id, answer }, lane, {
     context,
     balance,
-    current: () => !!current(),
+    current,
   });
 }

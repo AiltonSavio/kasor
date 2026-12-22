@@ -3,13 +3,13 @@ import { LENDING_OFFERED } from "@/lib/siteOffers";
 import type { CreatorActions } from "@/lib/tokenPack/community";
 import { supportsTokenSplit } from "@/lib/tokenPack/community";
 
+/** What a page's owner switched on. Pack Split has no switch: every token page has it. */
 export function pageActions(
   choices: CreatorActions | undefined,
-  available: { split: boolean; lending: boolean },
-): CreatorActions {
+  available: { lending: boolean },
+): Omit<CreatorActions, "split"> {
   const borrow = available.lending && choices?.borrow === true;
   return {
-    split: available.split && choices?.split === true,
     borrow,
     ripAgain: borrow && choices?.ripAgain === true,
   };

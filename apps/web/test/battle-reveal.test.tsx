@@ -33,13 +33,13 @@ it.each([
 ])("a Player who is watching sees both Cards first, then how the %s ended", (state, ending) => {
   expect(show("packs-bought")()).toContain("Opening them together");
   const text = show(state);
-  expect(text()).toContain("Insured value");
+  expect(text()).toContain("Buyback Price");
   expect(text()).not.toContain(ending);
   act(() => vi.advanceTimersByTime(4000));
   expect(text()).not.toContain(ending);
   act(() => vi.advanceTimersByTime(300));
   expect(text()).toContain(ending);
-  expect(text()).not.toContain("Insured value");
+  expect(host.querySelector(".face-off")).toBeNull();
 });
 it("a refresh of the room while both Cards are out does not start the reveal over", () => {
   show("packs-bought");
@@ -55,7 +55,7 @@ it("does not name the winner before the reveal when a Card's picture is late", (
   if (!fixture?.result.play) throw new Error("win");
   fixture.result.play.packs[1].card = undefined;
   act(() => root.render(withData(<RoomPanel {...fixture} />)));
-  expect(host.textContent).toContain("Insured value");
+  expect(host.textContent).toContain("Buyback Price");
   expect(host.textContent).not.toContain("Both Cards");
 });
 it("a Player who comes back after the end gets it at once", () => {

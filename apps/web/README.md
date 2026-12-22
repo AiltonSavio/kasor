@@ -48,9 +48,11 @@ three are set, and shows the pack page's Split switch only then:
   `SERVER_KEY_FILE=<server key> PACK_SPLIT_LOOKUP_TABLE=<table> CONFIRM=send pnpm exec tsx scripts/extend-split-table-devnet.ts`.
   A compressed Card is read with the DAS API (`getAsset`, `getAssetProof`), so the server's RPC must answer them.
 
-On devnet, `PACK_SPLIT_PAGES` optionally lists token mints separated by commas. Only a listed page whose
-owner enabled Split can offer new Splits while the runner is active. Unset or empty disables every page.
-Removing a mint leaves existing invitations valid. Borrow and Rip again stay off on public pages.
+On devnet every token page offers Pack Split while the runner is active, for each Pack on sale whose questions can be
+priced. Its owner has no switch: a setting saved in an older page is kept and ignored. A page nobody has published counts
+too: the Split's context then has an empty `page`, `revision` 0 and the token's mint, and the server first checks that
+the address is a token's. `/api/split/prices` answers `available: false` while this server opens none, and Games then
+says "Not open yet". Borrow and Rip again stay off on public pages.
 
 A split asks "How rare is it?" on every pack, and each pack type its own questions: Pokémon single or dual type,
 region and type family; One Piece Straw Hat or not; Riftbound the champion's role; sports the era (ADR 0013, the table
@@ -64,9 +66,9 @@ listing cannot be read or disagrees with what the pack states. `GET /api/split/p
 reading in use (`stock`), so a split's prices can be checked. `pnpm exec tsx scripts/read-pack-stock.ts devnet`
 refreshes the recorded readings (about ten minutes). `GET /api/split/mine?player=` lists the splits a Player holds an Answer in, for the rows on Your Cards.
 
-For a local devnet run, set `BASE_URL` and run `pnpm exec tsx scripts/publish-split-page-devnet.ts` with `OWNER_KEY_FILE`, `MINT` and `PACKS`.
+To play from a published page in a local devnet run, set `BASE_URL` and run `pnpm exec tsx scripts/publish-split-page-devnet.ts` with `OWNER_KEY_FILE`, `MINT` and `PACKS`.
 Then run `pnpm pack-split-devnet` with `TOKEN`, `MACHINE`, `QUESTION=types`, `ANA_KEY_FILE`, `BEN_KEY_FILE`, the server’s `PACK_SPLIT_RECORDS_FILE` and devnet `RPC`.
-Set `DISABLED_TOKEN` to check a second mint’s refusal. The local server runs the lane, with its own `BOARD_DB_FILE`: the script
+The local server runs the lane, with its own `BOARD_DB_FILE`: the script
 ends by checking that the Split is scored and that the Leaderboard added its insured value once.
 
 On mainnet both the route and the runner stay off. One runner per server key on a machine (a lock in

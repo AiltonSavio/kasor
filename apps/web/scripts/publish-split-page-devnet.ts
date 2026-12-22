@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { address, signBytes } from "@solana/kit";
 import type { Draft, Owned } from "../src/lib/tokenPack/community";
-import { failed, localBase, localJson, localSigner, publicPage, splitOff } from "./split-local";
+import { failed, localBase, localJson, localSigner, publicPage } from "./split-local";
 
 async function publish() {
   const base = localBase();
@@ -70,7 +70,6 @@ async function publish() {
       prefer: mint,
     }),
     packs,
-    actions: { borrow: false, ripAgain: false, ...old?.draft.actions, split: true },
   };
   const saved = await signed<Owned>({ action: "save", id: old?.id, revision: old?.revision, draft });
   const live = await signed<Owned>({
@@ -80,10 +79,7 @@ async function publish() {
     draft: saved.draft,
   });
   const page = await publicPage(mint);
-  console.log({ id: live.id, revision: live.revision, actions: page?.draft.actions });
-  assert(
-    page?.id === live.id && page.revision === live.revision && page.draft.actions?.split === true,
-    splitOff,
-  );
+  console.log({ id: live.id, revision: live.revision });
+  assert(page?.id === live.id && page.revision === live.revision, "The published page is not the one shown");
 }
 await publish().catch(failed);
