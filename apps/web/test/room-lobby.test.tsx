@@ -95,6 +95,7 @@ it.each([
   "toasts a refused payment",
   "toasts a refused return",
   "holds a toast when a cached room fails to refresh",
+  "keeps the invite link when its poll sees the paid room before the payment answers",
   "drops a pending private response on wallet switch",
   "drops a pending private response on unmount",
 ])("signed Games lobby %s", async (scenario) => {
@@ -170,7 +171,7 @@ it.each([
       const response = await answerRooms(request);
       if (body.signed) {
         writes++;
-        if (scenario.startsWith("drops")) await delayed;
+        if (/^(drops|keeps)/.test(scenario)) await delayed;
       }
       return response;
     }
@@ -230,6 +231,38 @@ it.each([
     if (scenario.includes("refused payment")) {
       expect(toastWords()).toContain("This address is not a token mint.");
       expect(host.textContent).not.toContain("This address is not a token mint.");
+      return;
+    }
+    if (scenario.startsWith("keeps")) {
+      const polled = async () => {
+        await act(async () => void (await root.client.refetchQueries({ type: "active" })));
+        await until(() => location.search.includes("id="));
+        await show();
+        await until(() => host.textContent?.includes("Share invite") ?? false);
+        expect(location.hash).toMatch(/^#invite=[a-f0-9]{32}$/);
+        return location.hash;
+      };
+      const link = await polled();
+      await act(async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(location.hash).toBe(link);
+      // Ana comes back to the game later, from a page that knows nothing of the link.
+      await act(async () => root.render(null));
+      history.replaceState(null, "", roomPath(mint, code));
+      await show();
+      expect(await polled()).toBe(link);
+      // Another wallet on the same device is not handed Ana's link.
+      context.wallet = ben;
+      const [bare] = `${location.pathname}${location.search}`.split("#");
+      history.replaceState(null, "", bare);
+      await act(async () => root.render(null));
+      await show();
+      await until(() => host.textContent?.includes("Start a new room") ?? false);
+      expect(host.textContent).not.toMatch(/Join for|Share invite/);
+      expect(location.hash).toBe("");
+      expect(urls.some((u) => u.includes(link.slice(8)))).toBe(false);
       return;
     }
     if (scenario.startsWith("drops")) {

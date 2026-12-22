@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { toBase64 } from "../base64";
 import { NETWORK } from "../config";
+import { keepInvite } from "../games/invites";
 import type { ResultAnswer } from "../games/result";
 import type { EntryError, Reserve, RoomError, RoomResult, Terms } from "../games/rooms";
 import { firstOpening, firstVisit, isTestTraffic, markTestTraffic } from "../games/traffic";
@@ -82,6 +83,12 @@ export async function takeSeat(wallet: AppWallet, ask: Reserve): Promise<SeatTak
   if (!issued.transaction) return issued;
   const { id, secret, draft, transaction } = issued;
   const signed = await signedBy(wallet, transaction);
+  // Kept before the payment is sent: a page that moves, reloads or closes from here on must not lose the link.
+  if (secret) {
+    keepInvite(id, secret);
+    // The host may look at their own link later with no wallet connected: that is not an invitation opened.
+    firstOpening(id);
+  }
   const taken = { id, ...(secret ? { secret } : {}) };
   try {
     const answer = await request<{ signature?: string } | NoSeat>(
