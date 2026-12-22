@@ -625,7 +625,10 @@ function LiveRoom({
       );
     }
   }, [room, mint, code, id, again, secret, wallet?.address]);
-  const over = room && (room.state === "finished" || data?.play?.stage === "finished") ? room.id : undefined;
+  const over =
+    room && (room.state === "finished" || ["finished", "refunded"].includes(data?.play?.stage ?? ""))
+      ? room.id
+      : undefined;
   useEffect(() => {
     if (over) noteResultSeen(over);
   }, [over]);

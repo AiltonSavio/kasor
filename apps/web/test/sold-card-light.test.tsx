@@ -39,6 +39,8 @@ describe("a sold Card's light", () => {
   });
 
   it("is the one its checkout's record names when no rip was seen here, as for a game's Card", () => {
-    expect(panel({ pack: "pokemon_100", rarity: "Epic", insuredValue: 926.58 })).toContain(TIERS.epic.colour);
+    expect(panel({ wallet: "Ana", pack: "pokemon_100", rarity: "Epic", insuredValue: 926.58 })).toContain(
+      TIERS.epic.colour,
+    );
   });
 });

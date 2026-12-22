@@ -3,7 +3,16 @@ import { toBase64 } from "../base64";
 import { NETWORK } from "../config";
 import { keepInvite } from "../games/invites";
 import type { ResultAnswer } from "../games/result";
-import type { EntryError, Mode, Reserve, Room, RoomError, RoomResult, Terms } from "../games/rooms";
+import {
+  type EntryError,
+  isOn,
+  type Mode,
+  type Reserve,
+  type Room,
+  type RoomError,
+  type RoomResult,
+  type Terms,
+} from "../games/rooms";
 import { keepSaleSecret } from "../games/saleSecret";
 import { firstOpening, firstVisit, isTestTraffic, markTestTraffic } from "../games/traffic";
 import type { AppWallet } from "../wallet/types";
@@ -55,8 +64,7 @@ export const gamesOfRead = (wallet: string) =>
     queryFn: async () =>
       (await request<{ rooms?: Room[] }>(new URLSearchParams({ playing: wallet }))).rooms ?? [],
     staleTime: 0,
-    refetchInterval: ({ state: { data } }) =>
-      data?.some((room) => room.state !== "finished") ? SHOWN_FOR.room : false,
+    refetchInterval: ({ state: { data } }) => (data?.some(isOn) ? SHOWN_FOR.room : false),
   });
 
 export function resultRead(id: string, wallet?: string) {

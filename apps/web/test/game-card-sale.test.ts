@@ -90,7 +90,7 @@ function setUp() {
 beforeEach(() => {
   world = setUp();
 });
-const pull = { pack: "pokemon_50", rarity: "Epic", insuredValue: 926.58 };
+const pull = { wallet: ANA, pack: "pokemon_50", rarity: "Epic", insuredValue: 926.58 };
 const originOf = async (card = CARD) => ok(await world.sessions.cardOrigin(card)).origin;
 const cardsOf = async (wallet: string) => ok(await world.sessions.cardsOf(wallet)).cards;
 
@@ -183,7 +183,7 @@ it("sells the Card the program delivered when the Vault's answer named another o
     session: id,
     token: FROG,
     page: null,
-    pull: { pack: "pokemon_50" },
+    pull: { wallet: ANA, pack: "pokemon_50" },
   });
   expect(await originOf(OTHER_CARD)).toBeNull();
   expect(world.sessions.read(await current(world.sessions, id))).toMatchObject({

@@ -4,8 +4,8 @@ import type { PurchaseView } from "./purchaseView";
 
 /**
  * A Card opened without its rip in this tab: its Pack, the vault's label and the insured value it was pulled at, as
- * Kasor kept them. Its checkout's record (`pull`) has them for any viewer, and for a Card a game gave; else the
- * viewer's own Purchase. The public record carries no label, and its insured value can differ from the pull's, which
+ * Kasor kept them. The viewer's pull in its checkout's record (`pull`) has them, also for a Card a game gave; else
+ * the viewer's own Purchase. The public record carries no label, and its insured value can differ from the pull's, which
  * is the one the Buyback Price is computed from.
  */
 export function withKeptPull(
@@ -25,6 +25,10 @@ export function withKeptPull(
     },
   };
 }
+
+/** The Card's newest pull on Kasor, when this wallet made it. Another's says nothing of how this one got the Card. */
+export const pullBy = (wallet: string | undefined, pull: CardPull | undefined) =>
+  wallet !== undefined && pull?.wallet === wallet ? pull : undefined;
 
 /** A Card's insured value on Kasor: the one it was pulled at when known, else its public record's. */
 export function insuredOf(reveal: Reveal, recorded: number | undefined): number | undefined {

@@ -52,3 +52,17 @@ it("tells of a game that ended while its Player was away, until they have seen i
   noteResultSeen("c");
   expect(draw([over])).toEqual([]);
 });
+it("tells of the last game that ended alone, however many were played elsewhere", () => {
+  const over = (id: string): Room => ({ ...room, id, state: "finished", mine: undefined });
+  expect(draw([over("new"), over("old")])).toHaveLength(1);
+  noteResultSeen("new");
+  expect(draw([over("new"), over("old")])).toEqual([]);
+});
+it("tells a Player nobody joined that their Entry is back", () => {
+  expect(draw([{ ...room, id: "d", state: "expired", mine: undefined }])).toMatchObject([
+    {
+      words: "Nobody joined your Mystery Pack Room. Your Entry is back in your wallet.",
+      link: "See the room",
+    },
+  ]);
+});

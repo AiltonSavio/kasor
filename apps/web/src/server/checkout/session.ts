@@ -56,7 +56,7 @@ export type CheckoutPurchase = {
   signature: string | null;
   card: { address: string; name: string; imageUrl: string | null } | null;
   /** What the vault said of the pull. */
-  pulled?: Omit<CardPull, "pack">;
+  pulled?: Omit<CardPull, "wallet" | "pack">;
   /** Paid and not opened for a reason the buyer is told (`packStuck`). */
   stuck?: PackStuck;
 };
@@ -856,7 +856,7 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
   async function pullOf(id: string | undefined): Promise<Pick<CardOrigin, "pull">> {
     // Only the Card's looks hang on it: a record that cannot be read must not hide its token.
     const read = id ? await deps.purchaseOf(id).catch(() => undefined) : undefined;
-    return read?.packType ? { pull: { pack: read.packType, ...read.pulled } } : {};
+    return read?.packType ? { pull: { wallet: read.wallet, pack: read.packType, ...read.pulled } } : {};
   }
 
   /** A wallet's own checkouts that hold a paid Pack and wait for a step: the way back on another device. */

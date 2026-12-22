@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Reveal } from "@/lib/flow";
-import { insuredOf, withKeptPull } from "@/lib/keptPull";
+import { insuredOf, pullBy, withKeptPull } from "@/lib/keptPull";
 import type { PurchaseView } from "@/lib/purchaseView";
 
 const SABO = "5HvFi9mxquWK1BveWosdauAyue9PrEXxMT4bGfGfETMj";
@@ -62,10 +62,10 @@ describe("a Card opened without its rip in this tab", () => {
 });
 
 describe("a Card whose checkout names its pull", () => {
-  const pull = { pack: "pokemon_100", rarity: "Epic", insuredValue: 926.58 };
+  const pull = { wallet: "Ana", pack: "pokemon_100", rarity: "Epic", insuredValue: 926.58 };
 
   it("takes the pull's Pack, label and insured value, with nothing kept in this browser", () => {
-    expect(withKeptPull({ ...opened({}), packType: "" }, undefined, pull)).toMatchObject({
+    expect(withKeptPull({ ...opened({}), packType: "" }, undefined, pullBy("Ana", pull))).toMatchObject({
       packType: "pokemon_100",
       card: { rarity: "Epic", insuredValue: 926.58 },
     });
@@ -73,9 +73,14 @@ describe("a Card whose checkout names its pull", () => {
 
   it("believes the newest pull over an older rip or Purchase of the same Card", () => {
     const older = [bought(SABO, { rarity: "Common", insuredValue: 20 })];
-    expect(withKeptPull(opened({}), older, { pack: "pokemon_100" })).toMatchObject({
+    expect(withKeptPull(opened({}), older, { wallet: "Ana", pack: "pokemon_100" })).toMatchObject({
       packType: "pokemon_100",
       card: { rarity: undefined, insuredValue: undefined },
     });
+  });
+
+  it("says nothing of a pull to a wallet that got the Card some other way", () => {
+    expect(pullBy("Ben", pull)).toBeUndefined();
+    expect(pullBy(undefined, pull)).toBeUndefined();
   });
 });

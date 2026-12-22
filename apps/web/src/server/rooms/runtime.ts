@@ -42,6 +42,10 @@ export function roomMatching() {
     now,
     randomBytes,
     funded: (id) => fundedRecords()?.bound(id) ?? false,
+    returned(id) {
+      const records = fundedRecords();
+      return !!records?.started(id) && !records.bound(id);
+    },
     battles: () => PACK_BATTLES_OPEN && !fundedRecords()?.memoMismatch(),
     finish(id) {
       const game = boardStore()?.room(id);

@@ -84,8 +84,8 @@ export type CardOrigin = {
   /** Told of one Card asked for, not in a wallet's list. */
   pull?: CardPull;
 };
-/** The Pack a Card came from, with the vault's label and insured value for the pull when they were kept. */
-export type CardPull = { pack: string; rarity?: string; insuredValue?: number };
+/** The wallet that pulled a Card and the Pack it came from, with the vault's label and insured value when kept. */
+export type CardPull = { wallet: string; pack: string; rarity?: string; insuredValue?: number };
 
 /** What a sale or a buyback is worth in an app's deposit token, at CoinGecko's price, and whether a swap into it may run. */
 export type DepositQuote = {
