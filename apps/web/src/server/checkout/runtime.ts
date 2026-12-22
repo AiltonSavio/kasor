@@ -299,8 +299,15 @@ export function checkoutRoutes(
       async purchaseWithCard(card) {
         const id = purchaseStore()?.latestWithCard(card);
         const bought = id ? purchaseStore()?.get(id) : undefined;
-        const pull = bought && { id: bought.id, at: bought.deliveredAt ?? bought.createdAt };
-        return newestPull(store, card, pull);
+        const pull = bought && {
+          id: bought.id,
+          at: bought.deliveredAt ?? bought.createdAt,
+          slot: bought.deliveredSlot,
+        };
+        return newestPull(store, card, pull, async (slot) => {
+          const seconds = await rpc("getBlockTime", [slot]).catch(() => null);
+          return typeof seconds === "number" ? seconds * 1000 : undefined;
+        });
       },
       readSale: async (signature) =>
         saleFromTransaction(await rpc("getTransaction", [signature, READ_TX]), usdcMint),

@@ -20,7 +20,7 @@ In a Pack Battle both Cards are delivered to the winner, so both take the winner
 - **The checkout opens kept.** A kept token checkout can still be sold, is not listed as unfinished and offers no Keep.
 - **It holds the pull as `room:<room>:<Slot>:<Seat>:<Card>`** where another checkout holds a Purchase. The Pack is read from the room's record, without its price: the Player paid an Entry. The Card is the one the program delivered; the Vault's answer, which can be lost, only names it.
 - **It names the token only while the Seat's own wallet holds the Card.** A Player may have a held Card sent to another wallet, which this checkout could not sell for.
-- **The newest pull decides a Card's token,** by when it was delivered, whether a room or a Pack bought alone gave it.
+- **The newest pull decides a Card's token,** by when its delivery landed on chain, whether a room or a Pack bought alone gave it.
 - **It adds to no count.** It pays no fee, and is left out of the tokens' Pack counts: the Leaderboard counts the game.
 - **A Seat played for SOL or USDC gets a checkout that names no token,** so its Card sells for USDC. A checkout does not sell into SOL, and USDC needs no swap. It is still written, because it is the newest pull: a Card won for Bonk, sold back and won again for USDC must not say Bonk.
 

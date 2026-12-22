@@ -18,7 +18,6 @@ export type HandedOver = {
   holds: boolean;
   at: number;
 };
-type Pull = { id: string; at: number };
 
 const PULL = /^room:([0-9a-f]{64}):([01]):([01]):([1-9A-HJ-NP-Za-km-z]{32,44})$/;
 /** A checkout sells into a token. A Seat played for one of these leaves its Card to its own Sell. */
@@ -71,8 +70,20 @@ export function gameSales(records: Pick<FundedRooms, "game" | "store">, store: C
   }
   return { open, purchaseOf };
 }
-/** The Card's newest pull: the last one a room delivered, unless `bought` came later. */
-export function newestPull(store: CheckoutStore, card: string, bought?: Pull): string | undefined {
+/** A Purchase that delivered a Card: when the server saved that, and the slot it landed in. */
+type Bought = { id: string; at: number; slot: number | null };
+/**
+ * The Card's newest pull: the last one a room delivered, unless `bought` landed later. A repair can save a delivery
+ * hours after it landed, so the chain is asked when that was. It is asked only for a Card that has both.
+ */
+export async function newestPull(
+  store: CheckoutStore,
+  card: string,
+  bought: Bought | undefined,
+  timeOf: (slot: number) => Promise<number | undefined>,
+): Promise<string | undefined> {
   const won = store.newestRoomPull(card);
-  return won?.purchaseId && (!bought || won.createdAt > bought.at) ? won.purchaseId : bought?.id;
+  if (!won?.purchaseId || !bought) return won?.purchaseId ?? bought?.id;
+  const landed = bought.slot === null ? undefined : await timeOf(bought.slot);
+  return won.createdAt > (landed ?? bought.at) ? won.purchaseId : bought.id;
 }

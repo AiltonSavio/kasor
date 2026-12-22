@@ -63,7 +63,8 @@ function setUp() {
     purchaseWithCard: async (card) => {
       const id = await deps.purchaseWithCard(card);
       const bought = id ? w.purchases.get(id) : undefined;
-      return newestPull(deps.store, card, id && bought ? { id, at: bought.createdAt ?? 0 } : undefined);
+      const pull = id && bought ? { id, at: bought.createdAt ?? 0, slot: null } : undefined;
+      return newestPull(deps.store, card, pull, async () => undefined);
     },
   });
   /** A room's Pack gave a Card, and the program delivered it. `opened` is the Card the Vault named on opening. */
@@ -78,7 +79,7 @@ function setUp() {
     await sales.open({ game, slot, seat, card: address(card), holds, at });
     return gameSaleId(id, slot);
   }
-  return { w, sessions, win };
+  return { w, sessions, win, store: deps.store };
 }
 beforeEach(() => {
   world = setUp();
@@ -206,4 +207,17 @@ it("adds nothing to the tokens' Pack counts or to what a page's owner is owed", 
   await world.win();
   expect(await world.sessions.discovery()).toEqual([]);
   expect(await world.sessions.ownerRecord()).toEqual([]);
+});
+
+it("orders a Purchase by when its Card landed, not by when a late repair saved it", async () => {
+  await world.win();
+  const store = world.store;
+  const repaired = { id: "repaired", at: T0 + 3_600_000, slot: 7 };
+  expect(await newestPull(store, CARD, repaired, async () => T0 - 1_000)).toMatch(/^room:/);
+  expect(await newestPull(store, CARD, repaired, async () => T0 + 1_000)).toBe("repaired");
+  // The chain's answer is missing: the saved time is the best there is.
+  expect(await newestPull(store, CARD, repaired, async () => undefined)).toBe("repaired");
+  expect(await newestPull(store, OTHER_CARD, repaired, () => Promise.reject(new Error("asked")))).toBe(
+    "repaired",
+  );
 });
