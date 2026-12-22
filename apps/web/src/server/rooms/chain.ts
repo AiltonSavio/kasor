@@ -153,8 +153,10 @@ export function tokenBalance(acc: Account | null, mint: Address) {
     throw Error("Wrong token account");
   return data.readBigUInt64LE(64);
 }
-export async function roomAccounts(rpc: RoomRpc, keys: Address[]) {
-  const { value } = (await rpc("getMultipleAccounts", [keys, config])) as { value: (Account | null)[] };
+export async function roomAccounts(rpc: RoomRpc, keys: Address[], commitment = "finalized") {
+  const { value } = (await rpc("getMultipleAccounts", [keys, { ...config, commitment }])) as {
+    value: (Account | null)[];
+  };
   if (value.length !== keys.length) throw Error("Incomplete snapshot");
   return value;
 }

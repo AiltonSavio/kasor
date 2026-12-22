@@ -103,14 +103,6 @@
   font-size: 15px;
   font-weight: 400;
 }
-.games .battle-turn {
-  margin-top: 16px;
-  color: var(--brass-pale);
-  font-weight: 700;
-}
-.battle-turn + .battle-rules {
-  margin-top: 8px;
-}
 .games.battle {
   padding: 0;
 }
@@ -504,12 +496,6 @@
   }
   .games .battle-rules .battle-none {
     font-size: 18px;
-  }
-  .games .battle-turn {
-    margin-top: 8px;
-  }
-  .battle-turn + .battle-rules {
-    margin-top: 2px;
   }
   .face-off {
     padding-top: 8px;

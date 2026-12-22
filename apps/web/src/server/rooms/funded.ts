@@ -207,7 +207,7 @@ function createLane(server: KeyPairSigner, records: FundedRooms) {
         mint: USDC_MINT,
         tokenProgram: TOKEN_PROGRAM_ADDRESS,
       });
-      const [account] = await roomAccounts(rpc, [token]);
+      const [account] = await roomAccounts(rpc, [token], "confirmed");
       return account ? tokenBalance(account, USDC_MINT) : 0n;
     },
     async lands(bytes) {

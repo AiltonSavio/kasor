@@ -276,10 +276,10 @@ export function openMatching({
   const openRematch = (previous: string, hash: string, at: number) =>
     prepare(`SELECT rooms.* FROM facts JOIN rooms ON facts.room=rooms.id
       WHERE facts.previous=? AND rooms.queue=? AND rooms.state IN ('waiting','reserved') AND rooms.cutoff>?
-      ORDER BY rooms.created,rooms.rowid`)
+      ORDER BY rooms.created DESC,rooms.rowid DESC`)
       .all(previous, hash, at)
       .filter((r) => !finish(String(r.id)))
-      // One that was paid for comes before one whose payment never arrived.
+      // One that was paid for comes first, then the newest: an older one lost its payment.
       .sort((a, b) => Number(funded(String(b.id))) - Number(funded(String(a.id))))[0];
   /** What a Player of a finished room is offered: the rematch already waiting for them, or today's terms. */
   async function again(asked: string, wallet?: string): Promise<RoomResult> {

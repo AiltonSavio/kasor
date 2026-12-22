@@ -33,6 +33,7 @@ async function played(mint = wif) {
   let time = 0;
   let catalog = packs;
   const finished = new Map<string, Finish>();
+  const paid = new Set<string>();
   const m = openMatching({
     network: "devnet",
     file: ":memory:",
@@ -41,6 +42,7 @@ async function played(mint = wif) {
     catalog: async () => catalog,
     identity: async () => true,
     finish: (id) => finished.get(id),
+    funded: (id) => paid.has(id),
   });
   close.push(m.close);
   const terms = required((await m.mine(code)).terms);
@@ -66,6 +68,7 @@ async function played(mint = wif) {
     first,
     terms,
     publicly,
+    paid,
     again,
     finish: (id = first) => finished.set(id, { state: "delivered", at: time }),
     advance: (ms: number) => {
@@ -333,4 +336,28 @@ it("a rematch read by its own id still says who it is held for, to its two Playe
   expect((await m.inspect(id, "Wil")).again).toMatchObject({ id: first, rival: { player: "Ana" } });
   expect((await m.inspect(id, "Ben")).again).toBeUndefined();
   expect((await m.inspect(first, "Ana")).again).toBeUndefined();
+});
+it("after a server stop, two payments for the rematch meet in the newer room and not the abandoned one", async () => {
+  const { m, first, terms, finish, paid, advance } = await played();
+  finish();
+  const asked = (wallet: string, mint: string) =>
+    ({ wallet, mint, code, hash: terms.hash, kind: "again", again: first }) as const;
+  const [ana, wil] = [asked("Ana", bonk), asked("Wil", wif)];
+  const offered = async (input: typeof ana | typeof wil) => {
+    const offer = await m.offer(input);
+    if ("error" in offer) throw new Error(offer.error);
+    return offer;
+  };
+  // The server stopped after Ana's payment took its Seat and before it was saved.
+  const lost = required((await m.take(ana, await offered(ana))).room).id;
+  advance(180_000);
+  const [hers, his] = [await offered(ana), await offered(wil)];
+  expect([hers.kind, his.kind]).toEqual(["open", "open"]);
+  expect((await m.take(wil, his)).room?.id).toBe(his.id);
+  expect(await m.take(ana, hers)).toMatchObject({ error: "HostPaying" });
+  paid.add(his.id);
+  const joined = await offered(ana);
+  expect(joined).toMatchObject({ id: his.id, kind: "join" });
+  expect(his.id).not.toBe(lost);
+  expect((await m.take(ana, joined)).room?.seats.map((s) => s.player)).toEqual(["Wil", "Ana"]);
 });

@@ -300,18 +300,18 @@
 }
 @media (max-height: 740px) and (max-width: 899px) {
   .room-panel {
-    padding-top: 52px;
-    --table-height: 310px;
-    --seat: 64px;
-    --face: 65px;
-    --after: 110px;
+    padding-top: 40px;
+    --table-height: 236px;
+    --seat: 60px;
+    --face: 62px;
+    --after: 88px;
   }
   .room-panel[data-layout="preview"] {
-    padding-top: 6px;
-    --table-height: 274px;
-    --face: 65px;
-    --seat: 52px;
-    --after: 80px;
+    padding-top: 2px;
+    --table-height: 222px;
+    --face: 56px;
+    --seat: 48px;
+    --after: 72px;
   }
   .room-panel h1 {
     margin-bottom: 40px;

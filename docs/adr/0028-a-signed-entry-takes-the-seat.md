@@ -27,4 +27,5 @@ A Player used to sign a message to reserve a Seat, wait for the other Seat to be
 
 - A first Player's money waits before a second Player exists. The old order avoided that at the price of a second press for each.
 - The server pays the rent of a room that one wallet can open and leave. Before, that took two wallets. On devnet this is accepted; a mainnet room needs a limit on it first.
+- A payment is tried against the network before it takes a Seat, but it can still fail to land: its Player can let it run out, or move the USDC away. The next public Player is then told to wait, for up to about a minute, until the chain shows it expired. Nobody pays for it. It is accepted on devnet; for mainnet, a room not on chain yet should not hold the public queue.
 - A server that takes Entries refuses the old signed reservation, so a page opened before this change has to be loaded again. A Seat reserved before the change is never offered to anyone and gives way when its Player pays.
