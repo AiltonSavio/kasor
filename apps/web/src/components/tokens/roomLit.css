@@ -104,6 +104,14 @@
 .games .room-panel.room-lit .room-caption :is(strong, bdi:first-child) {
   font-size: 16px;
 }
+/* A Player's short address stays on one line. */
+.games .room-panel.room-lit .room-caption strong:first-child {
+  overflow: hidden;
+  font-size: clamp(13px, 3.7vw, 16px);
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .games .room-panel.room-lit .room-open + .room-caption {
   font-size: 15px;
   font-weight: 600;
@@ -323,6 +331,9 @@
   }
   .games .room-panel.room-lit .room-near {
     grid-column: 2;
+  }
+  .games .room-panel.room-lit .room-caption strong:first-child {
+    font-size: clamp(13px, 1.4vw, 16px);
   }
   .games .room-panel.room-lit .room-far {
     grid-column: 3;
