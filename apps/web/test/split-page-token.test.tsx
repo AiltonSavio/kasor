@@ -79,7 +79,7 @@ it("keeps a submitted seat pending until its holder is confirmed by the Split", 
   split = gradeSplit({ answers: split.answers.map((a, i) => (i === 3 ? { ...a, holder: CARLA } : a)) });
   await act(async () => root.render(<SplitPage split={split.address} />));
   expect(node.textContent).not.toContain("Pending");
-  expect(node.querySelector(".mine")?.textContent).toContain("Not PSAYour answer");
+  expect(node.querySelector(".mine")?.textContent).toContain("Not PSA$5.78Your answer");
 });
 
 it("shows the actual result with no pack available to rip", async () => {

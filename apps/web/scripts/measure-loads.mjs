@@ -318,7 +318,7 @@ async function run() {
     for (const [name, path, selector] of /** @type {const} */ ([
       ["home", "/", '.tk-home[data-ready="true"] #tk-q'],
       ["pack", targets?.details, ".mint-pack .pack-page-art .pack-face"],
-      ["split", targets?.split, ".split-answer-price"],
+      ["split", targets?.split, ".split-answer .split-ticket-price"],
     ]))
       if (publicScreens) await measure(name, path, has(selector));
 

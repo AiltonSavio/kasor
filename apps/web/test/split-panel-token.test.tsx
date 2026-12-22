@@ -132,8 +132,8 @@ it("keeps the submitted choice and total while the wallet is open across a refre
   expect(join).toHaveBeenCalledOnce();
   await show(true);
   expect(button("Take Common · $5.99")?.disabled).toBe(true);
-  expect(node.textContent).toContain("1 of 2 seats taken");
+  expect(node.textContent).toContain("1 of 2 taken");
   await act(async () => approval.reject(new Error("Cancelled")));
-  expect(node.textContent).toContain("0 of 2 seats taken");
+  expect(node.textContent).toContain("0 of 2 taken");
   act(() => root.unmount());
 });

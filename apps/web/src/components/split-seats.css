@@ -1,0 +1,403 @@
+/* Pack Split's seats: the question over a sheet of tickets, the same before a seat is paid for and after. */
+.split-panel,
+.split-page-running :is(.split-head, .split-side) {
+  --panel-x: 16px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 14px var(--panel-x) 16px;
+  text-align: left;
+}
+.split-panel {
+  display: grid;
+  gap: 12px;
+  max-width: 540px;
+  border-radius: 20px;
+  background: linear-gradient(#141b23, #0b1015 260px);
+  box-shadow:
+    inset 0 1px rgb(255 255 255 / 0.15),
+    inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+/* The running page's panel is two parts that meet: the question on the upper one, the seats on the lower. */
+.split-page-running {
+  row-gap: 0;
+}
+.split-page-running :is(.split-head, .split-side) {
+  display: grid;
+  gap: 12px;
+  border: 1px solid rgb(255 255 255 / 0.08);
+}
+.split-page-running .split-head {
+  padding-bottom: 0;
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  background: linear-gradient(#141b23, #0f151c);
+}
+.split-page-running .split-side {
+  border-top: 0;
+  border-radius: 0 0 20px 20px;
+  background: linear-gradient(#0f151c, #0b1015);
+}
+
+.split-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+.split-question {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+/* The question is the heading and the way to change it: the browser's own list, without its box. */
+.split-question select {
+  appearance: none;
+  field-sizing: content;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 48px;
+  padding: 0 42px 0 0;
+  border: 0;
+  background: none;
+  color: var(--ivory);
+  font: 400 33px / 1.1 var(--font-display);
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.split-question option {
+  background: var(--charcoal);
+  font: 16px var(--font);
+  letter-spacing: 0;
+}
+.split-question select:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.split-question-change {
+  position: absolute;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.09);
+  color: var(--brass-pale);
+  pointer-events: none;
+}
+.split-count {
+  margin: 0;
+  color: #cbd6df;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.split-joining,
+.split-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  color: #cbd6df;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.split-pips {
+  display: grid;
+  flex: 1;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 5px;
+}
+.split-pips i {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: rgb(255 255 255 / 0.12);
+  transition: background-color var(--dur-quick) var(--ease-out);
+}
+.split-pips i[data-filled] {
+  background: var(--brass-pale);
+}
+.split-countdown {
+  color: var(--brass-pale);
+  font: 400 25px / 1 var(--font-display);
+}
+
+.split-answers,
+.split-ledger {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+/* An odd last ticket takes the whole row. */
+:is(.split-answers, .split-ledger) > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+/* The ways to pay scroll inside the panel, to its edges and no further. */
+.split-panel .split-pay-cards {
+  margin-inline: calc(-1 * var(--panel-x));
+  padding-inline: var(--panel-x);
+  scroll-padding-inline: var(--panel-x);
+}
+/* A ticket: its answer above the tear line, its price on the stub below, a bite out of each side where they meet. */
+.split-answer,
+.split-seat {
+  --stub: 44px;
+  --bite: calc(100% - var(--stub));
+  display: grid;
+  grid-template: 1fr auto / minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 112px;
+  padding: 0;
+  border: 0;
+  border-radius: 13px;
+  color: var(--ivory);
+  font: inherit;
+  text-align: left;
+  mask:
+    radial-gradient(circle 7px at 0 var(--bite), transparent 98%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle 7px at 100% var(--bite), transparent 98%, #000) 100% 0 / 51% 100% no-repeat;
+}
+:is(.split-answer, .split-seat).sk {
+  mask: none;
+}
+:is(.split-answer, .split-seat):not(.sk) {
+  background: linear-gradient(#232c37, #171e26);
+}
+button:is(.split-answer, .split-seat) {
+  cursor: pointer;
+  transition: translate var(--dur-quick) var(--ease-out);
+}
+button:is(.split-answer, .split-seat):active:not(:disabled) {
+  scale: 0.98;
+}
+@media (hover: hover) {
+  button:is(.split-answer, .split-seat):hover:not(:disabled, .on) {
+    background: linear-gradient(#2c3744, #1d2630);
+  }
+}
+/* The mask cuts anything outside the ticket, so its ring sits inside. */
+button:is(.split-answer, .split-seat):focus-visible {
+  outline: 3px solid var(--ice);
+  outline-offset: -5px;
+}
+button:is(.split-answer, .split-seat):disabled {
+  cursor: default;
+}
+/* While one seat is being paid for, the others wait. */
+button.split-seat:disabled:not([aria-busy]) {
+  opacity: 0.6;
+}
+.split-ticket-face {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding: 11px 11px 7px 12px;
+}
+.split-ticket-label {
+  min-width: 0;
+  font: 400 23px / 1.05 var(--font-display);
+  overflow-wrap: anywhere;
+}
+.answer-detail {
+  display: block;
+  margin-top: 3px;
+  color: #b6c5d3;
+  font: 500 13.5px / 1.25 var(--font);
+}
+.split-ticket-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+.split-ticket-mark[data-mark="empty"] {
+  box-shadow: inset 0 0 0 1.5px rgb(203 214 223 / 0.45);
+}
+.split-ticket-mark[data-mark="empty"] svg {
+  visibility: hidden;
+}
+.split-ticket-mark[data-mark="ticked"] {
+  background: rgb(203 214 223 / 0.18);
+  color: #cbd6df;
+}
+.split-ticket-stub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: var(--stub);
+  box-sizing: border-box;
+  padding: 0 12px;
+  border-top: 1.5px dashed rgb(203 214 223 / 0.28);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.split-ticket-price {
+  font-size: 18px;
+  font-weight: 750;
+}
+.split-ticket-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #b6c5d3;
+  font-size: 13.5px;
+}
+button.split-seat .split-ticket-note {
+  color: var(--brass-pale);
+  font-size: 15px;
+  font-weight: 700;
+}
+/* The Player's own seat, picked or paid for. */
+.split-answer.on,
+.split-seat.mine {
+  background: linear-gradient(#f0d9a4, #dcb96f);
+  color: var(--on-accent);
+  translate: 0 -3px;
+}
+:is(.split-answer.on, .split-seat.mine) :is(.answer-detail, .split-ticket-note) {
+  color: #4a3c1c;
+}
+.split-seat.mine .split-ticket-note {
+  font-weight: 700;
+}
+:is(.split-answer.on, .split-seat.mine) .split-ticket-stub {
+  border-color: rgb(26 20 9 / 0.4);
+}
+:is(.split-answer.on, .split-seat.mine) .split-ticket-mark {
+  background: var(--on-accent);
+  color: var(--brass-pale);
+}
+.split-answer.on:focus-visible {
+  outline-color: var(--on-accent);
+}
+/* Someone else's seat. */
+.split-answer.taken,
+.split-seat:not(.mine, .free, .sk) {
+  background: linear-gradient(#1b232b, #141a21);
+  color: var(--steel);
+}
+.split-page-rule {
+  justify-content: center;
+  margin: 0;
+  color: var(--steel);
+  font-size: 15px;
+}
+
+@media (max-width: 899px) {
+  .split-page-running {
+    width: 100%;
+  }
+  .split-page-running .split-stage-block {
+    order: -1;
+    margin-bottom: 8px;
+  }
+}
+/* Two tickets across a phone leave no room for the price and its note side by side: the stub stacks them. */
+@media (max-width: 415px) {
+  .split-answer,
+  .split-seat {
+    --stub: 52px;
+    min-height: 108px;
+  }
+  .split-ticket-stub {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0;
+  }
+  .split-ticket-price,
+  .split-ticket-note {
+    line-height: 1.25;
+  }
+}
+@media (max-width: 375px) {
+  .split-question select {
+    padding-right: 38px;
+    font-size: 29px;
+  }
+  .split-panel,
+  .split-page-running :is(.split-head, .split-side) {
+    --panel-x: 12px;
+  }
+  .split-ticket-face {
+    padding-inline: 10px 9px;
+  }
+  .split-ticket-label {
+    font-size: 21px;
+  }
+  .split-ticket-mark {
+    width: 20px;
+    height: 20px;
+  }
+  .split-ticket-stub {
+    padding: 0 10px;
+  }
+}
+@media (min-width: 900px) {
+  .split-panel {
+    --panel-x: 26px;
+    gap: 16px;
+    padding: 22px var(--panel-x) 20px;
+  }
+  .split-page-running :is(.split-head, .split-side) {
+    grid-column: 2;
+    gap: 16px;
+    padding-inline: 26px;
+  }
+  .split-page-running .split-head {
+    align-self: end;
+    padding-top: 24px;
+  }
+  .split-page-running .split-side {
+    align-self: start;
+    padding-bottom: 20px;
+  }
+  .split-question select {
+    min-height: 54px;
+    padding-right: 46px;
+    font-size: 46px;
+  }
+  .split-answers,
+  .split-ledger {
+    gap: 12px;
+  }
+  .split-answer,
+  .split-seat {
+    min-height: 134px;
+  }
+  .split-ticket-face {
+    padding: 13px 13px 8px 14px;
+  }
+  .split-ticket-label {
+    font-size: 28px;
+  }
+  .answer-detail,
+  .split-ticket-note {
+    font-size: 14px;
+  }
+  .split-ticket-stub {
+    padding: 0 14px;
+  }
+  .split-ticket-price {
+    font-size: 20px;
+  }
+}

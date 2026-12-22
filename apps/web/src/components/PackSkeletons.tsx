@@ -3,6 +3,7 @@ import { PackScreenShell } from "./PackScreenShell";
 import { PinnedBar } from "./PinnedBar";
 import { Busy, GridCards, Skeleton, SkInfo, SkLine } from "./Skeletons";
 import { VaultStage } from "./VaultStage";
+import "./split-seats.css";
 
 function PackSlot({ neighbour }: { neighbour?: boolean }) {
   return (
@@ -167,11 +168,14 @@ function RipButtonSkeleton() {
 export function SplitPanelSkeleton() {
   return (
     <Busy label="Loading split options" className="split-panel">
-      <Skeleton className="split-question" />
+      <p className="split-title">
+        <SkLine width="7em" />
+      </p>
 
       <div className="split-answers" aria-hidden="true">
-        <Skeleton className="split-answer" />
-        <Skeleton className="split-answer" />
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="split-answer" />
+        ))}
       </div>
       <span
         className={buttonClass({ variant: "primary", className: "split-take sk-btn" })}

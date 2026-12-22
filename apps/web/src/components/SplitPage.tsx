@@ -14,7 +14,6 @@ import { joinSplitWithWallet } from "@/lib/packSplit/client";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import {
   formatPrice,
-  formatWait,
   type Seat,
   type SeatAction,
   type SplitScreen,
@@ -29,7 +28,6 @@ import { splitRipSeen } from "@/lib/splitRipSeen";
 import { preloadTreasury } from "@/lib/stageArt";
 import { splitReturn } from "@/lib/tokenPack/mintPath";
 import type { AppWallet } from "@/lib/wallet/types";
-import { AnswerLabel } from "./AnswerLabel";
 import { Button } from "./Button";
 import { GlowSlab } from "./GlowSlab";
 import { InPlace } from "./InPlace";
@@ -39,6 +37,7 @@ import { useOffersOnScreen } from "./PageOffers";
 import { SiteHeader } from "./SiteHeader";
 import { SplitIcon } from "./SplitIcon";
 import { SplitRip } from "./SplitRip";
+import { SeatCount, SplitTicket } from "./SplitTicket";
 import { ToastOf } from "./Toasts";
 import { useTokenPay } from "./TokenPaySheet";
 import { VaultStage } from "./VaultStage";
@@ -298,13 +297,7 @@ export function SplitRunning({
         {pack ? <p className="split-pack-name">{pack.name}</p> : null}
         <h1 className="split-title">{screen.title}</h1>
         <div className="split-status" aria-live="polite">
-          <span>
-            {screen.taken} of {screen.of} taken
-          </span>
-          <progress aria-label="Seats taken" max={screen.of} value={screen.taken} />
-          {screen.fillsIn !== undefined ? (
-            <span className="split-countdown">{formatWait(screen.fillsIn)} left</span>
-          ) : null}
+          <SeatCount taken={screen.taken} of={screen.of} left={screen.fillsIn} />
         </div>
       </div>
       <div className="split-stage-block">
@@ -479,46 +472,41 @@ function SeatTile({
 }) {
   const price = formatPrice(BigInt(seat.price));
   const body = (
-    <>
-      <AnswerLabel className="split-seat-label" label={seat.label} />
-      {seat.holder ? (
-        <span className="split-seat-holder">
-          <SplitIcon name="check" size={16} />
-          {mine ? (
-            "Your answer"
-          ) : (
-            <span title={seat.holder}>
-              Taken<span className="visually-hidden"> by {seat.holder}</span>
-            </span>
-          )}
-        </span>
-      ) : (
-        <span className="split-seat-price">
-          {action ? <SplitIcon name={action === "invite" ? "invite" : "add"} size={18} /> : null}
-          {taking ? "Pending" : action === "take" ? "Take" : null}
-        </span>
-      )}
-      <span className="split-seat-price">{price}</span>
-    </>
+    <SplitTicket
+      label={seat.label}
+      price={price}
+      mark={seat.holder ? "ticked" : undefined}
+      note={
+        mine ? (
+          "Your answer"
+        ) : seat.holder ? (
+          <span title={seat.holder}>
+            Taken<span className="visually-hidden"> by {seat.holder}</span>
+          </span>
+        ) : taking ? (
+          "Pending"
+        ) : action ? (
+          <>
+            <SplitIcon name={action === "invite" ? "invite" : "add"} size={16} />
+            {action === "invite" ? "Invite" : "Take"}
+          </>
+        ) : null
+      }
+    />
   );
   const className = `split-seat${mine ? " mine" : ""}${seat.holder ? "" : " free"}`;
+  if (!action || !onPress) return <div className={className}>{body}</div>;
   return (
-    <div className={seat.holder ? "split-entry filled" : "split-entry"}>
-      {!action || !onPress ? (
-        <div className={className}>{body}</div>
-      ) : (
-        <button
-          type="button"
-          className={className}
-          aria-label={taking ? `Pending · ${seat.label} · ${price}` : SEAT_WORDS[action](seat.label, price)}
-          aria-busy={taking || undefined}
-          disabled={disabled}
-          onClick={onPress}
-        >
-          {body}
-        </button>
-      )}
-    </div>
+    <button
+      type="button"
+      className={className}
+      aria-label={taking ? `Pending · ${seat.label} · ${price}` : SEAT_WORDS[action](seat.label, price)}
+      aria-busy={taking || undefined}
+      disabled={disabled}
+      onClick={onPress}
+    >
+      {body}
+    </button>
   );
 }
 

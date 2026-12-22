@@ -7850,142 +7850,9 @@ html[data-unpinned] .tabbar {
   flex: none;
 }
 
-.split-panel {
-  display: grid;
-  gap: 10px;
-  width: min(100%, 440px);
-  text-align: left;
-}
-
 .split-icon {
   flex: none;
   color: var(--split-icon, currentColor);
-}
-
-.split-question {
-  min-height: 46px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding-inline: 14px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-button);
-  background: var(--charcoal);
-  color: var(--brass-pale);
-}
-
-.split-question select {
-  min-width: 0;
-  width: 100%;
-  min-height: 44px;
-  background: var(--charcoal);
-  font: 20px var(--font-display);
-  color: var(--ivory);
-  border: none;
-}
-
-.split-joining,
-.split-count {
-  margin: 0;
-  color: var(--steel);
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-}
-
-.split-answers {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.split-answer {
-  position: relative;
-  display: grid;
-  grid-template-rows: 1fr auto auto;
-  align-items: center;
-  gap: 4px;
-  min-height: 92px;
-  padding: 10px 12px;
-  border: 1px solid rgb(232 241 250 / 0.3);
-  border-radius: var(--radius-button);
-  background: var(--charcoal);
-  color: var(--ice);
-  text-align: center;
-  cursor: pointer;
-  clip-path: polygon(
-    0 0,
-    100% 0,
-    100% calc(50% - 7px),
-    calc(100% - 5px) calc(50% - 5px),
-    calc(100% - 7px) 50%,
-    calc(100% - 5px) calc(50% + 5px),
-    100% calc(50% + 7px),
-    100% 100%,
-    0 100%,
-    0 calc(50% + 7px),
-    5px calc(50% + 5px),
-    7px 50%,
-    5px calc(50% - 5px),
-    0 calc(50% - 7px)
-  );
-}
-
-.split-answer:focus-visible {
-  outline: 3px solid var(--ice);
-  outline-offset: -5px;
-}
-
-.split-answer.on {
-  background: var(--brass-pale);
-  color: var(--on-accent);
-}
-
-.split-answer.on:focus-visible {
-  outline-color: var(--on-accent);
-}
-
-.split-answer.taken {
-  color: var(--steel);
-  cursor: default;
-  border-style: dashed;
-}
-
-.split-check {
-  position: absolute;
-  top: 6px;
-  left: 6px;
-}
-
-.answer-detail {
-  display: block;
-  margin-top: 4px;
-  font-family: var(--font);
-  font-size: 14px;
-  line-height: 1.25;
-  color: var(--steel);
-}
-
-.split-answer.on .answer-detail {
-  color: inherit;
-}
-
-.split-answer-label {
-  font-family: var(--font-display);
-  font-size: 20px;
-  line-height: 1.05;
-  overflow-wrap: anywhere;
-  padding-inline: 10px;
-}
-
-.split-answer-price {
-  font-weight: 700;
-  font-size: 18px;
-  font-variant-numeric: tabular-nums;
-}
-
-.split-answer-odds {
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
 }
 
 .split-take {
@@ -8009,8 +7876,6 @@ html[data-unpinned] .tabbar {
   justify-content: center;
   gap: 8px 28px;
   margin: 0;
-  padding-top: 14px;
-  border-top: 1px solid var(--hairline);
   font-size: 15px;
 }
 
@@ -8043,123 +7908,6 @@ html[data-unpinned] .tabbar {
   font-size: clamp(36px, 10vw, 52px);
   line-height: 1.02;
   color: var(--ivory);
-}
-
-.split-status {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0 0 6px;
-  color: var(--steel);
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-}
-
-.split-status progress {
-  flex: 1;
-  min-width: 0;
-  height: 14px;
-  accent-color: var(--brass-pale);
-}
-
-.split-ledger {
-  display: grid;
-  gap: 6px;
-}
-
-.split-entry {
-  border-radius: 12px;
-  background: transparent;
-}
-
-.split-entry.filled {
-  background: rgb(230 201 138 / 0.12);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .split-entry.filled {
-    transition: background-color 260ms var(--ease-out);
-  }
-}
-
-.split-seat {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  width: 100%;
-  min-height: 46px;
-  gap: 8px;
-  padding: 8px 12px;
-  border: 1px solid rgb(232 241 250 / 0.2);
-  border-radius: 12px;
-  background: rgb(232 241 250 / 0.05);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
-
-button.split-seat {
-  cursor: pointer;
-  transition:
-    border-color 160ms var(--ease-out),
-    transform var(--dur-quick) var(--ease-out);
-}
-
-button.split-seat:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-@media (hover: hover) {
-  button.split-seat:hover:not(:disabled) {
-    border-color: var(--brass-pale);
-  }
-}
-
-button.split-seat:focus-visible {
-  outline: 3px solid var(--amber);
-  outline-offset: 2px;
-}
-
-button.split-seat:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.split-seat.mine {
-  border-left-width: 5px;
-  border-color: var(--brass);
-  box-shadow: 0 0 18px rgb(201 165 92 / 0.18);
-}
-
-.split-seat-label {
-  overflow-wrap: anywhere;
-  font-family: var(--font-display);
-  font-size: 20px;
-  line-height: 1.05;
-  color: var(--ivory);
-}
-
-.split-seat-holder,
-.split-seat-price {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.split-seat-holder {
-  color: var(--steel);
-  font-size: 15px;
-}
-
-.split-seat.mine .split-seat-holder {
-  color: var(--brass-pale);
-}
-
-.split-seat-price {
-  color: var(--brass-pale);
-  font-weight: 700;
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
 }
 
 .split-stage {
@@ -8238,17 +7986,6 @@ button.split-seat:disabled {
   margin: 6px 0 0;
   color: var(--ivory);
   font-size: 17px;
-}
-
-.split-countdown {
-  font-weight: 650;
-}
-
-.split-page-rule {
-  justify-content: center;
-  color: var(--steel);
-  font-size: 15px;
-  margin: 0;
 }
 
 .split-card-name,
@@ -8416,13 +8153,6 @@ button.split-seat:disabled {
   display: grid;
   gap: 12px;
   margin-top: 10px;
-}
-
-.split-answers {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
 }
 
 .split-pay {
@@ -8836,15 +8566,6 @@ button.split-seat:disabled {
     width: 200px;
   }
 
-  .split-pack-page .split-panel {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 24px;
-    border: 1px solid rgb(232 241 250 / 0.12);
-    border-radius: 20px;
-    background: var(--glass);
-  }
-
   .split-pack-page .split-pay-cards {
     margin: 0;
     padding: 2px 0 4px;
@@ -8910,39 +8631,6 @@ button.split-seat:disabled {
 
   .split-page-running .split-pack-art {
     width: 190px;
-  }
-
-  .split-page-running .split-head,
-  .split-page-running .split-side {
-    grid-column: 2;
-    display: grid;
-    gap: 12px;
-    padding: 0 28px;
-    border: 1px solid rgb(232 241 250 / 0.12);
-    background: var(--glass);
-  }
-
-  .split-page-running .split-head {
-    align-self: end;
-    padding-top: 28px;
-    border-bottom: 0;
-    border-radius: 20px 20px 0 0;
-  }
-
-  .split-page-running .split-side {
-    align-self: start;
-    padding-bottom: 28px;
-    border-top: 0;
-    border-radius: 0 0 20px 20px;
-  }
-
-  .split-page-rule {
-    display: flex;
-    margin: 4px 0 0;
-    padding-top: 14px;
-    border-top: 1px solid var(--hairline);
-    color: var(--steel);
-    font-size: 15px;
   }
 
   .split-page-result .split-reveal {

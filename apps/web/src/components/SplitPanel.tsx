@@ -16,16 +16,16 @@ import { joinSplitWithWallet, type NewSplitInput, openSplitWithWallet } from "@/
 import { splitOffer } from "@/lib/packSplit/offer";
 import { type PaySource, payOptions } from "@/lib/packSplit/pay";
 import type { QuestionPrices, SplitQuestionId, SplitSummary } from "@/lib/packSplit/types";
-import { answerParts, FILL_MINUTES, formatPrice, formatWait } from "@/lib/packSplit/view";
+import { answerParts, FILL_MINUTES, formatPrice } from "@/lib/packSplit/view";
 import type { Pack } from "@/lib/packs";
 import { splitPath } from "@/lib/routes";
 import { ticketPath } from "@/lib/ticketAddress";
 import { swapsOn } from "@/lib/tokenSwap";
 import type { AppWallet } from "@/lib/wallet/types";
-import { AnswerLabel } from "./AnswerLabel";
 import { Button } from "./Button";
 import { BorrowTerms, PayWith } from "./PayWith";
 import { SplitIcon } from "./SplitIcon";
+import { SeatCount, SplitTicket } from "./SplitTicket";
 import { ToastOf } from "./Toasts";
 import { useTokenPay } from "./TokenPaySheet";
 import { useWallet } from "./WalletContext";
@@ -103,6 +103,7 @@ export function SplitPanel({
     (answer !== undefined && offer.answers[answer] && !offer.answers[answer].taken ? answer : firstFree);
   const pick = offer.answers[picked];
   const price = pick ? BigInt(pick.price) : 0n;
+  const taken = offer.answers.filter((a) => a.taken).length;
   const short = balance !== undefined && balance < price ? price - balance : undefined;
   const pay =
     !context && limits
@@ -152,28 +153,46 @@ export function SplitPanel({
 
   return (
     <div className="split-panel">
-      <label className="split-question">
-        <SplitIcon name={question.id} size={22} />
-        <select
-          aria-label="Question"
-          value={question.id}
-          disabled={busy}
-          onChange={(event) => {
-            setChosen(event.target.value as SplitQuestionId);
-            setAnswer(undefined);
-          }}
-        >
-          {questions.map((q) => (
-            <option key={q.id} value={q.id}>
-              {q.title}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p className={offer.kind === "join" ? "split-joining" : "split-count"}>
-        {offer.answers.filter((a) => a.taken).length} of {offer.answers.length} seats taken
-        {offer.kind === "join" ? ` · ${formatWait(offer.fillsIn)} left` : null}
-      </p>
+      <div className="split-ask">
+        <label className="split-question">
+          <select
+            aria-label="Question"
+            value={question.id}
+            disabled={busy}
+            onChange={(event) => {
+              setChosen(event.target.value as SplitQuestionId);
+              setAnswer(undefined);
+            }}
+          >
+            {questions.map((q) => (
+              <option key={q.id} value={q.id}>
+                {q.title}
+              </option>
+            ))}
+          </select>
+          <span className="split-question-change" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M3.5 6 8 10.5 12.5 6"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </span>
+        </label>
+        {offer.kind === "join" ? null : (
+          <p className="split-count">
+            {taken} of {offer.answers.length} taken
+          </p>
+        )}
+      </div>
+      {offer.kind === "join" ? (
+        <p className="split-joining">
+          <SeatCount taken={taken} of={offer.answers.length} left={offer.fillsIn} />
+        </p>
+      ) : null}
       <fieldset className="split-answers" aria-label="Answer">
         {offer.answers.map((a, i) => (
           <button
@@ -184,18 +203,12 @@ export function SplitPanel({
             disabled={a.taken || busy}
             onClick={() => setAnswer(i)}
           >
-            {i === picked ? (
-              <span className="split-check">
-                <SplitIcon name="check" size={18} />
-                <span className="visually-hidden">Selected</span>
-              </span>
-            ) : null}
-            <AnswerLabel className="split-answer-label" label={a.label} />
-            <span className="split-answer-price">
-              {a.taken ? "Taken · " : null}
-              {formatPrice(BigInt(a.price))}
-            </span>
-            <span className="split-answer-odds">{a.odds}% chance</span>
+            <SplitTicket
+              label={a.label}
+              price={formatPrice(BigInt(a.price))}
+              note={a.taken ? "Taken" : `${a.odds}% chance`}
+              mark={a.taken || i === picked ? "ticked" : "empty"}
+            />
           </button>
         ))}
       </fieldset>

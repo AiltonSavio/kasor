@@ -401,7 +401,7 @@
     {
       "name": "split-choose",
       "path": "/dev/screens/split-choose",
-      "waitFor": ".split-answer-odds"
+      "waitFor": ".split-answer"
     },
     {
       "name": "split-filling",
