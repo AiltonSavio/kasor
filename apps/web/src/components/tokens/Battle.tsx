@@ -241,28 +241,28 @@ function Pulled({
   side,
   label,
   graded,
-  drawn,
+  decided,
   identities,
 }: {
   side: Side;
   label: string;
   graded?: boolean;
   /** Its value was in: a refund is a note beside the value, not instead of it. */
-  drawn?: boolean;
+  decided?: boolean;
   identities?: Identities;
 }) {
   const { name, grade } = useCard(side.card);
-  const amount = side.back && !drawn ? `${dollars(side.back)} back` : side.value && dollars(side.value);
+  const amount = side.back && !decided ? `${dollars(side.back)} back` : side.value && dollars(side.value);
   return (
     <div className="battle-pull">
       <p className="battle-who">
         <Mark mint={side.mint} identities={identities} />
         {label}
       </p>
-      {side.card && (drawn || !side.back) && <h2>{name}</h2>}
+      {side.card && (decided || !side.back) && <h2>{name}</h2>}
       {graded && grade && <p className="battle-grade">{grade}</p>}
       {amount && <strong className="battle-value">{amount}</strong>}
-      {drawn && side.back && <p className="battle-instead">No Card, {dollars(side.back)} instead</p>}
+      {decided && side.back && <p className="battle-instead">No Card, {dollars(side.back)} instead</p>}
     </div>
   );
 }
@@ -288,7 +288,7 @@ export function BattleOutcome({
   const mine = near.who === "You";
   const won = winner === near.seat;
   const kind = won ? "win" : winner === "tie" || winner === "none" ? winner : "loss";
-  const drawn = kind !== "none";
+  const decided = kind !== "none";
   const paid = sides.flatMap(({ back }) => (back ? [BigInt(back)] : []));
   const instead = dollars(String(paid.reduce((sum, amount) => sum + amount, 0n)));
   const prize = ["both Cards", `one Card and ${instead}`, instead][paid.length];
@@ -340,21 +340,21 @@ export function BattleOutcome({
       <div className="battle-pulls">
         {pulls.map((pull) =>
           cards ? (
-            <Pulled key={pull.side.seat} {...pull} graded drawn identities={identities} />
+            <Pulled key={pull.side.seat} {...pull} graded decided identities={identities} />
           ) : (
             <div
               className="battle-panel"
-              data-missing={(drawn && !!pull.side.back) || undefined}
+              data-missing={(decided && !!pull.side.back) || undefined}
               key={pull.side.seat}
             >
-              {pull.side.card && (drawn || !pull.side.back) ? (
+              {pull.side.card && (decided || !pull.side.back) ? (
                 <Slab card={pull.side.card} />
               ) : (
                 <div className="battle-unopened">
                   <Pouch pack={pack} mint={pull.side.mint} identities={identities} sizes="112px" />
                 </div>
               )}
-              <Pulled {...pull} drawn={drawn} identities={identities} />
+              <Pulled {...pull} decided={decided} identities={identities} />
             </div>
           ),
         )}
