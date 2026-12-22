@@ -623,7 +623,7 @@
   .battle .battle-lights {
     border-radius: 24px;
   }
-  .games.battle > .btn.room-more {
+  .games.battle > .btn.quiet.room-more {
     grid-column: 1 / -1;
     margin-inline: auto;
   }

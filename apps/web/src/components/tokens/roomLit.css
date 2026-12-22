@@ -141,10 +141,10 @@
   color: #d3dde6;
 }
 .games .room-actions .btn.quiet,
-.games .btn.room-more {
+.games .btn.quiet.room-more {
   color: #d3dde6;
 }
-.games .btn.room-more {
+.games .btn.quiet.room-more {
   display: flex;
   width: fit-content;
   min-height: 44px;
