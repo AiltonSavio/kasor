@@ -78,6 +78,7 @@ class Check(unittest.TestCase):
         self.assertIn(f"SIZE = {len(UPGRADED)}", said)
         self.assertIn(hashlib.sha256(UPGRADED).hexdigest(), said)
         self.assertIn("./scripts/test.sh", said)
+        self.assertIn("once mainnet and devnet both run it", said)
         self.assertNotIn("mainnet: Collector Crypt changed", said)
 
     def test_an_rpc_that_is_down_is_never_an_upgrade(self):

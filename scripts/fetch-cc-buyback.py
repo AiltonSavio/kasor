@@ -71,11 +71,12 @@ def check():
         if elf is None:
             report(f"{cluster}: could not read cc_buyback, so its build is unknown: {problem}. Run this again.")
             continue
+        found = hashlib.sha256(elf).hexdigest()
         report(
             f"{cluster}: Collector Crypt changed cc_buyback. It now has SIZE = {len(elf)} and "
-            f'SHA256 = "{hashlib.sha256(elf).hexdigest()}". Settles on {cluster} are untested on this build: put the two '
-            "values in scripts/fetch-cc-buyback.py, run ./scripts/test.sh and pnpm --filter @kasor/service test, and "
-            "commit them only if both pass."
+            f'SHA256 = "{found}". Settles on {cluster} are untested on this build: put the two values in '
+            "scripts/fetch-cc-buyback.py and run ./scripts/test.sh and pnpm --filter @kasor/service test. Commit the "
+            "values only if both pass, once mainnet and devnet both run it: the tests know one build."
         )
     return 1 if failed else 0
 
