@@ -58,7 +58,8 @@ export function seatTokens({
       .filter((h) => h.err === null && !held.read.has(h.signature))
       .reverse()
       .slice(0, READS_AT_ONCE);
-    await Promise.all(
+    // One that cannot be read now is asked for again, and never costs what the others said.
+    await Promise.allSettled(
       fresh.map(async ({ signature }) => {
         const tx = await rpc
           .getTransaction(signature as Signature, {

@@ -6,6 +6,9 @@ import { createRoot } from "./helpers/dataRoot";
 
 const CARLA = "Ca11a111111111111111111111111111111111111111";
 let split = gradeSplit();
+let packs: unknown[] = [];
+const ripped = vi.fn((_: unknown) => null);
+vi.mock("../src/components/SplitRip", () => ({ SplitRip: (props: unknown) => ripped(props) }));
 let root: ReturnType<typeof createRoot>;
 const join = vi.fn(async () => "sig");
 
@@ -20,7 +23,7 @@ vi.mock("../src/components/SiteHeader", () => ({ SiteHeader: () => <header /> })
 vi.mock("../src/lib/data/splits", () => ({
   useSplit: () => ({ split, now: NOW, refresh: vi.fn(async () => undefined) }),
 }));
-vi.mock("../src/lib/data/packs", () => ({ usePackList: () => ({ packs: [] }) }));
+vi.mock("../src/lib/data/packs", () => ({ usePackList: () => ({ packs }) }));
 vi.mock("../src/lib/packSplit/client", () => ({ joinSplitWithWallet: join }));
 
 const { SplitPage } = await import("../src/components/SplitPage");
@@ -195,6 +198,28 @@ describe("a Split two tokens play in", () => {
     await show(BONK);
     expect(back()).toBe(`/tokens/${WIF}?pack=pokemon_25`);
     expect(node.querySelectorAll('.split-seat [role="img"]')).toHaveLength(3);
+  });
+
+  it("shows a result whose token cannot be read, after three seconds", async () => {
+    vi.useFakeTimers();
+    try {
+      ripped.mockClear();
+      packs = [{ code: "pokemon_25", price: 25, category: { label: "Pokémon" } }];
+      vi.stubGlobal("fetch", () => new Promise(() => undefined));
+      split = gradeSplit({
+        context,
+        state: "Closed",
+        answers: split.answers.map((a, i) => (i === 1 ? { ...a, holder: CARLA } : a)),
+        outcome: { answer: 1, card: "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V" },
+      });
+      await show();
+      expect(ripped).not.toHaveBeenCalled();
+      await act(async () => vi.advanceTimersByTime(3_000));
+      expect(ripped).toHaveBeenCalledWith(expect.objectContaining({ seal: {} }));
+    } finally {
+      packs = [];
+      vi.useRealTimers();
+    }
   });
 
   it("shares the Split without the token the Player came with", async () => {

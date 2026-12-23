@@ -17,7 +17,7 @@ Any two token pages' Players may share a Pack Split. A Split keeps one page, its
 
 - **Only a Player's own join names their token.** The memo counts when its transaction also holds that Player's `join_split` for that Split and Answer. The Player signs all of it, so nobody else can name or change a token for them. A memo sent any other way is ignored.
 - **A join with no memo plays for the page the Split was opened from.** So does one with two memos for the Seat, or one that names something that is not a token. This covers every Seat taken before the memo, and a Player who follows a plain invite.
-- **An unread join is not an unnamed one.** Until the server has read a Seat's join, its token is unknown and no logo is shown for it. The handover never waits for it: a Split whose winner's token is still unread is stored as `seat-token-unread`, adds nothing to the Leaderboard, and its Card sells for USDC.
+- **An unread join is not an unnamed one.** Until the server has read a Seat's join, its token is unknown and no logo is shown for it. The handover waits for the winner's at most two minutes, and never within ten minutes of the Split's last deadline. Then the Card is handed over and the Split is stored as `seat-token-unread`, adds nothing to the Leaderboard, and the Card sells for USDC.
 - **The token is stored with the finished Split's outcome,** so nothing is read again once the Split is closed.
 - **The opener's token is the page's,** which the Split's question hash already covers.
 

@@ -23,6 +23,7 @@ import {
   splitScreen,
 } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
+import type { PackMark } from "@/lib/pouchFace";
 import { cardRarity, tierStyle } from "@/lib/rarity";
 import { cardPath, HOME, splitPath } from "@/lib/routes";
 import { splitRipSeen } from "@/lib/splitRipSeen";
@@ -372,6 +373,24 @@ export function SplitRunning({
   );
 }
 
+const MARK_WAIT_MS = 3_000;
+/**
+ * The mark the opening's Pack keeps: the scene would start again if it changed. Undefined until the token is read, for
+ * three seconds at most, as the result is hidden until the opening starts.
+ */
+function useRipMark(token: string | undefined): PackMark | undefined {
+  const { seal, settled } = useTokenSeal(token);
+  const [mark, setMark] = useState<PackMark>();
+  useEffect(() => {
+    if (settled) setMark((kept) => kept ?? seal);
+  }, [settled, seal]);
+  useEffect(() => {
+    const timer = setTimeout(() => setMark((kept) => kept ?? {}), MARK_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return mark;
+}
+
 export function SplitResult({
   canBorrow,
   back,
@@ -401,7 +420,7 @@ export function SplitResult({
   onHandOver: () => void;
   onRipDone: () => void;
 }) {
-  const { seal, settled } = useTokenSeal(token);
+  const mark = useRipMark(token);
   const ripping = rip === "on" && pack !== undefined;
   const wonRarity = cardRarity({ rarity }, undefined);
   const tier = wonRarity?.tier;
@@ -416,12 +435,11 @@ export function SplitResult({
         : `${truth?.holder ?? "Its holder"}'s`;
   return (
     <SplitShell kind="result">
-      {/* The scene starts again when its Pack's mark changes, so it waits for the one it will keep. */}
-      {ripping && settled ? (
+      {ripping && mark ? (
         <SplitRip
           split={split}
           pack={pack}
-          seal={seal}
+          seal={mark}
           playedFor={truth?.token}
           card={screen.card}
           info={card}

@@ -86,7 +86,7 @@ async function world() {
   });
   const history: { signature: string; err?: unknown; instructions?: Ix[]; inner?: Ix[] }[] = [];
   const asked: string[] = [];
-  const net = { down: false, tokens: [BONK, WIF] as string[] };
+  const net = { down: false, tokens: [BONK, WIF] as string[], refused: "" };
   const reply = (value: () => unknown) => ({
     send: async () => {
       if (net.down) throw new Error("429");
@@ -101,6 +101,7 @@ async function world() {
     getTransaction: (signature: string) =>
       reply(() => {
         asked.push(signature);
+        if (signature === net.refused) throw new Error("429");
         const tx = history.find((h) => h.signature === signature);
         if (!tx?.instructions) return null;
         return {
@@ -192,6 +193,14 @@ it("does not credit the opener while a Seat's token cannot be read, and reads it
     scored: { mint: WIF, winner: BEN },
   });
   expect(toSummary(view).answers[1]).toMatchObject({ holder: BEN, token: WIF });
+});
+
+it("keeps the token it read when another of the Split's transactions cannot be read", async () => {
+  const w = await world();
+  w.history.push({ signature: "join", instructions: [memoOf(w.split, WIF), joinBy(BEN, w.split)] });
+  w.history.push({ signature: "refused", instructions: [] });
+  w.net.refused = "refused";
+  expect(await w.tokens()).toEqual([BONK, WIF]);
 });
 
 it("finds a join another program made, and looks past failed and unrelated transactions", async () => {

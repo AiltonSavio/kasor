@@ -119,6 +119,9 @@ export const BUY_TRIES = 3;
 export const BUY_RETRY_MS = 60_000;
 /** The longest a handover waits for the Card's signed value. */
 const VALUE_WAIT_MS = 10_000;
+/** The longest a handover waits for the winner's token to be read, and the time it always leaves to hand the Card over. */
+const TOKEN_WAIT_MS = 120_000;
+const HANDOVER_SECS = 600;
 export const LATE_CARD_SECS = 7 * 86_400;
 
 export function createSplitRunner(deps: SplitRunnerDeps) {
@@ -126,6 +129,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
   const buyTries = deps.buyTries ?? new Map<string, BuyTries>();
   const released = new Set<string>();
   const lost = new Set<string>();
+  const unreadSince = new Map<string, number>();
   const said = new Map<string, string>();
   const alert = (split: SplitView, event: string, detail: Record<string, unknown> = {}) => {
     const key = `${split.address}|${event}`;
@@ -264,11 +268,21 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
     return {};
   }
 
+  /** Whether to look again for the winner's token before the handover: its outcome is stored once, for good. */
+  function awaitsToken(split: SplitView, answer: number) {
+    if (!split.context || seatToken(split, answer)) return false;
+    const now = deps.now();
+    const since = unreadSince.get(split.address) ?? now;
+    unreadSince.set(split.address, since);
+    if (now - since < TOKEN_WAIT_MS && now / 1000 < split.decideDeadline - HANDOVER_SECS) return true;
+    alert(split, "split-seat-token-unread", { answer });
+    return false;
+  }
+
   /** `stated`: the Card's insured value in dollars as the pull's answer gave it. */
   async function handOver(split: SplitView, decided: Confirmation, stated: number | undefined) {
+    if (awaitsToken(split, decided.answer)) return;
     const confirmation = { ...decided, ...(await verifiedValue(split, decided, stated)) };
-    if (split.context && !seatToken(split, decided.answer))
-      alert(split, "split-seat-token-unread", { answer: decided.answer });
     const handover = await chain.confirm(split, confirmation, (attempt) =>
       handovers.put({ ...attempt, view: split, confirmation }),
     );

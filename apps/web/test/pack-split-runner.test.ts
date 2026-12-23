@@ -1211,6 +1211,34 @@ describe("a Split's Vault-verified value", () => {
     expect(w.score()).toEqual({ unscored: "value-unverified" });
   });
 
+  it("waits two minutes for the winner's token, then hands the Card over and counts it for nobody", async () => {
+    const s = onPage();
+    const unread = { ...s, answers: s.answers.map((a) => ({ ...a, tokenUnread: true })) };
+    const w = world(unread);
+    let now = w.deps.now();
+    w.deps.now = () => now;
+    const said: string[] = [];
+    w.deps.alert = (event) => said.push(event);
+    const runner = w.run();
+    await runner.tick();
+    now += 119_000;
+    await runner.tick();
+    expect(w.actions).toEqual([]);
+    now += 1_000;
+    await runner.tick();
+    expect(w.actions.map((a) => a[0])).toEqual(["confirm"]);
+    expect(said).toEqual(["split-seat-token-unread"]);
+    expect(w.score()).toEqual({ unscored: "seat-token-unread" });
+  });
+
+  it("hands the Card over at once when the wait could reach the last deadline", async () => {
+    const s = onPage();
+    const w = world({ ...s, answers: s.answers.map((a) => ({ ...a, tokenUnread: true })) });
+    Object.assign(w.deps, { now: () => (s.decideDeadline - 200) * 1000 });
+    await w.run().tick();
+    expect(w.actions.map((a) => a[0])).toEqual(["confirm"]);
+  });
+
   it("asks for no Quote for a split opened without a token page", async () => {
     const w = world(onPage({ context: undefined }));
     await w.run().tick();
