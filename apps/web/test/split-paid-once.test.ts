@@ -7,8 +7,9 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfirmationUnknown, NotSent, TransactionExpired } from "@/lib/chain";
 import { newDataClient } from "@/lib/data/client";
-import { joinSplitWithWallet, openSplitWithWallet } from "@/lib/packSplit/client";
-import { EarlierSeat, forgetSeat, SeatUnsure } from "@/lib/packSplit/paidSeat";
+import { openBorrowedSeat } from "@/lib/followUps/newSplit";
+import { joinSplitWithWallet, moveSplitWithWallet, openSplitWithWallet } from "@/lib/packSplit/client";
+import { EarlierSeat, forgetSeat, SeatUnsure, settleSeat } from "@/lib/packSplit/paidSeat";
 import { SendMaybeLanded } from "@/lib/rpcRetry";
 import { gradeSplit, BEN as SPLIT } from "./fixtures/pack-split";
 
@@ -17,6 +18,7 @@ const net = vi.hoisted(() => ({
   status: undefined as unknown,
   height: 50n,
   down: false,
+  whileSent: undefined as (() => void) | undefined,
 }));
 vi.mock("../src/lib/chain", async (original) => ({
   ...(await original<typeof import("../src/lib/chain")>()),
@@ -28,6 +30,7 @@ vi.mock("../src/lib/chain", async (original) => ({
     }),
   },
   sendAndConfirm: vi.fn(async () => {
+    net.whileSent?.();
     if (net.error) throw net.error;
     return "sig";
   }),
@@ -62,9 +65,9 @@ const badGateway = () =>
   });
 
 beforeEach(() => {
-  Object.assign(net, { error: undefined, status: undefined, height: 50n, down: false });
+  Object.assign(net, { error: undefined, status: undefined, height: 50n, down: false, whileSent: undefined });
   signTransaction.mockClear();
-  sessionStorage.clear();
+  localStorage.clear();
   forgetSeat(ANA);
   vi.stubGlobal("fetch", async () =>
     Response.json({
@@ -127,6 +130,106 @@ describe.each([
   });
 });
 
+it("remembers a payment from before it is sent, so a reload while it is pending still knows it", async () => {
+  let pending: Promise<unknown> | undefined;
+  net.status = { status: "landed" };
+  net.whileSent = () => {
+    pending = settleSeat(ANA).catch((error: unknown) => error);
+  };
+  await open();
+  await expect(pending).resolves.toMatchObject({ split: SPLIT });
+});
+
+it("keeps a newer payment when an older press ends late", async () => {
+  const newer = JSON.stringify({
+    split: "Newer",
+    signature: "s",
+    lastValidBlockHeight: "100",
+    at: Date.now(),
+  });
+  net.status = { status: "landed" };
+  net.whileSent = () => localStorage.setItem(`kasor:split-seat-unsure:${ANA}`, newer);
+  await open();
+  await expect(settleSeat(ANA)).rejects.toMatchObject({ split: "Newer" });
+});
+
+it("remembers nothing of a payment that went through", async () => {
+  await open();
+  net.status = { status: "landed" };
+  await expect(open()).resolves.toBe(SPLIT);
+});
+
+it("asks Solana's history before it calls a payment expired, as after a phone that slept", async () => {
+  net.error = new TransactionExpired();
+  net.status = { status: "landed" };
+  await expect(open()).resolves.toBe(SPLIT);
+  net.down = true;
+  await expect(open()).rejects.toBeInstanceOf(SeatUnsure);
+});
+
+it("does not move a Player whose earlier payment is not settled", async () => {
+  net.error = badGateway();
+  await expect(open()).rejects.toBeInstanceOf(SeatUnsure);
+  signTransaction.mockClear();
+  const mine = gradeSplit();
+  await expect(
+    moveSplitWithWallet(
+      wallet,
+      mine,
+      { split: mine, answer: 0 },
+      { client: newDataClient(), token: undefined },
+    ),
+  ).rejects.toBeInstanceOf(SeatUnsure);
+  net.status = { status: "landed" };
+  await expect(
+    moveSplitWithWallet(
+      wallet,
+      mine,
+      { split: mine, answer: 0 },
+      { client: newDataClient(), token: undefined },
+    ),
+  ).rejects.toBeInstanceOf(EarlierSeat);
+  expect(signTransaction).not.toHaveBeenCalled();
+});
+
+describe("a Split opened with borrowed money", () => {
+  const borrowed = () =>
+    openBorrowedSeat({
+      wallet,
+      open: { machine: "pokemon_25", question: "grade", answer: 0, maxPrice: 8_900_000n },
+      onProgress: () => {},
+    });
+
+  it("is known to the next Take when it could not be confirmed", async () => {
+    net.error = badGateway();
+    await expect(borrowed()).resolves.toMatchObject({ ok: false, again: { attempt: { split: SPLIT } } });
+    net.error = undefined;
+    net.status = { status: "landed" };
+    signTransaction.mockClear();
+    await expect(open()).rejects.toMatchObject({ split: SPLIT });
+    expect(signTransaction).not.toHaveBeenCalled();
+  });
+
+  it("is not opened while a seat paid for before is not settled", async () => {
+    net.error = badGateway();
+    await expect(open()).rejects.toBeInstanceOf(SeatUnsure);
+    net.error = undefined;
+    signTransaction.mockClear();
+    await expect(borrowed()).resolves.toMatchObject({ ok: false });
+    expect(signTransaction).not.toHaveBeenCalled();
+  });
+});
+
+it("forgets a payment a day later", async () => {
+  net.error = badGateway();
+  await expect(open()).rejects.toBeInstanceOf(SeatUnsure);
+  net.error = undefined;
+  net.status = { status: "landed" };
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 86_400_001);
+  await expect(open()).resolves.toBe(SPLIT);
+  vi.restoreAllMocks();
+});
+
 it("remembers through a reload", async () => {
   net.error = new SendMaybeLanded();
   await expect(open()).rejects.toBeInstanceOf(SeatUnsure);
@@ -151,6 +254,7 @@ it.each([
   ],
 ])("remembers nothing of a payment that %s", async (_, error) => {
   net.error = error;
+  net.height = 101n;
   await expect(open()).rejects.toBe(error);
   net.error = undefined;
   net.status = { status: "landed" };

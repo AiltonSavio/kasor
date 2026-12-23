@@ -106,6 +106,7 @@ vi.mock("../src/lib/chain", () => ({
     }),
   },
   sendAndConfirm: async () => "joined",
+  transactionSignature: () => "joined",
 }));
 
 it("joins an invitation at its locked price without asking to open or checking today's page", async () => {

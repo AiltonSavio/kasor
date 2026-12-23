@@ -1,14 +1,8 @@
 import { type AttemptChain, resolveAttempt, rpcAttemptChain } from "@kasor/sdk";
-import {
-  definitelyNotLanded,
-  fromBase64,
-  NotSent,
-  rpc,
-  sendAndConfirm,
-  transactionSignature,
-} from "../chain";
+import { definitelyNotLanded, fromBase64, NotSent, rpc, transactionSignature } from "../chain";
 import { describeError } from "../errorWords";
 import { prepareOpenSplit } from "../packSplit/client";
+import { forgetSeat, sendSeat, settleSeat } from "../packSplit/paidSeat";
 import { formatPrice } from "../packSplit/view";
 import type { FailedWords, WaitProgress } from "../wait";
 import type { AppWallet } from "../wallet/types";
@@ -37,7 +31,6 @@ export async function openBorrowedSeat(input: {
 }): Promise<AfterResult<"newSplit">> {
   const { wallet, open } = input;
   const prepare = input.deps?.prepare ?? prepareOpenSplit;
-  const send = input.deps?.send ?? sendAndConfirm;
   const chain = input.deps?.chain ?? rpcAttemptChain(rpc, "history");
   const seat = {
     machine: open.machine,
@@ -60,13 +53,17 @@ export async function openBorrowedSeat(input: {
     try {
       const was = await resolveAttempt(attempt, chain);
       if (was.outcome === "unknown") return unsure(attempt);
-      if (was.outcome === "landed") return { ok: true, placed: { split: attempt.split } };
+      if (was.outcome === "landed") {
+        forgetSeat(wallet.address, attempt.split);
+        return { ok: true, placed: { split: attempt.split } };
+      }
     } catch {
       return unsure(attempt);
     }
   }
   let prepared: Awaited<ReturnType<typeof prepareOpenSplit>>;
   try {
+    await settleSeat(wallet.address);
     prepared = await prepare(wallet, seat);
   } catch (e) {
     return failed(e);
@@ -88,7 +85,8 @@ export async function openBorrowedSeat(input: {
     return failed(e);
   }
   try {
-    await send(signed, prepared.lastValidBlockHeight);
+    if (input.deps?.send) await input.deps.send(signed, prepared.lastValidBlockHeight);
+    else await sendSeat(wallet.address, prepared.split, signed, prepared.lastValidBlockHeight);
     return { ok: true, placed: { split: prepared.split } };
   } catch (e) {
     if (e instanceof NotSent || definitelyNotLanded(e)) return failed(e);

@@ -165,6 +165,7 @@ export function SplitPage({ split: address, from }: { split: string; from?: stri
       router.replace(splitPath(to.split.address, token));
     } catch (e) {
       setMoving(false);
+      if (e instanceof EarlierSeat) return router.replace(splitPath(e.split, token));
       if (e instanceof MoveUnsure) setSentTo(to.split.address);
       setError(e instanceof Error ? e.message : "The splits could not be brought together.");
       void refresh();

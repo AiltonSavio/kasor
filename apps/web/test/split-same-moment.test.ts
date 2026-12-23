@@ -18,10 +18,16 @@ import { ConfirmationUnknown, NotSent, TransactionExpired } from "@/lib/chain";
 import { newDataClient } from "@/lib/data/client";
 import { MoveUnsure, moveSplitWithWallet } from "@/lib/packSplit/client";
 import { waitingFor, waitingMatch } from "@/lib/packSplit/offer";
+import { forgetSeat } from "@/lib/packSplit/paidSeat";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import { ON_CHAIN_FAILURE, SendMaybeLanded } from "@/lib/rpcRetry";
 
 const sent = vi.hoisted(() => ({ error: undefined as Error | undefined }));
+// Solana saw nothing of a payment whose time ran out.
+vi.mock("@kasor/sdk", async (original) => ({
+  ...(await original<typeof import("@kasor/sdk")>()),
+  rpcAttemptChain: () => ({ status: async () => undefined, blockHeight: async () => 101n }),
+}));
 vi.mock("../src/lib/chain", async (original) => ({
   ...(await original<typeof import("../src/lib/chain")>()),
   rpc: {
@@ -35,6 +41,7 @@ vi.mock("../src/lib/chain", async (original) => ({
     if (sent.error) throw sent.error;
     return "moved";
   },
+  transactionSignature: () => "moved",
 }));
 
 const key = (n: number) => getAddressDecoder().decode(new Uint8Array(32).fill(n));
@@ -69,6 +76,7 @@ const priced = (split: SplitSummary, answer: number, price: string) => ({
 
 afterEach(() => {
   sent.error = undefined;
+  forgetSeat(BEN);
   vi.unstubAllGlobals();
 });
 

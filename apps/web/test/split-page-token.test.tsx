@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EarlierSeat } from "../src/lib/packSplit/paidSeat";
 import { gradeSplit, NOW } from "./fixtures/pack-split";
 import { createRoot } from "./helpers/dataRoot";
 
@@ -304,6 +305,13 @@ describe("a Player alone in the Split they opened", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("is taken to the seat an earlier press paid for", async () => {
+    move.mockRejectedValueOnce(new EarlierSeat("Paid"));
+    await show();
+    await act(async () => button("Join them")?.click());
+    expect(replace).toHaveBeenCalledWith(`/splits/Paid?token=${CARLA}`);
   });
 
   it("is offered nothing once somebody joined, or while nobody waits", async () => {

@@ -168,6 +168,7 @@ export async function moveSplitWithWallet(
   to: Waiting,
   { client, token }: { client: QueryClient; token: string | undefined },
 ): Promise<string> {
+  await settleSeat(wallet.address);
   const [own, other] = await Promise.all(
     [mine, to.split].map((s) => client.fetchQuery({ ...splitRead(s.address), staleTime: 0 })),
   );
