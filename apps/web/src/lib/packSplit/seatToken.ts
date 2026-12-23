@@ -26,7 +26,7 @@ export function viewerToken(split: Seats, me: string | undefined, from?: string)
 type Seat = { split: string; answer: number; mint: string };
 const PREFIX = "kasor:split-seat";
 
-/** The memo a Player signs in the transaction that takes their Seat (ADR 0032). */
+/** The memo a Player signs in the transaction that takes their Seat (ADR 0033). */
 export const seatMemo = ({ split, answer, mint }: Seat) => `${PREFIX}:${split}:${answer}:${mint}`;
 
 /** The token a memo names for this Seat; undefined for any other text. */

@@ -38,7 +38,7 @@ function joinsIn(tx: unknown): Joined[] {
 }
 
 /**
- * Reads the token each Player signed for when they took their Seat (ADR 0032). A Seat is taken once, so an answer is kept
+ * Reads the token each Player signed for when they took their Seat (ADR 0033). A Seat is taken once, so an answer is kept
  * while its Split is live: the mint, or null when that Player's own join names no token.
  */
 export function seatTokens({

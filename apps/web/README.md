@@ -62,7 +62,7 @@ says "Not open yet". Borrow and Rip again stay off on public pages.
 
 A Player on any token's page is offered the Splits that wait on that Pack and question, whichever token's page opened them.
 Each Player plays for their own token: the join carries a memo that names it, and the server reads it back from the
-chain (`packSplit/seatTokens.ts`, [ADR 0032](../../docs/adr/0032-a-split-seat-names-its-token-in-the-join.md)). Read a
+chain (`packSplit/seatTokens.ts`, [ADR 0033](../../docs/adr/0033-a-split-seat-names-its-token-in-the-join.md)). Read a
 Seat's token with `seatToken` (`src/lib/packSplit/seatToken.ts`), never from the Split's context. A winner whose token
 could not be read is alerted as `split-seat-token-unread`. `/splits/<address>?token=<mint>` carries the token of the page
 a Player came from; an invite is shared without it.

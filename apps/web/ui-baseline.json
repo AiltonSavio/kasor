@@ -15,7 +15,7 @@
       "why": "The Connect wallet dialog is open as a bottom sheet: the page's footer is behind its backdrop, inert, as a modal leaves it."
     }
   ],
-  "clockRuns": "^split-(filling|refunded|buying)|^games-(cheaper|room|stale|failed|empty|changed|waiting|full|expired|battle$|battle-opening)",
+  "clockRuns": "^split-(tokens-choose|tokens-filling|filling|refunded|buying)|^games-(cheaper|room|stale|failed|empty|changed|waiting|full|expired|battle$|battle-opening)",
   "clock": "2026-11-27T12:00:00Z",
   "screens": [
     {
@@ -412,6 +412,16 @@
       "name": "split-choose",
       "path": "/dev/screens/split-choose",
       "waitFor": ".split-answer"
+    },
+    {
+      "name": "split-tokens-choose",
+      "path": "/dev/screens/split-tokens-choose",
+      "waitFor": ".split-ticket-token img"
+    },
+    {
+      "name": "split-tokens-filling",
+      "path": "/dev/screens/split-tokens-filling",
+      "waitFor": ".split-ticket-token img"
     },
     {
       "name": "split-filling",
