@@ -9,18 +9,21 @@ import {
   getAddressDecoder,
   getCompiledTransactionMessageDecoder,
   getTransactionDecoder,
+  SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
+  SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR,
+  SolanaError,
 } from "@solana/kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ConfirmationUnknown, NotSent, TransactionExpired } from "@/lib/chain";
 import { newDataClient } from "@/lib/data/client";
-import { moveSplitWithWallet } from "@/lib/packSplit/client";
+import { MoveUnsure, moveSplitWithWallet } from "@/lib/packSplit/client";
 import { waitingFor, waitingMatch } from "@/lib/packSplit/offer";
 import type { SplitSummary } from "@/lib/packSplit/types";
+import { ON_CHAIN_FAILURE, SendMaybeLanded } from "@/lib/rpcRetry";
 
-const { sent, LOST } = vi.hoisted(() => ({
-  sent: { error: undefined as Error | undefined },
-  LOST: new Error("The connection was lost."),
-}));
-vi.mock("../src/lib/chain", () => ({
+const sent = vi.hoisted(() => ({ error: undefined as Error | undefined }));
+vi.mock("../src/lib/chain", async (original) => ({
+  ...(await original<typeof import("../src/lib/chain")>()),
   rpc: {
     getLatestBlockhash: () => ({
       send: async () => ({
@@ -32,7 +35,6 @@ vi.mock("../src/lib/chain", () => ({
     if (sent.error) throw sent.error;
     return "moved";
   },
-  mayHaveLanded: (e: unknown) => e === LOST,
 }));
 
 const key = (n: number) => getAddressDecoder().decode(new Uint8Array(32).fill(n));
@@ -100,6 +102,12 @@ describe("two Players who each opened a Split", () => {
     expect(waitingMatch(his(), BEN, [other], NOW)).toBeUndefined();
   });
 
+  it("are never taken to one that runs out over five minutes sooner than theirs", () => {
+    const ending = (secs: number) => [hers({ joinDeadline: his().joinDeadline - secs })];
+    expect(waitingMatch(his(), BEN, ending(300), NOW)).toBeDefined();
+    expect(waitingMatch(his(), BEN, ending(301), NOW)).toBeUndefined();
+  });
+
   it("are not once somebody joined, nor is a visitor or a Player in no Split of theirs", () => {
     const joined = rarity(HIS, WIF, [CARLA, BEN]);
     expect(waitingMatch(joined, BEN, [hers()], NOW)).toBeUndefined();
@@ -161,12 +169,36 @@ describe("moving to the other Split", () => {
     expect(tx.messageBytes.length + 65).toBeLessThanOrEqual(1_232);
   });
 
-  it("says nothing was moved when the other Player's press landed first, and not when it cannot be told", async () => {
-    const { move } = world([hers(), his()]);
-    sent.error = new Error("Transaction simulation failed");
-    await expect(move()).rejects.toThrow("One of the two splits changed. Nothing was moved.");
-    sent.error = LOST;
-    await expect(move()).rejects.toBe(LOST);
+  it.each([
+    [
+      "the chain refuses it, as when the other Player's press landed first",
+      new SolanaError(SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE, {} as never),
+      "Nothing was moved.",
+    ],
+    ["it fails on the chain", new Error(ON_CHAIN_FAILURE), "Nothing was moved."],
+    ["the approval came too late", new TransactionExpired(), "The approval took too long"],
+    ["it was never sent", new NotSent(new Error("The network is busy")), "The network is busy"],
+  ])("says what is certain when %s", async (_, error, words) => {
+    sent.error = error;
+    const refused = world([hers(), his()]).move();
+    await expect(refused).rejects.toThrow(words);
+    await expect(refused).rejects.not.toBeInstanceOf(MoveUnsure);
+  });
+
+  it.each([
+    [
+      "the network's answer is an error page",
+      new SolanaError(SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, {
+        statusCode: 502,
+        message: "Bad gateway",
+        headers: new Headers(),
+      }),
+    ],
+    ["the connection is lost", new SendMaybeLanded()],
+    ["its result cannot be read", new ConfirmationUnknown("unread")],
+  ])("never says nothing was moved when %s", async (_, error) => {
+    sent.error = error;
+    await expect(world([hers(), his()]).move()).rejects.toBeInstanceOf(MoveUnsure);
   });
 
   it.each([
@@ -176,7 +208,7 @@ describe("moving to the other Split", () => {
     ["the other seat now costs more", [hers(priced(hers(), 1, "40000000")), his()]],
   ])("asks for nothing when %s meanwhile", async (_, onChain) => {
     const { signTransaction, move } = world(onChain);
-    await expect(move()).rejects.toThrow("changed");
+    await expect(move()).rejects.toThrow("Nothing was moved.");
     expect(signTransaction).not.toHaveBeenCalled();
   });
 });

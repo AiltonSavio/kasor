@@ -9,9 +9,10 @@ import { hexToRgb } from "@/lib/carousel";
 import { NETWORK } from "@/lib/config";
 import { useCardOffer } from "@/lib/data/cardLending";
 import { cardInfoRead } from "@/lib/data/cards";
+import { SHOWN_FOR } from "@/lib/data/client";
 import { usePackList } from "@/lib/data/packs";
-import { useFillingSplits, useSplit } from "@/lib/data/splits";
-import { joinSplitWithWallet, moveSplitWithWallet } from "@/lib/packSplit/client";
+import { splitRead, useFillingSplits, useSplit } from "@/lib/data/splits";
+import { joinSplitWithWallet, MoveUnsure, moveSplitWithWallet } from "@/lib/packSplit/client";
 import { type Waiting, waitingMatch } from "@/lib/packSplit/offer";
 import { viewerToken } from "@/lib/packSplit/seatToken";
 import type { SplitSummary } from "@/lib/packSplit/types";
@@ -76,6 +77,8 @@ export function SplitPage({ split: address, from }: { split: string; from?: stri
   const [error, setError] = useState<string>();
   const [copied, setCopied] = useState(false);
   const [moving, setMoving] = useState(false);
+  /** The Split a move that could not be confirmed was for. */
+  const [sentTo, setSentTo] = useState<string>();
   const router = useRouter();
   const { split, now, refresh } = useSplit(address, {
     ended: (held, at) => ENDED.includes(splitScreen(held, wallet?.address, at).stage),
@@ -90,6 +93,16 @@ export function SplitPage({ split: address, from }: { split: string; from?: stri
     split?.context && screen?.stage === "filling" && screen.mine !== undefined && screen.taken === 1;
   const open = useFillingSplits(alone ? machine : undefined);
   const match = split && alone ? waitingMatch(split, wallet?.address, open.filling, open.now) : undefined;
+
+  const there = useQuery({
+    ...splitRead(sentTo ?? ""),
+    enabled: sentTo !== undefined,
+    refetchInterval: SHOWN_FOR.split,
+  }).data;
+  const arrived = sentTo && there?.answers.some((a) => a.holder === wallet?.address) ? sentTo : undefined;
+  useEffect(() => {
+    if (arrived) router.replace(splitPath(arrived, token));
+  }, [arrived, router, token]);
 
   const decided = screen?.card;
   const { offer } = useCardOffer(
@@ -144,6 +157,7 @@ export function SplitPage({ split: address, from }: { split: string; from?: stri
       router.replace(splitPath(to.split.address, token));
     } catch (e) {
       setMoving(false);
+      if (e instanceof MoveUnsure) setSentTo(to.split.address);
       setError(e instanceof Error ? e.message : "The splits could not be brought together.");
       void refresh();
     }

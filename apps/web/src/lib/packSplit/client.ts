@@ -9,7 +9,14 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
 import type { QueryClient } from "@tanstack/react-query";
-import { fromBase64, mayHaveLanded, rpc, sendAndConfirm } from "@/lib/chain";
+import {
+  definitelyNotLanded,
+  fromBase64,
+  NotSent,
+  rpc,
+  sendAndConfirm,
+  TransactionExpired,
+} from "@/lib/chain";
 import type { AppWallet } from "@/lib/wallet/types";
 import { splitRead, tokenSplitRead } from "../data/splits";
 import { usdcRead } from "../data/wallet";
@@ -31,7 +38,17 @@ export type NewSplitInput = {
 export const ANSWERS_CHANGED =
   "This question's answers changed since you chose, as the pack's stock was read again. Nothing was paid: choose again.";
 
-const NOT_MOVED = "One of the two splits changed. Nothing was moved.";
+const NOT_MOVED = "The splits could not be brought together. Nothing was moved.";
+
+/** The move was sent and its result could not be read: the Player's seat may already be in the other Split. */
+export class MoveUnsure extends Error {
+  constructor(cause: unknown) {
+    super("We could not confirm the move yet. If it went through, this page takes you to the other split.", {
+      cause,
+    });
+    this.name = "MoveUnsure";
+  }
+}
 
 export type PreparedOpen = {
   transaction: string;
@@ -173,7 +190,8 @@ export async function moveSplitWithWallet(
     ...(mint ? [seatMemoInstruction({ split: split.address, answer, mint }, wallet.address)] : []),
   ]);
   return sendAndConfirm(signed, lastValidBlockHeight).catch((error: unknown) => {
-    throw mayHaveLanded(error) ? error : new Error(NOT_MOVED);
+    if (error instanceof NotSent || error instanceof TransactionExpired) throw error;
+    throw definitelyNotLanded(error) ? new Error(NOT_MOVED) : new MoveUnsure(error);
   });
 }
 

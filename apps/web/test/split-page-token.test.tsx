@@ -13,6 +13,9 @@ let root: ReturnType<typeof createRoot>;
 const join = vi.fn(async () => "sig");
 const move = vi.fn(async (..._: unknown[]) => "sig");
 const replace = vi.fn();
+class MoveUnsure extends Error {}
+/** The other Split as it is read after a move that could not be confirmed. */
+let target: ReturnType<typeof gradeSplit> | null = null;
 let filling: ReturnType<typeof gradeSplit>[] = [];
 
 vi.mock("../src/components/WalletContext", () => ({
@@ -25,10 +28,15 @@ vi.mock("../src/components/WalletContext", () => ({
 vi.mock("../src/components/SiteHeader", () => ({ SiteHeader: () => <header /> }));
 vi.mock("../src/lib/data/splits", () => ({
   useSplit: () => ({ split, now: NOW, refresh: vi.fn(async () => undefined) }),
+  splitRead: (address: string) => ({ queryKey: ["split", address], queryFn: async () => target }),
   useFillingSplits: (code?: string) => ({ filling: code ? filling : [], now: NOW }),
 }));
 vi.mock("../src/lib/data/packs", () => ({ usePackList: () => ({ packs }) }));
-vi.mock("../src/lib/packSplit/client", () => ({ joinSplitWithWallet: join, moveSplitWithWallet: move }));
+vi.mock("../src/lib/packSplit/client", () => ({
+  joinSplitWithWallet: join,
+  moveSplitWithWallet: move,
+  MoveUnsure,
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
 
 const { SplitPage } = await import("../src/components/SplitPage");
@@ -278,6 +286,24 @@ describe("a Player alone in the Split they opened", () => {
     expect(replace).not.toHaveBeenCalled();
     expect(document.body.textContent + node.textContent).toContain("Nothing was moved.");
     expect(button("Join them")?.disabled).toBe(false);
+  });
+
+  it("is taken there once their seat shows, when the move could not be confirmed", async () => {
+    vi.useFakeTimers();
+    try {
+      target = other;
+      move.mockRejectedValueOnce(new MoveUnsure("We could not confirm the move yet."));
+      await show();
+      await act(async () => button("Join them")?.click());
+      await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+      expect(replace).not.toHaveBeenCalled();
+      split = gradeSplit({ context: opened(CARLA), state: "Cancelled", answers: seats([undefined, CARLA]) });
+      target = { ...other, answers: seats([BONK, CARLA]) };
+      await act(async () => void (await vi.advanceTimersByTimeAsync(9_000)));
+      expect(replace).toHaveBeenCalledWith(`/splits/Other?token=${CARLA}`);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("is offered nothing once somebody joined, or while nobody waits", async () => {

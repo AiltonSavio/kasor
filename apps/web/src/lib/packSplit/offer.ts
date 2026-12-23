@@ -82,6 +82,9 @@ export function waitingFor(
     )[0];
 }
 
+/** How much sooner than the Player's own a Split may run out and still be worth moving to. */
+const SOONER_SECS = 300;
+
 /** For a Player still alone in the Split they opened: another that waits with their own Answer free. */
 export function waitingMatch(
   mine: SplitSummary,
@@ -93,5 +96,6 @@ export function waitingMatch(
   const seat = held[0];
   if (!mine.context || mine.state !== "Open" || now > mine.joinDeadline) return undefined;
   if (!seat || held.length !== 1 || me === undefined || seat.holder !== me) return undefined;
-  return waitingFor({ ...mine, ...seat }, open, { network: mine.context.network, me, now });
+  const lasting = open.filter((s) => s.joinDeadline >= mine.joinDeadline - SOONER_SECS);
+  return waitingFor({ ...mine, ...seat }, lasting, { network: mine.context.network, me, now });
 }
