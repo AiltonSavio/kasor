@@ -12,8 +12,9 @@ Needs the Solana toolchain (`cargo build-sbf`, platform tools v1.58), rustc 1.97
 .riptide/rerun.sh
 ```
 
-It builds `target/deploy/kasor.so` (`./scripts/build.sh --program-only`; `SKIP_BUILD=1` reuses it) and prints its
-sha256, runs the sweep and fails if any run errored or panicked, then rebuilds the risk surface and the assessment.
+It builds `target/deploy/kasor.so` (`./scripts/build.sh --program-only`; `SKIP_BUILD=1` reuses it), downloads
+Collector Crypt's `cc_buyback` (`scripts/fetch-cc-buyback.py`), prints both sha256s, runs the sweep and fails if any
+run errored or panicked, then rebuilds the risk surface and the assessment.
 `riptide assess` refuses to overwrite an `assessment.json` or `assessment.md` whose bytes differ from what it renders,
 so a clean exit means the committed report was reproduced. `brief.pdf` is outside that check and carries its render
 date, so every run rewrites it.

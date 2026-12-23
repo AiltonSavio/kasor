@@ -353,6 +353,13 @@ pub fn check_settle(
     Ok(SettleCheck { debt, by_player })
 }
 
+/// What `cc_buyback` takes after the memo program for a Card held in a token account: it refuses a pNFT or legacy NFT
+/// (`InvalidDestinationToken`) without them, and takes neither for a Core or compressed Card.
+pub struct TokenDelivery<'info> {
+    pub destination_token: AccountInfo<'info>,
+    pub metadata: AccountInfo<'info>,
+}
+
 pub struct SettleParts<'info> {
     pub caller: AccountInfo<'info>,
     pub receipt_payer: AccountInfo<'info>,
@@ -376,6 +383,7 @@ pub struct SettleParts<'info> {
     pub associated_token_program: AccountInfo<'info>,
     pub system_program: AccountInfo<'info>,
     pub card: AccountInfo<'info>,
+    pub delivery: Option<TokenDelivery<'info>>,
 }
 
 fn custody_balance(account: &AccountInfo) -> Result<u64> {
@@ -507,7 +515,7 @@ fn authorize_and_pay(p: &SettleParts<'_>, quote: &QuoteArgs, seeds: &[&[u8]]) ->
         is_signer: signer,
         is_writable: writable,
     };
-    let infos = [
+    let mut infos = vec![
         p.cc_policy.clone(),
         p.custody.clone(),
         p.card.clone(),
@@ -521,13 +529,16 @@ fn authorize_and_pay(p: &SettleParts<'_>, quote: &QuoteArgs, seeds: &[&[u8]]) ->
         p.system_program.clone(),
         p.token_program.clone(),
         p.memo_program.clone(),
-        p.cc_program.clone(),
     ];
+    if let Some(delivery) = &p.delivery {
+        infos.push(delivery.destination_token.clone());
+        infos.push(delivery.metadata.clone());
+    }
     let writable = [
         false, false, false, false, true, true, false, false, true, true, false, false, false,
     ];
     let signers = [false, true];
-    let accounts = infos[..13]
+    let accounts = infos
         .iter()
         .enumerate()
         .map(|(i, info)| {
@@ -543,6 +554,7 @@ fn authorize_and_pay(p: &SettleParts<'_>, quote: &QuoteArgs, seeds: &[&[u8]]) ->
         accounts,
         data,
     };
+    infos.push(p.cc_program.clone());
     invoke_signed(&ix, &infos, &[seeds])?;
     Ok(())
 }

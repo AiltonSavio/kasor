@@ -11,7 +11,7 @@ Two parts and no database. The Loans on chain are the state.
 pnpm install
 pnpm --filter @kasor/service attestor   # HTTP wrapper around attestDraw, 127.0.0.1:8787 by default
 pnpm --filter @kasor/service bot        # the Settle Bot
-pnpm --filter @kasor/service test       # unit tests; the LiteSVM test needs target/deploy/kasor.so
+pnpm --filter @kasor/service test       # unit tests; the LiteSVM tests need ./scripts/build.sh and ./scripts/fetch-cc-buyback.py
 pnpm --filter @kasor/service lint
 ```
 
@@ -116,7 +116,7 @@ On start and then every `DISCOVERY_INTERVAL_SECS` it reads the open (`Drawn`) Lo
 | `price-below-floor` | The Quote's price is under the Floor and the Loan's `recovery_at` has not come. Not sent; retried, and never later than `recovery_at`. |
 | `price-below-debt` | From `recovery_at` the Floor no longer applies, but the price does not cover principal plus fee. Not sent; retried. |
 | `loan-number-changed` | The Card now has a different Loan number than the one discovered (a new Deposit); the job is dropped and the new Loan is found at the next discovery. |
-| `settle-failed` | The transaction failed, with the program's error name when there is one. Retried. |
+| `settle-failed` | The transaction failed, with the program's error name when there is one. One alert, then retried with a growing wait, up to about `RETRY_MAX_SECS` (`GRACE_RETRY_SECS` after the window's end). `InvalidDestinationToken` and `InvalidCollection` are Collector Crypt refusing how the Card was delivered or its collection: no retry fixes them, a person must look. |
 | `loan-forfeited` | Someone's `forfeit` closed the Loan (from its `Forfeited` event: principal, receipt balance and what was swept). The job is finished, not an error. |
 | `loan-forfeit-sent` | The Bot's own `forfeit` confirmed; one alert `forfeit-sent`. |
 | `forfeit-failed` | A `forfeit` failed (a frozen Card leaves everything unchanged): error level, one alert, tried again at the earliest an hour later, never in a loop. |
@@ -175,7 +175,7 @@ Anyone may Settle after the Deadline, so a second Bot, or a person, can run besi
 
 ## Tests
 
-`test/` holds the unit tests (Collector Crypt client with saved real responses, the Attestor's refusals and transaction, the HTTP wrapper, configuration, the Bot) and `test/integration.test.ts`, which runs both parts against the real program, `cc_buyback` and Metaplex Core in LiteSVM. Build the program first (`./scripts/build.sh`): the integration test needs `target/deploy/kasor.so` and is skipped without it. `test/integration-pnft.test.ts` does the same for a programmable NFT on the real Token Metadata and Auth Rules binaries (`PNFT_CLUSTER=mainnet` for the mainnet pair and rule set): a Draw through the Attestor, the Bot's Settle at the Deadline, its forfeiture, and a refused rule-set revision.
+`test/` holds the unit tests (Collector Crypt client with saved real responses, the Attestor's refusals and transaction, the HTTP wrapper, configuration, the Bot) and `test/integration.test.ts`, which runs both parts against the real program, `cc_buyback` and Metaplex Core in LiteSVM. Build the program (`./scripts/build.sh`) and download Collector Crypt's (`./scripts/fetch-cc-buyback.py`) first: the integration test needs `target/deploy/kasor.so` and is skipped without it. `test/integration-pnft.test.ts` does the same for a programmable NFT on the real Token Metadata and Auth Rules binaries (`PNFT_CLUSTER=mainnet` for the mainnet pair and rule set): a Draw through the Attestor, the Bot's Settle at the Deadline, its forfeiture, and a refused rule-set revision.
 
 `scripts/` has the devnet runs: `devnet-deposit.ts` and `devnet-attest.ts` (see the headers).
 

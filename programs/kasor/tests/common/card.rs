@@ -162,6 +162,10 @@ pub trait CardUnderTest: Sized {
     fn card(&self) -> Pubkey;
     fn holds_card(&self, owner: &Pubkey) -> bool;
     fn destination(&self) -> Pubkey;
+    /// What `cc_buyback` takes for this standard after its 13 common accounts.
+    fn buyback_accounts_added(&self) -> Vec<Pubkey> {
+        vec![]
+    }
 
     fn deposit(&mut self) -> Result<Vec<String>, String>;
     fn draw_quote(&self, d: &CardDraw) -> kasor::quote::QuoteArgs {
@@ -520,6 +524,11 @@ impl CardUnderTest for PnftCard {
         pk(DESTINATION_OWNER)
     }
 
+    fn buyback_accounts_added(&self) -> Vec<Pubkey> {
+        let k = &self.0.k;
+        vec![ata(&self.destination(), &k.mint), k.metadata]
+    }
+
     fn deposit(&mut self) -> Result<Vec<String>, String> {
         self.0.deposit()
     }
@@ -603,6 +612,11 @@ impl CardUnderTest for LegacyCard {
 
     fn destination(&self) -> Pubkey {
         pk(MAINNET_DESTINATION)
+    }
+
+    fn buyback_accounts_added(&self) -> Vec<Pubkey> {
+        let k = &self.0.k;
+        vec![ata(&self.destination(), &k.mint), k.metadata]
     }
 
     fn deposit(&mut self) -> Result<Vec<String>, String> {

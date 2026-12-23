@@ -1,10 +1,9 @@
 # Legacy NFT fixtures (ticket 116)
 
-Read-only mainnet dumps; nothing here was sent to any cluster. The programs, policy, treasury, rent vault and the Card `Ev4HXPM5…` (mint, Metadata, MasterEdition) were dumped at mainnet slot 476272171 on 2026-12-01 for ticket 90's LiteSVM proof and copied here unchanged (that proof's manifest is `SPIKE-MANIFEST.json`). The collection NFT `CCryptWBYk…` (mint, Metadata, MasterEdition) was read with `getAccountInfo` on 2026-12-01; each of its files carries its slot. Files are the flat JSON shape (`pubkey`, `owner`, `lamports`, base64 `data`). What the tests patch is listed in `tests/common/legacy.rs`.
+Read-only mainnet dumps; nothing here was sent to any cluster. The programs, policy, treasury, rent vault and the Card `Ev4HXPM5…` (mint, Metadata, MasterEdition) were dumped at mainnet slot 476272171 on 2026-12-01 for ticket 90's LiteSVM proof and copied here unchanged (that proof's manifest is `SPIKE-MANIFEST.json`; it also names the `cc_buyback` program, which the tests now download with `scripts/fetch-cc-buyback.py`). The collection NFT `CCryptWBYk…` (mint, Metadata, MasterEdition) was read with `getAccountInfo` on 2026-12-01; each of its files carries its slot. Files are the flat JSON shape (`pubkey`, `owner`, `lamports`, base64 `data`). What the tests patch is listed in `tests/common/legacy.rs`.
 
 | File | sha256 |
 |---|---|
-| `cc_buyback.mainnet.so` | `09c66589d9ead5fd…` |
 | `mpl_token_metadata.mainnet.so` | `31f0a627dba051a9…` |
 | `collection_edition.mainnet.json` | `bd58525e5e55fa36…` |
 | `collection_metadata.mainnet.json` | `9b946f1419c0de7d…` |

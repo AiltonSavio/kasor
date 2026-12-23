@@ -12,6 +12,7 @@ case "${1:-}" in
   *) echo "usage: $0 [--no-rust-suite]" >&2; exit 2 ;;
 esac
 ./scripts/build.sh
+./scripts/fetch-cc-buyback.py
 diff -q target/idl/kasor.json packages/sdk/idl/kasor.json \
   || { echo "The SDK's IDL is stale: run ./scripts/generate-sdk.sh and commit the result." >&2; exit 1; }
 if [ "$rust_suite" = true ]; then cargo test -p kasor -p kasor_rooms; fi

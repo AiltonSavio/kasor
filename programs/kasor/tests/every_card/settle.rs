@@ -98,6 +98,28 @@ for_every_standard! {
         assert_eq!(e[136], 0, "not paid to the Claim account");
     }
 
+    /// Collector Crypt takes 13 accounts for a Core or compressed Card. A pNFT or legacy NFT adds the destination's
+    /// token account and the Card's Metadata at 13 and 14, and is refused (`InvalidDestinationToken`) without them.
+    fn cc_buyback_is_handed_the_accounts_its_standard_takes<C>() {
+        let mut c = C::drawn();
+        let sale = c.sale_by_player(FLOOR);
+        c.settle(&sale).unwrap();
+        let buybacks: Vec<_> = c
+            .world()
+            .h
+            .landed_calls
+            .iter()
+            .filter(|call| call.program == pk(CC_PROGRAM))
+            .collect();
+        assert_eq!(buybacks.len(), 1, "one call: {buybacks:?}");
+        let accounts = &buybacks[0].accounts;
+        let (common, added) = accounts.split_at(13);
+        assert_eq!(common[2], c.card());
+        assert_eq!(common[3], c.destination());
+        assert_eq!(common[12], pk(MEMO_PROGRAM));
+        assert_eq!(added, c.buyback_accounts_added(), "after the memo program");
+    }
+
     fn the_player_settles_at_exactly_the_debt_and_not_below_it<C>() {
         let mut c = C::drawn();
         let sale = c.sale_by_player(DEBT - 1);

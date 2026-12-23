@@ -59,7 +59,7 @@ export async function newSvm(upgradeAuthority: Address, quoteSigner?: Address): 
   const elf = new Uint8Array(readFileSync(here("../../../target/deploy/kasor.so")));
   svm.addProgram(KASOR_PROGRAM_ADDRESS, elf);
   await makeUpgradeable(svm, elf, upgradeAuthority);
-  svm.addProgramFromFile(CC_PROGRAM, `${fixtures}programs/cc_buyback.so`);
+  svm.addProgramFromFile(CC_PROGRAM, here("../../../target/fixtures/cc_buyback.so"));
   const policy = fixtureAccount("policy");
   if (quoteSigner) {
     const data = new Uint8Array(policy.data);

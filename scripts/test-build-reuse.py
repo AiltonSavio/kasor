@@ -66,6 +66,9 @@ class BuildCase(unittest.TestCase):
         (self.repo / "scripts").mkdir()
         for name in SCRIPTS:
             shutil.copy(ROOT / "scripts" / name, self.repo / "scripts" / name)
+        fetch = self.repo / "scripts/fetch-cc-buyback.py"
+        fetch.write_text('#!/usr/bin/env bash\necho "fetch-cc-buyback" >> "$STUB_LOG"\n')
+        fetch.chmod(0o755)
         for program in PROGRAMS:
             self.write(f"programs/{program}/Cargo.toml", f'[package]\nname = "{program}"\n')
             self.write(f"programs/{program}/src/lib.rs", f"// {program}\n")
@@ -210,14 +213,20 @@ class Suites(BuildCase):
     def test_the_full_run_has_the_rust_and_sdk_suites(self):
         self.run_script("test.sh")
         self.assertEqual(
-            self.calls()[-3:],
-            ["cargo test -p kasor -p kasor_rooms", "pnpm install --frozen-lockfile", "pnpm --filter @kasor/sdk test"],
+            self.calls()[-4:],
+            [
+                "fetch-cc-buyback",
+                "cargo test -p kasor -p kasor_rooms",
+                "pnpm install --frozen-lockfile",
+                "pnpm --filter @kasor/sdk test",
+            ],
         )
 
     def test_without_the_rust_suite_the_build_and_sdk_suite_still_run(self):
         self.run_script("test.sh", "--no-rust-suite", KASOR_REUSE_BUILD="1")
         self.assertEqual(len(self.sbf_builds()), len(PROGRAMS))
-        self.assertNotIn("cargo test -p kasor", self.calls())
+        self.assertNotIn("cargo test -p kasor -p kasor_rooms", self.calls())
+        self.assertIn("fetch-cc-buyback", self.calls())
         self.assertIn("pnpm --filter @kasor/sdk test", self.calls())
 
 

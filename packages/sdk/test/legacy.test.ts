@@ -108,7 +108,6 @@ async function legacyWorld() {
   const player = await generateKeyPairSigner();
   const treasury = await generateKeyPairSigner();
   const svm = await newSvm(admin.address);
-  svm.addProgramFromFile(CC_PROGRAM, `${legacyFixtures}cc_buyback.mainnet.so`);
   svm.addProgramFromFile(TOKEN_METADATA_PROGRAM_ADDRESS, `${legacyFixtures}mpl_token_metadata.mainnet.so`);
   const usdc = getAddressEncoder().encode(USDC_MINT);
   const signer = getAddressEncoder().encode(await getAddressFromPublicKey(quoteKeys.publicKey));

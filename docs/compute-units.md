@@ -48,3 +48,16 @@ Measured with devnet's Bubblegum V2, account compression, noop, Collector Crypt'
 ## Pack Split handover
 
 Measured with the real Token Metadata, Auth Rules and Foundation rule set in LiteSVM (`tests/pack_split_pnft.rs`, `tests/pack_split_legacy.rs`, `CU_REPORT=1`), the pNFT moving out of a real PackSplit PDA: `confirm_delivery_pnft` about 246,000 to 249,000, `release_late_pnft` about 214,000, `confirm_delivery_legacy` about 115,000 to 117,000, `release_late_legacy` about 93,000, and the Core `confirm_delivery` about 52,000 to 55,000. A compressed Card, with the real Bubblegum V2, account compression and noop and Collector Crypt's devnet tree (`tests/pack_split_compressed.rs`): `confirm_delivery_compressed` about 186,000 to 193,000 (the Bubblegum transfer is most of it) and `release_late_compressed` about 165,000. The SDK's builders ask for 400,000 (pNFT), 300,000 (Legacy NFT and compressed) and 200,000 (Core) (`SPLIT_HANDOVER_COMPUTE_UNIT_LIMIT`).
+
+## Settles on the `cc_buyback` build of 2026-12-19
+
+For a pNFT or legacy NFT, `cc_buyback` takes the destination's token account and the Card's Metadata after its 13 common accounts. Compute units over every Settle of `tests/every_card.rs` (`CU_REPORT=1`) on that build (sha256 `351b423e…`), 50 a standard with random Player keys, against the limit the SDK asks for:
+
+| Instruction | Lowest | Highest | Limit |
+|---|---|---|---|
+| `settle` | 127,723 | 168,197 | 400,000 |
+| `settle_pnft` | 284,044 | 354,838 | 600,000 |
+| `settle_legacy` | 182,353 | 233,069 | 450,000 |
+| `settle_compressed` | 228,588 | 271,783 | 400,000 |
+
+The Settle figures in the sections above were measured on the earlier build. The two accounts were already in both transactions, so their sizes did not change.

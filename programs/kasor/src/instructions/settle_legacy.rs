@@ -1,4 +1,4 @@
-use crate::engine::{self, SettleParts};
+use crate::engine::{self, SettleParts, TokenDelivery};
 use crate::errors::{check, check_keys_eq, KasorError};
 use crate::legacy_asset::{
     require_legacy_destination, require_legacy_held_by, require_legacy_metadata_address,
@@ -179,6 +179,10 @@ pub fn settle_legacy_handler(
         associated_token_program: a.associated_token_program.to_account_info(),
         system_program: a.system_program.to_account_info(),
         card: a.card.to_account_info(),
+        delivery: Some(TokenDelivery {
+            destination_token: a.destination_token.to_account_info(),
+            metadata: a.metadata.to_account_info(),
+        }),
     };
     let before = engine::prepare_receipt(&parts)?;
 

@@ -36,10 +36,6 @@ pub fn legacy_account(file: &str) -> (Pubkey, Account) {
 
 pub fn use_mainnet_cc(h: &mut Harness) -> Pubkey {
     h.svm.add_program(
-        pk(CC_PROGRAM),
-        &std::fs::read(legacy_dir().join("cc_buyback.mainnet.so")).unwrap(),
-    );
-    h.svm.add_program(
         tm(),
         &std::fs::read(legacy_dir().join("mpl_token_metadata.mainnet.so")).unwrap(),
     );
