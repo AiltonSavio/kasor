@@ -14,7 +14,7 @@ import type { Reveal } from "@/lib/flow";
 import { formatShortfall } from "@/lib/money";
 import { joinSplitWithWallet, type NewSplitInput, openSplitWithWallet } from "@/lib/packSplit/client";
 import { splitOffer, waitingFor } from "@/lib/packSplit/offer";
-import { EarlierSeat, SeatUnsure } from "@/lib/packSplit/paidSeat";
+import { arriveAt, EarlierSeat, SeatUnsure } from "@/lib/packSplit/paidSeat";
 import { type PaySource, payOptions } from "@/lib/packSplit/pay";
 import { seatToken } from "@/lib/packSplit/seatToken";
 import type { QuestionPrices, SplitQuestionId, SplitSummary } from "@/lib/packSplit/types";
@@ -160,7 +160,7 @@ export function SplitPanel({
         });
       if (split) router.push(splitPath(split, context?.mint));
     } catch (e) {
-      if (e instanceof EarlierSeat) return router.push(splitPath(e.split, context?.mint));
+      if (e instanceof EarlierSeat) return router.push(splitPath(arriveAt(e), context?.mint));
       setError(e instanceof Error ? e.message : "The split could not be joined.");
       setSubmitted(undefined);
     }
@@ -370,7 +370,7 @@ function PayWithToken({
               return true;
             } catch (e) {
               if (e instanceof EarlierSeat) {
-                onOpened(e.split);
+                onOpened(arriveAt(e));
                 return true;
               }
               setFailed(

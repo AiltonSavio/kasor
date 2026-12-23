@@ -7,6 +7,7 @@ import {
   TransactionExpired,
   transactionSignature,
 } from "../chain";
+import { ON_CHAIN_FAILURE } from "../rpcRetry";
 
 /** A seat was paid for and its result could not be read. The next press asks Solana about it before anything is signed. */
 export class SeatUnsure extends Error {
@@ -19,10 +20,12 @@ export class SeatUnsure extends Error {
   }
 }
 
+export const EARLIER_SEAT = "Your earlier payment for a seat went through. Nothing new was paid.";
+
 /** The seat paid for before did go through: the Player is taken to it, and nothing new is paid. */
 export class EarlierSeat extends Error {
   constructor(readonly split: string) {
-    super("Your earlier payment went through. Nothing new was paid.");
+    super(EARLIER_SEAT);
     this.name = "EarlierSeat";
   }
 }
@@ -31,7 +34,7 @@ type Paid = { split: string; signature: string; lastValidBlockHeight: string; at
 /** A payment is settled in minutes. One older than a day says nothing about the press being made. */
 const KEPT_MS = 86_400_000;
 const KEY = (wallet: string) => `kasor:split-seat-unsure:${wallet}`;
-/** Beside the browser's storage, which a browser may refuse. */
+/** Only what the browser's storage refused: another tab can settle the rest. */
 const held = new Map<string, Paid>();
 
 function remembered(wallet: string): Paid | undefined {
@@ -44,10 +47,12 @@ function remembered(wallet: string): Paid | undefined {
 }
 
 function remember(wallet: string, paid: Paid) {
-  held.set(wallet, paid);
+  held.delete(wallet);
   try {
     localStorage.setItem(KEY(wallet), JSON.stringify(paid));
-  } catch {}
+  } catch {
+    held.set(wallet, paid);
+  }
 }
 
 /** `split`: only when that is the Split the payment was for, as when the Player sees their seat in it. */
@@ -57,6 +62,11 @@ export function forgetSeat(wallet: string, split?: string) {
   try {
     localStorage.removeItem(KEY(wallet));
   } catch {}
+}
+
+/** Only this payment: a newer one may have been remembered since. */
+function forgetPayment(wallet: string, signature: string) {
+  if (remembered(wallet)?.signature === signature) forgetSeat(wallet);
 }
 
 const outcomeOf = ({ signature, lastValidBlockHeight }: Paid): Promise<AttemptOutcome> =>
@@ -73,8 +83,39 @@ export async function settleSeat(wallet: string): Promise<void> {
     throw new SeatUnsure(error);
   });
   if (was.outcome === "unknown") throw new SeatUnsure();
-  forgetSeat(wallet);
+  forgetPayment(wallet, paid.signature);
   if (was.outcome === "landed") throw new EarlierSeat(paid.split);
+}
+
+/** `settleSeat` as a Borrow follow-up's check, so a Loan is not drawn for a seat the Player already holds. */
+export async function seatSettled<C>({ choice, player }: { choice: C; player: string }) {
+  try {
+    await settleSeat(player);
+    return { ok: true as const, choice };
+  } catch (error) {
+    if (error instanceof EarlierSeat)
+      return {
+        ok: false as const,
+        message: `${error.message} Nothing was borrowed. Your seat is in Your Cards.`,
+      };
+    if (error instanceof SeatUnsure) return { ok: false as const, message: error.message };
+    throw error;
+  }
+}
+
+/** The Split a Player is being taken to because an earlier payment landed: its page says so once. */
+let arriving: string | undefined;
+
+export function arriveAt({ split }: EarlierSeat): string {
+  arriving = split;
+  return split;
+}
+
+/** Whether the Player was just taken to this Split by `arriveAt`. */
+export function arrivedAt(split: string): boolean {
+  if (arriving !== split) return false;
+  arriving = undefined;
+  return true;
 }
 
 /** Sends a signed seat. It is remembered from before it is sent until its result is certain. */
@@ -87,10 +128,7 @@ export async function sendSeat(
   const signature = transactionSignature(signed);
   const paid = { split, signature, lastValidBlockHeight: String(lastValidBlockHeight), at: Date.now() };
   remember(wallet, paid);
-  // An older press may end after a newer one was remembered.
-  const settled = () => {
-    if (remembered(wallet)?.signature === signature) forgetSeat(wallet);
-  };
+  const settled = () => forgetPayment(wallet, signature);
   try {
     await sendAndConfirm(signed, lastValidBlockHeight);
   } catch (error) {
@@ -99,7 +137,7 @@ export async function sendSeat(
       const was = await outcomeOf(paid).catch(() => undefined);
       if (was?.outcome !== "landed" && was?.outcome !== "not-landed") throw new SeatUnsure(error);
       settled();
-      if (was.outcome === "not-landed") throw error;
+      if (was.outcome === "not-landed") throw was.why === "refused" ? new Error(ON_CHAIN_FAILURE) : error;
       return signature;
     }
     if (!(error instanceof NotSent) && !definitelyNotLanded(error)) throw new SeatUnsure(error);

@@ -2,7 +2,7 @@ import { type AttemptChain, resolveAttempt, rpcAttemptChain } from "@kasor/sdk";
 import { definitelyNotLanded, fromBase64, NotSent, rpc, transactionSignature } from "../chain";
 import { describeError } from "../errorWords";
 import { prepareOpenSplit } from "../packSplit/client";
-import { forgetSeat, sendSeat, settleSeat } from "../packSplit/paidSeat";
+import { arriveAt, EarlierSeat, forgetSeat, seatSettled, sendSeat, settleSeat } from "../packSplit/paidSeat";
 import { formatPrice } from "../packSplit/view";
 import type { FailedWords, WaitProgress } from "../wait";
 import type { AppWallet } from "../wallet/types";
@@ -66,6 +66,7 @@ export async function openBorrowedSeat(input: {
     await settleSeat(wallet.address);
     prepared = await prepare(wallet, seat);
   } catch (e) {
+    if (e instanceof EarlierSeat) return { ok: true, placed: { split: arriveAt(e) } };
     return failed(e);
   }
   if (prepared.price > open.maxPrice) {
@@ -101,6 +102,7 @@ export async function openBorrowedSeat(input: {
 /** A new split opened with the borrowed money once the Draw has landed. */
 export function newSplit(deps?: Partial<NewSplitExternals>): FollowUp<"newSplit"> {
   return {
+    check: seatSettled,
     after: ({ choice, wallet, progress, carry }) =>
       openBorrowedSeat({
         wallet,

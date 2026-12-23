@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EarlierSeat } from "../src/lib/packSplit/paidSeat";
+import { ToastProvider } from "../src/components/Toasts";
+import { arriveAt, arrivedAt, EarlierSeat } from "../src/lib/packSplit/paidSeat";
 import { gradeSplit, NOW } from "./fixtures/pack-split";
 import { createRoot } from "./helpers/dataRoot";
 
@@ -305,6 +306,24 @@ describe("a Player alone in the Split they opened", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("is told once why, on the page of the seat an earlier press paid for", async () => {
+    arriveAt(new EarlierSeat(split.address));
+    const words = "Your earlier payment for a seat went through.";
+    const page = () =>
+      act(async () =>
+        root.render(
+          <ToastProvider>
+            <SplitPage split={split.address} />
+          </ToastProvider>,
+        ),
+      );
+    await page();
+    expect(document.body.textContent).toContain(words);
+    await act(async () => root.render(null));
+    await page();
+    expect(arrivedAt(split.address)).toBe(false);
   });
 
   it("is taken to the seat an earlier press paid for", async () => {

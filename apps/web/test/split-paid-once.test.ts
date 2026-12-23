@@ -7,10 +7,11 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfirmationUnknown, NotSent, TransactionExpired } from "@/lib/chain";
 import { newDataClient } from "@/lib/data/client";
-import { openBorrowedSeat } from "@/lib/followUps/newSplit";
+import { newSplit, openBorrowedSeat } from "@/lib/followUps/newSplit";
+import { seat } from "@/lib/followUps/seat";
 import { joinSplitWithWallet, moveSplitWithWallet, openSplitWithWallet } from "@/lib/packSplit/client";
 import { EarlierSeat, forgetSeat, SeatUnsure, settleSeat } from "@/lib/packSplit/paidSeat";
-import { SendMaybeLanded } from "@/lib/rpcRetry";
+import { ON_CHAIN_FAILURE, SendMaybeLanded } from "@/lib/rpcRetry";
 import { gradeSplit, BEN as SPLIT } from "./fixtures/pack-split";
 
 const net = vi.hoisted(() => ({
@@ -210,6 +211,27 @@ describe("a Split opened with borrowed money", () => {
     expect(signTransaction).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["a new Split", () => newSplit().check],
+    ["a seat in an open one", () => seat.check],
+  ])("is refused for %s before the Loan, when an earlier seat went through", async (_, checkOf) => {
+    const choice = { kind: "any" };
+    const check = () => checkOf()?.({ choice, player: ANA } as never);
+    await expect(check()).resolves.toEqual({ ok: true, choice });
+    net.error = badGateway();
+    await expect(open()).rejects.toBeInstanceOf(SeatUnsure);
+    await expect(check()).resolves.toMatchObject({
+      ok: false,
+      message: expect.stringContaining("could not confirm"),
+    });
+    net.status = { status: "landed" };
+    await expect(check()).resolves.toMatchObject({
+      ok: false,
+      message: expect.stringContaining("Nothing was borrowed"),
+    });
+    await expect(check()).resolves.toEqual({ ok: true, choice });
+  });
+
   it("is not opened while a seat paid for before is not settled", async () => {
     net.error = badGateway();
     await expect(open()).rejects.toBeInstanceOf(SeatUnsure);
@@ -218,6 +240,19 @@ describe("a Split opened with borrowed money", () => {
     await expect(borrowed()).resolves.toMatchObject({ ok: false });
     expect(signTransaction).not.toHaveBeenCalled();
   });
+});
+
+it("does not bring back in this tab what another tab has settled", async () => {
+  net.error = badGateway();
+  await expect(open()).rejects.toBeInstanceOf(SeatUnsure);
+  localStorage.clear();
+  await expect(settleSeat(ANA)).resolves.toBeUndefined();
+});
+
+it("does not call a payment the chain refused expired, when the phone slept meanwhile", async () => {
+  net.error = new TransactionExpired();
+  net.status = { status: "refused", err: "SeatTaken" };
+  await expect(open()).rejects.toThrow(ON_CHAIN_FAILURE);
 });
 
 it("forgets a payment a day later", async () => {

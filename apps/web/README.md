@@ -74,9 +74,9 @@ other's (`waitingMatch`): one approval cancels their Split, which returns its wh
 
 A seat whose payment could not be confirmed is remembered in the browser for a day (`packSplit/paidSeat.ts`), whether
 it opened, joined or moved. The next press asks Solana about it before anything is signed: landed, the Player is taken to that seat;
-not known yet, nothing is signed. Send a seat paid in USDC, also borrowed USDC, with
-`sendSeat`, and call `settleSeat` before one is signed. A seat paid with another token in one transaction
-(`TokenPaySheet.tsx`, mainnet only) is not covered yet.
+not known yet, nothing is signed. Send a seat paid from the wallet with
+`sendSeat`, and call `settleSeat` before one is signed. "Borrow & take" asks before the Loan is drawn (`seatSettled`).
+A seat paid with another token in one transaction (`TokenPaySheet.tsx`, mainnet only) is not covered yet.
 
 A split asks "How rare is it?" on every pack, and each pack type its own questions: Pokémon single or dual type,
 region and type family; One Piece Straw Hat or not; Riftbound the champion's role; sports the era (ADR 0013, the table

@@ -14,7 +14,7 @@ import { usePackList } from "@/lib/data/packs";
 import { splitRead, useFillingSplits, useSplit } from "@/lib/data/splits";
 import { joinSplitWithWallet, MoveUnsure, moveSplitWithWallet } from "@/lib/packSplit/client";
 import { type Waiting, waitingMatch } from "@/lib/packSplit/offer";
-import { EarlierSeat, forgetSeat } from "@/lib/packSplit/paidSeat";
+import { arriveAt, arrivedAt, EARLIER_SEAT, EarlierSeat, forgetSeat } from "@/lib/packSplit/paidSeat";
 import { viewerToken } from "@/lib/packSplit/seatToken";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import {
@@ -44,7 +44,7 @@ import { SiteHeader } from "./SiteHeader";
 import { SplitIcon } from "./SplitIcon";
 import { SplitRip } from "./SplitRip";
 import { SeatCount, SplitTicket } from "./SplitTicket";
-import { ToastOf } from "./Toasts";
+import { ToastOf, useToastOf } from "./Toasts";
 import { useTokenPay } from "./TokenPaySheet";
 import { useTokenSeal } from "./useTokenSeal";
 import { VaultStage } from "./VaultStage";
@@ -105,6 +105,12 @@ export function SplitPage({ split: address, from }: { split: string; from?: stri
     if (arrived) router.replace(splitPath(arrived, token));
   }, [arrived, router, token]);
 
+  const [broughtTo, setBroughtTo] = useState<string>();
+  useEffect(() => {
+    if (arrivedAt(address)) setBroughtTo(address);
+  }, [address]);
+  useToastOf(broughtTo === address && EARLIER_SEAT, "warning");
+
   const seated = screen?.mine !== undefined ? wallet?.address : undefined;
   useEffect(() => {
     if (seated) forgetSeat(seated, address);
@@ -150,7 +156,7 @@ export function SplitPage({ split: address, from }: { split: string; from?: stri
       await refresh();
     } catch (e) {
       setPending(undefined);
-      if (e instanceof EarlierSeat && e.split !== address) return router.push(splitPath(e.split));
+      if (e instanceof EarlierSeat && e.split !== address) return router.push(splitPath(arriveAt(e)));
       if (e instanceof EarlierSeat) void refresh();
       setError(e instanceof Error ? e.message : "The seat could not be taken.");
     }
@@ -165,7 +171,7 @@ export function SplitPage({ split: address, from }: { split: string; from?: stri
       router.replace(splitPath(to.split.address, token));
     } catch (e) {
       setMoving(false);
-      if (e instanceof EarlierSeat) return router.replace(splitPath(e.split, token));
+      if (e instanceof EarlierSeat) return router.replace(splitPath(arriveAt(e), token));
       if (e instanceof MoveUnsure) setSentTo(to.split.address);
       setError(e instanceof Error ? e.message : "The splits could not be brought together.");
       void refresh();
