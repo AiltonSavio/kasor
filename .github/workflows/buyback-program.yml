@@ -1,0 +1,19 @@
+# Fails when Collector Crypt upgrades the program that buys Cards back, on mainnet or devnet. Nothing waits for it: no
+# pull request and no deploy. GitHub emails a failed daily run to whoever last changed the schedule below.
+name: Collector Crypt buyback program
+on:
+  schedule:
+    - cron: "23 11 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Same build as the tested one
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: ./scripts/fetch-cc-buyback.py --check
