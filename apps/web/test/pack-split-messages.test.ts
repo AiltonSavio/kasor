@@ -218,6 +218,7 @@ async function runner(shared: Address[] = []) {
     lookupTable,
     collection: COLLECTOR_CRYPT_CORE_COLLECTION,
     records: { byQuestion: () => undefined },
+    isToken: async () => true,
     now: () => 1796099940000,
   });
   const [view] = await chain.splits();

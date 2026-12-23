@@ -1,13 +1,17 @@
 "use client";
 
 import { address } from "@solana/kit";
+import { useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
+import { useState } from "react";
 import { SplitPackFrame, SplitPackView } from "@/components/SplitPackScreen";
 import { SplitResult, SplitRunning } from "@/components/SplitPage";
 import type { SplitPayFixture } from "@/components/SplitPanel";
 import { TokenPaySheet } from "@/components/TokenPaySheet";
 import { useWallet, WalletContext } from "@/components/WalletContext";
 import { SPEC_LIMITS } from "@/lib/borrow";
+import { mintIdentityRead } from "@/lib/data/tokenPacks";
+import { viewerToken } from "@/lib/packSplit/seatToken";
 import type { QuestionPrices } from "@/lib/packSplit/types";
 import { splitScreen } from "@/lib/packSplit/view";
 import { categoryOf, type Pack, packName } from "@/lib/packs";
@@ -32,6 +36,8 @@ const SPLIT_FIXTURES = [
   "split-token-mainnet-only",
   "split-token-take",
   "split-filling",
+  "split-tokens-choose",
+  "split-tokens-filling",
   "split-won",
 ] as const;
 type SplitFixtureName = (typeof SPLIT_FIXTURES)[number];
@@ -99,6 +105,74 @@ const QUESTIONS: QuestionPrices[] = [
 ];
 
 const ignore = () => undefined;
+
+const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+const WIF = "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm";
+const onPage = (mint: string) =>
+  ({ network: "devnet", mint, page: "", revision: 0, source: "page" }) as const;
+
+/** A Split Ben opened on BONK's page, met by a Player on WIF's: `joined` once that Player holds the other Answer. */
+const twoTokens = (joined: boolean) =>
+  gradeSplit({
+    context: onPage(BONK),
+    question: "rarity",
+    title: "How rare is it?",
+    answers: QUESTIONS[0].answers.slice(0, 4).map(({ label, price }, i) => ({
+      label,
+      price,
+      refunded: false,
+      ...(i === 0 ? { holder: BEN } : {}),
+      ...(i === 3 && joined ? { holder: ME, token: WIF } : {}),
+    })),
+  });
+
+/** Gives the screen the two tokens' names and logos, which a server without CoinGecko cannot. */
+function TwoTokens({ joined }: { joined: boolean }) {
+  const cache = useQueryClient();
+  useState(() => {
+    for (const [mint, symbol, logo] of [
+      [BONK, "Bonk", "leader-bonk"],
+      [WIF, "WIF", "wif"],
+    ])
+      cache.setQueryData(mintIdentityRead(mint).queryKey, {
+        network: "mainnet",
+        mint,
+        symbol,
+        name: symbol,
+        image: `/dev/token-logos/${logo}.png`,
+        decimals: 6,
+      });
+  });
+  const split = twoTokens(joined);
+  if (!joined)
+    return (
+      <SplitPackFrame code={PACK.code}>
+        <SplitPackView
+          context={onPage(WIF)}
+          pack={PACK}
+          questions={QUESTIONS}
+          filling={[split]}
+          now={NOW}
+          payFixture={{ ...PAY_WALLET, balance: 100_000_000n }}
+        />
+      </SplitPackFrame>
+    );
+  return (
+    <SplitRunning
+      back="/"
+      token={viewerToken(split, ME)}
+      screen={splitScreen(split, ME, NOW)}
+      pack={PACK}
+      error={undefined}
+      copied={false}
+      taking={undefined}
+      hasWallet
+      onTake={ignore}
+      onInvite={ignore}
+      onConnect={ignore}
+    />
+  );
+}
 
 /** A wallet short of the seat's price, and two Cards that can borrow it. */
 const PAY: SplitPayFixture = {
@@ -231,6 +305,8 @@ function SplitFixtureView({ name, viewer }: { name: SplitFixtureName; viewer?: s
       </SplitPackFrame>
     );
   }
+  if (name === "split-tokens-choose" || name === "split-tokens-filling")
+    return <TwoTokens joined={name === "split-tokens-filling"} />;
   if (name === "split-choose") {
     return (
       <SplitPackFrame code={PACK.code}>

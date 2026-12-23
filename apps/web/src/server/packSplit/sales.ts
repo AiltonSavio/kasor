@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { seatToken } from "@/lib/packSplit/seatToken";
 import { within } from "@/lib/within";
 import { openGameSale } from "../checkout/gameSale";
 import type { CheckoutPurchase } from "../checkout/session";
@@ -32,7 +33,7 @@ const NAME_WAIT_MS = 1_500;
 
 /**
  * A Pack Split's Card is sold through the same checkout as a room's (ADR 0031): opened once the Card is with the holder
- * of the true Answer, for the token of the page the Split was opened from. It works from the stored outcomes, so a
+ * of the true Answer, for the token that Player plays for. It works from the stored outcomes, so a
  * Split that finished before this server started gets its checkout too.
  */
 export function splitSales(deps: SplitSalesDeps) {
@@ -77,7 +78,7 @@ export function splitSales(deps: SplitSalesDeps) {
           {
             id,
             wallet: winner,
-            mint: context?.mint,
+            mint: seatToken({ context, answers }, outcome.answer),
             holds: holder === winner,
             packs: machine ? [machine] : [],
             pull: `split:${split}:${card}`,

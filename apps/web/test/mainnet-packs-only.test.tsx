@@ -47,7 +47,7 @@ const searchParams = Promise.resolve({ token: "So1111111111111111111111111111111
 it.each([
   ["trade", Trade],
   ["predictions", () => Predictions({ params })],
-  ["split", () => Split({ params })],
+  ["split", () => Split({ params, searchParams })],
   ["split a Pack", () => SplitPack({ params, searchParams })],
   ["checkout", Checkout],
   ["developers", Developers],

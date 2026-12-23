@@ -1,6 +1,7 @@
 import type { Attempt, AttemptOutcome, SplitCard } from "@kasor/sdk";
 import { getCompiledTransactionMessageDecoder, getTransactionDecoder } from "@solana/kit";
 import { CcError, type CustodyQuote, parseCustodyQuote } from "@/lib/cc";
+import { seatToken } from "@/lib/packSplit/seatToken";
 import type { SplitContext } from "@/lib/tokenPack/community";
 import { within } from "@/lib/within";
 import { checkDelivery } from "../purchases/delivery";
@@ -26,7 +27,15 @@ export type SplitView = {
   buybackBps: number;
   ccFeePayer: string;
   pot: bigint;
-  answers: { price: bigint; holder?: string; refunded: boolean }[];
+  answers: {
+    price: bigint;
+    holder?: string;
+    refunded: boolean;
+    /** The token its Player signed for when they joined; none for one who named none, who plays for `context`'s. */
+    token?: string;
+    /** The Player's join has not been read yet, so nobody can say which token they play for. */
+    tokenUnread?: boolean;
+  }[];
   memo: string | undefined;
   /** A Done split's Card and the Answer it made true, as the handover wrote them on chain. */
   decided?: { card: string; answer: number };
@@ -258,6 +267,8 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
   /** `stated`: the Card's insured value in dollars as the pull's answer gave it. */
   async function handOver(split: SplitView, decided: Confirmation, stated: number | undefined) {
     const confirmation = { ...decided, ...(await verifiedValue(split, decided, stated)) };
+    if (split.context && !seatToken(split, decided.answer))
+      alert(split, "split-seat-token-unread", { answer: decided.answer });
     const handover = await chain.confirm(split, confirmation, (attempt) =>
       handovers.put({ ...attempt, view: split, confirmation }),
     );

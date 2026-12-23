@@ -1,3 +1,4 @@
+import type { SplitContext } from "../tokenPack/community";
 import type { QuestionPrices, SplitSummary } from "./types";
 
 export const JOIN_MARGIN_SECS = 60;
@@ -7,6 +8,10 @@ export type OfferedAnswer = { label: string; price: string; odds: number; taken:
 export type SplitOffer =
   | { kind: "open"; answers: OfferedAnswer[] }
   | { kind: "join"; split: SplitSummary; fillsIn: number; answers: OfferedAnswer[] };
+
+/** The Splits a Player on a token's page may join: those opened from any token's page on this network. */
+export const publicSplits = (splits: readonly SplitSummary[], { network }: Pick<SplitContext, "network">) =>
+  splits.filter((s) => s.context?.network === network);
 
 export function splitOffer(input: {
   walletOnly?: bigint | undefined;

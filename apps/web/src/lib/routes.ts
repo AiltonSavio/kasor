@@ -87,7 +87,9 @@ export function resultPath(id: string, seat?: number, mode?: Mode) {
   return `/games/results/${encodeURIComponent(id)}${query.size ? `?${query}` : ""}`;
 }
 export const splitPackPath = (code: string) => `/packs/${encodeURIComponent(code)}/split`;
-export const splitPath = (split: string) => `/splits/${encodeURIComponent(split)}`;
+/** `token`: the token of the page the viewer comes from, which they play for if they take a Seat there. */
+export const splitPath = (split: string, token?: string) =>
+  `/splits/${encodeURIComponent(split)}${token ? `?token=${encodeURIComponent(token)}` : ""}`;
 
 export type Route =
   | { name: "home" }

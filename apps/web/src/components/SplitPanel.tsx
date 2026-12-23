@@ -15,6 +15,7 @@ import { formatShortfall } from "@/lib/money";
 import { joinSplitWithWallet, type NewSplitInput, openSplitWithWallet } from "@/lib/packSplit/client";
 import { splitOffer } from "@/lib/packSplit/offer";
 import { type PaySource, payOptions } from "@/lib/packSplit/pay";
+import { seatToken } from "@/lib/packSplit/seatToken";
 import type { QuestionPrices, SplitQuestionId, SplitSummary } from "@/lib/packSplit/types";
 import { answerParts, FILL_MINUTES, formatPrice } from "@/lib/packSplit/view";
 import type { Pack } from "@/lib/packs";
@@ -144,7 +145,7 @@ export function SplitPanel({
           answer: picked,
           label: question.answers[picked]?.label,
         });
-      if (split) router.push(splitPath(split));
+      if (split) router.push(splitPath(split, context?.mint));
     } catch (e) {
       setError(e instanceof Error ? e.message : "The split could not be joined.");
       setSubmitted(undefined);
@@ -208,6 +209,7 @@ export function SplitPanel({
               price={formatPrice(BigInt(a.price))}
               note={a.taken ? "Taken" : `${a.odds}% chance`}
               mark={a.taken || i === picked ? "ticked" : "empty"}
+              token={offer.kind === "join" ? seatToken(offer.split, i) : undefined}
             />
           </button>
         ))}

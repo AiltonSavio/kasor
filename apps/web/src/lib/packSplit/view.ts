@@ -1,3 +1,4 @@
+import { seatToken } from "./seatToken";
 import type { QuestionPrices, SplitSummary } from "./types";
 
 export type SplitStage =
@@ -12,7 +13,8 @@ export type SplitStage =
   | "reimbursing"
   | "reimbursed";
 
-export type Seat = { label: string; price: string; holder?: string };
+/** `token`: the token a taken Seat plays for, once it is known. */
+export type Seat = { label: string; price: string; holder?: string; token?: string };
 
 export type SplitScreen = {
   stage: SplitStage;
@@ -41,9 +43,11 @@ export const shortAddress = (address: string) => `${address.slice(0, 5)}...${add
 export function splitScreen(split: SplitSummary, me: string | undefined, now: number): SplitScreen {
   const mineAt = split.answers.findIndex((a) => a.holder !== undefined && a.holder === me);
   const mine = mineAt >= 0 ? mineAt : undefined;
-  const seats = split.answers.map((a) => {
+  const seats = split.answers.map((a, i) => {
     const seat: Seat = { label: a.label, price: a.price };
     if (a.holder !== undefined) seat.holder = a.holder === me ? "You" : shortAddress(a.holder);
+    const token = seatToken(split, i);
+    if (token) seat.token = token;
     return seat;
   });
   const base = {

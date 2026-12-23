@@ -1,3 +1,4 @@
+import { isAddress } from "@solana/kit";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { SplitPage } from "@/components/SplitPage";
@@ -9,7 +10,10 @@ import { HOME } from "@/lib/routes";
 import { readSplitForInvite } from "@/server/packSplit/inviteRead";
 import { siteUrl } from "@/server/siteUrl";
 
-type Props = { params: Promise<{ address: string }> };
+type Props = {
+  params: Promise<{ address: string }>;
+  searchParams: Promise<{ token?: string | string[] }>;
+};
 
 /** The shared link's preview: a large image card in chats and posts (the invite is the link itself, no Blink). */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -26,8 +30,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function Page({ params }: Props) {
+export default async function Page({ params, searchParams }: Props) {
   if (networkHides(NETWORK, "split")) redirect(HOME);
   const { address } = await params;
-  return <SplitPage split={decodeURIComponent(address)} />;
+  const { token } = await searchParams;
+  const from = typeof token === "string" && isAddress(token) ? token : undefined;
+  return <SplitPage split={decodeURIComponent(address)} from={from} />;
 }

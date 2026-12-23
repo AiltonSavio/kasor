@@ -1,3 +1,4 @@
+import { seatToken } from "@/lib/packSplit/seatToken";
 import type { SplitScore } from "@/lib/packSplit/types";
 import { type Decided, orderOf, type SplitView } from "./runner";
 
@@ -10,11 +11,13 @@ export function splitScore(view: SplitView, decided: Decided | undefined): Split
   if (!decided?.card.address || !view.memo || !handedOver) return { unscored: "not-delivered" };
   const seat = view.answers[decided.answer];
   if (!seat?.holder || seat.refunded) return { unscored: "winner-unverified" };
+  const mint = seatToken(view, decided.answer);
+  if (!mint) return { unscored: "seat-token-unread" };
   const { value, deliverySignature, handover } = decided;
   if (!value || !deliverySignature || !handover) return { unscored: "value-unverified" };
   return {
     scored: {
-      mint: view.context.mint,
+      mint,
       winner: seat.holder,
       insuredValueCents: value.cents,
       order: orderOf(view.memo),

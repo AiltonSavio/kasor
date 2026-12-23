@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { hexToRgb } from "@/lib/carousel";
 import { usePackList } from "@/lib/data/packs";
 import { useFillingSplits, useTokenSplit } from "@/lib/data/splits";
+import { publicSplits } from "@/lib/packSplit/offer";
 import type { QuestionPrices, SplitSummary } from "@/lib/packSplit/types";
 import { formatWait } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
@@ -21,6 +22,7 @@ import { useOffersOnScreen } from "./PageOffers";
 import { SiteHeader } from "./SiteHeader";
 import { Skeleton, SkLine } from "./Skeletons";
 import { SplitPanel, type SplitPayFixture } from "./SplitPanel";
+import { useTokenSeal } from "./useTokenSeal";
 import { useViewer } from "./useViewer";
 import { VaultStage } from "./VaultStage";
 
@@ -49,13 +51,7 @@ export function SplitPackScreen({ code, context }: { code: string; context: Spli
           context={context}
           pack={pack}
           questions={questions}
-          filling={filling.filter(
-            (s) =>
-              s.context?.mint === context.mint &&
-              s.context.page === context.page &&
-              s.context.revision === context.revision &&
-              s.context.network === context.network,
-          )}
+          filling={publicSplits(filling, context)}
           now={now}
         />
       )}
@@ -102,6 +98,7 @@ export function SplitPackView({
   payFixture?: SplitPayFixture;
   context?: SplitContext;
 }) {
+  const { seal } = useTokenSeal(context?.mint);
   return (
     <>
       <div className="split-pack-side">
@@ -122,10 +119,14 @@ export function SplitPackView({
           glow={pack ? hexToRgb(accentFor(pack.price)) : undefined}
         >
           <div className="split-pack-stage-art">
-            {pack ? <PackArt pack={pack} accent={accentFor(pack.price)} /> : <Skeleton className="sk-pack" />}
+            {pack ? (
+              <PackArt pack={pack} accent={accentFor(pack.price)} {...seal} />
+            ) : (
+              <Skeleton className="sk-pack" />
+            )}
           </div>
         </VaultStage>
-        <FillingRows splits={filling} now={now} />
+        <FillingRows splits={filling} now={now} token={context?.mint} />
       </div>
       {pack && questions ? (
         <SplitPanel
@@ -143,14 +144,14 @@ export function SplitPackView({
   );
 }
 
-function FillingRows({ splits, now }: { splits: SplitSummary[]; now: number }) {
+function FillingRows({ splits, now, token }: { splits: SplitSummary[]; now: number; token?: string }) {
   const open = splits.filter((s) => s.state === "Open" && s.joinDeadline > now);
   if (open.length === 0) return null;
   return (
     <section className="split-filling" aria-label="Splits filling">
       <h2 className="split-filling-title">Splits filling</h2>
       {open.map((s) => (
-        <Link key={s.address} href={splitPath(s.address)} className="split-filling-row">
+        <Link key={s.address} href={splitPath(s.address, token)} className="split-filling-row">
           <span className="split-filling-question">{s.title}</span>
           <span>
             {s.answers.filter((a) => a.holder !== undefined).length} of {s.answers.length} taken

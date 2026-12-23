@@ -12,6 +12,7 @@ import { fromBase64, rpc, sendAndConfirm } from "@/lib/chain";
 import type { AppWallet } from "@/lib/wallet/types";
 import { splitRead, tokenSplitRead } from "../data/splits";
 import { usdcRead } from "../data/wallet";
+import { seatMemoInstruction } from "./seatToken";
 import { joinInstruction } from "./tokenSeat";
 import type { SplitQuestionId, SplitSummary } from "./types";
 
@@ -79,21 +80,30 @@ export async function openSplitWithWallet(wallet: AppWallet, input: NewSplitInpu
   return prepared.split;
 }
 
+/**
+ * `storefront`: the token page the Seat is taken from. `token`: the token the Player came to a shared Split with. Either
+ * is what they play for, signed in the same transaction; with neither they play for the token the Split was opened for.
+ */
 export async function joinSplitWithWallet(
   wallet: AppWallet,
   split: SplitSummary,
   answer: number,
-  check?: { client: QueryClient; storefront?: import("../tokenPack/community").SplitContext },
+  check?: {
+    client: QueryClient;
+    storefront?: import("../tokenPack/community").SplitContext | undefined;
+    token?: string | undefined;
+  },
 ): Promise<string> {
   if (split.context || check?.storefront) {
     if (!check) throw new Error("Check the seat again.");
     const { client, storefront } = check;
     const fresh = await client.fetchQuery({ ...splitRead(split.address), staleTime: 0 });
     const seat = fresh?.answers[answer];
-    const context = storefront ?? split.context;
+    const context = split.context;
     if (
       !context ||
       !fresh?.context ||
+      (storefront && storefront.network !== context.network) ||
       fresh.context.network !== context.network ||
       fresh.context.mint !== context.mint ||
       fresh.context.page !== context.page ||
@@ -124,12 +134,14 @@ export async function joinSplitWithWallet(
     split = fresh;
   }
   const join = await joinInstruction(split, answer, wallet.address);
+  const mint = check?.storefront?.mint ?? check?.token;
+  const played = mint ? [seatMemoInstruction({ split: split.address, answer, mint }, wallet.address)] : [];
   const { value: lifetime } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
   const message = pipe(
     createTransactionMessage({ version: 0 }),
     (m) => setTransactionMessageFeePayer(wallet.address, m),
     (m) => setTransactionMessageLifetimeUsingBlockhash(lifetime, m),
-    (m) => appendTransactionMessageInstructions([join], m),
+    (m) => appendTransactionMessageInstructions([join, ...played], m),
   );
   const signed = await wallet.signTransaction(
     new Uint8Array(getTransactionEncoder().encode(compileTransaction(message))),

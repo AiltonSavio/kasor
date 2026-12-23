@@ -11,6 +11,7 @@ import { cardInfoRead } from "@/lib/data/cards";
 import { usePackList } from "@/lib/data/packs";
 import { useSplit } from "@/lib/data/splits";
 import { joinSplitWithWallet } from "@/lib/packSplit/client";
+import { viewerToken } from "@/lib/packSplit/seatToken";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import {
   formatPrice,
@@ -23,10 +24,10 @@ import {
 } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
 import { cardRarity, tierStyle } from "@/lib/rarity";
-import { cardPath, HOME } from "@/lib/routes";
+import { cardPath, HOME, splitPath } from "@/lib/routes";
 import { splitRipSeen } from "@/lib/splitRipSeen";
 import { preloadTreasury } from "@/lib/stageArt";
-import { splitReturn } from "@/lib/tokenPack/mintPath";
+import { mintPath, splitReturn } from "@/lib/tokenPack/mintPath";
 import type { AppWallet } from "@/lib/wallet/types";
 import { Button } from "./Button";
 import { GlowSlab } from "./GlowSlab";
@@ -40,6 +41,7 @@ import { SplitRip } from "./SplitRip";
 import { SeatCount, SplitTicket } from "./SplitTicket";
 import { ToastOf } from "./Toasts";
 import { useTokenPay } from "./TokenPaySheet";
+import { useTokenSeal } from "./useTokenSeal";
 import { VaultStage } from "./VaultStage";
 import { useWallet } from "./WalletContext";
 
@@ -56,7 +58,14 @@ const MONEY_BACK: Partial<Record<SplitStage, string>> = {
   reimbursed: "No Card confirmed. Everyone was reimbursed.",
 };
 
-export function SplitPage({ split: address }: { split: string }) {
+/** The way back to the Packs of the token the viewer plays for. */
+function packsOf({ context, machine }: SplitSummary, token: string | undefined) {
+  if (!context) return undefined;
+  return !token || token === context.mint ? splitReturn(context, machine) : mintPath(token, machine);
+}
+
+/** `from`: the token of the page the viewer comes from, which they play for if they take a Seat here. */
+export function SplitPage({ split: address, from }: { split: string; from?: string }) {
   useOffersOnScreen({ split: true, borrow: false, ripAgain: false });
   const client = useQueryClient();
   const { wallet, openConnect } = useWallet();
@@ -69,6 +78,7 @@ export function SplitPage({ split: address }: { split: string }) {
   const screen = split ? splitScreen(split, wallet?.address, now) : undefined;
 
   const machine = split?.machine;
+  const token = split?.context && viewerToken(split, wallet?.address, from);
   const pack = usePackList().packs?.find((p) => p.code === machine);
 
   const decided = screen?.card;
@@ -106,7 +116,7 @@ export function SplitPage({ split: address }: { split: string }) {
     setPending({ answer, owner: wallet.address });
     setError(undefined);
     try {
-      if (split.context) await joinSplitWithWallet(wallet, split, answer, { client });
+      if (split.context) await joinSplitWithWallet(wallet, split, answer, { client, token: from });
       else await joinSplitWithWallet(wallet, split, answer);
       await refresh();
     } catch (e) {
@@ -116,7 +126,8 @@ export function SplitPage({ split: address }: { split: string }) {
   }
 
   async function invite() {
-    const url = window.location.href;
+    // Without the token this Player came with: a friend is not asked to play for it.
+    const url = new URL(splitPath(address), window.location.href).href;
     try {
       if (navigator.share) await navigator.share({ title: screen?.title, url });
       else {
@@ -126,12 +137,13 @@ export function SplitPage({ split: address }: { split: string }) {
     } catch {}
   }
 
-  const back = split.context ? splitReturn(split.context, machine) : undefined;
+  const back = packsOf(split, token);
   if (screen.card !== undefined && screen.winner !== undefined) {
     return (
       <SplitResult
         canBorrow={offer.ok}
-        context={split.context}
+        back={back}
+        token={token}
         split={address}
         machine={machine}
         rarity={split.outcome?.rarity}
@@ -149,6 +161,7 @@ export function SplitPage({ split: address }: { split: string }) {
   }
   const running = {
     back,
+    token,
     screen,
     pack,
     error,
@@ -191,14 +204,14 @@ export function SplitRunningWithToken({
   onTake,
   onTaken,
   ...running
-}: Omit<Parameters<typeof SplitRunning>[0], "token"> & {
+}: Omit<Parameters<typeof SplitRunning>[0], "tokenPay"> & {
   wallet: AppWallet;
   split: SplitSummary;
   onTaken: (answer: number) => void;
 }) {
   const [choosing, setChoosing] = useState(false);
   const [answer, setAnswer] = useState(0);
-  const tokenPay = useTokenPay({
+  const sheet = useTokenPay({
     purpose: "seat",
     wallet,
     payable: NETWORK === "mainnet",
@@ -208,7 +221,7 @@ export function SplitRunningWithToken({
   });
   if (running.screen.stage !== "filling" || running.screen.mine !== undefined)
     return <SplitRunning {...running} onTake={onTake} />;
-  const token = choosing ? (
+  const tokenPay = choosing ? (
     <p className="split-token-choose">
       Tap the seat you want to pay with a token.{" "}
       <Button variant="quiet" size="text" onClick={() => setChoosing(false)}>
@@ -230,35 +243,38 @@ export function SplitRunningWithToken({
     <>
       <SplitRunning
         {...running}
-        token={token}
+        tokenPay={tokenPay}
         onTake={(i) => {
           if (!choosing) return onTake(i);
           const seat = split.answers[i];
           if (!seat) return;
           setChoosing(false);
           setAnswer(i);
-          tokenPay.show(BigInt(seat.price));
+          sheet.show(BigInt(seat.price));
         }}
       />
-      {tokenPay.sheet}
+      {sheet.sheet}
     </>
   );
 }
 
 export function SplitRunning({
   back,
+  token,
   screen,
   pack,
   error,
   copied,
   taking,
   hasWallet,
-  token,
+  tokenPay,
   onTake,
   onInvite,
   onConnect,
 }: {
   back?: string | undefined;
+  /** The token on the viewer's Pack. */
+  token?: string | undefined;
   screen: SplitScreen;
   pack: Pack | undefined;
   error: string | undefined;
@@ -266,11 +282,12 @@ export function SplitRunning({
   taking: number | undefined;
   hasWallet: boolean;
   /** The way to pay a seat with a token, under the invite. */
-  token?: ReactNode;
+  tokenPay?: ReactNode;
   onTake: (answer: number) => void;
   onInvite: () => void;
   onConnect: () => void;
 }) {
+  const { seal } = useTokenSeal(token);
   const press = { take: onTake, invite: onInvite, connect: onConnect };
   const stepAt = STEPS.findIndex((s) => s.stage === screen.stage);
   const steps = (
@@ -303,7 +320,7 @@ export function SplitRunning({
       <div className="split-stage-block">
         <VaultStage className="split-stage" spotlight={false} glow={hexToRgb(accentFor(pack?.price ?? 25))}>
           <div className="split-pack-art">
-            {pack ? <PackArt pack={pack} accent={accentFor(pack.price)} /> : null}
+            {pack ? <PackArt pack={pack} accent={accentFor(pack.price)} {...seal} /> : null}
           </div>
         </VaultStage>
       </div>
@@ -336,7 +353,7 @@ export function SplitRunning({
             {copied ? "Link copied" : "Share invite"}
           </Button>
         ) : null}
-        {token}
+        {tokenPay}
         {moneyBack || screen.stage === "filling" ? null : steps}
         {screen.stage === "filling" ? (
           <p className="split-page-rule">
@@ -357,7 +374,8 @@ export function SplitRunning({
 
 export function SplitResult({
   canBorrow,
-  context,
+  back,
+  token,
   split,
   rarity,
   machine,
@@ -371,7 +389,10 @@ export function SplitResult({
   split: string;
   rarity?: string;
   machine: string | undefined;
-  context?: SplitSummary["context"];
+  /** The way back to the viewer's Packs: none for a Split opened from no token page. */
+  back?: string | undefined;
+  /** The token on the viewer's Pack. */
+  token?: string | undefined;
   canBorrow?: boolean;
   screen: SplitScreen & { card: string; winner: number };
   pack: Pack | undefined;
@@ -380,7 +401,7 @@ export function SplitResult({
   onHandOver: () => void;
   onRipDone: () => void;
 }) {
-  const back = context ? splitReturn(context, machine) : undefined;
+  const { seal, settled } = useTokenSeal(token);
   const ripping = rip === "on" && pack !== undefined;
   const wonRarity = cardRarity({ rarity }, undefined);
   const tier = wonRarity?.tier;
@@ -395,10 +416,13 @@ export function SplitResult({
         : `${truth?.holder ?? "Its holder"}'s`;
   return (
     <SplitShell kind="result">
-      {ripping ? (
+      {/* The scene starts again when its Pack's mark changes, so it waits for the one it will keep. */}
+      {ripping && settled ? (
         <SplitRip
           split={split}
           pack={pack}
+          seal={seal}
+          playedFor={truth?.token}
           card={screen.card}
           info={card}
           rarity={wonRarity}
@@ -431,7 +455,7 @@ export function SplitResult({
           {back && <Button href={back}>Back to Packs</Button>}
           {screen.stage === "won" ? (
             <>
-              {!context && canBorrow && (
+              {!back && canBorrow && (
                 <Button variant="primary" href={`${cardPath(screen.card)}/trade`}>
                   Borrow against it
                 </Button>
@@ -476,6 +500,7 @@ function SeatTile({
       label={seat.label}
       price={price}
       mark={seat.holder ? "ticked" : undefined}
+      token={seat.token}
       note={
         mine ? (
           "Your answer"

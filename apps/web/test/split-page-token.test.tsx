@@ -168,3 +168,41 @@ it.each(["revised", "disabled", "removed from the list"])(
     expect(asked.some((url) => url.includes("/pages") || url.includes("/split/open"))).toBe(false);
   },
 );
+
+describe("a Split two tokens play in", () => {
+  const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+  const WIF = "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm";
+  const context = { network: "devnet", mint: BONK, page: "", revision: 0, source: "button" } as const;
+  const show = (from?: string) =>
+    act(async () => root.render(<SplitPage split={split.address} {...(from && { from })} />));
+  const back = () =>
+    [...node.querySelectorAll("a")].find((a) => a.textContent === "Back to Packs")?.getAttribute("href");
+
+  it("takes the Seat for the token the Player came with, and leads back to its Packs", async () => {
+    split = gradeSplit({ context });
+    await show(WIF);
+    expect(back()).toBe(`/tokens/${WIF}?pack=pokemon_25`);
+    await act(async () => button("Take Not PSA for $5.78")?.click());
+    expect(join).toHaveBeenCalledWith(expect.objectContaining({ address: CARLA }), split, 3, {
+      client: root.client,
+      token: WIF,
+    });
+  });
+
+  it("leads each Player back to their own Seat's token, whatever the link says", async () => {
+    const seats = split.answers.map((a, i) => (i === 3 ? { ...a, holder: CARLA, token: WIF } : a));
+    split = gradeSplit({ context, answers: seats });
+    await show(BONK);
+    expect(back()).toBe(`/tokens/${WIF}?pack=pokemon_25`);
+    expect(node.querySelectorAll('.split-seat [role="img"]')).toHaveLength(3);
+  });
+
+  it("shares the Split without the token the Player came with", async () => {
+    split = gradeSplit({ context });
+    const share = vi.fn(async (_: ShareData) => undefined);
+    vi.stubGlobal("navigator", { ...navigator, share });
+    await show(WIF);
+    await act(async () => button("Share invite")?.click());
+    expect(share.mock.calls[0]?.[0].url).toMatch(new RegExp(`/splits/${split.address}$`));
+  });
+});

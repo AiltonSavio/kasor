@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { formatWait } from "@/lib/packSplit/view";
 import { AnswerLabel } from "./AnswerLabel";
+import { SeatToken } from "./SeatToken";
 import "./split-seats.css";
 
 /** What a seat's ticket says: the answer on its face, the price and what can be done with it on its stub. */
@@ -9,18 +10,23 @@ export function SplitTicket({
   price,
   note,
   mark,
+  token,
 }: {
   label: string;
   price: string;
   note: ReactNode;
   /** The round mark in the corner: ticked for a seat that is picked or taken, empty for one that can be picked. */
   mark?: "ticked" | "empty";
+  /** The token a taken seat plays for, whose logo stands in the mark's place. */
+  token?: string;
 }) {
   return (
     <>
       <span className="split-ticket-face">
         <AnswerLabel className="split-ticket-label" label={label} />
-        {mark ? (
+        {token ? (
+          <SeatToken mint={token} />
+        ) : mark ? (
           <span className="split-ticket-mark" data-mark={mark} aria-hidden="true">
             <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path

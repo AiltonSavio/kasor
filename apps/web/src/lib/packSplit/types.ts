@@ -36,11 +36,17 @@ export type SeatedSplit = { split: SplitSummary; pack?: Pack | undefined };
 /** What a finished Split adds to its community's score, or why it adds nothing. */
 export type SplitScore =
   | {
-      unscored: "no-page-context" | "not-delivered" | "reimbursed" | "winner-unverified" | "value-unverified";
+      unscored:
+        | "no-page-context"
+        | "not-delivered"
+        | "reimbursed"
+        | "winner-unverified"
+        | "value-unverified"
+        | "seat-token-unread";
     }
   | {
       scored: {
-        /** The token page the Split was opened from, which every seat plays for. */
+        /** The token the winner plays for (`seatToken`). */
         mint: string;
         winner: string;
         /** The Card's insured value, checked against the Quote the Vault signed for it. */
@@ -62,7 +68,15 @@ export type SplitSummary = {
   machine: string | undefined;
   question: SplitQuestionId | undefined;
   title: string;
-  answers: { label: string; price: string; holder?: string; refunded: boolean }[];
+  answers: {
+    label: string;
+    price: string;
+    holder?: string;
+    refunded: boolean;
+    /** The token its Player signed for; read a Seat's token with `seatToken`. */
+    token?: string;
+    tokenUnread?: boolean;
+  }[];
   joinDeadline: number;
   buyDeadline: number;
   decideDeadline: number;

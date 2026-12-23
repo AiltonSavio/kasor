@@ -28,7 +28,7 @@ In a Pack Battle both Cards are delivered to the winner, so both take the winner
 
 The rules above hold for a Pack Split, whose runner keeps its own records:
 
-- **It is opened for the holder of the true Answer,** and for the token of the page the Split was opened from, whatever each Player paid with. A Split opened from no page gets a checkout that names no token.
+- **It is opened for the holder of the true Answer,** and for the token that Player plays for (ADR 0032), whatever each Player paid with. A Split opened from no page gets a checkout that names no token.
 - **The pull is `split:<Split>:<Card>`.** The Pack, the rarity and the insured value come from the Split's stored outcome, as far as it has them. An outcome read back from the chain has no rarity.
 - **The handover is dated by its own transaction.** When none on file landed, as for an outcome read back from the chain, the Split account's last transaction dates it: the runner closes a Split right after the handover, so the two are seconds apart.
 - **The wallet signs a message once to sell,** on any device. Taking a Seat sends no secret.

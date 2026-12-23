@@ -46,7 +46,7 @@ three are set, and shows the pack page's Split switch only then:
 - With `CHECKOUT_DB_FILE` set on the same server, the Card of each finished split gets a kept checkout
   (`packSplit/sales.ts`, [ADR
   0031](../../docs/adr/0031-a-games-card-is-sold-through-a-checkout-opened-when-it-is-delivered.md)) for the winner and
-  the token page the split was opened from, so it is sold like a Card bought there. It is opened within about 30 seconds of
+  the token they play for, so it is sold like a Card bought there. It is opened within about 30 seconds of
   the handover, once the Card is in the winner's wallet; splits that finished earlier get theirs when the server starts. A
   Card nobody can be found to hold for an hour is alerted as `split-card-without-checkout`.
 - `PACK_SPLIT_LOOKUP_TABLE`: the table of the shared payment accounts (made by `scripts/pack-split-devnet.ts`). A pNFT,
@@ -59,6 +59,13 @@ priced. Its owner has no switch: a setting saved in an older page is kept and ig
 too: the Split's context then has an empty `page`, `revision` 0 and the token's mint, and the server first checks that
 the address is a token's. `/api/split/prices` answers `available: false` while this server opens none, and Games then
 says "Not open yet". Borrow and Rip again stay off on public pages.
+
+A Player on any token's page is offered the Splits that wait on that Pack and question, whichever token's page opened them.
+Each Player plays for their own token: the join carries a memo that names it, and the server reads it back from the
+chain (`packSplit/seatTokens.ts`, [ADR 0032](../../docs/adr/0032-a-split-seat-names-its-token-in-the-join.md)). Read a
+Seat's token with `seatToken` (`src/lib/packSplit/seatToken.ts`), never from the Split's context. A winner whose token
+could not be read is alerted as `split-seat-token-unread`. `/splits/<address>?token=<mint>` carries the token of the page
+a Player came from; an invite is shared without it.
 
 A split asks "How rare is it?" on every pack, and each pack type its own questions: Pokémon single or dual type,
 region and type family; One Piece Straw Hat or not; Riftbound the champion's role; sports the era (ADR 0013, the table

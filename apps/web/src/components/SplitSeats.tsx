@@ -4,12 +4,14 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { hexToRgb } from "@/lib/carousel";
 import { getMySplits } from "@/lib/packSplit/reads";
+import { viewerToken } from "@/lib/packSplit/seatToken";
 import type { SeatedSplit } from "@/lib/packSplit/types";
 import { seatRow } from "@/lib/packSplit/view";
-import { accentFor } from "@/lib/packs";
+import { accentFor, type Pack } from "@/lib/packs";
 import { splitPath } from "@/lib/routes";
 import { splitRipSeen } from "@/lib/splitRipSeen";
 import { PackArt } from "./PackArt";
+import { useTokenSeal } from "./useTokenSeal";
 
 const READ_EVERY_MS = 15_000;
 
@@ -34,6 +36,11 @@ export function SplitSeats({ owner }: { owner: string }) {
   return <SplitSeatRows splits={read.splits} owner={owner} now={read.now} watched={splitRipSeen} />;
 }
 
+function SeatPack({ pack, token }: { pack: Pack; token: string | undefined }) {
+  const { seal } = useTokenSeal(token);
+  return <PackArt pack={pack} accent={accentFor(pack.price)} {...seal} />;
+}
+
 export function SplitSeatRows({
   splits,
   owner,
@@ -47,7 +54,7 @@ export function SplitSeatRows({
 }) {
   const rows = splits.flatMap(({ split, pack }) => {
     const row = seatRow(split, owner, now, watched(split.address));
-    return row ? [{ ...row, address: split.address, pack }] : [];
+    return row ? [{ ...row, address: split.address, pack, token: viewerToken(split, owner) }] : [];
   });
   if (rows.length === 0) return null;
   return (
@@ -65,7 +72,7 @@ export function SplitSeatRows({
           >
             <span className="split-card-light" aria-hidden="true" />
             <span className="split-seat-row-pack" aria-hidden="true">
-              {row.pack ? <PackArt pack={row.pack} accent={accentFor(row.pack.price)} /> : null}
+              {row.pack ? <SeatPack pack={row.pack} token={row.token} /> : null}
             </span>
             <span className="split-seat-row-text">
               <span className="split-seat-row-name">{row.pack?.name ?? "Pack Split"}</span>

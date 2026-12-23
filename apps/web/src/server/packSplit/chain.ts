@@ -55,6 +55,7 @@ import { recordMatches, type SplitRecord } from "./open";
 import { payPackTransaction } from "./payPack";
 import type { QuestionId } from "./pricing";
 import type { SplitRunnerDeps, SplitStateName, SplitView } from "./runner";
+import { seatTokens } from "./seatTokens";
 
 const DEFAULT_KEY = "11111111111111111111111111111111";
 const RESERVATION_SECS = 60;
@@ -68,6 +69,8 @@ export type SplitChainOptions = {
   lookupTable: Address;
   collection: Address;
   records: { byQuestion(questionHex: string): SplitRecord | undefined };
+  /** Whether an address is a token's. Throws when it cannot be told now. */
+  isToken: (mint: string) => Promise<boolean>;
   now?: () => number;
 };
 
@@ -82,6 +85,7 @@ export function splitChain(options: SplitChainOptions): SplitChain {
   const { rpc, server, records } = options;
   const now = options.now ?? Date.now;
   const held = new Map<string, PackSplit>();
+  const seats = seatTokens({ rpc, isToken: options.isToken });
   let config: Config | undefined;
   const base58 = getBase58Decoder();
 
@@ -249,6 +253,22 @@ export function splitChain(options: SplitChainOptions): SplitChain {
     };
   };
 
+  /** A view with the token each Player but the opener signed for: the opener's is the page's. */
+  async function withTokens(split: SplitView, opener: string): Promise<SplitView> {
+    if (!split.context) return split;
+    const joined = split.answers.flatMap(({ holder }, answer) =>
+      holder && holder !== opener ? [{ split: split.address as Address, holder, answer }] : [],
+    );
+    const tokens = await seats.read(joined);
+    const answers = [...split.answers];
+    joined.forEach(({ answer }, i) => {
+      const token = tokens[i];
+      if (token !== null)
+        answers[answer] = { ...answers[answer], ...(token ? { token } : { tokenUnread: true }) };
+    });
+    return { ...split, answers };
+  }
+
   const accountFor = async (owner: Address) =>
     getCreateAssociatedTokenIdempotentInstructionAsync({
       payer: server,
@@ -351,11 +371,14 @@ export function splitChain(options: SplitChainOptions): SplitChain {
         })
         .send();
       held.clear();
-      return accounts.map(({ pubkey, account }) => {
-        const decoded = getPackSplitDecoder().decode(getBase64Encoder().encode(account.data[0]));
-        held.set(pubkey, decoded);
-        return view(address(pubkey), decoded);
-      });
+      seats.keep(accounts.map((a) => a.pubkey));
+      return Promise.all(
+        accounts.map(({ pubkey, account }) => {
+          const decoded = getPackSplitDecoder().decode(getBase64Encoder().encode(account.data[0]));
+          held.set(pubkey, decoded);
+          return withTokens(view(address(pubkey), decoded), decoded.opener);
+        }),
+      );
     },
 
     async buy(split, pack) {

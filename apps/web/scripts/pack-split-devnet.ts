@@ -209,6 +209,7 @@ const chain = splitChain({
   lookupTable,
   collection: COLLECTION,
   records,
+  isToken: async () => true,
 });
 const logged =
   <A extends unknown[]>(name: string, act: (...args: A) => Promise<string>) =>

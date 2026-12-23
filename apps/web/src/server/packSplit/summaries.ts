@@ -22,6 +22,8 @@ export function toSummary(view: SplitView): SplitSummary {
       price: a.price.toString(),
       ...(a.holder === undefined ? {} : { holder: a.holder }),
       refunded: a.refunded,
+      ...(a.token && { token: a.token }),
+      ...(a.tokenUnread && { tokenUnread: true }),
     })),
     joinDeadline: view.joinDeadline,
     buyDeadline: view.buyDeadline,

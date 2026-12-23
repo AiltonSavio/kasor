@@ -29,6 +29,7 @@ import {
 
 const SPLIT = "5BFX9cqpSCYZVtG3jgHHhobWtfNbKGi7b9dRHy69Tc2o";
 const LATER = "EywQVc1chpnurPqPjzEBTHwcUvi1rcpjrt2MWFvtaPBr";
+const WIF = "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm";
 const page = { network: "devnet", mint: FROG, page: "page-1", revision: 1, source: "page" } as const;
 const view: SplitView = {
   context: page,
@@ -172,6 +173,19 @@ it("names no token for a Split with no page, also when the same Card was won for
   expect(await cardsOf(ANA)).toMatchObject([{ card: CARD, token: null }]);
   world.w.sales.set(SALE_1, sale());
   expect(await world.sessions.reportSold(old, SALE_1, true)).toMatchObject({ code: "SESSION_ENDED" });
+});
+
+it("names the token the winner plays for, not the one the Split was opened for, and pays no page owner", async () => {
+  const seats = view.answers.map((a, i) => (i === 0 ? { ...a, token: WIF } : a));
+  await world.win({ answers: seats });
+  expect(await originOf()).toMatchObject({ token: WIF, pull: { wallet: ANA } });
+  expect(await world.sessions.ownerRecord()).toEqual([]);
+});
+
+it("names no token while the winner's cannot be told", async () => {
+  world.chain.signed[SPLIT] = ["handover-1"];
+  await world.win({ answers: view.answers.map((a) => ({ ...a, tokenUnread: true })) });
+  expect(await originOf()).toMatchObject({ token: null });
 });
 
 it("names no token for a page of SOL or USDC, which a checkout does not sell into", async () => {

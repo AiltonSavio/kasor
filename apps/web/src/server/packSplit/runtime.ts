@@ -10,12 +10,13 @@ import { locateCard } from "@/lib/games/roomCards";
 import { roomRpc } from "@/lib/games/roomRpc";
 import type { QuestionPrices, SeatedSplit, SplitSummary } from "@/lib/packSplit/types";
 import { boardStore } from "../board";
-import { checkoutRecords } from "../checkout/runtime";
+import { checkoutRecords, currentTokenPage } from "../checkout/runtime";
 import { splitHandoverShare } from "../packCoreVerdicts";
 import { openPacks } from "../packs";
 import { cardRecord, collectorCrypt } from "../purchases/clients";
 import { alertTo, every } from "../purchases/runtime";
 import { servedKeeper, serveStockFrom } from "../stockSource";
+import { isTokenMint } from "../tokenPack/isToken";
 import { vaultApi } from "../vaultApi";
 import { splitsOnBoard } from "./board";
 import { splitChain } from "./chain";
@@ -193,6 +194,7 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
       lookupTable: address(s.table),
       collection: COLLECTION,
       records,
+      isToken: async (mint) => !!currentTokenPage(mint) || (await isTokenMint(mint)),
     });
     running.chain = chain;
     running.outcomes = outcomes;
