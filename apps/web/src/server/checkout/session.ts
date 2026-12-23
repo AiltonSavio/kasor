@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { colorsProblem, IMAGE_FIELDS, LOOK_VALUES, readLook } from "@kasor/checkout";
 import type {
   CardOrigin,
+  CardPull,
   DepositQuote,
   PublicSessionView,
   SessionState,
@@ -54,6 +55,8 @@ export type CheckoutPurchase = {
   holdUntil?: number;
   signature: string | null;
   card: { address: string; name: string; imageUrl: string | null } | null;
+  /** What the vault said of the pull. */
+  pulled?: Omit<CardPull, "wallet" | "pack">;
   /** Paid and not opened for a reason the buyer is told (`packStuck`). */
   stuck?: PackStuck;
 };
@@ -845,9 +848,15 @@ export function createCheckoutSessions(deps: CheckoutDeps) {
     const purchase = await deps.purchaseWithCard(card);
     const s = purchase ? store.publicOfPurchase(purchase) : undefined;
     const origin: CardOrigin | null = s
-      ? { card, session: s.id, token: s.depositToken, page: s.page?.id ?? null }
+      ? { card, session: s.id, token: s.depositToken, page: s.page?.id ?? null, ...(await pullOf(purchase)) }
       : null;
     return { origin };
+  }
+
+  async function pullOf(id: string | undefined): Promise<Pick<CardOrigin, "pull">> {
+    // Only the Card's looks hang on it: a record that cannot be read must not hide its token.
+    const read = id ? await deps.purchaseOf(id).catch(() => undefined) : undefined;
+    return read?.packType ? { pull: { wallet: read.wallet, pack: read.packType, ...read.pulled } } : {};
   }
 
   /** A wallet's own checkouts that hold a paid Pack and wait for a step: the way back on another device. */

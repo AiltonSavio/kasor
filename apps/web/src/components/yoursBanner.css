@@ -1,0 +1,25 @@
+.yours-banners {
+  display: grid;
+  gap: 10px;
+}
+.yours-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 16px 16px 18px;
+  border: 1px solid color-mix(in srgb, var(--brass) 45%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--brass) 7%, #0d1014);
+}
+/* Two classes: a page's own rule for its paragraphs must not win in any stylesheet order. */
+.yours-banner .yours-banner-words {
+  margin: 0;
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1.35;
+  color: var(--ivory);
+}
+.yours-banner .btn {
+  flex: none;
+}

@@ -2,10 +2,8 @@ import { randomBytes } from "node:crypto";
 import { NETWORK } from "@/lib/config";
 import { finishOf } from "@/lib/games/board";
 import { boardStore } from "../board";
-import { CoinGeckoNoPrice } from "../coingecko";
 import { catalogueToSellFrom } from "../packCatalogue";
-import { readIdentity } from "../tokenPack/read";
-import { tokenCoinGecko } from "../tokenPack/runtime";
+import { isTokenMint } from "../tokenPack/isToken";
 import { PACK_BATTLES_OPEN } from "./gate";
 import { openMatching } from "./matching";
 import { openFundedRooms } from "./records";
@@ -42,22 +40,16 @@ export function roomMatching() {
     now,
     randomBytes,
     funded: (id) => fundedRecords()?.bound(id) ?? false,
+    returned(id) {
+      const records = fundedRecords();
+      return !!records?.started(id) && !records.bound(id);
+    },
     battles: () => PACK_BATTLES_OPEN && !fundedRecords()?.memoMismatch(),
     finish(id) {
       const game = boardStore()?.room(id);
       return game && finishOf(game);
     },
-    identity: async (mint) => {
-      const coingecko = tokenCoinGecko();
-      if (!coingecko) throw new Error("Token identity unavailable");
-      try {
-        return Boolean(await readIdentity(mint, { coingecko }));
-      } catch (error) {
-        // Representation needs a listed token. Only the Packs set the entry price.
-        if (error instanceof CoinGeckoNoPrice) return true;
-        throw error;
-      }
-    },
+    identity: isTokenMint,
     catalog: async () => {
       const list = await catalogueToSellFrom(PRICES_FOR_MS);
       if (!list || now() - list.at >= PRICES_FOR_MS) throw new Error("Pack list unavailable");

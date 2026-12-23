@@ -16,13 +16,16 @@ import { openCommunity } from "@/server/tokenPack/community";
 import { tokenPayability } from "@/server/tokenPack/payable";
 import { packsOnSale, tokenCoinGecko } from "@/server/tokenPack/runtime";
 import { vaultApi } from "@/server/vaultApi";
+import { cardNamed } from "../cardData";
 import { cycle } from "../originWork";
+import { laneOutcomes, splitPurchase } from "../packSplit/sales";
 import { currentPacks } from "../packs";
 import { fundedRecords } from "../rooms/runtime";
-import { gameSales, newestPull } from "../rooms/sales";
+import { gameSales } from "../rooms/sales";
 import { runningSaleAllowance } from "../saleAllowanceRuntime";
 import { type CheckoutApp, readAppsFile } from "./apps";
 import { createDemoRoutes } from "./demo";
+import { newestPull } from "./gameSale";
 import { settleAttempt } from "./issuedTransaction";
 import { solCheck } from "./issueFunds";
 import { operatorReply } from "./operator";
@@ -189,6 +192,7 @@ function checkoutPurchase(store: PurchaseStore | undefined, id: string): Checkou
     holdUntil: p.hold === "live" && p.handedAt !== null ? p.handedAt + HOLD_MS : undefined,
     signature: p.signature,
     card,
+    pulled: { rarity: p.cardRarity ?? undefined, insuredValue: p.cardInsured ?? undefined },
     ...(stuck ? { stuck } : {}),
   };
 }
@@ -292,6 +296,7 @@ export function checkoutRoutes(
       now: Date.now,
       newId: () => randomBytes(16).toString("hex"),
       async purchaseOf(id) {
+        if (id.startsWith("split:")) return splitPurchase(laneOutcomes(), id, cardNamed);
         if (!id.startsWith("room:")) return checkoutPurchase(purchaseStore(), id);
         const records = fundedRecords();
         return records && gameSales(records, store).purchaseOf(id);

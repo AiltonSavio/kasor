@@ -45,13 +45,11 @@ it("signs, saves and republishes the same devnet page", async ({ onTestFinished 
   vi.stubEnv("BASE_URL", base);
   vi.stubEnv("OWNER_KEY_FILE", file);
   vi.stubEnv("MINT", BEN);
-  vi.stubEnv("PACK_SPLIT_PAGES", BEN);
-  vi.stubGlobal(Symbol.for("kasor.packSplitRunner"), { timers: [1] });
   vi.stubGlobal("fetch", (url: string, init: RequestInit) => service.handle(new Request(url, init)));
   vi.stubEnv("PACKS", "pokemon_25");
   await import("../scripts/publish-split-page-devnet");
   const first = service.current(BEN);
-  expect(first?.draft.actions?.split).toBe(true);
+  expect(first?.draft.packs).toEqual(["pokemon_25"]);
   vi.resetModules();
   vi.stubEnv("PACKS", "pokemon_25,eipokemon_50");
   await import("../scripts/publish-split-page-devnet");

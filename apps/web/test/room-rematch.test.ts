@@ -34,6 +34,7 @@ async function played(mint = wif) {
   let catalog = packs;
   const finished = new Map<string, Finish>();
   const paid = new Set<string>();
+  const returned = new Set<string>();
   const m = openMatching({
     network: "devnet",
     file: ":memory:",
@@ -43,6 +44,7 @@ async function played(mint = wif) {
     identity: async () => true,
     finish: (id) => finished.get(id),
     funded: (id) => paid.has(id),
+    returned: (id) => returned.has(id),
   });
   close.push(m.close);
   const terms = required((await m.mine(code)).terms);
@@ -69,6 +71,7 @@ async function played(mint = wif) {
     terms,
     publicly,
     paid,
+    returned,
     again,
     finish: (id = first) => finished.set(id, { state: "delivered", at: time }),
     advance: (ms: number) => {
@@ -360,4 +363,39 @@ it("after a server stop, two payments for the rematch meet in the newer room and
   expect(joined).toMatchObject({ id: his.id, kind: "join" });
   expect(his.id).not.toBe(lost);
   expect((await m.take(ana, joined)).room?.seats.map((s) => s.player)).toEqual(["Wil", "Ana"]);
+});
+it("tells a wallet the game it is in, then for a day that it ended, and nobody else's", async () => {
+  const { m, first, finish, advance } = await played();
+  expect(m.playing("Ana")).toMatchObject([{ id: first, state: "reserved", mine: { index: 0 } }]);
+  expect(m.playing("Wil")).toMatchObject([{ id: first, mine: { index: 1 } }]);
+  expect(m.playing("Ben")).toEqual([]);
+  finish();
+  expect(m.playing("Ana")).toMatchObject([{ id: first, state: "finished" }]);
+  advance(24 * 60 * 60_000 + 1);
+  expect(m.playing("Ana")).toEqual([]);
+});
+it("forgets a room whose time ran out, and keeps one that was paid for however long it takes", async () => {
+  const { m, first, paid, advance } = await played();
+  advance(60 * 60_000);
+  expect(m.playing("Ana")).toEqual([]);
+  paid.add(first);
+  expect(m.playing("Ana")).toMatchObject([{ id: first }]);
+});
+it("tells a Player nobody joined that their Entry is back, for a day", async () => {
+  const { m, first, paid, returned, advance } = await played();
+  paid.add(first);
+  advance(60 * 60_000);
+  m.release(first);
+  paid.delete(first);
+  returned.add(first);
+  expect(m.playing("Ana")).toMatchObject([{ id: first, state: "expired" }]);
+  advance(24 * 60 * 60_000);
+  expect(m.playing("Ana")).toEqual([]);
+});
+it("counts the day from a game's end, not from its start", async () => {
+  const { m, first, paid, finish, advance } = await played();
+  paid.add(first);
+  advance(30 * 60 * 60_000);
+  finish();
+  expect(m.playing("Ana")).toMatchObject([{ id: first, state: "finished" }]);
 });

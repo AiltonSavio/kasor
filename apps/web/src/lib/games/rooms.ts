@@ -21,6 +21,8 @@ export type Room = {
   seats: Seat[];
   mine?: { index: number };
 };
+/** Whether a game is still to be played or being played. */
+export const isOn = (room: Room) => room.state === "waiting" || room.state === "reserved";
 export type Seat = { player: string; mint: string };
 /** A finished room, as one of its two Players comes back to it. */
 export type Again = { id: string; entry: string; you: Seat; rival: Seat };

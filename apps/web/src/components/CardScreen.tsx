@@ -12,6 +12,7 @@ import { purchasesRead } from "@/lib/data/purchases";
 import type { Reveal } from "@/lib/flow";
 import { browserStore, saleOfRecord, soldRecord } from "@/lib/history";
 import { isJustRipped } from "@/lib/justRipped";
+import { pullBy } from "@/lib/keptPull";
 import { LENDING_OFF, lendingOn } from "@/lib/lendingOn";
 import { behind } from "@/lib/loanModel/catchUp";
 import { cardArriving } from "@/lib/purchaseWords";
@@ -276,7 +277,7 @@ function CardForViewer({
 
   // Bought through a token checkout, named in the address or found from the Card: its choices replace the Card's own
   // Sell, however the screen was opened.
-  const { origin, checkout } = useCardSale({
+  const { origin: found, checkout } = useCardSale({
     card,
     inAddress: query.get("session") ?? undefined,
     buyback: loaded?.kind === "owned" ? loaded.reveal.buyback : undefined,
@@ -287,6 +288,7 @@ function CardForViewer({
       void load(true);
     },
   });
+  const origin = { ...found, pull: pullBy(viewer, found.pull) };
 
   const initialTrade = useRef(trade);
   // With no address known yet, the Card waits for the wallet; with one, it is read once, not again when the wallet is back.
@@ -417,6 +419,7 @@ function CardForViewer({
             sale={checkout.sold ?? saleOfRecord(knownSale)}
             token={origin.token}
             swap={checkout.swap}
+            pull={origin.pull}
           >
             <CardData card={card} />
           </SoldCard>

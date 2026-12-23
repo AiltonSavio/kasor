@@ -9,6 +9,10 @@ export type VaultValue = { cents: number; quote: Quote };
 /** What the chain says a Quote must be signed for and by: the Config's program and mint, and its policy account's bytes. */
 export type QuotePolicy = { ccProgram: Address; usdcMint: Address; policyData: Uint8Array | null };
 
+/** What the Vault signs for a Card insured at `cents`, in USDC base units: its Pack's share of that, to the cent, half up. */
+export const buybackPrice = (cents: number, buybackBps: number) =>
+  ((BigInt(cents) * BigInt(buybackBps) + 5_000n) / 10_000n) * 10_000n;
+
 /**
  * The insured value the Vault signed for a Card `holder` holds, or why there is none. A Quote states a price, which is the
  * insured value times the Pack's buyback share, rounded to the cent (half up). The value the pull stated counts only when it
@@ -39,7 +43,6 @@ export async function vaultValue(input: {
   });
   if (problem) return { refused: problem };
   const cents = Math.round(stated * 100);
-  const priceCents = (BigInt(cents) * BigInt(input.buybackBps) + 5_000n) / 10_000n;
-  if (priceCents * 10_000n !== BigInt(quote.price)) return { refused: "price-differs" };
+  if (buybackPrice(cents, input.buybackBps) !== BigInt(quote.price)) return { refused: "price-differs" };
   return { cents, quote };
 }

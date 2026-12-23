@@ -408,7 +408,15 @@ describe("a Card remembers the token page it was bought through", () => {
     deliver("p1");
     const reply = await originOf(CARD);
 
-    expect(reply).toEqual({ origin: { card: CARD, session: opened.id, token: FROG, page: null } });
+    expect(reply).toEqual({
+      origin: {
+        card: CARD,
+        session: opened.id,
+        token: FROG,
+        page: null,
+        pull: { wallet: ANA, pack: "pokemon_25" },
+      },
+    });
   });
 
   it("names no token for a USDC checkout, and no checkout for a Card from Kasor's own Packs or one never delivered", async () => {
@@ -416,7 +424,13 @@ describe("a Card remembers the token page it was bought through", () => {
     await reserve(opened.id, "pokemon_25", "p1");
     deliver("p1");
     expect(await originOf(CARD)).toEqual({
-      origin: { card: CARD, session: opened.id, token: null, page: null },
+      origin: {
+        card: CARD,
+        session: opened.id,
+        token: null,
+        page: null,
+        pull: { wallet: ANA, pack: "pokemon_25" },
+      },
     });
     expect(await originOf(BEN)).toEqual({ origin: null });
     w.purchases.clear();
@@ -448,7 +462,9 @@ describe("a Card remembers the token page it was bought through", () => {
     const id = ok(body).session.id;
     await reserve(id, "pokemon_25", "p1");
     deliver("p1");
-    expect(await originOf(CARD)).toEqual({ origin: { card: CARD, session: id, token: FROG, page } });
+    expect(await originOf(CARD)).toEqual({
+      origin: { card: CARD, session: id, token: FROG, page, pull: { wallet: ANA, pack: "pokemon_25" } },
+    });
   });
 
   it("refuses an address that is not one", async () => {

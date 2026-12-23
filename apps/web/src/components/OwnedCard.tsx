@@ -93,7 +93,7 @@ export function OwnedCard({
   /** Whether Borrow and Rip again are on this Card's screen, as `lendingOn` decided for it. */
   lending: Lending;
   /** Where the Card was bought: the token page it links back to and its worth there. */
-  origin: Pick<CardOriginView, "token" | "worth" | "destination">;
+  origin: Pick<CardOriginView, "token" | "worth" | "destination" | "pull">;
 }) {
   const hidden = useHidden();
   const noBorrow = hidden.includes("borrow");
@@ -170,7 +170,8 @@ export function OwnedCard({
   const [soldReceipt, setSoldReceipt] = useState<Receipt>();
   const purchase = useReceipt(reveal.card.address, "purchase");
   const packList = usePackList().packs;
-  const pack = packList && rippedFrom(packList, reveal.packType || packOf(reveal.card.address));
+  const pulled = withKeptPull(reveal, purchases, origin.pull);
+  const pack = packList && rippedFrom(packList, pulled.packType || packOf(reveal.card.address));
 
   const [readingTerms, setReadingTerms] = useState(false);
   const borrowingOff = useCapabilities(!noBorrow)?.borrowing !== true;
@@ -381,6 +382,7 @@ export function OwnedCard({
           imageUrl={reveal.card.imageUrl}
           received={sold}
           signature={soldReceipt?.signature}
+          pull={origin.pull}
         />
       </Suspense>
     );
@@ -452,7 +454,7 @@ export function OwnedCard({
   if (screen === "held")
     return (
       <HeldCard
-        reveal={reveal}
+        reveal={pulled}
         pack={pack}
         busy={busy}
         refusal={error}
@@ -475,7 +477,7 @@ export function OwnedCard({
   return (
     <ActionWait action={action} card={reveal.card}>
       <OwnedScreen
-        reveal={withKeptPull(reveal, purchases)}
+        reveal={pulled}
         receipt={purchase}
         pack={pack}
         selling={busy || action.wait !== undefined}

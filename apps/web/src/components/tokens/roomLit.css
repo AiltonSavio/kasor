@@ -1,4 +1,4 @@
-/* A Mystery Pack Room: one panel lit by both its Packs. The Packs rise over its top edge, the seats stand at its foot. */
+/* A room: one panel, lit by both its Packs, or in a Pack Battle by both tokens. The Packs rise over its top edge, the seats stand at its foot. */
 .games .room-panel.room-lit {
   --seat: 46px;
   --face: 122px;
@@ -38,9 +38,6 @@
 }
 .games .room-panel.room-lit .room-table {
   display: contents;
-}
-.room-lit .room-felt {
-  display: none;
 }
 .games .room-panel.room-lit .room-pair {
   grid-area: 2 / 1 / 3 / -1;
@@ -107,6 +104,14 @@
 .games .room-panel.room-lit .room-caption :is(strong, bdi:first-child) {
   font-size: 16px;
 }
+/* A Player's short address stays on one line. */
+.games .room-panel.room-lit .room-caption strong:first-child {
+  overflow: hidden;
+  font-size: clamp(13px, 3.7vw, 16px);
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .games .room-panel.room-lit .room-open + .room-caption {
   font-size: 15px;
   font-weight: 600;
@@ -144,10 +149,10 @@
   color: #d3dde6;
 }
 .games .room-actions .btn.quiet,
-.games .btn.room-more {
+.games .btn.quiet.room-more {
   color: #d3dde6;
 }
-.games .btn.room-more {
+.games .btn.quiet.room-more {
   display: flex;
   width: fit-content;
   min-height: 44px;
@@ -167,10 +172,7 @@
   border-top: 0;
 }
 
-/* The Cards out: each side in the light of the Pack that Player got. Pack Battles share the face-off, not this. */
-.room-reveal :is(.battle-light, .face-torn) {
-  display: none;
-}
+/* The Cards out: each side in the light of the Pack that Player got. A Pack Battle lights its own face-off. */
 .room-reveal .room-opening {
   position: relative;
   isolation: isolate;
@@ -279,7 +281,7 @@
   /* The Packs on the left, the words and the choices on the right. */
   .games .room-panel.room-lit[data-layout] {
     --seat: 60px;
-    --face: 212px;
+    --face: min(212px, calc((100vw - 96px) * 0.2));
     box-sizing: border-box;
     grid-template-columns: minmax(0, 580fr) minmax(0, 200fr) minmax(0, 220fr);
     align-content: center;
@@ -309,8 +311,8 @@
     grid-area: auto;
     position: absolute;
     top: 50%;
-    left: 48px;
-    width: 474px;
+    left: 4.44%;
+    width: 43.9%;
     margin: 0;
     transform: translateY(-50%);
   }
@@ -329,6 +331,9 @@
   }
   .games .room-panel.room-lit .room-near {
     grid-column: 2;
+  }
+  .games .room-panel.room-lit .room-caption strong:first-child {
+    font-size: clamp(13px, 1.4vw, 16px);
   }
   .games .room-panel.room-lit .room-far {
     grid-column: 3;

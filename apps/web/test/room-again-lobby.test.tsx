@@ -380,7 +380,7 @@ it("Ana starts a Battle, Ben joins from her link, both see it end, and a reload 
     battle: { winner: 1, values: ["18000000", "46000000"] },
   });
   await act(async () => void (await root.client.refetchQueries()));
-  await says("Insured value");
+  await says("Buyback Price");
   expect(host.textContent).not.toContain("You won");
   await lobby(at, ben);
   await says("You won");

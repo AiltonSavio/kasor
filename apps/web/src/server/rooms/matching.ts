@@ -78,6 +78,8 @@ CREATE TABLE visits (
 
 /** How far a paid room's Seats are held at a time, until its game is over. */
 const FUNDED_HOLD_MS = 10 * 60_000;
+/** How long after a game ended its Player is still told. */
+const TOLD_FOR_MS = 24 * 60 * 60_000;
 
 /** What a payment takes: the first Seat of a new room, or the second of one its first Player paid into. */
 export type Taking = { id: string; kind: "open" | "join"; secret?: string };
@@ -97,6 +99,8 @@ type Options = {
   finish?: (id: string) => Finish;
   /** Whether an Entry was sent for the room. Its Seats are then fixed. */
   funded?: (id: string) => boolean;
+  /** Whether the room was paid into and is over, so an unplayed one gave the Entry back. */
+  returned?: (id: string) => boolean;
   /** Whether new Pack Battles are taken. Closing them changes nothing for a Battle already paid into. */
   battles?: () => boolean;
 };
@@ -110,6 +114,7 @@ export function openMatching({
   version = ROOM_POLICY_VERSION,
   finish = () => undefined,
   funded = () => false,
+  returned = () => false,
   battles = () => false,
 }: Options) {
   const { db, tx, prepare } = openRecordFile({
@@ -249,6 +254,22 @@ export function openMatching({
       if (closed(mode)) return { error: "RoomsClosed" };
       if (terms === null) throw new Error("Pack list unavailable");
       return terms ? { terms } : { error: "PackUnavailable" };
+    });
+  }
+  /** The games a wallet has a Seat in, and those of the last day that ended or gave its Entry back, newest first. */
+  function playing(wallet: string): Room[] {
+    return snapshot((at) => {
+      const since = at - TOLD_FOR_MS;
+      return prepare(`SELECT rooms.* FROM seats JOIN rooms ON seats.room=rooms.id
+        WHERE seats.player=? AND (seats.live=1 OR rooms.created>?) ORDER BY rooms.created DESC`)
+        .all(wallet, since)
+        .flatMap((r) => {
+          const room = view(r, wallet, at);
+          const ended = finish(room.id)?.at ?? Number(r.created);
+          const told =
+            room.state === "finished" ? ended > since : room.state === "expired" && returned(room.id);
+          return room.mine || told ? [room] : [];
+        });
     });
   }
   const generation = (wallet: string, hash: string) =>
@@ -694,6 +715,7 @@ export function openMatching({
     read,
     inspect,
     mine,
+    playing,
     again,
     reserve,
     offer,
