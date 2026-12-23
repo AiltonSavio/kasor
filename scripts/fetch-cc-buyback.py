@@ -8,6 +8,7 @@ suite, and commit them only if both pass.
 """
 import base64
 import hashlib
+import http.client
 import json
 import os
 import time
@@ -31,7 +32,7 @@ def download(url):
     request = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=30) as response:
         reply = json.load(response)
-    if not reply.get("result", {}).get("value"):
+    if not (reply.get("result") or {}).get("value"):
         raise ValueError(f"no program data in the reply: {reply.get('error')}")
     elf = base64.b64decode(reply["result"]["value"]["data"][0])[PROGRAM_DATA_HEADER:]
     # An account may be longer than the program in it: the rest is zeros.
@@ -47,7 +48,7 @@ def main():
         for url in URLS:
             try:
                 elf = download(url)
-            except (OSError, ValueError) as error:
+            except (OSError, ValueError, http.client.HTTPException) as error:
                 problems.append(f"{url}: {error}")
                 continue
             if not is_tested(elf):

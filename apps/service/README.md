@@ -116,7 +116,7 @@ On start and then every `DISCOVERY_INTERVAL_SECS` it reads the open (`Drawn`) Lo
 | `price-below-floor` | The Quote's price is under the Floor and the Loan's `recovery_at` has not come. Not sent; retried, and never later than `recovery_at`. |
 | `price-below-debt` | From `recovery_at` the Floor no longer applies, but the price does not cover principal plus fee. Not sent; retried. |
 | `loan-number-changed` | The Card now has a different Loan number than the one discovered (a new Deposit); the job is dropped and the new Loan is found at the next discovery. |
-| `settle-failed` | The transaction failed, with the program's error name when there is one. Retried. |
+| `settle-failed` | The transaction failed, with the program's error name when there is one. One alert, then retried with a growing wait, up to about `RETRY_MAX_SECS` (`GRACE_RETRY_SECS` after the window's end). `InvalidDestinationToken` and `InvalidCollection` are Collector Crypt refusing how the Card was delivered or its collection: no retry fixes them, a person must look. |
 | `loan-forfeited` | Someone's `forfeit` closed the Loan (from its `Forfeited` event: principal, receipt balance and what was swept). The job is finished, not an error. |
 | `loan-forfeit-sent` | The Bot's own `forfeit` confirmed; one alert `forfeit-sent`. |
 | `forfeit-failed` | A `forfeit` failed (a frozen Card leaves everything unchanged): error level, one alert, tried again at the earliest an hour later, never in a loop. |

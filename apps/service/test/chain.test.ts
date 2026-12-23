@@ -46,10 +46,18 @@ describe("naming a failed transaction's program error", () => {
   });
 
   it("tells Collector Crypt's refusals apart by the name in the logs", () => {
-    for (const name of ["QuoteExpired", "InsufficientFloat", "WrongTreasury"]) {
+    for (const [name, number] of [
+      ["QuoteExpired", 6003],
+      ["WrongTreasury", 6007],
+      ["InsufficientFloat", 6012],
+      ["InvalidDestinationToken", 6031],
+      ["InvalidCollection", 6032],
+    ]) {
       const error = {
         context: {
-          logs: [`Program log: AnchorError thrown in cc_buyback. Error Code: ${name}. Error Number: 6003.`],
+          logs: [
+            `Program log: AnchorError thrown in cc_buyback. Error Code: ${name}. Error Number: ${number}.`,
+          ],
         },
       };
       expect(programErrorName(error)).toBe(name);
