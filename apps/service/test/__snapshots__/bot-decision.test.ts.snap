@@ -3331,6 +3331,82 @@ exports[`the Settle Bot's decision: forfeiting > valid Quote under the debt befo
 ]
 `;
 
+exports[`the Settle Bot's decision: how a Settle attempt ended > Collector Crypt keeps refusing the Card… 1`] = `
+[
+  {
+    "event": "settle-failed",
+    "fields": {
+      "attempt": 21,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "error": "simulation failed",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "programError": "InvalidDestinationToken",
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+  {
+    "kind": "check-balance",
+    "when": "after-failed-send",
+  },
+  {
+    "alert": {
+      "attempts": 20,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "settle-failed",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "none",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: the Settle of Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w failed with a covering Quote (settle-failed:InvalidDestinationToken). It is not forfeited for that; it needs a look.",
+      "windowEnd": 1795003600,
+    },
+    "kind": "alert",
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: how a Settle attempt ended > Collector Crypt keeps refusing the Card… 2`] = `
+[
+  {
+    "event": "settle-failed",
+    "fields": {
+      "attempt": 21,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "error": "simulation failed",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "programError": "InvalidCollection",
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+  {
+    "kind": "check-balance",
+    "when": "after-failed-send",
+  },
+  {
+    "alert": {
+      "attempts": 20,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "settle-failed",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "none",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: the Settle of Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w failed with a covering Quote (settle-failed:InvalidCollection). It is not forfeited for that; it needs a look.",
+      "windowEnd": 1795003600,
+    },
+    "kind": "alert",
+  },
+]
+`;
+
 exports[`the Settle Bot's decision: how a Settle attempt ended > a Card that cannot be moved past the fo… 1`] = `
 [
   {

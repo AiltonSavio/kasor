@@ -686,6 +686,23 @@ const PENDING: Story[] = [
 ];
 
 const SETTLE_ATTEMPTS: Story[] = [
+  // Only a person can fix these two, and a Settle may still land once they do: told by name, then asked at the slowest
+  // pace, never forfeited.
+  ...["InvalidDestinationToken", "InvalidCollection"].map(
+    (name): Story => ({
+      story: `Collector Crypt keeps refusing the Card's delivery or collection (${name}): told by name, the slowest retry`,
+      at: DUE,
+      tracking: { attempts: 20 },
+      loan: PNFT_LOAN,
+      card: PNFT,
+      quote: quoted(FLOOR, { standard: "pnft" }),
+      settle: failed(name),
+      does: [...ASKS, "build-settle", "send-settle", "wait"],
+      says: ["settle-failed", "CHECK BALANCE", "ALERT settle-failed"],
+      leaves: { nextAt: DUE + SETTINGS.retryMaxSecs, attempts: 21, lastReason: `settle-failed:${name}` },
+      alert: { event: "settle-failed", says: `(settle-failed:${name}). It is not forfeited` },
+    }),
+  ),
   {
     story: "the Settle fails with a program error: logged by its name, the balance checked, alerted, retried",
     at: DUE,

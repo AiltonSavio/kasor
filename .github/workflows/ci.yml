@@ -199,6 +199,7 @@ jobs:
         if: needs.changes.outputs.rust != 'true'
         run: ./scripts/deploy/verify.sh
       - name: Download Collector Crypt's program for the tests
+        if: needs.changes.outputs.rust == 'true'
         run: ./scripts/fetch-cc-buyback.py
       - name: Run Rust non-SBF unit & rule tests
         if: needs.changes.outputs.rust == 'true'

@@ -127,6 +127,8 @@ pub struct Harness {
     pub svm: Svm,
     pub quote_signer: Keypair,
     pub refused_calls: Vec<Call>,
+    /// The calls the programs of the last landed transaction made, in order.
+    pub landed_calls: Vec<Call>,
     held_blockhash: bool,
 }
 
@@ -158,6 +160,7 @@ impl Harness {
             svm,
             quote_signer,
             refused_calls: Vec::new(),
+            landed_calls: Vec::new(),
             held_blockhash: false,
         }
     }
@@ -383,11 +386,17 @@ impl Harness {
                 report_cu(&landed.logs);
             }
         }
-        result.map(|meta| meta.logs).map_err(|e| {
-            let error = format!("{:?}\n{}", e.err, e.meta.logs.join("\n"));
-            self.refused_calls = e.meta.calls;
-            error
-        })
+        match result {
+            Ok(landed) => {
+                self.landed_calls = landed.calls;
+                Ok(landed.logs)
+            }
+            Err(e) => {
+                let error = format!("{:?}\n{}", e.err, e.meta.logs.join("\n"));
+                self.refused_calls = e.meta.calls;
+                Err(error)
+            }
+        }
     }
 
     pub fn send_logs(

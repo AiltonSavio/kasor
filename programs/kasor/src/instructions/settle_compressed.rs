@@ -158,6 +158,7 @@ pub fn settle_compressed_handler<'info>(
         associated_token_program: a.associated_token_program.to_account_info(),
         system_program: a.system_program.to_account_info(),
         card: a.card.to_account_info(),
+        delivery: None,
     };
     let before = engine::prepare_receipt(&parts)?;
 
