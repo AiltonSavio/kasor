@@ -14,6 +14,7 @@ import { usePackList } from "@/lib/data/packs";
 import { splitRead, useFillingSplits, useSplit } from "@/lib/data/splits";
 import { joinSplitWithWallet, MoveUnsure, moveSplitWithWallet } from "@/lib/packSplit/client";
 import { type Waiting, waitingMatch } from "@/lib/packSplit/offer";
+import { EarlierSeat, forgetSeat } from "@/lib/packSplit/paidSeat";
 import { viewerToken } from "@/lib/packSplit/seatToken";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import {
@@ -104,6 +105,11 @@ export function SplitPage({ split: address, from }: { split: string; from?: stri
     if (arrived) router.replace(splitPath(arrived, token));
   }, [arrived, router, token]);
 
+  const seated = screen?.mine !== undefined ? wallet?.address : undefined;
+  useEffect(() => {
+    if (seated) forgetSeat(seated, address);
+  }, [seated, address]);
+
   const decided = screen?.card;
   const { offer } = useCardOffer(
     decided ?? "",
@@ -144,6 +150,8 @@ export function SplitPage({ split: address, from }: { split: string; from?: stri
       await refresh();
     } catch (e) {
       setPending(undefined);
+      if (e instanceof EarlierSeat && e.split !== address) return router.push(splitPath(e.split));
+      if (e instanceof EarlierSeat) void refresh();
       setError(e instanceof Error ? e.message : "The seat could not be taken.");
     }
   }

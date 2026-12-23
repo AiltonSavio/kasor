@@ -9,18 +9,12 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
 import type { QueryClient } from "@tanstack/react-query";
-import {
-  definitelyNotLanded,
-  fromBase64,
-  NotSent,
-  rpc,
-  sendAndConfirm,
-  TransactionExpired,
-} from "@/lib/chain";
+import { definitelyNotLanded, fromBase64, rpc, TransactionExpired } from "@/lib/chain";
 import type { AppWallet } from "@/lib/wallet/types";
 import { splitRead, tokenSplitRead } from "../data/splits";
 import { usdcRead } from "../data/wallet";
 import { type Waiting, waitingMatch } from "./offer";
+import { SeatUnsure, sendSeat, settleSeat } from "./paidSeat";
 import { seatMemoInstruction } from "./seatToken";
 import { cancelInstruction, joinInstruction } from "./tokenSeat";
 import type { SplitQuestionId, SplitSummary } from "./types";
@@ -95,9 +89,10 @@ export async function prepareOpenSplit(wallet: AppWallet, input: NewSplitInput):
 }
 
 export async function openSplitWithWallet(wallet: AppWallet, input: NewSplitInput): Promise<string> {
+  await settleSeat(wallet.address);
   const prepared = await prepareOpenSplit(wallet, input);
   const signed = await wallet.signTransaction(fromBase64(prepared.transaction));
-  await sendAndConfirm(signed, prepared.lastValidBlockHeight);
+  await sendSeat(wallet.address, prepared.split, signed, prepared.lastValidBlockHeight);
   return prepared.split;
 }
 
@@ -115,6 +110,7 @@ export async function joinSplitWithWallet(
     token?: string | undefined;
   },
 ): Promise<string> {
+  await settleSeat(wallet.address);
   if (split.context || check?.storefront) {
     if (!check) throw new Error("Check the seat again.");
     const { client, storefront } = check;
@@ -158,7 +154,7 @@ export async function joinSplitWithWallet(
   const mint = check?.storefront?.mint ?? check?.token;
   const played = mint ? [seatMemoInstruction({ split: split.address, answer, mint }, wallet.address)] : [];
   const { signed, lastValidBlockHeight } = await sign(wallet, [join, ...played]);
-  return sendAndConfirm(signed, lastValidBlockHeight);
+  return sendSeat(wallet.address, split.address, signed, lastValidBlockHeight);
 }
 
 /**
@@ -189,9 +185,9 @@ export async function moveSplitWithWallet(
     await joinInstruction(split, answer, wallet.address),
     ...(mint ? [seatMemoInstruction({ split: split.address, answer, mint }, wallet.address)] : []),
   ]);
-  return sendAndConfirm(signed, lastValidBlockHeight).catch((error: unknown) => {
-    if (error instanceof NotSent || error instanceof TransactionExpired) throw error;
-    throw definitelyNotLanded(error) ? new Error(NOT_MOVED) : new MoveUnsure(error);
+  return sendSeat(wallet.address, split.address, signed, lastValidBlockHeight).catch((error: unknown) => {
+    if (error instanceof SeatUnsure) throw new MoveUnsure(error);
+    throw definitelyNotLanded(error) && !(error instanceof TransactionExpired) ? new Error(NOT_MOVED) : error;
   });
 }
 

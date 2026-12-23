@@ -177,3 +177,12 @@ it.each([
   expect(join).not.toHaveBeenCalled();
   expect(open).toHaveBeenCalledTimes(1);
 });
+
+it("takes the Player to the seat an earlier press paid for", async () => {
+  const { EarlierSeat } = await import("../src/lib/packSplit/paidSeat");
+  filling = [];
+  open.mockRejectedValueOnce(new EarlierSeat("Paid"));
+  await show(on(WIF));
+  await act(async () => button("Take Common")?.click());
+  expect(push).toHaveBeenCalledWith(`/splits/Paid?token=${WIF}`);
+});

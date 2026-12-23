@@ -72,6 +72,10 @@ once more first, and joins a Split with that Answer free at that price or less. 
 other's (`waitingMatch`): one approval cancels their Split, which returns its whole price, and joins the other
 (`moveSplitWithWallet`). `cancel_split` refuses a Split anyone has joined, so when both press, the second changes nothing.
 
+A seat whose payment could not be confirmed is remembered for the session (`packSplit/paidSeat.ts`), whether it opened,
+joined or moved. The next press asks Solana about it before anything is signed: landed, the Player is taken to that seat;
+not known yet, nothing is signed. Send every seat with `sendSeat` and call `settleSeat` before one is signed.
+
 A split asks "How rare is it?" on every pack, and each pack type its own questions: Pokémon single or dual type,
 region and type family; One Piece Straw Hat or not; Riftbound the champion's role; sports the era (ADR 0013, the table
 `STOCK_QUESTIONS` in `src/server/packSplit/questions.ts`). They are priced from each pack's stated odds and its stock in `src/server/packSplit/pack-stock.json`, which counts

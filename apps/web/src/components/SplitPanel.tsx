@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { pressOnArrival } from "@/lib/arrivalPress";
 import type { Limits } from "@/lib/borrow";
-import { mayHaveLanded } from "@/lib/chain";
 import { NETWORK } from "@/lib/config";
 import { useYours } from "@/lib/data/cards";
 import { loanLimitsRead } from "@/lib/data/limits";
@@ -15,6 +14,7 @@ import type { Reveal } from "@/lib/flow";
 import { formatShortfall } from "@/lib/money";
 import { joinSplitWithWallet, type NewSplitInput, openSplitWithWallet } from "@/lib/packSplit/client";
 import { splitOffer, waitingFor } from "@/lib/packSplit/offer";
+import { EarlierSeat, SeatUnsure } from "@/lib/packSplit/paidSeat";
 import { type PaySource, payOptions } from "@/lib/packSplit/pay";
 import { seatToken } from "@/lib/packSplit/seatToken";
 import type { QuestionPrices, SplitQuestionId, SplitSummary } from "@/lib/packSplit/types";
@@ -160,6 +160,7 @@ export function SplitPanel({
         });
       if (split) router.push(splitPath(split, context?.mint));
     } catch (e) {
+      if (e instanceof EarlierSeat) return router.push(splitPath(e.split, context?.mint));
       setError(e instanceof Error ? e.message : "The split could not be joined.");
       setSubmitted(undefined);
     }
@@ -368,8 +369,12 @@ function PayWithToken({
               onOpened(await openSplitWithWallet(wallet, open));
               return true;
             } catch (e) {
+              if (e instanceof EarlierSeat) {
+                onOpened(e.split);
+                return true;
+              }
               setFailed(
-                mayHaveLanded(e)
+                e instanceof SeatUnsure
                   ? OPEN_UNCONFIRMED
                   : `${e instanceof Error ? e.message : "The split could not be opened."} ${SWAP_USDC_KEPT}`,
               );
