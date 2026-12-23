@@ -386,7 +386,7 @@ it("Ana starts a Battle, Ben joins from her link, both see it end, and a reload 
   await says("You won");
   expect(host.textContent).not.toMatch(/Join for|Find a Player/);
   await lobby(at, ana);
-  await says(/won both Cards/);
+  await says(/won ?Both Cards/);
   expect(host.textContent).not.toMatch(/Join for|Find a Player/);
 });
 it("Players who chose different games for one Pack are not matched, and each finds their own again", async () => {

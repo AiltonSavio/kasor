@@ -68,6 +68,11 @@
     inset 0 0 0 1px rgb(255 255 255 / 0.07);
 }
 
+.battle-reveal {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
 /* The room: both Packs lean into each other. */
 .room-lit > .battle-lights {
   grid-area: 2 / 1 / 5 / -1;
@@ -243,8 +248,22 @@
   .face-shut:not(.face-back) {
     animation: battle-shake 1.4s ease-in-out infinite;
   }
-  .battle-end > :not(.battle-lights) {
+  :not([data-carried]) > .battle-end > :not(.battle-lights) {
     animation: battle-appear 0.45s ease-out;
+  }
+  /* After a face-off `battleCarry.ts` moves the Cards. The words come once they stand. */
+  [data-carried] :is(.battle-title, .battle-measure, .battle-pull :is(h2, .battle-grade, .battle-instead)) {
+    animation: battle-say 0.55s 0.95s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  [data-carried] :is(.battle-actions, .battle-score),
+  [data-carried] ~ .room-more {
+    animation: battle-appear 0.5s 1.3s ease-out backwards;
+  }
+  [data-carried] .battle-pull + .battle-pull {
+    animation: battle-line 0.5s 0.95s ease-out backwards;
+  }
+  [data-carried] > [data-kind="loss"] .battle-card:first-child .slab {
+    animation: battle-dim 1s 0.3s ease-in-out backwards;
   }
   /* The winner's light crosses the seam. */
   [data-lead="near"] > .battle-glow[data-side="near"] {
@@ -282,6 +301,22 @@
     transform: scale(1.5);
   }
 }
+@keyframes battle-line {
+  from {
+    border-color: transparent;
+  }
+}
+@keyframes battle-dim {
+  from {
+    filter: brightness(1) drop-shadow(0 6px 10px rgb(0 0 0 / 0.6));
+  }
+}
+@keyframes battle-say {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
 @keyframes battle-appear {
   from {
     opacity: 0;
@@ -312,7 +347,7 @@
 .battle-end .battle-glow img {
   filter: blur(64px) saturate(1.6) brightness(0.68);
 }
-.battle-end:is([data-kind="loss"], [data-kind="none"]) {
+.battle-end[data-kind="none"] {
   --battle-veil: linear-gradient(
     rgb(7 9 12 / 0.3),
     rgb(7 9 12 / 0.42) 30%,
@@ -344,15 +379,11 @@
   line-height: 1.04;
   text-wrap: balance;
 }
-.battle :is([data-kind="loss"], [data-kind="none"]) .battle-title h1 {
+.battle [data-kind="none"] .battle-title h1 {
   font-size: clamp(27px, 8.4vw, 34px);
 }
 .battle [data-kind="tie"] .battle-title h1 {
   font-size: clamp(32px, 10.2vw, 42px);
-}
-/* An address keeps its digits apart from its letters: the display face draws 1 and l alike. */
-.battle-address {
-  font: 600 0.82em / 1 var(--font);
 }
 .battle-cards {
   grid-row: 2;
@@ -367,6 +398,15 @@
 }
 [data-kind="tie"] .battle-cards {
   gap: 34px;
+}
+/* A loss: this Player's Card stands behind the one that took it. */
+[data-kind="loss"] .battle-card:first-child {
+  --tilt: -9deg;
+  translate: 27% 3%;
+}
+[data-kind="loss"] .battle-card:last-child {
+  --tilt: 4deg;
+  translate: -27%;
 }
 .battle [data-kind="tie"] .battle-card {
   --tilt: 0deg;
@@ -385,7 +425,7 @@
   color: #e3eaf0;
   font-size: 14px;
 }
-.battle :is([data-kind="loss"], [data-kind="none"]) .battle-measure {
+.battle [data-kind="none"] .battle-measure {
   margin-top: -8px;
   text-align: center;
 }
@@ -416,6 +456,7 @@
   font-size: 14px;
 }
 .battle-value {
+  display: inline-block;
   color: var(--ivory);
   font: 400 34px / 1.2 var(--font-display);
 }
@@ -424,8 +465,8 @@
   font-size: 14px;
   font-weight: 600;
 }
-/* A loss and no Battle: one row for each pull. Its Card stands on the row and the edge cuts it. */
-.battle :is([data-kind="loss"], [data-kind="none"]) .battle-pulls {
+/* No Battle: one row for each pull. Its Card stands on the row and the edge cuts it. */
+.battle [data-kind="none"] .battle-pulls {
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
   padding-bottom: 0;
@@ -468,6 +509,16 @@
 }
 .battle-panel .battle-value {
   grid-area: 1 / 2 / span 2;
+}
+[data-kind="loss"] .battle-card:first-child:not([data-missing]) .slab {
+  filter: brightness(0.72) drop-shadow(0 6px 10px rgb(0 0 0 / 0.6));
+}
+[data-kind="win"] .battle-pull:nth-of-type(1) .battle-value,
+[data-kind="loss"] .battle-pull:nth-of-type(2) .battle-value {
+  color: var(--brass-pale);
+}
+[data-kind="loss"] .battle-pull:nth-of-type(1) .battle-value {
+  color: #c3ced8;
 }
 .battle-panel .battle-instead {
   grid-column: 1 / -1;
@@ -659,13 +710,13 @@
     margin: 28px auto 60px;
     grid-template-columns: minmax(0, 540fr) minmax(0, 540fr);
   }
-  .battle-end:is([data-kind="loss"], [data-kind="none"]) {
+  .battle-end[data-kind="none"] {
     --battle-veil: linear-gradient(rgb(7 9 12 / 0.36), rgb(7 9 12 / 0.54));
   }
   .battle-end > .battle-lights {
     grid-area: 1 / 1 / 6 / -1;
   }
-  .battle-end:is([data-kind="win"], [data-kind="tie"]) .battle-title {
+  .battle-end:not([data-kind="none"]) .battle-title {
     grid-column: 2;
     align-self: end;
     padding: 36px 48px 0 12px;
@@ -688,7 +739,7 @@
     gap: 18px;
     margin: 36px 24px;
   }
-  .battle-end:is([data-kind="win"], [data-kind="tie"]) .battle-pulls {
+  .battle-end:not([data-kind="none"]) .battle-pulls {
     grid-area: 2 / 2;
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
@@ -731,14 +782,14 @@
     grid-area: 1 / 2 / span 3;
     font-size: 52px;
   }
-  .battle-end:is([data-kind="loss"], [data-kind="none"]) .battle-title {
+  .battle-end[data-kind="none"] .battle-title {
     grid-column: 1 / -1;
     padding: 36px 40px 0;
   }
-  .battle :is([data-kind="loss"], [data-kind="none"]) .battle-title h1 {
+  .battle [data-kind="none"] .battle-title h1 {
     font-size: 54px;
   }
-  .battle :is([data-kind="loss"], [data-kind="none"]) .battle-pulls {
+  .battle [data-kind="none"] .battle-pulls {
     grid-area: 2 / 1 / 3 / -1;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     margin-top: 28px;
@@ -765,14 +816,14 @@
   .battle .battle-actions p {
     text-align: left;
   }
-  .battle-end:is([data-kind="loss"], [data-kind="none"]) .battle-actions {
+  .battle-end[data-kind="none"] .battle-actions {
     grid-area: 3 / 1 / 4 / -1;
     justify-content: center;
     margin: 0;
     padding: 22px 0;
     border-top: 1px solid rgb(255 255 255 / 0.12);
   }
-  .battle-end:is([data-kind="loss"], [data-kind="none"]) .battle-actions p {
+  .battle-end[data-kind="none"] .battle-actions p {
     text-align: center;
   }
   .battle-actions .btn {
@@ -794,5 +845,21 @@
   }
   .battle .board-result-title h2 {
     font-size: 15px;
+  }
+  /* A loss mirrors a win: the words on this Player's side, both Cards on the winner's. */
+  .battle-end[data-kind="loss"] {
+    --battle-veil: linear-gradient(270deg, rgb(7 9 12 / 0.06) 30%, rgb(7 9 12 / 0.56) 52%);
+    > :is(.battle-title, .battle-pulls, .battle-actions) {
+      grid-column: 1;
+    }
+    > :is(.battle-title, .battle-pulls) {
+      padding-inline: 48px 12px;
+    }
+    > .battle-actions {
+      margin-inline: 48px 12px;
+    }
+    > .battle-cards {
+      grid-column: 2;
+    }
   }
 }

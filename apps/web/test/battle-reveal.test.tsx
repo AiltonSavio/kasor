@@ -30,7 +30,7 @@ function show(state: string) {
 
 it.each([
   ["win", "Both Cards"],
-  ["loss", "won both Cards"],
+  ["loss", "Wil1…1111 wonBoth Cards"],
   ["tie", "Each keeps their own"],
 ])("a Player who is watching sees both Cards first, then how the %s ended", (state, ending) => {
   expect(show("packs-bought")()).toContain("Opening them together");

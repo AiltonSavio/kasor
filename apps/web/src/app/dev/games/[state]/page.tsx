@@ -22,6 +22,8 @@ const replays: Record<string, (() => ReturnType<typeof roomFixture>)[]> = {
     (moment) => () => roomFixture(moment),
   ),
   "room-battle-reveal": ["packs-bought", "win"].map((moment) => () => battleFixture(moment)),
+  "room-battle-reveal-loss": ["packs-bought", "loss"].map((moment) => () => battleFixture(moment)),
+  "room-battle-reveal-tie": ["packs-bought", "tie"].map((moment) => () => battleFixture(moment)),
 };
 
 export default function Page({ params }: { params: Promise<{ state: string }> }) {

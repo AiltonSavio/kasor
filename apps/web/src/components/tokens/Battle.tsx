@@ -296,7 +296,7 @@ function Pulled({
   );
 }
 
-/** Who has which Card, from the near Seat's side: a win and a tie lead with the Cards, a loss and no Battle stay calm. */
+/** Who has which Card, from the near Seat's side: a Battle leads with its Cards, on the side of who has them. No Battle stays calm. */
 export function BattleOutcome({
   winner,
   sides,
@@ -325,12 +325,12 @@ export function BattleOutcome({
   const refund = near.back && `${near.who} ${mine ? "get" : "gets"} ${dollars(near.back)} back`;
   const title = {
     win: prize[0].toUpperCase() + prize.slice(1),
-    loss: `won ${prize}`,
+    loss: prize[0].toUpperCase() + prize.slice(1),
     tie: refund ?? (far.back ? keeps : "Each keeps their own"),
     none:
       refund ?? (near.safe ? keeps : `${mine ? "Your" : "Their"} own Card, or ${dollars(pack.price)} back`),
   }[kind];
-  const over = { win: `${near.who} won`, loss: undefined, tie: "Exact tie", none: "No Battle" }[kind];
+  const over = { win: `${near.who} won`, loss: `${far.who} won`, tie: "Exact tie", none: "No Battle" }[kind];
   const label = {
     win: mine ? "Your Pack" : near.who,
     loss: `${near.who} pulled`,
@@ -341,7 +341,6 @@ export function BattleOutcome({
     { side: near, label },
     { side: far, label: far.who },
   ];
-  const cards = kind === "win" || kind === "tie";
   return (
     <section className="battle-end" data-kind={kind}>
       <BattleLights
@@ -352,12 +351,9 @@ export function BattleOutcome({
       />
       <div className="battle-title" role="status">
         {over && <p>{over}</p>}
-        <h1>
-          {kind === "loss" && <span className="battle-address">{far.who} </span>}
-          {title}
-        </h1>
+        <h1>{title}</h1>
       </div>
-      {cards && (
+      {decided && (
         <div className="battle-cards">
           {sides.map(({ seat, mint, card, back }) => (
             <div className="battle-card" data-missing={!!back || undefined} key={seat}>
@@ -377,22 +373,18 @@ export function BattleOutcome({
           <p className="battle-measure">Buyback Price</p>
         )}
         {pulls.map((pull) =>
-          cards ? (
+          decided ? (
             <Pulled key={pull.side.seat} {...pull} graded decided identities={identities} />
           ) : (
-            <div
-              className="battle-panel"
-              data-missing={(decided && !!pull.side.back) || undefined}
-              key={pull.side.seat}
-            >
-              {pull.side.card && (decided || !pull.side.back) ? (
+            <div className="battle-panel" key={pull.side.seat}>
+              {pull.side.card && !pull.side.back ? (
                 <Slab card={pull.side.card} />
               ) : (
                 <div className="battle-unopened">
                   <Pouch pack={pack} mint={pull.side.mint} identities={identities} sizes="112px" />
                 </div>
               )}
-              <Pulled {...pull} decided={decided} identities={identities} />
+              <Pulled {...pull} identities={identities} />
             </div>
           ),
         )}

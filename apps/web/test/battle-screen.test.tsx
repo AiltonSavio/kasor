@@ -96,7 +96,10 @@ it("opens both Packs together with both values, and names no winner yet", () => 
 });
 it.each([
   ["win", ["You won", "Both Cards", "Your Pack", "Monkey D. Luffy", "$31", "Wil1…1111", "Sabo", "$22"]],
-  ["loss", ["Wil1…1111 won both Cards", "You pulled", "Sabo", "$22", "Wil1…1111", "Monkey D. Luffy", "$31"]],
+  [
+    "loss",
+    ["Wil1…1111 won", "Both Cards", "You pulled", "Sabo", "$22", "Wil1…1111", "Monkey D. Luffy", "$31"],
+  ],
   ["tie", ["Exact tie", "Each keeps their own", "You", "Monkey D. Luffy", "$25", "Wil1…1111", "Sabo", "$25"]],
   ["none", ["No Battle", "You keep your own Card", "You", "Monkey D. Luffy", "Wil1…1111", "$25 back"]],
 ])("a reload of a decided Battle and its result page tell the same %s", (state, words) => {
@@ -126,7 +129,7 @@ it("the winner goes to both Cards, and each Player of a tie to their own", () =>
 });
 it("a stranger sees the result from the Seat that shared it, never as their own", () => {
   inOrder(result("shared").text, ["Ana1…1111 won", "Both Cards"]);
-  inOrder(result("shared", 1).text, ["Ana1…1111 won both Cards", "Wil1…1111 pulled"]);
+  inOrder(result("shared", 1).text, ["Ana1…1111 won", "Both Cards", "Wil1…1111 pulled"]);
   for (const seat of [undefined, 0, 1] as const)
     expect(result("shared", seat).text).not.toMatch(/\bYou\b|\byour\b|Play again/i);
 });
@@ -151,7 +154,7 @@ it.each([
 );
 it.each([
   ["win-one", ["You won", "One Card and $25", "$31", "$22", "No Card, $25 instead"]],
-  ["loss-one", ["Wil1…1111 won one Card and $25", "You pulled", "$22", "No Card, $25 instead", "$31"]],
+  ["loss-one", ["Wil1…1111 won", "One Card and $25", "You pulled", "$22", "No Card, $25 instead", "$31"]],
 ])("%s says the winner has a Pack's price in place of the Card that never came", (state, words) => {
   for (const { text } of [room(state), result(state)]) {
     inOrder(text, words);
@@ -212,7 +215,7 @@ it("shows the result from the reader's own Seat when a pull does not say whose i
   const text = plain(
     renderToStaticMarkup(withData(<ResultPanel result={{ ...fixture, you: 1, pulls }} />, newDataClient())),
   );
-  expect(text).toContain("Ana1…1111 won both Cards");
+  expect(text).toContain("Ana1…1111 won Both Cards");
 });
 it("a Battle that was called off is named as a Battle", () => {
   const { text } = result("called-off");
