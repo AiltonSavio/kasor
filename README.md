@@ -218,16 +218,9 @@ See [program risks and assumptions](docs/program-notes.md).
 
 ## Licences
 
-| Path | Licence |
-|---|---|
-| `programs/` | [Business Source License 1.1](programs/LICENSE). The additional grant excludes operating a lending service for real funds on mainnet. Changes to MIT on 2028-12-08. |
-| `apps/web/` | [Business Source License 1.1](apps/web/LICENSE) for non-production use. Changes to MIT on 2028-12-08. |
-| `packages/checkout/` | [MIT](packages/checkout/LICENSE) |
-| `apps/checkout-demo/` | [MIT](apps/checkout-demo/LICENSE) |
-| `packages/sdk/` | [MIT](packages/sdk/LICENSE) |
-| `apps/service/` | [MIT](apps/service/LICENSE) |
+All of Kasor's code is under the [MIT licence](LICENSE).
 
-Artwork, logos, fonts, recordings and third-party binaries have [separate terms](NOTICE.md). See the [licensing decision](docs/adr/0001-program-under-business-source-license.md).
+Artwork, logos, fonts, recordings and third-party binaries have [separate terms](NOTICE.md). See the [licensing decision](docs/adr/0032-all-of-kasors-code-is-mit.md).
 
 ## Learn more
 
