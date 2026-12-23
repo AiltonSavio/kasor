@@ -1,4 +1,9 @@
-import { findAssociatedTokenPda, getJoinSplitInstructionAsync, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
+import {
+  findAssociatedTokenPda,
+  getCancelSplitInstructionAsync,
+  getJoinSplitInstructionAsync,
+  TOKEN_PROGRAM_ADDRESS,
+} from "@kasor/sdk";
 import {
   type Address,
   address,
@@ -28,17 +33,30 @@ type Lifetime = Parameters<typeof setTransactionMessageLifetimeUsingBlockhash>[0
 const latest = async (): Promise<Lifetime> =>
   (await rpc.getLatestBlockhash({ commitment: "confirmed" }).send()).value;
 
+const usdcOf = async (owner: Address) =>
+  (await findAssociatedTokenPda({ owner, mint: USDC_MINT, tokenProgram: TOKEN_PROGRAM_ADDRESS }))[0];
+
+/** Closes a Split its opener is still alone in: the whole price comes back. Refused once anyone else has joined. */
+export async function cancelInstruction(split: string, opener: Address) {
+  const at = address(split);
+  return getCancelSplitInstructionAsync({
+    opener: createNoopSigner(opener),
+    split: at,
+    escrow: await usdcOf(at),
+    openerToken: await usdcOf(opener),
+    usdcMint: USDC_MINT,
+  });
+}
+
 export async function joinInstruction(split: SplitSummary, answer: number, player: Address) {
   const price = split.answers[answer]?.price;
   if (price === undefined) throw new Error("This split has no such answer.");
   const at = address(split.address);
-  const ata = async (owner: Address) =>
-    (await findAssociatedTokenPda({ owner, mint: USDC_MINT, tokenProgram: TOKEN_PROGRAM_ADDRESS }))[0];
   return getJoinSplitInstructionAsync({
     player: createNoopSigner(player),
     split: at,
-    escrow: await ata(at),
-    playerToken: await ata(player),
+    escrow: await usdcOf(at),
+    playerToken: await usdcOf(player),
     usdcMint: USDC_MINT,
     answer,
     price: BigInt(price),

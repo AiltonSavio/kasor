@@ -9,11 +9,12 @@ import { mayHaveLanded } from "@/lib/chain";
 import { NETWORK } from "@/lib/config";
 import { useYours } from "@/lib/data/cards";
 import { loanLimitsRead } from "@/lib/data/limits";
+import { fillingSplitsRead } from "@/lib/data/splits";
 import { useUsdcBalance } from "@/lib/data/wallet";
 import type { Reveal } from "@/lib/flow";
 import { formatShortfall } from "@/lib/money";
 import { joinSplitWithWallet, type NewSplitInput, openSplitWithWallet } from "@/lib/packSplit/client";
-import { splitOffer } from "@/lib/packSplit/offer";
+import { splitOffer, waitingFor } from "@/lib/packSplit/offer";
 import { type PaySource, payOptions } from "@/lib/packSplit/pay";
 import { seatToken } from "@/lib/packSplit/seatToken";
 import type { QuestionPrices, SplitQuestionId, SplitSummary } from "@/lib/packSplit/types";
@@ -124,17 +125,29 @@ export function SplitPanel({
       ? { split: offer.split.address, answer: picked }
       : { machine: pack.code, question: question.id, answer: picked, label: question.answers[picked]?.label };
 
+  /** A Split opened since the list was last read, with the Answer just pressed free: joined in place of a new one. */
+  async function openedSince() {
+    if (!context || !wallet || !pick || !question) return undefined;
+    const open = await client
+      .fetchQuery({ ...fillingSplitsRead(pack.code), staleTime: 0 })
+      .catch(() => undefined);
+    const wanted = { machine: pack.code, question: question.id, label: pick.label, price: pick.price };
+    const look = { network: context.network, me: wallet.address, now: Date.now() / 1000 };
+    return open && waitingFor(wanted, open, look);
+  }
+
   async function take() {
     if (!wallet || !pick) return;
     setSubmitted({ question, offer, picked });
     setError(undefined);
     try {
-      let split = offer.kind === "join" ? offer.split.address : undefined;
-      if (offer.kind === "join")
+      const waiting = offer.kind === "join" ? { split: offer.split, answer: picked } : await openedSince();
+      let split = waiting?.split.address;
+      if (waiting)
         await joinSplitWithWallet(
           wallet,
-          offer.split,
-          picked,
+          waiting.split,
+          waiting.answer,
           context ? { client, storefront: context } : undefined,
         );
       else

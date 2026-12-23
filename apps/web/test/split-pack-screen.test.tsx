@@ -49,6 +49,8 @@ const PACK = {
 };
 
 let filling: SplitSummary[] = [];
+/** What the list says when it is read again at the press; none when that read fails. */
+let latest: SplitSummary[] | undefined;
 const push = vi.fn();
 const join = vi.fn(async (..._: unknown[]) => "joined");
 const open = vi.fn(async (..._: unknown[]) => "new-split");
@@ -65,6 +67,14 @@ vi.mock("../src/lib/data/wallet", () => ({ useUsdcBalance: () => ({ balance: 100
 vi.mock("../src/lib/data/splits", () => ({
   useTokenSplit: () => ({ data: QUESTIONS }),
   useFillingSplits: () => ({ filling, now: NOW }),
+  fillingSplitsRead: () => ({
+    queryKey: ["latest"],
+    queryFn: async () => {
+      if (latest) return latest;
+      throw new Error("the list could not be read");
+    },
+    retry: false,
+  }),
 }));
 vi.mock("../src/lib/packSplit/client", () => ({ joinSplitWithWallet: join, openSplitWithWallet: open }));
 const { SplitPackScreen } = await import("../src/components/SplitPackScreen");
@@ -95,6 +105,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }));
   vi.clearAllMocks();
+  latest = [];
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -136,4 +147,33 @@ it("shows the viewer's own token on the Pack and Ana's on the Answer she holds",
   expect(button("Common")?.querySelector("img")?.getAttribute("src")).toBe("/Bonk.png");
   expect(button("Rare")?.querySelector("[role=img]")).toBeNull();
   expect(node.querySelector(".split-filling-row")?.getAttribute("href")).toContain(`?token=${WIF}`);
+});
+
+it("joins a Split opened since the list was read, in place of opening another", async () => {
+  filling = [];
+  latest = [waiting(on(BONK))];
+  await show(on(WIF));
+  await act(async () => button("Rare")?.click());
+  await act(async () => button("Take Rare · $37.59")?.click());
+  expect(open).not.toHaveBeenCalled();
+  expect(join).toHaveBeenCalledWith(
+    expect.objectContaining({ address: BEN }),
+    latest[0],
+    1,
+    expect.objectContaining({ storefront: on(WIF) }),
+  );
+  expect(push).toHaveBeenCalledWith(`/splits/${latest[0].address}?token=${WIF}`);
+});
+
+it.each([
+  ["holds the Answer pressed", [waiting(on(BONK))], "Common"],
+  ["cannot be read again", undefined, "Rare"],
+])("opens a new Split when the one that waits %s", async (_, list, answer) => {
+  filling = [];
+  latest = list;
+  await show(on(WIF));
+  await act(async () => button(answer)?.click());
+  await act(async () => button(`Take ${answer}`)?.click());
+  expect(join).not.toHaveBeenCalled();
+  expect(open).toHaveBeenCalledTimes(1);
 });

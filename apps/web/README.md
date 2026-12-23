@@ -67,6 +67,11 @@ Seat's token with `seatToken` (`src/lib/packSplit/seatToken.ts`), never from the
 could not be read is alerted as `split-seat-token-unread`. `/splits/<address>?token=<mint>` carries the token of the page
 a Player came from; an invite is shared without it.
 
+Two Players can open for the same Pack and question before either sees the other's Split. Take reads the waiting list
+once more first, and joins a Split with that Answer free at that price or less. If both still wait, each is offered the
+other's (`waitingMatch`): one approval cancels their Split, which returns its whole price, and joins the other
+(`moveSplitWithWallet`). `cancel_split` refuses a Split anyone has joined, so when both press, the second changes nothing.
+
 A split asks "How rare is it?" on every pack, and each pack type its own questions: Pokémon single or dual type,
 region and type family; One Piece Straw Hat or not; Riftbound the champion's role; sports the era (ADR 0013, the table
 `STOCK_QUESTIONS` in `src/server/packSplit/questions.ts`). They are priced from each pack's stated odds and its stock in `src/server/packSplit/pack-stock.json`, which counts

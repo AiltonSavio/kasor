@@ -11,6 +11,9 @@ const ripped = vi.fn((_: unknown) => null);
 vi.mock("../src/components/SplitRip", () => ({ SplitRip: (props: unknown) => ripped(props) }));
 let root: ReturnType<typeof createRoot>;
 const join = vi.fn(async () => "sig");
+const move = vi.fn(async (..._: unknown[]) => "sig");
+const replace = vi.fn();
+let filling: ReturnType<typeof gradeSplit>[] = [];
 
 vi.mock("../src/components/WalletContext", () => ({
   useWallet: () => ({
@@ -22,9 +25,11 @@ vi.mock("../src/components/WalletContext", () => ({
 vi.mock("../src/components/SiteHeader", () => ({ SiteHeader: () => <header /> }));
 vi.mock("../src/lib/data/splits", () => ({
   useSplit: () => ({ split, now: NOW, refresh: vi.fn(async () => undefined) }),
+  useFillingSplits: (code?: string) => ({ filling: code ? filling : [], now: NOW }),
 }));
 vi.mock("../src/lib/data/packs", () => ({ usePackList: () => ({ packs }) }));
-vi.mock("../src/lib/packSplit/client", () => ({ joinSplitWithWallet: join }));
+vi.mock("../src/lib/packSplit/client", () => ({ joinSplitWithWallet: join, moveSplitWithWallet: move }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
 
 const { SplitPage } = await import("../src/components/SplitPage");
 
@@ -232,5 +237,56 @@ describe("a Split two tokens play in", () => {
     await show(WIF);
     await act(async () => button("Share invite")?.click());
     expect(share.mock.calls[0]?.[0].url).toMatch(new RegExp(`/splits/${split.address}$`));
+  });
+});
+
+describe("a Player alone in the Split they opened", () => {
+  const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+  const opened = (mint: string) =>
+    ({ network: "devnet", mint, page: "", revision: 0, source: "button" }) as const;
+  const seats = (holders: (string | undefined)[]) =>
+    gradeSplit().answers.map((a, i) => ({ ...a, holder: holders[i] }));
+  const other = gradeSplit({ address: "Other", context: opened(BONK), answers: seats([BONK]) });
+  const show = () => act(async () => root.render(<SplitPage split={split.address} />));
+  beforeEach(() => {
+    move.mockClear();
+    replace.mockClear();
+    split = gradeSplit({ context: opened(CARLA), answers: seats([undefined, CARLA]) });
+    filling = [other];
+  });
+  afterEach(() => {
+    filling = [];
+  });
+
+  it("is taken to another that waits for their Answer, and keeps their own token", async () => {
+    await show();
+    expect(node.textContent).toContain("Another Player is waiting.");
+    await act(async () => button("Join them")?.click());
+    expect(move).toHaveBeenCalledWith(
+      expect.objectContaining({ address: CARLA }),
+      split,
+      { split: other, answer: 1 },
+      expect.objectContaining({ token: CARLA }),
+    );
+    expect(replace).toHaveBeenCalledWith(`/splits/Other?token=${CARLA}`);
+  });
+
+  it("stays, and is told why, when the move is refused", async () => {
+    move.mockRejectedValueOnce(new Error("One of the two splits changed. Nothing was moved."));
+    await show();
+    await act(async () => button("Join them")?.click());
+    expect(replace).not.toHaveBeenCalled();
+    expect(document.body.textContent + node.textContent).toContain("Nothing was moved.");
+    expect(button("Join them")?.disabled).toBe(false);
+  });
+
+  it("is offered nothing once somebody joined, or while nobody waits", async () => {
+    split = gradeSplit({ context: opened(CARLA), answers: seats([BONK, CARLA]) });
+    await show();
+    expect(button("Join them")).toBeUndefined();
+    filling = [];
+    split = gradeSplit({ context: opened(CARLA), answers: seats([undefined, CARLA]) });
+    await show();
+    expect(button("Join them")).toBeUndefined();
   });
 });

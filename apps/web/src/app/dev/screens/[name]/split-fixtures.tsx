@@ -38,6 +38,7 @@ const SPLIT_FIXTURES = [
   "split-filling",
   "split-tokens-choose",
   "split-tokens-filling",
+  "split-together",
   "split-won",
 ] as const;
 type SplitFixtureName = (typeof SPLIT_FIXTURES)[number];
@@ -307,6 +308,26 @@ function SplitFixtureView({ name, viewer }: { name: SplitFixtureName; viewer?: s
   }
   if (name === "split-tokens-choose" || name === "split-tokens-filling")
     return <TwoTokens joined={name === "split-tokens-filling"} />;
+  if (name === "split-together") {
+    const alone = gradeSplit({
+      answers: gradeSplit().answers.map((a) => (a.holder === ME ? a : { ...a, holder: undefined })),
+    });
+    return (
+      <SplitRunning
+        back="/"
+        screen={splitScreen(alone, ME, NOW)}
+        pack={PACK}
+        error={undefined}
+        copied={false}
+        taking={undefined}
+        hasWallet
+        together={{ moving: false, onMove: ignore }}
+        onTake={ignore}
+        onInvite={ignore}
+        onConnect={ignore}
+      />
+    );
+  }
   if (name === "split-choose") {
     return (
       <SplitPackFrame code={PACK.code}>

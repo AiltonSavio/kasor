@@ -17,9 +17,9 @@ export const fillingSplitsRead = (code: string) =>
     refetchInterval: SHOWN_FOR.fillingSplits,
   });
 
-/** The filling splits, none until read, and the time (in seconds) they were read at. A failed read keeps the held list. */
-export function useFillingSplits(code: string): { filling: SplitSummary[]; now: number } {
-  const read = useQuery(fillingSplitsRead(code));
+/** The filling splits, none until read or without a pack, and the time (in seconds) they were read at. A failed read keeps the held list. */
+export function useFillingSplits(code: string | undefined): { filling: SplitSummary[]; now: number } {
+  const read = useQuery({ ...fillingSplitsRead(code ?? ""), enabled: code !== undefined });
   return { filling: read.data ?? [], now: Math.floor((read.dataUpdatedAt || Date.now()) / 1000) };
 }
 

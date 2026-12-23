@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { formatDeadline } from "@/lib/borrow";
 import type { CardInfo } from "@/lib/cardInfo";
@@ -9,8 +10,9 @@ import { NETWORK } from "@/lib/config";
 import { useCardOffer } from "@/lib/data/cardLending";
 import { cardInfoRead } from "@/lib/data/cards";
 import { usePackList } from "@/lib/data/packs";
-import { useSplit } from "@/lib/data/splits";
-import { joinSplitWithWallet } from "@/lib/packSplit/client";
+import { useFillingSplits, useSplit } from "@/lib/data/splits";
+import { joinSplitWithWallet, moveSplitWithWallet } from "@/lib/packSplit/client";
+import { type Waiting, waitingMatch } from "@/lib/packSplit/offer";
 import { viewerToken } from "@/lib/packSplit/seatToken";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import {
@@ -73,6 +75,8 @@ export function SplitPage({ split: address, from }: { split: string; from?: stri
   const [pending, setPending] = useState<{ answer: number; owner: string }>();
   const [error, setError] = useState<string>();
   const [copied, setCopied] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const router = useRouter();
   const { split, now, refresh } = useSplit(address, {
     ended: (held, at) => ENDED.includes(splitScreen(held, wallet?.address, at).stage),
   });
@@ -81,6 +85,11 @@ export function SplitPage({ split: address, from }: { split: string; from?: stri
   const machine = split?.machine;
   const token = split?.context && viewerToken(split, wallet?.address, from);
   const pack = usePackList().packs?.find((p) => p.code === machine);
+
+  const alone =
+    split?.context && screen?.stage === "filling" && screen.mine !== undefined && screen.taken === 1;
+  const open = useFillingSplits(alone ? machine : undefined);
+  const match = split && alone ? waitingMatch(split, wallet?.address, open.filling, open.now) : undefined;
 
   const decided = screen?.card;
   const { offer } = useCardOffer(
@@ -123,6 +132,20 @@ export function SplitPage({ split: address, from }: { split: string; from?: stri
     } catch (e) {
       setPending(undefined);
       setError(e instanceof Error ? e.message : "The seat could not be taken.");
+    }
+  }
+
+  async function move(to: Waiting) {
+    if (!wallet || !split) return;
+    setMoving(true);
+    setError(undefined);
+    try {
+      await moveSplitWithWallet(wallet, split, to, { client, token });
+      router.replace(splitPath(to.split.address, token));
+    } catch (e) {
+      setMoving(false);
+      setError(e instanceof Error ? e.message : "The splits could not be brought together.");
+      void refresh();
     }
   }
 
@@ -176,6 +199,7 @@ export function SplitPage({ split: address, from }: { split: string; from?: stri
         : undefined,
     hasWallet: wallet !== undefined,
     onInvite: () => void invite(),
+    ...((match || moving) && { together: { moving, onMove: () => match && void move(match) } }),
     onConnect: openConnect,
   };
   if (wallet && !split.context) {
@@ -269,6 +293,7 @@ export function SplitRunning({
   taking,
   hasWallet,
   tokenPay,
+  together,
   onTake,
   onInvite,
   onConnect,
@@ -284,6 +309,8 @@ export function SplitRunning({
   hasWallet: boolean;
   /** The way to pay a seat with a token, under the invite. */
   tokenPay?: ReactNode;
+  /** Another Player waits in a Split of their own, which this one can join with the same Answer. */
+  together?: { moving: boolean; onMove: () => void };
   onTake: (answer: number) => void;
   onInvite: () => void;
   onConnect: () => void;
@@ -304,6 +331,12 @@ export function SplitRunning({
     </ol>
   );
   const moneyBack = MONEY_BACK[screen.stage];
+  const inviting = (
+    <>
+      <SplitIcon name="invite" size={18} />
+      {copied ? "Link copied" : "Share invite"}
+    </>
+  );
   return (
     <SplitShell kind="running">
       <div className="split-head">
@@ -326,6 +359,21 @@ export function SplitRunning({
         </VaultStage>
       </div>
       <div className="split-side">
+        {together ? (
+          <div className="split-together">
+            <p>
+              Another Player is waiting. <span>Same answer, nothing more to pay.</span>
+            </p>
+            <Button
+              variant="primary"
+              pending={together.moving}
+              disabled={together.moving}
+              onClick={together.onMove}
+            >
+              Join them
+            </Button>
+          </div>
+        ) : null}
         <div className="split-ledger">
           {screen.seats.map((s, i) => {
             const action = seatAction(screen, i, hasWallet);
@@ -349,10 +397,15 @@ export function SplitRunning({
             {moneyBack}
           </p>
         ) : screen.stage === "filling" ? (
-          <Button variant="primary" className="split-invite" sweep onClick={onInvite}>
-            <SplitIcon name="invite" size={18} />
-            {copied ? "Link copied" : "Share invite"}
-          </Button>
+          together ? (
+            <Button variant="quiet" className="split-invite" disabled={together.moving} onClick={onInvite}>
+              {inviting}
+            </Button>
+          ) : (
+            <Button variant="primary" className="split-invite" sweep onClick={onInvite}>
+              {inviting}
+            </Button>
+          )
         ) : null}
         {tokenPay}
         {moneyBack || screen.stage === "filling" ? null : steps}

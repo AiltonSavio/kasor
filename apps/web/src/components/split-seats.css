@@ -409,3 +409,26 @@ button.split-seat .split-ticket-note {
     font-size: 20px;
   }
 }
+
+/* Another Player waits in a Split of their own: the one thing worth pressing, over the seats. */
+.split-together {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.06);
+}
+.split-together p {
+  margin: 0;
+  color: var(--ivory);
+  font-size: 17px;
+  line-height: 1.35;
+}
+.split-together span {
+  display: block;
+  color: var(--muted);
+  font-size: 15px;
+}
+.split-together .btn {
+  width: 100%;
+}

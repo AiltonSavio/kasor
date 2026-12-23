@@ -3,17 +3,19 @@ import {
   compileTransaction,
   createTransactionMessage,
   getTransactionEncoder,
+  type Instruction,
   pipe,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
 import type { QueryClient } from "@tanstack/react-query";
-import { fromBase64, rpc, sendAndConfirm } from "@/lib/chain";
+import { fromBase64, mayHaveLanded, rpc, sendAndConfirm } from "@/lib/chain";
 import type { AppWallet } from "@/lib/wallet/types";
 import { splitRead, tokenSplitRead } from "../data/splits";
 import { usdcRead } from "../data/wallet";
+import { type Waiting, waitingMatch } from "./offer";
 import { seatMemoInstruction } from "./seatToken";
-import { joinInstruction } from "./tokenSeat";
+import { cancelInstruction, joinInstruction } from "./tokenSeat";
 import type { SplitQuestionId, SplitSummary } from "./types";
 
 /** `label`: the answer as the Player saw it in the price list. */
@@ -28,6 +30,8 @@ export type NewSplitInput = {
 
 export const ANSWERS_CHANGED =
   "This question's answers changed since you chose, as the pack's stock was read again. Nothing was paid: choose again.";
+
+const NOT_MOVED = "One of the two splits changed. Nothing was moved.";
 
 export type PreparedOpen = {
   transaction: string;
@@ -136,15 +140,53 @@ export async function joinSplitWithWallet(
   const join = await joinInstruction(split, answer, wallet.address);
   const mint = check?.storefront?.mint ?? check?.token;
   const played = mint ? [seatMemoInstruction({ split: split.address, answer, mint }, wallet.address)] : [];
+  const { signed, lastValidBlockHeight } = await sign(wallet, [join, ...played]);
+  return sendAndConfirm(signed, lastValidBlockHeight);
+}
+
+/**
+ * Takes a Player still alone in the Split they opened to another that waits with their Answer free. One approval cancels
+ * theirs, whose whole price comes back, and joins the other, so it happens whole or not at all: when both Players press,
+ * the second finds their own Split joined, and nothing of theirs moves.
+ */
+export async function moveSplitWithWallet(
+  wallet: AppWallet,
+  mine: SplitSummary,
+  to: Waiting,
+  { client, token }: { client: QueryClient; token: string | undefined },
+): Promise<string> {
+  const [own, other] = await Promise.all(
+    [mine, to.split].map((s) => client.fetchQuery({ ...splitRead(s.address), staleTime: 0 })),
+  );
+  const match = own && other && waitingMatch(own, wallet.address, [other], Date.now() / 1000);
+  if (
+    !match ||
+    match.answer !== to.answer ||
+    match.split.answers[to.answer]?.price !== to.split.answers[to.answer]?.price
+  )
+    throw new Error(NOT_MOVED);
+  const { split, answer } = match;
+  const mint = token ?? own.context?.mint;
+  const { signed, lastValidBlockHeight } = await sign(wallet, [
+    await cancelInstruction(own.address, wallet.address),
+    await joinInstruction(split, answer, wallet.address),
+    ...(mint ? [seatMemoInstruction({ split: split.address, answer, mint }, wallet.address)] : []),
+  ]);
+  return sendAndConfirm(signed, lastValidBlockHeight).catch((error: unknown) => {
+    throw mayHaveLanded(error) ? error : new Error(NOT_MOVED);
+  });
+}
+
+async function sign(wallet: AppWallet, instructions: Instruction[]) {
   const { value: lifetime } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
   const message = pipe(
     createTransactionMessage({ version: 0 }),
     (m) => setTransactionMessageFeePayer(wallet.address, m),
     (m) => setTransactionMessageLifetimeUsingBlockhash(lifetime, m),
-    (m) => appendTransactionMessageInstructions([join, ...played], m),
+    (m) => appendTransactionMessageInstructions(instructions, m),
   );
   const signed = await wallet.signTransaction(
     new Uint8Array(getTransactionEncoder().encode(compileTransaction(message))),
   );
-  return sendAndConfirm(signed, lifetime.lastValidBlockHeight);
+  return { signed, lastValidBlockHeight: lifetime.lastValidBlockHeight };
 }
