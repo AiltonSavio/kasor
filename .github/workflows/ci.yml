@@ -224,6 +224,7 @@ jobs:
         run: |
           python3 -B .github/scripts/test_verified_tree.py
           python3 -B scripts/test-build-reuse.py
+          python3 -B scripts/test_fetch_cc_buyback.py
 
   web-tests:
     name: Web Tests (${{ matrix.shard }}/3)
