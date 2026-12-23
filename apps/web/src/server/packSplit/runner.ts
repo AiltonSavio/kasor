@@ -268,7 +268,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
     return {};
   }
 
-  /** Whether to look again for the winner's token before the handover: its outcome is stored once, for good. */
+  /** Whether to look again for the winner's token before the split goes on: its outcome is stored once, for good. */
   function awaitsToken(split: SplitView, answer: number) {
     if (!split.context || seatToken(split, answer)) return false;
     const now = deps.now();
@@ -317,6 +317,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
       return false;
     }
     const { card, answer } = split.decided;
+    if (awaitsToken(split, answer)) return false;
     outcomes.put(split, { card: { address: card }, answer });
     return true;
   }

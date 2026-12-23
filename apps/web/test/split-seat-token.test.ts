@@ -96,8 +96,13 @@ async function world() {
   const rpc = {
     getProgramAccounts: () => ({ send: async () => [{ pubkey: split, account: account(state) }] }),
     getAccountInfo: () => ({ send: async () => ({ value: account(settings) }) }),
-    getSignaturesForAddress: () =>
-      reply(() => [...history].reverse().map(({ signature, err = null }) => ({ signature, err }))),
+    // The newest first, a thousand at most, as the network answers.
+    getSignaturesForAddress: (_: Address, { before }: { before?: string } = {}) =>
+      reply(() => {
+        const newest = [...history].reverse();
+        const start = before ? newest.findIndex((h) => h.signature === before) + 1 : 0;
+        return newest.slice(start, start + 1_000).map(({ signature, err = null }) => ({ signature, err }));
+      }),
     getTransaction: (signature: string) =>
       reply(() => {
         asked.push(signature);
@@ -200,6 +205,23 @@ it("keeps the token it read when another of the Split's transactions cannot be r
   w.history.push({ signature: "join", instructions: [memoOf(w.split, WIF), joinBy(BEN, w.split)] });
   w.history.push({ signature: "refused", instructions: [] });
   w.net.refused = "refused";
+  expect(await w.tokens()).toEqual([BONK, WIF]);
+});
+
+const noise = (name: string, count: number) =>
+  Array.from({ length: count }, (_, i) => ({ signature: `${name}-${i}`, instructions: [] }));
+
+it("reads a join at the first look, however many transactions others sent the Split before it", async () => {
+  const w = await world();
+  w.history.push(...noise("spam", 600));
+  w.history.push({ signature: "join", instructions: [memoOf(w.split, WIF), joinBy(BEN, w.split)] });
+  expect(await w.tokens()).toEqual([BONK, WIF]);
+});
+
+it("reads a join at the first look, under more than a page of later transactions", async () => {
+  const w = await world();
+  w.history.push({ signature: "join", instructions: [memoOf(w.split, WIF), joinBy(BEN, w.split)] });
+  w.history.push(...noise("spam", 1_500));
   expect(await w.tokens()).toEqual([BONK, WIF]);
 });
 

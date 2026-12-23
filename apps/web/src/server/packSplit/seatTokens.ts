@@ -10,6 +10,9 @@ import { within } from "@/lib/within";
 
 /** The most transactions one look at a Split reads: the rest wait for the next look, seconds later. */
 const READS_AT_ONCE = 20;
+/** The signatures the network lists at once, and the most lists one look asks for. */
+const PAGE = 1_000;
+const PAGES = 5;
 const WAIT_MS = 5_000;
 
 type Seat = { split: Address; holder: string; answer: number };
@@ -52,17 +55,31 @@ export function seatTokens({
   type Looked = { read: Set<string>; joins: Joined[]; tokens: Map<string, string | null> };
   const splits = new Map<string, Looked>();
 
+  /** The Split's transactions, the newest first. */
+  async function historyOf(split: Address) {
+    const all: { signature: Signature; err: unknown }[] = [];
+    for (let page = 0; page < PAGES; page++) {
+      const before = all.at(-1)?.signature;
+      const listed = await rpc
+        .getSignaturesForAddress(split, { commitment: "confirmed", limit: PAGE, ...(before && { before }) })
+        .send();
+      all.push(...listed);
+      if (listed.length < PAGE) break;
+    }
+    return all;
+  }
+
   async function look(split: Address, held: Looked) {
-    const history = await rpc.getSignaturesForAddress(split, { commitment: "confirmed" }).send();
-    const fresh = history
-      .filter((h) => h.err === null && !held.read.has(h.signature))
-      .reverse()
-      .slice(0, READS_AT_ONCE);
+    const unread = (await historyOf(split)).filter((h) => h.err === null && !held.read.has(h.signature));
+    // Anyone can send the Split transactions. From both ends, those sent before a join or after it do not hide it.
+    const half = READS_AT_ONCE / 2;
+    const fresh =
+      unread.length <= READS_AT_ONCE ? unread : [...unread.slice(0, half), ...unread.slice(-half)];
     // One that cannot be read now is asked for again, and never costs what the others said.
     await Promise.allSettled(
       fresh.map(async ({ signature }) => {
         const tx = await rpc
-          .getTransaction(signature as Signature, {
+          .getTransaction(signature, {
             commitment: "confirmed",
             encoding: "jsonParsed",
             maxSupportedTransactionVersion: 0,

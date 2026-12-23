@@ -1231,6 +1231,19 @@ describe("a Split's Vault-verified value", () => {
     expect(w.score()).toEqual({ unscored: "seat-token-unread" });
   });
 
+  it("waits as long for the winner's token before it closes a handed-over split it has no record of", async () => {
+    const s = onPage({ state: "Done", decided: { card: CARD, answer: 1 } });
+    const w = world({ ...s, answers: s.answers.map((a) => ({ ...a, tokenUnread: true })) });
+    let now = w.deps.now();
+    w.deps.now = () => now;
+    const runner = w.run();
+    await runner.tick();
+    expect(w.actions).toEqual([]);
+    now += 120_000;
+    await runner.tick();
+    expect(w.actions.map((a) => a[0])).toEqual(["close"]);
+  });
+
   it("hands the Card over at once when the wait could reach the last deadline", async () => {
     const s = onPage();
     const w = world({ ...s, answers: s.answers.map((a) => ({ ...a, tokenUnread: true })) });

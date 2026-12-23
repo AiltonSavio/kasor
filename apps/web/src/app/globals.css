@@ -8442,6 +8442,10 @@ html[data-unpinned] .tabbar {
   display: contents;
 }
 
+.split-reveal.sealed .split-reveal-card {
+  visibility: hidden;
+}
+
 .split-result.waiting > * {
   opacity: 0;
 }

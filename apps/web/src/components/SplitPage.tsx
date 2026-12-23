@@ -448,7 +448,10 @@ export function SplitResult({
           onDone={onRipDone}
         />
       ) : null}
-      <div className="split-reveal" style={tier ? tierStyle(tier) : undefined}>
+      <div
+        className={`split-reveal${ripping && !mark ? " sealed" : ""}`}
+        style={tier ? tierStyle(tier) : undefined}
+      >
         <div className="split-reveal-card">
           <GlowSlab
             card={screen.card}

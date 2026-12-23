@@ -25,6 +25,6 @@ A page's owner is paid nothing for a Split's Card, before and after this.
 
 ## Costs
 
-- A look at the chain for each Seat taken: one list of the Split's transactions, and each of those once. A restarted server reads them again for the live Splits.
+- A look at the chain for each Seat taken: a list of the Split's transactions, and each of those once, twenty at a time from both ends, so others' transactions on the Split do not hide a join. A restarted server reads them again for the live Splits.
 - About 110 bytes more in a join. The program is unchanged.
 - The token is public on chain, as the Player's Seat is.

@@ -214,8 +214,11 @@ describe("a Split two tokens play in", () => {
       });
       await show();
       expect(ripped).not.toHaveBeenCalled();
+      const reveal = node.querySelector(".split-reveal");
+      expect(reveal?.className).toContain("sealed");
       await act(async () => vi.advanceTimersByTime(3_000));
       expect(ripped).toHaveBeenCalledWith(expect.objectContaining({ seal: {} }));
+      expect(reveal?.className).not.toContain("sealed");
     } finally {
       packs = [];
       vi.useRealTimers();
