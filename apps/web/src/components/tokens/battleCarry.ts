@@ -11,15 +11,15 @@ const MOVE_MS = 900;
 const WORDS_MS = 1450;
 const EASE = "cubic-bezier(0.6, 0, 0.15, 1)";
 
-/** What is drawn, not its box: a name in the middle of a wide line starts from the middle. */
-function drawn(el: Element) {
+/** What is seen, not its box: a name in the middle of a wide line starts from the middle. */
+function inkOf(el: Element) {
   const range = document.createRange();
   range.selectNodeContents(el);
   return range.getBoundingClientRect();
 }
 function placeOf(part: Part, el: HTMLElement | null | undefined): Place | undefined {
   if (!el) return;
-  const { left, top, width, height } = part === "card" ? el.getBoundingClientRect() : drawn(el);
+  const { left, top, width, height } = part === "card" ? el.getBoundingClientRect() : inkOf(el);
   if (!width) return;
   const style = getComputedStyle(el);
   return {
